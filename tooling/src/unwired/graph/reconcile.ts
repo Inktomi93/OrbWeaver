@@ -10,16 +10,15 @@
 
 import type { HitKind } from "../literal-hits.ts";
 import type { Origin } from "./provenance.ts";
-import type { HidingTag, ReferenceKind, TargetPlan } from "./site-plan.ts";
 
 const KEYED = "keyed";
 const SITE = "site";
 
 /** A checker site the codemod did not key, with what hides it from a syntax census, and the lane's reason when given. */
-export interface CheckerOnly {
+export interface CheckerOnly<Kind extends string = string, Tag extends string = string> {
   readonly key: string;
-  readonly kind: ReferenceKind;
-  readonly hides: readonly HidingTag[];
+  readonly kind: Kind;
+  readonly hides: readonly Tag[];
   readonly explained: string | null;
   /** `--provenance`: the commit that last wrote the site's line. */
   readonly origin?: Origin | null;
@@ -32,10 +31,10 @@ export interface CodemodOnly {
 }
 
 /** The three buckets, the one-sided keys no reason covers, and the text-only hits by kind beside them. */
-export interface Reconcile {
+export interface Reconcile<Kind extends string = string, Tag extends string = string> {
   readonly codemodKeys: number;
   readonly both: readonly string[];
-  readonly checkerOnly: readonly CheckerOnly[];
+  readonly checkerOnly: readonly CheckerOnly<Kind, Tag>[];
   readonly codemodOnly: readonly CodemodOnly[];
   readonly unexplained: number;
   readonly textOnly: Readonly<Partial<Record<HitKind, number>>>;
@@ -96,8 +95,23 @@ export function readExplained(text: string): ReadonlyMap<string, string> {
   return reasons;
 }
 
+// What a reconcile reads of a site plan's target, by shape: site-plan.ts calls it, so this module imports nothing from it.
+interface PlannedTarget<Kind extends string, Tag extends string> {
+  readonly sites: readonly {
+    readonly key: string;
+    readonly rowKey?: string;
+    readonly kind: Kind;
+    readonly hides: readonly Tag[];
+    readonly provenance?: { readonly origin: Origin | null };
+  }[];
+  readonly textOnly?: { readonly kinds: Readonly<Partial<Record<HitKind, number>>> } | null;
+}
+
 /** Each planned site and codemod key in its bucket. */
-export function reconcileOf(targets: readonly TargetPlan[], { keys, explained }: ReconcileAsk): Reconcile {
+export function reconcileOf<Kind extends string, Tag extends string>(
+  targets: readonly PlannedTarget<Kind, Tag>[],
+  { keys, explained }: ReconcileAsk,
+): Reconcile<Kind, Tag> {
   const codemod = new Set(keys);
   const sites = targets.flatMap(({ sites: planned }) => planned);
   const matched = (site: (typeof sites)[number]): boolean => codemod.has(site.key) || (site.rowKey !== undefined && codemod.has(site.rowKey));

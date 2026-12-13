@@ -19,6 +19,9 @@ export interface ProcessGroup {
 export interface SpawnNicedOptions {
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
+  /** The environment `env` is laid over, in place of this process's: a caller that drops keys (the git door drops the
+   *  `GIT_*` namespace) hands its cleaned environment here, so the ambient keys it dropped never come back. */
+  readonly baseEnv?: NodeJS.ProcessEnv;
   /** Wall-clock ceiling; on expiry the child gets SIGKILL and `timedOut` is true. */
   readonly timeoutMs?: number;
   /** Run the child under the `niced-exec.ts` launcher, which stops and joins it if this caller dies. The

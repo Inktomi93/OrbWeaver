@@ -8,13 +8,11 @@
 //   last touched names the commit that wrote it. `--no-ignore-sweeps` names the sweep instead.
 // - The context window comes from the file text the caller already holds or reads once per file, never from git.
 
-import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { MS_PER_SECOND } from "@orb/kit/time";
-import { execGit, repoGitEnvironment } from "../../floor/git/git.ts";
+import { execGit, execGitAsync } from "../../floor/git/git.ts";
 
 /** The commit that last wrote a line. `closes` and `refs` are the values of its `Closes:` and `Refs:` trailers. */
 export interface Origin {
@@ -41,8 +39,8 @@ const UNCOMMITTED = /^0+$/u;
 const HEADER = /^([0-9a-f]{40}) \d+ (\d+)/u;
 // Files blamed at once.
 const BLAME_POOL = 8;
-const BLAME_BUFFER = 268_435_456;
-const runFile = promisify(execFile);
+// One file's blame with `-M -C` over its asked lines; a long file with a deep history takes seconds, never minutes.
+const BLAME_TIMEOUT_MS = 300_000;
 // Fields of one `git show -s` record, and the records: unit and record separators, which no message holds.
 const FIELD = "\u001f";
 const RECORD = "\u001e";
@@ -59,13 +57,11 @@ interface Blamed {
 async function blameFile(root: string, file: string, lines: readonly number[], ignoreFile: string | null): Promise<ReadonlyMap<number, Blamed>> {
   const ranges = [...new Set(lines)].toSorted((a, b) => a - b).flatMap((line) => ["-L", `${String(line)},${String(line)}`]);
   const args = ["blame", "--porcelain", "-M", "-C", ...(ignoreFile === null ? [] : ["--ignore-revs-file", ignoreFile]), ...ranges, "--", file];
-  // execFile, not the niced spawn door: that door lays its environment over the ambient one, which would bring back the
-  // `GIT_*` redirects repoGitEnvironment drops. A failure rejects with git's own stderr.
-  const run = await runFile("git", args, { cwd: root, env: repoGitEnvironment(), maxBuffer: BLAME_BUFFER, encoding: "utf8" });
+  const stdout = await execGitAsync(root, args, { timeoutMs: BLAME_TIMEOUT_MS });
   const commits = new Map<string, { time: number; subject: string }>();
   const byLine = new Map<number, string>();
   let current: { time: number; subject: string } | null = null;
-  for (const row of run.stdout.split("\n")) {
+  for (const row of stdout.split("\n")) {
     const header = HEADER.exec(row);
     if (header !== null) {
       const [, sha = "", line = "0"] = header;

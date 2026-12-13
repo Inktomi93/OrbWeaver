@@ -3,7 +3,7 @@
 // command aimed at a planted repository never lands in the checkout running the hook. No lint rule
 // refuses a git spawn that bypasses this module.
 import type { RunNicedSyncOptions, RunNicedSyncResult } from "../process/proc.ts";
-import { execNicedSyncBuffer, runNicedSync } from "../process/proc.ts";
+import { execNicedSyncBuffer, runNicedSync, spawnNiced } from "../process/proc.ts";
 import { inheritedProcessEnv } from "../process/process-env.ts";
 
 /** Read-only git commands take `--no-optional-locks`, so a concurrent read never contends for the index lock. */
@@ -41,6 +41,27 @@ export function execGit(root: string, args: readonly string[], opts: RunGitOptio
   if (result.status !== 0) {
     const said = result.stderr.trim();
     throw new Error(`git ${args[0] ?? ""} failed (${result.errorCode ?? `exit ${String(result.status)}`})${said === "" ? "" : `: ${said}`}`);
+  }
+  return result.stdout;
+}
+
+/** {@link execGit} without blocking: git on `root` through the async niced door, from the environment with the `GIT_*`
+ *  namespace dropped, plus `extra`. A non-zero status, or the timeout, THROWS with the child's stderr folded in.
+ *  @param timeoutMs - the wall-clock ceiling; a blame of a large file with `-M -C` runs long. */
+export async function execGitAsync(
+  root: string,
+  args: readonly string[],
+  opts: Pick<RunGitOptions, "env" | "extra"> & { readonly timeoutMs: number },
+): Promise<string> {
+  const result = await spawnNiced("git", args, {
+    cwd: root,
+    baseEnv: repoGitEnvironment(opts.env),
+    ...(opts.extra === undefined ? {} : { env: opts.extra }),
+    timeoutMs: opts.timeoutMs,
+  });
+  if (result.code !== 0) {
+    const said = result.stderr.trim();
+    throw new Error(`git ${args[0] ?? ""} failed (${result.timedOut ? "timed out" : `exit ${String(result.code)}`})${said === "" ? "" : `: ${said}`}`);
   }
   return result.stdout;
 }
