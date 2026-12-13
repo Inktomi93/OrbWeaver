@@ -1,0 +1,440 @@
+// What moves out of one source file, read from its syntax: each planned declaration, the private helpers only it reads,
+// the imports the moved text needs, and the refusals the file's shape earns.
+//
+// - A helper is a top-level declaration of the same file that moved text reads. It travels when nothing that stays
+//   reads it and nothing exports it; an exported one stays and the destination imports it; a private one that staying
+//   code also reads is refused, since both sides would need it.
+// - A name is read when an identifier, a type name or a shorthand property spells it and no scope inside the moved
+//   statement binds it. Type parameters of an enclosing declaration bind type names.
+// - Every edit and every keyed site is computed from the parse the pass was handed, so the survey and the edit pass of
+//   one tree agree.
+
+import type { Edit, SgNode } from "codemod/ast-grep";
+import type TSX from "codemod/ast-grep/langs/tsx";
+import { deleteMembers, leadingComments, statementDeletion } from "../../lib/members.ts";
+import { scopesOf } from "../../lib/scope.ts";
+import { stringText } from "../../lib/syntax.ts";
+
+type Node = SgNode<TSX>;
+
+const EXPORT_STATEMENT = "export_statement";
+const IMPORT_STATEMENT = "import_statement";
+const DEFAULT_KEYWORD = "default";
+const TYPE_KEYWORD = "type";
+const VARIABLE_KINDS: ReadonlySet<string> = new Set(["lexical_declaration", "variable_declaration"]);
+const NAMED_KINDS: ReadonlySet<string> = new Set([
+  "function_declaration",
+  "generator_function_declaration",
+  "function_signature",
+  "class_declaration",
+  "abstract_class_declaration",
+  "interface_declaration",
+  "type_alias_declaration",
+  "enum_declaration",
+  "internal_module",
+]);
+// The node kinds that spell a name another declaration may bind: a value, a type and a shorthand member's value.
+const NAME_KINDS = [{ kind: "identifier" }, { kind: "type_identifier" }, { kind: "shorthand_property_identifier" }] as const;
+
+/** Why a planned declaration stays where it is. */
+export const SOURCE_REFUSALS = ["key-moved", "default-export", "shared-statement", "renamed-export", "kept-reader", "shared-helper", "split-helper"] as const;
+export type SourceRefusal = (typeof SOURCE_REFUSALS)[number];
+
+/** One import binding the moved text reads, as the source file spells it. */
+export interface NeededImport {
+  readonly specifier: string;
+  /** The imported name; `default` for a default import and `*` for a namespace import. */
+  readonly imported: string;
+  readonly local: string;
+  readonly typeOnly: boolean;
+}
+
+/** One top-level statement and the names it declares. */
+interface TopStatement {
+  readonly node: Node;
+  readonly declared: readonly string[];
+  readonly exported: boolean;
+  readonly isDefault: boolean;
+}
+
+/** One import binding of the file. */
+interface ImportBinding extends NeededImport {
+  readonly statement: Node;
+  /** The specifier node, or the clause's identifier or namespace import. */
+  readonly node: Node;
+}
+
+/** The parts of a file the survey reads. */
+export interface SourceFile {
+  readonly top: Node;
+  readonly statements: readonly TopStatement[];
+  readonly imports: ReadonlyMap<string, ImportBinding>;
+  /** Each local `export { a, b as c }` specifier by the name it reads. */
+  readonly exportLists: ReadonlyMap<string, readonly Node[]>;
+  /** The names each top-level statement reads, by the statement's node id. */
+  readonly reads: ReadonlyMap<number, ReadonlySet<string>>;
+}
+
+// `declare` and a top-level `namespace` wrap the declaration they hold.
+function unwrapped(node: Node): Node {
+  const inner = node.children().find((child) => child.isNamed());
+  return (node.kind() === "ambient_declaration" || node.kind() === "expression_statement") && inner !== undefined ? unwrapped(inner) : node;
+}
+
+function declaredNames(statement: Node): TopStatement {
+  const exported = statement.kind() === EXPORT_STATEMENT;
+  const isDefault = exported && statement.children().some((child) => child.kind() === DEFAULT_KEYWORD);
+  const held = exported ? statement.field("declaration") : statement;
+  if (held === null) {
+    return { node: statement, declared: [], exported, isDefault };
+  }
+  const declaration = unwrapped(held);
+  if (VARIABLE_KINDS.has(declaration.kind())) {
+    const names = declaration
+      .children()
+      .filter((child) => child.kind() === "variable_declarator")
+      .flatMap((declarator) => {
+        const name = declarator.field("name");
+        return name?.kind() === "identifier" ? [name.text()] : [];
+      });
+    return { node: statement, declared: names, exported, isDefault };
+  }
+  const name = NAMED_KINDS.has(declaration.kind()) ? declaration.field("name")?.text() : undefined;
+  return { node: statement, declared: name === undefined ? [] : [name], exported, isDefault };
+}
+
+function importBindings(statement: Node): readonly ImportBinding[] {
+  const source = statement.field("source");
+  const specifier = source === null ? undefined : stringText(source);
+  if (specifier === undefined) {
+    return [];
+  }
+  const statementType = statement.children().some((child) => child.kind() === TYPE_KEYWORD);
+  const clause = statement.children().find((child) => child.kind() === "import_clause");
+  return (clause?.children() ?? []).flatMap((part): ImportBinding[] => {
+    if (part.kind() === "identifier") {
+      return [{ specifier, imported: DEFAULT_KEYWORD, local: part.text(), typeOnly: statementType, statement, node: part }];
+    }
+    if (part.kind() === "namespace_import") {
+      const local = part.children().find((child) => child.kind() === "identifier");
+      return local === undefined ? [] : [{ specifier, imported: "*", local: local.text(), typeOnly: statementType, statement, node: part }];
+    }
+    if (part.kind() !== "named_imports") {
+      return [];
+    }
+    return part
+      .children()
+      .filter((child) => child.kind() === "import_specifier")
+      .flatMap((node) => {
+        const imported = node.field("name")?.text();
+        const local = node.field("alias")?.text() ?? imported;
+        const typeOnly = statementType || node.children().some((child) => child.kind() === TYPE_KEYWORD);
+        return imported === undefined || local === undefined ? [] : [{ specifier, imported, local, typeOnly, statement, node }];
+      });
+  });
+}
+
+// The type parameter names the declarations around `site` bind, up to and including `within`.
+function typeParameters(site: Node, within: Node): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const at of [site, ...site.ancestors()]) {
+    for (const parameter of at.field("type_parameters")?.children() ?? []) {
+      const name = parameter.kind() === "type_parameter" ? parameter.field("name")?.text() : undefined;
+      if (name !== undefined) {
+        names.add(name);
+      }
+    }
+    if (at.id() === within.id()) {
+      break;
+    }
+  }
+  return names;
+}
+
+const inside = (node: Node, statement: Node): boolean => {
+  const { start, end } = statement.range();
+  const at = node.range();
+  return at.start.index >= start.index && at.end.index <= end.index;
+};
+
+// Whether `site` reads a top-level name: no scope inside `statement` binds it. A declaration's own name is bound by the
+// statement itself, so a recursive call reads nothing outside it.
+function readsTopLevel(site: Node, statement: Node): boolean {
+  const name = site.text();
+  if (site.kind() === "type_identifier") {
+    return !typeParameters(site, statement).has(name);
+  }
+  for (const scope of scopesOf(site)) {
+    const binding = scope.find((each) => each.name === name);
+    if (binding !== undefined) {
+      return !inside(binding.node, statement) || binding.node.id() === site.id();
+    }
+  }
+  return true;
+}
+
+// Whether `node` is its parent's `name` field. The field's type follows the parent's kind, which a bare parent leaves open.
+function isNameOf(node: SgNode<TSX>): boolean {
+  const parent: SgNode<TSX> | null = node.parent();
+  const name: SgNode<TSX> | null = parent === null ? null : parent.field("name");
+  return name !== null && name.id() === node.id();
+}
+
+// A declaration's own name nodes: they bind, they do not read.
+function ownNames(statement: TopStatement): ReadonlySet<number> {
+  return new Set(
+    statement.node
+      .findAll({ rule: { any: [{ kind: "identifier" }, { kind: "type_identifier" }] } })
+      .filter((node) => statement.declared.includes(node.text()) && isNameOf(node))
+      .map((node) => node.id()),
+  );
+}
+
+function namesRead(statement: TopStatement, top: ReadonlySet<string>): ReadonlySet<string> {
+  const own = ownNames(statement);
+  const reads = new Set<string>();
+  for (const site of statement.node.findAll({ rule: { any: [...NAME_KINDS] } })) {
+    const name = site.text();
+    if (top.has(name) && !own.has(site.id()) && readsTopLevel(site, statement.node)) {
+      reads.add(name);
+    }
+  }
+  return reads;
+}
+
+// The specifiers of a local `export { a, b as c }` list, by the name each reads.
+function exportListOf(statement: Node): readonly (readonly [string, Node])[] {
+  if (statement.kind() !== EXPORT_STATEMENT || statement.field("declaration") !== null || statement.field("source") !== null) {
+    return [];
+  }
+  return statement.findAll({ rule: { kind: "export_specifier" } }).map((specifier) => [specifier.field("name")?.text() ?? "", specifier] as const);
+}
+
+/** The parts of a parsed file the survey and the edit pass read. */
+export function readSource(top: Node): SourceFile {
+  const statements: TopStatement[] = [];
+  const imports = new Map<string, ImportBinding>();
+  const exportLists = new Map<string, Node[]>();
+  for (const child of top.children().filter((each) => each.isNamed() && each.kind() !== "comment")) {
+    if (child.kind() === IMPORT_STATEMENT) {
+      for (const binding of importBindings(child)) {
+        imports.set(binding.local, binding);
+      }
+      continue;
+    }
+    for (const [local, specifier] of exportListOf(child)) {
+      exportLists.set(local, [...(exportLists.get(local) ?? []), specifier]);
+    }
+    statements.push(declaredNames(child));
+  }
+  const names = new Set([...statements.flatMap(({ declared }) => declared), ...imports.keys()]);
+  const reads = new Map(statements.map((statement) => [statement.node.id(), namesRead(statement, names)] as const));
+  return { top, statements, imports, exportLists, reads };
+}
+
+/** One planned declaration in its file. */
+export interface PlannedName {
+  readonly row: string;
+  readonly name: string;
+}
+
+/** What a survey reports for one planned declaration. */
+export interface SurveyedRow {
+  readonly row: string;
+  readonly refusal: SourceRefusal | null;
+  readonly detail: string;
+}
+
+/** What moves out of one file to one destination: the statements, the imports they need, and what stays exported. */
+export interface Departure {
+  readonly rows: readonly SurveyedRow[];
+  /** Every name that leaves, planned and helper. */
+  readonly names: readonly string[];
+  /** The names the destination must export: the planned names the source exported. */
+  readonly exported: readonly string[];
+  readonly text: string;
+  readonly imports: readonly NeededImport[];
+  /** Exported helpers that stay and that the destination imports from the source. */
+  readonly kept: readonly string[];
+}
+
+const refused = (row: PlannedName, refusal: SourceRefusal, detail: string): SurveyedRow => ({ row: row.row, refusal, detail });
+
+function statementsOf(source: SourceFile, name: string): readonly TopStatement[] {
+  return source.statements.filter((statement) => statement.declared.includes(name));
+}
+
+// The refusal a planned name's own statements earn, by shape, or null.
+function shapeRefusal(source: SourceFile, row: PlannedName, planned: ReadonlySet<string>): SurveyedRow | null {
+  const own = statementsOf(source, row.name);
+  if (own.length === 0) {
+    return refused(row, "key-moved", `the file declares no ${row.name}`);
+  }
+  if (own.some(({ isDefault }) => isDefault) || source.exportLists.get(row.name)?.some((node) => node.field("alias")?.text() === DEFAULT_KEYWORD) === true) {
+    return refused(row, "default-export", "an importer names a default export by any name");
+  }
+  const shared = own.find(({ declared }) => declared.some((name) => !planned.has(name)));
+  if (shared !== undefined) {
+    return refused(row, "shared-statement", `${shared.node.text().split("\n")[0] ?? ""} declares more than the plan moves`);
+  }
+  const renamed = source.exportLists.get(row.name)?.find((node) => node.field("alias") !== null);
+  return renamed === undefined ? null : refused(row, "renamed-export", `${renamed.text()} exports it under another name`);
+}
+
+const isExported = (source: SourceFile, statement: TopStatement): boolean =>
+  statement.exported || statement.declared.some((name) => source.exportLists.has(name));
+
+// An `export { a }` list or an `export ... from` re-export: the survey drops a moved name's specifier, so it is no reader.
+const isExportList = (statement: TopStatement): boolean => statement.node.children().some((child) => child.kind() === "export_clause");
+
+// The helpers `moving` reads, followed to a fixed point: a private one joins it, an exported one stays and is kept.
+function withHelpers(source: SourceFile, moving: Set<TopStatement>): ReadonlySet<string> {
+  const kept = new Set<string>();
+  const declaring = new Map(source.statements.flatMap((statement) => statement.declared.map((name) => [name, statement] as const)));
+  for (let pending = [...moving]; pending.length > 0; ) {
+    const names = pending.flatMap((statement) => [...(source.reads.get(statement.node.id()) ?? [])]);
+    pending = [];
+    for (const name of names) {
+      const helper = declaring.get(name);
+      if (helper === undefined || moving.has(helper)) {
+        continue;
+      }
+      if (isExported(source, helper)) {
+        kept.add(name);
+      } else {
+        moving.add(helper);
+        pending.push(helper);
+      }
+    }
+  }
+  return kept;
+}
+
+// Each staying statement that reads a leaving name: a planned one has a kept reader, a helper is wanted on both sides.
+function stayingReaders(source: SourceFile, rows: readonly PlannedName[], moving: ReadonlySet<TopStatement>): SurveyedRow[] {
+  const leaving = new Set([...moving].flatMap(({ declared }) => declared));
+  const planned = new Set(rows.map((row) => row.name));
+  return source.statements
+    .filter((statement) => !(moving.has(statement) || isExportList(statement)))
+    .flatMap((statement) => {
+      const read = [...(source.reads.get(statement.node.id()) ?? [])].filter((name) => leaving.has(name));
+      const reader = statement.declared.join(", ") || "a top-level statement";
+      const helpers = read.filter((name) => !planned.has(name));
+      return rows.flatMap((row) => [
+        ...(read.includes(row.name) ? [refused(row, "kept-reader", `${reader} stays and reads it`)] : []),
+        ...(helpers.length > 0 ? [refused(row, "shared-helper", `${helpers.join(", ")} would leave while ${reader} still reads it`)] : []),
+      ]);
+    });
+}
+
+/** The text of a moved statement with the comments directly above it, `export` given to a planned name the source exported. */
+function movedText(statement: TopStatement, exported: boolean): string {
+  const comments = leadingComments(statement.node).map((comment) => comment.text());
+  const text = statement.node.text();
+  const body = exported && statement.node.kind() !== EXPORT_STATEMENT ? `export ${text}` : text;
+  return [...comments, body].join("\n");
+}
+
+// The moved statements in source order. Neighbours in the source keep the line breaks between them, so overloads stay
+// together; any other pair is parted by one blank line.
+function joinedText(source: SourceFile, ordered: readonly TopStatement[], exported: readonly string[]): string {
+  return ordered
+    .map((statement, index) => {
+      const text = movedText(statement, statement.declared.some((name) => exported.includes(name)) && !statement.exported);
+      const before = ordered[index - 1];
+      if (before === undefined) {
+        return text;
+      }
+      const adjacent = source.statements.indexOf(statement) === source.statements.indexOf(before) + 1;
+      const gap = (leadingComments(statement.node)[0] ?? statement.node).range().start.line - before.node.range().end.line;
+      return `${adjacent && gap === 1 ? "\n" : "\n\n"}${text}`;
+    })
+    .join("");
+}
+
+/**
+ * The departure of `rows` from `source` to one destination, or the refusals that keep every row of it in place: one
+ * refused row refuses the group, since the rest may read it.
+ */
+export function departureOf(source: SourceFile, rows: readonly PlannedName[]): Departure {
+  const planned = new Set(rows.map((row) => row.name));
+  const shaped = rows.flatMap((row) => shapeRefusal(source, row, planned) ?? []);
+  const moving = new Set(shaped.length > 0 ? [] : rows.flatMap((row) => statementsOf(source, row.name)));
+  const kept = shaped.length > 0 ? new Set<string>() : withHelpers(source, moving);
+  const refusals = shaped.length > 0 ? shaped : stayingReaders(source, rows, moving);
+  if (refusals.length > 0) {
+    const first = new Map(refusals.map((each) => [each.row, each] as const));
+    return {
+      rows: rows.map((row) => first.get(row.row) ?? refused(row, "split-helper", "another planned declaration of its group was refused")),
+      names: [],
+      exported: [],
+      text: "",
+      imports: [],
+      kept: [],
+    };
+  }
+  const ordered = source.statements.filter((statement) => moving.has(statement));
+  const exported = rows.filter((row) => statementsOf(source, row.name).some((statement) => isExported(source, statement))).map((row) => row.name);
+  const names = ordered.flatMap(({ declared }) => declared);
+  const read = new Set(ordered.flatMap((statement) => [...(source.reads.get(statement.node.id()) ?? [])]));
+  const imports = [...source.imports.values()]
+    .filter((binding) => read.has(binding.local))
+    .map(({ specifier, imported, local, typeOnly }) => ({ specifier, imported, local, typeOnly }));
+  return {
+    rows: rows.map((row) => ({ row: row.row, refusal: null, detail: "" })),
+    names,
+    exported,
+    text: joinedText(source, ordered, exported),
+    imports,
+    kept: [...kept],
+  };
+}
+
+const NEWLINE = 0x0a;
+
+// Deletions of neighbouring statements share the line break between them; one span takes the run. A span that opens
+// the file also takes the blank lines after it, so the file does not start with them.
+function merged(deletions: readonly Edit[], bytes: Uint8Array): readonly Edit[] {
+  const spans: Edit[] = [];
+  for (const edit of deletions.toSorted((a, b) => a.startPos - b.startPos)) {
+    const last = spans.at(-1);
+    if (last !== undefined && edit.startPos <= last.endPos) {
+      spans[spans.length - 1] = { ...last, endPos: Math.max(last.endPos, edit.endPos) };
+    } else {
+      spans.push(edit);
+    }
+  }
+  return spans.map((span) => {
+    let end = span.endPos;
+    while (span.startPos === 0 && bytes[end] === NEWLINE) {
+      end += 1;
+    }
+    return { ...span, endPos: end };
+  });
+}
+
+/** The edits that take `departure` out of `source`: its statements with their comments, its export-list specifiers, and
+ *  every import specifier only the moved text read. */
+export function departureEdits(source: SourceFile, departure: Departure): readonly Edit[] {
+  const leaving = new Set(departure.names);
+  const moving = source.statements.filter((statement) => statement.declared.some((name) => leaving.has(name)));
+  const staying = source.statements.filter((statement) => !moving.includes(statement));
+  const stillRead = new Set(staying.flatMap((statement) => [...(source.reads.get(statement.node.id()) ?? [])]));
+  const specifiers = [...leaving].flatMap((name) => source.exportLists.get(name) ?? []);
+  const unread = [...source.imports.values()].filter(
+    (binding) => departure.imports.some((each) => each.local === binding.local) && !stillRead.has(binding.local),
+  );
+  // A named specifier goes on its own; a default or namespace binding goes only with its whole statement.
+  const named = unread.filter(({ node }) => node.kind() === "import_specifier").map(({ node }) => node);
+  const whole = [...new Set(unread.filter(({ node }) => node.kind() !== "import_specifier").map(({ statement }) => statement))].filter((statement) =>
+    [...source.imports.values()].filter((binding) => binding.statement.id() === statement.id()).every((binding) => unread.includes(binding)),
+  );
+  return merged(
+    [
+      ...moving.map(({ node }) => statementDeletion(node)),
+      ...whole.map((statement) => statementDeletion(statement)),
+      ...deleteMembers([...specifiers, ...named.filter((node) => !whole.some((statement) => inside(node, statement)))]),
+    ],
+    new TextEncoder().encode(source.top.text()),
+  );
+}

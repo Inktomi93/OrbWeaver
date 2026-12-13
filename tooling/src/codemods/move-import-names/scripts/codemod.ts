@@ -4,7 +4,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type TS from "codemod/ast-grep/langs/typescript";
 import { join } from "path";
 import type { PlanReader } from "../../lib/plan.ts";
-import { planEntries, planField, planList, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
+import { parsePlan, planEntries, planField, planList, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
 const DEFAULT_PLAN_FILE = "codemod-import-moves.json";
@@ -33,7 +33,14 @@ const readMove: PlanReader<ImportMove> = (value, at) => {
   };
 };
 
-const readMoves = (path: string): readonly ImportMove[] => readPlan(path, (value, at) => planField(planObject(value, at), at, "moves", planList(readMove)));
+const readPlanMoves: PlanReader<readonly ImportMove[]> = (value, at) => planField(planObject(value, at), at, "moves", planList(readMove));
+
+// A workflow that composes this transform hands its plan inline as `moves`, so a dry run writes no plan file the
+// target would then hold.
+const movesOf = (params: Readonly<Record<string, string | undefined>>, targetDir: string): readonly ImportMove[] => {
+  const inline = params["moves"];
+  return inline === undefined ? readPlan(join(targetDir, params["plan"] ?? DEFAULT_PLAN_FILE), readPlanMoves) : parsePlan(inline, readPlanMoves, "moves");
+};
 
 function sourceOf(statement: SgNode<TS>): string | undefined {
   return statement
@@ -176,7 +183,7 @@ function escapeRegex(text: string): string {
 }
 
 const codemod: Codemod<TS> = (root, options) => {
-  const plan = readMoves(join(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE));
+  const plan = movesOf(options.params, options.targetDir);
   const file = root.relativeFilename();
   const moves = plan.filter((move) => move.files.includes(file));
   if (moves.length === 0) {

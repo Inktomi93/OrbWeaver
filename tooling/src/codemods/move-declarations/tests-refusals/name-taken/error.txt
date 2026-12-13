@@ -1,0 +1,1 @@
+name-taken: packages/a/src/other.ts already declares moved

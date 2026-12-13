@@ -1,0 +1,1 @@
+shared-helper: helper would leave while stays still reads it

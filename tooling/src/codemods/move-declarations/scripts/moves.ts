@@ -1,0 +1,422 @@
+// The plan, the module statements a scan reports, and the join that turns both with the survey into edit orders, or
+// into the refusals that stop the run before it writes anything.
+//
+// - A row is a top-level declaration's ledger row key, `<path>:<Name>`, and `to` the file it moves into. Rows of one
+//   source file bound for one destination move as a group, with the private helpers only they read.
+// - A module exposes a moved name when it declares it, re-exports it by name, or re-exports `*` from a module that
+//   exposes it. Each re-export by name of a moved name is dropped; each importer of an exposing module is repointed at
+//   the destination by `move-import-names`.
+// - A move is refused when the destination is another domain's internals for an importer or a needed import, when a
+//   needed import climbs `DOMAIN_TIERS` into a ports file of the same or a higher rank, when the destination already
+//   binds a moving name, when an importer would import its own importer back, or when a dynamic import names it.
+
+import { domainFolderOf, domainRankOf, ranksBelow } from "../../../floor/shared-facts/domain-tiers.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { PlanError, planField, planList, planObject, planText, readPlan } from "../../lib/plan.ts";
+import { splitRowKey } from "../../lib/site-key.ts";
+import { resolveModule, spellFor } from "./modules.ts";
+import type { Departure, NeededImport, SourceRefusal } from "./source.ts";
+
+/** One planned move. */
+export interface Move {
+  readonly row: string;
+  readonly path: string;
+  readonly name: string;
+  readonly to: string;
+}
+
+const PLAIN_NAME = /^[A-Za-z_$][\w$]*$/u;
+
+const readMove: PlanReader<Move> = (value, at) => {
+  const entry = planObject(value, at);
+  const row = planField(entry, at, "row", planText);
+  const split = splitRowKey(row);
+  if (split === undefined || !PLAIN_NAME.test(split.declaration)) {
+    throw new PlanError(`${at}.row`, "a top-level declaration's row key, <path>:<Name>");
+  }
+  return { row, path: split.path, name: split.declaration, to: planField(entry, at, "to", planText) };
+};
+
+/** The plan: its moves, a row listed twice refused. */
+export const readMoves: PlanReader<readonly Move[]> = (value, at) => {
+  const moves = planField(planObject(value, at), at, "moves", planList(readMove));
+  const seen = new Set<string>();
+  for (const [index, move] of moves.entries()) {
+    if (seen.has(move.row)) {
+      throw new PlanError(`${at === "" ? "" : `${at}.`}moves[${String(index)}].row`, `a row no other move lists (${move.row})`);
+    }
+    seen.add(move.row);
+  }
+  return moves;
+};
+
+export const readMovesFile = (path: string): readonly Move[] => readPlan(path, readMoves);
+
+/** What a survey reports for one source file and destination. */
+export interface SurveyedGroup {
+  readonly file: string;
+  readonly to: string;
+  readonly departure: Departure;
+}
+
+/** One name a module statement imports or re-exports: the name it reads and the name it binds or exports. */
+export interface StatementName {
+  readonly imported: string;
+  readonly local: string;
+  readonly typeOnly: boolean;
+}
+
+/** An import, a named re-export, a `*` re-export or a dynamic import a scan reports, with the file its specifier names. */
+export interface ScannedStatement {
+  readonly file: string;
+  readonly kind: "import" | "export" | "export-star" | "dynamic";
+  readonly specifier: string;
+  readonly target: string | null;
+  readonly names: readonly StatementName[];
+}
+
+/** Why the join refuses a group, beside the survey's own refusals. */
+export const JOIN_REFUSALS = [
+  "unspellable-import",
+  "cross-domain-import",
+  "upward-edge",
+  "cross-domain-importer",
+  "importer-needs-door",
+  "dynamic-importer",
+  "name-taken",
+  "cycle",
+] as const;
+export type JoinRefusal = (typeof JOIN_REFUSALS)[number];
+
+/** One row's end: moved, or refused with the evidence. */
+export interface RowOutcome {
+  readonly row: string;
+  readonly outcome: "moved" | SourceRefusal | JoinRefusal;
+  readonly detail: string;
+}
+
+/** One file's orders for the edit pass. */
+export interface FileOrders {
+  /** Source groups that leave this file, by destination. */
+  readonly departs: readonly string[];
+  /** Text this file gains, with the import lines it needs. */
+  readonly arrives: { readonly text: string; readonly imports: readonly ImportLine[] } | null;
+  /** Re-export or import specifiers of a moved name to drop: the name, and the files their specifier may name. */
+  readonly drops: readonly { readonly name: string; readonly sources: readonly string[] }[];
+}
+
+/** One import the destination needs, spelled for it. */
+export interface ImportLine {
+  readonly specifier: string;
+  readonly imported: string;
+  readonly local: string;
+  readonly typeOnly: boolean;
+}
+
+/** One `move-import-names` move. */
+export interface ImportMove {
+  readonly from: string;
+  readonly to: string;
+  readonly names: Readonly<Record<string, string>>;
+  readonly files: readonly string[];
+}
+
+/** A site the key pass keys in one file: the moved name as the file binds it, and the row it belongs to. */
+export interface KeyOrder {
+  readonly row: string;
+  readonly local: string;
+  /** The declaring file keys the declaration by its row key; another file keys an import or export specifier. */
+  readonly declares: boolean;
+}
+
+export interface Joined {
+  readonly outcomes: readonly RowOutcome[];
+  readonly orders: Readonly<Record<string, FileOrders>>;
+  readonly creates: Readonly<Record<string, string>>;
+  readonly importMoves: readonly ImportMove[];
+  readonly keys: Readonly<Record<string, readonly KeyOrder[]>>;
+}
+
+const PORTS = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)\.ts$/u;
+
+// The name `statement` re-exports `exposed` as, when it re-exports it.
+const reexportedAs = (statement: ScannedStatement, exposed: string): string | undefined =>
+  statement.kind === "export-star" ? exposed : statement.names.find(({ imported }) => imported === exposed)?.local;
+
+// The modules that expose each name a source file exports: the file itself, then each re-export of it, to a fixed point.
+function exposures(source: string, names: readonly string[], scanned: readonly ScannedStatement[]): ReadonlyMap<string, ReadonlyMap<string, string>> {
+  const reexports = scanned.filter(({ kind, target }) => (kind === "export" || kind === "export-star") && target !== null);
+  const by = new Map<string, Map<string, string>>(names.map((name) => [name, new Map([[source, name]])]));
+  for (const modules of by.values()) {
+    for (let grew = true; grew; ) {
+      const found = reexports.flatMap((statement) => {
+        const exposed = modules.get(statement.target ?? "");
+        const as = exposed === undefined || modules.has(statement.file) ? undefined : reexportedAs(statement, exposed);
+        return as === undefined ? [] : [[statement.file, as] as const];
+      });
+      for (const [file, as] of found) {
+        modules.set(file, as);
+      }
+      grew = found.length > 0;
+    }
+  }
+  return by;
+}
+
+interface GroupPlan {
+  readonly refusals: readonly { readonly outcome: JoinRefusal; readonly detail: string }[];
+  readonly importLines: readonly ImportLine[];
+  readonly drops: readonly { readonly file: string; readonly name: string; readonly sources: readonly string[] }[];
+  readonly importers: readonly { readonly file: string; readonly specifier: string; readonly name: string; readonly to: string }[];
+  readonly keyed: readonly { readonly file: string; readonly order: KeyOrder }[];
+}
+
+const domainOf = (path: string): string | null => domainFolderOf(path);
+
+// The refusal a needed import's target earns from the destination, or null.
+function edgeRefusal(to: string, target: string): { readonly outcome: JoinRefusal; readonly detail: string } | null {
+  const ports = PORTS.exec(target)?.groups?.["domain"];
+  const destination = domainRankOf(to);
+  if (ports !== undefined && destination !== null) {
+    const provider = domainRankOf(`packages/server/src/domain/${ports}/index.ts`);
+    if (provider !== null && !ranksBelow(provider, destination)) {
+      return {
+        outcome: "upward-edge",
+        detail: `${to} (${destination.tier}) would use ${target} (${provider.tier}), which DOMAIN_TIERS does not rank below it`,
+      };
+    }
+  }
+  const from = domainOf(to);
+  const into = domainOf(target);
+  return from !== null && into !== null && from !== into
+    ? { outcome: "cross-domain-import", detail: `${to} would import ${target}, another domain's internals` }
+    : null;
+}
+
+function neededLines(group: SurveyedGroup, refusals: MutablePlan["refusals"]): readonly ImportLine[] {
+  const lines: ImportLine[] = [];
+  const spell = (target: string, name: string): string | null => {
+    try {
+      return spellFor(group.to, target, name);
+    } catch (error) {
+      refusals.push({ outcome: "unspellable-import", detail: error instanceof Error ? error.message : String(error) });
+      return null;
+    }
+  };
+  for (const needed of group.departure.imports) {
+    const target = resolveModule(group.file, needed.specifier);
+    if (target === group.to) {
+      continue;
+    }
+    const edge = target === null ? null : edgeRefusal(group.to, target);
+    if (edge !== null) {
+      refusals.push(edge);
+    }
+    const specifier = target === null ? needed.specifier : spell(target, needed.imported);
+    if (specifier !== null) {
+      lines.push({ ...needed, specifier });
+    }
+  }
+  for (const name of group.departure.kept) {
+    const specifier = spell(group.file, name);
+    if (specifier !== null) {
+      lines.push({ specifier, imported: name, local: name, typeOnly: false });
+    }
+  }
+  return lines;
+}
+
+// What one statement that names an exposed module does with a moved name: keys, a drop, an importer or a refusal.
+function statementPlan(
+  group: SurveyedGroup,
+  statement: ScannedStatement,
+  exposed: { readonly name: string; readonly as: string; readonly sources: readonly string[] },
+  plan: MutablePlan,
+): void {
+  const named = statement.names.filter(({ imported }) => imported === exposed.as);
+  if (named.length === 0) {
+    return;
+  }
+  const row = group.departure.rows.find((each) => each.row.endsWith(`:${exposed.name}`))?.row ?? exposed.name;
+  for (const each of named) {
+    plan.keyed.push({ file: statement.file, order: { row, local: statement.kind === "import" ? each.local : each.imported, declares: false } });
+  }
+  if (statement.kind === "dynamic") {
+    plan.refusals.push({ outcome: "dynamic-importer", detail: `${statement.file} imports ${exposed.name} with import(), which no import rewrite reaches` });
+  } else if (statement.kind === "export" || statement.file === group.to) {
+    plan.drops.push({ file: statement.file, name: exposed.as, sources: exposed.sources });
+  } else {
+    plan.importers.push(...importerPlan(group, statement, exposed.as, plan.refusals));
+  }
+}
+
+type MutablePlan = { -readonly [K in keyof GroupPlan]: GroupPlan[K] extends readonly (infer T)[] ? T[] : GroupPlan[K] };
+
+function planGroup(group: SurveyedGroup, scanned: readonly ScannedStatement[]): GroupPlan {
+  const refusals: MutablePlan["refusals"] = [];
+  const importLines = [...neededLines(group, refusals)];
+  const plan: MutablePlan = {
+    refusals,
+    importLines,
+    drops: [],
+    importers: [],
+    keyed: group.departure.exported.map((name) => ({
+      file: group.file,
+      order: { row: group.departure.rows.find((each) => each.row.endsWith(`:${name}`))?.row ?? name, local: name, declares: true },
+    })),
+  };
+  for (const [name, modules] of exposures(group.file, group.departure.exported, scanned)) {
+    const sources = [...modules.keys()];
+    for (const statement of scanned) {
+      const as = statement.target === null ? undefined : modules.get(statement.target);
+      if (as !== undefined) {
+        statementPlan(group, statement, { name, as, sources }, plan);
+      }
+    }
+  }
+  return plan;
+}
+
+function importerPlan(group: SurveyedGroup, statement: ScannedStatement, name: string, refusals: MutablePlan["refusals"]): GroupPlan["importers"] {
+  const from = domainOf(statement.file);
+  const into = domainOf(group.to);
+  if (from !== null && into !== null && from !== into) {
+    refusals.push({ outcome: "cross-domain-importer", detail: `${statement.file} would import ${group.to}, another domain's internals` });
+    return [];
+  }
+  try {
+    return [{ file: statement.file, specifier: statement.specifier, name, to: spellFor(statement.file, group.to, name) }];
+  } catch (error) {
+    refusals.push({ outcome: "importer-needs-door", detail: `${statement.file}: ${error instanceof Error ? error.message : String(error)}` });
+    return [];
+  }
+}
+
+// A needed import of a file that the move repoints at the destination closes a loop: the two would import each other.
+function cycles(group: SurveyedGroup, plan: GroupPlan): readonly { readonly outcome: JoinRefusal; readonly detail: string }[] {
+  const importers = new Set(plan.importers.map(({ file }) => file));
+  return group.departure.imports
+    .map((needed: NeededImport) => resolveModule(group.file, needed.specifier))
+    .filter((target): target is string => target !== null && importers.has(target))
+    .map((target) => ({ outcome: "cycle" as const, detail: `${group.to} would import ${target}, which the move points at ${group.to}` }));
+}
+
+/** Each destination's declared top-level names, read by the caller, for the name check. */
+export type DeclaredAt = (path: string) => ReadonlySet<string> | null;
+
+// Every refusal a group earns past its survey: the plan's own, an import loop, and a name the destination already binds.
+function groupRefusals(group: SurveyedGroup, plan: GroupPlan, declaredAt: DeclaredAt): readonly { readonly outcome: JoinRefusal; readonly detail: string }[] {
+  const taken = [...(declaredAt(group.to) ?? [])].filter((name) => group.departure.names.includes(name));
+  return [
+    ...plan.refusals,
+    ...cycles(group, plan),
+    ...(taken.length > 0 ? [{ outcome: "name-taken" as const, detail: `${group.to} already declares ${taken.join(", ")}` }] : []),
+  ];
+}
+
+interface Building {
+  readonly orders: Record<string, { departs: string[]; arrives: { text: string; imports: ImportLine[] } | null; drops: FileOrders["drops"][number][] }>;
+  readonly moves: Map<string, { from: string; to: string; names: Record<string, string>; files: string[] }>;
+  readonly keys: Record<string, KeyOrder[]>;
+}
+
+// A group that passed every check, written into the orders, the importer moves and the keys.
+function addGroup(group: SurveyedGroup, plan: GroupPlan, building: Building): void {
+  const orderOf = (file: string): Building["orders"][string] => {
+    building.orders[file] ??= { departs: [], arrives: null, drops: [] };
+    return building.orders[file];
+  };
+  orderOf(group.file).departs.push(group.to);
+  const arriving = orderOf(group.to);
+  arriving.arrives = {
+    text: [arriving.arrives?.text ?? "", group.departure.text].filter((text) => text !== "").join("\n\n"),
+    imports: [...(arriving.arrives?.imports ?? []), ...plan.importLines],
+  };
+  for (const { file, name, sources } of plan.drops) {
+    orderOf(file).drops.push({ name, sources });
+  }
+  for (const { file, specifier, name, to } of plan.importers) {
+    const key = `${specifier}\n${to}`;
+    const move = building.moves.get(key) ?? { from: specifier, to, names: {}, files: [] };
+    move.names[name] = name;
+    move.files.push(file);
+    building.moves.set(key, move);
+  }
+  for (const { file, order } of plan.keyed) {
+    building.keys[file] = [...(building.keys[file] ?? []), order];
+  }
+}
+
+/** The groups joined with the scan: every row's outcome, and every file's orders for the groups no check refused. */
+export function joinGroups(groups: readonly SurveyedGroup[], scanned: readonly ScannedStatement[], declaredAt: DeclaredAt): Joined {
+  const outcomes: RowOutcome[] = [];
+  const building: Building = { orders: {}, moves: new Map(), keys: {} };
+  for (const group of groups) {
+    if (group.departure.rows.some(({ refusal }) => refusal !== null)) {
+      outcomes.push(...group.departure.rows.map(({ row, refusal, detail }) => ({ row, outcome: refusal ?? "split-helper", detail })));
+      continue;
+    }
+    const plan = planGroup(group, scanned);
+    const refusals = groupRefusals(group, plan, declaredAt);
+    const [first] = refusals;
+    if (first === undefined) {
+      addGroup(group, plan, building);
+    }
+    outcomes.push(
+      ...group.departure.rows.map(({ row }) => ({
+        row,
+        outcome: first?.outcome ?? ("moved" as const),
+        detail: refusals.map(({ detail }) => detail).join("; "),
+      })),
+    );
+  }
+  const creates = Object.fromEntries(
+    Object.entries(building.orders).flatMap(([file, { arrives }]) =>
+      arrives === null || declaredAt(file) !== null
+        ? []
+        : [[file, `${[renderImports(arrives.imports), arrives.text].filter((text) => text !== "").join("\n\n")}\n`] as const],
+    ),
+  );
+  return {
+    outcomes,
+    orders: Object.fromEntries(Object.entries(building.orders).filter(([file]) => creates[file] === undefined)),
+    creates,
+    importMoves: [...building.moves.values()].map((move) => ({ ...move, files: [...new Set(move.files)] })),
+    keys: building.keys,
+  };
+}
+
+// `{ a, b as c }`: a specifier that keeps its name or binds another.
+const specifierText = ({ imported, local }: ImportLine): string => (imported === local ? local : `${imported} as ${local}`);
+
+/** Import statements for `lines`, one per specifier and kind, each line once, a default and a namespace on their own. */
+export function renderImports(lines: readonly ImportLine[]): string {
+  const unique = [...new Map(lines.map((line) => [`${line.specifier}\n${line.imported}\n${line.local}\n${String(line.typeOnly)}`, line])).values()];
+  const statements: string[] = [];
+  for (const line of unique.filter(({ imported }) => imported === "default" || imported === "*")) {
+    const type = line.typeOnly ? "type " : "";
+    statements.push(
+      line.imported === "*" ? `import ${type}* as ${line.local} from "${line.specifier}";` : `import ${type}${line.local} from "${line.specifier}";`,
+    );
+  }
+  const named = Map.groupBy(
+    unique.filter(({ imported }) => imported !== "default" && imported !== "*"),
+    (line) => `${line.typeOnly ? "type " : ""}\n${line.specifier}`,
+  );
+  for (const [key, group] of named) {
+    const [type = ""] = key.split("\n");
+    statements.push(`import ${type}{ ${group.map(specifierText).join(", ")} } from "${group[0]?.specifier ?? ""}";`);
+  }
+  return statements.toSorted().join("\n");
+}
+
+/** The planned moves grouped by source file and destination, in plan order. */
+export function groupsOf(moves: readonly Move[]): ReadonlyMap<string, ReadonlyMap<string, readonly Move[]>> {
+  const byFile = new Map<string, Map<string, Move[]>>();
+  for (const move of moves) {
+    const byTo = byFile.get(move.path) ?? new Map<string, Move[]>();
+    byTo.set(move.to, [...(byTo.get(move.to) ?? []), move]);
+    byFile.set(move.path, byTo);
+  }
+  return byFile;
+}

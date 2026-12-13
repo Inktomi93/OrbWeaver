@@ -1,0 +1,47 @@
+[
+  {
+    "data": {
+      "survey": [
+        {
+          "departure": {
+            "exported": [
+              "parse",
+              "Parsed"
+            ],
+            "imports": [],
+            "kept": [
+              "shared"
+            ],
+            "names": [
+              "helper",
+              "Parsed",
+              "parse"
+            ],
+            "rows": [
+              {
+                "detail": "",
+                "refusal": null,
+                "row": "packages/a/src/engine.ts:parse"
+              },
+              {
+                "detail": "",
+                "refusal": null,
+                "row": "packages/a/src/engine.ts:Parsed"
+              }
+            ],
+            "text": "const helper = (value: string): string => shared(value).trim();\n\nexport type Parsed = { readonly text: string };\n\nexport function parse(value: string): Parsed {\n  return { text: helper(value) };\n}"
+          },
+          "file": "packages/a/src/engine.ts",
+          "to": "packages/a/src/parse.ts"
+        }
+      ]
+    },
+    "file": "packages/a/src/engine.ts"
+  },
+  {
+    "data": {
+      "survey": []
+    },
+    "file": "packages/a/src/text.ts"
+  }
+]

@@ -385,6 +385,29 @@ test("a clean dry run adds no error, and a diff that does not fit its file is re
   expect(report.trial).toMatchObject({ edited: [USE], refused: [{ file: LOG, why: "diff-mismatch" }], errors: [], syntax: [], control: "caught" });
 });
 
+// A move's dry run creates the destination and repoints the caller at it: the trial loads the new file beside the
+// edits, so a moved body that lost an import shows as its error, and a whole move adds none.
+const MOVED = `${GRAPH_SOURCE}/moved.ts`;
+const movedDryRun = (body: readonly string[]): string =>
+  dryRun([
+    { path: "log.ts", diff: ["@@ -1,3 +0,0 @@", "-export function getLog(base: number): number {", "-  return base;", "-}"] },
+    { path: "use.ts", diff: ["@@ -1 +1 @@", '-import { getLog } from "./log.ts";', '+import { getLog } from "./moved.ts";'] },
+    { path: "moved.ts", diff: [`@@ -0,0 +1,${String(body.length)} @@`, ...body.map((line) => `+${line}`)] },
+  ]);
+
+test("a dry run that creates a file loads it, and an error in the new file is owned by it", TIMEOUT, async ({ plantedTree }) => {
+  const clean = await plan(plantedTree, TRIAL_TREE, {
+    symbols: [`${LOG}#getLog`],
+    trial: readDryRun(movedDryRun(["export function getLog(base: number): number {", "  return base;", "}"]), GRAPH_SOURCE),
+  });
+  expect(clean.trial).toMatchObject({ edited: [LOG, USE, MOVED], refused: [], errors: [], syntax: [], control: "caught" });
+  const broken = await plan(plantedTree, TRIAL_TREE, {
+    symbols: [`${LOG}#getLog`],
+    trial: readDryRun(movedDryRun(["export function getLog(base: number): number {", "  return missing(base);", "}"]), GRAPH_SOURCE),
+  });
+  expect(broken.trial?.errors.map(({ at, code, cause }) => `${at} TS${String(code)} ${cause}`)).toEqual([`${MOVED}:2 TS2304 ${MOVED}`]);
+});
+
 // Each place a name can sit that no site holds, by the literal search's own classifier: the kind and the file type a
 // text-only hit carries, one row per kind.
 const TEXT_ROWS = [
