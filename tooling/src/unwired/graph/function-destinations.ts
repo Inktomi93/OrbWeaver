@@ -6,12 +6,12 @@
 //   named after the one module its lowest readers share.
 // - A client row goes to the one feature's `lib/` that reads it, else to the client `lib/` floor every tier may import
 //   (`docs/law/client-architecture-lockdown.md` §3).
-// - An inference row goes to the lowest area in `INFERENCE_TIERS` that reads it, which every higher reader may import;
-//   `contract/` is the type home, so logic it alone would hold needs a ruling.
-// - A db row, and a server primitives, foundation or infra row, goes to the one module its readers sit in; readers in
+// - An inference row goes to the lowest area in `INFERENCE_TIERS` that reads it, which every higher reader may import.
+// - A db row goes to the one module its readers sit in. A server primitives row goes to the one primitives module its
+//   readers share, or to a new primitives module named after its contracts area, whose door file it becomes. Readers in
 //   several modules need a ruling between them.
 // - A kit row goes to the kit module named after its contracts area, through that module's door file, since every
-//   reader enters kit from another package; with no such module it needs a ruling.
+//   reader enters kit from another package; with no such module it needs a ruling. Only {@link KIT_AREAS} yield kit rows.
 import { INFERENCE_TIERS } from "../../floor/shared-facts/inference-tiers.ts";
 import { placementOf, tierRank } from "../../floor/shared-facts/placement.ts";
 
@@ -48,14 +48,19 @@ const CLIENT_ROOT = "packages/client/src/";
 const CLIENT_FEATURE = /^packages\/client\/src\/features\/([^/]+)\//u;
 const CLIENT_LIB = "lib";
 const INFERENCE_ROOT = "packages/inference/src/";
-const INFERENCE_TYPE_HOME = "contract";
-const INFERENCE_FLOOR = "plan";
 const DB_ROOT = "packages/db/src/";
 const KIT_ROOT = "packages/kit/src/";
 const DOOR_FILE = "index.ts";
 const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
 const SERVER_PACKAGE = "server";
 const PRIMITIVES_AREA = "primitives";
+/**
+ * The contracts areas with no product vocabulary, whose logic several packages compute may go to kit. Kit holds
+ * generic engines and no domain words (Core-0 §2); every other contracts area names product vocabulary, so such logic
+ * there is shared wire logic and stays. Admitting an area here is a recorded decision.
+ */
+export const KIT_AREAS: ReadonlySet<string> = new Set<string>();
+
 /** The option that keeps a declaration where it is. */
 export const STAY_IN_CONTRACTS = "stay in contracts";
 
@@ -99,16 +104,40 @@ const modulesUnder = (root: string, files: readonly string[]): readonly string[]
     ...new Set(files.flatMap((file) => (file.startsWith(root) && file.slice(root.length).includes("/") ? [file.slice(root.length).split("/")[0] ?? ""] : []))),
   ].toSorted();
 
-// The one module under `root` the readers sit in, as the same-named module under `into`; a ruling otherwise.
-function oneModule(root: string, files: readonly string[], file: string, into = root): Destination {
-  const modules = modulesUnder(root, files);
+// The module a file under `root` sits in: the shallowest directory holding a door, since a grouping directory such as
+// `primitives/serde/` has none and each directory under it is a module; its first directory when none holds one.
+function moduleOf(root: string, file: string, held: ReadonlySet<string>): string | null {
+  const dirs = file.slice(root.length).split("/").slice(0, -1);
+  for (let depth = 1; depth <= dirs.length; depth += 1) {
+    const dir = dirs.slice(0, depth).join("/");
+    if (held.has(`${root}${dir}/${DOOR_FILE}`)) {
+      return dir;
+    }
+  }
+  return dirs[0] ?? null;
+}
+
+interface ModuleAsk {
+  readonly files: readonly string[];
+  readonly held: ReadonlySet<string>;
+  /** Where the module lands, when not under `root` itself. */
+  readonly into?: string;
+  /** Whether readers in no module of `root` found a new module named after the contracts area. */
+  readonly founds?: boolean;
+}
+
+// The one module under `root` the readers sit in, as the same-named module under `into`; a new module when asked and
+// no reader sits in one; a ruling otherwise.
+function oneModule(root: string, file: string, { files, held, into = root, founds = false }: ModuleAsk): Destination {
+  const modules = [...new Set(files.flatMap((each) => (each.startsWith(root) ? (moduleOf(root, each, held) ?? []) : [])))].toSorted();
   const [only] = modules;
   if (modules.length === 1 && only !== undefined) {
     return planned(`${into}${only}/${fileBase(file)}`);
   }
-  return ruling(
-    modules.length === 0 ? [`${into}${areaOf(file)}/${fileBase(file)}`, STAY_IN_CONTRACTS] : modules.map((each) => `${into}${each}/${fileBase(file)}`),
-  );
+  if (modules.length === 0) {
+    return founds ? planned(`${into}${areaOf(file)}/${DOOR_FILE}`) : ruling([`${into}${areaOf(file)}/${fileBase(file)}`, STAY_IN_CONTRACTS]);
+  }
+  return ruling(modules.map((each) => `${into}${each}/${fileBase(file)}`));
 }
 
 function clientDestination(file: string, files: readonly string[]): Destination {
@@ -126,12 +155,7 @@ function inferenceDestination(file: string, files: readonly string[]): Destinati
   const lowest = modulesUnder(INFERENCE_ROOT, files)
     .filter((area) => order.includes(area))
     .toSorted((a, b) => order.indexOf(b) - order.indexOf(a))[0];
-  if (lowest === undefined) {
-    return ruling([`${INFERENCE_ROOT}${INFERENCE_FLOOR}/${fileBase(file)}`, STAY_IN_CONTRACTS]);
-  }
-  return lowest === INFERENCE_TYPE_HOME
-    ? ruling([`${INFERENCE_ROOT}${INFERENCE_FLOOR}/${fileBase(file)}`, STAY_IN_CONTRACTS])
-    : planned(`${INFERENCE_ROOT}${lowest}/${fileBase(file)}`);
+  return lowest === undefined ? ruling([STAY_IN_CONTRACTS]) : planned(`${INFERENCE_ROOT}${lowest}/${fileBase(file)}`);
 }
 
 function kitDestination(file: string, { productionFiles }: DestinationFacts): Destination {
@@ -148,7 +172,7 @@ function packageDestination(file: string, { target, files }: Placed, consumers: 
     const below = belowDoor(consumers);
     return below === undefined
       ? planned(`${DOMAIN_ROOT}${one}/${DOMAIN_LOGIC}/${file.slice(file.lastIndexOf("/") + 1)}`)
-      : oneModule(`${SERVER_ROOT}${below}/`, files, file, `${SERVER_ROOT}${PRIMITIVES_AREA}/`);
+      : oneModule(`${SERVER_ROOT}${below}/`, file, { files, held: facts.productionFiles, into: `${SERVER_ROOT}${PRIMITIVES_AREA}/`, founds: true });
   }
   switch (one) {
     case "client":
@@ -156,7 +180,7 @@ function packageDestination(file: string, { target, files }: Placed, consumers: 
     case "inference":
       return inferenceDestination(file, files);
     case "db":
-      return oneModule(DB_ROOT, files, file);
+      return oneModule(DB_ROOT, file, { files, held: facts.productionFiles });
     default:
       return UNPLANNED;
   }
@@ -168,7 +192,7 @@ export function destinationOf(file: string, placed: Placed, consumers: Consumers
     case "package":
       return packageDestination(file, placed, consumers, facts);
     case "primitives":
-      return oneModule(`${SERVER_ROOT}${PRIMITIVES_AREA}/`, placed.files, file);
+      return oneModule(`${SERVER_ROOT}${PRIMITIVES_AREA}/`, file, { files: placed.files, held: facts.productionFiles, founds: true });
     case "kit":
       return kitDestination(file, facts);
     case "contracts":

@@ -107,7 +107,7 @@ export interface FileOrders {
   /** Source groups that leave this file, by destination. */
   readonly departs: readonly string[];
   /** Text this file gains, with the import lines it needs. */
-  readonly arrives: { readonly text: string; readonly imports: readonly ImportLine[] } | null;
+  readonly arrives: { readonly text: string; readonly imports: readonly ImportLine[]; readonly names: readonly string[] } | null;
   /** Re-export or import specifiers of a moved name to drop: the name, and the files their specifier may name. */
   readonly drops: readonly { readonly name: string; readonly sources: readonly string[] }[];
   /** Re-exports this door barrel gains, so moved code in another package can import a name through it. */
@@ -416,7 +416,7 @@ interface Building {
     string,
     {
       departs: string[];
-      arrives: { text: string; imports: ImportLine[]; headers: string[] } | null;
+      arrives: { text: string; imports: ImportLine[]; headers: string[]; names: string[] } | null;
       drops: FileOrders["drops"][number][];
       reexports: FileOrders["reexports"][number][];
     }
@@ -438,6 +438,7 @@ function addGroup(group: SurveyedGroup, plan: GroupPlan, building: Building): vo
     text: [arriving.arrives?.text ?? "", group.departure.text].filter((text) => text !== "").join("\n\n"),
     imports: [...(arriving.arrives?.imports ?? []), ...plan.importLines],
     headers: [...(arriving.arrives?.headers ?? []), ...(group.departure.header === "" ? [] : [group.departure.header])],
+    names: [...(arriving.arrives?.names ?? []), ...group.departure.names],
   };
   for (const { file, name, sources } of plan.drops) {
     orderOf(file).drops.push({ name, sources });

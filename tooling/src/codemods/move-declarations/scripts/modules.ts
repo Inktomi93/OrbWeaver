@@ -163,7 +163,7 @@ export interface DoorSpelling {
  * which names another directory module by its front door, else the door of `target`'s package that opens on it or on
  * the nearest index above it. A door that does not export `name` yet is named with the re-export it must gain.
  *
- * @throws Error naming the reason when no door opens on `target`.
+ * @throws Error naming the reason when no door opens on `target`, or its own package's specifier names no file.
  */
 export function spellThroughDoor(importer: string, target: string, name: string): DoorSpelling {
   const pkg = packageOf(target);
@@ -172,10 +172,14 @@ export function spellThroughDoor(importer: string, target: string, name: string)
   }
   if (packageOf(importer) === pkg) {
     const specifier = planSpecifier(importer, target, packageManifest);
-    const door = resolveModule(importer, specifier);
+    // the target itself may be a file this run creates, which no existence check finds
+    const door = planTarget(importer, specifier) === target ? target : resolveModule(importer, specifier);
+    if (door === null) {
+      throw new Error(`${specifier} from ${importer} names no module file: ${target} sits in a directory with no door`);
+    }
     return {
       specifier,
-      reexport: door === null || door === target || exportsName(door, name, target) ? null : { door, name, from: planSpecifier(door, target, packageManifest) },
+      reexport: door === target || exportsName(door, name, target) ? null : { door, name, from: planSpecifier(door, target, packageManifest) },
     };
   }
   const doors = [...doorsOf(pkg)].filter(([, opens]) => opens === target || (opens.endsWith("/index.ts") && target.startsWith(`${dirOf(opens)}/`)));

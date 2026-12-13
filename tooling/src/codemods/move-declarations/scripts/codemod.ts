@@ -8,7 +8,7 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode, TransformData } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
-import { deleteMembers } from "../../lib/members.ts";
+import { deleteMembers, leadingComments } from "../../lib/members.ts";
 import type { PlanReader } from "../../lib/plan.ts";
 import { isRecord, parsePlan, planEntries, planList, planValue } from "../../lib/plan.ts";
 import { KEYED } from "../../lib/positions.ts";
@@ -185,6 +185,29 @@ function importEdits(top: Node, lines: readonly ImportLine[]): readonly Edit[] {
   return edits;
 }
 
+// Where arriving text goes: before the first statement past the imports that names an arriving declaration, with the
+// comments directly above it, so a value that statement reads as the module loads is declared first; null for the end.
+function arrivalAt(top: Node, names: ReadonlySet<string>): number | null {
+  const reader = top
+    .children()
+    .find(
+      (child) =>
+        child.kind() !== "import_statement" &&
+        child.kind() !== "comment" &&
+        child.findAll({ rule: { kind: "identifier" } }).some((identifier) => names.has(identifier.text())),
+    );
+  return reader === undefined ? null : (leadingComments(reader)[0] ?? reader).range().start.index;
+}
+
+// The edit that brings arriving text in: before its first reader, else at the file's end.
+function arrivalEdit(top: Node, arrives: NonNullable<FileOrders["arrives"]>): Edit {
+  const at = arrivalAt(top, new Set(arrives.names));
+  const end = top.range().end.index;
+  return at === null
+    ? { startPos: end, endPos: end, insertedText: `${top.text().endsWith("\n") ? "\n" : "\n\n"}${arrives.text}\n` }
+    : { startPos: at, endPos: at, insertedText: `${arrives.text}\n\n` };
+}
+
 function edit(top: Node, file: string, plan: string, orders: FileOrders): readonly Edit[] {
   const edits: Edit[] = [];
   if (orders.departs.length > 0) {
@@ -206,8 +229,7 @@ function edit(top: Node, file: string, plan: string, orders: FileOrders): readon
   }
   if (orders.arrives !== null) {
     edits.push(...importEdits(top, orders.arrives.imports));
-    const end = top.range().end.index;
-    edits.push({ startPos: end, endPos: end, insertedText: `${top.text().endsWith("\n") ? "\n" : "\n\n"}${orders.arrives.text}\n` });
+    edits.push(arrivalEdit(top, orders.arrives));
     count("arrived", file);
   }
   const drops = dropped(top, file, orders.drops);

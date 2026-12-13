@@ -1,0 +1,1 @@
+{ "moves": [{ "row": "packages/server/src/domain/rpg/verbs/modes.ts:MODES", "to": "packages/server/src/primitives/serde/enums.ts" }] }

@@ -35,7 +35,7 @@ import type { NativeWorld } from "../native.ts";
 import { eachDescendant, lineOf } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { Consumers, Destination, FunctionHome, Home, Placed } from "./function-destinations.ts";
-import { belowDoor, destinationOf } from "./function-destinations.ts";
+import { belowDoor, destinationOf, KIT_AREAS } from "./function-destinations.ts";
 
 const CONTRACTS = "packages/contracts/src/";
 const SERVER_PACKAGE = "server";
@@ -246,9 +246,13 @@ function readersOf(world: NativeWorld, declared: readonly Declared[]): ReadonlyM
   return readers;
 }
 
+/** The contracts areas named apart from the server domain that owns their vocabulary. */
+const AREA_DOMAINS: Readonly<Record<string, string>> = { session: "sessions", theme: "settings" };
+
 // The domain a file speaks for: a server domain's own file, or a contracts area named after a domain folder.
 function domainOfFile(file: string, domainNames: ReadonlySet<string>): string | null {
-  const domain = DOMAIN_FILE.exec(file)?.[1] ?? CONTRACTS_AREA.exec(file)?.[1];
+  const area = CONTRACTS_AREA.exec(file)?.[1];
+  const domain = DOMAIN_FILE.exec(file)?.[1] ?? (area === undefined ? undefined : (AREA_DOMAINS[area] ?? area));
   return domain !== undefined && domainNames.has(domain) ? domain : null;
 }
 
@@ -292,9 +296,8 @@ function serverPlaced(domains: readonly string[], vocabulary: readonly string[])
 }
 
 // The five homes, for a function read by `packages` and, within the server, by `domains`. Logic several packages compute
-// stays in contracts when its text names a domain or its contracts area is named after a workspace package, whose
-// vocabulary it carries; only domain-free logic goes to kit.
-function placed({ packages, domains, keptBy }: Consumers, vocabulary: readonly string[], packageArea: boolean): Home {
+// is shared wire logic and stays in contracts, unless its area is one of `KIT_AREAS` and its text names no domain.
+function placed({ packages, domains, keptBy }: Consumers, vocabulary: readonly string[], kitArea: boolean): Home {
   if (keptBy.length > 0) {
     return { home: "contracts", target: [] };
   }
@@ -302,7 +305,7 @@ function placed({ packages, domains, keptBy }: Consumers, vocabulary: readonly s
     return { home: "unread", target: [] };
   }
   if (packages.length > 1) {
-    return { home: vocabulary.length > 0 || packageArea ? "contracts" : KIT_PACKAGE, target: [] };
+    return { home: kitArea && vocabulary.length === 0 ? KIT_PACKAGE : "contracts", target: [] };
   }
   const [only = ""] = packages;
   return only === SERVER_PACKAGE ? serverPlaced(domains, vocabulary) : { home: "package", target: [only] };
@@ -378,8 +381,6 @@ interface Census {
   readonly readers: ReadonlyMap<string, Readers>;
   readonly vocabulary: ReadonlyMap<string, readonly string[]>;
   readonly domainNames: ReadonlySet<string>;
-  /** The workspace packages, whose names a contracts area may carry. */
-  readonly packageNames: ReadonlySet<string>;
 }
 
 // An exported type is a wire shape: it stays in contracts whoever reads it.
@@ -395,9 +396,8 @@ function homeOf({ row, file, kind, exported }: Declared, census: Census, homes: 
     return undefined;
   }
   const consumers = consumersOf(read, homes, census.domainNames);
-  const area = CONTRACTS_AREA.exec(file)?.[1];
-  const packageArea = area !== undefined && census.packageNames.has(area);
-  return { ...placed(consumers, census.vocabulary.get(row) ?? [], packageArea), files: consumers.files };
+  const kitArea = KIT_AREAS.has(CONTRACTS_AREA.exec(file)?.[1] ?? "");
+  return { ...placed(consumers, census.vocabulary.get(row) ?? [], kitArea), files: consumers.files };
 }
 
 function settle(declared: readonly Declared[], census: Census): ReadonlyMap<string, Placed> {
@@ -481,8 +481,7 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
   const domainNames = new Set(production.flatMap((source) => DOMAIN_FILE.exec(world.siteOf(source).file)?.[1] ?? []));
   const declared = production.filter((source) => world.siteOf(source).file.startsWith(CONTRACTS)).flatMap((source) => declaredIn(world, source));
   const productionFiles = new Set(production.map((source) => world.siteOf(source).file));
-  const packageNames = new Set([...productionFiles].flatMap((file) => PACKAGE_FILE.exec(file)?.[1] ?? []));
-  const census = { readers: readersOf(world, declared), vocabulary: vocabularyOf(world, declared, domainNames), domainNames, packageNames };
+  const census = { readers: readersOf(world, declared), vocabulary: vocabularyOf(world, declared, domainNames), domainNames };
   const homes = settle(declared, census);
   const placedRows = declared.map(({ row, file }) => {
     const home: Placed = homes.get(row) ?? { home: "unread", target: [], files: [] };
