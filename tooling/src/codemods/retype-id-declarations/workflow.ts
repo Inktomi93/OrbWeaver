@@ -1,25 +1,43 @@
+import type { TransformData } from "codemod/ast-grep";
 import type { WorkflowContext } from "codemod/workflow";
-import { forEachFile, step } from "codemod/workflow";
+import { commitChanges, forEachFile, step } from "codemod/workflow";
+import { keyedPlan } from "../keyed-plan.ts";
 import { runTransform } from "../run-transform.ts";
-import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
+import codemod, { getSelector as codemodSelector, readBrandFlowRows } from "./scripts/codemod.ts";
+import { DEFAULT_ROWS_FILE } from "./scripts/plan-file.ts";
 
 interface Params {
-  /** Path, relative to the target directory, of the JSON array of \{ file, line, name, brand, module \} rows pnpm brand-flow listed */
+  /** Path, relative to the target directory, of the keyed plan */
   readonly rows?: string;
+  /** Path, relative to the target directory, of the producer's positions (pnpm brand-flow's rows by file, line and name): key them into the plan and rewrite nothing */
+  readonly positions?: string;
 }
 
+const LANGUAGES = [
+  ["typescript", "**/*.ts"],
+  ["tsx", "**/*.tsx"],
+] as const;
+const EXCLUDE = ["**/node_modules/**", "**/codemods/*/tests*/**"];
+
 export default async function main({ params, target }: WorkflowContext<Params>): Promise<void> {
-  const transformParams = { rows: params["rows"] ?? "codemod-brand-rows.json" };
-  await step(
-    "Retype id-named string declarations as their brand: TypeScript files",
-    forEachFile({ include: ["**/*.ts"], exclude: ["**/node_modules/**", "**/codemods/*/tests*/**"], language: "typescript" }, (file) =>
-      runTransform(file, codemod, codemodSelector, { params: transformParams, language: "typescript", targetDir: target }),
-    ),
-  );
-  await step(
-    "Retype id-named string declarations as their brand: TSX files",
-    forEachFile({ include: ["**/*.tsx"], exclude: ["**/node_modules/**", "**/codemods/*/tests*/**"], language: "tsx" }, (file) =>
-      runTransform(file, codemod, codemodSelector, { params: transformParams, language: "tsx", targetDir: target }),
-    ),
-  );
+  const plan = params.rows ?? DEFAULT_ROWS_FILE;
+  const positions = params.positions;
+  const transformParams = { rows: plan, ...(positions === undefined ? {} : { positions }) };
+  const given = positions === undefined ? 0 : await step("Read the producer's positions", () => readBrandFlowRows(positions).length);
+  const outputs: (TransformData | undefined)[] = [];
+  for (const [language, include] of LANGUAGES) {
+    const run = await step(
+      `${positions === undefined ? "Retype id-named string declarations as their brand" : "Key the positions"} (${language})`,
+      forEachFile({ include: [include], exclude: EXCLUDE, language }, (file) =>
+        runTransform(file, codemod, codemodSelector, { params: transformParams, language, targetDir: target }),
+      ),
+    );
+    outputs.push(...run.outputs);
+  }
+  if (positions !== undefined) {
+    await step("Write the keyed plan", () => {
+      commitChanges([...keyedPlan(plan, given, outputs)]);
+      return null;
+    });
+  }
 }

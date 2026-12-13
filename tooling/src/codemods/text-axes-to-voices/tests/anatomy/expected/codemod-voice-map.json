@@ -1,36 +1,26 @@
 [
   {
-    "file": "a.tsx",
-    "line": 1,
-    "column": 1,
+    "site": "a.tsx#module#0",
     "before": "import { DIALOG_SCROLL_CLASS } from \"@orb/ui/dialog\";",
     "after": "import { DialogBody } from \"@orb/ui/layout\";"
   },
   {
-    "file": "a.tsx",
-    "line": 2,
-    "column": 14,
+    "site": "a.tsx#module#1",
     "before": "<Stack className={DIALOG_SCROLL_CLASS}>",
     "after": "<DialogBody>"
   },
   {
-    "file": "a.tsx",
-    "line": 2,
-    "column": 57,
+    "site": "a.tsx#module#2",
     "before": "</Stack>",
     "after": "</DialogBody>"
   },
   {
-    "file": "a.tsx",
-    "line": 3,
-    "column": 23,
+    "site": "a.tsx#module#4",
     "before": "<Stack>",
     "after": "<DialogBody>"
   },
   {
-    "file": "a.tsx",
-    "line": 3,
-    "column": 34,
+    "site": "a.tsx#module#5",
     "before": "</Stack>",
     "after": "</DialogBody>"
   }

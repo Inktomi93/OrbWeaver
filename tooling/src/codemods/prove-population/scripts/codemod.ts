@@ -4,14 +4,20 @@
 // becomes a `present(...)` narrowing, so a missing row throws instead of comparing `undefined`.
 // A filtered list held empty (`expect(rows.filter(p)).toEqual([])`, `.toHaveLength(0)`, `.length).toBe(0)`) proves
 // `rows` the same way. A source that is empty on purpose needs a positive control instead, so the `skips` param names
-// a JSON array in the target directory of `<path>:<line>:<ordinal>` filter sites to leave for hand review; the ordinal
-// counts filter sites on the `expect` line.
+// a keyed plan in the target of filter sites to leave for hand review: `[{ "site": "<path>#<enclosing names>#<ordinal>" }]`,
+// the ordinal counting the scope's filter sites. A dry run warns each filter site's key. The `positions` param keys
+// a JSON array of `<path>:<line>:<ordinal>` filter sites, the ordinal counting them on the `expect` line, into that
+// plan in a run that rewrites nothing.
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files } from "codemod/files";
-import { failStep } from "codemod/runtime";
+import { warn } from "codemod/runtime";
 import path from "path";
+import { PlanError, planList, planSites, planString, readPlan } from "../../lib/plan.ts";
+import type { PositionedEntry } from "../../lib/positions.ts";
+import { KEYED, keyPositions, parseLineOrdinal, ShapeKeys, UNKEYED } from "../../lib/positions.ts";
+import { DEFAULT_SKIPS_FILE } from "./plan-file.ts";
 
 const DOOR = "@orb/testkit/iso";
 const KIT_ROOT = "tests/support/";
@@ -103,25 +109,35 @@ interface Planned {
   readonly edits: Edit[];
   readonly helpers: Set<string>;
   readonly file: string;
-  readonly skipped: ReadonlySet<string>;
-  readonly filterSitesPerLine: Map<number, number>;
+  readonly skipped: ReadonlyMap<string, true>;
+  readonly filterKeys: ShapeKeys;
+  /** Every filter site, in source order, for a keying run. */
+  readonly filterSites: SgNode<TS>[];
   readonly counts: Counts;
 }
 
-// The skips file lives in the target directory so a directory fixture can carry its own.
-const DEFAULT_SKIPS_FILE = "codemod-prove-population-skips.json";
+/** The filter sites the skips plan names, or none when the target holds no such file. */
+function readSkipped(skipsFile: string): ReadonlyMap<string, true> {
+  return files.exists(skipsFile)
+    ? readPlan(
+        skipsFile,
+        planSites(() => true),
+      )
+    : new Map();
+}
 
-/** The `<path>:<line>:<ordinal>` filter sites the skips file names, or none when the target holds no such file. */
-function readSkipped(skipsFile: string): ReadonlySet<string> {
-  if (!files.exists(skipsFile)) {
-    return new Set();
-  }
-  const parsed: unknown = JSON.parse(files.read(skipsFile));
-  const sites = Array.isArray(parsed) ? parsed.filter((site) => typeof site === "string") : [];
-  if (!Array.isArray(parsed) || sites.length !== parsed.length) {
-    failStep(`${skipsFile}: expected an array of "<path>:<line>:<ordinal>" filter sites`);
-  }
-  return new Set(sites);
+/** The `<path>:<line>:<ordinal>` filter sites a keying run reads. */
+export function readSkipPositions(positionsFile: string): readonly PositionedEntry[] {
+  return readPlan(
+    positionsFile,
+    planList((value, at) => {
+      const position = parseLineOrdinal(planString(value, at));
+      if (position === undefined) {
+        throw new PlanError(at, "a <path>:<line>:<ordinal> filter site");
+      }
+      return { position, payload: {} };
+    }),
+  );
 }
 
 function planChain(expectCall: SgNode<TS>, subject: SgNode<TS>, plan: Planned): void {
@@ -215,10 +231,10 @@ function planProven(expectCall: SgNode<TS>, subject: SgNode<TS>, plan: Planned):
   if (filter === null) {
     return;
   }
-  const line = expectCall.range().start.line + 1;
-  const ordinal = plan.filterSitesPerLine.get(line) ?? 0;
-  plan.filterSitesPerLine.set(line, ordinal + 1);
-  if (plan.skipped.has(`${plan.file}:${String(line)}:${String(ordinal)}`)) {
+  const key = plan.filterKeys.keyOf(expectCall);
+  plan.filterSites.push(expectCall);
+  warn(`filter site ${key}`, { site: key });
+  if (plan.skipped.has(key)) {
     count(plan.counts.skips, "planned-skip");
     return;
   }
@@ -296,12 +312,14 @@ const codemod: Codemod<TS> = (root, options) => {
     return Promise.resolve({ edit: null, data: { edits: {}, skips: { "helper-file": 1 } } });
   }
   const rootNode = root.root();
+  const positions = options.params["positions"];
   const plan: Planned = {
     edits: [],
     helpers: new Set(),
     file: root.relativeFilename(),
-    skipped: readSkipped(options.params["skips"] ?? DEFAULT_SKIPS_FILE),
-    filterSitesPerLine: new Map(),
+    skipped: positions === undefined ? readSkipped(options.params["skips"] ?? DEFAULT_SKIPS_FILE) : new Map(),
+    filterKeys: new ShapeKeys(root.relativeFilename()),
+    filterSites: [],
     counts: { edits: {}, skips: {} },
   };
   for (const expectCall of rootNode.findAll(EXPECT_CALL)) {
@@ -315,6 +333,10 @@ const codemod: Codemod<TS> = (root, options) => {
     }
     planChain(expectCall, subject, plan);
     planProven(expectCall, subject, plan);
+  }
+  if (positions !== undefined) {
+    const keyed = keyPositions(plan.file, plan.filterSites, readSkipPositions(positions));
+    return Promise.resolve({ edit: null, data: { [KEYED]: keyed[KEYED], [UNKEYED]: keyed[UNKEYED] } });
   }
   const edit = plan.edits.length === 0 ? null : rootNode.commitEdits([...plan.edits, ...importEdits(rootNode, moduleFor(filename), plan.helpers)]);
   // An interface has no index signature, so the counts go out as a literal `TransformData` accepts.

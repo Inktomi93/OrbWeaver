@@ -90,10 +90,14 @@ const PATTERN_PARENTS: ReadonlyMap<string, string | undefined> = new Map([
 
 const sameNode = <N extends Syntax<N>>(a: N | null | undefined, b: N): boolean => a !== null && a !== undefined && a.id() === b.id();
 
-/** The name node of a declaration: its name field, or the member itself in an enum body. */
+/**
+ * The name node of a declaration: its name field, or the member itself in an enum body. A rest parameter names its
+ * identifier, as the checker's parameter name does, not its `...`.
+ */
 function nameOf<N extends Syntax<N>>(declaration: N): N | null {
   const field = NAME_FIELDS.get(declaration.kind());
-  return field === undefined ? null : declaration.field(field);
+  const name = field === undefined ? null : declaration.field(field);
+  return name?.kind() === "rest_pattern" ? (name.children().find((child) => child.isNamed()) ?? name) : name;
 }
 
 function isDeclaredName<N extends Syntax<N>>(node: N, parent: N): boolean {

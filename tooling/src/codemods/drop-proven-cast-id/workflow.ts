@@ -1,25 +1,44 @@
+import type { TransformData } from "codemod/ast-grep";
 import type { WorkflowContext } from "codemod/workflow";
-import { forEachFile, step } from "codemod/workflow";
+import { commitChanges, forEachFile, step } from "codemod/workflow";
+import { keyedPlan } from "../keyed-plan.ts";
+import { readPositionList } from "../lib/positions.ts";
 import { runTransform } from "../run-transform.ts";
 import codemod, { getSelector as codemodSelector } from "./scripts/codemod.ts";
+import { DEFAULT_SITES_FILE } from "./scripts/plan-file.ts";
 
 interface Params {
-  /** Path, relative to the target directory, of the JSON array of 'path:line' sites the lint rule proved redundant */
+  /** Path, relative to the target directory, of the keyed plan of sites the lint rule proved redundant */
   readonly sites?: string;
+  /** Path, relative to the target directory, of the rule's findings as a JSON array of path:line:column positions: key them into the plan and rewrite nothing */
+  readonly positions?: string;
 }
 
+const LANGUAGES = [
+  ["typescript", "**/*.ts"],
+  ["tsx", "**/*.tsx"],
+] as const;
+const EXCLUDE = ["**/node_modules/**", "**/codemods/*/tests*/**"];
+
 export default async function main({ params, target }: WorkflowContext<Params>): Promise<void> {
-  const transformParams = { sites: params["sites"] ?? "codemod-cast-id-sites.json" };
-  await step(
-    "Drop proven-redundant castId calls: TypeScript files",
-    forEachFile({ include: ["**/*.ts"], exclude: ["**/node_modules/**", "**/codemods/*/tests*/**"], language: "typescript" }, (file) =>
-      runTransform(file, codemod, codemodSelector, { params: transformParams, language: "typescript", targetDir: target }),
-    ),
-  );
-  await step(
-    "Drop proven-redundant castId calls: TSX files",
-    forEachFile({ include: ["**/*.tsx"], exclude: ["**/node_modules/**", "**/codemods/*/tests*/**"], language: "tsx" }, (file) =>
-      runTransform(file, codemod, codemodSelector, { params: transformParams, language: "tsx", targetDir: target }),
-    ),
-  );
+  const sites = params.sites ?? DEFAULT_SITES_FILE;
+  const positions = params.positions;
+  const transformParams = { sites, ...(positions === undefined ? {} : { positions }) };
+  const given = positions === undefined ? 0 : await step("Read the findings", () => readPositionList(positions).length);
+  const outputs: (TransformData | undefined)[] = [];
+  for (const [language, include] of LANGUAGES) {
+    const run = await step(
+      `${positions === undefined ? "Drop proven-redundant castId calls" : "Key the findings"} (${language})`,
+      forEachFile({ include: [include], exclude: EXCLUDE, language }, (file) =>
+        runTransform(file, codemod, codemodSelector, { params: transformParams, language, targetDir: target }),
+      ),
+    );
+    outputs.push(...run.outputs);
+  }
+  if (positions !== undefined) {
+    await step("Write the keyed plan", () => {
+      commitChanges([...keyedPlan(sites, given, outputs)]);
+      return null;
+    });
+  }
 }

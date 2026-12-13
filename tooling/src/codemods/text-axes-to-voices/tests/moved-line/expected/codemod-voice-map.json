@@ -1,0 +1,7 @@
+[
+  {
+    "site": "a.tsx#module#2",
+    "before": "<Text size=\"micro\">",
+    "after": "<Text voice=\"gloss\">"
+  }
+]

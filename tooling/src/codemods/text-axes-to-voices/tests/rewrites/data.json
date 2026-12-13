@@ -1,0 +1,10 @@
+[
+  {
+    "data": {
+      "replaced": {
+        "jsx_opening_element": 1
+      }
+    },
+    "file": "a.tsx"
+  }
+]

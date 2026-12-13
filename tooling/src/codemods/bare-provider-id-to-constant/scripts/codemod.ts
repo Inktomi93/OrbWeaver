@@ -182,7 +182,10 @@ const isTypeOnly = (node: SgNode<TS>): boolean => node.children().some((child) =
 // The specifiers of the constants' module that import one of `names` as a type only: the value import replaces them.
 function typeOnlySpecifiers(statements: readonly SgNode<TS>[], names: ReadonlySet<string>): readonly SgNode<TS>[] {
   return statements
-    .filter((statement) => stringText(statement.field("source")) === CONSTANT_MODULE)
+    .filter((statement) => {
+      const source = statement.field("source");
+      return source !== null && stringText(source) === CONSTANT_MODULE;
+    })
     .flatMap((statement) =>
       statement
         .findAll({ rule: { kind: "import_specifier" } })
