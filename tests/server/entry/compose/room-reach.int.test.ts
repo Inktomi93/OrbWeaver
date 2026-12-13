@@ -199,11 +199,11 @@ test("a failed regex reach capture is logged and cannot fault the confirmed dele
       "room-reach: pre-write delete capture failed; the delete proceeds unannounced",
     );
     expect(frames).toEqual([]);
-    expect((await services.regex.listScripts({ principal: callerPrincipal })).filter(({ id }) => id === script.id)).toEqual([]);
+    expect(await services.regex.listScripts({ principal: callerPrincipal })).not.toContainEqual(expect.objectContaining({ id: script.id }));
   } finally {
     await withheld.lift();
   }
-  expect((await services.regex.listForChat({ principal: callerPrincipal, chatId: room.id })).filter(({ id }) => id === script.id)).toEqual([]);
+  expect(await services.regex.listForChat({ principal: callerPrincipal, chatId: room.id })).not.toContainEqual(expect.objectContaining({ id: script.id }));
 });
 
 test("a failed document reach is logged without rejecting or rolling back its already-committed rename", async ({

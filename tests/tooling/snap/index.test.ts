@@ -499,7 +499,7 @@ test("#1127 the --matrix stage refusal states that every cell is stage-scoped an
 // still parses clean. Without this, "the refusal exists" would also pass on a tree that refused always.
 test("#1127 CONTROL: --matrix with a stage arm raises no stage refusal at all", () => {
   for (const stageArm of ["--isolated", "--dirty"]) {
-    expect(parseSnapArgs(["/", "--matrix", stageArm]).errors.filter((error) => error.startsWith("--matrix requires"))).toEqual([]);
+    expect(parseSnapArgs(["/", "--matrix", stageArm]).errors).toEqual([]);
   }
 });
 

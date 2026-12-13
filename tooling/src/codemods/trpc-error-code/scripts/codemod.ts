@@ -119,8 +119,8 @@ function rewriteCast(cast: SgNode<TS>, bytes: Uint8Array): Rewrite | null {
   }
   const subject = cast.child(0)?.text() ?? "";
   const code = data.parent();
-  if (propertyIs(code, "code") && isSame(code?.field("object"), data)) {
-    const edits: Edit[] = [(code as SgNode<TS>).replace(`${HELPER}(${subject})`)];
+  if (code !== null && propertyIs(code, "code") && isSame(code.field("object"), data)) {
+    const edits: Edit[] = [code.replace(`${HELPER}(${subject})`)];
     const statement = statementOf(data);
     const guard = statement === null ? null : precedingGuard(statement, subject);
     if (guard !== null) {

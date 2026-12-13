@@ -1,0 +1,1 @@
+{ "name": "getLog", "from": "#foundation/observability", "declaredIn": "log/logger.ts" }

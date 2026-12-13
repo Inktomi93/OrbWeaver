@@ -1,0 +1,20 @@
+{
+  "interfaces": [
+    {
+      "row": "a.ts:TitleRevealProps",
+      "modes": [
+        [
+          "action"
+        ],
+        [
+          "control",
+          "frame"
+        ],
+        [
+          "fill",
+          "frame"
+        ]
+      ]
+    }
+  ]
+}

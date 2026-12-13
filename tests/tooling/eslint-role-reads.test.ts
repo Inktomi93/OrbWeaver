@@ -52,10 +52,7 @@ async function findings(rule: string, body: string, path = PROBE): Promise<reado
     },
     { filename: fileName },
   );
-  expect(
-    found.filter(({ fatal }) => fatal === true),
-    body,
-  ).toEqual([]);
+  expect(found, body).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === rule);
 }
 

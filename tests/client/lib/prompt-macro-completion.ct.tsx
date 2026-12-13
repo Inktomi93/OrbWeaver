@@ -25,7 +25,7 @@ test("typing {{c lists each category once and logs no duplicate-key error", asyn
   expect(headers.length).toBeGreaterThan(1);
   expect(rows).toBeGreaterThan(headers.length);
   expect(new Set(headers).size).toBe(headers.length);
-  expect(errors.filter((text) => text.includes("same key"))).toEqual([]);
+  expect(errors).not.toContainEqual(expect.stringContaining("same key"));
 });
 
 test("a block macro reached through search inserts its whole pair with the caret in the body", async ({ mount, page }) => {

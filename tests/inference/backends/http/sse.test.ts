@@ -5,7 +5,7 @@
 // forwards every other byte as sent, including a tail that outgrew the limit.
 
 import { ProviderError } from "@orb/inference";
-import { errorChainMessages } from "@orb/testkit/iso";
+import { errorChainMessages, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { encodeSseData, parseOpenAiSse, SSE_BUFFER_LIMIT, SSE_DONE_LINE, sseFrameTransform } from "#inference/backends/http/sse.ts";
 
@@ -75,7 +75,7 @@ test("a data line that opens with a key is a final protocol error that keeps no 
   expect(events).toStrictEqual([{ n: 1 }]);
   expect(failure).toBeInstanceOf(ProviderError);
   expect(failure).toMatchObject({ kind: "invalid", retryable: false });
-  expect(errorChainMessages(failure).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
+  expect(nonEmpty(errorChainMessages(failure)).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
 });
 
 // The refusal is a protocol error by type, so its finality never rests on how a transport classifier reads its words.

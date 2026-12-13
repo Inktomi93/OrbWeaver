@@ -1,0 +1,27 @@
+[
+  {
+    "data": {
+      "rewritten": {
+        "CUSTOM_OPENAI_PROVIDER_ID": 2,
+        "LITEROUTER_PROVIDER_ID": 1,
+        "NANOGPT_PROVIDER_ID": 1,
+        "OPENAI_PROVIDER_ID": 3,
+        "OPENROUTER_PROVIDER_ID": 1,
+        "VLLM_PROVIDER_ID": 2
+      },
+      "sites": [
+        "input.ts#module#0",
+        "input.ts#module#1",
+        "input.ts#module#2",
+        "input.ts#module#3",
+        "input.ts#module#4",
+        "input.ts#module#5",
+        "input.ts#module#6",
+        "input.ts#module#7",
+        "input.ts#module#8",
+        "input.ts#counter#0"
+      ]
+    },
+    "file": "input.ts"
+  }
+]

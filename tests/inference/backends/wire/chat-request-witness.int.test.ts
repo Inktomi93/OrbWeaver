@@ -30,7 +30,7 @@ import type {
 import { mediaPart, toChatRequest } from "@orb/inference";
 import { projectJsonSchema, projectToolInput } from "@orb/kit/json-schema";
 import type { MessageRole } from "@orb/kit/message-role";
-import { forEachNonEmpty } from "@orb/testkit/iso";
+import { forEachNonEmpty, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { carriesHistory } from "@orb/testkit/node/helpers";
 import { z } from "zod";
@@ -519,7 +519,7 @@ const ATTACHMENTS = [
 type Attachment = (typeof ATTACHMENTS)[number];
 // Every type the composer offers only where the route carries it is walked, so a converter's verdict on one is read off a real turn.
 test("the attachment walk covers every type the composer offers beside pictures and video", () => {
-  expect(CARRIED_ONLY_ATTACHMENT_TYPES.filter((type) => !ATTACHMENTS.some((attachment) => attachment.type === type))).toStrictEqual([]);
+  expect(nonEmpty(CARRIED_ONLY_ATTACHMENT_TYPES).filter((type) => !ATTACHMENTS.some((attachment) => attachment.type === type))).toStrictEqual([]);
 });
 const TAKES_EVERY_KIND = chatCapability({ reasoning: { mode: "none", enabled: false }, input: ["text", ...new Set(ATTACHMENTS.map(({ kind }) => kind))] });
 const DROP_CODE_OF = {

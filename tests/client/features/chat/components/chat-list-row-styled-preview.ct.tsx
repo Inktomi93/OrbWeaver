@@ -10,6 +10,7 @@ import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { ROOM_PROCEDURES, routeAuthConfig, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import { createFirstBootHarness, seedCorpusConnections } from "@orb/testkit/node/composed";
 import { CHAT_LIST_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
 
@@ -41,5 +42,5 @@ test("a room ending on a styled reply shows the reply's words in its chats-list 
   const row = page.getByRole("list", { name: CHAT_LIST_NAME, exact: true }).locator('[data-slot="list-row-root"]').first();
   await expect(row).toContainText("Sola leans in the doorway. Mood: wary");
   const shown = (await row.textContent()) ?? "";
-  expect(SOURCE_MARKERS.filter((marker) => shown.includes(marker))).toEqual([]);
+  expect(nonEmpty(SOURCE_MARKERS).filter((marker) => shown.includes(marker))).toEqual([]);
 });

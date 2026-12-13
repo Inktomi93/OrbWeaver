@@ -1,0 +1,2 @@
+a.ts(5,18): error TS2741: Property 'funderUserId' is missing in type '{ prompt: string; }' but required in type 'SideCall'.
+a.ts(7,16): error TS2741: Property 'funderUserId' is missing in type '{ prompt: string; }' but required in type 'SideCall'.

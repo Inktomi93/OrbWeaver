@@ -76,7 +76,9 @@ test("a direct GPT turn stating penalties, a seed and stop stays on chat complet
   const sent = await sentOn(OPENAI, "gpt-4.1", "auto", PENALTIES_SEED_STOP);
   expect(sent.path).toBe("/v1/chat/completions");
   expect(sent.body).toMatchObject({ ["frequency_penalty"]: 0.5, ["presence_penalty"]: 0.2, seed: 3, stop: ["XYZ"] });
-  expect(sent.warnings.filter((warning) => DROP_CODES.includes(warning.code))).toEqual([]);
+  for (const code of DROP_CODES) {
+    expect(sent.warnings).not.toContainEqual(expect.objectContaining({ code }));
+  }
   // Control: the same connection sends a turn stating none of them on its native Responses route.
   expect((await sentOn(OPENAI, "gpt-4.1", "auto", {})).path).toBe("/v1/responses");
 });

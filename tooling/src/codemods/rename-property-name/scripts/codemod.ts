@@ -10,6 +10,7 @@ import type { Codemod, GetSelector, RuleConfig } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 const DEFAULT_CONFIG_FILE = "codemod-rename-name.json";
 const NAME_SHAPE = /^[A-Za-z_$][\w$]*$/u;
@@ -34,8 +35,8 @@ function readConfig(targetDir: string, params: Record<string, string>): RenameCo
     return checked(params["from"], params["to"]);
   }
   const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, DEFAULT_CONFIG_FILE)));
-  const candidate = parsed !== null && typeof parsed === "object" ? (parsed as Partial<Record<keyof RenameConfig, unknown>>) : {};
-  return checked(candidate.from, candidate.to);
+  const candidate = isRecord(parsed) ? parsed : undefined;
+  return checked(candidate?.["from"], candidate?.["to"]);
 }
 
 const ANY_NAME: RuleConfig<TS> = { rule: { any: NAME_KINDS.map((kind) => ({ kind })) } };

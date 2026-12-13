@@ -8,7 +8,7 @@ import { PLUGIN_UI_ROUTE } from "@orb/contracts/plugin";
 import type { PluginId } from "@orb/kit/ids";
 import { routeTrpc, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { createCorpusReadResponder } from "@orb/testkit/iso";
+import { createCorpusReadResponder, nonEmpty } from "@orb/testkit/iso";
 import { makePluginRow, makePluginScriptedPage } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import type { PluginProtocolStory } from "./_ct-stories.tsx";
@@ -178,7 +178,7 @@ test("a scripted guest enumerates exactly the reviewed global surface, holds non
   const rendered = await page.getByText(SURFACE_TEXT).textContent();
   const surface = z.array(z.array(z.string())).parse(JSON.parse(z.string().parse(rendered).slice(SURFACE_TEXT.length)));
   expect(surface).toEqual(GUEST_SURFACE);
-  expect(surface.flat().filter((name) => PAGE_AMBIENT.includes(name))).toEqual([]);
+  expect(nonEmpty(surface.flat()).filter((name) => PAGE_AMBIENT.includes(name))).toEqual([]);
 
   // The Worker thread around the engine holds no network either: the worker deletes it once the engine has loaded.
   const [worker] = page.workers();

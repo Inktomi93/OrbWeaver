@@ -21,6 +21,7 @@ import {
   trpcError,
 } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -296,10 +297,10 @@ test("across a Stop, the streamed text stays painted once and the transcript nev
   const frames = await sampling;
   const swap = frames.findIndex((frame) => frame.kept);
   expect(swap).toBeGreaterThanOrEqual(0);
-  expect(frames.filter((frame) => frame.copies === 0)).toEqual([]);
-  expect(frames.filter((frame) => frame.scrollHeight < before - SHRINK_TOLERANCE_PX)).toEqual([]);
+  expect(nonEmpty(frames).filter((frame) => frame.copies === 0)).toEqual([]);
+  expect(nonEmpty(frames).filter((frame) => frame.scrollHeight < before - SHRINK_TOLERANCE_PX)).toEqual([]);
   // From the swap on, the kept row alone carries the reply: the bubble has left and the text shows exactly once.
-  expect(frames.slice(swap).filter((frame) => frame.bubble || frame.copies !== 1)).toEqual([]);
+  expect(nonEmpty(frames.slice(swap)).filter((frame) => frame.bubble || frame.copies !== 1)).toEqual([]);
   expect(frames.length - swap).toBeGreaterThan(FRAMES_PAST_SWAP);
 });
 

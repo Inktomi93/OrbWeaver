@@ -1,0 +1,112 @@
+[
+  {
+    "data": {
+      "patterns": [
+        "a key=a rest=false path=a",
+        "renamed key=b rest=false path=b",
+        "c key=c rest=false path=c",
+        "f key=0 rest=false path=d.e.0",
+        "g key=2 rest=false path=d.e.2",
+        "rest key=- rest=true path=",
+        "h key=0 rest=false path=0",
+        "tail key=- rest=true path=",
+        "plain key=- rest=false path="
+      ],
+      "sites": [
+        {
+          "inScope": [
+            "ctx",
+            "deps",
+            "hoisted",
+            "imported",
+            "outer",
+            "patterns"
+          ],
+          "nearest": "ctx parameter line 6",
+          "parameter": "ctx line 6"
+        },
+        {
+          "inScope": [
+            "ctx",
+            "deps",
+            "early",
+            "hoisted",
+            "imported",
+            "outer",
+            "patterns"
+          ],
+          "nearest": "ctx declaration line 10",
+          "parameter": "deps line 6"
+        },
+        {
+          "inScope": [
+            "ctx",
+            "deps",
+            "early",
+            "hoisted",
+            "imported",
+            "index",
+            "item",
+            "outer",
+            "patterns"
+          ],
+          "nearest": "index loop line 13",
+          "parameter": null
+        },
+        {
+          "inScope": [
+            "ctx",
+            "deps",
+            "early",
+            "hoisted",
+            "imported",
+            "outer",
+            "patterns"
+          ],
+          "nearest": null,
+          "parameter": null
+        },
+        {
+          "inScope": [
+            "ctx",
+            "deps",
+            "early",
+            "hoisted",
+            "imported",
+            "message",
+            "outer",
+            "patterns"
+          ],
+          "nearest": "message catch line 21",
+          "parameter": null
+        },
+        {
+          "inScope": [
+            "ctx",
+            "deps",
+            "early",
+            "entry",
+            "hoisted",
+            "imported",
+            "late",
+            "named",
+            "outer",
+            "patterns"
+          ],
+          "nearest": "named function line 25",
+          "parameter": "entry line 25"
+        },
+        {
+          "inScope": [
+            "imported",
+            "outer",
+            "patterns"
+          ],
+          "nearest": "imported import line 1",
+          "parameter": null
+        }
+      ]
+    },
+    "file": "input.ts"
+  }
+]

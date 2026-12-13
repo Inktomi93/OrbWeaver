@@ -9,7 +9,7 @@ import type { ProviderId, TokenizeResult } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, primaryRoute, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { Resolved, SentIntent } from "@orb/inference";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
-import { forEachNonEmpty } from "@orb/testkit/iso";
+import { forEachNonEmpty, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { plantForeignCatalogSnapshot } from "@orb/testkit/node/composed";
@@ -199,7 +199,7 @@ test("a preview's passage counter counts at a loaded model's own server, and for
   await expect(counter.count(PHRASE, new AbortController().signal)).rejects.toMatchObject({ cause: { message: expect.stringContaining(MODEL) } });
   const asked = subject.asked.slice(before);
   expect(asked).toContain("/running");
-  expect(asked.filter((path) => path.startsWith("/upstream/") || path === TOKENIZE_PATH)).toStrictEqual([]);
+  expect(nonEmpty(asked).filter((path) => path.startsWith("/upstream/") || path === TOKENIZE_PATH)).toStrictEqual([]);
 });
 
 test("the logit-bias editor behind llama-swap tokenizes a loaded model's words at its own server", async () => {
@@ -220,7 +220,7 @@ test("the logit-bias editor behind llama-swap dials nothing for a stopped model 
   expect(result).toMatchObject({ available: true, words: [{ ok: false, word: WORD }] });
   // Positive control beside the absence: the editor asked the proxy whether the model is loaded.
   expect(asked).toContain("/running");
-  expect(asked.filter((path) => path.startsWith("/upstream/") || path === TOKENIZE_PATH)).toStrictEqual([]);
+  expect(nonEmpty(asked).filter((path) => path.startsWith("/upstream/") || path === TOKENIZE_PATH)).toStrictEqual([]);
 });
 
 test("the logit-bias editor asks the proxy before each word it tokenizes at the model's own server", async () => {

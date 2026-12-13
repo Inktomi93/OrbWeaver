@@ -42,10 +42,7 @@ async function findings(rule: string, source: string, path: string): Promise<rea
     },
     { filename: join(ROOT, path) },
   );
-  expect(
-    found.filter(({ fatal }) => fatal === true),
-    source,
-  ).toEqual([]);
+  expect(found, source).not.toContainEqual(expect.objectContaining({ fatal: true }));
   // A className reached by two class selectors reports once per selector; one location is one finding.
   const own = found.filter(({ ruleId }) => ruleId === rule);
   return own.filter((finding, index) => own.findIndex(({ line, column }) => line === finding.line && column === finding.column) === index);
@@ -244,7 +241,7 @@ async function useFindings(source: string, plantedTree: (files: Record<string, s
     },
     { filename: join(root, FEATURE) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === USE_PROMISE).length;
 }
 

@@ -2,7 +2,6 @@
 
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { resolvedConfig } from "./_eslint-config.ts";
@@ -470,9 +469,6 @@ test.for([...SUBJECT_ROWS, ...HANDLE_KEY_ROWS])("identity writers: $name", { tim
     },
     { filename: join(repoRoot, row.path) },
   );
-  expect(
-    messages.filter(({ fatal }) => fatal),
-    row.source,
-  ).toEqual([]);
+  expect(messages, row.source).not.toContainEqual(expect.objectContaining({ fatal: true }));
   expect([...new Set(messages.map(({ ruleId }) => ruleId))].toSorted((left, right) => String(left).localeCompare(String(right)))).toEqual(row.rules.toSorted());
 });

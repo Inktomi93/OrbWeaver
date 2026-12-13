@@ -2,6 +2,7 @@
 // the host's injected seams. A name a runtime upgrade adds turns this file red until a reviewer adds it here.
 // @subject packages/server/src/infra/plugin-host/realm.ts
 import { spawn } from "node:child_process";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -144,7 +145,7 @@ test("a guest enumerates exactly the reviewed global surface, and no timer, I/O 
   const surface = z.array(z.array(z.string())).parse(JSON.parse(await run(ENUMERATE)));
 
   expect(surface).toEqual(GUEST_SURFACE);
-  expect(surface.flat().filter((name) => NEVER_REACHABLE.includes(name))).toEqual([]);
+  expect(nonEmpty(surface.flat()).filter((name) => NEVER_REACHABLE.includes(name))).toEqual([]);
 });
 
 test("a guest's only clock and entropy are the injected seams; the ambient ones refuse", { tags: ["slow"] }, async () => {

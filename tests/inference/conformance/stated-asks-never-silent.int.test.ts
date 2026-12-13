@@ -9,7 +9,7 @@ import type { Capability, DeclaredCapability } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatTool } from "@orb/inference";
 import { toolInputOf } from "@orb/kit/json-schema";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { chatCapability, driveChat } from "./runtime.fixtures.ts";
 
@@ -102,7 +102,7 @@ test.each(TOOLLESS_WIRES)("an offered tool set a route cannot carry goes without
   const carrying = chatCapability({ tools: { parallel: false } });
   const control = await driveChat(route, { script: SCRIPT, capability: carrying, tools: [TOOL] });
   expect(offersTool(control.captured[0])).toBe(true);
-  expect(control.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
+  expect(control.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.sdkUnsupportedTool }));
   const turn = await driveChat(route, { script: SCRIPT, declared: withoutTools(carrying), tools: [TOOL] });
   expect(turn.captured.length).toBeGreaterThan(0);
   expect(offersTool(turn.captured[0])).toBe(false);
@@ -156,12 +156,12 @@ test("a Google turn whose tools ride names parallelToolCalls in sampling_knob_dr
   const capability = chatCapability({ tools: { parallel: true } });
   const withTools = await driveChat(GOOGLE, { script: SCRIPT, capability, params: ONE_AT_A_TIME, tools: [TOOL] });
   expect(withTools.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.samplingKnobDropped, knob: "parallelToolCalls" }));
-  expect(withTools.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
+  expect(nonEmpty(withTools.turn.events).filter((event) => event.kind === "warning" && event.code === WARNING_CODE.sdkUnsupportedTool)).toEqual([]);
   // Control: no tools ride, so there is no call to serialize and nothing is said; a stored `true` is the default and says nothing either.
   const bare = await driveChat(GOOGLE, { script: SCRIPT, capability, params: ONE_AT_A_TIME });
-  expect(bare.turn.events.filter((event) => event.kind === "warning" && event.knob === "parallelToolCalls")).toEqual([]);
+  expect(bare.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", knob: "parallelToolCalls" }));
   const stored = await driveChat(GOOGLE, { script: SCRIPT, capability, params: { advanced: { parallelToolCalls: true } }, tools: [TOOL] });
-  expect(stored.turn.events.filter((event) => event.kind === "warning" && event.knob === "parallelToolCalls")).toEqual([]);
+  expect(stored.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", knob: "parallelToolCalls" }));
 });
 
 // A turn that ends on an assistant row, on a route that cannot continue it, names the lost continuation.
@@ -176,5 +176,5 @@ test("a trailing assistant row on the Responses route is sent plain and the turn
   expect(turn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillContinuationLost }));
   // Control: a turn that ends on the user's row has no continuation to lose.
   const closed = await driveChat(RESPONSES, { script: SCRIPT, capability: chatCapability({}) });
-  expect(closed.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
+  expect(closed.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillContinuationLost }));
 });

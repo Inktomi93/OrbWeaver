@@ -4,6 +4,7 @@ import type { HomeTileContribution, SectionDefinition } from "@orb/client/state"
 import { assembleChrome, HOME_TILE_IDS, isCollectionGroup, MODAL_SLOT_IDS, SECTION_IDS } from "@orb/client/state";
 import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import { createAuthedComposition, createClientRuntime } from "@orb/testkit/browser";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import ts from "typescript";
 import { z } from "zod";
@@ -47,7 +48,7 @@ test("every list-bearing section names its list search with a placeholder of its
   expect(listed.length).toBeGreaterThan(1);
   const placeholders = listed.map(({ listSearchPlaceholder }) => listSearchPlaceholder ?? "");
   expect(repeated(placeholders)).toEqual([]);
-  expect(placeholders.filter((placeholder) => !placeholder.endsWith("…"))).toEqual([]);
+  expect(nonEmpty(placeholders).filter((placeholder) => !placeholder.endsWith("…"))).toEqual([]);
 });
 
 test("the placeholder judge refuses a repeated placeholder", () => {
@@ -307,7 +308,7 @@ test("every feature directory owns a wired definition, not only a definition-sha
     .map((entry) => entry.name);
   expect(features).toContain("chat");
   const owners = await ownersOf(await realJudgements(), SLOTS.flatMap(realFiles), realLoad, composedNames());
-  expect(features.filter((feature) => !owners.has(feature))).toEqual([]);
+  expect(nonEmpty(features).filter((feature) => !owners.has(feature))).toEqual([]);
 });
 
 // Planted controls: the same judge and ownership proof over files that name a definition without being one.

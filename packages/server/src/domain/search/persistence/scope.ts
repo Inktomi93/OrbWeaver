@@ -1,5 +1,6 @@
 // Room-derived pools require a current human host before ranking (D16/D20).
 
+import { HOST_ROLES } from "@orb/contracts/identity";
 import { chatDigestSpeakers, chatDigests, chatParticipants, chatSegments } from "@orb/db";
 import type { CharacterId, ChatId, EmbedGenerationId, UserId } from "@orb/kit/ids";
 import type { BlockKey } from "@orb/kit/recall";
@@ -20,7 +21,7 @@ export type DigestScopeParams = {
 
 // Current room authority derives from membership, independent of character ownership.
 function hostScopeCond(chatId: SQLWrapper, ownerId: UserId): SQL {
-  return sql`EXISTS (SELECT 1 FROM ${chatParticipants} WHERE ${chatParticipants.chatId} = ${chatId} AND ${chatParticipants.userId} = ${ownerId} AND ${chatParticipants.kind} = ${"human"} AND ${chatParticipants.role} = ${"host"} AND ${chatParticipants.leftSeq} IS NULL)`;
+  return sql`EXISTS (SELECT 1 FROM ${chatParticipants} WHERE ${chatParticipants.chatId} = ${chatId} AND ${chatParticipants.userId} = ${ownerId} AND ${chatParticipants.kind} = ${"human"} AND ${inArray(chatParticipants.role, HOST_ROLES)} AND ${chatParticipants.leftSeq} IS NULL)`;
 }
 
 export function digestScopeCond(params: DigestScopeParams): SQL | undefined {

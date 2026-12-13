@@ -20,6 +20,7 @@
 import type { CharacterHandle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
+import { nonEmpty } from "@orb/testkit/iso";
 import { pageArray, pageObject, pageString } from "@orb/tooling/floor/browser/page-validate";
 import { expect, test } from "./support/corpus-test.ts";
 import { CASE_LIVE_FOLLOW_UP_MS, WAIT_SURFACE_MS } from "./support/timeouts.ts";
@@ -108,7 +109,7 @@ test("TASK-24 four-layer capture works on the live stack (names 'completion', on
     // and no row spells a real author inline. The probe has a colon of its own, so only an author's name counts.
     const msgs = nonSystemWireMessages(wire["messages"]);
     expect(msgs).toContainEqual({ role: "user", content: PROBE, name: DEFAULT_PERSONA_NAME });
-    expect(msgs.filter((m) => [CHARACTER_NAME, DEFAULT_PERSONA_NAME].some((author) => m.content.startsWith(`${author}: `)))).toEqual([]);
+    expect(nonEmpty(msgs).filter((m) => [CHARACTER_NAME, DEFAULT_PERSONA_NAME].some((author) => m.content.startsWith(`${author}: `)))).toEqual([]);
     // DB — the assistant row is stamped with the local model.
     await expect
       .poll(async () => (await listCanon(chatId)).filter((c) => c.role === "assistant" && c.model !== null).at(-1)?.model ?? null, { timeout: WAIT_SURFACE_MS })

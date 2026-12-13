@@ -20,7 +20,7 @@ test("an empty room streams its opening user draft without creating a message or
 });
 
 test("the public Stop operation reaches an active user draft and closes its actual provider stream", async () => {
-  await withPeer("stream", async ({ h, peer, events }) => {
+  await withPeer("stream", async ({ h, peer, events, start }) => {
     const params = { signal: new AbortController().signal, principal: h.owner, chatId: h.chatId };
     const iter = h.root.services.chat.impersonateStream(params)[Symbol.asyncIterator]();
     const finish = iter.return?.bind(iter);
@@ -41,7 +41,14 @@ test("the public Stop operation reaches an active user draft and closes its actu
       await expect(h.root.services.chat.abort(params)).resolves.toBeUndefined();
       expect(peer.requests).toHaveLength(1);
       expect(await readRoomCanon(h.root, h.owner, h.chatId)).toEqual([]);
-      expect(events.filter(({ type }) => type === "messageCommitted" || type === "turnCompleted")).toEqual([]);
+      // A draft fans no chat event at all.
+      expect(events).toEqual([]);
+      // The control: a turn in the same room fans its events through this recorder.
+      const pending = start();
+      await expect.poll(() => events.map(({ type }) => type)).toContain("delta");
+      await h.root.services.chat.abort(params);
+      expect(await pending).toMatchObject({ aborted: true, abortReason: "user" });
+      expect(events.map(({ type }) => type)).toContain("turnAborted");
     } finally {
       await finish(undefined);
       await h.root.services.chat.abort(params);

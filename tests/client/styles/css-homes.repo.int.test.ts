@@ -1,6 +1,7 @@
 // Every tracked stylesheet under packages/ is a home in docs/law/client-architecture-lockdown.md §4.2, so a stray sheet fails here.
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -39,12 +40,12 @@ const trackedStylesheets = (): string[] =>
 test("every tracked stylesheet under packages is a §4.2 home", () => {
   const sheets = trackedStylesheets();
   expect(sheets.length).toBeGreaterThan(0);
-  expect(sheets.filter((path) => !isCssHome(path, CSS_HOMES))).toEqual([]);
+  expect(nonEmpty(sheets).filter((path) => !isCssHome(path, CSS_HOMES))).toEqual([]);
 });
 
 test("every named home is a tracked stylesheet, so a deleted home leaves the list", () => {
   const sheets = new Set(trackedStylesheets());
-  expect(CSS_HOMES.files.filter((path) => !sheets.has(path))).toEqual([]);
+  expect(nonEmpty(CSS_HOMES.files).filter((path) => !sheets.has(path))).toEqual([]);
 });
 
 test("a stray sheet beside a home or inside a feature is refused", () => {

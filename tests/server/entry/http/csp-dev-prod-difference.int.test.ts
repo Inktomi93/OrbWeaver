@@ -5,6 +5,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
@@ -40,7 +41,7 @@ test("a dev launch adds only the dev-server allowances to the production policy 
   for (const [directive, tokens] of development) {
     const base = production.get(directive) ?? [];
     expect(
-      base.filter((token) => !tokens.includes(token)),
+      nonEmpty(base).filter((token) => !tokens.includes(token)),
       `${directive} loses a production token in dev`,
     ).toEqual([]);
     const extra = tokens.filter((token) => !base.includes(token));

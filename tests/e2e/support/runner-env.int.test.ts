@@ -7,6 +7,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
 import { OPENROUTER_API_KEY_ENV } from "@orb/server/foundation/env/record";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { budget } from "@orb/tooling/floor/host/load-budget";
 import { spawnNicedTranscript } from "@orb/tooling/floor/process/proc";
@@ -136,7 +137,7 @@ test("a recording runner's credentials reach no webServer, while its other varia
   const report = probeReportSchema.parse(JSON.parse(run.stdout));
   expect(report.runner).toEqual([CONTROL, E2E_TAPE_UPSTREAM_API_KEY_ENV, OPENROUTER_API_KEY_ENV].sort());
   expect(report.servers.map(({ mode }) => mode).sort()).toEqual(["forward-header", "local", "oidc", "single-user"]);
-  expect(report.servers.filter(({ held }) => held.join() !== CONTROL)).toEqual([]);
+  expect(nonEmpty(report.servers).filter(({ held }) => held.join() !== CONTROL)).toEqual([]);
 });
 
 test.for(RUNNER_CONFIGS)("%s takes no value from an operator .env in its runner, global setup or reporters", CASE, async (config, { importStagingDir }) => {

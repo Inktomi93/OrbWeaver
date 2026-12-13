@@ -447,9 +447,9 @@ test("a profiled Snap session opens a fresh call window without reinstalling the
     expect(second.summary.commitCount).toBeGreaterThan(0);
     // A new window, holding none of the first call's commits, over the renderer the first call attached.
     const firstWindows = first.pages.map((page) => page.windowId);
-    expect(second.pages.map((page) => page.windowId).filter((windowId) => firstWindows.includes(windowId))).toEqual([]);
+    expect(nonEmpty(second.pages.map((page) => page.windowId)).filter((windowId) => firstWindows.includes(windowId))).toEqual([]);
     const firstCommitIds = first.pages.flatMap((page) => page.commits.map((commit) => commit.id));
-    expect(second.pages.flatMap((page) => page.commits.map((commit) => commit.id)).filter((id) => firstCommitIds.includes(id))).toEqual([]);
+    expect(nonEmpty(second.pages.flatMap((page) => page.commits.map((commit) => commit.id))).filter((id) => firstCommitIds.includes(id))).toEqual([]);
     expect(second.summary.rendererCount).toBe(first.summary.rendererCount);
     expect(second.pages.map((page) => page.renderers.map((renderer) => renderer.id))).toEqual(
       first.pages.map((page) => page.renderers.map((renderer) => renderer.id)),

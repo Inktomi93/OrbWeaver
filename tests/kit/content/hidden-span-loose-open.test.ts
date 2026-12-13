@@ -12,6 +12,7 @@ import {
   stripHiddenSpans,
   tokenizeContent,
 } from "@orb/kit/content";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const SECRET = "ledger";
@@ -102,7 +103,7 @@ test.each(closed)("%s reaches the reveal under its registered name", (_name, tag
 
 test.each(concealed)("%s stays literal on the render and wire grammar", (_name, body) => {
   const spans = tokenizeContent(body, { committed: true });
-  expect(spans.filter((span) => span.kind === "hidden")).toEqual([]);
+  expect(nonEmpty(spans).filter((span) => span.kind === "hidden")).toEqual([]);
   expect(spans.map(contentSpanRaw).join("")).toBe(body);
 });
 
@@ -139,11 +140,11 @@ test("a tag that broke or passed a bound counts always, and one left unfinished 
   ];
   const sound = [`${LEAD}<lie truth="${SECRET}"/>`, `${LEAD}<l<lie a="1"/>ie truth="${SECRET}"/> after`, ...prose.map(([, text]) => text), "plain"];
   for (const cutOff of [false, true]) {
-    expect(broken.filter((body) => !concealsBrokenHiddenTag(body, cutOff))).toEqual([]);
-    expect(sound.filter((body) => concealsBrokenHiddenTag(body, cutOff))).toEqual([]);
+    expect(nonEmpty(broken).filter((body) => !concealsBrokenHiddenTag(body, cutOff))).toEqual([]);
+    expect(nonEmpty(sound).filter((body) => concealsBrokenHiddenTag(body, cutOff))).toEqual([]);
   }
-  expect(unfinished.filter((body) => !concealsBrokenHiddenTag(body, false))).toEqual([]);
-  expect(unfinished.filter((body) => concealsBrokenHiddenTag(body, true))).toEqual([]);
+  expect(nonEmpty(unfinished).filter((body) => !concealsBrokenHiddenTag(body, false))).toEqual([]);
+  expect(nonEmpty(unfinished).filter((body) => concealsBrokenHiddenTag(body, true))).toEqual([]);
 });
 
 test("a prefix cut in front of a held open keeps the prose the commit strip keeps", () => {

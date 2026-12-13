@@ -5,7 +5,7 @@
 // @subject packages/server/src/infra/network/egress.ts
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { EgressBlockedError, isRecordedEgressBlock, systemFetch } from "@orb/server/infra/network";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, servePhysicalPeer } from "@orb/testkit/node/composed";
@@ -93,7 +93,7 @@ test("a name that rebinds from public at the pin to private at connect is refuse
   expect(refused.reason).toBe("private-address");
   expect(refused.message).not.toContain(LOOPBACK);
   expect(securityRecords(root).slice(before)).toEqual([expect.objectContaining({ hostname: REBIND_HOST, address: LOOPBACK })]);
-  expect(root.observability.logLines(LOG_SCAN_LIMIT).filter((line) => line.includes(SECRET))).toEqual([]);
+  expect(nonEmpty(root.observability.logLines(LOG_SCAN_LIMIT)).filter((line) => line.includes(SECRET))).toEqual([]);
   expect(received).toEqual([]);
 });
 
@@ -126,7 +126,7 @@ test("a redirect from an admitted endpoint to a name that resolves private is re
   expect(refused.reason).toBe("private-address");
   expect(refused.message).not.toContain(LOOPBACK);
   expect(securityRecords(root).slice(before)).toEqual([expect.objectContaining({ hostname: LANDING_HOST, address: LOOPBACK })]);
-  expect(root.observability.logLines(LOG_SCAN_LIMIT).filter((line) => line.includes(SECRET))).toEqual([]);
+  expect(nonEmpty(root.observability.logLines(LOG_SCAN_LIMIT)).filter((line) => line.includes(SECRET))).toEqual([]);
   // The admitted first hop is the positive control: the same connector dialled it.
   expect(received).toEqual(["first /start"]);
 });
@@ -143,5 +143,5 @@ test("a name that does not resolve writes one network line and no security recor
   expect(blocked).toMatchObject({ reason: "unresolvable" });
   const events = hostEvents(root, DEAD_HOST);
   expect(events).toEqual([expect.objectContaining({ event: UNRESOLVED_EVENT, hostname: DEAD_HOST })]);
-  expect(events.filter(({ security }) => security === true)).toEqual([]);
+  expect(nonEmpty(events).filter(({ security }) => security === true)).toEqual([]);
 });

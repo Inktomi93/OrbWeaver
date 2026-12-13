@@ -27,6 +27,7 @@ import { IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_FILES, IMPORT_TREE_MAX_TOTA
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { UserId, WorkloadId } from "@orb/kit/ids";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createAuthModeRoot, mintMember, ownerSubject, signIn } from "@orb/testkit/node/auth";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -274,7 +275,7 @@ test("a credentials file in any letter case, at any depth of the profile, is nev
   const zip = profileZip({ ...bothKindFolders(root).held, "SECRETS.JSON": credentials, "worlds/Secrets.Json": credentials });
   expect((await postZip(root, zip, { dryRun: true })).status).toBe(HTTP_STATUS.accepted);
   const staged = await stagedPaths(root);
-  expect(staged.filter((path) => path.toLowerCase().endsWith("secrets.json"))).toEqual([]);
+  expect(nonEmpty(staged).filter((path) => path.toLowerCase().endsWith("secrets.json"))).toEqual([]);
   // The control: the admitted dry run's tree is still staged, its settings file and world books included.
   expect(staged).toContain(`profile/${ST_SETTINGS_FILE}`);
   expect(staged.filter((path) => path.startsWith("profile/worlds/")).length).toBeGreaterThan(0);
@@ -366,7 +367,7 @@ test("a zip of SillyTavern's data folder stages only its profiles' own planes, n
   });
   expect((await postZip(root, zip, { dryRun: true })).status).toBe(HTTP_STATUS.accepted);
   const staged = await stagedPaths(root);
-  expect(staged.filter((path) => path.includes("cookie-secret") || path.includes("_storage") || path.includes("movingUI"))).toEqual([]);
+  expect(nonEmpty(staged).filter((path) => path.includes("cookie-secret") || path.includes("_storage") || path.includes("movingUI"))).toEqual([]);
   // The control: both profiles' settings files are staged.
   expect(staged).toEqual(expect.arrayContaining([`default-user/${ST_SETTINGS_FILE}`, `other-user/${ST_SETTINGS_FILE}`]));
 });

@@ -3,6 +3,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
 import { files as targetFiles } from "codemod/files";
 import { join, relative } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 interface Replacement {
   readonly file: string;
@@ -23,10 +24,10 @@ function replacements(file: string): Replacement[] {
     throw new Error("Voice map must be an array of adjudicated openings");
   }
   return parsed.map((row: unknown) => {
-    if (row === null || typeof row !== "object") {
+    if (!isRecord(row)) {
       throw new Error("Voice map entry must be an object");
     }
-    const entry = row as Record<string, unknown>;
+    const entry = row;
     const { file: source, line, column, before, after } = entry;
     if (typeof source !== "string" || typeof line !== "number" || typeof before !== "string" || typeof after !== "string") {
       throw new Error("Voice map entry needs file, line, before and after");

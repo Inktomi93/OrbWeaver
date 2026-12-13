@@ -12,7 +12,7 @@ import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { enlargedTextFindings as findings, resolvedLength, LAYOUT_SUBPIXEL_PX as SUBPIXEL, seedShellState, setRootFontScale } from "@orb/testkit/browser/spec";
 import { absenceWindow, channelName, emulateSoftKeyboard, ROOM_PROCEDURES, SECTION_PROCEDURES } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { nameShape } from "@orb/testkit/iso";
+import { nameShape, nonEmpty } from "@orb/testkit/iso";
 import { createCorpusHarness, seedRpgGame } from "@orb/testkit/node/composed";
 import { TOKENS } from "@orb/ui/tokens";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
@@ -413,7 +413,7 @@ for (const [viewport, scale] of QUALIFIED.gameRoomMembers) {
       );
       expect(rows.length).toBeGreaterThan(0);
       expect(
-        rows.filter((row) => row.held === "squeezed"),
+        nonEmpty(rows).filter((row) => row.held === "squeezed"),
         `title floor ${String(floor)}; rows ${JSON.stringify(rows)}`,
       ).toEqual([]);
     });

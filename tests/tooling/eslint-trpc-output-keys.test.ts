@@ -72,7 +72,7 @@ function lint(root: string, source: string): readonly string[] {
     },
     { filename: join(root, FILE) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.map(({ message }) => message);
 }
 
@@ -280,7 +280,7 @@ test("the output rule on the real procedure reports each case on its own lines",
     },
     { filename: join(scratch, REAL_FILE) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   const reported = spans.map((one) => ({
     name: one.name,
     keys: one.keys,

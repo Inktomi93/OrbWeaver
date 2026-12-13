@@ -17,6 +17,7 @@ import {
 } from "@orb/contracts/buddy";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { Locator, Page } from "@playwright/test";
 import { DEN_DEFAULT_PET_NAME } from "#client/features/buddy/lib/buddy-copy.ts";
 import type { DenQuirkStep } from "#client/features/buddy/lib/den-model.ts";
@@ -77,7 +78,7 @@ test("every tier's quirk openings are distinct and no mood's pose, so an opening
   const all = BUDDY_BOND_TIERS.flatMap(opening);
   expect(new Set(all).size).toBe(all.length);
   const resting = new Set<string>(BUDDY_MOODS.map((mood) => BUDDY_MOOD_DEFS[mood].pose));
-  expect(all.filter((pose) => resting.has(pose))).toStrictEqual([]);
+  expect(nonEmpty(all).filter((pose) => resting.has(pose))).toStrictEqual([]);
 });
 
 for (const tier of BUDDY_BOND_TIERS) {

@@ -6,7 +6,7 @@
 import type { Capability, EmbeddingCapability, GenerationCapability } from "@orb/contracts/inference";
 import { contextLimitSource, GENERATION_FLOOR, requireGenerationRead } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { unpinnedWindowLine } from "#inference/backends/wire/list-copy.ts";
 import { createRuntimeRoot, RUNTIME_ENDPOINT } from "../roles/runtime.fixtures.ts";
@@ -369,7 +369,7 @@ test("a llama.cpp router lists each row with its own modalities and window and l
   const calls = outcomes.get("router/plain")?.calls ?? [];
   // Positive control: the router's props were read. The router is never probed: probing would load a model.
   expect(calls.map((call) => `${call.method} ${call.path}`)).toContain("GET /props");
-  expect(calls.filter((call) => call.method === "POST")).toEqual([]);
+  expect(nonEmpty(calls).filter((call) => call.method === "POST")).toEqual([]);
 });
 
 test("a llama.cpp server's launch sampler defaults are the model's, scalars only, and a nested block states none", async () => {
@@ -402,7 +402,7 @@ test("a KoboldCpp server with a text model loaded is a chat model and measures n
   const { capability, calls } = await resolveOne("koboldcpp", koboldCpp({ llm: true, embeddings: true }), "kobold/model");
   expect(generation(capability).context.window).toBe(2048);
   expect(calls.map((call) => call.path)).toContain("/api/extra/version");
-  expect(calls.filter((call) => call.path === "/v1/embeddings")).toEqual([]);
+  expect(nonEmpty(calls).filter((call) => call.path === "/v1/embeddings")).toEqual([]);
 });
 
 // ── LM Studio ──────────────────────────────────────────────────────────────────────────────────────────

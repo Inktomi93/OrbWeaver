@@ -13,6 +13,7 @@ import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { createThemeInputSchema } from "@orb/contracts/theme";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makeAssetBytes, prepareBackupFolder, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
@@ -70,7 +71,7 @@ async function exportedBackup(root: ServerTestHarness): Promise<readonly BackupE
     );
     // Every lone-sniff shape needs real entries, or a refusal would only prove an empty upload.
     const planes = (["assets", "character", "chat", "theme", "regex"] as const satisfies readonly PortableKind[]).map((kind) => PORTABLE_DIRECTORIES[kind]);
-    expect(planes.filter((dir) => !entries.some((entry) => entry.path.startsWith(dir)))).toEqual([]);
+    expect(nonEmpty(planes).filter((dir) => !entries.some((entry) => entry.path.startsWith(dir)))).toEqual([]);
     return entries;
   } finally {
     await rm(owner, { recursive: true, force: true });

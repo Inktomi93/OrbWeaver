@@ -7,6 +7,7 @@
 import type { Capability, PromptCacheSettings, Task } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, NANOGPT_PROVIDER_ID, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityReadOf, resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
@@ -122,7 +123,7 @@ test("the NanoGPT list leaves out every model its own list marks paused", { tags
   expect(ids.has(MODEL)).toBe(true);
   // A list with no paused row would leave this case nothing to check.
   expect(paused).not.toEqual([]);
-  expect(paused.filter((id) => ids.has(id))).toEqual([]);
+  expect(nonEmpty(paused).filter((id) => ids.has(id))).toEqual([]);
 });
 
 test("a NanoGPT model whose list declares its samplers is sent only those, and the ones it leaves out show as dropped", {
@@ -148,7 +149,7 @@ test("a NanoGPT model whose list declares its samplers is sent only those, and t
       .toSorted((a, b) => String(a).localeCompare(String(b))),
   ).toEqual(["mirostatMode", "topA", "typicalP"]);
   // NanoGPT names each sampler it dropped itself; the request carried none it had to drop.
-  expect(warnings.filter((warning) => warning.code === WARNING_CODE.sdkUnsupportedSetting)).toEqual([]);
+  expect(nonEmpty(warnings).filter((warning) => warning.code === WARNING_CODE.sdkUnsupportedSetting)).toEqual([]);
 });
 
 test("a Claude turn on a NanoGPT connection that turns caching on reads its cache on the second turn", { tags: ["live"], timeout: LIVE_TIMEOUT_MS }, async ({

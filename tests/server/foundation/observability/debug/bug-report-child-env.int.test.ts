@@ -103,6 +103,6 @@ test("the bug report's git child starts without one reserved agent SDK key, and 
   );
   for (const names of calls) {
     expect(names).toContain(INHERITED_CONTROL);
-    expect(names.filter((name) => (RESERVED_CLAUDE_ENV_KEYS as readonly string[]).includes(name))).toEqual([]);
+    expect(nonEmpty(names).filter((name) => (RESERVED_CLAUDE_ENV_KEYS as readonly string[]).includes(name))).toEqual([]);
   }
 });

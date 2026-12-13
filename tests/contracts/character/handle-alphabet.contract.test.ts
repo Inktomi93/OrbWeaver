@@ -3,6 +3,7 @@
 import { characterHandleSchema, deriveCharacterHandle, portableCharacterHandle } from "@orb/contracts/character";
 import { admitsHandle } from "@orb/kit/handle-key";
 import { SLUG_HANDLE_PATTERN, slugifyHandle } from "@orb/kit/slug";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const MAX_CODE_POINT = 0x10_ff_ff;
@@ -72,7 +73,7 @@ const HOSTILE_NAMES = [
 ] as const;
 
 test("every handle the fold mints is inside the handle contract", () => {
-  expect(HOSTILE_NAMES.filter((name) => !characterHandleSchema.safeParse(slugifyHandle(name)).success)).toEqual([]);
+  expect(nonEmpty(HOSTILE_NAMES).filter((name) => !characterHandleSchema.safeParse(slugifyHandle(name)).success)).toEqual([]);
 });
 
 test("a stored handle outside the alphabet leaves the box as an in-alphabet handle, and one inside it is unchanged", () => {

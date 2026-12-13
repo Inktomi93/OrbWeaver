@@ -8,6 +8,7 @@ import type { TrpcRecorder } from "@orb/testkit/ct";
 import { holdServed, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { CorpusPlayback } from "@orb/testkit/iso";
+import { nonEmpty } from "@orb/testkit/iso";
 import { CORPUS_PROVIDER_ENDPOINT, createCorpusHarness } from "@orb/testkit/node/composed";
 import { TOKENS } from "@orb/ui/tokens";
 import type { Page } from "@playwright/test";
@@ -133,7 +134,7 @@ test.describe("on a phone at the browser's enlarged text", () => {
       await expect(counts).toBeVisible();
       const layout = await toggleStripLayout(counts);
       expect(layout.cutWords).toHaveLength(MAX_IMAGE_COUNT - MIN_IMAGE_COUNT + 1);
-      expect(layout.cutWords.filter((cut) => cut > 0)).toEqual([]);
+      expect(nonEmpty(layout.cutWords).filter((cut) => cut > 0)).toEqual([]);
       expect(layout.pastStrip).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
     });
   }

@@ -217,5 +217,5 @@ test("a search cancelled during its query embed stays cancelled: no keyword answ
   expect(outcome).not.toHaveProperty("result");
   expect(outcome).toHaveProperty("error");
   expect(outcome).not.toMatchObject({ error: { code: SEARCH_MODEL_UNAVAILABLE } });
-  expect(box.root.observability.logLines().filter((line) => line.includes(EMBED_FAILED_LOG))).toEqual([]);
+  expect(box.root.observability.logLines()).not.toContainEqual(expect.stringContaining(EMBED_FAILED_LOG));
 });

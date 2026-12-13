@@ -9,6 +9,7 @@ import type { ServedHold } from "@orb/testkit/ct";
 import { createShellAmbientReads, holdServed, ROOM_PROCEDURES, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { CorpusPlayback } from "@orb/testkit/iso";
+import { nonEmpty } from "@orb/testkit/iso";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -141,7 +142,7 @@ async function expectComposerOnRosterAlone(
   holds.transcript.release();
   await expect(page.locator(MESSAGE_ROW).first()).toBeVisible();
   expect(holds.rosterRequests.length).toBeGreaterThan(0);
-  expect(holds.rosterRequests.filter((url) => new URL(url).searchParams.has(BATCH_PARAM))).toEqual([]);
+  expect(nonEmpty(holds.rosterRequests).filter((url) => new URL(url).searchParams.has(BATCH_PARAM))).toEqual([]);
 }
 
 test("a cold room draws its composer when its roster answers, while its transcript read is still held", async ({ corpus, mount, page }) => {
@@ -210,7 +211,7 @@ function recordRequests(page: Page, procedure: string): readonly URL[] {
  */
 function expectEveryRequestAlone(urls: readonly URL[]): void {
   expect(urls.length).toBeGreaterThan(0);
-  expect(urls.filter((url) => url.searchParams.has(BATCH_PARAM))).toEqual([]);
+  expect(nonEmpty(urls).filter((url) => url.searchParams.has(BATCH_PARAM))).toEqual([]);
 }
 
 /**

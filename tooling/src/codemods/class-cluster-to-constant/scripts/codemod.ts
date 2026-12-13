@@ -6,8 +6,8 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { optionalField, planField, planList, planObject, planStrings, readPlan, planString as readString } from "../../lib/plan.ts";
 import { count, withCounts } from "../../tally.ts";
 
 const DEFAULT_MAP_FILE = "codemod-cluster-map.json";
@@ -34,14 +34,22 @@ const STRINGS: RuleConfig<TS> = { rule: { any: [{ kind: "string" }, { kind: "tem
 export const getSelector: GetSelector<TS> = () => STRINGS;
 
 function readMap(targetDir: string, mapFile: string): ClusterMap {
-  const parsed = JSON.parse(targetFiles.read(join(targetDir, mapFile))) as {
-    readonly clusters?: readonly { readonly name: string; readonly classes: readonly string[]; readonly file: string }[];
-    readonly skip?: readonly string[];
-    readonly from?: string;
-  };
-  if (parsed.clusters === undefined || parsed.from === undefined) {
-    throw new Error(`${mapFile}: expected { from, clusters: [{ name, classes, file }], skip? }`);
-  }
+  const parsed = readPlan(join(targetDir, mapFile), (value, at) => {
+    const record = planObject(value, at);
+    const cluster = planList((entry, where) => {
+      const fields = planObject(entry, where);
+      return {
+        name: planField(fields, where, "name", readString),
+        classes: planField(fields, where, "classes", planStrings),
+        file: planField(fields, where, "file", readString),
+      };
+    });
+    return {
+      clusters: planField(record, at, "clusters", cluster),
+      skip: optionalField(record, at, "skip", planStrings),
+      from: planField(record, at, "from", readString),
+    };
+  });
   const clusters = parsed.clusters
     .map((entry) => ({ name: entry.name, classes: new Set(entry.classes), file: entry.file }))
     .sort((left, right) => right.classes.size - left.classes.size);

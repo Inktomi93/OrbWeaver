@@ -2,6 +2,7 @@
 import { RENAME_CHAT_NAME } from "@orb/client/lib";
 import { accessibilityScan } from "@orb/testkit/browser/spec";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { ChatHeaderTitleStory } from "./_chat-header-title-stories.tsx";
 
 const STORY = "tests/client/features/chat/components/_chat-header-title-stories/ChatHeaderTitleStory";
@@ -17,6 +18,6 @@ for (const roomName of [null, "Midnight heist"]) {
     const words = shown.split(/[^\p{L}\p{N}]+/u).filter((word) => word !== "");
     await expect(rename).toHaveAccessibleName(new RegExp(words.join("\\W+"), "u"));
     const { violations } = await accessibilityScan(page);
-    expect(violations.filter((violation) => violation.id === LABEL_MISMATCH)).toEqual([]);
+    expect(nonEmpty(violations).filter((violation) => violation.id === LABEL_MISMATCH)).toEqual([]);
   });
 }

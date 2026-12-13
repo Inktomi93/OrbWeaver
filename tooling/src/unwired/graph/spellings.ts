@@ -20,6 +20,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
+import { SERVER_SOURCE_ROOT } from "../../eslint/source-globs.ts";
 import { propertyNamed } from "../native.ts";
 import { KEY_TRANSPARENT } from "./library-names.ts";
 import { keyText } from "./resolve.ts";
@@ -32,8 +33,6 @@ import { REGISTRY_KINDS } from "./state.ts";
 const REGISTRY_KEYS: Readonly<Record<RegistryKind, readonly [string, string]>> = { site: ["path", "name"], op: ["owner", "op"] };
 
 const ESLINT_SOURCE = "tooling/src/eslint/";
-/** The server's source, whose names a ruled op may be spelled with. */
-export const SERVER_SOURCE = "packages/server/src/";
 
 /** The members of a one-off two-state alias, which Spine-TypeScript-and-Patterns §7.5 exempts from the tuple rule. */
 const TWO_STATE = 2;
@@ -61,7 +60,7 @@ export function fileSpellings(state: GraphState, sites: FileSites): void {
     registrySites(state, sites);
   }
   // a ruled op is keyed by a member, a type or a parameter that names it, so every name the server spells counts
-  if (sites.file.startsWith(SERVER_SOURCE)) {
+  if (sites.file.startsWith(SERVER_SOURCE_ROOT)) {
     for (const { node } of sites.names) {
       const name = keyText(node);
       if (name !== undefined) {

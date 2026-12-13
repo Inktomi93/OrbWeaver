@@ -9,14 +9,17 @@ import { z } from "zod";
 import type { MeterData } from "../contract/types.ts";
 
 const finite = z.number();
-const meterDataSchema: z.ZodType<MeterData> = z.object({
-  longTasks: z.array(z.object({ t: finite, dur: finite, blockingDuration: finite.nullable(), worstScript: z.string().nullable() })),
-  events: z.array(z.object({ t: finite, type: z.string(), inputDelay: finite, processing: finite, dur: finite })),
-  shifts: z.array(z.object({ t: finite, value: finite })),
-  rafGaps: z.array(z.object({ t: finite, gap: finite })),
-  stepMarks: z.array(z.object({ idx: z.number().int().nonnegative(), label: z.string(), t: finite })),
-  installed: z.array(z.string()).optional(),
-});
+// The page global also carries the meter's `markStep` method, so the envelope strips; the rows are the meter's own.
+const meterDataSchema: z.ZodType<MeterData> = z
+  .object({
+    longTasks: z.array(z.strictObject({ t: finite, dur: finite, blockingDuration: finite.nullable(), worstScript: z.string().nullable() })),
+    events: z.array(z.strictObject({ t: finite, type: z.string(), inputDelay: finite, processing: finite, dur: finite })),
+    shifts: z.array(z.strictObject({ t: finite, value: finite })),
+    rafGaps: z.array(z.strictObject({ t: finite, gap: finite })),
+    stepMarks: z.array(z.strictObject({ idx: z.number().int().nonnegative(), label: z.string(), t: finite })),
+    installed: z.array(z.string()).optional(),
+  })
+  .strip();
 
 export function parseMeterData(value: unknown): MeterData | null {
   const parsed = meterDataSchema.safeParse(value);

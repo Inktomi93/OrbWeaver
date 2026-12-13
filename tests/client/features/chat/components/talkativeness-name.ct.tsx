@@ -4,6 +4,7 @@ import { talkativenessAccessibleName, talkativenessControlName } from "@orb/clie
 import { ID_PREFIX } from "@orb/kit/ids";
 import { accessibilityScan, readSurfaceDesignAudit } from "@orb/testkit/browser/spec";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { TalkativenessNameStory } from "./_talkativeness-name-stories.tsx";
 
@@ -47,5 +48,5 @@ test("the popover the chip opens is a dialog with a name", async ({ mount, page 
   expect(result.violations.find(({ id }) => id === "aria-dialog-name")?.nodes).toBeUndefined();
   await expect(page.getByRole("dialog", { name: talkativenessControlName(NAME), exact: true })).toBeVisible();
   const audited = await readSurfaceDesignAudit(page);
-  expect(audited.audit.findings.filter(({ rule }) => rule === "aria-name")).toEqual([]);
+  expect(nonEmpty(audited.audit.findings).filter(({ rule }) => rule === "aria-name")).toEqual([]);
 });

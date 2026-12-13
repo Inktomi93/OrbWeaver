@@ -4,6 +4,7 @@
 import { BUDDY_STAT_ROOM, BUDDY_STATS } from "@orb/contracts/buddy";
 import type { BuddyDenRoom } from "@orb/contracts/settings";
 import { BUDDY_DEN_ROOM_AUTO, BUDDY_DEN_ROOMS } from "@orb/contracts/settings";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { PixelSceneBox } from "@orb/ui/pixel-scene";
 import {
@@ -34,7 +35,7 @@ test.each(BUDDY_DEN_ROOMS)("no prop or fixed slot in the %s shares an art pixel 
   expect(props.length).toBeGreaterThan(0);
   expect(pixelBoxesOverlap(familiar, { x: familiar.x + familiar.w - 1, y: familiar.y, w: 4, h: 4 })).toBe(true);
   const others = DEN_FIXED_SLOT_NAMES.filter((name) => name !== "familiar").map((name) => DEN_FIXED_SLOTS[name].box);
-  expect([...props.map((slot) => slot.box), ...others].filter((box) => pixelBoxesOverlap(box, familiar))).toEqual([]);
+  expect(nonEmpty([...props.map((slot) => slot.box), ...others]).filter((box) => pixelBoxesOverlap(box, familiar))).toEqual([]);
   const outside = denRoomSlots(room).filter(({ box }) => box.x < 0 || box.y < 0 || box.x + box.w > DEN_STAGE.w || box.y + box.h > DEN_STAGE.h);
   expect(outside).toEqual([]);
 });

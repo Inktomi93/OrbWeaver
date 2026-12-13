@@ -22,7 +22,7 @@ import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { FiniteReplies } from "@orb/testkit/iso";
-import { finiteReplies, present } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -216,7 +216,7 @@ test("a build abandoned at its question ends asked, stores no answer, raises no 
   // The ledger names the end the build reached: the question was abandoned, never answered.
   expect((await selectBuild(held.db, principal.userId, id))?.outcome).toBe("asked");
   // The dying ask's failed entry is not stored, so the question never reads as closed by an answer no turn read.
-  expect((await caller.buddy.transcript({ sessionId })).filter((entry) => entry.kind === "tool")).toStrictEqual([]);
+  expect(nonEmpty(await caller.buddy.transcript({ sessionId })).filter((entry) => entry.kind === "tool")).toStrictEqual([]);
   // It already told the user when the question opened; its end raises nothing new.
   expect(await buddyNotices(caller)).toStrictEqual(["buddy-needs-input"]);
   // The question stays on the record, so the user's next message is what closes it.

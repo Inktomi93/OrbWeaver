@@ -1,0 +1,11 @@
+[
+  {
+    "data": {
+      "rewritten": {
+        "brand-provider": 1,
+        "fill-funder": 1
+      }
+    },
+    "file": "a.tsx"
+  }
+]

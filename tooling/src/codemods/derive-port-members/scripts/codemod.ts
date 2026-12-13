@@ -4,8 +4,9 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import type { PlanReader } from "../../lib/plan.ts";
+import { optionalField, planField, planList, planNumber, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
 
 const DEFAULT_TARGETS_FILE = "reports/unwired/port-targets.json";
 // Only these kinds are mechanical; the census leaves the others to judgment.
@@ -36,17 +37,40 @@ const MEMBER: RuleConfig<TS> = { rule: { any: [{ kind: "property_signature" }, {
 /** Every file may hold a target or a door export; the targets file decides. */
 export const getSelector: GetSelector<TS> = () => ({ rule: { kind: "program" } });
 
-// `Array.isArray` alone narrows a readonly array to `any[]`; the predicate keeps the element type.
-function isTargetList(value: unknown): value is readonly PortTarget[] {
-  return Array.isArray(value);
-}
+const planNullableString: PlanReader<string | null> = (value, at) => (value === null ? null : planString(value, at));
 
+const readExport: PlanReader<TargetExport> = (value, at) => {
+  const record = planObject(value, at);
+  return {
+    file: planField(record, at, "file", planString),
+    name: planField(record, at, "name", planString),
+    from: planField(record, at, "from", planNullableString),
+  };
+};
+
+const readImport: PlanReader<PortTarget["imports"][number]> = (value, at) => {
+  const record = planObject(value, at);
+  return { name: planField(record, at, "name", planString), from: planField(record, at, "from", planString) };
+};
+
+const readTarget: PlanReader<PortTarget> = (value, at) => {
+  const record = planObject(value, at);
+  return {
+    kind: planField(record, at, "kind", planString),
+    form: planField(record, at, "form", planString),
+    file: planField(record, at, "file", planString),
+    line: planField(record, at, "line", planNumber),
+    members: planField(record, at, "members", planStrings),
+    // An export-only target names no type.
+    type: optionalField(record, at, "type", planNullableString) ?? null,
+    imports: planField(record, at, "imports", planList(readImport)),
+    exports: planField(record, at, "exports", planList(readExport)),
+  };
+};
+
+// The targets file `pnpm unwired ports` writes.
 function readTargets(targetDir: string, file: string): readonly PortTarget[] {
-  const parsed = JSON.parse(targetFiles.read(join(targetDir, file))) as { readonly targets?: readonly PortTarget[] };
-  if (!isTargetList(parsed.targets)) {
-    throw new Error(`${file}: expected { targets: [...] } from pnpm unwired ports`);
-  }
-  return parsed.targets;
+  return readPlan(join(targetDir, file), (value, at) => planField(planObject(value, at), at, "targets", planList(readTarget)));
 }
 
 const nameOf = (member: SgNode<TS>): string => member.find({ rule: { kind: "property_identifier" } })?.text() ?? "";

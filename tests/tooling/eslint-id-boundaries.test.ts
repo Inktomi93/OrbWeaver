@@ -64,7 +64,7 @@ async function messages(root: string, rule: string, source: string, path: string
     },
     { filename },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found;
 }
 
@@ -222,7 +222,9 @@ rows(WIRE_OBJECT, "packages/server/src/transport/trpc/probe.ts", [
 ]);
 rows(WIRE_OBJECT, SERVER, [["a server domain is judged", `${ZOD}export const s = z.object({ a: z.string() });\n`, 1]]);
 rows(WIRE_OBJECT, "packages/inference/src/backends/probe.ts", [["an inference backend is judged", `${ZOD}export const s = z.object({ a: z.string() });\n`, 1]]);
-rows(WIRE_OBJECT, "tooling/src/probe/probe.ts", [["tooling is outside the package trees", `${ZOD}export const s = z.object({ a: z.string() });\n`, 0]]);
+rows(WIRE_OBJECT, "tooling/src/probe/probe.ts", [["a tooling source is judged", `${ZOD}export const s = z.object({ a: z.string() });\n`, 1]]);
+rows(WIRE_OBJECT, "scripts/ci/probe.ts", [["a repository script is judged", `${ZOD}export const s = z.object({ a: z.string() });\n`, 1]]);
+rows(WIRE_OBJECT, "tests/tooling/probe.ts", [["a test sits outside the source trees", `${ZOD}export const s = z.object({ a: z.string() });\n`, 0]]);
 
 const WIRE_IDS = 'import type { AssetId, CharacterId, MessageId, SandboxWireId } from "@orb/kit/ids";\n';
 

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { BUDDY_TASK, CONNECTION_OP_CODES, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
-import { appendedBy, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
+import { appendedBy, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { createServerHarness, SECRET_BOX_TEST_KEY, servePhysicalPeer } from "@orb/testkit/node/composed";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../../tooling/src/floor/cli/exit-contract.ts";
@@ -129,7 +129,7 @@ test("a named key becomes the owner's chat connection, and its value reaches onl
       .join("\n"),
   ];
   for (const planted of [SENTINEL, EARLIER]) {
-    expect(surfaces.filter((surface) => surface.includes(planted))).toEqual([]);
+    expect(nonEmpty(surfaces).filter((surface) => surface.includes(planted))).toEqual([]);
   }
   // Page text the stage echoes is scrubbed, because sending the key noted it.
   expect(scrubPrivateText(`echo ${SENTINEL} echo`)).toBe(`echo ${PRIVATE_MASK} echo`);
@@ -169,7 +169,7 @@ test("a Gemini key binds the owner's image role, leaves chat alone, and its valu
   // The positive control: the bound connection dials its provider with the planted key.
   const probed = await appendedBy(keys, () => api.connection.probe.mutate({ connectionId: image.id }));
   expect(probed.entries).not.toHaveLength(0);
-  expect(probed.entries.filter((value) => value !== SENTINEL)).toEqual([]);
+  expect(nonEmpty(probed.entries).filter((value) => value !== SENTINEL)).toEqual([]);
   const credentials = await api.credentials.list.query();
   const surfaces = [
     JSON.stringify({ seeded, bindings, credentials }),
@@ -179,7 +179,7 @@ test("a Gemini key binds the owner's image role, leaves chat alone, and its valu
       .map((trace) => JSON.stringify(trace))
       .join("\n"),
   ];
-  expect(surfaces.filter((surface) => surface.includes(SENTINEL))).toEqual([]);
+  expect(nonEmpty(surfaces).filter((surface) => surface.includes(SENTINEL))).toEqual([]);
 });
 
 test("a key typed where its name belongs never reaches run.json or a refusal line", async () => {
@@ -294,7 +294,7 @@ test("a seeding run's printed lines and stage provenance hold no key, when it bi
   expect(lines.filter((line) => line.includes(`"${STAGE_CONNECTION_LABEL_PREFIX} ${KEY_NAME}"`))).toHaveLength(1);
   const refusal = present(failures[1]);
   expect(lines.filter((line) => line.includes(refusal))).toHaveLength(1);
-  expect([...lines, ...failures].filter((surface) => surface?.includes(SENTINEL))).toEqual([]);
+  expect(nonEmpty([...lines, ...failures]).filter((surface) => surface?.includes(SENTINEL))).toEqual([]);
 });
 
 test("the local engine is admitted at its own host and port on a stage whose allowlist refuses it", async () => {

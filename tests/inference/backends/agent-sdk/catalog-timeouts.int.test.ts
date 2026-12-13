@@ -79,7 +79,7 @@ test("a daemon that listed its models and then never answers the teardown is let
   const listing = root.services.connection.draftCatalogModels({ signal: cancel.signal, principal, providerId: "claude-sub", credentialId: key.id });
   const teardown = await timer.next((window) => window.ms === INTERRUPT_TIMEOUT_MS, cancel.signal);
   // The daemon answered the listing, so the discovery window was disarmed and only the teardown's is live.
-  expect(root.observability.logLines(500).filter((line) => line.includes(TEARDOWN_INCOMPLETE_MESSAGE))).toEqual([]);
+  expect(root.observability.logLines(500)).not.toContainEqual(expect.stringContaining(TEARDOWN_INCOMPLETE_MESSAGE));
   teardown.fire();
 
   const answer = await listing;

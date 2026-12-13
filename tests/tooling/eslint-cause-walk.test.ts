@@ -77,10 +77,7 @@ async function findings(path: string, tsconfig: string, body: string): Promise<r
     },
     { filename },
   );
-  expect(
-    found.filter(({ fatal }) => fatal === true),
-    body,
-  ).toEqual([]);
+  expect(found, body).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === RULE);
 }
 

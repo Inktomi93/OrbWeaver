@@ -12,6 +12,7 @@ import { exportCharacterPath, exportChatPath, PORTABILITY_ROUTES } from "@orb/co
 import { WORKLOAD_LIST_MAX_LIMIT } from "@orb/contracts/workloads";
 import { slugifyHandle } from "@orb/kit/slug";
 import { SECTION_LABELS } from "@orb/testkit/ct";
+import { nonEmpty } from "@orb/testkit/iso";
 import { budget } from "@orb/tooling/floor/host/load-budget";
 import type { Page, Response } from "@playwright/test";
 import { CHARACTER_SEARCH_NAME } from "#client/components/shared-control-names.ts";
@@ -153,7 +154,7 @@ test("a SillyTavern library folder imports every handled plane for the owner", {
   expect(plan.batches.length).toBeGreaterThan(0);
   const sentPaths = new Set(plan.batches.flat().map(relativePathOf));
   const unsentPaths = (await pickedFolder(root)).map(relativePathOf).filter((path) => !sentPaths.has(path));
-  expect([...sentPaths].filter(isStSecretsFile)).toEqual([]);
+  expect(nonEmpty([...sentPaths]).filter(isStSecretsFile)).toEqual([]);
   expect(unsentPaths).toHaveLength(plan.skipped.length);
   if (SELECTED_ST_FOLDER === undefined) {
     expectSyntheticSkips(unsentPaths, root);
@@ -201,7 +202,7 @@ test("a SillyTavern library folder imports every handled plane for the owner", {
     dryRuns.push(workload.result.dryRun);
     expect(workload.result.failed ?? 0).toBe(0);
   }
-  expect(dryRuns.filter(Boolean)).toEqual([]);
+  expect(nonEmpty(dryRuns).filter(Boolean)).toEqual([]);
 
   for (const name of restoredNames) {
     const restored = (await host.trpc.character.list.query({ search: name })).items.filter((item) => item.name === name);

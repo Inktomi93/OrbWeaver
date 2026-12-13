@@ -55,13 +55,17 @@ import { BROWSER_TARGETS, HARMLESS_WHEN_UNSUPPORTED, POLYFILLED_BUILTINS } from 
 import { OWNER_CSS_SHELL_CLASSES } from "./packages/client/owner-css-surface.ts";
 import { moduleDoorGlobs } from "./tooling/src/eslint/module-shapes.ts";
 import { PRINCIPAL_RULES } from "./tooling/src/eslint/principal.ts";
+import { CHAT_ART_GATE_RESTRICTION, CHAT_ART_GATE_SOURCES, ROLE_DATA_RESTRICTIONS, SERVER_IMPORT_HOMES } from "./tooling/src/eslint/security-policy.ts";
 import {
-  CHAT_ART_GATE_RESTRICTION,
-  CHAT_ART_GATE_SOURCES,
-  ROLE_DATA_RESTRICTIONS,
-  SERVER_IMPORT_HOMES,
+  CLIENT_JSX_SOURCE,
+  CLIENT_SRC,
+  DB_SCHEMA_SOURCES,
+  DOMAIN_CONTRACT_SOURCES,
+  NODE_TOOL_SOURCE,
+  REACT_SOURCE,
   SERVER_SOURCE_ROOT,
-} from "./tooling/src/eslint/security-policy.ts";
+  SOURCE,
+} from "./tooling/src/eslint/source-globs.ts";
 import { packageRootDoors } from "./tooling/src/eslint/type-forward.ts";
 import { classOwners } from "./tooling/src/eslint/ui-classes/class-owners.ts";
 
@@ -81,8 +85,6 @@ env["SYNCKIT_TIMEOUT"] ??= String(TAILWIND_WORKER_TIMEOUT_MS);
 const designSystem = await __unstable__loadDesignSystem(
   `${readFileSync(createRequire(import.meta.url).resolve("tailwindcss/theme.css"), "utf8")}\n${readFileSync(THEME_STYLESHEET, "utf8")}`,
 );
-
-const SOURCE = ["packages/*/src/**/*.{ts,tsx}", "tooling/src/**/*.{ts,tsx}"];
 
 // The D336 tones that carry a base `--color-*` token; neutral binds the ramp instead and has none.
 const INTENT_COLORS = TONES.filter((tone) => `color.${tone}` in TOKENS);
@@ -249,11 +251,6 @@ const DISABLED_LOOK_CLASSES = {
   pattern: String.raw`^(?:[^\s]*:)?!?opacity-disabled!?$|^[^\s]*\/\(--opacity-disabled\)$|^(?:[^\s:]*:)*[^\s:]*disabled[^\s:]*:(?:[^\s:]*:)*!?-?(?:opacity|bg|text|border|fill|stroke|shadow|ring|outline)-[^\s]+$`,
   message: `A hand-spelled disabled look; compose the control kind's constant from ${DISABLED_STATE_HOME} (D355).`,
 };
-
-const REACT_SOURCE = ["packages/client/src/**/*.{ts,tsx}", "packages/ui/src/**/*.{ts,tsx}"];
-
-// These rules inspect JSX syntax, not React.createElement calls.
-const CLIENT_JSX_SOURCE = ["packages/client/src/**/*.tsx"];
 
 const BROWSER_MOUNT_SOURCE = ["tests/**/*.tsx", "scripts/**/*.tsx", "playwright/**/*.{ts,tsx}"];
 
@@ -500,6 +497,14 @@ const FALSE_MATCHER =
 const TRUE_MATCHER =
   "CallExpression:matches([callee.property.name=/^(toBe|toEqual|toStrictEqual)$/][arguments.0.value=true], [callee.property.name='toBeTruthy'])";
 const HELD_FALSE = `:matches(${FALSE_MATCHER} > MemberExpression.callee > ${EXPECT_CALL}.object, ${TRUE_MATCHER} > MemberExpression.callee > ${NEGATED_EXPECT})`;
+// A filtered list held empty passes when its source is empty too, so the filter's receiver needs the same proof.
+const EMPTY_MATCHER =
+  "CallExpression:matches([callee.property.name=/^(toEqual|toStrictEqual)$/][arguments.0.type='ArrayExpression'][arguments.0.elements.length=0], [callee.property.name='toHaveLength'][arguments.0.value=0])";
+const ZERO_MATCHER = "CallExpression[callee.property.name=/^(toBe|toEqual|toStrictEqual)$/][arguments.0.value=0]";
+const HELD_EMPTY = `${EMPTY_MATCHER} > MemberExpression.callee > ${EXPECT_CALL}.object`;
+const HELD_ZERO = `${ZERO_MATCHER} > MemberExpression.callee > ${EXPECT_CALL}.object`;
+const FILTER_EMPTY_MESSAGE =
+  "A filtered list held empty passes when its source is empty. Prove the source first: expect(nonEmpty(rows).filter(...)).toEqual([]), with nonEmpty from @orb/testkit/iso. When the source is empty on purpose, assert it whole beside a positive control that fails when nothing was recorded.";
 const EMPTY_POPULATION_RESTRICTIONS = [
   {
     selector: `${NEGATED_EXPECT}[arguments.0.type='ChainExpression'], ${FALLBACK_SUBJECT} > ChainExpression:matches(.left, .right), ${FALLBACK_SUBJECT} > :matches(.left, .right) ChainExpression`,
@@ -513,6 +518,11 @@ const EMPTY_POPULATION_RESTRICTIONS = [
   {
     selector: subjectOf(HELD_FALSE, "some"),
     message: "`some` is false on an empty list. Prove the population first: expect(nonEmpty(rows).some(...)).toBe(false), with nonEmpty from @orb/testkit/iso.",
+  },
+  { selector: subjectOf(HELD_EMPTY, "filter"), message: FILTER_EMPTY_MESSAGE },
+  {
+    selector: `${HELD_ZERO} > MemberExpression.arguments:first-child[property.name='length'] > CallExpression.object${unproven("filter")}, ${HELD_ZERO} > ChainExpression.arguments:first-child > MemberExpression.expression[property.name='length'] > CallExpression.object${unproven("filter")}`,
+    message: FILTER_EMPTY_MESSAGE,
   },
 ];
 
@@ -617,8 +627,6 @@ function testWorldParser(world: string): FlatConfig.Config {
   };
 }
 
-const NODE_TOOL_SOURCE = ["*.{ts,mts,cts}", "packages/*/*.{ts,mts,cts}", "scripts/**/*.{ts,mts,cts}"];
-
 // Flat config replaces a rule's options per block, so this record is spread into each block that carries type
 // information (SOURCE below and ASYNC_SAFETY_RULES).
 const TYPE_SAFETY_RULES: Linter.RulesRecord = {
@@ -717,7 +725,6 @@ const SERVER_IMPORT_BLOCKS: FlatConfig.Config[] = [
 // A NUL is not text in this app: a free-string TEXT column is `nulFreeText` (`packages/db/src/custom-types/index.ts`),
 // which removes NUL on its way to the driver, because SQLite's text functions (`length()`, `LIKE`) stop at a NUL.
 // Drizzle's own `text` stays only where a value cannot carry a raw NUL: a `mode: "json"` or an `enum` column.
-const DB_SCHEMA_SOURCES = ["packages/db/src/schema/**/*.ts"];
 const NUL_FREE_TEXT_MESSAGE =
   'A free-string TEXT column is nulFreeText from "../custom-types/index.ts", which removes NUL on its way to the driver; drizzle\'s text is only for a mode "json" or an enum column.';
 const PLAIN_TEXT_COLUMN_SYNTAX = [
@@ -883,7 +890,6 @@ const IMPERSONATE_STREAM_SYNTAX = {
 };
 // The transport answers a failure by its base in the domain error tree; a contract error that extends `Error` directly
 // is unclassified and reaches the client as an unknown fault.
-const DOMAIN_CONTRACT_SOURCES = ["packages/server/src/domain/*/contract/**/*.{ts,tsx}"];
 const DOMAIN_CONTRACT_ERROR_SYNTAX = {
   selector: "ClassDeclaration[superClass.name='Error'], ClassExpression[superClass.name='Error']",
   message:
@@ -945,8 +951,6 @@ const INVISIBLE_CONTROL_TERMS = INVISIBLE_CONTROL_RANGES.flatMap(([firstHex, las
 });
 // A work marker stands where the work belongs (AGENTS.md "No escape hatches"); tracked debt is a docs/work item.
 const WORK_MARKER_TERMS = ["todo", "fixme"];
-
-const CLIENT_SRC = "packages/client/src/**/*.{ts,tsx}";
 
 const CLIENT_QUERY_KEY_SYNTAX = {
   selector: "Property[computed=false][key.name='queryKey'][value.type='ArrayExpression']",
@@ -2125,7 +2129,11 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     // No exempt file: a room token minted or cast anywhere would vouch for a gate or a claim in every verb (D166).
     { files: ["packages/*/src/**/*.{ts,tsx}"], rules: { "orb/room-token-mint": "error" } },
     { files: ["packages/server/src/**/*.{ts,tsx}"], rules: { "orb/viewer-visibility-parameter-checked": "error" } },
-    { files: ["packages/*/src/**/*.{ts,tsx}"], rules: { "orb/wire-object-declares-mode": "error" } },
+    // Tooling and scripts parse subprocess reports, browser protocol payloads and CI API bodies: each states its mode too.
+    {
+      files: ["packages/*/src/**/*.{ts,tsx}", "tooling/src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"],
+      rules: { "orb/wire-object-declares-mode": "error" },
+    },
     { files: ["packages/client/src/**/*.{ts,tsx}"], rules: { "orb/trpc-error-code-via-helper": "error" } },
     { files: CLIENT_JSX_SOURCE, rules: { "orb/no-raw-intrinsic-paint": "error" } },
     { files: CLIENT_JSX_SOURCE, rules: { "orb/text-voice-only": "error" } },
@@ -2460,7 +2468,7 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       ignores: homes("packages/server/src/primitives/serde/card/index.ts"),
       rules: { "orb/serde-core-definition-uniqueness": "error" },
     },
-    { files: ["packages/db/src/schema/**/*.ts"], rules: { "orb/db-enum-from-tuple": "error" } },
+    { files: DB_SCHEMA_SOURCES, rules: { "orb/db-enum-from-tuple": "error" } },
     { files: ["packages/ui/src/**/index.ts"], rules: { "orb/ui-variants-barrel-private": "error" } },
     { files: ["packages/ui/src/**/*.tsx"], ignores: ["packages/ui/src/**/charts/**", "packages/ui/src/art/**"], rules: { "orb/ui-no-inline-svg": "error" } },
     { files: ["tests/ui/**/*.ct.tsx", "tests/ui/**/*.fixtures.tsx"], rules: { "orb/ui-ct-no-inline-provider": "error" } },
@@ -2907,7 +2915,7 @@ export default [
     rules: { "orb/zustand-selector-derived": "error", "orb/testid-typed-only": "error" },
   },
   {
-    files: [CLIENT_SRC, "packages/ui/src/**/*.{ts,tsx}"],
+    files: REACT_SOURCE,
     plugins: { orb: localPlugin },
     rules: { "orb/no-native-title": "error" },
   },

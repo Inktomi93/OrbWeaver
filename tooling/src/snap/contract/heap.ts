@@ -176,7 +176,7 @@ export interface HeapSnapshotReceipt {
 
 const finite = z.number();
 const nonnegative = z.number().int().nonnegative();
-const heapNodeSummarySchema: z.ZodType<HeapNodeSummary> = z.object({
+const heapNodeSummarySchema: z.ZodType<HeapNodeSummary> = z.strictObject({
   nodeId: nonnegative,
   name: z.string(),
   type: z.string(),
@@ -185,13 +185,13 @@ const heapNodeSummarySchema: z.ZodType<HeapNodeSummary> = z.object({
   retainedSize: finite.nonnegative(),
   detached: z.boolean(),
 });
-const heapClassSummarySchema: z.ZodType<HeapClassSummary> = z.object({
+const heapClassSummarySchema: z.ZodType<HeapClassSummary> = z.strictObject({
   className: z.string(),
   count: nonnegative,
   selfSize: finite.nonnegative(),
   maxRetainedSize: finite.nonnegative(),
 });
-const heapProblemSchema: z.ZodType<SnapAnalyzerProblem> = z.object({
+const heapProblemSchema: z.ZodType<SnapAnalyzerProblem> = z.strictObject({
   arm: z.enum(["motion", "interaction-perf", "heap"]),
   kind: z.enum(SNAP_ANALYZER_PROBLEM_KINDS),
   metric: z.string(),
@@ -201,7 +201,7 @@ const heapProblemSchema: z.ZodType<SnapAnalyzerProblem> = z.object({
   detail: z.string(),
 });
 // The limit-receipt shape's ONE home is `floor/artifacts/artifact-out.ts` — imported, never re-spelled.
-const heapIdentitySchema: z.ZodType<HeapSnapshotIdentity> = z.object({
+const heapIdentitySchema: z.ZodType<HeapSnapshotIdentity> = z.strictObject({
   label: z.string(),
   rawPath: z.string(),
   summaryPath: z.string(),
@@ -209,14 +209,14 @@ const heapIdentitySchema: z.ZodType<HeapSnapshotIdentity> = z.object({
   bytes: nonnegative,
   capturedAt: z.string(),
   captureSessionId: heapCaptureSessionIdSchema,
-  browser: z.object({
+  browser: z.strictObject({
     product: z.string(),
     protocolVersion: z.string(),
     revision: z.string(),
     userAgent: z.string(),
     jsVersion: z.string(),
   }),
-  target: z.object({
+  target: z.strictObject({
     targetId: heapTargetIdSchema,
     browserContextId: heapBrowserContextIdSchema.nullable(),
     url: z.string(),
@@ -224,18 +224,18 @@ const heapIdentitySchema: z.ZodType<HeapSnapshotIdentity> = z.object({
     contextIndex: nonnegative,
     pageIndex: nonnegative,
   }),
-  parser: z.object({
+  parser: z.strictObject({
     package: z.literal(HEAP_PARSER_PACKAGE),
     version: z.literal(HEAP_PARSER_VERSION),
     engine: z.literal("HeapSnapshotManager"),
   }),
 });
 
-export const heapSnapshotReceiptSchema: z.ZodType<HeapSnapshotReceipt> = z.object({
+export const heapSnapshotReceiptSchema: z.ZodType<HeapSnapshotReceipt> = z.strictObject({
   v: z.literal(1),
   kind: z.literal("snapshot"),
   identity: heapIdentitySchema,
-  statistics: z.object({
+  statistics: z.strictObject({
     total: finite.nonnegative(),
     nativeTotal: finite.nonnegative(),
     typedArrays: finite.nonnegative(),
@@ -245,21 +245,21 @@ export const heapSnapshotReceiptSchema: z.ZodType<HeapSnapshotReceipt> = z.objec
     strings: finite.nonnegative(),
     system: finite.nonnegative(),
   }),
-  population: z.object({
+  population: z.strictObject({
     nodes: nonnegative,
     objects: nonnegative,
     totalSelfSize: finite.nonnegative(),
     rootNodeIndex: nonnegative,
     maxJsObjectId: nonnegative,
   }),
-  nativeContexts: z.object({
+  nativeContexts: z.strictObject({
     total: nonnegative,
     shown: nonnegative,
     omitted: nonnegative,
     sharedSize: finite.nonnegative(),
     unattributedSize: finite.nonnegative(),
     rows: z.array(
-      z.object({
+      z.strictObject({
         nodeId: nonnegative,
         name: z.string(),
         selfSize: finite.nonnegative(),
@@ -268,7 +268,7 @@ export const heapSnapshotReceiptSchema: z.ZodType<HeapSnapshotReceipt> = z.objec
       }),
     ),
   }),
-  retainedByContext: z.object({
+  retainedByContext: z.strictObject({
     contextCount: nonnegative,
     retainedSize: finite.nonnegative(),
     retainedCount: nonnegative,
@@ -276,8 +276,8 @@ export const heapSnapshotReceiptSchema: z.ZodType<HeapSnapshotReceipt> = z.objec
     notRetainedCount: nonnegative,
     totalSize: finite.nonnegative(),
   }),
-  topClasses: z.object({ total: nonnegative, shown: nonnegative, omitted: nonnegative, rows: z.array(heapClassSummarySchema) }),
-  detached: z.object({
+  topClasses: z.strictObject({ total: nonnegative, shown: nonnegative, omitted: nonnegative, rows: z.array(heapClassSummarySchema) }),
+  detached: z.strictObject({
     count: nonnegative,
     shown: nonnegative,
     omitted: nonnegative,
@@ -285,7 +285,7 @@ export const heapSnapshotReceiptSchema: z.ZodType<HeapSnapshotReceipt> = z.objec
     totalRetainedSize: finite.nonnegative(),
     rows: z.array(heapNodeSummarySchema),
   }),
-  parserProblems: z.object({ total: nonnegative, shown: nonnegative, omitted: nonnegative, rows: z.array(z.string()) }),
+  parserProblems: z.strictObject({ total: nonnegative, shown: nonnegative, omitted: nonnegative, rows: z.array(z.string()) }),
   problems: z.array(heapProblemSchema),
   limits: z.array(artifactLimitReceiptSchema),
 });

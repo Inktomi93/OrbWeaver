@@ -14,7 +14,7 @@ import type { WireCapture } from "@orb/contracts/debug";
 import { wireCaptureSchema } from "@orb/contracts/debug";
 import { ownText, ProviderError } from "@orb/inference";
 import { secretSafeRedactionMarker, secretScrubReach } from "@orb/kit/secret-redaction";
-import { createFrozenClock, errorChainMessages, testModelId, testProviderId } from "@orb/testkit/iso";
+import { createFrozenClock, errorChainMessages, nonEmpty, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { overreadLimit } from "#inference/backends/http/capped-body.ts";
 import { ERROR_BODY_LIMIT, EVENT_STREAM, JSON_CONTENT_TYPE, SUCCESS_BODY_LIMIT } from "#inference/backends/http/wire-literals.ts";
@@ -51,7 +51,7 @@ test("a declared-JSON 2xx that opens with a key is a final failure keeping its s
   );
   expect(failure).toBeInstanceOf(ProviderError);
   expect(failure).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("not JSON") });
-  expect(errorChainMessages(failure).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
+  expect(nonEmpty(errorChainMessages(failure)).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
 });
 
 test("a 2xx carrying the vendor's error object reaches the SDK as an OpenAI-shaped error with the vendor's words and code", async () => {

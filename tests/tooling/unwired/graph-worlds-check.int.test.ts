@@ -4,6 +4,7 @@
 import type { ChildProcess } from "node:child_process";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { CliResult, ToolFixtures } from "@orb/testkit/tooling";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
@@ -155,7 +156,7 @@ const TYPES_TREE: Readonly<Record<string, string>> = {
 test("the merged program resolves a world's types entry from the world's own folder", { timeout: 240_000 }, async ({ plantedTree, runCli }) => {
   const root = await plantedTree({ ...TYPES_TREE });
   const run = await runCli("unwired", ["graph-worlds-check", `--root=${root}`, `--out=${join(root, "worlds-check.json")}`]);
-  expect(run.stdout.split("\n").filter((line) => /^(?:explained|unexplained|world-only)\t/u.test(line))).toEqual([]);
+  expect(nonEmpty(run.stdout.split("\n")).filter((line) => /^(?:explained|unexplained|world-only)\t/u.test(line))).toEqual([]);
   const summary = run.stderr.split("\n").find((line) => line.startsWith("merged-errors=")) ?? "";
   expect(summary.split(" ").slice(0, 5)).toEqual(["merged-errors=1", "matched=1", "explained=0", "unexplained=0", "world-only=0"]);
   await expect(run).toExitWith(EXIT.clean);

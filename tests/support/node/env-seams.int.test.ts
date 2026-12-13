@@ -16,6 +16,7 @@ import { APP_SECRET_ENV_KEYS, DEBUG_TOKEN_ENV } from "@orb/server/foundation/env
 import { EnvRefusedError } from "@orb/server/foundation/env/refusal";
 import { createCas } from "@orb/server/infra/storage/cas";
 import { forged } from "../iso/forged.ts";
+import { nonEmpty } from "../iso/non-empty.ts";
 import { CORPUS_SDK_QUERY } from "./corpus-sdk-protocol.ts";
 import { seedCorpusSdkActor } from "./corpus-sdk-sessions.ts";
 import { createCorpusSdkExecution } from "./corpus-sdk-wire.ts";
@@ -151,7 +152,7 @@ test("every app secret and every ambient runtime or Claude variable planted in t
   const [env, ...others] = await agentChildEnvs({ ...Object.fromEntries(refused.map((key) => [key, planted])), ["HOME"]: controlHome });
   expect(others).toEqual([]);
   expect(env?.["HOME"]).toBe(controlHome);
-  expect(Object.entries(env ?? {}).filter(([, value]) => value === planted)).toEqual([]);
+  expect(nonEmpty(Object.entries(env ?? {})).filter(([, value]) => value === planted)).toEqual([]);
 });
 
 test("the sign-in source states whether the record set AUTH_MODE, whatever the process that loaded the module had", async () => {

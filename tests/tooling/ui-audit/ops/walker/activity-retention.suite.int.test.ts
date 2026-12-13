@@ -109,7 +109,9 @@ test("retained Activity-shaped DOM stays in identity accounting but outside the 
 
   expect(nonEmpty(report.findings).some(({ selector }) => selector?.includes("retained") ?? false)).toBe(false);
   expect(
-    report.findings.filter(({ rule }) => ["contrast", "skipped-heading", "tabindex-positive", "z-index-escalation", "aria-name", "tap-target"].includes(rule)),
+    nonEmpty(report.findings).filter(({ rule }) =>
+      ["contrast", "skipped-heading", "tabindex-positive", "z-index-escalation", "aria-name", "tap-target"].includes(rule),
+    ),
   ).toHaveLength(0);
   expect(report.findings.some(({ rule, selector }) => rule === "inactive-control-legibility" && (selector?.includes("inert-paint") ?? false))).toBe(true);
   expect(

@@ -7,7 +7,7 @@
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import { createRuntimeRoot, ESCAPED_HAZARD_WORDS, NANOGPT_FORBIDDEN_BODIES, RUNTIME_KEY } from "../../roles/runtime.fixtures.ts";
@@ -142,5 +142,5 @@ test("a connection that declares an off-origin key check path is refused, and a 
     await caller.connection.probe({ connectionId: row.id });
     expect(seen, keyCheckPath).toContainEqual({ url: new URL(keyCheckPath, NANOGPT_ORIGIN).toString(), authorization: `Bearer ${RUNTIME_KEY}` });
   }
-  expect(seen.map((request) => new URL(request.url).origin).filter((origin) => origin !== NANOGPT_ORIGIN)).toEqual([]);
+  expect(nonEmpty(seen.map((request) => new URL(request.url).origin)).filter((origin) => origin !== NANOGPT_ORIGIN)).toEqual([]);
 });

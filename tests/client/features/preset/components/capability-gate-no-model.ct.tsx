@@ -8,6 +8,7 @@ import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { PresetId } from "@orb/kit/ids";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
@@ -54,7 +55,7 @@ test("with no model set for chat, the deck says so plainly with one door to Conn
   await using root = await createServerHarness({ startJobs: false });
   const caller = await root.internalCallerFor(root.ownerId);
   // A fresh account holds only the built-in embedder and reranker: no connection serves chat.
-  expect((await caller.connection.list()).filter((row) => row.tasks.includes("chat"))).toEqual([]);
+  expect(nonEmpty(await caller.connection.list()).filter((row) => row.tasks.includes("chat"))).toEqual([]);
   const preset = await caller.preset.create({ name: "No model yet", kind: "generation" });
   await openParams(page, mount, caller, preset.id);
 

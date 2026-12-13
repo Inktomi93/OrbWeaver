@@ -68,5 +68,5 @@ test("a copy result with a kept field still to apply shows one primary control",
     witnesses: [outcome, done, apply],
     checks: ["density"],
   });
-  expect(report.density.filter(({ rule }) => rule === "second-primary")).toEqual([]);
+  expect(report.density).not.toContainEqual(expect.objectContaining({ rule: "second-primary" }));
 });
