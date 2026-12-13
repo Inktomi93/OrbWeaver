@@ -1667,7 +1667,8 @@ test("a later axis the door fixes or leaves on its false arm counts, not the tab
     [
       `export const fooVariants = tv({ variants: { ${later} } });`,
       "export const flagVariants = tv({ variants: { first: { row: 'px-row' }, on: { true: 'px-section', false: 'px-block' } } });",
-      "export const ownVariants = tv({ variants: { clip: { true: 'truncate', false: 'text-clip whitespace-nowrap' } } });",
+      // `truncate` writes white-space itself and evicts `whitespace-nowrap`, so the winner here is `text-ellipsis`, which leaves it in place.
+      "export const ownVariants = tv({ variants: { clip: { true: 'text-ellipsis', false: 'text-clip whitespace-nowrap' } } });",
       "export const openVariants = tv({ variants: { focus: { true: ['outline-none', FOCUS_RING], false: '' } } });",
     ].join("\n"),
   );
@@ -1692,7 +1693,9 @@ test("a later axis the door fixes or leaves on its false arm counts, not the tab
   expect(reason("Fixed", "fixed.first", "px-row")).toBe("px-block from the later axis renders after the first slot and conflicts with px-row");
   expect(reason("Param", "param.first", "px-row")).toBe("px-block from the later axis renders after the first slot and conflicts with px-row");
   expect(reason("Flag", "flag.first", "px-row")).toBe("px-block from the on axis renders after the first slot and conflicts with px-row");
-  expect(reason("Own", "own.clip", "truncate")).toBe('default arm "false" writes whitespace-nowrap, which the class leaves in place and the prop would drop');
+  expect(reason("Own", "own.clip", "text-ellipsis")).toBe(
+    'default arm "false" writes whitespace-nowrap, which the class leaves in place and the prop would drop',
+  );
   expect(reason("Open", "open.focus", "outline-none")).toBe('arm "true" holds a name the reader cannot resolve, so it can write more than outline-none');
 });
 
