@@ -510,3 +510,26 @@ test("provenance names the commit that wrote each line, its trailers, and walks 
   const bare = await sitesGraph(root, { ...NO_ASK, root, symbols: [`${LOG}#getLog`], provenance: { ...PROVENANCE, ignoreSweeps: false } }, () => undefined);
   expect(bare.targets[0]?.sites.find(({ path, line }) => path === USE && line === 3)?.provenance?.origin?.subject).toBe("style: biome format pass");
 });
+
+const originAt = (report: SitesReport, path: string, line: number): string =>
+  report.targets[0]?.sites.find((site) => site.path === path && site.line === line)?.provenance?.origin?.subject ?? "no origin";
+
+test("an untracked caller carries no origin, the run completes, and the blame line counts the file it skipped", TIMEOUT, async ({ plantedTree }) => {
+  const root = await history(plantedTree);
+  const fresh = `${GRAPH_SOURCE}/fresh.ts`;
+  writeFileSync(join(root, fresh), 'import { getLog } from "./log.ts";\nexport const fresh = getLog(3);\n');
+  const report = await sitesGraph(root, { ...NO_ASK, root, symbols: [`${LOG}#getLog`], provenance: PROVENANCE }, () => undefined);
+  expect([originAt(report, fresh, 2), originAt(report, USE, 3)]).toEqual(["no origin", "feat: the first caller"]);
+  expect(report.blame?.untracked).toBe(1);
+});
+
+test("a tracked line changed since the last commit carries no origin, beside its committed neighbours", TIMEOUT, async ({ plantedTree }) => {
+  const root = await history(plantedTree);
+  writeFileSync(
+    join(root, USE),
+    'import { getLog } from "./log.ts";\nexport function run(): number {\n  return getLog( 1 );\n}\n// getLog again\nexport const again = getLog(4);\n',
+  );
+  const report = await sitesGraph(root, { ...NO_ASK, root, symbols: [`${LOG}#getLog`], provenance: PROVENANCE }, () => undefined);
+  expect([originAt(report, USE, 6), originAt(report, USE, 3)]).toEqual(["no origin", "feat: the first caller"]);
+  expect(report.blame?.untracked).toBe(0);
+});

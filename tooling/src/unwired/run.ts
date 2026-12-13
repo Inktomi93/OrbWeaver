@@ -1222,7 +1222,9 @@ function logSites({ targets, trial, coupledLeftOut, reconcile, blame }: SitesRep
     log(`coupled closure leaves ${relation}: ${why}`);
   }
   if (blame !== null) {
-    log(`profile blame files=${String(blame.files)} wall=${ms(blame.wallMs)} sweeps-ignored=${String(blame.sweeps.length)}`);
+    log(
+      `profile blame files=${String(blame.files)} untracked-skipped=${String(blame.untracked)} wall=${ms(blame.wallMs)} sweeps-ignored=${String(blame.sweeps.length)}`,
+    );
   }
   if (reconcile !== null) {
     const text = Object.entries(reconcile.textOnly).map(([kind, count]) => `${kind}=${String(count)}`);

@@ -173,15 +173,27 @@ async function blameAll(
   await Promise.all(Array.from({ length: Math.min(BLAME_POOL, byFile.length) }, worker));
 }
 
-/** Each asked `file:line`'s origin, blamed once per file, the files blamed, and the sweeps blame walked past. Sweeps are
+/** Each asked `file:line`'s origin, blamed once per tracked file, the files blamed and left untracked, and the sweeps
+ *  blame walked past. An untracked file's lines, like a line changed since the last commit, have no origin. Sweeps are
  *  found among the commits blame names, then those files are blamed again past them, until no line lands on a new
  *  sweep: the history is never read whole. */
 export async function originsOf(
   root: string,
   asked: readonly { readonly file: string; readonly line: number }[],
   options: BlameOptions,
-): Promise<{ readonly origins: ReadonlyMap<string, Origin | null>; readonly files: number; readonly sweeps: readonly Sweep[] }> {
-  const byFile = [...Map.groupBy(asked, ({ file }) => file)];
+): Promise<{
+  readonly origins: ReadonlyMap<string, Origin | null>;
+  readonly files: number;
+  readonly untracked: number;
+  readonly sweeps: readonly Sweep[];
+}> {
+  const grouped = [...Map.groupBy(asked, ({ file }) => file)];
+  // Blame refuses a path no commit holds; a file the program reads off the disk before its first commit has no origin.
+  const tracked = trackedOf(
+    root,
+    grouped.map(([file]) => file),
+  );
+  const byFile = grouped.filter(([file]) => tracked.has(file));
   const blamed = new Map<string, Blamed>();
   const facts = new Map<string, CommitFacts>();
   const sweeps = new Map<string, Sweep>();
@@ -226,7 +238,18 @@ export async function originsOf(
       return [at, origin] as const;
     }),
   );
-  return { origins, files: byFile.length, sweeps: [...sweeps.values()] };
+  return { origins, files: byFile.length, untracked: grouped.length - byFile.length, sweeps: [...sweeps.values()] };
+}
+
+// The asked files git tracks, in one `git ls-files`.
+function trackedOf(root: string, files: readonly string[]): ReadonlySet<string> {
+  return files.length === 0
+    ? new Set()
+    : new Set(
+        execGit(root, ["ls-files", "-z", "--", ...files])
+          .split("\0")
+          .filter(Boolean),
+      );
 }
 
 /** The window of `width` lines on each side of 1-based `line` in `text`, the line itself included. */

@@ -260,8 +260,9 @@ export interface SitesReport {
   readonly coupledLeftOut: typeof COUPLED_LEFT_OUT | null;
   /** `--reconcile`: the codemod's keys against the plan; null without `--reconcile`. */
   readonly reconcile: Reconcile | null;
-  /** `--provenance`: the files blamed, the wall time it took and the sweeps blame walked past; null without it. */
-  readonly blame: { readonly files: number; readonly wallMs: number; readonly sweeps: readonly Sweep[] } | null;
+  /** `--provenance`: the files blamed, the untracked files skipped, the wall time and the sweeps blame walked past; null
+   *  without it. */
+  readonly blame: { readonly files: number; readonly untracked: number; readonly wallMs: number; readonly sweeps: readonly Sweep[] } | null;
   readonly limits: readonly string[];
 }
 
@@ -1181,7 +1182,7 @@ export async function withProvenance(world: NativeWorld, report: SitesReport, as
     ...sites.map(({ path, line }) => ({ file: path, line })),
     ...(text?.hits ?? []).map(({ at }) => placeOfLine(at)),
   ]);
-  const { origins, files, sweeps } = await originsOf(ask.root, asked, options);
+  const { origins, files, untracked, sweeps } = await originsOf(ask.root, asked, options);
   const texts = new FileTexts(ask.root, (file) => world.source(file)?.text);
   const provenance = (file: string, line: number, scope: string | null): Provenance => ({
     origin: origins.get(`${file}:${String(line)}`) ?? null,
@@ -1210,7 +1211,7 @@ export async function withProvenance(world: NativeWorld, report: SitesReport, as
     ...report,
     targets,
     reconcile: ask.reconcile === null ? null : reconcileOf(targets, ask.reconcile),
-    blame: { files, wallMs: performance.now() - began, sweeps },
+    blame: { files, untracked, wallMs: performance.now() - began, sweeps },
   };
 }
 
