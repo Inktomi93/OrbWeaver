@@ -8,17 +8,16 @@
 
 import type { ReconcileStatsResult } from "@orb/contracts/stats";
 import type { BootDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
-import { batchForOwner, bootDatabaseForOwner, databaseForOwner } from "@orb/db/wiring-owner";
-import type { IdSource } from "@orb/kit/ids";
-import type { Clock } from "@orb/kit/time";
+import { batchHandle, bootDatabaseForOwner, databaseForOwner } from "@orb/db/wiring-owner";
 import type { StatsCanonWiring, StatsCanonWiringDeps } from "./contract/canon-wiring.ts";
-import type { ReconcileOpts } from "./contract/rebuild-from-canon.ts";
+import type { ReconcileOpts, StatsRollupWrites, WriterFor } from "./contract/rebuild-from-canon.ts";
 import type { ReadAmbiguousCharacterNames, RebuildStatsFromCanon, StatsContext, StatsService } from "./contract/service.ts";
 import { shiftCharacterCensus } from "./persistence/character-census.ts";
 import { reconcileOwnersMissingTimeline as rebuildMissingTimelines, reconcileStats as rebuildStats } from "./persistence/rebuild-from-canon.ts";
 import { settleRetainedChatRebase } from "./persistence/retained-chat-accounting.ts";
 import { createPrepareCanonAdmission, createPrepareCanonRetirement } from "./persistence/retire-canon.ts";
 import { createReconcileInFlight } from "./reconcile-in-flight.ts";
+import { bindStatsWrites } from "./substrate/bound-writes.ts";
 import { createByModel } from "./verbs/by-model.ts";
 import { createCharacter } from "./verbs/character.ts";
 import { createEconomics } from "./verbs/economics.ts";
@@ -59,31 +58,37 @@ export function createStatsService(
   };
 }
 
+// The spend statements bound to each batch the rebuild builds on its own connection.
+function writerFor(writes: StatsRollupWrites, db: DatabaseHandle): WriterFor {
+  return (batch) => bindStatsWrites(writes, batchHandle(batch), db);
+}
+
 /** The rebuild the `reconcile` verb runs caller-scoped and the workload runs for one owner or every owner. */
-export function createRebuildStatsFromCanon(db: DatabaseHandle, now: Clock, idSource: IdSource): RebuildStatsFromCanon {
+export function createRebuildStatsFromCanon(db: DatabaseHandle, run: Pick<ReconcileOpts, "now" | "idSource" | "writes">): RebuildStatsFromCanon {
   const owned = databaseForOwner(db);
-  return ({ ownerId, signal }) => rebuildStats(owned, { now, idSource, signal, ...(ownerId === undefined ? {} : { ownerId }) });
+  const { now, idSource, writes } = run;
+  return ({ ownerId, signal }) =>
+    rebuildStats(owned, { now, idSource, signal, writerFor: writerFor(writes, db), ...(ownerId === undefined ? {} : { ownerId }) });
 }
 
 /** Preserve the complete rebuild options and import settlement semantics behind the query owner. */
-export function reconcileStats(db: DatabaseHandle, options: ReconcileOpts): Promise<ReconcileStatsResult> {
-  return rebuildStats(databaseForOwner(db), options);
+export function reconcileStats(db: DatabaseHandle, { writes, ...options }: ReconcileOpts): Promise<ReconcileStatsResult> {
+  return rebuildStats(databaseForOwner(db), { ...options, writerFor: writerFor(writes, db) });
 }
 
 /** Boot's timeline repair keeps the rebuild's canon-stability retry behind the query owner. */
-export async function reconcileOwnersMissingTimeline(db: BootDatabaseHandle, now: Clock, idSource: IdSource, signal: AbortSignal): Promise<number> {
-  return await rebuildMissingTimelines(bootDatabaseForOwner(db), now, idSource, signal);
+export async function reconcileOwnersMissingTimeline(db: BootDatabaseHandle, { writes, ...run }: Omit<ReconcileOpts, "ownerId">): Promise<number> {
+  return await rebuildMissingTimelines(bootDatabaseForOwner(db), { ...run, writerFor: writerFor(writes, db) });
 }
 
-/** Append through the operation's exact DB and mutable batch, never a captured root connection. */
+/** The canon-accounting ops over spend's statements, each joining the caller's batch. */
 export function createStatsCanonWiring(deps: StatsCanonWiringDeps): StatsCanonWiring {
-  const mint = { idSource: deps.idSource, bumpStatsCanonVersion: deps.bumpStatsCanonVersion };
-  const prepareCanonRetirement = createPrepareCanonRetirement(mint);
+  const prepareCanonRetirement = createPrepareCanonRetirement(deps.writes);
   return {
     prepareCanonRetirement,
     prepareCharacterCanonRetirement: prepareCanonRetirement,
-    prepareCanonAdmission: createPrepareCanonAdmission(mint, deps.now),
-    shiftCharacterCensus: (batch, db, shift) => shiftCharacterCensus(batchForOwner(batch), databaseForOwner(db), shift),
-    settleRetainedChatRebase: (batch, db, scope) => settleRetainedChatRebase(batchForOwner(batch), databaseForOwner(db), scope),
+    prepareCanonAdmission: createPrepareCanonAdmission(deps.writes, deps.now),
+    shiftCharacterCensus: (batch, db, shift) => shiftCharacterCensus(bindStatsWrites(deps.writes, batch, db), shift),
+    settleRetainedChatRebase: (batch, db, scope) => settleRetainedChatRebase(bindStatsWrites(deps.writes, batch, db), scope),
   };
 }

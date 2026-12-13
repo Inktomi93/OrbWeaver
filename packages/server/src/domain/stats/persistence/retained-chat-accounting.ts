@@ -1,21 +1,7 @@
 // A scope snapshot travels with its exact-set SQL fence, so authority changes cannot redirect retained economics.
 import type { ResolveRetainedChatAccountingScope, ResolveRetainedChatRebase, SettleRetainedChatRebase } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
-import {
-  characterStats,
-  characters,
-  chatGenerationObservations,
-  chatParticipants,
-  chats,
-  dailyStats,
-  embeddingCalls,
-  messages,
-  messageVariants,
-  modelStats,
-  ownerStats,
-  spendLedger,
-} from "@orb/db";
-import type { BatchStmt } from "@orb/db/query";
+import { characters, chatGenerationObservations, chatParticipants, chats, embeddingCalls, messages, messageVariants, spendLedger } from "@orb/db";
 import {
   chatOwnerIds,
   immutableCollection,
@@ -30,10 +16,10 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import type { BoundStatsWrites } from "../contract/rebuild-from-canon.ts";
 import type { RetainedOwnersRead } from "../contract/retained-chat-accounting.ts";
 import { RETAINED_CHAT_OWNERS_ALIAS } from "../contract/retained-chat-accounting.ts";
 import { retainedRebaseProjection } from "../substrate/retained-chat-accounting.ts";
-import { BUCKET_COLUMNS, emptied, MODEL_COLUMNS } from "./rollup-grains.ts";
 
 /** Compose-built private accounting scope; caller has already admitted the retained source operation. */
 export function createResolveRetainedChatAccountingScope(input: DatabaseHandle): ResolveRetainedChatAccountingScope<SQL> {
@@ -183,50 +169,31 @@ function ownerActivity(ownerId: UserId): SQL {
   )`;
 }
 
-/** Money and counters were already rebased; extrema must read the committed-in-batch retained relations. A timeline
- *  bucket or model row the counters left all zero is deleted too: a rebuild writes a row only for a grain something
- *  still lands on, so the live rollups must not show an empty one. */
-export const settleRetainedChatRebase: SettleRetainedChatRebase<BatchStmt[], Db> = (batch, db, scope): void => {
-  for (const ownerId of scope.ownerIds) {
-    batch.push(
-      db
-        .update(ownerStats)
-        .set({
-          firstChatAt: sql`(select min(created_at) from chats where id in (${ownerChatIds(ownerId)}))`,
-          lastActivityAt: sql`(${ownerActivity(ownerId)})`,
-          maxContextTokens: sql`(select max(v.context_window) from messages m left join message_variants v on v.id = m.selected_variant_id
-        where m.chat_id in (${ownerChatIds(ownerId)}))`,
-        })
-        .where(eq(ownerStats.ownerId, ownerId)),
-      db.delete(dailyStats).where(and(eq(dailyStats.ownerId, ownerId), ...emptied(dailyStats, BUCKET_COLUMNS))),
-      db.delete(modelStats).where(and(eq(modelStats.ownerId, ownerId), ...emptied(modelStats, MODEL_COLUMNS))),
-    );
-  }
-  for (const characterId of scope.characterIds) {
-    const roomIds = characterSeatRooms(characterId);
-    const messageIds = characterAuthoredMessages(characterId);
-    batch.push(
-      db
-        .update(characterStats)
-        .set({
-          firstChatAt: sql`(select min(created_at) from chats where id in (${roomIds}))`,
-          lastActivityAt: sql`(select max(at) from (
+/** Money and counters were already rebased; extrema must read the committed-in-batch retained relations, so each is a
+ *  stats-built operand spend's settle statements read inside the batch. A timeline bucket or model row the counters
+ *  left all zero is deleted too: a rebuild writes a row only for a grain something still lands on, so the live rollups
+ *  must not show an empty one. */
+export function settleRetainedChatRebase(write: BoundStatsWrites, scope: Parameters<SettleRetainedChatRebase<unknown, unknown>>[2]): void {
+  write.settleRollupExtrema({
+    owners: scope.ownerIds.map((ownerId) => ({
+      ownerId,
+      firstChatAt: sql`select min(created_at) from chats where id in (${ownerChatIds(ownerId)})`,
+      lastActivityAt: ownerActivity(ownerId),
+      maxContextTokens: sql`select max(v.context_window) from messages m left join message_variants v on v.id = m.selected_variant_id
+        where m.chat_id in (${ownerChatIds(ownerId)})`,
+    })),
+    characters: scope.characterIds.map((characterId) => {
+      const roomIds = characterSeatRooms(characterId);
+      const messageIds = characterAuthoredMessages(characterId);
+      return {
+        characterId,
+        firstChatAt: sql`select min(created_at) from chats where id in (${roomIds})`,
+        lastActivityAt: sql`select max(at) from (
         select created_at as at from messages where id in (${messageIds})
         union all ${retainedLegActivity(messageIds)}
-      ))`,
-        })
-        .where(eq(characterStats.characterId, characterId)),
-    );
-    batch.push(
-      db
-        .delete(characterStats)
-        .where(
-          and(
-            eq(characterStats.characterId, characterId),
-            sql`not exists (select 1 from chats where id in (${roomIds}))`,
-            sql`not exists (select 1 from messages where id in (${messageIds}))`,
-          ),
-        ),
-    );
-  }
-};
+      )`,
+        gone: sql`not exists (select 1 from chats where id in (${roomIds})) and not exists (select 1 from messages where id in (${messageIds}))`,
+      };
+    }),
+  });
+}

@@ -867,3 +867,132 @@ export type CharacterEconomicsOp = (ownerId: UserId) => Promise<CharacterEconomi
 
 /** Per-(character, model) selected-variant economics, owner-scoped. */
 export type CharacterModelEconomicsOp = (ownerId: UserId) => Promise<CharacterModelEconomics[]>;
+
+// The statements spend builds for the stats aggregator's writes to the rollup, timeline and ledger tables (D337): stats
+// folds canon and decides each value, spend builds every statement that writes its tables, and stats places them in its
+// batch. A value that must be read inside the batch, after its earlier statements, arrives as a stats-built `Operand`
+// (a SQL fragment over the tables stats reads), which spend places without reading it.
+
+/** The additive columns of a timeline row: a row whose every one reads zero is a row a rebuild would not write. */
+export const DAILY_STATS_ADDITIVE_COLUMNS = [
+  "userTurns",
+  "assistantTurns",
+  "systemTurns",
+  "swipes",
+  "userWords",
+  "assistantWords",
+  "tokensIn",
+  "tokensOut",
+  "tokensInMeasuredSamples",
+  "tokensInEstimatedSamples",
+  "tokensOutMeasuredSamples",
+  "tokensOutEstimatedSamples",
+  "genTimeMs",
+  "costUsd",
+  "costSamples",
+  "notionalCostSamples",
+  "estimatedCostUsd",
+  "chatsCreated",
+] as const;
+
+/** The additive columns of a model row, under the same emptiness rule as the timeline's. */
+export const MODEL_STATS_ADDITIVE_COLUMNS = [
+  "generations",
+  "tokensIn",
+  "tokensOut",
+  "tokensInMeasuredSamples",
+  "tokensInEstimatedSamples",
+  "tokensOutMeasuredSamples",
+  "tokensOutEstimatedSamples",
+  "genTimeMs",
+  "genSamples",
+  "reasoningGenerations",
+  "reasoningMs",
+  "costUsd",
+  "costSamples",
+  "notionalCostSamples",
+  "estimatedCostUsd",
+  "cacheReadTokens",
+  "cacheWriteTokens",
+] as const;
+
+/** Signed moves of a row's additive columns, by column name: a retirement moves down, an admission up. */
+export type RollupMoves<Column extends string> = Readonly<Partial<Record<Column, number>>>;
+
+/** One owner's moves across every rollup grain. With `recreateAt`, a timeline or model row a retirement deleted is
+ *  inserted again from its moves, stamped then; without it, only existing rows move. */
+export interface RollupShift<OwnerColumn extends string, CharacterColumn extends string> {
+  readonly ownerId: UserId;
+  readonly owner: RollupMoves<OwnerColumn>;
+  readonly buckets: readonly { readonly bucketStart: number; readonly moves: RollupMoves<(typeof DAILY_STATS_ADDITIVE_COLUMNS)[number]> }[];
+  readonly models: readonly {
+    readonly model: ModelId;
+    readonly provider: ProviderId | null;
+    readonly moves: RollupMoves<(typeof MODEL_STATS_ADDITIVE_COLUMNS)[number]>;
+  }[];
+  readonly characters: readonly { readonly characterId: CharacterId; readonly moves: RollupMoves<CharacterColumn> }[];
+  readonly recreateAt?: number;
+}
+
+export type ShiftStatsRollups<Batch, Db, OwnerColumn extends string, CharacterColumn extends string> = (
+  batch: Batch,
+  db: Db,
+  shift: RollupShift<OwnerColumn, CharacterColumn>,
+) => void;
+
+/** A retirement's paid samples enter the ledger as `retired-canon` rows; an admission takes one equal row out per sample. */
+export type MoveRetiredSpend<Batch, Db> = (batch: Batch, db: Db, moved: { readonly ownerId: UserId; readonly spends: readonly RetiredSpend[] }) => void;
+
+/** The guard a batch that replaces or moves an owner's rollups opens with: it rewrites the owner's canon version to
+ *  itself while the version still equals `canonVersion` and `unchanged` holds, and writes NULL into the NOT NULL column
+ *  (rolling the batch back) otherwise. `unchanged` is read inside the batch. */
+export type GuardStatsCanon<Batch, Db, Operand> = (
+  batch: Batch,
+  db: Db,
+  guard: { readonly ownerId: UserId; readonly canonVersion: number; readonly unchanged: Operand },
+) => void;
+
+/** An owner's four rollups replaced whole by a rebuild: the character rows of `characterIds`, then the owner, timeline
+ *  and model rows. */
+export type ReplaceOwnerRollups<Batch, Db, Rows> = (
+  batch: Batch,
+  db: Db,
+  replace: { readonly ownerId: UserId; readonly characterIds: readonly CharacterId[]; readonly rows: Rows },
+) => void;
+
+/** An owner's timeline replaced whole, leaving every other rollup as it is. */
+export type ReplaceOwnerTimeline<Batch, Db, Row> = (batch: Batch, db: Db, replace: { readonly ownerId: UserId; readonly rows: readonly Row[] }) => void;
+
+/** Move the owner's character count by `direction` when `when`, read inside the batch, holds. */
+export type ShiftCharacterCount<Batch, Db, Operand> = (
+  batch: Batch,
+  db: Db,
+  shift: { readonly ownerId: UserId; readonly direction: 1 | -1; readonly when: Operand },
+) => void;
+
+/** The extrema a settle re-derives inside the batch, after its delete or rekey: each value is read there. A timeline or
+ *  model row left all zero is deleted, and a character row is deleted when `gone` holds. */
+export interface RollupExtrema<Operand> {
+  readonly owners: readonly {
+    readonly ownerId: UserId;
+    readonly firstChatAt: Operand;
+    readonly lastActivityAt: Operand;
+    readonly maxContextTokens: Operand;
+  }[];
+  readonly characters: readonly {
+    readonly characterId: CharacterId;
+    readonly firstChatAt: Operand;
+    readonly lastActivityAt: Operand;
+    readonly gone: Operand;
+  }[];
+}
+
+export type SettleRollupExtrema<Batch, Db, Operand> = (batch: Batch, db: Db, extrema: RollupExtrema<Operand>) => void;
+
+/** A rebuild's four row sets for one owner. */
+export interface OwnerRollupRows<OwnerRow, CharacterRow, BucketRow, ModelRow> {
+  readonly ownerRow: OwnerRow;
+  readonly charRows: readonly CharacterRow[];
+  readonly bucketRows: readonly BucketRow[];
+  readonly modelRows: readonly ModelRow[];
+}

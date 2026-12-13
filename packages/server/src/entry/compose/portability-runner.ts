@@ -60,7 +60,7 @@ import { createImportPresets } from "#domain/preset";
 import type { SettingsAssemblyContext } from "#domain/settings";
 import { createAdoptImportedDefaultPersona, createApplyImportedAppearance, createImportTheme, createOwnedBackgroundHashes } from "#domain/settings";
 import type { SpendLedgerPortabilityService } from "#domain/spend";
-import { createSpendBatchWiring } from "#domain/spend";
+import { createSpendBatchWiring, createSpendRollupWiring } from "#domain/spend";
 import { reconcileStats } from "#domain/stats";
 import type { TagAssemblyContext, TagService } from "#domain/tag";
 import type { WorkloadService } from "#domain/workloads";
@@ -160,7 +160,13 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
   const settleImportStats = createSettleImportStats({
     // Runs after the import's rows landed; the owner's rollups must cover all of them, so no cancel may stop it.
     rebuild: async ({ ownerId }) => {
-      await reconcileStats(db, { ownerId, now, idSource: deps.idSource, signal: new AbortController().signal });
+      await reconcileStats(db, {
+        ownerId,
+        now,
+        idSource: deps.idSource,
+        signal: new AbortController().signal,
+        writes: createSpendRollupWiring(deps.idSource),
+      });
     },
     workloads,
     logger: deps.logger,

@@ -62,6 +62,7 @@ import type { FieldIndexCache, SearchModelReadiness, SearchService } from "#doma
 import { createDigestSources, createSearchService } from "#domain/search";
 import type { SettingsService } from "#domain/settings";
 import { createResolveUserProse } from "#domain/settings";
+import { createSpendRollupWiring } from "#domain/spend";
 import type { StatsService } from "#domain/stats";
 import { createRebuildStatsFromCanon, createStatsService } from "#domain/stats";
 import type { TagService } from "#domain/tag";
@@ -288,7 +289,11 @@ export function buildSearchDiscovery(deps: SearchDiscoveryComposeDeps): SearchDi
   };
   // Shared: the service + the portability `preset` descriptor (both write the domain's own `presets` table).
   const preset = createPresetService(presetCtx);
-  const stats = createStatsService(db, createRebuildStatsFromCanon(db, now, deps.idSource), createReadAmbiguousCharacterNames(db));
+  const stats = createStatsService(
+    db,
+    createRebuildStatsFromCanon(db, { now, idSource: deps.idSource, writes: createSpendRollupWiring(deps.idSource) }),
+    createReadAmbiguousCharacterNames(db),
+  );
   // `resolveActiveDocumentIds` is databank's ONE scope-union home, injected into search — the
   // documents lens never re-derives which documents a scope may see.
   const search = createSearchService({

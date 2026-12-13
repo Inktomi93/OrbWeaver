@@ -48,7 +48,7 @@ import {
   createReadDefaultPresetId,
   createSeedBackgroundRewriter,
 } from "#domain/settings";
-import { createSpendBatchWiring } from "#domain/spend";
+import { createSpendBatchWiring, createSpendRollupWiring } from "#domain/spend";
 import { createStatsCanonWiring } from "#domain/stats";
 import type { TagService } from "#domain/tag";
 import { createSeedCardTag } from "#domain/tag";
@@ -134,7 +134,7 @@ export function buildAssetsCharacter(deps: AssetsCharacterComposeDeps): AssetsCh
   const characterOwned = createCharacterOwned(db);
 
   const spend = createSpendBatchWiring(deps.idSource);
-  const stats = createStatsCanonWiring({ idSource: deps.idSource, now: deps.now, bumpStatsCanonVersion: spend.bumpStatsCanonVersion });
+  const stats = createStatsCanonWiring({ now: deps.now, writes: createSpendRollupWiring(deps.idSource) });
   const character = createCharacterService({
     logger: deps.logger,
     db,

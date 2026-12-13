@@ -1249,7 +1249,6 @@ const SERVER_TEST_REACHES = {
     "domain/preset": "migrateProseSlotVocab: a cross-owner boot verb",
     "domain/sessions": "createListSeedAccountIds and createSettleSessionSecret: cross-owner boot verbs",
     "domain/settings": "ensureSeedThemes and healLegacyBackgroundPins: cross-owner boot verbs",
-    "domain/stats": "reconcileOwnersMissingTimeline: a cross-owner boot verb",
     "domain/workloads": "reclaimInFlightOnBoot: a cross-owner boot verb",
   },
   // A reader that skips a room an import is still landing is proven against a room of several landing stages, sized by

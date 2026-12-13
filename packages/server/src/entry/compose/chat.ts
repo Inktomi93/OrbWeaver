@@ -105,7 +105,7 @@ import { withRetrievalDegrade } from "#domain/search";
 import type { SessionsService } from "#domain/sessions";
 import { createTokenHasher, selectHandleById, selectHandlesByIds } from "#domain/sessions";
 import type { SettingsService } from "#domain/settings";
-import { createSpendBatchWiring } from "#domain/spend";
+import { createSpendBatchWiring, createSpendRollupWiring } from "#domain/spend";
 import { createResolveRetainedChatAccountingScope, createResolveRetainedChatRebase, createStatsCanonWiring } from "#domain/stats";
 import type { ResolvedToolSet, ToolUseService } from "#domain/tool-use";
 import { createCopyHandoffBooks, createCountHandoffBooks, createDetachHandoffBooks } from "#domain/world-info";
@@ -330,7 +330,7 @@ export interface ChatComposeResult extends AsyncDisposable {
 export function buildChatService(input: ChatComposeInput): ChatComposeResult {
   const { db, now, emitChatEvent, timers } = input;
   const spend = createSpendBatchWiring(input.idSource);
-  const stats = createStatsCanonWiring({ idSource: input.idSource, now: input.now, bumpStatsCanonVersion: spend.bumpStatsCanonVersion });
+  const stats = createStatsCanonWiring({ now: input.now, writes: createSpendRollupWiring(input.idSource) });
   const auditStatements = input.auditStatements;
 
   const lifetime = new AsyncDisposableStack();

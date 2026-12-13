@@ -5,6 +5,7 @@
 import type { BootDatabaseHandle } from "@orb/db/wiring";
 import type { IdSource } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
+import { createSpendRollupWiring } from "#domain/spend";
 import { reconcileOwnersMissingTimeline } from "#domain/stats";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
@@ -23,7 +24,12 @@ export async function rebuildStatsTimelineOnBoot(deps: RebuildStatsTimelineDeps)
   // Logged on both ends: a large library rebuilds before the listener binds, and silence there reads as a stall.
   const startedAt = deps.now();
   getLog(deps.logger).info("boot/rebuild-stats-timeline: checking for owners with an empty stats timeline");
-  const rebuilt = await reconcileOwnersMissingTimeline(deps.db, deps.now, deps.idSource, deps.signal);
+  const rebuilt = await reconcileOwnersMissingTimeline(deps.db, {
+    now: deps.now,
+    idSource: deps.idSource,
+    signal: deps.signal,
+    writes: createSpendRollupWiring(deps.idSource),
+  });
   getLog(deps.logger).info({ rebuilt, durationMs: deps.now() - startedAt }, "boot/rebuild-stats-timeline: done");
   return rebuilt;
 }

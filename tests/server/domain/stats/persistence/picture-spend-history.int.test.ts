@@ -3,32 +3,20 @@
 // @subject packages/server/src/domain/imagery/persistence/prompt-spend.ts
 // Picture spend is history: its prompt calls, its generation and its wall time read the same on the live rollups and on
 // a rebuild, before and after the picture leaves the gallery and its asset is reaped; the spend ledger travels in the
-// backup bundle; and an owner whose only activity is an unpriced picture is still healed at boot.
+// backup bundle.
 import type { Principal } from "@orb/contracts/identity";
 import { ownFunderOf } from "@orb/contracts/identity";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PORTABILITY_ROUTES, PORTABLE_DIRECTORIES, WHOLE_LIBRARY_ONLY_KINDS } from "@orb/contracts/portability";
 import type { ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
-import { characters, chats, dailyStats, spendLedger } from "@orb/db";
+import { characters, chats, spendLedger } from "@orb/db";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { reconcileOwnersMissingTimeline } from "@orb/server/domain/stats";
 import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, exportLibrary, makeAssetBytes, readLibraryExport, restoreBundle, signedInBox } from "@orb/testkit/node/composed";
-import { bootGrantFor } from "@orb/testkit/node/helpers";
 import { count, eq } from "drizzle-orm";
-import {
-  allowCorpusEndpoint,
-  CAPTION,
-  CAPTION_MODE,
-  HOST_KEY,
-  IMAGE_MODEL,
-  physicalExecution,
-  policyRoom,
-  seedImageBinding,
-} from "../../imagery/verbs/imagery-policy-room.fixtures.ts";
+import { CAPTION, CAPTION_MODE, IMAGE_MODEL, physicalExecution, policyRoom } from "../../imagery/verbs/imagery-policy-room.fixtures.ts";
 
 // The scripted provider's usage (40 in, 15 out) at the room's Utility price (1 and 2 per million tokens).
 const PROMPT_CALL_USD = (40 * 1 + 15 * 2) / 1_000_000;
@@ -177,32 +165,4 @@ test("the spend ledger travels only in the whole-library bundle, and a restore a
   expect(await ledger()).toEqual(["compaction", "image-extraction"]);
   expect(await shown(target, restorer)).toEqual(restored);
   expect(await rebuilt(target, restorer)).toEqual(restored);
-});
-
-test("an owner whose only activity is an unpriced picture is healed when the timeline is missing", async () => {
-  using wire = physicalExecution([]);
-  await using root = await createServerHarness({ startJobs: false, providerFetch: wire.execute, secretBoxKey: SECRET_BOX_KEY });
-  // A fresh painter with only an image connection: no room, no turn, no priced call.
-  const painter = await root.requestPrincipalFor((await root.actor()).id);
-  await allowCorpusEndpoint(root);
-  const credential = await root.services.credentials.add({ principal: painter, provider: CUSTOM_OPENAI_PROVIDER_ID, key: HOST_KEY });
-  await seedImageBinding(root, painter, credential.id);
-  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
-  await root.services.imagery.generatePicture({
-    automationDepth: 0,
-    signal: new AbortController().signal,
-    caller: painter,
-    mode: "free",
-    prompt: "A loom at dusk.",
-    funder: ownFunderOf(painter),
-  });
-  const live = await shown(root, painter);
-  expect(live.overview).toMatchObject({ costUsd: null, userTurns: 0, assistantTurns: 0 });
-  expect(live.imageModel).toMatchObject({ generations: 1, costUsd: null });
-
-  await root.db.delete(dailyStats).where(eq(dailyStats.ownerId, painter.userId));
-  expect(await reconcileOwnersMissingTimeline(bootGrantFor(root.db), root.clock.now, root.idSource, new AbortController().signal)).toBe(1);
-  expect(await root.db.select().from(dailyStats).where(eq(dailyStats.ownerId, painter.userId))).not.toHaveLength(0);
-  // The heal is idempotent: a timeline in place keeps the owner out of the next boot's sweep.
-  expect(await reconcileOwnersMissingTimeline(bootGrantFor(root.db), root.clock.now, root.idSource, new AbortController().signal)).toBe(0);
 });

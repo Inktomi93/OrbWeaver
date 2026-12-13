@@ -7,9 +7,9 @@ import { expectTypeOf, test } from "vitest";
 
 test("every stats writer requires its id source, so no direct call mints ambient rollup ids", () => {
   expectTypeOf<Parameters<typeof createRebuildStatsFromCanon>>().toEqualTypeOf<Required<Parameters<typeof createRebuildStatsFromCanon>>>();
-  expectTypeOf<Parameters<typeof createRebuildStatsFromCanon>[2]>().toEqualTypeOf<IdSource>();
+  expectTypeOf<Parameters<typeof createRebuildStatsFromCanon>[1]["idSource"]>().toEqualTypeOf<IdSource>();
   expectTypeOf<Parameters<typeof createSpendBatchWiring>>().toEqualTypeOf<[IdSource]>();
-  expectTypeOf<Parameters<typeof reconcileOwnersMissingTimeline>[2]>().toEqualTypeOf<IdSource>();
+  expectTypeOf<Parameters<typeof reconcileOwnersMissingTimeline>[1]["idSource"]>().toEqualTypeOf<IdSource>();
   expectTypeOf<Parameters<typeof reconcileOwnersMissingTimeline>>().toEqualTypeOf<Required<Parameters<typeof reconcileOwnersMissingTimeline>>>();
   type ReconcileOpts = Parameters<typeof reconcileStats>[1];
   expectTypeOf<undefined>().not.toExtend<ReconcileOpts["idSource"]>();

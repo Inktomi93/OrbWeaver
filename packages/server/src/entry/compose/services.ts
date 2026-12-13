@@ -154,7 +154,7 @@ import {
 } from "#domain/settings";
 import type { CertificateController, RelayController, ShareFacts, ShareGraphOptions } from "#domain/share";
 import { createEnableShareSeating, createShareService } from "#domain/share";
-import { createSpendBatchWiring, createSpendLedgerBackup } from "#domain/spend";
+import { createSpendBatchWiring, createSpendLedgerBackup, createSpendRollupWiring } from "#domain/spend";
 import { createRebuildStatsFromCanon } from "#domain/stats";
 import type { TagAssemblyContext } from "#domain/tag";
 import { createImportedCardTag, createReadAttachedEntity, createTagService } from "#domain/tag";
@@ -1720,7 +1720,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
 
   // Assemble the contribution registry + close the late-bound holder the workloads verbs deref.
   const workloadContributions = buildWorkloadContributions({
-    rebuildFromCanon: createRebuildStatsFromCanon(db, now, idSource),
+    rebuildFromCanon: createRebuildStatsFromCanon(db, { now, idSource, writes: createSpendRollupWiring(idSource) }),
     db,
     cas,
     embeddings,
