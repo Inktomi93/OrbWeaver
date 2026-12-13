@@ -211,13 +211,22 @@ export function repointCharacterSeatStatement(db: Db, participantId: ChatPartici
     .where(and(eq(chatParticipants.id, participantId), isNull(chatParticipants.leftSeq)));
 }
 
+function presentSeat(chatId: ChatId, userId: UserId, ...role: SQL[]): SQL {
+  return sql`exists (select 1 from ${chatParticipants} where ${and(eq(chatParticipants.chatId, chatId), eq(chatParticipants.userId, userId), isNull(chatParticipants.leftSeq), ...role)})`;
+}
+
+/** The predicate that `userId` still holds the room's present host seat: a host-only batch fences on it, because a
+ *  handoff swap can demote the host between the gate that read the role and the batch. */
+export function presentHostSeatPredicate(params: { readonly chatId: ChatId; readonly userId: UserId }): SQL {
+  return presentSeat(params.chatId, params.userId, eq(chatParticipants.role, "host"));
+}
+
 /** The chat-row predicate a handoff swap batch fences on: the nomination still names the nominee, the outgoing host
  *  still holds a present host seat, and the nominee is still seated. The accept gate proves these before it mints the
  *  copies; a leave or a re-nomination can land before the swap commits, so the swap re-proves them in its own batch. */
 export function handoffSwapPredicate(params: { readonly chatId: ChatId; readonly nomineeUserId: UserId; readonly oldHostUserId: UserId }): SQL {
-  const presentSeat = (userId: UserId, ...role: SQL[]): SQL =>
-    sql`exists (select 1 from ${chatParticipants} where ${and(eq(chatParticipants.chatId, params.chatId), eq(chatParticipants.userId, userId), isNull(chatParticipants.leftSeq), ...role)})`;
-  return sql`(${chats.pendingHostUserId} = ${params.nomineeUserId} and ${presentSeat(params.oldHostUserId, eq(chatParticipants.role, "host"))} and ${presentSeat(params.nomineeUserId)})`;
+  const outgoingHost = presentHostSeatPredicate({ chatId: params.chatId, userId: params.oldHostUserId });
+  return sql`(${chats.pendingHostUserId} = ${params.nomineeUserId} and ${outgoingHost} and ${presentSeat(params.chatId, params.nomineeUserId)})`;
 }
 
 /** The atomic host-handoff accept statements, unexecuted: demotes the outgoing host → `member`, promotes

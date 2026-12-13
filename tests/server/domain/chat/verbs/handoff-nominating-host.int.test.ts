@@ -1,7 +1,8 @@
 // A host handoff is the nominating host's offer: once that host leaves or is disabled, the nominee's accept is refused,
 // and while the host is present and enabled the same nomination is accepted. A host departs only by leaving, which
 // archives the room and clears the nomination; a host's kick of their own seat is refused. The swap re-proves the
-// nomination and the outgoing host's seat in its own batch, so a leave during the accept cannot land a promotion.
+// nomination and the outgoing host's seat in its own batch, so a leave during the accept cannot land a promotion. A
+// host's leave re-proves the host seat in its own batch, so a leave that commits after a swap leaves as a member.
 // @subject packages/server/src/domain/chat/guard.ts
 // @subject packages/server/src/domain/chat/verbs/participants.ts
 // @subject packages/server/src/domain/chat/persistence/participant.ts
@@ -12,7 +13,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness, seedCharacter, seedChatInvite } from "@orb/testkit/node/composed";
+import { createServerHarness, freshHeldDb, seedCharacter, seedChatInvite } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
 import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 
@@ -112,4 +113,29 @@ test("a host who leaves while the accept prepares its swap keeps the room hostle
   const chat = await root.services.chat.getChat({ principal: room.nominee, chatId: room.chatId });
   expect(chat.archived).toBe(true);
   expect(chat.pendingHostUserId).toBeNull();
+});
+
+test("a host's leave that commits after the nominee's accept leaves the new host's room open", async () => {
+  using held = await freshHeldDb();
+  await using root = await createServerHarness({ ...MULTI_HUMAN, db: held.db });
+  const room = await nominatedRoom(root);
+  // The leave reads the host role, then its batch waits while the nominee's accept swaps the roles.
+  const gate = held.hold(/^update "chats" set "archived"/u);
+  let pending: Promise<void> | undefined;
+  try {
+    const leave = root.services.chat.selfLeave({ principal: room.host, chatId: room.chatId });
+    pending = leave.catch(() => undefined);
+    await gate.reached;
+    gate.disarm();
+    await root.services.chat.acceptHostHandoff({ principal: room.nominee, chatId: room.chatId });
+    gate.release();
+    await leave;
+  } finally {
+    gate.release();
+    await pending;
+  }
+  expect(await hostOf(root, room)).toEqual([room.nominee.userId]);
+  const chat = await root.services.chat.getChat({ principal: room.nominee, chatId: room.chatId });
+  expect(chat.archived).toBe(false);
+  expect(chat.participants.find((seat) => seat.userId === room.host.userId)?.leftSeq).not.toBeNull();
 });

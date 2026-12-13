@@ -98,6 +98,7 @@ import {
   markParticipantLeftStatement,
   markUserLeft,
   markUserLeftStatement,
+  presentHostSeatPredicate,
   repointCharacterSeatStatement,
   setPendingHostStatement,
 } from "../persistence/participant.ts";
@@ -1091,25 +1092,36 @@ function createSetMemberHistoryVisibility(ctx: ChatContext, emit: EmitChatEvent)
 /** `selfLeave` — a member leaves their own membership. A host self-leave has no successor, so it archives
  *  the room instead of being refused. Emits chatUpdated. */
 function createSelfLeave(ctx: ChatContext, emit: EmitChatEvent, releaseWaiting: ParticipantDeps["releaseWaiting"]): ChatService["selfLeave"] {
-  return async ({ principal, chatId }: SelfLeaveParams): Promise<void> => {
+  const leave = async ({ principal, chatId }: SelfLeaveParams): Promise<void> => {
     const { role } = await requireParticipant(ctx, principal, chatId);
     const at = ctx.now();
     const leftSeq = await loadMaxMessageSeq(ctx.db, chatId);
     if (viewerHoldsHost({ role })) {
-      // The nomination is this host's offer, so it ends with their leave in the same batch.
-      await commitStatsFencedChatUpdate(
-        ctx,
-        principal.userId,
-        markUserLeftStatement(ctx.db, chatId, principal.userId, leftSeq),
-        ctx.db.update(chats).set({ archived: true, updatedAt: at }).where(eq(chats.id, chatId)),
-        clearPendingHostStatement(ctx.db, { chatId, now: at }),
-      );
+      // The nomination is this host's offer, so it ends with their leave in the same batch. A handoff swap can demote
+      // this host after the role read, so the batch re-proves the host seat and a declined fence leaves as a member.
+      const hostSeat = presentHostSeatPredicate({ chatId, userId: principal.userId });
+      try {
+        await commitStatsFencedChatUpdate(
+          ctx,
+          principal.userId,
+          retainedChatFenceStatement(ctx.db, sql`select ${chats.id} from ${chats} where ${chats.id} = ${chatId} and ${hostSeat}`, at),
+          markUserLeftStatement(ctx.db, chatId, principal.userId, leftSeq),
+          ctx.db.update(chats).set({ archived: true, updatedAt: at }).where(eq(chats.id, chatId)),
+          clearPendingHostStatement(ctx.db, { chatId, now: at }),
+        );
+      } catch (error) {
+        if (!isRetainedParentFenceViolation(error)) {
+          throw error;
+        }
+        return leave({ principal, chatId });
+      }
     } else {
       await markUserLeft(ctx.db, chatId, principal.userId, leftSeq);
     }
     await emit({ type: "chatUpdated", chatId, automationDepth: 0 });
     releaseWaiting({ chatId, actorUserId: principal.userId });
   };
+  return leave;
 }
 
 /** The character seats a new room owner does not own — the seats a transfer must drop, since cards are
