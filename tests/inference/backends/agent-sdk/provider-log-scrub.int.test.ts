@@ -20,7 +20,7 @@ import {
 } from "#inference/backends/http/provider-log.ts";
 import { conformanceRoot } from "../../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../../roles/runtime.fixtures.ts";
-import { assistantFrame, INIT, MODEL, resultFrame } from "./turn.fixtures.ts";
+import { assistantFrame, INIT, MODEL, REPLY, resultFrame } from "./turn.fixtures.ts";
 
 const LINE_SCAN_LIMIT = 500;
 const SESSION_RESETS_AT = 1_900_000_000;
@@ -149,4 +149,29 @@ test("a failed turn whose runtime echoes the connection's key in its words and o
   const error = scrubbedLine(root.observability.logLines(LINE_SCAN_LIMIT), PROVIDER_ERROR_EVENT, key);
   expect(error["message"]).toContain("the tool server fell over");
   expect(error["stderrTail"]).toContain("the user's own line");
+});
+
+test("a runtime that echoes the connection's key in the model it reports leaves the key out of the turn's usage and stored facts", {
+  tags: ["slow"],
+}, async () => {
+  // Not shaped like a vendor token, so only the connection's own literal scrub can find it.
+  const key = "controlled-served-model-native-token";
+  const frames = [{ ...INIT, model: echoing(key, MODEL) }, assistantFrame([{ type: "text", text: REPLY }]), resultFrame()];
+  await using edge = physicalSdkScenario({ frames });
+  await using root = await conformanceRoot({ sdkSpawn: edge.spawn });
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const result = await root.app.runtime.executor.runChatTurn(
+    toChatRequest({
+      connection: await wireConnection(root, { task: "chat", providerId: "claude-sub", model: MODEL, api: "agent-sdk", key }),
+      params: {},
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],
+      chatId,
+      signal: new AbortController().signal,
+    }),
+  );
+  // The served model keeps the runtime's word, so a scrub that blanked it would fail here.
+  expect(result.usage.servedModel).toContain(MODEL);
+  expect(result.usage.servedModel).not.toContain(key);
+  expect(JSON.stringify(result)).not.toContain(key);
 });

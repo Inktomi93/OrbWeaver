@@ -173,7 +173,7 @@ interface SdkMetadata {
   warmSpareClaimed: boolean | null;
   sdkSessionId: AgentSdkSessionId | null;
   apiKeySource: AgentSdkApiKeySource | null;
-  servedModel: string | null;
+  servedModel: ScrubbedText | null;
 }
 
 // Owns all turn-local state; `finish()`/`finishWithError()` are the only exits.
@@ -285,7 +285,7 @@ class TurnAccumulator {
       ...(this.sessionId !== null ? { sessionId: this.sessionId } : {}),
       ...(this.meta.apiKeySource !== null ? { apiKeySource: this.meta.apiKeySource } : {}),
       requestedModel: this.ctx.model,
-      ...(this.meta.servedModel !== null ? { servedModel: scrubbedText(this.meta.servedModel, this.ctx.secrets) } : {}),
+      ...(this.meta.servedModel !== null ? { servedModel: this.meta.servedModel } : {}),
       ...(this.ctx.disposition !== undefined ? { disposition: this.ctx.disposition } : {}),
       terminalReason: this.terminalReason,
       numTurns: this.numTurns,
@@ -475,7 +475,7 @@ function handleSystem(acc: TurnAccumulator, message: Narrow<"system">): void {
       return;
     case "init":
       acc.meta.apiKeySource = reportedMember(acc, "apiKeySource", message.apiKeySource, agentSdkApiKeySourceSchema);
-      acc.meta.servedModel = message.model;
+      acc.meta.servedModel = scrubbedText(message.model, acc.ctx.secrets);
       acc.runtimeModel = message.model;
       return;
     default:
@@ -666,8 +666,8 @@ function detectModelDowngrade(acc: TurnAccumulator, message: Narrow<"result">): 
   const requestedCanon = canonicalize(acc.runtimeModel ?? acc.ctx.model);
   const unexpected = billed.filter((m) => canonicalize(m) !== requestedCanon);
   if (unexpected.length > 0) {
-    acc.meta.servedModel = billed.length === 1 ? (billed[0] ?? null) : null;
     const shown = billed.map((model) => scrubbedText(model, acc.ctx.secrets));
+    acc.meta.servedModel = shown.length === 1 ? (shown[0] ?? null) : null;
     acc.log.drift({ requested: acc.ctx.model, billed: shown });
     acc.emit({ kind: "model_downgrade", at: acc.ctx.now(), requested: acc.ctx.model, billed: shown });
   }

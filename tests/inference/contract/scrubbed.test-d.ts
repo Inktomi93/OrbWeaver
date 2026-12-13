@@ -20,6 +20,7 @@ import type {
   ScrubbedWarning,
 } from "#inference/contract/scrubbed.ts";
 import { joinedText, ownText } from "#inference/contract/scrubbed.ts";
+import type { AgentSdkTurnFacts } from "#inference/contract/wire.ts";
 
 declare const heldLog: InferenceDeps["log"];
 
@@ -313,6 +314,11 @@ test("an inference span and its detached work take own values or scrubbed text, 
     deps.superviseDetached("document.upload", { file: widened }, () => undefined);
   };
   expectTypeOf(spans).returns.toEqualTypeOf<Promise<void>>();
+});
+
+test("the agent-sdk runtime's served model takes only scrubbed text, as the stored facts and the turn's usage carry it", () => {
+  expectTypeOf<string>().not.toExtend<NonNullable<AgentSdkTurnFacts["servedModel"]>>();
+  expectTypeOf<ScrubbedText>().toExtend<NonNullable<AgentSdkTurnFacts["servedModel"]>>();
 });
 
 type EventOf<K extends ChatEvent["kind"]> = Extract<ChatEvent, { readonly kind: K }>;

@@ -4,6 +4,7 @@ import type { ReportedContextFill } from "@orb/contracts/chat";
 import type { PromptCacheTtl } from "@orb/contracts/inference";
 import type { HistoryRole } from "./chat.ts";
 import type { AgentSdkSessionId } from "./identity.ts";
+import type { ScrubbedText } from "./scrubbed.ts";
 import type { PART_PROVENANCE_KEY } from "./wire-vocabulary.ts";
 
 /** One turn's explicit-cache plan. One directive covers every marker the turn places (tools, system block, history),
@@ -54,7 +55,8 @@ export interface AgentSdkTurnFacts {
   readonly webSearchRequests: number;
   readonly warmSpareClaimed: boolean | null;
   readonly sdkSessionId: AgentSdkSessionId | null;
-  readonly servedModel: string | null;
+  /** The model the runtime reported serving, scrubbed: the runtime's word reaches the stored generation and the turn's usage. */
+  readonly servedModel: ScrubbedText | null;
   readonly durationApiMs: number | null;
   readonly numTurns: number;
   readonly outputCapReached: boolean;
