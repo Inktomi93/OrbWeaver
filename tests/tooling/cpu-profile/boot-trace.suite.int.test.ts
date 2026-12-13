@@ -6,27 +6,32 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { forged } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { beginBootTrace } from "@orb/tooling/cpu-profile";
 import type { CDPSession, Page } from "@playwright/test";
 import sharp from "sharp";
 import { vi } from "vitest";
+import { z } from "zod";
 import type { SnapRunArtifact } from "../../../tooling/src/snap/contract/run-index.ts";
+import { readSnapRunIndex } from "../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../_load-budget.ts";
 
 const CLI_TIMEOUT_MS = scaledBudget(120_000, 4);
 vi.setConfig({ testTimeout: CLI_TIMEOUT_MS, hookTimeout: CLI_TIMEOUT_MS });
 
-interface BootTraceReport {
-  readonly contract: "snap-boot-trace-v1";
-  readonly receipt: {
-    readonly eventCount: number;
-    readonly navigationId: string;
-    readonly lcpMs: number;
-    readonly insights: Record<string, { readonly state: string; readonly details: Record<string, unknown> }>;
-    readonly rawTracePath: string;
-  };
-}
+// The report is the snap boot-trace arm's own file; no production schema owns it, so the test declares the members it reads.
+const bootTraceReportSchema = z.looseObject({
+  contract: z.string(),
+  receipt: z.looseObject({
+    eventCount: z.number(),
+    lcpMs: z.number(),
+    insights: z.record(z.string(), z.looseObject({ state: z.string(), details: z.record(z.string(), z.unknown()) })),
+    rawTracePath: z.string(),
+  }),
+});
+
+const rawTraceSchema = z.looseObject({ traceEvents: z.array(z.looseObject({ name: z.string().optional() })) });
 
 function plantedStartFailure(detachFailure?: Error): {
   readonly page: Page;
@@ -47,16 +52,16 @@ function plantedStartFailure(detachFailure?: Error): {
     }
     return Promise.resolve({});
   });
-  // eslint-disable-next-line orb/no-test-fabrication -- CDP start refusal must preserve the primary failure, aggregate detach failure and remove listeners once. Ends when this fault uses a real injectable CDP session.
-  const cdp = {
+  // CDP start refusal must preserve the primary failure, aggregate detach failure and remove listeners once. Ends when this fault uses a real injectable CDP session.
+  const cdp = forged<CDPSession>({
     on: vi.fn(),
     once: vi.fn(),
     removeListener,
     detach,
     send,
-  } as unknown as CDPSession;
-  // eslint-disable-next-line orb/no-test-fabrication -- The Page supplies only the CDP session before the planted start refusal; the tests assert observer removal and terminal detach. Ends when that acquisition fault is injectable.
-  const page = { context: () => ({ newCDPSession: (): Promise<CDPSession> => Promise.resolve(cdp) }) } as unknown as Page;
+  });
+  // The Page supplies only the CDP session before the planted start refusal; the tests assert observer removal and terminal detach. Ends when that acquisition fault is injectable.
+  const page = forged<Page>({ context: () => ({ newCDPSession: (): Promise<CDPSession> => Promise.resolve(cdp) }) });
   return { page, detach, removeListener, send };
 }
 
@@ -74,8 +79,10 @@ test("beginBootTrace preserves the start and detach failures together", async ()
   const cleanup = new Error("planted detach refusal");
   const planted = plantedStartFailure(cleanup);
   const failure = await beginBootTrace(planted.page).catch((error: unknown) => error);
-  expect(failure).toBeInstanceOf(AggregateError);
-  expect((failure as AggregateError).errors).toEqual([expect.objectContaining({ message: "planted Tracing.start refusal" }), cleanup]);
+  if (!(failure instanceof AggregateError)) {
+    throw new Error("start refusal did not aggregate its detach failure", { cause: failure });
+  }
+  expect(failure.errors).toEqual([expect.objectContaining({ message: "planted Tracing.start refusal" }), cleanup]);
   expect(planted.detach).toHaveBeenCalledTimes(1);
   expect(planted.removeListener).toHaveBeenCalledTimes(2);
   expect(planted.send).toHaveBeenCalledWith("Page.enable");
@@ -95,8 +102,8 @@ test("beginBootTrace abort stops tracing and removes its browser instrumentation
     return Promise.resolve({});
   });
   const detach = vi.fn(() => Promise.resolve());
-  // eslint-disable-next-line orb/no-test-fabrication -- CDP completion is controlled to assert abort sends Tracing.end, removes instrumentation and detaches once. Ends when a real session can expose this controlled completion.
-  const cdp = {
+  // CDP completion is controlled to assert abort sends Tracing.end, removes instrumentation and detaches once. Ends when a real session can expose this controlled completion.
+  const cdp = forged<CDPSession>({
     on: vi.fn(),
     once: vi.fn((event: string, listener: () => void) => {
       if (event === "Tracing.tracingComplete") {
@@ -106,9 +113,9 @@ test("beginBootTrace abort stops tracing and removes its browser instrumentation
     removeListener: vi.fn(),
     detach,
     send,
-  } as unknown as CDPSession;
-  // eslint-disable-next-line orb/no-test-fabrication -- The Page supplies the controlled session for the abort lifecycle assertions, not application data. Ends when the session acquisition seam accepts this capability directly.
-  const page = { context: () => ({ newCDPSession: (): Promise<CDPSession> => Promise.resolve(cdp) }) } as unknown as Page;
+  });
+  // The Page supplies the controlled session for the abort lifecycle assertions, not application data. Ends when the session acquisition seam accepts this capability directly.
+  const page = forged<Page>({ context: () => ({ newCDPSession: (): Promise<CDPSession> => Promise.resolve(cdp) }) });
   const active = await beginBootTrace(page);
   await active.abort();
   expect(send).toHaveBeenCalledWith("Tracing.end");
@@ -132,8 +139,8 @@ test("beginBootTrace bounds a stalled presentation, retains raw events, and perf
       return Promise.resolve({});
     });
     const detach = vi.fn(() => Promise.resolve());
-    // eslint-disable-next-line orb/no-test-fabrication -- Controlled CDP completion isolates the stalled presentation refusal while the test asserts raw-event retention and terminal cleanup. Ends when a real session supports this exact fault.
-    const cdp = {
+    // Controlled CDP completion isolates the stalled presentation refusal while the test asserts raw-event retention and terminal cleanup. Ends when a real session supports this exact fault.
+    const cdp = forged<CDPSession>({
       on: vi.fn(),
       once: vi.fn((event: string, listener: () => void) => {
         if (event === "Tracing.tracingComplete") {
@@ -143,13 +150,13 @@ test("beginBootTrace bounds a stalled presentation, retains raw events, and perf
       removeListener: vi.fn(),
       detach,
       send,
-    } as unknown as CDPSession;
-    // eslint-disable-next-line orb/no-test-fabrication -- The Page deliberately never presents so the real load budget must refuse and retain its raw trace. Ends when this presentation fault can be injected into a real page.
-    const page = {
+    });
+    // The Page deliberately never presents so the real load budget must refuse and retain its raw trace. Ends when this presentation fault can be injected into a real page.
+    const page = forged<Page>({
       context: () => ({ newCDPSession: (): Promise<CDPSession> => Promise.resolve(cdp) }),
       waitForLoadState: vi.fn(() => Promise.resolve()),
       evaluate: vi.fn(() => new Promise<never>(() => undefined)),
-    } as unknown as Page;
+    });
     const rawTracePath = join(scratch, "stalled-presentation.trace.json");
     const active = await beginBootTrace(page);
     const finishing = active.finish(rawTracePath);
@@ -181,22 +188,22 @@ for (const failureMode of ["completion", "presentation-and-completion", "end-com
         return Promise.resolve({});
       });
       const detach = vi.fn(() => Promise.resolve());
-      // eslint-disable-next-line orb/no-test-fabrication -- CDP delivers one event before stop/completion stalls; the tests assert retained bytes, incomplete retention and exactly-once detach. Ends when real CDP supports these controlled faults.
-      const cdp = {
+      // CDP delivers one event before stop/completion stalls; the tests assert retained bytes, incomplete retention and exactly-once detach. Ends when real CDP supports these controlled faults.
+      const cdp = forged<CDPSession>({
         on: vi.fn((_name: string, collect: (payload: { value: unknown[] }) => void) => collect({ value: [event] })),
         once: vi.fn(),
         removeListener: vi.fn(),
         detach,
         send,
-      } as unknown as CDPSession;
-      // eslint-disable-next-line orb/no-test-fabrication -- The Page controls the presentation phase while real stop/refusal code must retain the event and all phase failures. Ends when this phase fault is injectable into a real page.
-      const page = {
+      });
+      // The Page controls the presentation phase while real stop/refusal code must retain the event and all phase failures. Ends when this phase fault is injectable into a real page.
+      const page = forged<Page>({
         context: () => ({ newCDPSession: (): Promise<CDPSession> => Promise.resolve(cdp) }),
         waitForLoadState: vi.fn(() => Promise.resolve()),
         evaluate: vi.fn(() =>
           failureMode === "presentation-and-completion" ? new Promise<never>(() => undefined) : Promise.resolve({ count: 1, latestStartTime: 1 }),
         ),
-      } as unknown as Page;
+      });
       const rawTracePath = join(scratch, `${failureMode}.trace.json`);
       const active = await beginBootTrace(page);
       let failure: unknown;
@@ -239,7 +246,7 @@ function resultValue(stdout: string, key: string): string {
 }
 
 async function rawTraceDeclaration(stdout: string): Promise<SnapRunArtifact> {
-  const index = JSON.parse(await readFile(resultValue(stdout, "index"), "utf8")) as { readonly artifacts: readonly SnapRunArtifact[] };
+  const index = await readSnapRunIndex(resultValue(stdout, "index"));
   const artifact = index.artifacts.find(({ channel }) => channel === "chromium-trace");
   if (artifact === undefined) {
     throw new Error("Snap run index omitted the retained Chromium trace");
@@ -260,7 +267,7 @@ test("Snap marks retained raw trace incomplete when the CDP stop command refuses
   expect(result.stdout).toContain("planted CDP fault: Tracing.end");
   expect(result.stdout).toContain("boot-trace=REFUSED");
   const artifact = await rawTraceDeclaration(result.stdout);
-  const raw = JSON.parse(await readFile(artifact.path, "utf8")) as { readonly traceEvents: readonly unknown[] };
+  const raw = rawTraceSchema.parse(JSON.parse(await readFile(artifact.path, "utf8")));
   expect(artifact.completeness).toBe("unknown");
   expect(artifact.completenessDetail).toContain("partial");
   expect(artifact.records).toBe(raw.traceEvents.length);
@@ -340,10 +347,10 @@ test("Snap --boot-trace captures navigation and retains every observed insight f
     expect(result.stdout).not.toContain("breach-steps=");
     expect(result.stdout).toContain("boot-insights=6");
 
-    const report = JSON.parse(await readFile(resultValue(result.stdout, "boot-trace-artifact"), "utf8")) as BootTraceReport;
+    const report = bootTraceReportSchema.parse(JSON.parse(await readFile(resultValue(result.stdout, "boot-trace-artifact"), "utf8")));
     expect(report.contract).toBe("snap-boot-trace-v1");
     expect(report.receipt.eventCount).toBeGreaterThan(0);
-    expect(report.receipt.navigationId).not.toBe("");
+    expect(report.receipt["navigationId"]).toEqual(expect.stringMatching(/./u));
     expect(report.receipt.lcpMs).toBeGreaterThan(0);
     expect(report.receipt.insights["LCPBreakdown"]?.details["hasImageRequest"]).toBe(true);
     expect(Object.keys(report.receipt.insights).sort()).toEqual(
@@ -357,8 +364,8 @@ test("Snap --boot-trace captures navigation and retains every observed insight f
     expect(Number(imageDelivery?.details["wastedBytes"])).toBeGreaterThan(0);
     expect(Number(report.receipt.insights["DocumentLatency"]?.details["uncompressedBytes"])).toBeGreaterThan(0);
     expect(Number(forcedReflow?.details["totalReflowMs"])).toBeGreaterThan(0);
-    expect(Object.keys(report.receipt.insights["LCPBreakdown"]?.details["subpartsMs"] as object)).toContain("ttfb");
-    const raw = JSON.parse(await readFile(report.receipt.rawTracePath, "utf8")) as { readonly traceEvents: readonly { readonly name?: string }[] };
+    expect(report.receipt.insights["LCPBreakdown"]?.details["subpartsMs"]).toHaveProperty("ttfb");
+    const raw = rawTraceSchema.parse(JSON.parse(await readFile(report.receipt.rawTracePath, "utf8")));
     expect(raw).toHaveProperty("traceEvents");
     expect(raw.traceEvents.some(({ name }) => name === "LargestTextPaint::Candidate")).toBe(true);
     expect(raw.traceEvents.some(({ name }) => name === "LargestImagePaint::Candidate")).toBe(true);
@@ -401,9 +408,7 @@ test("Snap --boot-trace refuses a post-load presented document with no LCP candi
     expect(result.stdout).toContain("boot-trace=REFUSED");
     const slot = /^run slot\s+(\S+)$/mu.exec(result.stdout)?.[1];
     expect(slot, result.stdout).toBeTypeOf("string");
-    const raw = JSON.parse(await readFile(join(repoRoot, String(slot), "boot-trace", "snap-boot.trace.json"), "utf8")) as {
-      readonly traceEvents: readonly unknown[];
-    };
+    const raw = rawTraceSchema.parse(JSON.parse(await readFile(join(repoRoot, String(slot), "boot-trace", "snap-boot.trace.json"), "utf8")));
     expect(raw.traceEvents.length).toBeGreaterThan(0);
     expect(await rawTraceDeclaration(result.stdout)).toMatchObject({ completeness: "complete", records: raw.traceEvents.length });
   } finally {

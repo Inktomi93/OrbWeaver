@@ -1,7 +1,7 @@
 // Snap filmstrip proof: bounded exact-page CDP capture, action-labelled PNG output, total cleanup,
 // interference refusals, and the absence of the retired Record command it replaced.
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { startFilmstripAuthFixture } from "@orb/testkit/node/helpers";
@@ -11,10 +11,10 @@ import { HOST_POOL_ROOT_ENV } from "@orb/tooling/floor/host/host-slots";
 import sharp from "sharp";
 import { vi } from "vitest";
 import type { FilmstripLimits } from "../../../../../tooling/src/snap/contract/filmstrip.ts";
-import type { SnapRunIndex } from "../../../../../tooling/src/snap/contract/run-index.ts";
 import { writeFilmstripContactSheet } from "../../../../../tooling/src/snap/lib/filmstrip-sheet.ts";
 import type { FilmstripCdp } from "../../../../../tooling/src/snap/ops/filmstrip-capture.ts";
 import { startFilmstripCapture } from "../../../../../tooling/src/snap/ops/filmstrip-capture.ts";
+import { readSnapRunIndex } from "../../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../../_load-budget.ts";
 
 const CLI_TIMEOUT_MS = scaledBudget(120_000, 3);
@@ -181,7 +181,7 @@ test("the CLI withholds an over-cap action tape whose required brackets cannot a
 
   await expect(run).toExitWith(EXIT.toolError);
   const indexPath = resultValue(run.stdout, "index");
-  const index = JSON.parse(await readFile(indexPath, "utf8")) as SnapRunIndex;
+  const index = await readSnapRunIndex(indexPath);
   expect(index.verdict).toMatchObject({ exit: EXIT.toolError, state: "refused" });
   expect(index.verdict.arms.find((arm) => arm.arm === "filmstrip")).toMatchObject({
     state: "refused",
@@ -249,7 +249,7 @@ test("real animated capture writes a parseable labelled PNG and typed exact-scop
   await expect(run).toExitWith(EXIT.clean);
   expect(run.stdout).toContain("FILMSTRIP   frames=");
   const indexPath = resultValue(run.stdout, "index");
-  const index = JSON.parse(await readFile(indexPath, "utf8")) as SnapRunIndex;
+  const index = await readSnapRunIndex(indexPath);
   const artifact = index.artifacts.find((candidate) => candidate.channel === "filmstrip");
   expect(artifact).toMatchObject({
     mediaType: "image/png",
@@ -294,7 +294,7 @@ test("pages retain one browser identity but receive distinct filmstrip artifacts
     { timeoutMs: CLI_TIMEOUT_MS },
   );
   await expect(run).toExitWith(EXIT.clean);
-  const index = JSON.parse(await readFile(resultValue(run.stdout, "index"), "utf8")) as SnapRunIndex;
+  const index = await readSnapRunIndex(resultValue(run.stdout, "index"));
   const artifacts = index.artifacts.filter((artifact) => artifact.channel === "filmstrip");
   expect(artifacts.map((artifact) => artifact.relativePath).sort()).toEqual([
     "filmstrip/filmstrip-pages-p0-filmstrip.png",
@@ -343,7 +343,7 @@ test("contexts retain isolated owner/member identities and distinct exact contex
       { timeoutMs: CLI_TIMEOUT_MS },
     );
     await expect(run).toExitWith(EXIT.clean);
-    const index = JSON.parse(await readFile(resultValue(run.stdout, "index"), "utf8")) as SnapRunIndex;
+    const index = await readSnapRunIndex(resultValue(run.stdout, "index"));
     expect(index.resultPairs).toContainEqual(["users", "owner,member"]);
     const artifacts = index.artifacts.filter((artifact) => artifact.channel === "filmstrip");
     expect(artifacts.map((artifact) => artifact.relativePath).sort()).toEqual([
@@ -409,7 +409,7 @@ test("scenario checkpoints each own a scoped filmstrip fact and artifact", async
   const run = await runCli("snap", ["--scenario", scenario, "--no-failure-evidence"], { timeoutMs: CLI_TIMEOUT_MS });
   await expect(run).toExitWith(EXIT.clean);
   const indexPath = resultValue(run.stdout, "index");
-  const index = JSON.parse(await readFile(indexPath, "utf8")) as SnapRunIndex;
+  const index = await readSnapRunIndex(indexPath);
   const facts = index.results?.batches.flatMap((batch) => batch.arms).filter((fact) => fact.arm === "filmstrip") ?? [];
   const artifacts = index.artifacts.filter((artifact) => artifact.channel === "filmstrip");
   expect(facts).toHaveLength(2);
