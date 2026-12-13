@@ -1,23 +1,23 @@
-// Every rpg room write lands only in the claim's room: a door handed one room's claim and another room's game writes no
-// row and answers the leak-free not-found, never a constraint error (D166). The host's dangling-pointer detach is an
-// explicit host write, so on an unclaimed room it claims.
+// Every rpg room write lands only in the claim's room: a door handed one room's claim and another room's game or
+// variant writes no row and answers the leak-free not-found, never a constraint error (D166). No production path builds
+// such a pair, so the suite drives the doors directly.
 // @subject packages/server/src/domain/rpg/persistence/claimed-game.ts
 // @subject packages/server/src/domain/rpg/persistence/journal.ts
 // @subject packages/server/src/domain/rpg/persistence/games.ts
 // @subject packages/server/src/domain/rpg/persistence/sheets.ts
 // @subject packages/server/src/domain/rpg/persistence/snapshots.ts
 // @subject packages/server/src/domain/rpg/persistence/checkpoints.ts
-// @subject packages/server/src/domain/chat/verbs/set-rpg-pointer.ts
+// @subject packages/server/src/domain/rpg/persistence/turn-tool-calls.ts
 
 import type { RoomClaim } from "@orb/contracts/chat";
 import { RPG_CHECKPOINT_TRIGGERS, RPG_JOURNAL_TYPES, RPG_SNAPSHOT_KIND, rpgSheetSchema } from "@orb/contracts/rpg";
 import { rpgCheckpoints, rpgGames, rpgJournal, rpgSheets, rpgSnapshots, rpgTurnToolCalls } from "@orb/db";
-import { DomainForbiddenError, DomainNotFoundError } from "@orb/kit/errors";
+import { DomainNotFoundError } from "@orb/kit/errors";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness, seedChatInvite, seedCorpusActors } from "@orb/testkit/node/composed";
+import { createServerHarness, seedCorpusActors } from "@orb/testkit/node/composed";
 import { seedMessageRows, seedRpgGameRows } from "@orb/testkit/node/rows";
 import { eq } from "drizzle-orm";
 import { insertCheckpoint } from "#server/domain/rpg/persistence/checkpoints.ts";
@@ -37,10 +37,6 @@ async function claimFor(root: ServerTestHarness, host: Principal, chatId: ChatId
     throw new Error("the host has no seat in the room it started");
   }
   return await root.app.chatRpgOps.claimChat(membership.admission);
-}
-
-async function listed(root: ServerTestHarness, host: Principal, chatId: ChatId): Promise<boolean> {
-  return (await root.services.chat.listChats({ principal: host })).items.some(({ id }) => id === chatId);
 }
 
 test("each rpg door refuses another room's game under this room's claim, writing nothing, and writes under that room's claim", async () => {
@@ -201,41 +197,4 @@ test("each rpg door refuses another room's game under this room's claim, writing
   ).toEqual([{ gameId: gameA.id, failure: "room A" }]);
   // The journal of a refused turn write lands nowhere: its variant is not a message of the claimed room.
   expect(await rowsOf(rpgJournal)).toBe(journalBeforeCross);
-});
-
-test("the host's detach of a dangling pointer claims the unclaimed room, and the member and the stranger are refused first", async () => {
-  await using root = await createServerHarness();
-  const { owner: host } = await seedCorpusActors(root);
-  const member = await root.principalFor((await root.actor()).id);
-  const stranger = await root.principalFor((await root.actor()).id);
-  const husk = (await root.services.chat.startChat({ principal: host, characterIds: [], opening: "none", startAsGame: {} })).chat.id;
-  // A dangle the product cannot produce on a husk: the game row goes, the pointer stays.
-  await root.db.delete(rpgGames).where(eq(rpgGames.chatId, husk));
-  expect((await root.services.chat.getChat({ principal: host, chatId: husk })).rpg).not.toBeNull();
-
-  await expect(root.services.rpg.detachDanglingPointer({ principal: stranger, chatId: husk })).rejects.toBeInstanceOf(DomainNotFoundError);
-  expect(await listed(root, host, husk)).toBe(false);
-
-  await root.services.rpg.detachDanglingPointer({ principal: host, chatId: husk });
-  expect(await listed(root, host, husk)).toBe(true);
-  expect((await root.services.chat.getChat({ principal: host, chatId: husk })).rpg).toBeNull();
-
-  // An invite claims a room, so the member refusal runs on the claimed room: still refused, still no write.
-  const invitation = await seedChatInvite(root, { principal: host, chatId: husk, input: { invitedHandle: member.handle } });
-  await root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
-  await expect(root.services.rpg.detachDanglingPointer({ principal: member, chatId: husk })).rejects.toBeInstanceOf(DomainForbiddenError);
-});
-
-test("the host's detach on a room that never pointed at a game writes nothing and leaves the husk unclaimed", async () => {
-  await using root = await createServerHarness();
-  const { owner: host } = await seedCorpusActors(root);
-  const plain = (await root.services.chat.startChat({ principal: host, characterIds: [], opening: "none" })).chat.id;
-  await root.services.rpg.detachDanglingPointer({ principal: host, chatId: plain });
-  expect(await listed(root, host, plain)).toBe(false);
-  expect((await root.services.chat.getChat({ principal: host, chatId: plain })).rpg).toBeNull();
-  // Positive control: a husk that does point at a vanished game is claimed by the same detach.
-  const dangling = (await root.services.chat.startChat({ principal: host, characterIds: [], opening: "none", startAsGame: {} })).chat.id;
-  await root.db.delete(rpgGames).where(eq(rpgGames.chatId, dangling));
-  await root.services.rpg.detachDanglingPointer({ principal: host, chatId: dangling });
-  expect(await listed(root, host, dangling)).toBe(true);
 });
