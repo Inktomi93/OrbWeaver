@@ -83,6 +83,7 @@ const PLUGIN_REGISTRY_IMPORTS = [
     "rpg",
     "search",
     "settings",
+    "settings-catalog",
     "tag",
     "theme",
     "versioned-config",
@@ -135,7 +136,10 @@ const PLUGIN_REGISTRY_IMPORTS = [
  * The modules a generator imports only to run: process spawning, host budgets, the CLI runner, the git door and the
  * artifact paths. A change there can break a generator but never changes what it writes, so no row triggers on it.
  */
-export const GENERATOR_PLUMBING: readonly string[] = ["tooling/src/floor/{artifacts,cli,git,host,process}/**", "packages/kit/src/{env-file,error-message}/**"];
+export const GENERATOR_PLUMBING: readonly string[] = [
+  "tooling/src/floor/{artifacts,cli,git,host,process}/**",
+  "packages/kit/src/{env-file,error-message,guards,ids,time}/**",
+];
 
 export const GENERATED_FILES: readonly GeneratedFileRow[] = [
   {
