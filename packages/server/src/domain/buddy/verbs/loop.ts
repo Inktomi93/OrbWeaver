@@ -74,7 +74,15 @@ import { estimateTokens } from "@orb/kit/tokens";
 import type { WorkbenchCheckRun } from "@orb/workbench";
 import { getLog, traceStructuredRetry } from "#foundation/observability";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
-import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddySendFit, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
+import type {
+  BuddyContextView,
+  BuddyLoopEntry,
+  BuddyLoopEntryWrite,
+  BuddySendFit,
+  BuddyStepUsage,
+  BuddyTranscriptEntry,
+  BuddyTurnInput,
+} from "../contract/loop.ts";
 import {
   BUDDY_FAILED_CHECKS_MAX,
   BUDDY_ROUNDS_MAX,
@@ -112,7 +120,7 @@ import { selectProposalAnswers, selectSession } from "../persistence/workspace.t
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { ceilingDueIn, companionVoice, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
-import { addUsage, familiarTools, loopConnection, loopTurnRoute, NO_USAGE, usageOf } from "../substrate/connection.ts";
+import { addUsage, familiarTools, familiarTurnInput, loopConnection, loopTurnRoute, NO_USAGE, usageOf } from "../substrate/connection.ts";
 import {
   compactionCopy,
   promptRoomOf,
@@ -234,7 +242,7 @@ const COMPACTION_PARAMS = postureIntent(SIDE_GEN_POSTURES.buddy_compaction);
 interface TurnContent {
   readonly params: SentIntent;
   readonly history: ChatTurnInput["history"];
-  readonly tools: ChatTurnInput["tools"];
+  readonly tools: BuddyTurnInput["tools"];
   /** The depth this copy's history pins its prompt-cache breakpoint at; absent on a compaction turn, whose copy
    *  is rewritten (`compactionCopy`) and owns no stable prefix. */
   readonly cacheBreakpointDepth?: number | undefined;
@@ -243,7 +251,7 @@ interface TurnContent {
   readonly buddyStep?: BuddyStepRef | undefined;
 }
 
-function turnInput(turn: CompactTurn, content: TurnContent): ChatTurnInput {
+function turnInput(turn: CompactTurn, content: TurnContent): BuddyTurnInput {
   return {
     connection: turn.resolved,
     params: content.params,
@@ -557,7 +565,7 @@ async function storeStep(
     readonly backendCalls: readonly ToolEntryWrite[];
     /** The exact neutral turn the runner was handed, so the record's readout is resolved from the same projection the
      *  backend receives instead of from a second argument set. */
-    readonly request: ChatTurnInput;
+    readonly request: BuddyTurnInput;
   },
 ): Promise<void> {
   const { step, route, view, params, generation, definitions, copy, result, usage, backendCalls, request: input } = written;
@@ -565,7 +573,7 @@ async function storeStep(
   // The turn the runner sends, resolved through the ONE projection in front of every backend: `toChatRequest` is what
   // `runChatTurn` applies, so the record reads the same `params`, `posture` and route the backend does. A field that
   // projection starts carrying reaches both sides or neither; it cannot leave the record behind.
-  const request = toChatRequest(input);
+  const request = toChatRequest(familiarTurnInput(input));
   const read = generationReadOf(route);
   const resolved = resolveChat(request.params, read, { posture: request.posture, route });
   turn.ctx.recordTrace({
@@ -632,10 +640,11 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
     return refusedCompaction;
   }
   const entries = await selectLoopEntries(ctx.buddyDb, scope);
-  const { route, view, params, room, tools: sent } = await sentFitOf(turn, owned, entries, toolFit);
+  const fit = await sentFitOf(turn, owned, entries, toolFit);
+  const { route, view, params, room } = fit;
   const generation = generationOf(route);
   const copy = sendCopy(entries, view.size, resolveCarryReasoning(params, generation, []), reasoningReplayOf(generation));
-  const definitions = stepDefinitions(copy.restatement, sent);
+  const definitions = stepDefinitions(copy.restatement, fit.tools);
   // The step's fixed part: the system prompt, the build's preamble and the tool definitions. Trimming can drop older
   // entries but never any of this, so a tool result is admitted against the room LEFT after it.
   const prefix = stepPrefix(turn.smallWindow, turn.preamble, definitions);
@@ -692,12 +701,12 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
     }
     return gated.last?.reason ?? null;
   };
-  const tools: ChatTurnInput["tools"] =
+  const tools: BuddyTurnInput["tools"] =
     definitions === undefined
       ? undefined
       : {
+          sent: fit,
           offer: {
-            definitions,
             // One step is one chat turn, so it carries the turn's own round budget — never the build's step cap.
             turnLimit: BUDDY_ROUNDS_MAX,
             // One at a time: the round's records and the ask slot assume the order the model wrote (D370).

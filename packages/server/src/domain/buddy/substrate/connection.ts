@@ -5,17 +5,27 @@ import { BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import { combineTokenProvenance } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
-import type { ChatResult, Resolved, WordedIntent } from "@orb/inference";
+import type { ChatResult, ChatTurnInput, Resolved, WordedIntent } from "@orb/inference";
 import { NoConnectionError, turnRouteOf } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
-import type { BuddyStepUsage } from "../contract/loop.ts";
+import type { BuddyStepUsage, BuddyTurnInput } from "../contract/loop.ts";
 import type { BuddyContext, BuddyToolOffer } from "../contract/service.ts";
 import { admitOwnerFunder } from "./agent.ts";
 import { smallestSessionOf } from "./context.ts";
 import { familiarTurnAsk, presetFold } from "./preset-intent.ts";
 
 export type BuddyConnection = Resolved<typeof BUDDY_TASK>;
+
+/** The neutral turn a familiar's call sends: its tool definitions are its send fit's, and a fit that carries none sends
+ *  no tools. The runner and the step's record both read this one projection. */
+export function familiarTurnInput(input: BuddyTurnInput): ChatTurnInput {
+  const { tools, ...turn } = input;
+  if (tools === undefined || tools.sent.tools.length === 0) {
+    return turn;
+  }
+  return { ...turn, tools: { offer: { ...tools.offer, definitions: tools.sent.tools } } };
+}
 
 /** The buddy role's connection, refused by name when the role has no model or its model makes no tool calls. Every step
  *  and round of the familiar offers tools, so the connection is addressed by the route a tool turn is sent on: the

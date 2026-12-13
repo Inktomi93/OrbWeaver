@@ -1,9 +1,12 @@
 // The `folded` vehicle (R1, the one-call exchange): the gather's terminal tool mount and the flush's fold of the
 // calls the character turn co-emitted. Neither makes a model call of its own.
 
+import type { ProseOverrides } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
+import type { RpgSnapshotState, RpgStateRoundTool } from "@orb/contracts/rpg";
+import type { ChatId } from "@orb/kit/ids";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
-import type { RpgRoundsAssemblyDeps } from "#src/domain/rpg/contract/rounds.ts";
+import type { RpgRoundsAssemblyDeps, RpgRoundsDeps } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgContext } from "#src/domain/rpg/contract/service.ts";
 import { cacheStableExtractionRefs, recordToolCalls, toolCallsToExtraction } from "#src/domain/rpg/substrate/extraction.ts";
 import { buildToolRoundWireTools } from "#src/domain/rpg/substrate/extraction-prompt.ts";
@@ -45,8 +48,7 @@ import { logExtractionOutcome, logToolCallLosses } from "./round-log.ts";
 export function buildFoldedTurnBuilder(input: RpgRoundsAssemblyDeps): RpgContext["buildFoldedTurn"] {
   const deps = createRpgRoundsContext(input);
   return async ({ chatId, baseState, reconcile, prose }) => {
-    const { refs, config } = await resolveExtractionRefs(deps, chatId, baseState, reconcile);
-    const tools = buildToolRoundWireTools(cacheStableExtractionRefs(refs, config.trackers), config, prose);
+    const tools = await foldTerminalTools(deps, { chatId, baseState, reconcile, prose });
     // What this turn was even ABLE to write. The optional CALL short-circuits its argument, so the
     // event object is never built when tracing is off (`domain/rpg/contract/trace` header).
     deps.trace?.({ phase: "mount", chatId, toolNames: tools.map((tool) => tool.name) });
@@ -55,6 +57,16 @@ export function buildFoldedTurnBuilder(input: RpgRoundsAssemblyDeps): RpgContext
     // instruction to the NARRATOR — the character would narrate a stocktake. Its own slot, its own bytes.
     return { tools, reconcileNote: reconcile ? resolveProseText("rpg.extract.foldedReconcile", prose) : null };
   };
+}
+
+/** The fold's terminal tools over `baseState`: the list the gather mounts, and the one the panel's fold verdict asks
+ *  the route with. */
+export async function foldTerminalTools(
+  deps: RpgRoundsDeps,
+  args: { readonly chatId: ChatId; readonly baseState: RpgSnapshotState; readonly reconcile: boolean; readonly prose: ProseOverrides },
+): Promise<RpgStateRoundTool[]> {
+  const { refs, config } = await resolveExtractionRefs(deps, args.chatId, args.baseState, args.reconcile);
+  return buildToolRoundWireTools(cacheStableExtractionRefs(refs, config.trackers), config, args.prose);
 }
 
 /** Build the `foldTurnToolCalls` op (R1 — the flush's half). ZERO model calls: the character turn already paid

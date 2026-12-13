@@ -126,4 +126,6 @@ test("a fold a strict-tool ceiling refuses is withheld with a notice, and the po
   expect(h.root.app.rpgTrace?.recent({ chatId: h.chatId }).map(({ event }) => event)).toContainEqual(
     expect.objectContaining({ phase: "flush", fallbackReason: "terminal-tools-withheld" }),
   );
+  // The panel states the same: the room rounds a beat behind, and why.
+  expect((await h.root.services.rpg.getGame(params)).effectiveDelivery).toMatchObject({ path: "tool-round", fallbackReason: "terminal-tools-withheld" });
 });

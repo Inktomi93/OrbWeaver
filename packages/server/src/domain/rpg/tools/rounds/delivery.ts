@@ -2,12 +2,20 @@
 // over the room funder's chat connection. A member's read only resolves that connection's capability and sends no
 // request on it, so it spends nothing of a host's account, a disabled host's included.
 
+import { NEXT_TURN_PREVIEW } from "@orb/contracts/chat";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { PromptInputs, RpgRoundsAssemblyDeps } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgContext } from "#src/domain/rpg/contract/service.ts";
 import { findGameByChat } from "#src/domain/rpg/persistence/games.ts";
-import { deriveTrackersReadOnly, hasStructuredWriter, silencesProseOnFold, structuredVehicleUnavailable } from "#src/domain/rpg/substrate/readonly-axis.ts";
+import {
+  deriveTrackersReadOnly,
+  hasStructuredWriter,
+  silencesProseOnFold,
+  structuredVehicleUnavailable,
+  withholdsFold,
+} from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { stateRoundNeededTokens } from "#src/domain/rpg/substrate/state-round-fit.ts";
+import { foldTerminalTools } from "./folded.ts";
 import { buildExtractionUserPrompt, resolveExtractionRefs } from "./prompts.ts";
 import { resolveFunderChat, roomWindowed, stateParamsOf, stateRoundIntent } from "./round-connection.ts";
 import { stateRoundRequest, stateRoundRequestText, stateRoundWindowOf } from "./state-round-request.ts";
@@ -51,6 +59,24 @@ export function buildResolveStateDelivery(input: RpgRoundsAssemblyDeps): RpgCont
 export function buildResolveStateParams(input: RpgRoundsAssemblyDeps): RpgContext["resolveStateParams"] {
   const deps = createRpgRoundsContext(input);
   return async (chatId, turn) => ({ round: await stateRoundIntent(deps, chatId), turn });
+}
+
+/** Build the `resolveFoldWithheld` op: does the route a folded turn is sent on refuse the fold's state tools as written,
+ *  asked with the list the gather mounts over `baseState`, under the next turn's own ask? A read has no turn to
+ *  capture prose from, so the list carries the preset's prose, which changes descriptions and never the tools' count
+ *  or schemas. `false` when the connection does not resolve, where the delivery verdicts are already closed. */
+export function buildResolveFoldWithheld(input: RpgRoundsAssemblyDeps): RpgContext["resolveFoldWithheld"] {
+  const deps = createRpgRoundsContext(input);
+  return async (chatId, funderUserId, baseState) => {
+    const conn = await resolveFunderChat(deps, funderUserId);
+    if (conn === null) {
+      return false;
+    }
+    const prose = await deps.rpgChatOps.resolveChatPresetProse(chatId);
+    const terminal = await foldTerminalTools(deps, { chatId, baseState, reconcile: false, prose });
+    const { turn } = await stateParamsOf(deps, chatId, conn, NEXT_TURN_PREVIEW);
+    return withholdsFold(turn, terminal);
+  };
 }
 
 /** Build the `resolveStateRoundFit` op: price the round a turn would run on the funder's connection over `baseState`

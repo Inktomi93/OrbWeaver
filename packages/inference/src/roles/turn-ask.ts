@@ -103,10 +103,14 @@ export async function quietTurnAsk(
   };
 }
 
-/** The fold's gate: the same chat turn with terminal declarations mounted and no tools of its own, asked whether its
- *  route writes prose beside the fold's calls (D112). It asks before the fold's list exists, so it never sends. */
-export function foldedTurnAsk(turn: TurnAsk<"chat", SentIntent, ToolListing, ToolListing>): TurnAsk<"chat", SentIntent, readonly [], null> {
-  return mintTurnAsk(turn.connection, { params: turn.params, tools: NO_TOOLS, terminal: null, continues: false });
+/** The fold's gate: the same chat turn with the fold's terminal declarations mounted and no tools of its own, asked
+ *  whether its route writes prose beside the fold's calls (D112) and whether it takes the list as written. `null` asks
+ *  before the fold's list exists. The gate never sends: the turn asks with the list it mounts. */
+export function foldedTurnAsk<M extends ToolListing>(
+  turn: TurnAsk<"chat", SentIntent, ToolListing, ToolListing>,
+  terminal: M,
+): TurnAsk<"chat", SentIntent, readonly [], M> {
+  return mintTurnAsk(turn.connection, { params: turn.params, tools: NO_TOOLS, terminal, continues: false });
 }
 
 /** What a summarize or structured item asks: its params, the names it states and the payload it asks for. */

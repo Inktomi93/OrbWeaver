@@ -81,6 +81,7 @@ import {
   createBuddyRoleStanding,
   createBuddyService,
   createRecordHatchFire,
+  familiarTurnInput,
   readBuddyTrace,
   readHatchTrace,
   recordBuddyTrace,
@@ -1653,7 +1654,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       (await connection.resolve({ task: BUDDY_TASK, principal: await resolveFunderPrincipal(funder), signal, reach: "full" })).resolved,
     wordedIntent: runtime.wordedIntent,
     runChatTurn: async (input) => {
-      const result = await executor.runChatTurn(toChatRequest(input));
+      const result = await executor.runChatTurn(toChatRequest(familiarTurnInput(input)));
       // A build has no chat, so the chat engine's two outcome call sites never run for it: the step's reply is recorded
       // here instead, under the SAME ref its request capture carries, so one step's request and answer join.
       // Capture off means no sink was wired anywhere, so this arm writes nothing at all.

@@ -58,7 +58,7 @@ export {
 // The 7 cheap-mode state tool defs (§4.5) — a factory closing over `RpgContext`; W1c-b registers them into the
 // ONE `toolUse` registry at compose (the imagery precedent).
 export { rpgToolDefinitions } from "./tools/index.ts";
-export { buildResolveStateDelivery, buildResolveStateParams, buildResolveStateRoundFit } from "./tools/rounds/delivery.ts";
+export { buildResolveFoldWithheld, buildResolveStateDelivery, buildResolveStateParams, buildResolveStateRoundFit } from "./tools/rounds/delivery.ts";
 // The state-round and host-door factories `RpgContext` is wired with, built over `RpgRoundsDeps` at the composition
 // root (the injected executor, connection resolve and chat ops), plus the flush observability hooks.
 export { buildFoldedTurnBuilder, buildFoldTurnToolCalls } from "./tools/rounds/folded.ts";

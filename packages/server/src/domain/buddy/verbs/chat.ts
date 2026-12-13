@@ -19,10 +19,10 @@
 // NEVER READS MODEL PROSE. The turn acts only on tool calls and the finish of a turn.
 
 import { reasoningReplayOf } from "@orb/contracts/inference";
-import type { ChatTurnInput, ToolCallInput, WordedIntent } from "@orb/inference";
+import type { ToolCallInput, WordedIntent } from "@orb/inference";
 import { generationOf, generationReadOf, NO_TOOLS, replayableReasoningParts, resolveCarryReasoning, toolCallReplayOf, wireToolsOf } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
-import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
+import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry, BuddyTurnInput } from "../contract/loop.ts";
 import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult, roundCeilingReason } from "../contract/loop.ts";
 import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer, RecordHostEvent } from "../contract/service.ts";
@@ -110,8 +110,9 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
     smallestSessionOf(round.resolved, await contextTokensOf(ctx.db, owner.agentUserId)),
     offerTools ? offer.definitions : NO_TOOLS,
   );
-  const { route: sentOn, view, tools: sent } = await sendFitOf(ctx.db, owner.agentUserId, ask);
-  const definitions = sent.length > 0 ? sent : undefined;
+  const fit = await sendFitOf(ctx.db, owner.agentUserId, ask);
+  const { route: sentOn, view } = fit;
+  const definitions = fit.tools.length > 0 ? fit.tools : undefined;
   const prefix =
     estimateTokens(BUDDY_CHAT_PROMPT) +
     estimateTokens(round.voice) +
@@ -135,11 +136,11 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
     stopped = rounds >= BUDDY_ROUNDS_MAX;
     return Promise.resolve(stopped ? roundCeilingReason("chat turn") : null);
   };
-  const tools: ChatTurnInput["tools"] =
+  const tools: BuddyTurnInput["tools"] =
     definitions !== undefined
       ? {
+          sent: fit,
           offer: {
-            definitions,
             turnLimit: BUDDY_ROUNDS_MAX,
             // One at a time: the round's records assume the order the model wrote them, whatever the backend does.
             execute: serialCalls(async (call) => {
