@@ -33,6 +33,7 @@ import {
   requestDeadline,
   resolvedScrubSet,
   responseCacheOf,
+  scrubbedText,
   speaksResponseReplay,
 } from "#backends/http";
 import { replyPriceOf, reportedCostOf } from "#backends/language-model";
@@ -48,7 +49,7 @@ import {
   INPUT_TYPE_KEY,
   soleOf,
 } from "#backends/wire";
-import type { EmbedRequest, Resolved, ScrubbedText, SoleEmbedRequest } from "#contract";
+import type { EmbedRequest, ReportedServedModel, Resolved, ScrubbedText, SoleEmbedRequest } from "#contract";
 import { embedRequestTimeoutMs, ownText, ProviderError } from "#contract";
 import type { VectorFit } from "#src/contract/wire.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
@@ -154,7 +155,7 @@ interface BatchRun extends PostRun {
   readonly vectors: (Float32Array<ArrayBuffer> | null)[];
 }
 
-function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, inputCount: number, at: number): EmbeddingBatchObservation {
+function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, inputCount: number, at: number): ReportedServedModel<EmbeddingBatchObservation> {
   const parsed = embeddingResponseSchema.safeParse(result.response?.body);
   const responseCache = speaksResponseReplay(req.connection) ? responseCacheOf(result.response?.headers, resolvedScrubSet(req.connection)) : undefined;
   const usage = {
@@ -162,10 +163,11 @@ function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, i
     totalTokens: parsed.success ? (parsed.data.usage?.total_tokens ?? null) : null,
   };
   const price = replyPriceOf(reportedCostOf(parsed.success ? parsed.data.usage : undefined), responseCache);
+  const served = parsed.success ? (parsed.data.model ?? null) : null;
   return {
     inputCount,
     inputModalities: ["text"],
-    servedModel: parsed.success ? (parsed.data.model ?? null) : null,
+    servedModel: served === null ? null : scrubbedText(served, resolvedScrubSet(req.connection)),
     usage,
     tokenDetails: null,
     cost: embeddingCostOf({ promptTokens: usage.promptTokens, requestUnits: 1, pricing: req.connection.features.pricing, measured: price, textOnly: true, at }),

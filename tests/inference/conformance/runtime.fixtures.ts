@@ -138,28 +138,40 @@ export interface ChatScript {
   readonly cacheModalities?: readonly { readonly modality: string; readonly tokenCount: number }[] | undefined;
   /** The agent-sdk runtime's own report of its window and output cap, which a case sets apart from the capability's. */
   readonly runtime?: { readonly contextWindow: number; readonly maxOutputTokens: number } | undefined;
+  /** The model id the server reports serving, on the wire's own identity field; absent: the wire's fixed id. */
+  readonly servedModel?: string | undefined;
 }
 
 function uncachedInput(script: ChatScript): number {
   return script.tokensIn - (script.cacheRead ?? 0);
 }
 
-function openAiChunk(choice: Record<string, unknown>, usage?: Record<string, unknown>): SseEvent {
+const SCRIPTED_MODEL = "m";
+
+function openAiChunk(script: ChatScript, choice: Record<string, unknown>, usage?: Record<string, unknown>): SseEvent {
   return {
     event: "",
-    data: { id: "gen-conformance", object: "chat.completion.chunk", created: 1, model: "m", choices: [choice], ...(usage !== undefined ? { usage } : {}) },
+    data: {
+      id: "gen-conformance",
+      object: "chat.completion.chunk",
+      created: 1,
+      model: script.servedModel ?? SCRIPTED_MODEL,
+      choices: [choice],
+      ...(usage !== undefined ? { usage } : {}),
+    },
   };
 }
 
 function openAiCompatScript(script: ChatScript): SseEvent[] {
   const out = script.deltas.map((text, index) =>
-    openAiChunk({ index: 0, delta: index === 0 ? { role: "assistant", content: text } : { content: text }, ["finish_reason"]: null }),
+    openAiChunk(script, { index: 0, delta: index === 0 ? { role: "assistant", content: text } : { content: text }, ["finish_reason"]: null }),
   );
   if (script.stop === null) {
     return out;
   }
   out.push(
     openAiChunk(
+      script,
       { index: 0, delta: {}, ["finish_reason"]: script.stop },
       {
         ["prompt_tokens"]: script.tokensIn,
@@ -174,7 +186,10 @@ function openAiCompatScript(script: ChatScript): SseEvent[] {
 }
 
 function anthropicScript(script: ChatScript): AnthropicStreamEvent[] {
-  const out = [messageStart("m", { input: uncachedInput(script), cacheRead: script.cacheRead ?? 0 }), ...textBlock(0, ...script.deltas)];
+  const out = [
+    messageStart(script.servedModel ?? SCRIPTED_MODEL, { input: uncachedInput(script), cacheRead: script.cacheRead ?? 0 }),
+    ...textBlock(0, ...script.deltas),
+  ];
   return script.stop === null
     ? out
     : [
@@ -188,11 +203,16 @@ function anthropicScript(script: ChatScript): AnthropicStreamEvent[] {
 }
 
 function googleScript(script: ChatScript): SseEvent[] {
-  const events: SseEvent[] = script.deltas.map((text) => ({ event: "", data: { candidates: [{ content: { role: "model", parts: [{ text }] } }] } }));
+  const identity = script.servedModel === undefined ? {} : { modelVersion: script.servedModel };
+  const events: SseEvent[] = script.deltas.map((text) => ({
+    event: "",
+    data: { ...identity, candidates: [{ content: { role: "model", parts: [{ text }] } }] },
+  }));
   if (script.stop !== null) {
     events.push({
       event: "",
       data: {
+        ...identity,
         candidates: [{ content: { role: "model", parts: [] }, finishReason: script.stop === "stop" ? "STOP" : script.stop }],
         usageMetadata: {
           promptTokenCount: script.tokensIn,
@@ -215,7 +235,7 @@ function responsesFrame(type: string, payload: Record<string, unknown>): SseEven
 /** The `/responses` stream: `stop` is the protocol's `incomplete_details.reason`, and its normal finish
  *  (`"stop"` here) is a `response.completed` frame that carries no reason at all. */
 function responsesScript(script: ChatScript): SseEvent[] {
-  const response = { id: "resp-conformance", ["created_at"]: 1, model: "m" };
+  const response = { id: "resp-conformance", ["created_at"]: 1, model: script.servedModel ?? SCRIPTED_MODEL };
   const out = [
     responsesFrame("response.created", { response }),
     responsesFrame("response.output_item.added", { ["output_index"]: 0, item: { type: "message", id: "msg-1" } }),
@@ -252,7 +272,9 @@ export function hostedScript(route: ChatRoute, script: ChatScript): SseEvent[] {
   return route.wire === "anthropic-messages" ? anthropicScript(script).map((event) => ({ event: event.type, data: { ...event } })) : openAiCompatScript(script);
 }
 
-function agentSdkFrames(script: ChatScript, model: string): Record<string, unknown>[] {
+function agentSdkFrames(script: ChatScript, requested: string): Record<string, unknown>[] {
+  // The runtime names the model it resolved on its init frame and bills that one, so a reported id stays one model.
+  const model = script.servedModel ?? requested;
   const frames: Record<string, unknown>[] = [
     { type: "system", subtype: "init", ["session_id"]: SESSION_ID, apiKeySource: "none", model },
     ...script.deltas.map((text) => ({

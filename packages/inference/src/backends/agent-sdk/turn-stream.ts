@@ -26,6 +26,7 @@ import type {
   ChatResult,
   ProviderScrubSet,
   RateLimitSnapshot,
+  ReportedServedModel,
   ScrubbedText,
   ToolCallInput,
 } from "#contract";
@@ -241,7 +242,7 @@ class TurnAccumulator {
     this.startedAt = ctx.now();
   }
 
-  private buildUsage(): ChatUsage {
+  private buildUsage(): ReportedServedModel<ChatUsage> {
     return {
       model: this.ctx.model,
       servedModel: this.meta.servedModel,

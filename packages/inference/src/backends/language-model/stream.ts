@@ -160,7 +160,7 @@ interface Accumulator {
   usage: LanguageModelV4Usage | undefined;
   providerMetadata: SharedV4ProviderMetadata | undefined;
   responseId: ProviderGenerationId | undefined;
-  servedModel: string | undefined;
+  servedModel: ScrubbedText | undefined;
 }
 
 /** A generated `file` part → the cross-family `GeneratedImage` (bytes as base64, a URL as a reference). */
@@ -574,7 +574,7 @@ function applyControlPart(acc: Accumulator, part: PartOfRole<"control">, callbac
     case "response-metadata": {
       const id = providerGenerationIdSchema.safeParse(part.id);
       acc.responseId = id.success ? id.data : acc.responseId;
-      acc.servedModel = part.modelId ?? acc.servedModel;
+      acc.servedModel = part.modelId === undefined ? acc.servedModel : scrubbedText(part.modelId, callbacks.secrets);
       return;
     }
     case "finish":

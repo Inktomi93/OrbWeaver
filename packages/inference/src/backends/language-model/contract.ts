@@ -147,7 +147,7 @@ export interface ResultContext {
   /** The estimate a runner priced itself because no single route price covers the turn (Anthropic's iterations on
    *  several models); it stands in for the `estimated` arm, never for a measured cost. */
   readonly estimatedCost?: CostUsage;
-  readonly servedModel?: string | null;
+  readonly servedModel?: ScrubbedText | null;
   readonly tokenDetails?: TokenDetails | null;
   /** The reply's token logprobs the raw frames carried (`backends/wire/logprobs.ts`); absent when the turn asked for none
    *  or the route sent none. */

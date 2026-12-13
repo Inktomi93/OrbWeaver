@@ -71,7 +71,7 @@ import type { ChatEvent, RateLimitSnapshot } from "./events.ts";
 import type { GeneratedImage } from "./generation.ts";
 import type { AddressOn, Resolved, ResolvedOn } from "./resolved.ts";
 import { NO_PROVIDER_SECRETS, quotedText } from "./sanitize.ts";
-import type { ScrubbedWarning } from "./scrubbed.ts";
+import type { ReportedServedModel, ScrubbedWarning } from "./scrubbed.ts";
 import { ownText } from "./scrubbed.ts";
 import { dataUrlOf, PART_PROVENANCE_KEY, PROVIDER_OPTIONS_KEY, parseDataUrl, REPLAY_ORIGIN_KEY } from "./wire-vocabulary.ts";
 import type { SentIntent } from "./words.ts";
@@ -862,7 +862,7 @@ export interface ChatResult {
    *  know. The REQUESTED intent stays in `params`; this field is what the record stores.
    *  Read back from the options the transport built, never recomputed from the knobs. */
   readonly appliedEffort: IntentEffortLevel | null;
-  readonly usage: ChatUsage;
+  readonly usage: ReportedServedModel<ChatUsage>;
   /** Wire-opaque facts the normalized core cannot carry (the 5m/1h cache-creation split, warm-spare, the
    *  OpenRouter upstream vendor + its pre-fee charge) — ALREADY NARROWED to the closed per-wire union
    *  `message_variants.metadata.providerMetadata` stores.

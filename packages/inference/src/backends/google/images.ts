@@ -6,7 +6,7 @@ import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-s
 import type { ImageGenerationUsage } from "@orb/contracts/inference";
 import { providerErrorOf, requestDeadline, resolvedScrubSet, scrubbedText } from "#backends/http";
 import { generatedImageOf, generationUsageOf, reportedCostOf, sdkWarnings } from "#backends/language-model";
-import type { ImageGenerateRequest, ImageGenerateResult } from "#contract";
+import type { ImageGenerateRequest, ImageGenerateResult, ProviderScrubSet, ReportedServedModel } from "#contract";
 import { imageRequestTimeoutMs, mediaPart, ownText, ProviderError } from "#contract";
 import { googleModelId } from "#src/contract/google-model.ts";
 import { isJsonObject } from "#src/contract/wire.ts";
@@ -20,13 +20,13 @@ import { GOOGLE_OPTION_KEY, GOOGLE_TEXT_AND_IMAGE_MODALITIES } from "./options.t
 import { googleBlocked } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
-function imageUsageOf(result: LanguageModelV4GenerateResult): ImageGenerationUsage {
+function imageUsageOf(result: LanguageModelV4GenerateResult, secrets: ProviderScrubSet): ReportedServedModel<ImageGenerationUsage> {
   const measured = reportedCostOf(result.usage.raw);
   // The SDK's `doGenerate` sets only `response.id` and leaves the model id unset, so the raw body's own `modelVersion`
   // carries the served model.
   const servedModel = googleServedModelOf(result.response?.body);
   return {
-    ...generationUsageOf(result.usage, servedModel ?? undefined, measured),
+    ...generationUsageOf(result.usage, servedModel === null ? undefined : scrubbedText(servedModel, secrets), measured),
     ...googleTokenUsageOf(result.usage.raw),
     tokenDetails: googleTokenDetailsOf(result.usage.raw),
   };
@@ -79,7 +79,12 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest<"google-g
       label,
       model: connection.model,
     });
-    return { images: reply.images, model: connection.model, usage: imageUsageOf(result), warnings: [...warnings, ...reply.warnings] };
+    return {
+      images: reply.images,
+      model: connection.model,
+      usage: imageUsageOf(result, resolvedScrubSet(connection)),
+      warnings: [...warnings, ...reply.warnings],
+    };
   } catch (err) {
     throw providerErrorOf(err, label, connection, deps.now);
   } finally {

@@ -41,7 +41,7 @@ export interface StreamDrain {
   readonly usage: LanguageModelV4Usage | undefined;
   readonly providerMetadata: SharedV4ProviderMetadata | undefined;
   readonly responseId: ProviderGenerationId | undefined;
-  readonly servedModel?: string | undefined;
+  readonly servedModel?: ScrubbedText | undefined;
   readonly warnings: readonly SharedV4Warning[];
 }
 

@@ -1,5 +1,7 @@
 // @subject packages/inference/src/backends/language-model/result.ts
 // @subject packages/inference/src/backends/agent-sdk/runner.ts
+// @subject packages/inference/src/backends/language-model/stream.ts
+// @subject packages/inference/src/backends/google/chat.ts
 import type { TokenProvenance } from "@orb/contracts/chat";
 import { TOKEN_PROVENANCES } from "@orb/contracts/chat";
 import type { ChatApi, UnpricedReason, Wire } from "@orb/contracts/inference";
@@ -41,6 +43,19 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
     // U2 — a cost-bearing turn on a priced row records a figure, and a priced cost carries no unpriced reason.
     expect(usage.costUsd, "a cost-bearing turn records a cost").not.toBeNull();
     expect(unpricedReasonOf(usage.costDetails), "a priced cost never carries an unpriced reason").toBeNull();
+  });
+}
+
+// The model id a server reports serving, with a credential-shaped run inside it: a server that echoes what it was sent.
+const SERVED_MODEL = "served-model-7";
+const ECHOED_KEY = ["sk", "served", "0".repeat(16)].join("-");
+
+for (const route of CONFORMANCE_CHAT_ROUTES) {
+  cellTest(route, "chat", "the served model the server reports reaches the usage with a credential it carries scrubbed out", async () => {
+    const { turn } = await driveChat(route, { script: { ...scriptFor(route.wire), servedModel: `${SERVED_MODEL} ${ECHOED_KEY}` } });
+    // The route's own word survives, so a scrub that blanked the field, or a route that read none, fails here.
+    expect(turn.usage.servedModel).toContain(SERVED_MODEL);
+    expect(turn.usage.servedModel).not.toContain(ECHOED_KEY);
   });
 }
 

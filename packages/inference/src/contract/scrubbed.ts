@@ -109,3 +109,9 @@ export type ScrubbedVerifyAuth = Scrubbed<VerifyAuthResult>;
 /** A model list as a diagnostic answers it: a refused list's reason scrubbed. A listed answer's rows are the catalog's
  *  parsed entries, read through their own schemas. */
 export type ScrubbedListing = Extract<ModelListing, { readonly listed: true }> | Scrubbed<Extract<ModelListing, { readonly listed: false }>>;
+
+/** A usage or a ledger observation as a backend reports it. The served model is the server's own word, stored on the
+ *  generation and shown on its stamp, so it carries scrubbed text. Distributes over a union usage, keeping each arm. */
+export type ReportedServedModel<Usage extends { readonly servedModel: string | null }> = Usage extends unknown
+  ? Omit<Usage, "servedModel"> & { readonly servedModel: ScrubbedText | null }
+  : never;

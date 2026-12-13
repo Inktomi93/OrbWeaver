@@ -8,6 +8,8 @@ import type { ChatEvent, InferenceDeps, ProviderError } from "@orb/inference";
 import type { ModelId, SessionToken } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
 import type { providerLogger } from "#inference/backends/http/provider-log.ts";
+import type { ChatResult } from "#inference/contract/chat.ts";
+import type { BackendEmbeddingAccounting, ImageGenerateResult } from "#inference/contract/roles.ts";
 import type { AddSpanEvent } from "#inference/contract/runtime.ts";
 import type { QuotedFields } from "#inference/contract/sanitize.ts";
 import type {
@@ -319,6 +321,20 @@ test("an inference span and its detached work take own values or scrubbed text, 
 test("the agent-sdk runtime's served model takes only scrubbed text, as the stored facts and the turn's usage carry it", () => {
   expectTypeOf<string>().not.toExtend<NonNullable<AgentSdkTurnFacts["servedModel"]>>();
   expectTypeOf<ScrubbedText>().toExtend<NonNullable<AgentSdkTurnFacts["servedModel"]>>();
+});
+
+type BatchOf<Accounting extends BackendEmbeddingAccounting> = Parameters<Accounting["recordBatch"]>[0];
+
+type SlotBatchOf<Accounting extends BackendEmbeddingAccounting> = Parameters<ReturnType<Accounting["reserveBatch"]>["record"]>[0];
+
+test("every backend's served model reaches its chat usage, image usage and embedding ledger only as scrubbed text", () => {
+  expectTypeOf<string>().not.toExtend<NonNullable<ChatResult["usage"]["servedModel"]>>();
+  expectTypeOf<ScrubbedText>().toExtend<NonNullable<ChatResult["usage"]["servedModel"]>>();
+  expectTypeOf<string>().not.toExtend<NonNullable<ImageGenerateResult["usage"]["servedModel"]>>();
+  expectTypeOf<ScrubbedText>().toExtend<NonNullable<ImageGenerateResult["usage"]["servedModel"]>>();
+  expectTypeOf<string>().not.toExtend<NonNullable<BatchOf<BackendEmbeddingAccounting>["servedModel"]>>();
+  expectTypeOf<string>().not.toExtend<NonNullable<SlotBatchOf<BackendEmbeddingAccounting>["servedModel"]>>();
+  expectTypeOf<ScrubbedText>().toExtend<NonNullable<BatchOf<BackendEmbeddingAccounting>["servedModel"]>>();
 });
 
 type EventOf<K extends ChatEvent["kind"]> = Extract<ChatEvent, { readonly kind: K }>;
