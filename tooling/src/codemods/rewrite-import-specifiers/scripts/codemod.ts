@@ -1,8 +1,8 @@
 // Rewrites module specifiers by an exact map, for package moves and door collapses.
 
-import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 // The map lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
@@ -23,7 +23,7 @@ const MODULE_SPECIFIER: RuleConfig<TS> = {
 export const getSelector: GetSelector<TS> = () => MODULE_SPECIFIER;
 
 function readMap(targetDir: string, mapFile: string): ReadonlyMap<string, string> {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, mapFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error(`${mapFile}: expected an object of old specifier to new specifier`);
   }

@@ -7,8 +7,8 @@
 // `#src/` and `#<module>` aliases and the root `#<package>/` aliases all follow a move. A comment cite is a rooted path
 // or a `./` or `../` path; a bare file name survives a move unchanged.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
 import { readdirSync, readFileSync } from "fs";
 import { join } from "path";
 

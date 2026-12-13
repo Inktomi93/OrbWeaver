@@ -1,9 +1,9 @@
 // Drops the `api` member from chat request literals: the protocol is the connection's own `api`, so a request states no
 // second copy of it. A chat request literal is an object that names `systemPrompt` beside `history` or `prompt`; an
 // `api` member anywhere else (a route, a provider row) is left alone.
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { useMetricAtom } from "codemod:metrics";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { count, withCounts } from "../../tally.ts";
 
 const API_MEMBER: RuleConfig<TS> = {
   rule: {
@@ -21,7 +21,6 @@ export const getSelector: GetSelector<TS> = () => API_MEMBER;
 const NEWLINE = 0x0a;
 const SPACE = 0x20;
 const COMMA = 0x2c;
-const dropped = useMetricAtom("resolved-narrowed-by-wire.api-dropped");
 
 function memberName(member: SgNode<TS>): string | null {
   if (member.kind() === "shorthand_property_identifier") {
@@ -55,7 +54,7 @@ function deletion(member: SgNode<TS>, bytes: Uint8Array): Edit {
   return { startPos: start.index, endPos, insertedText: "" };
 }
 
-const codemod: Codemod<TS> = (root, options) => {
+const codemod: Codemod<TS> = withCounts((root, options) => {
   const rootNode = root.root();
   const bytes = new TextEncoder().encode(rootNode.text());
   const members = (options.matches ?? rootNode.findAll(API_MEMBER)).filter((member) => {
@@ -66,9 +65,9 @@ const codemod: Codemod<TS> = (root, options) => {
     return Promise.resolve(null);
   }
   for (const _member of members) {
-    dropped.increment({});
+    count("api member", "dropped");
   }
   return Promise.resolve(rootNode.commitEdits(members.map((member) => deletion(member, bytes))));
-};
+});
 
 export default codemod;

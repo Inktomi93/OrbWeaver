@@ -3,9 +3,9 @@
 // `.output(...)` becomes `.output(z.void())`. The plan names each file's role; the judgement of which verbs qualify is
 // the plan's. A schema or result type this leaves unused is a hand cleanup.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 const DEFAULT_PLAN_FILE = "codemod-single-field-result.json";
@@ -33,7 +33,7 @@ export const getSelector: GetSelector<TS> = () => ANY_NODE;
 const STRING_FIELDS = ["verb", "field", "resultType", "verbFile", "serviceFile", "routerFile"] as const;
 
 function readPlan(targetDir: string, planFile: string): readonly Verb[] {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, planFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, planFile)));
   if (parsed === null || typeof parsed !== "object" || !("verbs" in parsed) || !Array.isArray(parsed.verbs)) {
     throw new Error(`${planFile}: expected { "verbs": [...] }`);
   }

@@ -1,8 +1,8 @@
 // The exported contract uses its runtime key tuples. The standalone SDK cannot import the host and spells
 // those same source keys in its ambient declaration, as the SDK conformance contract requires.
-import type { Codemod, Edit, GetSelector } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { useMetricAtom } from "codemod:metrics";
+import type { Codemod, Edit, GetSelector } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { count, withCounts } from "../../tally.ts";
 
 const SOURCES = new Map<string, { readonly family: string; readonly fields: readonly string[] }>([
   ["PluginKeyValueNode", { family: "keyValue", fields: ["rows", "rowsFrom"] }],
@@ -16,10 +16,9 @@ const SOURCES = new Map<string, { readonly family: string; readonly fields: read
 const SELECTOR = { rule: { kind: "interface_declaration", has: { field: "name", regex: `^(${[...SOURCES.keys()].join("|")})$` } } } as const;
 export const getSelector: GetSelector<TS> = () => SELECTOR;
 
-const codemod: Codemod<TS> = (root, { matches }) => {
+const codemod: Codemod<TS> = withCounts((root, { matches }) => {
   const top = root.root();
   const edits: Edit[] = [];
-  const changed = useMetricAtom("plugin source arms");
   for (const node of matches ?? top.findAll(SELECTOR)) {
     const name = node.field("name")?.text() ?? "";
     const shape = node.field("body");
@@ -43,8 +42,8 @@ const codemod: Codemod<TS> = (root, { matches }) => {
     const variant = choice.family === "tile" ? "PluginOptionalSource" : "PluginOneSource";
     const grid = choice.family === "grid" ? " & ({ readonly tiles?: undefined } | { readonly tileAction?: undefined })" : "";
     edits.push(node.replace(`type ${name} = ${variant}<${shape.text()}, ${keys}>${grid};`));
-    changed.increment({ node: name });
+    count("plugin source arms", name);
   }
   return Promise.resolve(edits.length === 0 ? null : top.commitEdits(edits));
-};
+});
 export default codemod;

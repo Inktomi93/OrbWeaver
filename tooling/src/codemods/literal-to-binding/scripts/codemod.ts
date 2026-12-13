@@ -2,10 +2,10 @@
 // the files a plan lists, importing the binding once. A literal rewrite may name the positions it changes, so a plan
 // built from a typed lint's findings rewrites those sites and leaves the same text in a slot of another concept.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 // The TSX grammar is a superset; the TypeScript step's nodes carry the same kinds.
-import type TS from "codemod:ast-grep/langs/tsx";
-import { readFileSync } from "fs";
+import type TS from "codemod/ast-grep/langs/tsx";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 // The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
@@ -135,7 +135,7 @@ function need(needed: Map<string, LiteralRewrite>, rewrite: LiteralRewrite): voi
 }
 
 function readPlan(targetDir: string, planFile: string): readonly LiteralRewrite[] {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, planFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, planFile)));
   if (parsed === null || typeof parsed !== "object" || !("rewrites" in parsed) || !Array.isArray(parsed.rewrites)) {
     throw new Error(`${planFile}: expected { "rewrites": [...] }`);
   }

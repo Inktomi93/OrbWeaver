@@ -2,9 +2,9 @@
 // position: a `providerId`/`provider` field, the first argument of a provider-taking call, or a PROVIDER-named constant.
 // A model id, a wire or api name and a URL stay text even when they spell the same word.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 // The TSX grammar is a superset; the TypeScript step's nodes carry the same kinds.
-import type TS from "codemod:ast-grep/langs/tsx";
+import type TS from "codemod/ast-grep/langs/tsx";
 
 const CONSTANT_MODULE = "@orb/contracts/inference";
 

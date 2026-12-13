@@ -1,0 +1,34 @@
+[
+  {
+    "data": {
+      "moved": {
+        "justify": 1
+      }
+    },
+    "file": "a.tsx"
+  },
+  {
+    "data": {
+      "moved": {
+        "justify": 1
+      }
+    },
+    "file": "b.tsx"
+  },
+  {
+    "data": {
+      "moved": {
+        "justify": 1
+      }
+    },
+    "file": "c.tsx"
+  },
+  {
+    "data": {
+      "skipped": {
+        "join": 1
+      }
+    },
+    "file": "d.tsx"
+  }
+]

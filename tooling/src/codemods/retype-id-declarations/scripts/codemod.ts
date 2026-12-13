@@ -3,11 +3,11 @@
 // `pnpm typecheck` then judges every site the new type reaches. A row whose declaration is not a parameter, property or
 // variable with a `string` in its type, or whose name or line differs, is skipped and counted.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { useMetricAtom } from "codemod:metrics";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { count, withCounts } from "../../tally.ts";
 
 const DEFAULT_ROWS_FILE = "codemod-brand-rows.json";
 const STRING_TYPE = "string";
@@ -41,11 +41,8 @@ const STRING_NODE: RuleConfig<TS> = { rule: { kind: "predefined_type", regex: `^
 
 export const getSelector: GetSelector<TS> = () => DECLARATIONS;
 
-const retyped = useMetricAtom("retype-id-declarations.retyped");
-const skipped = useMetricAtom("retype-id-declarations.skipped");
-
 function readRows(targetDir: string, rowsFile: string): readonly Row[] {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, rowsFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, rowsFile)));
   if (!Array.isArray(parsed)) {
     throw new Error(`${rowsFile}: expected an array of { file, line, name, brand, module }`);
   }
@@ -110,10 +107,10 @@ function retypeEdits(row: Row, declarations: readonly SgNode<TS>[]): readonly Ed
   const annotation = declaration?.children().find((child) => child.kind() === "type_annotation");
   const strings = annotation?.findAll(STRING_NODE) ?? [];
   if (strings.length === 0) {
-    skipped.increment({ reason: declaration === undefined ? "no-declaration" : "no-string" });
+    count("skipped", declaration === undefined ? "no-declaration" : "no-string");
     return [];
   }
-  retyped.increment();
+  count("retyped", "declaration");
   return strings.map((node) => node.replace(row.brand));
 }
 
@@ -130,7 +127,7 @@ function missingImports(rows: readonly Row[], present: ReadonlySet<string>): Rea
   return new Map([...byModule].map(([module, members]) => [module, [...members]]));
 }
 
-const codemod: Codemod<TS> = (root, options) => {
+const codemod: Codemod<TS> = withCounts((root, options) => {
   const file = root.relativeFilename();
   const rows = readRows(options.targetDir, options.params["rows"] ?? DEFAULT_ROWS_FILE).filter((row) => row.file === file);
   if (rows.length === 0) {
@@ -151,6 +148,6 @@ const codemod: Codemod<TS> = (root, options) => {
     edits.push(imports);
   }
   return Promise.resolve(edits.length === 0 ? null : rootNode.commitEdits(edits));
-};
+});
 
 export default codemod;

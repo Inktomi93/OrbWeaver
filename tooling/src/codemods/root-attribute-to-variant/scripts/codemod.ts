@@ -3,9 +3,9 @@
 // nests the variant inside `:root`, since the block form expands `&` to a descendant of the root. A selector list
 // that mixes attributes, mixes the root with its descendants, or continues the root compound is left for a hand edit.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type CSS from "codemod:ast-grep/langs/css";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type CSS from "codemod/ast-grep/langs/css";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 const DEFAULT_MAP_FILE = "codemod-root-attribute-map.json";
@@ -17,7 +17,7 @@ export const getSelector: GetSelector<CSS> = () => RULE_SET;
 
 /** Attribute selector text (`[data-shadow]`, `[data-texture="grain"]`) → the variant name that replaces it. */
 function readMap(targetDir: string, mapFile: string): ReadonlyMap<string, string> {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, mapFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
   const attributes = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>)["attributes"] : undefined;
   if (attributes === null || typeof attributes !== "object" || Array.isArray(attributes)) {
     throw new Error(`${mapFile}: expected { "attributes": { "[data-x]": "variant-name" } }`);

@@ -1,0 +1,22 @@
+[
+  {
+    "data": {
+      "retyped": {
+        "declaration": 6
+      },
+      "skipped": {
+        "no-declaration": 1,
+        "no-string": 1
+      }
+    },
+    "file": "a.ts"
+  },
+  {
+    "data": {
+      "retyped": {
+        "declaration": 1
+      }
+    },
+    "file": "b.ts"
+  }
+]

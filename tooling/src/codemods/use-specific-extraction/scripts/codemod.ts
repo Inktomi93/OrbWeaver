@@ -2,10 +2,10 @@
 // the target directory (`<Button size="glyph-sm">` becomes `<GlyphButton glyph="sm">`). A spread, a computed matched
 // value, or an unnamed axis whose default differs between the two components is refused and left for a hand edit.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TSX from "codemod:ast-grep/langs/tsx";
-import { warn } from "codemod:runtime";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TSX from "codemod/ast-grep/langs/tsx";
+import { files as targetFiles } from "codemod/files";
+import { warn } from "codemod/runtime";
 import { join } from "path";
 
 const DEFAULT_MAP_FILE = "codemod-extractions.json";
@@ -102,7 +102,7 @@ function readDefaults(raw: unknown, mapFile: string): Defaults {
 }
 
 function readMap(targetDir: string, mapFile: string): ExtractionMap {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, mapFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
   if (parsed === null || typeof parsed !== "object" || !("extractions" in parsed) || !Array.isArray(parsed.extractions) || !("defaults" in parsed)) {
     throw new Error(`${mapFile}: expected { "defaults": {...}, "extractions": [...] }`);
   }

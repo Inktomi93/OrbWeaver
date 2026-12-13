@@ -10,4 +10,5 @@ capabilities: []
 workflows:
   - name: main
     default: true
-    path: workflow.yaml
+    path: workflow.ts
+engine: "2.2"

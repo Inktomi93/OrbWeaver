@@ -71,8 +71,6 @@ catalog:
   # transform types. Pinned exact: the transform API, edit semantics and the experimental `codemod/semantic` module
   # change between releases.
   codemod: 2.2.1
-  # @jssg/utils: the import-binding helpers a codemod runs inside the JSSG sandbox (`importBindingOf`). Pinned exact with the runner.
-  "@jssg/utils": 0.1.0
   # --- test ---
   # Typecheck integration is experimental; validate upgrades explicitly and keep coverage in lockstep.
   vitest: 5.0.5

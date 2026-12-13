@@ -3,17 +3,14 @@
 // drizzle's own `text`: JSON text carries a NUL only as an escape, and an enum column holds only its tuple's literals.
 // The drizzle import loses `text` once no call uses it, and the schema file gains the custom-types import.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { useMetricAtom } from "codemod:metrics";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { count, withCounts } from "../../tally.ts";
 
 const DRIZZLE_MODULE = "drizzle-orm/sqlite-core";
 const DRIZZLE_TEXT = "text";
 const HELPER = "nulFreeText";
 const HELPER_MODULE = "../custom-types/index.ts";
-
-const edited = useMetricAtom("text-column-strips-nul-edits");
-const kept = useMetricAtom("text-column-strips-nul-kept");
 
 const CALL: RuleConfig<TS> = { rule: { kind: "call_expression", has: { field: "function", kind: "identifier", regex: `^${DRIZZLE_TEXT}$` } } };
 
@@ -84,7 +81,7 @@ function helperImport(rootNode: SgNode<TS>, drizzle: SgNode<TS>): Edit | null {
   return { startPos: at, endPos: at, insertedText: `\nimport { ${HELPER} } from "${HELPER_MODULE}";` };
 }
 
-const codemod: Codemod<TS> = (root) => {
+const codemod: Codemod<TS> = withCounts((root) => {
   const rootNode = root.root();
   const drizzle = drizzleTextImport(rootNode);
   if (drizzle === undefined) {
@@ -95,11 +92,11 @@ const codemod: Codemod<TS> = (root) => {
   for (const call of calls) {
     const callee = call.field("function");
     if (argumentCount(call) !== 1 || callee === null) {
-      kept.increment({ reason: "json-or-enum" });
+      count("kept", "json-or-enum");
       continue;
     }
     edits.push(callee.replace(HELPER));
-    edited.increment({ shape: "plain-text" });
+    count("edits", "plain-text");
   }
   if (edits.length === 0) {
     return Promise.resolve(null);
@@ -115,6 +112,6 @@ const codemod: Codemod<TS> = (root) => {
     edits.push(added);
   }
   return Promise.resolve(rootNode.commitEdits(edits));
-};
+});
 
 export default codemod;

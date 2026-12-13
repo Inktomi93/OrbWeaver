@@ -3,9 +3,9 @@
 // Only a bare constant or a `cn(...)` call of string literals and mapped constants is rewritten; anything else, and an
 // element that already carries one of the props, stays for a hand edit. An import left unused is Biome's to remove.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TSX from "codemod:ast-grep/langs/tsx";
-import { readFileSync } from "fs";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TSX from "codemod/ast-grep/langs/tsx";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 
 const DEFAULT_MAP_FILE = "codemod-class-constant-map.json";
@@ -23,7 +23,7 @@ const JSX_ATTRIBUTE: RuleConfig<TSX> = { rule: { kind: "jsx_attribute" } };
 export const getSelector: GetSelector<TSX> = () => JSX_ATTRIBUTE;
 
 function readRules(targetDir: string, mapFile: string): ReadonlyMap<string, ConstantRule> {
-  const parsed: unknown = JSON.parse(readFileSync(join(targetDir, mapFile), "utf8"));
+  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
   if (parsed === null || typeof parsed !== "object" || !Array.isArray((parsed as { rules?: unknown }).rules)) {
     throw new Error(`${mapFile}: expected { rules: [...] }`);
   }

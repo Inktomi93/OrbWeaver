@@ -96,7 +96,14 @@ export const config = {
     // @orb/tooling: every tool's cli.ts + index.ts are entries; floor modules are entries too
     // Shared floor modules are exported package entry points.
     tooling: {
-      entry: ["src/*/cli.ts!", "src/*/index.ts!", "src/floor/*/*.ts!", "src/snap/lib/budgets.ts!", "src/codemods/*/scripts/*.ts!"],
+      entry: [
+        "src/*/cli.ts!",
+        "src/*/index.ts!",
+        "src/floor/*/*.ts!",
+        "src/snap/lib/budgets.ts!",
+        "src/codemods/*/scripts/*.ts!",
+        "src/codemods/*/workflow.ts!",
+      ],
       // Codemod fixtures are input/expected data for `codemod jssg test`, not modules.
       project: ["src/**/*.ts!", "!src/codemods/*/tests*/**"],
       // The heap arm loads chrome-devtools-mcp's browser-free parser through a version-pinned dynamic

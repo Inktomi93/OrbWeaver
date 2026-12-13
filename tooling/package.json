@@ -149,7 +149,6 @@
     "vite": "catalog:"
   },
   "devDependencies": {
-    "@jssg/utils": "catalog:",
     "@orb/client": "workspace:*",
     "@orb/db": "workspace:*",
     "@orb/ui": "workspace:*",

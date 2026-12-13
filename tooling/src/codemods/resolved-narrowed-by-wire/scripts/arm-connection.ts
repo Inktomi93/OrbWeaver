@@ -6,9 +6,9 @@
 // A turn input (`ChatTurnInput`, `ForcedToolRoundInput`) has the same members but carries no arm: the projection picks
 // the arm from the connection, so a turn input's connection stays as the caller resolved it, and a narrowing helper an
 // earlier run put on one is taken off.
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod:ast-grep";
-import type TS from "codemod:ast-grep/langs/typescript";
-import { useMetricAtom } from "codemod:metrics";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type TS from "codemod/ast-grep/langs/typescript";
+import { count, withCounts } from "../../tally.ts";
 
 const HELPER_DOOR = "@orb/testkit/node/helpers";
 // Testkit's own files import the factory by path: a testkit file never enters its own doors.
@@ -32,9 +32,6 @@ const CONNECTION: RuleConfig<TS> = {
 
 /** Only files with a `connection` member can change. */
 export const getSelector: GetSelector<TS> = () => CONNECTION;
-
-const narrowed = useMetricAtom("resolved-narrowed-by-wire.connection-narrowed");
-const unwrapped = useMetricAtom("resolved-narrowed-by-wire.turn-input-unwrapped");
 
 function memberName(member: SgNode<TS>): string | null {
   if (member.kind() === "shorthand_property_identifier") {
@@ -150,7 +147,7 @@ function memberRewrite(member: SgNode<TS>): { readonly edit: Edit; readonly help
     if (inner === null) {
       return null;
     }
-    unwrapped.increment({});
+    count("turn input", "unwrapped");
     return { edit: { startPos: start.index, endPos: end.index, insertedText: inner === "connection" ? inner : `connection: ${inner}` }, helper: null };
   }
   const value = connectionValue(member);
@@ -158,11 +155,11 @@ function memberRewrite(member: SgNode<TS>): { readonly edit: Edit; readonly help
     return null;
   }
   const helper = ARM_HELPERS[arm];
-  narrowed.increment({ arm });
+  count("connection narrowed", arm);
   return { edit: { startPos: start.index, endPos: end.index, insertedText: `connection: ${helper}(${value})` }, helper };
 }
 
-const codemod: Codemod<TS> = (root, options) => {
+const codemod: Codemod<TS> = withCounts((root, options) => {
   const filename = root.filename();
   if (filename.endsWith(HELPER_FILE)) {
     return Promise.resolve(null);
@@ -187,6 +184,6 @@ const codemod: Codemod<TS> = (root, options) => {
     edits.push(added);
   }
   return Promise.resolve(rootNode.commitEdits(edits));
-};
+});
 
 export default codemod;

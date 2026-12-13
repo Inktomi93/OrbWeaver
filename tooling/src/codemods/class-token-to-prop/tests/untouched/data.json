@@ -1,0 +1,12 @@
+[
+  {
+    "data": {
+      "skipped": {
+        "conditional": 2,
+        "conflict": 2,
+        "prop-present": 1
+      }
+    },
+    "file": "a.tsx"
+  }
+]

@@ -242,9 +242,6 @@ catalogs:
     '@huggingface/transformers':
       specifier: ^4.3.1
       version: 4.3.1
-    '@jssg/utils':
-      specifier: 0.1.0
-      version: 0.1.0
     '@marcbachmann/cel-js':
       specifier: 8.0.0
       version: 8.0.0
@@ -1605,9 +1602,6 @@ importers:
       '@eslint/core':
         specifier: 'catalog:'
         version: 1.2.1
-      '@jssg/utils':
-        specifier: 'catalog:'
-        version: 0.1.0(codemod@2.2.1(patch_hash=abc1a6d1d1d6e7875ec2e639ace7f4456024b6549027a53dcb9eabb0d6200b0c))
       '@orb/client':
         specifier: workspace:*
         version: link:../packages/client
@@ -3378,14 +3372,6 @@ packages:
     engines: {node: '>=10.0'}
     peerDependencies:
       tslib: '2'
-
-  '@jssg/utils@0.1.0':
-    resolution: {integrity: sha512-wPDl37CVUcOpP/3DOmnUIiuokLDkVVfWpTpEAH3+CewEKer8uHiIqhMmR6nfJ9HAqbE8nOdBWsc+EkNeRicI3w==}
-    peerDependencies:
-      codemod: '*'
-    peerDependenciesMeta:
-      codemod:
-        optional: true
 
   '@keyv/bigmap@1.3.1':
     resolution: {integrity: sha512-WbzE9sdmQtKy8vrNPa9BRnwZh5UF4s1KTmSK0KUVLo3eff5BlQNNWDnFOouNpKfPKDnms9xynJjsMYjMaT/aFQ==}
@@ -10762,10 +10748,6 @@ snapshots:
       '@jsonjoy.com/buffers': 17.67.0(tslib@2.8.1)
       '@jsonjoy.com/codegen': 17.67.0(tslib@2.8.1)
       tslib: 2.8.1
-
-  '@jssg/utils@0.1.0(codemod@2.2.1(patch_hash=abc1a6d1d1d6e7875ec2e639ace7f4456024b6549027a53dcb9eabb0d6200b0c))':
-    optionalDependencies:
-      codemod: 2.2.1(patch_hash=abc1a6d1d1d6e7875ec2e639ace7f4456024b6549027a53dcb9eabb0d6200b0c)
 
   '@keyv/bigmap@1.3.1(keyv@5.6.0)':
     dependencies:
