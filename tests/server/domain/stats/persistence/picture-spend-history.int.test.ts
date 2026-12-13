@@ -88,12 +88,12 @@ test("a captioned picture and a preview keep their spend and image averages thro
   ]);
   expect(await rebuilt(root, room.host)).toEqual(live);
 
-  const [item] = await root.services.assets.listGallery({ principal: room.host, limit: 10 });
+  const [item] = await root.services.gallery.listGallery({ principal: room.host, limit: 10 });
   if (item === undefined) {
     throw new Error("the generated picture never reached the gallery");
   }
-  await root.services.assets.removeFromGallery({ principal: room.host, galleryItemId: item.galleryItemId });
-  expect(await root.services.assets.listGallery({ principal: room.host, limit: 10 })).toEqual([]);
+  await root.services.gallery.removeFromGallery({ principal: room.host, galleryItemId: item.galleryItemId });
+  expect(await root.services.gallery.listGallery({ principal: room.host, limit: 10 })).toEqual([]);
   await root.services.assets.reapIfOrphan(picture.images.map((image) => image.assetId));
   expect(await shown(root, room.host)).toEqual(live);
   expect(await rebuilt(root, room.host)).toEqual(live);

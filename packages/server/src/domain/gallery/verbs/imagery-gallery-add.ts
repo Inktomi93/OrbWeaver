@@ -1,7 +1,7 @@
 import type { ImageryGalleryAdd } from "@orb/contracts/assets";
-import type { AssetsService } from "../contract/service.ts";
+import type { GalleryService } from "../contract/service.ts";
 
-export function createImageryGalleryAdd(addToGallery: AssetsService["addToGallery"]): ImageryGalleryAdd {
+export function createImageryGalleryAdd(addToGallery: GalleryService["addToGallery"]): ImageryGalleryAdd {
   return async (owner, assetId, subjectCharacterId) => {
     await addToGallery({ principal: owner, assetId, subjectCharacterId });
   };

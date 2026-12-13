@@ -1,13 +1,13 @@
 // verb: backfillAvatars — the workload-driven (re)link of staged card PNGs to the flat `characters` row
-// (D28 — no version table). For each staged card: store its bytes through `storeBlob` (the single
-// coherence writer) — but ONLY when the card's own content hash matches its recorded `importHash` (the
+// (D28 — no version table). For each staged card: store its bytes through the assets store's `storeStagedCard` (the
+// single coherence writer) — but ONLY when the card's own content hash matches its recorded `importHash` (the
 // whole-file sha-256 the import path stamped on the flat row; a mismatch is a wrong/corrupt staging file,
 // never stored and never linked) — then link `characters.avatarAssetId` to it. Stores
 // run at BOUNDED CONCURRENCY (~8); the links land as ONE batched UPDATE via the `@orb/db/query` batch helpers.
 // `dryRun` forecasts the same link count (the hash verdict needs no store) without writing bytes or
 // the pointer. UN-PRINCIPAL (D20) — the `ownerId` scopes every store + the batched UPDATE.
 //
-// The pointer WRITE is not assets' to make: `characters.avatarAssetId` belongs to `domain/character`, so the
+// The pointer WRITE is not the gallery's to make: `characters.avatarAssetId` belongs to `domain/character`, so the
 // links land through the injected `ctx.linkCharacterAvatars` op (character's own persistence helper, wired at
 // `entry/compose/assets-character.ts`) — the same shape `domain/import` uses for six domains' canon.
 
@@ -16,13 +16,11 @@ import type { UserId } from "@orb/kit/ids";
 import { isAborted } from "#primitives/abort";
 import { sha256Hex } from "#primitives/content-hash";
 import type { BackfillCard } from "../contract/maintenance.ts";
-import type { AssetsContext, AssetsService } from "../contract/service.ts";
-import { storeBlob } from "../persistence/queries.ts";
+import type { GalleryContext, GalleryService } from "../contract/service.ts";
 
-/** Bounded store fan-out — 8 concurrent `storeBlob` calls per wave (the CAS write + the index upsert are the
+/** Bounded store fan-out — 8 concurrent `storeStagedCard` calls per wave (the CAS write + the index upsert are the
  *  cost; a small pool keeps the DB/FS pressure sane without serializing). */
 const CONCURRENCY = 8;
-const CARD_MIME = "image/png";
 
 /** Does this staging file's content hash match the flat row's recorded `importHash`? The whole integrity
  *  verdict, computed from the BYTES — no store required, which is what lets both the real pass reject before
@@ -31,7 +29,7 @@ function matchesImportHash(card: BackfillCard): boolean {
   return sha256Hex(card.bytes) === card.importHash;
 }
 
-async function storeCard(ctx: AssetsContext, ownerId: UserId, card: BackfillCard): Promise<CharacterAvatarLink | undefined> {
+async function storeCard(ctx: GalleryContext, ownerId: UserId, card: BackfillCard): Promise<CharacterAvatarLink | undefined> {
   // Integrity guard FIRST: the bytes must be the SAME file the flat row recorded (`importHash`), else this
   // staging blob is the wrong/corrupt card — record the mismatch and never store it. Storing before judging
   // left a freshly indexed, unreferenced asset behind on every rejection, for GC to reclaim a grace window
@@ -39,24 +37,15 @@ async function storeCard(ctx: AssetsContext, ownerId: UserId, card: BackfillCard
   if (!matchesImportHash(card)) {
     return;
   }
-  const stored = await storeBlob(ctx.db, ctx.cas, {
-    ownerId,
-    bytes: card.bytes,
-    kind: "card",
-    mime: CARD_MIME,
-    candidateId: ctx.newAssetId(),
-    now: ctx.now(),
-    enforceMagic: false,
-  });
-  return { characterId: card.characterId, assetId: stored.assetId };
+  return { characterId: card.characterId, assetId: await ctx.storeStagedCard(ownerId, card.bytes) };
 }
 
-async function storeWave(ctx: AssetsContext, ownerId: UserId, cards: readonly BackfillCard[]): Promise<CharacterAvatarLink[]> {
+async function storeWave(ctx: GalleryContext, ownerId: UserId, cards: readonly BackfillCard[]): Promise<CharacterAvatarLink[]> {
   const results = await Promise.all(cards.map((card) => storeCard(ctx, ownerId, card)));
   return results.filter((result) => result !== undefined);
 }
 
-export function createBackfillAvatars(ctx: AssetsContext): AssetsService["backfillAvatars"] {
+export function createBackfillAvatars(ctx: GalleryContext): GalleryService["backfillAvatars"] {
   return async ({ ownerId, cards, dryRun = false, signal }) => {
     if (isAborted(signal)) {
       return { scanned: 0, linked: 0, mismatched: 0 };
@@ -83,7 +72,7 @@ export function createBackfillAvatars(ctx: AssetsContext): AssetsService["backfi
     if (links.length > 0) {
       // Finish the store→link unit even after abort; stopping here strands the stores already completed.
       // The pointer write is CHARACTER's (`characters.avatarAssetId`) — delegated through the injected
-      // owning-domain op, never an assets-side UPDATE (Constitution.md §2; Tier-1-DB.md §"Cross-tier composition").
+      // owning-domain op, never a gallery-side UPDATE (Constitution.md §2; Tier-1-DB.md §"Cross-tier composition").
       await ctx.linkCharacterAvatars({ ownerId, links });
     }
     return { scanned, linked: links.length, mismatched: scanned - links.length };

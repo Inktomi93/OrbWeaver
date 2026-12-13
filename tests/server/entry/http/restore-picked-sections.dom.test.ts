@@ -131,7 +131,7 @@ async function seedGalleryImage(root: ServerTestHarness): Promise<string> {
     mime: PNG,
     bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
   });
-  await root.services.assets.addToGallery({ principal, assetId: stored.assetId });
+  await root.services.gallery.addToGallery({ principal, assetId: stored.assetId });
   return stored.hash;
 }
 
@@ -227,7 +227,7 @@ const SECTIONS: { readonly [K in SectionKind]: Section } = {
   },
   gallery: {
     seed: seedGalleryImage,
-    holds: async (root, mark) => (await root.services.assets.listGallery({ principal: await ownerOf(root), limit: 100 })).some((row) => row.hash === mark),
+    holds: async (root, mark) => (await root.services.gallery.listGallery({ principal: await ownerOf(root), limit: 100 })).some((row) => row.hash === mark),
   },
   imagery: {
     seed: async (root) => await generateOwnerPicture(root, IMAGE_MODEL),

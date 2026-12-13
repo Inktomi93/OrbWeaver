@@ -5,10 +5,10 @@
 
 import { GalleryItemNotFoundError } from "../contract/errors.ts";
 import type { RemoveFromGalleryParams } from "../contract/params.ts";
-import type { AssetsContext, AssetsService } from "../contract/service.ts";
+import type { GalleryContext, GalleryService } from "../contract/service.ts";
 import { deleteGalleryItemRow, ownsGalleryItem } from "../persistence/queries.ts";
 
-export function createRemoveFromGallery(ctx: AssetsContext): AssetsService["removeFromGallery"] {
+export function createRemoveFromGallery(ctx: Pick<GalleryContext, "db">): GalleryService["removeFromGallery"] {
   return async ({ principal, galleryItemId }: RemoveFromGalleryParams): Promise<void> => {
     if (!(await ownsGalleryItem(ctx.db, principal.userId, galleryItemId))) {
       throw new GalleryItemNotFoundError(galleryItemId);

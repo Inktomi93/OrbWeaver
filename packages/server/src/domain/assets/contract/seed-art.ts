@@ -1,12 +1,13 @@
 // Shipped readers are injected; this consumer derives the bytes/mime it actually passes to the asset store.
 
-import type { SeedCharacterGallery, StoreParams, StoreSeedCharacterAvatar, StoreSeedPersonaAvatar } from "@orb/contracts/assets";
+import type { ImageryGalleryAdd, SeedCharacterGallery, StoreParams, StoreSeedCharacterAvatar, StoreSeedPersonaAvatar } from "@orb/contracts/assets";
 import type { CharacterHandle } from "@orb/kit/ids";
 import type { AssetsService } from "./service.ts";
 
 export interface SeedArtDeps {
   readonly store: AssetsService["store"];
-  readonly addToGallery: AssetsService["addToGallery"];
+  /** The gallery curates the seeded avatar under its character; the gallery domain fills it at compose. */
+  readonly addToGallery: ImageryGalleryAdd;
   readonly readAvatar: (handle: CharacterHandle) => Promise<Pick<StoreParams, "bytes" | "mime"> | null>;
 }
 export interface SeedAvatarOps {

@@ -1,12 +1,12 @@
 // domain/assets/contract/maintenance — the param/result vocabulary for the maintenance/DR wave:
-// `backfillAvatars` · `collectGarbage` · `reapIfOrphan` · `fsck` · `rebuildFromTree`. These types are
+// `collectGarbage` · `reapIfOrphan` · `fsck` · `rebuildFromTree`. These types are
 // DOMAIN-INTERNAL (§7.4 one type home): the ONLY consumers are the CLI/ops scripts + the workload runners
 // (no client, no wire), so they live HERE and NOT in `@orb/contracts` — the front door (`index.ts`) does not
 // re-export them (a CLI/workload imports the service type directly). The verbs join `AssetsService` in
 // `contract/service.ts`.
 
 import type { AssetKind } from "@orb/contracts/assets";
-import type { CharacterId, UserId } from "@orb/kit/ids";
+import type { UserId } from "@orb/kit/ids";
 import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 
 /** One asset-bearing column in the `@orb/db` schema: the table + the `AssetId`-branded column. The registry
@@ -15,36 +15,6 @@ import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 export interface AssetRef {
   readonly table: SQLiteTable;
   readonly column: AnySQLiteColumn;
-}
-
-// ── backfillAvatars ──────────────────────────────────────────────────────────────────────────────────────
-
-/** One staged card to (re)link: the character it belongs to + its card PNG bytes + the whole-file hash the
- *  flat `characters` row recorded at import (`importHash`, sha-256). The verb stores the bytes through the
- *  coherence writer, then links ONLY if the stored blob's hash matches this — a mismatch is a corrupt/wrong
- *  staging file, recorded not linked. */
-export interface BackfillCard {
-  readonly characterId: CharacterId;
-  readonly bytes: Uint8Array;
-  readonly importHash: string;
-}
-
-/** `backfillAvatars` input: the owner whose cards these are + the staged cards + the validate-only switch. */
-export interface BackfillParams {
-  readonly ownerId: UserId;
-  readonly cards: readonly BackfillCard[];
-  /** Report what WOULD link without storing bytes or writing the `avatarAssetId` UPDATE. */
-  readonly dryRun?: boolean;
-  /** Stop before the next store wave; already-started stores finish with their avatar links. */
-  readonly signal: AbortSignal;
-}
-
-/** `backfillAvatars` outcome: cards scanned, avatars actually (re)linked, and `mismatched` cards whose bytes did not match
- *  their recorded hash — neither stored nor linked. */
-export interface BackfillResult {
-  readonly scanned: number;
-  readonly linked: number;
-  readonly mismatched: number;
 }
 
 // ── collectGarbage (mark-sweep, grace-windowed) ──────────────────────────────────────────────────────────

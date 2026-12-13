@@ -54,7 +54,6 @@ const NON_DOMAIN_PRODUCERS = {
   users: "reserved cross-cutting schema: identity rows belong to no single producer domain",
   audit: "reserved cross-cutting schema: every domain writes the audit log",
   relations: "reserved cross-cutting schema: the relational query definitions span every table",
-  gallery: "the assets domain owns gallery presentation rows",
   "rate-limit": "transport owns limiter rows; a rate-limit domain would collapse the transport tier",
   "connection-bindings": "domain/connection produces these tables; they live apart from connection.ts only to break an import cycle",
   "sdk-session": "connection owns durable SDK lineage through its injected persistence writer; a satellite file avoids a connection/chat FK cycle",

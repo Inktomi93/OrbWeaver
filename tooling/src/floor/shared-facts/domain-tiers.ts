@@ -1,6 +1,6 @@
 // Every server domain's tier, lowest first, as `docs/plans/package-and-domain-layering/design.md` rules it. A row names a
 // path under `packages/server/src/domain/`: a bare folder, or a sub-path of a folder the plan splits before the split
-// lands (admin guards, the assets gallery, the stats ledger, chat's room turns); the longest matching row wins.
+// lands (the stats ledger, chat's room turns); the longest matching row wins.
 //
 // - A rank is the tier, then the band inside it. A use edge is lawful only from a higher rank to a lower one: two
 //   domains of one rank never use each other. An implement edge (a domain fills a port another declares) is lawful at
@@ -38,21 +38,9 @@ export const DOMAIN_TIERS = [
     enforced: false,
     bands: [
       ["regex", "world-info"],
-      [
-        "character",
-        "persona",
-        "preset",
-        "connection",
-        "embeddings",
-        "search",
-        // The character-aware gallery verbs leave the assets store for an entities-tier domain.
-        "assets/verbs/add-to-gallery.ts",
-        "assets/verbs/export-gallery.ts",
-        "assets/verbs/import-gallery.ts",
-        "assets/verbs/backfill-avatars.ts",
-        "assets/verbs/list-gallery.ts",
-        "assets/verbs/remove-from-gallery.ts",
-      ],
+      ["character", "persona", "preset", "connection", "embeddings", "search"],
+      // The gallery curates stored assets as a character's subject, so it sits above character.
+      ["gallery"],
     ],
   },
   { tier: "rooms", enforced: false, bands: [["chat"]] },

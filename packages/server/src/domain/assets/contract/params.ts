@@ -1,12 +1,5 @@
-import type {
-  AdoptAsBackgroundParams as AdoptAsBackgroundWireParams,
-  GalleryAddParams as GalleryAddWireParams,
-  GalleryListParams as GalleryListWireParams,
-  ListOwnedParams as ListOwnedWireParams,
-  VariantKind,
-} from "@orb/contracts/assets";
+import type { AdoptAsBackgroundParams as AdoptAsBackgroundWireParams, ListOwnedParams as ListOwnedWireParams, VariantKind } from "@orb/contracts/assets";
 import type { Principal } from "@orb/contracts/identity";
-import type { GalleryItemId } from "@orb/kit/ids";
 
 // domain/assets/contract/params — every verb's *Params, declared ONCE (§7.4 — one type home). `AssetKind`
 // is the upload-wire `kind` axis; its canonical home is `@orb/contracts/assets` (the db enum, the route,
@@ -22,19 +15,12 @@ interface AssetsActorParams {
   readonly principal: Principal;
 }
 
-// The gallery verbs' params = the WIRE shape (from `@orb/contracts/assets`) ∩ the acting principal. The wire
+// A wire-backed verb's params = the WIRE shape (from `@orb/contracts/assets`) ∩ the acting principal. The wire
 // carries no principal (it's server-resolved §7.1); the `& AssetsActorParams` intersection adds it here so
-// the verb signatures reference one name. `removeFromGallery` has no wire-params sibling (a single id), so it
-// gets a plain interface.
+// the verb signatures reference one name.
 
 export type ListOwnedParams = ListOwnedWireParams & AssetsActorParams;
-export type GalleryAddParams = GalleryAddWireParams & AssetsActorParams;
 export type AdoptAsBackgroundParams = AdoptAsBackgroundWireParams & AssetsActorParams;
-export type GalleryListParams = GalleryListWireParams & AssetsActorParams;
-
-export interface RemoveFromGalleryParams extends AssetsActorParams {
-  readonly galleryItemId: GalleryItemId;
-}
 
 export interface GetMetadataParams extends AssetsActorParams {
   /** The CAS key (sha-256 hex) to look up among the caller's own assets. */

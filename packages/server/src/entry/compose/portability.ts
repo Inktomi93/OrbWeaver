@@ -9,7 +9,7 @@ import type { ImportStandaloneLorebooks, ImportWorldInfoPort } from "@orb/contra
 import type { SchemaTableName } from "@orb/db/wiring";
 import type { Clock } from "@orb/kit/time";
 import type { AssetsAssemblyContext } from "#domain/assets";
-import { createExportAssets, createExportGallery, createImportAsset, createImportAvatarStore, createImportGallery } from "#domain/assets";
+import { createExportAssets, createImportAsset, createImportAvatarStore } from "#domain/assets";
 import type { BuddyPortabilityService } from "#domain/buddy";
 import type { ImportCharacterPort } from "#domain/character";
 import { createCharacterImportOps } from "#domain/character";
@@ -17,6 +17,8 @@ import type { DatabankPortabilityAssemblyContext } from "#domain/databank";
 import { createExportDocument, createImportDocument, createListOwnedDocumentIds } from "#domain/databank";
 import type { ExportService, PortableExportDeps } from "#domain/export";
 import { createPortableExports } from "#domain/export";
+import type { GalleryAssemblyContext } from "#domain/gallery";
+import { createExportGallery, createImportGallery } from "#domain/gallery";
 import type { ImageryPortabilityService } from "#domain/imagery";
 import type { ExportCurrentCard, ImportProfileDeps } from "#domain/import";
 import { createPortableImports } from "#domain/import";
@@ -43,6 +45,7 @@ export interface PortabilityDeps {
   readonly worldInfoExportCtx: WorldInfoExportAssemblyContext;
   readonly importStandaloneLorebooks: ImportStandaloneLorebooks;
   readonly assetsCtx: AssetsAssemblyContext;
+  readonly galleryCtx: GalleryAssemblyContext;
   readonly imagery: ImageryPortabilityService;
   readonly spend: SpendLedgerPortabilityService;
   readonly buddy: BuddyPortabilityService;
@@ -84,7 +87,7 @@ export interface PortabilityDeps {
 
 export function buildPortabilityRegistry(deps: PortabilityDeps): PortabilityRegistry {
   const exports = createPortableExports({
-    gallery: createExportGallery(deps.assetsCtx),
+    gallery: createExportGallery(deps.galleryCtx),
     tags: createTagLibraryExport(deps.tagCtx),
     theme: createExportTheme(deps.settingsCtx),
     userSettings: createExportUserSettings(deps.settingsCtx),
@@ -132,7 +135,7 @@ export function buildPortabilityRegistry(deps: PortabilityDeps): PortabilityRegi
       adoptDefaultPersona: createAdoptImportedDefaultPersona(deps.settingsCtx),
     },
   });
-  const importGallery = createImportGallery(deps.assetsCtx);
+  const importGallery = createImportGallery(deps.galleryCtx);
   const importThemes = createImportTheme(deps.settingsCtx);
   const importUserSettings = createImportUserSettings(deps.settingsCtx);
   const importPresets = createImportPresets(deps.presetCtx);

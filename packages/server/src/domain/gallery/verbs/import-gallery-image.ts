@@ -7,12 +7,12 @@ import type { HeldGalleryHashes, ImportGalleryImage, StoreAsset } from "@orb/con
 import { ASSET_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
-import type { AssetsContext } from "../contract/service.ts";
+import type { GalleryContext } from "../contract/service.ts";
 import { heldGalleryHashes, importGalleryItem } from "../persistence/queries.ts";
 
 /** `store` is the assets service's own store op, injected so the magic check and the cap are the store's. */
 export function createImportGalleryImage(
-  input: DbAssemblyInput<Pick<AssetsContext, "db" | "newGalleryItemId" | "now">> & { readonly store: StoreAsset },
+  input: DbAssemblyInput<Pick<GalleryContext, "db" | "newGalleryItemId" | "now">> & { readonly store: StoreAsset },
 ): ImportGalleryImage {
   const db = databaseForOwner(input.db);
   return async ({ principal, bytes, mime, characterIds }) => {
@@ -26,7 +26,7 @@ export function createImportGalleryImage(
   };
 }
 
-export function createHeldGalleryHashes(input: DbAssemblyInput<Pick<AssetsContext, "db">>): HeldGalleryHashes {
+export function createHeldGalleryHashes(input: DbAssemblyInput<Pick<GalleryContext, "db">>): HeldGalleryHashes {
   const db = databaseForOwner(input.db);
   return (args) => heldGalleryHashes(db, args);
 }

@@ -1,5 +1,5 @@
-// verb: exportGallery — resolves subjectCharacterId → HANDLE (via injected resolveCharacterHandle; assets
-// never sideways-imports character domain) since character ids don't survive a fresh box; missing/deleted
+// verb: exportGallery — resolves subjectCharacterId → HANDLE (via injected resolveCharacterHandle; the
+// gallery never sideways-imports character domain) since character ids don't survive a fresh box; missing/deleted
 // subject degrades to null handle. Each image carries its content hash, which the import re-links by.
 
 import type { PortableFile } from "@orb/contracts/portability";
@@ -9,26 +9,20 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import type { CanonicalGalleryItem } from "#primitives/serde/gallery";
 import { buildGallery } from "#primitives/serde/gallery";
-import type { AssetsContext } from "../contract/service.ts";
+import type { GalleryContext } from "../contract/service.ts";
 import { listGalleryItemsForExport } from "../persistence/queries.ts";
 
 const GALLERY_FILENAME = "gallery.json";
 
-export function createExportGallery(input: DbAssemblyInput<AssetsContext>): (ownerId: UserId) => Promise<PortableFile> {
-  const ctx: AssetsContext = { ...input, db: databaseForOwner(input.db) };
+export function createExportGallery(input: DbAssemblyInput<Pick<GalleryContext, "db" | "resolveCharacterHandle">>): (ownerId: UserId) => Promise<PortableFile> {
+  const ctx = { ...input, db: databaseForOwner(input.db) };
   return async (ownerId: UserId): Promise<PortableFile> => {
     const rows = await listGalleryItemsForExport(ctx.db, ownerId);
 
     // Resolve id → handle once per distinct subject character (bounded parallelism, no await-in-loop).
-    const resolve = ctx.resolveCharacterHandle;
     const distinctIds = [...new Set(rows.flatMap((r) => (r.subjectCharacterId !== null ? [r.subjectCharacterId] : [])))];
-    const handleById = new Map<CharacterId, string | null>();
-    if (resolve !== undefined) {
-      const resolved = await Promise.all(distinctIds.map((id) => resolve(ownerId, id)));
-      for (const [i, id] of distinctIds.entries()) {
-        handleById.set(id, resolved[i] ?? null);
-      }
-    }
+    const resolved = await Promise.all(distinctIds.map((id) => ctx.resolveCharacterHandle(ownerId, id)));
+    const handleById = new Map<CharacterId, string | null>(distinctIds.map((id, i) => [id, resolved[i] ?? null]));
 
     const items: CanonicalGalleryItem[] = rows.map((r) => ({
       assetId: r.assetId,

@@ -41,7 +41,7 @@ async function seedOtherAccount(root: ServerTestHarness): Promise<void> {
       enforceMagic: true,
     });
   const gallery = await picture("gallery");
-  await root.services.assets.addToGallery({ principal, assetId: gallery.assetId, subjectCharacterId: card.id });
+  await root.services.gallery.addToGallery({ principal, assetId: gallery.assetId, subjectCharacterId: card.id });
   await root.services.persona.create({ principal, input: { name: OTHER, description: "Another account.", avatarAssetId: (await picture("avatar")).assetId } });
   await root.services.databank.upload({
     principal,

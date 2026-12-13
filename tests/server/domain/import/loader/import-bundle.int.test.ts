@@ -9,7 +9,7 @@
 // @subject packages/server/src/primitives/serde/card/index.ts
 // @subject packages/server/src/domain/export/verbs/export-character.ts
 // @subject packages/server/src/domain/assets/verbs/import-asset.ts
-// @subject packages/server/src/domain/assets/verbs/import-gallery.ts
+// @subject packages/server/src/domain/gallery/verbs/import-gallery.ts
 
 import type { OwnedAssetCursor } from "@orb/contracts/assets";
 import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
@@ -529,7 +529,7 @@ test("a full library restore into a fresh box reports no failures and leaves no 
     principal: owner,
     input: createCharacterSchema.parse({ handle: CHOSEN_HANDLE, name: CHARACTER_NAME, description: "A keeper tends the orbital ledger." }),
   });
-  await source.services.assets.addToGallery({ principal: owner, assetId: plate.assetId });
+  await source.services.gallery.addToGallery({ principal: owner, assetId: plate.assetId });
   const background = { kind: "asset", assetId: plate.assetId, assetHash: plate.assetHash, mime: plate.mime, externalUrl: "", provenanceUrl: "" };
   const opening = `The ledger at dusk: ![plate](${ASSET_SCHEME}${plate.assetId})`;
   // Replay provenance signs the exact content and its image ids, so it must re-link with them.
@@ -774,7 +774,7 @@ test("restoring bytes the owner holds under another id repairs that asset when i
   const bytes = makeAssetBytes(source.idSource.typeId(ID_PREFIX.asset));
   // A backup carries only the assets the library refers to.
   const upload = await source.services.assets.store({ automationDepth: 0, principal: owner, kind: "background", mime: PNG, bytes });
-  await source.services.assets.addToGallery({ principal: owner, assetId: upload.assetId });
+  await source.services.gallery.addToGallery({ principal: owner, assetId: upload.assetId });
   const bundle = await exportLibrary(source, ["assets"]);
 
   await using target = await signedInBox();

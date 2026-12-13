@@ -18,7 +18,7 @@ import type { IdSource, PersonaId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AssetsAssemblyContext, AssetsService } from "#domain/assets";
-import { createAdmitsAvatar, createBackgroundStore, createHeldGalleryHashes, createImportGalleryImage } from "#domain/assets";
+import { createAdmitsAvatar, createBackgroundStore } from "#domain/assets";
 import type { BuddyPortabilityService } from "#domain/buddy";
 import type { CharacterService } from "#domain/character";
 import {
@@ -30,6 +30,8 @@ import {
 import type { DatabankPortabilityAssemblyContext } from "#domain/databank";
 import { createHeldDocumentHashes } from "#domain/databank";
 import type { ExportService } from "#domain/export";
+import type { GalleryAssemblyContext } from "#domain/gallery";
+import { createHeldGalleryHashes, createImportGalleryImage } from "#domain/gallery";
 import type { ImageryPortabilityService } from "#domain/imagery";
 import type {
   ExportCurrentCard,
@@ -88,8 +90,10 @@ export interface PortabilityRunnerComposeDeps {
   readonly presetCtx: PresetAssemblyContext;
   readonly worldInfoExportCtx: WorldInfoExportAssemblyContext;
   readonly importStandaloneLorebooks: ImportStandaloneLorebooks;
-  /** The gallery-extended assets ctx (the two character-handle resolvers the gallery export/import verbs need). */
-  readonly galleryCtx: AssetsAssemblyContext;
+  /** The store's DI bundle, for the assets descriptor's export and import halves. */
+  readonly assetsCtx: AssetsAssemblyContext;
+  /** The gallery's DI bundle, for the gallery descriptor and a profile's gallery images. */
+  readonly galleryCtx: GalleryAssemblyContext;
   readonly imageryPortability: ImageryPortabilityService;
   readonly spendLedgerPortability: SpendLedgerPortabilityService;
   readonly buddyPortability: BuddyPortabilityService;
@@ -194,7 +198,8 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
     presetCtx: deps.presetCtx,
     worldInfoExportCtx: deps.worldInfoExportCtx,
     importStandaloneLorebooks: deps.importStandaloneLorebooks,
-    assetsCtx: deps.galleryCtx,
+    assetsCtx: deps.assetsCtx,
+    galleryCtx: deps.galleryCtx,
     imagery: deps.imageryPortability,
     spend: deps.spendLedgerPortability,
     buddy: deps.buddyPortability,

@@ -1,92 +1,16 @@
 // domain/assets — the domain's OWN background work, raised as `WorkloadContribution`s (the workloads
-// junk-drawer exit: domains raise seams, the worker skims them). Four kinds: the CAS maintenance passes.
-//
-// The `assets-backfill` GATHER (a `db.select` over `characters` plus a per-row CAS probe) lives here, not at
-// the ENTRY tier: domain reads belong in the domain, and the compose file contains no `db.select` at all.
-// The SQL half lives in
-// `persistence/maintenance.ts::loadAvatarBackfillCandidates`: `characters` is CHARACTER's table, and a
-// domain's cross-domain read lives in its db-access slot, never in a root seam (Tier-1-DB.md §"Cross-tier
-// composition"). What stays here is the CAS half — the per-row blob probe.
+// junk-drawer exit: domains raise seams, the worker skims them). Three kinds: the CAS maintenance passes.
 
 import type { FsckReport } from "@orb/contracts/assets";
 import type { MaintenanceResult } from "@orb/contracts/workloads";
 import { assetsRebuildIndexWorkloadParams, emptyWorkloadParams, maintenanceWorkloadParams } from "@orb/contracts/workloads";
-import type { DbAssemblyInput } from "@orb/db/wiring";
-import { databaseForOwner } from "@orb/db/wiring-owner";
-import type { CharacterId, UserId } from "@orb/kit/ids";
 import type { WorkloadContribution } from "#domain/workloads";
-import { isAborted } from "#primitives/abort";
 import type { AssetsWorkloadDeps } from "./contract/service.ts";
-import { loadAvatarBackfillCandidates } from "./persistence/maintenance.ts";
 
-type AssetsContributions = readonly [
-  WorkloadContribution<"assets-backfill">,
-  WorkloadContribution<"assets-gc">,
-  WorkloadContribution<"assets-fsck">,
-  WorkloadContribution<"assets-rebuild-index">,
-];
+type AssetsContributions = readonly [WorkloadContribution<"assets-gc">, WorkloadContribution<"assets-fsck">, WorkloadContribution<"assets-rebuild-index">];
 
-/** The staged cards an avatar backfill would re-pair: characters with a recorded card but no linked avatar,
- *  whose card blob is still in the CAS. Grouped per owner (the backfill verb is per-owner). */
-async function gatherStagedCards(
-  deps: AssetsWorkloadDeps,
-  ownerId: UserId | null,
-  signal: AbortSignal,
-): Promise<Map<UserId, { characterId: CharacterId; bytes: Uint8Array; importHash: string }[]>> {
-  const byOwner = new Map<UserId, { characterId: CharacterId; bytes: Uint8Array; importHash: string }[]>();
-  if (isAborted(signal)) {
-    return byOwner;
-  }
-  const rows = await loadAvatarBackfillCandidates(deps.db, ownerId);
-  for (const row of rows) {
-    if (isAborted(signal)) {
-      break;
-    }
-    const importHash = row.importHash;
-    if (importHash === null || !(await deps.cas.exists(row.ownerId, importHash))) {
-      continue;
-    }
-    if (isAborted(signal)) {
-      break;
-    }
-    const bytes = await deps.cas.read(row.ownerId, importHash);
-    const cards = byOwner.get(row.ownerId) ?? [];
-    cards.push({ characterId: row.id, bytes, importHash });
-    byOwner.set(row.ownerId, cards);
-  }
-  return byOwner;
-}
-
-export function createAssetsWorkloadContributions(input: DbAssemblyInput<AssetsWorkloadDeps>): AssetsContributions {
-  const deps: AssetsWorkloadDeps = { ...input, db: databaseForOwner(input.db) };
+export function createAssetsWorkloadContributions(deps: AssetsWorkloadDeps): AssetsContributions {
   return [
-    {
-      kind: "assets-backfill",
-      params: maintenanceWorkloadParams,
-      // Per-candidate CAS probes over the whole character table — medium, and never latency-sensitive.
-      lane: "sweep",
-      // Re-pairing an already-paired avatar is a no-op, so a retry re-runs the whole pass safely.
-      resume: "idempotent-restart",
-      run: async (ctx, params, report, signal): Promise<MaintenanceResult> => {
-        const dryRun = params.dryRun ?? false;
-        report({ message: dryRun ? "assets backfill (dry run)" : "backfilling avatars" });
-        const byOwner = await gatherStagedCards(deps, ctx.ownerId, signal);
-        let scanned = 0;
-        let changed = 0;
-        let mismatched = 0;
-        for (const [owner, cards] of byOwner) {
-          if (isAborted(signal)) {
-            break;
-          }
-          const result = await deps.assets.backfillAvatars({ ownerId: owner, cards, dryRun, signal });
-          scanned += result.scanned;
-          changed += result.linked;
-          mismatched += result.mismatched;
-        }
-        // `failed` counts the staged cards whose bytes no longer match the hash the import recorded: they are left unlinked.
-        return { scanned, changed, dryRun, ...(mismatched > 0 ? { failed: mismatched } : {}) };
-      },
-    },
     {
       kind: "assets-gc",
       params: maintenanceWorkloadParams,

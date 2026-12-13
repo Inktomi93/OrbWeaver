@@ -1,15 +1,12 @@
-// domain/assets/contract/errors — the CAS core path stays typed-error-free (coherence faults are plain
-// `Error`; the blob-serve gate collapses "not found / not yours" into `undefined` → 404). The GALLERY
-// mutations (`addToGallery`/`removeFromGallery`) are the first assets surfaces that must REJECT a request
-// (not answer `undefined`), so they earn typed not-found errors — leak-free: "missing" and "not yours"
-// collapse into one NOT_FOUND (D21), exactly like the character domain's `CharacterNotFoundError`. Both
-// extend the kit `DomainNotFoundError` so the transport maps them to NOT_FOUND uniformly while tests can
-// discriminate (`rejects.toBeInstanceOf(...)`).
+// domain/assets/contract/errors — the CAS core path stays typed-error-free (coherence faults are plain `Error`; the
+// blob-serve gate collapses "not found / not yours" into `undefined` → 404). A verb that must REJECT a request gets a
+// typed error extending the kit base, so the transport maps it uniformly and a test can discriminate it; a not-found
+// collapses "missing" and "not yours" into one NOT_FOUND (D21).
 
 import type { AssetUploadRefusalCode } from "@orb/contracts/assets";
 import { ASSET_UPLOAD_REFUSAL_CODES } from "@orb/contracts/assets";
 import { DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
-import type { AssetId, GalleryItemId } from "@orb/kit/ids";
+import type { AssetId } from "@orb/kit/ids";
 
 /** The bytes handed to the store are not what their claimed type says, are a type the store never serves, or are
  *  not an image for a picture-only kind. `reason` is the sentence an upload door shows the person, `refusal` its
@@ -25,20 +22,11 @@ export class AssetContentRejectedError extends DomainOperationError {
   }
 }
 
-/** The asset an `addToGallery` referenced is missing OR isn't the caller's (the two collapse — no
+/** The asset a verb referenced is missing OR isn't the caller's (the two collapse — no
  *  foreign-existence leak). */
 export class AssetNotFoundError extends DomainNotFoundError {
   constructor(assetId: AssetId) {
     super({ kind: "asset", id: assetId });
-    this.name = this.constructor.name;
-  }
-}
-
-/** The gallery item a `removeFromGallery` referenced is missing OR isn't the caller's (owner resolved
- *  THROUGH the asset join; a non-owner is indistinguishable from missing). */
-export class GalleryItemNotFoundError extends DomainNotFoundError {
-  constructor(galleryItemId: GalleryItemId) {
-    super({ kind: "gallery_item", id: galleryItemId });
     this.name = this.constructor.name;
   }
 }

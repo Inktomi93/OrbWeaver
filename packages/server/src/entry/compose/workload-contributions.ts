@@ -10,7 +10,7 @@
 
 import type { WorkloadKind } from "@orb/contracts/workloads";
 import { WORKLOAD_KINDS } from "@orb/contracts/workloads";
-import type { AssetsWorkloadAssemblyDeps } from "#domain/assets";
+import type { AssetsWorkloadDeps } from "#domain/assets";
 import { createAssetsWorkloadContributions } from "#domain/assets";
 import type { ChatWorkloadDeps } from "#domain/chat";
 import { createChatWorkloadContributions } from "#domain/chat";
@@ -22,6 +22,8 @@ import type { DiscoveryWorkloadDeps } from "#domain/discovery";
 import { createDiscoveryWorkloadContributions } from "#domain/discovery";
 import type { EmbeddingsWorkloadDeps } from "#domain/embeddings";
 import { createEmbeddingsWorkloadContributions } from "#domain/embeddings";
+import type { GalleryWorkloadAssemblyDeps } from "#domain/gallery";
+import { createGalleryWorkloadContributions } from "#domain/gallery";
 import type { ImportWorkloadDeps } from "#domain/import";
 import { createImportWorkloadContributions } from "#domain/import";
 import type { RefineryWorkloadDeps } from "#domain/refinery";
@@ -38,7 +40,8 @@ export interface WorkloadContributionsDeps
     DiscoveryWorkloadDeps,
     StatsWorkloadDeps,
     ConnectionWorkloadDeps,
-    AssetsWorkloadAssemblyDeps,
+    AssetsWorkloadDeps,
+    GalleryWorkloadAssemblyDeps,
     ChatWorkloadDeps,
     DatabankWorkloadDeps {
   readonly importWorkloads: ImportWorkloadDeps;
@@ -71,6 +74,7 @@ export function buildWorkloadContributions(deps: WorkloadContributionsDeps): Wor
     ...createStatsWorkloadContributions(deps),
     ...createConnectionWorkloadContributions(deps),
     ...createAssetsWorkloadContributions(deps),
+    ...createGalleryWorkloadContributions(deps),
     ...createChatWorkloadContributions(deps),
     ...createDatabankWorkloadContributions(deps),
     ...createImportWorkloadContributions(deps.importWorkloads),

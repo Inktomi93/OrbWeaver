@@ -89,7 +89,7 @@ async function plantEveryReference(box: GcBox): Promise<Record<string, StoredRef
   await root.services.persona.create({ principal, input: { name: "Wanderer", description: "", avatarAssetId: refs["personas.avatar_asset_id"].assetId } });
 
   refs["gallery_items.asset_id"] = await store(box, "gallery");
-  await root.services.assets.addToGallery({ principal, assetId: refs["gallery_items.asset_id"].assetId });
+  await root.services.gallery.addToGallery({ principal, assetId: refs["gallery_items.asset_id"].assetId });
 
   const room = await openRoom(box, characterHandleSchema.parse("gc-room"));
   refs["message_assets.asset_id"] = await store(box, "attachment");

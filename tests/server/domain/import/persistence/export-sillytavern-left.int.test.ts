@@ -82,7 +82,7 @@ test("a Data Bank file nothing lists and a picture no character holds are named 
     mime: PNG_MIME,
     enforceMagic: true,
   });
-  await root.services.assets.addToGallery({ principal, assetId: picture.assetId });
+  await root.services.gallery.addToGallery({ principal, assetId: picture.assetId });
 
   const zip = await exportedZip(root);
 

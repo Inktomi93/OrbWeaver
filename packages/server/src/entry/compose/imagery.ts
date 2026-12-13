@@ -9,11 +9,13 @@ import type { IdSource } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AssetsService } from "#domain/assets";
-import { createGeneratedAssetStore, createImageryGalleryAdd } from "#domain/assets";
+import { createGeneratedAssetStore } from "#domain/assets";
 import type { CharacterService } from "#domain/character";
 import type { ExtractQuietDeps, ImageryRoomAccessDeps } from "#domain/chat";
 import { createImageryRoomAccess, createVisibleExtractQuiet } from "#domain/chat";
 import type { ConnectionService } from "#domain/connection";
+import type { GalleryService } from "#domain/gallery";
+import { createImageryGalleryAdd } from "#domain/gallery";
 import type { CaptionImageDeps, ImageryInstructionDeps, ImageryService } from "#domain/imagery";
 import { createCaptionImage, createImageProviderOps, createImageryInstructions, createImageryService, imageryToolDefinitions } from "#domain/imagery";
 import { createStatsBatchWiring } from "#domain/stats";
@@ -32,7 +34,8 @@ export interface ImageryComposeDeps
   readonly connection: Pick<ConnectionService, "resolve">;
   /** The compose-tier executor FENCE (§7.5-1a): imagery may reach exactly `generateImage`. */
   readonly executor: Pick<ProviderExecutor, "generateImage">;
-  readonly assets: Pick<AssetsService, "store" | "readOwnedAssetBytes" | "addToGallery">;
+  readonly assets: Pick<AssetsService, "store" | "readOwnedAssetBytes">;
+  readonly gallery: Pick<GalleryService, "addToGallery">;
   /** The owner-scoped character read the gallery add verb gates on — imagery's auto-add gate reads the same one. */
   readonly characterOwned: CharacterOwnedOp;
   readonly character: Pick<CharacterService, "getCard" | "get">;
@@ -82,7 +85,7 @@ export function buildImagery(deps: ImageryComposeDeps): ImageryService {
     readAsset: (caller, assetId) => assets.readOwnedAssetBytes(caller, assetId),
     getCard: (caller, characterId) => character.get({ principal: caller, characterId }),
     ownsCharacter: deps.characterOwned,
-    addToGallery: createImageryGalleryAdd((params) => assets.addToGallery(params)),
+    addToGallery: createImageryGalleryAdd((params) => deps.gallery.addToGallery(params)),
     applyStatsDelta: stats.applyStatsDelta,
     recordLedgerSpend: stats.recordLedgerSpend,
   });

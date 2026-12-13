@@ -13,14 +13,16 @@ import type { CanonicalGalleryItem } from "#primitives/serde/gallery";
 import { parseGallery } from "#primitives/serde/gallery";
 import { portableParseError } from "#primitives/serde/lib";
 import type { GalleryImportOutcome } from "../contract/results.ts";
-import type { AssetsContext } from "../contract/service.ts";
-import { assetIdForHash, importGalleryItem, ownedAssetForGallery } from "../persistence/queries.ts";
+import type { GalleryContext } from "../contract/service.ts";
+import { importGalleryItem, ownedAssetForGallery, ownedAssetIdForHash } from "../persistence/queries.ts";
+
+type RestoreContext = Pick<GalleryContext, "db" | "newGalleryItemId" | "now" | "findCharacterByHandle">;
 
 /** Restore ONE curation row: gate on asset ownership, re-link the handle, then idempotently write.
  *  Returns true only when a genuinely new row was written. */
-async function restoreItem(ctx: AssetsContext, ownerId: UserId, item: CanonicalGalleryItem): Promise<boolean> {
+async function restoreItem(ctx: RestoreContext, ownerId: UserId, item: CanonicalGalleryItem): Promise<boolean> {
   // The owner may hold these bytes under its own id (a fresh box's seeded avatars and plates).
-  const byHash = item.assetHash === null ? undefined : await assetIdForHash(ctx.db, ownerId, item.assetHash);
+  const byHash = item.assetHash === null ? undefined : await ownedAssetIdForHash(ctx.db, ownerId, item.assetHash);
   const assetId = byHash ?? item.assetId;
   // A missing/foreign asset means the blob was not part of this bundle — skip.
   if (byHash === undefined && (await ownedAssetForGallery(ctx.db, ownerId, assetId)) === undefined) {
@@ -28,7 +30,7 @@ async function restoreItem(ctx: AssetsContext, ownerId: UserId, item: CanonicalG
   }
   let subjectCharacterId: CharacterId | null = null;
   const subjectHandle = item.subjectCharacterHandle === null ? undefined : characterHandleSchema.safeParse(item.subjectCharacterHandle).data;
-  if (subjectHandle !== undefined && ctx.findCharacterByHandle !== undefined) {
+  if (subjectHandle !== undefined) {
     subjectCharacterId = await ctx.findCharacterByHandle({ ownerId, handle: subjectHandle });
   }
   const result = await importGalleryItem(ctx.db, {
@@ -40,8 +42,8 @@ async function restoreItem(ctx: AssetsContext, ownerId: UserId, item: CanonicalG
   return result.created;
 }
 
-export function createImportGallery(input: DbAssemblyInput<AssetsContext>): (ownerId: UserId, file: PortableFile) => Promise<GalleryImportOutcome> {
-  const ctx: AssetsContext = { ...input, db: databaseForOwner(input.db) };
+export function createImportGallery(input: DbAssemblyInput<RestoreContext>): (ownerId: UserId, file: PortableFile) => Promise<GalleryImportOutcome> {
+  const ctx: RestoreContext = { ...input, db: databaseForOwner(input.db) };
   return async (ownerId: UserId, file: PortableFile): Promise<GalleryImportOutcome> => {
     const parsed = parseGallery(file.bytes);
     if (!parsed.ok) {

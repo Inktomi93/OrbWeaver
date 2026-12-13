@@ -24,7 +24,7 @@ export function createSeedAvatarOps(deps: SeedArtDeps): SeedAvatarOps {
       seedGallery: async (principal, characterId, handle): Promise<void> => {
         const assetId = await storeSeedAvatar(principal, handle);
         if (assetId !== null) {
-          await deps.addToGallery({ principal, assetId, subjectCharacterId: characterId });
+          await deps.addToGallery(principal, assetId, characterId);
         }
       },
     },
