@@ -1,0 +1,5 @@
+a.ts(5,7): error TS2345: Argument of type '"openrouter"' is not assignable to parameter of type 'ProviderId'.
+a.ts(8,5): error TS2353: Object literal may only specify known properties, and 'ownerConsented' does not exist in type 'SideCall'.
+a.ts(10,7): error TS2345: Argument of type '"openrouter"' is not assignable to parameter of type 'ProviderId'.
+a.ts(10,21): error TS2741: Property 'funderUserId' is missing in type '{ prompt: string; }' but required in type 'SideCall'.
+a.ts(10,21): error TS2741: Property 'funderUserId' is missing in type '{ prompt: string; }' but required in type 'SideCall'.
