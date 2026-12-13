@@ -19,7 +19,7 @@
 //   `--from` or `--ablate`) over a tree that holds a ledger records its rows there, and every run at a commit writes its
 //   report under the state directory by commit, outside the repository, so `diff` compares two commits' runs and
 //   `review` prints what is left to judge.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import process from "node:process";
@@ -41,7 +41,7 @@ import { EDGE_VERDICTS } from "./graph/compose-edges.ts";
 import { CSS_BUCKETS } from "./graph/css.ts";
 import { DOM_BUCKETS } from "./graph/dom.ts";
 import type { DryRunEdit } from "./graph/edit-trial.ts";
-import { readDryRun } from "./graph/edit-trial.ts";
+import { readAppliedTree, readDryRun } from "./graph/edit-trial.ts";
 import type { LostBreakdown } from "./graph/lost.ts";
 import type { GraphOptions, ProfileKind } from "./graph/options.ts";
 import { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
@@ -142,7 +142,7 @@ const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "wh
 const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--why=<member|Owner.member|file:line>]... [--files=<prefix>[,<prefix>]...] [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
 const GRAPH_SESSION_USAGE = `${GRAPH_BUILD_USAGE} [--from=<file>]`;
 const DIFF_USAGE = `pnpm unwired ${DIFF_VERB} <commit-a> <commit-b> [verb] [--root=<dir>]`;
-const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl> [--trial-target=<the dry run's -t>]] [--coupled] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
+const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl, or a checkout the codemod ran on> [--trial-target=<the dry run's -t>]] [--coupled] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
 const DEFAULT_PORTS_OUT = "reports/unwired/port-targets.json";
 const DEFAULT_BASE = "main";
 const DEFAULT_HEAD = "HEAD";
@@ -734,7 +734,7 @@ const TYPE_FLAG = "type";
 // The site plan's names to resolve at each site, and the file of keys a codemod touched.
 const IN_SCOPE_FLAG = "in-scope";
 const CHECK_FLAG = "check";
-// The site plan's edit trial: a codemod dry run's jsonl, and the `-t` directory that run was given.
+// The site plan's edit trial: a codemod dry run's jsonl or a checkout it ran on, and the `-t` directory a dry run was given.
 const EDIT_TRIAL_FLAG = "trial";
 const EDIT_TRIAL_TARGET_FLAG = "trial-target";
 // The site plan's coupled closure: it builds the whole graph first.
@@ -1117,8 +1117,14 @@ function reconcileAsk(args: GraphArgs): ReconcileAsk | null {
 }
 
 // A dry run's edits, its paths read under the run's own target directory.
-const trialEdits = (args: GraphArgs): readonly DryRunEdit[] | null =>
-  args.trial === null ? null : readDryRun(readFileSync(resolve(args.root, args.trial), "utf8"), args.trialTarget ?? ".");
+// A directory is a checkout the codemod ran on for real: its whole changes, never a diff the CLI cut short.
+function trialEdits(args: GraphArgs): readonly DryRunEdit[] | null {
+  if (args.trial === null) {
+    return null;
+  }
+  const trial = resolve(args.root, args.trial);
+  return statSync(trial).isDirectory() ? readAppliedTree(trial) : readDryRun(readFileSync(trial, "utf8"), args.trialTarget ?? ".");
+}
 
 // One line per site, then each target's counts by kind.
 async function runGraphSites(args: GraphArgs): Promise<number> {

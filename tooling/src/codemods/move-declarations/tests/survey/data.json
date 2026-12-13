@@ -11,7 +11,10 @@
             ],
             "imports": [],
             "kept": [
-              "shared"
+              {
+                "name": "shared",
+                "typeOnly": false
+              }
             ],
             "names": [
               "helper",

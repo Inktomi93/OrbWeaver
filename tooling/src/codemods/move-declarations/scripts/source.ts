@@ -33,6 +33,8 @@ const NAMED_KINDS: ReadonlySet<string> = new Set([
   "enum_declaration",
   "internal_module",
 ]);
+// The declarations that bind a type and no value: an importer of one must import it as a type.
+const TYPE_KINDS: ReadonlySet<string> = new Set(["interface_declaration", "type_alias_declaration"]);
 // The node kinds that spell a name another declaration may bind: a value, a type and a shorthand member's value.
 const NAME_KINDS = [{ kind: "identifier" }, { kind: "type_identifier" }, { kind: "shorthand_property_identifier" }] as const;
 
@@ -55,6 +57,8 @@ interface TopStatement {
   readonly declared: readonly string[];
   readonly exported: boolean;
   readonly isDefault: boolean;
+  /** Whether it declares only a type. */
+  readonly typeOnly: boolean;
 }
 
 /** One import binding of the file. */
@@ -86,7 +90,7 @@ function declaredNames(statement: Node): TopStatement {
   const isDefault = exported && statement.children().some((child) => child.kind() === DEFAULT_KEYWORD);
   const held = exported ? statement.field("declaration") : statement;
   if (held === null) {
-    return { node: statement, declared: [], exported, isDefault };
+    return { node: statement, declared: [], exported, isDefault, typeOnly: false };
   }
   const declaration = unwrapped(held);
   if (VARIABLE_KINDS.has(declaration.kind())) {
@@ -97,10 +101,10 @@ function declaredNames(statement: Node): TopStatement {
         const name = declarator.field("name");
         return name?.kind() === "identifier" ? [name.text()] : [];
       });
-    return { node: statement, declared: names, exported, isDefault };
+    return { node: statement, declared: names, exported, isDefault, typeOnly: false };
   }
   const name = NAMED_KINDS.has(declaration.kind()) ? declaration.field("name")?.text() : undefined;
-  return { node: statement, declared: name === undefined ? [] : [name], exported, isDefault };
+  return { node: statement, declared: name === undefined ? [] : [name], exported, isDefault, typeOnly: TYPE_KINDS.has(declaration.kind()) };
 }
 
 function importBindings(statement: Node): readonly ImportBinding[] {
@@ -254,8 +258,8 @@ export interface Departure {
   readonly exported: readonly string[];
   readonly text: string;
   readonly imports: readonly NeededImport[];
-  /** Exported helpers that stay and that the destination imports from the source. */
-  readonly kept: readonly string[];
+  /** Exported helpers that stay and that the destination imports from the source, a type-only one as a type. */
+  readonly kept: readonly { readonly name: string; readonly typeOnly: boolean }[];
   /** The local names whose import the source drops, because only leaving text read them. */
   readonly droppedImports: readonly string[];
 }
@@ -407,7 +411,7 @@ export function departureOf(source: SourceFile, rows: readonly PlannedName[]): D
     exported,
     text: joinedText(source, ordered, exported),
     imports,
-    kept: [...kept],
+    kept: [...kept].map((name) => ({ name, typeOnly: statementsOf(source, name).every((statement) => statement.typeOnly) })),
     droppedImports: imports.filter(({ local }) => !stillReadBy(source, moving).has(local)).map(({ local }) => local),
   };
 }
@@ -456,7 +460,7 @@ export function departureEdits(source: SourceFile, departure: Departure): readon
     [...source.imports.values()].filter((binding) => binding.statement.id() === statement.id()).every((binding) => unread.includes(binding)),
   );
   // A kept helper the destination imports must be exported; a private one gains the keyword where it stands.
-  const kept = new Set(departure.kept);
+  const kept = new Set(departure.kept.map(({ name }) => name));
   const exporting = staying
     .filter((statement) => statement.declared.some((name) => kept.has(name)) && !isExported(source, statement))
     .map(({ node }) => ({ startPos: node.range().start.index, endPos: node.range().start.index, insertedText: "export " }));

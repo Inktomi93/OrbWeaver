@@ -245,10 +245,10 @@ function neededLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | 
       lines.push(line);
     }
   }
-  for (const name of group.departure.kept) {
-    const specifier = spell(group.file, name, false);
+  for (const { name, typeOnly } of group.departure.kept) {
+    const specifier = spell(group.file, name, typeOnly);
     if (specifier !== null) {
-      lines.push({ specifier, imported: name, local: name, typeOnly: false });
+      lines.push({ specifier, imported: name, local: name, typeOnly });
     }
   }
   return lines;

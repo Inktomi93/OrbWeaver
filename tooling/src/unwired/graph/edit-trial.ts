@@ -8,13 +8,18 @@
 //   adds alone is `combined`.
 // - Every run plants one error of its own (CONTROL_TEXT) into the first edited file's text and must see it come back;
 //   a run that misses it has no verdict.
+// - The codemod CLI cuts a long diff short and keeps its hunk header; a hunk whose body holds fewer lines than its header
+//   counts refuses its file, since its text is a fragment. A codemod with a large created file runs for real into a
+//   scratch checkout instead, and the trial reads that checkout's whole changes from git (`readAppliedTree`).
 // - A diff whose one hunk adds lines to nothing creates a file, such as a moved declaration's new home: the snapshot
 //   holds its text, the trial checks it, and its errors are placed by that text, since the program has no parse of it.
 
-import { posix, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, posix, relative, resolve } from "node:path";
 import type { Node } from "@typescript/native/ast";
 import { isSourceFile, isStatement } from "@typescript/native/ast";
 import type { APIRequestGenerator, Diagnostic } from "@typescript/native/sync";
+import { execGit } from "../../floor/git/git.ts";
 import { editorLineOf, lineStartsOf } from "../../floor/typescript/editor-lines.ts";
 import type { Splice } from "../../floor/typescript/import-graph.ts";
 import { addedErrors, diagnosticKey, ImportGraph, spliced } from "../../floor/typescript/import-graph.ts";
@@ -28,9 +33,9 @@ export interface DryRunEdit {
   readonly diff: string;
 }
 
-/** Why an edited file is not in the trial: its diff does not apply to the program's text, or the merged program does
- *  not hold it. */
-export const EDIT_REFUSALS = ["diff-mismatch", "outside-program"] as const;
+/** Why an edited file is not in the trial: its diff does not apply to the program's text, the dry run cut its diff
+ *  short, or the merged program does not hold it. */
+export const EDIT_REFUSALS = ["diff-mismatch", "diff-truncated", "outside-program"] as const;
 type EditRefusal = (typeof EDIT_REFUSALS)[number];
 
 /** An error the edits added: where it sits in the unedited tree, its code and first line, what its site does, the
@@ -79,7 +84,7 @@ const EDITS_PER_SNAPSHOT = 256;
 // A line no edit can make legal: a number given a string.
 const CONTROL_TEXT = '\nconst __editTrialControl: number = "control";\n';
 const NO_NEWLINE = "\\";
-const HUNK = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/u;
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/u;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
@@ -97,12 +102,51 @@ export function readDryRun(stream: string, target: string): readonly DryRunEdit[
     });
 }
 
+// A git diff's file header, `+++ b/<path>`, or `--- a/<path>` for a deleted file whose new side is /dev/null.
+const DIFF_FILE = /^(?:\+\+\+ b|--- a)\/(.+)$/mu;
+const DIFF_START = "diff --git ";
+// A whole-tree move's diff runs to tens of megabytes.
+const DIFF_BUFFER = 536_870_912;
+
+// A created file as a diff of one hunk that adds every line to nothing, the shape a dry run reports.
+function creationDiff(text: string): string {
+  const lines = text.split("\n");
+  const closed = lines.at(-1) === "";
+  const body = closed ? lines.slice(0, -1) : lines;
+  return [`@@ -0,0 +1,${String(body.length)} @@`, ...body.map((line) => `+${line}`), ...(closed ? [] : [`${NO_NEWLINE} No newline at end of file`]), ""].join(
+    "\n",
+  );
+}
+
+/** The edits of a codemod run for real into `checkout`, a git checkout of the program's own commit: every tracked
+ *  change as git's whole diff, which no CLI cuts short, and every untracked file as created. Paths are
+ *  repository-relative, as the checkout mirrors the root. */
+export function readAppliedTree(checkout: string): readonly DryRunEdit[] {
+  const changed = execGit(checkout, ["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/"], {
+    maxBuffer: DIFF_BUFFER,
+  })
+    .split(/^(?=diff --git )/mu)
+    .filter((part) => part.startsWith(DIFF_START))
+    .flatMap((part) => {
+      const file = DIFF_FILE.exec(part.slice(0, part.indexOf("@@")))?.[1];
+      const hunks = part.indexOf("\n@@");
+      return file === undefined || hunks === -1 ? [] : [{ file, diff: part.slice(hunks + 1) }];
+    });
+  const created = execGit(checkout, ["ls-files", "--others", "--exclude-standard", "-z"])
+    .split("\0")
+    .filter((file) => file !== "")
+    .map((file) => ({ file, diff: creationDiff(readFileSync(join(checkout, file), "utf8")) }));
+  return [...changed, ...created];
+}
+
 // One hunk's old and new lines, each with its newline unless a no-newline marker follows it.
 interface Hunk {
   readonly oldStart: number;
   readonly oldCount: number;
   readonly old: string;
   readonly next: string;
+  /** Whether the body holds every line its header counts: the codemod CLI cuts a long diff short, header intact. */
+  readonly whole: boolean;
 }
 
 // The sides a hunk body line belongs to, by its first character: context to both, `-` to the old, `+` to the new.
@@ -129,11 +173,12 @@ function addLine(hunk: { readonly old: string[]; readonly next: string[] }, line
 
 function hunksOf(diff: string): readonly Hunk[] {
   const lines = diff.split("\n");
-  const hunks: { oldStart: number; oldCount: number; old: string[]; next: string[] }[] = [];
+  const hunks: { oldStart: number; oldCount: number; newCount: number; old: string[]; next: string[] }[] = [];
   for (const [at, line] of lines.entries()) {
     const header = HUNK.exec(line);
     if (header !== null) {
-      hunks.push({ oldStart: Number(header[1]), oldCount: header[2] === undefined ? 1 : Number(header[2]), old: [], next: [] });
+      const count = (text: string | undefined): number => (text === undefined ? 1 : Number(text));
+      hunks.push({ oldStart: Number(header[1]), oldCount: count(header[2]), newCount: count(header[3]), old: [], next: [] });
       continue;
     }
     const hunk = hunks.at(-1);
@@ -141,7 +186,13 @@ function hunksOf(diff: string): readonly Hunk[] {
       addLine(hunk, line, lines[at + 1]);
     }
   }
-  return hunks.map(({ oldStart, oldCount, old, next }) => ({ oldStart, oldCount, old: old.join(""), next: next.join("") }));
+  return hunks.map(({ oldStart, oldCount, newCount, old, next }) => ({
+    oldStart,
+    oldCount,
+    old: old.join(""),
+    next: next.join(""),
+    whole: old.length === oldCount && next.length === newCount,
+  }));
 }
 
 /** A unified diff as splices of `base`, or null when a hunk's old lines are not the base's. */
@@ -334,6 +385,8 @@ function load(world: NativeWorld, edits: readonly DryRunEdit[]): { readonly load
     const splices = base === undefined ? null : diffSplices(base, diff);
     if (base === undefined) {
       refused.push({ file, why: "outside-program" });
+    } else if (hunksOf(diff).some(({ whole }) => !whole)) {
+      refused.push({ file, why: "diff-truncated" });
     } else if (splices === null) {
       refused.push({ file, why: "diff-mismatch" });
     } else {

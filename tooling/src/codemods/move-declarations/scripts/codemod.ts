@@ -297,7 +297,7 @@ function departureData({ rows, names, exported, text, imports, kept, droppedImpo
     exported: [...exported],
     text,
     imports: imports.map(({ specifier, imported, local, typeOnly }) => ({ specifier, imported, local, typeOnly })),
-    kept: [...kept],
+    kept: kept.map(({ name, typeOnly }) => ({ name, typeOnly })),
     droppedImports: [...droppedImports],
   };
 }
