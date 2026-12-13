@@ -1,8 +1,9 @@
 // The commit hook's pass over a planted repository: a staged source regenerates and stages its row's outputs in table
 // order, a source change the commit does not carry or a failed generator refuses with the next step, a co-staged row
-// refuses a source without its outputs, a rewritten index line no staged doc names is reported as drift, and the
-// post-commit pass resets an output a pathspec commit left stale in the real index. A real merge proves the merge stop.
-import { chmodSync, existsSync, readFileSync } from "node:fs";
+// admits a source whose rerun leaves its outputs byte-identical and refuses one whose rerun fails or changes them, a
+// rewritten index line no staged doc names is reported as drift, and the post-commit pass resets an output a pathspec
+// commit left stale in the real index. A real merge proves the merge stop.
+import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -43,7 +44,7 @@ const NETWORK: GeneratedFileRow = {
   outputs: ["gen/network.txt"],
   imports: [],
   reads: ["src/network.txt"],
-  command: ["node", "fetch.mjs"],
+  command: ["node", "copy.mjs", "src/network.txt", "gen/network.txt"],
   freshness: null,
 };
 
@@ -172,18 +173,43 @@ test("a generator that fails refuses the commit with its command and its output"
   expect(refusals[0]).toContain("ENOENT");
 });
 
-test("a co-staged row refuses a staged source without its output and admits one with it", async ({ scratch }) => {
+test("a co-staged row admits a staged source whose rerun leaves its output byte-identical, and refuses one whose rerun changes it", async ({ scratch }) => {
   const repo = plantRepo(scratch);
+  // "v1" and "V1" upper-case to the same output, so the source change moves nothing.
+  plantFile(repo, "src/network.txt", "V1\n");
+  execFixtureGit(repo, ["add", "src/network.txt"]);
+  expect(await syncStagedGenerated(repo, {}, [NETWORK])).toEqual({ regenerated: [], drift: [], refusals: [] });
+  expect(ran(repo, "gen/network.txt")).toBe(true);
+
   plantFile(repo, "src/network.txt", "v2\n");
   execFixtureGit(repo, ["add", "src/network.txt"]);
+  const { refusals } = await syncStagedGenerated(repo, {}, [NETWORK]);
+  expect(refusals).toEqual(["network: src/network.txt is staged without gen/network.txt, and rerunning it changed gen/network.txt. Stage gen/network.txt."]);
+  expect(readFileSync(join(repo, "gen/network.txt"), "utf8")).toBe("V2\n");
 
-  const { refusals: refused } = await syncStagedGenerated(repo, {}, [NETWORK]);
-  expect(refused).toHaveLength(1);
-  expect(refused[0]).toContain("src/network.txt is staged without gen/network.txt. Run `node fetch.mjs`");
-
-  plantFile(repo, "gen/network.txt", "V2\n");
+  // The control: staged with its changed output, the row is current and its generator is not asked again.
+  rmSync(join(repo, "gen/network.txt.ran"));
   execFixtureGit(repo, ["add", "gen/network.txt"]);
   expect(await syncStagedGenerated(repo, {}, [NETWORK])).toEqual({ regenerated: [], drift: [], refusals: [] });
+  expect(ran(repo, "gen/network.txt")).toBe(false);
+});
+
+test("a co-staged row whose rerun fails refuses with the command to run, and one with an unsaved source change never reruns", async ({ scratch }) => {
+  const repo = plantRepo(scratch);
+  plantFile(repo, "src/network.txt", "V1\n");
+  execFixtureGit(repo, ["add", "src/network.txt"]);
+  const offline: GeneratedFileRow = { ...NETWORK, command: ["node", "absent.mjs"] };
+
+  const { refusals: failed } = await syncStagedGenerated(repo, {}, [offline]);
+  expect(failed).toHaveLength(1);
+  expect(failed[0]).toContain("src/network.txt is staged without gen/network.txt, and rerunning it here failed (exit 1)");
+  expect(failed[0]).toContain("Run `node absent.mjs` (it needs the network), then stage gen/network.txt.");
+
+  plantFile(repo, "src/network.txt", "V1 edited\n");
+  const { refusals: unsaved } = await syncStagedGenerated(repo, {}, [NETWORK]);
+  expect(unsaved).toHaveLength(1);
+  expect(unsaved[0]).toContain("its generator would read changes this commit does not carry in src/network.txt");
+  expect(ran(repo, "gen/network.txt")).toBe(false);
 });
 
 test("an index line the regeneration rewrites for a doc the commit does not stage is reported as drift", async ({ scratch }) => {
@@ -337,6 +363,33 @@ test("a merge whose hook restages without stopping commits the stale output: git
   expect(committedText(repo, "src/tokens/base.txt")).toBe("blue\n");
   expect(committedText(repo, "gen/tokens.txt")).toBe("RED\n");
   expect(stagedText(repo, "gen/tokens.txt")).toBe("BLUE\n");
+});
+
+// A side branch that changes the network source, and a main line that moved, so the merge commits.
+function plantNetworkMerge(repo: string, source: string): void {
+  execFixtureGit(repo, ["switch", "-q", "-c", "side"]);
+  plantFile(repo, "src/network.txt", source);
+  execFixtureGit(repo, ["commit", "-qam", "side"]);
+  execFixtureGit(repo, ["switch", "-q", "-"]);
+  plantFile(repo, "notes.txt", "main notes\n");
+  execFixtureGit(repo, ["commit", "-qam", "main"]);
+}
+
+test("a merge that inherits a network source commits when its rerun changes nothing, and stops when the output would change", ({ scratch }) => {
+  const unchanged = plantRepo(join(scratch, "unchanged"));
+  plantNetworkMerge(unchanged, "V1\n");
+  const hooks = installMergeHook(unchanged, [NETWORK], true);
+  const merged = runFixtureGit(unchanged, ["-c", `core.hooksPath=${hooks}`, "merge", "--no-ff", "--no-edit", "side"]);
+  expect(merged.status, merged.stdout + merged.stderr).toBe(0);
+  expect(execFixtureGit(unchanged, ["show", "-s", "--format=%P", "HEAD"]).trim().split(" ")).toHaveLength(2);
+  expect(committedText(unchanged, "src/network.txt")).toBe("V1\n");
+
+  const stale = plantRepo(join(scratch, "stale"));
+  plantNetworkMerge(stale, "v2\n");
+  const stopped = runFixtureGit(stale, ["-c", `core.hooksPath=${installMergeHook(stale, [NETWORK], true)}`, "merge", "--no-ff", "--no-edit", "side"]);
+  expect(stopped.status, stopped.stdout + stopped.stderr).toBe(1);
+  expect(stopped.stderr).toContain("Not committing merge");
+  expect(committedText(stale, "gen/network.txt")).toBe("V1\n");
 });
 
 test("a merge hook that restaged nothing adds no refusal; a commit hook never stops on a restage", () => {

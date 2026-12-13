@@ -10,11 +10,25 @@ const PUNCT = ",.;:!?";
 const LINE_TERMINATORS = "\n\r\u2028\u2029";
 const DOUBLE_DASH_RE = /(\S) ?-- ?(?=\S)/g;
 const APOSTROPHE_RE = /(\w)'\b/g;
-const OPEN_DQUOTE_RE = /(^|[\s([{])"/gm;
+// An opening position is the start of a line or a space or bracket, seen through any tag between it and the quote.
+const OPEN_DQUOTE_RE = /(^|[\s([{])(\uFDD0*)"/gm;
 const CLOSE_DQUOTE_RE = /"/g;
 
 // Code is copied, never passed through prose rules, on both paths.
-const CODE_SPAN_RE = /(```[\s\S]*?```|`[^`\n]*`)/;
+const CODE_SPAN = /```[\s\S]*?```|`[^`\n]*`/;
+const CODE_SPAN_RE = new RegExp(`(${CODE_SPAN.source})`);
+
+// Display also copies what the renderer reads as markup, so a quote or dash there is never rewritten: a `:::` fence line,
+// the whole of a `<style>`, `<script>`, `<pre>` or `<textarea>` element, an HTML comment, and any HTML tag with its attributes
+// (a value may hold a `>`, so a quoted value is consumed as a unit). The prose between them is typeset as one text: each
+// copied span stands in it as one private character, so a quote's open or close and a dash's neighbours are judged on the
+// surrounding prose. A tag is transparent to an opening quote (`<em>"Fine."</em>`); anything else copied reads as a word.
+const TAG_STAND_IN = "\uFDD0";
+const COPIED_STAND_IN = "\uFDD1";
+const FENCE_LINE = /^:{3}[^\n]*$/;
+const RAW_TEXT_ELEMENT = /<(style|script|pre|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>/;
+const COPIED_RE = new RegExp([CODE_SPAN, FENCE_LINE, RAW_TEXT_ELEMENT].map(({ source }) => source).join("|"), "gim");
+const MARKUP_RE = /<!--[\s\S]*?-->|<\/?[A-Za-z](?:"[^"]*"|'[^']*'|[^>"'])*>/g;
 
 // A space run is dropped whole when punctuation follows it (` +([,.;:!?])` kept the mark); matching the run
 // itself, not the run plus its mark, keeps a long run of spaces linear.
@@ -52,14 +66,30 @@ function polish(draft: string): string {
 }
 
 function typesetProse(text: string): string {
-  return tidy(text).replaceAll(DOUBLE_DASH_RE, "$1—").replaceAll(APOSTROPHE_RE, "$1’").replaceAll(OPEN_DQUOTE_RE, "$1“").replaceAll(CLOSE_DQUOTE_RE, "”");
+  return tidy(text).replaceAll(DOUBLE_DASH_RE, "$1—").replaceAll(APOSTROPHE_RE, "$1’").replaceAll(OPEN_DQUOTE_RE, "$1$2“").replaceAll(CLOSE_DQUOTE_RE, "”");
 }
 
 function typeset(text: string): string {
-  return text
-    .split(CODE_SPAN_RE)
-    .map((segment, index) => (index % 2 === 1 ? segment : typesetProse(segment)))
-    .join("");
+  // U+FDD0 and U+FDD1 are noncharacters; text that holds one cannot be restored in place, so it is shown as written.
+  if (text.includes(TAG_STAND_IN) || text.includes(COPIED_STAND_IN)) {
+    return text;
+  }
+  const copied: string[] = [];
+  const tags: string[] = [];
+  const masked = text
+    .replaceAll(COPIED_RE, (span) => {
+      copied.push(span);
+      return COPIED_STAND_IN;
+    })
+    .replaceAll(MARKUP_RE, (span) => {
+      tags.push(span);
+      return TAG_STAND_IN;
+    });
+  const typed = typesetProse(masked);
+  // A copied span may sit inside a tag, so the tags go back first.
+  let nextTag = 0;
+  let nextCopied = 0;
+  return typed.replaceAll(TAG_STAND_IN, () => tags[nextTag++] ?? "").replaceAll(COPIED_STAND_IN, () => copied[nextCopied++] ?? "");
 }
 
 if (host.grants.includes("ui.surface")) {

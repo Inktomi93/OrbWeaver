@@ -35,7 +35,7 @@ interface RegeneratedRow extends GeneratedFileRowBase {
   readonly provenCurrent?: CurrencyProof;
 }
 
-/** A row whose command needs the network, so no offline check exists: a staged source must travel with its outputs. */
+/** A row whose command needs the network, so no offline check exists: a staged source must travel with its outputs, or the hook's rerun must leave them unchanged. */
 interface CoStagedRow extends GeneratedFileRowBase {
   readonly mechanism: "co-staged";
   readonly freshness: null;
