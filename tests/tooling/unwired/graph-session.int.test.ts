@@ -9,6 +9,7 @@ import process from "node:process";
 import { deserialize, serialize } from "node:v8";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
+import { readMember } from "../../../tooling/src/floor/instrument/member.ts";
 import { COMPILER_STOPPED_FROM_OUTSIDE } from "../../../tooling/src/unwired/graph/compiler-watch.ts";
 import type { MemoryPeaks, NodeHeapProfile } from "../../../tooling/src/unwired/graph/profile.ts";
 import type { Ablation, GraphOptions, GraphScan, WithSession } from "../../../tooling/src/unwired/index.ts";
@@ -391,7 +392,7 @@ const hasPipeFd = (handle: unknown): handle is { readonly fd: number } =>
   typeof handle === "object" && handle !== null && "fd" in handle && typeof handle.fd === "number";
 
 function pipeFd(stream: unknown): number {
-  const handle: unknown = typeof stream === "object" && stream !== null ? Reflect.get(stream, "_handle") : undefined;
+  const handle: unknown = typeof stream === "object" && stream !== null ? readMember(stream, "_handle") : undefined;
   if (!hasPipeFd(handle)) {
     throw new Error("the compiler's stdio carries no pipe descriptor");
   }

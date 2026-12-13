@@ -12,6 +12,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type TS from "codemod/ast-grep/langs/tsx";
 import { warn } from "codemod/runtime";
 import { bindsPlanned } from "../../lib/binding.ts";
+import { deleteMembers } from "../../lib/members.ts";
 import { nearestBinder } from "../../lib/scope.ts";
 import { SiteKeys } from "../../lib/site-key.ts";
 import { keyText, memberName, outerOf, stringText, unwrap } from "../../lib/syntax.ts";
@@ -176,6 +177,19 @@ function valueImportTail(statements: readonly SgNode<TS>[]): SgNode<TS> | undefi
   return statement?.findAll({ rule: { kind: "import_specifier" } }).at(-1);
 }
 
+const isTypeOnly = (node: SgNode<TS>): boolean => node.children().some((child) => child.kind() === "type");
+
+// The specifiers of the constants' module that import one of `names` as a type only: the value import replaces them.
+function typeOnlySpecifiers(statements: readonly SgNode<TS>[], names: ReadonlySet<string>): readonly SgNode<TS>[] {
+  return statements
+    .filter((statement) => stringText(statement.field("source")) === CONSTANT_MODULE)
+    .flatMap((statement) =>
+      statement
+        .findAll({ rule: { kind: "import_specifier" } })
+        .filter((specifier) => names.has(specifier.field("name")?.text() ?? "") && (isTypeOnly(statement) || isTypeOnly(specifier))),
+    );
+}
+
 function importEdits(rootNode: SgNode<TS>, needed: ReadonlySet<string>): Edit[] {
   const statements = rootNode.findAll({ rule: { kind: "import_statement" } });
   const last = statements.at(-1);
@@ -183,13 +197,23 @@ function importEdits(rootNode: SgNode<TS>, needed: ReadonlySet<string>): Edit[] 
   if (missing.length === 0 || last === undefined) {
     return [];
   }
+  const typeOnly = typeOnlySpecifiers(statements, needed);
+  // A type-only import whose every name the value import takes becomes that value import in place.
+  const whole = statements.find((statement) => {
+    const specifiers = statement.findAll({ rule: { kind: "import_specifier" } });
+    return isTypeOnly(statement) && specifiers.length > 0 && specifiers.every((specifier) => typeOnly.some((each) => each.id() === specifier.id()));
+  });
+  if (whole !== undefined) {
+    return [whole.replace(`import { ${missing.join(", ")} } from "${CONSTANT_MODULE}";`)];
+  }
+  const dropped = deleteMembers(typeOnly);
   const tail = valueImportTail(statements);
   if (tail !== undefined) {
     const at = tail.range().end.index;
-    return [{ startPos: at, endPos: at, insertedText: `, ${missing.join(", ")}` }];
+    return [...dropped, { startPos: at, endPos: at, insertedText: `, ${missing.join(", ")}` }];
   }
   const at = last.range().end.index;
-  return [{ startPos: at, endPos: at, insertedText: `\nimport { ${missing.join(", ")} } from "${CONSTANT_MODULE}";` }];
+  return [...dropped, { startPos: at, endPos: at, insertedText: `\nimport { ${missing.join(", ")} } from "${CONSTANT_MODULE}";` }];
 }
 
 const codemod: Codemod<TS> = withCounts((root, options) => {
