@@ -4,15 +4,10 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AUDIT_ARGV, auditReport, configureRelationalCliBudget, RELATIONAL_CLI_TIMEOUT_MS, relationalDocument } from "@orb/testkit/node";
 import { expect, test } from "@orb/testkit/tooling";
+import type { DesignAuditReport } from "@orb/tooling/snap";
+import { parseDesignAuditReport } from "@orb/tooling/snap";
 
 configureRelationalCliBudget();
-
-interface HoverInkReport {
-  readonly findings: readonly { readonly rule: string; readonly value: string }[];
-  readonly populationAccounting?: Readonly<
-    Record<string, { readonly judged: number; readonly affected: number; readonly excluded: Readonly<Record<string, number>> }>
-  >;
-}
 
 // Black ink at alpha 0.45 on white paints #8c8c8c, which reads 3.36:1, while its authored channels read 21:1.
 function inkHover(restAlpha: string, hoverAlpha: string): string {
@@ -25,20 +20,20 @@ async function hoverReport(
   runSnap: (args: readonly string[], opts: { readonly timeoutMs: number }) => Promise<{ readonly stdout: string }>,
   name: string,
   body: string,
-): Promise<HoverInkReport> {
+): Promise<DesignAuditReport> {
   await writeFile(join(scratch, `${name}.html`), relationalDocument(body));
   const res = await runSnap(["--file", join(scratch, `${name}.html`), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
-  return JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as HoverInkReport;
+  return parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
 }
 
 test("a hover rule that fades the ink alpha is judged at the blend it paints", async ({ runSnap, scratch }) => {
   const report = await hoverReport(scratch, runSnap, "hover-alpha-fade", inkHover("0.9", "0.45"));
-  expect(report.populationAccounting?.["hover-contrast"]).toMatchObject({ judged: 1, affected: 1 });
+  expect(report.populationAccounting["hover-contrast"]).toMatchObject({ judged: 1, affected: 1 });
   expect(report.findings.find((finding) => finding.rule === "hover-contrast")?.value).toContain("3.36:1");
 });
 
 test("a hover rule that keeps the blend legible stays clean", async ({ runSnap, scratch }) => {
   const legible = await hoverReport(scratch, runSnap, "hover-alpha-legible", inkHover("0.9", "0.8"));
-  expect(legible.populationAccounting?.["hover-contrast"]).toMatchObject({ judged: 1, affected: 0 });
+  expect(legible.populationAccounting["hover-contrast"]).toMatchObject({ judged: 1, affected: 0 });
   expect(legible.findings.filter((finding) => finding.rule === "hover-contrast")).toEqual([]);
 });

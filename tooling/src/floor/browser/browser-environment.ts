@@ -46,9 +46,9 @@ export interface BrowserEnvironmentContract {
   readonly applied: BrowserEnvironmentApplied;
 }
 
-const POINTER_CAPABILITIES = ["coarse", "fine", "mixed", "none"] as const;
+export const POINTER_CAPABILITIES = ["coarse", "fine", "mixed", "none"] as const;
 export type PointerCapability = (typeof POINTER_CAPABILITIES)[number];
-const HOVER_CAPABILITIES = ["hover", "none", "mixed", "unknown"] as const;
+export const HOVER_CAPABILITIES = ["hover", "none", "mixed", "unknown"] as const;
 export type HoverCapability = (typeof HOVER_CAPABILITIES)[number];
 
 export type BrowserEnvironmentActualDevice = { readonly kind: "named"; readonly name: string } | { readonly kind: "desktop" } | { readonly kind: "unmatched" };
