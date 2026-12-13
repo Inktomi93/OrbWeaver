@@ -7,9 +7,9 @@ import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { z } from "zod";
 
 const API_TIMEOUT_MS = 30_000;
-const commitSchema = z.object({ sha: z.string().regex(/^[a-f0-9]{40}$/u) });
+const commitSchema = z.object({ sha: z.string().regex(/^[a-f0-9]{40}$/u) }).strip();
 const versionSchema = z.string().regex(SEMVER_RE);
-const releaseSchema = z.object({ ["tag_name"]: z.string(), draft: z.literal(false), prerelease: z.literal(false) });
+const releaseSchema = z.object({ ["tag_name"]: z.string(), draft: z.literal(false), prerelease: z.literal(false) }).strip();
 
 await runTool(async () => {
   const env = z
@@ -20,6 +20,7 @@ await runTool(async () => {
       VERSION: versionSchema,
       TAG: z.string(),
     })
+    .strip()
     .parse(inheritedProcessEnv());
   if (env.TAG !== `v${env.VERSION}`) {
     throw new Error("Promotion tag and version disagree");
@@ -49,12 +50,21 @@ await runTool(async () => {
   if (tag.sha !== env.SOURCE_SHA) {
     throw new Error("Promotion source is not the candidate release tag");
   }
-  const comparison = z.object({ ["merge_base_commit"]: commitSchema }).parse(await (await required(`compare/${env.SOURCE_SHA}...${head.sha}`)).json());
+  const comparison = z
+    .object({ ["merge_base_commit"]: commitSchema })
+    .strip()
+    .parse(await (await required(`compare/${env.SOURCE_SHA}...${head.sha}`)).json());
   if (comparison.merge_base_commit.sha !== env.SOURCE_SHA) {
     throw new Error("Candidate release is no longer on the trusted release history");
   }
-  const blob = z.object({ encoding: z.literal("base64"), content: z.string() }).parse(await (await required(`contents/package.json?ref=${head.sha}`)).json());
-  const current = z.object({ version: versionSchema }).parse(JSON.parse(Buffer.from(blob.content, "base64").toString("utf8")));
+  const blob = z
+    .object({ encoding: z.literal("base64"), content: z.string() })
+    .strip()
+    .parse(await (await required(`contents/package.json?ref=${head.sha}`)).json());
+  const current = z
+    .object({ version: versionSchema })
+    .strip()
+    .parse(JSON.parse(Buffer.from(blob.content, "base64").toString("utf8")));
   if (compareSemver(env.VERSION, current.version) !== 0) {
     throw new Error("Obsolete draft cannot promote over the current release version");
   }

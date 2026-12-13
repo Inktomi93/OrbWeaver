@@ -11,30 +11,42 @@ const IGNORED = "Ignored" satisfies MutantStatus;
 /** Stryker excludes these from the scored denominator by definition. */
 const UNSCORED: readonly MutantStatus[] = [IGNORED, "CompileError"];
 
-const StrykerReportSchema = z.object({
-  files: z.record(
-    z.string(),
-    z.object({ mutants: z.array(z.object({ status: z.enum(MUTANT_STATUSES), statusReason: z.string().optional(), testsCompleted: z.number().optional() })) }),
-  ),
-});
+const StrykerReportSchema = z
+  .object({
+    files: z.record(
+      z.string(),
+      z
+        .object({
+          mutants: z.array(z.object({ status: z.enum(MUTANT_STATUSES), statusReason: z.string().optional(), testsCompleted: z.number().optional() }).strip()),
+        })
+        .strip(),
+    ),
+  })
+  .strip();
 
 const SURVIVED_STATUSES: readonly MutantStatus[] = ["Survived", "NoCoverage", "Timeout"];
 
-const SurvivorReportSchema = z.object({
-  files: z.record(
-    z.string(),
-    z.object({
-      mutants: z.array(
-        z.object({
-          status: z.enum(MUTANT_STATUSES),
-          mutatorName: z.string(),
-          replacement: z.string().optional(),
-          location: z.object({ start: z.object({ line: z.number(), column: z.number() }) }),
-        }),
-      ),
-    }),
-  ),
-});
+const SurvivorReportSchema = z
+  .object({
+    files: z.record(
+      z.string(),
+      z
+        .object({
+          mutants: z.array(
+            z
+              .object({
+                status: z.enum(MUTANT_STATUSES),
+                mutatorName: z.string(),
+                replacement: z.string().optional(),
+                location: z.object({ start: z.object({ line: z.number(), column: z.number() }).strip() }).strip(),
+              })
+              .strip(),
+          ),
+        })
+        .strip(),
+    ),
+  })
+  .strip();
 
 /** The mutants no test killed, by file and place. Throws on a payload that is not a Stryker report. */
 export function readStrykerSurvivors(reportPath: string): readonly ReportSurvivor[] {
