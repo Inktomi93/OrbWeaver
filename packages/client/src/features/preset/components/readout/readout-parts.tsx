@@ -33,6 +33,7 @@ import type { EffectiveProfileRow } from "#src/features/preset/lib/effective-kno
 import { honoredKnobLabels, knobLabel, MIROSTAT_SKIPPED_GLOSS, previewRouteLabel, provenanceSuffix } from "#src/features/preset/lib/effective-knobs.ts";
 import { formatCount } from "#src/features/preset/lib/format-count.ts";
 import {
+  PRESET_CONTEXT_LIMIT_NAME,
   PRESET_DERIVED_INPUT_SUFFIX,
   PRESET_ESTIMATED_LIMIT_SUFFIX,
   PRESET_OPEN_CONNECTIONS_NAME,
@@ -42,7 +43,6 @@ import {
 } from "#src/features/preset/lib/preset-names.ts";
 import { failureCause, resolveFailureCopy, resolveFailureMessage } from "#src/features/preset/lib/resolve-failure.ts";
 import { openConfigTo } from "#state";
-import { PRESET_CONTEXT_LIMIT_NAME } from "../../lib/preset-names.ts";
 
 /** ONE number format across the whole readout, so two producers never print `1,500` beside `8192`. EVERY
  *  integer groups (`2048` → `2,048`). A fraction prints as authored (a temperature is not a magnitude you

@@ -220,6 +220,8 @@ const SUBPATH_LEAF_IMPORTERS = [
   // The two name leaves a node-side spec reads without the component graph; each takes the knob's name and the provider labels from their own leaves.
   "packages/client/src/features/credentials/lib/credentials-names.ts",
   "packages/client/src/features/preset/lib/preset-names.ts",
+  // The buddy words a node-side spec reads; it takes the shared Keep mine name from its own leaf.
+  "packages/client/src/features/buddy/lib/fork-copy.ts",
   // Three more name leaves a node-side spec reads; each takes the estimate mark from its own leaf.
   "packages/client/src/forms/editor/bound-fields/macro-field-names.ts",
   "packages/client/src/features/discovery/lib/route-cost.ts",
@@ -706,7 +708,9 @@ const TEST_CONSTANT_HOMES = {
     "sentInjectionLabel: the name the prompt view gives each injection a turn sent, which its component test reads the lines by",
   "packages/client/src/lib/context-pane-names.ts":
     "the side panes' names, edge controls and exits the shell prints, which the walk opens and dismisses a pane by",
-  "packages/client/src/lib/rail-names.ts": "PRIMARY_NAV_NAME and YOU_TAB_LABEL: the rail navigation's name and its You tab",
+  "packages/client/src/lib/rail-names.ts":
+    "PRIMARY_NAV_NAME, YOU_TAB_LABEL and DATABANK_SECTION_LABEL: the rail navigation's name, its You tab and the Databank section's name",
+  "packages/client/src/lib/keep-mine-name.ts": "KEEP_MINE_NAME: the door that keeps the user's own version, which the prose action suite presses",
   "packages/client/src/lib/overflow-names.ts":
     "TRAIL_OVERFLOW_LABEL and BAND_OVERFLOW_LABEL: the More triggers an action folds into when its row runs out of room, which the walk presses it through",
   "packages/client/src/lib/row-menu-names.ts": "ROW_RENAME_NAME and its siblings: the library row menu items and the delete confirm title",
