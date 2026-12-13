@@ -1,0 +1,86 @@
+// A codemod's plan file, read from the target and checked field by field, so every plan refuses a bad value with one
+// message shape: `<file>: <where> must be <what>`, `<where>` a path such as `[2].sites[0]`.
+
+import { files } from "codemod/files";
+import { readMember } from "../../floor/instrument/member.ts";
+
+/** A plan value that is not what its reader expects. */
+export class PlanError extends Error {
+  readonly at: string;
+  readonly expected: string;
+
+  constructor(at: string, expected: string, options: { readonly file?: string; readonly cause?: unknown } = {}) {
+    const { file, cause } = options;
+    super(`${file === undefined ? "" : `${file}: `}${at === "" ? "the plan" : at} must be ${expected}`, { cause });
+    this.name = "PlanError";
+    this.at = at;
+    this.expected = expected;
+  }
+}
+
+/** Reads one plan value at a path, or throws a {@link PlanError}. */
+export type PlanReader<T> = (value: unknown, at: string) => T;
+
+/** The path of a member below `at`. */
+export const memberAt = (at: string, key: string): string => (at === "" ? key : `${at}.${key}`);
+
+export const planString: PlanReader<string> = (value, at) => {
+  if (typeof value !== "string") {
+    throw new PlanError(at, "a string");
+  }
+  return value;
+};
+
+export const planNumber: PlanReader<number> = (value, at) => {
+  if (typeof value !== "number") {
+    throw new PlanError(at, "a number");
+  }
+  return value;
+};
+
+/** A list whose entries each pass `entry`. */
+export function planList<T>(entry: PlanReader<T>): PlanReader<readonly T[]> {
+  return (value, at) => {
+    if (!Array.isArray(value)) {
+      throw new PlanError(at, "a list");
+    }
+    return value.map((each: unknown, index) => entry(each, `${at}[${String(index)}]`));
+  };
+}
+
+export const planStrings: PlanReader<readonly string[]> = planList(planString);
+
+/** An object, whose members a reader takes with {@link planField}. */
+export const planObject: PlanReader<object> = (value, at) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new PlanError(at, "an object");
+  }
+  return value;
+};
+
+/** The member `key` of a plan object, read by `reader`. */
+export function planField<T>(record: object, at: string, key: string, reader: PlanReader<T>): T {
+  return reader(readMember(record, key), memberAt(at, key));
+}
+
+/** The member `key` of a plan object, read by `reader`, or undefined when the object leaves it out. */
+export function optionalField<T>(record: object, at: string, key: string, reader: PlanReader<T>): T | undefined {
+  const value = readMember(record, key);
+  return value === undefined ? undefined : reader(value, memberAt(at, key));
+}
+
+/** The plan file at `path` in the target, parsed and read by `reader`; any bad value throws one message naming the file. */
+export function readPlan<T>(path: string, reader: PlanReader<T>): T {
+  const text = files.read(path);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw new PlanError("", `JSON (${error instanceof Error ? error.message : String(error)})`, { file: path, cause: error });
+  }
+  try {
+    return reader(parsed, "");
+  } catch (error) {
+    throw error instanceof PlanError ? new PlanError(error.at, error.expected, { file: path, cause: error }) : error;
+  }
+}

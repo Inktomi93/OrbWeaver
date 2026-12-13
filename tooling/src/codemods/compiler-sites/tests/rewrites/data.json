@@ -1,6 +1,9 @@
 [
   {
     "data": {
+      "duplicate": {
+        "fill-funder": 1
+      },
       "rewritten": {
         "brand-provider": 2,
         "drop-consent": 1,

@@ -5,7 +5,7 @@
 // `input/`, and the result must equal its `expected/` file for file. Every package's workflow also runs as a dry run
 // over a copy of a fixture input: `jssg test` loads the transform alone, so a workflow that cannot load passes it.
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { forEachNonEmpty } from "@orb/testkit/iso";
@@ -18,13 +18,16 @@ const FIXTURE_PREFIX = "tests";
 const CROSS_FILE = "tests-crossfile";
 // A refusal case has an `input/` the codemod must fail on and an `error.txt` holding a fragment of its message.
 const REFUSALS = "tests-refusals";
-// A fixtures directory named here proves a codemod's other script, not its transform.
+// A fixtures directory named here proves a codemod's other script, not its transform. Any other `tests-<name>/` proves
+// `scripts/<name>.ts` when that script exists.
 const SCRIPT_BY_FIXTURES: Readonly<Record<string, string>> = {
   "tests-schemas": "scripts/node-schemas.ts",
-  "tests-arm-connection": "scripts/arm-connection.ts",
-  "tests-retask": "scripts/retask.ts",
 };
 const TRANSFORM = "scripts/codemod.ts";
+// The shared helpers every codemod imports: a directory of probe scripts and their fixtures, not a package. It has no
+// `codemod.yaml` to name its engine, so its probes run with the compatibility mode off, as every package does.
+const LIB = "lib";
+const NATIVE_ENGINE = ["--compat", "off"];
 // The params a package's workflow needs to find the plan a fixture input carries, where its default names a file the
 // workflow writes in a real run.
 const SMOKE_PARAMS: Readonly<Record<string, readonly string[]>> = {
@@ -74,17 +77,23 @@ function contents(dir: string): Record<string, string> {
   );
 }
 
-test("the fixture population holds the second-script suite", () => {
-  expect(suites.map(({ name }) => name)).toContain("plugin-node-sources/tests-schemas");
+test("the fixture population holds the second-script suite and the shared helpers' suites", () => {
+  expect(suites.map(({ name }) => name)).toEqual(expect.arrayContaining(["plugin-node-sources/tests-schemas", "lib/tests-binding", "lib/tests-members"]));
 });
 
 // A package without the engine line runs in the runner's 2.1 compatibility mode in a real run while its fixtures
 // still pass, so the engine is checked per package rather than forced with `--compat off` here.
 const ENGINE_LINE = /^engine: "2\.2"$/mu;
 const codemodNames = readdirSync(CODEMODS, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
+  .filter((entry) => entry.isDirectory() && entry.name !== LIB)
   .map((entry) => entry.name)
   .sort();
+
+/** The script a fixtures directory proves: a named one, `scripts/<name>.ts` for `tests-<name>/`, else the transform. */
+function scriptOf(dir: string, fixtures: string): string {
+  const named = SCRIPT_BY_FIXTURES[fixtures] ?? `scripts/${fixtures.slice(FIXTURE_PREFIX.length + 1)}.ts`;
+  return existsSync(join(dir, named)) ? join(dir, named) : join(dir, TRANSFORM);
+}
 
 forEachNonEmpty(codemodNames, "codemod packages", (name) => {
   test(`codemod package runs on the 2.2 engine: ${name}`, () => {
@@ -94,8 +103,9 @@ forEachNonEmpty(codemodNames, "codemod packages", (name) => {
 
 forEachNonEmpty(suites, "codemod fixture suites", ({ name, dir, fixtures }) => {
   test(`codemod fixtures pass: ${name}`, { timeout: 60_000 }, () => {
-    const script = join(dir, SCRIPT_BY_FIXTURES[fixtures] ?? TRANSFORM);
-    const args = ["jssg", "test", "-l", languageOf(join(dir, fixtures)), "--semantic-workspace", script, join(dir, fixtures)];
+    const script = scriptOf(dir, fixtures);
+    const engine = dir.endsWith(`/${LIB}`) ? NATIVE_ENGINE : [];
+    const args = ["jssg", "test", "-l", languageOf(join(dir, fixtures)), "--semantic-workspace", ...engine, script, join(dir, fixtures)];
     const run = spawnSync(CODEMOD_BIN, args, { cwd: ROOT, encoding: "utf8" });
     expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
   });

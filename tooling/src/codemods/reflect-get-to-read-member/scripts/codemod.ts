@@ -1,9 +1,15 @@
 // Rewrites `Reflect.get(target, key)`, which is typed `any`, into the `unknown`-returning `readMember` helper.
+//
+// Scope: the helper lives in `tooling/src/floor/`, which only tooling may import (policy `packages-no-tooling`, and
+// `browser-mounts-closed-imports` for a browser mount), so only `tooling/src/` and `tests/tooling/` are rewritten. Paths
+// are relative to the target, which must be the repository root: a run that cannot find the helper there is refused.
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
+import { files } from "codemod/files";
 
-// Both paths are relative to the target directory the workflow runs against.
-const DEFAULT_HELPER = "floor/instrument/member.ts";
+import { SCOPE } from "./scope.ts";
+
+const DEFAULT_HELPER = "tooling/src/floor/instrument/member.ts";
 const HELPER_NAME = "readMember";
 const SELF_DESCRIBING_GLOBAL = /^globalThis\b/u;
 const PAGE_SIDE_CALLEE = /\.(?:evaluate|evaluateAll|evaluateHandle|waitForFunction|addInitScript|\$eval|\$\$eval)$/u;
@@ -37,8 +43,11 @@ function insidePageCallback(call: SgNode<TS>): boolean {
 const codemod: Codemod<TS> = (root, options) => {
   const helper = options.params["helper"] ?? DEFAULT_HELPER;
   const relative = root.relativeFilename();
-  if (relative === helper) {
+  if (relative === helper || !SCOPE.some((prefix) => relative.startsWith(prefix))) {
     return Promise.resolve(null);
+  }
+  if (!files.exists(helper)) {
+    throw new Error(`the helper ${helper} is not in the target: run with the repository root as the target`);
   }
   const rootNode = root.root();
   const edits: Edit[] = [];
