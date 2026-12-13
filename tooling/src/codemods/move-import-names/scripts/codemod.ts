@@ -74,58 +74,76 @@ function deleteStatement(statement: SgNode<TS>, bytes: Uint8Array): Edit {
   return { startPos: start.index, endPos: end.index + newline, insertedText: "" };
 }
 
-interface DoorSplit {
-  readonly door: SgNode<TS>;
-  readonly kept: readonly string[];
-  readonly moved: readonly string[];
-}
-
-// Splits one door statement's specifiers into those that stay and those that move, recording binding renames.
-function splitDoor(door: SgNode<TS>, move: ImportMove, renames: Map<string, string>): DoorSplit {
-  const kept: string[] = [];
-  const moved: string[] = [];
-  for (const specifier of specifiersOf(door)) {
-    const imported = specifier.field("name")?.text() ?? "";
-    const renamed = move.names.get(imported);
-    if (renamed === undefined) {
-      kept.push(specifier.text());
-      continue;
-    }
-    moved.push(respell(specifier, renamed));
-    if (specifier.field("alias") === null && renamed !== imported) {
-      renames.set(imported, renamed);
-    }
-  }
-  return { door, kept, moved };
-}
-
 interface MoveContext {
   readonly statements: readonly SgNode<TS>[];
   readonly bytes: Uint8Array;
   readonly renames: Map<string, string>;
 }
 
-// One move for one import kind: the moved names join an existing `to` import, or a new one after the last door they left.
-function moveKind(move: ImportMove, typeOnly: boolean, context: MoveContext): readonly Edit[] {
-  const splits = context.statements
-    .filter((statement) => sourceOf(statement) === move.from && isTypeOnly(statement) === typeOnly)
-    .map((door) => splitDoor(door, move, context.renames))
-    .filter((split) => split.moved.length > 0);
-  const last = splits.at(-1);
-  if (last === undefined) {
-    return [];
+// Where one import kind's moved names go, by destination module: each destination's names, and the last door statement
+// that gave one up, after which a new import of it is inserted.
+interface Arrivals {
+  readonly names: string[];
+  last: SgNode<TS>;
+}
+
+// One door statement's specifiers: those that stay are returned, and each moved one joins its destination's arrivals.
+function leaveDoor(door: SgNode<TS>, from: readonly ImportMove[], arrivals: Map<string, Arrivals>, context: MoveContext): readonly string[] {
+  const kept: string[] = [];
+  for (const specifier of specifiersOf(door)) {
+    const imported = specifier.field("name")?.text() ?? "";
+    const move = from.find((each) => each.names.has(imported));
+    const renamed = move?.names.get(imported);
+    if (move === undefined || renamed === undefined) {
+      kept.push(specifier.text());
+      continue;
+    }
+    const arrival = arrivals.get(move.to) ?? { names: [], last: door };
+    arrival.names.push(respell(specifier, renamed));
+    arrival.last = door;
+    arrivals.set(move.to, arrival);
+    if (specifier.field("alias") === null && renamed !== imported) {
+      context.renames.set(imported, renamed);
+    }
   }
-  const moved = splits.flatMap((split) => split.moved);
+  return kept;
+}
+
+// Each destination's import: merged into the file's own import of it, or new lines after the last door that fed it.
+function arrivalEdits(
+  arrivals: ReadonlyMap<string, Arrivals>,
+  typeOnly: boolean,
+  context: MoveContext,
+): { readonly edits: Edit[]; readonly inserted: ReadonlyMap<SgNode<TS>, readonly string[]> } {
   const edits: Edit[] = [];
-  const existing = context.statements.find((statement) => sourceOf(statement) === move.to && isTypeOnly(statement) === typeOnly);
-  if (existing !== undefined) {
-    const merged = new Set([...specifiersOf(existing).map((specifier) => specifier.text()), ...moved]);
-    edits.push(existing.replace(statementText(typeOnly, [...merged], move.to)));
+  const inserted = new Map<SgNode<TS>, string[]>();
+  for (const [to, { names, last }] of arrivals) {
+    const existing = context.statements.find((statement) => sourceOf(statement) === to && isTypeOnly(statement) === typeOnly);
+    if (existing === undefined) {
+      inserted.set(last, [...(inserted.get(last) ?? []), statementText(typeOnly, names, to)]);
+    } else {
+      edits.push(existing.replace(statementText(typeOnly, [...new Set([...specifiersOf(existing).map((specifier) => specifier.text()), ...names])], to)));
+    }
   }
-  for (const split of splits) {
-    const insert = existing === undefined && split === last ? statementText(typeOnly, moved, move.to) : undefined;
-    const lines = [split.kept.length === 0 ? undefined : statementText(typeOnly, split.kept, move.from), insert].filter((line) => line !== undefined);
-    edits.push(lines.length === 0 ? deleteStatement(split.door, context.bytes) : split.door.replace(lines.join("\n")));
+  return { edits, inserted };
+}
+
+// Every move of one import kind at once. A door statement whose names go to several destinations takes one edit, and a
+// destination fed by several doors gains one import, so no two edits touch one statement.
+function moveKind(moves: readonly ImportMove[], typeOnly: boolean, context: MoveContext): readonly Edit[] {
+  const arrivals = new Map<string, Arrivals>();
+  const doors: { readonly door: SgNode<TS>; readonly kept: readonly string[] }[] = [];
+  for (const door of context.statements.filter((statement) => isTypeOnly(statement) === typeOnly)) {
+    const from = moves.filter((move) => move.from === sourceOf(door));
+    const kept = from.length === 0 ? [] : leaveDoor(door, from, arrivals, context);
+    if (from.length > 0 && kept.length < specifiersOf(door).length) {
+      doors.push({ door, kept });
+    }
+  }
+  const { edits, inserted } = arrivalEdits(arrivals, typeOnly, context);
+  for (const { door, kept } of doors) {
+    const lines = [...(kept.length === 0 ? [] : [statementText(typeOnly, kept, sourceOf(door) ?? "")]), ...(inserted.get(door) ?? [])];
+    edits.push(lines.length === 0 ? deleteStatement(door, context.bytes) : door.replace(lines.join("\n")));
   }
   return edits;
 }
@@ -191,9 +209,11 @@ const codemod: Codemod<TS> = (root, options) => {
   }
   const rootNode = root.root();
   const context: MoveContext = { statements: rootNode.findAll(IMPORT_STATEMENT), bytes: new TextEncoder().encode(rootNode.text()), renames: new Map() };
-  const edits = moves.flatMap((move) =>
-    move.from === move.to ? renameInPlace(move, rootNode, context) : [true, false].flatMap((typeOnly) => moveKind(move, typeOnly, context)),
-  );
+  const across = moves.filter((move) => move.from !== move.to);
+  const edits = [
+    ...moves.filter((move) => move.from === move.to).flatMap((move) => renameInPlace(move, rootNode, context)),
+    ...[true, false].flatMap((typeOnly) => moveKind(across, typeOnly, context)),
+  ];
   for (const [name, renamed] of context.renames) {
     // Value bindings are `identifier`s and type bindings `type_identifier`s; keys, members and strings are other kinds.
     const references = rootNode.findAll({
