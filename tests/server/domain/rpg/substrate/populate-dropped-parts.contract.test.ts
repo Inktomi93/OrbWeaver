@@ -1,6 +1,7 @@
-// @subject packages/contracts/src/rpg/extraction.ts
-import { salvagePopulate } from "@orb/contracts/rpg";
+// @subject packages/server/src/domain/rpg/substrate/extraction.ts
+
 import { expect, test } from "@orb/testkit/node";
+import { salvagePopulate } from "#server/domain/rpg/substrate/extraction.ts";
 
 const GOOD_SHEET = { title: "Artificer", level: 2 };
 const GOOD_ITEM = { targetRef: "Rowan", add: [{ name: "Shuttle" }] };

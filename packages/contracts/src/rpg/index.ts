@@ -22,7 +22,6 @@ export type {
 } from "./actor.ts";
 export {
   actorRefKey,
-  clampActorCardName,
   RPG_NPC_GUIDE_FIELDS,
   rpgActorEntrySchema,
   rpgActorRefSchema,
@@ -54,9 +53,7 @@ export type {
   RpgStateCaptureVehicle,
 } from "./config.ts";
 export {
-  isDeceptionActive,
   RPG_CARD_KEEP_LAST_DEFAULT,
-  RPG_CONFIG_MAX_TRACKERS,
   RPG_DATE_MODES,
   RPG_EXTRACTION_CONTEXTS,
   RPG_EXTRACTION_MODES,
@@ -96,45 +93,47 @@ export {
 } from "./enums.ts";
 export type {
   ExtractionRefs,
+  JsonSchemaNode,
   RpgExtraction,
+  RpgExtractionDrop,
+  RpgExtractionDropPlane,
+  RpgExtractionSalvage,
   RpgMergeLosses,
   RpgPopulatePart,
+  RpgPopulateSalvage,
   RpgRecordedToolCall,
   RpgRefusedQuestCall,
+  RpgStateToolSchemas,
   RpgToolCall,
   RpgToolCallVerdict,
+  RpgUnassembledValue,
+  StateToolInputSchema,
 } from "./extraction.ts";
 export {
-  cacheStableExtractionRefs,
-  constrainExtractionSchema,
-  constrainPopulateSchema,
-  healedJournalTypes,
-  isUsableToolCall,
+  expandPartyBatches,
+  isPartyBatched,
+  itemsOf,
   malformedToolCallDetails,
-  markMergeLosses,
-  markRefusedQuestCalls,
+  PARTY_PLANE,
   parseToolCallArgs,
+  partyBatchEntries,
+  partyBatchEntrySchema,
   projectIssueSentValue,
+  propsOf,
   RPG_NO_CHANGES_TOOL,
-  recordToolCalls,
+  RPG_POPULATE_PARTS,
   rpgExtractionSchema,
-  rpgPopulateSchema,
+  rpgPopulateSheetSchema,
   rpgRecordedToolCallSchema,
-  salvagedToolCallFields,
-  salvageExtraction,
-  salvagePopulate,
-  strippedToolCallKeys,
+  SENT_VALUE_MARKER,
+  salvageArgs,
+  sentValueAtPath,
+  TARGET_REF_KEY,
+  TOOL_ROUND_ARRAY_ARM_DEFS,
+  TOOL_ROUND_ARRAY_ARMS,
   toolCallsToExtraction,
 } from "./extraction.ts";
-
-export {
-  buildStructuredRoundTools,
-  buildToolRoundWireTools,
-  composePlaneTeaching,
-  composePopulateTeaching,
-  RPG_BASELINE_TOOL_DESCRIPTIONS,
-  withStateToolExamples,
-} from "./extraction-prompt.ts";
+export type { ExtractionPromptContext } from "./extraction-prompt.ts";
 export type { RpgAddJournalEntryInput } from "./inputs.ts";
 export {
   rpgAddJournalEntryInputSchema,
@@ -173,13 +172,12 @@ export type { ChatRpgPointer } from "./pointer.ts";
 export { chatRpgPointerSchema, isRpgEngaged } from "./pointer.ts";
 export type { RpgStatAttributeDef, RpgStatProfile } from "./profile.ts";
 export {
-  attributeGloss,
-  attributeReading,
   meterDisplayNumber,
   RPG_PROFILE_D20,
+  RPG_PROFILE_FREEFORM,
   RPG_PROFILE_MAX_ATTRIBUTES,
+  RPG_SEED_HP_KEY,
   rpgAttributeModifier,
-  rpgSeedTrackers,
 } from "./profile.ts";
 export { RPG_PROSE_SLOTS } from "./prose.ts";
 export {
@@ -194,14 +192,12 @@ export {
   resyncResultSchema,
   rollDiceResultSchema,
 } from "./results.ts";
-export type { RpgGameTemplate, RpgRuleset } from "./ruleset.ts";
+export type { RpgGameTemplate, RpgRuleset, RpgRulesetVocabulary } from "./ruleset.ts";
 export {
-  applyRulesetVocabulary,
   RPG_RULESET_CONSEQUENCE,
   RPG_RULESET_DEFAULT,
   RPG_RULESET_DICE,
   RPG_RULESET_LABEL,
-  RPG_RULESET_PROFILE,
   RPG_RULESETS,
   rpgGameTemplateSchema,
 } from "./ruleset.ts";
@@ -216,9 +212,6 @@ export type {
   RpgSnapshotState,
 } from "./snapshot.ts";
 export {
-  RPG_HAND_PATCH_PLANES,
-  RPG_OP_SHAPED_PLANES,
-  rpgActorIdentityLockBase,
   rpgActorLockBase,
   rpgActorVolatileLockBase,
   rpgFieldLocksSchema,
@@ -226,9 +219,8 @@ export {
   rpgQuestSchema,
   rpgSnapshotStateSchema,
 } from "./snapshot.ts";
-export { describePatchFields, patchChangesToToolCalls, stateRoundPatchSchema } from "./structured-patch.ts";
 export type { RpgStateRoundTool, RpgStructuredChanges, RpgStructuredRoundShape } from "./structured-round.ts";
-export { RPG_STRUCTURED_ROUND_SHAPES, stateRoundChangesSchema, structuredChangesToToolCalls } from "./structured-round.ts";
+export { RPG_STRUCTURED_ROUND_SHAPES } from "./structured-round.ts";
 export type {
   AddJournalEntryArgs,
   RollDiceToolResult,
@@ -241,15 +233,11 @@ export type {
 } from "./tools.ts";
 export {
   addJournalEntryArgsSchema,
-  journalTitleFor,
-  journalTypeFor,
   ROLL_DICE_TOOL_NAME,
   RPG_LITE_TOOL_NAMES,
-  rollDiceArgsSchema,
   rollDiceToolResultSchema,
   rpgNameMatchKey,
   setTrackerArgsSchema,
-  UPDATE_INVENTORY_TOOL_NAME,
   updateInventoryArgsSchema,
   updatePartyArgsSchema,
   updateSceneArgsSchema,
@@ -262,22 +250,20 @@ export type {
   RpgTrackerDef,
   RpgTrackerValue,
   RpgTrackerValues,
+  RpgTrackerWriteGroup,
 } from "./tracker.ts";
 export {
-  buildTrackerWriteGroups,
-  gameTrackers,
-  gameTrackerWriteKeys,
   RPG_HINT_MAX,
   RPG_TRACKER_COLOR_RE,
   RPG_TRACKER_VALUE_EMPTY,
   resolveTrackerMaxOverride,
+  rpgTrackerAppliesToSchema,
   rpgTrackerDefSchema,
   rpgTrackerValuesSchema,
   sortTrackers,
   trackerCeiling,
   trackerNumber,
   trackerReading,
-  trackersForCarrier,
   trackerVocabulary,
 } from "./tracker.ts";
 export type {
@@ -302,7 +288,6 @@ export type {
   RpgTurnToolCallsView,
 } from "./views.ts";
 export {
-  RPG_AUDIT_ROUND_FAILED_SUMMARY,
   RPG_STATE_ROUND_FAILED_SUMMARY,
   rpgCheckpointViewSchema,
   rpgConfigViewSchema,

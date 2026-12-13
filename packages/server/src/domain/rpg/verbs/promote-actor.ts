@@ -31,13 +31,14 @@
 
 import { characterHandleSchema } from "@orb/contracts/character";
 import type { PromoteActorResult } from "@orb/contracts/rpg";
-import { actorRefKey, clampActorCardName, rpgPromotedCardDescription } from "@orb/contracts/rpg";
+import { actorRefKey, rpgPromotedCardDescription } from "@orb/contracts/rpg";
 import { stripHiddenSpans } from "@orb/kit/content";
 import { slugifyHandle } from "@orb/kit/slug";
 import type { PromoteActorParams } from "../contract/params.ts";
 import type { RpgContext, RpgService } from "../contract/service.ts";
 import { assertHostRole, resolveMember } from "../guard.ts";
 import { currentSnapshotState, writeHandState } from "../snapshot-edit.ts";
+import { clampActorCardName } from "../substrate/actor.ts";
 import { rekeyActor } from "../substrate/actor-rekey.ts";
 
 export function createPromoteActor(ctx: RpgContext): Pick<RpgService, "promoteActor"> {

@@ -2,10 +2,10 @@
 // generated from the round's OWN wire tools for a grammar that caps optional and union-typed properties. The decoder
 // only ASSEMBLES raw tool-call arguments; the tool round's shared path validates them, so equal intent records equally.
 
+import type { RpgRecordedToolCall, RpgStateRoundTool, RpgStructuredChanges, RpgToolCall, RpgUnassembledValue } from "@orb/contracts/rpg";
+import { partyBatchEntrySchema, RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import { z } from "zod";
-import type { RpgRecordedToolCall, RpgToolCall, RpgUnassembledValue } from "./extraction.ts";
-import { partyBatchEntrySchema, RPG_NO_CHANGES_TOOL, recordUnassembledCall } from "./extraction.ts";
-import type { RpgStateRoundTool, RpgStructuredChanges } from "./structured-round.ts";
+import { recordUnassembledCall } from "./extraction.ts";
 import { RPG_STATE_CHANGES_FIELD } from "./structured-round.ts";
 
 const PLANE_KEY = "plane";
@@ -339,9 +339,7 @@ function toolLeaves(tool: Pick<RpgStateRoundTool, "inputSchema">): ReadonlyMap<s
   const leaves = new Map<string, PatchLeaf>();
   for (const branch of toolBranches(tool).branches) {
     for (const [path, leaf] of branch) {
-      if (!leaves.has(path)) {
-        leaves.set(path, leaf);
-      }
+      leaves.getOrInsert(path, leaf);
     }
   }
   return leaves;

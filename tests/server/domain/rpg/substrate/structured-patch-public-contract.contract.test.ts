@@ -9,19 +9,13 @@ import type {
   UpdateSceneArgs,
   UpsertQuestArgs,
 } from "@orb/contracts/rpg";
-import {
-  buildToolRoundWireTools,
-  patchChangesToToolCalls,
-  RPG_NO_CHANGES_TOOL,
-  recordToolCalls,
-  rpgGameConfigSchema,
-  stateRoundPatchSchema,
-  toolCallsToExtraction,
-} from "@orb/contracts/rpg";
+import { RPG_NO_CHANGES_TOOL, rpgGameConfigSchema, toolCallsToExtraction } from "@orb/contracts/rpg";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import { RPG_TOOL_ROUND_TOOL_NAMES } from "#contracts/rpg/extraction.ts";
+import { RPG_TOOL_ROUND_TOOL_NAMES, recordToolCalls } from "#server/domain/rpg/substrate/extraction.ts";
+import { buildToolRoundWireTools } from "#server/domain/rpg/substrate/extraction-prompt.ts";
+import { patchChangesToToolCalls, stateRoundPatchSchema } from "#server/domain/rpg/substrate/structured-patch.ts";
 
 const MIRA = "Mira";
 const CORVIN = "Corvin";

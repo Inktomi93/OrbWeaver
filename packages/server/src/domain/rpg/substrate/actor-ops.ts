@@ -18,9 +18,10 @@
 // nothing and I'm not telling you" is the exact class this door exists to kill.
 
 import type { RpgActorEntry, RpgActorOp, RpgActorOpField, RpgActorRef, RpgActorVolatile, RpgInventoryItem, RpgTrackerValue } from "@orb/contracts/rpg";
-import { RPG_TRACKER_VALUE_EMPTY, rpgActorIdentityLockBase, rpgActorVolatileLockBase } from "@orb/contracts/rpg";
+import { RPG_TRACKER_VALUE_EMPTY, rpgActorVolatileLockBase } from "@orb/contracts/rpg";
 import { readOwnKey } from "@orb/kit/objects";
 import type { ApplyActorOpsResult } from "../contract/results.ts";
+import { rpgActorIdentityLockBase } from "./snapshot.ts";
 
 /** The empty ACTOR ROW a first write on an actor with no state row seeds — zero volatile state, plus (for a
  *  `npc` ref only) a born IDENTITY whose display name falls back to the slug until something authors a real

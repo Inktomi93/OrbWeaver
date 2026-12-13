@@ -5,20 +5,15 @@ import type { RpgTurnTranscriptMessage } from "@orb/contracts/chat";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { ExtractionRefs, RpgActorRef, RpgGameConfig, RpgSheet, RpgSnapshotState, RpgStateRoundTool, RpgTrackerCarrier } from "@orb/contracts/rpg";
-import {
-  actorRefKey,
-  buildTrackerWriteGroups,
-  composePlaneTeaching,
-  gameTrackerWriteKeys,
-  rpgGameConfigSchema,
-  withStateToolExamples,
-} from "@orb/contracts/rpg";
+import { actorRefKey, rpgGameConfigSchema } from "@orb/contracts/rpg";
 import type { TurnRoute } from "@orb/inference";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import type { PromptInputs, RpgRoundsDeps } from "#src/domain/rpg/contract/rounds.ts";
 import { findGameByChat } from "#src/domain/rpg/persistence/games.ts";
 import { listSheets } from "#src/domain/rpg/persistence/sheets.ts";
 import { actorCarrier } from "#src/domain/rpg/substrate/actor-carrier.ts";
+import { composePlaneTeaching, withStateToolExamples } from "#src/domain/rpg/substrate/extraction-prompt.ts";
+import { buildTrackerWriteGroups, gameTrackerWriteKeys } from "#src/domain/rpg/substrate/tracker.ts";
 
 /** Render one transcript row as a labeled story line (`Mira: …`, `You: …`, `System: …`). A null speaker
  *  name renders by role (user → "You", system → "System", assistant → "Narrator") — the model reads coherent

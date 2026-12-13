@@ -21,9 +21,7 @@
 import type { RpgSnapshotState, RpgToolName } from "@orb/contracts/rpg";
 import {
   addJournalEntryArgsSchema,
-  RPG_BASELINE_TOOL_DESCRIPTIONS,
   RPG_LITE_TOOL_NAMES,
-  rollDiceArgsSchema,
   setTrackerArgsSchema,
   updateInventoryArgsSchema,
   updatePartyArgsSchema,
@@ -40,6 +38,8 @@ import { findGameByChat } from "../persistence/games.ts";
 import { resolveSnapshotForTurn } from "../persistence/snapshots.ts";
 import { defaultSnapshotState } from "../substrate/default-state.ts";
 import { rollNotation } from "../substrate/dice.ts";
+import { RPG_BASELINE_TOOL_DESCRIPTIONS } from "../substrate/extraction-prompt.ts";
+import { rollDiceArgsSchema } from "../substrate/tools.ts";
 import {
   applySetTracker,
   applyUpdateInventory,

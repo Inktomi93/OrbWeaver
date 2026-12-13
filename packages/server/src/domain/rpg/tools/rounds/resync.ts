@@ -2,7 +2,7 @@
 // the story window.
 
 import type { RpgGameConfig, RpgSnapshotState, RpgToolCall } from "@orb/contracts/rpg";
-import { buildStructuredRoundTools, constrainExtractionSchema, rpgExtractionSchema, salvageExtraction } from "@orb/contracts/rpg";
+import { rpgExtractionSchema } from "@orb/contracts/rpg";
 import type { Resolved, WordFreeIntent } from "@orb/inference";
 import { GenerationObservationPersistenceError, isResolveRefusal, toForcedToolRoundRequest } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
@@ -12,6 +12,8 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { ExtractCtx, PromptInputs, RpgRoundsAssemblyDeps, RpgRoundsDeps, StructuredRound } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgContext, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
+import { constrainExtractionSchema, salvageExtraction } from "#src/domain/rpg/substrate/extraction.ts";
+import { buildStructuredRoundTools } from "#src/domain/rpg/substrate/extraction-prompt.ts";
 import { fallbackStateRound, hasStructuredWriter, primaryStateRound, toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { stateRoundNeededTokens } from "#src/domain/rpg/substrate/state-round-fit.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";

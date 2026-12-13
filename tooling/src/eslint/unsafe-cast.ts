@@ -71,7 +71,7 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     walked:
       "a brand-transparent transform (`WireReady`, packages/kit/src/json-schema/index.ts): the scrub rebuilds the caller's schema node by node and hands back the caller's own type without minting it; no factory fits, because the brand is phantom and a parse cannot carry it",
   },
-  "packages/contracts/src/rpg/structured-round.ts": {
+  "packages/server/src/domain/rpg/substrate/structured-round.ts": {
     changes: `${MINT_RULING}: the structured round's wrapper is the one other \`WireReady\` producer (packages/kit/src/json-schema/index.ts). \`projectJsonSchema\` takes a zod schema, and each arm's arguments are a fragment of the already projected and per-call constrained extraction schema, which carries nullable fields that \`liftJsonSchema\` refuses, so no zod lift can carry it back; every node the wrapper adds pins \`additionalProperties: false\``,
   },
   "packages/ui/src/markdown/reveal-plugin.ts": {

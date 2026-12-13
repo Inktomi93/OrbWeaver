@@ -14,7 +14,7 @@ import { promises as dnsPromises } from "node:dns";
 import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema } from "@orb/contracts/chat";
 import type { ConnectionApi, DeclaredCapability } from "@orb/contracts/inference";
 import type { PromptConfig } from "@orb/contracts/preset";
-import { RPG_AUDIT_ROUND_FAILED_SUMMARY, RPG_LITE_TOOL_NAMES, RPG_NO_CHANGES_TOOL, RPG_STATE_ROUND_FAILED_SUMMARY } from "@orb/contracts/rpg";
+import { RPG_LITE_TOOL_NAMES, RPG_NO_CHANGES_TOOL, RPG_STATE_ROUND_FAILED_SUMMARY } from "@orb/contracts/rpg";
 import { jsonValueSchema } from "@orb/kit/json";
 import { appendedBy, finiteReplies, makePromptConfig, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -30,8 +30,9 @@ import {
 import type { ResponsesReply } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, messageEnd, messageStart, openAiResponsesServer, terminalSseLine, toolUseBlock } from "@orb/testkit/node/helpers";
 import { operatorKey, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
-import { RPG_TOOL_ROUND_TOOL_NAMES } from "#contracts/rpg/extraction.ts";
-import { RPG_STATE_CHANGES_FIELD } from "#contracts/rpg/structured-round.ts";
+import { RPG_TOOL_ROUND_TOOL_NAMES } from "#server/domain/rpg/substrate/extraction.ts";
+import { RPG_STATE_CHANGES_FIELD } from "#server/domain/rpg/substrate/structured-round.ts";
+import { RPG_AUDIT_ROUND_FAILED_SUMMARY } from "#server/domain/rpg/substrate/views.ts";
 import type { CoreWireReply } from "../../chat/engine/core-physical.ts";
 import { CORE_ROOM_GROUP, coreFrame, coreProse, coreSse } from "../../chat/engine/core-physical.ts";
 

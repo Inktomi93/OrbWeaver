@@ -3,20 +3,15 @@
 
 import type { ChatApi } from "@orb/contracts/inference";
 import type { RpgExtraction, RpgSnapshotState, RpgStateCaptureVehicle, RpgStructuredRoundShape, RpgToolCall } from "@orb/contracts/rpg";
-import {
-  healedJournalTypes,
-  malformedToolCallDetails,
-  RPG_AUDIT_ROUND_FAILED_SUMMARY,
-  RPG_STATE_ROUND_FAILED_SUMMARY,
-  salvagedToolCallFields,
-  strippedToolCallKeys,
-} from "@orb/contracts/rpg";
+import { malformedToolCallDetails, RPG_STATE_ROUND_FAILED_SUMMARY } from "@orb/contracts/rpg";
 import type { ChatResult } from "@orb/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ChatId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import type { Logger } from "#foundation/observability";
 import type { ActorRefIndex } from "#src/domain/rpg/contract/params.ts";
+import { healedJournalTypes, salvagedToolCallFields, strippedToolCallKeys } from "#src/domain/rpg/substrate/extraction.ts";
+import { RPG_AUDIT_ROUND_FAILED_SUMMARY } from "#src/domain/rpg/substrate/views.ts";
 import { ghostTargetRefs } from "../apply.ts";
 
 /** The warn a game's unavailable structured vehicle raises, and the code that names why. */

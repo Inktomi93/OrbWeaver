@@ -3,24 +3,16 @@
 // `update_party` takes a batch whose entries are the per-group branches. A batch call folds, drops and records entry by
 // entry, exactly as the same writes sent as separate calls, and one bad entry never makes its good siblings unusable.
 // Each structured shape describes `update_party` as the grammar it sends addresses it.
-// @subject packages/contracts/src/rpg/extraction.ts
-// @subject packages/contracts/src/rpg/extraction-prompt.ts
+// @subject packages/server/src/domain/rpg/substrate/extraction.ts
+// @subject packages/server/src/domain/rpg/substrate/extraction-prompt.ts
 
 import type { ExtractionRefs, RpgToolCall } from "@orb/contracts/rpg";
-import {
-  buildStructuredRoundTools,
-  buildToolRoundWireTools,
-  constrainExtractionSchema,
-  isUsableToolCall,
-  recordToolCalls,
-  rpgExtractionSchema,
-  rpgGameConfigSchema,
-  strippedToolCallKeys,
-  toolCallsToExtraction,
-} from "@orb/contracts/rpg";
+import { rpgExtractionSchema, rpgGameConfigSchema, toolCallsToExtraction } from "@orb/contracts/rpg";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
+import { constrainExtractionSchema, isUsableToolCall, recordToolCalls, strippedToolCallKeys } from "#server/domain/rpg/substrate/extraction.ts";
+import { buildStructuredRoundTools, buildToolRoundWireTools } from "#server/domain/rpg/substrate/extraction-prompt.ts";
 
 const ONE_GROUP: ExtractionRefs = {
   actorRefs: ["player", "Mira"],

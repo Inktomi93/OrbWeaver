@@ -3,9 +3,10 @@
 // `update_scene` write surface) and `composePlaneTeaching` (the structured arm's steer). Layer: contract, because the
 // subject is what the schema accepts, stores and shows a model. Each case is red against the schema that still carries
 // `wind` and `description` and leaves the temperature and visibility out of the write field and the steer.
-import { buildToolRoundWireTools, composePlaneTeaching, rpgGameConfigSchema, rpgWeatherSchema } from "@orb/contracts/rpg";
+import { rpgGameConfigSchema, rpgWeatherSchema } from "@orb/contracts/rpg";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
+import { buildToolRoundWireTools, composePlaneTeaching } from "#server/domain/rpg/substrate/extraction-prompt.ts";
 
 const REFS = {
   actorRefs: ["Mira"],

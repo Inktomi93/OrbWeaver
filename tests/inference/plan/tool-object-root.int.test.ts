@@ -1,14 +1,10 @@
 // @subject packages/inference/src/plan/structured.ts
 // A tool's input root is one object of named fields on every wire. A payload the plan would carry as a tool, whose
-// root is a union or not an object, is refused by name before the request; and the RPG extraction schema of a game with
-// several write groups now fits the Anthropic grammar the agent-sdk plan holds it to. On a guided-decoding route the
-// batched state tools all keep strict input, so the engine compiles the per-group pinning into its grammar, and a
-// strict tool holding a regex feature or string format xgrammar cannot compile goes out non-strict, named.
+// root is a union or not an object, is refused by name before the request; and on a guided-decoding route a strict tool
+// holding a regex feature or string format xgrammar cannot compile goes out non-strict, named.
 // @subject packages/contracts/src/inference/wire-subset.ts
 
 import { describeWireSchemaViolation, OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
-import type { ExtractionRefs } from "@orb/contracts/rpg";
-import { buildToolRoundWireTools, constrainExtractionSchema, rpgExtractionSchema, rpgGameConfigSchema } from "@orb/contracts/rpg";
 import type { ChatTool } from "@orb/inference";
 import { planStructuredFor } from "@orb/inference";
 import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
@@ -55,42 +51,6 @@ test("a payload carried as a tool with a union or non-object root is refused by 
   expect(planStructuredFor(route.connection, { ...toolOnly, formats: [ANSWER_FORMAT] })).toMatchObject({
     ok: true,
     responseFormat: { vehicle: "forced-tool" },
-  });
-});
-
-const TWO_GROUPS: ExtractionRefs = {
-  actorRefs: ["player", "Mira"],
-  trackerWriteGroups: [
-    { targetRefs: ["player"], deltaKeys: ["grit"], setKeys: [] },
-    { targetRefs: ["Mira"], deltaKeys: [], setKeys: ["mood"] },
-  ],
-  gameTrackerKeys: { deltaKeys: [], setKeys: [] },
-  conditionNames: [],
-  establishScene: { location: false, timeOfDay: false, presentCast: false },
-};
-
-test("the extraction schema of a game with two write groups plans on the agent-sdk route, whose grammar refuses oneOf", async () => {
-  await using root = await createRuntimeRoot();
-  const route = await planRoute(root, { providerId: "claude-sub", model: "claude-opus-5-5", capability: STRUCTURED_CAPABILITY });
-  const schema = constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), TWO_GROUPS);
-  expect(schema).toMatchObject({ properties: { party: { items: { anyOf: [{}, {}] } } } });
-  expect(planStructuredFor(route.connection, { formats: [{ name: "extraction", schema }] })).toMatchObject({ ok: true, mode: "anthropic-format" });
-  // Positive control: the same route still refuses a `oneOf` by name, so the plan above passed on the schema, not a lax mode.
-  const oneOf = { name: "extraction", schema: projectJsonSchema(z.strictObject({ answer: z.string().meta({ oneOf: [{ minLength: 1 }, { maxLength: 0 }] }) })) };
-  expect(planStructuredFor(route.connection, { formats: [oneOf] })).toMatchObject({ ok: false, violations: [{ kind: "refused-keyword", keyword: "oneOf" }] });
-});
-
-test("on a guided-decoding route the two-group state tools all go out strict with no downgrade, update_party as the batch", async () => {
-  await using root = await createRuntimeRoot();
-  const route = await planRoute(root, { providerId: VLLM_PROVIDER_ID, capability: STRUCTURED_CAPABILITY });
-  const tools = buildToolRoundWireTools(TWO_GROUPS, rpgGameConfigSchema.parse({}), {});
-  const plan = planStructuredFor(route.connection, { tools, toolChoice: { type: "required" } });
-  expect(plan).toMatchObject({ ok: true, mode: "guided-decoding", downgrades: [] });
-  const planned = plan.ok ? (plan.tools ?? []) : [];
-  expect(planned.map((tool) => [tool.name, tool.strict])).toEqual(tools.map((tool) => [tool.name, true]));
-  expect(planned.find((tool) => tool.name === "update_party")?.inputSchema).toMatchObject({
-    type: "object",
-    properties: { party: { items: { anyOf: [{ properties: { targetRef: { enum: ["player"] } } }, { properties: { targetRef: { enum: ["Mira"] } } }] } } },
   });
 });
 

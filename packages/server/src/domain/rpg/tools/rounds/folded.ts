@@ -2,10 +2,12 @@
 // calls the character turn co-emitted. Neither makes a model call of its own.
 
 import { resolveProseText } from "@orb/contracts/prose";
-import { buildToolRoundWireTools, cacheStableExtractionRefs, recordToolCalls, toolCallsToExtraction } from "@orb/contracts/rpg";
+import { toolCallsToExtraction } from "@orb/contracts/rpg";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { RpgRoundsAssemblyDeps } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgContext } from "#src/domain/rpg/contract/service.ts";
+import { cacheStableExtractionRefs, recordToolCalls } from "#src/domain/rpg/substrate/extraction.ts";
+import { buildToolRoundWireTools } from "#src/domain/rpg/substrate/extraction-prompt.ts";
 import { buildActorRefIndex, extractionToStateDelta, reachableActorRefs } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { resolveExtractionRefs } from "./prompts.ts";

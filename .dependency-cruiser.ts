@@ -642,6 +642,18 @@ const TEST_CONSTANT_HOMES = {
     "deepMergePlain: the section-patch merge whose tagged-value replacement its unit suite drives directly, which the settings door does not forward",
   "packages/server/src/domain/rpg/substrate/merge.ts":
     "applyLockedPatch: the lock-honoring snapshot merge whose own-key reads its unit suite drives directly, which the rpg door does not forward",
+  "packages/server/src/domain/rpg/substrate/extraction.ts":
+    "constrainExtractionSchema, isUsableToolCall, recordToolCalls, salvagePopulate, strippedToolCallKeys and RPG_TOOL_ROUND_TOOL_NAMES: the extraction engine its unit suites drive directly, and the tool-round names the chat engine, imagery and state-round suites type their scripted rounds by, which the rpg door does not forward",
+  "packages/server/src/domain/rpg/substrate/extraction-prompt.ts":
+    "buildToolRoundWireTools, buildStructuredRoundTools, withStateToolExamples and composePlaneTeaching: the state-round write surfaces their unit and planner suites build directly, which the rpg door does not forward",
+  "packages/server/src/domain/rpg/substrate/structured-patch.ts":
+    "patchChangesToToolCalls and stateRoundPatchSchema: the patch-list decoder its unit suite drives directly, which the rpg door does not forward",
+  "packages/server/src/domain/rpg/substrate/structured-round.ts":
+    "RPG_STATE_CHANGES_FIELD: the structured round's payload field the embeddings ledger suites and the DeepSeek state-round suite script, which the rpg door does not forward",
+  "packages/server/src/domain/rpg/substrate/views.ts": "RPG_AUDIT_ROUND_FAILED_SUMMARY: the audit-round failure line the DeepSeek state-round suite asserts",
+  "packages/server/src/domain/rpg/substrate/ruleset.ts":
+    "applyRulesetVocabulary and RPG_RULESET_PROFILE: the additive ruleset vocabulary the config verb suite asserts",
+  "packages/server/src/domain/rpg/substrate/config.ts": "RPG_CONFIG_MAX_TRACKERS: the tracker count cap the config verb suite fills a game to",
   "packages/server/src/domain/settings/verbs/upstream-probes.ts": "UPSTREAM_ANSWER_TTL_MS: the probe answer lifetime",
   "packages/server/src/primitives/serde/chat/index.ts":
     "CHAT_SLICE_BUDGET: the text one turn of the loop translates, which the translation yield suite floors its turns by",
@@ -691,10 +703,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/contracts/src/prose-slot/index.ts": "proseOverrideFromLegacy: the legacy text lift",
   "packages/contracts/src/rpg/actor.ts":
     "rpgActorIdentitySchema, rpgActorVolatileSchema, rpgInventoryItemSchema and rpgRelationshipSchema: the actor part parsers",
-  "packages/contracts/src/rpg/extraction.ts":
-    "RPG_TOOL_ROUND_TOOL_NAMES: the tool round's state-writing tool names, which the per-entry judge reads and the structured-patch and round suites enumerate",
   "packages/contracts/src/rpg/snapshot.ts": "RPG_PLOT_ACTS_MAX: the plot act maximum the stored plot and the scene patch share",
-  "packages/contracts/src/rpg/structured-round.ts": "RPG_STATE_CHANGES_FIELD: the structured round's state field",
   "packages/contracts/src/rpg/trace.ts": "rpgTraceEventSchema: the trace event parser",
   "packages/contracts/src/rpg/tracker.ts": "rpgTrackerValueSchema: the tracker value parser",
   "packages/contracts/src/workloads/admission.ts": "WORKLOAD_UNFUNDED: the unfunded refusal code",
@@ -1169,6 +1178,13 @@ const TEST_CONSTANT_HOME_PATHS = [exactPathPattern(Object.keys(TEST_CONSTANT_HOM
 // The suites that import a production constant or verb from another module's door (Spine-Testing §9 imports constants
 // from their home): each line names what it imports and why the suite needs it. No wire carries any of them.
 const SERVER_TEST_REACHES = {
+  // A structured state round's payload rides one named field, and the ledger suites script that round's reply.
+  "tests/server/domain/embeddings/persistence/credential-authority-audits.suite.int.test.ts": {
+    "domain/rpg": "RPG_STATE_CHANGES_FIELD: the payload field a scripted structured state round answers under",
+  },
+  "tests/server/domain/embeddings/persistence/runtime-caller-ledgers.suite.int.test.ts": {
+    "domain/rpg": "RPG_STATE_CHANGES_FIELD: the payload field a scripted structured state round answers under",
+  },
   // A hand-built media resolver admits another member's picture only when its owner is enabled, which sessions answers.
   "tests/server/domain/chat/persistence/attachment-origin-links.int.test.ts": {
     "domain/sessions": "createResolveUserEnabled: the disabled-account read compose hands the media resolver",

@@ -2,13 +2,15 @@
 // over the room funder's chat connection. A member's read only resolves that connection's capability and sends no
 // request on it, so it spends nothing of a host's account, a disabled host's included.
 
-import { buildStructuredRoundTools, constrainExtractionSchema, rpgExtractionSchema } from "@orb/contracts/rpg";
+import { rpgExtractionSchema } from "@orb/contracts/rpg";
 import type { Resolved, WordFreeIntent } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { PromptInputs, RpgRoundsAssemblyDeps } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgContext } from "#src/domain/rpg/contract/service.ts";
 import { findGameByChat } from "#src/domain/rpg/persistence/games.ts";
+import { constrainExtractionSchema } from "#src/domain/rpg/substrate/extraction.ts";
+import { buildStructuredRoundTools } from "#src/domain/rpg/substrate/extraction-prompt.ts";
 import {
   deriveTrackersReadOnly,
   hasStructuredWriter,

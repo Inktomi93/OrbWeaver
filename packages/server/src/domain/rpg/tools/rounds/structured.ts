@@ -14,20 +14,7 @@ import type {
   RpgToolCall,
   RpgTrackerDef,
 } from "@orb/contracts/rpg";
-import {
-  constrainExtractionSchema,
-  describePatchFields,
-  patchChangesToToolCalls,
-  RPG_NO_CHANGES_TOOL,
-  RPG_STRUCTURED_ROUND_SHAPES,
-  recordToolCalls,
-  rpgExtractionSchema,
-  stateRoundChangesSchema,
-  stateRoundPatchSchema,
-  structuredChangesToToolCalls,
-  toolCallsToExtraction,
-  UPDATE_INVENTORY_TOOL_NAME,
-} from "@orb/contracts/rpg";
+import { RPG_NO_CHANGES_TOOL, RPG_STRUCTURED_ROUND_SHAPES, rpgExtractionSchema, toolCallsToExtraction } from "@orb/contracts/rpg";
 import type { ForcedToolRoundInput, Resolved, StructuredRoundSend, WordFreeIntent } from "@orb/inference";
 import {
   GenerationObservationPersistenceError,
@@ -43,7 +30,11 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { StateRoundPlans } from "#src/domain/rpg/contract/params.ts";
 import type { RpgRoundsDeps, StructuredRound } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgRunToolRound, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
+import { constrainExtractionSchema, recordToolCalls } from "#src/domain/rpg/substrate/extraction.ts";
 import { STATE_ROUND_WITHHELD, toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
+import { describePatchFields, patchChangesToToolCalls, stateRoundPatchSchema } from "#src/domain/rpg/substrate/structured-patch.ts";
+import { stateRoundChangesSchema, structuredChangesToToolCalls } from "#src/domain/rpg/substrate/structured-round.ts";
+import { UPDATE_INVENTORY_TOOL_NAME } from "#src/domain/rpg/substrate/tools.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
 import { stateRoundIntent } from "./round-connection.ts";

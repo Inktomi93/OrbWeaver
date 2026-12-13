@@ -1,12 +1,13 @@
 // The per-call extraction schema hands the model only the write arms its game can use: an arm no tracker needs is
 // removed from the object's properties and from its required list, and a game with no trackers loses the whole plane.
-// @subject packages/contracts/src/rpg/extraction.ts
+// @subject packages/server/src/domain/rpg/substrate/extraction.ts
 
 import type { ExtractionRefs } from "@orb/contracts/rpg";
-import { constrainExtractionSchema, rpgExtractionSchema } from "@orb/contracts/rpg";
+import { rpgExtractionSchema } from "@orb/contracts/rpg";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
+import { constrainExtractionSchema } from "#server/domain/rpg/substrate/extraction.ts";
 
 const node = z.object({ properties: z.record(z.string(), z.unknown()).default({}), required: z.array(z.string()).default([]) });
 
