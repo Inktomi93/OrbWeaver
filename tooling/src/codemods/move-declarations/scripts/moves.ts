@@ -383,7 +383,7 @@ interface Building {
     string,
     {
       departs: string[];
-      arrives: { text: string; imports: ImportLine[] } | null;
+      arrives: { text: string; imports: ImportLine[]; headers: string[] } | null;
       drops: FileOrders["drops"][number][];
       reexports: FileOrders["reexports"][number][];
     }
@@ -404,6 +404,7 @@ function addGroup(group: SurveyedGroup, plan: GroupPlan, building: Building): vo
   arriving.arrives = {
     text: [arriving.arrives?.text ?? "", group.departure.text].filter((text) => text !== "").join("\n\n"),
     imports: [...(arriving.arrives?.imports ?? []), ...plan.importLines],
+    headers: [...(arriving.arrives?.headers ?? []), ...(group.departure.header === "" ? [] : [group.departure.header])],
   };
   for (const { file, name, sources } of plan.drops) {
     orderOf(file).drops.push({ name, sources });
@@ -461,7 +462,7 @@ export function joinGroups(groups: readonly SurveyedGroup[], scanned: readonly S
     Object.entries(building.orders).flatMap(([file, { arrives }]) =>
       arrives === null || declaredAt(file) !== null
         ? []
-        : [[file, `${[renderImports(arrives.imports), arrives.text].filter((text) => text !== "").join("\n\n")}\n`] as const],
+        : [[file, `${[...arrives.headers, renderImports(arrives.imports), arrives.text].filter((text) => text !== "").join("\n\n")}\n`] as const],
     ),
   );
   return {

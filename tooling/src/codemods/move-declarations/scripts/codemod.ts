@@ -290,7 +290,7 @@ const codemod: Codemod<TSX> = withCounts((root, options) => {
 });
 
 // A departure as attached data: interfaces carry no index signature, so each field is spelled into a plain literal.
-function departureData({ rows, names, exported, text, imports, kept, shared, droppedImports }: Departure): TransformData {
+function departureData({ rows, names, exported, text, imports, kept, shared, header, droppedImports }: Departure): TransformData {
   return {
     rows: rows.map(({ row, refusal, detail }) => ({ row, refusal, detail })),
     names: [...names],
@@ -299,6 +299,7 @@ function departureData({ rows, names, exported, text, imports, kept, shared, dro
     imports: imports.map(({ specifier, imported, local, typeOnly }) => ({ specifier, imported, local, typeOnly })),
     kept: kept.map(({ name, typeOnly }) => ({ name, typeOnly })),
     shared: [...shared],
+    header,
     droppedImports: [...droppedImports],
   };
 }

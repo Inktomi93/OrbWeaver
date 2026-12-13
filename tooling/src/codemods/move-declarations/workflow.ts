@@ -150,7 +150,11 @@ async function applyMoves(joined: Joined, { plan, target }: { readonly plan: str
   }
   const sources = Object.entries(joined.orders).flatMap(([file, { departs }]) => (departs.length > 0 ? [file] : []));
   await step("Delete the sources a move left empty", () => {
-    const emptied = sources.filter((file) => files.read(file).trim() === "");
+    // A source left with only its header comment is empty too: the header travelled with its declarations.
+    const emptied = sources.filter((file) => {
+      const left = readSource(parse<TSX>("tsx", files.read(file)).root());
+      return left.statements.length === 0 && left.imports.size === 0;
+    });
     if (emptied.length > 0) {
       commitChanges(emptied.map((file) => deleteFile(file)));
     }

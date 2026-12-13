@@ -262,6 +262,9 @@ export interface Departure {
   readonly kept: readonly { readonly name: string; readonly typeOnly: boolean }[];
   /** Helpers both sides read, which stay: each gains `export`, since a kept helper's signature may name it. */
   readonly shared: readonly string[];
+  /** The source's file header when every declaration leaves, so the file is deleted and its header travels with them;
+   *  empty otherwise. */
+  readonly header: string;
   /** The local names whose import the source drops, because only leaving text read them. */
   readonly droppedImports: readonly string[];
 }
@@ -404,6 +407,7 @@ export function departureOf(source: SourceFile, rows: readonly PlannedName[]): D
       imports: [],
       kept: [],
       shared: [],
+      header: "",
       droppedImports: [],
     };
   }
@@ -422,8 +426,22 @@ export function departureOf(source: SourceFile, rows: readonly PlannedName[]): D
     imports,
     kept: [...kept].map((name) => ({ name, typeOnly: statementsOf(source, name).every((statement) => statement.typeOnly) })),
     shared: [...shared],
+    header: source.statements.every((statement) => moving.has(statement) || statement.declared.length === 0) ? fileHeader(source) : "",
     droppedImports: imports.filter(({ local }) => !stillReadBy(source, moving).has(local)).map(({ local }) => local),
   };
+}
+
+// The comments that open the file above its first statement, less the doc block directly above that statement, which
+// travels with it.
+function fileHeader(source: SourceFile): string {
+  const children = source.top.children();
+  const first = children.findIndex((child) => child.isNamed() && child.kind() !== "comment");
+  const opening = (first === -1 ? children : children.slice(0, first)).filter((child) => child.kind() === "comment");
+  const attached = new Set(children[first] === undefined ? [] : leadingComments(children[first]).map((comment) => comment.id()));
+  return opening
+    .filter((comment) => !attached.has(comment.id()))
+    .map((comment) => comment.text())
+    .join("\n");
 }
 
 const NEWLINE = 0x0a;
