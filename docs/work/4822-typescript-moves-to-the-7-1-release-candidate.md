@@ -31,3 +31,12 @@ IPC backend trial, typescript-eslint 8.75 with `TYPESCRIPT_ESLINT_EXPERIMENTAL_B
 - A planted file reports the same findings on both backends, including `orb/prefer-to-sorted` and the typescript-eslint type rules.
 - All of `packages/server` on tsgo stops on `TypeChecker#getRootSymbols is not available on the tsgo API` from `tooling/src/eslint/raw-id.ts`, at 1.41 GB peak.
 - External: auvred's bridging study (github.com/auvred/hybrid-type-aware-linting-performance) measures synchronous IPC, the transport this backend uses, as too slow to be practical and FFI sync as the workable bridge; oxlint's native type-aware engines (tsgolint, tsrs) are far faster but give JS plugins no type information, so the house type-aware rules cannot run there.
+
+RC port, branch `wt/agent-a4d74c487fa2bfbb1` (lane report `reports/lanes/2026-12-12-cb-ts71.md`):
+
+- `@typescript/native` and the dependency-cruiser extension share one catalog anchor in `pnpm-workspace.yaml`; the lockfile moves beta to rc only.
+- The API change is additive for every member the house imports. The `type` field on `PropertySignatureDeclaration` and three siblings became optional, with read sites fixed in unwired. The RC compiler no longer traps SIGTERM or SIGINT, so `compiler-watch.ts` takes a clean close from an explicit close mark and names an outside SIGTERM as a death.
+- The strict distributive check raises one error, in the codemod 2.2.1 `ast-grep.d.ts`, fixed at its type in `patches/codemod@2.2.1.patch`.
+- The es2026 lib stays refused: the TS6 build that typescript-eslint loads has no es2026 lib. `Map.getOrInsert` runs on Node-only sites under the new `orb/prefer-get-or-insert` rule; client-reachable sites stay off it under `orb/browser-support`.
+- The 7.0.x codemod pin stays: on 7.1.1-rc `typeOf` returns undefined for every name it types on 7.0.2.
+- Beta to rc, opening `packages/server` and typing its identifiers in batches: the cold batch fell from 11.4 s to 7.3 s, the compiler peak from 3.1 GiB to 2.0 GiB, and the program open time did not move.
