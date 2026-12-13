@@ -86,10 +86,18 @@ export interface CompilerStart {
   readonly config: string;
 }
 
-/** The channel each compiler process is published on again, as a {@link CompilerStart}, just before its API closes it. A
+/** The channel each compiler process is published on again, as a {@link CompilerEnding}, just before its API closes it. A
  *  compiler's kernel high-water mark is gone once it exits, and one can start, serve and close inside a single
  *  synchronous call that no timed sample falls in, so a sampler reads each compiler's memory a last time here. */
 export const COMPILER_ENDING_CHANNEL = "orbweaver:unwired:compiler-ending";
+
+/** A compiler its API is about to close, and whether the compiler still answered a request then.
+ *  @remarks A compiler a signal killed during a synchronous run is not yet reaped when the run's `using` closes it, so
+ *  its exit is not known there; whether it still answers is the only thing that tells the API's own close from a death
+ *  that came first. */
+export interface CompilerEnding extends CompilerStart {
+  readonly answering: boolean;
+}
 
 const compilerStarts = channel(COMPILER_CHANNEL);
 const compilerEndings = channel(COMPILER_ENDING_CHANNEL);
@@ -106,6 +114,14 @@ export function compilerStartOf(message: unknown): CompilerStart | undefined {
     : undefined;
 }
 
+/** A message read off {@link COMPILER_ENDING_CHANNEL} as the compiler ending it is. */
+export function compilerEndingOf(message: unknown): CompilerEnding | undefined {
+  const start = compilerStartOf(message);
+  return start !== undefined && typeof message === "object" && message !== null && "answering" in message && typeof message.answering === "boolean"
+    ? { ...start, answering: message.answering }
+    : undefined;
+}
+
 // An API that announces its compiler processes on COMPILER_ENDING_CHANNEL before its dispose closes them; `using` and
 // NativeWorld both close through dispose.
 class MeasuredAPI extends API {
@@ -116,9 +132,20 @@ class MeasuredAPI extends API {
     this.#starts = starts;
   }
 
+  // One stateless request: a dead compiler's channel refuses it, whatever the error says.
+  #answers(): boolean {
+    try {
+      this.getDefaultFormatCodeSettings();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   override [Symbol.dispose](): void {
+    const answering = this.#starts.length > 0 && this.#answers();
     for (const start of this.#starts) {
-      compilerEndings.publish(start);
+      compilerEndings.publish({ ...start, answering } satisfies CompilerEnding);
     }
     super[Symbol.dispose]();
   }

@@ -374,7 +374,7 @@ test("a run that throws still saves its heap profile", { timeout: 120_000 }, asy
   expect(existsSync(saved?.slice(SAVED_AT_FAILURE.length) ?? "")).toBe(true);
 });
 
-// Signals the compiler by pid, as an outside guard does: the handle's own kill marks the compiler closed by the run.
+// Signals the compiler by pid, as an outside guard does.
 function stop(compiler: ChildProcess, signal: NodeJS.Signals): void {
   if (compiler.pid === undefined) {
     return;

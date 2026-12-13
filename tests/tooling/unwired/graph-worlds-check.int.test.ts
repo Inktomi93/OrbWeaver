@@ -162,61 +162,66 @@ test("the merged program resolves a world's types entry from the world's own fol
 });
 
 // Every compiler the check starts, the options probe's included, goes through native.ts startAPI, which publishes it for
-// a watcher; one that dies mid-run is named with its signal and the step the run was in.
-test("a compiler the check starts is watched, and one killed mid-run is named with its signal and step", { timeout: 240_000 }, async ({ plantedTree }) => {
-  const root = await plantedTree({ ...TREE });
-  const started: string[] = [];
-  const watch = (message: unknown): void => {
-    const start = compilerStartOf(message);
-    if (start !== undefined) {
-      started.push(start.config);
-    }
-  };
-  subscribe(COMPILER_CHANNEL, watch);
-  try {
-    await checkWorldsWatched(root, () => undefined);
-  } finally {
-    unsubscribe(COMPILER_CHANNEL, watch);
-  }
-  expect(started).toContain(OPTIONS_PROBE_STEP);
-
-  const lines: string[] = [];
-  // Only the compilers this run started die: the worker shares its other children with earlier suites, such as the
-  // compiler dependency-cruiser keeps for the module's life, whose pipe a kill would close under its next write.
-  const compilers: ChildProcess[] = [];
-  const own = (message: unknown): void => {
-    const start = compilerStartOf(message);
-    if (start !== undefined) {
-      compilers.push(start.process);
-    }
-  };
-  let killed = false;
-  subscribe(COMPILER_CHANNEL, own);
-  let failed: unknown;
-  try {
-    failed = await checkWorldsWatched(root, (line) => {
-      lines.push(line);
-      if (!killed && line.startsWith(`${WORLD_A}:`)) {
-        killed = true;
-        for (const compiler of compilers) {
-          compiler.kill("SIGKILL");
-        }
+// a watcher; one that dies mid-run is named with its signal and the step the run was in. The world's `using` closes the
+// dead compiler before the watch reports, so the close must not read a SIGTERM that came first as its own.
+test.for(["SIGKILL", "SIGTERM"] as const)(
+  "a compiler the check starts is watched, and one killed mid-run by %s is named with its signal and step",
+  { timeout: 240_000 },
+  async (signal, { plantedTree }) => {
+    const root = await plantedTree({ ...TREE });
+    const started: string[] = [];
+    const watch = (message: unknown): void => {
+      const start = compilerStartOf(message);
+      if (start !== undefined) {
+        started.push(start.config);
       }
-    }).then(
-      () => null,
-      (error: unknown) => error,
-    );
-  } finally {
-    unsubscribe(COMPILER_CHANNEL, own);
-  }
-  expect(killed).toBe(true);
-  expect(failed).toBeInstanceOf(Error);
-  expect(lines.filter((line) => line.startsWith("the compiler for "))).toEqual([
-    expect.stringMatching(
-      new RegExp(
-        `^the compiler for ${WORLD_A.replaceAll(".", String.raw`\.`)} \\(pid \\d+, started in world ${WORLD_A.replaceAll(".", String.raw`\.`)}\\) ended by signal SIGKILL; the run failed at \\d{4}-\\S+Z in world ${WORLD_A.replaceAll(".", String.raw`\.`)}$`,
-        "u",
+    };
+    subscribe(COMPILER_CHANNEL, watch);
+    try {
+      await checkWorldsWatched(root, () => undefined);
+    } finally {
+      unsubscribe(COMPILER_CHANNEL, watch);
+    }
+    expect(started).toContain(OPTIONS_PROBE_STEP);
+
+    const lines: string[] = [];
+    // Only the compilers this run started die: the worker shares its other children with earlier suites, such as the
+    // compiler dependency-cruiser keeps for the module's life, whose pipe a kill would close under its next write.
+    const compilers: ChildProcess[] = [];
+    const own = (message: unknown): void => {
+      const start = compilerStartOf(message);
+      if (start !== undefined) {
+        compilers.push(start.process);
+      }
+    };
+    let killed = false;
+    subscribe(COMPILER_CHANNEL, own);
+    let failed: unknown;
+    try {
+      failed = await checkWorldsWatched(root, (line) => {
+        lines.push(line);
+        if (!killed && line.startsWith(`${WORLD_A}:`)) {
+          killed = true;
+          for (const compiler of compilers) {
+            compiler.kill(signal);
+          }
+        }
+      }).then(
+        () => null,
+        (error: unknown) => error,
+      );
+    } finally {
+      unsubscribe(COMPILER_CHANNEL, own);
+    }
+    expect(killed).toBe(true);
+    expect(failed).toBeInstanceOf(Error);
+    expect(lines.filter((line) => line.startsWith("the compiler for "))).toEqual([
+      expect.stringMatching(
+        new RegExp(
+          `^the compiler for ${WORLD_A.replaceAll(".", String.raw`\.`)} \\(pid \\d+, started in world ${WORLD_A.replaceAll(".", String.raw`\.`)}\\) ended by signal ${signal}; the run failed at \\d{4}-\\S+Z in world ${WORLD_A.replaceAll(".", String.raw`\.`)}$`,
+          "u",
+        ),
       ),
-    ),
-  ]);
-});
+    ]);
+  },
+);
