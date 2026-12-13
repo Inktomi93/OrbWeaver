@@ -9,6 +9,7 @@
 
 import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -55,7 +56,7 @@ test("a room's injections, tags and rpg campaign restore into a fresh box, re-an
   tags: ["slow"],
 }, async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   await source.services.character.create({
     principal: owner,
     input: createCharacterSchema.parse({ handle: HANDLE, name: "Warden", description: "A warden guards the bridge." }),
@@ -94,7 +95,7 @@ test("a room's injections, tags and rpg campaign restore into a fresh box, re-an
   expect(present(checkpoint).id).not.toBe(sourceCheckpoint);
   // The checkpoint's snapshot reference is a position in the file: it only restores if it resolved to the game's own snapshot.
   await target.services.rpg.restoreCheckpoint({
-    principal: await target.principalFor(target.ownerId),
+    principal: await target.requestPrincipalFor(target.ownerId),
     chatId: restoredRoom,
     checkpointId: present(checkpoint).id,
   });
@@ -183,7 +184,7 @@ function earlierHandEditBundle(): Uint8Array {
 
 /** Import `bytes` as the owner's only anchored room and return the room's read params. */
 async function importAnchoredRoom(root: ServerTestHarness, bytes: Uint8Array): Promise<{ readonly principal: Principal; readonly chatId: ChatId }> {
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await root.services.character.create({ principal, input: createCharacterSchema.parse({ handle: HANDLE, name: "Warden", description: "A warden." }) });
   const chat = root.app.portability.find((entity) => entity.kind === "chat");
   if (chat === undefined) {
@@ -214,7 +215,7 @@ async function locationsAroundRestore(
 
 test("a campaign's turn-anchored rows land on the restored variant of the turn they were exported under, not on another turn's", async () => {
   await using root = await signedInBox();
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await root.services.character.create({ principal: owner, input: createCharacterSchema.parse({ handle: HANDLE, name: "Warden", description: "A warden." }) });
   // The campaign belongs to the second assistant turn (messages[3]); the first assistant turn (messages[1]) is the control.
   const bundle = anchoredBundle(3);
@@ -248,7 +249,7 @@ test("a campaign's turn-anchored rows land on the restored variant of the turn t
 
 test("deleting the turn a restored checkpoint was exported under succeeds, and the checkpoint still restores its saved state", async () => {
   await using root = await signedInBox();
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await root.services.character.create({ principal: owner, input: createCharacterSchema.parse({ handle: HANDLE, name: "Warden", description: "A warden." }) });
   const chat = root.app.portability.find((entity) => entity.kind === "chat");
   if (chat === undefined) {
@@ -283,7 +284,7 @@ test("deleting the turn a restored checkpoint was exported under succeeds, and t
 
 test("a restored checkpoint pinned to a swiped-away variant leaves the selected swipe's state current and still restores", async () => {
   await using root = await signedInBox();
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await root.services.character.create({ principal: owner, input: createCharacterSchema.parse({ handle: HANDLE, name: "Warden", description: "A warden." }) });
   const chat = root.app.portability.find((entity) => entity.kind === "chat");
   if (chat === undefined) {
@@ -323,7 +324,7 @@ test("a v0.3.x bundle's checkpoint on an earlier hand edit keeps that edit as th
 
 test("importing a campaign bundle again after the room lost a later message keeps the game and reports nothing lost", async () => {
   await using root = await signedInBox();
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await root.services.character.create({ principal: owner, input: createCharacterSchema.parse({ handle: HANDLE, name: "Warden", description: "A warden." }) });
   // Every campaign row is anchored to messages[1], so the last message (messages[3]) carries none of them.
   const bundle = anchoredBundle(1);
@@ -361,7 +362,7 @@ const VARIABLES = { mood: "grim" };
 
 test("a room's compact summary, room overrides and variable picks restore by value, and its character's card art restores byte for byte", async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   const art = await source.services.assets.store({
     automationDepth: 0,
     principal: owner,
@@ -406,7 +407,7 @@ test("a room's compact summary, room overrides and variable picks restore by val
   if (restoredRoom === undefined) {
     throw new Error("the restore did not land the room");
   }
-  const reexported = await target.app.exportService.exportChatBundle({ principal: await target.principalFor(target.ownerId), chatId: restoredRoom });
+  const reexported = await target.app.exportService.exportChatBundle({ principal: await target.requestPrincipalFor(target.ownerId), chatId: restoredRoom });
   const restored = reexported === null ? null : parseChatBundleFile(reexported.bytes);
   if (restored === null || !restored.ok) {
     throw new Error("the restored room produced no readable chat bundle");
@@ -424,7 +425,7 @@ test("a room's compact summary, room overrides and variable picks restore by val
     throw new Error("the restore landed no card to compare");
   }
   const restoredCardBytes = await target.app.exportService.exportCharacter({
-    principal: await target.principalFor(target.ownerId),
+    principal: await target.requestPrincipalFor(target.ownerId),
     characterId: restoredCard.id,
     note: failOnExportNote,
   });
@@ -433,7 +434,7 @@ test("a room's compact summary, room overrides and variable picks restore by val
 
 test("an owner's persona, world book, global databank document and settings value restore into a fresh box, and a second restore adds none", async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   const sourceCaller = await source.internalCallerFor(source.ownerId);
   await source.services.persona.create({
     principal: owner,
@@ -445,6 +446,7 @@ test("an owner's persona, world book, global databank document and settings valu
     principal: owner,
     name: "Field Notes",
     text: "The kingdom's dusk lasts nine hours.",
+    funder: ownFunderOf(owner),
   });
   await source.services.databank.attachGlobal({ principal: owner, documentId: document.id });
   // A value off its default, so a restored read proves the value travelled and not only the section.

@@ -27,7 +27,7 @@ test("an own segment stores; a later foreign row refuses the flood by name; a de
   });
   await using root = await createServerHarness({ startJobs: false, providerFetch: provider.execute });
   const { owner: ownHost, secondUserId } = await seedCorpusActors(root);
-  const neighborHost = await root.principalFor(secondUserId);
+  const neighborHost = await root.requestPrincipalFor(secondUserId);
   const {
     view: { chat: own },
   } = await seedChat(root, { principal: ownHost, characterIds: [] });

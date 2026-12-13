@@ -1,5 +1,5 @@
 // Composed consumers share chat's admission ports; refused mutations preserve the room's production reads.
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, ownFunderOf } from "@orb/contracts/identity";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { createBookSchema } from "@orb/contracts/world-info";
 import type { DatabaseHandle } from "@orb/db/wiring";
@@ -14,7 +14,7 @@ import { createServerHarness, seedChatInvite } from "@orb/testkit/node/composed"
 import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 
 test("wired admission ports retain undefined success, fresh membership and synchronous invalid-handle refusal", async ({ harness }) => {
-  const host = await harness.principalFor(harness.ownerId);
+  const host = await harness.requestPrincipalFor(harness.ownerId);
   const { chat } = await harness.services.chat.startChat({ principal: host, characterIds: [], opening: "none" });
   const guards = createWiredChatGuards({ db: databaseHandle(harness.db), can });
   await expect(guards.requireHost(host, chat.id)).resolves.toBeUndefined();
@@ -34,11 +34,11 @@ test("composed host and member ports preserve room authority and leak-free refus
     startJobs: false,
     env: { [AUTH_MODE_KEY]: "forward-header", [AUTH_FALLBACK_KEY]: "deny" },
   });
-  const host = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
-  const departed = await root.principalFor((await root.actor()).id);
-  const stranger = await root.principalFor((await root.actor()).id);
-  const admin = await root.principalFor((await root.actor({ role: "admin" })).id);
+  const host = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
+  const departed = await root.requestPrincipalFor((await root.actor()).id);
+  const stranger = await root.requestPrincipalFor((await root.actor()).id);
+  const admin = await root.requestPrincipalFor((await root.actor({ role: "admin" })).id);
   const { chat } = await root.services.chat.startChat({ principal: host, characterIds: [], opening: "none" });
   for (const principal of [member, departed]) {
     const invitation = await seedChatInvite(root, { principal: host, chatId: chat.id, input: { invitedHandle: principal.handle } });
@@ -62,6 +62,7 @@ test("composed host and member ports preserve room authority and leak-free refus
     principal: host,
     name: "Guard document",
     text: "Room-visible guard witness.",
+    funder: ownFunderOf(host),
   });
   for (const attach of [
     (): Promise<void> => root.services.regex.attachToChat({ principal: host, chatId: chat.id, scriptId: script.id }),

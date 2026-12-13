@@ -5,6 +5,7 @@
 // a rebuild, before and after the picture leaves the gallery and its asset is reaped; the spend ledger travels in the
 // backup bundle; and an owner whose only activity is an unpriced picture is still healed at boot.
 import type { Principal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PORTABILITY_ROUTES, PORTABLE_DIRECTORIES, WHOLE_LIBRARY_ONLY_KINDS } from "@orb/contracts/portability";
 import type { ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
@@ -72,6 +73,7 @@ test("a captioned picture and a preview keep their spend and image averages thro
     mode: CAPTION_MODE,
     subjectCharacterId: room.character.id,
     gallery: { subjectCharacterId: room.character.id },
+    funder: ownFunderOf(room.host),
   });
 
   const live = await shown(root, room.host);
@@ -111,6 +113,7 @@ test("one image call that returns two pictures shows two generations and one cal
     mode: CAPTION_MODE,
     subjectCharacterId: room.character.id,
     n: 2,
+    funder: ownFunderOf(room.host),
   });
   expect(picture.images).toHaveLength(2);
 
@@ -124,7 +127,7 @@ test("one image call that returns two pictures shows two generations and one cal
 test("the spend ledger travels only in the whole-library bundle, and a restore adds only the entries a library lacks", { tags: ["slow"] }, async () => {
   using wire = physicalExecution([SUMMARY, CAPTION]);
   await using source = await signedInBox({ providerFetch: wire.execute, secretBoxKey: SECRET_BOX_KEY });
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   const room = await policyRoom(source, owner);
   await source.services.chat.compact({ signal: new AbortController().signal, principal: owner, chatId: room.chat.id });
   await source.services.imagery.extractPrompt({
@@ -160,7 +163,7 @@ test("the spend ledger travels only in the whole-library bundle, and a restore a
   expect(await rebuilt(source, owner)).toEqual(afterSelfRestore);
 
   await using target = await signedInBox();
-  const restorer = await target.principalFor(target.ownerId);
+  const restorer = await target.requestPrincipalFor(target.ownerId);
   expect(await restoreBundle(target, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
   const ledger = async (): Promise<readonly string[]> =>
     (await target.db.select().from(spendLedger).where(eq(spendLedger.ownerId, target.ownerId))).map((row) => row.kind).toSorted();
@@ -180,7 +183,7 @@ test("an owner whose only activity is an unpriced picture is healed when the tim
   using wire = physicalExecution([]);
   await using root = await createServerHarness({ startJobs: false, providerFetch: wire.execute, secretBoxKey: SECRET_BOX_KEY });
   // A fresh painter with only an image connection: no room, no turn, no priced call.
-  const painter = await root.principalFor((await root.actor()).id);
+  const painter = await root.requestPrincipalFor((await root.actor()).id);
   await allowCorpusEndpoint(root);
   const credential = await root.services.credentials.add({ principal: painter, provider: CUSTOM_OPENAI_PROVIDER_ID, key: HOST_KEY });
   await seedImageBinding(root, painter, credential.id);
@@ -191,6 +194,7 @@ test("an owner whose only activity is an unpriced picture is healed when the tim
     caller: painter,
     mode: "free",
     prompt: "A loom at dusk.",
+    funder: ownFunderOf(painter),
   });
   const live = await shown(root, painter);
   expect(live.overview).toMatchObject({ costUsd: null, userTurns: 0, assistantTurns: 0 });

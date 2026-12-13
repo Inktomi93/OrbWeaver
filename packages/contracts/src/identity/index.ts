@@ -459,12 +459,21 @@ export interface Principal extends PrincipalMint {
   readonly via: "cookie" | "header" | "fallback";
 }
 
-/** The caller's own account as the funder of work it asks for on itself.
- *
- *  @remarks Call it only on a request `Principal` at a transport-fed verb: every request path admits an enabled
- *  account only (Spine-Identity-and-Auth §1.8). A Principal from the frozen-host bridge reads no `enabled`
- *  gate, so calling this on one would admit a disabled account. */
-export function ownFunderOf(principal: Principal): AdmittedFunder {
+// SECURITY: the phantom key carried only by a RequestPrincipal. `orb/no-unsafe-cast` refuses every cast that names
+// it, so the one source is the homed cast in `packages/server/src/entry/auth/request-principal-mint.ts`, which only
+// the request seam imports (policy `mint-importers-request-principal`).
+declare const requestAdmitted: unique symbol;
+
+/** A {@link Principal} one of the request seam's paths minted: a cookie session, an SSO header or the owner fallback,
+ *  each of which refuses a disabled account (Spine-Identity-and-Auth §1.8). The stored-id resolver and the frozen-host
+ *  floor build plain Principals, which do not satisfy it. */
+export interface RequestPrincipal extends Principal {
+  readonly [requestAdmitted]: true;
+}
+
+/** The caller's own account as the funder of work it asks for on itself. Only a request Principal carries the seam's
+ *  enabled read, so a Principal a resolver built from a stored id fails to compile here. */
+export function ownFunderOf(principal: RequestPrincipal): AdmittedFunder {
   return castId<AdmittedFunder>(principal.userId);
 }
 

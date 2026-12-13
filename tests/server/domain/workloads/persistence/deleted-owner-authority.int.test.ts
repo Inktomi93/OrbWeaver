@@ -14,8 +14,8 @@ import { executeAdmitted, observeQueued, physicalWire, QUEUE_OBSERVATION_DELAY_M
 test("a deleted owner's admitted job never upgrades into every-owner execution or a retry", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   await seedCorpusConnections(root, owner);
   for (const name of ["one", "two"]) {
     await root.services.character.create({
@@ -57,7 +57,7 @@ test("a deleted owner's admitted job never upgrades into every-owner execution o
 
 test("owner deletion between queue observation and atomic claim cannot upgrade a captured owned row", async () => {
   await using root = await createServerHarness();
-  const member = await root.principalFor((await root.actor()).id);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   await root.settleBackground();
   const ref = await root.services.workloads.start({
     caller: member,

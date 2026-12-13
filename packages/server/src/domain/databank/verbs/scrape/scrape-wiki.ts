@@ -9,6 +9,7 @@
 // 'wiki', sourceUrl = the requested article URL, name = the article title from the API (fallback: the URL title).
 
 import type { UploadResult } from "@orb/contracts/databank";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { z } from "zod";
 import { getLog } from "#foundation/observability";
 import { ScrapeFailedError } from "#src/domain/databank/contract/errors.ts";
@@ -85,6 +86,7 @@ export function createScrapeWiki(ctx: DatabankContext, deps: { readonly finalize
 
     return deps.finalizeScrape({
       principal,
+      funder: ownFunderOf(principal),
       signal,
       destination,
       bytes: new TextEncoder().encode(extract.text),

@@ -5,6 +5,7 @@
 // @subject packages/server/src/domain/databank/persistence/portability-write.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, ST_SETTINGS_FILE, stExportReportSchema } from "@orb/contracts/import";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { nonEmpty, present } from "@orb/testkit/iso";
@@ -24,7 +25,7 @@ const OTHER_HANDLE = "quill";
 const NOTES_TEXT = "The ford floods at dusk.";
 
 async function seedOtherAccount(root: ServerTestHarness): Promise<void> {
-  const principal = await root.principalFor((await seedUser(root.db, {}, root.idSource)).id);
+  const principal = await root.requestPrincipalFor((await seedUser(root.db, {}, root.idSource)).id);
   const signal = new AbortController().signal;
   const card = await root.services.character.create({
     principal,
@@ -49,13 +50,14 @@ async function seedOtherAccount(root: ServerTestHarness): Promise<void> {
     mime: DOCUMENT_MIME,
     name: OTHER_NOTES,
     destination: { kind: "global" },
+    funder: ownFunderOf(principal),
   });
 }
 
 test("the owner's SillyTavern export carries none of another account's cards, personas, Data Bank or gallery", async () => {
   await using root = await harness();
   await seedOtherAccount(root);
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await root.services.character.create({
     principal,
     input: createCharacterSchema.parse({ handle: "lantern", name: "Lantern", description: "Keeps the light." }),

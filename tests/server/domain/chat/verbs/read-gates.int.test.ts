@@ -158,7 +158,7 @@ test("the assembled-prompt inspectors are host-only, an outsider learns nothing,
   const card = createCharacterSchema.parse({ handle: "seraphine", name: "Seraphine", description: SECRET_DESCRIPTION, systemPrompt: SECRET_PROMPT });
   await using h = await textRoom([], { characters: [card] });
   const member = await invitePerson(h);
-  const stranger = await h.root.principalFor((await h.root.actor()).id);
+  const stranger = await h.root.requestPrincipalFor((await h.root.actor()).id);
   await h.root.services.chat.setGroupConfig({ principal: h.owner, chatId: h.chatId, config: { ...DEFAULT_GROUP_CONFIG, memberCardVisibility: "name-avatar" } });
   const line = await commit(h, h.owner, "hello");
   const preset = (await seedPreset(h.root, h.owner.userId, { name: "Inspector preset", kind: "custom" })).view;
@@ -222,7 +222,7 @@ test("a host cannot read another room's stored prompt by naming its variant, and
 test("a non-participant gets a leak-free not-found on every room read, while the host and a member read the same room", async () => {
   await using h = await textRoom([]);
   const member = await invitePerson(h);
-  const stranger = await h.root.principalFor((await h.root.actor()).id);
+  const stranger = await h.root.requestPrincipalFor((await h.root.actor()).id);
   const line = await commit(h, h.owner, "hello");
   const characterId = h.characters[0]?.id;
   if (characterId === undefined) {
@@ -269,7 +269,7 @@ test("a member lists only the forks they also belong to: a fork grants no member
 
 test("the library lists only the caller's rooms, hides archived and temporary ones, and names the caller's own role", async () => {
   await using h = await textRoom([]);
-  const other = await h.root.principalFor((await h.root.actor()).id);
+  const other = await h.root.requestPrincipalFor((await h.root.actor()).id);
   await seedCorpusConnections(h.root, other);
   // A room with no line is a husk the library never lists, so every room here carries one.
   const start = async (principal: Principal, options: { readonly temporary?: boolean } = {}): Promise<typeof h.chatId> => {

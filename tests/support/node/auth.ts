@@ -2,7 +2,7 @@
 // The door never decides admission: every refusal it raises is the product's answer, read off the wire.
 
 import { readFile } from "node:fs/promises";
-import type { AuthMode, Principal, ViewerView } from "@orb/contracts/identity";
+import type { AuthMode, RequestPrincipal, ViewerView } from "@orb/contracts/identity";
 import { AUTH_MODES, CSRF_HEADER, externalIdSchema, viewerViewSchema } from "@orb/contracts/identity";
 import type { ExternalId, Handle, UserId } from "@orb/kit/ids";
 import type { JWTPayload } from "jose";
@@ -118,11 +118,11 @@ export async function ownerSubject(root: AuthModeRoot): Promise<AuthSubject> {
 }
 
 /** A signed-in request identity: send `headers` with every `root.http.request`. `viewer` is what the wire admitted;
- *  `principal` is the row-derived Principal for direct verb calls, not the request's own. */
+ *  `principal` is the request seam's admission of the same account, for direct verb calls. */
 export interface SignedIn {
   readonly headers: Readonly<Record<string, string>>;
   readonly userId: UserId;
-  readonly principal: Principal;
+  readonly principal: RequestPrincipal;
   readonly viewer: ViewerView;
 }
 
@@ -173,5 +173,5 @@ export async function signIn(root: AuthModeRoot, who: AuthSubject): Promise<Sign
   if (viewer.userId !== who.userId) {
     throw new SignInRefusal(VIEWER_ROUTE, response, `the product admitted ${viewer.handle}, not ${who.handle}`);
   }
-  return { headers, userId: viewer.userId, principal: await root.principalFor(viewer.userId), viewer };
+  return { headers, userId: viewer.userId, principal: await root.requestPrincipalFor(viewer.userId), viewer };
 }

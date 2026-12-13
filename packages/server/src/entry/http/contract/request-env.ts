@@ -1,6 +1,6 @@
 // The Hono request env the auth middleware writes for every entry route registrar (D329).
 
-import type { Principal } from "@orb/contracts/identity";
+import type { RequestPrincipal } from "@orb/contracts/identity";
 import type { SessionId } from "@orb/kit/ids";
 
 /** The request-context shape EVERY principal-reading route registrar in this directory types its `app`
@@ -14,5 +14,5 @@ import type { SessionId } from "@orb/kit/ids";
  *  exactly that device's streams. No route here authorizes on it. */
 export interface PrincipalEnv {
   // biome-ignore lint/style/useNamingConvention: `Variables` is Hono's reserved Env key (framework-fixed name).
-  Variables: { principal: Principal | null; sessionId: SessionId | null };
+  Variables: { principal: RequestPrincipal | null; sessionId: SessionId | null };
 }

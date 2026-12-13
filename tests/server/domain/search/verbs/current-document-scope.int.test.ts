@@ -54,7 +54,7 @@ test("room document consent is current at the native scan, not frozen before que
     }),
   );
   const { owner, secondUserId } = await seedCorpusActors(root);
-  const member = await root.principalFor(secondUserId);
+  const member = await root.requestPrincipalFor(secondUserId);
   const caller = await root.internalCallerFor(root.ownerId);
   const chatId = await seedRecallRoom(caller);
   const invite = await seedChatInvite(root, { principal: owner, chatId, input: { invitedHandle: member.handle } });
@@ -64,24 +64,28 @@ test("room document consent is current at the native scan, not frozen before que
     principal: owner,
     name: "host-global.txt",
     text: "Host global marker.",
+    funder: ownFunderOf(owner),
   });
   const hostAttached = await root.services.databank.createFromText({
     signal: new AbortController().signal,
     principal: owner,
     name: "host-attached.txt",
     text: "Host attached marker.",
+    funder: ownFunderOf(owner),
   });
   const memberGlobal = await root.services.databank.createFromText({
     signal: new AbortController().signal,
     principal: member,
     name: "member-global.txt",
     text: "Cross-owner revoked marker.",
+    funder: ownFunderOf(member),
   });
   const memberPrivate = await root.services.databank.createFromText({
     signal: new AbortController().signal,
     principal: member,
     name: "member-private.txt",
     text: "Unconsented private marker.",
+    funder: ownFunderOf(member),
   });
   await root.services.databank.attachGlobal({ principal: owner, documentId: hostGlobal.document.id });
   await root.services.databank.attachToChat({ principal: owner, chatId, documentId: hostAttached.document.id });

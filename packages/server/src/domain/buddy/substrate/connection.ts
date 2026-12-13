@@ -10,6 +10,7 @@ import { DomainOperationError } from "@orb/kit/errors";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyStepUsage } from "../contract/loop.ts";
 import type { BuddyContext } from "../contract/service.ts";
+import { admitOwnerFunder } from "./agent.ts";
 import { smallestSessionOf } from "./context.ts";
 import { familiarTurnAsk, presetFold } from "./preset-intent.ts";
 
@@ -32,15 +33,16 @@ export interface LoopTurnRoute {
 
 type LoopTurnRouteContext = Pick<
   BuddyContext,
-  "findAgentPrincipal" | "readContextTokens" | "resolveBuddyConnection" | "resolveBuddyPresetParams" | "wordedIntent"
+  "findAgentPrincipal" | "readContextTokens" | "resolveBuddyConnection" | "resolveBuddyPresetParams" | "resolveUserEnabled" | "wordedIntent"
 >;
 
 /** The tool gate asks with the cap and carry rung a tool step sends (`familiarTurnAsk`), so a step is sent on the route
  *  the gate admitted. */
 export async function loopTurnRoute(ctx: LoopTurnRouteContext, principal: Principal, signal: AbortSignal): Promise<LoopTurnRoute> {
+  const funder = await admitOwnerFunder(ctx, principal.userId);
   let resolved: BuddyConnection;
   try {
-    resolved = await ctx.resolveBuddyConnection(principal, signal);
+    resolved = await ctx.resolveBuddyConnection(funder, signal);
   } catch (err) {
     if (err instanceof NoConnectionError) {
       const unset = new DomainOperationError(BUDDY_OP_CODES.modelUnset, "assign a model to your familiar's role first");

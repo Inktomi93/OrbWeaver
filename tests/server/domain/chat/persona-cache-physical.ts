@@ -187,7 +187,7 @@ export function messageText(row: JsonValue): string {
 
 /** The room's real invite and acceptance establish a consenting actor, not a synthesized Principal. */
 export async function invitePerson(h: ChatRoot): Promise<ChatRoot["owner"]> {
-  const person = await h.root.principalFor((await h.root.actor()).id);
+  const person = await h.root.requestPrincipalFor((await h.root.actor()).id);
   const invite = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: person.handle } });
   await h.root.services.chat.acceptInvite({ principal: person, inviteId: invite.inviteId });
   return person;

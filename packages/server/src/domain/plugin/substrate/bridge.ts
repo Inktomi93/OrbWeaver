@@ -235,14 +235,17 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
     imagery: {
       // Forward to the front door and hand the guest ONLY `{assetId}` (cost never crosses the realm boundary;
       // cost VISIBILITY rides the stats domain off the imagery write itself).
-      generatePicture: (
+      generatePicture: async (
         chatId,
         automationDepth,
         args,
         liveness,
       ): Promise<{
         readonly assetId: SandboxWireId<AssetId>;
-      }> => underLiveness(liveness, (signal) => ops.imagery.generatePicture({ authorUserId: installerUserId, chatId, args, automationDepth, signal })),
+      }> => {
+        const funder = await admittedInstaller();
+        return await underLiveness(liveness, (signal) => ops.imagery.generatePicture({ authorUserId: funder, chatId, args, automationDepth, signal }));
+      },
     },
     variables: {
       get: (key) => ops.variables.get(installerUserId, key),
@@ -387,7 +390,10 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
     // wall; a transient snippet's fixed grant profile omits both capabilities, so neither closure is reachable
     // from a snippet regardless.
     databank: {
-      ingest: (doc, liveness) => underLiveness(liveness, (signal) => ops.databank.ingest({ installerUserId, name: doc.name, text: doc.text, signal })),
+      ingest: async (doc, liveness): ReturnType<PluginBridge["databank"]["ingest"]> => {
+        const funder = await admittedInstaller();
+        return await underLiveness(liveness, (signal) => ops.databank.ingest({ installerUserId: funder, name: doc.name, text: doc.text, signal }));
+      },
     },
     character: {
       // `pluginId` rides along for PROVENANCE only — the ingest/ingestAsset ops key no per-plugin

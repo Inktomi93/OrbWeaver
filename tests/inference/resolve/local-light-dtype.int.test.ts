@@ -44,7 +44,7 @@ test("a built-in encoder declaring the served dtype or none resolves at it, and 
 
 test("a built-in encoder row declaring a dtype the deployment does not serve reads as that row's unmet requirement, never a failed read", async () => {
   await using root = await createRuntimeRoot();
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const signal = new AbortController().signal;
   const verdict = async (connectionId: UserConnectionId): Promise<unknown> =>
     await root.app.runtime.availability({ signal, principal, task: "embed", connectionId, reach: "held" });

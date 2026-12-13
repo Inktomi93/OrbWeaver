@@ -140,7 +140,7 @@ async function memoryRoom(options: RoomOptions = {}): Promise<ChatRoot & { reado
 }
 
 async function invite(h: ChatRoot): Promise<Principal> {
-  const person = await h.root.principalFor((await h.root.actor()).id);
+  const person = await h.root.requestPrincipalFor((await h.root.actor()).id);
   const made = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: person.handle } });
   await h.root.services.chat.acceptInvite({ principal: person, inviteId: made.inviteId });
   return person;

@@ -1,4 +1,5 @@
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import { parsePresetFile } from "@orb/contracts/preset";
 import { createRosterPresetSchema } from "@orb/contracts/roster-preset";
@@ -108,7 +109,7 @@ export interface SeededCorpusLibraries {
 
 /** Shared library canon and relations come from actual owner operations; capture never substitutes FK or stamp policy. */
 export async function seedCorpusLibraries(root: ServerHarness): Promise<SeededCorpusLibraries> {
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   const createdCharacter = await seedCharacterRows(root, {
     principal,
@@ -161,6 +162,7 @@ export async function seedCorpusLibraries(root: ServerHarness): Promise<SeededCo
     principal,
     name: "Orbital ledger source",
     text: "The orbital ledger preserves the witness names and the completed loom scenes.",
+    funder: ownFunderOf(principal),
   });
   const documents = {
     character: await seedCharacterDocumentRows(root, {
@@ -289,7 +291,7 @@ async function captureAutomationCounter(
 
 /** Drive actual watched asset events, manual consent and a hosted analysis pass; private state never becomes portable wire. */
 export async function seedCorpusAutomation(root: ServerHarness, chatId: ChatId): Promise<SeededCorpusAutomation> {
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const automation = root.services.automation;
   const budget = await seedAutomationOwnerBudgetRows(root, { principal, maxFiresPerHour: AUTOMATION_OWNER_CAP });
   await seedGlobalVariableRows(root, { principal, key: AUTOMATION_COUNTER_KEY, value: "0" });
@@ -443,7 +445,7 @@ interface SyntheticCorpus {
 
 /** Uses the caller's graph; raw execution and its lifetime remain owned by the actual server harness. */
 export async function seedSyntheticCorpus(root: ServerHarness, options: SeedSyntheticCorpusOptions): Promise<SyntheticCorpus> {
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await seedDefaultPreset({ logger: root.logger, db: databaseHandle(root.db), now: root.clock.now });
   await seedThemes({ logger: root.logger, db: bootGrantFor(root.db), now: root.clock.now });
   const seedLedger = await seedUserContentLedgerRows(root, owner);

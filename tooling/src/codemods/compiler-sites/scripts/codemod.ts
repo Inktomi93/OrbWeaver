@@ -68,7 +68,8 @@ interface Rule {
   readonly action: Action;
   /**
    * `replace`: the new text, with `$NODE` for the site's text. `add-property`: the `name: value` to add. Either may hold
-   * `$<group>` from the message and `$IN_SCOPE(a|b)`, the first of those names declared in a scope around the site.
+   * `$<group>` from the message, `$IN_SCOPE(a|b)`, the first of those names declared in a scope around the site, and
+   * `$PROP(a|b)`, the value of the first of those properties the site object spells, a shorthand's value being its name.
    */
   readonly template?: string;
   /** The names the new text needs, each imported once per file. */
@@ -76,6 +77,22 @@ interface Rule {
 }
 
 const IN_SCOPE = /\$IN_SCOPE\((?<names>[\w$|]+)\)/gu;
+const PROP = /\$PROP\((?<names>[\w$|]+)\)/gu;
+
+// The value text of the site object's own `name` property: a `name: value` pair or a `name` shorthand. A computed or
+// quoted key and a spread are not read, so a value they may carry is never guessed.
+function propertyValue(site: SgNode, name: string): string | undefined {
+  for (const member of site.children()) {
+    if (member.kind() === "shorthand_property_identifier" && member.text() === name) {
+      return name;
+    }
+    const key = member.kind() === "pair" ? member.field("key") : null;
+    if (key?.kind() === "property_identifier" && key.text() === name) {
+      return member.field("value")?.text();
+    }
+  }
+  return undefined;
+}
 const readImport: PlanReader<NamedImport> = (value, at) => {
   const record = planObject(value, at);
   return { name: planField(record, at, "name", planString), from: planField(record, at, "from", planString) };
@@ -140,8 +157,20 @@ function expand(template: string, site: SgNode, groups: Readonly<Record<string, 
   if (unfilled !== undefined) {
     return { skip: `none of ${unfilled} is in scope` };
   }
+  const prop = (names: string): string | undefined =>
+    site.kind() === "object"
+      ? names
+          .split("|")
+          .map((name) => propertyValue(site, name))
+          .find((value) => value !== undefined)
+      : undefined;
+  const absent = [...template.matchAll(PROP)].map((match) => match.groups?.["names"] ?? "").find((names) => prop(names) === undefined);
+  if (absent !== undefined) {
+    return { skip: `the site spells none of the properties ${absent}` };
+  }
   const text = template
     .replaceAll(IN_SCOPE, (_whole, names: string) => pick(names) ?? "")
+    .replaceAll(PROP, (_whole, names: string) => prop(names) ?? "")
     .replaceAll(/\$<(?<name>\w+)>/gu, (_whole, name: string) => groups[name] ?? "")
     .replaceAll("$NODE", site.text());
   return { text };

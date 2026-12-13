@@ -71,14 +71,20 @@ test("a bulk databank reindex records no documents completion for a disabled own
     spent = [];
     return owners;
   };
-  const admin = await root.principalFor(root.ownerId);
-  const kept = await root.principalFor((await root.actor()).id);
-  const gone = await root.principalFor((await root.actor()).id);
+  const admin = await root.requestPrincipalFor(root.ownerId);
+  const kept = await root.requestPrincipalFor((await root.actor()).id);
+  const gone = await root.requestPrincipalFor((await root.actor()).id);
   const documents = new Map<UserId, Awaited<ReturnType<typeof root.services.databank.createFromText>>>();
   for (const owner of [kept, gone]) {
     documents.set(
       owner.userId,
-      await root.services.databank.createFromText({ signal: new AbortController().signal, principal: owner, name: "lamps.txt", text: DOCUMENT_TEXT }),
+      await root.services.databank.createFromText({
+        signal: new AbortController().signal,
+        principal: owner,
+        name: "lamps.txt",
+        text: DOCUMENT_TEXT,
+        funder: ownFunderOf(owner),
+      }),
     );
     await root.services.character.create({
       principal: owner,

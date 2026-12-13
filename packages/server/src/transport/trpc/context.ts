@@ -4,7 +4,7 @@
 // carries the result). Identity is resolved once at the seam into one immutable Principal; `auth` is
 // `null` for an anonymous caller.
 
-import type { Principal } from "@orb/contracts/identity";
+import type { RequestPrincipal } from "@orb/contracts/identity";
 import type { SessionId } from "@orb/kit/ids";
 import type { AdminService } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
@@ -84,7 +84,7 @@ export interface Services {
  */
 export interface RateLimitDecision {
   readonly path: string;
-  readonly principal: Principal | null;
+  readonly principal: RequestPrincipal | null;
   readonly clientIp: string | null;
 }
 
@@ -110,7 +110,7 @@ export interface Context {
   /** @internal */
   readonly liveBuses: LiveBuses;
   /** @internal */
-  readonly auth: Principal | null;
+  readonly auth: RequestPrincipal | null;
   /**
    * WHICH cookie session authenticated this request — `null` for every other admission arm (the owner
    * fallback, forward-header/JWT SSO) and for an anonymous caller. Carried BESIDE the Principal, never on it:
@@ -160,7 +160,7 @@ export interface Context {
 export type ContextForRequest = (request: RequestFacts) => Context;
 
 interface RequestFacts {
-  readonly auth: Principal | null;
+  readonly auth: RequestPrincipal | null;
   readonly sessionId: SessionId | null;
   readonly csrfHeaderPresent: boolean;
   readonly clientIp: string | null;
@@ -172,7 +172,7 @@ interface RequestFacts {
  */
 export function createContext(parts: {
   readonly liveBuses: LiveBuses;
-  readonly auth: Principal | null;
+  readonly auth: RequestPrincipal | null;
   readonly sessionId: SessionId | null;
   readonly services: Services;
   readonly rateLimit: RateLimitGate;

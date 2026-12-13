@@ -35,7 +35,7 @@ interface CorpusDatabank {
 
 /** Author consent through real destinations and retain the native queued identity through executed reindexing. */
 export async function seedCorpusDatabank(root: ServerTestHarness): Promise<CorpusDatabank> {
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const member = await seedCorpusAccount(root);
   await seedCorpusConnections(root, principal);
   await seedCorpusConnections(root, member);

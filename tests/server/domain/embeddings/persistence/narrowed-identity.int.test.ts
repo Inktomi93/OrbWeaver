@@ -44,7 +44,7 @@ const INDEX_RUNS = [
 async function indexedLibrary(
   root: ServerTestHarness,
 ): Promise<{ readonly ownerId: UserId; readonly generationId: EmbedGenerationId; readonly fingerprint: string }> {
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   await seedCorpusConnections(root, principal);
   await caller.settings.updateUserSettingsSection({ section: "memory", patch: { enabled: true } });
@@ -72,7 +72,7 @@ async function indexedLibrary(
 async function searchOf(root: ServerTestHarness, ownerId: UserId): ReturnType<ServerTestHarness["services"]["search"]["search"]> {
   return await root.services.search.search({
     signal: new AbortController().signal,
-    ownerId: ownFunderOf(await root.principalFor(ownerId)),
+    ownerId: ownFunderOf(await root.requestPrincipalFor(ownerId)),
     query: "orbital ledger",
     over: "entities",
     scope: { kind: "owner" },
@@ -109,7 +109,7 @@ test.for(STORED_BEFORE_NARROWING)(
 
     root.app.detachStaleSpaceReindex();
     await root.settleBackground();
-    const admin = await root.principalFor(root.ownerId);
+    const admin = await root.requestPrincipalFor(root.ownerId);
     expect(await root.services.workloads.list({ caller: admin, ownerId: library.ownerId, status: "queued" })).toEqual([]);
     const after = await root.db
       .select({ generationId: embedGenerationTargets.generationId, fingerprint: embedGenerations.fingerprint })
@@ -176,7 +176,7 @@ test("a library stored under a fingerprint neither identity mints is a moved enc
   await root.db.update(embedGenerations).set({ fingerprint: "moved-encoder" }).where(eq(embedGenerations.id, library.generationId));
   const recall = root.services.search.knn({
     signal: new AbortController().signal,
-    ownerId: ownFunderOf(await root.principalFor(library.ownerId)),
+    ownerId: ownFunderOf(await root.requestPrincipalFor(library.ownerId)),
     query: "orbital ledger",
     topN: 5,
   });
@@ -194,6 +194,6 @@ test("boot leaves a moved encoder's stored fingerprint as it was and re-indexes 
 
   // Rewriting it would make the old encoder's vectors read as the current encoder's.
   expect(await storedTarget(root, library.ownerId)).toEqual({ generationId: library.generationId, fingerprint: "moved-encoder" });
-  const admin = await root.principalFor(root.ownerId);
+  const admin = await root.requestPrincipalFor(root.ownerId);
   expect(await root.services.workloads.list({ caller: admin, ownerId: library.ownerId, status: "queued" })).not.toEqual([]);
 });

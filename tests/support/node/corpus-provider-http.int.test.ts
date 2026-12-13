@@ -78,7 +78,7 @@ test("request-sensitive corpus embeddings preserve real near-duplicates without 
   await using provider = await createCorpusProviderServer(async (baseUrl) => (await createCorpusRecipeExecution(baseUrl)).execution);
   const transport = createCorpusProviderTransport(provider.baseUrl);
   await using root = await createServerHarness({ logLevel: "error", startJobs: false, providerFetch: transport.fetch, networkExecution: transport });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await root.services.settings.updateAppSettings({
     principal,
     partial: { corpusAutoindex: false, privateEndpointAllowlist: [new URL(provider.baseUrl).hostname] },
@@ -147,7 +147,7 @@ test("request-sensitive corpus embeddings preserve real near-duplicates without 
     throw new Error("native character search returned another output family");
   }
   expect(search.hits.map((hit) => hit.characterId).toSorted()).toEqual(pair.map((card) => card.id).toSorted());
-  const generation = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), "embed");
+  const generation = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.requestPrincipalFor(root.ownerId)), "embed");
   const inputs = [query, "An unrelated cobalt ferry leaves the estuary."];
   const batch = await generation.connection.embed(inputs, { signal: new AbortController().signal, inputType: "document" });
   const single = await generation.connection.embed(query, { signal: new AbortController().signal, inputType: "query" });

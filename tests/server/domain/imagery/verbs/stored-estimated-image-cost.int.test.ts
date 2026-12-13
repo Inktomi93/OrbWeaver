@@ -7,6 +7,7 @@
 // @subject packages/contracts/src/inference/usage.ts
 
 import type { TokenProvenance } from "@orb/contracts/chat";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { PortableImageryCall } from "@orb/contracts/imagery";
 import { portableImageryCallSchema } from "@orb/contracts/imagery";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
@@ -31,7 +32,7 @@ const fileEnvelopeSchema = z.looseObject({ execution: z.unknown(), images: z.unk
 
 /** The owner's image binding, then `n` pictures through it; the pictures' asset ids. */
 async function generatedPictures(root: ServerTestHarness, pictures: Uint8Array[], n: number): Promise<readonly AssetId[]> {
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
   const connection = await root.services.connection.create({
     principal: owner,
@@ -61,6 +62,7 @@ async function generatedPictures(root: ServerTestHarness, pictures: Uint8Array[]
       mode: "free",
       prompt: `A lantern on a quiet pier, take ${picture}.`,
       n: 1,
+      funder: ownFunderOf(owner),
     });
     assetIds.push(...generated.images.map((image) => image.assetId));
   }

@@ -2,6 +2,7 @@
 // @subject packages/server/src/domain/databank/verbs/list.ts
 
 import { STALE_INGEST_MS } from "@orb/contracts/databank";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, seedCorpusActors } from "@orb/testkit/node/composed";
 
@@ -10,7 +11,13 @@ test("totalCount is the count of the search's matches across the whole bank, bey
   const { owner } = await seedCorpusActors(root);
   const names = ["Harbour tides", "Harbour lights", "Harbour charts", "Orchard notes", "Lantern notes"];
   for (const name of names) {
-    await root.services.databank.createFromText({ signal: new AbortController().signal, principal: owner, name, text: `${name} body.` });
+    await root.services.databank.createFromText({
+      signal: new AbortController().signal,
+      principal: owner,
+      name,
+      text: `${name} body.`,
+      funder: ownFunderOf(owner),
+    });
   }
 
   const everything = await root.services.databank.list({ signal: new AbortController().signal, principal: owner });
@@ -32,12 +39,24 @@ test("totalCount is the count of the phase's documents, beyond the page and belo
   const stalledNames = ["Stalled tides", "Stalled lights"];
   const indexingNames = ["Fresh charts", "Fresh notes", "Fresh logs"];
   for (const name of stalledNames) {
-    await root.services.databank.createFromText({ signal: new AbortController().signal, principal: owner, name, text: `${name} body.` });
+    await root.services.databank.createFromText({
+      signal: new AbortController().signal,
+      principal: owner,
+      name,
+      text: `${name} body.`,
+      funder: ownFunderOf(owner),
+    });
   }
   // A document with canon, no chunks and an updatedAt that stopped moving is stalled; one written since is still indexing.
   clock.advance(STALE_INGEST_MS + 1);
   for (const name of indexingNames) {
-    await root.services.databank.createFromText({ signal: new AbortController().signal, principal: owner, name, text: `${name} body.` });
+    await root.services.databank.createFromText({
+      signal: new AbortController().signal,
+      principal: owner,
+      name,
+      text: `${name} body.`,
+      funder: ownFunderOf(owner),
+    });
   }
 
   const everything = await root.services.databank.list({ signal: new AbortController().signal, principal: owner });

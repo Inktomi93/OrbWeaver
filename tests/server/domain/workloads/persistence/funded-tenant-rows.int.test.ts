@@ -28,8 +28,8 @@ test("restart and a different retry caller preserve admitted funding and owned e
   await using lifetime = new AsyncDisposableStack();
   const wire = physicalWire();
   const root = lifetime.use(await createServerHarness({ db, providerFetch: wire.execute }));
-  const owner = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   await fundedOwner(root, owner);
   await fundedOwner(root, member);
   const ownCard = await card(root, member);
@@ -55,8 +55,8 @@ test("restart and a different retry caller preserve admitted funding and owned e
 test("owned distill delivers only admitted tenant bytes to the real provider boundary", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   await fundedOwner(root, member);
   const allowedText = "The authorized tenant repairs the orbital loom.";
   const foreignText = "The excluded tenant guards an unrelated private ledger.";
@@ -81,7 +81,7 @@ test("owned distill delivers only admitted tenant bytes to the real provider bou
 test("unfunded system paid jobs and their retries never borrow the saved owner binding", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute, secretBoxKey: SECRET_BOX_TEST_KEY });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await fundedOwner(root, owner);
   const subject = await card(root, owner);
   await root.settleBackground();
@@ -107,12 +107,12 @@ test("unfunded system paid jobs and their retries never borrow the saved owner b
 test("bulk memory uses admitted Utility funding but each room host's encoder window and accounting", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await fundedOwner(root, owner);
   await root.services.connection.setBinding({ principal: owner, task: "embed", connectionId: null });
   const ownerCaller = await root.internalCallerFor(owner.userId);
   await ownerCaller.settings.updateAppSettings({ partial: { memoryDefaults: { mode: "mixB", maxTier: 0 } } });
-  const hosts = [await root.principalFor((await root.actor()).id), await root.principalFor((await root.actor()).id)];
+  const hosts = [await root.requestPrincipalFor((await root.actor()).id), await root.requestPrincipalFor((await root.actor()).id)];
   const rooms: HostedFundingRoom[] = [];
   for (const [index, host] of hosts.entries()) {
     const connections = await fundedOwner(root, host);
@@ -228,8 +228,8 @@ test("bulk memory uses admitted Utility funding but each room host's encoder win
 test("a bulk refinery score spends the admitted funder and stamps each target without editing authored content", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   await fundedOwner(root, owner);
   await fundedOwner(root, member);
   const subjects = [await card(root, owner), await card(root, member)];

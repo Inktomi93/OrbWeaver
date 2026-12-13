@@ -2,7 +2,7 @@
 // This file may not import the rows tier; the corpus publication reads rows through `factories/rows/` captures.
 
 import { createCharacterSchema } from "@orb/contracts/character";
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { BUDDY_HATCH_PROMPT_NEVER } from "@orb/contracts/settings";
@@ -109,14 +109,14 @@ export async function seedRecallCorpus(root: ServerHarness, options: SeedRecallC
 }
 
 export interface CorpusActors {
-  readonly owner: Principal;
+  readonly owner: RequestPrincipal;
   readonly secondUserId: Awaited<ReturnType<ServerHarness["app"]["sessions"]["ensureUser"]>>;
   readonly connections: Awaited<ReturnType<typeof seedCorpusConnections>>;
 }
 
 /** Configure actual actors and hosted execution bindings through their owners, not a runtime resolver substitute. */
 export async function seedCorpusActors(root: ServerHarness, freshAccount = false): Promise<CorpusActors> {
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
   const connections = await seedCorpusConnections(root, owner);
   const secondUserId = freshAccount

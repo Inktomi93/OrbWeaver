@@ -172,7 +172,7 @@ test("another room's group character and an unknown id read alike, and a departe
   expect(missing).toBeInstanceOf(DomainNotFoundError);
 
   // A departed member reads this room as a stranger does, for its own author and for a seat alike.
-  const stranger = await h.root.principalFor((await h.root.actor()).id);
+  const stranger = await h.root.requestPrincipalFor((await h.root.actor()).id);
   await h.root.services.chat.selfLeave({ principal: member, chatId: h.chatId });
   const departed = await errorOf(authorPolicy(h, member, author));
   const outsider = await errorOf(authorPolicy(h, stranger, author));

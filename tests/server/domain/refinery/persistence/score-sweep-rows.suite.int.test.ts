@@ -53,8 +53,8 @@ async function snapshot(root: ServerTestHarness): Promise<{
 test("admitted singular and bulk estimates exactly match FILL/refresh execution without estimate effects", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   await fund(root, owner);
   await fund(root, member);
   const scored = await card(root, member, characterHandleSchema.parse("previously-scored"), { description: "A previously scored private member paragraph." });
@@ -205,9 +205,9 @@ test("admitted singular and bulk estimates exactly match FILL/refresh execution 
 test("real members and non-owner admins cannot start, estimate or clone a bulk refinery sweep", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
-  const admin = await root.principalFor((await root.actor({ role: "admin" })).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
+  const admin = await root.requestPrincipalFor((await root.actor({ role: "admin" })).id);
   const bulk = await root.services.workloads.start({ caller: owner, ownerId: owner.userId, mode: "bulk", input: FILL });
   await root.services.workloads.cancel({ caller: owner, id: bulk.id });
   await root.settleBackground();

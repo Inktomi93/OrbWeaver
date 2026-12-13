@@ -8,7 +8,6 @@
 // the canon still lands, un-indexed until a reindex; `substrate/queue-ingest`).
 
 import type { UploadResult } from "@orb/contracts/databank";
-import { ownFunderOf } from "@orb/contracts/identity";
 import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { sha256Hex } from "#primitives/content-hash";
@@ -20,7 +19,7 @@ import { activeSpaceModel } from "../substrate/active-space.ts";
 import { queueIngest } from "../substrate/queue-ingest.ts";
 
 export function createUpload(ctx: DatabankContext): DatabankService["upload"] {
-  return async ({ principal, bytes, mime, name, destination, signal }: UploadDocumentParams): Promise<UploadResult> => {
+  return async ({ principal, funder, bytes, mime, name, destination, signal }: UploadDocumentParams): Promise<UploadResult> => {
     const ownerId: UserId = principal.userId;
     const importHash = sha256Hex(bytes);
 
@@ -28,7 +27,7 @@ export function createUpload(ctx: DatabankContext): DatabankService["upload"] {
     const existing = await findByImportHash(ctx.db, ownerId, importHash);
     if (existing !== undefined) {
       await attachIngestDestination(ctx, principal, destination, importHash);
-      const counts = await ctx.countChunks({ documentIds: [existing.id], model: await activeSpaceModel(ctx, ownFunderOf(principal), signal) });
+      const counts = await ctx.countChunks({ documentIds: [existing.id], model: await activeSpaceModel(ctx, funder, signal) });
       return { document: toDocumentView(existing, counts.get(existing.id) ?? 0), outcome: "duplicate", ingest: "skipped" };
     }
 
@@ -61,7 +60,7 @@ export function createUpload(ctx: DatabankContext): DatabankService["upload"] {
       if (winner === undefined) {
         throw new DomainInternalFaultError("Atomic ingestion did not produce a document.");
       }
-      const counts = await ctx.countChunks({ documentIds: [winner.id], model: await activeSpaceModel(ctx, ownFunderOf(principal), signal) });
+      const counts = await ctx.countChunks({ documentIds: [winner.id], model: await activeSpaceModel(ctx, funder, signal) });
       return { document: toDocumentView(winner, counts.get(winner.id) ?? 0), outcome: "duplicate", ingest: "skipped" };
     }
 

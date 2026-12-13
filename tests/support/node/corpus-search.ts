@@ -169,7 +169,7 @@ async function nativeGroup(root: ServerTestHarness, caller: Caller, sources: Sou
   const chatId = room.chat.id;
   await caller.chat.updateTitle({ chatId, title: "Native search observatory" });
   await caller.chat.setGroupConfig({ chatId, config: { output: "per-speaker", cardScope: "scoped", policy: "list" } });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const turn = await root.services.chat.send({ principal, chatId, content: "Record both co-star witnesses beside the ledger.", timeZone: UTC_TIME_ZONE });
   for (let scene = 0; scene < DEFAULT_MEMORY_DEFAULTS.blockSize + DEFAULT_MEMORY_DEFAULTS.verbatimWindow; scene += 1) {
     await caller.chat.commitMessage({

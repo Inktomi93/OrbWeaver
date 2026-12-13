@@ -57,7 +57,7 @@ test("a document search whose generation's fingerprint is rewritten while the qu
     providerFetch,
     networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   const connection = await root.services.connection.create({
     principal: owner,
@@ -74,6 +74,7 @@ test("a document search whose generation's fingerprint is rewritten while the qu
     principal: owner,
     name: "lamp.txt",
     text: "The lamp is lit.",
+    funder: ownFunderOf(owner),
   });
   const ingested = await root.app.databankIngest.ingestDocument({ documentId: created.document.id, signal: new AbortController().signal });
   expect(ingested.failed).toEqual([]);

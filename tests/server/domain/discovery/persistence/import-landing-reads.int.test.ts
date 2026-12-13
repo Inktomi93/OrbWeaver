@@ -44,7 +44,7 @@ function startLanding(root: ServerTestHarness, handle: string, scene: string): P
 }
 
 async function createCard(root: ServerTestHarness, handle: string): Promise<CharacterId> {
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const card = await root.services.character.create({
     principal,
     input: createCharacterSchema.parse({ handle, name: handle, description: `${handle} keeps the lamps on the stair.` }),
@@ -84,14 +84,14 @@ test("a card question is grounded in no scene of a room still landing, and in it
     },
   });
   await using root = await createServerHarness({ providerFetch: physical.execute });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await seedCorpusConnections(root, principal);
   const card = await createCard(root, LANDING);
   expect(
     await root.services.discovery.distillCharacters({
       signal: new AbortController().signal,
       ownerId: root.ownerId,
-      funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
+      funderUserId: ownFunderOf(await root.requestPrincipalFor(root.ownerId)),
       characterId: card,
     }),
   ).toMatchObject({
@@ -102,7 +102,7 @@ test("a card question is grounded in no scene of a room still landing, and in it
     askPrompts.length = 0;
     expect(
       await root.services.discovery.askCard(
-        ownFunderOf(await root.principalFor(root.ownerId)),
+        ownFunderOf(await root.requestPrincipalFor(root.ownerId)),
         card,
         "Which lamps does the keeper count?",
         new AbortController().signal,

@@ -10,6 +10,7 @@
 // @subject packages/server/src/domain/imagery/persistence/portability-write.ts
 
 import { characterHandleSchema, createCharacterSchema, storedCharacterHandleSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { portableImageryCallSchema } from "@orb/contracts/imagery";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import type { PortableFile, PortableImportOutcome, PortableKind } from "@orb/contracts/portability";
@@ -41,7 +42,7 @@ const documentFileSchema = z.object({ characterHandles: z.array(z.string()) }).l
 
 async function createCharacter(root: ServerTestHarness, handle: string, name: string): Promise<CharacterId> {
   const created = await root.services.character.create({
-    principal: await root.principalFor(root.ownerId),
+    principal: await root.requestPrincipalFor(root.ownerId),
     input: createCharacterSchema.parse({ handle, name, description: "A wanderer maps the outer rings." }),
   });
   return created.id;
@@ -50,7 +51,7 @@ async function createCharacter(root: ServerTestHarness, handle: string, name: st
 /** One portrait of `subject` through the owner's own image binding, filed in the subject's gallery. */
 async function portraitOf(root: ServerTestHarness, pictures: Uint8Array[], subject: CharacterId): Promise<AssetId> {
   pictures.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
   const connection = await root.services.connection.create({
     principal: owner,
@@ -79,6 +80,7 @@ async function portraitOf(root: ServerTestHarness, pictures: Uint8Array[], subje
     subjectCharacterId: subject,
     gallery: { subjectCharacterId: subject },
     n: 1,
+    funder: ownFunderOf(owner),
   });
   const [image] = picture.images;
   if (image === undefined) {
@@ -90,10 +92,11 @@ async function portraitOf(root: ServerTestHarness, pictures: Uint8Array[], subje
 async function uploadDocument(root: ServerTestHarness): Promise<DocumentId> {
   const { document } = await root.services.databank.upload({
     signal: new AbortController().signal,
-    principal: await root.principalFor(root.ownerId),
+    principal: await root.requestPrincipalFor(root.ownerId),
     bytes: new TextEncoder().encode("The outer rings drift one degree each cycle."),
     mime: TEXT_MIME,
     name: DOCUMENT_NAME,
+    funder: ownFunderOf(await root.requestPrincipalFor(root.ownerId)),
   });
   return document.id;
 }
@@ -135,8 +138,8 @@ async function importedSubjects(root: ServerTestHarness, assetId: AssetId): Prom
 
 test("a handoff copy of a card stored outside the alphabet lands under an in-alphabet handle", async () => {
   await using root = await createServerHarness();
-  const owner = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   const characterId = await createCharacter(root, "wanderer", NAME);
   const { chat } = await root.services.chat.startChat({ principal: owner, characterIds: [characterId], title: "Outer rings" });
   await root.db.update(characters).set({ handle: LEGACY_HANDLE }).where(eq(characters.id, characterId));
@@ -161,7 +164,7 @@ test("a handoff copy of a card stored outside the alphabet lands under an in-alp
 test("a card stored outside the alphabet keeps its gallery, databank and imagery links through a library round trip", { tags: "slow" }, async () => {
   const pictures: Uint8Array[] = [];
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR), providerFetch: imageProvider(IMAGE_MODEL, pictures) });
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   const characterId = await createCharacter(source, "wanderer", NAME);
   const assetId = await portraitOf(source, pictures, characterId);
   const documentId = await uploadDocument(source);
@@ -173,7 +176,7 @@ test("a card stored outside the alphabet keeps its gallery, databank and imagery
 
   await using target = await signedInBox();
   const status = (await restoreBundle(target, bundle)).status;
-  const principal = await target.principalFor(target.ownerId);
+  const principal = await target.requestPrincipalFor(target.ownerId);
   const restored = (await (await target.internalCallerFor(target.ownerId)).character.list({})).items.filter((item) => item.name === NAME);
   const restoredIds = restored.map((item) => item.id);
   const gallery = await gallerySubjects(target, assetId);
@@ -199,7 +202,7 @@ test("a card stored outside the alphabet keeps its gallery, databank and imagery
 test("a databank or imagery file naming a synthetic group handle attaches nothing to the group row", async () => {
   const pictures: Uint8Array[] = [];
   await using root = await signedInBox({ providerFetch: imageProvider(IMAGE_MODEL, pictures) });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const characterId = await createCharacter(root, "wanderer", NAME);
   const { chat } = await root.services.chat.startChat({ principal: owner, characterIds: [characterId], title: "Outer rings" });
   const group = await root.services.character.mintSyntheticGroupCharacter({ ownerId: root.ownerId, chatId: chat.id });
@@ -237,7 +240,7 @@ async function roomWithGroupRow(
   characterIds: readonly CharacterId[],
 ): Promise<{ readonly chatId: ChatId; readonly groupId: CharacterId }> {
   const { chat } = await root.services.chat.startChat({
-    principal: await root.principalFor(root.ownerId),
+    principal: await root.requestPrincipalFor(root.ownerId),
     characterIds: [...characterIds],
     title: "Outer rings",
   });
@@ -256,7 +259,7 @@ async function refusal(attempt: Promise<unknown>): Promise<string> {
 
 test("a synthetic group row can neither found a room nor join one", async () => {
   await using root = await createServerHarness();
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const { chatId, groupId } = await roomWithGroupRow(root, [await createCharacter(root, "wanderer", NAME)]);
   const founded = await refusal(root.services.chat.startChat({ principal: owner, characterIds: [groupId], title: "Group squat" }));
   const joined = await refusal(root.services.chat.addCharacterToChat({ principal: owner, chatId, characterId: groupId }));
@@ -266,8 +269,8 @@ test("a synthetic group row can neither found a room nor join one", async () => 
 
 test("a handoff copies a room's cards but never its seated synthetic group row", async () => {
   await using root = await createServerHarness();
-  const owner = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   const keeperId = await createCharacter(root, "keeper", "Keeper");
   const { chatId, groupId } = await roomWithGroupRow(root, [await createCharacter(root, "wanderer", NAME), keeperId]);
   const groupName = (await root.services.character.get({ principal: owner, characterId: groupId })).name;
@@ -287,7 +290,7 @@ test("a handoff copies a room's cards but never its seated synthetic group row",
 
 test("a synthetic group row cannot be duplicated, and a fork drops its seat", async () => {
   await using root = await createServerHarness();
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const characterId = await createCharacter(root, "wanderer", NAME);
   const keeperId = await createCharacter(root, "keeper", "Keeper");
   const { chatId, groupId } = await roomWithGroupRow(root, [characterId, keeperId]);
@@ -316,7 +319,7 @@ const galleryFileSchema = z
 test("an owner's export names no synthetic group row as a gallery, databank or imagery subject", async () => {
   const pictures: Uint8Array[] = [];
   await using root = await signedInBox({ providerFetch: imageProvider(IMAGE_MODEL, pictures) });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const { groupId } = await roomWithGroupRow(root, [await createCharacter(root, "wanderer", NAME)]);
   const assetId = await portraitOf(root, pictures, groupId);
   const documentId = await uploadDocument(root);

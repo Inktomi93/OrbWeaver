@@ -397,7 +397,7 @@ export async function fundingConnection<T extends Task>(args: {
     signal: new AbortController().signal,
     task,
     connectionId: row.id,
-    principal: await args.harness.principalFor(args.harness.ownerId),
+    principal: await args.harness.requestPrincipalFor(args.harness.ownerId),
     reach: args.reach,
   });
   return resolvedFor(resolved, task);
@@ -417,9 +417,9 @@ export async function pinGeneration(
   task: EmbeddingTask,
   connectionId: Resolved["connectionId"],
 ): Promise<Awaited<ReturnType<Fixtures["app"]["embeddings"]["resolveGeneration"]>>> {
-  await harness.services.connection.setBinding({ principal: await harness.principalFor(harness.ownerId), task, connectionId });
+  await harness.services.connection.setBinding({ principal: await harness.requestPrincipalFor(harness.ownerId), task, connectionId });
   await harness.settleBackground();
-  const generation = await harness.app.embeddings.resolveGeneration(ownFunderOf(await harness.principalFor(harness.ownerId)), task);
+  const generation = await harness.app.embeddings.resolveGeneration(ownFunderOf(await harness.requestPrincipalFor(harness.ownerId)), task);
   await harness.settleBackground();
   return generation;
 }

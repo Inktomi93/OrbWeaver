@@ -7,7 +7,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCharacterSchema } from "@orb/contracts/character";
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { CADENCE_INTERVAL_MS } from "@orb/contracts/workloads";
@@ -40,7 +40,7 @@ const COVER_ADDRESS = "93.184.215.14";
 export interface GcBox {
   readonly root: ServerTestHarness;
   readonly cas: ReturnType<typeof casOf>;
-  readonly principal: Principal;
+  readonly principal: RequestPrincipal;
   readonly images: Uint8Array[];
   /** The box's database hold, for a case that parks a statement mid-sweep. */
   readonly hold: HeldDb["hold"];
@@ -105,7 +105,7 @@ export async function openBox(
       ...(options.logLevel === undefined ? {} : { logLevel: options.logLevel }),
     }),
   );
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await root.services.settings.updateAppSettings({ principal, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
   // A committed message resolves the room's chat connection even when nothing generates; nothing here calls it.
   await seedCorpusConnections(root, principal);

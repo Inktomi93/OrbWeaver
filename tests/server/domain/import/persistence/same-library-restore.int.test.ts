@@ -9,7 +9,8 @@
 // matches by its stored key without an export. A persona file names its avatar by content hash, so a persona with art
 // is found again too.
 import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
-import type { Principal } from "@orb/contracts/identity";
+import type { RequestPrincipal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import type { PortableImportOutcome } from "@orb/contracts/portability";
@@ -134,7 +135,7 @@ function libraryWire(): Disposable & { readonly execute: typeof fetch; readonly 
  *  a tag and a script, and two plain characters; a persona, a preset, a theme, a loose book, a databank document, a
  *  gallery item and a generated picture; and a room with two turns and a swipe. Returns the warden's id. */
 async function livedInLibrary(root: ServerTestHarness, pictures: Uint8Array[]): Promise<CharacterId> {
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
   await seedCorpusConnections(root, owner);
   const art = await root.services.assets.store({
@@ -180,6 +181,7 @@ async function livedInLibrary(root: ServerTestHarness, pictures: Uint8Array[]): 
     principal: owner,
     name: "Field Notes",
     text: "The bridge was built in spring.",
+    funder: ownFunderOf(owner),
   });
   await root.services.assets.addToGallery({ principal: owner, assetId: art.assetId });
   await generatePicture(root, owner, pictures);
@@ -199,7 +201,7 @@ async function livedInLibrary(root: ServerTestHarness, pictures: Uint8Array[]): 
   return warden.id;
 }
 
-async function generatePicture(root: ServerTestHarness, owner: Principal, pictures: Uint8Array[]): Promise<void> {
+async function generatePicture(root: ServerTestHarness, owner: RequestPrincipal, pictures: Uint8Array[]): Promise<void> {
   const connection = await root.services.connection.create({
     principal: owner,
     providerId: CUSTOM_OPENAI_PROVIDER_ID,
@@ -226,6 +228,7 @@ async function generatePicture(root: ServerTestHarness, owner: Principal, pictur
     mode: "free",
     prompt: "The bridge at dusk.",
     n: 1,
+    funder: ownFunderOf(owner),
   });
 }
 
@@ -276,7 +279,7 @@ test("a character edited after the backup keeps the edit, and the backup's versi
   const edited = "A warden who has seen the bridge fall.";
   await root.services.character.update({
     signal: new AbortController().signal,
-    principal: await root.principalFor(root.ownerId),
+    principal: await root.requestPrincipalFor(root.ownerId),
     characterId: wardenId,
     input: { description: edited },
   });
@@ -297,7 +300,7 @@ test("a persona with an avatar restored onto its own library adds no persona, an
   tags: ["slow"],
 }, async () => {
   await using root = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const art = await root.services.assets.store({
     automationDepth: 0,
     principal: owner,
@@ -320,7 +323,7 @@ test("a persona with an avatar restored onto its own library adds no persona, an
 
   await using target = await signedInBox();
   expect(await restoreBundleTally(target, bundle)).toMatchObject({ status: "succeeded", skipped: 0, failed: 0 });
-  const restored = (await target.services.persona.list({ principal: await target.principalFor(target.ownerId) })).filter(
+  const restored = (await target.services.persona.list({ principal: await target.requestPrincipalFor(target.ownerId) })).filter(
     (persona) => persona.name === traveller.name,
   );
   expect(restored.map((persona) => persona.avatarHash)).toEqual([art.hash]);
@@ -338,7 +341,7 @@ async function restoreCard(root: ServerTestHarness, filename: string, bytes: Uin
 test("an imported card restored onto its own library matches by its stored key and never runs the exporter", { tags: ["slow"] }, async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
   const made = await source.services.character.create({
-    principal: await source.principalFor(source.ownerId),
+    principal: await source.requestPrincipalFor(source.ownerId),
     input: createCharacterSchema.parse({ handle: WARDEN, name: "Warden", description: WARDEN_DESCRIPTION }),
   });
   const card = await source.http.request(exportCharacterPath(made.id));
@@ -374,7 +377,7 @@ test("a lived-in library restored into an empty one reproduces every row", { tag
 
 test("a room the backup carries is not matched to a different room of a deleted and re-created primary created at the same time", async () => {
   await using root = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   // A room commits a turn only under a bound chat connection; no turn here reaches the provider.
   await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
   await seedCorpusConnections(root, owner);

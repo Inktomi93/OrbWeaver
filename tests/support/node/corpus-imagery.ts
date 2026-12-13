@@ -1,6 +1,7 @@
 // Native generation/import provenance stays private; valid vendor pixels are supplied separately at HTTP.
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { portableImageryCallSchema } from "@orb/contracts/imagery";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import type { PortableFile } from "@orb/contracts/portability";
@@ -34,7 +35,7 @@ interface CorpusImagery {
 
 /** Produce three native cohorts, retain exact reuse receipts and import only an actually exported file. */
 export async function seedCorpusImagery(root: ServerTestHarness, foreignUserId: ServerTestHarness["ownerId"]): Promise<CorpusImagery> {
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   const character = await caller.character.create({
     input: createCharacterSchema.parse({ handle: "corpus-native-imagery", name: "Portrait witness", description: "A witness records the orbital loom." }),
@@ -60,7 +61,7 @@ export async function seedCorpusImagery(root: ServerTestHarness, foreignUserId: 
   });
   await caller.connection.setBinding({ task: "generateImage", connectionId: connection.id });
   // A request with a customized count never reads or seeds the reuse rows, so the reuse cohorts use the default count.
-  const params = { caller: principal, chatId: room.chat.id, subjectCharacterId: character.id, mode: "character" } as const;
+  const params = { caller: principal, chatId: room.chat.id, subjectCharacterId: character.id, mode: "character", funder: ownFunderOf(principal) } as const;
   const first = await seedImageryGenerationsRows(root, { automationDepth: 0, signal: new AbortController().signal, ...params, reuse: "never" });
   const tied = await seedImageryGenerationsRows(root, { automationDepth: 0, signal: new AbortController().signal, ...params, reuse: "never" });
   const equalReuse = await seedImageryGenerationsRows(root, { automationDepth: 0, signal: new AbortController().signal, ...params, reuse: "prefer" });

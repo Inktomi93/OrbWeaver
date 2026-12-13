@@ -15,7 +15,7 @@ import { createCorpusHarness, loadCorpusFixture } from "./corpus.ts";
 import { captureCorpusCookieIdentity } from "./corpus-auth.ts";
 import { captureCookieAuth } from "./corpus-seed.ts";
 import { expect, test } from "./fixtures.ts";
-import { createServerHarness } from "./server.ts";
+import { createServerHarness, INTERNAL_CALLER_USER_AGENT } from "./server.ts";
 import { createTestLogger } from "./test-logger.ts";
 
 const PASSWORD = "native-shared-member-login-password";
@@ -215,8 +215,12 @@ test("local corpus admission is prepared after the last clone and cannot cross v
   expect((await captureCorpusCookieIdentity(root, ownerView, ownerAdmission.cookie)).viewer).toEqual(owner);
   expect((await captureCorpusCookieIdentity(root, memberView, memberAdmission.cookie)).viewer).toEqual(member);
   // The clone began with no session, so each re-authentication minted its own fresh session there.
-  const minted = await root.db.select({ id: sessions.id, userId: sessions.userId }).from(sessions).where(inArray(sessions.userId, accountIds));
-  expect(minted.map((row) => row.userId).toSorted()).toEqual(accountIds.toSorted());
+  const minted = await root.db
+    .select({ id: sessions.id, userId: sessions.userId, userAgent: sessions.userAgent })
+    .from(sessions)
+    .where(inArray(sessions.userId, accountIds));
+  const loggedIn = minted.filter((row) => row.userAgent !== INTERNAL_CALLER_USER_AGENT);
+  expect(loggedIn.map((row) => row.userId).toSorted()).toEqual(accountIds.toSorted());
   // A password rotation revokes only the rotated member's cookie, and a logout revokes only the owner's.
   const rotated = await captureCookieAuth(root, await root.principalFor(memberView.userId), `rotated-${root.ids.uuid()}`);
   expect(rotated.identity).toEqual(memberAdmission.identity);

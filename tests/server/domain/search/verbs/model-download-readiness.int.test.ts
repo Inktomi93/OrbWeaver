@@ -123,7 +123,7 @@ test("a chat recall's digest search says the encoder is downloading, then waits 
   tags: ["slow"],
 }, async () => {
   await using box = await downloadBox("hold");
-  const owner = await box.root.principalFor(box.root.ownerId);
+  const owner = await box.root.requestPrincipalFor(box.root.ownerId);
   const room = await box.root.services.chat.startChat({ principal: owner, characterIds: [], opening: "none" });
   const cancel = new AbortController();
   let downloadingTold = 0;
@@ -131,7 +131,7 @@ test("a chat recall's digest search says the encoder is downloading, then waits 
   const recall = box.root.services.search
     .digests(
       {
-        ownerId: ownFunderOf(await box.root.principalFor(box.root.ownerId)),
+        ownerId: ownFunderOf(await box.root.requestPrincipalFor(box.root.ownerId)),
         scope: { chat: room.chat.id },
         queryText: "the lighthouse at dusk",
         mode: "mixB",

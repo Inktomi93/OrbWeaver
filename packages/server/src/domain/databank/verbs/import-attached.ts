@@ -10,8 +10,8 @@ import type { DatabankService } from "../contract/service.ts";
 export function createImportAttached(
   verbs: Pick<DatabankService, "upload" | "attachGlobal" | "attachToCharacter" | "attachToChat">,
 ): ImportAttachedDocument<AbortSignal> {
-  return async ({ principal, bytes, mime, name, scopes, signal }) => {
-    const { document, outcome } = await verbs.upload({ principal, bytes, mime, name, signal });
+  return async ({ principal, funder, bytes, mime, name, scopes, signal }) => {
+    const { document, outcome } = await verbs.upload({ principal, funder, bytes, mime, name, signal });
     const documentId = document.id;
     if (scopes.global) {
       await verbs.attachGlobal({ principal, documentId });

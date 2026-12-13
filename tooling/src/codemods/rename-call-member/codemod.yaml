@@ -1,0 +1,14 @@
+schema_version: "1.0"
+name: "rename-call-member"
+version: "0.1.0"
+description: "Call another member of the same object, `o.from(...)` to `o.to(...)`, in only the files a plan names."
+author: "Orbweaver"
+license: "AGPL-3.0-only"
+targets:
+  languages: ["typescript", "tsx"]
+capabilities: []
+workflows:
+  - name: main
+    default: true
+    path: workflow.ts
+engine: "2.2"

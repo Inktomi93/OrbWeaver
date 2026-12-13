@@ -65,7 +65,7 @@ test("a forced first reply claims the unstarted room before its canon and accoun
   expect(await listed()).toBe(false);
   expect(await h.root.services.stats.overview(h.owner.userId)).toBeNull();
   // The claim sits behind the host and seat gates: neither refusal may turn the husk into a real room.
-  const stranger = await h.root.principalFor((await h.root.actor()).id);
+  const stranger = await h.root.requestPrincipalFor((await h.root.actor()).id);
   await expect(h.root.services.chat.forceCharacterTurn({ principal: stranger, chatId: h.chatId, characterId: aria.id })).rejects.toBeInstanceOf(
     ChatNotFoundError,
   );
@@ -122,7 +122,7 @@ test.for(SEND_REFUSALS)(
   "a send refused for $name leaves the unstarted room unclaimed, and a valid send then claims it",
   async ({ code, request, heard: refusedHeard }) => {
     await using h = await textRoom(["The first reply."]);
-    const stranger = await h.root.principalFor((await h.root.actor()).id);
+    const stranger = await h.root.requestPrincipalFor((await h.root.actor()).id);
     const store = async (principal: typeof h.owner): Promise<AssetId> =>
       (
         await h.root.services.assets.store({

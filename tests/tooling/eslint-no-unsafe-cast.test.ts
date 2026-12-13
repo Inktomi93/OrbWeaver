@@ -484,6 +484,22 @@ test.for([
     source: "declare const own: unique symbol;\ninterface Own { readonly [own]: true; readonly bare: number }\nexport const a = {} as Own;",
     found: "plain value named as a brand",
   },
+  // `RequestPrincipal` has this shape: an ambient mark on a class-branded parent, so a cast from the parent forges it.
+  ...[
+    { operand: "parent", label: "the class-branded parent" },
+    { operand: "{ ...parent }", label: "a spread of the class-branded parent" },
+  ].map(({ operand, label }) => ({
+    name: `${label} cast to the witness that extends it`,
+    source: [
+      "declare class ParentMint { private parentMint(): void }",
+      "interface Parent extends ParentMint { readonly bare: number }",
+      "declare const admitted: unique symbol;",
+      "interface Admitted extends Parent { readonly [admitted]: true }",
+      "declare const parent: Parent;",
+      `export const a = ${operand} as Admitted;`,
+    ].join("\n"),
+    found: "plain value named as a brand",
+  })),
   {
     name: "a shape cast to itself and a member keyed by a registry symbol, which any file can build",
     source: 'const shared = Symbol.for("tag");\nexport const a = (value: Shape) => value as Shape & { readonly [shared]: true };',

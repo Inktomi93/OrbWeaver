@@ -2,7 +2,7 @@
 // fields collapse into one principal: Principal (resolved at the entry seam) — the verb gates on the
 // principal it is handed. Handle/password strings are raw here, validated at the verb/transport boundary.
 
-import type { Principal, UserRole } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal, UserRole } from "@orb/contracts/identity";
 import type { CharacterId, ExternalId, Handle, SessionId, UserId } from "@orb/kit/ids";
 
 export interface AdminActorParams {
@@ -60,6 +60,8 @@ export interface RevokeUserSessionsParams extends AdminActorParams {
 }
 
 export interface EmbedCharacterCardParams extends AdminActorParams {
+  /** The embed runs on the caller's own encoder, so it takes the request's Principal. */
+  readonly principal: RequestPrincipal;
   readonly characterId: CharacterId;
   readonly signal: AbortSignal;
 }

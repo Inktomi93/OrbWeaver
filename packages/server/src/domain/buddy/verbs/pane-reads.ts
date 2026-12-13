@@ -21,7 +21,7 @@ import { selectLatestSessionBuild } from "../persistence/builds.ts";
 import { workspaceBudget } from "../persistence/limits.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
 import { selectSession } from "../persistence/workspace.ts";
-import { requireCallerAgent } from "../substrate/agent.ts";
+import { admitOwnerFunder, requireCallerAgent } from "../substrate/agent.ts";
 import { throwIfCancelled } from "../substrate/cancellation.ts";
 import { recordUsages, spendOf } from "../substrate/context.ts";
 
@@ -29,9 +29,10 @@ import { recordUsages, spendOf } from "../substrate/context.ts";
 // connection with no cost shows no rates: money is never shown for it. The caller's cancel stops the resolve and ends
 // the read as a cancel, never as "no model".
 async function boundConnection(ctx: BuddyContext, principal: Principal, signal: AbortSignal): Promise<BuddyBudgetConnection | null> {
+  const funder = await admitOwnerFunder(ctx, principal.userId);
   let resolved: Awaited<ReturnType<BuddyContext["resolveBuddyConnection"]>>;
   try {
-    resolved = await ctx.resolveBuddyConnection(principal, signal);
+    resolved = await ctx.resolveBuddyConnection(funder, signal);
   } catch (err) {
     throwIfCancelled(signal, err);
     if (err instanceof NoConnectionError) {

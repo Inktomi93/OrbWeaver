@@ -221,7 +221,8 @@ export interface PluginHostOps {
    *  (connection). Cost VISIBILITY rides the stats domain off the imagery write itself. */
   readonly imagery: {
     readonly generatePicture: (req: {
-      readonly authorUserId: UserId;
+      /** The installer as the bridge's fresh enabled read admitted them: the picture spends their image connection. */
+      readonly authorUserId: AdmittedFunder;
       readonly chatId: ChatId;
       readonly args: GenerateImageActionArgs;
       /** The CHILD depth each new picture's `asset.created` carries. */
@@ -314,7 +315,12 @@ export interface PluginHostOps {
    *  + dedups the text and ENQUEUES the ingest workload (the indexer auto-runs). Owner-scoped by construction:
    *  the bridge closes the installer over this, a guest names only the document. Returns the new document id. */
   readonly databank: {
-    readonly ingest: (req: { readonly installerUserId: UserId; readonly name: string; readonly text: string; readonly signal: AbortSignal }) => Promise<{
+    readonly ingest: (req: {
+      readonly installerUserId: AdmittedFunder;
+      readonly name: string;
+      readonly text: string;
+      readonly signal: AbortSignal;
+    }) => Promise<{
       readonly documentId: SandboxWireId<DocumentId>;
     }>;
   };

@@ -106,9 +106,9 @@ test("a bulk memory sweep sends nothing to a disabled owner's encoder and record
       .select({ active: embedSpaceState.activeGenerationId, candidate: embedSpaceState.candidateGenerationId })
       .from(embedSpaceState)
       .where(and(eq(embedSpaceState.ownerId, ownerId), eq(embedSpaceState.scope, "memory")));
-  const admin = await root.principalFor(root.ownerId);
-  const kept = await root.principalFor((await root.actor()).id);
-  const gone = await root.principalFor((await root.actor()).id);
+  const admin = await root.requestPrincipalFor(root.ownerId);
+  const kept = await root.requestPrincipalFor((await root.actor()).id);
+  const gone = await root.requestPrincipalFor((await root.actor()).id);
   await indexedOwner(root, kept, CORPUS_EMBED_MODEL);
   await indexedOwner(root, gone, CORPUS_ALTERNATE_EMBED_MODEL);
   await root.settleBackground();

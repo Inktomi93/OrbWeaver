@@ -4,6 +4,7 @@
 // name and chunks alike, while the host's own document keeps its macros. A member's global documents credit the
 // room (membership widening), so both owners' chunks sit in one embedding space through their own sweeps.
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -29,6 +30,7 @@ async function bankedRoom(h: ChatRoot, memberDocuments: readonly { readonly name
       principal: member,
       name: document.name,
       text: document.text,
+      funder: ownFunderOf(member),
     });
     await h.root.services.databank.attachGlobal({ principal: member, documentId: created.document.id });
     await ingest(h, created.document.id);

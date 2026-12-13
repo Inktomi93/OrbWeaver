@@ -26,7 +26,7 @@ import type {
 } from "@orb/contracts/character";
 import type { ListCharacterIds } from "@orb/contracts/embeddings";
 import type { EmitDomainEvent } from "@orb/contracts/events";
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import type { BumpStatsCanonVersion, PrepareCanonRetirement } from "@orb/contracts/stats";
 import type { AttachCardTagByNameOp, DetachCardTagOp } from "@orb/contracts/tag";
@@ -79,7 +79,11 @@ type ResolveGreetingTemplateOp = (args: {
  *  the caller's Utility-role preset over the `greeting_studio` posture —
  *  the same for BOTH studio kinds, so the op carries no `kind` (per-template sampling is deleted, owner
  *  ruling; `kind` still selects the TEMPLATE, on `resolveGreetingTemplate`). */
-type GenerateGreetingTextOp = (args: { readonly caller: Principal; readonly prompt: string; readonly signal: AbortSignal }) => Promise<GeneratedGreeting>;
+type GenerateGreetingTextOp = (args: {
+  readonly caller: RequestPrincipal;
+  readonly prompt: string;
+  readonly signal: AbortSignal;
+}) => Promise<GeneratedGreeting>;
 
 /** DI bundle every character verb closes over. */
 export interface CharacterContext {

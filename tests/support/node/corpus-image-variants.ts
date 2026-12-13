@@ -1,7 +1,7 @@
 // Real admission, funded imagery and native cookie routes author this private output family; capture never writes canon.
 
 import { createCharacterSchema } from "@orb/contracts/character";
-import { CSRF_HEADER, viewerViewSchema } from "@orb/contracts/identity";
+import { CSRF_HEADER, ownFunderOf, viewerViewSchema } from "@orb/contracts/identity";
 import { extractedPromptSchema, generatedPictureSchema, generationProvenanceSchema } from "@orb/contracts/imagery";
 import type { Task } from "@orb/contracts/inference";
 import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
@@ -137,7 +137,7 @@ async function provenance(auth: NativeAuth, assetId: TrpcInput<"imagery.readProv
 
 /** The same production root resolves every role, reads owned sources, stores bytes and gates native reads. */
 export async function seedCorpusImageVariants(root: ServerTestHarness, wire: CorpusImageWire, ownerPassword: string): Promise<CorpusImageVariants> {
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   const previous = await caller.connection.listBindings();
   const credential = await seedUserCredentialRows(root, { principal, provider: CUSTOM_OPENAI_PROVIDER_ID, key: CORPUS_VARIANT_KEY });
@@ -285,6 +285,7 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
       mode: "free",
       prompt: `  ${CORPUS_VARIANT_FREE_PROMPT}  `,
       n: 1,
+      funder: ownFunderOf(principal),
     });
     const captioned = await seedImageryGenerationsRows(root, {
       automationDepth: 0,
@@ -294,6 +295,7 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
       subjectCharacterId: character.id,
       reuse: "never",
       n: 1,
+      funder: ownFunderOf(principal),
     });
     const warning = await seedImageryGenerationsRows(root, {
       automationDepth: 0,
@@ -304,6 +306,7 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
       prompt: CORPUS_VARIANT_OVERRIDE,
       useAvatarReference: true,
       n: 1,
+      funder: ownFunderOf(principal),
     });
     const source = free.picture.images[0];
     if (source === undefined) {

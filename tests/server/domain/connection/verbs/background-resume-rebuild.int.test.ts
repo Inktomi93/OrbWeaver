@@ -7,7 +7,7 @@
 // cannot fund the width probe, so that preview answers the move unprobed; the switch's own write probes once it lands
 // and undoes itself when the width is wrong.
 
-import type { Principal } from "@orb/contracts/identity";
+import type { RequestPrincipal } from "@orb/contracts/identity";
 import { ownFunderOf } from "@orb/contracts/identity";
 import type { DeclaredCapability } from "@orb/contracts/inference";
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
@@ -28,7 +28,7 @@ const REBUILD_KINDS = ["index", "databank-reindex", "memory-backfill"] as const;
 
 interface Box {
   readonly root: ServerTestHarness;
-  readonly principal: Principal;
+  readonly principal: RequestPrincipal;
   readonly encoder: UserConnectionId;
 }
 
@@ -45,9 +45,9 @@ async function boundEncoder(stack: AsyncDisposableStack): Promise<Box> {
     },
   });
   const root = stack.use(await createServerHarness({ providerFetch: physical.execute, startJobs: false, logLevel: "error" }));
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const seeded = await seedCorpusConnections(root, principal);
-  await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), "embed");
+  await root.app.embeddings.resolveGeneration(ownFunderOf(await root.requestPrincipalFor(root.ownerId)), "embed");
   await root.settleBackground();
   return { root, principal, encoder: seeded.embed.id };
 }

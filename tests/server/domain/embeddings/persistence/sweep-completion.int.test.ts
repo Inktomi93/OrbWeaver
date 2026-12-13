@@ -40,9 +40,9 @@ test("actual owned and bulk vector sweeps complete exactly their covered owners 
     images: [],
   });
   await using root = await createServerHarness({ providerFetch: wire.execute, startJobs: false });
-  const owner = await root.principalFor(root.ownerId);
-  const neighbor = await root.principalFor((await root.actor()).id);
-  const bystander = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const neighbor = await root.requestPrincipalFor((await root.actor()).id);
+  const bystander = await root.requestPrincipalFor((await root.actor()).id);
   for (const principal of [owner, neighbor, bystander]) {
     await seedCorpusConnections(root, principal);
   }

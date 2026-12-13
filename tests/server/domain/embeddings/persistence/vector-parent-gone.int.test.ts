@@ -79,8 +79,8 @@ function embedEdge(): EmbedEdge {
   };
 }
 
-async function bindEmbedder(root: ServerTestHarness): Promise<Awaited<ReturnType<ServerTestHarness["principalFor"]>>> {
-  const host = await root.principalFor(root.ownerId);
+async function bindEmbedder(root: ServerTestHarness): Promise<Awaited<ReturnType<ServerTestHarness["requestPrincipalFor"]>>> {
+  const host = await root.requestPrincipalFor(root.ownerId);
   const connection = await root.services.connection.create({
     principal: host,
     providerId: "lm-studio",
@@ -95,7 +95,7 @@ async function bindEmbedder(root: ServerTestHarness): Promise<Awaited<ReturnType
 }
 
 async function embedSpace(root: ServerTestHarness, ownerId: UserId): Promise<{ readonly space: string }> {
-  const generation = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(ownerId)), "embed");
+  const generation = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.requestPrincipalFor(ownerId)), "embed");
   return generation;
 }
 
@@ -250,6 +250,7 @@ test("a document chunk lands nothing once its document is gone", async () => {
     principal: host,
     name: "gone document",
     text: "A document the reader deletes.",
+    funder: ownFunderOf(host),
   });
   await root.settleBackground();
   await root.db.delete(documentChunks).where(eq(documentChunks.documentId, document.id));
@@ -283,7 +284,7 @@ test("an image below the floor whose asset is deleted before its skip verdict la
     images: [],
   });
   await using root = await createServerHarness({ db: held.db, providerFetch: physical.execute, startJobs: false, logLevel: "error" });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   // Stored before any embedder exists, so no write-time indexing runs ahead of the case.
   const [kept, gone] = await Promise.all(
     [root.idSource.typeId(ID_PREFIX.asset), root.idSource.typeId(ID_PREFIX.asset)].map(

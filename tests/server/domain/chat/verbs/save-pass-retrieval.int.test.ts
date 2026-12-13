@@ -7,6 +7,7 @@
 // @subject packages/server/src/domain/chat/verbs/edit.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -92,7 +93,13 @@ async function saveRoom(replaceString: string): Promise<SaveRoom> {
   const keeperId = await card("save-keeper", "Keeper", ["The lamp is lit.", "A lamp gutters."]);
   const guestId = await card("save-guest", "Guest", ["The guest lifts a lamp."]);
 
-  const lore = await root.services.databank.createFromText({ signal: new AbortController().signal, principal: owner, name: "room-lore.txt", text: LORE });
+  const lore = await root.services.databank.createFromText({
+    signal: new AbortController().signal,
+    principal: owner,
+    name: "room-lore.txt",
+    text: LORE,
+    funder: ownFunderOf(owner),
+  });
   const ingested = await root.app.databankIngest.ingestDocument({ documentId: lore.document.id, signal: new AbortController().signal });
   expect(ingested.chunksUpserted).toBeGreaterThan(0);
   // The owner's space settles through its own sweeps; the memory sweep refuses an owner with Memory off.
@@ -214,7 +221,7 @@ test("a turn with the embedder refusing still fails on its retrieval", async () 
   const opened = await room.caller.chat.startChat({ characterIds: [room.keeperId], opening: "first-message" });
   await room.attachLore(opened.chat.id);
   room.refuseEmbeds(true);
-  const principal = await room.root.principalFor(room.root.ownerId);
+  const principal = await room.root.requestPrincipalFor(room.root.ownerId);
   const preset = await room.caller.preset.create({
     name: "Save pass turns",
     kind: "custom",

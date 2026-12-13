@@ -6,6 +6,7 @@
 // @subject packages/inference/src/roles/executor.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import { assets, auditLogs, rpgSheets } from "@orb/db";
 import { loadAssetKinds } from "@orb/db/query";
@@ -30,8 +31,15 @@ test("the composed imagery orchestrator stores real image provenance and strikes
   const connection = await fundingConnection({ reach: "full", ownerCaller, harness, task: "generateImage", credentialId: key.id, allowBackground: false });
   await ownerCaller.connection.setBinding({ task: "generateImage", connectionId: connection.connectionId });
   fundingProvider.image(makeAssetBytes(harness.idSource.typeId(ID_PREFIX.asset)));
-  const caller = await harness.principalFor(harness.ownerId);
-  const input = { signal: new AbortController().signal, caller, mode: "free" as const, prompt: "The funded orbital ledger.", automationDepth: 0 };
+  const caller = await harness.requestPrincipalFor(harness.ownerId);
+  const input = {
+    signal: new AbortController().signal,
+    caller,
+    mode: "free" as const,
+    prompt: "The funded orbital ledger.",
+    automationDepth: 0,
+    funder: ownFunderOf(caller),
+  };
   const picture = await app.services.imagery.generatePicture(input);
   expect(picture.images).toHaveLength(1);
   const image = picture.images[0];
@@ -83,7 +91,7 @@ for (const vehicle of ["structured", "tools"] as const) {
     } else {
       fundingProvider.reply(JSON.stringify({ [RPG_STATE_CHANGES_FIELD]: [{ tool: RPG_NO_CHANGES_TOOL, args: {} }] }));
     }
-    const principal = await root.principalFor(root.ownerId);
+    const principal = await root.requestPrincipalFor(root.ownerId);
     const callsBefore = fundingProvider.calls.length;
     const first = await root.services.chat.send({ principal, chatId, content: "The party reaches the orbital ledger." });
     expect(first.messages.map((message) => message.role)).toEqual(["user", "assistant"]);

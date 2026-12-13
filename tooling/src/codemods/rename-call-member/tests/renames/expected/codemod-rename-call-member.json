@@ -1,0 +1,1 @@
+{ "from": "principalFor", "to": "requestPrincipalFor", "files": ["a.ts"] }

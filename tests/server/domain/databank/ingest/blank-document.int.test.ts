@@ -4,6 +4,7 @@
 // @subject packages/server/src/domain/databank/ingest/index.ts
 // @subject packages/server/src/domain/embeddings/verbs/store.ts
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -41,12 +42,19 @@ test("a whitespace-only document fails its ingest while a document with text lan
     principal: owner,
     name: "text.txt",
     text: "A lantern marks the northern pass.",
+    funder: ownFunderOf(owner),
   });
   const landed = await ingest(written.document.id);
   expect(landed.failed).toEqual([]);
   expect(landed.chunksUpserted).toBe(1);
 
-  const blank = await root.services.databank.createFromText({ signal: new AbortController().signal, principal: owner, name: "blank.txt", text: " \n\t \n " });
+  const blank = await root.services.databank.createFromText({
+    signal: new AbortController().signal,
+    principal: owner,
+    name: "blank.txt",
+    text: " \n\t \n ",
+    funder: ownFunderOf(owner),
+  });
   const refused = await ingest(blank.document.id);
   expect(refused.chunksUpserted).toBe(0);
   expect(refused.failed).toHaveLength(1);

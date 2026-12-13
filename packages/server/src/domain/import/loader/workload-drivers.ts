@@ -1,8 +1,11 @@
+import { admitFunder } from "@orb/contracts/identity";
 import { IMPORT_BUNDLE_MAX_BYTES, IMPORT_MAX_DECOMPRESSED_BYTES } from "@orb/contracts/uploads";
 import type { BundleImportWorkloadResult } from "@orb/contracts/workloads";
+import { WORKLOAD_RUN_ACCOUNT_DISABLED, WORKLOAD_RUN_ACCOUNT_DISABLED_REFUSAL } from "@orb/contracts/workloads";
 import { optimizeDb } from "@orb/db";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
+import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { BundleImportReport } from "../contract/bundle.ts";
 import type { ImportDriverDeps, ImportWorkloadDrivers } from "../contract/drivers.ts";
@@ -32,8 +35,12 @@ export function createImportWorkloadDrivers(deps: ImportDriverDeps): ImportWorkl
     runProfileDirImport: (args): ReturnType<ImportWorkloadDrivers["runProfileDirImport"]> =>
       deps.quiet(async () => {
         const principal = await deps.resolveOwnerPrincipal(args.ownerId);
+        const funder = await admitFunder(deps.isOwnerEnabled, args.ownerId);
+        if (funder === null) {
+          throw new DomainOperationError(WORKLOAD_RUN_ACCOUNT_DISABLED, WORKLOAD_RUN_ACCOUNT_DISABLED_REFUSAL);
+        }
         const from = deps.now();
-        const report = await deps.profile(principal, args);
+        const report = await deps.profile(principal, funder, args);
         let reportPath: string | undefined;
         if (!args.dryRun) {
           const generatedAt = deps.now();

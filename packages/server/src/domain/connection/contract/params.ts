@@ -1,4 +1,4 @@
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import type {
   AdminProviderPatch,
   ConnectionApi,
@@ -124,6 +124,8 @@ export type EmbedSpaceChange =
   | { readonly kind: "everywhere"; readonly connectionId: UserConnectionId };
 
 export interface PreviewEmbedSpaceChangeParams extends ActorParams {
+  /** The preview proves each target's width on the caller's own account. */
+  readonly principal: RequestPrincipal;
   readonly change: EmbedSpaceChange;
   readonly signal: AbortSignal;
 }

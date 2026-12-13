@@ -3,6 +3,7 @@
 // A 2K or 4K size preset reaches a Google image model through generatePicture and editImage as the matching `imageSize`
 // tier, and a model whose capability does not list that tier refuses the request by name before any provider call.
 import { Buffer } from "node:buffer";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { SIZE_PRESET_NAMES, sizePresetsOffered } from "@orb/contracts/imagery";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -49,7 +50,7 @@ async function googleRoot(configs: (Record<string, unknown> | undefined)[], mode
       providerFetch: googleService(configs, picture),
     }),
   );
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: "google", key: GOOGLE_KEY });
   const connection = await root.services.connection.create({ principal, providerId: "google", credentialId: credential.id, baseUrl: null, model });
   await root.services.connection.setBinding({ principal, task: "generateImage", connectionId: connection.id });
@@ -67,7 +68,7 @@ const ASKS = [
 test.for(ASKS)("generatePicture at $preset on a model with every tier sends $imageConfig", async ({ preset, imageConfig }, { ids }) => {
   const configs: (Record<string, unknown> | undefined)[] = [];
   await using root = await googleRoot(configs, TIERED_MODEL, () => makeAssetBytes(ids.typeId(ID_PREFIX.asset)));
-  const caller = await root.principalFor(root.ownerId);
+  const caller = await root.requestPrincipalFor(root.ownerId);
 
   const picture = await root.services.imagery.generatePicture({
     caller,
@@ -76,6 +77,7 @@ test.for(ASKS)("generatePicture at $preset on a model with every tier sends $ima
     prompt: "a lantern over a harbour",
     size: preset,
     automationDepth: 0,
+    funder: ownFunderOf(caller),
   });
 
   expect(picture.images).toHaveLength(1);
@@ -85,7 +87,7 @@ test.for(ASKS)("generatePicture at $preset on a model with every tier sends $ima
 test("editImage at a 2K preset sends the source picture at the 2K tier", async ({ ids }) => {
   const configs: (Record<string, unknown> | undefined)[] = [];
   await using root = await googleRoot(configs, TIERED_MODEL, () => makeAssetBytes(ids.typeId(ID_PREFIX.asset)));
-  const caller = await root.principalFor(root.ownerId);
+  const caller = await root.requestPrincipalFor(root.ownerId);
   const source = await root.services.assets.store({
     automationDepth: 0,
     principal: caller,
@@ -112,7 +114,7 @@ test.for([
 ] as const)("a $preset picture on $model refuses by name before any provider call, and the plain preset still runs", async ({ model, preset }, { ids }) => {
   const configs: (Record<string, unknown> | undefined)[] = [];
   await using root = await googleRoot(configs, model, () => makeAssetBytes(ids.typeId(ID_PREFIX.asset)));
-  const caller = await root.principalFor(root.ownerId);
+  const caller = await root.requestPrincipalFor(root.ownerId);
   const generate = (size: (typeof SIZE_PRESET_NAMES)[number]): ReturnType<typeof root.services.imagery.generatePicture> =>
     root.services.imagery.generatePicture({
       caller,
@@ -121,6 +123,7 @@ test.for([
       prompt: "a lantern over a harbour",
       size,
       automationDepth: 0,
+      funder: ownFunderOf(caller),
     });
 
   await expect(generate(preset)).rejects.toMatchObject({ name: "ImageSizeUnsupportedError", message: expect.stringContaining(model) });

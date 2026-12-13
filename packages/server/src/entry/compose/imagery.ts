@@ -63,7 +63,7 @@ export function buildImagery(deps: ImageryComposeDeps): ImageryService {
     now,
     newGenerationId: minter(ID_PREFIX.imageryGeneration, deps.idSource),
     newCallId: minter(ID_PREFIX.imageryCall, deps.idSource),
-    ...createImageProviderOps({ resolve: connection.resolve, generateImage: (req) => executor.generateImage(req) }),
+    ...createImageProviderOps({ resolve: connection.resolve, principalOf: deps.resolveHostPrincipal, generateImage: (req) => executor.generateImage(req) }),
     ...createImageryRoomAccess(deps),
     ...createImageryInstructions(deps),
     fetchImage: (url, signal) => fetchImage(url, signal, deps.maxImageBytes()),

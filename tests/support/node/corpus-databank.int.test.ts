@@ -1,6 +1,7 @@
 // @subject tests/support/node/corpus-databank.ts
 // @subject tests/support/node/factories/databank.ts
 
+import { ownFunderOf } from "@orb/contracts/identity";
 import { documents, workloads } from "@orb/db";
 import { eq } from "drizzle-orm";
 import { PUBLIC_PEER_ADDRESS } from "../iso/network.ts";
@@ -117,7 +118,7 @@ test("native upload and scraper envelopes use the same retained SQL metadata as 
       },
     },
   });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await seedCorpusConnections(root, principal);
   const caller = await root.internalCallerFor(root.ownerId);
   const uploadParams = {
@@ -126,6 +127,7 @@ test("native upload and scraper envelopes use the same retained SQL metadata as 
     mime: "text/plain",
     name: "Upload witness",
     signal: new AbortController().signal,
+    funder: ownFunderOf(principal),
   };
   const uploaded = await seedCreatedDocumentRows(root, { kind: "upload", params: uploadParams });
   const duplicate = await seedCreatedDocumentRows(root, { kind: "upload", params: uploadParams });

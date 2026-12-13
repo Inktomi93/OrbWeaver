@@ -5,7 +5,7 @@
 // produced each result and the jobs list shows what it stored.
 
 import { createCharacterSchema } from "@orb/contracts/character";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, ownFunderOf } from "@orb/contracts/identity";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import type { WorkloadId } from "@orb/kit/ids";
@@ -68,7 +68,7 @@ test("a finished index run counts the cards it left alone without calling them u
     images: [],
   });
   await using root = await createServerHarness({ ...ROOT_OPTIONS, providerFetch: wire.execute });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await root.services.character.create({
     principal: owner,
     input: createCharacterSchema.parse({ name: "Lamplighter", handle: "lamplighter", description: "A keeper who tends the ledger room's lamps." }),
@@ -91,13 +91,14 @@ test("a finished index run counts the cards it left alone without calling them u
 
 test("a finished databank reindex counts the documents it skipped for a disabled account and says why", async ({ mount, page }) => {
   await using root = await createServerHarness(ROOT_OPTIONS);
-  const admin = await root.principalFor(root.ownerId);
-  const gone = await root.principalFor((await root.actor()).id);
+  const admin = await root.requestPrincipalFor(root.ownerId);
+  const gone = await root.requestPrincipalFor((await root.actor()).id);
   await root.services.databank.createFromText({
     principal: gone,
     name: "lamps.txt",
     text: "The ledger room keeps its lamps lit through the long watch.",
     signal: new AbortController().signal,
+    funder: ownFunderOf(gone),
   });
   await root.services.admin.setEnabled({ principal: admin, userId: gone.userId, enabled: false });
   const started = await root.services.workloads.start({ caller: admin, ownerId: admin.userId, mode: "bulk", input: DOCUMENT_REINDEX });

@@ -121,7 +121,8 @@ export type BudgetVerdict = { readonly ok: true } | { readonly ok: false; readon
  *  non-projected home those fields live in. Compose maps this onto imagery's `GeneratePictureParams` (resolving
  *  the author Principal); automation stays imagery-blind about the orchestration. */
 interface AutomationImageFields {
-  readonly authorUserId: UserId;
+  /** The rule's author as dispatch admitted them: the picture spends their image connection. */
+  readonly authorUserId: AdmittedFunder;
   /** The firing rule. Compose resolves the spend as that rule's binding actor, so a connection the author bound
    *  to this rule is used before their own role binding (the resolver's actor hop). */
   readonly ruleId: AutomationRuleId;

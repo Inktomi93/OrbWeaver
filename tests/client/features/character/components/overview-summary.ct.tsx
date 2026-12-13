@@ -69,7 +69,7 @@ test("a distilled card's Overview shows its summary, sub-genres, and when and by
     images: [],
   });
   await using root = await createCorpusHarness(undefined, { providerFetch: provider.execute, startJobs: false });
-  await seedCorpusConnections(root, await root.principalFor(root.ownerId));
+  await seedCorpusConnections(root, await root.requestPrincipalFor(root.ownerId));
   const caller = await root.internalCallerFor(root.ownerId);
   const [distilled, plain] = await Promise.all(
     [DISTILLED_NAME, PLAIN_NAME].map((name, index) =>
@@ -89,7 +89,7 @@ test("a distilled card's Overview shows its summary, sub-genres, and when and by
   await root.services.discovery.distillCharacters({
     signal: new AbortController().signal,
     ownerId: root.ownerId,
-    funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
+    funderUserId: ownFunderOf(await root.requestPrincipalFor(root.ownerId)),
     characterId: distilled.id,
   });
   const stored = await caller.discovery.characterSummary({ characterId: distilled.id });

@@ -2,6 +2,8 @@
 // A captioned picture request from a host with no image connection refuses before the paid caption call: the wire sees
 // no request and the host's spend stays where it was. The same request with the connection bound spends first, so
 // the refusal is not a fixture that never reached the caption.
+
+import { ownFunderOf } from "@orb/contracts/identity";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -22,6 +24,7 @@ test("a captioned picture with no image connection refuses before any paid call"
       mode: CAPTION_MODE,
       subjectCharacterId: room.character.id,
       reuse: "never",
+      funder: ownFunderOf(room.host),
     });
 
   expect((await request()).images).toHaveLength(1);

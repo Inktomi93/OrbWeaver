@@ -26,7 +26,7 @@ import type {
   BuddyTraceRead,
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
-import type { AgentAction, CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { AgentAction, CanAgent, GlobalAction, Principal, RequestPrincipal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GeneratedPicture, GeneratePicture, SizePresetName } from "@orb/contracts/imagery";
 import type {
   AgentConnectionCatalog,
@@ -152,7 +152,7 @@ export interface BuddyContext {
   readonly generatePicture: GeneratePicture<AbortSignal>;
   /** Imagery's edit of a picture the caller hands over as bytes, run as the caller on their image connection. */
   readonly editImage: (params: {
-    readonly caller: Principal;
+    readonly caller: RequestPrincipal;
     readonly source: { readonly bytes: Uint8Array };
     readonly instruction: string;
     readonly size: SizePresetName;
@@ -262,7 +262,7 @@ export interface BuddyContext {
   readonly emitNotification: EmitNotification;
   /** The caller's buddy role connection, through the connection domain's resolve.
    *  @throws the runtime's `NoConnectionError` when the role has no model. */
-  readonly resolveBuddyConnection: (principal: Principal, signal: AbortSignal) => Promise<Resolved<typeof BUDDY_TASK>>;
+  readonly resolveBuddyConnection: (funder: AdmittedFunder, signal: AbortSignal) => Promise<Resolved<typeof BUDDY_TASK>>;
   /** One loop step through the provider executor, which funds it as the buddy role (background spend). */
   readonly runChatTurn: (input: ChatTurnInput) => Promise<ChatResult>;
   /** A familiar turn's word lists expanded once: the value its route is asked with and its request sends. */

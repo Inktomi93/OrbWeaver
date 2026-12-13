@@ -74,6 +74,7 @@ export const BUDDY_MESSAGES = {
   off: "your familiar is turned off; turn it on to use it",
   building: "your familiar is already building; wait for that build to end or stop it first",
   cancelled: "the request was cancelled before your familiar answered",
+  accountDisabled: "this account is disabled, so its familiar cannot act",
 } as const;
 
 /** The codes that mean no buddy acts for the user any more: the instance switch, a disabled account, no hatch, or the

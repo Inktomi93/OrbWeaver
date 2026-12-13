@@ -1,4 +1,4 @@
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import type { ImageAspectRatio, PromptTemplateMode, SizePresetName } from "@orb/contracts/imagery";
 import type { AssetId, CharacterId, ChatId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
@@ -37,7 +37,8 @@ export type EditImageSource = { readonly assetId: AssetId } | { readonly bytes: 
  *  only, recorded when the caller is a participant of that chat. Throws `ImageEditUnsupportedError` when the resolved model lacks `image.edit` (the asymmetric
  *  posture — doc 01 §3.4). Edits are never reuse-gated (mode recorded `"free"`, `identityHash` null). */
 export interface EditImageParams {
-  readonly caller: Principal;
+  /** The edit runs on the caller's own image connection, so it takes the request's Principal. */
+  readonly caller: RequestPrincipal;
   readonly chatId?: ChatId | undefined;
   readonly source: EditImageSource;
   readonly signal: AbortSignal;

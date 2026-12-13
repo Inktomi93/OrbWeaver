@@ -23,7 +23,7 @@ import type {
   UnifiedSearchResult,
 } from "@orb/contracts/search";
 import type { ReadOnlyDb } from "@orb/db";
-import type { EmbedGenerationId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, EmbedGenerationId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { SQL } from "drizzle-orm";
 import type { Logger } from "#foundation/observability";
@@ -86,7 +86,7 @@ export interface SearchModelReadiness {
   /** The query encoder the search just resolved. */
   readonly encoder: (connection: Pick<QueryEmbedConnection, "wire" | "model" | "capability">) => Promise<SearchReadiness>;
   /** The owner's reranker. One that does not resolve is `ready`: the search degrades it to unreranked hits. */
-  readonly reranker: (params: { readonly ownerId: UserId; readonly signal: AbortSignal }) => Promise<SearchReadiness>;
+  readonly reranker: (params: { readonly ownerId: AdmittedFunder; readonly signal: AbortSignal }) => Promise<SearchReadiness>;
 }
 
 /** DI bundle the search verbs close over. Read-only (ReadOnlyDb — a write call is a tsc error). */

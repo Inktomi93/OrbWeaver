@@ -22,7 +22,7 @@ import { card, DISTILL, executeAdmitted, fundedOwner, physicalWire, WORKLOAD_FUN
 test("a bulk schedule persists its owner's funding through the trusted tick and disable stops new admission", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute, secretBoxKey: SECRET_BOX_TEST_KEY });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await fundedOwner(root, owner);
   await card(root, owner);
   await root.settleBackground();
@@ -50,8 +50,8 @@ for (const withdrawal of ["consent", "credential"] as const) {
   test(`queued paid work honors current ${withdrawal} withdrawal without foreign fallback`, async () => {
     const wire = physicalWire();
     await using root = await createServerHarness({ providerFetch: wire.execute, secretBoxKey: SECRET_BOX_TEST_KEY });
-    const owner = await root.principalFor(root.ownerId);
-    const member = await root.principalFor((await root.actor()).id);
+    const owner = await root.requestPrincipalFor(root.ownerId);
+    const member = await root.requestPrincipalFor((await root.actor()).id);
     const connections = await fundedOwner(root, owner);
     await fundedOwner(root, member);
     await card(root, owner);
@@ -81,8 +81,8 @@ for (const withdrawal of ["consent", "credential"] as const) {
 test("a disabled member's schedule enqueues nothing on the tick, and the next tick after re-enable runs it on their own connection", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute, secretBoxKey: SECRET_BOX_TEST_KEY });
-  const admin = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const admin = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   await fundedOwner(root, member);
   await card(root, member);
   await root.settleBackground();
@@ -114,8 +114,8 @@ test("a disabled member's schedule enqueues nothing on the tick, and the next ti
 test("a run queued for a member who is then disabled fails without a provider request, and a run started after re-enable succeeds", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute, secretBoxKey: SECRET_BOX_TEST_KEY });
-  const admin = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const admin = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   await fundedOwner(root, member);
   await card(root, member);
   await root.settleBackground();
@@ -141,8 +141,8 @@ test("a run queued for a member who is then disabled fails without a provider re
 test("a run whose stored funder is disabled after queueing is refused at claim without a provider request, and runs once they are re-enabled", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute, secretBoxKey: SECRET_BOX_TEST_KEY });
-  const owner = await root.principalFor(root.ownerId);
-  const funder = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const funder = await root.requestPrincipalFor((await root.actor()).id);
   await fundedOwner(root, owner);
   await fundedOwner(root, funder);
   await card(root, owner);
@@ -169,8 +169,8 @@ test("a run whose stored funder is disabled after queueing is refused at claim w
 test("a retry and its estimate for a disabled member's run are refused as a disabled account, and a retry after re-enable runs on their own connection", async () => {
   const wire = physicalWire();
   await using root = await createServerHarness({ providerFetch: wire.execute, secretBoxKey: SECRET_BOX_TEST_KEY });
-  const admin = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const admin = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   await fundedOwner(root, member);
   await card(root, member);
   await root.settleBackground();
@@ -214,12 +214,12 @@ test("a bulk memory sweep spends nothing on a disabled host's room, and covers i
     return await wire.execute(request);
   };
   await using root = await createServerHarness({ providerFetch: execute });
-  const admin = await root.principalFor(root.ownerId);
+  const admin = await root.requestPrincipalFor(root.ownerId);
   await fundedOwner(root, admin);
   await root.services.connection.setBinding({ principal: admin, task: "embed", connectionId: null });
   const adminCaller = await root.internalCallerFor(admin.userId);
   await adminCaller.settings.updateAppSettings({ partial: { memoryDefaults: { mode: "mixB", maxTier: 0 } } });
-  const host = await root.principalFor((await root.actor()).id);
+  const host = await root.requestPrincipalFor((await root.actor()).id);
   const connections = await fundedOwner(root, host);
   await root.services.connection.update({
     principal: host,

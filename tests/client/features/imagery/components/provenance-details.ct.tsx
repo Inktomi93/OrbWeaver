@@ -4,6 +4,7 @@
 // provider's physical reply is scripted.
 
 import type { ImageSubject } from "@orb/client/state";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { AssetId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -111,6 +112,7 @@ async function pictureRoom(reportsUsage: boolean): Promise<PictureRoom & AsyncDi
     prompt: PROMPT,
     negative: EXTRA_NEGATIVE,
     n: 1,
+    funder: ownFunderOf(room.owner),
   });
   const lifetime = construction.move();
   return { room, assetId: present(picture.images[0]).assetId, [Symbol.asyncDispose]: () => lifetime.disposeAsync() };

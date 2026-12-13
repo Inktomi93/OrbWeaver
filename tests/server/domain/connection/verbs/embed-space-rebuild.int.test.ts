@@ -87,11 +87,11 @@ async function twoEncoders(stack: AsyncDisposableStack): Promise<Box> {
     const refused = statements.some((statement) => refuses(sqlOf(statement)));
     return refused ? Promise.reject(new Error("controlled workload insert refusal")) : batch(statements);
   });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const seeded = await seedCorpusConnections(root, principal);
   const second = await seedEmbeddingConnection(root, principal, { model: CORPUS_ALTERNATE_EMBED_MODEL });
   // The stored target names the first encoder before the case begins, so a later bind is judged against it.
-  await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), "embed");
+  await root.app.embeddings.resolveGeneration(ownFunderOf(await root.requestPrincipalFor(root.ownerId)), "embed");
   await root.settleBackground();
   return {
     root,

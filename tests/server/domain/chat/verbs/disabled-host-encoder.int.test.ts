@@ -4,6 +4,7 @@
 // @subject packages/server/src/domain/chat/verbs/edit.ts
 
 import type { Principal } from "@orb/contracts/identity";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { ChatId } from "@orb/kit/ids";
@@ -63,9 +64,9 @@ async function disabledHostRoom(): Promise<DisabledHostRoom> {
   );
   const { owner: admin, secondUserId } = await seedCorpusActors(root);
   const adminCaller = await root.internalCallerFor(admin.userId);
-  const host = await root.principalFor(secondUserId);
+  const host = await root.requestPrincipalFor(secondUserId);
   const hostCaller = await root.internalCallerFor(host.userId);
-  const member = await root.principalFor((await root.actor()).id);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   const chatId = await seedRecallRoom(hostCaller);
   const invite = await seedChatInvite(root, { principal: host, chatId, input: { invitedHandle: member.handle } });
   await root.services.chat.acceptInvite({ principal: member, inviteId: invite.inviteId });
@@ -74,6 +75,7 @@ async function disabledHostRoom(): Promise<DisabledHostRoom> {
     principal: host,
     name: "room-lore.txt",
     text: "The ledger room keeps its lamps lit.",
+    funder: ownFunderOf(host),
   });
   await root.services.databank.attachToChat({ principal: host, chatId, documentId: lore.document.id });
   const ingested = await root.app.databankIngest.ingestDocument({ documentId: lore.document.id, signal: new AbortController().signal });

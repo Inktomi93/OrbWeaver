@@ -14,6 +14,7 @@ import { ASSET_UPLOAD_KINDS, ASSET_UPLOAD_REFUSAL_CODES, assetKindSchema, canoni
 import type { DocumentUploadRefusal } from "@orb/contracts/databank";
 import { DOCUMENT_DESTINATION_FORM_FIELD, documentDestinationSchema } from "@orb/contracts/databank";
 import { docUploadMime, EXTRACTION_OP_CODES } from "@orb/contracts/extraction";
+import { ownFunderOf } from "@orb/contracts/identity";
 import type { CardImportResult } from "@orb/contracts/import";
 import { cardLorebookRestoreResultSchema } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
@@ -231,6 +232,7 @@ export function registerUpload(app: Hono<PrincipalEnv>, deps: UploadDeps): void 
     try {
       const result = await deps.databank.upload({
         principal,
+        funder: ownFunderOf(principal),
         signal: c.req.raw.signal,
         bytes: await fileBytes(file),
         mime,

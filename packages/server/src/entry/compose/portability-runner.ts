@@ -128,6 +128,7 @@ export interface PortabilityRunnerComposeDeps {
   readonly bulkImportChats: BulkImportChatsOp;
   readonly bulkImportPersonas: BulkImportPersonas;
   readonly resolveOwnerPrincipal: ImportDriverDeps["resolveOwnerPrincipal"];
+  readonly isOwnerEnabled: ImportDriverDeps["isOwnerEnabled"];
   readonly workloads: Pick<WorkloadService, "start">;
   /** The staging root the upload routes wrote under; absent uses the shared import staging default (the same
    *  default the routes resolve, so the contribution reads exactly where the route wrote — and the routes
@@ -219,10 +220,12 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
       now,
       quiet: deps.quiet,
       resolveOwnerPrincipal: deps.resolveOwnerPrincipal,
-      profile: (principal, { fs, dryRun, signal, personaCollisions }) =>
+      isOwnerEnabled: deps.isOwnerEnabled,
+      profile: (principal, funder, { fs, dryRun, signal, personaCollisions }) =>
         runProfileDirImport({
           fs,
           principal,
+          funder,
           ...profileImport,
           importStandaloneLorebooks: deps.importStandaloneLorebooks,
           ownership: {

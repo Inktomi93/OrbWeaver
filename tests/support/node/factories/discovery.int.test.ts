@@ -38,7 +38,7 @@ test("real admitted embedding and distillation produce owned summaries, vectors,
   const script = physicalScript();
   const wire = createCorpusProviderExecution(script);
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const { embed } = await seedCorpusConnections(root, principal);
   const first = await root.services.character.create({
     principal,
@@ -49,7 +49,7 @@ test("real admitted embedding and distillation produce owned summaries, vectors,
     input: createCharacterSchema.parse({ handle: "corpus-weaver", name: "Weaver", description: "A weaver sings beside the orbital loom." }),
   });
   await root.settleBackground();
-  const generation = await seedEmbeddingGenerationRows(root, [ownFunderOf(await root.principalFor(root.ownerId)), "embed"]);
+  const generation = await seedEmbeddingGenerationRows(root, [ownFunderOf(await root.requestPrincipalFor(root.ownerId)), "embed"]);
   const corpus = await seedEmbeddedCorpusRows(root, {
     ownerId: root.ownerId,
     force: true,
@@ -66,7 +66,7 @@ test("real admitted embedding and distillation produce owned summaries, vectors,
     const distilled = await seedCharacterDistillationsRows(root, {
       signal: new AbortController().signal,
       ownerId: root.ownerId,
-      funderUserId: ownFunderOf(await root.principalFor(root.ownerId)),
+      funderUserId: ownFunderOf(await root.requestPrincipalFor(root.ownerId)),
       characterId: id,
     });
     expect(distilled.result).toMatchObject({ distilled: 1, skipped: 0 });
@@ -81,7 +81,7 @@ test("real admitted embedding and distillation produce owned summaries, vectors,
     seedCharacterDistillationsRows(root, {
       signal: new AbortController().signal,
       ownerId: foreign.id,
-      funderUserId: ownFunderOf(await root.principalFor(foreign.id)),
+      funderUserId: ownFunderOf(await root.requestPrincipalFor(foreign.id)),
       characterId: first.id,
     }),
   ).rejects.toThrow(DomainNotFoundError);
@@ -92,7 +92,7 @@ test("a wrong-width physical embedding response cannot replace vectors and retai
   const script = physicalScript();
   const wire = createCorpusProviderExecution(script);
   await using root = await createServerHarness({ providerFetch: wire.execute });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const { embed } = await seedCorpusConnections(root, principal);
   const character = await root.services.character.create({
     principal,

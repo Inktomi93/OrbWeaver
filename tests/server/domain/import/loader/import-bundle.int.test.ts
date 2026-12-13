@@ -15,6 +15,7 @@ import type { OwnedAssetCursor } from "@orb/contracts/assets";
 import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
 import { CHARACTER_HANDLE_WIRE_KEY, characterCardV3Schema, characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import { parseVariantMetadata } from "@orb/contracts/chat";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { portableImageryCallSchema } from "@orb/contracts/imagery";
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { PortableImportOutcome, PortableKind } from "@orb/contracts/portability";
@@ -53,7 +54,7 @@ const CHARACTER_NAME = "Keeper";
 
 test("a chat restores with its character when the character's handle is not the slug of its name", { tags: ["slow"] }, async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   await source.services.character.create({
     principal: owner,
     input: createCharacterSchema.parse({ handle: CHOSEN_HANDLE, name: CHARACTER_NAME, description: "A keeper tends the orbital ledger." }),
@@ -87,7 +88,7 @@ async function cardCarrying(
   carried: string,
 ): Promise<Uint8Array> {
   const created = await root.services.character.create({
-    principal: await root.principalFor(root.ownerId),
+    principal: await root.requestPrincipalFor(root.ownerId),
     input: createCharacterSchema.parse({ handle: input.handle, name: input.name, description: input.description }),
   });
   const response = await root.http.request(`${exportCharacterPath(created.id)}?format=json`);
@@ -170,7 +171,7 @@ async function charactersNamed(root: ServerTestHarness, name: string): Promise<r
 
 test("a chat re-links to a character whose handle slugifyHandle minted, however long or case-folded the name", async () => {
   await using root = await signedInBox();
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   // Past the fold's code-point ceiling (a `-<tag>` handle), and an NFKD letter that folds to uppercase.
   const names = ["The Extraordinarily Long-Winded Archivist of the Seventeenth Orbital Library", "ℌello"];
   const handles = names.map((name) => slugifyHandle(name));
@@ -194,7 +195,7 @@ test("a chat re-links to a character whose handle slugifyHandle minted, however 
 test("a restored chat binds to its own card when another character already holds that card's handle", { tags: ["slow"] }, async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
   await source.services.character.create({
-    principal: await source.principalFor(source.ownerId),
+    principal: await source.requestPrincipalFor(source.ownerId),
     input: createCharacterSchema.parse({ handle: CHOSEN_HANDLE, name: CHARACTER_NAME, description: "A keeper tends the orbital ledger." }),
   });
   const lines = [
@@ -206,7 +207,7 @@ test("a restored chat binds to its own card when another character already holds
 
   await using target = await signedInBox();
   await target.services.character.create({
-    principal: await target.principalFor(target.ownerId),
+    principal: await target.requestPrincipalFor(target.ownerId),
     input: createCharacterSchema.parse({ handle: CHOSEN_HANDLE, name: CHARACTER_NAME, description: "A different keeper, already here." }),
   });
   const outcome = await restoreBundle(target, bundle);
@@ -227,7 +228,7 @@ test("a restored chat binds to its own card when another character already holds
 
 test("a restored chat binds to the existing character its card deduped onto, under that character's handle", { tags: ["slow"] }, async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   const created = await source.services.character.create({
     principal: owner,
     input: createCharacterSchema.parse({ handle: "warden", name: "Warden", description: "The warden counts the gates." }),
@@ -262,7 +263,7 @@ test("a restored chat binds to the existing character its card deduped onto, und
 
 test("a chat bundle written before seats carried their card still re-links by handle", { tags: ["slow"] }, async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   const keeperAtSource = await source.services.character.create({
     principal: owner,
     input: createCharacterSchema.parse({ handle: CHOSEN_HANDLE, name: CHARACTER_NAME, description: "A keeper tends the orbital ledger." }),
@@ -296,7 +297,7 @@ test("a chat bundle written before seats carried their card still re-links by ha
 
 test("a chat bundle naming a synthetic group character's handle never binds to that row", async () => {
   await using root = await signedInBox();
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const hostCard = await root.services.character.create({
     principal: owner,
     input: createCharacterSchema.parse({ handle: "host", name: "Host", description: "Hosts a room." }),
@@ -324,7 +325,7 @@ test("a chat bundle naming a synthetic group character's handle never binds to t
 test("a seat's card identity resolves only inside the importing account", { tags: ["slow"] }, async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
   const made = await source.services.character.create({
-    principal: await source.principalFor(source.ownerId),
+    principal: await source.requestPrincipalFor(source.ownerId),
     input: createCharacterSchema.parse({ handle: CHOSEN_HANDLE, name: CHARACTER_NAME, description: "A keeper tends the orbital ledger." }),
   });
   const card = await source.http.request(exportCharacterPath(made.id));
@@ -333,7 +334,9 @@ test("a seat's card identity resolves only inside the importing account", { tags
   await seedTranscript(source, { ownerId: source.ownerId, characterHandles: [CHOSEN_HANDLE], lines: [{ role: "user", content: "theirs" }] });
   const [room] = (await (await source.internalCallerFor(source.ownerId)).chat.listChats({ characterId: made.id })).items;
   const exported =
-    room === undefined ? null : await source.app.exportService.exportChatBundle({ principal: await source.principalFor(source.ownerId), chatId: room.id });
+    room === undefined
+      ? null
+      : await source.app.exportService.exportChatBundle({ principal: await source.requestPrincipalFor(source.ownerId), chatId: room.id });
 
   // The owner restores the card the bundle's seat names, so an unscoped identity lookup would find it.
   await using root = await signedInBox();
@@ -346,7 +349,7 @@ test("a seat's card identity resolves only inside the importing account", { tags
   // The member holds a character, under another handle, so a leaked identity match would have a room to land in.
   const member = await root.actor();
   await root.services.character.create({
-    principal: await root.principalFor(member.id),
+    principal: await root.requestPrincipalFor(member.id),
     input: createCharacterSchema.parse({ handle: "member-card", name: "Member", description: "The member's own card." }),
   });
 
@@ -355,7 +358,7 @@ test("a seat's card identity resolves only inside the importing account", { tags
   // owner's copy no longer carries the seat's handle.
   await root.services.character.update({
     signal: new AbortController().signal,
-    principal: await root.principalFor(root.ownerId),
+    principal: await root.requestPrincipalFor(root.ownerId),
     characterId: keeper.id,
     input: { handle: characterHandleSchema.parse("keeper-elsewhere") },
   });
@@ -409,7 +412,7 @@ test("a restored card keeps its import identity through the next export and rest
   // A star is the owner's mark on the library, not card content.
   await target.services.character.update({
     signal: new AbortController().signal,
-    principal: await target.principalFor(target.ownerId),
+    principal: await target.requestPrincipalFor(target.ownerId),
     characterId: restored.id,
     input: { starred: true },
   });
@@ -434,7 +437,7 @@ test("a restored card keeps its import identity through the next export and rest
 
 test("user settings restore onto the background art the fresh box already seeded", { tags: ["slow"] }, async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   const seeded = (await source.services.settings.getUserSettings({ principal: owner })).config.appearance.backgroundLibrary;
   const [plate] = seeded;
   if (plate === undefined) {
@@ -467,7 +470,7 @@ test("user settings restore onto the background art the fresh box already seeded
 
   await using target = await signedInBox();
   const outcome = await restoreBundle(target, bundle);
-  const appearance = (await target.services.settings.getUserSettings({ principal: await target.principalFor(target.ownerId) })).config.appearance;
+  const appearance = (await target.services.settings.getUserSettings({ principal: await target.requestPrincipalFor(target.ownerId) })).config.appearance;
   /** The bytes an id names on the target, or null when it names no asset there. */
   const hashOf = async (assetId: AssetId | ""): Promise<string | null> =>
     assetId === "" ? null : ((await target.services.assets.assetCasRefById(assetId))?.hash ?? null);
@@ -517,7 +520,7 @@ async function galleryHashes(root: ServerTestHarness): Promise<string[]> {
 // refers to restores onto those bytes and every referrer re-links by content.
 test("a full library restore into a fresh box reports no failures and leaves no reference dangling", { tags: ["slow"] }, async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   const [plate] = (await source.services.settings.getUserSettings({ principal: owner })).config.appearance.backgroundLibrary;
   if (plate === undefined) {
     throw new Error("the first-login seed landed no background plate");
@@ -663,9 +666,16 @@ test("databank documents and imagery history restore onto bytes the owner holds 
   const pictures: Uint8Array[] = [];
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR), providerFetch: imageProvider(IMAGE_MODEL, pictures) });
   pictures.push(makeAssetBytes(source.idSource.typeId(ID_PREFIX.asset)));
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   const documentBytes = new TextEncoder().encode(DOCUMENT_TEXT);
-  await source.services.databank.upload({ signal: new AbortController().signal, principal: owner, bytes: documentBytes, mime: TEXT_MIME, name: "Ledger" });
+  await source.services.databank.upload({
+    signal: new AbortController().signal,
+    principal: owner,
+    bytes: documentBytes,
+    mime: TEXT_MIME,
+    name: "Ledger",
+    funder: ownFunderOf(owner),
+  });
   const [sourceDocument] = await source.services.assets.listOwned({ principal: owner, kinds: ["document"], limit: 1 });
   const generated = await generateOwnerPicture(source, IMAGE_MODEL);
   const image = await source.services.assets.assetCasRefById(generated);
@@ -678,7 +688,7 @@ test("databank documents and imagery history restore onto bytes the owner holds 
   await using target = await signedInBox();
   // The member holds the same bytes, so a hash lookup that crossed accounts would find them for the owner.
   const member = await target.actor();
-  const memberPrincipal = await target.principalFor(member.id);
+  const memberPrincipal = await target.requestPrincipalFor(member.id);
   await target.services.assets.store({ automationDepth: 0, principal: memberPrincipal, kind: "document", mime: TEXT_MIME, bytes: documentBytes });
   await target.services.assets.store({ automationDepth: 0, principal: memberPrincipal, kind: "generated", mime: PNG, bytes: imageBytes });
   const unheld = await restoreReferrersOnly(target, target.ownerId, bundle);
@@ -686,7 +696,7 @@ test("databank documents and imagery history restore onto bytes the owner holds 
 
   // Positive control: an owner who already holds the bytes under its own ids gets the full restore re-linked onto them.
   await using held = await signedInBox();
-  const heldOwner = await held.principalFor(held.ownerId);
+  const heldOwner = await held.requestPrincipalFor(held.ownerId);
   const heldDocument = await held.services.assets.store({ automationDepth: 0, principal: heldOwner, kind: "document", mime: TEXT_MIME, bytes: documentBytes });
   const heldImage = await held.services.assets.store({ automationDepth: 0, principal: heldOwner, kind: "generated", mime: PNG, bytes: imageBytes });
   const outcome = await restoreBundle(held, bundle);
@@ -708,7 +718,7 @@ test("databank documents and imagery history restore onto bytes the owner holds 
 
 test("a card's background travels in its export and re-links by content, never onto another account's bytes", { tags: ["slow"] }, async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   const [plate] = (await source.services.settings.getUserSettings({ principal: owner })).config.appearance.backgroundLibrary;
   if (plate === undefined) {
     throw new Error("the first-login seed landed no background plate");
@@ -760,7 +770,7 @@ test("a card's background travels in its export and re-links by content, never o
 
 test("restoring bytes the owner holds under another id repairs that asset when its stored file is gone", { tags: ["slow"] }, async () => {
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR) });
-  const owner = await source.principalFor(source.ownerId);
+  const owner = await source.requestPrincipalFor(source.ownerId);
   const bytes = makeAssetBytes(source.idSource.typeId(ID_PREFIX.asset));
   // A backup carries only the assets the library refers to.
   const upload = await source.services.assets.store({ automationDepth: 0, principal: owner, kind: "background", mime: PNG, bytes });
@@ -770,7 +780,7 @@ test("restoring bytes the owner holds under another id repairs that asset when i
   await using target = await signedInBox();
   const held = await target.services.assets.store({
     automationDepth: 0,
-    principal: await target.principalFor(target.ownerId),
+    principal: await target.requestPrincipalFor(target.ownerId),
     kind: "background",
     mime: PNG,
     bytes,

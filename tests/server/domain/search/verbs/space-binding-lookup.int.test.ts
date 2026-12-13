@@ -30,7 +30,7 @@ test("an unbound encoder is the no-space refusal, and a failed binding lookup su
   });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.setBinding({ task: "embed", connectionId: null });
-  const query = { signal: new AbortController().signal, ownerId: ownFunderOf(await root.principalFor(root.ownerId)), ...SEARCH_INPUT } as const;
+  const query = { signal: new AbortController().signal, ownerId: ownFunderOf(await root.requestPrincipalFor(root.ownerId)), ...SEARCH_INPUT } as const;
 
   // The control: the same wiring with no binding is the refusal the degrade answers with the ruled empty result.
   const unavailable = vi.fn();
@@ -64,7 +64,7 @@ test("an unbound encoder is the no-space refusal, and a failed binding lookup su
 test("an encoder row whose kind drifted after it was bound reads as no space, not as a fault", async () => {
   await using root = await createServerHarness({ logLevel: "error" });
   const caller = await root.internalCallerFor(root.ownerId);
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const encoder = await root.services.connection.create({
     principal,
     providerId: CUSTOM_OPENAI_PROVIDER_ID,
@@ -78,7 +78,7 @@ test("an encoder row whose kind drifted after it was bound reads as no space, no
   // The declaration is re-read on every resolve, so a later edit can leave the bound row unable to serve the task.
   await root.services.connection.update({ principal, connectionId: encoder.id, patch: { declared: { kind: "generation" } } });
 
-  const query = { signal: new AbortController().signal, ownerId: ownFunderOf(await root.principalFor(root.ownerId)), ...SEARCH_INPUT } as const;
+  const query = { signal: new AbortController().signal, ownerId: ownFunderOf(await root.requestPrincipalFor(root.ownerId)), ...SEARCH_INPUT } as const;
   const unavailable = vi.fn();
   const result = await withRetrievalDegrade(() => root.services.search.knn(query), { empty: null, onIndexUnavailable: unavailable });
   expect(result).toBeNull();

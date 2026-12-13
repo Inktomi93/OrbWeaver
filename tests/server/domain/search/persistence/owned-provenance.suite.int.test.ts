@@ -49,8 +49,8 @@ function physicalProvider(): typeof fetch {
 
 test("real global reorders remain owner-local and a room host orders every author's rules", async () => {
   await using harness = await createServerHarness();
-  const owner = await harness.principalFor(harness.ownerId);
-  const member = await harness.principalFor((await harness.actor()).id);
+  const owner = await harness.requestPrincipalFor(harness.ownerId);
+  const member = await harness.requestPrincipalFor((await harness.actor()).id);
   const automation = harness.services.automation;
   const body = {
     chatId: null,
@@ -98,8 +98,8 @@ test("real global reorders remain owner-local and a room host orders every autho
 
 test("actual lexical fields and suggestions never index another owner's private terms", async () => {
   await using harness = await createServerHarness();
-  const owner = await harness.principalFor(harness.ownerId);
-  const member = await harness.principalFor((await harness.actor()).id);
+  const owner = await harness.requestPrincipalFor(harness.ownerId);
+  const member = await harness.requestPrincipalFor((await harness.actor()).id);
   const owned = await harness.services.character.create({
     principal: owner,
     input: createCharacterSchema.parse({ name: "Owned", handle: "owned", description: "silverloom" }),
@@ -118,8 +118,8 @@ test("actual lexical fields and suggestions never index another owner's private 
 
 test("real owned avatar producers retain provenance; a labeled foreign metadata association cannot hide the authorized vectors", async () => {
   await using root = await createServerHarness({ providerFetch: physicalProvider() });
-  const owner = await root.principalFor(root.ownerId);
-  const member = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   const bytes = await readFile(new URL(import.meta.resolve("@orb/default-content/avatars/birdie.png")));
   for (const principal of [owner, member]) {
     const { embed } = await seedCorpusConnections(root, principal);
@@ -168,7 +168,7 @@ test("real owned avatar producers retain provenance; a labeled foreign metadata 
 
 test("real host handoff into an unrecorded space preserves authorized sources without the prior owner's fingerprints", async () => {
   await using root = await createServerHarness({ providerFetch: physicalProvider() });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   const connections = await seedCorpusConnections(root, owner);
   const corpus = await seedRecallCorpus(root, {
     chatConnectionId: connections.text.id,
@@ -177,7 +177,7 @@ test("real host handoff into an unrecorded space preserves authorized sources wi
   });
   const query = { queryText: "ledger", mode: "mixB", minScore: 0 } as const;
   const sources = async (ownerId: UserId): Promise<CorpusSource[]> => {
-    const funder = ownFunderOf(await root.principalFor(ownerId));
+    const funder = ownFunderOf(await root.requestPrincipalFor(ownerId));
     const corpusHits = await root.services.search.corpus({ signal: new AbortController().signal, ownerId: funder, ...query });
     const discovered = await root.services.search.discover({
       signal: new AbortController().signal,
@@ -197,7 +197,7 @@ test("real host handoff into an unrecorded space preserves authorized sources wi
   for (const source of before) {
     expect(generations.find((row) => row.id === source.generationId)?.fingerprint).toBe(source.fingerprint);
   }
-  const member = await root.principalFor((await root.actor()).id);
+  const member = await root.requestPrincipalFor((await root.actor()).id);
   await seedCorpusConnections(root, member);
   expect(await root.db.select().from(embedGenerationTargets).where(eq(embedGenerationTargets.ownerId, member.userId))).toEqual([]);
   expect(await root.db.select().from(embedSpaceState).where(eq(embedSpaceState.ownerId, member.userId))).toEqual([]);

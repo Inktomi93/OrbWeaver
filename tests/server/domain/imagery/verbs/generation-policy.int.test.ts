@@ -1,6 +1,6 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, ownFunderOf } from "@orb/contracts/identity";
 import { IMAGERY_CAPTION_SLOT_IDS, IMAGERY_NEGATIVE_SLOT_ID, IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
 import { OPENROUTER_PROVIDER_ID, providerDefSchema, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
@@ -385,6 +385,7 @@ test("a count, size or negative skips the reuse gate under default reuse, and th
     mode: CAPTION_MODE,
     subjectCharacterId: room.character.id,
     automationDepth: 0,
+    funder: ownFunderOf(room.host),
   } as const;
   const plain = await root.services.imagery.generatePicture(portrait);
   expect(plain.reused).toBe(false);
@@ -430,7 +431,7 @@ test("imagery retains a real dropped-edit warning and a real native dropped-coun
     },
   });
   pixels = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const provider = providerDefSchema.parse({
     id: "controlled-warning-native",
     label: "Controlled native image warnings",
@@ -485,6 +486,7 @@ test("imagery retains a real dropped-edit warning and a real native dropped-coun
     n: 2,
     useAvatarReference: true,
     reuse: "never",
+    funder: ownFunderOf(principal),
   });
   expect(filtered.warnings).toEqual([
     { code: WARNING_CODE.imageEditDropped, detail: expect.stringContaining(model) },

@@ -110,7 +110,7 @@ test("an image given as a URL or a path is refused before the worker reads it, a
   await using construction = new AsyncDisposableStack();
   const root = await scriptedRoot(construction);
   const signal = new AbortController().signal;
-  const { connection } = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.principalFor(root.ownerId)), "imageEmbed");
+  const { connection } = await root.app.embeddings.resolveGeneration(ownFunderOf(await root.requestPrincipalFor(root.ownerId)), "imageEmbed");
 
   // Control: bytes cross to the worker and reach the library's image reader.
   await expect(connection.imageEmbed({ kind: "image", input: new Uint8Array([137, 80, 78, 71]) }, { signal })).rejects.toMatchObject(modelFault(READ_BYTES));

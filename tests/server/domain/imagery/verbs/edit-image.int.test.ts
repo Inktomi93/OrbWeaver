@@ -56,14 +56,14 @@ test("an edit sends each owned reference beside its source, a reference another 
 }) => {
   const posts: number[][] = [];
   await using root = await createServerHarness({ providerFetch: editService(posts, makeAssetBytes(ids.typeId(ID_PREFIX.asset))) });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   const caller = await root.internalCallerFor(root.ownerId);
   await bindEditModel(root, principal);
   const store = async (owner: typeof principal): Promise<{ readonly assetId: Awaited<ReturnType<typeof root.services.assets.store>>["assetId"] }> =>
     await root.services.assets.store({ automationDepth: 0, principal: owner, bytes: makeAssetBytes(ids.typeId(ID_PREFIX.asset)), kind: "gallery", mime: PNG });
   const source = await store(principal);
   const reference = await store(principal);
-  const stranger = await root.principalFor((await root.actor()).id);
+  const stranger = await root.requestPrincipalFor((await root.actor()).id);
   const foreign = await store(stranger);
   const instruction = "Keep her look, in the rain.";
 
@@ -85,7 +85,7 @@ test("an edit asked for a ratio and a seed on an images API with no channel for 
   const posts: number[][] = [];
   const pixels = makeAssetBytes(ids.typeId(ID_PREFIX.asset));
   await using root = await createServerHarness({ providerFetch: editService(posts, pixels) });
-  const principal = await root.principalFor(root.ownerId);
+  const principal = await root.requestPrincipalFor(root.ownerId);
   await bindEditModel(root, principal);
   const edit = { caller: principal, source: { bytes: pixels }, instruction: "Keep her look, in the rain.", signal: new AbortController().signal };
 

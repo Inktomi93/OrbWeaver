@@ -16,14 +16,14 @@ import { performance } from "node:perf_hooks";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { handleSchema, OWNER_HANDLES_KEY, ownFunderOf } from "@orb/contracts/identity";
+import { admitFunder, handleSchema, OWNER_HANDLES_KEY } from "@orb/contracts/identity";
 import type { LocalLightQueryWorker } from "@orb/contracts/inference";
 import { LOCAL_LIGHT_SEED_ROWS } from "@orb/contracts/inference";
 import { createBuddyDb, createDb, runMigrations } from "@orb/db";
 import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import type { AdmittedFunder } from "@orb/kit/ids";
 import { buildCardEmbedText, DEFAULT_CHARACTER_CARDS } from "@orb/server/domain/character";
-import { createSessionsRolePolicy } from "@orb/server/domain/sessions";
+import { createResolveUserEnabled, createSessionsRolePolicy } from "@orb/server/domain/sessions";
 import { createHostPrincipalResolver } from "@orb/server/entry/auth";
 import { createServices, NO_SHARE_RELAY, SessionsCrypto, UNSUPERVISED_RESTART } from "@orb/server/entry/compose";
 import { createProcessSeams } from "@orb/server/entry/compose/process-seams";
@@ -208,7 +208,12 @@ async function signupRun({ built, signal, principalOf }: Measured): Promise<obje
   await seed;
   const seedMs = at();
   const seedThreadCpuMs = busiest(cpuBefore, await threadCpu());
-  return { seedMs, seedThreadCpuMs, queries, ...(await firstSearches({ built, signal, ownerId: ownFunderOf(joiner), at })) };
+  // The joiner is a stored account, not a request, so its searches spend only after a fresh enabled read.
+  const ownerId = await admitFunder(createResolveUserEnabled(built.sessions), joiner.userId);
+  if (ownerId === null) {
+    throw new Error("measure: the joining account is disabled");
+  }
+  return { seedMs, seedThreadCpuMs, queries, ...(await firstSearches({ built, signal, ownerId, at })) };
 }
 
 // Retry the account's first search until it answers, and keep each change in which of its spaces is moving.

@@ -1,4 +1,5 @@
 import type { CharacterActorParams, CharacterLibraryLens, CharacterListCursor, CharacterListSort } from "@orb/contracts/character";
+import type { RequestPrincipal } from "@orb/contracts/identity";
 import type { GreetingTransformId } from "@orb/contracts/preset";
 import type { AssetId, CharacterId, CharacterSnapshotId, UserId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
@@ -77,6 +78,8 @@ export interface RestoreParams extends CharacterActorParams {
  *  `greeting` is the current greeting TEXT for a rewrite (the `{{base}}` token); a new-greeting request omits
  *  it. Template + prose both come from the caller's preset (resolved at compose via the injected op). */
 export interface RewriteGreetingParams extends CharacterActorParams {
+  /** The rewrite runs on the caller's own Utility role, so it takes the request's Principal. */
+  readonly principal: RequestPrincipal;
   readonly characterId: CharacterId;
   /** The existing greeting text to rewrite (the `{{base}}` token). */
   readonly greeting: string;
@@ -90,6 +93,8 @@ export interface RewriteGreetingParams extends CharacterActorParams {
 }
 
 export interface GenerateGreetingParams extends CharacterActorParams {
+  /** The draft runs on the caller's own Utility role, so it takes the request's Principal. */
+  readonly principal: RequestPrincipal;
   readonly characterId: CharacterId;
   /** The host's own free-text instruction — appended AFTER the resolved transform fragments. May be empty. */
   readonly steer: string;

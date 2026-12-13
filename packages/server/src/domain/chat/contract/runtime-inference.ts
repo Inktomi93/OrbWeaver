@@ -1,7 +1,7 @@
 import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { TaskAvailabilityOp } from "@orb/contracts/inference";
 import type { InferenceRuntime, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
-import type { AdmittedFunder, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder } from "@orb/kit/ids";
 import type { ChatContext, ChatServiceDeps } from "./context.ts";
 import type { BeginGenerationObservation } from "./generation-observation.ts";
 
@@ -21,7 +21,7 @@ export interface ChatInferenceDeps {
   readonly beginObservation: BeginGenerationObservation;
   readonly newChatTurnId: ChatContext["newChatTurnId"];
   /** Whether the funder's reranker is a built-in model still on its first download. */
-  readonly speakerRerankerDownloading: (funderUserId: UserId, signal: AbortSignal) => Promise<boolean>;
+  readonly speakerRerankerDownloading: (funderUserId: AdmittedFunder, signal: AbortSignal) => Promise<boolean>;
 }
 /** Turn-time resolution never substitutes the room host for the requested funder. */
 export interface ChatInferenceOps

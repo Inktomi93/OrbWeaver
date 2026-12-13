@@ -11,7 +11,7 @@ import { eq, sql } from "drizzle-orm";
 const QUEUE_DELAY_MS = 10_000;
 
 async function queuedThemes(harness: ServerTestHarness): ReturnType<ServerTestHarness["services"]["workloads"]["start"]> {
-  const caller = await harness.principalFor((await harness.actor()).id);
+  const caller = await harness.requestPrincipalFor((await harness.actor()).id);
   return await harness.services.workloads.start({
     caller,
     ownerId: caller.userId,
@@ -33,12 +33,12 @@ test("a retry estimate of a params-poison row answers null while a healthy row o
   const rows = await harness.services.workloads.list({ caller: null, kind: "compute-themes" });
   expect(rows.filter((row) => row.id === poisoned.id).map((row) => row.poison)).toEqual([true]);
   expect(rows.filter((row) => row.id === healthy.id).map((row) => row.poison)).toEqual([false]);
-  const owner = async (id: typeof healthy.id): Promise<Awaited<ReturnType<ServerTestHarness["principalFor"]>>> => {
+  const owner = async (id: typeof healthy.id): Promise<Awaited<ReturnType<ServerTestHarness["requestPrincipalFor"]>>> => {
     const row = await harness.services.workloads.get({ caller: null, id });
     if (row.ownerId === null) {
       throw new Error("the queued theme run has no owner");
     }
-    return await harness.principalFor(row.ownerId);
+    return await harness.requestPrincipalFor(row.ownerId);
   };
   expect(
     await harness.services.workloads.estimateRetryModelCalls({ signal: new AbortController().signal, caller: await owner(healthy.id), id: healthy.id }),

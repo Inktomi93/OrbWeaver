@@ -3,6 +3,7 @@
 // @subject packages/kit/src/rerank/index.ts
 
 import { CHARACTER_LIST_MAX_LIMIT, createCharacterSchema } from "@orb/contracts/character";
+import { ownFunderOf } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, modelIdSchema, RERANK_MIN_WINDOW_TOKENS, RERANK_REQUEST } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { CharacterId, DocumentId } from "@orb/kit/ids";
@@ -221,13 +222,14 @@ async function rerankWorld(shape: Shape): Promise<RerankWorld> {
   const otherRoom = await h.caller.chat.startChat({ characterIds: [keeper.id], opening: "none" });
   const elsewhere = await h.caller.databank.createFromText({ name: "elsewhere.txt", text: `doc-elsewhere. They buried ${NEEDLE}.` });
   await h.caller.databank.attachToChat({ chatId: otherRoom.chat.id, documentId: elsewhere.document.id });
-  const stranger = await h.root.principalFor((await h.root.actor()).id);
+  const stranger = await h.root.requestPrincipalFor((await h.root.actor()).id);
   await seedCorpusConnections(h.root, stranger);
   const foreign = await h.root.services.databank.createFromText({
     signal: new AbortController().signal,
     principal: stranger,
     name: "foreign.txt",
     text: `doc-foreign. They buried ${NEEDLE}.`,
+    funder: ownFunderOf(stranger),
   });
   const foreignCharacter = await h.root.services.character.create({
     principal: stranger,

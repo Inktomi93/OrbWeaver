@@ -6,7 +6,7 @@
 
 import { spawn } from "node:child_process";
 import { createCharacterSchema, parsePluginImportedFrom } from "@orb/contracts/character";
-import type { Principal } from "@orb/contracts/identity";
+import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import type { PluginBridge } from "@orb/contracts/plugin";
 import { PLUGIN_CARD_DATA_FIND_MAX, PluginCapabilityError } from "@orb/contracts/plugin";
 import { toError } from "@orb/kit/error-message";
@@ -48,8 +48,8 @@ const QUIET_REPLY = "A quiet answer.";
 
 interface Owners extends AsyncDisposable {
   readonly root: ServerTestHarness;
-  readonly owner: Principal;
-  readonly stranger: Principal;
+  readonly owner: RequestPrincipal;
+  readonly stranger: RequestPrincipal;
   /** Install the scope guest for `who` under `slug` and bind its quiet generations to their own text connection. */
   readonly guest: (who: Principal, slug: string) => Promise<{ readonly pluginId: PluginId; readonly run: GuestRun }>;
 }
@@ -65,7 +65,7 @@ async function owners(providerFetch?: typeof fetch, jobs: Pick<ServerHarnessOpti
   await using construction = new AsyncDisposableStack();
   const root = construction.use(await createServerHarness({ pluginSpawn: spawn, providerFetch: providerFetch ?? provider.execute, ...jobs }));
   const { owner, secondUserId } = await seedCorpusActors(root);
-  const stranger = await root.principalFor(secondUserId);
+  const stranger = await root.requestPrincipalFor(secondUserId);
   const guest = async (who: Principal, slug: string): Promise<{ readonly pluginId: PluginId; readonly run: GuestRun }> => {
     const pluginId = await installGuest(root, who, { slug, capabilities: SCOPE_CAPABILITIES }, SCOPE_OPS);
     const caller = await root.internalCallerFor(who.userId);

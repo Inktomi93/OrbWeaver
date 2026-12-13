@@ -127,8 +127,8 @@ async function prepareReturn(
     .get();
   expect(early?.joinSeq).toBe(f.slot.seq);
   expect(late?.joinSeq).toBeGreaterThan(f.slot.seq);
-  let caller = h.owner;
-  let currentHost = h.owner;
+  let caller: Principal = h.owner;
+  let currentHost: Principal = h.owner;
   if (kind === "history-floor" || kind === "host-floor") {
     await handoff(f, h.owner, f.late);
     caller = f.late;

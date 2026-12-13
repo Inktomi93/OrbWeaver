@@ -24,7 +24,7 @@ const THEME_K = 2;
 
 test("a kind that calls no model answers null, never zero, and a kind that does answers a count", async () => {
   await using root = await createServerHarness({ startJobs: false });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
   await seedCorpusConnections(root, owner);
   await root.services.character.create({
     principal: owner,
@@ -44,7 +44,7 @@ test("a kind that calls no model answers null, never zero, and a kind that does 
 
 test("a mode the kind does not run is refused, the same kind's supported mode is not, and the refusal comes before any count", async () => {
   await using root = await createServerHarness({ startJobs: false });
-  const owner = await root.principalFor(root.ownerId);
+  const owner = await root.requestPrincipalFor(root.ownerId);
 
   await expect(
     root.services.workloads.estimateModelCalls({ signal: new AbortController().signal, caller: owner, mode: "singular", input: CATALOG }),
@@ -59,8 +59,8 @@ test("a mode the kind does not run is refused, the same kind's supported mode is
 
 test("a retry estimate answers a stranger and a missing id with the same not-found, and the row's owner with its answer", async ({ ids }) => {
   await using root = await createServerHarness({ startJobs: false });
-  const owner = await root.principalFor(root.ownerId);
-  const stranger = await root.principalFor((await root.actor()).id);
+  const owner = await root.requestPrincipalFor(root.ownerId);
+  const stranger = await root.requestPrincipalFor((await root.actor()).id);
   const row = await root.services.workloads.start({ caller: owner, ownerId: owner.userId, mode: "singular", input: STATS });
 
   expect(await root.services.workloads.estimateRetryModelCalls({ signal: new AbortController().signal, caller: owner, id: row.id })).toEqual({
