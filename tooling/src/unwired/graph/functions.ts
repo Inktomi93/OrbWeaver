@@ -3,10 +3,11 @@
 // gives it.
 // - A consumer is a production reference outside an import or export statement: a barrel or a re-export only passes the
 //   name on, and a test reads through whatever door it is given, so tests are listed apart.
-// - A use from inside contracts is never a consumer package. A function other contracts functions call, private helpers
-//   included, inherits from them as part of the move closure: a caller that leaves makes its own destination a
-//   consumer, and a caller that stays keeps the function in contracts (`keptBy`). A contracts declaration that is no
-//   function stays, so it keeps what it calls. The homes settle by a fixed point over the callers.
+// - A use from inside contracts is never a consumer package. Every top-level function and value is a node, private ones
+//   included, and inherits from the declarations that read it as part of the move closure: a reader that leaves makes
+//   its own destination a consumer, and a reader that stays keeps it in contracts (`keptBy`). A value is judged like a
+//   function, so a schema the client reads keeps what it calls and a constant only server code reads leaves with it. A
+//   type declaration is no node and always keeps what it reads. The homes settle by a fixed point over the readers.
 // - The owning domain is the domain whose contracts area holds the function's own file. A function in an area no domain
 //   names is owned by the domains whose declarations its text names; several of them need a ruling.
 // - A server reader outside every domain (transport, entry, primitives) is an area, never a domain: a function one domain
@@ -52,6 +53,7 @@ export interface FunctionRow {
   readonly file: string;
   readonly line: number;
   readonly name: string;
+  readonly kind: DeclarationKind;
   /** Every package outside contracts with a production reader, a leaving contracts caller's destination among them. */
   readonly packages: readonly string[];
   /** The server domains with a production reader. */
@@ -69,6 +71,8 @@ export interface FunctionRow {
   readonly target: readonly string[];
   /** The file the keyed plan moves it to, or null when the census alone names no file. */
   readonly to: string | null;
+  /** Why a declaration that leaves contracts has no planned file yet; null when it is planned or stays. */
+  readonly unplanned: string | null;
 }
 
 /** The census and the keyed plan `move-declarations` reads. */
@@ -79,11 +83,15 @@ export interface FunctionsCensus {
   readonly plan: { readonly moves: readonly { readonly row: string; readonly to: string }[] };
 }
 
+/** A function, or any other value a top-level variable statement declares: a schema, a table, a constant. */
+export type DeclarationKind = "function" | "value";
+
 interface Declared {
   readonly row: string;
   readonly file: string;
   readonly name: Identifier;
   readonly statement: Node;
+  readonly kind: DeclarationKind;
   /** False for a private helper, which moves only in its caller's closure and gets no row of its own. */
   readonly exported: boolean;
 }
@@ -114,20 +122,24 @@ interface Consumers {
 const hasExport = (node: Node): boolean =>
   (isFunctionDeclaration(node) || isVariableStatement(node)) && node.modifiers?.some(({ kind }) => kind === SyntaxKind.ExportKeyword) === true;
 
-// Each function a contracts file declares at top level, once per name: an overload's signatures share the body's name.
+const kindOf = (initializer: Node | undefined): DeclarationKind =>
+  initializer !== undefined && (isArrowFunction(initializer) || isFunctionExpression(initializer)) ? "function" : "value";
+
+// Each function and value a contracts file declares at top level, once per name: an overload's signatures share the
+// body's name. A type declaration is no node: it stays, so it keeps whatever it reads.
 function declaredIn(world: NativeWorld, source: SourceFile): readonly Declared[] {
   const file = world.siteOf(source).file;
   const found = new Map<string, Declared>();
-  const add = (name: Identifier, statement: Node): void => {
-    found.set(name.text, { row: `${file}:${name.text}`, file, name, statement, exported: hasExport(statement) });
+  const add = (name: Identifier, statement: Node, kind: DeclarationKind): void => {
+    found.set(name.text, { row: `${file}:${name.text}`, file, name, statement, kind, exported: hasExport(statement) });
   };
   for (const statement of source.statements) {
     if (isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
-      add(statement.name, statement);
+      add(statement.name, statement, "function");
     } else if (isVariableStatement(statement)) {
       for (const { name, initializer } of statement.declarationList.declarations) {
-        if (isIdentifier(name) && initializer !== undefined && (isArrowFunction(initializer) || isFunctionExpression(initializer))) {
-          add(name, statement);
+        if (isIdentifier(name)) {
+          add(name, statement, kindOf(initializer));
         }
       }
     }
@@ -360,7 +372,25 @@ function destinationOf(file: string, { home, target }: Placed, consumers: Consum
     : null;
 }
 
-/** Census every exported contracts function over the session's merged program. */
+// Why a leaving declaration has no planned file: the planner writes files for one-domain server homes only.
+function unplannedWhy({ home, target }: Placed, consumers: Consumers, domainNames: ReadonlySet<string>): string {
+  const [one] = target;
+  if (home === "package" && one !== undefined && !domainNames.has(one)) {
+    return `planned later: no folder rule places a ${one} module yet`;
+  }
+  if (home === "package" && consumers.areas.length > 0) {
+    return `planned later: ${consumers.areas.join(", ")} reads it, which reaches the domain only through its door`;
+  }
+  if (home === "needs-ruling") {
+    return `planned later: a ruling picks the owner among ${target.join(", ")}`;
+  }
+  if (home === "owner-injected") {
+    return "planned later: the owner implements it as an op the composition root wires";
+  }
+  return `planned later: no folder rule places a ${home} module yet`;
+}
+
+/** Census every exported contracts function and value over the session's merged program. */
 export function functionsPass(world: NativeWorld): FunctionsCensus {
   const production = world.files.filter((source) => isProduction(world.siteOf(source).file));
   const domainNames = new Set(production.flatMap((source) => DOMAIN_FILE.exec(world.siteOf(source).file)?.[1] ?? []));
@@ -369,20 +399,23 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
   const homes = settle(declared, census);
   const functions = declared
     .filter(({ exported }) => exported)
-    .map(({ row, file, name }): FunctionRow => {
+    .map(({ row, file, name, kind }): FunctionRow => {
       const read = census.readers.get(row) ?? emptyReaders();
       const home = homes.get(row) ?? { home: "unread", target: [] };
       const consumers = consumersOf(read, homes, domainNames);
+      const to = destinationOf(file, home, consumers, domainNames);
       return {
         row,
         file,
         line: lineOf(name),
         name: name.text,
+        kind,
         ...consumers,
         tests: [...read.tests].toSorted(),
         vocabulary: census.vocabulary.get(row) ?? [],
         ...home,
-        to: destinationOf(file, home, consumers, domainNames),
+        to,
+        unplanned: to !== null || home.home === "contracts" || home.home === "unread" ? null : unplannedWhy(home, consumers, domainNames),
       };
     });
   return {

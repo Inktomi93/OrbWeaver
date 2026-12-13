@@ -33,9 +33,19 @@ const TREE = {
     // its own caller stays, so it stays and keeps what it calls
     "export const floorHp = (hp: number): number => Math.floor(hp) + clampHp(0);",
     "export function viewSheet(sheet: RpgSheet): string {\n  return String(floorHp(sheet.hp));\n}",
-    // a contracts declaration that is no function keeps what it calls
+    // a value the client and the server read stays, so it keeps what it calls
     "export const absHp = (hp: number): number => Math.abs(hp);",
     "export const START_HP = absHp(-3);",
+    // a value only the rpg domain reads leaves, and takes what it calls along
+    "export const capHp = (hp: number): number => Math.min(9, hp);",
+    "export const HP_LIMIT = capHp(12);",
+    // a private table whose one reader leaves travels in its closure, with what its entries call
+    "export const promptHp = (hp: number): string => String(hp);",
+    "const SHEET_PROMPTS = [(hp: number): string => promptHp(hp)];",
+    "export function buildPrompt(): string {\n  return String(SHEET_PROMPTS.length);\n}",
+    // a type declaration stays, so it keeps what it reads
+    "export const typedHp = (hp: number): number => hp;",
+    "export type TypedHp = ReturnType<typeof typedHp>;",
     // the rpg domain and the server transport read it: rpg's, reached through rpg's door, so no planned file
     "export const sheetKey = (sheet: RpgSheet): string => String(sheet.hp);",
     // the server transport alone reads it, and it sits in rpg's area: rpg owns it
@@ -45,7 +55,7 @@ const TREE = {
     "export function unreadHelper(): number {\n  return 1;\n}",
   ].join("\n"),
   [`${RPG}/index.ts`]:
-    'export { absHp, clampHp, floorHp, healSheet, repairSheet, sheetKey, sheetLabel, sheetRoute, START_HP, truncHp, unreadHelper, viewSheet } from "./engine.ts";',
+    'export { absHp, buildPrompt, capHp, clampHp, floorHp, HP_LIMIT, healSheet, promptHp, repairSheet, sheetKey, sheetLabel, sheetRoute, START_HP, truncHp, typedHp, unreadHelper, viewSheet } from "./engine.ts";',
   [`${TEXT}/trim.ts`]: [
     // two packages and no domain's vocabulary: kit
     "export const squeeze = (value: string): string => value.trim();",
@@ -67,14 +77,14 @@ const TREE = {
   ),
   [`${DOMAIN}/rpg/verbs/play.ts`]: [
     reads(FROM_DOMAIN, {
-      "rpg/index.ts": ["healSheet", "repairSheet", "sheetKey", "sheetLabel", "viewSheet"],
+      "rpg/index.ts": ["buildPrompt", "healSheet", "HP_LIMIT", "repairSheet", "sheetKey", "sheetLabel", "START_HP", "typedHp", "viewSheet"],
       "text/trim.ts": ["lower", "squeeze"],
       "text/both.ts": ["pair"],
       "stats/spend.ts": ["spendOf"],
     }),
     'import type { ChatRoom } from "../../../../../contracts/src/chat/room.ts";',
     "declare const room: ChatRoom;",
-    "export const played = [repairSheet({ hp: 1 }), healSheet({ hp: 1 }), viewSheet({ hp: 1 }), sheetLabel({ hp: 1 }), sheetKey({ hp: 1 }), lower(squeeze('A')), pair({ hp: 1 }, room), spendOf(room)];",
+    "export const played = [repairSheet({ hp: 1 }), healSheet({ hp: 1 }), viewSheet({ hp: 1 }), sheetLabel({ hp: 1 }), sheetKey({ hp: 1 }), buildPrompt(), HP_LIMIT, START_HP, typedHp(1), lower(squeeze('A')), pair({ hp: 1 }, room), spendOf(room)];",
   ].join("\n"),
   [`${DOMAIN}/chat/verbs/send.ts`]: [
     reads(FROM_DOMAIN, { "rpg/index.ts": ["sheetLabel"], "text/trim.ts": ["lower"], "text/both.ts": ["pair"], "stats/spend.ts": ["spendOf"] }),
@@ -87,8 +97,8 @@ const TREE = {
     "export const routed = [sheetKey({ hp: 4 }), sheetRoute({ hp: 4 })];",
   ].join("\n"),
   "packages/client/src/view.ts": [
-    reads(FROM_CLIENT, { "text/trim.ts": ["clientOnly", "squeeze"], "rpg/index.ts": ["viewSheet"] }),
-    "export const shown = [clientOnly('a'), squeeze('b'), viewSheet({ hp: 3 })];",
+    reads(FROM_CLIENT, { "text/trim.ts": ["clientOnly", "squeeze"], "rpg/index.ts": ["START_HP", "viewSheet"] }),
+    "export const shown = [clientOnly('a'), squeeze('b'), viewSheet({ hp: 3 }), START_HP];",
   ].join("\n"),
 };
 
@@ -103,31 +113,49 @@ test("each contracts function gets its home from its whole-program consumers, an
   expect(
     report.functions
       .map(
-        ({ name, packages, domains, areas, keptBy, vocabulary, home, target }) =>
-          `${name} ${packages.join()}|${domains.join()}|${areas.join()}|${keptBy.map(keptName).join()}|${vocabulary.join()} ${home}:${target.join()}`,
+        ({ kind, name, packages, domains, areas, keptBy, vocabulary, home, target }) =>
+          `${kind} ${name} ${packages.join()}|${domains.join()}|${areas.join()}|${keptBy.map(keptName).join()}|${vocabulary.join()} ${home}:${target.join()}`,
       )
       .toSorted(),
   ).toEqual([
-    "absHp |||engine.ts:18|rpg contracts:",
-    "clampHp server|rpg||engine.ts:floorHp|rpg contracts:",
-    "clientOnly client|||| package:client",
-    "floorHp |||engine.ts:viewSheet|rpg contracts:",
-    "healSheet server|rpg|||rpg package:rpg",
-    "lower server|chat,rpg||| primitives:",
-    "pair server|chat,rpg|||chat,rpg needs-ruling:chat,rpg",
-    "repairSheet server|rpg|||rpg package:rpg",
-    "sheetKey server|rpg|transport||rpg package:rpg",
-    "sheetLabel server|chat,rpg|||rpg owner-injected:rpg",
-    "sheetRoute server||transport||rpg package:rpg",
-    "spendOf server|chat,rpg|||stats owner-injected:stats",
-    "squeeze client,server|rpg||| kit:",
-    "truncHp server|rpg|||rpg package:rpg",
-    "unreadHelper ||||rpg unread:",
-    "viewSheet client,server|rpg|||rpg contracts:",
+    "function absHp |||engine.ts:START_HP|rpg contracts:",
+    "function buildPrompt server|rpg|||rpg package:rpg",
+    "function capHp server|rpg|||rpg package:rpg",
+    "function clampHp server|rpg||engine.ts:floorHp|rpg contracts:",
+    "function clientOnly client|||| package:client",
+    "function floorHp |||engine.ts:viewSheet|rpg contracts:",
+    "function healSheet server|rpg|||rpg package:rpg",
+    "function lower server|chat,rpg||| primitives:",
+    "function pair server|chat,rpg|||chat,rpg needs-ruling:chat,rpg",
+    "function promptHp server|rpg|||rpg package:rpg",
+    "function repairSheet server|rpg|||rpg package:rpg",
+    "function sheetKey server|rpg|transport||rpg package:rpg",
+    "function sheetLabel server|chat,rpg|||rpg owner-injected:rpg",
+    "function sheetRoute server||transport||rpg package:rpg",
+    "function spendOf server|chat,rpg|||stats owner-injected:stats",
+    "function squeeze client,server|rpg||| kit:",
+    "function truncHp server|rpg|||rpg package:rpg",
+    "function typedHp server|rpg||engine.ts:27|rpg contracts:",
+    "function unreadHelper ||||rpg unread:",
+    "function viewSheet client,server|rpg|||rpg contracts:",
+    "value HP_LIMIT server|rpg|||rpg package:rpg",
+    "value START_HP client,server|rpg|||rpg contracts:",
   ]);
-  expect(report.functionPlan.moves).toEqual([
-    { row: `${RPG}/engine.ts:repairSheet`, to: `${DOMAIN}/rpg/substrate/engine.ts` },
-    { row: `${RPG}/engine.ts:healSheet`, to: `${DOMAIN}/rpg/substrate/engine.ts` },
-    { row: `${RPG}/engine.ts:truncHp`, to: `${DOMAIN}/rpg/substrate/engine.ts` },
+  // a declaration that leaves with no planned file says why, so the plan's gaps stay visible
+  expect(report.functions.flatMap(({ name, unplanned }) => (unplanned === null ? [] : [`${name}: ${unplanned}`])).toSorted()).toEqual([
+    "clientOnly: planned later: no folder rule places a client module yet",
+    "lower: planned later: no folder rule places a primitives module yet",
+    "pair: planned later: a ruling picks the owner among chat, rpg",
+    "sheetKey: planned later: transport reads it, which reaches the domain only through its door",
+    "sheetLabel: planned later: the owner implements it as an op the composition root wires",
+    "sheetRoute: planned later: transport reads it, which reaches the domain only through its door",
+    "spendOf: planned later: the owner implements it as an op the composition root wires",
+    "squeeze: planned later: no folder rule places a kit module yet",
   ]);
+  expect(report.functionPlan.moves).toEqual(
+    ["repairSheet", "healSheet", "truncHp", "capHp", "HP_LIMIT", "promptHp", "buildPrompt"].map((name) => ({
+      row: `${RPG}/engine.ts:${name}`,
+      to: `${DOMAIN}/rpg/substrate/engine.ts`,
+    })),
+  );
 });

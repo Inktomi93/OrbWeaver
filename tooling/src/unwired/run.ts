@@ -36,6 +36,8 @@ import { inScope, walkScope } from "./files-scope.ts";
 import type { Bucket, Finding as GraphFinding, MemberBucket } from "./graph/analyse.ts";
 import { BUCKETS, MEMBER_BUCKETS } from "./graph/analyse.ts";
 import { censusText, SITE_CLASSES, shapeLine, TOP_SHAPES } from "./graph/census.ts";
+import type { EdgeVerdict } from "./graph/compose-edges.ts";
+import { EDGE_VERDICTS } from "./graph/compose-edges.ts";
 import { CSS_BUCKETS } from "./graph/css.ts";
 import { DOM_BUCKETS } from "./graph/dom.ts";
 import type { DryRunEdit } from "./graph/edit-trial.ts";
@@ -247,6 +249,10 @@ const bucketCounts = (report: object): string =>
     .flatMap(([name, value]: [string, unknown]) => (Array.isArray(value) && !NOT_A_BUCKET.has(name) ? [`${name}=${String(value.length)}`] : []))
     .join(" ");
 
+// The compose-edge census's count per verdict, every verdict named so a zero shows.
+const composeVerdicts = (edges: readonly { readonly verdict: EdgeVerdict }[]): string =>
+  EDGE_VERDICTS.map((verdict) => `${verdict}=${String(edges.filter((edge) => edge.verdict === verdict).length)}`).join(" ");
+
 // The keyed plan the function census writes beside the shapes report, which `move-declarations` reads as its `plan`.
 const FUNCTION_PLAN_OUT = "reports/unwired/contracts-function-moves.json";
 
@@ -267,7 +273,7 @@ const SCANS: Readonly<Record<ScanVerb, Scan>> = {
   params: scan({ out: "reports/unwired/params.json", family: "params" }, ({ root, ledger, log: report }) => paramsGraph({ root, ledger }, report)),
   unions: scan({ out: "reports/unwired/unions.json", family: "unions" }, ({ root, ledger, log: report }) => unionsGraph(root, { ledger }, report)),
   shapes: scan({ out: "reports/unwired/shapes.json", family: "shapes" }, ({ root, ledger, log: report }) => shapesGraph({ root, ledger }, report), {
-    counts: (report) => `\nfunctions: ${report.functionsScope}`,
+    counts: (report) => `\nfunctions: ${report.functionsScope}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}`,
     sidecars: (report) => ({ [FUNCTION_PLAN_OUT]: report.functionPlan }),
   }),
   procedures: scan({ out: "reports/unwired/procedures.json", family: "procedures" }, (options) => proceduresGraph(options, options.log), {
