@@ -184,7 +184,7 @@ domain/<feature>/
 │   └── <group>/        grouped + index.ts when many (e.g. books/, entries/, attachments/)
 ├── persistence/    ALL db access for this feature (queries only — no business logic)
 ├── substrate/      PURE feature-local helpers (zero I/O) — only if needed
-└── <subsystem>/    NAMED internal subsystems, substrate-mediated (e.g. engine/ assembly/ memory/,
+└── <subsystem>/    NAMED internal subsystems, composition-injected (e.g. engine/ assembly/ memory/,
                     or themes/ duplicates/) — each typically {generate,retrieve,utils}.ts
 ```
 
@@ -199,6 +199,8 @@ domain/<feature>/
 | Where's the pure logic? | `substrate/` or the named `<subsystem>/` |
 | How do I enter from outside? | `index.ts` (only) |
 | Who wires it? | `service.ts` |
+
+**Subsystems are composition-injected.** A verb reaches a named subsystem, and one subsystem reaches another, only through ops the composition root (`service.ts` or `context.ts`) builds and injects. `substrate/` never mediates them, because it stays pure.
 
 **Cross-feature dependency:** never a sideways import. A verb declares the *type* of an injected
 cross-feature op in its `contract`; the runtime op is wired at the composition root (`service.ts` /

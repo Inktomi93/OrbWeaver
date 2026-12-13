@@ -92,6 +92,8 @@ import type { IanaTimeZone } from "@orb/kit/time";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
 import { getLog, withRequestSpan } from "#foundation/observability";
+import type { ChatAssemblyOps } from "../assembly/ops.ts";
+import type { chatTurnEngineOps } from "../context.ts";
 import type { ActiveTurnHandle, ActiveTurns } from "../contract/active-turns.ts";
 import type { ArbiterCandidate, AutoModeResult, SmartArbitrationResult, SpeakerCandidate, TranscriptLine } from "../contract/arbitration.ts";
 import type { TurnUserMacros, UserMacroDefGroup } from "../contract/assembly-macros.ts";
@@ -130,7 +132,6 @@ import {
 } from "../persistence/canon-write.ts";
 import { loadGlobalPlaneGate } from "../persistence/global-plane-gate.ts";
 import { commitHostFencedWrite } from "../persistence/host-fenced-write.ts";
-import { loadChatIdentityProducer } from "../persistence/identity.ts";
 import { claimPendingTurn, insertPendingTurn, loadPendingTurns, loadPendingTurnsForHost, loadPendingTurnsForReclaim } from "../persistence/invites.ts";
 import { loadTailIsUserMessage } from "../persistence/message-window.ts";
 import { loadParticipants, loadPresentRole } from "../persistence/participants-read.ts";
@@ -149,8 +150,8 @@ import {
 import { commitRetainedCanonStats } from "../persistence/retained-canon.ts";
 import { prepareContinueRestoreForRoleData } from "../persistence/role-encoding.ts";
 import { abortSettlesOwedReply, registryAbortReason } from "../substrate/abort-cause.ts";
-import { buildTurnUserMacros, freezeVolatileMacros, resolveNudgeText } from "../substrate/assembly-access.ts";
 import { isBelowHistoryFloor } from "../substrate/auth/index.ts";
+import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { stampGameState, swapGameState } from "../substrate/game-state-injections.ts";
 import { refuseClosedAdmission } from "../substrate/handoff-barrier.ts";
 import { createViewerTextScrub, projectViewReturnForViewer, stripMessagesForViewer, viewerReadsHidden } from "../substrate/member-visibility.ts";
@@ -162,25 +163,18 @@ import { mintClaimExempt, mintRoomAdmission } from "../substrate/room-tokens.ts"
 import { projectRpgTranscript } from "../substrate/rpg-transcript.ts";
 import { userMessageDelta } from "../substrate/stats-delta.ts";
 import { collectTeaching, resolveTeachingKnobs } from "../substrate/teaching.ts";
-import {
-  characterLineVia,
-  driveRoundVia,
-  humanPlayerNamesVia,
-  rerankPickVia,
-  resolveMentionsVia,
-  resolveNameMentionsVia,
-  resolveTurnIdentityVia,
-  runAutoModeVia,
-  selectSpeakersVia,
-  smartArbitrateVia,
-} from "../substrate/turn-access.ts";
 import { hostStopSequences } from "../substrate/turn-intent.ts";
 
 /** The shared per-round identity + ctx the driver reuses by reference. */
-type RoundBase = Parameters<typeof driveRoundVia>[0]["base"];
+type RoundBase = Parameters<TurnEngineOps["driveRound"]>[0]["base"];
+
+/** The `engine/` entries the turn verbs run, bound at the composition root. */
+type TurnEngineOps = typeof chatTurnEngineOps;
 
 /** Collaborators not on `ChatContext` (the second factory arg). */
 interface TurnDeps {
+  readonly assembly: ChatAssemblyOps;
+  readonly turnEngine: TurnEngineOps;
   readonly engine: TurnEngine;
   readonly admission: HandoffBarrier;
   readonly activeTurns: ActiveTurns;
@@ -279,6 +273,7 @@ function composeBodyWithAttachments(text: string, attachmentAssetIds: readonly A
  *  only; continue/response carry no `{{person}}`, so it's a safe no-op there); `registry` is the per-turn
  *  user-macro registry. */
 const nudgeOf = (
+  resolveNudgeText: ChatAssemblyOps["resolveNudgeText"],
   assembleContext: AssembleContext,
   key: "continueNudge" | "impersonateNudge" | "responseNudge",
   opts: { readonly random: RandomSource; readonly person?: GuidedImpersonatePerson | undefined; readonly registry?: MacroRegistry | undefined },
@@ -343,7 +338,13 @@ async function reasoningHostOnlyFor(ctx: ChatContext, chatId: ChatId, membership
  *  whose turn host is outside its consent set: a disabled host is treated exactly like a departed one, so no turn
  *  runs on that account's connection. A deferred turn supplies its already-frozen host so cards, assembly, tools,
  *  and funding retain one identity across replay; that host must still consent at drain time. */
-async function loadRoom(ctx: ChatContext, chatId: ChatId, anchorPersonaId: PersonaId | null, frozenHostUserId?: UserId): Promise<Room> {
+async function loadRoom(
+  ctx: ChatContext,
+  deps: Pick<TurnDeps, "turnEngine">,
+  chatId: ChatId,
+  seat: { readonly anchorPersonaId: PersonaId | null; readonly frozenHostUserId?: UserId },
+): Promise<Room> {
+  const { anchorPersonaId, frozenHostUserId } = seat;
   const participants = await loadParticipants(ctx.db, chatId);
   const consent = await hostConsentOf(ctx, participants, frozenHostUserId);
   if (consent.kind === "hostless") {
@@ -384,7 +385,7 @@ async function loadRoom(ctx: ChatContext, chatId: ChatId, anchorPersonaId: Perso
   const candidates: ArbiterCandidate[] = [...charCandidates];
   const rosterMeter = createCelMeter();
   const characterLines = new Map(
-    charRows.map((r, i) => [r.characterId, characterLineVia(cards[i] ?? null, distillates.get(r.characterId), ctx.now(), rosterMeter)] as const),
+    charRows.map((r, i) => [r.characterId, deps.turnEngine.characterLine(cards[i] ?? null, distillates.get(r.characterId), ctx.now(), rosterMeter)] as const),
   );
   return {
     hostUserId,
@@ -436,7 +437,7 @@ async function transcriptLines(ctx: ChatContext, rows: readonly MessageView[]): 
   if (rows.length === 0) {
     return [];
   }
-  const names = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: rows }));
+  const names = buildIdentityNameContext(await loadChatIdentityProducer(ctx.ownerReads, { messages: rows }));
   return projectRpgTranscript(rows, names).map((line, i) => ({
     speakerName: line.speakerName ?? (line.role === "user" ? DEFAULT_PERSONA_NAME : null),
     text: line.content,
@@ -536,7 +537,7 @@ function sharedTurnPrepFields(env: {
   readonly built: BuiltTurnContext;
   /** The turn's resolved identity pair — taken WHOLE (never as two fields) so the call stays one line: the
    *  multi-line argument literal an unpacked signature forces is itself a duplicated block, which is this
-   *  same clone one level up. `resolveTurnIdentityVia`'s result and the deferred drain's consented triple both satisfy it. */
+   *  same clone one level up. `deps.turnEngine.resolveTurnIdentity`'s result and the deferred drain's consented triple both satisfy it. */
   readonly identity: { readonly triggeredBy: UserId; readonly funderUserId: ConsentingHostId; readonly runAsUserId: ConsentingHostId };
   readonly connection: Resolved<"chat">;
   readonly toolRecurseLimit: number | undefined;
@@ -637,6 +638,7 @@ async function loadTurnUserMacroInputs(
 }
 
 function buildTurnUserMacrosForTurn(args: {
+  readonly buildTurnUserMacros: ChatAssemblyOps["buildTurnUserMacros"];
   readonly logger: Logger;
   readonly chatId: ChatId;
   readonly foreign: ForeignInputs;
@@ -646,7 +648,7 @@ function buildTurnUserMacrosForTurn(args: {
   readonly pluginGroups: readonly UserMacroDefGroup<"plugin">[];
   readonly frozenUserMacroDraws: UserMacroDraws | undefined;
 }): TurnUserMacros | null {
-  const userMacros = buildTurnUserMacros({
+  const userMacros = args.buildTurnUserMacros({
     preset: { source: { kind: "preset", id: args.foreign.presetId ?? null }, defs: args.foreign.promptConfig.userMacros },
     // The game group's source id is the game's CHAT id.
     ...(args.gameDefs.length > 0 ? { game: { source: { kind: "game", id: args.chatId }, defs: args.gameDefs } } : {}),
@@ -870,6 +872,7 @@ async function buildTurnContext(
     foreign.promptConfig.userMacros,
   );
   const userMacros = buildTurnUserMacrosForTurn({
+    buildTurnUserMacros: deps.assembly.buildTurnUserMacros,
     logger: ctx.logger,
     chatId: args.chatId,
     foreign,
@@ -944,7 +947,10 @@ async function buildTurnContext(
 // copied from, and only when the room's pin is absent or the host's own: room text has no reliable author.
 async function stageTurnGlobalVariables(ctx: ChatContext, args: { readonly chatId: ChatId; readonly runAsUserId: UserId }): Promise<TurnGlobalVariables> {
   const gate = await loadGlobalPlaneGate(ctx.db, args.chatId);
-  if (gate !== undefined && !gate.everShared && (gate.pinOwnerId === null || gate.pinOwnerId === args.runAsUserId)) {
+  const pin = gate?.anchorPersonaId ?? null;
+  // A pin whose persona is gone has no owner, as the old left join read it.
+  const pinOwnerId = pin === null ? null : ((await ctx.ownerReads.personas([pin])).get(pin)?.ownerId ?? null);
+  if (gate !== undefined && !gate.everShared && (pinOwnerId === null || pinOwnerId === args.runAsUserId)) {
     return { mode: "staged", values: await ctx.loadGlobalVariables(args.runAsUserId), writes: [], heldReads: [] };
   }
   return { mode: "held", values: {}, writes: [], heldReads: [] };
@@ -1115,7 +1121,7 @@ async function arbitrate(
     // A Smart pick may name several responders; the single-reply paths (the auto-chain, generate) take the first.
     refs = args.maxSpeakers === undefined ? smart.speakers : smart.speakers.slice(0, args.maxSpeakers);
   } else {
-    refs = selectSpeakersVia({
+    refs = deps.turnEngine.selectSpeakers({
       candidates: args.candidates,
       policy: args.group.policy,
       lastSpeaker: args.lastSpeaker,
@@ -1170,7 +1176,7 @@ async function smartPick(ctx: ChatContext, deps: TurnDeps, args: SmartPickArgs):
     candidates: args.candidates,
     speakerCandidates: args.speakerCandidates,
     characterLines: args.characterLines,
-    humanNames: humanPlayerNamesVia([args.assembled.activePersona?.name, ...(args.assembled.people ?? []).map((p) => p.name)], transcript),
+    humanNames: deps.turnEngine.humanPlayerNames([args.assembled.activePersona?.name, ...(args.assembled.people ?? []).map((p) => p.name)], transcript),
     lastSpeaker: args.lastSpeaker,
     ...(args.banLast !== undefined ? { banLast: args.banLast } : {}),
     mentionedIds: args.mentionedIds,
@@ -1178,7 +1184,7 @@ async function smartPick(ctx: ChatContext, deps: TurnDeps, args: SmartPickArgs):
     signal: args.signal,
   };
   if (args.group.smartPicker === "reranker") {
-    return await rerankPickVia({
+    return await deps.turnEngine.rerankPick({
       ...shared,
       reranker: () => ctx.resolveSpeakerReranker(args.funderUserId, args.signal),
       lastLine: transcript.at(-1) ?? null,
@@ -1187,7 +1193,7 @@ async function smartPick(ctx: ChatContext, deps: TurnDeps, args: SmartPickArgs):
   // The funder's Utility-role preset over the `arbiter` posture: the arbiter runs on the funder's Utility
   // connection. The result is the structured call's options as-is.
   const arbiterSampling = resolveSideGenSampling(SIDE_GEN_POSTURES.arbiter, await ctx.resolveUtilityPresetParams(args.funderUserId));
-  return await smartArbitrateVia({
+  return await deps.turnEngine.smartArbitrate({
     ...shared,
     arbiter: (send) => ctx.resolveSpeakerArbiter(args.funderUserId, args.chatId, send, args.signal),
     transcript,
@@ -1250,7 +1256,7 @@ async function runChain(
 ): Promise<AutoModeResult> {
   // Each beat is its own accepted turn: `nextSpeaker` mints the id and `runTurn` drives under it.
   let chainTurnId = args.base.acceptedTurnId;
-  return await runAutoModeVia({
+  return await deps.turnEngine.runAutoMode({
     maxTurns: args.group.autoModeMaxTurns,
     delayMs: args.group.autoModeDelayMs,
     delay: deps.delay,
@@ -1317,7 +1323,7 @@ async function runChain(
       return next;
     },
     runTurn: async (speaker) =>
-      await driveRoundVia({
+      await deps.turnEngine.driveRound({
         engine: deps.engine,
         base: { ...args.base, assembleContext: args.chainContext ?? args.base.assembleContext, kind: "auto", acceptedTurnId: chainTurnId },
         group: args.group,
@@ -1438,7 +1444,7 @@ async function runAiRound(
     await deps.emit({ type: "turnCompleted", chatId: args.base.claim.chatId, turnId, intent, messageId: null });
     return { messages: [], aborted: false, abortReason: undefined };
   }
-  const round = await driveRoundVia({
+  const round = await deps.turnEngine.driveRound({
     engine: deps.engine,
     base,
     group: roundGroup,
@@ -1532,7 +1538,7 @@ async function freezeGreetingVolatiles(
     // The sink is per-ROW (never per-registry): the per-turn freeze registry is shared by every greeting here
     // and by the send bake, so one pooled sink would attribute another row's draws to this variant.
     const freezes: MacroFreeze[] = [];
-    const frozen = freezeVolatileMacros(m.content, assembleContext, {
+    const frozen = deps.assembly.freezeVolatileMacros(m.content, assembleContext, {
       random: deps.prng,
       freezes,
       ...(freezeRegistry !== null ? { registry: freezeRegistry } : {}),
@@ -1796,7 +1802,7 @@ function fireRpgUserCommit(ctx: ChatContext, claim: RoomClaim, messageId: Messag
 interface CommittedUserTurn {
   readonly membership: Awaited<ReturnType<typeof requireParticipant>>;
   readonly room: Room;
-  readonly identity: ReturnType<typeof resolveTurnIdentityVia>;
+  readonly identity: ReturnType<TurnEngineOps["resolveTurnIdentity"]>;
   readonly connection: Resolved<"chat">;
   readonly group: GroupConfig;
   readonly userView: MessageView;
@@ -1826,8 +1832,8 @@ async function commitUserTurn(
   // the identity and connection resolves; this one claims only after the attachment refusal, just before the
   // user row. Folding the trio would put the claim decision behind a helper whose name cannot carry it, which is
   // the ordering bug this file has paid for before.
-  const room = await loadRoom(ctx, chatId, membership.chat.anchorPersonaId);
-  const identity = resolveTurnIdentityVia({
+  const room = await loadRoom(ctx, deps, chatId, { anchorPersonaId: membership.chat.anchorPersonaId });
+  const identity = deps.turnEngine.resolveTurnIdentity({
     principalUserId: principal.userId,
     hostUserId: room.hostUserId,
   });
@@ -1975,8 +1981,8 @@ function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): C
       group,
       room,
       signal: handle.signal,
-      forcedIds: resolveMentionsVia(content, room.speakerCandidates),
-      mentionedIds: resolveNameMentionsVia(content, room.speakerCandidates),
+      forcedIds: deps.turnEngine.resolveMentions(content, room.speakerCandidates),
+      mentionedIds: deps.turnEngine.resolveNameMentions(content, room.speakerCandidates),
       banLast: banLastFor(group, true),
     });
     // §3.6 RETURN PROJECTION: the assistant reply in `round.messages` carries the model's hidden spans; a
@@ -2028,8 +2034,8 @@ function createCommitMessage(ctx: ChatContext, deps: TurnDeps): ChatService["com
 function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService["forceCharacterTurn"] {
   return async ({ principal, chatId, characterId, timeZone }: ForceCharacterTurnParams): Promise<TurnOutcome> => {
     const membership = await requireHost(ctx, principal, chatId);
-    const room = await loadRoom(ctx, chatId, membership.chat.anchorPersonaId);
-    const identity = resolveTurnIdentityVia({
+    const room = await loadRoom(ctx, deps, chatId, { anchorPersonaId: membership.chat.anchorPersonaId });
+    const identity = deps.turnEngine.resolveTurnIdentity({
       principalUserId: principal.userId,
       hostUserId: room.hostUserId,
     });
@@ -2087,7 +2093,7 @@ function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService
       // (`closePreStartRefusal`) instead of the historical bus-silent throw.
       acceptedTurnId: turnId,
     };
-    const round = await driveRoundVia({
+    const round = await deps.turnEngine.driveRound({
       engine: deps.engine,
       base,
       group,
@@ -2206,14 +2212,14 @@ async function resolveTurnBase(
   },
 ): Promise<TurnBase> {
   const { principal, chatId } = args;
-  const room = await loadRoom(ctx, chatId, args.anchorPersonaId);
+  const room = await loadRoom(ctx, deps, chatId, { anchorPersonaId: args.anchorPersonaId });
   args.admitRoom?.(room);
   // Every generated turn claims (D166) -- the four callers (swipe / continue / impersonate / generate) share
   // this base, so the claim cannot be forgotten on one of them. After every refusal of the request: each caller
   // ran its own guards, and the room and its speaker check passed above. The connection resolve and the engine
   // may still refuse on room state after it. Before any engine write.
   const claim = await deps.claimChat(args.admission);
-  const identity = resolveTurnIdentityVia({
+  const identity = deps.turnEngine.resolveTurnIdentity({
     principalUserId: principal.userId,
     hostUserId: room.hostUserId,
   });
@@ -2510,7 +2516,10 @@ function createContinueTurn(ctx: ChatContext, deps: TurnDeps): AcceptedContinue 
       speakerCharacterId: target.characterId,
       // RENDERED (macro path parity): continue carries no `{{person}}` today; the registry render is a safe no-op
       // that substitutes any `{{user}}/{{char}}` an edited/ST-imported continue nudge holds.
-      appendUserTurn: nudgeOf(assembleContext, "continueNudge", { random: deps.prng, ...(macroRegistry !== null ? { registry: macroRegistry } : {}) }),
+      appendUserTurn: nudgeOf(deps.assembly.resolveNudgeText, assembleContext, "continueNudge", {
+        random: deps.prng,
+        ...(macroRegistry !== null ? { registry: macroRegistry } : {}),
+      }),
       // The continue nudge is the FALLBACK spelling of "keep going" for a wire that cannot continue the
       // model's own trailing row. On a wire that CAN (`turns.assistantPrefill`), the pipeline drops it and
       // delivers the partial assistant row itself — the model extends the actual sentence instead of being
@@ -2687,7 +2696,7 @@ function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService[
           speakerCharacterId: null,
           // The unsteered impersonate voice-lock nudge, RENDERED: `{{user}}`→persona, `{{char}}`→character,
           // `{{person}}`→the picked perspective (guided-only). Threads the same macro registry a steered turn uses.
-          appendUserTurn: nudgeOf(assembleContext, "impersonateNudge", {
+          appendUserTurn: nudgeOf(deps.assembly.resolveNudgeText, assembleContext, "impersonateNudge", {
             random: deps.prng,
             person: guided?.person,
             ...(macroRegistry !== null ? { registry: macroRegistry } : {}),
@@ -2880,7 +2889,12 @@ function createGenerate(ctx: ChatContext, deps: TurnDeps): ChatService["generate
         // RENDERED (macro path parity): response carries no `{{person}}` today; the registry render substitutes any
         // `{{user}}/{{char}}` an edited/ST-imported response nudge holds (a safe no-op for the default string).
         ...(afterAssistant === true
-          ? { appendUserTurn: nudgeOf(assembleContext, "responseNudge", { random: deps.prng, ...(macroRegistry !== null ? { registry: macroRegistry } : {}) }) }
+          ? {
+              appendUserTurn: nudgeOf(deps.assembly.resolveNudgeText, assembleContext, "responseNudge", {
+                random: deps.prng,
+                ...(macroRegistry !== null ? { registry: macroRegistry } : {}),
+              }),
+            }
           : {}),
         ...(shape !== undefined ? { shape } : {}),
       },
@@ -3004,7 +3018,7 @@ async function runDeferredRound(
   // that was deleted (its id cleared by the FK) or hidden is off the wire: its turn answers no player message, so it
   // is told about no roll and never borrows a later send's.
   const answeredUserText = row.messageId === null ? null : await loadPendingUserText(ctx.db, row.chatId, row.messageId);
-  const room = await loadRoom(ctx, row.chatId, chat.anchorPersonaId, row.runAsUserId); // hostless/gone → chat-gone drop; frozen host disabled or left → consent drop
+  const room = await loadRoom(ctx, deps, row.chatId, { anchorPersonaId: chat.anchorPersonaId, frozenHostUserId: row.runAsUserId }); // hostless/gone → chat-gone drop; frozen host disabled or left → consent drop
   // The consent read proved the row's frozen host, so the triple funds that same id with its proof attached.
   const identity = { triggeredBy: row.triggeredBy, funderUserId: room.hostUserId, runAsUserId: room.hostUserId };
   // The round runs as the frozen host, so the host's present seat is its gate. The consent read above already refused a
@@ -3208,7 +3222,7 @@ async function releaseOwedRound(
   if (chat === undefined || (owes === "everyone-wrote" && chat.metadata.group?.waitForEveryone !== true)) {
     return null;
   }
-  const room = await loadRoom(ctx, chatId, chat.anchorPersonaId);
+  const room = await loadRoom(ctx, deps, chatId, { anchorPersonaId: chat.anchorPersonaId });
   const canon = await loadCanonHistory(ctx.db, chatId);
   const tail = canon.at(-1);
   if (tail?.role !== "user" || (owes === "everyone-wrote" && humansYetToWrite(room.presentHumanUserIds, canon).length > 0)) {
@@ -3321,7 +3335,7 @@ async function resolveRequestTurn(ctx: ChatContext, deps: TurnDeps, params: Requ
     throw new ChatNotFoundError(chatId);
   }
   // Resolves the FUNDING host from canon (never a caller-supplied id); hostless is unusable (leak-free).
-  const room = await loadRoom(ctx, chatId, chat.anchorPersonaId);
+  const room = await loadRoom(ctx, deps, chatId, { anchorPersonaId: chat.anchorPersonaId });
   // A forced speaker must hold a present seat (presence only, as `forceCharacterTurn` checks it); a speaker with
   // no seat is a leak-free NOT_FOUND here, never a claim followed by a turn voiced by someone else.
   if (speakerCharacterId !== undefined && !room.candidates.some((c) => c.ref.characterId === speakerCharacterId && c.leftSeq === null)) {

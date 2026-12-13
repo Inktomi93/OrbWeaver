@@ -1,5 +1,5 @@
 // verb: scrapeYoutube (DB8) — fetch a video's timedtext caption track over the SAME ANY_HOST safeFetch guard as
-// scrapeWeb, join the caption cues to plain text, then the §2 canon tail (`persistence/scrape-canon`).
+// scrapeWeb, join the caption cues to plain text, then the §2 canon tail (`FinalizeScrape`).
 // No API key: `https://www.youtube.com/api/timedtext?v=<id>&lang=<lang>` returns the
 // caption XML (`<text start=… dur=…>cue</text>` cues). We derive the 11-char video id from a watch/short/embed URL
 // (or a bare id), decode the cue text, and join cues with `\n` — the caption text is the canon, mime 'text/plain'.
@@ -12,10 +12,9 @@ import type { UploadResult } from "@orb/contracts/databank";
 import { decodeXmlText } from "@orb/kit/strings";
 import { getLog } from "#foundation/observability";
 import { ScrapeFailedError } from "#src/domain/databank/contract/errors.ts";
-import type { ScrapeYoutubeParams } from "#src/domain/databank/contract/params.ts";
+import type { FinalizeScrape, ScrapeYoutubeParams } from "#src/domain/databank/contract/params.ts";
 
 import type { DatabankContext, DatabankService } from "#src/domain/databank/contract/service.ts";
-import { finalizeScrape } from "#src/domain/databank/persistence/scrape-canon.ts";
 
 const PLAIN_MIME = "text/plain";
 const TIMEDTEXT_ORIGIN = "https://www.youtube.com/api/timedtext";
@@ -70,7 +69,7 @@ function captionsToText(xml: string): string {
   return cues.join("\n");
 }
 
-export function createScrapeYoutube(ctx: DatabankContext): DatabankService["scrapeYoutube"] {
+export function createScrapeYoutube(ctx: DatabankContext, deps: { readonly finalizeScrape: FinalizeScrape }): DatabankService["scrapeYoutube"] {
   return async ({ principal, url, lang, destination, signal }: ScrapeYoutubeParams): Promise<UploadResult> => {
     const videoId = videoIdFrom(url);
     if (videoId === undefined) {
@@ -93,7 +92,7 @@ export function createScrapeYoutube(ctx: DatabankContext): DatabankService["scra
       throw new ScrapeFailedError(); // no caption track — nothing to ingest (a caption-less video is not canon)
     }
 
-    return finalizeScrape(ctx, {
+    return deps.finalizeScrape({
       principal,
       signal,
       destination,

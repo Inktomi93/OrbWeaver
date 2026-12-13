@@ -61,7 +61,7 @@ export function createSetRpgPointer(input: ChatAssemblyContext, deps: SetRpgPoin
     const claim = await deps.claimChat(mintRoomAdmission(chatId));
     // The guard reads the effective metadata because the background predicate is about what will be in force after
     // the write.
-    const guard = carriedBackgroundAvailable(ctx.db, { ...chat.metadata, rpg: pointer });
+    const guard = carriedBackgroundAvailable(ctx.ownerReads.assetExistsSql, { ...chat.metadata, rpg: pointer });
     await commitPointerWrite(ctx, claim, chatMetadataSetStatement(ctx.db, { chatId, key: "rpg", value: pointer, guard, now: ctx.now() }));
   };
   return setRpgPointer;
@@ -77,7 +77,7 @@ export function createDetachRpgPointer(input: ChatAssemblyContext, deps: SetRpgP
       return;
     }
     const claim = await deps.claimChat(admission);
-    const guard = carriedBackgroundAvailable(ctx.db, dropRpgPointer(chat.metadata));
+    const guard = carriedBackgroundAvailable(ctx.ownerReads.assetExistsSql, dropRpgPointer(chat.metadata));
     await commitPointerWrite(ctx, claim, chatMetadataDropStatement(ctx.db, { chatId, key: "rpg", guard, now: ctx.now() }));
   };
 }

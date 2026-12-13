@@ -11,8 +11,7 @@ import type { CheckRuleUpdateParams } from "../contract/params.ts";
 import type { AutomationContext, AutomationService } from "../contract/service.ts";
 import { requireRuleAuthority } from "../guard.ts";
 import { toRuleView } from "../persistence/rules.ts";
-import { validateRuleInput } from "../persistence/validate.ts";
-import { assertRuleName } from "../substrate/validate.ts";
+import { assertRuleName, validateRuleInput } from "../substrate/validate.ts";
 
 /** Why a tune is refused when the row moved after the proposer read it. The card and the approval say the same
  *  sentence because both run this check — the approval's re-read calls `checkRuleUpdate`, it does not import this. */

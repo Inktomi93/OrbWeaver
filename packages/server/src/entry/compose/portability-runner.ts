@@ -66,6 +66,7 @@ import type { Logger } from "#foundation/observability";
 import { createOperatorImportPort, createStagedImportPort, extractZip, readStagedManifest, stageDirectory, writeImportReportFile } from "#infra/storage";
 import type { LiveBuses } from "#transport/trpc";
 import { runProfileDirImport } from "../import/index.ts";
+import { createChatOwnerReads } from "./chat-owner-reads.ts";
 import { minter } from "./minter.ts";
 import type { PortabilityDeps } from "./portability.ts";
 import { buildPortabilityRegistry } from "./portability.ts";
@@ -172,7 +173,7 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
     bulkImportChats: deps.bulkImportChats,
     bulkImportPersonas: deps.bulkImportPersonas,
     enqueueImportIndex,
-    heldChatHashes: createFindImportedChatHashes({ db }),
+    heldChatHashes: createFindImportedChatHashes({ db, ownerReads: createChatOwnerReads(db) }),
     exportCurrentChats: deps.exportCurrentChats,
     ownedChatTitle: deps.ownedChatTitle,
     // R6 — the orb-native chat bundle's three cross-domain re-links (persona by name, the chat-tag overlay,
@@ -226,7 +227,7 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
           importStandaloneLorebooks: deps.importStandaloneLorebooks,
           ownership: {
             backgroundHashes: createOwnedBackgroundHashes(deps.settingsCtx),
-            findChatHashes: createFindImportedChatHashes({ db }),
+            findChatHashes: createFindImportedChatHashes({ db, ownerReads: createChatOwnerReads(db) }),
             admitsAvatar: createAdmitsAvatar(),
             documentHashes: createHeldDocumentHashes(deps.databankCtx),
             galleryHashes: createHeldGalleryHashes(deps.galleryCtx),

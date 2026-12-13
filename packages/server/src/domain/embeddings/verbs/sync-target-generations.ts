@@ -11,8 +11,8 @@ import type { AdmittedFunder, EmbedGenerationId, UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import { isUnresolvableBinding } from "#primitives/embedding-generation";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
-import { landProvenTarget, pendingTargetMove, probeWidth, widthMismatchOf } from "../persistence/generation.ts";
 import { resolveImageSpace } from "../substrate/task-model.ts";
+import { widthMismatchOf } from "../substrate/width-mismatch.ts";
 
 /** One target the sync may move: its task, and the role its vectors are embedded through. */
 interface SyncTarget {
@@ -40,7 +40,7 @@ async function prove(
   let truncatable = false;
   let assumed = false;
   try {
-    const move = await pendingTargetMove(ctx, { ownerId, ...target, previewConnection: call.previewConnection, signal: call.signal });
+    const move = await ctx.generations.pendingTargetMove({ ownerId, ...target, previewConnection: call.previewConnection, signal: call.signal });
     if (!move.moves) {
       return { kind: "skip" };
     }
@@ -48,7 +48,7 @@ async function prove(
     truncatable = capability.kind === "embedding" && capability.embedding.mrl;
     assumed = facts.kind === "embedding" && isGuessed(leafAt(facts.leaves, ["dims"]));
     if (call.widthProbe === "now") {
-      await probeWidth(ctx, move.connection, target.via, move.dims);
+      await ctx.generations.probeWidth(move.connection, target.via, move.dims);
     }
     return { kind: "move", generationId: move.id, spaceMove: move.spaceMove };
   } catch (error) {
@@ -115,7 +115,7 @@ export function createSyncTargetGenerations(ctx: EmbeddingsContext): EmbeddingsS
     // Each move lands the generation its proof probed, without probing again.
     for (const { target, proof } of proofs) {
       if (proof.kind === "move") {
-        await landProvenTarget(ctx, ownerId, target, proof.generationId);
+        await ctx.generations.landProvenTarget(ownerId, target, proof.generationId);
       }
     }
     return null;

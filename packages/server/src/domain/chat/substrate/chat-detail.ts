@@ -9,8 +9,7 @@ import type { ChatIdentity, ParticipantData } from "@orb/contracts/chat";
 import { DEFAULT_GROUP_CONFIG, DEFAULT_ROOM_OVERRIDES, resolveHostDisplayScripts, resolveNarratorRenderPolicy } from "@orb/contracts/chat";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { membersPictureCharacters, modelMakesPictures } from "../contract/metadata.ts";
-import type { ChatDetailData } from "../contract/views.ts";
-import type { ResolvedAnchor } from "../persistence/anchor.ts";
+import type { ChatDetailData, ResolvedAnchor } from "../contract/views.ts";
 import type { loadChatRow } from "../persistence/queries.ts";
 import { viewerHoldsHost } from "./member-visibility.ts";
 import { viewerGalleryCharacterIdOf } from "./viewer-gallery.ts";
@@ -26,7 +25,7 @@ interface ToChatDetailInput {
   readonly viewerUserId: UserId;
   /** `resolveViewerOwnedCharacterIds` over the same roster. REQUIRED, not defaulted, so a new producer states it. */
   readonly viewerOwnedCharacterIds: readonly CharacterId[];
-  /** `resolveAnchor` over the same roster (`substrate/participants-humans.ts`). */
+  /** `ChatContext.resolveAnchor` over the same roster. */
   readonly anchor: ResolvedAnchor;
 }
 

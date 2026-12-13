@@ -48,15 +48,14 @@ import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "../contrac
 import type { StartChatParams } from "../contract/params.ts";
 import type { StartChatData } from "../contract/results.ts";
 import type { ChatService } from "../contract/service.ts";
-import { resolveAnchor } from "../persistence/anchor.ts";
 import { buildGreetingSeed } from "../persistence/greeting-seed.ts";
-import { loadChatIdentityProducer } from "../persistence/identity.ts";
 import { buildInitialParticipantRows } from "../persistence/participants-read.ts";
 import { loadChatRow } from "../persistence/queries.ts";
-import { assertSeatableCharacters } from "../persistence/seat-characters.ts";
 import { toChatDetail } from "../substrate/chat-detail.ts";
+import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import type { SaveGreetingTexts } from "../substrate/greeting-regex.ts";
 import { regexAllowOf } from "../substrate/regex-tier.ts";
+import { assertSeatableCharacters } from "../substrate/seatable-characters.ts";
 import { resolveViewerOwnedCharacterIds } from "../substrate/viewer-gallery.ts";
 
 /** The collaborators not on `ChatContext`. `emit` is the chat bus; `loadParticipantViews` resolves the
@@ -101,7 +100,7 @@ function greetTargets(policy: OpeningPolicy, characterIds: readonly CharacterId[
 /** Validate every founding character is a host-readable (owner-scoped) card before any roster row exists.
  *  A foreign, unknown or synthetic id is a not-found (owner-scoped read makes foreign == missing, leak-free). */
 async function requireFoundingCharacters(ctx: ChatContext, hostUserId: UserId, characterIds: readonly CharacterId[]): Promise<void> {
-  await assertSeatableCharacters(ctx.db, hostUserId, characterIds);
+  await assertSeatableCharacters(ctx.ownerReads, hostUserId, characterIds);
   const cards = await Promise.all(
     characterIds.map(async (characterId) => ({
       characterId,
@@ -268,7 +267,7 @@ function createStartChatVerb(ctx: ChatContext, deps: StartChatDeps): ChatService
       throw new ChatNotFoundError(chatId);
     }
     const participants = await deps.loadParticipantViews(chatId);
-    const identities = await loadChatIdentityProducer(ctx.db, { participants, anchorPersonaId: chatRow.anchorPersonaId });
+    const identities = await loadChatIdentityProducer(ctx.ownerReads, { participants, anchorPersonaId: chatRow.anchorPersonaId });
     return {
       chat: toChatDetail({
         chat: chatRow,
@@ -278,7 +277,7 @@ function createStartChatVerb(ctx: ChatContext, deps: StartChatDeps): ChatService
         viewerOwnedCharacterIds: await resolveViewerOwnedCharacterIds(ctx.getCard, participants, hostUserId),
         // Born-here host: `joinSeq` 0, so the checkpoint clamp is inert by construction (there is no
         // pre-membership canon in a room this call just created).
-        anchor: await resolveAnchor(ctx, participants, chatRow.anchorPersonaId),
+        anchor: await ctx.resolveAnchor(participants, chatRow.anchorPersonaId),
       }),
       opening: seedOutcome(seed.views),
     };

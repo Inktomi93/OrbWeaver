@@ -2,6 +2,7 @@
 // Replay witnesses below never acquire a second wire representation.
 
 import type {
+  AnchorState,
   ChatBusEvent,
   HistoryFloorSeq,
   MessageView,
@@ -12,8 +13,9 @@ import type {
   ChatSummary as WireChatSummary,
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
+import type { PluginMessageView } from "@orb/contracts/plugin";
 import type { CorpusSourceOutcome } from "@orb/contracts/search";
-import type { ChatTurnId } from "@orb/kit/ids";
+import type { CharacterId, ChatTurnId, Handle } from "@orb/kit/ids";
 
 export type MessageWindowAnchor = Pick<MessageView, "id" | "seq">;
 export type MessageWindowResolution =
@@ -77,3 +79,13 @@ export interface ChatListPageData extends Omit<WireChatListPage, "items"> {
 export interface ChatLineageData extends Omit<WireChatLineageView, "chain"> {
   readonly chain: readonly ChatSummaryData[];
 }
+
+/** The room's pin as {@link ChatDetailData} carries it: how it stands, and for a `held` pin the handle of the player
+ *  whose persona it is. A live pin's player is on the roster already, so only a held one is looked up. */
+export interface ResolvedAnchor {
+  readonly state: AnchorState;
+  readonly ownerHandle: Handle | null;
+}
+
+/** A plugin's view of one canon row before its author is named (`namePluginMessages`). */
+export type PluginMessageRow = Omit<PluginMessageView, "authorDisplayName" | "characterId"> & { readonly characterId: CharacterId | null };

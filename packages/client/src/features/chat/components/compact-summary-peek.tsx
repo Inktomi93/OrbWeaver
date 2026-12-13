@@ -12,6 +12,7 @@ import { Stack } from "@orb/ui/layout";
 import { Popover, PopoverPopup, PopoverTrigger } from "@orb/ui/popover";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
+import { CHAT_COMPACT_PEEK_NAME } from "../lib/chat-surface-names.ts";
 
 /** The popup's name, and the kicker line that opens its body. */
 const COMPACT_SUMMARY_NAME = "Compaction summary";
@@ -22,7 +23,7 @@ export function CompactSummaryPeek({ summary }: { readonly summary: string }): R
     <Popover>
       <PopoverTrigger
         render={
-          <Button type="button" variant="ghost" size="sm" data-slot="compact-summary-peek" aria-label="View compaction summary" className="shrink-0">
+          <Button type="button" variant="ghost" size="sm" data-slot="compact-summary-peek" aria-label={CHAT_COMPACT_PEEK_NAME} className="shrink-0">
             {/* `interactiveKicker`, NOT `kicker` (class, item 3): "View" IS this button's whole
                 visible label, and `kicker` rides `--text-micro` (10.5px) — the footnote step, under the 11px
                 functional floor for interactive copy. The kinship with the divider line it sits on survives:

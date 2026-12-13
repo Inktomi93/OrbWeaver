@@ -6,7 +6,7 @@ import { DomainForbiddenError, DomainNotFoundError, DomainOperationError } from 
 import type { CheckRuleParams } from "../contract/params.ts";
 import type { AutomationContext, AutomationService } from "../contract/service.ts";
 import { requireChatHost } from "../guard.ts";
-import { validateRuleCreate } from "../persistence/validate.ts";
+import { validateRuleCreate } from "../substrate/validate.ts";
 
 export function createCheckRule(ctx: AutomationContext): AutomationService["checkRule"] {
   return async (params: CheckRuleParams): Promise<string | null> => {

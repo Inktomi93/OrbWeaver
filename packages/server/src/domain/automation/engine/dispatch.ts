@@ -42,7 +42,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import type { ArmOutcome, ArmsResult, DispatchFrame, DispatchOptions, DispatchSummary, ResolvedTrigger, RuleRow } from "../contract/ops.ts";
 import type { AutomationContext } from "../contract/service.ts";
-import { holdsChatHostAuthority, holdsOwnerAuthority } from "../persistence/authority.ts";
+import { holdsChatHostAuthority, holdsOwnerAuthority } from "../guard.ts";
 import { commitReservedFire, finalizeReservedFire, insertFire, releaseFireReservation, reserveFireBudget } from "../persistence/fires.ts";
 import { disableRule, recordRuleError, stampRuleFired } from "../persistence/rules.ts";
 import { evaluatePredicate, ruleClock } from "../substrate/dry-run.ts";
@@ -224,7 +224,7 @@ async function onRuleError(
 }
 
 /** The author still holds the STANDING AUTHORITY this rule's scope requires — re-proven per fire, never
- *  trusted from the mint. Both predicates live in `persistence/authority` (ONE home: the dispatch gate, the S4
+ *  trusted from the mint. Both predicates live in `guard.ts` (ONE home: the dispatch gate, the S4
  *  confirm re-check and the handoff VOID sweep must never answer this differently).
  *
  *  The two scopes ask different questions because they HAVE different answers, not because the global lane is
@@ -441,7 +441,7 @@ async function runGates(rc: RuleCtx, actions: readonly AutomationAction[]): Prom
   //
   // A MANUAL run is exempt, and this is the ONE gate outside `runGates`' two whether-to-fire-by-itself skips
   // that a manual run lifts — for a structural reason, not convenience: R7 synthesizes its fact from the
-  // rule's own trigger (`substrate/run-now.ts`, `synthFact`), and that fact names no row, so there is no
+  // rule's own trigger (`engine/run-now.ts`, `synthFact`), and that fact names no row, so there is no
   // subject to own and no stranger's id for the arms or the predicate to read. What the arm then does with a
   // subject-less fact is the arm's own honest answer (an image arm with nothing to illustrate refuses typed).
   if (rc.rule.triggerBus === "domain" && rc.deps.manualBy === null && !(await ownsFactSubject(rc.ctx.db, rc.deps.resolved.fact, rc.rule.ownerId))) {

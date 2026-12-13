@@ -1,4 +1,4 @@
-// domain/chat/persistence/identity — the ONE kind-polymorphic CHAT IDENTITY producer loader (D137): resolve
+// domain/chat/substrate/chat-identity — the ONE kind-polymorphic CHAT IDENTITY producer loader (D137): resolve
 // every identity a chat references into `ChatIdentity[]` — the member-gated, history-inclusive display/name
 // vocabulary both consumers derive from (server ASSEMBLE via `buildIdentityNameContext`, the client render
 // chrome via both projections).
@@ -30,12 +30,12 @@
 //     interchangeable, which the type names state but do not explain.
 
 import type { ChatIdentity, ChatIdentityKind } from "@orb/contracts/chat";
-import type { Db } from "@orb/db";
-import { assets, characters, personas } from "@orb/db";
-import type { CharacterId, PersonaId, UserId } from "@orb/kit/ids";
-import type { RowMacroStamps } from "@orb/kit/macro";
-import { eq, inArray } from "drizzle-orm";
+import { buildIdentityNameContext } from "@orb/contracts/chat";
+import type { AssetId, CharacterId, PersonaId } from "@orb/kit/ids";
+import type { RowMacroNameContext, RowMacroStamps } from "@orb/kit/macro";
 import type { ParticipantMacroIdSource } from "../contract/macro-ids.ts";
+import type { MsgRow } from "../contract/memory.ts";
+import type { ChatCharacterRow, ChatOwnerReads, ChatPersonaRow } from "../contract/owner-reads.ts";
 
 interface ChatIdentityLoadArgs {
   readonly participants?: readonly ParticipantMacroIdSource[];
@@ -64,7 +64,7 @@ const CHAT_IDENTITY_ID_SOURCES = {
 } as const satisfies Record<ChatIdentityKind, ChatIdentityIdSource<string>>;
 
 /** Collect ONE kind's DISTINCT covered ids from whichever of the two optional sources the caller has
- *  loaded. Pure — no I/O; `loadChatIdentityProducer` runs the queries. */
+ *  loaded. `loadChatIdentityProducer` runs the owner reads over them. */
 function collectIdentityIds<Id extends string>(args: ChatIdentityLoadArgs, source: ChatIdentityIdSource<Id>): Id[] {
   // query-local dedup Set for collecting covered ids. Ends if it outlives the call.
   const ids = new Set<Id>();
@@ -83,13 +83,6 @@ function collectIdentityIds<Id extends string>(args: ChatIdentityLoadArgs, sourc
   return [...ids];
 }
 
-/** The account that owns a persona, or `null` once the persona is gone. A room's pin can outlive its player's
- *  seat, but never the persona row, which is how a held pin still names its player. */
-export async function loadPersonaOwnerId(db: Db, personaId: PersonaId): Promise<UserId | null> {
-  const [row] = await db.select({ ownerId: personas.ownerId }).from(personas).where(eq(personas.id, personaId)).limit(1);
-  return row?.ownerId ?? null;
-}
-
 /**
  * Load the CHAT IDENTITY producer for a chat: one kind-discriminated `ChatIdentity` per covered identity —
  * character name + avatar hash, persona name + description + avatar hash (each `assets.hash` joined off
@@ -98,33 +91,37 @@ export async function loadPersonaOwnerId(db: Db, personaId: PersonaId): Promise<
  * (`ChatDetailData.identities`/`MessagesPage.identities`); consumers project it via `buildIdentityNameContext` /
  * `buildIdentityAvatarMaps` (`@orb/contracts/chat`).
  */
-export async function loadChatIdentityProducer(db: Db, args: ChatIdentityLoadArgs): Promise<readonly ChatIdentity[]> {
+export async function loadChatIdentityProducer(
+  reads: Pick<ChatOwnerReads, "characters" | "personas" | "assetHashes">,
+  args: ChatIdentityLoadArgs,
+): Promise<readonly ChatIdentity[]> {
   const characterIds = collectIdentityIds(args, CHAT_IDENTITY_ID_SOURCES.character);
   const coveredPersonaIds = collectIdentityIds(args, CHAT_IDENTITY_ID_SOURCES.persona);
   const pin = args.anchorPersonaId ?? null;
   const personaIds = pin === null || coveredPersonaIds.includes(pin) ? coveredPersonaIds : [...coveredPersonaIds, pin];
   // the id union is derived from the room's OWN canon (`CHAT_IDENTITY_ID_SOURCES` over roster seats + per-message attribution stamps), never from caller input, and the read returns only display names, the persona description the transcript already renders, and CAS hashes — the member-gated vocabulary a room's transcript already shows (D18; a seated card's avatar is room-visible by construction, D18/D64). Ends if the producer ever accepts an id set from a request.
-  // the id union is derived from the room's OWN canon (`CHAT_IDENTITY_ID_SOURCES` over roster seats + per-message attribution stamps), never from caller input, and the read returns only display names, the persona description the transcript already renders, and CAS hashes — the member-gated vocabulary a room's transcript already shows (D18; a seated card's avatar is room-visible by construction, D18/D64). Ends if the producer ever accepts an id set from a request.
   const [characterRows, personaRows] = await Promise.all([
-    characterIds.length === 0
-      ? Promise.resolve([])
-      : db
-          .select({ id: characters.id, name: characters.name, avatarHash: assets.hash })
-          .from(characters)
-          .leftJoin(assets, eq(characters.avatarAssetId, assets.id))
-          .where(inArray(characters.id, characterIds)),
-    personaIds.length === 0
-      ? Promise.resolve([])
-      : db
-          .select({ id: personas.id, name: personas.name, description: personas.description, avatarHash: assets.hash })
-          .from(personas)
-          .leftJoin(assets, eq(personas.avatarAssetId, assets.id))
-          .where(inArray(personas.id, personaIds)),
+    characterIds.length === 0 ? Promise.resolve(new Map<CharacterId, ChatCharacterRow>()) : reads.characters(characterIds),
+    personaIds.length === 0 ? Promise.resolve(new Map<PersonaId, ChatPersonaRow>()) : reads.personas(personaIds),
   ]);
+  const avatarIds = [...characterRows.values(), ...personaRows.values()].flatMap(({ avatarAssetId }): AssetId[] =>
+    avatarAssetId === null ? [] : [avatarAssetId],
+  );
+  const hashes = avatarIds.length === 0 ? new Map<AssetId, string>() : await reads.assetHashes(avatarIds);
+  const hashOf = (avatarAssetId: AssetId | null): string | null => (avatarAssetId === null ? null : (hashes.get(avatarAssetId) ?? null));
   return [
-    ...characterRows.map((row): ChatIdentity => ({ kind: "character", id: row.id, name: row.name, avatarHash: row.avatarHash ?? null })),
-    ...personaRows.map(
-      (row): ChatIdentity => ({ kind: "persona", id: row.id, name: row.name, description: row.description, avatarHash: row.avatarHash ?? null }),
+    ...[...characterRows.values()].map((row): ChatIdentity => ({ kind: "character", id: row.id, name: row.name, avatarHash: hashOf(row.avatarAssetId) })),
+    ...[...personaRows.values()].map(
+      (row): ChatIdentity => ({ kind: "persona", id: row.id, name: row.name, description: row.description, avatarHash: hashOf(row.avatarAssetId) }),
     ),
   ];
+}
+
+/** The speaker and persona names a transcript over `rows` renders with: the room identity producer over the
+ *  rows' own stamps, so every row's speaker resolves, including a character that joined after the room began. */
+export async function loadTranscriptNames(
+  reads: Pick<ChatOwnerReads, "characters" | "personas" | "assetHashes">,
+  rows: readonly MsgRow[],
+): Promise<RowMacroNameContext> {
+  return buildIdentityNameContext(await loadChatIdentityProducer(reads, { messages: rows }));
 }

@@ -2,7 +2,8 @@
 // call (the provider fans out `n`, never a per-image loop) → materialize per image (base64 decode or SSRF-safe
 // URL download) → store per image → provenance + economics in one batch → surface the runner's edit-strip warnings. The
 // verb-specific parts (prompt resolution, reuse gate, the B3/edit capability gates, the request build) live in
-// each verb; this is the spend-and-persist core, so the store-then-provenance GC ordering has ONE home.
+// each verb; this is the spend-and-persist core, so the store-then-provenance GC ordering has ONE home. The
+// composition root builds it once and hands it to both verbs, which never import each other.
 
 import type { GeneratedPictureImage } from "@orb/contracts/imagery";
 import type { ImageGenerationUsage, ProviderId } from "@orb/contracts/inference";
@@ -14,9 +15,9 @@ import type { GeneratedImage, ImageGenerateRequest } from "@orb/inference";
 import type { ImageryCallId, ModelId, UserConnectionId } from "@orb/kit/ids";
 import { sniffMime } from "@orb/kit/image-sniff";
 import { GenerationFailedError } from "../contract/errors.ts";
-import type { GenerationOutcome, GenerationProvenanceInput } from "../contract/results.ts";
+import type { GenerationOutcome, GenerationProvenanceInput, RunGeneration } from "../contract/results.ts";
 import type { ImageryContext } from "../contract/service.ts";
-import { insertGenerationStatement } from "./queries.ts";
+import { insertGenerationStatement } from "../persistence/queries.ts";
 
 /** The fallback mime when neither the bytes nor the provider name an image type. */
 const DEFAULT_IMAGE_MIME = "image/png";
@@ -89,8 +90,13 @@ async function storeImage(
   return { image: { assetId: stored.assetId }, provenance };
 }
 
-/** Run one built request through the spend-and-persist tail. Zero decodable images ⇒ `GenerationFailedError`. */
-export async function runGeneration(ctx: ImageryContext, req: ImageGenerateRequest, prov: GenerationProvenanceInput): Promise<GenerationOutcome> {
+/** The spend-and-persist tail over this context, for the composition root to hand to the verbs that run it. */
+export function createRunGeneration(ctx: ImageryContext): RunGeneration {
+  return (req, prov) => runGeneration(ctx, req, prov);
+}
+
+// Run one built request through the spend-and-persist tail. Zero decodable images ⇒ `GenerationFailedError`.
+async function runGeneration(ctx: ImageryContext, req: ImageGenerateRequest, prov: GenerationProvenanceInput): Promise<GenerationOutcome> {
   const startedAt = ctx.now();
   const result = await ctx.generateImage(req);
   // The provider call is the timed sample; materializing a URL download below is not generation time.

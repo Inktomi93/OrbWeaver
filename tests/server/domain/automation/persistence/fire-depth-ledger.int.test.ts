@@ -1,6 +1,6 @@
 // Manual and re-entrant rule runs stamp each automation_fires row with its automation depth, a column the
 // public fire view deliberately omits: a manual run records depth zero and a same-chat re-entry counts up.
-// @subject packages/server/src/domain/automation/substrate/run-now.ts
+// @subject packages/server/src/domain/automation/engine/run-now.ts
 // @subject packages/server/src/domain/automation/service.ts
 
 import type { ChatBusEvent } from "@orb/contracts/chat";

@@ -21,6 +21,7 @@ import type { TimerScheduler } from "@orb/kit/time";
 import type { Logger, TraceRing, WireOutcome } from "#foundation/observability";
 import type { ChatAccountingContext } from "./accounting-context.ts";
 import type { BuildTurnMemoryArgs, MemoryRecallResult, RecallMemoryArgs, WitnessInterval } from "./memory.ts";
+import type { ChatOwnerReads } from "./owner-reads.ts";
 import type { CompactResult, ResolvedMediaRef, TurnRequest, TurnStreamChunk } from "./results.ts";
 import type { RpgTurnOps } from "./rpg-turn.ts";
 
@@ -132,6 +133,8 @@ export type GlobalVariableWriteStatementsOp = (
 export interface EngineContext
   extends Pick<ChatAccountingContext, "db" | "now" | "applyStatsDelta" | "settleRetainedChatRebase" | "resolveRetainedChatAccountingScope"> {
   readonly logger: Logger;
+  /** The character, persona and asset rows chat reads, built by their owner domains. */
+  readonly ownerReads: ChatOwnerReads;
   /** The root's trace ring the engine's detached post-turn roots seal into. */
   readonly traces: TraceRing;
   readonly timers: TimerScheduler;

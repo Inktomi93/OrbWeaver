@@ -296,7 +296,7 @@ export interface AutomationOps {
      *  own PL-C invocation ceiling is not sufficient for this question).
      *
      *  TWO callers, one predicate, two meanings for `false` — this is the D146-d hinge:
-     *    • the MINT gate (`persistence/validate.ts`) ⇒ a typed refusal; the rule is never stored.
+     *    • the MINT gate (`substrate/validate.ts`) ⇒ a typed refusal; the rule is never stored.
      *    • the per-fire PAUSE gate (`engine/dispatch.ts::runGates`) ⇒ the rule pauses, spending nothing.
      *  Synchronous because the registry is an in-process Map — a per-fire gate must cost nothing. */
     readonly isToolDrivableBy: IsToolDrivableByOp;
@@ -594,7 +594,7 @@ interface PendingSuggestionBase {
   /** The identity a confirmed execution runs AS: the rule AUTHOR, or the plugin's INSTALLER. The confirmer is
    *  the AUTHORIZER only (§3-S4: ownership, funding and the variable namespace all key off this user, never
    *  off who clicked). It is also the user whose standing the confirm re-check and the void sweep re-prove,
-   *  per origin (`persistence/authority.ts::askActorStillStands`): a rule author must still host, a plugin
+   *  per origin (`askActorStillStands` in `guard.ts`): a rule author must still host, a plugin
    *  installer must still hold the membership the ask recorded, under the host it recorded. */
   readonly actorUserId: UserId;
   readonly expiresAt: number;
@@ -708,7 +708,7 @@ export interface SuggestionStore {
 
 /** What the "does this user still hold host here" predicate needs — a SUBSET of the `AutomationContext`,
  *  so the dispatch passes its own ctx and a verb passes its own. The predicate itself is ONE home
- *  (`persistence/authority.ts`): the dispatch gate, the S4 confirm re-check and the host-handoff VOID sweep
+ *  (`guard.ts`): the dispatch gate, the S4 confirm re-check and the host-handoff VOID sweep
  *  must never answer it differently. */
 export interface AuthorityDeps {
   readonly db: Db;
@@ -747,4 +747,12 @@ export interface ArmExecutorDeps {
   readonly suggestions: SuggestionStore;
   /** S4 — the pending ask's claim handle. */
   readonly newSuggestionId: NewSuggestionId;
+}
+
+/** The rows rule validation consults, bound at the composition root so the validation stays pure: a book's
+ *  attachment to a room, a book's owner, and whether a room has an active game. */
+export interface RuleConsentReads {
+  readonly isBookAttachedToChat: (chatId: ChatId, bookId: WorldBookId) => Promise<boolean>;
+  readonly isBookOwnedBy: (bookId: WorldBookId, userId: UserId) => Promise<boolean>;
+  readonly hasActiveGame: (chatId: ChatId) => Promise<boolean>;
 }

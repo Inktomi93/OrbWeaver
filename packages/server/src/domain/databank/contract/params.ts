@@ -1,4 +1,4 @@
-import type { DocOrigin, DocumentDestination, DocumentListCursor, IngestPhase, ReindexMode, ReindexScope } from "@orb/contracts/databank";
+import type { DocOrigin, DocumentDestination, DocumentListCursor, IngestPhase, ReindexMode, ReindexScope, UploadResult } from "@orb/contracts/databank";
 import type { Principal } from "@orb/contracts/identity";
 import type { CharacterId, ChatId, ConsentingHostId, DocumentId } from "@orb/kit/ids";
 
@@ -53,7 +53,7 @@ export interface ScrapeWikiParams extends DocumentIngestionParams {
  *  and the shared tail resolves `title ?? fallback`. Either way the name is capped + never empty. */
 export type ScrapeName = { readonly literal: string } | { readonly titleFallback: string };
 
-/** The write inputs a scraper hands the shared §2 canon tail (`persistence/scrape-canon`): who, the fetched bytes,
+/** The write inputs a scraper hands the shared §2 canon tail ({@link FinalizeScrape}): who, the fetched bytes,
  *  and the canon stamps that vary by source (origin/mime/name/sourceUrl/auditAction). Not a wire boundary (a
  *  domain-internal handoff, no zod) — the three scraper verbs build it, one substrate fn consumes it. */
 export interface ScrapeWrite extends DocumentIngestionParams {
@@ -72,6 +72,9 @@ export interface ScrapeWrite extends DocumentIngestionParams {
   readonly sourceUrl: string;
   readonly auditAction: string;
 }
+
+/** The canon-write tail every scrape verb ends in, built once at the composition root. */
+export type FinalizeScrape = (write: ScrapeWrite) => Promise<UploadResult>;
 
 // ── documents CRUD (fetchOwned) ───────────────────────────────────────────────────────────────────────
 export interface GetDocumentParams extends DatabankSpaceReadParams {

@@ -36,7 +36,6 @@ import type {
   StoreParams,
 } from "../contract/params.ts";
 import type { EmbeddingsContext, EmbeddingsService, PinnedGeneration } from "../contract/service.ts";
-import { resolveTargetGeneration } from "../persistence/generation.ts";
 import {
   existingCaptionedRow,
   existingCharacterHash,
@@ -220,7 +219,7 @@ async function storeImage(ctx: EmbeddingsContext, p: ImageRawStoreParams | Image
 /** digest → `chat_digests` (the distilled lens). `contentHash` is precomputed by memory; the distilled
  *  `text` is the embed input, the stored body, and `{{memory}}`. */
 async function storeDigest(ctx: EmbeddingsContext, p: DigestStoreParams): Promise<StoreResult> {
-  const generation = await resolveTargetGeneration(ctx, p.ownerId, "embed");
+  const generation = await ctx.generations.resolveTarget(p.ownerId, "embed");
   const hash = p.contentHash;
   const existing = await existingDigestHash(ctx.db, {
     chatId: p.chatId,
@@ -272,7 +271,7 @@ async function storeDigest(ctx: EmbeddingsContext, p: DigestStoreParams): Promis
  *  (the kit/chunk slice, incl. any overlap prefix) is the embed input. No `hub_score` write (D20/discovery-
  *  only); the FK to `documents` is the only ownership link. */
 async function storeChunk(ctx: EmbeddingsContext, p: DocumentChunkStoreParams): Promise<StoreResult> {
-  const generation = await resolveTargetGeneration(ctx, p.ownerId, "embed");
+  const generation = await ctx.generations.resolveTarget(p.ownerId, "embed");
   const hash = contentHash(p.content);
   if ((await existingChunkHash(ctx.db, p.fkRefs.documentId, p.fkRefs.chunkIdx, generation.id)) === hash) {
     return {
@@ -313,7 +312,7 @@ export function createStore(ctx: EmbeddingsContext): EmbeddingsService["store"] 
     params.signal.throwIfAborted();
     const task = params.lens === "card-text" ? "embed" : "imageEmbed";
     const via = params.lens === "image-captioned" ? params.via : task;
-    const generation = await resolveTargetGeneration(ctx, params.ownerId, task, via);
+    const generation = await ctx.generations.resolveTarget(params.ownerId, task, via);
     const entity = params.lens === "card-text" ? params.characterId : params.assetId;
     const key = JSON.stringify([
       entity,

@@ -1,8 +1,9 @@
 import type { ReapResult } from "@orb/contracts/chat";
-import type { inferInput } from "@trpc/tanstack-react-query";
+import type { inferInput, inferOutput } from "@trpc/tanstack-react-query";
 import type { EntityMutateAsync, Trpc } from "#data";
 import { createEntityMutation, useInvalidation, useTRPC } from "#data";
-import { CHAT_DELETE_FAILED_TITLE } from "../lib/chat-surface-names.ts";
+import { trpcErrorMessage } from "#lib";
+import { CHAT_COMPACT_FAILED, CHAT_DELETE_FAILED_TITLE, CHAT_NOTHING_TO_COMPACT } from "../lib/chat-surface-names.ts";
 
 // The chat-list row write verbs (the per-row kebab: rename/star/archive/delete). All four are host-only
 // server-side; ChatSummary's viewerRole hides them from non-host rows. All four are busDriven —
@@ -40,6 +41,15 @@ export const useArchiveChat = createEntityMutation<inferInput<Trpc["chat"]["arch
   options: (trpc) => trpc.chat.archive.mutationOptions(),
   busDriven: true,
   errorToast: "Couldn't archive the chat.",
+});
+
+/** The host's manual compaction. The room's context fit read carries the summary, so it reads again; a pass with nothing
+ *  new to summarize says so, and a failure shows the server's reason. */
+export const useCompactChat = createEntityMutation<inferInput<Trpc["chat"]["compact"]>, inferOutput<Trpc["chat"]["compact"]>>({
+  options: (trpc) => trpc.chat.compact.mutationOptions(),
+  invalidates: (trpc, vars) => [trpc.chat.previewContextFit.queryFilter({ chatId: vars.chatId })],
+  refusal: (result) => (result.updated ? null : CHAT_NOTHING_TO_COMPACT),
+  errorToast: (error) => trpcErrorMessage(error) ?? CHAT_COMPACT_FAILED,
 });
 
 type DeleteChatVars = inferInput<Trpc["chat"]["delete"]>;

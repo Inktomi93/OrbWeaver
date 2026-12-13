@@ -22,7 +22,7 @@
 //      raised to still hosts, and its INSTALLER holds the same membership. Here that host's yes IS the
 //      authority, so the installer need not host (owner ruling; the one exception to the rule origin's
 //      actor-must-host check). On a handoff both die fail-closed: no re-mint, no transfer.
-//      `persistence/authority.ts::askActorStillStands` owns both answers.
+//      `askActorStillStands` in `guard.ts` owns both answers.
 //   4. EXECUTE by ORIGIN, then by class. A rule's `confirm` runs the STASHED arm through the injected
 //      dispatcher with `confirmFirst` cleared, in the STORED frame, and records a `fired` row stamped with
 //      the confirmer; its `invitation` has no stored payload by construction (`budget_refused` precedes
@@ -50,12 +50,11 @@ import { SuggestionNotFoundError, SuggestionRefusedError } from "../contract/err
 import type { ArmOutcome, ArmsResult, PendingSuggestion, RuleRow } from "../contract/ops.ts";
 import type { ConfirmSuggestionParams } from "../contract/params.ts";
 import type { AutomationContext, AutomationService } from "../contract/service.ts";
-import { askActorStillStands } from "../persistence/authority.ts";
+import { askActorStillStands } from "../guard.ts";
 import { loadCallerRole } from "../persistence/canon-reads.ts";
 import { insertFireWithRuleStamp } from "../persistence/fires.ts";
 import { selectRuleRow } from "../persistence/rules.ts";
 import { notifyRuleTerminal } from "../substrate/rule-feed.ts";
-import { dispatchRuleNow, runStashedContinuation } from "../substrate/run-now.ts";
 import { automationChatLaneKey } from "../substrate/serial-lanes.ts";
 import { armToExecute } from "../substrate/suggestions.ts";
 
@@ -271,7 +270,7 @@ async function executeStashedArm(ctx: AutomationContext, pending: PendingSuggest
   // IS one (the stashed arm may have been the rule's last). It shares `stashed.frame`, mutated in place by
   // the confirmed arm's own execution above, so a continuation `set_variable` reading what the confirmed arm
   // just wrote sees it — the same env-sharing `runArms` already guarantees within one dispatch pass.
-  const continuationResult = armOutcome.ok && stashed.continuation.length > 0 ? await runStashedContinuation(ctx, stashed.continuation, stashed.frame) : null;
+  const continuationResult = armOutcome.ok && stashed.continuation.length > 0 ? await ctx.runStashedContinuation(stashed.continuation, stashed.frame) : null;
   const combined = combinedOutcome(armOutcome, continuationResult);
   if (combined.paused) {
     // D146-d, reached only through the CONTINUATION (the confirmed arm itself cannot pause — the invariant
@@ -364,7 +363,7 @@ export function createConfirmSuggestion(ctx: AutomationContext): AutomationServi
       return;
     }
     // The invitation class: no payload existed to stash, so the confirm is a FRESH host run (R7).
-    const outcome = await dispatchRuleNow(ctx, rule, claimed.chatId, principal.userId);
+    const outcome = await ctx.dispatchRuleNow(rule, claimed.chatId, principal.userId);
     if (outcome === null) {
       throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.notRunnable, "this rule cannot be run on demand");
     }

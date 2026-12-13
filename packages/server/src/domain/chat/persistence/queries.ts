@@ -3,11 +3,10 @@
 // logic, no cross-feature calls, no I/O beyond `db`. `chats.metadata` is read only through
 // `parseChatMetadata`. `users` is never joined here — roster name/handle resolution is a verb concern.
 //
-// Chat search runs SERVER-SIDE: `characters` is joined by ONE predicate,
-// the library-list search arm (`searchPredicate`), and only as a FILTER — no name is ever selected or
-// returned from this file. That is the `persistence/identity.ts` shape, and it leaves the law above intact in
-// the sense that matters: no display-name RESOLUTION happens here, and `users` is still never joined (which
-// is why the search's name arm covers character seats and not human members — see `searchPredicate`).
+// Chat search runs SERVER-SIDE: the library-list search arm (`searchPredicate`) filters by character name through
+// the character domain's SQL fragment (`ChatOwnerReads.characterNameLikeSql`), only as a FILTER, so no name is ever
+// selected or returned from this file and no table chat does not own is named. `users` is never joined (which is why
+// the search's name arm covers character seats and not human members — see `searchPredicate`).
 
 import type {
   ChatBusEvent,
@@ -59,7 +58,7 @@ import { costDetailsSchema, costUsageOf, tokenDetailsSchema, unpricedReasonOf } 
 import type { UserMacroValues } from "@orb/contracts/preset";
 import { userIntentSchema, userMacroValuesSchema } from "@orb/contracts/preset";
 import type { Db } from "@orb/db";
-import { characters, chatEvents, chatInjections, chatParticipants, chats, messages, messageVariants } from "@orb/db";
+import { chatEvents, chatInjections, chatParticipants, chats, messages, messageVariants } from "@orb/db";
 import { chatRecencyExpr, immutableCollection, memberVisibleChatScope, rowTuple } from "@orb/db/query";
 import { HIDDEN_TAGS } from "@orb/kit/content";
 import type { CharacterId, ChatEventId, ChatId, MessageId, MessageVariantId, PersonaId, UserId } from "@orb/kit/ids";
@@ -73,6 +72,7 @@ import { captureParticipantRole } from "#primitives/role-data";
 import type { ContinueSnapshot } from "../contract/continuation.ts";
 import type { RetainedCanonContributions } from "../contract/generation-observation.ts";
 import { parseChatMetadata } from "../contract/metadata.ts";
+import type { ChatOwnerReads } from "../contract/owner-reads.ts";
 import type { DeliveredCue } from "../contract/results.ts";
 import type { ChatEventBounds } from "../contract/views.ts";
 import { historyFloorFollowsJoin } from "../substrate/auth/index.ts";
@@ -375,6 +375,12 @@ export async function loadMemberChat(
  *  so nothing outside this module needs the name and §7.4 keeps its one home. */
 type MemberChatFilter = Readonly<ChatLibraryLens>;
 
+/** The member-chat reads' database and the character-name fragment their search arm filters by. */
+interface MemberChatSource {
+  readonly db: Db;
+  readonly ownerReads: Pick<ChatOwnerReads, "characterNameLikeSql">;
+}
+
 /** Per join-history visibility, the roles {@link historyFloorFollowsJoin} floors at their join, enumerated from the two
  *  closed tuples so the SQL below carries the clamp's own verdict rather than a second spelling. */
 const JOIN_FLOORED_SEATS = JOIN_HISTORY_VISIBILITIES.map((visibility) => ({
@@ -427,10 +433,11 @@ function memberHiddenBodyGuard(): SQL | undefined {
  *    are the one exception, and they are gated the other way — see {@link memberHiddenBodyGuard}.
  *  • The name arm matches CHARACTER seats only. Human display names live in the identity publics table, and
  *    THE HEADER LAW OF THIS FILE reserves `users` for the verb layer — resolving a human's name here would
- *    be exactly the roster-name resolution that law keeps out. Character seats are joined the way
- *    `persistence/identity.ts` already joins them (a filter, never a projection). Departed seats count, matching
- *    the character-scoped history projection's own promise. */
-function searchPredicate(db: Db, needle: string): SQL | undefined {
+ *    be exactly the roster-name resolution that law keeps out. Character names arrive through the character
+ *    domain's fragment (a filter, never a projection). Departed seats count, matching the character-scoped history
+ *    projection's own promise. */
+function searchPredicate(src: MemberChatSource, needle: string): SQL | undefined {
+  const { db } = src;
   const like = `%${needle}%`;
   return or(
     sql`lower(${chats.title}) like ${like}`,
@@ -438,8 +445,7 @@ function searchPredicate(db: Db, needle: string): SQL | undefined {
       db
         .select({ named: sql`1` })
         .from(characterSeats)
-        .innerJoin(characters, eq(characters.id, characterSeats.characterId))
-        .where(and(eq(characterSeats.chatId, chats.id), sql`lower(${characters.name}) like ${like}`)),
+        .where(and(eq(characterSeats.chatId, chats.id), src.ownerReads.characterNameLikeSql(characterSeats.characterId, like))),
     ),
     exists(
       db
@@ -473,7 +479,8 @@ function searchPredicate(db: Db, needle: string): SQL | undefined {
  *  (`roster.characterSeatedInAnotherChat` counts past seats the same way).
  *  It is an EXISTS over the junction rather than a second join — a chat with two seats for the same character
  *  would otherwise duplicate the row and silently corrupt both the page and the count. */
-function memberChatScope(db: Db, userId: UserId, opts: MemberChatFilter): SQL | undefined {
+function memberChatScope(src: MemberChatSource, userId: UserId, opts: MemberChatFilter): SQL | undefined {
+  const { db } = src;
   const characterId = opts.characterId;
   return and(
     // MEMBERSHIP + THE TEMPORARY/HUSK/ARCHIVED LENSES ARE `@orb/db/query`'S NOW — the character
@@ -491,7 +498,7 @@ function memberChatScope(db: Db, userId: UserId, opts: MemberChatFilter): SQL | 
             .from(characterSeats)
             .where(and(eq(characterSeats.chatId, chats.id), eq(characterSeats.characterId, characterId))),
         ),
-    opts.search === undefined ? undefined : searchPredicate(db, opts.search),
+    opts.search === undefined ? undefined : searchPredicate(src, opts.search),
   );
 }
 
@@ -520,16 +527,17 @@ function chatRecencySql(db: Db): SQL<number> {
  *  of rows identically, and a keyset without a unique tail silently skips or repeats rows at the page seam).
  *  Callers get `limit + 0` rows — the verb decides `nextCursor` from a full page, so this never over-reads. */
 export async function listMemberChats(
-  db: Db,
+  src: MemberChatSource,
   userId: UserId,
   opts: MemberChatFilter & { readonly limit: number; readonly cursor?: ChatListCursor | undefined },
 ): Promise<(ChatRow & { recencyAt: number })[]> {
+  const { db } = src;
   const cursor = opts.cursor;
   const recencyAt = chatRecencySql(db);
   const rows = await db
     .select({ ...chatRowSelection, recencyAt })
     .from(chats)
-    .innerJoin(chatParticipants, memberChatScope(db, userId, opts))
+    .innerJoin(chatParticipants, memberChatScope(src, userId, opts))
     .where(cursor === undefined ? undefined : or(lt(recencyAt, cursor.recencyAt), and(eq(recencyAt, cursor.recencyAt), lt(chats.id, cursor.id))))
     .orderBy(desc(recencyAt), desc(chats.id))
     .limit(opts.limit);
@@ -539,11 +547,12 @@ export async function listMemberChats(
 /** The library list's CENSUS — how many chats match the same scope the page above is a window into. A real
  *  `COUNT`, never `items.length`: a paged list's loaded-row count is a number that silently means something
  *  else, and the chats band + the character card's "N chats" both print this to the user. */
-export async function countMemberChats(db: Db, userId: UserId, opts: MemberChatFilter): Promise<number> {
+export async function countMemberChats(src: MemberChatSource, userId: UserId, opts: MemberChatFilter): Promise<number> {
+  const { db } = src;
   const rows = await db
     .select({ total: count() })
     .from(chats)
-    .innerJoin(chatParticipants, memberChatScope(db, userId, opts));
+    .innerJoin(chatParticipants, memberChatScope(src, userId, opts));
   return rows.at(0)?.total ?? 0;
 }
 
@@ -556,13 +565,14 @@ function typedBy(userId: UserId): SQL | undefined {
 /** When this user last spoke anywhere in the rooms this list scope covers: the newest visible message they typed,
  *  or null when they never have. One aggregate over the whole scope, not the page, so Home can tell a first-run
  *  account from one whose last turn sits in an older room. Same visibility predicate as the canon stats. */
-export async function loadViewerLastTurnAt(db: Db, userId: UserId, opts: MemberChatFilter): Promise<number | null> {
+export async function loadViewerLastTurnAt(src: MemberChatSource, userId: UserId, opts: MemberChatFilter): Promise<number | null> {
+  const { db } = src;
   const rows = await db
     .select({ at: max(messages.createdAt) })
     .from(messages)
     .innerJoin(messageVariants, eq(messageVariants.id, messages.selectedVariantId))
     .innerJoin(chats, eq(chats.id, messages.chatId))
-    .innerJoin(chatParticipants, memberChatScope(db, userId, opts))
+    .innerJoin(chatParticipants, memberChatScope(src, userId, opts))
     .where(typedBy(userId));
   return rows.at(0)?.at ?? null;
 }

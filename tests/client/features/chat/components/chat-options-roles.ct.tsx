@@ -1,5 +1,5 @@
 // @subject packages/client/src/features/chat/components/chat-options-menu.tsx
-// The room's Chat options offer a host Rename, Archive and Delete chat, and a member Leave chat in their place, because the
+// The room's Chat options offer a host Rename, Compact, Archive and Delete chat, and a member Leave chat in their place, because the
 // server refuses a member the first ones. A fork names the chat it came from beside Back to parent chat.
 
 import { deriveChatTitle, ROW_RENAME_NAME } from "@orb/client/lib";
@@ -30,7 +30,7 @@ import {
   CHAT_OPTIONS_NAME,
   CHAT_SELECT_MESSAGES_NAME,
 } from "#client/features/chat/lib/chat-options-names.ts";
-import { CHAT_ARCHIVE_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
+import { CHAT_ARCHIVE_NAME, CHAT_COMPACT_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
 import type { ChatRoomShellStory } from "./_chat-room-shell-stories.tsx";
 
 const STORY = "tests/client/features/chat/components/_chat-room-shell-stories/ChatRoomShellStory";
@@ -100,7 +100,7 @@ for (const role of ROLES) {
     await page.getByRole("button", { name: CHAT_OPTIONS_NAME, exact: true }).click();
     // Positive control: the menu is open and holds the actions both roles share.
     await expect(page.getByRole("menuitem", { name: CHAT_SELECT_MESSAGES_NAME, exact: true })).toBeVisible();
-    const hostOnly = [ROW_RENAME_NAME, CHAT_ARCHIVE_NAME, CHAT_DELETE_NAME];
+    const hostOnly = [ROW_RENAME_NAME, CHAT_COMPACT_NAME, CHAT_ARCHIVE_NAME, CHAT_DELETE_NAME];
     for (const name of hostOnly) {
       await expect(page.getByRole("menuitem", { name, exact: true })).toHaveCount(role === "host" ? 1 : 0);
     }

@@ -17,8 +17,8 @@
 // survives, its input changed: still one producer, still the request seam's conversion, now reachable by the
 // read verb that has to price the same rows.
 //
-// `engine/` → `substrate/` is the legal downward edge; nothing here imports `engine/` or `assembly/` beyond
-// the `assembly-access.ts` DI seam this directory already owns.
+// `engine/` → `substrate/` is the legal downward edge; nothing here imports `engine/` or `assembly/` at run time
+// (`domain-substrate-no-io`): the fit's cost rule and fitter arrive as `fit`, the assembly ops each caller holds.
 //
 // A MODEL PANEL IS A CARD TO THE WINDOW. In a game, every panel a stored reply wrote (`modelPanels`, the reading the
 // reply frame draws by, D354) joins the `cardKeepLastX` window in document order with the marked cards: the newest ride
@@ -52,10 +52,9 @@ import type { ContentImageRef, ContentSpan, ContentSpanKind } from "@orb/kit/con
 import { cardWireStub, contentSpanRaw, modelPanels, tokenizeContent } from "@orb/kit/content";
 import type { AssetId, MessageId } from "@orb/kit/ids";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
+import type { ChatAssemblyOps } from "../assembly/ops.ts";
 import type { LoadInlineReplyAssetIdsOp, ResolveTurnImageUrlOp } from "../contract/engine-context.ts";
 import type { DroppedAttachment, ResolvedMediaRef, TurnEconomics } from "../contract/results.ts";
-import type { shapeTurn, toShapeCanon } from "./assembly-access.ts";
-import { fitHistory, historyTurnTokens } from "./assembly-access.ts";
 import { attachmentTokens } from "./attachment-cost.ts";
 
 /** A media-only row whose every part drops must not collapse to an empty text part — the runner's
@@ -447,7 +446,7 @@ function joinedParts(resolved: readonly WirePartResult[]): { parts: AssistantCon
 
 /** One row of SHAPE's output — derived from `shapeTurn`, never re-spelled, so the fit and the conversion
  *  both consume exactly what SHAPE produced (`fitHistory` takes the same rows). */
-type ShapedHistoryRow = ReturnType<typeof shapeTurn>["history"][number];
+type ShapedHistoryRow = ReturnType<ChatAssemblyOps["shapeTurn"]>["history"][number];
 
 /** One shaped row after the WIRE conversion: the provider row itself, the string the FIT prices it by, and
  *  the per-row media verdicts. `costRow` re-states the row's canon identity because the fit reads it (the
@@ -817,6 +816,9 @@ function toolProvenance(
   return legacy.length === occurrences.length ? legacy[occurrences.indexOf(record)] : undefined;
 }
 
+/** The fit's cost rule and fitter, the `assembly/` entries a caller hands in. */
+type HistoryFitOps = Pick<ChatAssemblyOps, "fitHistory" | "historyTurnTokens">;
+
 // The row as projected, beside the role, facts and parts a tool replay rebuilds it from.
 interface ProjectedRow {
   readonly wire: WireRow;
@@ -851,12 +853,12 @@ function withToolReplay(
     ...wire,
     row: replay.at(-1) ?? wire.row,
     prefixRows: replay.slice(0, -1),
-    costRow: { ...wire.costRow, content, extraTokens: extraFrameTokens(replay, content) },
+    costRow: { ...wire.costRow, content, extraTokens: extraFrameTokens(env.fit, replay, content) },
   };
 }
 
-function extraFrameTokens(frames: readonly ChatHistoryMessage[], content: string): number {
-  return frames.reduce((sum, frame) => sum + historyTurnTokens({ content: rowCostText(frame) }), 0) - historyTurnTokens({ content });
+function extraFrameTokens(fit: HistoryFitOps, frames: readonly ChatHistoryMessage[], content: string): number {
+  return frames.reduce((sum, frame) => sum + fit.historyTurnTokens({ content: rowCostText(frame) }), 0) - fit.historyTurnTokens({ content });
 }
 
 /** The REQUEST-step history build: tokenize each shaped row ONCE, resolve the keep-last-X card window over
@@ -881,6 +883,7 @@ export async function buildWireHistory(
    *  `substrate/` breaks §7.4 — a domain type home is `contract/`), and identical on both
    *  callers: the turn reads them off `RunTurnPipelineArgs`, the previews off `PreviewInputs` + the chat ctx. */
   env: {
+    readonly fit: HistoryFitOps;
     readonly toolsOk?: boolean;
     readonly carryToolReasoning?: boolean;
     /** What the route's model takes back of its own thinking (`reasoningReplayOf`): the gate every carried part passes,
@@ -1038,7 +1041,7 @@ export function dropEmptyWireRows(
 }
 
 /** The new-chat marker SHAPE placed, derived from `shapeTurn` like {@link ShapedHistoryRow}. */
-type NewChatMarker = ReturnType<typeof shapeTurn>["newChatMarker"];
+type NewChatMarker = ReturnType<ChatAssemblyOps["shapeTurn"]>["newChatMarker"];
 
 /** Place SHAPE's new-chat marker at the head of the rows the history fit KEPT, as its own user row: the role-floor step
  *  or the wire makes it one message with a user row after it. A row added at the head leaves every cache depth below
@@ -1075,7 +1078,7 @@ function turnPassageCounter(counter: PassageCounter<AbortSignal>, signal: AbortS
 }
 
 /** Tool replay is atomic for trimming, but each emitted provider message pays its own framing overhead. */
-async function measuredRows(rows: WireRow[], measure: MeasurePassage | undefined): Promise<WireRow[]> {
+async function measuredRows(fit: HistoryFitOps, rows: WireRow[], measure: MeasurePassage | undefined): Promise<WireRow[]> {
   if (measure === undefined) {
     return rows;
   }
@@ -1086,7 +1089,7 @@ async function measuredRows(rows: WireRow[], measure: MeasurePassage | undefined
     for (const frame of frames) {
       passageTokens += await measure(rowCostText(frame));
     }
-    const extraTokens = (frames.length - 1) * historyTurnTokens({ content: "" });
+    const extraTokens = (frames.length - 1) * fit.historyTurnTokens({ content: "" });
     result.push({ ...wire, costRow: { ...wire.costRow, passageTokens, extraTokens } });
   }
   return result;
@@ -1099,38 +1102,46 @@ async function measuredRows(rows: WireRow[], measure: MeasurePassage | undefined
  *  `fitted.usedTokens` prices the rows as delivered, marker included. */
 async function fitWireHistory(
   converted: readonly WireRow[],
-  budget: Parameters<typeof fitHistory>[1],
-  marker: NewChatMarker,
-  measure: MeasurePassage | undefined,
-): Promise<{ readonly fitted: ReturnType<typeof fitHistory>; readonly kept: WireRow[] }> {
-  const fitted = fitHistory(wireCostRows(converted), budget);
+  {
+    fit,
+    budget,
+    marker,
+    measure,
+  }: {
+    readonly fit: HistoryFitOps;
+    readonly budget: Parameters<ChatAssemblyOps["fitHistory"]>[1];
+    readonly marker: NewChatMarker;
+    readonly measure: MeasurePassage | undefined;
+  },
+): Promise<{ readonly fitted: ReturnType<ChatAssemblyOps["fitHistory"]>; readonly kept: WireRow[] }> {
+  const fitted = fit.fitHistory(wireCostRows(converted), budget);
   if (marker === null || fitted.droppedCount === 0) {
     return { fitted, kept: converted.slice(fitted.droppedCount) };
   }
-  const reserve = historyTurnTokens({ content: marker.content, ...(measure === undefined ? {} : { passageTokens: await measure(marker.content) }) });
-  const trimmed = fitHistory(wireCostRows(converted), { ...budget, systemTokens: budget.systemTokens + reserve });
-  const kept = await measuredRows(withNewChatMarkerAtHead(converted.slice(trimmed.droppedCount), marker), measure);
+  const reserve = fit.historyTurnTokens({ content: marker.content, ...(measure === undefined ? {} : { passageTokens: await measure(marker.content) }) });
+  const trimmed = fit.fitHistory(wireCostRows(converted), { ...budget, systemTokens: budget.systemTokens + reserve });
+  const kept = await measuredRows(fit, withNewChatMarkerAtHead(converted.slice(trimmed.droppedCount), marker), measure);
   const history = wireCostRows(kept);
-  return { fitted: { ...trimmed, history, usedTokens: history.reduce((sum, row) => sum + historyTurnTokens(row), 0) }, kept };
+  return { fitted: { ...trimmed, history, usedTokens: history.reduce((sum, row) => sum + fit.historyTurnTokens(row), 0) }, kept };
 }
 
 /** The stored rows SHAPE takes, derived from `toShapeCanon` like {@link ShapedHistoryRow}. */
-type ShapeCanonRows = ReturnType<typeof toShapeCanon>;
+type ShapeCanonRows = ReturnType<ChatAssemblyOps["toShapeCanon"]>;
 
 interface ShapedFit {
-  readonly shaped: ReturnType<typeof shapeTurn>;
-  readonly fitted: ReturnType<typeof fitHistory>;
+  readonly shaped: ReturnType<ChatAssemblyOps["shapeTurn"]>;
+  readonly fitted: ReturnType<ChatAssemblyOps["fitHistory"]>;
   readonly kept: WireRow[];
   /** What every delivered row costs before the fit drops any. */
   readonly deliveredTokens: number;
 }
 
-function costOf(rows: readonly ShapedHistoryRow[]): number {
-  return rows.reduce((sum, row) => sum + historyTurnTokens(row), 0);
+function costOf(fit: HistoryFitOps, rows: readonly ShapedHistoryRow[]): number {
+  return rows.reduce((sum, row) => sum + fit.historyTurnTokens(row), 0);
 }
 
 // How far system + kept history overruns the room the fit packs them into. Zero when they fit or nothing bounds them.
-function overrun(fitted: ReturnType<typeof fitHistory>, budget: Parameters<typeof fitHistory>[1]): number {
+function overrun(fitted: ReturnType<ChatAssemblyOps["fitHistory"]>, budget: Parameters<ChatAssemblyOps["fitHistory"]>[1]): number {
   return fitted.ceilingTokens === null ? 0 : Math.max(0, budget.systemTokens + fitted.usedTokens - fitted.ceilingTokens);
 }
 
@@ -1155,10 +1166,11 @@ function tailSquashesStoredRows(canon: ShapeCanonRows, history: readonly ShapedH
  *  its cache prefix are what they were without the pre-trim. After a pre-trim the dropped count is the stored rows
  *  before the first one kept, which the boundary names. */
 interface ShapeFitArgs {
+  readonly fit: HistoryFitOps;
   readonly canon: ShapeCanonRows;
-  readonly shape: (canon: ShapeCanonRows) => ReturnType<typeof shapeTurn>;
+  readonly shape: (canon: ShapeCanonRows) => ReturnType<ChatAssemblyOps["shapeTurn"]>;
   readonly convert: (history: readonly ShapedHistoryRow[]) => Promise<WireRow[]>;
-  readonly budget: Parameters<typeof fitHistory>[1];
+  readonly budget: Parameters<ChatAssemblyOps["fitHistory"]>[1];
   readonly passage: { readonly counter: PassageCounter<AbortSignal>; readonly system: readonly string[]; readonly signal: AbortSignal };
 }
 
@@ -1214,23 +1226,27 @@ export async function shapeConvertFit(args: ShapeFitArgs): Promise<
 async function fitShapedRows(args: ShapeFitArgs, measure?: MeasurePassage): Promise<Omit<ShapedFit, "deliveredTokens">> {
   const run = async (canon: ShapeCanonRows): Promise<ShapedFit> => {
     const shaped = args.shape(canon);
-    const converted = await measuredRows(await args.convert(shaped.history), measure);
-    return { shaped, ...(await fitWireHistory(converted, args.budget, shaped.newChatMarker, measure)), deliveredTokens: costOf(wireCostRows(converted)) };
+    const converted = await measuredRows(args.fit, await args.convert(shaped.history), measure);
+    return {
+      shaped,
+      ...(await fitWireHistory(converted, { fit: args.fit, budget: args.budget, marker: shaped.newChatMarker, measure })),
+      deliveredTokens: costOf(args.fit, wireCostRows(converted)),
+    };
   };
   const whole = await run(args.canon);
   if (overrun(whole.fitted, args.budget) === 0 || !tailSquashesStoredRows(args.canon, whole.shaped.history)) {
     return whole;
   }
   const stored = wireCostRows(
-    await measuredRows(await args.convert(args.canon.map((row) => ({ role: row.role, content: row.content, messageId: row.messageId }))), measure),
+    await measuredRows(args.fit, await args.convert(args.canon.map((row) => ({ role: row.role, content: row.content, messageId: row.messageId }))), measure),
   );
   let attempt = whole;
   let trimmed = 0;
   // Each pass either cuts deeper or stops: a cut no deeper than the last means the stored rows already fit with
   // SHAPE's cost added, so the attempt fits, or the cut reached the newest row, which is never dropped.
   while (overrun(attempt.fitted, args.budget) > 0) {
-    const shapingTokens = attempt.deliveredTokens - costOf(stored.slice(trimmed));
-    const cut = fitHistory(stored, { ...args.budget, systemTokens: args.budget.systemTokens + shapingTokens }).droppedCount;
+    const shapingTokens = attempt.deliveredTokens - costOf(args.fit, stored.slice(trimmed));
+    const cut = args.fit.fitHistory(stored, { ...args.budget, systemTokens: args.budget.systemTokens + shapingTokens }).droppedCount;
     if (cut <= trimmed) {
       break;
     }

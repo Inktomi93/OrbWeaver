@@ -142,7 +142,7 @@ export function buildPluginBridge(ops: PluginHostOps, installerUserId: UserId, p
       // membership FIRST; a non-member (a chat that raced a kick/leave between admission and this call) ⇒ `[]`,
       // never a read of a room the caller is no longer in. Membership confirmed, the read is the room's own
       // present character seats (reduced to id/name/avatar) — the room's member-visible state, so no owner filter
-      // is needed past membership. The op is principal-free (`loadPluginCharacters`); this file owns the gate.
+      // is needed past membership. The op is principal-free (`loadPluginCharacterSeats`, named by `pluginCharacterViews`); this file owns the gate.
       listCharacters: async (chatId): Promise<readonly PluginCharacterView[]> => {
         const visibility = await ops.chat.resolveViewerVisibility(chatId, installerUserId);
         if (visibility === null) {

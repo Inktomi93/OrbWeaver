@@ -20,6 +20,7 @@ import {
   chatListInputSchema,
   chatReactionsViewSchema,
   chatVariablesSchema,
+  compactResultSchema,
   contextFitAnswerSchema,
   effectiveRegexViewSchema,
   groupConfigSchema,
@@ -472,6 +473,13 @@ const archiveChatSchema = z.strictObject({
   archived: z.boolean(),
 });
 
+// `compact` — the host's manual compaction lever. Host-only inside the verb (`requireHost`); empty instructions fall
+// back to the room preset's own compaction instructions there.
+const compactChatSchema = z.strictObject({
+  chatId: typeIdSchema(ID_PREFIX.chat),
+  instructions: z.string().trim().min(1).optional(),
+});
+
 // `delete` is chatId-only (`DeleteChatParams extends ChatScopedParams {}` — same shape as `getChat`/`abort`).
 const deleteChatSchema = z.strictObject({ chatId: typeIdSchema(ID_PREFIX.chat) });
 
@@ -696,6 +704,10 @@ export const chatRouter = t.router({
     .output(z.void())
     .input(abortSchema)
     .mutation(({ ctx, input }) => ctx.services.chat.abort({ principal: ctx.auth, ...input })),
+  compact: authedProcedure
+    .input(compactChatSchema)
+    .output(compactResultSchema)
+    .mutation(({ ctx, input, signal }) => ctx.services.chat.compact({ principal: ctx.auth, ...input, signal: procedureSignal(signal) })),
   // The per-message ACTION cluster's four verbs (see the schemas' header note above).
   editMessage: authedProcedure
     .output(messageViewSchema)

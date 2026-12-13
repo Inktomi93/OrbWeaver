@@ -13,6 +13,7 @@ import { createExtractPrompt, createResolvePrompt } from "./verbs/extract-prompt
 import { createGeneratePicture } from "./verbs/generate-picture.ts";
 import { createImportProvenance } from "./verbs/import-provenance.ts";
 import { createReadProvenance } from "./verbs/read-provenance.ts";
+import { createRunGeneration } from "./verbs/run-generation.ts";
 
 export function createImageryService(input: ImageryAssemblyInput): ImageryService {
   const ctx: ImageryContext = {
@@ -22,14 +23,16 @@ export function createImageryService(input: ImageryAssemblyInput): ImageryServic
     recordLedgerSpend: (batch, _db, spend) => input.recordLedgerSpend(batchHandle(batch), input.db, spend),
   };
   // Verb-to-verb deps are wired HERE (domain-no-cross-verb): captionAvatar → resolvePrompt → the two
-  // prompt-consuming verbs. One resolvePrompt instance so extractPrompt + generatePicture share the dispatch.
+  // prompt-consuming verbs, and the one generation tail both picture verbs run. One resolvePrompt instance so
+  // extractPrompt + generatePicture share the dispatch.
   const captionAvatar = createCaptionAvatar(ctx);
   const resolvePrompt = createResolvePrompt(ctx, { captionAvatar });
+  const runGeneration = createRunGeneration(ctx);
   return {
-    generatePicture: createGeneratePicture(ctx, { resolvePrompt }),
+    generatePicture: createGeneratePicture(ctx, { resolvePrompt, runGeneration }),
     extractPrompt: createExtractPrompt(ctx, { resolvePrompt }),
     readProvenance: createReadProvenance(ctx),
-    editImage: createEditImage(ctx),
+    editImage: createEditImage(ctx, { runGeneration }),
   };
 }
 

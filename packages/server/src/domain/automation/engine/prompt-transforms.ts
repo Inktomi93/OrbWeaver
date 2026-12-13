@@ -19,7 +19,7 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { ChatId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import type { PromptTransformIndex, PromptTransformIndexDeps, RuleRow } from "../contract/ops.ts";
-import { holdsChatHostAuthority } from "../persistence/authority.ts";
+import { holdsChatHostAuthority } from "../guard.ts";
 import { loadEnabledTurnStartedRules, recordRuleError } from "../persistence/rules.ts";
 import { evaluatePredicate, ruleClock } from "../substrate/dry-run.ts";
 import { renderArmTemplate } from "../substrate/macro-render.ts";

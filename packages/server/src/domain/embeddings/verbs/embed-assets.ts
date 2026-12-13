@@ -7,7 +7,6 @@ import { GenerationSupersededError } from "#primitives/embedding-generation";
 import { AssetFileCorruptError, AssetFileMissingError } from "../contract/errors.ts";
 import type { EmbedPassParams } from "../contract/params.ts";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
-import { completeGenerationScope, resolveImageTargetGeneration } from "../persistence/generation.ts";
 
 const ASSET_OUTCOMES = ["written", "skipped", "failed"] as const;
 type AssetOutcome = (typeof ASSET_OUTCOMES)[number];
@@ -92,17 +91,17 @@ function recordReceipt(ownerId: UserId | null, result: StoreResult | null, recei
 async function completeImageSweep(ctx: EmbeddingsContext, ownerId: UserId | null, receipts: ReadonlyMap<UserId, StoreResult>): Promise<void> {
   for (const [storedOwnerId, receipt] of receipts) {
     const spaceOwnerId = await admitFunder(ctx.isAccountEnabled, storedOwnerId);
-    const resolved = spaceOwnerId === null ? null : await resolveImageTargetGeneration(ctx, spaceOwnerId);
+    const resolved = spaceOwnerId === null ? null : await ctx.generations.resolveImageTarget(spaceOwnerId);
     const generation = resolved?.generation;
     if (generation !== undefined && generation.id === receipt.generationId && generation.epoch === receipt.generationEpoch) {
-      await completeGenerationScope(ctx, { ownerId: storedOwnerId, scope: "images", generation });
+      await ctx.generations.completeScope({ ownerId: storedOwnerId, scope: "images", generation });
     }
   }
   const scopeOwner = ownerId === null || receipts.has(ownerId) ? null : await admitFunder(ctx.isAccountEnabled, ownerId);
   if (scopeOwner !== null) {
-    const resolved = await resolveImageTargetGeneration(ctx, scopeOwner);
+    const resolved = await ctx.generations.resolveImageTarget(scopeOwner);
     if (resolved !== null) {
-      await completeGenerationScope(ctx, { ownerId: scopeOwner, scope: "images", generation: resolved.generation });
+      await ctx.generations.completeScope({ ownerId: scopeOwner, scope: "images", generation: resolved.generation });
     }
   }
 }

@@ -30,6 +30,7 @@ import { createNamesOnlyRegistry, processMacros } from "@orb/kit/macro";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { resolveSegmentAnchor, segmentSnippet } from "@orb/kit/speaker-label";
 import type { ChatTeachingRegistry } from "./contract/context.ts";
+import type { ChatOwnerReads } from "./contract/owner-reads.ts";
 import { listAttributionReactions, loadPresentCharacterNames } from "./persistence/reactions.ts";
 import { stampGameState } from "./substrate/game-state-injections.ts";
 import { REACTION_ANONYMOUS_REACTOR, REACTION_WHOLE_MESSAGE_TARGET, reactionNote } from "./substrate/reaction-note.ts";
@@ -198,7 +199,7 @@ function buildAttributionLines(rows: Awaited<ReturnType<typeof listAttributionRe
 
 /** The reaction contributor — the reaction-attribution injection. No reactions (or the plane resolved off) ⇒
  *  {@link EMPTY_COLLECTION} ⇒ byte-identical (the A1 per-contributor property). */
-function createReactionAttribution(db: Db): TeachingContribution {
+function createReactionAttribution(db: Db, reads: Pick<ChatOwnerReads, "characters" | "personas">): TeachingContribution {
   return {
     order: 2,
     collect: async (tctx: TeachingContext): Promise<TeachingCollection> => {
@@ -207,11 +208,11 @@ function createReactionAttribution(db: Db): TeachingContribution {
       }
       // The turn runs AS the host, and a host holds no D16 floor (`resolveHistoryFloorSeq`'s host arm), so
       // the read floor is the no-floor constant — restated here rather than re-derived from a row read.
-      const rows = await listAttributionReactions(db, tctx.chatId, { slotWindow: REACTION_ATTRIBUTION_SLOT_WINDOW, floorSeq: NO_HISTORY_FLOOR });
+      const rows = await listAttributionReactions(db, reads, tctx.chatId, { slotWindow: REACTION_ATTRIBUTION_SLOT_WINDOW, floorSeq: NO_HISTORY_FLOOR });
       if (rows.length === 0) {
         return EMPTY_COLLECTION;
       }
-      const lines = buildAttributionLines(rows, await loadPresentCharacterNames(db, tctx.chatId));
+      const lines = buildAttributionLines(rows, await loadPresentCharacterNames(db, reads, tctx.chatId));
       if (lines.length === 0) {
         return EMPTY_COLLECTION;
       }
@@ -237,6 +238,9 @@ const reactToolAttach: TeachingContribution = {
 /** Chat's own teaching contributions, in registration order (the collector sorts by `order`). `db` feeds
  *  ONLY the attribution read — chat's own contribution reading chat's own tables through a closed-over
  *  dep, the `createAutomationTeachingContributions({db})` shape. */
-export function createChatTeachingContributions(deps: { readonly db: DatabaseHandle }): ChatTeachingRegistry {
-  return [rpgGatherProjection, offerChoicesTeach, createReactionAttribution(databaseForOwner(deps.db)), reactToolAttach];
+export function createChatTeachingContributions(deps: {
+  readonly db: DatabaseHandle;
+  readonly ownerReads: Pick<ChatOwnerReads, "characters" | "personas">;
+}): ChatTeachingRegistry {
+  return [rpgGatherProjection, offerChoicesTeach, createReactionAttribution(databaseForOwner(deps.db), deps.ownerReads), reactToolAttach];
 }

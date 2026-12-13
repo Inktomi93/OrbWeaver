@@ -1,7 +1,7 @@
 // A re-point whose new image encoder answers the width probe with no vector is refused, and the failure leaves one
 // warning record that names the model: the inference backend refuses the empty answer before the probe reads a vector,
 // and the re-point logs that refusal once.
-// @subject packages/server/src/domain/embeddings/persistence/generation.ts
+// @subject packages/server/src/domain/embeddings/generation/target.ts
 // @subject packages/server/src/domain/embeddings/verbs/sync-target-generations.ts
 
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";

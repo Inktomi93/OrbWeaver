@@ -27,7 +27,6 @@ import { processMacros } from "@orb/kit/macro";
 import type { ExtractQuiet, ExtractQuietDeps, ExtractQuietParams, ExtractQuietResult } from "../contract/context.ts";
 import { loadParticipants } from "../persistence/participants-read.ts";
 import { loadCanonHistory, loadStoredUserMacroValues } from "../persistence/queries.ts";
-import { buildTurnUserMacros } from "../substrate/assembly-access.ts";
 import { assemblyTimeZone } from "../substrate/assembly-time-zone.ts";
 import { characterIdsOf, firstCharacterIdOf } from "../substrate/participant-actor.ts";
 import { hostUserIdOf } from "../substrate/participants-host.ts";
@@ -47,7 +46,7 @@ async function resolveUserMacroRegistry(deps: ExtractQuietDeps, chatId: ChatId):
   if (defs.preset.length === 0 && defs.game.length === 0) {
     return; // the null fast path — no values read, no registry allocated
   }
-  const built = buildTurnUserMacros({
+  const built = deps.buildTurnUserMacros({
     preset: { source: { kind: "preset", id: defs.presetId }, defs: defs.preset },
     ...(defs.game.length > 0 ? { game: { source: { kind: "game", id: chatId }, defs: defs.game } } : {}),
     values: await loadStoredUserMacroValues(deps.db, chatId),

@@ -1,10 +1,10 @@
 // The two reads behind the leak-safe reverse-room filter (`verbs/resolve-visible-rooms`): the candidate rooms the
-// caller PRESENTLY sits in, and those rooms' present seats with the name inputs a roster row needs. No `users`
-// join (the `no-direct-users-read` chokepoint): a human seat's handle arrives through the verb's injected op.
+// caller PRESENTLY sits in, and those rooms' present seats with the ids a roster name resolves from. Names arrive
+// through the verb's owner reads, and a human seat's handle through its injected op (no `users` join).
 
 import type { Db } from "@orb/db";
-import { characters, chatParticipants, chats, personas } from "@orb/db";
-import type { ChatId, UserId } from "@orb/kit/ids";
+import { chatParticipants, chats } from "@orb/db";
+import type { CharacterId, ChatId, PersonaId, UserId } from "@orb/kit/ids";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 /** The candidate rooms among `chatIds` in which `userId` holds a PRESENT seat (`leftSeq IS NULL`). */
@@ -20,23 +20,21 @@ export async function loadSeatedRooms(
     .where(and(inArray(chats.id, [...chatIds]), eq(chatParticipants.userId, userId), isNull(chatParticipants.leftSeq)));
 }
 
-/** Every PRESENT seat of `roomIds`, in join order, with its live character name and its user's ACTIVE persona
- *  name. The persona join is owner-scoped to the seat's own user, so a persona that outlived its owner's seat
- *  can never lend its name to someone else's row. */
-export async function loadRoomSeatNames(
+/** Every PRESENT seat of `roomIds`, in join order, with its character and its user's ACTIVE persona. */
+export async function loadRoomSeats(
   db: Db,
   roomIds: readonly ChatId[],
-): Promise<{ readonly chatId: ChatId; readonly userId: UserId | null; readonly characterName: string | null; readonly personaName: string | null }[]> {
+): Promise<
+  { readonly chatId: ChatId; readonly userId: UserId | null; readonly characterId: CharacterId | null; readonly activePersonaId: PersonaId | null }[]
+> {
   return await db
     .select({
       chatId: chatParticipants.chatId,
       userId: chatParticipants.userId,
-      characterName: characters.name,
-      personaName: personas.name,
+      characterId: chatParticipants.characterId,
+      activePersonaId: chatParticipants.activePersonaId,
     })
     .from(chatParticipants)
-    .leftJoin(characters, eq(chatParticipants.characterId, characters.id))
-    .leftJoin(personas, and(eq(chatParticipants.activePersonaId, personas.id), eq(personas.ownerId, chatParticipants.userId)))
     .where(and(inArray(chatParticipants.chatId, [...roomIds]), isNull(chatParticipants.leftSeq)))
     .orderBy(asc(chatParticipants.joinSeq));
 }

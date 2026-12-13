@@ -19,7 +19,7 @@ import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import type { ChatContext, LoadUserHandlesOp } from "../contract/context.ts";
-import { loadRoomSeatNames, loadSeatedRooms } from "../persistence/visible-rooms.ts";
+import { loadRoomSeats, loadSeatedRooms } from "../persistence/visible-rooms.ts";
 import { REMOVED_MEMBER_LABEL } from "../substrate/participant-name.ts";
 
 interface NamedSeat {
@@ -29,19 +29,27 @@ interface NamedSeat {
 
 /** The present seat names of each room, viewer-suppressed, in roster order. */
 async function roomParticipantNames(
-  ctx: Pick<ChatContext, "db">,
+  ctx: Pick<ChatContext, "db" | "ownerReads">,
   loadUserHandles: LoadUserHandlesOp,
   roomIds: readonly ChatId[],
   viewerUserId: UserId,
 ): Promise<ReadonlyMap<ChatId, readonly string[]>> {
-  const seats = await loadRoomSeatNames(ctx.db, roomIds);
+  const seats = await loadRoomSeats(ctx.db, roomIds);
+  const [characters, personas] = await Promise.all([
+    ctx.ownerReads.characters(seats.flatMap((seat) => (seat.characterId === null ? [] : [seat.characterId]))),
+    ctx.ownerReads.personas(seats.flatMap((seat) => (seat.activePersonaId === null ? [] : [seat.activePersonaId]))),
+  ]);
   const handles = new Map(
     (await loadUserHandles([...new Set(seats.flatMap((seat) => (seat.userId === null ? [] : [seat.userId])))])).map((row) => [row.id, row.handle]),
   );
   const byRoom = new Map<ChatId, NamedSeat[]>();
   for (const seat of seats) {
     const handle = seat.userId === null ? undefined : handles.get(seat.userId);
-    const name = seat.characterName ?? seat.personaName ?? handle ?? REMOVED_MEMBER_LABEL;
+    const characterName = seat.characterId === null ? undefined : characters.get(seat.characterId)?.name;
+    const persona = seat.activePersonaId === null ? undefined : personas.get(seat.activePersonaId);
+    // A persona lends its name only to its own owner's seat, so one that outlived that seat names nobody else's row.
+    const personaName = persona !== undefined && persona.ownerId === seat.userId ? persona.name : undefined;
+    const name = characterName ?? personaName ?? handle ?? REMOVED_MEMBER_LABEL;
     byRoom.getOrInsertComputed(seat.chatId, () => []).push({ userId: seat.userId, name });
   }
   const namesByRoom = new Map<ChatId, readonly string[]>();
@@ -55,8 +63,11 @@ async function roomParticipantNames(
   return namesByRoom;
 }
 
-export function createResolveVisibleRooms(input: DbAssemblyInput<Pick<ChatContext, "db">>, loadUserHandles: LoadUserHandlesOp): ResolveVisibleRoomsOp {
-  const ctx = { db: databaseForOwner(input.db) };
+export function createResolveVisibleRooms(
+  input: DbAssemblyInput<Pick<ChatContext, "db" | "ownerReads">>,
+  loadUserHandles: LoadUserHandlesOp,
+): ResolveVisibleRoomsOp {
+  const ctx = { db: databaseForOwner(input.db), ownerReads: input.ownerReads };
   return async (principal, chatIds) => {
     const rooms = await loadSeatedRooms(ctx.db, principal.userId, chatIds);
     if (rooms.length === 0) {

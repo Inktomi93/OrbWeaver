@@ -61,6 +61,7 @@ import { captureParticipantRole } from "#primitives/role-data";
 import type { ChatContext, HandoffCopyPlan, HandoffResumption } from "../contract/context.ts";
 import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "../contract/errors.ts";
 import { TOOL_RECURSE_LIMIT_MAX, TOOL_RECURSE_LIMIT_MIN, toolRecurseLimitSchema } from "../contract/metadata.ts";
+import type { OwnedAsset } from "../contract/owner-reads.ts";
 import type {
   AcceptHostHandoffParams,
   GetGroupConfigForChatParams,
@@ -106,12 +107,13 @@ import {
 } from "../persistence/participant.ts";
 import { captureParticipantRow, characterEverSeatedInChat, characterSeatedInAnotherChat, loadParticipants } from "../persistence/participants-read.ts";
 import { loadHasUserMessage, loadMaxMessageSeq } from "../persistence/queries.ts";
-import { assertSeatableCharacters } from "../persistence/seat-characters.ts";
 import type { SaveGreetingTexts } from "../substrate/greeting-regex.ts";
 import { viewerHoldsHost } from "../substrate/member-visibility.ts";
+import { resolveOwnedAsset } from "../substrate/owned-asset.ts";
 import { assertForcedCharacterMember, classifyParticipant } from "../substrate/participant-actor.ts";
 import { REMOVED_CHARACTER_LABEL } from "../substrate/participant-name.ts";
 import { regexAllowOf } from "../substrate/regex-tier.ts";
+import { assertSeatableCharacters } from "../substrate/seatable-characters.ts";
 import { appendRetainedChatRebaseDeltas, appendStatsDeltas, canonMessageDelta, seatChatDelta } from "../substrate/stats-delta.ts";
 
 /** The emit op the mutating roster verbs close over. Production returns `false` only when the total bus
@@ -181,11 +183,15 @@ async function commitMetadataUpdate<K extends keyof ChatMetadata>(args: {
   readonly value: NonNullable<ChatMetadata[K]>;
   /** The effective post-write metadata — read ONLY by the background-availability guard, never written. */
   readonly effective: ChatMetadata;
-  readonly authority: "carried" | "owned";
+  /** `carried` keeps any existing asset; `owned` carries the asset the caller's own-asset read admitted, or null for none. */
+  readonly authority: "carried" | { readonly owned: OwnedAsset | null };
 }): Promise<void> {
   const { ctx, ownerId, claim, effective, authority } = args;
   const { chatId } = claim;
-  const available = authority === "owned" ? ownedBackgroundAvailable(ctx.db, ownerId, effective) : carriedBackgroundAvailable(ctx.db, effective);
+  const available =
+    authority === "carried"
+      ? carriedBackgroundAvailable(ctx.ownerReads.assetExistsSql, effective)
+      : ownedBackgroundAvailable(ctx.ownerReads.assetExistsSql, authority.owned);
   const statement = chatMetadataSetStatement(ctx.db, { chatId, key: args.key, value: args.value, guard: available, now: ctx.now() });
   const statements: BatchStmt[] = [];
   ctx.bumpStatsCanonVersion(statements, ctx.db, ownerId);
@@ -628,17 +634,15 @@ function createSetChatBackground(ctx: ChatContext, emit: EmitChatEvent, claimCha
     // ownership gate then runs whenever an asset ref SURVIVES (⇒ `kind:"asset"`) — belt-and-suspenders keyed on
     // `assetId` presence, not the kind literal — since a foreign asset would GC-root someone else's private blob.
     const source = canonicalBackgroundSource(resolved);
-    if (source.assetId !== "") {
-      const owned = await ctx.filterOwnedAssetIds(principal.userId, [source.assetId]);
-      if (owned.length === 0) {
-        throw new ChatOperationError(CHAT_OP_CODES.forbiddenOverride, `chat ${chatId}: an asset background must reference an asset you own`);
-      }
+    const owned = source.assetId === "" ? null : await resolveOwnedAsset(ctx.filterOwnedAssetIds, principal.userId, source.assetId);
+    if (source.assetId !== "" && owned === null) {
+      throw new ChatOperationError(CHAT_OP_CODES.forbiddenOverride, `chat ${chatId}: an asset background must reference an asset you own`);
     }
     const claim = await claimChat(admission);
     // The POST-WRITE metadata, for the background-availability guard only: the write itself touches this one
     // JSON path and never re-asserts the siblings.
     const effective: ChatMetadata = { ...chat.metadata, background: source };
-    await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "background", value: source, effective, authority: "owned" });
+    await commitMetadataUpdate({ ctx, ownerId: principal.userId, claim, key: "background", value: source, effective, authority: { owned } });
     await emit({ type: "chatUpdated", chatId, automationDepth });
     await ctx.audit(
       {
@@ -818,7 +822,7 @@ function createAddCharacterToChat(
     const { chat, admission } = await requireHost(ctx, principal, chatId);
     // The character must be the host's own card (owner-scoped read — foreign or synthetic == missing, leak-free).
     // A roster character is always host-owned, keeping the stats rebuild's ownerId attribution consistent.
-    await assertSeatableCharacters(ctx.db, principal.userId, [characterId]);
+    await assertSeatableCharacters(ctx.ownerReads, principal.userId, [characterId]);
     const card = await ctx.getCard({ ownerId: principal.userId, characterId });
     if (card === null) {
       throw new DomainNotFoundError({ kind: "character", id: characterId });

@@ -21,7 +21,6 @@ import type { UserId } from "@orb/kit/ids";
 import { SpaceMismatchError } from "../contract/errors.ts";
 import type { SegmentStoreParams } from "../contract/params.ts";
 import type { EmbeddingsContext, EmbeddingsService, PinnedGeneration } from "../contract/service.ts";
-import { resolveTargetGeneration } from "../persistence/generation.ts";
 import { existingSegmentHash, upsertChatSegment } from "../persistence/queries.ts";
 import { embedFailure } from "../substrate/embed-failure.ts";
 
@@ -42,7 +41,7 @@ async function placeSegments(ctx: EmbeddingsContext, params: readonly SegmentSto
     signal.throwIfAborted();
     let generation = resolved.get(p.ownerId);
     if (generation === undefined) {
-      generation = await resolveTargetGeneration(ctx, p.ownerId, "embed");
+      generation = await ctx.generations.resolveTarget(p.ownerId, "embed");
       resolved.set(p.ownerId, generation);
     }
     placed.push({ index, params: p, generation });

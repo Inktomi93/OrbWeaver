@@ -20,7 +20,7 @@ import type { ChatId, UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import type { ResolvedTrigger, RuleRow } from "../contract/ops.ts";
 import type { AutomationContext, AutomationService } from "../contract/service.ts";
-import { askActorStillStands } from "../persistence/authority.ts";
+import { askActorStillStands } from "../guard.ts";
 import { loadEnabledChatRules, loadEnabledDomainRules } from "../persistence/rules.ts";
 import { resolveTrigger } from "../substrate/fact-resolver.ts";
 import { automationChatLaneKey, automationDomainLaneKey } from "../substrate/serial-lanes.ts";

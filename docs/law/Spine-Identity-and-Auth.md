@@ -265,7 +265,7 @@ These spend paths take a `Principal`, which the resolver can build from a stored
 The brand has three mints:
 
 - `ownFunderOf` in `packages/contracts/src/identity/index.ts` mints it from the request `Principal` of a caller who spends their own account. Call it only on the request Principal a transport door hands in, never on a Principal a resolver built from a stored id.
-- `admitFunder` in the same file mints it from a fresh enabled read. A stored id becomes a funder only through it: a workload's stored funder at claim (`admitRunFunder`), an automation author or room host whose standing `packages/server/src/domain/automation/persistence/authority.ts` reads, a plugin installer per spending call, and an owner a sweep or index pass enumerates. A disabled account stands as a departed one.
+- `admitFunder` in the same file mints it from a fresh enabled read. A stored id becomes a funder only through it: a workload's stored funder at claim (`admitRunFunder`), an automation author or room host whose standing `packages/server/src/domain/automation/guard.ts` reads, a plugin installer per spending call, and an owner a sweep or index pass enumerates. A disabled account stands as a departed one.
 - `hostConsentOf` in `packages/server/src/domain/chat/substrate/participants-humans.ts` mints the subtype `ConsentingHostId` for work on a room host's account: the host must be seated, present and enabled. An op that spends a room host's account takes `ConsentingHostId`.
 
 A stored row keeps a plain `UserId`; only one of those reads brands it. `UNSAFE_CAST_HOMES` in `tooling/src/eslint/unsafe-cast.ts` lists each mint expression with its reason.
@@ -308,7 +308,7 @@ review re-flags something already ruled.
   host, the plugin must still be installed and enabled, and its installer must still hold the membership the ask
   recorded. The installer need not host, and a demoted host counts as a member. An installer who leaves or is
   removed leaves no executable ask, even if invited back. A disabled author or installer stands as one who left.
-  The card names the installer in its own field, apart from the plugin's free-text name, and shows a turn's whole steer. `askActorStillStands` in `packages/server/src/domain/automation/persistence/authority.ts` holds both
+  The card names the installer in its own field, apart from the plugin's free-text name, and shows a turn's whole steer. `askActorStillStands` in `packages/server/src/domain/automation/guard.ts` holds both
   actor checks.
 
 ## 3. Construction

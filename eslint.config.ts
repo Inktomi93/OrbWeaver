@@ -56,7 +56,7 @@ import { appearanceChannelVocabulary } from "./packages/client/appearance-channe
 import { BROWSER_TARGETS, HARMLESS_WHEN_UNSUPPORTED, POLYFILLED_BUILTINS } from "./packages/client/browser-targets.ts";
 import { OWNER_CSS_SHELL_CLASSES } from "./packages/client/owner-css-surface.ts";
 import { PRINCIPAL_RULES } from "./tooling/src/eslint/principal.ts";
-import { CHAT_ART_GATE_RESTRICTION, CHAT_ART_GATE_SOURCES, ROLE_DATA_RESTRICTIONS, SERVER_IMPORT_HOMES } from "./tooling/src/eslint/security-policy.ts";
+import { CHAT_ART_GATE_RESTRICTION, CHAT_ART_GATE_ROOT, ROLE_DATA_RESTRICTIONS, SERVER_IMPORT_HOMES } from "./tooling/src/eslint/security-policy.ts";
 import { packageRootDoors } from "./tooling/src/eslint/type-forward.ts";
 import { classOwners } from "./tooling/src/eslint/ui-classes/class-owners.ts";
 import { moduleDoorGlobs } from "./tooling/src/floor/shared-facts/module-shapes.ts";
@@ -738,6 +738,12 @@ const serverImportRules = (lifted: ServerImportRow | null, ...added: readonly ob
     { patterns: [...SERVER_IMPORT_HOMES.filter((row) => row !== lifted).map(({ restriction }) => restriction), TURN_VERDICT_RESTRICTION, ...added] },
   ],
 });
+// Each row with a home under the chat gate, and those homes, for the gate block to lift that row in. The row is kept
+// by reference: `serverImportRules` lifts a row by identity.
+const CHAT_GATE_HOMES = SERVER_IMPORT_HOMES.flatMap((row) => {
+  const chatHomes = row.homes.filter((home) => home.startsWith(CHAT_ART_GATE_ROOT));
+  return chatHomes.length === 0 ? [] : [{ row, chatHomes }];
+});
 const SERVER_IMPORT_BLOCKS: FlatConfig.Config[] = [
   {
     files: [serverImportGlob(SERVER_SOURCE_ROOT)],
@@ -745,7 +751,15 @@ const SERVER_IMPORT_BLOCKS: FlatConfig.Config[] = [
     rules: serverImportRules(null),
   },
   ...SERVER_IMPORT_HOMES.map((row): FlatConfig.Config => ({ files: row.homes.map(serverImportGlob), rules: serverImportRules(row) })),
-  { files: [...CHAT_ART_GATE_SOURCES], rules: serverImportRules(null, CHAT_ART_GATE_RESTRICTION) },
+  // The chat gate restates every row's restriction, so a row's home under chat keeps its row lifted.
+  {
+    files: [serverImportGlob(CHAT_ART_GATE_ROOT)],
+    ignores: CHAT_GATE_HOMES.flatMap(({ chatHomes }) => chatHomes.map(serverImportGlob)),
+    rules: serverImportRules(null, CHAT_ART_GATE_RESTRICTION),
+  },
+  ...CHAT_GATE_HOMES.map(
+    ({ row, chatHomes }): FlatConfig.Config => ({ files: chatHomes.map(serverImportGlob), rules: serverImportRules(row, CHAT_ART_GATE_RESTRICTION) }),
+  ),
 ];
 
 // A NUL is not text in this app: a free-string TEXT column is `nulFreeText` (`packages/db/src/custom-types/index.ts`),

@@ -18,7 +18,6 @@ import { admitFunder } from "@orb/contracts/identity";
 import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
 import { dropChatDigestKeys, pruneChatDigests, pruneChatSegments } from "../persistence/clear.ts";
-import { resolveTargetGeneration } from "../persistence/generation.ts";
 
 function assertNever(value: never): never {
   throw new DomainInternalFaultError(`pruneMemoryBlocks: unhandled lens ${String(value)}`);
@@ -32,7 +31,7 @@ export function createPruneMemoryBlocks(ctx: EmbeddingsContext): EmbeddingsServi
     if (ownerId === null) {
       return;
     }
-    const generation = await resolveTargetGeneration(ctx, ownerId, "embed");
+    const generation = await ctx.generations.resolveTarget(ownerId, "embed");
     switch (params.lens) {
       case "digest": {
         await pruneChatDigests(ctx.db, params.chatId, params.scopedCharacterId, {

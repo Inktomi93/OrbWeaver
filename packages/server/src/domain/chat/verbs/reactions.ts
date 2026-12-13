@@ -203,14 +203,14 @@ function mintSegmentAnchor(
  *  (a `<speaker>` tag splits unconditionally on both sides either way). */
 async function resolveSegmentClaim(
   ctx: ChatContext,
-  chatId: Parameters<typeof loadPresentCharacterNames>[1],
+  chatId: Parameters<typeof loadPresentCharacterNames>[2],
   slot: { readonly kind: Parameters<typeof isNarratorVoiced>[0]; readonly content: string },
   claim: { readonly segmentIndex: number | undefined; readonly segmentSpeaker: string | null | undefined },
 ): Promise<StoredSegmentAnchor | null> {
   if (claim.segmentIndex === undefined) {
     return null;
   }
-  const characterNames = isNarratorVoiced(slot.kind) ? await loadPresentCharacterNames(ctx.db, chatId) : [];
+  const characterNames = isNarratorVoiced(slot.kind) ? await loadPresentCharacterNames(ctx.db, ctx.ownerReads, chatId) : [];
   return mintSegmentAnchor(slot.content, characterNames, { index: claim.segmentIndex, speaker: claim.segmentSpeaker ?? null });
 }
 
@@ -305,7 +305,7 @@ export function createReactAsCharacter(input: ChatAssemblyContext, deps: Reactio
     if (!(posture.reactionsEnabled && posture.charactersCanReact)) {
       return { ok: false, reason: "Reactions by characters are turned off in this chat." };
     }
-    const seat = await loadCharacterSeatByName(ctx.db, chatId, characterName);
+    const seat = await loadCharacterSeatByName(ctx.db, ctx.ownerReads, chatId, characterName);
     if (seat === undefined) {
       return { ok: false, reason: `No present character named "${characterName}" in this chat — use a present character's exact name.` };
     }
@@ -326,7 +326,7 @@ export function createReactAsCharacter(input: ChatAssemblyContext, deps: Reactio
     }
     const speaker = toSpeaker?.trim() ?? "";
     const { segment, target } =
-      speaker.length > 0 ? resolveToSpeakerAnchor(slot.content, await loadPresentCharacterNames(ctx.db, chatId), speaker) : NO_SPEAKER_TARGET;
+      speaker.length > 0 ? resolveToSpeakerAnchor(slot.content, await loadPresentCharacterNames(ctx.db, ctx.ownerReads, chatId), speaker) : NO_SPEAKER_TARGET;
     const added = await insertReaction(ctx.db, {
       id: ctx.newMessageReactionId(),
       variantId: slot.variantId,

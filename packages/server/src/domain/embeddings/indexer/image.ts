@@ -7,7 +7,6 @@ import type { AdmittedFunder, AssetId, UserId } from "@orb/kit/ids";
 import { AssetFileCorruptError, AssetFileMissingError } from "../contract/errors.ts";
 import type { AvatarAnalysis } from "../contract/results.ts";
 import type { EmbeddingsContext, EmbeddingsService, PinnedGeneration, PinnedImageSpace } from "../contract/service.ts";
-import { resolveImageTargetGeneration } from "../persistence/generation.ts";
 import { readImageAnalysis, saveImageAnalysis } from "../persistence/image-analysis.ts";
 import { existingCaptionedRow, existingImageHash, existingImageSkip, insertImageSkip } from "../persistence/queries.ts";
 import { contentHash } from "../substrate/hash.ts";
@@ -34,7 +33,7 @@ async function resolveImageSweepSpace(ctx: EmbeddingsContext, assetId: AssetId):
   if (ownerId === null) {
     return null;
   }
-  const resolved = await resolveImageTargetGeneration(ctx, ownerId);
+  const resolved = await ctx.generations.resolveImageTarget(ownerId);
   return resolved === null ? null : { ownerId, ...resolved };
 }
 

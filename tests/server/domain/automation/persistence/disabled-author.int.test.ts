@@ -1,6 +1,6 @@
 // A disabled host's chat rule spends nothing on a room event: the dispatch refuses it like a host who left, and
 // the rule fires again once the account is re-enabled.
-// @subject packages/server/src/domain/automation/persistence/authority.ts
+// @subject packages/server/src/domain/automation/guard.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";

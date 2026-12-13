@@ -53,6 +53,7 @@ import type { IanaTimeZone } from "@orb/kit/time";
 import { getLog } from "#foundation/observability";
 import { sha256Hex } from "#primitives/content-hash";
 import { captureParticipantRole } from "#primitives/role-data";
+import type { ChatAssemblyOps } from "../assembly/ops.ts";
 import type { ActiveTurns } from "../contract/active-turns.ts";
 import type { TurnMacroContextArgs } from "../contract/assembly-macros.ts";
 import type { ChatContext, ChatServiceDeps } from "../contract/context.ts";
@@ -119,7 +120,6 @@ import {
 } from "../persistence/queries.ts";
 import { commitRetainedCanonStats, prepareRetainedCanonStats } from "../persistence/retained-canon.ts";
 import { runtimeVariablesUpdateStatement } from "../persistence/runtime-variables.ts";
-import { buildTurnMacroContext, freezeVolatileMacros } from "../substrate/assembly-access.ts";
 import { assertAuthorOrHost, isBelowHistoryFloor, permitsHost } from "../substrate/auth/index.ts";
 import { continuationToolsAreUndone } from "../substrate/content-signatures.ts";
 import type { SaveGreetingTexts } from "../substrate/greeting-regex.ts";
@@ -144,6 +144,7 @@ import {
 /** The collaborators not on `ChatContext`. `resolveForeignInputs` backs the runOnEdit re-apply only:
  *  editMessage needs the host-global + chat-preset regex sources. */
 interface EditDeps {
+  readonly assembly: ChatAssemblyOps;
   readonly emit: ChatServiceDeps["emit"];
   readonly resolveForeignInputs: ResolveForeignInputsOp;
   /** The husk→real transition (R0). Handed to every verb of the bundle by {@link claiming}. */
@@ -336,7 +337,7 @@ async function applyRunOnEditRegex(
     text: args.content,
     scripts,
     call,
-    ctx: buildTurnMacroContext({ assembleCtx: assembleContext, model, chatId, random: deps.prng }),
+    ctx: deps.assembly.buildTurnMacroContext({ assembleCtx: assembleContext, model, chatId, random: deps.prng }),
     onScriptFailure: (err, script): void => {
       getLog(ctx.logger).warn({ err, target, findRegex: script.findRegex }, "chat: host-tier regex script failed on an edit re-apply (D53 watchdog)");
       args.regexNotices.note("edit_reapply", err, script, scripts);
@@ -497,7 +498,7 @@ async function freezeSelectedVariant(
     foreign,
   );
   const freezes: MacroFreeze[] = [];
-  const frozen = freezeVolatileMacros(source, assembleContext, {
+  const frozen = deps.assembly.freezeVolatileMacros(source, assembleContext, {
     random: deps.prng,
     freezes,
     ...(stored.success && stored.data.length > 0 ? { frozenMacros: stored.data } : {}),

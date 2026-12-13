@@ -287,11 +287,21 @@ export type BulkImportChatsOp = (args: {
   readonly chats: readonly BulkImportChatInput[];
 }) => Promise<BulkImportChatsResult>;
 
+declare const ownerResolved: unique symbol;
+
+/**
+ * An owner and one of that owner's characters, as one owner-scoped lookup answered them.
+ * @remarks ONE MINT: `resolveOwnedCharacter` in `packages/server/src/domain/import/substrate/owned-character.ts`, which pairs
+ * the owner it scoped the lookup by with the id the lookup returned. `orb/no-unsafe-cast` refuses the mark in every
+ * other file, so a caller cannot pair a loose owner with a character it never resolved under that owner.
+ */
+export interface OwnedCharacter {
+  readonly ownerId: UserId;
+  readonly characterId: CharacterId;
+  readonly [ownerResolved]: true;
+}
+
 /** Which of these import hashes one of the owner's characters already holds as imported rooms: the identity
  *  {@link BulkImportChatsOp} skips a transcript by. A read: it writes nothing. A character that is not the
  *  owner's holds none. */
-export type FindImportedChatHashes = (args: {
-  readonly ownerId: UserId;
-  readonly characterId: CharacterId;
-  readonly hashes: readonly string[];
-}) => Promise<ReadonlySet<string>>;
+export type FindImportedChatHashes = (args: { readonly owned: OwnedCharacter; readonly hashes: readonly string[] }) => Promise<ReadonlySet<string>>;

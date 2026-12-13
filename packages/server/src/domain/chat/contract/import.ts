@@ -26,11 +26,14 @@ import type {
   UserId,
 } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
+import type { ChatOwnerReads } from "./owner-reads.ts";
 
 /** The DI bundle `createBulkImportChats` closes over (assembled at the entry composition root). All ids are
  *  minted by the INJECTED minters (determinism — no ambient `mintTypeId()` in the write). */
 export interface ChatImportContext {
   readonly db: Db;
+  /** The owner reads the import's seat gate, its dedup preview and its carried-background guard run. */
+  readonly ownerReads: Pick<ChatOwnerReads, "seatableCharacterIds" | "characterOwnedSql" | "assetExistsSql">;
   readonly bumpStatsCanonVersion: BumpStatsCanonVersion<BatchStmt[], Db>;
   /** The injected clock (epoch-ms) — the fallback when a chat/message carries no ST date. */
   readonly now: Clock;

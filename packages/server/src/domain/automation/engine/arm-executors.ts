@@ -63,7 +63,7 @@ const PAUSED_ARM: ArmOutcome = { ok: false, kind: "paused" };
 
 /** C5 — THE SECOND BELT on a chat-required arm: a typed refusal when the frame has no room.
  *
- *  The FIRST belt is the mint (`persistence/validate.ts`'s owner-global admission matrix, driven by the
+ *  The FIRST belt is the mint (`substrate/validate.ts`'s owner-global admission matrix, driven by the
  *  contracts `AUTOMATION_ARM_SCOPE` Record), which refuses these arms on a chat-less rule so no such rule is
  *  ever stored. This exists anyway, and for the same reason `set_chat_background` re-enters chat's host gate
  *  after `holdsAuthority` already passed (the DEF-11 wall): a non-null assertion here would be a claim about

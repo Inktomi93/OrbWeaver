@@ -26,11 +26,11 @@ import type { ChatContext } from "../contract/context.ts";
 import type { ForeignInputs } from "../contract/foreign.ts";
 import type { GatherAssembleArgs, SendRegexSink } from "../contract/gather.ts";
 import type { MsgRow, TurnRetrievalWarningEpisode } from "../contract/memory.ts";
-import type { loadTranscriptNames } from "../memory/persistence/queries.ts";
 import type { recallMemory } from "../memory/recall/recall.ts";
 import { loadParticipants } from "../persistence/participants-read.ts";
 import { loadCanonHistory, loadChatInjections, loadChatRow, loadStoredVariables, loadVariableDeltas } from "../persistence/queries.ts";
 import { assemblyTimeZone } from "../substrate/assembly-time-zone.ts";
+import type { loadTranscriptNames } from "../substrate/chat-identity.ts";
 import { standingSeatsOf } from "../substrate/participants-host.ts";
 import { regexAllowOf, resolveHostTierRegexScripts } from "../substrate/regex-tier.ts";
 import { foldChain } from "../substrate/runtime-variables.ts";
@@ -144,7 +144,7 @@ function p6Fields(
 /** The recall query's speaker names: the room identity producer over the query window's own stamps, the same
  *  source the memory build labels its transcripts with, so a speaker who joined or left still resolves. */
 async function loadRecallNames(ctx: ChatContext, memoryOps: GatherMemoryOps, rows: readonly MsgRow[]): Promise<ReadonlyMap<CharacterId, string>> {
-  const { characterNamesById } = await memoryOps.loadTranscriptNames(ctx.db, rows);
+  const { characterNamesById } = await memoryOps.loadTranscriptNames(ctx.ownerReads, rows);
   return new Map([...characterNamesById].map(([id, entry]) => [id, entry.name]));
 }
 

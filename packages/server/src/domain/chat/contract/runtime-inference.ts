@@ -27,6 +27,6 @@ export interface ChatInferenceDeps {
 export interface ChatInferenceOps
   extends Pick<
       ChatContext,
-      "resolveChat" | "resolveSpeakerReranker" | "resolveSpeakerArbiter" | "summarizerRoute" | "embedContextTokens" | "summarizeAvailability" | "summarize"
+      "resolveSpeakerReranker" | "resolveSpeakerArbiter" | "summarizerRoute" | "embedContextTokens" | "summarizeAvailability" | "summarize"
     >,
     Pick<ChatServiceDeps, "resolveConnection" | "checkSendAvailability"> {}

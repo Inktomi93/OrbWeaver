@@ -5,7 +5,8 @@ import type { ResolveVisibleRoomsOp } from "@orb/contracts/chat";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { createResolveVisibleRooms } from "#domain/chat";
 import { selectHandlesByIds } from "#domain/sessions";
+import { createChatOwnerReads } from "./chat-owner-reads.ts";
 
 export function createVisibleRoomsReader(db: DatabaseHandle): ResolveVisibleRoomsOp {
-  return createResolveVisibleRooms({ db }, (userIds) => selectHandlesByIds(db, userIds));
+  return createResolveVisibleRooms({ db, ownerReads: createChatOwnerReads(db) }, (userIds) => selectHandlesByIds(db, userIds));
 }

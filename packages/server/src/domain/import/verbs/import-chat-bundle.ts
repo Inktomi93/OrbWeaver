@@ -38,6 +38,7 @@ import type {
   ContentSignatures,
   ImportedChatRemap,
   ImportedMemoryStrike,
+  OwnedCharacter,
   VariantMetadata,
 } from "@orb/contracts/chat";
 import type { PortableFile } from "@orb/contracts/portability";
@@ -57,6 +58,7 @@ import type { ImportContext, ImportProfileDeps, ImportService } from "../contrac
 import { requireProfile } from "../guard.ts";
 import { findImportedCharacter } from "../substrate/card.ts";
 import { carriedHandle, resolveSeat } from "../substrate/handle.ts";
+import { foundCharacter, resolveOwnedCharacter } from "../substrate/owned-character.ts";
 import { skippedChatRowsOf } from "../substrate/report.ts";
 
 /** The seats a bundle could re-link against, in preference order: its own seat list, then the directory it
@@ -69,7 +71,8 @@ function candidateSeats(bundle: PortableChat, filename: string): readonly Restor
 }
 
 interface ResolvedCharacterIds {
-  readonly primary: CharacterId;
+  /** The room's primary, as the owner-scoped seat lookup resolved it: the dedup keys on this pair. */
+  readonly primary: OwnedCharacter;
   /** Every seat, primary FIRST — the shape `BulkImportChatInput.characterIds` expects to be a superset of. */
   readonly seats: readonly CharacterId[];
   readonly idByHandle: ReadonlyMap<string, CharacterId>;
@@ -78,27 +81,32 @@ interface ResolvedCharacterIds {
 /** Resolve the seats against the importer's own library. Null = the owner-ruled refusal case:
  *  nothing this account holds, so there is no character to import the transcript against. */
 async function resolveCharacterIds(ctx: ImportContext, candidates: readonly RestoredSeat[]): Promise<ResolvedCharacterIds | null> {
-  const find = {
+  const findFor = (ownerId: UserId): Parameters<typeof resolveSeat>[1] => ({
     byIdentity: async (hashes: CardIdentityHashes): Promise<CharacterId | null> =>
-      (await findImportedCharacter((importHash) => ctx.findByImportHash({ ownerId: ctx.ownerId, importHash }), hashes))?.characterId ?? null,
-    byHandle: (handle: CharacterHandle): Promise<CharacterId | null> => ctx.findByHandle({ ownerId: ctx.ownerId, handle }),
-  };
+      (await findImportedCharacter((importHash) => ctx.findByImportHash({ ownerId, importHash }), hashes))?.characterId ?? null,
+    byHandle: (handle: CharacterHandle): Promise<CharacterId | null> => ctx.findByHandle({ ownerId, handle }),
+  });
   // Resolved in PARALLEL but consumed in the file's declared ORDER: `characterHandles[0]` is the room's
   // primary (the voice a slot naming no speaker falls back to), so the order is load-bearing even though the
   // lookups are independent.
-  const resolved = await Promise.all(candidates.map(async (seat) => ({ handle: seat.handle, characterId: await resolveSeat(seat, find) })));
+  const resolved = await Promise.all(
+    candidates.map(async (seat) => ({
+      handle: seat.handle,
+      found: await resolveOwnedCharacter(ctx.ownerId, async (ownerId) => foundCharacter(await resolveSeat(seat, findFor(ownerId)))),
+    })),
+  );
   const idByHandle = new Map<string, CharacterId>();
-  const seats: CharacterId[] = [];
-  for (const { handle, characterId } of resolved) {
-    if (characterId !== null) {
-      idByHandle.set(handle, characterId);
-      if (!seats.includes(characterId)) {
-        seats.push(characterId);
+  const owned: OwnedCharacter[] = [];
+  for (const { handle, found } of resolved) {
+    if (found !== null) {
+      idByHandle.set(handle, found.characterId);
+      if (!owned.some((seat) => seat.characterId === found.characterId)) {
+        owned.push(found.owned);
       }
     }
   }
-  const primary = seats[0];
-  return primary === undefined ? null : { primary, seats, idByHandle };
+  const [primary] = owned;
+  return primary === undefined ? null : { primary, seats: owned.map((seat) => seat.characterId), idByHandle };
 }
 
 /** The distinct persona names a bundle references (its anchor + every user turn's author). */
@@ -466,15 +474,15 @@ export function createImportChatBundle(ctx: ImportContext): ImportService["impor
 async function heldAsCurrentRoom(args: {
   readonly profile: ImportProfileDeps;
   readonly ownerId: UserId;
-  readonly primary: CharacterId;
+  readonly primary: OwnedCharacter;
   readonly createdAt: number;
   readonly importHash: string;
 }): Promise<ChatId | null> {
   const { profile, ownerId, primary, createdAt, importHash } = args;
-  if ((await profile.heldChatHashes({ ownerId, characterId: primary, hashes: [importHash] })).has(importHash)) {
+  if ((await profile.heldChatHashes({ owned: primary, hashes: [importHash] })).has(importHash)) {
     return null;
   }
-  for await (const room of profile.exportCurrentChats({ ownerId, characterId: primary, createdAt })) {
+  for await (const room of profile.exportCurrentChats({ ownerId, characterId: primary.characterId, createdAt })) {
     if (sha256Hex(room.bytes) === importHash) {
       return room.chatId;
     }
@@ -502,7 +510,7 @@ async function writeBundle(args: {
   const personaIdByName = await resolvePersonas(profile, ctx.ownerId, referencedPersonaNames(bundle));
   const result = await profile.bulkImportChats({
     ownerId: ctx.ownerId,
-    characterId: characterIds.primary,
+    characterId: characterIds.primary.characterId,
     chats: [toChatInput({ bundle: await relinkCarriedAssets(profile, ctx.ownerId, bundle), characterIds, personaIdByName, filename, importHash })],
   });
   // The same clause `importChats` runs: a real conversation queues the free index pass, never a memory build.

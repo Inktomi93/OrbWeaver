@@ -5,7 +5,7 @@
 // recall's search refuses it as re-indexing, and the person's search answers keyword matches as re-indexing.
 // @subject packages/server/src/primitives/embedding-generation/index.ts
 // @subject packages/server/src/domain/embeddings/verbs/stale-generation-owners.ts
-// @subject packages/server/src/domain/embeddings/persistence/generation.ts
+// @subject packages/server/src/domain/embeddings/generation/target.ts
 // @subject packages/server/src/domain/search/persistence/space.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";

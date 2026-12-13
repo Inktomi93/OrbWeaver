@@ -22,6 +22,7 @@ export type { ImageryRoomAccessDeps } from "./contract/imagery-access.ts";
 export type { ImageRefAssets } from "./contract/media-ref.ts";
 export type { MemoryRecallRecorder } from "./contract/memory.ts";
 export { toolRecurseLimitSchema } from "./contract/metadata.ts";
+export type { ChatOwnerReads } from "./contract/owner-reads.ts";
 export type { ChatPublicationDeps } from "./contract/publication.ts";
 export type { ReactToolHandlerDeps } from "./contract/react-tool.ts";
 export type { ChatRoomInputs } from "./contract/room-inputs.ts";
@@ -56,7 +57,7 @@ export {
   hasRedeemableInvite,
   isCharacterSeated,
   loadMembersPictureCharacters,
-  loadPluginCharacters,
+  loadPluginCharacterSeats,
   loadPluginMessages,
   loadPresentCharacterSeats,
   loadPresentHostUserId,
@@ -68,7 +69,7 @@ export {
   repairStaleJoinSeq,
   sweepLandingChatsOnBoot,
 } from "./persistence/wiring-reads.ts";
-export { createChatService, createVisibleExtractQuiet } from "./service.ts";
+export { createChatService, createImageryRoomAccess, createReadInheritedChatBooks, createVisibleExtractQuiet } from "./service.ts";
 // The ONE D16 per-bus-event visibility verdict (`substrate/auth/clamp`). Exported because the LIVE half of
 // the chat ROOM stream runs OUTSIDE the domain (the per-chat fan-out is transport state, keyed by chatId
 // only) yet must apply the IDENTICAL verdict the durable replay applies: one emitted event is BOTH fanned
@@ -82,6 +83,7 @@ export { createResolveChatUserMacroDefs } from "./substrate/macro-readers.ts";
 // fan-out (transport) must apply the identical per-subscriber strip the durable replay applies, off the
 // `viewerIsHost` flag `chatEventBounds` resolves; the verdict is chat's ONE implementation everywhere.
 export { scrubDeltaEventForMember, stripChatEventForMember } from "./substrate/member-visibility.ts";
+export { namePluginMessages, pluginCharacterViews } from "./substrate/plugin-views.ts";
 // The D50 PromptTransform registrar — created ONCE at compose; its `apply` is wired
 // as `ChatContext.promptTransforms`, its `register`/`unregister` onto automation's rule lifecycle + the plugin
 // host (a later chunk). Zero registrants ⇒ byte-identical no-op. (`PromptTransformRegistry` type is homed in
@@ -106,7 +108,6 @@ export { emitPictureWarnings } from "./verbs/generate-image.ts";
 export { createGenerationObservationSink } from "./verbs/generation-observation-sink.ts";
 export { createGetMembership } from "./verbs/get-membership.ts";
 export { createGetPendingUserText } from "./verbs/get-pending-user-text.ts";
-export { createImageryRoomAccess } from "./verbs/imagery-room-access.ts";
 // The two co-participant asset reference checks assets consumes (`AssetsContext`): room membership is chat's data.
 export { createLoadChatAssetRefs } from "./verbs/load-chat-asset-refs.ts";
 export { createLoadCoParticipantOwner } from "./verbs/load-co-participant-owner.ts";
@@ -119,7 +120,6 @@ export { createReactToolHandler } from "./verbs/react-tool-handler.ts";
 // B7 — the `react` tool's standalone write op (deliberately NOT a ChatService member — its one consumer is
 // the composition root's tool definition, `entry/compose/chat-tools.ts`; contract/params.ts states why).
 export { createReactAsCharacter } from "./verbs/reactions.ts";
-export { createReadInheritedChatBooks } from "./verbs/read-inherited-chat-books.ts";
 // D337 — the seat half of a persona delete, which persona's delete batch places ahead of the delete.
 export { createReseatPersonaSeatsStatement } from "./verbs/reseat-persona-seats-statement.ts";
 // THE cross-domain viewer-visibility op (the read-visibility D-entry) — membership AND the D16 canon floor as

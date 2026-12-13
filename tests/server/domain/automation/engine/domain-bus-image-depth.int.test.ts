@@ -2,7 +2,7 @@
 // carries the arm's child cascade depth onto `asset.created`, and the resolver reads it back.
 // @subject packages/server/src/domain/automation/substrate/fact-resolver.ts
 // @subject packages/server/src/domain/assets/verbs/store.ts
-// @subject packages/server/src/domain/imagery/persistence/generate-core.ts
+// @subject packages/server/src/domain/imagery/verbs/run-generation.ts
 // @subject packages/server/src/domain/automation/verbs/runtime-ops.ts
 
 import { AUTOMATION_DEPTH_HARD_CAP } from "@orb/contracts/chat";

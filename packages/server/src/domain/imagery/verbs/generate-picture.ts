@@ -17,9 +17,8 @@ import type { CharacterId, HostOwnedAssetId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { ImageryNotConfiguredError } from "../contract/errors.ts";
 
-import type { ReuseRow } from "../contract/results.ts";
+import type { ReuseRow, RunGeneration } from "../contract/results.ts";
 import type { ImageryContext, ImageryService, ResolvedGenerateImage, ResolvePrompt } from "../contract/service.ts";
-import { runGeneration } from "../persistence/generate-core.ts";
 import { findReusableGeneration } from "../persistence/queries.ts";
 import { identityHashFor } from "../substrate/identity-hash.ts";
 import { assertSizeOffered, defaultSizeFor, SIZE_PRESETS, statedRatioAndSeed } from "../substrate/size.ts";
@@ -225,7 +224,7 @@ function roomPicture(picture: GeneratedPicture): RoomPicture {
 
 type SignalledParams = GeneratePictureParams & { readonly signal: AbortSignal };
 
-export function createGeneratePicture(ctx: ImageryContext, deps: { readonly resolvePrompt: ResolvePrompt }): ImageryService["generatePicture"] {
+export function createGeneratePicture(ctx: ImageryContext, deps: GeneratePictureDeps): ImageryService["generatePicture"] {
   const generate = createGenerate(ctx, deps);
   function generatePicture(p: RoomPictureParams & { readonly signal: AbortSignal }): Promise<RoomPicture>;
   function generatePicture(p: SignalledParams): Promise<GeneratedPicture>;
@@ -236,7 +235,13 @@ export function createGeneratePicture(ctx: ImageryContext, deps: { readonly reso
   return generatePicture;
 }
 
-function createGenerate(ctx: ImageryContext, deps: { readonly resolvePrompt: ResolvePrompt }): (p: SignalledParams) => Promise<GeneratedPicture> {
+// The verb's dependencies from the composition root.
+interface GeneratePictureDeps {
+  readonly resolvePrompt: ResolvePrompt;
+  readonly runGeneration: RunGeneration;
+}
+
+function createGenerate(ctx: ImageryContext, deps: GeneratePictureDeps): (p: SignalledParams) => Promise<GeneratedPicture> {
   return async (p): Promise<GeneratedPicture> => {
     const room = await runAsFor(ctx, p);
     const runAs = room.principal;
@@ -274,8 +279,7 @@ function createGenerate(ctx: ImageryContext, deps: { readonly resolvePrompt: Res
     const edit = composeEdit(reference.edit);
 
     // Steps 8-12: the shared generation tail (generate → materialize → store+provenance → stats).
-    const outcome = await runGeneration(
-      ctx,
+    const outcome = await deps.runGeneration(
       {
         connection: resolution.connection,
         prompt,

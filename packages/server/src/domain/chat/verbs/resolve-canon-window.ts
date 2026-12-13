@@ -17,12 +17,12 @@ import { buildIdentityNameContext } from "@orb/contracts/chat";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { ChatContext } from "../contract/context.ts";
-import { loadChatIdentityProducer } from "../persistence/identity.ts";
 import { loadCanonHistory } from "../persistence/queries.ts";
+import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { projectRpgTranscript, sliceCanonWindow } from "../substrate/rpg-transcript.ts";
 
-export function createResolveCanonWindow(input: DbAssemblyInput<Pick<ChatContext, "db">>): ResolveCanonWindow {
-  const ctx = { db: databaseForOwner(input.db) };
+export function createResolveCanonWindow(input: DbAssemblyInput<Pick<ChatContext, "db" | "ownerReads">>): ResolveCanonWindow {
+  const ctx = { db: databaseForOwner(input.db), ownerReads: input.ownerReads };
   return async (chatId, opts) => {
     // The selected-lineage canon (oldest→newest), each slot joined to its selected variant — the SAME substrate
     // the engine's state round reasons from.
@@ -33,7 +33,7 @@ export function createResolveCanonWindow(input: DbAssemblyInput<Pick<ChatContext
     // The chat-identity producer covers every character/persona id the loaded canon stamps (the engine's per-turn
     // build, off the messages this time — a resync has no live turn prep). Projected through the names-only
     // arm — member-gated (a co-participant's name is not a further secret; §1 identity producer).
-    const names = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: canon }));
+    const names = buildIdentityNameContext(await loadChatIdentityProducer(ctx.ownerReads, { messages: canon }));
     // Slice to the deep budget (newest-first fill, restored to chronological order — whole messages).
     return sliceCanonWindow(projectRpgTranscript(canon, names), opts.maxTokens);
   };

@@ -1,5 +1,5 @@
 // @subject packages/server/src/domain/credentials/verbs/replace.ts
-// @subject packages/server/src/domain/credentials/substrate/health-throttle.ts
+// @subject packages/server/src/domain/credentials/health/throttle.ts
 // A replaced key is a key no check has seen: it starts with no throttle window and no unreachable streak, so a check
 // right after the replace answers for the new key, and the old key's failed dials do not count toward revoking it.
 import type { CredentialHealth } from "@orb/contracts/credentials";

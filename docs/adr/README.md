@@ -323,3 +323,4 @@ On any conflict a decision here wins over every other doc. Cite one as a bare `D
 | D374 | [A Custom endpoint is a server the user declares, in the same shape as a built-in row](0374-a-custom-endpoint-is-fully-user-declared.md) | active |
 | D375 | [A frame document's fault is contained, classified and shown as the frame's own error state](0375-frame-document-faults-are-contained.md) | active |
 | D376 | [Each domain owns its codec; import and export aggregate](0376-domain-codecs-own-import-identity.md) | active |
+| D377 | [Subsystem calls and another domain's rows arrive through injected ops](0377-subsystem-ops-and-owner-reads-are-injected.md) | active |

@@ -1,6 +1,6 @@
 // A stored rule whose actions this build cannot decode is auto-disabled by a manual run; the index refresh that
 // follows may fail and is retried at the next event. The undecodable row is planted directly: no verb writes it.
-// @subject packages/server/src/domain/automation/substrate/run-now.ts
+// @subject packages/server/src/domain/automation/engine/run-now.ts
 import { automationRules } from "@orb/db";
 import type { AutomationRuleId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";

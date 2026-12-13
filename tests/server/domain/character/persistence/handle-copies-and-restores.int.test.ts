@@ -3,7 +3,7 @@
 // exported or bound. A legacy handle and a seated group row have no producing verb, so those rows are written directly.
 // @subject packages/server/src/domain/character/persistence/handoff-copy-write.ts
 // @subject packages/server/src/domain/character/persistence/queries.ts
-// @subject packages/server/src/domain/chat/persistence/seat-characters.ts
+// @subject packages/server/src/domain/chat/substrate/seatable-characters.ts
 // @subject packages/server/src/domain/character/persistence/gallery-character.ts
 // @subject packages/server/src/domain/databank/persistence/portability-write.ts
 // @subject packages/server/src/domain/imagery/persistence/portability-read.ts

@@ -79,6 +79,7 @@ import type { DomainOperationDetail } from "@orb/kit/errors";
 import type { AssetId, CharacterId, ChatId, ChatTurnId, HostOwnedAssetId, MessageId, ModelId, UserConnectionId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import { getLog, withRequestSpan } from "#foundation/observability";
+import type { ChatAssemblyOps } from "../assembly/ops.ts";
 import type { EngineContext, EngineContextInput, EngineDeps } from "../contract/engine-context.ts";
 import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "../contract/errors.ts";
 import type { GenerationObservationSession, RetainedTurnStats } from "../contract/generation-observation.ts";
@@ -106,7 +107,6 @@ import {
   insertMessageAssetStatements,
 } from "../persistence/canon-write.ts";
 import { createGenerationObservationSession } from "../persistence/generation-observation.ts";
-import { loadChatIdentityProducer } from "../persistence/identity.ts";
 import { holdsLock, refreshLock, releaseLock, tryAcquireLock } from "../persistence/lock.ts";
 import { loadInlineReplyAssetIds } from "../persistence/message-asset-links.ts";
 import {
@@ -126,7 +126,7 @@ import {
 import { prepareRetainedCanonStats } from "../persistence/retained-canon.ts";
 import { runtimeVariablesUpdateStatement } from "../persistence/runtime-variables.ts";
 import { abortKeepsStreamedText, registryAbortReason } from "../substrate/abort-cause.ts";
-import { buildHistoryBudget, fitCeiling, historyTurnTokens } from "../substrate/assembly-access.ts";
+import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { isCoveredByCompaction } from "../substrate/compaction-coverage.ts";
 import { continuedSignatureMetadata } from "../substrate/content-signatures.ts";
 import { projectInlineReplyImages } from "../substrate/inline-reply-images.ts";
@@ -140,7 +140,13 @@ import { resolveTurnNarrative } from "./recover-narrative.ts";
 import { abortedOutcome, committedOutcome } from "./result.ts";
 import { createStreamCap } from "./stream-cap.ts";
 
-interface OwnedEngineDeps extends EngineDeps {
+/** The engine's deps with the `assembly/` entries the turn pipeline and the pre-turn compaction run, injected by the
+ *  composition root because `engine/` may not import `assembly/` (`domain-no-cross-subsystem`). */
+interface TurnEngineDeps extends EngineDeps {
+  readonly assembly: ChatAssemblyOps;
+}
+
+interface OwnedEngineDeps extends TurnEngineDeps {
   readonly compactionInFlight: Set<ChatId>;
 }
 
@@ -1198,6 +1204,7 @@ function coversCanon(coverage: number, canonAll: readonly MessageView[]): boolea
  *  what the newest reply's turn recorded (0 before any turn recorded one). `null` ⇒ no window or soft cap bounds the
  *  context. */
 function preTurnFitUsage(args: {
+  readonly assembly: ChatAssemblyOps;
   readonly connection: Resolved<"chat">;
   readonly maxContextTokens: number | undefined;
   readonly maxOutputTokens: number | undefined;
@@ -1207,7 +1214,7 @@ function preTurnFitUsage(args: {
 }): { readonly used: number; readonly ceiling: number } | null {
   // The window the turn will send: a guessed one yields to the preset's own Max context tokens, as the fit's does.
   const read = windowForPreset(generationReadOf(args.connection), args.maxContextTokens);
-  const budget = buildHistoryBudget({
+  const budget = args.assembly.buildHistoryBudget({
     windowTokens: read.generation.context.window,
     maxInputTokens: maxInputTokensOf(read.generation),
     maxContextTokens: args.maxContextTokens,
@@ -1215,12 +1222,12 @@ function preTurnFitUsage(args: {
     systemTokens: args.systemTokens,
     outputCeiling: outputCeilingOf(read),
   });
-  const ceiling = fitCeiling(budget);
+  const ceiling = args.assembly.fitCeiling(budget);
   if (ceiling === null) {
     return null;
   }
   const eligible = args.canonAll.filter((m) => !m.excludedFromPrompt && m.role !== "system" && !isCoveredByCompaction(m.seq, args.currentCoverage));
-  return { used: eligible.reduce((sum, m) => sum + historyTurnTokens(m), 0) + args.systemTokens + budget.reserveOutputTokens, ceiling };
+  return { used: eligible.reduce((sum, m) => sum + args.assembly.historyTurnTokens(m), 0) + args.systemTokens + budget.reserveOutputTokens, ceiling };
 }
 
 /** The PRE-TURN managed-compaction decision (the wedge-state fix): estimate the CUMULATIVE prompt-eligible token
@@ -1230,6 +1237,7 @@ function preTurnFitUsage(args: {
  *  post-turn arm never runs on a failing turn, so without this a doomed chat can never compact its way out.
  *  `undefined` ⇒ under threshold / nothing old enough → no pre-turn compaction. */
 function preTurnCoveragePoint(args: {
+  readonly assembly: ChatAssemblyOps;
   readonly compaction: NonNullable<UserIntent["compaction"]>;
   readonly connection: Resolved<"chat">;
   readonly maxContextTokens: number | undefined;
@@ -1281,6 +1289,7 @@ function applyCompactionOverlay(ctx: AssembleContext, overlay: CompactionOverlay
  *  is "not eligible this turn": not managed, not the agent-sdk api, or nothing above the verbatim tail. */
 async function preTurnCompactionPlan(
   ctx: EngineContext,
+  assembly: ChatAssemblyOps,
   prep: TurnPrep,
   canonAll: readonly MessageView[],
 ): Promise<{ readonly coveragePoint: number | undefined; readonly instructions: string }> {
@@ -1290,6 +1299,7 @@ async function preTurnCompactionPlan(
   const coveragePoint =
     compaction.mode === "managed" && supportsManagedCompaction(prep.connection)
       ? preTurnCoveragePoint({
+          assembly,
           compaction,
           connection: prep.connection,
           maxContextTokens,
@@ -1312,7 +1322,7 @@ async function preTurnCompactionPlan(
 async function runPreTurnCompaction(ctx: EngineContext, deps: OwnedEngineDeps, prep: TurnPrep): Promise<PreTurnCompaction> {
   const { compactionInFlight } = deps;
   const canonAll = await loadCanonHistory(ctx.db, prep.claim.chatId);
-  const { coveragePoint, instructions } = await preTurnCompactionPlan(ctx, prep, canonAll);
+  const { coveragePoint, instructions } = await preTurnCompactionPlan(ctx, deps.assembly, prep, canonAll);
   // No pre-turn compaction: return the loaded canon untouched (still avoids a second DB read for maxSeq).
   if (coveragePoint === undefined || compactionInFlight.has(prep.claim.chatId)) {
     return { canonAll, maxSeq: canonAll.at(-1)?.seq ?? 0, compactionOverlay: null, markerFailed: false };
@@ -1669,7 +1679,7 @@ function captureTurnFault(ctx: EngineContext, prep: TurnPrep, err: unknown, reas
  *  turn (`reply_image_failed`), never once per picture: one turn's author is owed one notice.
  *
  *  STORE-THEN-LINK, and a crash between them leaves an UNREFERENCED blob rather than a link pointing at
- *  nothing — the deliberate direction, and the same one `imagery/persistence/generate-core.ts` states for its
+ *  nothing — the deliberate direction, and the same one `imagery/verbs/run-generation.ts` states for its
  *  own pair. The orphan is swept by the weekly `assets-gc` past its put→link grace; the inverse would be a
  *  message whose body names an asset that was never written. */
 async function absorbInlineReplyImages(
@@ -2197,7 +2207,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
     const slotSeq = resolveSlotSeq(persist, target, maxSeq);
     // Builds the per-chat identity producer from the full loaded canon's distinct characterId/personaId
     // stamps, engine-side (the ids aren't knowable in turn prep) — projected through the names-only arm.
-    const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: canonAll }));
+    const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.ownerReads, { messages: canonAll }));
     // Per-speaker witnessed recall (D6): a scoped round's each speaker recalls its OWN egocentric memory,
     // horizon-filtered by ITS join/leave presence — so a late joiner never recalls scenes before it arrived.
     // Merged/narrator/solo/agent turns keep the round-level `memory` (byte-identical). A fresh shape, never a
@@ -2218,6 +2228,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
     // exactly these arguments with two overrides (`recover-narrative.ts`), and a second hand-built literal
     // would be a second definition of the turn, free to drift.
     const pipelineArgs = {
+      assembly: deps.assembly,
       logger: ctx.logger,
       onObservedResult: observations.onObservedResult,
       passageCounter: ctx.passageCounter,
@@ -2572,15 +2583,21 @@ function dropDelta(): void {
  *  composer-fill flows (guided impersonate drafts the user's next line INTO the composer for review). Reads the
  *  FULL canon as context (a `new-slot` at the tail — impersonate's shape). An abort mid-generation is a clean
  *  outcome (the call resolves); a provider/DB fault still throws. */
-async function generateTextUnpersisted(ctx: EngineContext, prep: TurnPrep, onText: (text: string) => void = dropDelta): Promise<void> {
+async function generateTextUnpersisted(
+  ctx: EngineContext,
+  assembly: ChatAssemblyOps,
+  prep: TurnPrep,
+  onText: (text: string) => void = dropDelta,
+): Promise<void> {
   const connection = prep.connection;
 
   const canonAll = await loadCanonHistory(ctx.db, prep.claim.chatId);
-  const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: canonAll }));
+  const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.ownerReads, { messages: canonAll }));
   const turnId = ctx.newChatTurnId();
   const observations = createGenerationObservationSession(ctx, { chatId: prep.claim.chatId, turnId, sourceMessageId: null, sourceVariantId: null });
   try {
     await runTurnPipeline({
+      assembly,
       logger: ctx.logger,
       onObservedResult: observations.onObservedResult,
       passageCounter: ctx.passageCounter,
@@ -2650,7 +2667,7 @@ async function generateTextUnpersisted(ctx: EngineContext, prep: TurnPrep, onTex
  *  flight), runs the lifecycle in-lock under a TTL heartbeat, and always releases it. A `prep.lockFree`
  *  turn skips the lock (and the heartbeat) entirely so it runs concurrent with a locked send.
  *  `generateText` is the non-persisting, lock-free, bus-silent sibling (composer-fill). */
-export function createTurnEngine<const Context extends EngineContext>(ctx: EngineContextInput<Context>, deps: EngineDeps): TurnEngine {
+export function createTurnEngine<const Context extends EngineContext>(ctx: EngineContextInput<Context>, deps: TurnEngineDeps): TurnEngine {
   // Single-flight is graph-local; unchanged coverage remains the core's durable compactedAtSeq judgment.
   const owned: OwnedEngineDeps = { ...deps, compactionInFlight: new Set<ChatId>() };
   const runTurn = async (prep: TurnPrep): Promise<TurnOutcome> => {
@@ -2676,7 +2693,7 @@ export function createTurnEngine<const Context extends EngineContext>(ctx: Engin
     }
     return await runInLockWithHeartbeat(ctx, owned, prep);
   };
-  return { runTurn, generateText: (prep, onText) => generateTextUnpersisted(ctx, prep, onText) };
+  return { runTurn, generateText: (prep, onText) => generateTextUnpersisted(ctx, deps.assembly, prep, onText) };
 }
 
 /** Runner warnings that stay on the wire-outcome record and the log and raise no room notice. */

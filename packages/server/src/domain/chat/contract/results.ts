@@ -3,6 +3,7 @@ import type {
   AssembledPrompt,
   AssemblySectionRow,
   AssemblySource,
+  CompactResult as ChatCompactResult,
   ChatReasoningPart,
   ChatRegexNotAppliedOverflowWarning,
   ChatRegexNotAppliedWarning,
@@ -567,9 +568,7 @@ export interface DrainReport {
  *  empty generation the caller must surface). A rewrite always covers a real seq; a no-op reports the stamp it
  *  left, `null` when the chat was never compacted, and carries no summary: the room's stored marker is the one
  *  home of a summary this call did not write. */
-export type CompactResult =
-  | { readonly summary: string; readonly compactedAtSeq: number; readonly updated: true }
-  | { readonly compactedAtSeq: number | null; readonly updated: false };
+export type CompactResult = ChatCompactResult;
 
 /** The standalone `reactAsCharacter` op (`verbs/reactions.ts::createReactAsCharacter`) — NOT a
  *  `ChatService` member (its one consumer is the composition root's `react` tool definition; see

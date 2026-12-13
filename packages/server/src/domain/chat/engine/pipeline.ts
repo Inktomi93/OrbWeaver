@@ -90,6 +90,7 @@ import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import { applyReceivePostProcess } from "#primitives/post-process";
 import { parseReasoningTags } from "#primitives/reasoning";
+import type { ChatAssemblyOps } from "../assembly/ops.ts";
 import type {
   ApplyPromptTransformsOp,
   BoundToolExecution,
@@ -116,21 +117,6 @@ import type {
   TurnSpeakerShape,
   TurnStreamChunk,
 } from "../contract/results.ts";
-import {
-  buildHistoryBudget,
-  buildPrompt,
-  buildTurnMacroContext,
-  fitCeiling,
-  historyRoomTokens,
-  macroRefusalsOf,
-  resolveSequenceBreakers,
-  shapeContextForSpeaker,
-  shapeTurn,
-  speakerCue,
-  toShapeCanon,
-  turnSpeakerNames,
-  voiceContextForSpeaker,
-} from "../substrate/assembly-access.ts";
 import { cueReplayFor } from "../substrate/cue-replay.ts";
 import { kindOffersTools, turnInChatInjections } from "../substrate/turn-intent.ts";
 import {
@@ -149,6 +135,8 @@ import {
  *  as `Parameters<typeof runTurnPipeline>[0]` — the same derive-from-the-function pattern `engine.ts` already
  *  uses for the RESULT (`Awaited<ReturnType<typeof runTurnPipeline>>`), so there is exactly one definition. */
 interface RunTurnPipelineArgs {
+  /** The `assembly/` BUILD, SHAPE and FIT entries, injected because `engine/` may not import `assembly/`. */
+  readonly assembly: ChatAssemblyOps;
   readonly logger: Logger;
   readonly onObservedResult?: GenerationObservationCallback | undefined;
   readonly attachmentQuality?: AttachmentQuality | undefined;
@@ -346,9 +334,9 @@ interface TurnPipelineResult {
  *  `reserveOutputTokens` is the SAME value the runner sends — the two-source divergence that dropped all
  *  history is closed. The cap is a ceiling only: an unset ask must NOT fall back to it (the slider ceiling / on
  *  a self-hosted vLLM the whole window), which reserved the entire context and starved history (amnesia). */
-function fitBudget(args: RunTurnPipelineArgs, intent: UserIntent, systemTokens: number): ReturnType<typeof buildHistoryBudget> {
+function fitBudget(args: RunTurnPipelineArgs, intent: UserIntent, systemTokens: number): ReturnType<ChatAssemblyOps["buildHistoryBudget"]> {
   const generation = generationOf(args.connection);
-  return buildHistoryBudget({
+  return args.assembly.buildHistoryBudget({
     windowTokens: generation.context.window,
     // The stated input cap, when a tier stated one: it already excludes the reply, so the fit must not hold the
     // reserve out of it a second time.
@@ -612,7 +600,7 @@ function promptHistoryEnv(ctx: AssembleContext, args: RunTurnPipelineArgs): Prom
   }
   return {
     scripts,
-    macroCtx: buildTurnMacroContext({
+    macroCtx: args.assembly.buildTurnMacroContext({
       assembleCtx: ctx,
       model: args.connection.model,
       chatId: args.chatId,
@@ -670,7 +658,7 @@ function applyReceiveTransforms(
   const scripts = ctx.hostTierRegexScripts ?? [];
   const macroCtx =
     scripts.length > 0
-      ? buildTurnMacroContext({
+      ? args.assembly.buildTurnMacroContext({
           assembleCtx: ctx,
           model: args.connection.model,
           chatId: args.chatId,
@@ -814,24 +802,24 @@ function shapeTail(args: RunTurnPipelineArgs, prefillHonored: boolean): string |
  *  in the cue, so it always carries one: the round's own, or the per-speaker cue a single-speaker round or a
  *  regenerate lacks. Absent `shape` falls back to the single-speaker core, byte-identical. */
 function speakerContexts(args: RunTurnPipelineArgs): {
-  readonly layout: ReturnType<typeof shapeContextForSpeaker>;
-  readonly voice: ReturnType<typeof voiceContextForSpeaker>;
+  readonly layout: ReturnType<ChatAssemblyOps["shapeContextForSpeaker"]>;
+  readonly voice: ReturnType<ChatAssemblyOps["voiceContextForSpeaker"]>;
   readonly cue: string | null;
 } {
   if (args.shape === undefined) {
     return { layout: args.assembleContext, voice: args.assembleContext, cue: args.groupNudge ?? null };
   }
   const speaker = { ref: args.shape.speakerRef, output: args.shape.output, cardScope: args.shape.cardScope };
-  const layout = shapeContextForSpeaker(args.assembleContext, speaker);
-  const voice = voiceContextForSpeaker(args.assembleContext, speaker);
-  return { layout, voice, cue: args.groupNudge ?? speakerCue(layout, voice) };
+  const layout = args.assembly.shapeContextForSpeaker(args.assembleContext, speaker);
+  const voice = args.assembly.voiceContextForSpeaker(args.assembleContext, speaker);
+  return { layout, voice, cue: args.groupNudge ?? args.assembly.speakerCue(layout, voice) };
 }
 
 /** One line per assembly when the macro engine refused a macro while the prompt rendered, so a card whose text
  *  vanished leaves a trace. It names the card and the refusal code and never the expression: a card's macros are the
  *  owner's data (a refused `{{expr}}` renders empty, with no other signal). */
-function logMacroRefusals(args: RunTurnPipelineArgs, diagnostics: Parameters<typeof macroRefusalsOf>[0]): void {
-  const refusals = macroRefusalsOf(diagnostics);
+function logMacroRefusals(args: RunTurnPipelineArgs, diagnostics: Parameters<ChatAssemblyOps["macroRefusalsOf"]>[0]): void {
+  const refusals = args.assembly.macroRefusalsOf(diagnostics);
   if (refusals.length > 0) {
     getLog(args.logger).warn({ chatId: args.chatId, refusals }, "chat: a macro was refused while the prompt rendered (it rendered empty or unchanged)");
   }
@@ -844,8 +832,9 @@ async function chatTurnOf(input: RunTurnPipelineArgs, ctx: AssembleContext, inCh
   return await chatTurnAsk(input.wordedIntent, input.connection, {
     preset: ctx.promptConfig.params,
     stops: input.extraStopSequences ?? [],
-    breakers: (breakers) => resolveSequenceBreakers(breakers, ctx, { registry: input.macroRegistry ?? globalMacroRegistry, random: input.random }),
-    names: turnSpeakerNames(ctx),
+    breakers: (breakers) =>
+      input.assembly.resolveSequenceBreakers(breakers, ctx, { registry: input.macroRegistry ?? globalMacroRegistry, random: input.random }),
+    names: input.assembly.turnSpeakerNames(ctx),
     tools: offersTools(input),
     terminal: (input.terminalTools?.length ?? 0) > 0,
     continues: input.kind === "continue" || inChatInjections.some(isTailPrefill),
@@ -879,7 +868,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   };
   // BUILD — the system-prompt halves + the after-history (in_chat) section splices — then the D50
   // `assembled_dynamic` PromptTransform point: rewrite the dynamic half only (static is untransformable).
-  const built = buildPrompt(layout.promptConfig, layout, { registry: input.macroRegistry ?? globalMacroRegistry, random: input.random });
+  const built = input.assembly.buildPrompt(layout.promptConfig, layout, { registry: input.macroRegistry ?? globalMacroRegistry, random: input.random });
   logMacroRefusals(input, built.trace.macroDiagnostics);
   const assembled = await applyDynamicTransform(input, built);
   const inChatInjections = turnInChatInjections(ctx, assembled);
@@ -938,8 +927,9 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
   const systemTokens = estimateTokens([assembled.static, assembled.dynamic].join("\n\n"));
   const budget = fitBudget(args, effectiveIntent, systemTokens);
   const convertEnv: Parameters<typeof buildWireHistory>[0] = {
+    fit: input.assembly,
     attachmentVerdict: (mediaType) => turnAttachmentVerdict(turn, mediaType),
-    attachmentRoomTokens: historyRoomTokens(budget),
+    attachmentRoomTokens: input.assembly.historyRoomTokens(budget),
     toolsOk: turn.carriesTools,
     carryToolReasoning: carryReasoning === "conversation",
     reasoningReplay: reasoningReplayOf(generationOf(args.connection)),
@@ -967,10 +957,13 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     exceedsHardWindow,
     countMechanism,
   } = await shapeConvertFit({
+    fit: input.assembly,
     passage: { counter: args.passageCounter(args.connection, "turn"), system: [assembled.static, assembled.dynamic], signal: args.signal },
-    canon: assembled.sendHistory ? toShapeCanon(args.canon, ctx, args.historyMacroNames ?? EMPTY_HISTORY_MACRO_NAMES, promptHistoryEnv(ctx, args)) : [],
+    canon: assembled.sendHistory
+      ? input.assembly.toShapeCanon(args.canon, ctx, args.historyMacroNames ?? EMPTY_HISTORY_MACRO_NAMES, promptHistoryEnv(ctx, args))
+      : [],
     shape: (canon) =>
-      shapeTurn({
+      input.assembly.shapeTurn({
         canon,
         appendUserTurn: shapeTail(args, prefillHonored),
         injections: inChatInjections,
@@ -1042,7 +1035,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     // The preset's authored chain of thought rides WHOLESALE: the transports own every drop with their own
     // notice (`prefill_reasoning_dropped`), so a preset that states a seed never loses it silently.
     ...seedRideOf(effectiveIntent),
-    slopAllowNames: turnSpeakerNames(ctx),
+    slopAllowNames: input.assembly.turnSpeakerNames(ctx),
     signal: args.signal,
   };
 
@@ -1110,7 +1103,7 @@ function pipelineResult(input: {
   readonly exchangeEnds: ReadonlyMap<number, number>;
   readonly shaped: Awaited<ReturnType<typeof shapeConvertFit>>["shaped"];
   readonly fitted: Awaited<ReturnType<typeof shapeConvertFit>>["fitted"];
-  readonly budget: ReturnType<typeof buildHistoryBudget>;
+  readonly budget: ReturnType<ChatAssemblyOps["buildHistoryBudget"]>;
   readonly deliveredBudget: Awaited<ReturnType<typeof shapeConvertFit>>["fitBudget"];
   readonly fitUsedTokens: number;
   readonly fitCountMechanism: TokenCountMechanism;
@@ -1156,7 +1149,7 @@ function pipelineResult(input: {
     fitUsedTokens,
     fitCountMechanism,
     systemTokens: supportsManagedCompaction(args.connection) ? deliveredBudget.systemTokens : null,
-    fitCeilingTokens: fitCeiling(budget),
+    fitCeilingTokens: input.args.assembly.fitCeiling(budget),
     droppedKinds,
     // Records from the pipeline's own recurse loop (an array wire) and from the offer's `execute` callback (a
     // backend that owns the loop) — mutually exclusive by construction, concatenated so persistence is

@@ -18,8 +18,8 @@ import {
   selectRuleRow,
   toRuleView,
 } from "../persistence/rules.ts";
-import { validateRuleCreate } from "../persistence/validate.ts";
 import { notifyRulesChanged } from "../substrate/rule-feed.ts";
+import { validateRuleCreate } from "../substrate/validate.ts";
 
 /**
  * The verb's WRITE-NOTHING half: validate the payload and mint the row it would insert. Split out so

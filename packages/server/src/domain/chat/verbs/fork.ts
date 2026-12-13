@@ -53,9 +53,7 @@ import type { ParticipantRow } from "../contract/participant-row.ts";
 import type { ForkData } from "../contract/results.ts";
 import type { ChatService } from "../contract/service.ts";
 import { requireParticipant } from "../guard.ts";
-import { resolveAnchor } from "../persistence/anchor.ts";
 import { carriesAssetBackground, guardedChatId } from "../persistence/background-write.ts";
-import { loadChatIdentityProducer } from "../persistence/identity.ts";
 import { loadMessageAssetLinks } from "../persistence/message-asset-links.ts";
 import { loadParticipants } from "../persistence/participants-read.ts";
 import {
@@ -67,9 +65,9 @@ import {
   loadVariableDeltas,
   loadVariantsByMessageIds,
 } from "../persistence/queries.ts";
-import { seatableCharacterIds } from "../persistence/seat-characters.ts";
 import { permitsHost } from "../substrate/auth/index.ts";
 import { toChatDetail } from "../substrate/chat-detail.ts";
+import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { continuationToolsAreUndone } from "../substrate/content-signatures.ts";
 import { viewerReadsHidden } from "../substrate/member-visibility.ts";
 import { classifyParticipant } from "../substrate/participant-actor.ts";
@@ -522,8 +520,7 @@ async function resolveOwnedCharacterSeats(ctx: ChatContext, forkerUserId: UserId
     const actor = classifyParticipant(p);
     return actor?.kind === "character" && p.leftSeq === null ? [{ ...p, characterId: actor.characterId }] : [];
   });
-  const seatable = await seatableCharacterIds(
-    ctx.db,
+  const seatable = await ctx.ownerReads.seatableCharacterIds(
     forkerUserId,
     characterSeats.map((s) => s.characterId),
   );
@@ -808,7 +805,7 @@ function createForkChat(ctx: ChatContext, deps: ForkDeps): ChatService["forkChat
     const stmts: BatchStmt[] = [
       batchStmt(
         ctx.db.insert(chats).values({
-          id: guardedChatId(ctx.db, newChatId, forkMetadata),
+          id: guardedChatId(ctx.ownerReads.assetExistsSql, newChatId, forkMetadata),
           title: source.title,
           parentChatId: chatId,
           forkedAt: now,
@@ -870,7 +867,7 @@ function createForkChat(ctx: ChatContext, deps: ForkDeps): ChatService["forkChat
       throw new ChatNotFoundError(newChatId);
     }
     const participants = await deps.loadParticipantViews(newChatId);
-    const identities = await loadChatIdentityProducer(ctx.db, { participants, anchorPersonaId: forkRow.anchorPersonaId });
+    const identities = await loadChatIdentityProducer(ctx.ownerReads, { participants, anchorPersonaId: forkRow.anchorPersonaId });
     return {
       chat: toChatDetail({
         chat: forkRow,
@@ -880,7 +877,7 @@ function createForkChat(ctx: ChatContext, deps: ForkDeps): ChatService["forkChat
         viewerOwnedCharacterIds: await resolveViewerOwnedCharacterIds(ctx.getCard, participants, principal.userId),
         // The forker is the NEW room's born-here host (`joinSeq` 0) — unclamped in the fork, which already
         // carries only what their source-room floor allowed.
-        anchor: await resolveAnchor(ctx, participants, forkRow.anchorPersonaId),
+        anchor: await ctx.resolveAnchor(participants, forkRow.anchorPersonaId),
       }),
     };
   };

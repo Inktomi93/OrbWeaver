@@ -11,8 +11,8 @@ import type { ErasedRulePresetDef } from "../contract/presets.ts";
 import { RULE_PRESETS } from "../contract/presets.ts";
 import type { AutomationContext, AutomationService } from "../contract/service.ts";
 import { requireChatHost } from "../guard.ts";
-import { validateRuleCreate } from "../persistence/validate.ts";
 import { assertRulePresetScope, planRulePresetRules } from "../substrate/presets.ts";
+import { validateRuleCreate } from "../substrate/validate.ts";
 
 export function createCheckRuleFromPreset(ctx: AutomationContext): AutomationService["checkRuleFromPreset"] {
   return async (params: CheckRuleFromPresetParams): Promise<CheckRuleFromPresetResult> => {

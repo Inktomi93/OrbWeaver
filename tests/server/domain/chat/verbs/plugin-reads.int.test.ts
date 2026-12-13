@@ -5,7 +5,7 @@ import { NO_HISTORY_FLOOR } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { databaseHandle } from "@orb/db/wiring-driver";
 import type { ChatId } from "@orb/kit/ids";
-import { createChatAutomationReads, createResolveViewerVisibility, loadPluginCharacters, loadPluginMessages } from "@orb/server/domain/chat";
+import { createChatAutomationReads, createResolveViewerVisibility, loadPluginCharacterSeats, loadPluginMessages } from "@orb/server/domain/chat";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -73,8 +73,14 @@ async function fromJoinRoom(
 test("the guest page applies the floor in SQL and strips hidden bytes before returning content", async (): Promise<void> => {
   await using root = await createServerHarness();
   const { roomId, hostView, memberView } = await fromJoinRoom(root);
-  const member = await loadPluginMessages(databaseHandle(root.db), roomId, { visibility: memberView, limit: 3 });
-  const hosted = await loadPluginMessages(databaseHandle(root.db), roomId, { visibility: hostView, limit: 3 });
+  const member = await loadPluginMessages(databaseHandle(root.db), roomId, {
+    visibility: memberView,
+    limit: 3,
+  });
+  const hosted = await loadPluginMessages(databaseHandle(root.db), roomId, {
+    visibility: hostView,
+    limit: 3,
+  });
   expect(member.map((row) => [row.seq, row.content])).toEqual([
     [2, "Visible "],
     [3, "Newest"],
@@ -130,8 +136,8 @@ test("a departed character seat is not exposed as a present guest roster member"
   const {
     view: { chat: foreign },
   } = await seedChat(harness, { principal: foreignHost, characterIds: [foreignSeated.id] });
-  expect((await loadPluginCharacters(databaseHandle(db), room.id)).map((row) => row.id)).toEqual([seated.id]);
-  expect((await loadPluginCharacters(databaseHandle(db), foreign.id)).map((row) => row.id)).toEqual([foreignSeated.id]);
+  expect(await loadPluginCharacterSeats(databaseHandle(db), room.id)).toEqual([seated.id]);
+  expect(await loadPluginCharacterSeats(databaseHandle(db), foreign.id)).toEqual([foreignSeated.id]);
   await harness.services.chat.removeCharacterFromChat({ principal: host, chatId: room.id, characterId: seated.id });
-  expect(await loadPluginCharacters(databaseHandle(db), room.id)).toEqual([]);
+  expect(await loadPluginCharacterSeats(databaseHandle(db), room.id)).toEqual([]);
 });

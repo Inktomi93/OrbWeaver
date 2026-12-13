@@ -4,6 +4,7 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { GeneratedPictureImage, ImageryWarning, PromptTemplateMode } from "@orb/contracts/imagery";
+import type { ImageGenerateRequest } from "@orb/inference";
 import type { AssetId, CharacterId, ChatId } from "@orb/kit/ids";
 
 /** One reuse-candidate row the B2 hit path rebuilds a picture from (doc 03 §4.4) — the persistence lookup's
@@ -13,7 +14,7 @@ export interface ReuseRow {
 }
 
 /** The provenance fields the caller stamps on every row of one generation (one `imagery_generations` row per
- *  stored image), consumed by the shared generation tail (`persistence/generate-core`). `generatePicture` fills
+ *  stored image), consumed by the shared generation tail ({@link RunGeneration}). `generatePicture` fills
  *  subject/identityHash on the portrait path; `editImage` sets `mode:"free"`, `edited:true`, nulls both. */
 export interface GenerationProvenanceInput {
   /** Owns the stored bytes and the spend: the run-as principal (the room host in a room, D298). */
@@ -35,3 +36,7 @@ export interface GenerationOutcome {
   readonly images: readonly GeneratedPictureImage[];
   readonly warnings: readonly ImageryWarning[];
 }
+
+/** The shared generation tail both picture verbs run: generate, store each image, and write provenance and spend in
+ *  one batch. Zero decodable images throws `GenerationFailedError`. */
+export type RunGeneration = (req: ImageGenerateRequest, prov: GenerationProvenanceInput) => Promise<GenerationOutcome>;

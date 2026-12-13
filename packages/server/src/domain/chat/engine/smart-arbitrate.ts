@@ -17,8 +17,8 @@ import type { RandomSource } from "@orb/kit/macro";
 import { clampToTokenBudget, safeTokenWindow } from "@orb/kit/tokens";
 import { z } from "zod";
 import type { ArbiterCandidate, SmartArbitrationResult, SpeakerArbiter, SpeakerCandidate, TranscriptLine } from "../contract/arbitration.ts";
+import type { NameWordsOp } from "../contract/assembly-macros.ts";
 import type { SideGenSend } from "../contract/side-gen.ts";
-import { allowedNameWords } from "../substrate/assembly-access.ts";
 import { isArbiterEligible } from "../substrate/participant-actor.ts";
 import { addressedGroups, MAX_SMART_RESPONDERS, selectSpeakers } from "./select-speakers.ts";
 
@@ -131,9 +131,10 @@ const picked = (speakers: readonly SpeakerRef[]): SmartArbitrationResult => ({ s
  * Smart's Utility-model pick: the round's responders in order, at most {@link MAX_SMART_RESPONDERS}. Characters
  * the last line names answer without a call only when every name in that line is unambiguous; a lone eligible
  * character answers without one too. `[]` only when NO character is eligible; eligible characters that all have
- * blank names leave nothing to pick from, which degrades to `natural` like any other failed pick.
+ * blank names leave nothing to pick from, which degrades to `natural` like any other failed pick. `nameWords` is
+ * assembly's name-word expansion, injected because `engine/` may not import `assembly/`.
  */
-export async function smartArbitrate(params: SmartArbitrateParams): Promise<SmartArbitrationResult> {
+export async function smartArbitrate(params: SmartArbitrateParams, nameWords: NameWordsOp): Promise<SmartArbitrationResult> {
   // Read the signal through a CALL: `signal.aborted` flips asynchronously, so a narrowed read would go stale.
   const cancelled = (): boolean => params.signal.aborted;
   if (cancelled()) {
@@ -173,7 +174,7 @@ export async function smartArbitrate(params: SmartArbitrateParams): Promise<Smar
     return fallback();
   }
   const choices: readonly [Named, ...Named[]] = [first, ...rest];
-  const chosen = await boundArbiterChoice(params, choices, labels);
+  const chosen = await boundArbiterChoice(params, choices, labels, nameWords);
   if (cancelled()) {
     return CANCELLED;
   }
@@ -186,13 +187,18 @@ export async function smartArbitrate(params: SmartArbitrateParams): Promise<Smar
   return refs.length === 0 ? fallback() : picked(refs);
 }
 
-async function boundArbiterChoice(params: SmartArbitrateParams, choices: readonly [Named, ...Named[]], labels: RoundLabels): Promise<readonly string[] | null> {
+async function boundArbiterChoice(
+  params: SmartArbitrateParams,
+  choices: readonly [Named, ...Named[]],
+  labels: RoundLabels,
+  nameWords: NameWordsOp,
+): Promise<readonly string[] | null> {
   // (the caller checks cancellation before consuming null); an unservable row, provider failure or invalid
   // payload becomes the caller's visible fallback. Durable capture failures must remain failures.
   try {
     // The answer is names: a server's slop list must not push the roster's own down. The route is asked with them,
     // because a slop list expands into bias only beside them and the bias can move the route.
-    const names = allowedNameWords([...params.speakerCandidates.map((c) => c.name), ...params.humanNames]);
+    const names = nameWords([...params.speakerCandidates.map((c) => c.name), ...params.humanNames]);
     const arbiter = await params.arbiter({ params: params.sampling, names });
     if (arbiter === null) {
       return null;
