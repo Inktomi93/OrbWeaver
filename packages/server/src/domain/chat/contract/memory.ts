@@ -97,6 +97,8 @@ export interface MsgRow {
  *  memory while merged/narrator/solo rounds keep the round-level shared recall byte-identically. `null` when
  *  there is no character to key on (memory off / an empty roster) — the engine then leaves `memory` untouched. */
 export interface MemoryRecallInputs {
+  /** The consenting host the round-level recall searched under, so the per-speaker re-run spends the same account. */
+  readonly hostUserId: ConsentingHostId;
   /** The shared (group-as-character) bucket — the round-level merged recall keyed on it. */
   readonly groupCharacterId: CharacterId;
   /** The recent window (oldest→newest) the mixB/mixC egocentric query is built from. */
@@ -339,6 +341,8 @@ export type ResolveBackfillMemoryConfig = (hostUserId: UserId) => Promise<Memory
  *  solo/merged, so the union dedupes to one read). `recent` (oldest→newest) is the mixB/mixC query window. */
 export interface RecallMemoryArgs {
   readonly scope: MemoryScope;
+  /** The turn's consenting host: its encoder embeds the recall query and its space holds the digests. */
+  readonly hostUserId: ConsentingHostId;
   readonly signal: AbortSignal;
   readonly groupCharacterId: CharacterId;
   readonly witnessing?: readonly WitnessInterval[] | undefined;

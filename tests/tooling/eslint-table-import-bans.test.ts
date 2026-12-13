@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { VECTOR_TABLES } from "../../tooling/src/eslint/security-policy.ts";
+import { CANON_TEXT_COLUMNS, VECTOR_TABLES } from "../../tooling/src/eslint/security-policy.ts";
 import { resolvedConfig } from "./_eslint-config.ts";
 import { scaledBudget } from "./_load-budget.ts";
 
@@ -21,7 +21,20 @@ const INBOX = "orb/notifications-inbox-owner";
 const SETTINGS_KV = "orb/settings-kv-owner";
 const INBOX_REEXPORT = "orb/notifications-inbox-owner-reexport";
 const SETTINGS_KV_REEXPORT = "orb/settings-kv-owner-reexport";
-const RULES = [USERS, USERS_REEXPORT, VECTOR, VECTOR_REEXPORT, VECTOR_WRITE, VECTOR_COSINE, INBOX, SETTINGS_KV, INBOX_REEXPORT, SETTINGS_KV_REEXPORT] as const;
+const CANON_TEXT = "orb/canon-text-write";
+const RULES = [
+  USERS,
+  USERS_REEXPORT,
+  VECTOR,
+  VECTOR_REEXPORT,
+  VECTOR_WRITE,
+  VECTOR_COSINE,
+  INBOX,
+  SETTINGS_KV,
+  INBOX_REEXPORT,
+  SETTINGS_KV_REEXPORT,
+  CANON_TEXT,
+] as const;
 type Rule = (typeof RULES)[number];
 type Row = readonly [path: string, source: string, expected: Partial<Record<Rule, number>>];
 
@@ -498,5 +511,62 @@ test("top-k cosine SQL is spelled only in search persistence", CONFIG_TIMEOUT, a
     rows.push([path, 'export const q = "SELECT vector_distance_cos(a, b)";', {}]);
   }
   const { actual, expected } = await verdicts(rows, [VECTOR_COSINE]);
+  expect(actual).toEqual(expected);
+});
+
+// The canon writers and the two files that write rows the cap already judged: the import check and the fork copy.
+const CANON_WRITERS = [
+  "packages/server/src/domain/chat/persistence/canon-write.ts",
+  "packages/server/src/domain/chat/persistence/import-write.ts",
+  "packages/server/src/domain/chat/verbs/fork.ts",
+] as const;
+
+test("only the canon writers insert a message variant or write its text, whatever the receiver or binding spelling", CONFIG_TIMEOUT, async () => {
+  const rows: Row[] = [];
+  for (const path of [
+    "packages/server/src/domain/chat/verbs/x.ts",
+    "packages/server/src/domain/chat/persistence/x.ts",
+    "packages/server/src/domain/chat/engine/x.ts",
+    "packages/server/src/entry/compose/x.ts",
+  ]) {
+    for (const source of [
+      "export const w = (db: D) => db.update(messageVariants).set({ content }).where(w);",
+      ...CANON_TEXT_COLUMNS.map((column) => `export const w = (db: D, text: string) => db.update(messageVariants).set({ ${column}: text });`),
+      'export const w = (db: D, text: string) => db.update(messageVariants).set({ "content": text });',
+      "export const w = (db: D, key: string, text: string) => db.update(messageVariants).set({ [key]: text });",
+      "export const w = (tx: D, text: string) => tx.update(schema.messageVariants).set({ reasoning: text });",
+      "export const w = (db: D, text: string) => db.update(messageVariants as never).set({ content: text });",
+      "export const w = (db: D) => db.insert(messageVariants).values(row);",
+      "export const w = (ctx: C) => ctx.db?.insert(messageVariants);",
+      'export const w = (db: D) => db["insert"](messageVariants);',
+      "export const w = (db: D) => db.insert(schema.messageVariants);",
+      "export const w = (db: D) => insertRowsAsJson(db, messageVariants, rows);",
+      'const KEY = "update";\nexport const w = (db: D) => db[KEY](messageVariants);',
+      'import { messageVariants as variants } from "@orb/db";\nexport const w = (db: D) => db.update(variants).set({ content: "x" });',
+      "export const table = messageVariants;",
+    ]) {
+      rows.push([path, source, { [CANON_TEXT]: 1 }]);
+    }
+    for (const source of [
+      "export const w = (db: D) => db.update(messageVariants).set({ tokensIn: 1, costUsd: null }).where(w);",
+      "export const w = (db: D) => db.update(messageVariants).set(values).where(w);",
+      "export const w = (db: D) => db.update(messageVariants).set({ toolCalls: sql`json_set(tool_calls, path, name)` });",
+      "export const r = (db: D, text: string) => db.select().from(messageVariants).where(eq(messageVariants.content, text));",
+      "export const w = (db: D) => db.delete(messageVariants).where(w);",
+      "export const w = (db: D, text: string) => db.update(messages).set({ content: text });",
+      "export const w = (db: D) => db.insert(messages).values(row);",
+    ]) {
+      rows.push([path, source, {}]);
+    }
+  }
+  for (const path of [...CANON_WRITERS, "packages/client/src/features/probe.ts", "tests/server/domain/chat/probe.int.test.ts"]) {
+    for (const source of [
+      "export const w = (db: D) => db.insert(messageVariants).values(row);",
+      "export const w = (db: D, text: string) => db.update(messageVariants).set({ content: text });",
+    ]) {
+      rows.push([path, source, {}]);
+    }
+  }
+  const { actual, expected } = await verdicts(rows, [CANON_TEXT]);
   expect(actual).toEqual(expected);
 });

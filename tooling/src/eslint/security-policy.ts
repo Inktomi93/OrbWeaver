@@ -219,6 +219,44 @@ const RAW_USERS_WRITE_TEXT = "/\\b(?:insert(?:\\s+or\\s+\\w+)?\\s+into|replace\\
 
 const RAW_USERS_WRITE_HEAD = "/\\b(?:insert(?:\\s+or\\s+\\w+)?\\s+into|replace\\s+into|update(?:\\s+or\\s+\\w+)?)\\s+[`\"']?$/i";
 
+/** The `messageVariants` text columns the canon writers cap at `MESSAGE_TEXT_MAX_CHARS`; `CappedTextColumn` in
+ *  `packages/server/src/domain/chat/persistence/canon-write.ts` names the same set. */
+export const CANON_TEXT_COLUMNS = [
+  "content",
+  "rawContent",
+  "reasoning",
+  "preContinueContent",
+  "preContinueReasoning",
+  "lastContinuationContent",
+  "lastContinuationReasoning",
+] as const;
+
+const variantsTableAt = (path: string): string =>
+  `:matches([${path}.type='Identifier'][${path}.name='messageVariants'], [${path}.type='MemberExpression']${memberAt(path, "messageVariants")}, [${path}.type=/^TS(As|Satisfies|NonNull)Expression$/][${path}.expression.name='messageVariants'])`;
+
+const VARIANTS_UPDATE_SET = `CallExpression${memberAt("callee", "set")}[callee.object.type='CallExpression']${memberAt("callee.object.callee", "update")}${variantsTableAt("callee.object.arguments.0")}`;
+
+const CANON_TEXT_WRITE_MESSAGE =
+  "Write message_variants rows, or their text columns, through the canon writers in domain/chat/persistence/canon-write.ts; they cap every text column at MESSAGE_TEXT_MAX_CHARS. Only import-write.ts, which checks each imported row, and verbs/fork.ts, which copies stored rows, write the table outside it.";
+
+// A non-text column update (token, cost or tool-call backfills, generation observation) stays legal. A `.set` whose
+// argument is not an object literal is not judged: its keys are not in the source.
+export const CANON_TEXT_WRITE_RESTRICTIONS = [
+  {
+    id: "canon-text-write",
+    selectors: [
+      `CallExpression${memberAt("callee", "insert")}${variantsTableAt("arguments.0")}`,
+      `CallExpression:matches([callee.name='insertRowsAsJson'], ${memberAt("callee", "insertRowsAsJson")})${variantsTableAt("arguments.1")}`,
+      `${VARIANTS_UPDATE_SET} > ObjectExpression > Property${keySpelled(alternation(CANON_TEXT_COLUMNS))}`,
+      `${VARIANTS_UPDATE_SET} > ObjectExpression > ${DYNAMIC_KEY}`,
+      `CallExpression${DYNAMIC_CALLEE}${variantsTableAt("arguments.0")}`,
+      // Rebinding hides the table name from every write position above.
+      "ImportSpecifier:matches([imported.name='messageVariants'], [imported.value='messageVariants']):not([local.name='messageVariants'])",
+      "VariableDeclarator:matches([init.name='messageVariants'], [init.expression.name='messageVariants'])",
+    ].map((selector) => ({ selector, message: CANON_TEXT_WRITE_MESSAGE })),
+  },
+];
+
 const HANDLE_WITHOUT_KEY = `ObjectExpression:has(> Property${keySpelled("'handle'")}):not(:has(> Property${keySpelled("'handleKey'")}))`;
 
 export const IDENTITY_WRITER_RESTRICTIONS = [

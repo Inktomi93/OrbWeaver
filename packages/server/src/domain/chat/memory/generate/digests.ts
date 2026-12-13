@@ -205,7 +205,7 @@ interface Tier0Pending {
  *  (`storeTier0`) and consolidates corpus-wide tier-by-tier (`collectConsolidationTier`/`storeConsolidationTier`)
  *  rather than committing a bucket at a time. `null` for the no-op cases (mode off, no aged-out block). */
 interface DigestPlan {
-  readonly embedSpace: MemoryEmbedSpace;
+  readonly embedSpace: MemoryEmbedSpace<ConsentingHostId>;
   readonly scope: MemoryScope;
   readonly funderUserId: AdmittedFunder;
   readonly cfg: ReturnType<typeof resolveCfg>;
@@ -533,7 +533,7 @@ interface ConsPending {
  *  children + the tally of already-current parents skipped. `parentTier` is the tier the writes land in.
  *  Non-exported — backfill derives it by inference (§7.4: no build-internal type in an export). */
 interface ConsolidationTierPlan {
-  readonly embedSpace: MemoryEmbedSpace;
+  readonly embedSpace: MemoryEmbedSpace<ConsentingHostId>;
   /** What the collect read as stored, so the store can name the ancestors of a parent it drops. */
   readonly existing: ReadonlyMap<string, string>;
   readonly cfg: ReturnType<typeof resolveCfg>;
@@ -556,7 +556,7 @@ async function consolidateTiers(
     readonly existing: ReadonlyMap<string, string>;
     readonly signal: AbortSignal;
     readonly funderUserId: AdmittedFunder;
-    readonly embedSpace: MemoryEmbedSpace;
+    readonly embedSpace: MemoryEmbedSpace<ConsentingHostId>;
     readonly slopAllowNames: readonly string[];
   },
 ): Promise<PassCounts> {
@@ -589,7 +589,7 @@ async function consolidateOneTier(
     readonly existing: ReadonlyMap<string, string>;
     readonly signal: AbortSignal;
     readonly funderUserId: AdmittedFunder;
-    readonly embedSpace: MemoryEmbedSpace;
+    readonly embedSpace: MemoryEmbedSpace<ConsentingHostId>;
     readonly slopAllowNames: readonly string[];
   },
 ): Promise<PassCounts | null> {
@@ -627,7 +627,7 @@ export async function collectConsolidationTier(
     readonly existing: ReadonlyMap<string, string>;
     readonly signal: AbortSignal;
     readonly funderUserId: AdmittedFunder;
-    readonly embedSpace: MemoryEmbedSpace;
+    readonly embedSpace: MemoryEmbedSpace<ConsentingHostId>;
     /** {@link SummarizeFunder.slopAllowNames}. */
     readonly slopAllowNames?: readonly string[] | undefined;
   },

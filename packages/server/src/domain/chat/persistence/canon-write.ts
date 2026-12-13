@@ -290,7 +290,8 @@ type CanonBodyColumns = Pick<typeof messageVariants.$inferSelect, "content" | "r
 // continue, an edit, a freeze, a narrator or image post, a greeting seed) meets one cap on the final stored bytes,
 // after every macro and regex pass. A refusal throws while the statements are built, so the batch never runs and
 // nothing is stored. The two writers outside this file: `import-write.ts` checks each imported row itself, and
-// `verbs/fork.ts` copies rows that already passed (its member strips only remove spans).
+// `verbs/fork.ts` copies rows that already passed (its member strips only remove spans). `orb/canon-text-write`
+// refuses an insert or a text-column update of the table in any other server file.
 type CappedTextColumn = keyof Pick<
   typeof messageVariants.$inferSelect,
   "content" | "rawContent" | "reasoning" | "preContinueContent" | "preContinueReasoning" | "lastContinuationContent" | "lastContinuationReasoning"

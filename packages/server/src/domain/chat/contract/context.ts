@@ -541,15 +541,14 @@ export type EmbeddingsStoreOp = (params: MemoryDigestInput & { readonly signal: 
  * because `AbortSignal` is not declared in the contracts program. */
 export type EmbeddingsStoreSegmentsOp = (params: readonly StoreSegmentParams[], signal: AbortSignal) => Promise<readonly MemoryEmbedSpace[]>;
 
+/** A digest query on the room host's space. The host's `embed`/`rerank` bindings define the space and embed the query,
+ *  so `ownerId` takes the consent proof the caller already read, never an id resolved from the chat. */
+export type HostDigestQuery = Omit<MemoryQueryOptions, "ownerId"> & { readonly ownerId: ConsentingHostId; readonly signal: AbortSignal };
+
 /** memory's chat-scoped recall. Returns the ranked blocks WITH their retrieval numbers; memory resolves the
  *  identities back to digest text and reports the numbers in its recall trace (a bare key list left
  *  "why did THIS block surface" unanswerable at the only seam that knows). */
-/** `ownerId` is OMITTED on purpose: `MemoryScope` carries no owner (D20), so the compose binding resolves the
- *  chat HOST — whose `embed`/`rerank` bindings define the digest space — from the chat FK before calling search. */
-type SearchDigestsOp = (
-  query: Omit<MemoryQueryOptions, "ownerId"> & { readonly signal: AbortSignal },
-  events?: TurnRetrievalEvents | undefined,
-) => Promise<readonly ScoredBlock[]>;
+type SearchDigestsOp = (query: HostDigestQuery, events?: TurnRetrievalEvents | undefined) => Promise<readonly ScoredBlock[]>;
 
 /** The per-call degrade observations BOTH in-turn retrieval ops report back — the neutral, chat-side half of
  *  the seam (search owns its own `DigestSearchEvents`; neither side imports the other's vocabulary).

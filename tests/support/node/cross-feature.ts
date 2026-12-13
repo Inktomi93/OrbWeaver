@@ -2,13 +2,13 @@
 // factories over the root's own database, so a domain suite drives its factory against the op production wires.
 
 import { databaseHandle } from "@orb/db/wiring-driver";
-import type { ChatId } from "@orb/kit/ids";
-import { loadPresentHostUserId } from "@orb/server/domain/chat";
+import { createLoadConsentingHostUserId } from "@orb/server/domain/chat";
 import { createResolvePersonasForParticipants } from "@orb/server/domain/persona";
+import { createResolveUserEnabled } from "@orb/server/domain/sessions";
 import type { ServerTestHarness } from "./server.ts";
 
-export function presentHostOf(root: Pick<ServerTestHarness, "db">): (chatId: ChatId) => ReturnType<typeof loadPresentHostUserId> {
-  return (chatId) => loadPresentHostUserId(databaseHandle(root.db), chatId);
+export function consentingHostOf(root: Pick<ServerTestHarness, "db" | "app">): ReturnType<typeof createLoadConsentingHostUserId> {
+  return createLoadConsentingHostUserId({ db: databaseHandle(root.db), resolveUserEnabled: createResolveUserEnabled(root.app.sessions) });
 }
 
 export function personasForParticipantsOf(root: Pick<ServerTestHarness, "db">): ReturnType<typeof createResolvePersonasForParticipants> {
