@@ -7,7 +7,8 @@
 // TRUST BOUNDARY — CONSERVATIVE-OR-REFUSE (PL-B binding rider): the supported subset lifts EXACTLY; ANY
 // unsupported construct is a TYPED refusal naming the construct (`JsonSchemaLiftError`), NEVER a silent strip
 // or a loosened lift. A guest schema is untrusted input and a silently-dropped constraint over-permits tool
-// args — refusal beats looseness everywhere. The lift can only ever emit plain zod (no `.transform()`, no
+// args — refusal beats looseness for every schema construct. An argument key the schema does not declare is
+// stripped, not refused, as law 1 of Spine-TypeScript-and-Patterns rules for plugin-written data. The lift can only ever emit plain zod (no `.transform()`, no
 // brands), so the lifted schema stays projection-clean by construction (the D48 tool-schema law).
 //
 // The supported subset is ONE module-local const (`LIFTABLE_JSON_SCHEMA`) the refusal error cites; the golden
