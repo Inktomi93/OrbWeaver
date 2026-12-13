@@ -1,13 +1,12 @@
 ---
 kind: decision
-status: blocked
+status: open
 updated: 2026-12-13
 priority: P2
 challenge: SSS
 scores: 2,3,2,2,1
 override: SSS
 area: rpg
-blocked: owner
 plan: rpg-correctness
 ---
 
@@ -27,4 +26,4 @@ A decision record states whether a roll is verifiable and, if so, a test shows a
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Owner ruling (deja:53a51efa-f1a9-4ba1-b5f4-e18167c87fd4): roll at send. The server rolls when the message is sent and stores the result in the message's variant metadata, so no DDL migration is needed. Dice chips render only from that record. A typed or model-written stamp renders as plain text. Research: `reports/research/dice-verifiability.md`.

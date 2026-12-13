@@ -38,3 +38,4 @@ This is the work order: plans are worked in rank order, active before parked, an
 | 14 | [Restoration register](restoration-register/design.md) | parked |
 | 16 | [Ideas the owner has not yet chosen](ideas/design.md) | parked |
 | 19 | [A Google reply that hits the output cap continues in the same turn, and the record says so](google-continuation-token/design.md) | parked |
+| 31 | [A character's prompt holds only what that character witnessed](witnessing-memory/design.md) | parked |
