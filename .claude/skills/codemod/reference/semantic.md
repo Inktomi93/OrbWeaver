@@ -10,15 +10,16 @@
 | `symbols(lang).references` | every use of a declaration's name across the target | oxc |
 | `symbols(lang).resolveModule`, `.specifierFor`, `.imports`, `.importers` | module resolution through tsconfig `paths` and package `exports` | oxc |
 | `callGraph(lang).callers`, `.callees` | resolved calls, each with `site` and `via`: `direct`, `method`, `constructor`, `callback`, `jsx` or `type` | oxc; `type` edges need the checker |
-| `types(lang).typeOf.get(node, { partial })` | the type as the checker prints it, or `undefined` | the TypeScript 7 checker |
+| `types(lang).typeOf.get(node, { partial })` | the type as the checker prints it; `undefined` with types off, or for a type with an `Unknown` or `any` part unless `{ partial: true }` | the TypeScript 7 checker |
 | `dataflow`, `crawl`, `mutations` | where a value comes from and goes; whether a variable changes | oxc |
 | `entryPoints`, `lookup`, `join` | functions called from outside; custom edges; lookups passed across steps | oxc |
 
 - Ask on a name node: an identifier, or a declarator's `field("name")`. A whole statement gives no edges.
 - Pass a node or its `key()`. `Lookup.get(node.key())` gives the same edges as `Lookup.get(node)`. `root.nodeByKey(key)` turns a key back into a typed node, with no cast.
 - Answers describe the files as the step started. To ask about an edit, ask in the next step.
-- A lookup throws when analysis is off, on the Node.js host, and on a root parsed from a string without a path.
-- In a workflow, lookups see the whole target. Under `jssg run`, pass `--semantic-workspace <dir>`. Under `jssg test`, a case sees only its own files, so keep a cross-file case under `tests-crossfile/` and prove it with `jssg run`.
+- A query throws instead of answering nothing: when analysis is off, on the Node.js host, on a root parsed from a string, or on a root parsed from text the step produced. An unknown option throws too. Never read a caught throw as "no references".
+- A query on a node it does not apply to throws a `TypeError` that names the node's kind and what to ask instead.
+- In a workflow, lookups see the whole target. `symbols(lang, { root })` narrows the answers to files under a directory of the target. Under `jssg run`, pass `--semantic-workspace <dir>`. Under `jssg test`, pass `--semantic-workspace`, and each directory case's temporary directory is the workspace.
 
 ## Is a name an import
 
@@ -32,11 +33,13 @@
 | a namespace import | `import` | the `import_clause` |
 | a local function | `local` | its name in this file |
 
-Treat a name as imported when `kind` is `external`, or, when the module does not resolve, when its `node` sits inside an `import_statement`. A check that reads only the ancestor fails for a module the target resolves, such as a workspace package under the repository root. `tooling/src/codemods/class-token-to-prop/scripts/codemod.ts` applies the rule, and its `tests-crossfile/resolved` case proves both branches.
+Treat a name as imported when `kind` is `external`, or, when the module does not resolve, when its `node` sits inside an `import_statement`. A check that reads only the ancestor fails for a module the target resolves, such as a workspace package under the repository root. `tooling/src/codemods/class-token-to-prop/scripts/codemod.ts` applies the rule. Its `tests/resolved` case proves the resolved branch for named, aliased and default imports beside a shadowing local; its cases whose imports do not resolve prove the other branch.
 
 ## The TypeScript checker needs 7.0.x
 
 The types page says `types` needs "`typescript@7.0.x` in the target's `node_modules`, or `CODEMOD_TS_API` set to its `tsc` binary". It adds: "Other versions are not used: its protocol changes between minors." This repository's `node_modules/typescript` is the TypeScript 6 compatibility build, and `@typescript/native` is 7.1.0-beta, both from `pnpm-workspace.yaml`. Neither is used, so `typeOf` answers `undefined` here unless `CODEMOD_TS_API` points at a 7.0 `tsc`. Importing `types` is the only switch.
+
+The checker also needs the target's dependencies installed. Without `node_modules`, every type from a library is `any`, and `typeOf` answers `undefined` for it.
 
 The owner ruled a 7.0.x API pin used by `codemod/semantic` `types` only. It is not yet built. The procedure:
 
@@ -90,6 +93,6 @@ Each probe was a scratch `workflow.ts` with one `forEachFile` step that returned
 1. Match on types through `codemod/semantic` only when a syntax rule cannot tell the sites apart. Say which lookup decides.
 2. Fall back to the syntax rule where a lookup answers `undefined`. Record each such site as a skip with its reason.
 3. Record the census difference between the semantic and the syntax match in the item's evidence, each site with its explanation.
-4. Bump the `codemod` pin only with the fixtures of every semantic codemod green on the new version.
+4. Bump the `codemod` pin only with the fixtures of every semantic codemod green on the new version. Follow "Bumping the codemod pin" in `reference/workflow.md`.
 5. Give every such codemod a fixture whose `expected` output or `data.json` fails when a lookup's answer changes.
 6. Run a codemod that imports `types` only through the command that sets `CODEMOD_TS_API`.

@@ -43,6 +43,7 @@ export default async function main({ params, target }: WorkflowContext<Params>):
 
 - Declare params in a `Params` interface with a doc comment each. `codemod workflow inspect` lists them.
 - A `string` param stays a string (`--param s=19` gives `"19"`); other params are parsed as JSON when they parse (`--param n=5` gives `5`).
+- Pass a param on to the transform only when the run was given it. Never fill an empty default: a transform may take any given param over its config file. `tooling/src/codemods/rename-identifier/workflow.ts` filters them.
 - Keep `include` to one extension per step. A `"tsx"` selector also takes `.ts` and `.js` files, and a `"typescript"` one takes `.js`.
 - `tooling/src/codemods/prove-population/workflow.ts` loops the languages in the body instead of repeating the step. Both forms are fine.
 - `tooling/src/codemods/class-token-to-prop/workflow.ts` is the multi-step example: plan with `shell`, rewrite, format, prove, typecheck, gated on params and `dryRun`.
@@ -65,9 +66,25 @@ A function step, `step("label", () => value)`, runs once in its own isolate and 
 | - | - |
 | `forEachFile(selector, callback)` | `{ outputs, changes, failures }`; `outputs` holds the callback's return values in path order |
 | `forEachFile(selector, callback, reducer, initial)` | `{ reduced, changes, failures }`; the reducer folds outputs as files finish |
-| `forEachFile(selector, astGrep(rules, { repeat }))` | `{ changes, matches, failures }`; ast-grep rules with no JavaScript per file |
+| `forEachFile(selector, astGrep(rules, { byFile, findings, repeat }))` | `{ changes, matches, failures, matchesByRule }`, plus `matchesByFile` with `byFile` and `findings` with `findings`; ast-grep rules with no JavaScript per file |
 
-Selector fields: `include`, `exclude`, `language`, `containing` (only files whose text contains a string), `concurrency` (files in flight per worker). `semanticAnalysis` and `capabilities` are accepted and ignored.
+Selector fields: `include`, `exclude`, `language`, `containing` (only files whose text contains a string), `concurrency` (files in flight per worker, default `1`). `semanticAnalysis` and `capabilities` are accepted and ignored.
+
+- Use the reducer form when the outputs would be large, such as one record per site over the whole tree.
+- `astGrep` with `repeat: true` runs the rules again until nothing changes. One pass fixes only the outer of two nested matches, such as `f(f(x))`.
+
+### Census step
+
+An `astGrep` step counts a shape with the workflow's own selectors. A rule without `fix` only counts, so the step changes nothing:
+
+```ts
+const census = await step(
+  "Census: nonEmpty calls",
+  forEachFile({ include: ["**/*.ts"], exclude: ["**/node_modules/**"] }, astGrep({ id: "non-empty-call", language: "typescript", rule: { pattern: "nonEmpty($$$A)" } }, { byFile: true })),
+);
+```
+
+`census.matches` is the total, `census.matchesByFile` lists `{ path, rules: { <id>: { matched, fixed } } }` in path order, and `{ findings: true }` adds each match's path and byte range. Read them from `run_finished` in the JSONL, or return them from `main`. Use it as the census's second method beside the ast-grep CLI.
 
 The file object: `file.path`, `file.text`, `file.language`, `file.write(text, { check })`, `file.rename(path)`, `file.delete()`. Changes apply when the step ends, after conflict checks.
 
@@ -85,7 +102,7 @@ A callback runs in its own isolate. The build copies in what it uses:
 
 These are build errors: assigning to an outside variable, using a function or class declared inside `main`, calling `step()` or `forEachFile` inside a callback, and passing a callback by name instead of inline or imported. A local that is not JSON (a `Set`, a `Map`) fails when the step starts. Run `pnpm codemod workflow validate -w <dir>`; TypeScript does not check these rules.
 
-Inside a callback, `fs`, `fetch`, `child_process`, timers and writes to `process.env` fail. `process.env` reads give `undefined`. Use `codemod/files`, `http()`, `shell()` and params instead.
+Inside a callback, `fs`, `fetch`, `child_process`, timers and writes to `process.env` fail. A callback gets an empty `process.env`: every read gives `undefined`. Use `codemod/files`, `http()`, `shell()` and params instead. `capabilities` and `--allow-*` flags give a callback nothing.
 
 ## Tasks
 
@@ -141,18 +158,74 @@ Every real run is saved. Only one run at a time can work on a target.
 | Tool | Tests | Use here |
 | - | - | - |
 | `pnpm codemod jssg test -l <lang> <codemod.ts> <tests dir>` | one transform against `tests/<case>/` fixtures, plus `data.json` | every codemod; `tests/tooling/codemods/fixtures.suite.repo.int.test.ts` runs them all |
+| `pnpm codemod workflow run -w <dir> -t <copy>` | a case that edits files other than the handed one | the suite runs each `tests-crossfile/` case this way, and dry-runs every package's workflow over a fixture input |
 | `pnpm codemod jssg test --callback ...` | a `forEachFile` callback file | not used |
-| `runWorkflow`, `fixtures`, `assertTree` from `codemod/testing` | the whole workflow on a temporary copy | not used: semantic lookups throw on the Node.js host unless `host: "quickjs"` |
+| `runWorkflow`, `fixtures`, `assertTree` from `codemod/testing` | the whole workflow, or its steps up to one, on a temporary copy | a multi-step workflow's step order and step results (experimental) |
 
 `jssg test` details:
 
 - The test directory is the parent `tests/`; `--filter <case>` runs one case.
 - A directory case compares every file: created files must sit in `expected/`, removed files must be missing from it.
 - `data.json` holds `[{ "file": ..., "data": ... }]` with sorted keys and no trailing newline. A missing one is written on the first run. A changed one fails as `<case>: data.json`.
-- `-u` rewrites `expected` outputs as well as `data.json`.
-- `--strictness ast` ignores formatting. Keep `strict`, the default, unless formatting is not the transform's job.
 - A case whose run stopped early skips its `data.json` check.
+- Exit `0` means every case passed, `1` a failed case or a run error, `2` a bad argument.
+
+| Flag | Does |
+| - | - |
+| `--semantic-workspace` | lookups resolve across the files of a directory case; the case's temporary directory is the workspace |
+| `-u`, `--update-snapshots` | rewrites `expected` outputs as well as `data.json` |
+| `--strictness strict\|cst\|ast\|loose` | `strict` compares text; `cst` compares syntax trees; `ast` ignores formatting; `loose` also ignores order. Keep `strict` unless formatting is not the transform's job |
+| `--ignore-whitespace` | ignores whitespace differences |
+| `--reporter console\|json\|terse` | `json` prints one JSON event per line, for the suite and each test, with a failed test's output |
+| `--timeout <seconds>` | fails a case that runs longer; default `30` |
+| `--fail-fast` | stops at the first failed case |
+| `--filter`, `-v`, `--sequential`, `--max-threads`, `--context-lines`, `--watch` | select cases, show detail, control threads, size the diff, rerun on change |
+| `--expect-errors <patterns>` | marks matching case names as expected to fail; see below |
+| `--compat 2.1\|off` | overrides the engine mode `codemod.yaml` sets |
+| `--callback` | tests a `forEachFile` callback file instead of a transform |
+| `--allow-fs`, `--allow-fetch`, `--allow-child-process` | capabilities for this run only; a workflow ignores them |
+
+A `test.config.json` (or `.yaml`, or `codemod-test.config.*`) in the tests directory or a case sets `language`, `timeout`, `ignore_whitespace`, `expect_errors`, `params`, `expected_extension` and `semantic_workspace`. No codemod here uses one; the suite passes flags.
+
+`--expect-errors` and `expect_errors` do not replace `tests-refusals/`. On the pin, a case whose transform throws, or returns text with a syntax error, still fails with the flag, from the CLI or from the config, on a file case and on a directory case. Neither form checks the message or that the input stayed unchanged; the suite's refusal cases check both.
+
+### Testing a multi-step workflow
+
+`runWorkflow` from `codemod/testing` runs `workflow.ts` on a temporary copy of a target. `given` replaces a step's result by label, and `until` stops after the named step with status `"stopped"`. The result has `ok`, `status` and `steps`, each step with `label`, `status`, `result`, `error` and `given`.
+
+```ts
+import { runWorkflow } from "codemod/testing";
+
+const run = await runWorkflow("tooling/src/codemods/class-token-to-prop/workflow.ts", {
+  target: "<fixture input>",
+  host: "quickjs",
+  params: { map: "codemod-class-prop-map.json", apply: "yes", transaction: "migrate-owner" },
+  given: { "Plan the owner's sites": {} },
+  until: "Rewrite TSX files",
+});
+```
+
+- Pass `host: "quickjs"`. The default Node.js host throws on the first `symbols()` call: "symbols() is not available on the Node.js host yet".
+- `given` skips a `shell` step the test cannot run, such as `class-token-to-prop`'s plan step; the fixture input carries the plan instead.
+- There is no dry-run option. The run writes to its temporary copy only.
+- The module is experimental. Name it in the checklist of a `codemod` bump.
+
+A scratch probe of the call above on the pin gave status `"stopped"` with the plan step `given` and the rewrite step `succeeded`. No suite uses `runWorkflow` yet.
 
 ## Upgrading a package
 
 `pnpm codemod workflow upgrade <dir> --dry-run` previews the move of a `workflow.yaml` package to `workflow.ts`. Do not run it on a native package: it proposes `{ overlaps: "first-wins" }` on every `commitEdits` call, even under `engine: "2.2"`.
+
+## Bumping the codemod pin
+
+An experimental API may change in a minor release. Before a minor bump, read the changelog for each experimental API the codemods use, then run the suite on the new version:
+
+| API | Used by |
+| - | - |
+| `codemod/semantic` `symbols` | `class-token-to-prop`, `rename-identifier` |
+| `node.key()` and `Lookup.get(key)` | `class-token-to-prop`, `rename-identifier` |
+| `commitChanges` from `codemod/workflow` | `class-token-to-prop`, `rename-identifier` |
+| `createFile` from `codemod/files` | `class-token-to-prop` |
+| `codemod/testing` `runWorkflow` | no suite yet |
+
+Add a row when a codemod starts to use an experimental API. The declarations mark each one `@experimental`.
