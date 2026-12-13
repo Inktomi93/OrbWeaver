@@ -12,7 +12,7 @@ import type { ChatDocumentVisibility } from "#databank";
 import { GUIDED_IMPERSONATE_PERSONS, guidedActionKindSchema, REWRITE_TOGGLE_IDS } from "#preset";
 import type { ChatRpgPointer } from "#rpg";
 import type { ThemeBackground } from "#theme";
-import { RERANK_MODEL_LABEL, UTILITY_MODEL_LABEL } from "../settings-catalog/connections.ts";
+import { RERANK_MODEL_LABEL, UTILITY_MODEL_LABEL } from "../settings-catalog/role-labels.ts";
 import type { RegexTierAllow } from "./regex-tiers.ts";
 
 // ── Room overrides (host-only; exactly three fields) ──

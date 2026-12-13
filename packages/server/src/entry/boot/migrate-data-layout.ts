@@ -30,12 +30,12 @@ import {
   keeperRemedy,
   LEGACY_ENTRIES,
   LEGACY_SECRET_FILE_NAMES,
+  SESSION_SECRET_ENV,
 } from "#foundation/data-layout";
 import type { Env } from "#foundation/env/record";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import { keyfileReport, readSessionSecretKeyfile } from "#infra/crypto";
-import { SESSION_SECRET_ENV } from "../../foundation/data-layout/contract.ts";
 
 /** The in-progress marker at the data root: present only between the first rename and the last. */
 const LAYOUT_JOURNAL = ".layout-migration.json";

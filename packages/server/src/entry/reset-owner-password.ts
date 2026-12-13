@@ -14,13 +14,12 @@ import { localPath } from "@orb/db/local-path";
 import { databaseHandle } from "@orb/db/wiring-driver";
 import type { Handle } from "@orb/kit/ids";
 import { createResetOwnerPassword } from "#domain/sessions";
-import { INITIAL_PASSWORD_FILE_NAME } from "#foundation/data-layout";
+import { INITIAL_PASSWORD_FILE_NAME, SESSION_SECRET_ENV } from "#foundation/data-layout";
 import { fileReadCommand, installKind } from "#foundation/env/record";
 import { EnvRefusedError } from "#foundation/env/refusal";
 import { createAuditWiring } from "#foundation/observability";
 import { createPasswordHasher, generatePassword } from "#infra/auth";
 import { keyfileReport, removeSecretFile, resolveSessionSecret, writeSecretFile } from "#infra/crypto";
-import { SESSION_SECRET_ENV } from "../foundation/data-layout/contract.ts";
 import type { ProcessSeams } from "./compose/process-seams.ts";
 
 const EXIT_REFUSED = 1;

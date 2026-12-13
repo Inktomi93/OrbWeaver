@@ -1,3 +1,4 @@
+import { RERANK_MODEL_LABEL, UTILITY_MODEL_LABEL } from "./role-labels.ts";
 import type { CatalogGroup } from "./types.ts";
 
 // The ids the connection doors address: `ADD_CONNECTION_DOOR` and the role doors in `packages/client/src/lib/connection-roles.ts`
@@ -13,10 +14,6 @@ export const CHAT_MODEL_SETTING = "chat-model";
 export const UTILITY_MODEL_SETTING = "utility-model";
 export const EMBED_MODEL_SETTING = "embed-model";
 export const RERANK_MODEL_SETTING = "rerank-model";
-
-/** The utility and rerank role rows' names, which the Group tab's Smart picker names too. */
-export const UTILITY_MODEL_LABEL = "Utility model";
-export const RERANK_MODEL_LABEL = "Rerank model";
 
 export const CONNECTIONS_CATALOG = {
   [CONNECTIONS_LIST_SUB]: {

@@ -16,8 +16,7 @@ import { useEffect, useId, useState } from "react";
 import { CommitFooter, useSetBinding, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { useSuspenseQuery } from "#data";
-import { ALLOW_BACKGROUND_SETTING, CHAT_ROLE_DOOR, connectionSummary, MEMORY_COST_SENTENCE, notify } from "#lib";
-import { CONNECTION_ROLE_LABELS } from "#src/lib/connection-roles.ts";
+import { ALLOW_BACKGROUND_SETTING, CHAT_ROLE_DOOR, CONNECTION_ROLE_LABELS, connectionSummary, MEMORY_COST_SENTENCE, notify } from "#lib";
 import { openConfigTo } from "#state";
 import { CLAUDE_SUBSCRIPTION_NOTICE, isClaudeSubscription } from "../lib/add-connection-form-model.ts";
 import {
