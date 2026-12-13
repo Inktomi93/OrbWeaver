@@ -31,11 +31,12 @@ import {
   isVariableStatement,
   SyntaxKind,
 } from "@typescript/native/ast";
+import type { Symbol as NativeSymbol } from "@typescript/native/sync";
 import type { NativeWorld } from "../native.ts";
 import { eachDescendant, lineOf } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { Consumers, Destination, FunctionHome, Home, Placed } from "./function-destinations.ts";
-import { belowDoor, destinationOf, KIT_AREAS } from "./function-destinations.ts";
+import { belowDoor, destinationOf } from "./function-destinations.ts";
 
 const CONTRACTS = "packages/contracts/src/";
 const SERVER_PACKAGE = "server";
@@ -64,6 +65,8 @@ export interface FunctionRow {
   readonly keptBy: readonly string[];
   /** The test files that read it: each reaches it through a door, which a move must keep or replace. */
   readonly tests: readonly string[];
+  /** The contracts or db types and values and the kit modules its text names, which decide kit against contracts. */
+  readonly form: Form;
   /** The domains that own its vocabulary: its own file's area when a domain names it, else the domains its text names. */
   readonly vocabulary: readonly string[];
   readonly home: FunctionHome;
@@ -256,9 +259,71 @@ function domainOfFile(file: string, domainNames: ReadonlySet<string>): string | 
   return domain !== undefined && domainNames.has(domain) ? domain : null;
 }
 
+/** What a row's text names outside its own closure, by the checker: the contracts or db types, which make it a
+ *  wire-meaning form; the contracts or db values; and the kit modules. */
+export interface Form {
+  readonly types: readonly string[];
+  readonly values: readonly string[];
+  readonly kit: readonly string[];
+}
+
+const NO_FORM: Form = { types: [], values: [], kit: [] };
+const WIRE_FILE = /^packages\/(?:contracts|db)\/src\//u;
+const KIT_MODULE = /^packages\/kit\/src\/([^/]+)\//u;
+// The declarations a name counts by: a member rides on the type or value that holds it, which is named too.
+const TYPE_KINDS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.TypeAliasDeclaration,
+  SyntaxKind.InterfaceDeclaration,
+  SyntaxKind.ClassDeclaration,
+  SyntaxKind.EnumDeclaration,
+]);
+const VALUE_KINDS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.VariableDeclaration, SyntaxKind.FunctionDeclaration]);
+
+// What one name a row reads counts as. In the row's own file only another exported row counts: a private declaration
+// travels with the row, and a parameter, local or inline member is part of it.
+function nameKind(
+  world: NativeWorld,
+  { file, name }: Declared,
+  symbol: NativeSymbol | undefined,
+  rows: ReadonlySet<string>,
+): readonly [keyof Form, string] | null {
+  const [handle] = symbol?.declarations ?? [];
+  const at = handle === undefined ? null : world.fileOf(handle);
+  if (symbol === undefined || handle === undefined || at === null || (at === file && (symbol.name === name.text || !rows.has(`${at}:${symbol.name}`)))) {
+    return null;
+  }
+  const module = KIT_MODULE.exec(at)?.[1];
+  if (module !== undefined) {
+    return ["kit", module];
+  }
+  if (!WIRE_FILE.test(at)) {
+    return null;
+  }
+  if (TYPE_KINDS.has(handle.kind)) {
+    return ["types", symbol.name];
+  }
+  return VALUE_KINDS.has(handle.kind) ? ["values", symbol.name] : null;
+}
+
+// One row's form from the symbols its identifiers resolve to.
+function formOf(world: NativeWorld, declared: Declared, symbols: readonly (NativeSymbol | undefined)[], rows: ReadonlySet<string>): Form {
+  const named = { types: new Set<string>(), values: new Set<string>(), kit: new Set<string>() };
+  for (const symbol of symbols) {
+    const kind = nameKind(world, declared, symbol, rows);
+    if (kind !== null) {
+      named[kind[0]].add(kind[1]);
+    }
+  }
+  return { types: [...named.types].toSorted(), values: [...named.values].toSorted(), kit: [...named.kit].toSorted() };
+}
+
 // Each function's owning vocabulary: its own file's area when a domain names that area, else the domains of every
-// declaration its text names.
-function vocabularyOf(world: NativeWorld, declared: readonly Declared[], domainNames: ReadonlySet<string>): ReadonlyMap<string, readonly string[]> {
+// declaration its text names; and its form.
+function vocabularyOf(
+  world: NativeWorld,
+  declared: readonly Declared[],
+  domainNames: ReadonlySet<string>,
+): { readonly vocabulary: ReadonlyMap<string, readonly string[]>; readonly forms: ReadonlyMap<string, Form> } {
   const named = declared.map(({ statement }) => {
     const identifiers: Identifier[] = [];
     eachDescendant([statement], (child) => {
@@ -269,16 +334,20 @@ function vocabularyOf(world: NativeWorld, declared: readonly Declared[], domainN
     return identifiers;
   });
   const symbols = world.symbolsAt(named.flat());
+  const rows = new Set(declared.filter(({ exported }) => exported).map(({ row }) => row));
   const vocabulary = new Map<string, readonly string[]>();
+  const forms = new Map<string, Form>();
   let offset = 0;
-  for (const [index, { row, file }] of declared.entries()) {
+  for (const [index, node] of declared.entries()) {
     const count = named[index]?.length ?? 0;
-    const files = symbols.slice(offset, offset + count).flatMap((symbol) => symbol?.declarations.flatMap((handle) => world.fileOf(handle) ?? []) ?? []);
+    const own = symbols.slice(offset, offset + count);
+    const files = own.flatMap((symbol) => symbol?.declarations.flatMap((handle) => world.fileOf(handle) ?? []) ?? []);
     offset += count;
-    const own = domainOfFile(file, domainNames);
-    vocabulary.set(row, own === null ? [...new Set(files.flatMap((each) => domainOfFile(each, domainNames) ?? []))].toSorted() : [own]);
+    const area = domainOfFile(node.file, domainNames);
+    vocabulary.set(node.row, area === null ? [...new Set(files.flatMap((each) => domainOfFile(each, domainNames) ?? []))].toSorted() : [area]);
+    forms.set(node.row, formOf(world, node, own, rows));
   }
-  return vocabulary;
+  return { vocabulary, forms };
 }
 
 // The server-only homes: one domain owns it, or its vocabulary picks the owner of an injected op.
@@ -296,8 +365,9 @@ function serverPlaced(domains: readonly string[], vocabulary: readonly string[])
 }
 
 // The five homes, for a function read by `packages` and, within the server, by `domains`. Logic several packages compute
-// is shared wire logic and stays in contracts, unless its area is one of `KIT_AREAS` and its text names no domain.
-function placed({ packages, domains, keptBy }: Consumers, vocabulary: readonly string[], kitArea: boolean): Home {
+// stays in contracts when it names a contracts or db type: a wire-meaning form (Core-0 §2). Logic that names nothing
+// from either is an engine, kit's; logic that reads their values and no type needs a ruling.
+function placed({ packages, domains, keptBy }: Consumers, vocabulary: readonly string[], form: Form): Home {
   if (keptBy.length > 0) {
     return { home: "contracts", target: [] };
   }
@@ -305,7 +375,10 @@ function placed({ packages, domains, keptBy }: Consumers, vocabulary: readonly s
     return { home: "unread", target: [] };
   }
   if (packages.length > 1) {
-    return { home: kitArea && vocabulary.length === 0 ? KIT_PACKAGE : "contracts", target: [] };
+    if (form.types.length > 0) {
+      return { home: "contracts", target: [] };
+    }
+    return { home: form.values.length === 0 ? KIT_PACKAGE : "needs-ruling", target: [] };
   }
   const [only = ""] = packages;
   return only === SERVER_PACKAGE ? serverPlaced(domains, vocabulary) : { home: "package", target: [only] };
@@ -380,6 +453,7 @@ function consumersOf(read: Readers, homes: ReadonlyMap<string, Placed>, domainNa
 interface Census {
   readonly readers: ReadonlyMap<string, Readers>;
   readonly vocabulary: ReadonlyMap<string, readonly string[]>;
+  readonly forms: ReadonlyMap<string, Form>;
   readonly domainNames: ReadonlySet<string>;
 }
 
@@ -387,7 +461,7 @@ interface Census {
 const WIRE_SHAPE: Placed = { home: "contracts", target: [], files: [] };
 
 // A node's home this round, from what its readers have settled so far.
-function homeOf({ row, file, kind, exported }: Declared, census: Census, homes: ReadonlyMap<string, Placed>): Placed | undefined {
+function homeOf({ row, kind, exported }: Declared, census: Census, homes: ReadonlyMap<string, Placed>): Placed | undefined {
   if (kind === "type" && exported) {
     return WIRE_SHAPE;
   }
@@ -396,8 +470,7 @@ function homeOf({ row, file, kind, exported }: Declared, census: Census, homes: 
     return undefined;
   }
   const consumers = consumersOf(read, homes, census.domainNames);
-  const kitArea = KIT_AREAS.has(CONTRACTS_AREA.exec(file)?.[1] ?? "");
-  return { ...placed(consumers, census.vocabulary.get(row) ?? [], kitArea), files: consumers.files };
+  return { ...placed(consumers, census.vocabulary.get(row) ?? [], census.forms.get(row) ?? NO_FORM), files: consumers.files };
 }
 
 function settle(declared: readonly Declared[], census: Census): ReadonlyMap<string, Placed> {
@@ -481,12 +554,13 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
   const domainNames = new Set(production.flatMap((source) => DOMAIN_FILE.exec(world.siteOf(source).file)?.[1] ?? []));
   const declared = production.filter((source) => world.siteOf(source).file.startsWith(CONTRACTS)).flatMap((source) => declaredIn(world, source));
   const productionFiles = new Set(production.map((source) => world.siteOf(source).file));
-  const census = { readers: readersOf(world, declared), vocabulary: vocabularyOf(world, declared, domainNames), domainNames };
+  const census = { readers: readersOf(world, declared), ...vocabularyOf(world, declared, domainNames), domainNames };
   const homes = settle(declared, census);
   const placedRows = declared.map(({ row, file }) => {
     const home: Placed = homes.get(row) ?? { home: "unread", target: [], files: [] };
     const consumers = consumersOf(census.readers.get(row) ?? emptyReaders(), homes, domainNames);
-    return { row, home, consumers, destination: destinationOf(file, home, consumers, { domainNames, productionFiles }) };
+    const form = census.forms.get(row) ?? NO_FORM;
+    return { row, home, consumers, form, destination: destinationOf(file, home, consumers, { domainNames, productionFiles, form }) };
   });
   const planned = new Map(placedRows.flatMap(({ row, destination: { to } }) => (to === null ? [] : [[row, to] as const])));
   const held = movingThisRound(declared, census.readers, planned);
@@ -495,7 +569,7 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
     if (!exported || kind === "type" || placedRow === undefined) {
       return [];
     }
-    const { home, consumers, destination } = placedRow;
+    const { home, consumers, destination, form } = placedRow;
     const to = held.has(row) ? null : destination.to;
     const leaves = home.home !== "contracts" && home.home !== "unread";
     return [
@@ -508,6 +582,7 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
         ...consumers,
         tests: [...(census.readers.get(row)?.tests ?? [])].toSorted(),
         vocabulary: census.vocabulary.get(row) ?? [],
+        form,
         home: home.home,
         target: home.target,
         to,

@@ -91,6 +91,20 @@ const TREE = {
     // the type home alone reads it: the lowest area is the one its reader may import
     "export const contractCap = (value: number): number => value - 1;",
   ].join("\n"),
+  // an engine in a product-named area: it names no contracts type and reads one kit module, so it extends that module
+  "packages/contracts/src/identity/handle.ts": [
+    'import { slugify } from "../../../kit/src/slug/index.ts";',
+    "export const handleOf = (value: string): string => slugify(value);",
+  ].join("\n"),
+  "packages/kit/src/slug/index.ts": "export const slugify = (value: string): string => value.toLowerCase();",
+  // a wire-meaning form: it names a contracts type, so two packages computing it keep it in contracts
+  "packages/contracts/src/chat/label.ts": [
+    'import type { ChatRoom } from "./room.ts";',
+    "export const roomLabel = (room: ChatRoom): string => room.name;",
+    // it reads a contracts value and names no type: a ruling picks
+    'export const LABEL_MARK = "#";',
+    "export const markLabel = (value: string): string => LABEL_MARK + value;",
+  ].join("\n"),
   // the session area is the sessions domain's vocabulary, though their names differ
   "packages/contracts/src/session/view.ts": "export const sessionView = (id: string): string => id;",
   [`${DOMAIN}/sessions/index.ts`]: "export const sessionsDomain = 1;",
@@ -126,10 +140,12 @@ const TREE = {
       "text/both.ts": ["pair"],
       "stats/spend.ts": ["spendOf"],
       "inference/reads.ts": ["sharedCap"],
+      "identity/handle.ts": ["handleOf"],
+      "chat/label.ts": ["roomLabel", "markLabel"],
     }),
     'import type { ChatRoom } from "../../../../../contracts/src/chat/room.ts";',
     "declare const room: ChatRoom;",
-    "export const played = [repairSheet({ hp: 1 }), healSheet({ hp: 1 }), viewSheet({ hp: 1 }), sheetLabel({ hp: 1 }), sheetKey({ hp: 1 }), buildPrompt(), HP_LIMIT, START_HP, typedHp(1), lower(squeeze('A')), pair({ hp: 1 }, room), spendOf(room), linkedHp(1), buildNotes(), cacheHp(1), serdeHp(1), sharedCap(1)];",
+    "export const played = [repairSheet({ hp: 1 }), healSheet({ hp: 1 }), viewSheet({ hp: 1 }), sheetLabel({ hp: 1 }), sheetKey({ hp: 1 }), buildPrompt(), HP_LIMIT, START_HP, typedHp(1), lower(squeeze('A')), pair({ hp: 1 }, room), spendOf(room), linkedHp(1), buildNotes(), cacheHp(1), serdeHp(1), sharedCap(1), handleOf('h'), roomLabel(room), markLabel('n')];",
   ].join("\n"),
   [`${DOMAIN}/chat/verbs/send.ts`]: [
     reads(FROM_DOMAIN, { "rpg/index.ts": ["sheetLabel"], "text/trim.ts": ["lower"], "text/both.ts": ["pair"], "stats/spend.ts": ["spendOf"] }),
@@ -146,8 +162,13 @@ const TREE = {
     "\n",
   ),
   "packages/client/src/view.ts": [
-    reads(FROM_CLIENT, { "text/trim.ts": ["clientOnly", "squeeze"], "rpg/index.ts": ["START_HP", "viewSheet"] }),
-    "export const shown = [clientOnly('a'), squeeze('b'), viewSheet({ hp: 3 }), START_HP];",
+    reads(FROM_CLIENT, {
+      "text/trim.ts": ["clientOnly", "squeeze"],
+      "rpg/index.ts": ["START_HP", "viewSheet"],
+      "identity/handle.ts": ["handleOf"],
+      "chat/label.ts": ["roomLabel", "markLabel"],
+    }),
+    "export const shown = [clientOnly('a'), squeeze('b'), viewSheet({ hp: 3 }), START_HP, handleOf('H'), roomLabel({ name: 'r' }), markLabel('m')];",
   ].join("\n"),
   "packages/client/src/features/rpg/lib/meter.ts": [reads(FROM_DOMAIN, { "text/trim.ts": ["featureOnly"] }), "export const meter = featureOnly('m');"].join(
     "\n",
@@ -190,36 +211,57 @@ test("each contracts function gets its home from its whole-program consumers, an
     "function dbOnly db|||| package:db",
     "function featureOnly client|||| package:client",
     "function floorHp |||engine.ts:viewSheet|rpg contracts:",
+    "function handleOf client,server|rpg||| kit:",
     "function healSheet server|rpg|||rpg package:rpg",
     "function keyPart server|rpg|||rpg package:rpg",
     "function linkedHp server|rpg|||rpg package:rpg",
     "function lower server|chat,rpg||| primitives:",
+    "function markLabel client,server|rpg|||chat needs-ruling:",
     "function noteHp server|rpg|||rpg package:rpg",
     "function pair server|chat,rpg|||chat,rpg needs-ruling:chat,rpg",
     "function promptHp server|rpg|||rpg package:rpg",
     "function repairSheet server|rpg|||rpg package:rpg",
+    "function roomLabel client,server|rpg|||chat contracts:",
     "function serdeHp server|rpg|primitives||rpg package:rpg",
     "function sessionView server||transport||sessions package:sessions",
-    "function sharedCap inference,server|rpg||| contracts:",
+    "function sharedCap inference,server|rpg||| kit:",
     "function sheetKey server|rpg|transport||rpg package:rpg",
     "function sheetLabel server|chat,rpg|||rpg owner-injected:rpg",
     "function sheetRoute server||transport||rpg package:rpg",
     "function spendOf server|chat,rpg|||stats owner-injected:stats",
-    "function squeeze client,server|rpg||| contracts:",
+    "function squeeze client,server|rpg||| kit:",
     "function truncHp server|rpg|||rpg package:rpg",
     "function typedHp server|rpg||engine.ts:TypedHp|rpg contracts:",
     "function unreadHelper ||||rpg unread:",
     "function viewSheet client,server|rpg|||rpg contracts:",
     "value HP_LIMIT server|rpg|||rpg package:rpg",
-    "value START_HP client,server|rpg|||rpg contracts:",
+    "value LABEL_MARK |||label.ts:markLabel|chat contracts:",
+    "value START_HP client,server|rpg|||rpg needs-ruling:",
   ]);
   // a declaration that leaves with no planned file says why, and one the law places in no single file lists the options
   expect(
     report.functions
       .flatMap(({ name, blockedBy, options }) => (blockedBy === null ? [] : [`${name}: ${blockedBy}${options.length > 0 ? ` ${options.join(" | ")}` : ""}`]))
       .toSorted(),
-  ).toEqual(["pair: needs-ruling", "sheetLabel: ports-tier", "spendOf: ports-tier"]);
+  ).toEqual([
+    "START_HP: needs-ruling stay in contracts | a new kit module named for its job",
+    "markLabel: needs-ruling stay in contracts | a new kit module named for its job",
+    "pair: needs-ruling",
+    "sharedCap: needs-ruling a new kit module named for its job",
+    "sheetLabel: ports-tier",
+    "spendOf: ports-tier",
+    "squeeze: needs-ruling a new kit module named for its job",
+  ]);
+  // the checker's form decides kit against contracts: a contracts type keeps a row, a contracts value asks a ruling
+  // that names it, and an engine reads only kit
+  expect(
+    report.functions
+      .filter(({ name }) => ["handleOf", "markLabel", "roomLabel"].includes(name))
+      .map(({ name, form }) => `${name} types=${form.types.join(",")} values=${form.values.join(",")} kit=${form.kit.join(",")}`)
+      .toSorted(),
+  ).toEqual(["handleOf types= values= kit=slug", "markLabel types= values=LABEL_MARK kit=", "roomLabel types=ChatRoom values= kit="]);
   expect(report.functionPlan.moves.map(({ row, to }) => `${row} -> ${to}`).toSorted()).toEqual([
+    "packages/contracts/src/identity/handle.ts:handleOf -> packages/kit/src/slug/index.ts",
     "packages/contracts/src/inference/reads.ts:capOf -> packages/inference/src/plan/reads.ts",
     "packages/contracts/src/inference/reads.ts:contractCap -> packages/inference/src/contract/reads.ts",
     "packages/contracts/src/rpg/engine.ts:HP_LIMIT -> packages/server/src/domain/rpg/substrate/engine.ts",

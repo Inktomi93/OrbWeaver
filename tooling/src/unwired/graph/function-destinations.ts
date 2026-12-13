@@ -10,8 +10,9 @@
 // - A db row goes to the one module its readers sit in. A server primitives row goes to the one primitives module its
 //   readers share, or to a new primitives module named after its contracts area, whose door file it becomes. Readers in
 //   several modules need a ruling between them.
-// - A kit row goes to the kit module named after its contracts area, through that module's door file, since every
-//   reader enters kit from another package; with no such module it needs a ruling. Only {@link KIT_AREAS} yield kit rows.
+// - A kit row goes through a kit module's door file, since every reader enters kit from another package: the one kit
+//   module its text reads. With none or several, and for logic that reads contracts values but no contracts type, a
+//   ruling picks.
 import { INFERENCE_TIERS } from "../../floor/shared-facts/inference-tiers.ts";
 import { placementOf, tierRank } from "../../floor/shared-facts/placement.ts";
 
@@ -54,15 +55,10 @@ const DOOR_FILE = "index.ts";
 const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
 const SERVER_PACKAGE = "server";
 const PRIMITIVES_AREA = "primitives";
-/**
- * The contracts areas with no product vocabulary, whose logic several packages compute may go to kit. Kit holds
- * generic engines and no domain words (Core-0 §2); every other contracts area names product vocabulary, so such logic
- * there is shared wire logic and stays. Admitting an area here is a recorded decision.
- */
-export const KIT_AREAS: ReadonlySet<string> = new Set<string>();
-
 /** The option that keeps a declaration where it is. */
 export const STAY_IN_CONTRACTS = "stay in contracts";
+/** The option that founds a kit module for an engine, its name the engine's job. */
+export const NEW_KIT_MODULE = "a new kit module named for its job";
 
 /** Where a leaving declaration goes: one file, or the options a ruling picks from, or neither when it is not planned. */
 export interface Destination {
@@ -70,10 +66,11 @@ export interface Destination {
   readonly options: readonly string[];
 }
 
-/** What the rules read beyond the row: the server domains and the production files of the program. */
+/** What the rules read beyond the row: the server domains, the production files of the program and the row's form. */
 export interface DestinationFacts {
   readonly domainNames: ReadonlySet<string>;
   readonly productionFiles: ReadonlySet<string>;
+  readonly form: { readonly kit: readonly string[] };
 }
 
 const UNPLANNED: Destination = { to: null, options: [] };
@@ -158,9 +155,10 @@ function inferenceDestination(file: string, files: readonly string[]): Destinati
   return lowest === undefined ? ruling([STAY_IN_CONTRACTS]) : planned(`${INFERENCE_ROOT}${lowest}/${fileBase(file)}`);
 }
 
-function kitDestination(file: string, { productionFiles }: DestinationFacts): Destination {
-  const door = `${KIT_ROOT}${areaOf(file)}/${DOOR_FILE}`;
-  return productionFiles.has(door) ? planned(door) : ruling([door, STAY_IN_CONTRACTS]);
+function kitDestination({ productionFiles, form }: DestinationFacts): Destination {
+  const doors = form.kit.map((module) => `${KIT_ROOT}${module}/${DOOR_FILE}`).filter((door) => productionFiles.has(door));
+  const [only] = doors;
+  return doors.length === 1 && only !== undefined ? planned(only) : ruling([...doors, NEW_KIT_MODULE]);
 }
 
 function packageDestination(file: string, { target, files }: Placed, consumers: Consumers, facts: DestinationFacts): Destination {
@@ -194,9 +192,11 @@ export function destinationOf(file: string, placed: Placed, consumers: Consumers
     case "primitives":
       return oneModule(`${SERVER_ROOT}${PRIMITIVES_AREA}/`, file, { files: placed.files, held: facts.productionFiles, founds: true });
     case "kit":
-      return kitDestination(file, facts);
-    case "contracts":
+      return kitDestination(facts);
     case "needs-ruling":
+      // a domain ruling names its domains; logic that reads contracts values and no type names none
+      return placed.target.length === 0 ? ruling([STAY_IN_CONTRACTS, NEW_KIT_MODULE]) : UNPLANNED;
+    case "contracts":
     case "owner-injected":
     case "unread":
       return UNPLANNED;
