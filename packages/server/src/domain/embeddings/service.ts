@@ -5,13 +5,12 @@
 // bound `store` verb + the indexer's caption generator as EXPLICIT deps here (domain-no-cross-verb /
 // domain-substrate-mediates-subsystems — the composition point is this file, never a verb-to-verb import).
 
-import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { AvatarAnalysis } from "./contract/results.ts";
-import type { EmbeddingLatches, EmbeddingsContext, EmbeddingsService } from "./contract/service.ts";
+import type { EmbeddingLatches, EmbeddingsAssemblyContext, EmbeddingsContext, EmbeddingsService } from "./contract/service.ts";
+import { createEmbeddingGenerationOps } from "./generation/target.ts";
 import { analyzeAvatarImage, avatarAnalysisCallsModel } from "./indexer/caption.ts";
 import { createImageAnalysisCounter, createImageIndexer } from "./indexer/image.ts";
-import { resolveTargetGeneration } from "./persistence/generation.ts";
 import { countOwnedVectors } from "./persistence/owned-vector-counts.ts";
 import { readTargetSnapshot } from "./persistence/space-state.ts";
 import { createAvatarAnalysisAvailability } from "./substrate/avatar-analysis-availability.ts";
@@ -36,8 +35,9 @@ export function createEmbeddingLatches(): EmbeddingLatches {
   return { avatarAnalysis: createAvatarAnalysisAvailability(), reportImageSpaceDegrade: createImageSpaceDegradeReport() };
 }
 
-export function createEmbeddingsService(input: DbAssemblyInput<EmbeddingsContext>): EmbeddingsService {
-  const ctx: EmbeddingsContext = { ...input, db: databaseForOwner(input.db) };
+export function createEmbeddingsService(input: EmbeddingsAssemblyContext): EmbeddingsService {
+  const base = { ...input, db: databaseForOwner(input.db) };
+  const ctx: EmbeddingsContext = { ...base, generations: createEmbeddingGenerationOps(base) };
   const store = createStore(ctx);
   const indexAsset = createImageIndexer(ctx, {
     store,
@@ -52,7 +52,7 @@ export function createEmbeddingsService(input: DbAssemblyInput<EmbeddingsContext
   return {
     purgeDisallowedImages: createPurgeDisallowedImages(ctx),
     indexAsset,
-    resolveGeneration: (ownerId, task, via) => resolveTargetGeneration(ctx, ownerId, task, via),
+    resolveGeneration: (ownerId, task, via) => ctx.generations.resolveTarget(ownerId, task, via),
     syncTargetGenerations: createSyncTargetGenerations(ctx),
     previewTargetMove: createPreviewTargetMove(ctx),
     targetSnapshot: (ownerId) => readTargetSnapshot(ctx.db, ownerId),

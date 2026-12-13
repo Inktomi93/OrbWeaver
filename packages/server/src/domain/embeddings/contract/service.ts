@@ -19,7 +19,7 @@ import type {
 } from "@orb/contracts/embeddings";
 import type { AssetCreatedEvent, CharacterUpdatedEvent, DomainEvent } from "@orb/contracts/events";
 import type { ResolveUserEnabled } from "@orb/contracts/identity";
-import type { CapabilityFacts, EmbedInputType } from "@orb/contracts/inference";
+import type { CapabilityFacts, EmbedInputType, SpaceMove, UserConnection } from "@orb/contracts/inference";
 import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { EmbedResult, ImageEmbedResult, SoleEmbedResult, SoleImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, SoleImageTextInput } from "@orb/contracts/role-clients";
@@ -37,6 +37,7 @@ import type {
   ChatId,
   ChatSegmentId,
   DocumentChunkId,
+  EmbedGenerationId,
   ImageEmbeddingId,
   ModelId,
   UserId,
@@ -86,6 +87,51 @@ export interface PinnedImageSpace {
   readonly generation: PinnedGeneration;
 }
 
+/** A target move a resolve would make now, without making it. */
+export interface PendingTargetMove {
+  readonly id: EmbedGenerationId;
+  readonly moves: boolean;
+  readonly connection: EmbeddingConnectionSnapshot;
+  readonly dims: number;
+  /** What the move changes about the encoder, against the facts the stored generation recorded. */
+  readonly spaceMove: SpaceMove;
+}
+
+/** The owner's target generation (`generation/target.ts`), bound by the composition root. */
+export interface EmbeddingGenerationOps {
+  /** Record one scope of a generation complete for its owner, and announce the promotion when this completion made it. */
+  readonly completeScope: (input: {
+    readonly ownerId: UserId;
+    readonly scope: VectorScope;
+    readonly generation: GenerationReceipt;
+    readonly onlyIf?: SQL | undefined;
+  }) => Promise<void>;
+  /** The owner's target generation for `task`, moving the stored target first when the binding now resolves
+   *  elsewhere. A move probes the new width before it purges anything. `via` defaults to `task`. */
+  readonly resolveTarget: (ownerId: UserId, task: EmbeddingTask, via?: EmbeddingTask) => Promise<PinnedGeneration>;
+  /** The image route and its target, chosen and published inside one owner binding snapshot. */
+  readonly resolveImageTarget: (ownerId: UserId) => Promise<PinnedImageSpace | null>;
+  /** {@link EmbeddingGenerationOps.resolveTarget} inside binding settlement's owner queue, with the generation a probe
+   *  already proved. */
+  readonly landProvenTarget: (
+    ownerId: UserId,
+    target: { readonly task: EmbeddingTask; readonly via: EmbeddingTask },
+    proven: EmbedGenerationId,
+  ) => Promise<PinnedGeneration>;
+  /** Prove a space's width within the runtime's bound before publishing or purging a generation.
+   *  @throws `SpaceMismatchError` when the embedder makes another width. */
+  readonly probeWidth: (connection: EmbeddingConnectionSnapshot, via: EmbeddingTask, dims: number) => Promise<void>;
+  /** Would the owner's stored target move to what `via` resolves to now, or to `previewConnection` as if it were
+   *  bound? Read-only; a binding that cannot resolve throws. */
+  readonly pendingTargetMove: (args: {
+    readonly ownerId: UserId;
+    readonly task: EmbeddingTask;
+    readonly via: EmbeddingTask;
+    readonly previewConnection?: UserConnection | undefined;
+    readonly signal: AbortSignal;
+  }) => Promise<PendingTargetMove>;
+}
+
 export type ResolveEmbeddingConnection = ResolveEmbeddingConnectionOp<EmbeddingConnectionSnapshot, AbortSignal>;
 
 /** Re-read a character card's embeddable text by id. `undefined` when deleted between emit and handler. */
@@ -132,6 +178,8 @@ export type PrecomputedEmbeddingOp = (
 /** The DI bundle the embeddings verbs close over (assembled at `entry/`, surfaced via `context.ts`). */
 export interface EmbeddingsContext {
   readonly logger: Logger;
+  /** The target-generation ops, bound over this context by the composition root. */
+  readonly generations: EmbeddingGenerationOps;
   /** This root's latches, built once by its composition root. */
   readonly latches: EmbeddingLatches;
   readonly scheduleTimeout: ScheduleOp;
@@ -177,7 +225,7 @@ export interface EmbeddingsContext {
   readonly onTargetPromoted: (ownerId: UserId) => void;
 }
 
-export type EmbeddingsAssemblyContext = DbAssemblyInput<EmbeddingsContext>;
+export type EmbeddingsAssemblyContext = DbAssemblyInput<Omit<EmbeddingsContext, "generations">>;
 
 export interface EmbeddingsService {
   readonly purgeDisallowedImages: () => Promise<void>;
@@ -185,7 +233,7 @@ export interface EmbeddingsService {
     assetId: AssetId,
     options: { readonly force?: boolean; readonly embedderChanged?: boolean | undefined; readonly signal: AbortSignal },
   ) => Promise<StoreResult | null>;
-  readonly resolveGeneration: (ownerId: UserId, task: EmbeddingTask, via?: EmbeddingTask) => Promise<PinnedGeneration>;
+  readonly resolveGeneration: EmbeddingGenerationOps["resolveTarget"];
   /** Bring the owner's stored targets in line with what their vector bindings resolve to now, moving any that
    *  differ (which queues the rebuild through {@link EmbeddingsContext.onTargetGenerationMoved}). A binding that
    *  cannot resolve yet moves nothing and does not throw: its first write after it can resolve moves it. Every move

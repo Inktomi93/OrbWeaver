@@ -6,7 +6,6 @@ import { GenerationSupersededError } from "#primitives/embedding-generation";
 import { AssetFileCorruptError, AssetFileMissingError } from "../contract/errors.ts";
 import type { EmbedPassParams } from "../contract/params.ts";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
-import { completeGenerationScope, resolveImageTargetGeneration } from "../persistence/generation.ts";
 
 const ASSET_OUTCOMES = ["written", "skipped", "failed"] as const;
 type AssetOutcome = (typeof ASSET_OUTCOMES)[number];
@@ -89,16 +88,16 @@ function recordReceipt(ownerId: UserId | null, result: StoreResult | null, recei
 
 async function completeImageSweep(ctx: EmbeddingsContext, ownerId: UserId | null, receipts: ReadonlyMap<UserId, StoreResult>): Promise<void> {
   for (const [spaceOwnerId, receipt] of receipts) {
-    const resolved = await resolveImageTargetGeneration(ctx, spaceOwnerId);
+    const resolved = await ctx.generations.resolveImageTarget(spaceOwnerId);
     const generation = resolved?.generation;
     if (generation !== undefined && generation.id === receipt.generationId && generation.epoch === receipt.generationEpoch) {
-      await completeGenerationScope(ctx, { ownerId: spaceOwnerId, scope: "images", generation });
+      await ctx.generations.completeScope({ ownerId: spaceOwnerId, scope: "images", generation });
     }
   }
   if (ownerId !== null && !receipts.has(ownerId)) {
-    const resolved = await resolveImageTargetGeneration(ctx, ownerId);
+    const resolved = await ctx.generations.resolveImageTarget(ownerId);
     if (resolved !== null) {
-      await completeGenerationScope(ctx, { ownerId, scope: "images", generation: resolved.generation });
+      await ctx.generations.completeScope({ ownerId, scope: "images", generation: resolved.generation });
     }
   }
 }

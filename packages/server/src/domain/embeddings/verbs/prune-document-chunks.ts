@@ -9,7 +9,6 @@
 import type { PruneDocumentChunksParams, PruneDocumentChunksResult } from "@orb/contracts/embeddings";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
 import { pruneDocumentChunks } from "../persistence/clear.ts";
-import { resolveTargetGeneration } from "../persistence/generation.ts";
 import { loadDocumentOwnerForPrune } from "../persistence/queries.ts";
 
 export function createPruneDocumentChunks(ctx: EmbeddingsContext): EmbeddingsService["pruneDocumentChunks"] {
@@ -18,7 +17,7 @@ export function createPruneDocumentChunks(ctx: EmbeddingsContext): EmbeddingsSer
     if (ownerId === null) {
       return { rowsDeleted: 0 };
     }
-    const generation = await resolveTargetGeneration(ctx, ownerId, "embed");
+    const generation = await ctx.generations.resolveTarget(ownerId, "embed");
     return { rowsDeleted: await pruneDocumentChunks(ctx.db, params.documentId, params.keepCount, generation.id) };
   };
 }

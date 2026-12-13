@@ -13,7 +13,6 @@ import type { CharacterId, UserId } from "@orb/kit/ids";
 import { GenerationSupersededError } from "#primitives/embedding-generation";
 import type { EmbedPassParams } from "../contract/params.ts";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
-import { completeGenerationScope, resolveTargetGeneration } from "../persistence/generation.ts";
 import { requireTaskModel } from "../substrate/task-model.ts";
 
 interface CardSweep {
@@ -92,12 +91,12 @@ export function createEmbedCorpus(ctx: EmbeddingsContext, deps: { readonly store
 
 async function completeCardSweep(ctx: EmbeddingsContext, ownerId: UserId | null, receipts: ReadonlyMap<UserId, StoreResult>): Promise<void> {
   for (const [spaceOwnerId, receipt] of receipts) {
-    const generation = await resolveTargetGeneration(ctx, spaceOwnerId, "embed");
+    const generation = await ctx.generations.resolveTarget(spaceOwnerId, "embed");
     if (generation.id === receipt.generationId && generation.epoch === receipt.generationEpoch) {
-      await completeGenerationScope(ctx, { ownerId: spaceOwnerId, scope: "cards", generation });
+      await ctx.generations.completeScope({ ownerId: spaceOwnerId, scope: "cards", generation });
     }
   }
   if (ownerId !== null && !receipts.has(ownerId)) {
-    await completeGenerationScope(ctx, { ownerId, scope: "cards", generation: await resolveTargetGeneration(ctx, ownerId, "embed") });
+    await ctx.generations.completeScope({ ownerId, scope: "cards", generation: await ctx.generations.resolveTarget(ownerId, "embed") });
   }
 }

@@ -1,4 +1,4 @@
-// @subject packages/server/src/domain/embeddings/persistence/generation.ts
+// @subject packages/server/src/domain/embeddings/generation/target.ts
 // A generation records the non-secret facts that defined its space when it is minted, and the embedder-change preview
 // compares them with the proposed encoder's: it names a fact that moves, and says so when the earlier generation recorded
 // none (one minted before facts were kept) instead of inventing a comparison.
