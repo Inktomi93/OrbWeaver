@@ -137,5 +137,30 @@ test("a host's leave that commits after the nominee's accept leaves the new host
   expect(await hostOf(root, room)).toEqual([room.nominee.userId]);
   const chat = await root.services.chat.getChat({ principal: room.nominee, chatId: room.chatId });
   expect(chat.archived).toBe(false);
-  expect(chat.participants.find((seat) => seat.userId === room.host.userId)?.leftSeq).not.toBeNull();
+  // The roster lists present seats only: the old host left, and the nominee stays as the room's one human.
+  expect(chat.participants.flatMap((seat) => (seat.userId === null ? [] : [seat.userId]))).toEqual([room.nominee.userId]);
+});
+
+test("a re-nomination while the accept prepares its swap refuses the first nominee as not the nominee", async () => {
+  await using root = await createServerHarness(MULTI_HUMAN);
+  const room = await nominatedRoom(root, true);
+  const other = await root.principalFor((await root.actor()).id);
+  const invite = await seedChatInvite(root, { principal: room.host, chatId: room.chatId, input: { invitedHandle: other.handle } });
+  await (await root.internalCallerFor(other.userId)).invites.acceptInvite({ inviteId: invite.inviteId });
+  const getCard = root.services.character.getCard.bind(root.services.character);
+  let renominated = false;
+  // The host moves the offer to another member inside the window between the accept's gate and its swap.
+  vi.spyOn(root.services.character, "getCard").mockImplementation(async (params) => {
+    if (!renominated) {
+      renominated = true;
+      await root.services.chat.nominateHostHandoff({ principal: room.host, chatId: room.chatId, userId: other.userId });
+    }
+    return getCard(params);
+  });
+  await expect(root.services.chat.acceptHostHandoff({ principal: room.nominee, chatId: room.chatId })).rejects.toMatchObject({
+    code: CHAT_OP_CODES.notTurnOwner,
+  });
+  expect(renominated).toBe(true);
+  expect(await hostOf(root, room)).toEqual([room.host.userId]);
+  expect((await root.services.chat.getChat({ principal: room.nominee, chatId: room.chatId })).pendingHostUserId).toBe(other.userId);
 });

@@ -3,10 +3,12 @@
 import type { HandoffHealArgs } from "@orb/contracts/chat";
 import type { ConsentingHostId, UserId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
-import type { HandoffAcceptance, PendingHandoff } from "#server/domain/chat/contract/handoff-barrier.ts";
+import type { HandoffAcceptance } from "#server/domain/chat/contract/handoff-barrier.ts";
 import type { requireHandoffAcceptance } from "#server/domain/chat/guard.ts";
+import type { loadPendingHandoff } from "#server/domain/chat/persistence/queries.ts";
 
 type Pending = Extract<HandoffAcceptance, { kind: "pending" }>;
+type PendingHandoff = Awaited<ReturnType<typeof loadPendingHandoff>>;
 
 test("the accept gate's pending answer carries the consenting outgoing host", () => {
   expectTypeOf<Awaited<ReturnType<typeof requireHandoffAcceptance>>>().toEqualTypeOf<HandoffAcceptance>();

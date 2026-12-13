@@ -17,6 +17,7 @@ import type {
   ChatReasoningPart,
   ContentSignatures,
   DurableChatBusEvent,
+  HandoffOffer,
   HistoryFloorSeq,
   JoinHistoryVisibility,
   MessageView,
@@ -70,7 +71,6 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { captureParticipantRole } from "#primitives/role-data";
 import type { ContinueSnapshot } from "../contract/continuation.ts";
 import type { RetainedCanonContributions } from "../contract/generation-observation.ts";
-import type { PendingHandoff } from "../contract/handoff-barrier.ts";
 import { parseChatMetadata } from "../contract/metadata.ts";
 import type { DeliveredCue } from "../contract/results.ts";
 import type { ChatEventBounds } from "../contract/views.ts";
@@ -281,6 +281,9 @@ export async function loadChatRow(db: Db, chatId: ChatId): Promise<ChatRow | und
   const r = rows.at(0);
   return r ? toChatRow(r) : undefined;
 }
+
+/** A room's host-handoff nomination: none, or the nominee with the offer that qualifies them. */
+type PendingHandoff = { readonly kind: "none" } | { readonly kind: "nominated"; readonly nomineeUserId: UserId; readonly offer: HandoffOffer };
 
 /** Read the chat's pending host-handoff NOMINATION — the nominee AND the property offer that qualifies it,
  *  as ONE value, because they are one nomination: `acceptHostHandoff` must never execute an offer without
