@@ -1,0 +1,8 @@
+[
+  {
+    "path": "a.tsx",
+    "line": 7,
+    "token": "justify-end",
+    "reason": "unproven: Row is not an import"
+  }
+]

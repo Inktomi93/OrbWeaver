@@ -71,6 +71,20 @@ test("the fixture population holds the second-script suite", () => {
   expect(suites.map(({ name }) => name)).toContain("plugin-node-sources/tests-schemas");
 });
 
+// A package without the engine line runs in the runner's 2.1 compatibility mode in a real run while its fixtures
+// still pass, so the engine is checked per package rather than forced with `--compat off` here.
+const ENGINE_LINE = /^engine: "2\.2"$/mu;
+const codemodNames = readdirSync(CODEMODS, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort();
+
+forEachNonEmpty(codemodNames, "codemod packages", (name) => {
+  test(`codemod package runs on the 2.2 engine: ${name}`, () => {
+    expect(readFileSync(join(CODEMODS, name, "codemod.yaml"), "utf8")).toMatch(ENGINE_LINE);
+  });
+});
+
 forEachNonEmpty(suites, "codemod fixture suites", ({ name, dir, fixtures }) => {
   test(`codemod fixtures pass: ${name}`, { timeout: 60_000 }, () => {
     const script = join(dir, SCRIPT_BY_FIXTURES[fixtures] ?? TRANSFORM);
