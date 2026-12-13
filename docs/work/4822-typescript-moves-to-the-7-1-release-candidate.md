@@ -1,7 +1,7 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-12
+updated: 2026-12-13
 priority: P3
 challenge: A
 scores: 2,2,2,2,2
@@ -12,7 +12,7 @@ area: plugins
 
 ## What
 
-Three TypeScript pins differ. `@typescript/native` (`pnpm-workspace.yaml`) is `npm:typescript@7.1.0-beta`, the compiler `pnpm typecheck` and the checker tooling run, and the dependency-cruiser override points at the same beta; npm's `rc` tag is now `7.1.1-rc`, and dependency-cruiser 18.8 and later support the 7.1 native compiler in a stable release. `@orb/plugin-toolchain` depends on `typescript` `^6.0.3` as the runtime compiler that builds and checks every plugin, the buddy's `check` command included. The workspace `typescript` stays `npm:@typescript/typescript6@6.0.2`, the compatibility build typescript-eslint needs. Move the native compiler and the dependency-cruiser override to the 7.1 release candidate, then to 7.1 final when it ships, and move the plugin toolchain onto 7.1 with its compiler host, overlay file source and author templates. typescript-eslint 8.73 added `projectService.EXPERIMENTAL_backend`, which runs the 7.1 native parser over IPC: trial it on the type-aware lint once the native compiler sits on the candidate, and record whether it can replace the TS6 compatibility build and what it costs in lint time and memory.
+Three TypeScript pins differ. `@typescript/native` (`pnpm-workspace.yaml`) is `npm:typescript@7.1.0-beta`, the compiler `pnpm typecheck` and the checker tooling run, and the dependency-cruiser override points at the same beta; npm's `rc` tag is now `7.1.1-rc`, and dependency-cruiser 18.8 and later support the 7.1 native compiler in a stable release. `@orb/plugin-toolchain` depends on `typescript` `^6.0.3` as the runtime compiler that builds and checks every plugin, the buddy's `check` command included. The workspace `typescript` stays `npm:@typescript/typescript6@6.0.2`, the compatibility build typescript-eslint needs. Move the native compiler and the dependency-cruiser override to the 7.1 release candidate, then to 7.1 final when it ships, and move the plugin toolchain onto 7.1 with its compiler host, overlay file source and author templates. The candidate settles the API into the `sync`, `async`, `fs`, `ast`, `ast/is` and `ast/factory` entry points, with snapshots built by `createSnapshot` and moved by `snapshot.update` over layered file systems: port every tooling reader of the beta API (the unwired graph, the mutation checker, the checker tooling, `tooling/src/floor/`) to those doors. The candidate also checks a distributed conditional branch strictly, so a constraint written against the original type parameter no longer holds inside it: fix each new `tsc` error at its type, never by suppression. Pin `lib` and `target` to the stable `es2026` instead of `esnext` where the program allows it, and replace hand-rolled get-or-set on a `Map` with `getOrInsert` or `getOrInsertComputed` where every runtime target supports it. typescript-eslint 8.73 added `projectService.EXPERIMENTAL_backend`, which runs the 7.1 native parser over IPC: trial it on the type-aware lint once the native compiler sits on the candidate, and record whether it can replace the TS6 compatibility build and what it costs in lint time and memory. Owner: the move to 7.1 is agreed; it is not a question.
 
 ## Why
 
