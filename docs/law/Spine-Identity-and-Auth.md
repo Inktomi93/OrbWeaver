@@ -320,7 +320,7 @@ The sanctioned `Principal`/credential construction and cookie sites; everything 
   what reaches every owner- and admin-gated tRPC surface (admin-gated meaning owner ∪ admin,
   `ROLES_FOR_GLOBAL_ACTION.admin`). `ownerFallbackAllowed` is what defends that boundary.
 - `packages/server/src/entry/auth/principal-mint.ts` — `mintPrincipal`, the one constructor of the branded `Principal`. A
-  literal, a spread or a `satisfies` check fails `tsc`. dependency-cruiser `principal-mint-owners` limits its
+  literal, a spread or a `satisfies` check fails `tsc`. policy `mint-importers-principal` limits its
   importers to `seam.ts` and `packages/server/src/entry/compose/chat.ts`. The HARD `orb/principal-*` rules in `eslint.config.ts` name the
   functions that may call it or return a bare `Principal`, and refuse the assertion and literal spellings `tsc`
   accepts. Those rules key on the name `Principal`, so `orb/principal-alias` refuses every rename of it:

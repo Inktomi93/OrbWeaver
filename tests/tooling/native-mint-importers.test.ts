@@ -1,5 +1,5 @@
 // A mint module admits a value import only from the importers its MINT_IMPORTERS row lists, and a type import from
-// anyone: every row's rule refuses a planted value import from a module it does not list.
+// anyone unless the row refuses type imports: every row's rule refuses a planted import from a module it does not list.
 import { expect, test } from "@orb/testkit/tooling";
 import { MINT_IMPORTERS } from "../../.dependency-cruiser.ts";
 import { cruiseRules, unresolvable } from "./_native-cruise.ts";
@@ -37,9 +37,13 @@ test.for(ROWS)("$rule refuses a value import from a module it does not list", as
   expect(violations.map(({ from }) => from).toSorted()).toEqual(tests ? [STRANGER] : [STRANGER, TEST].toSorted());
 });
 
-test.for(ROWS)("$rule admits a type import from any module", async ({ rule, mint }, { plantedTree }) => {
-  const root = await plantedTree({ [mint]: MINTED, [STRANGER]: typeImport(STRANGER, mint) });
-  const violations = await cruiseRules(root, [STRANGER], [rule]);
-  expect(unresolvable(violations)).toEqual([]);
-  expect(violations).toEqual([]);
-});
+test.for(ROWS)(
+  "$rule judges a type import from a module it does not list by its typeImports mode",
+  async ({ rule, mint, importers, typeImports }, { plantedTree }) => {
+    const owner = plantedAt(Object.keys(importers)[0] ?? "");
+    const root = await plantedTree({ [mint]: MINTED, [owner]: typeImport(owner, mint), [STRANGER]: typeImport(STRANGER, mint) });
+    const violations = await cruiseRules(root, [owner, STRANGER], [rule]);
+    expect(unresolvable(violations)).toEqual([]);
+    expect(violations.map(({ from }) => from)).toEqual(typeImports === "refused" ? [STRANGER] : []);
+  },
+);
