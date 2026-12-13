@@ -548,5 +548,10 @@ patchedDependencies:
   # selector-no-unmatchable admits :only-child on ::view-transition-old/new, children of their image pair (css-view-transitions-1).
   stylelint@18.2.0: patches/stylelint@18.2.0.patch
   codemod@2.2.1: patches/codemod@2.2.1.patch
+  # no-unsafe-class-instance-assignment judged an operand of `??`, `||`, `&&` or `?:` against its own contextual type, which
+  # TypeScript sets to the left operand's type for the right of `??`, so a thrown fallback read as stored in the class. The
+  # patch judges each operand against the whole expression's context. A bump must port it;
+  # tests/tooling/eslint-class-instance-patch.test.ts holds both directions.
+  "@typescript-eslint/eslint-plugin@8.75.0": patches/@typescript-eslint__eslint-plugin@8.75.0.patch
 
 nodeOptions: "--max-old-space-size=16384"

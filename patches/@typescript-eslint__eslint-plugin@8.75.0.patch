@@ -1,0 +1,56 @@
+diff --git a/dist/rules/no-unsafe-class-instance-assignment.js b/dist/rules/no-unsafe-class-instance-assignment.js
+index 148e62a0eaf6efaaa3d23dfb5c077cc6d4cb140f..c01daed70385ea67be3a85181015d826bd66f487 100644
+--- a/dist/rules/no-unsafe-class-instance-assignment.js
++++ b/dist/rules/no-unsafe-class-instance-assignment.js
+@@ -172,7 +172,17 @@ exports.default = (0, util_1.createRule)({
+                     findViolation(sourceIndexType, targetIndexType, false));
+             });
+         }
+-        function checkSite(node) {
++        // An operand of `??`, `||`, `&&` or `?:` is judged against what the whole expression is assigned to. TypeScript
++        // gives the right operand of `??` and `||` the left operand's type as its context, which no assignment stores into.
++        function outermostChoice(node) {
++            let outer = node;
++            while ((outer.parent?.type === utils_1.AST_NODE_TYPES.LogicalExpression) ||
++                (outer.parent?.type === utils_1.AST_NODE_TYPES.ConditionalExpression && outer.parent.test !== outer)) {
++                outer = outer.parent;
++            }
++            return outer;
++        }
++        function checkSite(node, contextNode = node) {
+             switch (node.type) {
+                 case utils_1.AST_NODE_TYPES.ArrowFunctionExpression:
+                 case utils_1.AST_NODE_TYPES.ConditionalExpression:
+@@ -181,7 +191,7 @@ exports.default = (0, util_1.createRule)({
+                 case utils_1.AST_NODE_TYPES.SequenceExpression:
+                     return;
+             }
+-            const contextualType = checker.getContextualType(services.esTreeNodeToTSNodeMap.get(node));
++            const contextualType = checker.getContextualType(services.esTreeNodeToTSNodeMap.get(contextNode));
+             if (!contextualType) {
+                 return;
+             }
+@@ -228,8 +238,9 @@ exports.default = (0, util_1.createRule)({
+             },
+             CallExpression: checkArguments,
+             ConditionalExpression(node) {
+-                checkSite(node.consequent);
+-                checkSite(node.alternate);
++                const outer = outermostChoice(node);
++                checkSite(node.consequent, outer);
++                checkSite(node.alternate, outer);
+             },
+             JSXExpressionContainer(node) {
+                 if (node.expression.type !== utils_1.AST_NODE_TYPES.JSXEmptyExpression) {
+@@ -237,8 +248,9 @@ exports.default = (0, util_1.createRule)({
+                 }
+             },
+             LogicalExpression(node) {
+-                checkSite(node.left);
+-                checkSite(node.right);
++                const outer = outermostChoice(node);
++                checkSite(node.left, outer);
++                checkSite(node.right, outer);
+             },
+             NewExpression: checkArguments,
+             'ObjectExpression > Property'(node) {
