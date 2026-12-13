@@ -270,9 +270,10 @@ and enabled, so a disabled host stands as a departed one. Its `consents` variant
 `tsc` refuses a raw `UserId` at those ops, as `tests/server/domain/chat/substrate/participants-humans.test-d.ts`
 shows, and `orb/no-unsafe-cast` refuses a second mint: a cast, a type or assertion predicate that adds the brand, an
 overload whose brand return its implementation does not declare, a zod `custom` schema named by the brand, and a
-predicate or cast that names a type parameter over an untyped value, through `as` or an angle-bracket cast. A cast
-of a typed value to a type parameter, such as `raw as T` with `raw: string`, stays outside the checker; `castId` in
-`packages/kit/src/ids/index.ts` has that shape.
+predicate or cast that names a type parameter over an untyped value, through `as` or an angle-bracket cast. It also
+refuses a cast of a typed value to a type parameter whose constraint admits the value's type, such as `raw as T` with
+`raw: string`, because the caller can instantiate the parameter as a brand; `castId` in `packages/kit/src/ids/index.ts`
+has that shape and mints there.
 
 ## 2d. Who owns what — the map is derived, not written here
 

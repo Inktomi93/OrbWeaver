@@ -416,8 +416,11 @@ export const createCharacterSchema = z
 export type CreateCharacterInput = z.infer<typeof createCharacterSchema>;
 
 /** Clamp a string to `max` (null/undefined pass through) — the string half of the import repair. */
-function clampStr<T extends string | null | undefined>(v: T, max: number): T {
-  return typeof v === "string" && v.length > max ? (v.slice(0, max) as T) : v;
+function clampStr(v: string, max: number): string;
+function clampStr(v: string | undefined, max: number): string | undefined;
+function clampStr(v: string | null | undefined, max: number): string | null | undefined;
+function clampStr(v: string | null | undefined, max: number): string | null | undefined {
+  return typeof v === "string" && v.length > max ? v.slice(0, max) : v;
 }
 
 /**

@@ -631,6 +631,23 @@ test.for([
     source: "export function a<T>(value: unknown): T {\n  return <T>value;\n}",
     found: "cast of an untyped value to a type parameter",
   },
+  // A typed value cast to a type parameter becomes whatever the caller instantiates, a brand included, unless the
+  // parameter's constraint excludes the value's type.
+  {
+    name: "a cast of a plain string to an unconstrained type parameter",
+    source: "export function a<T>(value: string): T {\n  return value as T;\n}",
+    found: "typed value to a type parameter",
+  },
+  {
+    name: "a cast of a plain string to a type parameter constrained to string",
+    source: "export function a<T extends string>(value: string): T {\n  return value as T;\n}",
+    found: "typed value to a type parameter",
+  },
+  {
+    name: "an angle-bracket cast of a plain string to a type parameter",
+    source: "export function a<T>(value: string): T {\n  return <T>value;\n}",
+    found: "typed value to a type parameter",
+  },
   {
     name: "a cast of a typed value to its own type parameter",
     source: "export function a<T extends string>(value: T | number): T {\n  return value as T;\n}",
@@ -683,6 +700,12 @@ test.for([
   const messages = lint(scratch, FILE, source);
   expect(messages).toHaveLength(found === null ? 0 : 1);
   expect(messages).not.toContainEqual(expect.not.stringContaining(found ?? ""));
+});
+
+test("a mint home casts a plain string to its type parameter, as castId does; the same line elsewhere is refused", ({ scratch }) => {
+  const source = "export function a<T>(value: string): T {\n  return value as T;\n}";
+  expect(lint(scratch, MINT_FILE, source)).toEqual([]);
+  expect(lint(scratch, FILE, source)).toEqual([expect.stringContaining("typed value to a type parameter")]);
 });
 
 test("a mint home makes a number brand from a plain number; the same line elsewhere is refused", ({ scratch }) => {

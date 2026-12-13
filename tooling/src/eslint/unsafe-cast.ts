@@ -30,6 +30,8 @@ const PAGE_REALM = "runs in the page as a Playwright evaluate callback, where th
 // reads are checked, and a deeper re-spelling of the contract would be a second copy that drifts.
 const PAGE_SEAM = "a page read checked at the page→Node seam on its container and every field the Node side reads, then named as its contract";
 
+const RPG_PATCH_MERGE =
+  "a merge of a tool or hand patch over a snapshot state names the base's type before any check: every durable write parses the merged state with `rpgSnapshotStateSchema` first (`writeStagedSnapshotAndJournal`, `writeResyncedSnapshot` and the hand edit in `snapshot-edit.ts`)";
 const SHAPE_KEEPING_WALK =
   "a shape-keeping walk: every string leaf is replaced by a string and every array and plain object is rebuilt with the same members, so the caller's type holds for the copy";
 
@@ -192,7 +194,24 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     value:
       "the refusal-input helper names a deliberately invalid value as the type a refusal test hands the product, so the product's own parser is what refuses it",
   },
-  "packages/server/src/domain/rpg/substrate/hidden-spans.ts": { "Object.fromEntries(entries)": SHAPE_KEEPING_WALK },
+  "packages/server/src/domain/rpg/substrate/hidden-spans.ts": {
+    "Object.fromEntries(entries)": SHAPE_KEEPING_WALK,
+    "stripHiddenSpans(value).content": SHAPE_KEEPING_WALK,
+    "value.map((entry: unknown) => stripHiddenDeep(entry))": SHAPE_KEEPING_WALK,
+  },
+  "packages/server/src/domain/rpg/substrate/merge.ts": {
+    'mergeAt(base as Record<string, unknown>, patch, { locks: fieldLocks, sink: null }, "")': RPG_PATCH_MERGE,
+    'mergeAt(base as Record<string, unknown>, patch, { locks: fieldLocks, sink: suppressed }, "")': RPG_PATCH_MERGE,
+  },
+  "packages/client/src/data/use-gated-query.ts": {
+    // biome-ignore lint/style/useNamingConvention: a home key is the cast operand's source text, here a module constant.
+    GATED_OFF_KEY:
+      "the gated-off options run no query: `skipToken` keeps the key from reaching a query function, and the result is read only as the gate's empty state, so no reader holds the key as the caller's type",
+  },
+  "packages/kit/src/zod-schema/index.ts": {
+    "twin(schema)":
+      "a brand-transparent transform: `z.core.clone` keeps the schema's class and def kind, so the strict twin is the caller's own schema type; a switch over zod's kinds cannot carry the caller's type parameter",
+  },
   "tooling/src/snap/ops/session.ts": {
     "{ cpuRate, network }": `${MINT_RULING}: \`appliedLoadEmulation\` is the one mint of an \`AppliedLoadEmulation\`, over the rate and network \`applyLoadEmulation\` just sent the pages, or the unemulated state`,
   },
@@ -269,6 +288,8 @@ const MINTED_BY_CUSTOM_SCHEMA =
   "a zod `custom` schema named by a brand mints it from whatever its callback lets through: parse with the brand's schema (`typeIdSchema`, `brandedId`), or mint it at a home seam";
 const GENERIC_CAST =
   "a cast of an untyped value to a type parameter names it whatever the caller asks for, a brand or a contract included: take the schema that checks it";
+const GENERIC_TYPED_CAST =
+  "a cast of a typed value to a type parameter names it whatever the caller instantiates, a brand included: return a value of the parameter's own type, or mint at a home seam";
 const GENERIC_PREDICATE =
   "a predicate that names a type parameter over an untyped value narrows it to whatever the caller asks for, a brand or a contract included: take the schema that checks it";
 
@@ -372,13 +393,36 @@ function isOpaque(checker: ts.TypeChecker, type: ts.Type): boolean {
 // A cast to a type parameter, alone or beside `null` and `undefined`, from a value whose every arm the parameter does not
 // already hold is opaque: `(raw ?? fallback) as T` adds `T` to the `{}` arm as blindly as `raw as T` adds it to `unknown`.
 function launders(checker: ts.TypeChecker, target: ts.Type, carried: ts.Type): boolean {
+  const added = addedToParameters(checker, target, carried);
+  const port = ts6OpaquePort(checker);
+  return added !== null && added.length > 0 && added.every((arm) => settle(opaqueArm(port, arm)));
+}
+
+// The type parameters a cast names, alone or beside `null` and `undefined`, and the arms of the value it names as one:
+// each arm the parameter does not already hold. Null when the target is not a type parameter.
+function addedToParameters(checker: ts.TypeChecker, target: ts.Type, carried: ts.Type): readonly ts.Type[] | null {
   const named = (target.isUnion() ? target.types : [target]).filter((arm) => !isNullish(arm));
   if (named.length === 0 || !named.every((arm) => arm.isTypeParameter())) {
-    return false;
+    return null;
   }
-  const port = ts6OpaquePort(checker);
-  const added = (carried.isUnion() ? carried.types : [carried]).filter((arm) => !(isNullish(arm) || checker.isTypeAssignableTo(arm, target)));
-  return added.length > 0 && added.every((arm) => settle(opaqueArm(port, arm)));
+  return (carried.isUnion() ? carried.types : [carried]).filter((arm) => !(isNullish(arm) || checker.isTypeAssignableTo(arm, target)));
+}
+
+// A typed value cast to a type parameter becomes whatever the caller instantiates it with. Every base type has a brand
+// subtype (a string brand, a phantom mark on a number or a list, a witness on an object), so an arm the constraint
+// admits can be instantiated as a brand and is minted by the cast. An arm the constraint excludes, as `number` under
+// `T extends string`, can never be a `T` and mints nothing.
+function mintsByParameter(checker: ts.TypeChecker, target: ts.Type, carried: ts.Type): boolean {
+  const added = addedToParameters(checker, target, carried) ?? [];
+  const constraints = (target.isUnion() ? target.types : [target])
+    .filter((arm) => arm.isTypeParameter())
+    .map((parameter) => checker.getBaseConstraintOfType(parameter));
+  return added.some((arm) =>
+    constraints.some(
+      (constraint) =>
+        constraint === undefined || isUntyped(constraint) || checker.isTypeAssignableTo(arm, constraint) || checker.isTypeAssignableTo(constraint, arm),
+    ),
+  );
 }
 
 // The platform's library declares this identifier: its global scope (`globalThis`, a module symbol with no declaration)
@@ -676,6 +720,9 @@ interface Cast {
 function typedReason(judge: Judge, { node, operand, file }: Cast, target: ts.Type, carried: ts.Type): string | null {
   if (operand !== "spelled-literal" && launders(judge.checker, target, carried)) {
     return GENERIC_CAST;
+  }
+  if (!judge.mints && mintsByParameter(judge.checker, target, judge.checker.getNonNullableType(carried))) {
+    return GENERIC_TYPED_CAST;
   }
   if (operand !== "spelled-literal" && isOpaque(judge.checker, carried)) {
     return operand === "stand-in" ? standInReason(judge, target, file) : untypedReason(judge, target);
