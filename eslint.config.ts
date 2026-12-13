@@ -2116,6 +2116,8 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       rules: { "orb/trpc-output-declared-keys": "error" },
     },
     { files: ["packages/*/src/**/*.{ts,tsx}"], rules: { "orb/no-unsafe-cast": "error", "orb/narrowed-json-brand": "error" } },
+    // A cast in a test or a tool asserts a shape nothing checks, so a fixture or a file read drifts silently.
+    { files: ["tests/**/*.{ts,tsx}", "tooling/src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"], rules: { "orb/no-unsafe-cast": "error" } },
     // A role call's result read through the checker's type: no cast to a resolution, and a one-input batch read only through
     // its sole-item door, which is the one place that indexes it.
     { files: ["packages/{server,inference,workbench}/src/**/*.ts"], rules: { "orb/no-resolution-cast": "error" } },

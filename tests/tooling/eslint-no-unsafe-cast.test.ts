@@ -1,15 +1,18 @@
 // `orb/no-unsafe-cast` refuses a cast the checker cannot hold to account: a double cast through `unknown`, a parsed JSON
 // blob named as a type, an untyped value (`unknown`, `any`, a guard's `object` or `{}`, an open record of unknown values)
 // named as a contract, row, brand, object type or primitive, a brand stripped with `as string`, and a plain value made a
-// brand on any base, by a cast or a type predicate, outside a mint home.
+// brand on any base, by a cast or a type predicate, outside a mint home. The repository config runs it on every package
+// source tree and on tests, tooling and scripts, where a cast fixture or file read would drift unseen.
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { Linter } from "eslint";
+import { ESLint, Linter } from "eslint";
 import ts from "typescript";
 import tseslint from "typescript-eslint";
 import { noUnsafeCastRule } from "../../tooling/src/eslint/unsafe-cast.ts";
 import { WORKSPACE_MANIFEST } from "../../tooling/src/package-effects/index.ts";
+import { levelOf, resolvedConfig } from "./_eslint-config.ts";
+import { scopePath } from "./_source-homes.ts";
 
 const RULE = "orb/no-unsafe-cast";
 const FILE = "packages/server/src/domain/probe/verbs/probe.ts";
@@ -648,3 +651,12 @@ test("a zod custom schema of a plain type and a custom of our own pass", ({ scra
   expect(lint(scratch, FILE, source, ZOD_LIBRARY)).toEqual([]);
   expect(lint(scratch, MINT_FILE, 'import { z } from "zod";\nexport const a = z.custom<ProbeId>();', ZOD_LIBRARY)).toEqual([]);
 });
+
+test.for(["tests/support/node/corpus-procedure.ts", "tooling/src/eslint/unsafe-cast.ts", "scripts/build-version-stamp.ts", "packages/kit/src/ids/index.ts"])(
+  "the repository config refuses unsafe casts in %s",
+  async (path) => {
+    const root = join(import.meta.dirname, "../..");
+    const { rules } = await resolvedConfig(new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: root }), join(root, scopePath(path)));
+    expect(levelOf(rules[RULE])).toBe(2);
+  },
+);
