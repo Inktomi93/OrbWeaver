@@ -16,6 +16,7 @@ import {
   CHAT_LESS_CEL_ROOTS,
   CHAT_TRIGGER_TYPES,
   DOMAIN_TRIGGER_TYPES,
+  RULE_PRESET_IDS,
 } from "@orb/contracts/automation";
 import { BUDDY_OFFERED_TRIGGERS, BUDDY_REFUSAL_SUBJECT, buddyRuleProposalFieldSchemas, buddySettingsReference } from "@orb/contracts/buddy";
 import type { AgentAction, Principal, UserRole } from "@orb/contracts/identity";
@@ -904,7 +905,9 @@ test("explain_setting resolves a seat through the section its leaf declares, and
   });
   expect(await member.turn()).toEqual({
     isError: true,
-    answer: { error: "list_rule_presets: there is no rule preset no-such-preset; list_rule_presets with no presetRef lists them" },
+    answer: {
+      error: `list_rule_presets: there is no rule preset no-such-preset; the rule presets are ${RULE_PRESET_IDS.join(", ")}; list_rule_presets with no presetRef lists them`,
+    },
   });
   expect(await member.turn()).toEqual({
     isError: true,
@@ -913,6 +916,41 @@ test("explain_setting resolves a seat through the section its leaf declares, and
 
   // A rule's null description and null chat title are no query match: the row carries no text to match.
   expect(await member.turn()).toEqual({ isError: false, answer: [] });
+});
+
+const offeredToolsSchema = z.object({
+  tools: z.array(z.object({ function: z.object({ name: z.string() }).loose() }).loose()),
+});
+
+test("list_rule_presets states the refs it takes where the model reads the tool, and a guessed ref is refused with them", SLOW, async () => {
+  using replies = finiteReplies("expert-preset-refs", toolPlan("list_rule_presets", { presetRef: "scene-quick-replies" }));
+  let offered: unknown;
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: (body) => {
+      offered ??= offeredToolsSchema.parse(JSON.parse(body)).tools.find((tool) => tool.function.name === "list_rule_presets");
+      return replies.take();
+    },
+  });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  const member = await memberOf(root);
+  const refused = await member.turn();
+
+  // What the model is handed for the tool names every ref, so it need not guess one.
+  const definition = JSON.stringify(offered);
+  for (const id of RULE_PRESET_IDS) {
+    expect(definition, id).toContain(id);
+  }
+  // A guess is refused with the refs themselves, so the next call needs no second guess.
+  expect(refused.isError).toBe(true);
+  const refusal = z.object({ error: z.string() }).parse(refused.answer).error;
+  for (const id of RULE_PRESET_IDS) {
+    expect(refusal, id).toContain(id);
+  }
 });
 
 test("find_rules lists a rule whose stored actions cannot be decoded as empty and untunable, and explain_rule says the user edits it", SLOW, async () => {

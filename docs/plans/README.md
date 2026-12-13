@@ -27,7 +27,6 @@ This is the work order: plans are worked in rank order, active before parked, an
 | 17 | [Imported presets and HTML in chat draw as their authors meant, safely](chat-html-and-presets/design.md) | active |
 | 18 | [A reply that cited the web keeps its citations](source-parts-storage/design.md) | active |
 | 20 | [A companion each user keeps builds sandboxed plugins for them](buddy/design.md) | active |
-| 21 | [Model-keyed capability facts, routes, and the axes above them](model-facts/design.md) | active |
 | 23 | [Each package and each server domain has one job, and every dependency between them points one way](package-and-domain-layering/design.md) | active |
 | 24 | [Regex scripts behave in SillyTavern terms and never fail silently](regex-scripts/design.md) | active |
 | 25 | [Release and CI are reproducible, quiet and checked for parity](ci-and-release-tooling/design.md) | active |

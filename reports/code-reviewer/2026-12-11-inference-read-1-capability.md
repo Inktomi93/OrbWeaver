@@ -1,6 +1,6 @@
 # Inference read 1: capability and identity
 
-Chunk: every file under `packages/inference/src/capability/` (35 files) and `packages/inference/src/identity/` (3 files), main at `3be2b845b8`. Every file read in full. Law read in full: `.claude/rules/inference.md`, `docs/law/inference-model-facts-detail.md`, `docs/law/Tier-3b-Providers.md` §7-§11, `docs/plans/model-facts/design.md`, D68, D143, D207, D292, D310, D374. Matrix docs: spot-checked, not read line by line (see "Not verified").
+Chunk: every file under `packages/inference/src/capability/` (35 files) and `packages/inference/src/identity/` (3 files), main at `3be2b845b8`. Every file read in full. Law read in full: `.claude/rules/inference.md`, `docs/law/inference-model-facts-detail.md`, `docs/law/Tier-3b-Providers.md` §7-§11, the model-facts plan design, D68, D143, D207, D292, D310, D374. Matrix docs: spot-checked, not read line by line (see "Not verified").
 
 ## Verdict
 
@@ -46,7 +46,7 @@ GOOD TO GO. No P1 or P2. The fold, the record, the explainer, the floor stages a
 
 ### F5 [P3] The sibling-route whitelist disagrees with design decision 6
 
-- `docs/plans/model-facts/design.md:27` says the stage may copy `contextTrained` (never the synthesized or served window), the maximum input, and a model-level output cap.
+- The model-facts plan design (decision 6) says the stage may copy `contextTrained` (never the synthesized or served window), the maximum input, and a model-level output cap.
 - `packages/inference/src/capability/sources/sibling-route/openrouter.ts:6-9,47-50` copies `context.window` from the model-level `context_length`, and says "never a maximum input".
 - One side is wrong. The code's choice is defensible, because OpenRouter's model-level `context_length` is the model's window. The decision text should then be amended in place.
 

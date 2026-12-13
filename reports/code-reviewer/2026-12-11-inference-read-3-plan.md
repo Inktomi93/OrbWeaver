@@ -8,7 +8,7 @@ Tree: main at `3be2b845b8`, clean before and after. Nothing was planted in the r
 
 Read in full, header included: every file under `packages/inference/src/plan/` (cache, compose, json, media, preset-carriage, reasoning, reply, request, role-floor, sampling, server-params, structured, target, tokens, tools, turns, words), `packages/inference/src/route/index.ts`, `packages/inference/src/route/select.ts` and `packages/inference/src/index.ts`. 6,010 lines.
 
-Law read in full: `.claude/rules/inference.md`, `docs/law/inference-model-facts-detail.md`, `docs/law/inference-door-exports-detail.md`, the D358 ADR. Read in part: `packages/contracts/src/inference/wire-subset.ts` (mode rows, `requireAllAsNullable`), `packages/contracts/src/inference/features.ts` (route defaults, spelling tuples), `packages/contracts/src/inference/compose-axes.ts` (trait tuples). Not read: `docs/law/Tier-3b-Providers.md`, `docs/law/ai-sdk-surface.md`, `docs/plans/model-facts/design.md` beyond what the detail doc and prior reviews quote (see "Not verified").
+Law read in full: `.claude/rules/inference.md`, `docs/law/inference-model-facts-detail.md`, `docs/law/inference-door-exports-detail.md`, the D358 ADR. Read in part: `packages/contracts/src/inference/wire-subset.ts` (mode rows, `requireAllAsNullable`), `packages/contracts/src/inference/features.ts` (route defaults, spelling tuples), `packages/contracts/src/inference/compose-axes.ts` (trait tuples). Not read: `docs/law/Tier-3b-Providers.md`, `docs/law/ai-sdk-surface.md`, the model-facts plan design beyond what the detail doc and prior reviews quote (see "Not verified").
 
 Prior verdicts were re-checked, not inherited: `reports/code-reviewer/2026-12-10-inference-full-read-verdicts.md` and `reports/code-reviewer/2026-12-10-blind-plan-resolve-core.md`. Item F of the first (agent-sdk `minimal` rides as `low` silently) is now fixed: `packages/inference/src/plan/reasoning.ts:936-943` warns `effortClamped`.
 
@@ -90,7 +90,7 @@ Also seen, already boarded: `packages/inference/src/plan/media.ts:16` and `packa
 
 ## Not verified
 
-- `docs/law/Tier-3b-Providers.md`, `docs/law/ai-sdk-surface.md` and `docs/plans/model-facts/design.md` were not read in full; findings above do not rest on them, but a ruling there could reframe L5, L8 or L10.
+- `docs/law/Tier-3b-Providers.md`, `docs/law/ai-sdk-surface.md` and the model-facts plan design were not read in full; findings above do not rest on them, but a ruling there could reframe L5, L8 or L10.
 - L8's current SDK default string.
 - No mutation run (`pnpm test:mutation`) on the chunk; the box was shared with the owner's pre-push run.
 - No whole-tree typecheck, lint or depcruise; CI and the barrier own them.

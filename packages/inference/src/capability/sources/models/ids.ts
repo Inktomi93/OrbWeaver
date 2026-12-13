@@ -1,7 +1,7 @@
 // A vendor's closed model sets, read as the ids a row matches. Each vendor table in this folder keys every model it
 // enumerates and states each fact a row's id set reads, so a new model is added once and decides every set there. A
 // closed set lives in a table; a family that must catch an unlisted generation stays a pattern row, because a per-model
-// row goes stale and cannot be discovered (`docs/plans/model-facts/design.md`, "Rejected").
+// row goes stale and cannot be discovered (`docs/law/inference-model-facts-detail.md`, "Settled questions").
 //
 // A shipped row's `ids` takes only a `ModelTableId`, which this module alone mints, so an id list a row file writes,
 // imports or builds itself is a type error (`tests/inference/capability/sources/rows.test-d.ts`). Policy

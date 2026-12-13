@@ -16,7 +16,7 @@ Read `docs/law/inference-model-facts-detail.md`, "What is inference, and what is
 <!-- /owner-voice -->
 
 - Extend the shapes that the law lists as built. Never replace, bypass or reverse one.
-- Before you change a shape, search the decisions and reviews behind it: the law section, `docs/plans/model-facts/design.md`, `docs/adr/0374-a-custom-endpoint-is-fully-user-declared.md`, the other ADRs and `git log -S`. A shape that looks wrong often has a recorded reason.
+- Before you change a shape, search the decisions and reviews behind it: the law sections "Decisions" and "Settled questions" in `docs/law/inference-model-facts-detail.md`, `docs/adr/0374-a-custom-endpoint-is-fully-user-declared.md`, the other ADRs and `git log -S`. A shape that looks wrong often has a recorded reason.
 - A change that would undo a recorded shape or ruling needs a new owner ruling first. Report the conflict with its evidence, and do not build the reversal.
 - Reuse the solved type traps. Write a total table as `as const satisfies Record<Union, V>`. Type each spread fragment on its own, because `satisfies` never checks spread keys for excess. Derive the capability record with one projection per block, never one generic mapped type.
 

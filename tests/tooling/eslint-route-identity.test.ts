@@ -1,5 +1,5 @@
 // `orb/no-route-identity-branch` through the repository's resolved config: inference and the server read route data,
-// never who the route is (.claude/rules/inference.md, docs/plans/model-facts/design.md). The checker's type decides,
+// never who the route is (.claude/rules/inference.md, docs/law/inference-model-facts-detail.md). The checker's type decides,
 // whatever the operand is named: a closed axis (a wire, an api, a dialect, a server protocol, an image-plan wire)
 // compared with a fixed value or switched on without a `never` default, and a provider id or model id compared with a
 // literal or a module constant. A total table keyed by the axis and a total switch pass. A planner may not key a table
