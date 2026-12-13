@@ -17,7 +17,9 @@ import { HOST_POOL_ROOT_ENV } from "@orb/tooling/floor/host/host-slots";
 import { withProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { chromium } from "@playwright/test";
 import { vi } from "vitest";
+import { z } from "zod";
 import { parseDiagnosticQuery, queryDiagnostics } from "../../../../tooling/src/snap/ops/diagnostics.ts";
+import { readSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 import { listeningAddress } from "../../_server-address.ts";
 
@@ -31,10 +33,18 @@ const DISK_CANARIES = {
   userinfo: "diagnostic-userinfo-canary",
 } as const;
 
-interface DiagnosticRunIndex {
-  readonly process: { readonly argv: readonly string[] };
-  readonly diagnostics: { readonly recordArtifacts: readonly string[] };
-}
+// What this suite reads of each file Snap writes, parsed at the read: a scan over every slot on the checkout
+// (`matchingRunIndexes`) cannot lean on the full run-index reader, which also demands each slot's artifacts.
+const manifestSchema = z.object({ diagnostics: z.array(z.object({ raw: z.unknown().optional() })).optional() });
+const overflowManifestSchema = z.object({
+  diagnosticCompleteness: z.array(z.object({ records: z.number(), dropped: z.number(), cap: z.number(), complete: z.boolean() })).optional(),
+});
+const diagnosticRunIndexSchema = z.object({
+  process: z.object({ argv: z.array(z.string()) }),
+  diagnostics: z.object({ recordArtifacts: z.array(z.string()) }),
+});
+const exportedDiagnosticsSchema = z.array(z.object({ text: z.string(), evidenceWindow: z.number() }));
+const exportedCompletenessSchema = z.array(z.object({ cap: z.number(), complete: z.boolean() }));
 
 const FORM_AND_LOG_PLANT = `<!doctype html><html><head><title>diagnostics</title></head><body>
   <form id="testform" method="post">
@@ -332,7 +342,7 @@ test("Snap JSON and a live session export retain the lossless diagnostics ring",
       expect(manifestText).not.toContain(canary);
     }
     expect(manifestText).toContain("[REDACTED]");
-    const manifest = JSON.parse(manifestText) as { readonly diagnostics?: readonly { readonly raw?: unknown }[] };
+    const manifest = manifestSchema.parse(JSON.parse(manifestText));
     expect(manifest.diagnostics?.length).toBeGreaterThan(0);
     expect(manifest.diagnostics?.some((record) => record.raw !== undefined)).toBe(true);
     const matchingRunIndexes = readdirSync(join(repoRoot, "reports", "runs", "snap")).flatMap((runId) => {
@@ -340,7 +350,7 @@ test("Snap JSON and a live session export retain the lossless diagnostics ring",
       if (!existsSync(indexPath)) {
         return [];
       }
-      const runIndex = JSON.parse(readFileSync(indexPath, "utf8")) as DiagnosticRunIndex;
+      const runIndex = diagnosticRunIndexSchema.parse(JSON.parse(readFileSync(indexPath, "utf8")));
       return runIndex.process.argv.includes(runName) ? [runIndex] : [];
     });
     expect(matchingRunIndexes).toHaveLength(1);
@@ -372,9 +382,7 @@ test("Snap JSON and a live session export retain the lossless diagnostics ring",
     });
     await expect(overflow).toExitWith(EXIT.violations);
     expect(overflow.stdout).toContain("dropped 2 record(s) at cap 128");
-    const overflowManifest = JSON.parse(readFileSync(overflowManifestPath, "utf8")) as {
-      readonly diagnosticCompleteness?: readonly OrbConsoleCompleteness[];
-    };
+    const overflowManifest = overflowManifestSchema.parse(JSON.parse(readFileSync(overflowManifestPath, "utf8")));
     expect(overflowManifest.diagnosticCompleteness?.at(-1)).toMatchObject({ records: 128, dropped: 2, cap: 128, complete: false });
 
     const boot = await runCli("snap", ["--session", sessionName, "--file", file, "--no-shot", "--no-failure-evidence"], {
@@ -391,9 +399,7 @@ test("Snap JSON and a live session export retain the lossless diagnostics ring",
     await expect(exported).toExitWith(EXIT.clean);
     const exportIndexPath = /RESULT snap exit=\d+ index=(\S+)/u.exec(exported.stdout)?.[1];
     expect(exportIndexPath).toBeDefined();
-    const exportIndex = JSON.parse(readFileSync(exportIndexPath ?? "", "utf8")) as {
-      readonly artifacts: ReadonlyArray<{ readonly channel: string; readonly path: string }>;
-    };
+    const exportIndex = await readSnapRunIndex(exportIndexPath ?? "");
     const retentionArtifact = exportIndex.artifacts.find((artifact) => artifact.channel === "browser-retention");
     expect(retentionArtifact).toBeDefined();
     const retention = browserEvidenceRetentionBatchSchema.parse(JSON.parse(readFileSync(retentionArtifact?.path ?? "", "utf8")));
@@ -403,10 +409,10 @@ test("Snap JSON and a live session export retain the lossless diagnostics ring",
     expect(readBack.stdout).toContain("browser-retention");
     const diagnosticsPath = join(exportDir, "diagnostics.json");
     expect(existsSync(diagnosticsPath)).toBe(true);
-    const diagnostics = JSON.parse(readFileSync(diagnosticsPath, "utf8")) as readonly { readonly text: string; readonly evidenceWindow: number }[];
+    const diagnostics = exportedDiagnosticsSchema.parse(JSON.parse(readFileSync(diagnosticsPath, "utf8")));
     expect(diagnostics.some((record) => record.text === "session-call-window" && record.evidenceWindow > 1)).toBe(true);
     expect(diagnostics.some((record) => record.text.startsWith("planted orb console"))).toBe(true);
-    const completeness = JSON.parse(readFileSync(join(exportDir, "diagnostic-completeness.json"), "utf8")) as readonly OrbConsoleCompleteness[];
+    const completeness = exportedCompletenessSchema.parse(JSON.parse(readFileSync(join(exportDir, "diagnostic-completeness.json"), "utf8")));
     expect(completeness.some((record) => record.cap === 128 && record.complete)).toBe(true);
     for (const exportedName of ["diagnostics.json", "console.json", "page-errors.json", "requests.json"]) {
       const exportedText = readFileSync(join(exportDir, exportedName), "utf8");

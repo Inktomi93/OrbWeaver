@@ -19,8 +19,10 @@ import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { HOST_POOL_ROOT_ENV } from "@orb/tooling/floor/host/host-slots";
 import { listProcesses } from "@orb/tooling/floor/host/platform";
 import { vi } from "vitest";
+import { z } from "zod";
 import { appearanceMatrixContract } from "#client/lib/appearance-carrier-manifest.ts";
 import { readSessionRow } from "../../../../tooling/src/snap/lib/session-wire.ts";
+import { readSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 
 const CASE_BUDGET_MS = scaledBudget(180_000, 4);
@@ -103,6 +105,8 @@ async function loopbackFixture(
   };
 }
 
+const matrixReceiptSchema = z.object({ mode: z.string(), cells: z.array(z.unknown()) });
+
 function occurrenceCount(value: string, needle: string): number {
   return value.split(needle).length - 1;
 }
@@ -170,19 +174,12 @@ test("F10 — a session matrix inherits the daemon base, isolates every cell con
     expect(matrix.stdout).not.toContain(":5173");
     const receiptPath = /RESULT snap-matrix .*\bjson=(\S+)/u.exec(matrix.stdout)?.[1];
     expect(receiptPath).toBeTypeOf("string");
-    const receipt = JSON.parse(readFileSync(String(receiptPath), "utf8")) as { readonly mode: string; readonly cells: readonly unknown[] };
+    const receipt = matrixReceiptSchema.parse(JSON.parse(readFileSync(String(receiptPath), "utf8")));
     expect(receipt).toMatchObject({ mode: "scenario-checkpoints" });
     expect(receipt.cells).toHaveLength(cells);
     const indexPath = /\bindex=(\/\S+\/run\.json)\b/u.exec(matrix.stdout)?.[1];
     expect(indexPath).toBeTypeOf("string");
-    const index = JSON.parse(readFileSync(String(indexPath), "utf8")) as {
-      readonly artifacts: readonly {
-        readonly path: string;
-        readonly producerArm: string | null;
-        readonly channel: string;
-        readonly schema: string | null;
-      }[];
-    };
+    const index = await readSnapRunIndex(String(indexPath));
     expect(index.artifacts.find((artifact) => artifact.path === receiptPath)).toMatchObject({
       producerArm: null,
       channel: "appearance-matrix",
