@@ -176,6 +176,10 @@ interface GroupPlan {
   readonly keyed: readonly { readonly file: string; readonly order: KeyOrder }[];
   readonly doorExports: readonly (DoorExport & { readonly typeOnly: boolean })[];
   readonly suites: readonly { readonly file: string; readonly to: string }[];
+  /** Per source file in this run, the import locals its own departure drops: such an import needs no repoint. */
+  readonly dropping: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Where each name leaving in this run goes, by `<source file>:<name>`. */
+  readonly movedTo: ReadonlyMap<string, string>;
 }
 
 const domainOf = (path: string): string | null => domainFolderOf(path);
@@ -200,7 +204,28 @@ function edgeRefusal(to: string, target: string): { readonly outcome: JoinRefusa
     : null;
 }
 
-function neededLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | "doorExports">): readonly ImportLine[] {
+// One import the moved text needs, spelled from the destination; null when it lands beside it or cannot be spelled. A
+// name that leaves in this run is imported from where it lands.
+function neededLine(
+  group: SurveyedGroup,
+  needed: NeededImport,
+  plan: Pick<MutablePlan, "refusals" | "movedTo">,
+  spell: (target: string, name: string, typeOnly: boolean) => string | null,
+): ImportLine | null {
+  const from = resolveModule(group.file, needed.specifier);
+  const target = from === null ? null : (plan.movedTo.get(`${from}:${needed.imported}`) ?? from);
+  if (target === group.to) {
+    return null;
+  }
+  const edge = target === null ? null : edgeRefusal(group.to, target);
+  if (edge !== null) {
+    plan.refusals.push(edge);
+  }
+  const specifier = target === null ? needed.specifier : spell(target, needed.imported, needed.typeOnly);
+  return specifier === null ? null : { ...needed, specifier };
+}
+
+function neededLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | "doorExports" | "movedTo">): readonly ImportLine[] {
   const lines: ImportLine[] = [];
   const spell = (target: string, name: string, typeOnly: boolean): string | null => {
     try {
@@ -215,17 +240,9 @@ function neededLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | 
     }
   };
   for (const needed of group.departure.imports) {
-    const target = resolveModule(group.file, needed.specifier);
-    if (target === group.to) {
-      continue;
-    }
-    const edge = target === null ? null : edgeRefusal(group.to, target);
-    if (edge !== null) {
-      plan.refusals.push(edge);
-    }
-    const specifier = target === null ? needed.specifier : spell(target, needed.imported, needed.typeOnly);
-    if (specifier !== null) {
-      lines.push({ ...needed, specifier });
+    const line = neededLine(group, needed, plan, spell);
+    if (line !== null) {
+      lines.push(line);
     }
   }
   for (const name of group.departure.kept) {
@@ -256,22 +273,23 @@ function statementPlan(
     plan.refusals.push({ outcome: "dynamic-importer", detail: `${statement.file} imports ${exposed.name} with import(), which no import rewrite reaches` });
   } else if (statement.kind === "export" || statement.file === group.to) {
     plan.drops.push({ file: statement.file, name: exposed.as, sources: exposed.sources });
-  } else {
+  } else if (!named.every(({ local }) => plan.dropping.get(statement.file)?.has(local) === true)) {
     plan.importers.push(...importerPlan(group, statement, exposed.as, plan));
   }
 }
 
 type MutablePlan = { -readonly [K in keyof GroupPlan]: GroupPlan[K] extends readonly (infer T)[] ? T[] : GroupPlan[K] };
 
-function planGroup(group: SurveyedGroup, scanned: readonly ScannedStatement[]): GroupPlan {
+function planGroup(group: SurveyedGroup, scanned: readonly ScannedStatement[], run: Pick<GroupPlan, "dropping" | "movedTo">): GroupPlan {
   const refusals: MutablePlan["refusals"] = [];
   const doorExports: MutablePlan["doorExports"] = [];
-  const importLines = [...neededLines(group, { refusals, doorExports })];
+  const importLines = [...neededLines(group, { refusals, doorExports, movedTo: run.movedTo })];
   const plan: MutablePlan = {
     refusals,
     importLines,
     doorExports,
     suites: [],
+    ...run,
     drops: [],
     importers: [],
     keyed: group.departure.exported.map((name) => ({
@@ -415,12 +433,17 @@ function addGroup(group: SurveyedGroup, plan: GroupPlan, building: Building): vo
 export function joinGroups(groups: readonly SurveyedGroup[], scanned: readonly ScannedStatement[], declaredAt: DeclaredAt): Joined {
   const outcomes: RowOutcome[] = [];
   const building: Building = { orders: {}, moves: new Map(), keys: {}, suites: {} };
+  const dropping = new Map<string, Set<string>>();
+  const movedTo = new Map(groups.flatMap(({ file, to, departure }) => departure.names.map((name) => [`${file}:${name}`, to] as const)));
+  for (const { file, departure } of groups) {
+    dropping.set(file, new Set([...(dropping.get(file) ?? []), ...departure.droppedImports]));
+  }
   for (const group of groups) {
     if (group.departure.rows.some(({ refusal }) => refusal !== null)) {
       outcomes.push(...group.departure.rows.map(({ row, refusal, detail }) => ({ row, outcome: refusal ?? "split-helper", detail })));
       continue;
     }
-    const plan = planGroup(group, scanned);
+    const plan = planGroup(group, scanned, { dropping, movedTo });
     const refusals = groupRefusals(group, plan, declaredAt);
     const [first] = refusals;
     if (first === undefined) {

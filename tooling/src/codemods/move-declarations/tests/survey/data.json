@@ -4,6 +4,7 @@
       "survey": [
         {
           "departure": {
+            "droppedImports": [],
             "exported": [
               "parse",
               "Parsed"
