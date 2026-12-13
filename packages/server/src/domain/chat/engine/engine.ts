@@ -26,6 +26,7 @@ import type {
   MessageView,
   PlainChatWarningCode,
   ProviderExecutedItem,
+  RoomClaim,
   RpgTurnTranscriptMessage,
   TokenProvenance,
   TurnAbortReason,
@@ -129,7 +130,6 @@ import { buildHistoryBudget, fitCeiling, historyTurnTokens } from "../substrate/
 import { isCoveredByCompaction } from "../substrate/compaction-coverage.ts";
 import { continuedSignatureMetadata } from "../substrate/content-signatures.ts";
 import { projectInlineReplyImages } from "../substrate/inline-reply-images.ts";
-import { mintRoomAdmission } from "../substrate/room-tokens.ts";
 import { projectRpgTranscript } from "../substrate/rpg-transcript.ts";
 import { foldChain } from "../substrate/runtime-variables.ts";
 import { appendStatsDeltas, assistantTurnDelta, canonMessageDelta, canonRowOf, swipeVariantDelta } from "../substrate/stats-delta.ts";
@@ -433,7 +433,7 @@ async function recordCutCall(
       leg: cutCallLeg(prep, estimate, { reason, at: ctx.now() }),
     });
   } catch (err) {
-    getLog(ctx.logger).warn({ err, chatId: prep.chatId }, "chat: the cut call's estimated spend could not be recorded");
+    getLog(ctx.logger).warn({ err, chatId: prep.claim.chatId }, "chat: the cut call's estimated spend could not be recorded");
   }
 }
 
@@ -614,10 +614,10 @@ async function buildTurnStatsDeltas(args: {
 
   // append-variant/continue mutate an existing slot — load its pre-mutation selected-variant row so the
   // signed deltas subtract exactly what the rebuild folded before the write.
-  const contributions = target === null ? null : await readRetainedCanonContributions(ctx.db, prep.chatId, [target.messageId]);
+  const contributions = target === null ? null : await readRetainedCanonContributions(ctx.db, prep.claim.chatId, [target.messageId]);
   const slot = contributions?.slots[0];
   if (slot === undefined || contributions === null || target === null) {
-    throw new ChatNotFoundError(prep.chatId);
+    throw new ChatNotFoundError(prep.claim.chatId);
   }
   const variants = contributions.variants.filter((variant) => variant.messageId === slot.id);
   const selected = variants.find((variant) => variant.id === slot.selectedVariantId) ?? null;
@@ -717,7 +717,7 @@ function buildCommitPlan(args: {
     const insertParams = {
       messageId: ctx.newMessageId(),
       variantId: ctx.newMessageVariantId(),
-      chatId: prep.chatId,
+      chatId: prep.claim.chatId,
       seq,
       role: persist.role,
       // DECLARED purpose: a narrator round's one synthetic turn is born `kind:'narrator'` (the other narrator
@@ -745,7 +745,7 @@ function buildCommitPlan(args: {
     };
   }
   if (target === null) {
-    throw new ChatNotFoundError(prep.chatId);
+    throw new ChatNotFoundError(prep.claim.chatId);
   }
   if (persist.mode === "append-variant") {
     return {
@@ -900,8 +900,8 @@ async function commitGeneration(args: {
       genFinishedAt,
       now,
     });
-    const retainedStats = await prepareRetainedCanonStats(ctx, prep.chatId, stats.deltas, {
-      sources: target === null ? [] : [{ ...target, id: target.messageId, chatId: prep.chatId }],
+    const retainedStats = await prepareRetainedCanonStats(ctx, prep.claim.chatId, stats.deltas, {
+      sources: target === null ? [] : [{ ...target, id: target.messageId, chatId: prep.claim.chatId }],
       contributions: stats.contributions,
     });
     statements.unshift(...args.observations.transferStatements(facts, retainedStats.predicate));
@@ -910,12 +910,12 @@ async function commitGeneration(args: {
     // Recomputes chats.runtime_variables reflecting this commit's delta, in the same atomic batch: new-slot
     // appends at the tail seq; append-variant/continue override the target slot's delta.
     const turnDelta = variant.variableDelta ?? [];
-    const currentDeltas = await loadVariableDeltas(ctx.db, prep.chatId);
+    const currentDeltas = await loadVariableDeltas(ctx.db, prep.claim.chatId);
     const postEntries =
       persist.mode === "new-slot" || target === null
         ? [...currentDeltas, { seq, delta: turnDelta }]
         : currentDeltas.map((e) => (e.messageId === target.messageId ? { seq: e.seq, delta: turnDelta } : e));
-    statements.push(runtimeVariablesUpdateStatement(ctx.db, prep.chatId, foldChain(postEntries)));
+    statements.push(runtimeVariablesUpdateStatement(ctx.db, prep.claim.chatId, foldChain(postEntries)));
     // The turn's `{{setglobalvar}}` writes commit with the reply (D337), so a failed or aborted turn stores none.
     // A swipe re-renders and re-commits its writes: an upsert of the same key, never a second row.
     if (globals?.mode === "staged" && globals.writes.length > 0) {
@@ -927,7 +927,7 @@ async function commitGeneration(args: {
     // THE WRITE FENCE — the LAST thing before the batch, and re-run on the seq-retry. Everything
     // above is in-memory statement building; this is where the turn stops being reversible.
     await assertTurnMayCommit(ctx, deps, prep, kept !== undefined);
-    await args.observations.commit(statements, facts, retainedStats.predicate);
+    await args.observations.commit(prep.claim, statements, facts, retainedStats.predicate);
     args.onCommitted?.();
     return loadView();
   };
@@ -937,7 +937,7 @@ async function commitGeneration(args: {
   // was already paid + streamed. Retry once with a re-derived head (the generation is in hand, no re-pay).
   const view = await attempt(nextSeq).catch(async (err: unknown) => {
     if (persist.mode === "new-slot" && isConstraintViolation(err)?.kind === "unique") {
-      return attempt((await loadMaxMessageSeq(ctx.db, prep.chatId)) + 1);
+      return attempt((await loadMaxMessageSeq(ctx.db, prep.claim.chatId)) + 1);
     }
     throw err;
   });
@@ -953,16 +953,16 @@ async function commitGeneration(args: {
   const globalWarning = globalVariablesWarning(globals, droppedGlobalWrites);
   globals?.writes.splice(0);
   globals?.heldReads.splice(0);
-  await deps.emit({ type: "messageCommitted", chatId: prep.chatId, messageId: view.id, view, turnId: args.announcedTurnId });
+  await deps.emit({ type: "messageCommitted", chatId: prep.claim.chatId, messageId: view.id, view, turnId: args.announcedTurnId });
   if (globalWarning !== null) {
-    await deps.emit({ type: "warning", chatId: prep.chatId, code: globalWarning });
+    await deps.emit({ type: "warning", chatId: prep.claim.chatId, code: globalWarning });
   }
   // Decided here, not in the stream scrub: a turn commits one body, and it is the transformed text members actually read.
   // A scrub sees every delta, sees bytes a receive transform may still rewrite, and sees turns that never commit.
   // A kept stopped reply ends where the Stop cut it, so a tag left open there is the cut, not a lost tail.
   const cutOff = kept?.kind === "cut" || (view.finishReason !== null && CUT_OFF_FINISH_REASONS.has(view.finishReason));
   if (concealsBrokenHiddenTag(view.content, cutOff)) {
-    await deps.emit({ type: "warning", chatId: prep.chatId, code: HIDDEN_TAG_BROKEN_CODE });
+    await deps.emit({ type: "warning", chatId: prep.claim.chatId, code: HIDDEN_TAG_BROKEN_CODE });
   }
   return view;
 }
@@ -997,11 +997,11 @@ async function assertTurnMayCommit(ctx: EngineContext, deps: EngineDeps, prep: T
   if (prep.lockFree === true) {
     return;
   }
-  if (await holdsLock(ctx.db, prep.chatId, deps.holder)) {
+  if (await holdsLock(ctx.db, prep.claim.chatId, deps.holder)) {
     return;
   }
   getLog(ctx.logger).error(
-    { chatId: prep.chatId, holder: deps.holder },
+    { chatId: prep.claim.chatId, holder: deps.holder },
     "chat: turn-lock NOT held at the commit fence — refusing the canon write (stolen or gone mid-turn)",
   );
   throw new ChatOperationError(CHAT_OP_CODES.aborted, "turn-lock lost before the canon write (stolen or gone)");
@@ -1068,10 +1068,14 @@ function turnProse(prep: TurnPrep): ProseOverrides {
  *  (`withRequestSpan`, whose `root: true` is what makes that detach real), keyed by the turn —
  *  `/api/_debug/traces` shows the round as its own trace with its provider + db children under it, instead of
  *  nothing. The span marks itself error on the same throw the warn below records. */
-function fireRpgTurnCompleted(ctx: EngineContext, view: MessageView, turnId: ChatTurnId, turn: RpgTurnContext): void {
+function fireRpgTurnCompleted(
+  ctx: EngineContext,
+  committed: { readonly claim: RoomClaim; readonly view: MessageView; readonly turnId: ChatTurnId },
+  turn: RpgTurnContext,
+): void {
+  const { claim, view, turnId } = committed;
   if (ctx.rpg !== null) {
     const rpg = ctx.rpg;
-    const admission = mintRoomAdmission(view.chatId);
     // Fire-and-forget still (a background flush must NEVER turn a committed reply into an abort), but LOG the
     // failure — a silent `.catch(() => undefined)` made a broken rpg flush/extraction invisible in prod (the
     // diagnosis that surfaced the routing bug). The reply already landed; this only records that the state
@@ -1082,7 +1086,7 @@ function fireRpgTurnCompleted(ctx: EngineContext, view: MessageView, turnId: Cha
       ctx,
       view.chatId,
       withRequestSpan({ traces: ctx.traces, requestId: rpgRoundRequestId(turnId) }, RPG_ROUND_SPAN, { chatId: view.chatId, messageId: view.id, turnId }, () =>
-        rpg.onTurnCompleted({ chatId: view.chatId, messageId: view.id, variantId: view.selectedVariantId, turnId, turn, admission }),
+        rpg.onTurnCompleted({ claim, messageId: view.id, variantId: view.selectedVariantId, turnId, turn }),
       ).catch((err: unknown) => getLog(ctx.logger).warn({ err, chatId: view.chatId, turnId }, "rpg: post-turn flush failed (reply already committed)")),
     );
   }
@@ -1281,7 +1285,7 @@ async function preTurnCompactionPlan(
   canonAll: readonly MessageView[],
 ): Promise<{ readonly coveragePoint: number | undefined; readonly instructions: string }> {
   const { compaction, maxContextTokens, maxOutputTokens } = resolveEffectiveCompaction(prep);
-  const chat = await loadChatRow(ctx.db, prep.chatId);
+  const chat = await loadChatRow(ctx.db, prep.claim.chatId);
   const currentCoverage = chat?.compactedAtSeq ?? null;
   const coveragePoint =
     compaction.mode === "managed" && supportsManagedCompaction(prep.connection)
@@ -1292,7 +1296,7 @@ async function preTurnCompactionPlan(
           maxOutputTokens,
           canonAll,
           currentCoverage,
-          systemTokens: await loadRecordedSystemTokens(ctx.db, prep.chatId),
+          systemTokens: await loadRecordedSystemTokens(ctx.db, prep.claim.chatId),
         })
       : undefined;
   return { coveragePoint, instructions: compaction.instructions ?? DEFAULT_COMPACT_INSTRUCTIONS };
@@ -1307,13 +1311,13 @@ async function preTurnCompactionPlan(
  *  nothing compacted). */
 async function runPreTurnCompaction(ctx: EngineContext, deps: OwnedEngineDeps, prep: TurnPrep): Promise<PreTurnCompaction> {
   const { compactionInFlight } = deps;
-  const canonAll = await loadCanonHistory(ctx.db, prep.chatId);
+  const canonAll = await loadCanonHistory(ctx.db, prep.claim.chatId);
   const { coveragePoint, instructions } = await preTurnCompactionPlan(ctx, prep, canonAll);
   // No pre-turn compaction: return the loaded canon untouched (still avoids a second DB read for maxSeq).
-  if (coveragePoint === undefined || compactionInFlight.has(prep.chatId)) {
+  if (coveragePoint === undefined || compactionInFlight.has(prep.claim.chatId)) {
     return { canonAll, maxSeq: canonAll.at(-1)?.seq ?? 0, compactionOverlay: null, markerFailed: false };
   }
-  const { chatId } = prep;
+  const { chatId } = prep.claim;
   compactionInFlight.add(chatId);
   let overlay: CompactionOverlay | null = null;
   try {
@@ -1425,7 +1429,7 @@ function fireManagedCompaction(
   if (coveragePoint === undefined) {
     return;
   }
-  const { chatId } = prep;
+  const { chatId } = prep.claim;
   // SINGLE-FLIGHT: one marker build per chat at a time. The unchanged-coverage-point skip is DURABLE (the core's
   // `compactedAtSeq` no-ops an already-covered point → `updated:false`, no generation), so no per-chat map leaks.
   if (compactionInFlight.has(chatId)) {
@@ -1536,7 +1540,7 @@ function captureTurnOutcome(ctx: EngineContext, prep: TurnPrep, result: Awaited<
   }
   const economics = result.economics;
   recordOutcome({
-    chatId: prep.chatId,
+    chatId: prep.claim.chatId,
     at: ctx.now(),
     model: economics?.model ?? null,
     disposition: "completed",
@@ -1622,7 +1626,7 @@ function captureTurnFault(ctx: EngineContext, prep: TurnPrep, err: unknown, reas
   }
   try {
     recordOutcome({
-      chatId: prep.chatId,
+      chatId: prep.claim.chatId,
       at: ctx.now(),
       model: prep.connection.model,
       disposition: reason,
@@ -1641,7 +1645,10 @@ function captureTurnFault(ctx: EngineContext, prep: TurnPrep, err: unknown, reas
       events: [],
     });
   } catch (recordErr) {
-    getLog(ctx.logger).warn({ err: recordErr, chatId: prep.chatId }, "chat: the turn-fault outcome record failed (the original turn error is unaffected)");
+    getLog(ctx.logger).warn(
+      { err: recordErr, chatId: prep.claim.chatId },
+      "chat: the turn-fault outcome record failed (the original turn error is unaffected)",
+    );
   }
 }
 
@@ -1697,7 +1704,7 @@ async function absorbInlineReplyImages(
     });
   }
   if (refused > 0) {
-    await deps.emit({ type: "warning", chatId: prep.chatId, code: "reply_image_failed" });
+    await deps.emit({ type: "warning", chatId: prep.claim.chatId, code: "reply_image_failed" });
   }
   placed.push(...ownedToolPictures.map((assetId) => ({ assetId, atChars: result.content.length })));
   const projection = projectInlineReplyImages(
@@ -1854,13 +1861,13 @@ async function resolveSpeakerMemory(deps: EngineDeps, prep: TurnPrep): Promise<A
   const recall = prep.memoryRecall;
   if (prep.shape?.cardScope !== "scoped" || speakerCharId === null || recall === undefined || recall === null) {
     if (recall !== undefined && recall !== null) {
-      await emitRetrievalWarningsOnce(deps, prep.chatId, recall.warningEpisode);
+      await emitRetrievalWarningsOnce(deps, prep.claim.chatId, recall.warningEpisode);
     }
     return prep.assembleContext;
   }
-  const witnessing = await deps.loadWitnessHorizons(prep.chatId, speakerCharId);
+  const witnessing = await deps.loadWitnessHorizons(prep.claim.chatId, speakerCharId);
   const recalled = await deps.recallMemory({
-    scope: { chatId: prep.chatId, scopedCharacterId: speakerCharId, isGroup: true },
+    scope: { chatId: prep.claim.chatId, scopedCharacterId: speakerCharId, isGroup: true },
     groupCharacterId: recall.groupCharacterId,
     signal: prep.signal,
     witnessing,
@@ -1870,7 +1877,7 @@ async function resolveSpeakerMemory(deps: EngineDeps, prep: TurnPrep): Promise<A
     warningEpisode: recall.warningEpisode,
     ...(recall.liveWindowCutoffSeq !== undefined ? { liveWindowCutoffSeq: recall.liveWindowCutoffSeq } : {}),
   });
-  await emitRetrievalWarningsOnce(deps, prep.chatId, recall.warningEpisode);
+  await emitRetrievalWarningsOnce(deps, prep.claim.chatId, recall.warningEpisode);
   // The per-speaker recall REPLACES the round-level one, so its trace replaces the round-level trace too —
   // the ctx a speaker's BUILD reads must explain the memory that speaker actually got.
   return { ...prep.assembleContext, memory: recalled.text, memoryTrace: recalled.trace };
@@ -1901,7 +1908,7 @@ async function emitRetrievalWarningsOnce(deps: EngineDeps, chatId: ChatId, episo
  *  (`stripChatEventForMember`). */
 async function emitRegexNotices(deps: EngineDeps, prep: TurnPrep): Promise<void> {
   for (const notice of prep.regexNotices?.take() ?? []) {
-    await deps.emit({ type: "warning", chatId: prep.chatId, ...notice });
+    await deps.emit({ type: "warning", chatId: prep.claim.chatId, ...notice });
   }
 }
 
@@ -1918,9 +1925,9 @@ async function runPreStart(ctx: EngineContext, prep: TurnPrep, persist: TurnPers
   // refusal (leak-free NOT_FOUND). Resolved FIRST (before the consent/budget belts) so the agent-speaker id +
   // its connection are known while the belts still gate — a refused turn never debits budget, and the belt
   // sees the ACTUAL connection.
-  const target = persist.mode === "new-slot" ? null : ((await loadSlotTarget(ctx.db, prep.chatId, persist.targetMessageId)) ?? null);
+  const target = persist.mode === "new-slot" ? null : ((await loadSlotTarget(ctx.db, prep.claim.chatId, persist.targetMessageId)) ?? null);
   if (persist.mode !== "new-slot" && target === null) {
-    throw new ChatNotFoundError(prep.chatId);
+    throw new ChatNotFoundError(prep.claim.chatId);
   }
   // No separate spend belt runs here: accepting the host seat accepts liability for turns in the room, and
   // the already-resolved host connection is frozen on the prep.
@@ -1945,7 +1952,7 @@ async function closePreStartRefusal(deps: EngineDeps, prep: TurnPrep): Promise<v
   }
   await deps.emit({
     type: "turnAborted",
-    chatId: prep.chatId,
+    chatId: prep.claim.chatId,
     turnId: prep.acceptedTurnId,
     intent: KIND_TO_INTENT[prep.kind],
     reason: "error",
@@ -2025,7 +2032,7 @@ async function keepStoppedReply(args: {
   const automationDepth = turnCascadeDepth(prep);
   // A finished reply's warnings went out before the Stop landed.
   if (kept.kind === "cut") {
-    await emitCapabilityDropWarnings(deps.emit, prep.chatId, kept.stopped.result);
+    await emitCapabilityDropWarnings(deps.emit, prep.claim.chatId, kept.stopped.result);
   }
   let view: MessageView;
   // The committed reply carries the cut call's leg, so a failure after its batch landed must not record that call again.
@@ -2055,16 +2062,16 @@ async function keepStoppedReply(args: {
     if (kept.kind === "cut" && !commit.landed) {
       await recordCutCall(ctx, prep, args.observations, { stopped: kept.stopped, reason });
     }
-    await deps.emit({ type: "turnAborted", chatId: prep.chatId, turnId: announcedTurnId, intent, reason, automationDepth });
-    fireRpgTurnAborted(ctx, prep.chatId, turnId, reason);
+    await deps.emit({ type: "turnAborted", chatId: prep.claim.chatId, turnId: announcedTurnId, intent, reason, automationDepth });
+    fireRpgTurnAborted(ctx, prep.claim.chatId, turnId, reason);
     if (reason === "error") {
       throw commitErr;
     }
     return abortedOutcome(reason);
   }
-  await deps.emit({ type: "turnAborted", chatId: prep.chatId, turnId: announcedTurnId, intent, reason: kept.reason, automationDepth });
-  fireRpgTurnAborted(ctx, prep.chatId, turnId, kept.reason);
-  await ctx.emitChatChanged(prep.chatId);
+  await deps.emit({ type: "turnAborted", chatId: prep.claim.chatId, turnId: announcedTurnId, intent, reason: kept.reason, automationDepth });
+  fireRpgTurnAborted(ctx, prep.claim.chatId, turnId, kept.reason);
+  await ctx.emitChatChanged(prep.claim.chatId);
   return { messages: [view], aborted: true, abortReason: kept.reason };
 }
 
@@ -2118,10 +2125,10 @@ async function settleAbortedTurn(args: {
   // slot, so the automation fact-resolver cannot read this back through `getTurnOrigin` — it must ride the
   // event. A depth ≥ 1 abort (this turn was itself automation-initiated) makes the `turnAborted` fact depth
   // ≥ 1, so the cascade guard suppresses non-opted `turnAborted` rules (closes the retry-on-failure self-loop).
-  await deps.emit({ type: "turnAborted", chatId: prep.chatId, turnId: announcedTurnId, intent, reason, automationDepth: args.abortDepth });
+  await deps.emit({ type: "turnAborted", chatId: prep.claim.chatId, turnId: announcedTurnId, intent, reason, automationDepth: args.abortDepth });
   // CLEAR the turn's staged tool writes on every abort path (user/stale/error) so a dead turn never flushes
   // into the next turn on this chat (D58 hardening a).
-  fireRpgTurnAborted(ctx, prep.chatId, turnId, reason);
+  fireRpgTurnAborted(ctx, prep.claim.chatId, turnId, reason);
   if (reason === "error") {
     throw failure;
   }
@@ -2152,12 +2159,12 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
   // turn-end hooks so a turn-scoped registrant correlates the turn's tool writes to its commit/abort flush.
   const turnId = ctx.newChatTurnId();
   const announcedTurnId = announcedTurn(prep, turnId);
-  const observations = createGenerationObservationSession(ctx, observationParentOf(prep.chatId, turnId, target));
+  const observations = createGenerationObservationSession(ctx, observationParentOf(prep.claim.chatId, turnId, target));
   markRpgDiceEligible(ctx, prep, turnId);
   await deps.emit(
     {
       type: "turnStarted",
-      chatId: prep.chatId,
+      chatId: prep.claim.chatId,
       turnId: announcedTurnId,
       intent,
       api: connection.api,
@@ -2214,10 +2221,10 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
       logger: ctx.logger,
       onObservedResult: observations.onObservedResult,
       passageCounter: ctx.passageCounter,
-      onFitNotice: (code): Promise<void> => emitBackground(deps, { type: "warning", chatId: prep.chatId, code }),
+      onFitNotice: (code): Promise<void> => emitBackground(deps, { type: "warning", chatId: prep.claim.chatId, code }),
       wordedIntent: ctx.wordedIntent,
       runChatTurn: watchProviderWait(ctx.runChatTurn, ctx.timers.timeout, (phase): void =>
-        deps.emitProviderWait({ type: "providerWait", chatId: prep.chatId, turnId: announcedTurnId, phase }),
+        deps.emitProviderWait({ type: "providerWait", chatId: prep.claim.chatId, turnId: announcedTurnId, phase }),
       ),
       attachmentQuality: prep.attachmentQuality,
       now: ctx.now,
@@ -2225,15 +2232,15 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
       openRegexPass: ctx.openRegexPass,
       regexNotices: prep.regexNotices,
       resolveImageUrl: (ref): Promise<ResolvedMediaRef | null> =>
-        ctx.resolveImageUrl({ chatId: prep.chatId, ref, quality: prep.attachmentQuality, signal: prep.signal }),
-      loadContentSignatures: (): Promise<ReadonlyMap<MessageId, ContentSignatures>> => loadCanonContentSignatures(ctx.db, prep.chatId),
+        ctx.resolveImageUrl({ chatId: prep.claim.chatId, ref, quality: prep.attachmentQuality, signal: prep.signal }),
+      loadContentSignatures: (): Promise<ReadonlyMap<MessageId, ContentSignatures>> => loadCanonContentSignatures(ctx.db, prep.claim.chatId),
       // §8.8: the `conversation` carry source, LAZY — the pipeline calls it only on that rung.
-      loadReasoningParts: (): Promise<ReadonlyMap<MessageId, readonly ChatReasoningPart[]>> => loadCanonReasoningParts(ctx.db, prep.chatId),
-      loadProviderItems: (): Promise<ReadonlyMap<MessageId, readonly ProviderExecutedItem[]>> => loadCanonProviderItems(ctx.db, prep.chatId),
-      loadCues: (): Promise<ReadonlyMap<MessageId, DeliveredCue>> => loadCanonCues(ctx.db, prep.chatId),
+      loadReasoningParts: (): Promise<ReadonlyMap<MessageId, readonly ChatReasoningPart[]>> => loadCanonReasoningParts(ctx.db, prep.claim.chatId),
+      loadProviderItems: (): Promise<ReadonlyMap<MessageId, readonly ProviderExecutedItem[]>> => loadCanonProviderItems(ctx.db, prep.claim.chatId),
+      loadCues: (): Promise<ReadonlyMap<MessageId, DeliveredCue>> => loadCanonCues(ctx.db, prep.claim.chatId),
       // §6.7: the inline-reply origin set the CONVERT seam's media fence reads, LAZY and chat-scoped — the
       // pipeline asks only when an assistant row actually carries an `asset:` span.
-      loadInlineReplyAssetIds: (): Promise<ReadonlyMap<MessageId, ReadonlySet<AssetId>>> => loadInlineReplyAssetIds(ctx.db, prep.chatId),
+      loadInlineReplyAssetIds: (): Promise<ReadonlyMap<MessageId, ReadonlySet<AssetId>>> => loadInlineReplyAssetIds(ctx.db, prep.claim.chatId),
       assembleContext: speakerAssembleContext,
       canon: scopeCanon(canonAll, persist, target),
       historyMacroNames,
@@ -2245,7 +2252,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
       connection,
       extraStopSequences: prep.extraStopSequences,
       kind: prep.kind,
-      chatId: prep.chatId,
+      chatId: prep.claim.chatId,
       appendUserTurn: prep.appendUserTurn,
       appendUserTurnIsContinuationFallback: prep.appendUserTurnIsContinuationFallback,
       groupNudge: prep.groupNudge,
@@ -2268,7 +2275,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
         attachReplyPictures: (pictures): void => {
           toolPictures.push(...pictures);
         },
-        chatId: prep.chatId,
+        chatId: prep.claim.chatId,
         membership: prep.toolMembership ?? null,
         turnId,
         automationDepth: turnCascadeDepth(prep),
@@ -2276,7 +2283,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
       },
       onDelta: streamCap.guard((delta) => {
         deltaTail = deltaTail.then(() =>
-          deps.emit({ type: "delta", chatId: prep.chatId, turnId: announcedTurnId, slotSeq, delta: { ...delta, chatId: prep.chatId } }),
+          deps.emit({ type: "delta", chatId: prep.claim.chatId, turnId: announcedTurnId, slotSeq, delta: { ...delta, chatId: prep.claim.chatId } }),
         );
       }),
     } satisfies Parameters<typeof runTurnPipeline>[0];
@@ -2289,7 +2296,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
     // wire call. TOTAL on purpose (no branch here): the recovery decision belongs to that module, and this
     // function is at its complexity ceiling.
     const result = await resolveTurnNarrative({
-      chatId: prep.chatId,
+      chatId: prep.claim.chatId,
       pipelineArgs,
       first: firstPass,
       onRecoveryOutcome: (recovered): void => captureTurnOutcome(ctx, prep, recovered),
@@ -2297,9 +2304,9 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
     await deltaTail;
     const genFinishedAt = ctx.now();
     finished = { result, inlineReplyAssetIds: [], genFinishedAt };
-    await emitCapabilityDropWarnings(deps.emit, prep.chatId, result);
+    await emitCapabilityDropWarnings(deps.emit, prep.claim.chatId, result);
     await emitRegexNotices(deps, prep);
-    await emitTrimmedNoSummary(deps, prep.chatId, pre, result);
+    await emitTrimmedNoSummary(deps, prep.claim.chatId, pre, result);
     // §6.7 — the model's own pictures become canon HERE: stored under the host, spliced into the body as
     // `![alt](asset:<id>)` spans, and handed to the commit as the ids it must link `inline-reply`. It runs
     // AHEAD of the prose-less refusal below because those spans ARE the body of a picture-only reply.
@@ -2308,10 +2315,10 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
     // VER-1b — refuse a prose-less generation BEFORE any canon write (see `assertGeneratedContent`). Placed
     // after the drop warnings on purpose: those name WHY the prose is missing (tools dropped, image dropped),
     // and everything below this line is about a reply that does not exist.
-    assertGeneratedContent(absorbed.result, prep.chatId, ctx.logger);
+    assertGeneratedContent(absorbed.result, prep.claim.chatId, ctx.logger);
     // A display affordance only, distinct from turnCompleted (fires after persist below).
     if (result.reasoning !== null) {
-      await deps.emit({ type: "reasoningStreamDone", chatId: prep.chatId });
+      await deps.emit({ type: "reasoningStreamDone", chatId: prep.claim.chatId });
     }
     // Which WI entries fired this turn; empty pool means no emit (no lore fired is not an activation event).
     // Threads THIS turn's own cascade depth so a `worldInfoActivated`-triggered rule whose reaction turn
@@ -2320,7 +2327,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
     if (result.worldInfoEntryIds.length > 0) {
       await deps.emit({
         type: "worldInfoActivated",
-        chatId: prep.chatId,
+        chatId: prep.claim.chatId,
         entryIds: [...result.worldInfoEntryIds],
         automationDepth: turnCascadeDepth(prep),
       });
@@ -2349,26 +2356,30 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
     // R1 — `terminalToolCalls` is the FOLD's channel: `null` = the folded tools never rode this turn (so the
     // consumer runs its own post-commit round), `[]` = they rode and the model recorded nothing (a quiet beat).
     // They are handed ONLY here — never persisted on the variant, never streamed, never member-visible.
-    fireRpgTurnCompleted(ctx, view, turnId, {
-      kind: prep.kind,
-      // The connection the turn SENT: on a route whose request sets the window, it carries the turn's own.
-      connection: result.request.connection,
-      ask: result.request.ask,
-      transcript: projectTurnRpgTranscript(canonAll, view, historyMacroNames),
-      terminalToolCalls: result.terminalToolCalls,
-      terminalToolsCollided: result.terminalToolsCollided,
-      prose: turnProse(prep),
-      // The round's cancellation inputs. `triggeredBy` is the OWNER it is scoped to (`cancelStateRounds` mirrors
-      // `activeTurns.abort`'s owner-only rule); `signal` is this turn's own registration signal, which covers
-      // ONLY the multi-speaker overlap window — the registration is released the moment this function returns,
-      // so rpg composes its own controller on top (see `ChatRpgOps.cancelStateRounds` for the full timeline).
-      triggeredBy: prep.triggeredBy,
-      signal: prep.signal,
-    });
-    await deps.emit({ type: "turnCompleted", chatId: prep.chatId, turnId: announcedTurnId, intent, messageId: view.id });
+    fireRpgTurnCompleted(
+      ctx,
+      { claim: prep.claim, view, turnId },
+      {
+        kind: prep.kind,
+        // The connection the turn SENT: on a route whose request sets the window, it carries the turn's own.
+        connection: result.request.connection,
+        ask: result.request.ask,
+        transcript: projectTurnRpgTranscript(canonAll, view, historyMacroNames),
+        terminalToolCalls: result.terminalToolCalls,
+        terminalToolsCollided: result.terminalToolsCollided,
+        prose: turnProse(prep),
+        // The round's cancellation inputs. `triggeredBy` is the OWNER it is scoped to (`cancelStateRounds` mirrors
+        // `activeTurns.abort`'s owner-only rule); `signal` is this turn's own registration signal, which covers
+        // ONLY the multi-speaker overlap window — the registration is released the moment this function returns,
+        // so rpg composes its own controller on top (see `ChatRpgOps.cancelStateRounds` for the full timeline).
+        triggeredBy: prep.triggeredBy,
+        signal: prep.signal,
+      },
+    );
+    await deps.emit({ type: "turnCompleted", chatId: prep.claim.chatId, turnId: announcedTurnId, intent, messageId: view.id });
     // Fans chatsChanged to every present human member's live channel (chat-list recency); fired once here for
     // the whole turn, not also on messageCommitted above (would triple-invalidate list keys).
-    await ctx.emitChatChanged(prep.chatId);
+    await ctx.emitChatChanged(prep.claim.chatId);
 
     // Fire-and-forget memory trigger, must not block the reply; skipped entirely when the host disabled
     // memory. Reads the same resolved host config recall does, so its tuning is honored too.
@@ -2376,11 +2387,11 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
     if (memoryConfig?.mode !== "off") {
       trackSettledWork(
         ctx,
-        prep.chatId,
-        withRequestSpan({ traces: ctx.traces, requestId: memoryRequestId(turnId) }, MEMORY_SPAN, { chatId: prep.chatId, turnId }, async () => {
+        prep.claim.chatId,
+        withRequestSpan({ traces: ctx.traces, requestId: memoryRequestId(turnId) }, MEMORY_SPAN, { chatId: prep.claim.chatId, turnId }, async () => {
           try {
             await deps.generateMemory({
-              chatId: prep.chatId,
+              chatId: prep.claim.chatId,
               funderUserId: prep.funderUserId,
               runAsUserId: prep.runAsUserId,
               config: memoryConfig,
@@ -2391,14 +2402,14 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
             // and the outer `.catch` logs the failure.
             // A failed WARNING emit must not mask `memErr` — the build failure rethrown below is what the span must
             // record. The emit's own failure is read as a value and logged, never re-thrown out of the fire-and-forget.
-            const [warned] = await Promise.allSettled([deps.emit({ type: "warning", chatId: prep.chatId, code: "memory_build_failed" })]);
+            const [warned] = await Promise.allSettled([deps.emit({ type: "warning", chatId: prep.claim.chatId, code: "memory_build_failed" })]);
             if (warned.status === "rejected") {
-              getLog(ctx.logger).warn({ err: warned.reason, chatId: prep.chatId }, "memory: build-failure warning emit also failed");
+              getLog(ctx.logger).warn({ err: warned.reason, chatId: prep.claim.chatId }, "memory: build-failure warning emit also failed");
             }
             // Rethrow so the span marks itself ERROR. Still fire-and-forget to the caller.
             throw memErr;
           }
-        }).catch((memErr: unknown) => getLog(ctx.logger).warn({ err: memErr, chatId: prep.chatId }, "memory: post-turn build failed")),
+        }).catch((memErr: unknown) => getLog(ctx.logger).warn({ err: memErr, chatId: prep.claim.chatId }, "memory: post-turn build failed")),
       );
     }
 
@@ -2429,7 +2440,7 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
       // The belt stays because the SEAM's type permits what bus.ts's invariant currently forbids; a test that
       // injected a rejecting emitter was deleted for pinning a shape no caller can reach.
       if (deltaErr !== err) {
-        getLog(ctx.logger).warn({ err: deltaErr, chatId: prep.chatId }, "chat: delta drain also failed while aborting turn");
+        getLog(ctx.logger).warn({ err: deltaErr, chatId: prep.claim.chatId }, "chat: delta drain also failed while aborting turn");
       }
     }
     // An abort is a lifecycle OUTCOME, not an exception (owner ruling, lock-the-extensible-shape): the
@@ -2485,18 +2496,18 @@ async function runInLockWithHeartbeat(ctx: EngineContext, deps: OwnedEngineDeps,
   const { promise: lockLostBarrier, reject: rejectLockLost } = Promise.withResolvers<never>();
   const tick = async (): Promise<void> => {
     try {
-      if (await refreshLock(ctx.db, prep.chatId, deps.holder, ctx.now() + deps.lockTtlMs)) {
+      if (await refreshLock(ctx.db, prep.claim.chatId, deps.holder, ctx.now() + deps.lockTtlMs)) {
         return;
       }
     } catch (err) {
-      getLog(ctx.logger).error({ err, chatId: prep.chatId, holder: deps.holder }, "chat: turn-lock refresh FAILED (db fault) — aborting the turn");
+      getLog(ctx.logger).error({ err, chatId: prep.claim.chatId, holder: deps.holder }, "chat: turn-lock refresh FAILED (db fault) — aborting the turn");
     }
     if (lockLost) {
       return;
     }
     lockLost = true;
     getLog(ctx.logger).error(
-      { chatId: prep.chatId, holder: deps.holder },
+      { chatId: prep.claim.chatId, holder: deps.holder },
       "chat: turn-lock LOST mid-turn (stolen/gone) — aborting the turn to stop the canon-write race",
     );
     // Abort with the sentinel so the abandoned turn body labels its `turnAborted` bus event "stale" (not the
@@ -2508,9 +2519,9 @@ async function runInLockWithHeartbeat(ctx: EngineContext, deps: OwnedEngineDeps,
     (): void => {
       trackSettledWork(
         ctx,
-        prep.chatId,
+        prep.claim.chatId,
         tick().catch((err: unknown): void => {
-          getLog(ctx.logger).error({ err, chatId: prep.chatId, holder: deps.holder }, "chat: turn-lock heartbeat FAILED — aborting the turn");
+          getLog(ctx.logger).error({ err, chatId: prep.claim.chatId, holder: deps.holder }, "chat: turn-lock heartbeat FAILED — aborting the turn");
           heartbeatController.abort(new StaleLockAbort());
           rejectLockLost(err);
         }),
@@ -2526,11 +2537,11 @@ async function runInLockWithHeartbeat(ctx: EngineContext, deps: OwnedEngineDeps,
   // otherwise hold the request open for as long as it wedges).
   const releasedBody = executeTurn(ctx, deps, { ...prep, signal: composedSignal }).then(
     async (outcome): Promise<TurnOutcome> => {
-      await releaseLock(ctx.db, prep.chatId, deps.holder);
+      await releaseLock(ctx.db, prep.claim.chatId, deps.holder);
       return outcome;
     },
     async (err: unknown): Promise<never> => {
-      await releaseLock(ctx.db, prep.chatId, deps.holder);
+      await releaseLock(ctx.db, prep.claim.chatId, deps.holder);
       throw err;
     },
   );
@@ -2541,7 +2552,7 @@ async function runInLockWithHeartbeat(ctx: EngineContext, deps: OwnedEngineDeps,
     // this is the SAME promise the `await Promise.race` above returns, so a body rejection that wins is thrown to the caller; when the barrier wins, the caller gets `aborted` and the lock loss was already logged by `tick` (`getLog(ctx.logger).error`). Ends if the release moves off this promise.
     trackSettledWork(
       ctx,
-      prep.chatId,
+      prep.claim.chatId,
       releasedBody.catch((): undefined => undefined).then(() => undefined),
     );
   }
@@ -2564,31 +2575,31 @@ function dropDelta(): void {
 async function generateTextUnpersisted(ctx: EngineContext, prep: TurnPrep, onText: (text: string) => void = dropDelta): Promise<void> {
   const connection = prep.connection;
 
-  const canonAll = await loadCanonHistory(ctx.db, prep.chatId);
+  const canonAll = await loadCanonHistory(ctx.db, prep.claim.chatId);
   const historyMacroNames: HistoryMacroNames = buildIdentityNameContext(await loadChatIdentityProducer(ctx.db, { messages: canonAll }));
   const turnId = ctx.newChatTurnId();
-  const observations = createGenerationObservationSession(ctx, { chatId: prep.chatId, turnId, sourceMessageId: null, sourceVariantId: null });
+  const observations = createGenerationObservationSession(ctx, { chatId: prep.claim.chatId, turnId, sourceMessageId: null, sourceVariantId: null });
   try {
     await runTurnPipeline({
       logger: ctx.logger,
       onObservedResult: observations.onObservedResult,
       passageCounter: ctx.passageCounter,
-      onFitNotice: (code) => getLog(ctx.logger).warn({ chatId: prep.chatId, code }, "Unpersisted generation history fit"),
+      onFitNotice: (code) => getLog(ctx.logger).warn({ chatId: prep.claim.chatId, code }, "Unpersisted generation history fit"),
       runChatTurn: ctx.runChatTurn,
       wordedIntent: ctx.wordedIntent,
       attachmentQuality: prep.attachmentQuality,
       now: ctx.now,
       random: ctx.prng,
       openRegexPass: ctx.openRegexPass,
-      resolveImageUrl: (ref) => ctx.resolveImageUrl({ chatId: prep.chatId, ref, quality: prep.attachmentQuality, signal: prep.signal }),
-      loadContentSignatures: (): Promise<ReadonlyMap<MessageId, ContentSignatures>> => loadCanonContentSignatures(ctx.db, prep.chatId),
+      resolveImageUrl: (ref) => ctx.resolveImageUrl({ chatId: prep.claim.chatId, ref, quality: prep.attachmentQuality, signal: prep.signal }),
+      loadContentSignatures: (): Promise<ReadonlyMap<MessageId, ContentSignatures>> => loadCanonContentSignatures(ctx.db, prep.claim.chatId),
       // §8.8: the `conversation` carry source, LAZY — the pipeline calls it only on that rung.
-      loadReasoningParts: (): Promise<ReadonlyMap<MessageId, readonly ChatReasoningPart[]>> => loadCanonReasoningParts(ctx.db, prep.chatId),
-      loadProviderItems: (): Promise<ReadonlyMap<MessageId, readonly ProviderExecutedItem[]>> => loadCanonProviderItems(ctx.db, prep.chatId),
-      loadCues: (): Promise<ReadonlyMap<MessageId, DeliveredCue>> => loadCanonCues(ctx.db, prep.chatId),
+      loadReasoningParts: (): Promise<ReadonlyMap<MessageId, readonly ChatReasoningPart[]>> => loadCanonReasoningParts(ctx.db, prep.claim.chatId),
+      loadProviderItems: (): Promise<ReadonlyMap<MessageId, readonly ProviderExecutedItem[]>> => loadCanonProviderItems(ctx.db, prep.claim.chatId),
+      loadCues: (): Promise<ReadonlyMap<MessageId, DeliveredCue>> => loadCanonCues(ctx.db, prep.claim.chatId),
       // §6.7: the inline-reply origin set the CONVERT seam's media fence reads, LAZY and chat-scoped — the
       // pipeline asks only when an assistant row actually carries an `asset:` span.
-      loadInlineReplyAssetIds: (): Promise<ReadonlyMap<MessageId, ReadonlySet<AssetId>>> => loadInlineReplyAssetIds(ctx.db, prep.chatId),
+      loadInlineReplyAssetIds: (): Promise<ReadonlyMap<MessageId, ReadonlySet<AssetId>>> => loadInlineReplyAssetIds(ctx.db, prep.claim.chatId),
       assembleContext: prep.assembleContext,
       canon: canonAll,
       historyMacroNames,
@@ -2597,7 +2608,7 @@ async function generateTextUnpersisted(ctx: EngineContext, prep: TurnPrep, onTex
       connection,
       extraStopSequences: prep.extraStopSequences,
       kind: prep.kind,
-      chatId: prep.chatId,
+      chatId: prep.claim.chatId,
       appendUserTurn: prep.appendUserTurn,
       appendUserTurnIsContinuationFallback: prep.appendUserTurnIsContinuationFallback,
       groupNudge: prep.groupNudge,
@@ -2612,7 +2623,7 @@ async function generateTextUnpersisted(ctx: EngineContext, prep: TurnPrep, onTex
         triggeredBy: prep.triggeredBy,
         // A non-persisting generation writes no reply, so it has no sink; a tool that makes a picture reads this before it spends.
         attachReplyPictures: null,
-        chatId: prep.chatId,
+        chatId: prep.claim.chatId,
         membership: prep.toolMembership ?? null,
         turnId,
         automationDepth: turnCascadeDepth(prep),
@@ -2648,7 +2659,7 @@ export function createTurnEngine<const Context extends EngineContext>(ctx: Engin
     }
     const now = ctx.now();
     const acquired = await tryAcquireLock(ctx.db, {
-      chatId: prep.chatId,
+      chatId: prep.claim.chatId,
       holder: deps.holder,
       now,
       expiresAt: now + deps.lockTtlMs,

@@ -177,7 +177,7 @@ async function writeStateHalf(
   // Merge onto the base — locks HONORED (a populate fills the model plane, never a hand-pin).
   const nextState = applyLockedPatch(args.baseState, args.statePatch, args.baseState.fieldLocks);
   const snapshotId = ctx.ids.snapshot();
-  const written = await writeResyncedSnapshot(ctx.db, args.claim, nextState, { id: snapshotId, gameId: args.gameId, chatId: args.chatId, now: ctx.now() });
+  const written = await writeResyncedSnapshot(ctx.db, args.claim, nextState, { id: snapshotId, gameId: args.gameId, now: ctx.now() });
   if (!written.ok) {
     // The F1 backstop refused a contract-invalid state — drop the state half and SURFACE it (never a silent
     // vanish; the same observability contract the flush's and the resync's drop honor). A hand write has no

@@ -149,7 +149,7 @@ export { createEmitRoomEntityChanged, createRoomEntityRefresh } from "./verbs/ro
 // the levers are chat's data, so chat answers and regex consumes the op.
 export { createRoomTierForMember } from "./verbs/room-tier-for-member.ts";
 export { createChatInferenceOps } from "./verbs/runtime-inference.ts";
-// The opaque rpg-pointer WRITE op (D58) — merges `metadata.rpg`; wired into `RpgContext.setPointer`
-// at the composition root (W1c). Standalone + principal-free (createGame gated host; the getMembership precedent).
-export { createSetRpgPointer } from "./verbs/set-rpg-pointer.ts";
+// The opaque rpg-pointer WRITE ops (D58) — merge or drop `metadata.rpg`; wired into `RpgContext.setPointer` and
+// `RpgContext.detachPointer` at the composition root (W1c). Standalone + principal-free (the getMembership precedent).
+export { createDetachRpgPointer, createSetRpgPointer } from "./verbs/set-rpg-pointer.ts";
 export { createChatWorkloadContributions } from "./workload-contributions.ts";

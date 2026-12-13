@@ -800,8 +800,7 @@ function createSetMessageHidden(ctx: ChatContext, emit: EmitDurableChatEventOp):
   return async ({ principal, chatId, messageId, hidden }: SetMessageHiddenParams, claim: ClaimRoom) => {
     const slot = await loadSlotInChat(ctx, chatId, messageId);
     const membership = await requireAuthorOrHost(ctx, principal, chatId, slot.authorUserId);
-    await claim();
-    await ctx.db.batch(batchMany([setMessageHiddenStatement(ctx.db, messageId, hidden)]));
+    await ctx.db.batch(batchMany([setMessageHiddenStatement(ctx.db, await claim(), messageId, hidden)]));
     const view = await reloadSlot(ctx, chatId, messageId);
     await emit({ type: "messageHidden", chatId, messageId, view, automationDepth: 0 });
     return await projectEditReturn(ctx, view, membership);
@@ -855,7 +854,7 @@ function editedToolCall(
   }
 }
 
-async function writeEditedToolCall(ctx: ChatContext, params: EditToolCallParams, selected: MessageView["toolCalls"][number]): Promise<void> {
+async function writeEditedToolCall(ctx: ChatContext, claim: RoomClaim, params: EditToolCallParams, selected: MessageView["toolCalls"][number]): Promise<void> {
   const { principal, chatId, messageId, variantId, action } = params;
   const update = (record: MessageView["toolCalls"][number]): MessageView["toolCalls"][number] => editedToolCall(record, selected, action);
   const hostRoles = PARTICIPANT_ROLES.filter((role) => permitsHost(ctx.can, principal, captureParticipantRole(role)));
@@ -886,8 +885,7 @@ async function writeEditedToolCall(ctx: ChatContext, params: EditToolCallParams,
     const continuation = metadata.continuationTools;
     const activeRecords = continuation?.undone === true ? continuation.before : continuation?.after;
     const records = activeRecords ?? target.toolCalls.map(update);
-    const applied = await editToolCallsCasStatement(ctx.db, {
-      chatId,
+    const applied = await editToolCallsCasStatement(ctx.db, claim, {
       userId: principal.userId,
       hostRoles,
       messageId,
@@ -915,8 +913,7 @@ function createEditToolCall(ctx: ChatContext, emit: EmitDurableChatEventOp): Cla
     if (initial.selectedVariantId !== variantId || matching.length !== 1 || selected === undefined) {
       throw new ChatOperationError(CHAT_OP_CODES.toolCallChanged, "This tool call is no longer on the active swipe.");
     }
-    await claim();
-    await writeEditedToolCall(ctx, params, selected);
+    await writeEditedToolCall(ctx, await claim(), params, selected);
     const view = await reloadSlot(ctx, chatId, messageId);
     await emit({ type: "messageEdited", chatId, messageId, view });
     const viewer = await requireParticipant(ctx, principal, chatId);
@@ -1021,7 +1018,7 @@ function createDeleteMessages(ctx: ChatContext, emit: EmitDurableChatEventOp): C
       assertAuthorOrHost(ctx.can, { principal, role: membership.role, authorUserId: slot.authorUserId }, chatId);
     }
     // Before the retained-owner read below, which counts only claimed rooms.
-    await claim();
+    const claimed = await claim();
     // Each removed slot's selected-variant contribution + its non-selected swipes are subtracted in the
     // same batch as the delete. Rows are read before the delete lands.
     const now = ctx.now();
@@ -1031,7 +1028,7 @@ function createDeleteMessages(ctx: ChatContext, emit: EmitDurableChatEventOp): C
     const groups = await loadGenerationObservationsForRemoval(ctx, scope);
     const statements: BatchStmt[] = [];
     const statsDeltas: StatsDelta[] = [];
-    statements.push(deleteMessagesStatement(ctx.db, chatId, messageIds));
+    statements.push(deleteMessagesStatement(ctx.db, claimed, messageIds));
     for (const slot of contributions.slots) {
       const variants = contributions.variants.filter((variant) => variant.messageId === slot.id);
       const selected = variants.find((variant) => variant.id === slot.selectedVariantId) ?? null;
@@ -1136,16 +1133,11 @@ function createMoveMessage(ctx: ChatContext, emit: EmitDurableChatEventOp, activ
     const deltas = await loadVariableDeltas(ctx.db, chatId);
     // A standalone (out-of-turn) delta (`messageId === null`) is not reordered — it keeps its stamped seq.
     const refolded = foldChain(deltas.map((e) => ({ seq: e.messageId === null ? e.seq : (newSeqById.get(e.messageId) ?? e.seq), delta: e.delta })));
-    await claim();
+    const claimed = await claim();
     await ctx.db.batch(
       batchMany([
-        shiftSeqRangeStatement(ctx.db, {
-          chatId,
-          lo: plan.parkLo,
-          hi: plan.parkHi,
-          by: plan.by,
-        }),
-        ...plan.assignments.map((a) => setMessageSeqStatement(ctx.db, a.id, a.seq)),
+        shiftSeqRangeStatement(ctx.db, claimed, { lo: plan.parkLo, hi: plan.parkHi, by: plan.by }),
+        ...plan.assignments.map((a) => setMessageSeqStatement(ctx.db, claimed, a.id, a.seq)),
         ctx.memoryStrikes.restampSeqsAfterReorder(chatId),
         runtimeVariablesUpdateStatement(ctx.db, chatId, refolded),
       ]),
@@ -1390,8 +1382,7 @@ function createReattributePersona(ctx: ChatContext, emit: EmitDurableChatEventOp
     if (ownership.some((owned) => !owned)) {
       throw new ChatOperationError(CHAT_OP_CODES.notPersonaOwner, `chat ${chatId}: the target persona must be owned by the message author`);
     }
-    await claim();
-    await ctx.db.batch(batchMany([reattributePersonaStatement(ctx.db, chatId, messageIds, personaId)]));
+    await ctx.db.batch(batchMany([reattributePersonaStatement(ctx.db, await claim(), messageIds, personaId)]));
     const views = await Promise.all(messageIds.map((id) => loadMessageView(ctx.db, id)));
     await Promise.all(views.flatMap((view) => (view !== undefined ? [emit({ type: "messageEdited", chatId, messageId: view.id, view })] : [])));
   };

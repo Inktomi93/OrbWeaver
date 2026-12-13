@@ -43,6 +43,7 @@ import type {
   ChatMetadata,
   ClaimChatOp,
   GatherTurnContextArgs,
+  GetMembership,
   GroupConfig,
   GuidedSteer,
   ImpersonateStreamDelta,
@@ -196,6 +197,9 @@ interface TurnDeps {
    *  rounds that pass neither: `forceCharacterTurn` (after its host and seat gates) and `resolveRequestTurn`
    *  (after its origin, presence and forced-speaker refusals). */
   readonly claimChat: ClaimChatOp;
+  /** The present-seat gate an owed round (a drain, a release) passes for the room's frozen host, so the round's turns
+   *  commit under a claim like every other turn. The line the round answers already claimed the room. */
+  readonly getMembership: GetMembership;
   /** The rooms whose owed reply is being started (the file header's one-round-per-tail ruling).
    *  ASSUMES(single-replica): the claim is this process's, as the handoff barrier and the active-turns registry are. */
   readonly replyClaims: Set<ChatId>;
@@ -1264,17 +1268,17 @@ async function runChain(
       const chainIntent = KIND_TO_INTENT.auto;
       const turnId = ctx.newChatTurnId();
       chainTurnId = turnId;
-      await deps.emit({ type: "turnAccepted", chatId: args.base.chatId, turnId, intent: chainIntent, speakerCharacterId: null, targetMessageId: null });
+      await deps.emit({ type: "turnAccepted", chatId: args.base.claim.chatId, turnId, intent: chainIntent, speakerCharacterId: null, targetMessageId: null });
       // RECORDED TWIN, not a fold: `runAiRound`'s own arbitrate call below shares this room plumbing
       // and then DIVERGES on the fields that decide the answer — that one passes the caller's `forcedIds` and
       // an origin `lastSpeaker`, this chain pass deliberately passes neither (a chained beat has no forced
       // pick, and it re-reads `facts` because the previous beat just committed). Two sites, and the shared
       // half is the room's candidate lists — a builder for them would hide exactly the arguments that differ.
-      const closes = { chatId: args.base.chatId, turnId, kind: "auto", automationDepth: args.base.automationDepth } as const;
+      const closes = { chatId: args.base.claim.chatId, turnId, kind: "auto", automationDepth: args.base.automationDepth } as const;
       const arbitration = await closeSlotOnThrow(deps, closes, async () => {
-        const facts = await canonFacts(ctx, args.base.chatId);
+        const facts = await canonFacts(ctx, args.base.claim.chatId);
         return await arbitrate(ctx, deps, {
-          chatId: args.base.chatId,
+          chatId: args.base.claim.chatId,
           funderUserId: args.base.funderUserId,
           group: args.group,
           candidates: args.room.candidates,
@@ -1296,7 +1300,7 @@ async function runChain(
       if (arbitration.aborted) {
         await deps.emit({
           type: "turnAborted",
-          chatId: args.base.chatId,
+          chatId: args.base.claim.chatId,
           turnId,
           intent: chainIntent,
           reason: registryAbortReason(args.signal),
@@ -1308,7 +1312,7 @@ async function runChain(
       // No-next-speaker end (everyone muted/left): the engine never runs this iteration, so nothing else closes
       // the slot this iteration opened — close it with the honest no-reply terminal (the primary no-eligible pattern).
       if (next === null) {
-        await deps.emit({ type: "turnCompleted", chatId: args.base.chatId, turnId, intent: chainIntent, messageId: null });
+        await deps.emit({ type: "turnCompleted", chatId: args.base.claim.chatId, turnId, intent: chainIntent, messageId: null });
       }
       return next;
     },
@@ -1366,7 +1370,7 @@ async function runAiRound(
   // (arbitration has not picked yet); the later `turnStarted` re-opens the slot with the resolved speaker.
   const intent = KIND_TO_INTENT[args.base.kind];
   const turnId = ctx.newChatTurnId();
-  await deps.emit({ type: "turnAccepted", chatId: args.base.chatId, turnId, intent, speakerCharacterId: null, targetMessageId: null });
+  await deps.emit({ type: "turnAccepted", chatId: args.base.claim.chatId, turnId, intent, speakerCharacterId: null, targetMessageId: null });
   // …and every engine turn this round drives (here, and each auto-chain iteration below) carries that
   // acceptance, so the engine's PRE-START refusals close the slot instead of stranding it. This closed a real
   // send-path hole, not just a swipe one: a `locked` refusal is SWALLOWED by `driveRound` (it yields the round)
@@ -1374,11 +1378,11 @@ async function runAiRound(
   // last event the room ever saw for this turn.
   const base: RoundBase = { ...args.base, acceptedTurnId: turnId };
 
-  const closes = { chatId: args.base.chatId, turnId, kind: args.base.kind, automationDepth: args.base.automationDepth } as const;
+  const closes = { chatId: args.base.claim.chatId, turnId, kind: args.base.kind, automationDepth: args.base.automationDepth } as const;
   const arbitration = await closeSlotOnThrow(deps, closes, async () => {
-    const facts = await canonFacts(ctx, args.base.chatId);
+    const facts = await canonFacts(ctx, args.base.claim.chatId);
     return await arbitrate(ctx, deps, {
-      chatId: args.base.chatId,
+      chatId: args.base.claim.chatId,
       funderUserId: args.base.funderUserId,
       group: args.group,
       candidates: args.room.candidates,
@@ -1403,7 +1407,7 @@ async function runAiRound(
   // the engine's own `turnAborted`.
   if (arbitration.aborted) {
     const reason = registryAbortReason(args.signal);
-    await deps.emit({ type: "turnAborted", chatId: args.base.chatId, turnId, intent, reason, automationDepth: args.base.automationDepth ?? 0 });
+    await deps.emit({ type: "turnAborted", chatId: args.base.claim.chatId, turnId, intent, reason, automationDepth: args.base.automationDepth ?? 0 });
     return { messages: [], aborted: true, abortReason: reason };
   }
   const speakers = arbitration.speakers;
@@ -1419,7 +1423,7 @@ async function runAiRound(
           await closeSlotOnThrow(deps, closes, () =>
             ctx.mintSyntheticGroupCharacter({
               ownerId: args.base.runAsUserId,
-              chatId: args.base.chatId,
+              chatId: args.base.claim.chatId,
             }),
           )
         ).characterId
@@ -1431,7 +1435,7 @@ async function runAiRound(
   // strand OPEN (a stuck Stop button, the same bug inverted). Close it here with the honest no-reply terminal.
   const drivesAnyTurn = roundGroup.output === "narrator" || speakers.length > 0;
   if (!drivesAnyTurn) {
-    await deps.emit({ type: "turnCompleted", chatId: args.base.chatId, turnId, intent, messageId: null });
+    await deps.emit({ type: "turnCompleted", chatId: args.base.claim.chatId, turnId, intent, messageId: null });
     return { messages: [], aborted: false, abortReason: undefined };
   }
   const round = await driveRoundVia({
@@ -1774,11 +1778,12 @@ function rpgUserCommitRequestId(messageId: MessageId): string {
  *  (byte-identical no-op); fire-and-forget so a background snapshot-commit never blocks or fails the send.
  *  Wrapped in its own DETACHED root (`withRequestSpan`) for the same reason the engine's rpg round is: it
  *  outlives the request, so without a root of its own its cost and its failures are invisible. */
-function fireRpgUserCommit(ctx: ChatContext, chatId: ChatId, messageId: MessageId): void {
+function fireRpgUserCommit(ctx: ChatContext, claim: RoomClaim, messageId: MessageId): void {
+  const { chatId } = claim;
   if (ctx.rpg !== null) {
     const rpg = ctx.rpg;
     const settled = withRequestSpan({ traces: ctx.traces, requestId: rpgUserCommitRequestId(messageId) }, RPG_USER_COMMIT_SPAN, { chatId, messageId }, () =>
-      rpg.onUserCommit(chatId, messageId),
+      rpg.onUserCommit(claim, messageId),
     ).catch((err: unknown) => getLog(ctx.logger).warn({ err, chatId, messageId }, "rpg: user-commit failed (message already committed)"));
     ctx.trackBackground(settled, chatId);
   }
@@ -1796,6 +1801,8 @@ interface CommittedUserTurn {
   readonly group: GroupConfig;
   readonly userView: MessageView;
   readonly built: BuiltTurnContext;
+  /** The claim the user line took, which the round's turns commit under. */
+  readonly claim: RoomClaim;
 }
 
 /** Steps 1-6 of a user-message commit (the front half of `send`; the WHOLE of `commitMessage`): the
@@ -1895,9 +1902,9 @@ async function commitUserTurn(
     await freezeGreetingVolatiles(ctx, deps, { claim, assembleContext: built.assembleContext, priorCanon, freezeRegistry: built.freezeMacroRegistry });
   }
 
-  fireRpgUserCommit(ctx, chatId, userView.id);
+  fireRpgUserCommit(ctx, claim, userView.id);
 
-  return { membership, room, identity, connection, group, userView, built };
+  return { membership, room, identity, connection, group, userView, built, claim };
 }
 
 /** Whether a wait-for-everyone room holds the reply to `userView`: a present human has not written since the last
@@ -1912,7 +1919,7 @@ async function holdsForOthers(ctx: ChatContext, chatId: ChatId, presentHumanUser
  *  Member-gated; AI turns run as the host. A wait-for-everyone room may hold the round (see the file header). */
 function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): ChatService["send"] {
   return async ({ principal, chatId, content, attachmentAssetIds, attachmentNames, timeZone }: SendParams): Promise<TurnOutcome> => {
-    const { membership, room, identity, connection, group, userView, built } = await commitUserTurn(ctx, deps, {
+    const { membership, room, identity, connection, group, userView, built, claim } = await commitUserTurn(ctx, deps, {
       principal,
       chatId,
       content,
@@ -1952,7 +1959,7 @@ function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): C
     // what the hand-written `finally` did, plus the base-construction window it did not cover.
     using handle = deps.activeTurns.register(chatId, identity.triggeredBy);
     const base: RoundBase = {
-      chatId,
+      claim,
       ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
       kind: "send",
       respondsToLatestUserTurn,
@@ -2034,7 +2041,7 @@ function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService
     }
     // A forced reply is a generated turn and claims like one (D166): after the host and seat gates, so a
     // refused force never claims, and before any engine write, which retained accounting refuses on a husk.
-    await deps.claimChat(membership.admission);
+    const claim = await deps.claimChat(membership.admission);
     // ACCEPTED: the caller is the host and the named character holds a present seat, so this turn IS happening
     // — open the client's slot NOW, before the connection resolve + the multi-second context build. Ordered
     // AFTER the NOT_FOUND throw above so a bad character id never opens a slot at all.
@@ -2072,7 +2079,7 @@ function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService
     const group = asPerSpeaker(membership.chat.metadata.group ?? DEFAULT_GROUP_CONFIG);
     using handle = deps.activeTurns.register(chatId, identity.triggeredBy);
     const base: RoundBase = {
-      chatId,
+      claim,
       ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
       kind: "force",
       signal: handle.signal,
@@ -2128,6 +2135,8 @@ function createAbort(ctx: ChatContext, deps: TurnDeps): ChatService["abort"] {
 
 /** The resolved single-turn substrate — assumes `requireParticipant`/`requireHost` already ran. */
 interface TurnBase {
+  /** The claim the base took on the room, which the auxiliary turn commits under. */
+  readonly claim: RoomClaim;
   readonly room: Room;
   readonly identity: { readonly triggeredBy: UserId; readonly funderUserId: ConsentingHostId; readonly runAsUserId: ConsentingHostId };
   readonly connection: Resolved<"chat">;
@@ -2203,7 +2212,7 @@ async function resolveTurnBase(
   // this base, so the claim cannot be forgotten on one of them. After every refusal of the request: each caller
   // ran its own guards, and the room and its speaker check passed above. The connection resolve and the engine
   // may still refuse on room state after it. Before any engine write.
-  await deps.claimChat(args.admission);
+  const claim = await deps.claimChat(args.admission);
   const identity = resolveTurnIdentityVia({
     principalUserId: principal.userId,
     hostUserId: room.hostUserId,
@@ -2248,6 +2257,7 @@ async function resolveTurnBase(
     timeZone: args.timeZone,
   });
   return {
+    claim,
     room,
     identity,
     connection,
@@ -2278,7 +2288,7 @@ type AcceptedPrep = Omit<TurnPrep, "signal"> & { readonly acceptedTurnId: ChatTu
  *  requires `acceptedTurnId` — a fourth auxiliary verb cannot forget it and leave the engine's pre-start
  *  refusals (lock contention / consent / budget / a missing target) stranding an open client slot. */
 async function runRegistered(ctx: ChatContext, deps: TurnDeps, viewer: { readonly role: ParticipantRoleState }, prep: AcceptedPrep): Promise<TurnOutcome> {
-  using handle = deps.activeTurns.register(prep.chatId, prep.triggeredBy);
+  using handle = deps.activeTurns.register(prep.claim.chatId, prep.triggeredBy);
   return await runOnHandle(ctx, deps, handle, { viewer, prep });
 }
 
@@ -2293,7 +2303,7 @@ async function runOnHandle(
   const outcome = await deps.engine.runTurn({ ...prep, signal: handle.signal });
   // P3 (§3.6): a member who ran a DECEPTION-active game turn also loses the reasoning channel in the return
   // (resolved once via the injected rpg op; `false` for a host / non-deception chat).
-  return stripMessagesForViewer(outcome, viewer, await reasoningHostOnlyFor(ctx, prep.chatId, viewer));
+  return stripMessagesForViewer(outcome, viewer, await reasoningHostOnlyFor(ctx, prep.claim.chatId, viewer));
 }
 
 /** The shape for an auxiliary turn voicing a known roster character. Returns undefined (⇒ ctx primary) when
@@ -2446,7 +2456,7 @@ function createSwipe(ctx: ChatContext, deps: TurnDeps): AcceptedSwipe {
     const { room, identity, connection, macroRegistry, userMacroDraws } = built;
     const shape = speakerShapeFor(room, target.characterId);
     return await runRegistered(ctx, deps, membership, {
-      chatId,
+      claim: built.claim,
       acceptedTurnId: turnId,
       ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
       kind: "swipe",
@@ -2492,7 +2502,7 @@ function createContinueTurn(ctx: ChatContext, deps: TurnDeps): AcceptedContinue 
     const { room, identity, connection, assembleContext, macroRegistry, userMacroDraws } = built;
     const shape = speakerShapeFor(room, target.characterId);
     return await runRegistered(ctx, deps, membership, {
-      chatId,
+      claim: built.claim,
       acceptedTurnId: turnId,
       ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
       kind: "continue",
@@ -2617,6 +2627,7 @@ function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService[
   return async function* ({ principal, chatId, guided, signal, timeZone }: ImpersonateStreamParams): AsyncGenerator<ImpersonateStreamDelta> {
     const membership = await requireParticipant(ctx, principal, chatId);
     const {
+      claim,
       room,
       identity,
       connection,
@@ -2653,7 +2664,7 @@ function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService[
     const run = deps.engine
       .generateText(
         {
-          chatId,
+          claim,
           assembleContext,
           connection,
           triggeredBy: identity.triggeredBy,
@@ -2855,7 +2866,7 @@ function createGenerate(ctx: ChatContext, deps: TurnDeps): ChatService["generate
     return await runOnHandle(ctx, deps, handle, {
       viewer: membership,
       prep: {
-        chatId,
+        claim: base.claim,
         acceptedTurnId: slot.turnId,
         ...sharedTurnPrepFields({ built: base, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
         kind: "generate",
@@ -2996,6 +3007,15 @@ async function runDeferredRound(
   const room = await loadRoom(ctx, row.chatId, chat.anchorPersonaId, row.runAsUserId); // hostless/gone → chat-gone drop; frozen host disabled or left → consent drop
   // The consent read proved the row's frozen host, so the triple funds that same id with its proof attached.
   const identity = { triggeredBy: row.triggeredBy, funderUserId: room.hostUserId, runAsUserId: room.hostUserId };
+  // The round runs as the frozen host, so the host's present seat is its gate. The consent read above already refused a
+  // host who left (D332 settles a handoff's owed rounds before the swap), so this refuses only a leave between the two
+  // reads, and refuses it as that read would: the frozen host withdrew consent. The claim is a no-op: the user line this
+  // round answers claimed the room when it committed.
+  const host = await deps.getMembership(row.chatId, room.hostUserId);
+  if (host === null) {
+    throw new ChatHostWithoutConsentError(row.chatId);
+  }
+  const claim = await deps.claimChat(host.admission);
   const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId });
   const group = chat.metadata.group ?? DEFAULT_GROUP_CONFIG;
   const built = await buildTurnContext(ctx, deps, {
@@ -3027,7 +3047,7 @@ async function runDeferredRound(
   });
   // Persistence carries the initiator plus the frozen host. Reconstitute the triple once and pass it whole.
   const base: RoundBase = {
-    chatId: row.chatId,
+    claim,
     ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: chat.metadata.toolRecurseLimit }),
     kind: "send",
     respondsToLatestUserTurn: built.respondsToLatestUserTurn,
@@ -3283,6 +3303,8 @@ export function createDeferredSettlement(ctx: ChatContext, deps: TurnDeps): (cha
  */
 /** The resolved substrate a `requestTurn` round runs on — produced only after WALLS 1+2 pass. */
 interface RequestTurnResolved {
+  /** The claim the request took, which its round's turns commit under. */
+  readonly claim: RoomClaim;
   readonly chat: NonNullable<Awaited<ReturnType<typeof loadChatRow>>>;
   readonly room: Room;
   readonly connection: Resolved<"chat">;
@@ -3307,14 +3329,14 @@ async function resolveRequestTurn(ctx: ChatContext, deps: TurnDeps, params: Requ
   }
   // A requested turn is a generated turn and claims like one (D166): after every refusal above, so a refused
   // request never claims, and before any engine write, which retained accounting refuses on a husk.
-  await deps.claimChat(admission);
+  const claim = await deps.claimChat(admission);
   // Freeze the room's host once for funding and assembly; the responsible human remains the initiator.
   const identity = { triggeredBy, funderUserId: room.hostUserId, runAsUserId: room.hostUserId };
   const connection = await deps.resolveConnection({
     funderUserId: identity.funderUserId,
     ...(params.actor !== undefined ? { actor: params.actor } : {}),
   });
-  return { chat, room, connection, identity };
+  return { claim, chat, room, connection, identity };
 }
 
 async function requireRequestTurn(ctx: ChatContext, params: RequestTurnParams): Promise<RoomAdmission> {
@@ -3344,7 +3366,7 @@ export function createRequestTurn(ctx: ChatContext, deps: TurnDeps): RequestTurn
     if (custody === null) {
       await refuseClosedAdmission(deps.admission, chatId, () => requireRequestTurn(ctx, params));
     }
-    const { chat, room, connection, identity } = await resolveRequestTurn(ctx, deps, params);
+    const { claim, chat, room, connection, identity } = await resolveRequestTurn(ctx, deps, params);
     // A forced speaker coerces the round to per-speaker so a narrator room still voices the named character.
     const baseGroup = chat.metadata.group ?? DEFAULT_GROUP_CONFIG;
     const group = speakerCharacterId !== undefined ? asPerSpeaker(baseGroup) : baseGroup;
@@ -3372,7 +3394,7 @@ export function createRequestTurn(ctx: ChatContext, deps: TurnDeps): RequestTurn
     });
     using handle = deps.activeTurns.register(chatId, identity.triggeredBy);
     const base: RoundBase = {
-      chatId,
+      claim,
       ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: chat.metadata.toolRecurseLimit }),
       kind: "auto",
       // The turn origin — the engine stamps both onto the new-slot reply; `getTurnOrigin` reads them

@@ -13,8 +13,8 @@
 //   • a canon EDIT (edit/hide/delete/move/duplicate/reattribute/variant-select — `verbs/edit.ts`)
 //   • any explicit chat-row or config write (title/star/archive/anchor/variables/user-macros/injections;
 //     group config, room overrides, databank visibility, background, display scripts, tool-recurse limit;
-//     a roster change; minting an invite; a non-null rpg pointer write, which creating a game and the engaged
-//     toggle in either direction both make)
+//     a roster change; minting an invite; an rpg pointer write, which creating a game and the engaged toggle in
+//     either direction both make, and the host's dangling-pointer detach)
 //   • every rpg host write verb (config, sheet, snapshot, actor, quest, journal, checkpoint, resync, populate),
 //     through `RpgContext.claimChat`
 // What deliberately does NOT claim: pure navigation, unsent composer text, and every READ. Deleting or

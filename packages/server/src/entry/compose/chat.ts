@@ -7,6 +7,7 @@
 
 import type {
   ClaimChatOp,
+  DetachRpgPointer,
   GetMembership,
   GetPendingUserText,
   RequestTurnOp,
@@ -65,6 +66,7 @@ import {
   createChatRoomInputs,
   createChatService,
   createChatTeachingContributions,
+  createDetachRpgPointer,
   createEmitChatChanged,
   createGenerationObservationSink,
   createGetMembership,
@@ -251,6 +253,8 @@ export interface ChatComposeResult extends AsyncDisposable {
     readonly getPendingUserText: GetPendingUserText;
     /** The opaque pointer write — `createGame`, the `updateConfig` engaged toggle and the game fork call it. */
     readonly setRpgPointer: SetRpgPointer;
+    /** The host's heal of a pointer whose game is gone; it claims the room with the host's admission. */
+    readonly detachRpgPointer: DetachRpgPointer;
     /** The husk→real transition (R0), the chat service's own instance: every rpg host write claims its room. */
     readonly claimChat: ClaimChatOp;
     /** The roster projection — the tracker view's roster ∪ sheets source. */
@@ -626,6 +630,7 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
       postNarratorMessage: createPostNarratorMessage(chatCtx, { emit: emitChatEvent, claimChat }),
       getPendingUserText: createGetPendingUserText(chatCtx),
       setRpgPointer: createSetRpgPointer(chatCtx, { claimChat }),
+      detachRpgPointer: createDetachRpgPointer(chatCtx, { claimChat }),
       claimChat,
       resolveRpgParticipants: createResolveRpgParticipants(chatCtx),
       resolveNextTurnAsk: chatBundle.resolveNextTurnAsk,

@@ -295,10 +295,10 @@ export interface PostNarratorMessageDeps {
   readonly claimChat: ClaimChatOp;
 }
 
-/** The pointer op's collaborators (the `PostNarratorMessageDeps` shape; not on `ChatContext`). */
+/** The pointer ops' collaborators (the `PostNarratorMessageDeps` shape; not on `ChatContext`). */
 export interface SetRpgPointerDeps {
-  /** The husk→real transition (R0). Every non-null pointer write is a host act (creating a game, or the engaged
-   *  toggle either way), so it claims; the null detach is a server heal and never claims. */
+  /** The husk→real transition (R0). Every pointer write is a host act (creating a game, the engaged toggle either
+   *  way, or the host's dangling-pointer detach), so each claims. */
   readonly claimChat: ClaimChatOp;
 }
 

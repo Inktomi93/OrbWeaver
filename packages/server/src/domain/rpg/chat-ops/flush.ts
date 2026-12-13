@@ -36,7 +36,7 @@
 // CANCELLED ROUND IS BYTE-IDENTICAL TO A NON-WRITING TURN — it refuses to write and discards its staging, and
 // it never rolls back a write that already landed. `flushTurn` below states the reasoning.
 
-import type { RoomAdmission } from "@orb/contracts/chat";
+import type { RoomClaim } from "@orb/contracts/chat";
 import type { RpgExtractionMode, RpgFlushOutcome, RpgFoldFallbackReason, RpgMergeLosses, RpgRecordedToolCall, RpgRefusedQuestCall } from "@orb/contracts/rpg";
 import { markMergeLosses, markRefusedQuestCalls, recordToolCalls, rpgJournalTypeSchema } from "@orb/contracts/rpg";
 import type { ChatTurnId, MessageId, MessageVariantId } from "@orb/kit/ids";
@@ -60,8 +60,8 @@ interface CompletedTurn {
    *  `flush-barrier.ts` explains why the character turn's own signal cannot serve). Threaded onto every arm that
    *  can SPEND, and re-read at the write boundary below. */
   readonly signal: AbortSignal;
-  /** Chat's admission of the turn's room, which a fold into a shadowing hand row spends on its claim. */
-  readonly admission: RoomAdmission;
+  /** The claim the turn's verb took on its room; the turn's row and its fold into a shadowing hand row write under it. */
+  readonly claim: RoomClaim;
 }
 
 /** Stage a state DELTA (from the dedicated post-commit tool round, or from the folded turn's own calls) into
@@ -262,7 +262,7 @@ async function writeFlush(
   );
   const outcome = await commitTurnWrite(
     ctx,
-    { game, admission: turn.admission },
+    { game, claim: turn.claim },
     {
       flush,
       turn: { kind: turn.turnConnection.kind, messageId: turn.messageId, tailSeqAtBase: turn.tailSeqAtBase },
@@ -482,7 +482,7 @@ async function recordTurnCalls(
   if (calls.length === 0 && produced.failure === null) {
     return;
   }
-  await recordTurnToolCalls(ctx.db, {
+  await recordTurnToolCalls(ctx.db, turn.claim, {
     id: ctx.ids.turnToolCalls(),
     gameId: game.id,
     messageId: turn.messageId,

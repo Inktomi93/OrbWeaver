@@ -112,7 +112,7 @@ export function createResyncFromStory(ctx: RpgContext): Pick<RpgService, "resync
     // Write the reconciled state BORN COMMITTED as a HAND ROW (D124) — no message, no variant, ordered by the
     // chat's tail slot.
     const snapshotId = ctx.ids.snapshot();
-    const written = await writeResyncedSnapshot(ctx.db, claim, nextState, { id: snapshotId, gameId: game.id, chatId: game.chatId, now: ctx.now() });
+    const written = await writeResyncedSnapshot(ctx.db, claim, nextState, { id: snapshotId, gameId: game.id, now: ctx.now() });
     if (!written.ok) {
       // The F1 backstop refused a contract-invalid rebuild — drop the whole resync (no journal, no emits), and
       // SURFACE it (never a silent vanish — the same observability contract the flush's drop honors). A hand

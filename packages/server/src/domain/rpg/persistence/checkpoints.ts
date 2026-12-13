@@ -3,19 +3,22 @@
 
 import type { RoomClaim } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
-import { rpgCheckpoints } from "@orb/db";
-import type { BatchStmt } from "@orb/db/query";
-import { batchMany, batchStmt } from "@orb/db/query";
+import { rpgCheckpoints, rpgSnapshots } from "@orb/db";
+import { batchMany } from "@orb/db/query";
 import type { RpgCheckpointId, RpgGameId } from "@orb/kit/ids";
 import { desc, eq } from "drizzle-orm";
-import type { NewRpgCheckpoint, RpgCheckpointRow } from "../contract/service.ts";
+import type { NewRpgCheckpoint, RpgCheckpointRow, RpgSnapshotRow } from "../contract/service.ts";
+import { claimedInsertStatement, gameOutsideClaim } from "./claimed-game.ts";
+import { bookmarkSnapshotRow } from "./snapshots.ts";
 
-/** Commit the checkpoint and its bookmark snapshot together, without a durable half on failure. */
-export async function insertCheckpoint(db: Db, _claim: RoomClaim, values: NewRpgCheckpoint, bookmark: BatchStmt): Promise<RpgCheckpointRow> {
-  await db.batch(batchMany([bookmark, batchStmt(db.insert(rpgCheckpoints).values(values))]));
+/** Commit the checkpoint and its bookmark copy of `source` together into a game of the claimed room, without a durable
+ *  half on failure. A game outside the room writes neither row and is refused as not-found. */
+export async function insertCheckpoint(db: Db, claim: RoomClaim, values: NewRpgCheckpoint, source: RpgSnapshotRow): Promise<RpgCheckpointRow> {
+  const bookmark = bookmarkSnapshotRow(source, { id: values.snapshotId, gameId: values.gameId, now: values.createdAt });
+  await db.batch(batchMany([claimedInsertStatement(db, claim, rpgSnapshots, bookmark), claimedInsertStatement(db, claim, rpgCheckpoints, values)]));
   const row = await findCheckpoint(db, values.id);
-  if (!row) {
-    throw new Error("insertCheckpoint: no row returned");
+  if (row === undefined) {
+    throw gameOutsideClaim(claim);
   }
   return row;
 }

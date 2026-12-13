@@ -2,15 +2,42 @@
 // @subject packages/server/src/domain/chat/contract/room-write.ts
 // D166: a claim spends the admission a membership gate mints, and a covered room write spends the claim, so a claim
 // before the gate and a covered write before the claim fail to compile. `orb/room-token-mint` refuses the casts.
-import type { ClaimChatOp, GetMembership, HandoffRekeyActorsOp, RoomAdmission, RoomClaim } from "@orb/contracts/chat";
+import type {
+  ClaimChatOp,
+  DetachRpgPointer,
+  GetMembership,
+  HandoffRekeyActorsOp,
+  RoomAdmission,
+  RoomClaim,
+  RpgTurnCompletedParams,
+  SetRpgPointer,
+} from "@orb/contracts/chat";
 import type { ChatId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
 import type { ChatContext } from "#server/domain/chat/contract/context.ts";
+import type { GenerationObservationSession } from "#server/domain/chat/contract/generation-observation.ts";
+import type { TurnPrep } from "#server/domain/chat/contract/results.ts";
 import type { ClaimExempt } from "#server/domain/chat/contract/room-write.ts";
 import type { requireParticipant } from "#server/domain/chat/guard.ts";
-import type { commitCanonAppend, retryLostCanonHead } from "#server/domain/chat/persistence/canon-write.ts";
+import type {
+  commitCanonAppend,
+  deleteMessagesStatement,
+  editToolCallsCasStatement,
+  reattributePersonaStatement,
+  retryLostCanonHead,
+  setMessageHiddenStatement,
+  setMessageSeqStatement,
+  shiftSeqRangeStatement,
+} from "#server/domain/chat/persistence/canon-write.ts";
 import type { commitHostFencedWrite } from "#server/domain/chat/persistence/host-fenced-write.ts";
+import type {
+  deleteClaimedChatInjection,
+  insertChatInjectionIfAbsent,
+  insertClaimedChatInjection,
+  updateClaimedChatInjection,
+} from "#server/domain/chat/persistence/injection-write.ts";
 import type { insertInvite } from "#server/domain/chat/persistence/invites.ts";
+import type { markClaimedSeatLeft, updateClaimedSeatKnobs } from "#server/domain/chat/persistence/participant.ts";
 import type { commitRetainedCanonStats } from "#server/domain/chat/persistence/retained-canon.ts";
 
 declare const ctx: ChatContext;
@@ -26,6 +53,10 @@ declare const rekey: HandoffRekeyActorsOp;
 declare const retained: typeof commitRetainedCanonStats;
 declare const invite: typeof insertInvite;
 declare const invitedRow: Parameters<typeof insertInvite>[2];
+declare const keep: typeof insertChatInjectionIfAbsent;
+declare const keptRow: Parameters<typeof insertChatInjectionIfAbsent>[2];
+declare const detach: DetachRpgPointer;
+declare const setPointer: SetRpgPointer;
 
 test("the only admissions are the ones a membership gate returns", () => {
   expectTypeOf<Awaited<ReturnType<typeof requireParticipant>>["admission"]>().toEqualTypeOf<RoomAdmission>();
@@ -80,4 +111,38 @@ test("the handoff re-key spends the accept gate's admission, never a bare room i
   // @ts-expect-error rpg cannot mint an admission, so a bare ChatId cannot reach the re-key's claim.
   await rekey(chatId, []);
   expectTypeOf(rekey).parameter(0).toEqualTypeOf<RoomAdmission>();
+});
+
+test("every post-claim room write door takes the claim in place of a room id", async () => {
+  expectTypeOf<Parameters<typeof markClaimedSeatLeft>[1]>().toEqualTypeOf<RoomClaim>();
+  expectTypeOf<Parameters<typeof updateClaimedSeatKnobs>[1]>().toEqualTypeOf<RoomClaim>();
+  expectTypeOf<Parameters<typeof insertClaimedChatInjection>[1]>().toEqualTypeOf<RoomClaim>();
+  expectTypeOf<Parameters<typeof updateClaimedChatInjection>[1]>().toEqualTypeOf<RoomClaim>();
+  expectTypeOf<Parameters<typeof deleteClaimedChatInjection>[1]>().toEqualTypeOf<RoomClaim>();
+  expectTypeOf<Parameters<typeof insertChatInjectionIfAbsent>[1]>().toEqualTypeOf<RoomClaim>();
+  expectTypeOf<Parameters<typeof setMessageHiddenStatement>[1]>().toEqualTypeOf<RoomClaim>();
+  expectTypeOf<Parameters<typeof editToolCallsCasStatement>[1]>().toEqualTypeOf<RoomClaim>();
+  expectTypeOf<Parameters<typeof deleteMessagesStatement>[1]>().toEqualTypeOf<RoomClaim>();
+  expectTypeOf<Parameters<typeof shiftSeqRangeStatement>[1]>().toEqualTypeOf<RoomClaim>();
+  expectTypeOf<Parameters<typeof setMessageSeqStatement>[1]>().toEqualTypeOf<RoomClaim>();
+  expectTypeOf<Parameters<typeof reattributePersonaStatement>[1]>().toEqualTypeOf<RoomClaim>();
+  // @ts-expect-error The kept injection row carries no room of its own, so it lands only in the claimed one.
+  await keep(ctx.db, claim, { ...keptRow, chatId });
+});
+
+test("a turn commits and flushes under the claim its verb took", () => {
+  expectTypeOf<TurnPrep["claim"]>().toEqualTypeOf<RoomClaim>();
+  // @ts-expect-error The prep carries its room only through the claim, so the two cannot disagree.
+  expectTypeOf<TurnPrep["chatId"]>().toBeNever();
+  expectTypeOf<GenerationObservationSession["commit"]>().parameter(0).toEqualTypeOf<RoomClaim>();
+  expectTypeOf<RpgTurnCompletedParams<never>["claim"]>().toEqualTypeOf<RoomClaim>();
+});
+
+test("the pointer detach spends the host's admission, and the set takes a real pointer", async () => {
+  expectTypeOf(detach).parameter(0).toEqualTypeOf<RoomAdmission>();
+  await detach(admission);
+  // @ts-expect-error A bare ChatId cannot reach the detach's claim.
+  await detach(chatId);
+  // @ts-expect-error A detach is its own door; the set refuses a null pointer.
+  await setPointer(chatId, null);
 });

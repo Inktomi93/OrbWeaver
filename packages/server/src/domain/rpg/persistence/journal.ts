@@ -15,16 +15,12 @@ import type { SQL } from "drizzle-orm";
 import { and, count, desc, eq, exists, isNull, lt, notExists, or, sql } from "drizzle-orm";
 import type { EditJournalEntryParams } from "../contract/params.ts";
 import type { NewRpgJournal, RpgJournalRow } from "../contract/service.ts";
+import { inClaimedRoom, insertIntoClaimedGame } from "./claimed-game.ts";
 
-/** Insert a journal entry (hand entry: `variantId` NULL; model entry: the committed variant). `id`/`now`
- *  injected. Returns the row. */
-export async function insertJournalEntry(db: Db, _claim: RoomClaim, values: NewRpgJournal): Promise<RpgJournalRow> {
-  const rows = await db.insert(rpgJournal).values(values).returning();
-  const row = rows[0];
-  if (!row) {
-    throw new Error("insertJournalEntry: no row returned");
-  }
-  return row;
+/** Insert a journal entry (hand entry: `variantId` NULL; model entry: the committed variant) into a game of the
+ *  claimed room. `id`/`now` injected. Returns the row; a game outside the room is refused as not-found. */
+export async function insertJournalEntry(db: Db, claim: RoomClaim, values: NewRpgJournal): Promise<RpgJournalRow> {
+  return await insertIntoClaimedGame(db, claim, rpgJournal, values);
 }
 
 /** `messages.seq` is 1-based, so a floor at or below this admits every row — the "no clamp in force" sentinel
@@ -92,11 +88,11 @@ function activeJournalFilter(db: Db, gameId: RpgGameId, floor: HistoryFloorSeq |
 }
 
 /** Patch an entry's mutable text columns (the host edit/recovery path — reaches model entries too). SCOPED to
- *  `gameId` — an entry id from another game matches zero rows (the cross-tenant IDOR belt); returns whether a
- *  row was touched so the verb can surface a leak-free not-found. */
+ *  `gameId` in the claimed room — an entry id from another game, or a game outside the room, matches zero rows (the
+ *  cross-tenant IDOR belt); returns whether a row was touched so the verb can surface a leak-free not-found. */
 export async function updateJournalEntry(
   db: Db,
-  _claim: RoomClaim,
+  claim: RoomClaim,
   entry: { readonly gameId: RpgGameId; readonly id: RpgJournalId },
   patch: EditJournalEntryParams["patch"],
 ): Promise<boolean> {
@@ -108,18 +104,18 @@ export async function updateJournalEntry(
       // Birth's custom-only gloss rule observes the row at UPDATE time, never a stale pre-edit read.
       label: sql<string>`case when ${patch.type ?? rpgJournal.type} = ${"custom"} then ${patch.label ?? rpgJournal.label} else ${""} end`,
     })
-    .where(and(eq(rpgJournal.id, id), eq(rpgJournal.gameId, gameId)))
+    .where(and(eq(rpgJournal.id, id), eq(rpgJournal.gameId, gameId), inClaimedRoom(claim, rpgJournal.gameId)))
     .returning({ id: rpgJournal.id });
   return rows.length > 0;
 }
 
-/** Delete a journal entry (host — the lineage-projection-safe recovery path). SCOPED to `gameId` — a foreign
- *  game's entry id matches zero rows. Returns whether a row was deleted (the verb throws a leak-free not-found
- *  on a no-match). */
-export async function deleteJournalEntry(db: Db, _claim: RoomClaim, gameId: RpgGameId, id: RpgJournalId): Promise<boolean> {
+/** Delete a journal entry (host — the lineage-projection-safe recovery path). SCOPED to `gameId` in the claimed room —
+ *  a foreign game's entry id matches zero rows. Returns whether a row was deleted (the verb throws a leak-free
+ *  not-found on a no-match). */
+export async function deleteJournalEntry(db: Db, claim: RoomClaim, gameId: RpgGameId, id: RpgJournalId): Promise<boolean> {
   const rows = await db
     .delete(rpgJournal)
-    .where(and(eq(rpgJournal.id, id), eq(rpgJournal.gameId, gameId)))
+    .where(and(eq(rpgJournal.id, id), eq(rpgJournal.gameId, gameId), inClaimedRoom(claim, rpgJournal.gameId)))
     .returning({ id: rpgJournal.id });
   return rows.length > 0;
 }

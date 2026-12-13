@@ -17,7 +17,7 @@
 // `participantId` is therefore consumed by the INSERT arm only; a re-join discards it, and both invite doors
 // re-read the roster afterwards rather than trusting the id they minted.
 
-import type { HandoffOffer } from "@orb/contracts/chat";
+import type { HandoffOffer, RoomClaim } from "@orb/contracts/chat";
 import { HOST_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { chatInvites, chatParticipants, chats, messages } from "@orb/db";
@@ -177,6 +177,29 @@ export function markParticipantLeftStatement(
     .set({ leftSeq })
     .where(and(eq(chatParticipants.id, participantId), isNull(chatParticipants.leftSeq)))
     .returning();
+}
+
+/** A present seat of the claimed room, by id: the claim's room scopes the row, so a seat id from another room matches
+ *  nothing. */
+function presentSeatOfClaim(claim: RoomClaim, participantId: ChatParticipantId): SQL | undefined {
+  return and(eq(chatParticipants.id, participantId), eq(chatParticipants.chatId, claim.chatId), isNull(chatParticipants.leftSeq));
+}
+
+/** Stamp one present seat of the claimed room left at `leftSeq` (`removeCharacterFromChat`). */
+export async function markClaimedSeatLeft(db: Db, claim: RoomClaim, participantId: ChatParticipantId, leftSeq: number): Promise<void> {
+  await db.update(chatParticipants).set({ leftSeq }).where(presentSeatOfClaim(claim, participantId));
+}
+
+/** Write the AI-seat knobs a patch names onto one present seat of the claimed room (`setSeatKnobs`). Returns the
+ *  stored row, or `undefined` when the seat left before the write. */
+export async function updateClaimedSeatKnobs(
+  db: Db,
+  claim: RoomClaim,
+  participantId: ChatParticipantId,
+  set: { readonly talkativeness?: number; readonly disabled?: boolean },
+): Promise<typeof chatParticipants.$inferSelect | undefined> {
+  const rows = await db.update(chatParticipants).set(set).where(presentSeatOfClaim(claim, participantId)).returning();
+  return rows.at(0);
 }
 
 /** Set the pending host-handoff nominee AND the property offer that qualifies them, unexecuted —

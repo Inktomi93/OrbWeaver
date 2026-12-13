@@ -12,7 +12,7 @@ import { GenerationObservationPersistenceError } from "@orb/inference";
 import type { SQL } from "drizzle-orm";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { RetainedCanonContext } from "../contract/accounting-context.ts";
-import { CHAT_OP_CODES, ChatOperationError } from "../contract/errors.ts";
+import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "../contract/errors.ts";
 import type {
   GenerationObservationContext,
   GenerationObservationFact,
@@ -349,7 +349,7 @@ async function attachGenerationObservations(
         .where(eq(messageVariants.id, variant.id)),
     ),
   );
-  await session.commit(statements, facts, predicate);
+  await commitRetainedFacts(ctx, parent, { statements, facts, predicate });
 }
 
 /** One operation's ordinal allocator is private to that operation, never a registry-global recording sink. */
@@ -395,18 +395,32 @@ export function createGenerationObservationSession(
     },
     load: () => loadGenerationObservations(ctx, parent),
     transferStatements: (facts, predicate) => generationObservationTransferStatements(ctx, parent, facts, predicate),
-    commit: async (statements, facts, predicate): Promise<void> => {
-      try {
-        await ctx.db.batch(batchMany(statements));
-      } catch (error) {
-        if (facts.length > 0 && isRetainedParentFenceViolation(error) && (await ctx.db.all(retainedParent(parent, facts, predicate))).length === 0) {
-          const refusal = new ChatOperationError(CHAT_OP_CODES.aborted, "the generation source changed before its completed result could be committed");
-          refusal.cause = error;
-          throw refusal;
-        }
-        throw error;
+    commit: async (claim, statements, facts, predicate): Promise<void> => {
+      // The session's canon is its parent's room; a claim on another room licenses none of it.
+      if (claim.chatId !== parent.chatId) {
+        throw new ChatNotFoundError(parent.chatId);
       }
+      await commitRetainedFacts(ctx, parent, { statements, facts, predicate });
     },
   };
   return session;
+}
+
+// One batch that carries retained facts; a fence violation whose parent no longer holds the facts is the source moving.
+async function commitRetainedFacts(
+  ctx: Pick<GenerationObservationContext, "db">,
+  parent: GenerationObservationParent,
+  batch: { readonly statements: readonly BatchStmt[]; readonly facts: readonly GenerationObservationFact[]; readonly predicate?: SQL | undefined },
+): Promise<void> {
+  const { statements, facts, predicate } = batch;
+  try {
+    await ctx.db.batch(batchMany(statements));
+  } catch (error) {
+    if (facts.length > 0 && isRetainedParentFenceViolation(error) && (await ctx.db.all(retainedParent(parent, facts, predicate))).length === 0) {
+      const refusal = new ChatOperationError(CHAT_OP_CODES.aborted, "the generation source changed before its completed result could be committed");
+      refusal.cause = error;
+      throw refusal;
+    }
+    throw error;
+  }
 }

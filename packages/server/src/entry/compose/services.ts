@@ -1171,7 +1171,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     resolveUserMacros: (chatId) => rpgOps().resolveUserMacros(chatId),
     gatherTurnContext: (args) => rpgOps().gatherTurnContext(args),
     markDicePreRollEligible: (turnId) => rpgOps().markDicePreRollEligible(turnId),
-    onUserCommit: (chatId, messageId) => rpgOps().onUserCommit(chatId, messageId),
+    onUserCommit: (claim, messageId) => rpgOps().onUserCommit(claim, messageId),
     onTurnCompleted: (params) => rpgOps().onTurnCompleted(params),
     onTurnAborted: (chatId, turnId, reason) => rpgOps().onTurnAborted(chatId, turnId, reason),
     cancelStateRounds: (chatId, principalUserId) => rpgOps().cancelStateRounds(chatId, principalUserId),

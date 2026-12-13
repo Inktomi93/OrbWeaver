@@ -5,7 +5,7 @@
 //   • `chat-ops.planGameBirth` — the DRAFT-TIME front door: `chat.startChat` folds RPG's statement and
 //     its own pointer into room birth, so turn 1 is already in-game (rpg steering rides the first beat).
 
-import type { ChatRpgGameBirthPlan } from "@orb/contracts/chat";
+import type { ChatRpgGameBirthPlan, RoomClaim } from "@orb/contracts/chat";
 import type { RpgRuleset } from "@orb/contracts/rpg";
 import { RPG_RULESET_DEFAULT, RPG_RULESET_PROFILE, rpgGameConfigSchema, rpgSeedTrackers } from "@orb/contracts/rpg";
 import { rpgGames } from "@orb/db";
@@ -51,18 +51,19 @@ export function planLiteGameBirth(
   };
 }
 
-/** Mint a lite game for `chatId` (row + pointer mirror + bus emit). The CALLER owns the gates (authority /
- *  one-game-per-chat / mode); this is pure birth mechanics. `ruleset` omitted ⇒ `freeform` (the birth
- *  default). Validates/normalizes the born config through the contract schema (defaults fill). */
-export async function mintLiteGame(ctx: RpgContext, args: { readonly chatId: ChatId; readonly ruleset?: RpgRuleset | undefined }): Promise<RpgGameId> {
-  const plan = planLiteGameBirth(ctx, args);
+/** Mint a lite game in the claimed room (row + pointer mirror + bus emit). The CALLER owns the gates (authority /
+ *  one-game-per-chat / mode) and the claim; this is pure birth mechanics. `ruleset` omitted ⇒ `freeform` (the
+ *  birth default). Validates/normalizes the born config through the contract schema (defaults fill). */
+export async function mintLiteGame(ctx: RpgContext, claim: RoomClaim, args: { readonly ruleset?: RpgRuleset | undefined }): Promise<RpgGameId> {
+  const { chatId } = claim;
+  const plan = planLiteGameBirth(ctx, { chatId, ruleset: args.ruleset });
   await ctx.db.batch(batchMany(plan.statements.map(statementForOwner)));
 
   // NO born snapshot (orchestrator ruling): the read layer synthesizes the default state; the first
   // state round writes the first row. The opaque pointer is the client's sync takeover gate; born engaged.
-  await ctx.setPointer(args.chatId, { gameId: plan.gameId, engaged: true });
+  await ctx.setPointer(chatId, { gameId: plan.gameId, engaged: true });
 
   // The game row is born — the takeover + config reads refetch (§4.9). Emit AFTER the durable write.
-  ctx.emitBus({ type: "gameChanged", chatId: args.chatId });
+  ctx.emitBus({ type: "gameChanged", chatId });
   return plan.gameId;
 }

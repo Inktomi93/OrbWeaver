@@ -14,6 +14,7 @@ import type {
   ReactAsCharacterResult,
   RegexServerPass,
   RequestIds,
+  RoomClaim,
   SpeakerRef,
   TextSignature,
   TokenLogprob,
@@ -427,8 +428,9 @@ export interface RegexNoticeEpisode {
  */
 export interface TurnPrep {
   readonly attachmentQuality?: AttachmentQuality | undefined;
-  /** The room this turn runs in — keys the lock, the canon persist, and every bus event. */
-  readonly chatId: ChatId;
+  /** The claim the turn's verb took on the room this turn runs in (D166). Its room keys the lock, the canon persist and
+   *  every bus event; the canon commit and the rpg flush write under it, so no turn writes a room it did not claim. */
+  readonly claim: RoomClaim;
   readonly assembleContext: AssembleContext;
   readonly connection: Resolved<"chat">;
   /** The initiator who owns attribution and abort. The caller (`Principal.userId`) need not be the initiator. */

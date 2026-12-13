@@ -1,4 +1,4 @@
-import type { BeginGenerationObservationOp, GenerationObservationParent, MessageView } from "@orb/contracts/chat";
+import type { BeginGenerationObservationOp, GenerationObservationParent, MessageView, RoomClaim } from "@orb/contracts/chat";
 import type { GenerationUsageLeg } from "@orb/contracts/inference";
 import type { ApplyStatsDelta, StatsDelta } from "@orb/contracts/stats";
 import type { Db, messages, messageVariants } from "@orb/db";
@@ -44,7 +44,9 @@ export interface GenerationObservationSession {
   readonly onCutCall: (fact: Omit<GenerationObservationFact, "ordinal">) => Promise<void>;
   readonly load: () => Promise<readonly GenerationObservationFact[]>;
   readonly transferStatements: (facts: readonly GenerationObservationFact[], predicate?: SQL) => readonly BatchStmt[];
-  readonly commit: (statements: readonly BatchStmt[], facts: readonly GenerationObservationFact[], predicate?: SQL) => Promise<void>;
+  /** The turn's canon commit. It takes the claim the turn's verb took, so a turn cannot commit before its room's
+   *  claim (D166). */
+  readonly commit: (claim: RoomClaim, statements: readonly BatchStmt[], facts: readonly GenerationObservationFact[], predicate?: SQL) => Promise<void>;
 }
 
 /** Entry-composed private sink; the caller already admitted the retained source operation. */
