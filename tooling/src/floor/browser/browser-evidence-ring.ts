@@ -44,13 +44,13 @@ export interface DiagnosticRetentionSummary {
   readonly sources: readonly string[];
 }
 
-const cursorRangeSchema: z.ZodType<BrowserEvidenceCursorRange> = z.object({
+const cursorRangeSchema: z.ZodType<BrowserEvidenceCursorRange> = z.strictObject({
   start: z.number().int().nonnegative(),
   end: z.number().int().nonnegative(),
   retainedStart: z.number().int().nonnegative(),
 });
 
-export const browserEvidenceRetentionReceiptSchema: z.ZodType<BrowserEvidenceRetentionReceipt> = z.object({
+export const browserEvidenceRetentionReceiptSchema: z.ZodType<BrowserEvidenceRetentionReceipt> = z.strictObject({
   source: z.string().min(1),
   capacity: z.number().int().positive(),
   observed: z.number().int().nonnegative(),
@@ -61,7 +61,7 @@ export const browserEvidenceRetentionReceiptSchema: z.ZodType<BrowserEvidenceRet
   scope: instrumentCurrentScopeSchema,
 });
 
-export const browserEvidenceRetentionBatchSchema: z.ZodType<BrowserEvidenceRetentionBatch> = z.object({
+export const browserEvidenceRetentionBatchSchema: z.ZodType<BrowserEvidenceRetentionBatch> = z.strictObject({
   v: z.literal(1),
   rows: z.array(browserEvidenceRetentionReceiptSchema),
   limits: z.array(artifactLimitReceiptSchema),

@@ -11,9 +11,9 @@ import type { ModalSlotId } from "@orb/client/state";
 import { MODAL_SLOT_IDS } from "@orb/client/state";
 import { blobUrl } from "@orb/contracts/assets";
 import { authConfigSchema } from "@orb/contracts/auth-config";
-import { createCharacterSchema } from "@orb/contracts/character";
-import type { CharacterHandle, ChatId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
+import type { ChatId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import {
   createShellAmbientReads,
@@ -215,7 +215,7 @@ async function openPictureRoom(page: Page, root: Root, show: (chatId: ChatId) =>
   const caller = await root.internalCallerFor(root.ownerId);
   const principal = await root.principalFor(root.ownerId);
   const character = await caller.character.create({
-    input: createCharacterSchema.parse({ handle: castId<CharacterHandle>("landing-witness"), name: "Landing witness", description: "Keeps the ledger." }),
+    input: createCharacterSchema.parse({ handle: characterHandleSchema.parse("landing-witness"), name: "Landing witness", description: "Keeps the ledger." }),
   });
   const room = await caller.chat.startChat({ characterIds: [character.id], opening: "none" });
   const { stored } = await seedAsset(root, {

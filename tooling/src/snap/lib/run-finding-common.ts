@@ -1,5 +1,7 @@
 // Shared internal shape for producer-owned evidence readers. Correlation and exit policy do not live here.
 import { readFile } from "node:fs/promises";
+import { isPlainObject } from "@orb/kit/guards";
+import type { z } from "zod";
 import type { InstrumentEvidenceScope } from "../../floor/artifacts/artifact-scope.ts";
 import { exactScopeIdentity, notApplicableScope } from "../../floor/artifacts/artifact-scope.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
@@ -36,11 +38,12 @@ function artifactArm(artifact: SnapRunArtifact): Arm | null {
 }
 
 export function record(value: unknown): Readonly<Record<string, unknown>> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : null;
+  return isPlainObject(value) ? value : null;
 }
 
-export async function readJson(path: string): Promise<unknown> {
-  return JSON.parse(await readFile(path, "utf8"));
+/** An artifact file parsed through the schema that owns its shape. */
+export async function readJson<T>(path: string, schema: z.ZodType<T>): Promise<T> {
+  return schema.parse(JSON.parse(await readFile(path, "utf8")));
 }
 
 export function findingCompleteness(artifact: SnapRunArtifact): SnapCompositeFinding["completeness"] {

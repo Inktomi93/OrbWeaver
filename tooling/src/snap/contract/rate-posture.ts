@@ -25,7 +25,7 @@ export interface SnapRatePosture {
   readonly load: { readonly loadavg1: number; readonly cpuCount: number; readonly planted?: boolean | undefined };
 }
 
-const accelerationSchema = z.object({
+const accelerationSchema = z.strictObject({
   backend: z.string(),
   posture: z.enum(["hardware", "software", "unknown"]),
   gpuCompositing: z.string(),
@@ -34,20 +34,25 @@ const accelerationSchema = z.object({
   webgpu: z.string(),
 });
 
-export const snapRatePostureSchema: z.ZodType<SnapRatePosture> = z.object({
+export const snapRatePostureSchema: z.ZodType<SnapRatePosture> = z.strictObject({
   id: snapRatePostureIdSchema,
   acceleration: accelerationSchema,
   accelerationError: z.string().nullable(),
   timing: z
     .discriminatedUnion("policy", [
-      z.object({
+      z.strictObject({
         hardwareClass: z.enum(TIMING_HARDWARE_CLASSES),
         stableTiming: z.literal(true),
         policy: z.literal(TIMING_EVIDENCE_POLICIES[0]),
         reason: z.string(),
       }),
-      z.object({ hardwareClass: z.string().nullable(), stableTiming: z.literal(false), policy: z.literal(TIMING_EVIDENCE_POLICIES[1]), reason: z.string() }),
+      z.strictObject({
+        hardwareClass: z.string().nullable(),
+        stableTiming: z.literal(false),
+        policy: z.literal(TIMING_EVIDENCE_POLICIES[1]),
+        reason: z.string(),
+      }),
     ])
     .default({ hardwareClass: null, stableTiming: false, policy: "record", reason: "artifact predates hardware timing qualification" }),
-  load: z.object({ loadavg1: z.number(), cpuCount: z.number().int().positive(), planted: z.boolean().optional() }),
+  load: z.strictObject({ loadavg1: z.number(), cpuCount: z.number().int().positive(), planted: z.boolean().optional() }),
 });

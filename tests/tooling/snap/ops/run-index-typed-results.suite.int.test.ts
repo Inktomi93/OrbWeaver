@@ -7,6 +7,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
+import { runIdSchema } from "@orb/tooling/floor/artifacts/run-retention";
 import { ZodError } from "zod";
 import {
   aggregateDimension,
@@ -325,7 +326,12 @@ test("diagnostic ring eviction makes the run-index state incomplete even when re
     totals: { reads: 1, records: 0, dropped: 0, complete: true },
   });
   const path = await completeSnapRun(
-    { slot: { instrument: "snap", runId, dir, relDir: join("reports", "runs", "snap", runId), racing: [] }, root, exit: 0, error: null },
+    {
+      slot: { instrument: "snap", runId: runIdSchema.parse(runId), dir, relDir: join("reports", "runs", "snap", runId), racing: [] },
+      root,
+      exit: 0,
+      error: null,
+    },
     parseSnapArgs([]),
     diskSafeArgv(["snap"]),
   );

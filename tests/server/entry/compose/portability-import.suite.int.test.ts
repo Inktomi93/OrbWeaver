@@ -19,14 +19,13 @@ import { join } from "node:path";
 import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import type { StProfileHandledEntry } from "@orb/contracts/import";
 import { importStartedSchema, ST_SETTINGS_FILE, TREE_DRY_RUN_FIELD, TREE_DRY_RUN_VALUE, TREE_FILE_FIELD } from "@orb/contracts/import";
 import type { PortableFile } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import type { WorkloadResultByKind } from "@orb/contracts/workloads";
-import type { Handle, WorkloadId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { WorkloadId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
@@ -62,7 +61,7 @@ async function uploadBox(): Promise<UploadBox> {
       env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" },
     }),
   );
-  const member = await signedInMember(root, castId<Handle>("portability-target"));
+  const member = await signedInMember(root, handleSchema.parse("portability-target"));
   const headers = { [CSRF_HEADER]: "1", cookie: member.cookie };
   // Default content seeds in the background after each account's first request, so a case's spies start after it.
   await root.http.request(PORTABILITY_ROUTES.exportLibrary);

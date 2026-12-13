@@ -1,0 +1,34 @@
+[
+  {
+    "data": {
+      "threaded": {
+        "getLog": 1
+      }
+    },
+    "file": "a.ts"
+  },
+  {
+    "data": {
+      "threaded": {
+        "getLog": 1
+      }
+    },
+    "file": "b.ts"
+  },
+  {
+    "data": {},
+    "file": "c.ts"
+  },
+  {
+    "data": {},
+    "file": "log/index.ts"
+  },
+  {
+    "data": {},
+    "file": "log/logger.ts"
+  },
+  {
+    "data": {},
+    "file": "other/logger.ts"
+  }
+]

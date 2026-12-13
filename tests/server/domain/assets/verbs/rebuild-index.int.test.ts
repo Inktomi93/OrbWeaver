@@ -3,8 +3,8 @@
 // @subject packages/server/src/domain/assets/verbs/rebuild-from-tree.ts
 // @subject packages/server/src/domain/assets/workload-contributions.ts
 
-import type { UserId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import { userIdSchema } from "@orb/contracts/identity";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { forged } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makeAssetBytes } from "@orb/testkit/node/composed";
@@ -35,7 +35,7 @@ test("an owner's rebuild re-indexes an orphan blob as the chosen kind and report
 
 test("a files folder whose owner is not a user is skipped and counted, and the later owners still rebuild", async () => {
   const box = await openBox();
-  const ghost = castId<UserId>("ghost-owner-folder");
+  const ghost = userIdSchema.parse("ghost-owner-folder");
   await box.cas.putBytes(ghost, makeAssetBytes(box.root.idSource.typeId(ID_PREFIX.asset)), box.root.clock.now());
   await box.cas.putBytes(box.root.ownerId, makeAssetBytes(box.root.idSource.typeId(ID_PREFIX.asset)), box.root.clock.now());
 

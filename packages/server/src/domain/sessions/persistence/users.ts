@@ -1,4 +1,5 @@
 import type { UserKind, UserRole } from "@orb/contracts/identity";
+import { OWNER_ROLES } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import { UNVERIFIED_SUBJECT_ISSUER, users } from "@orb/db";
 import type { AwaitableBatchStmt } from "@orb/db/query";
@@ -7,7 +8,7 @@ import { bootDatabaseForOwner, databaseForOwner } from "@orb/db/wiring-owner";
 import { handleKey } from "@orb/kit/handle-key";
 import type { ExternalId, Handle, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
-import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { ProvisionCandidate, SsoSubject } from "../contract/results.ts";
 
@@ -93,7 +94,7 @@ export async function hasSessionSecretPasswordDependents(db: Db): Promise<boolea
 
 /** The boot seed reconciles the singleton's trusted environment handle before ensuring that handle. */
 export async function selectBootstrapOwner(db: Db): Promise<Pick<typeof users.$inferSelect, "id" | "handle"> | undefined> {
-  const rows = await db.select({ id: users.id, handle: users.handle }).from(users).where(eq(users.role, "owner")).limit(1);
+  const rows = await db.select({ id: users.id, handle: users.handle }).from(users).where(inArray(users.role, OWNER_ROLES)).limit(1);
   return rows.at(0);
 }
 
@@ -112,7 +113,7 @@ export async function backfillBootstrapOwner(db: Db, userId: UserId): Promise<vo
   await db
     .update(users)
     .set({ role: "owner", enabled: true })
-    .where(and(eq(users.id, userId), or(ne(users.role, "owner"), eq(users.enabled, false))));
+    .where(and(eq(users.id, userId), or(notInArray(users.role, [...OWNER_ROLES]), eq(users.enabled, false))));
 }
 
 /** Avoid hashing the optional boot password again after the credential was claimed. */
@@ -171,7 +172,7 @@ export async function selectIdByHandle(db: Db, handle: Handle): Promise<UserId |
 /** The current owner's id, or `undefined` if none exists yet. `provisionIdentity` reads this to enforce the
  *  "exactly one owner" singleton before a policy-matching second login writes `role=owner`. */
 export async function selectOwnerUserId(db: Db): Promise<UserId | undefined> {
-  const rows = await db.select({ id: users.id }).from(users).where(eq(users.role, "owner")).limit(1);
+  const rows = await db.select({ id: users.id }).from(users).where(inArray(users.role, OWNER_ROLES)).limit(1);
   return rows.at(0)?.id;
 }
 
@@ -408,7 +409,7 @@ export async function backfillSubjectIssuers(input: BootDatabaseHandle, issuer: 
  *  a local password. `undefined` when there is no owner row (pre-seed). Drives the `localFirstRun` config
  *  flag: `hasPassword === false` ⇒ a fresh local box awaiting its in-app owner-password setup. */
 export async function selectOwnerPasswordState(db: Db): Promise<{ hasPassword: boolean } | undefined> {
-  const rows = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.role, "owner")).limit(1);
+  const rows = await db.select({ passwordHash: users.passwordHash }).from(users).where(inArray(users.role, OWNER_ROLES)).limit(1);
   const row = rows.at(0);
   if (row === undefined) {
     return;
@@ -425,7 +426,7 @@ export async function claimOwnerPasswordIfUnset(db: Db, passwordHash: string): P
   const updated = await db
     .update(users)
     .set({ passwordHash })
-    .where(and(eq(users.role, "owner"), isNull(users.passwordHash)))
+    .where(and(inArray(users.role, OWNER_ROLES), isNull(users.passwordHash)))
     .returning({ id: users.id });
   return updated.at(0)?.id;
 }
@@ -436,6 +437,6 @@ export function setOwnerPasswordStatement(db: Db, userId: UserId, passwordHash: 
   return db
     .update(users)
     .set({ passwordHash })
-    .where(and(eq(users.id, userId), eq(users.role, "owner")))
+    .where(and(eq(users.id, userId), inArray(users.role, OWNER_ROLES)))
     .returning({ id: users.id });
 }

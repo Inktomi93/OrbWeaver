@@ -3,12 +3,11 @@
 // page could drive either. Every refusal is paired with the same call carrying the header, so a refusal is the gate.
 import { randomBytes } from "node:crypto";
 import { createTrpcClient as createProductionClient } from "@orb/client/data";
-import { CSRF_HEADER } from "@orb/contracts/identity";
+import { CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { TRPC_BATCH_MAX_ITEMS, TRPC_BATCH_MAX_URL_LENGTH } from "@orb/contracts/rpc";
 import { DATABANK_UPLOAD_ROUTE } from "@orb/contracts/uploads";
-import type { Handle, SocketId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { brandedId } from "@orb/kit/ids";
 import type { ActorClient } from "./support/actors.ts";
 import { ambientHeaders, importsIdle, loginLocal, ownerActor, rawTrpcCall } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
@@ -37,7 +36,7 @@ function marker(label: string): string {
 }
 
 async function member(origin: string): Promise<ActorClient> {
-  return await loginLocal(origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+  return await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
 }
 
 async function tagNames(actor: ActorClient): Promise<string[]> {
@@ -109,7 +108,7 @@ test.describe("the tRPC mount over a cookie principal", () => {
   test("POST stream.connect with the input in a JSON body runs the subscription resolver", async ({ baseURL }) => {
     const origin = baseURL ?? "";
     // A fresh account, so no earlier socket of this run holds its presence.
-    const handle = castId<Handle>(marker("socket-owner"));
+    const handle = handleSchema.parse(marker("socket-owner"));
     await ownerActor(origin).trpc.admin.createUser.mutate({ handle, password: FRESH_PASSWORD });
     const fresh = await loginLocal(origin, handle, FRESH_PASSWORD);
     const { userId } = await fresh.trpc.sessions.me.query();
@@ -122,7 +121,7 @@ test.describe("the tRPC mount over a cookie principal", () => {
       const stream = await fetch(`${origin}/api/trpc/stream.connect`, {
         method: "POST",
         headers: { ...fresh.headers, "content-type": "application/json", accept: "text/event-stream" },
-        body: JSON.stringify({ socketId: castId<SocketId>(marker("socket-leg-t-post")) }),
+        body: JSON.stringify({ socketId: brandedId("SocketId").parse(marker("socket-leg-t-post")) }),
         signal: connection.signal,
       });
       expect(stream.status).toBe(200);

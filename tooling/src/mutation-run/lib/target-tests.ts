@@ -4,6 +4,7 @@
 // run executes Vitest alone. A mirror test is not proof it reaches the file; a zero-killed run is how that shows.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { z } from "zod";
 import { classifyTestFilename, SEMANTIC_CORPUS_RESOURCE } from "../../floor/testing/test-kinds.ts";
 import { mirrorDir } from "./named-files.ts";
 
@@ -31,10 +32,9 @@ export interface TestCorpus {
   readonly text: (file: string) => string;
 }
 
-interface PackageManifest {
-  readonly name?: string;
-  readonly exports?: unknown;
-}
+// The two fields the door walk reads; the rest of the manifest is the package's own.
+const packageManifestSchema = z.object({ name: z.string().optional(), exports: z.unknown().optional() }).strip().readonly();
+type PackageManifest = z.infer<typeof packageManifestSchema>;
 
 function toPosix(path: string): string {
   return path.split(sep).join(posix.sep);
@@ -82,7 +82,7 @@ function packageResolver(root: string): (specifier: string) => readonly string[]
   const manifests = new Map<string, PackageManifest | null>();
   const manifestOf = (dir: string): PackageManifest | null => {
     const path = join(root, dir, "package.json");
-    const manifest = manifests.get(dir) ?? (existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as PackageManifest) : null);
+    const manifest = manifests.get(dir) ?? (existsSync(path) ? packageManifestSchema.parse(JSON.parse(readFileSync(path, "utf8"))) : null);
     manifests.set(dir, manifest);
     return manifest;
   };

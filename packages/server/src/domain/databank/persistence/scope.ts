@@ -22,7 +22,7 @@
 
 import type { DocumentDestination, DocumentScopeSource } from "@orb/contracts/databank";
 import type { Principal, ResolveUserEnabled } from "@orb/contracts/identity";
-import { isHostRole } from "@orb/contracts/identity";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import type { ResolveActiveDocumentIdsOp } from "@orb/contracts/search";
 import type { Db } from "@orb/db";
 import { characterDocuments, characters, chatDocuments, chatParticipants, chats, documents, globalDocuments } from "@orb/db";
@@ -233,8 +233,6 @@ function characterScopeDocuments(db: Db, chatId: ChatId): DocumentScopeQuery {
     .where(and(eq(chatParticipants.chatId, chatId), eq(chatParticipants.kind, "character"), isNull(chatParticipants.leftSeq)));
 }
 
-// The roles that hold room authority, read from the one host predicate rather than spelled here.
-const HOST_ROLES = PARTICIPANT_ROLES.filter(isHostRole);
 // Aliased so the owner join never resolves against an outer `documents` the scan reads this predicate inside.
 const chatDocumentOwner = alias(documents, "chat_document_owner");
 

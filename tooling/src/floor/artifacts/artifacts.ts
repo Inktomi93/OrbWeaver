@@ -8,11 +8,12 @@
 import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import process from "node:process";
+import { z } from "zod";
 import { emitLine } from "../cli/log.ts";
 import { isMissingEntryError } from "../host/errno.ts";
 import { withDirLock } from "../process/dir-lock.ts";
-import type { PrunedRun, RetentionCandidate } from "./run-retention.ts";
-import { pidAlive, readPrunedRuns, recordPrunedRuns, selectPrunable } from "./run-retention.ts";
+import type { PrunedRun, RetentionCandidate, RunId } from "./run-retention.ts";
+import { pidAlive, readPrunedRuns, recordPrunedRuns, runIdSchema, selectPrunable } from "./run-retention.ts";
 
 // This module lives at tooling/src/floor/artifacts/ — four levels up is the repo root.
 export const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
@@ -110,15 +111,15 @@ export function checkoutName(root: string): string {
 /** A run id for one slot of `root` — `<checkout>-<pid>-<timestamp>`. Minted per slot, never cached per process:
  *  a host that runs several invocations in one process (an in-process snap host) opens one slot each, and every
  *  artifact of one invocation still carries one identity because it is written into that invocation's slot. */
-function runId(root: string): string {
+function runId(root: string): RunId {
   const stamp = new Date().toISOString().replaceAll(RUN_ID_UNSAFE_RE, "-");
-  return `${checkoutName(root).replaceAll(RUN_ID_UNSAFE_RE, "-")}-${process.pid}-${stamp}`;
+  return runIdSchema.parse(`${checkoutName(root).replaceAll(RUN_ID_UNSAFE_RE, "-")}-${process.pid}-${stamp}`);
 }
 
 /** One invocation's private artifact directory, plus who else is writing this instrument right now. */
 export interface RunSlot {
   readonly instrument: string;
-  readonly runId: string;
+  readonly runId: RunId;
   /** ABSOLUTE path of `reports/runs/<instrument>/<runId>/`. */
   readonly dir: string;
   /** The repo-relative spelling of `dir`, for an artifact recording where it lives. */
@@ -130,17 +131,17 @@ export interface RunSlot {
 
 /** A slot left behind by a run that never published: the marker is there and its pid is gone. */
 export interface AbandonedRun {
-  readonly runId: string;
+  readonly runId: RunId;
   readonly dir: string;
   readonly startedAt: string;
 }
 
-export interface InflightMarker {
-  readonly runId: string;
-  readonly pid: number;
-  readonly checkout: string;
-  readonly startedAt: string;
-}
+// The slot owner's marker, written and read only by this module.
+const inflightMarkerSchema = z.strictObject({ runId: runIdSchema, pid: z.number(), checkout: z.string(), startedAt: z.string() }).readonly();
+export type InflightMarker = z.infer<typeof inflightMarkerSchema>;
+
+/** A slot's `.published` manifest: the alias names it published, written by this module at publish. */
+export const publishedManifestSchema = z.array(z.string()).readonly();
 
 /** THE FOUR SLOT READERS (this, `readMarker`, `runDirs`, `pointerRunId`) are exported for ./artifact-pointer.ts
  *  — the READ half of this layout. It asks; it never writes, and this module never imports it back. */
@@ -151,7 +152,7 @@ export function instrumentRunsDir(root: string, instrument: string): string {
 export function readMarker(dir: string): InflightMarker | null {
   // null reads as not in flight (no marker, or one too damaged to name a pid): openRunSlot, pruneRuns, abandonedRuns and censusRow each act on null that way, and selectPrunable still keeps anything younger than the age floor. Ends if a caller treats null as in flight.
   try {
-    return JSON.parse(readFileSync(join(dir, INFLIGHT_MARKER), "utf-8")) as InflightMarker;
+    return inflightMarkerSchema.parse(JSON.parse(readFileSync(join(dir, INFLIGHT_MARKER), "utf-8")));
   } catch {
     return null;
   }
@@ -327,7 +328,7 @@ function publishAliases(root: string, slot: RunSlot, aliases: readonly RunAlias[
 function publishedAliases(dir: string): readonly string[] {
   // an absent or unparseable manifest means "this slot published nothing a pointer could still resolve into" — the ONE question the retention reader asks — and the empty list is that answer at its single call site. Ends if a caller starts needing to distinguish "never published" from "manifest lost".
   try {
-    return JSON.parse(readFileSync(join(dir, PUBLISHED_MANIFEST), "utf-8")) as readonly string[];
+    return publishedManifestSchema.parse(JSON.parse(readFileSync(join(dir, PUBLISHED_MANIFEST), "utf-8")));
   } catch {
     return [];
   }
@@ -406,7 +407,7 @@ function pruneRuns(root: string, slot: RunSlot): void {
       return marker === null || !pidAlive(marker.pid);
     })
     .filter((name) => !slotIsReferenced(root, slot.instrument, name, join(base, name)))
-    .map((name) => ({ runId: name, at: slotMtime(join(base, name)) }))
+    .map((name) => ({ runId: runIdSchema.parse(name), at: slotMtime(join(base, name)) }))
     // A slot a racing publisher already removed drops out here; the `rmSync(force)` below is likewise
     // indifferent to one vanishing between this filter and the delete.
     .filter((row): row is RetentionCandidate => row.at !== null);

@@ -11,11 +11,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { AgentAction, AgentRefusal } from "@orb/contracts/identity";
-import { agentRefusalLabel } from "@orb/contracts/identity";
+import { agentRefusalLabel, userIdSchema } from "@orb/contracts/identity";
 import type { PluginTrialCall, SnippetResult } from "@orb/contracts/plugin";
 import { PLUGIN_CAPABILITY_ERROR_NAME, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY, pluginCapabilityRefused } from "@orb/contracts/plugin";
 import type { BuddyBuildLogId, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import type { CommandOutput } from "@orb/kit/output-compression";
 import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -38,7 +38,7 @@ type WorkspaceFiles = WorkbenchRunInput["work"];
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const COMMAND_NOT_FOUND_EXIT = 127;
 // The agent principal the run acts for; the workbench only hands it to the grant check.
-const AGENT = castId<UserId>(createSeededIds().uuid());
+const AGENT = userIdSchema.parse(createSeededIds().uuid());
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -63,7 +63,7 @@ const refusingGit: WorkbenchGit = { commit: noHistory, log: noHistory, branch: n
 // The session's output log is the server's; these cases record each run's output and read no earlier one.
 const recordingLog: WorkbenchRunInput["output"] = {
   previous: () => Promise.resolve(undefined),
-  record: () => Promise.resolve(castId<BuddyBuildLogId>("log")),
+  record: () => Promise.resolve(createSeededIds().typeId(ID_PREFIX.buddyBuildLog)),
   read: noHistory,
 };
 // The plugin host is the server's; these cases reach none of it unless they script it.
@@ -152,14 +152,15 @@ const THROWING_LOG_PORTS = {
 
 test("the positive control: the output log stores a run and answers the id logs reads it by", { tags: ["slow"] }, async () => {
   const recorded: string[] = [];
+  const logId = createSeededIds().typeId(ID_PREFIX.buddyBuildLog);
   const output: WorkbenchRunInput["output"] = {
     ...recordingLog,
     record: (script) => {
       recorded.push(script);
-      return Promise.resolve(castId<BuddyBuildLogId>("log"));
+      return Promise.resolve(logId);
     },
   };
-  expect(finished(await run("echo stored", { output })).logId).toBe("log");
+  expect(finished(await run("echo stored", { output })).logId).toBe(logId);
   expect(recorded).toStrictEqual(["echo stored"]);
 });
 

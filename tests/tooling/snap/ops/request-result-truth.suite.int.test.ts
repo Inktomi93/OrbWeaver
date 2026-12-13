@@ -5,6 +5,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { aggregateScope, factBatchId } from "@orb/tooling/floor/artifacts/artifact-scope";
+import type { RunId } from "@orb/tooling/floor/artifacts/run-retention";
+import { runIdSchema } from "@orb/tooling/floor/artifacts/run-retention";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { installOutputSink } from "@orb/tooling/floor/cli/log";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
@@ -34,12 +36,12 @@ async function repository(root: string): Promise<void> {
 
 async function slot(
   root: string,
-  runId: string,
-): Promise<{ readonly instrument: "snap"; readonly runId: string; readonly dir: string; readonly relDir: string; readonly racing: readonly string[] }> {
-  const dir = join(root, "reports", "runs", "snap", runId);
+  slotName: string,
+): Promise<{ readonly instrument: "snap"; readonly runId: RunId; readonly dir: string; readonly relDir: string; readonly racing: readonly string[] }> {
+  const dir = join(root, "reports", "runs", "snap", slotName);
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, ".inflight"), `${JSON.stringify({ startedAt: STARTED_AT })}\n`);
-  return { instrument: "snap" as const, runId, dir, relDir: join("reports", "runs", "snap", runId), racing: [] };
+  return { instrument: "snap" as const, runId: runIdSchema.parse(slotName), dir, relDir: join("reports", "runs", "snap", slotName), racing: [] };
 }
 
 async function capture<T>(run: () => Promise<T> | T): Promise<{ readonly value: T; readonly stdout: string }> {

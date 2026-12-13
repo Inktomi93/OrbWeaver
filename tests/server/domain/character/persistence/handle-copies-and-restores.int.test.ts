@@ -9,15 +9,15 @@
 // @subject packages/server/src/domain/imagery/persistence/portability-read.ts
 // @subject packages/server/src/domain/imagery/persistence/portability-write.ts
 
-import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
+import { characterHandleSchema, createCharacterSchema, storedCharacterHandleSchema } from "@orb/contracts/character";
 import { portableImageryCallSchema } from "@orb/contracts/imagery";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import type { PortableFile, PortableImportOutcome, PortableKind } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { characters, chatParticipants, galleryItems, imageryGenerations } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
-import type { AssetId, CharacterHandle, CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
-import { castId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import type { AssetId, CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -31,7 +31,7 @@ const EXPORT_ROUTE = PORTABILITY_ROUTES.exportLibrary;
 /** Asset ids restore verbatim, so the exporting box mints from its own band. */
 const SOURCE_ID_CURSOR = 2 ** 29;
 /** Inside the length cap, outside the alphabet. */
-const LEGACY_HANDLE = castId<CharacterHandle>("..");
+const LEGACY_HANDLE = storedCharacterHandleSchema.parse("..");
 const NAME = "Wanderer";
 const DOCUMENT_NAME = "Ring survey";
 const TEXT_MIME = "text/plain";

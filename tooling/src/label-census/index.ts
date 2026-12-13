@@ -1367,6 +1367,7 @@ function trackedFiles(repoRoot: string, globs: readonly string[]): CensusSource[
 function testkitAliases(repoRoot: string): TestAliases {
   const manifest = z
     .object({ name: z.string(), exports: z.record(z.string(), z.string()) })
+    .strip()
     .parse(JSON.parse(readFileSync(join(repoRoot, TESTKIT_ROOT, "package.json"), "utf8")));
   return new Map(Object.entries(manifest.exports).map(([entry, target]) => [join(manifest.name, entry), join(TESTKIT_ROOT, target)]));
 }

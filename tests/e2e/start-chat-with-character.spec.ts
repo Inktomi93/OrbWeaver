@@ -13,8 +13,7 @@
 // room at the click (D166) and seeds its greeting → type → Send → the assistant streams a reply. The character is
 // minted chatless, so the CTA starts a new room and the greeting is retained canon no reply assertion can accept.
 
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { characterHandleSchema } from "@orb/contracts/character";
 import { CHAT_MESSAGE_INPUT_NAME, CHAT_STOP_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
 import { messageRow, openCharacterRoom, sendAndAwaitReply } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
@@ -22,7 +21,7 @@ import { CASE_LIVE_FOLLOW_UP_MS, CASE_TWO_LIVE_TURNS_MS, WAIT_SETTLE_MS } from "
 import { deleteChat, mintFreshCharacter, removeCharacter } from "./support/trpc.ts";
 
 const CHARACTER = "Start Chat Probe";
-const HANDLE = castId<CharacterHandle>("e2e-start-chat-probe");
+const HANDLE = characterHandleSchema.parse("e2e-start-chat-probe");
 const GREETING = "The start-chat probe waits by the door.";
 const NON_WHITESPACE = /\S/u;
 
