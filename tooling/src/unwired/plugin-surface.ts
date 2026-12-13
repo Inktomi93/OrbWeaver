@@ -128,7 +128,7 @@ function walkMembers(home: string, members: readonly TypeElement[], onMember: (k
     onMember(key, member);
     if (isMethodSignatureDeclaration(member)) {
       walkSignature(key, member, visit);
-    } else if (isPropertySignatureDeclaration(member)) {
+    } else if (isPropertySignatureDeclaration(member) && member.type !== undefined) {
       walkSlot(key, member.type, visit);
     }
   }

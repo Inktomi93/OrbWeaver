@@ -45,8 +45,9 @@ catalog:
   cross-spawn: 8.0.0
   knip: ^6.55.0
   yaml: 2.9.1
-  # Native tsc is the default; the compatibility API exposes tsc6 for older tooling.
-  "@typescript/native": npm:typescript@7.1.0-beta
+  # Native tsc is the default; the compatibility API exposes tsc6 for older tooling. The anchor carries this one
+  # version to the dependency-cruiser extension below, so a version move is this line alone.
+  "@typescript/native": &typescript-native npm:typescript@7.1.1-rc
   typescript: npm:@typescript/typescript6@6.0.2
   "@biomejs/biome": 2.6.10
   lefthook: ^2.3.2
@@ -409,7 +410,7 @@ packageExtensions:
   # workspace `typescript` stays the TS6 compatibility build that typescript-eslint needs.
   "dependency-cruiser@18.9.1":
     dependencies:
-      typescript: "npm:typescript@7.1.0-beta"
+      typescript: *typescript-native
 
 # An override is for a version pnpm would not choose from the declared ranges: one module identity across peer
 # resolutions, a version outside the parent's range, or two lines that must resolve as one. A transitive fix inside its

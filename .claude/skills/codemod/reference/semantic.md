@@ -37,7 +37,7 @@ Treat a name as imported when `kind` is `external`, or, when the module does not
 
 ## The TypeScript checker needs 7.0.x
 
-The types page says `types` needs "`typescript@7.0.x` in the target's `node_modules`, or `CODEMOD_TS_API` set to its `tsc` binary". It adds: "Other versions are not used: its protocol changes between minors." This repository's `node_modules/typescript` is the TypeScript 6 compatibility build, and `@typescript/native` is 7.1.0-beta, both from `pnpm-workspace.yaml`. Neither is used, so `typeOf` answers `undefined` here unless `CODEMOD_TS_API` points at a 7.0 `tsc`. Importing `types` is the only switch.
+The types page says `types` needs "`typescript@7.0.x` in the target's `node_modules`, or `CODEMOD_TS_API` set to its `tsc` binary". It adds: "Other versions are not used: its protocol changes between minors." This repository's `node_modules/typescript` is the TypeScript 6 compatibility build, and `@typescript/native` is a 7.1 build, both from `pnpm-workspace.yaml`. Neither is used, so `typeOf` answers `undefined` here unless `CODEMOD_TS_API` points at a 7.0 `tsc`. A 7.1 `tsc` in `CODEMOD_TS_API` also answers `undefined`: a probe on 7.1.1-rc typed nothing where 7.0.2 typed every name. Importing `types` is the only switch.
 
 The checker also needs the target's dependencies installed. Without `node_modules`, every type from a library is `any`, and `typeOf` answers `undefined` for it.
 

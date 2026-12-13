@@ -18,23 +18,18 @@ interface StartedCompiler {
   readonly step: string;
 }
 
-/** The end of a compiler nothing in the run closed that exited 0: the compiler traps SIGTERM and SIGINT and exits clean,
- *  so a signal from outside the run stopped it, such as an out-of-memory guard's (earlyoom sends SIGTERM). */
-export const COMPILER_STOPPED_FROM_OUTSIDE = "exited with code 0, stopped by a SIGTERM or SIGINT from outside the run, such as an out-of-memory guard's";
-
-// How a compiler process ended, or null while it runs.
+// How a compiler process ended, or null while it runs. The compiler traps no signal, so an out-of-memory guard's
+// SIGTERM (earlyoom's) ends it by that signal.
 const endOf = (child: ChildProcess): string | null => {
   if (child.signalCode !== null) {
     return `ended by signal ${child.signalCode}`;
   }
-  if (child.exitCode === 0 && !child.killed) {
-    return COMPILER_STOPPED_FROM_OUTSIDE;
-  }
   return child.exitCode === null ? null : `exited with code ${String(child.exitCode)}`;
 };
 
-// A compiler its world closed: asked to stop, and gone with exit code 0.
-const closedClean = (child: ChildProcess): boolean => child.killed && child.signalCode === null && child.exitCode === 0;
+// A compiler its world closed. The API's close ends the compiler's input and then sends it SIGTERM, so it is gone by
+// whichever lands first: exit code 0 at the end of its input, or the signal.
+const closedClean = (child: ChildProcess): boolean => child.killed && (child.exitCode === 0 || child.signalCode === "SIGTERM");
 
 export class CompilerWatch implements Disposable {
   readonly #started: StartedCompiler[] = [];
@@ -60,7 +55,7 @@ export class CompilerWatch implements Disposable {
   }
 
   /** Log each compiler that ended on its own before the run failed, with its exit code or signal, when the run failed
-   *  and the step it was in. A compiler its world closed ends clean (`killed`, exit code 0) and is no news; one that died
+   *  and the step it was in. A compiler its world closed ends clean (`killed`, then exit code 0 or SIGTERM) and is no news; one that died
    *  first and was closed after it still ended by its own signal or code. */
   async noteEnds(failedAt: Date, step: string, log: (line: string) => void): Promise<void> {
     const open = this.#started;
