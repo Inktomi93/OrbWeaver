@@ -158,6 +158,26 @@ export interface DoorSpelling {
   readonly reexport: DoorExport | null;
 }
 
+// A directory module the import policy names by `#<dir>` that has no door of its own groups modules one level down, as
+// `primitives/serde/` does: the shallowest directory between it and `target` that holds a door is the module.
+function nestedDoor(specifier: string, target: string): { readonly specifier: string; readonly door: string } | null {
+  const pkg = packageOf(target);
+  if (pkg === undefined || !specifier.startsWith("#") || specifier.startsWith("#src/")) {
+    return null;
+  }
+  const source = `${PACKAGES}${pkg}/src/`;
+  const dirs = target.slice(source.length).split("/").slice(0, -1);
+  const from = specifier.slice(1).split("/").length + 1;
+  for (let depth = from; depth <= dirs.length; depth += 1) {
+    const dir = dirs.slice(0, depth).join("/");
+    const door = existing(`${source}${dir}/index`);
+    if (door !== null) {
+      return { specifier: `#${dir}`, door };
+    }
+  }
+  return null;
+}
+
 /**
  * The specifier `importer` writes to import `name` from the file `target`: the import policy's form inside one package,
  * which names another directory module by its front door, else the door of `target`'s package that opens on it or on
@@ -171,11 +191,12 @@ export function spellThroughDoor(importer: string, target: string, name: string)
     throw new Error(`${target} sits outside every package's src`);
   }
   if (packageOf(importer) === pkg) {
-    const specifier = planSpecifier(importer, target, packageManifest);
+    const planned = planSpecifier(importer, target, packageManifest);
     // the target itself may be a file this run creates, which no existence check finds
-    const door = planTarget(importer, specifier) === target ? target : resolveModule(importer, specifier);
+    const named = planTarget(importer, planned) === target ? target : resolveModule(importer, planned);
+    const { specifier, door } = named === null ? (nestedDoor(planned, target) ?? { specifier: planned, door: null }) : { specifier: planned, door: named };
     if (door === null) {
-      throw new Error(`${specifier} from ${importer} names no module file: ${target} sits in a directory with no door`);
+      throw new Error(`${planned} from ${importer} names no module file: ${target} sits in a directory with no door`);
     }
     return {
       specifier,
