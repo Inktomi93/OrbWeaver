@@ -3,9 +3,9 @@
 // only ASSEMBLES raw tool-call arguments; the tool round's shared path validates them, so equal intent records equally.
 
 import type { RpgRecordedToolCall, RpgStateRoundTool, RpgStructuredChanges, RpgToolCall, RpgUnassembledValue } from "@orb/contracts/rpg";
-import { partyBatchEntrySchema, RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
+import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import { z } from "zod";
-import { recordUnassembledCall } from "./extraction.ts";
+import { partyBatchEntrySchema, recordUnassembledCall } from "./extraction.ts";
 import { RPG_STATE_CHANGES_FIELD } from "./structured-round.ts";
 
 const PLANE_KEY = "plane";

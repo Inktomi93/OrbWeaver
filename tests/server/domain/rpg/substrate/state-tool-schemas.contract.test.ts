@@ -7,11 +7,17 @@
 // @subject packages/server/src/domain/rpg/substrate/extraction-prompt.ts
 
 import type { ExtractionRefs, RpgToolCall } from "@orb/contracts/rpg";
-import { rpgExtractionSchema, rpgGameConfigSchema, toolCallsToExtraction } from "@orb/contracts/rpg";
+import { rpgExtractionSchema, rpgGameConfigSchema } from "@orb/contracts/rpg";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import { constrainExtractionSchema, isUsableToolCall, recordToolCalls, strippedToolCallKeys } from "#server/domain/rpg/substrate/extraction.ts";
+import {
+  constrainExtractionSchema,
+  isUsableToolCall,
+  recordToolCalls,
+  strippedToolCallKeys,
+  toolCallsToExtraction,
+} from "#server/domain/rpg/substrate/extraction.ts";
 import { buildStructuredRoundTools, buildToolRoundWireTools } from "#server/domain/rpg/substrate/extraction-prompt.ts";
 
 const ONE_GROUP: ExtractionRefs = {

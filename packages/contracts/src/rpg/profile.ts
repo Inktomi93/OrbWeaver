@@ -4,8 +4,6 @@
 
 // Strip mode: these schemas also read imported files and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { z } from "zod";
-import type { RpgTrackerDef, RpgTrackerValue } from "./tracker.ts";
-import { trackerCeiling, trackerNumber } from "./tracker.ts";
 
 // One attribute definition in a profile's vocabulary — the label-as-mini-prompt (`{key, label, hint}`).
 //  `key` is the machine name (a sheet's `attributes` record keys off it); `label`/`hint` are prompt prose.
@@ -112,11 +110,3 @@ export const RPG_PROFILE_D20: RpgStatProfile = {
 
 /** The seeded HP meter's key — how a surface tells it from a host-defined pool. */
 export const RPG_SEED_HP_KEY = "hp";
-
-/** The reading a meter SHOWS: its stored number, or, for the seeded HP meter with none written, its ceiling. The HP
- *  def's rule is "unset counts as full" (a first delta spends from the ceiling), so an untouched carrier is full, not
- *  empty. Display only: nothing is written, and every other unset meter stays `null`. */
-export function meterDisplayNumber(def: RpgTrackerDef, value: RpgTrackerValue | undefined): number | null {
-  const reading = trackerNumber(value);
-  return reading === null && def.key === RPG_SEED_HP_KEY ? trackerCeiling(def, value) : reading;
-}

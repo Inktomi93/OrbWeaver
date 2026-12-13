@@ -651,6 +651,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/rpg/substrate/structured-round.ts":
     "RPG_STATE_CHANGES_FIELD: the structured round's payload field the embeddings ledger suites and the DeepSeek state-round suite script, which the rpg door does not forward",
   "packages/server/src/domain/rpg/substrate/views.ts": "RPG_AUDIT_ROUND_FAILED_SUMMARY: the audit-round failure line the DeepSeek state-round suite asserts",
+  "packages/server/src/domain/rpg/substrate/inputs.ts":
+    "rpgPatchSheetInputSchema and rpgUpdateConfigInputSchema: the procedure inputs whose key sets their unit suites parse directly, which the rpg door does not forward",
   "packages/server/src/domain/rpg/substrate/ruleset.ts":
     "applyRulesetVocabulary and RPG_RULESET_PROFILE: the additive ruleset vocabulary the config verb suite asserts",
   "packages/server/src/domain/rpg/substrate/config.ts": "RPG_CONFIG_MAX_TRACKERS: the tracker count cap the config verb suite fills a game to",

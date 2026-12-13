@@ -27,7 +27,7 @@
 // pin.
 
 import type { RpgActorView, RpgTrackerDef, RpgTrackerValue } from "@orb/contracts/rpg";
-import { meterDisplayNumber, RPG_TRACKER_VALUE_EMPTY, trackerCeiling } from "@orb/contracts/rpg";
+import { RPG_TRACKER_VALUE_EMPTY, trackerCeiling } from "@orb/contracts/rpg";
 import { readOwnKey } from "@orb/kit/objects";
 import { NO_VALUE } from "@orb/kit/strings";
 import { Badge } from "@orb/ui/badge";
@@ -40,6 +40,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { Tip } from "#components";
 import { resolveConditionGlyph, resolveTrackerIcon } from "../lib/glyphs.ts";
+import { meterDisplayNumber } from "../lib/profile.ts";
 import { RPG_CONDITION_PLACEHOLDER, RPG_STATUS_LINE_LABEL, RPG_STATUS_PLACEHOLDER } from "../lib/rpg-names.ts";
 import { resolveTrackerColor, trackColorProps } from "../lib/track-color.ts";
 import { trackerValueName } from "../lib/tracker-names.ts";

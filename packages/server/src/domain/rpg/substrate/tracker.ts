@@ -83,3 +83,12 @@ export function gameTrackerWriteKeys(defs: readonly RpgTrackerDef[]): { readonly
     setKeys: writable.filter((d) => d.write === "set").map((d) => d.key),
   };
 }
+
+/** ONE tracker's VOCABULARY gloss — `Corruption (how corrupted someone is.)`, the hint omitted when empty.
+ *  The `attributeGloss` twin (same `label (hint)` grammar, same reason): the MEANING is taught ONCE per turn,
+ *  and each carrier's line then carries only the `label value/max` {@link trackerReading}. Teaching the hint
+ *  per carrier multiplied the host's prose by the party size, and — worse — a carrier with no reading yet
+ *  glossed to nothing at all, so a freshly-defined tracker reached the model NOWHERE. */
+export function trackerVocabulary(def: RpgTrackerDef): string {
+  return def.hint === "" ? def.label : `${def.label} (${def.hint})`;
+}

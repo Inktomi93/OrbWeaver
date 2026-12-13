@@ -32,13 +32,13 @@ import type {
   UpdateSceneArgs,
   UpsertQuestArgs,
 } from "@orb/contracts/rpg";
-import { actorRefKey, RPG_TRACKER_VALUE_EMPTY, rpgNameMatchKey, rpgNpcSlug, TIME_OF_DAY_HOURS, trackerCeiling, trackerNumber } from "@orb/contracts/rpg";
+import { actorRefKey, RPG_TRACKER_VALUE_EMPTY, rpgNpcSlug, TIME_OF_DAY_HOURS, trackerCeiling, trackerNumber } from "@orb/contracts/rpg";
 import { stripHiddenSpans } from "@orb/kit/content";
 import type { RpgQuestId } from "@orb/kit/ids";
 import type { ActorRefIndex, ExtractionFoldRefs, ExtractionMints, ScenePatch, StagedJournalEntry, UpsertQuestOutcome } from "../contract/params.ts";
 import type { RpgStateDelta } from "../contract/service.ts";
 import { emptyActorEntry } from "../substrate/actor-ops.ts";
-import { journalTitleFor, journalTypeFor } from "../substrate/tools.ts";
+import { journalTitleFor, journalTypeFor, rpgNameMatchKey } from "../substrate/tools.ts";
 
 /** The universal self-aliases a model reaches for when it means the human player — resolved to the player
  *  (user-kind) participant actor so a "player"/"you"/"self" targetRef lands on the real ref, never a phantom

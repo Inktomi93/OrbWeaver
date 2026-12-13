@@ -1,9 +1,9 @@
 // The config write door has no prose arm: a client that still sends the old per-game prose key (a stale build, a
 // hand-rolled call) is refused at parse, so the key can never reach the game row.
 import type { ProseSlotId } from "@orb/contracts/prose";
-import { rpgUpdateConfigInputSchema } from "@orb/contracts/rpg";
 import { mintTypeId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
+import { rpgUpdateConfigInputSchema } from "#server/domain/rpg/substrate/inputs.ts";
 
 // The key the retired per-game prose arm carried; a slot id the prose table renames fails `tsc` here.
 const STALE_SLOT: ProseSlotId = "rpg.reminder.steeringLicense";

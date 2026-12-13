@@ -450,6 +450,7 @@ export {
   rowQualifiers,
   viewImageActionName,
 } from "./row-qualifiers.ts";
+export { RPG_RULESET_LABEL } from "./ruleset.ts";
 export type { SafeErrorRingRead } from "./safe-error-ring.ts";
 export { installSafeErrorRing, safeErrorRing } from "./safe-error-ring.ts";
 export { CLEAR_FILTER_NAME, CLEAR_SEARCH_NAME, NO_MATCHES_TITLE } from "./search-empty-names.ts";

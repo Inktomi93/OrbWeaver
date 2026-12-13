@@ -116,16 +116,6 @@ export function trackerCeiling(def: RpgTrackerDef, value: RpgTrackerValue | unde
   return value?.max ?? def.max;
 }
 
-/** The ANTI-DRIFT write rule for a per-carrier ceiling: a requested ceiling EQUAL to the def's default stores
- *  `null` (no override), anything else stores the number. Every max write — the panel's per-character edit, a
- *  future import — goes through here, so a stored override always means "deliberately different". */
-export function resolveTrackerMaxOverride(def: RpgTrackerDef, requested: number | null): number | null {
-  if (requested === null || requested === def.max) {
-    return null;
-  }
-  return Math.max(1, requested);
-}
-
 // ══════════════════════════════════════════════════════════════════════════════════════════════════════════
 // CARRIER RESOLUTION — the ONE pure home for "who carries this tracker".
 // ══════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -198,15 +188,6 @@ export function trackerReading(def: RpgTrackerDef, value: RpgTrackerValue | unde
   // that actually applies to the actor it is narrating, never the party default a carrier deliberately left.
   const ceiling = trackerCeiling(def, value);
   return ceiling === null ? `${def.label} ${raw}` : `${def.label} ${raw}/${ceiling}`;
-}
-
-/** ONE tracker's VOCABULARY gloss — `Corruption (how corrupted someone is.)`, the hint omitted when empty.
- *  The `attributeGloss` twin (same `label (hint)` grammar, same reason): the MEANING is taught ONCE per turn,
- *  and each carrier's line then carries only the `label value/max` {@link trackerReading}. Teaching the hint
- *  per carrier multiplied the host's prose by the party size, and — worse — a carrier with no reading yet
- *  glossed to nothing at all, so a freshly-defined tracker reached the model NOWHERE. */
-export function trackerVocabulary(def: RpgTrackerDef): string {
-  return def.hint === "" ? def.label : `${def.label} (${def.hint})`;
 }
 
 /** A meter tracker's numeric reading, or `null` when it has none (a text/list tracker, or an unset/non-numeric

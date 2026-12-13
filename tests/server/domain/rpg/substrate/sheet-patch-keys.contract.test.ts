@@ -1,7 +1,7 @@
-import { rpgPatchSheetInputSchema } from "@orb/contracts/rpg";
 import { PROTO_KEY } from "@orb/kit/objects";
 import type { SeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { rpgPatchSheetInputSchema } from "#server/domain/rpg/substrate/inputs.ts";
 
 // A sheet patch is client JSON, and JSON.parse keeps `__proto__` as an own key. The sheet merge writes each
 // attribute by assignment, so that key must never reach it: the parsed record has to drop it before the verb.

@@ -43,3 +43,10 @@ export const rollDiceArgsSchema = z
     reason: z.string().optional(),
   })
   .strip();
+
+/** The key a quest or objective NAME matches by: letter case and surrounding whitespace folded, because a model
+ *  writes "the dragon" and "The Dragon " for one quest. The `rpg.extract.tool.upsertQuest` description tells the
+ *  model this rule. */
+export function rpgNameMatchKey(name: string): string {
+  return name.trim().toLowerCase();
+}

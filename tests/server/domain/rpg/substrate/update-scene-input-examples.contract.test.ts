@@ -1,9 +1,10 @@
 // @subject packages/server/src/domain/rpg/substrate/extraction-prompt.ts
 import type { ExtractionRefs } from "@orb/contracts/rpg";
-import { rpgGameConfigSchema, toolCallsToExtraction } from "@orb/contracts/rpg";
+import { rpgGameConfigSchema } from "@orb/contracts/rpg";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
+import { toolCallsToExtraction } from "#server/domain/rpg/substrate/extraction.ts";
 import { buildToolRoundWireTools, withStateToolExamples } from "#server/domain/rpg/substrate/extraction-prompt.ts";
 
 const ESTABLISH_STATES = [false, true].flatMap((location) =>

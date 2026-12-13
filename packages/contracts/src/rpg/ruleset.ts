@@ -36,27 +36,6 @@ export const RPG_RULESET_DEFAULT: RpgRuleset = "freeform";
 export const rpgGameTemplateSchema = z.object({ ruleset: rpgRulesetSchema.optional() }).strip();
 export type RpgGameTemplate = z.output<typeof rpgGameTemplateSchema>;
 
-/** The host-facing label + its honest one-line consequence, keyed over the axis (the delivery-model
- *  segmented-control precedent — an arm cannot ship without saying what it does). */
-export const RPG_RULESET_LABEL: Readonly<Record<RpgRuleset, string>> = {
-  freeform: "Freeform",
-  d20: "D20",
-};
-export const RPG_RULESET_CONSEQUENCE: Readonly<Record<RpgRuleset, string>> = {
-  freeform: "no dice, no attributes — the story is steered by prose alone",
-  d20: "adds the six d20 attributes, a health meter and dice rolls in the Message tools menu",
-};
-
-/** The dice a ruleset offers in the Message tools menu. Notation is the server's own
- *  `NdM(+/-K)?` grammar (`domain/rpg/verbs/roll-dice.ts`); the row is capped to the band's four chips.
- *  `freeform` offers NONE — a freeform table rolls nothing, and four d20-family chips over a freeform game
- *  contradicted the door's own copy. An empty set publishes no controls at all, so the
- *  band collapses (`empty:hidden`) exactly as it does on a plain chat. */
-export const RPG_RULESET_DICE: Readonly<Record<RpgRuleset, readonly string[]>> = {
-  freeform: [],
-  d20: ["d20", "d6", "2d6", "d100"],
-};
-
 /** The vocabulary a ruleset apply operates on — the two config planes it may ADD to. */
 export interface RpgRulesetVocabulary {
   readonly statProfile: RpgStatProfile;

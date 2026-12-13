@@ -21,8 +21,7 @@
 // `.brand()` no longer throws on 4.4.3 and is unused here anyway — see the mechanism note in `./tools`.) So
 // this composed object projects to a structured-output JSON Schema without throwing.
 // Strip mode: these schemas also read model output, which can carry keys this release does not declare.
-import { isPlainObject } from "@orb/kit/guards";
-import { parseJsonText } from "@orb/kit/json";
+
 import type { ObjectRootSchema } from "@orb/kit/json-schema";
 import { z } from "zod";
 import type { UpdateSceneArgs, UpsertQuestArgs } from "./tools.ts";
@@ -117,36 +116,6 @@ export interface ExtractionRefs {
 // A projected JSON-schema node (the `projectJsonSchema` output shape — a plain object tree).
 export type JsonSchemaNode = Record<string, unknown>;
 
-/** The per-actor plane's field: the extraction schema's `party` array, and `update_party`'s batch of entries. */
-export const PARTY_PLANE = "party";
-
-// The field every per-actor entry (`party[]`, `inventory[]`) names its actor by.
-export const TARGET_REF_KEY = "targetRef";
-
-// The `properties` map of an object schema node, or undefined.
-export function propsOf(node: unknown): JsonSchemaNode | undefined {
-  if (!isPlainObject(node)) {
-    return;
-  }
-  const props = node["properties"];
-  return isPlainObject(props) ? props : undefined;
-}
-
-// The `items` schema of an array node (the element schema an array field constrains).
-export function itemsOf(node: unknown): JsonSchemaNode | undefined {
-  if (!isPlainObject(node)) {
-    return;
-  }
-  const items = node["items"];
-  return isPlainObject(items) ? items : undefined;
-}
-
-/** Whether the per-actor write surface diverges: several write groups, so a `party` entry is a per-group union and
- *  `update_party` takes a batch of entries instead of one. The ONE home of that decision for every builder. */
-export function isPartyBatched(refs: ExtractionRefs): boolean {
-  return refs.trackerWriteGroups.length > 1;
-}
-
 /** A state tool's input schema: projected from its own arg schema, so its root is one object by type. */
 export type StateToolInputSchema = ObjectRootSchema;
 
@@ -160,17 +129,6 @@ export interface RpgStateToolSchemas {
   readonly quests: StateToolInputSchema;
   readonly journal: StateToolInputSchema;
   readonly noChanges: StateToolInputSchema;
-}
-
-/** The entry schema of an `update_party` batch input, or `null` for any other input. A reader that addresses one
- *  entry's fields (the structured patch list) reads through the batch with this, and its assembled entries are the
- *  flat calls the fold already reads. */
-export function partyBatchEntrySchema(inputSchema: JsonSchemaNode): JsonSchemaNode | null {
-  const props = propsOf(inputSchema);
-  if (props === undefined || Object.keys(props).length !== 1) {
-    return null;
-  }
-  return itemsOf(props[PARTY_PLANE]) ?? null;
 }
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -194,25 +152,6 @@ export const RPG_NO_CHANGES_TOOL = "no_changes";
 export interface RpgToolCall {
   readonly name: string;
   readonly arguments: string;
-}
-
-/** Parse a tool call's raw JSON args, or null on non-JSON (a malformed call is DROPPED — errors-as-data for
- *  canon, mirroring the structured path's non-conforming-drop; never a throw into the flush).
- *
- *  EXPORTED because it is the ONE verdict on whether the model's args string is readable. rpg's member-facing
- *  projection asks it before it strips: the strip decodes first (`stripHiddenSpansInJsonText` in `@orb/kit/content`),
- *  because running it over the ENCODED string conceals from the tag to the end and leaves JSON that does not parse,
- *  and a tag whose opening bracket is JSON-escaped passes a strip over the raw text unchanged. The projection's
- *  withhold reads this function's `null`, so the fold and the projection never answer "is this
- *  payload readable at all" differently. A literal `null` payload decodes to
- *  `null` and is therefore indistinguishable from unparseable: both are "nothing a reader can act on", which
- *  is the same verdict both consumers want. */
-export function parseToolCallArgs(raw: string): unknown {
-  // a malformed tool call is dropped on purpose and the null is read by two owners:
-  // `malformedToolCallDetails` records "arguments: not valid JSON" (the recorded call's `dropped` verdict), and
-  // `stripHiddenInJson` in rpg's tool-call-visibility marks the member view `withheld: "unparseable"`. Ends if either
-  // stops reading null as "this payload is not readable".
-  return parseJsonText(raw) ?? null;
 }
 
 /** One salvaged call: the args that DID parse once the invalid top-level fields were removed. */
@@ -270,110 +209,6 @@ export function salvageArgs(schema: z.ZodType, args: unknown): SalvagedArgs<unkn
   }
   const second = schema.safeParse(remainder);
   return second.success ? { data: second.data, dropped: [...offending].sort() } : null;
-}
-
-type ExtractionArrayPlane = Exclude<keyof RpgExtraction, "scene">;
-
-interface ToolRoundArrayPlaneByKey {
-  readonly party: "party";
-  readonly inventory: "inventory";
-  readonly tracker: "trackers";
-  readonly quest: "quests";
-  readonly journal: "journal";
-}
-
-type ToolRoundArrayArmByKey = {
-  readonly [Key in keyof ToolRoundArrayPlaneByKey]: {
-    readonly name: string;
-    readonly schema: z.ZodType<RpgExtraction[ToolRoundArrayPlaneByKey[Key]][number]>;
-    readonly field: ToolRoundArrayPlaneByKey[Key];
-  };
-};
-
-// The ARRAY-plane tool name → { schema, extraction field } — authored once as a kind-correlated mapped
-// contract, then indexed as a Map because tool names arrive as untrusted string values. The `scene` plane is
-// handled separately (one scene, merged field by field across calls). `no_changes`/unknown names are absent ⇒ no
-// contribution.
-export const TOOL_ROUND_ARRAY_ARM_DEFS = {
-  party: { name: "update_party", schema: updatePartyArgsSchema, field: "party" },
-  inventory: { name: "update_inventory", schema: updateInventoryArgsSchema, field: "inventory" },
-  tracker: { name: "set_tracker", schema: setTrackerArgsSchema, field: "trackers" },
-  quest: { name: "upsert_quest", schema: upsertQuestArgsSchema, field: "quests" },
-  journal: { name: "add_journal_entry", schema: addJournalEntryArgsSchema, field: "journal" },
-} as const satisfies ToolRoundArrayArmByKey;
-
-interface ToolRoundArrayRuntimeArm {
-  readonly schema: z.ZodType;
-  readonly field: ExtractionArrayPlane;
-}
-
-export const TOOL_ROUND_ARRAY_ARMS: ReadonlyMap<string, ToolRoundArrayRuntimeArm> = new Map(
-  Object.values(TOOL_ROUND_ARRAY_ARM_DEFS).map((arm) => [arm.name, arm] as const),
-);
-
-// The entries of an `update_party` batch call, or `null` when the call is not one (a flat call, another tool, or a
-// batch with nothing in it, which stays one call so its drop is recorded rather than vanishing).
-export function partyBatchEntries(call: RpgToolCall): readonly unknown[] | null {
-  if (call.name !== TOOL_ROUND_ARRAY_ARM_DEFS.party.name) {
-    return null;
-  }
-  const args = parseToolCallArgs(call.arguments);
-  // Every flat entry requires `targetRef`, and a batch's root has none: a flat call that also carries a stray `party`
-  // stays the flat call it is, and the stray key is reported as stripped.
-  if (!isPlainObject(args) || args[TARGET_REF_KEY] !== undefined) {
-    return null;
-  }
-  const entries = args[PARTY_PLANE];
-  return Array.isArray(entries) && entries.length > 0 ? entries : null;
-}
-
-/**
- * Every call as the lenses read it: an `update_party` batch (the input a diverging write surface is offered,
- * {@link isPartyBatched}) becomes one flat `update_party` call per entry, in order, and every other call is itself.
- * The fold, the drop, salvage and strip lenses and the record all read calls through this, so a batch entry is
- * validated, salvaged, dropped and recorded exactly as the same write sent as its own call.
- */
-export function expandPartyBatches(calls: readonly RpgToolCall[]): readonly RpgToolCall[] {
-  return calls.flatMap((call) => partyBatchEntries(call)?.map((entry) => ({ name: call.name, arguments: JSON.stringify(entry) })) ?? [call]);
-}
-
-/**
- * Fold a tool round's PARALLEL tool calls into ONE `RpgExtraction` — each call's args are re-validated against
- * its own arg schema (a malformed/unknown call is DROPPED, errors-as-data), and same-plane calls accumulate
- * (several `update_party` calls in one round → several `party` entries, exactly like the model firing them
- * sequentially). `no_changes` (and any unknown name) contributes nothing. Several `update_scene` calls keep their
- * order: the first is `scene` and the rest are `sceneFollowUps`, so a model that splits one scene update across
- * calls loses none of it. The result feeds the SAME `extractionToStateDelta` fold the structured arm uses.
- */
-export function toolCallsToExtraction(calls: readonly RpgToolCall[]): RpgExtraction {
-  const out: RpgExtraction = { party: [], inventory: [], trackers: [], quests: [], journal: [] };
-  const scenes: UpdateSceneArgs[] = [];
-  for (const call of expandPartyBatches(calls)) {
-    const args = parseToolCallArgs(call.arguments);
-    if (args === null) {
-      continue;
-    }
-    if (call.name === "update_scene") {
-      const salvaged = salvageArgs(updateSceneArgsSchema, args);
-      if (salvaged !== null) {
-        scenes.push(salvaged.data);
-      }
-      continue;
-    }
-    // `no_changes`/unknown names aren't in the arm map → skipped (the quiet-turn no-op). No cast: `.get`
-    // returns the typed arm-or-undefined honestly.
-    const arm = TOOL_ROUND_ARRAY_ARMS.get(call.name);
-    if (arm === undefined) {
-      continue;
-    }
-    const salvaged = salvageArgs(arm.schema, args);
-    if (salvaged !== null) {
-      // The field names a specific plane array; the parsed data matches by the map's schema↔field pairing.
-      (out[arm.field] as unknown[]).push(salvaged.data);
-    }
-  }
-  const [scene, ...sceneFollowUps] = scenes;
-  return { ...out, ...(scene === undefined ? {} : { scene }), ...(sceneFollowUps.length > 0 ? { sceneFollowUps } : {}) };
 }
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -471,100 +306,6 @@ export type RpgPopulatePart = (typeof RPG_POPULATE_PARTS)[number];
 export interface RpgMalformedToolCall {
   readonly name: string;
   readonly issues: readonly string[];
-}
-
-/** Cap on a rendered offending value — a log line, not a payload dump. */
-const MALFORMED_VALUE_MAX = 80;
-
-/** THE SEPARATOR BEFORE THE MODEL-SENT VALUE, and the ONE home for it. An issue line is
- *  `<path>: <message> — sent <json>`, and everything after this marker is bytes the MODEL wrote — which on a
- *  deception-active game can be a `<lie …/>` an extractor quoted into a state field. A member-facing reader
- *  therefore has to be able to find the seam, so the builder below and {@link projectIssueSentValue} read the
- *  same constant instead of two agreeing literals. */
-export const SENT_VALUE_MARKER = " — sent ";
-
-/**
- * Re-render ONE issue line's model-sent value through `project`, keeping the `<path>: <message>` half intact.
- * `project` returns the replacement rendering, or `null` to DROP the value half entirely — the
- * fail-closed arm for a value that cannot be safely re-rendered (a truncated JSON literal, a non-JSON
- * `(absent)` marker). A line with no sent value is returned unchanged.
- *
- * WHY THE CALLER PROJECTS RATHER THAN THIS FUNCTION STRIPPING: the value is JSON-ENCODED here, so a tag's quotes
- * arrive as `\"`, which the hidden-span recognizer reads as a broken tag — running a strip over the ENCODED form
- * conceals from the tag to the end of the line instead of removing the tag, and a tag whose opening bracket is
- * JSON-escaped passes that strip unchanged. Only a caller that decodes first can
- * strip the value and keep the rest, and only rpg knows the belt.
- */
-export function projectIssueSentValue(issue: string, project: (sent: string) => string | null): string {
-  const at = issue.indexOf(SENT_VALUE_MARKER);
-  if (at === -1) {
-    return issue;
-  }
-  const head = issue.slice(0, at);
-  const projected = project(issue.slice(at + SENT_VALUE_MARKER.length));
-  return projected === null ? head : `${head}${SENT_VALUE_MARKER}${projected}`;
-}
-
-/** The value the model actually SENT at an issue's path, rendered and truncated. Walks `args` rather than
- *  reading zod's own `received` because that field is absent on several issue codes (and carries the parsed
- *  form, not the wire form) — the wire form is the one that names a vocabulary gap. */
-export function sentValueAtPath(root: unknown, path: readonly PropertyKey[]): string {
-  let node: unknown = root;
-  for (const segment of path) {
-    if (typeof node !== "object" || node === null) {
-      return "(absent)";
-    }
-    // A path walks arrays by index as well as objects by key, so the read is by any property key.
-    node = Reflect.get(node, segment);
-  }
-  if (node === undefined) {
-    return "(absent)"; // a required field the model omitted — distinct from one it sent wrong
-  }
-  const rendered = JSON.stringify(node);
-  return rendered.length > MALFORMED_VALUE_MAX ? `${rendered.slice(0, MALFORMED_VALUE_MAX)}…` : rendered;
-}
-
-/**
- * The DROP predicate that mirrors {@link toolCallsToExtraction}'s silent `continue`s — the calls the fold THREW
- * AWAY because their args were non-JSON or failed their own arg schema, each with WHY. ONE home with the fold
- * itself (the `ghostTargetRefs` precedent), so an observability log can never disagree with what actually
- * applied. An UNKNOWN tool name (incl. the `no_changes` escape) is NOT malformed — it is a legitimate no-op and
- * is excluded here; a caller that wants "the model called nothing applicable" reads the empty extraction.
- *
- * Observability is TOTAL: a state write may fail only VISIBLY. The structured arm already logs its
- * `unparseable` class off the zod issues; this is the tool-vehicle's equivalent, and it is what lets the
- * folded turn tell a MALFORMED beat apart from a legitimately QUIET one.
- */
-export function malformedToolCallDetails(calls: readonly RpgToolCall[]): readonly RpgMalformedToolCall[] {
-  const bad: RpgMalformedToolCall[] = [];
-  for (const call of expandPartyBatches(calls)) {
-    const schema = call.name === "update_scene" ? updateSceneArgsSchema : TOOL_ROUND_ARRAY_ARMS.get(call.name)?.schema;
-    if (schema === undefined) {
-      continue; // `no_changes` / an unknown name — a no-op, never a malformed call
-    }
-    const args = parseToolCallArgs(call.arguments);
-    if (args === null) {
-      bad.push({ name: call.name, issues: ["arguments: not valid JSON"] });
-      continue;
-    }
-    const parsed = schema.safeParse(args);
-    if (parsed.success) {
-      continue;
-    }
-    // MIRRORS THE FOLD: a call the salvage rescued is NOT a drop — it applied, minus the offending fields
-    // (those are the `salvagedToolCallFields` class). Reporting it here would claim a loss that did not
-    // happen, which is the exact disagreement this predicate exists to prevent.
-    if (salvageArgs(schema, args) !== null) {
-      continue;
-    }
-    bad.push({
-      name: call.name,
-      issues: parsed.error.issues.map(
-        (issue) => `${issue.path.length > 0 ? issue.path.join(".") : "(root)"}: ${issue.message}${SENT_VALUE_MARKER}${sentValueAtPath(args, issue.path)}`,
-      ),
-    });
-  }
-  return bad;
 }
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
