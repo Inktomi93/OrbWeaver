@@ -217,6 +217,8 @@ test.for([
   ["a table alias in a list", 'export const f = () => inArray(hostSeat.role, ["host"]);', 1],
   ["an asserted literal", 'export const f = () => same(chatParticipants.role, "host" as ParticipantRole);', 1],
   ["two sites in one predicate", 'export const f = () => or(same(users.role, "owner"), inArray(chatParticipants.role, ["host"]));', 2],
+  ["each element of an inline array", 'export const f = () => or(...["host"].map((role) => same(chatParticipants.role, role)));', 1],
+  ["each element of a const bound to an inline array", "export const f = () => or(...MINE.map((role) => same(chatParticipants.role, role)));", 1],
 ] as const)("refuses a role column handed %s", async ([, body, count]) => {
   expect(await findings(SQL_PROBE, body, SQL_DECLARATIONS)).toBe(count);
 });
@@ -230,6 +232,7 @@ test.for([
   ["a const bound to a derived list", "const LEADS = PARTICIPANT_ROLES.filter(isHostRole);\nexport const f = () => inArray(hostSeat.role, LEADS);"],
   ["a destructured derived list", "export const f = ({ roles }: { readonly roles: readonly ParticipantRole[] }) => inArray(chatParticipants.role, roles);"],
   ["a conditional over derived lists", "export const f = () => inArray(chatParticipants.role, flag ? HOST_ROLES : args.hostRoles);"],
+  ["each element of the host list", "export const f = () => or(...HOST_ROLES.map((role) => same(chatParticipants.role, role)));"],
   ["two role columns compared", "export const f = () => same(hostSeat.role, chatParticipants.role);"],
   ["a message role, not a user or room role", 'export const f = () => same(messages.role, "user");'],
   ["a lorebook role", 'export const f = () => same(characterBooks.role, "primary");'],

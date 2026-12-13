@@ -58,10 +58,12 @@ Code comments cite the numbered invariants below as "invariant N":
    inferred from the role schema; `tests/tooling/eslint-role-comparison.test.ts` plants each shape. A drizzle
    comparison on a role column takes its roles from `HOST_ROLES`, `OWNER_ROLES` or a list the kernel hands in, and
    `orb/no-role-comparison` refuses a role literal, a role-typed value, an inline array of roles or a `const` bound to
-   one passed beside that column. In a raw `sql` template, `orb/no-role-comparison` refuses a role column compared
+   one passed beside that column. An element of a walk over a list (`HOST_ROLES.map((role) => eq(column, role))`) is
+   judged as its list is. In a raw `sql` template, `orb/no-role-comparison` refuses a role column compared
    against a quoted role word or an interpolation the checker types by role words, a role a loader read included;
    embed the `inArray` predicate over a list the identity contracts derive instead, such as `sameStandingRoles` for a
-   fence that holds a seat to the standing it was admitted with. A partial index takes its roles the same way. A table
+   fence that holds a seat to the standing it was admitted with. A partial index takes its roles the same way, as an
+   `or` of equalities: SQLite uses a partial index for a `role = 'host'` read only when its WHERE spells an equality, never an `in` list. A table
    CHECK written with `sql.raw` sits outside the rule, because no checker reads raw DDL text. `packages/db/src/schema/users.ts` spells `role = 'user'` in the
    `users_agent_shape` CHECK, and a change to that CHECK is reviewed against `userRoleSatisfies`. A role widened to
    `string` is no longer a role to the checker; keep role values typed. `roster` in this doc names the code-level
@@ -273,7 +275,10 @@ overload whose brand return its implementation does not declare, a zod `custom` 
 predicate or cast that names a type parameter over an untyped value, through `as` or an angle-bracket cast. It also
 refuses a cast of a typed value to a type parameter whose constraint admits the value's type, such as `raw as T` with
 `raw: string`, because the caller can instantiate the parameter as a brand; `castId` in `packages/kit/src/ids/index.ts`
-has that shape and mints there.
+has that shape and mints there. An intersection holding a parameter (`T & string`) and an indexed access over one
+(`T[K]`) are judged the same way, and a cast to `never`, spelled or reached by an empty intersection, is judged as a
+cast to the type the value goes to. A parameter inside a container (`readonly T[]`, `Promise<T>`), a key set (`keyof T`)
+or a conditional type stays outside the checker.
 
 ## 2d. Who owns what — the map is derived, not written here
 

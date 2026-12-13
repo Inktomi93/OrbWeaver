@@ -112,7 +112,7 @@ import type { VarOp } from "@orb/kit/macro";
 import { PARTICIPANT_ROLES } from "@orb/kit/message-author";
 import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import type { IanaTimeZone } from "@orb/kit/time";
-import { inArray, isNull, sql } from "drizzle-orm";
+import { eq, isNull, or, sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { nulFreeText, stampColumn } from "../custom-types/index.ts";
@@ -727,10 +727,11 @@ export const chatParticipants = sqliteTable(
     // `left_seq is null` leaves the DEPARTED-host history (every prior host of the chat) unconstrained.
     // Compatible with `acceptHostHandoffSwapStatements` precisely because its statement order is
     // demote-present-host → promote-nominee: the seat is vacated before it is re-taken, inside one batch.
-    // Params are inlined because an index WHERE cannot hold a bound parameter.
+    // Params are inlined because an index WHERE cannot hold a bound parameter. The roles are an `or` of equalities, not
+    // `in (...)`: SQLite proves a `role = 'host'` read covered by an equality WHERE, never by an `in` list.
     uniqueIndex("chat_participants_chat_host_unique")
       .on(t.chatId)
-      .where(sql`${inArray(t.role, HOST_ROLES)} and ${isNull(t.leftSeq)}`.inlineParams()),
+      .where(sql`${or(...HOST_ROLES.map((role) => eq(t.role, role)))} and ${isNull(t.leftSeq)}`.inlineParams()),
     index("chat_participants_chat_idx").on(t.chatId),
     // The multi-human bridge's junction read (`entry/compose/emit-character-updated.ts`): "every chat where
     // this character is a present seat" filters `characterId` with NO `chatId`, so neither the (chatId,userId)

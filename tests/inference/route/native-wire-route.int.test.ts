@@ -26,7 +26,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { resolvedFor, transcriptConnection } from "@orb/testkit/node/helpers";
 import type { TranscriptChatRequest } from "#inference/contract/chat.ts";
 import type { ComposedTurn } from "#inference/contract/compose.ts";
-import { onRoute } from "#inference/contract/resolved.ts";
+import { onRoute, statedSentOnConnection } from "#inference/contract/resolved.ts";
 import { givenUpSignature } from "#inference/plan/compose.ts";
 import { chooseRoute, composedTurnOf, routedChatRequest } from "#inference/route/select.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, RUNTIME_KEY, wireConnection } from "../roles/runtime.fixtures.ts";
@@ -49,7 +49,7 @@ function routed(connection: Resolved<"chat">, intent: SentIntent = {}): ChatRequ
   return routedChatRequest({
     connection: transcriptConnection(connection),
     signal: new AbortController().signal,
-    params: statedOnConnection(intent, connection),
+    params: statedSentOnConnection(intent, connection),
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],
   });
@@ -135,7 +135,7 @@ test("OpenRouter codex: an effort above the model's top level is clamped on ever
     const request: TranscriptChatRequest = {
       connection: transcriptConnection(onRoute(codex, route)),
       signal: new AbortController().signal,
-      params: statedOnConnection(xhigh, codex),
+      params: statedSentOnConnection(xhigh, codex),
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
       history: [USER_LINE],
     };
@@ -152,7 +152,7 @@ function clampedLevels(connection: Resolved<"chat">, route: NonNullable<Resolved
   const composed = composedTurnOf({
     connection: transcriptConnection(onRoute(connection, route)),
     signal: new AbortController().signal,
-    params: statedOnConnection(params, connection),
+    params: statedSentOnConnection(params, connection),
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],
   });
@@ -169,7 +169,7 @@ test("a tie the selector reads from the level each route sent: the same level go
   const request = (route: (typeof routes)[number]): TranscriptChatRequest => ({
     connection: transcriptConnection(onRoute(codex, route)),
     signal: new AbortController().signal,
-    params: statedOnConnection({ effort: "xhigh" }, codex),
+    params: statedSentOnConnection({ effort: "xhigh" }, codex),
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],
   });
@@ -214,7 +214,7 @@ test("a give-up signature names each dropped value and the level each clamp sent
   const composed = composedTurnOf({
     connection: transcriptConnection(onRoute(codex, route)),
     signal: new AbortController().signal,
-    params: statedOnConnection({ effort: "xhigh" }, codex),
+    params: statedSentOnConnection({ effort: "xhigh" }, codex),
     systemPrompt: { static: "You are a fixture.", dynamic: "" },
     history: [USER_LINE],
   });

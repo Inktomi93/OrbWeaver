@@ -65,6 +65,8 @@ const ROLE_SETS: readonly ReadonlySet<string>[] = [new Set(USER_ROLES), new Set(
 const IDENTITY_HOME = "/packages/contracts/src/identity/index.ts";
 const EQUALITY = new Set(["===", "!==", "==", "!="]);
 // The collection reads whose argument is the probed value: an array or set membership, a position, a map key.
+// The array methods whose callback takes each element as its first parameter.
+const LIST_WALKS = new Set(["map", "flatMap", "filter", "some", "every", "forEach", "find"]);
 const MEMBERSHIP_READS = new Set(["includes", "indexOf", "lastIndexOf", "has", "get"]);
 // Past this many alias, constraint or `const` hops a walk stops: a narrowed role names its role within a hop or two.
 const DERIVATION_DEPTH_MAX = 4;
@@ -214,6 +216,10 @@ function spellsRoles(checker: ts.TypeChecker, node: ts.Node, depth = 0): boolean
   if (depth > DERIVATION_DEPTH_MAX) {
     return false;
   }
+  const list = walkedList(checker, value);
+  if (list !== undefined) {
+    return spellsRoles(checker, list, depth + 1);
+  }
   if (ts.isArrayLiteralExpression(value)) {
     return value.elements.some((element) => !ts.isSpreadElement(element) || spellsRoles(checker, element.expression, depth + 1));
   }
@@ -235,6 +241,27 @@ function spellsRoles(checker: ts.TypeChecker, node: ts.Node, depth = 0): boolean
     declaration.initializer !== undefined &&
     spellsRoles(checker, declaration.initializer, depth + 1)
   );
+}
+
+// The list a value is an element of: the receiver of the walk (`HOST_ROLES.map((role) => …)`) whose callback takes the
+// value as its first parameter. An element holds its roles exactly as its list does.
+function walkedList(checker: ts.TypeChecker, value: ts.Node): ts.Expression | undefined {
+  const declaration = ts.isIdentifier(value) ? checker.getSymbolAtLocation(value)?.valueDeclaration : undefined;
+  const callback = declaration !== undefined && ts.isParameter(declaration) ? declaration.parent : undefined;
+  const walk = callback === undefined ? undefined : callback.parent;
+  if (
+    callback === undefined ||
+    walk === undefined ||
+    !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) ||
+    callback.parameters[0] !== declaration ||
+    !ts.isCallExpression(walk) ||
+    walk.arguments[0] !== callback ||
+    !ts.isPropertyAccessExpression(walk.expression) ||
+    !LIST_WALKS.has(walk.expression.name.text)
+  ) {
+    return undefined;
+  }
+  return walk.expression.expression;
 }
 
 const isRoleWord = (word: string): boolean => ROLE_SETS.some((role) => role.has(word));

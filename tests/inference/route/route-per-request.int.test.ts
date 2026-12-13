@@ -27,6 +27,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiResponsesServer, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
 import type { ConflictRow } from "#inference/contract/compose.ts";
+import { statedSentOnConnection } from "#inference/contract/resolved.ts";
 import { CONFLICT_ROWS } from "#inference/plan/compose.ts";
 import { routedChatRequest } from "#inference/route/select.ts";
 import { EFFORT_REASONING, forcedRoundOn, PREFILL_TURNS } from "../plan/plan.fixtures.ts";
@@ -404,7 +405,7 @@ test("a value only a later route's model takes rides the turn, which the selecto
   // and does on Responses. Stated over the connection's routes, the value stays, because the Responses route takes it.
   const intent: SentIntent = { advanced: { parallelToolCalls: false } };
   const sent = await send(GPT_TOOLS_ON_RESPONSES, {}, "responses");
-  const stated = statedOnConnection(intent, sent.connection);
+  const stated = statedSentOnConnection(intent, sent.connection);
   expect(stated).toEqual(intent);
   const asked: ChatRequest = {
     connection: transcriptConnection(sent.connection),
@@ -447,7 +448,7 @@ test("a continue that composes whole on the first route except for its seed goes
     api: "auto",
     capability: generationCapability({ reasoning: EFFORT_REASONING, turns: PREFILL_TURNS }),
   });
-  const params = statedOnConnection({ reasoningSeed: SEED }, connection);
+  const params = statedSentOnConnection({ reasoningSeed: SEED }, connection);
   const asked: ChatRequest = {
     connection: transcriptConnection(connection),
     signal: new AbortController().signal,
@@ -496,7 +497,7 @@ test("a pinned turn that composes but drops a stated value names the route auto 
     await root.app.runtime.executor.runChatTurn({
       connection: transcriptConnection(connection),
       signal: new AbortController().signal,
-      params: statedOnConnection(intent, connection),
+      params: statedSentOnConnection(intent, connection),
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
       history: [USER_LINE],
     });
@@ -538,7 +539,7 @@ test("an effort the preset does not state is no loss where a route cannot send i
     return routedChatRequest({
       connection: transcriptConnection(connection),
       signal: new AbortController().signal,
-      params: statedOnConnection(intent, connection),
+      params: statedSentOnConnection(intent, connection),
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
       history: [USER_LINE],
     });
@@ -589,7 +590,7 @@ test("every Google chat id on auto stays on the native route at no effort, off a
       const routed = routedChatRequest({
         connection: transcriptConnection(connection),
         signal: new AbortController().signal,
-        params: statedOnConnection(intent, connection),
+        params: statedSentOnConnection(intent, connection),
         systemPrompt: { static: "You are a fixture.", dynamic: "" },
         history: [USER_LINE],
       });
@@ -648,7 +649,7 @@ test("Gemini pinned to Google's compatible layer sends a set effort and thinking
     await root.app.runtime.executor.runChatTurn({
       connection: transcriptConnection(connection),
       signal: new AbortController().signal,
-      params: statedOnConnection({ effort }, connection),
+      params: statedSentOnConnection({ effort }, connection),
       systemPrompt: { static: "You are a fixture.", dynamic: "" },
       history: [USER_LINE],
     });

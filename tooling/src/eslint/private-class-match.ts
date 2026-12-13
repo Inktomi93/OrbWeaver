@@ -3,7 +3,10 @@
 // match reads that getter on a copy and throws `Cannot read private member`, so the test reports a crash instead of the
 // mismatch. When the expected value is itself such an instance, the matcher compares own fields only and passes while
 // the private state differs. A matcher on the class's own public fields shows its mismatch and stays legal. Received and
-// expected values are judged by the checker's type: the class, a subclass, a union arm or an array element.
+// expected values are judged by the checker's type: the class, a subclass, a union arm or an array element, and the
+// same again wherever the received value holds one, in an object field or a generic's type argument (a `Map` value)
+// that the expected value names too. `expect.objectContaining` and `expect.arrayContaining` are typed `any`, so the
+// expected value they wrap is read from their argument.
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
@@ -23,6 +26,7 @@ const NEGATION = "not";
 const RESOLVES = "resolves";
 const EXPECT = "expect";
 const SOFT = "soft";
+const ASYMMETRIC_CONTAINERS = new Set(["objectContaining", "arrayContaining"]);
 
 // An instance of a class that declares a `#private` member, itself or through a base class.
 function declaresPrivateState(checker: ts.TypeChecker, type: ts.Type, seen: Set<ts.Type>): boolean {
@@ -98,18 +102,85 @@ function receivedOf(matcher: TSESTree.MemberExpression): { readonly value: TSEST
   return rooted && value !== undefined && value.type !== AST_NODE_TYPES.SpreadElement ? { value, resolves } : undefined;
 }
 
-// What a matcher of `expected` against a received value goes wrong on, or null when it shows its mismatch.
-function matchVerdict(checker: ts.TypeChecker, received: ts.Type, expected: ts.Type): string | null {
-  const instances = shapesOf(checker, received).filter((shape) => holdsPrivateState(checker, shape));
+// The expression whose type says what a matcher names: the argument of `expect.objectContaining(...)` or
+// `expect.arrayContaining(...)`, else the expected value itself.
+function namedExpected(expected: TSESTree.Expression): TSESTree.Node {
+  const node = unwrapped(expected);
+  if (node.type !== AST_NODE_TYPES.CallExpression) {
+    return node;
+  }
+  const callee = unwrapped(node.callee);
+  const [argument] = node.arguments;
+  const asymmetric =
+    callee.type === AST_NODE_TYPES.MemberExpression &&
+    callee.object.type === AST_NODE_TYPES.Identifier &&
+    callee.object.name === EXPECT &&
+    ASYMMETRIC_CONTAINERS.has(staticName(callee) ?? "");
+  return asymmetric && argument !== undefined && argument.type !== AST_NODE_TYPES.SpreadElement ? argument : node;
+}
+
+// biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+const isObject = (type: ts.Type): boolean => (type.flags & ts.TypeFlags.Object) !== 0;
+
+// The type arguments of a generic reference (`Map<string, Failure>`), empty for any other type.
+function referenceArguments(checker: ts.TypeChecker, type: ts.Type): readonly ts.Type[] {
+  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript ObjectFlags is a compiler-owned bitfield.
+  return isObject(type) && ((type as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference) !== 0 ? checker.getTypeArguments(type as ts.TypeReference) : [];
+}
+
+// The pairs a match compares one level down: each field both values name, and each type argument of one generic both
+// are references to (a `Map`'s keys and values).
+function innerPairs(checker: ts.TypeChecker, received: ts.Type, expected: ts.Type): readonly (readonly [ts.Type, ts.Type])[] {
+  if (!(isObject(received) && isObject(expected))) {
+    return [];
+  }
+  const receivedArguments = referenceArguments(checker, received);
+  const expectedArguments = referenceArguments(checker, expected);
+  const sameGeneric = receivedArguments.length > 0 && (received as ts.TypeReference).target === (expected as ts.TypeReference).target;
+  const argumentPairs = sameGeneric ? receivedArguments.map((argument, index) => [argument, expectedArguments[index] ?? argument] as const) : [];
+  const fieldPairs = checker.getPropertiesOfType(received).flatMap((property) => {
+    const named = expected.getProperty(property.getName());
+    return named === undefined ? [] : [[checker.getTypeOfSymbol(property), checker.getTypeOfSymbol(named)] as const];
+  });
+  return [...argumentPairs, ...fieldPairs];
+}
+
+// What a matcher of `expected` against one received shape goes wrong on at this level.
+function shapeVerdict(checker: ts.TypeChecker, instances: readonly ts.Type[], named: readonly ts.Type[]): string | null {
   if (instances.length === 0) {
     return null;
   }
-  const named = shapesOf(checker, expected);
   if (named.some((shape) => holdsPrivateState(checker, shape))) {
     return INSTANCE_MESSAGE;
   }
   const getters = new Set(instances.flatMap((instance) => getterNames(checker, instance)));
   return named.some((shape) => checker.getPropertiesOfType(shape).some((property) => getters.has(property.getName()))) ? GETTER_MESSAGE : null;
+}
+
+// What a matcher of `expected` against a received value goes wrong on, or null when it shows its mismatch: judged at
+// this level, then in every field or type argument both values hold. Each received type is walked once.
+function matchVerdict(checker: ts.TypeChecker, received: ts.Type, expected: ts.Type, walked = new Set<ts.Type>()): string | null {
+  if (walked.has(received)) {
+    return null;
+  }
+  walked.add(received);
+  const shapes = shapesOf(checker, received);
+  const named = shapesOf(checker, expected);
+  const instances = shapes.filter((shape) => holdsPrivateState(checker, shape));
+  const here = shapeVerdict(checker, instances, named);
+  if (here !== null) {
+    return here;
+  }
+  const pairs = shapes
+    .filter((shape) => !instances.includes(shape))
+    .flatMap((shape) => named.flatMap((expectedShape) => innerPairs(checker, shape, expectedShape)));
+  for (const [inner, innerNamed] of pairs) {
+    const verdict = matchVerdict(checker, inner, innerNamed, walked);
+    if (verdict !== null) {
+      return verdict;
+    }
+  }
+  return null;
 }
 
 /** Refuses `toEqual`, `toStrictEqual` and `toMatchObject` on an instance of a class that declares `#private` members when
@@ -133,7 +204,11 @@ export const privateClassMatchRule: OrbRule = {
           return;
         }
         const type = checker.getTypeAtLocation(toTs.get(received.value));
-        const message = matchVerdict(checker, received.resolves ? (checker.getAwaitedType(type) ?? type) : type, checker.getTypeAtLocation(toTs.get(expected)));
+        const message = matchVerdict(
+          checker,
+          received.resolves ? (checker.getAwaitedType(type) ?? type) : type,
+          checker.getTypeAtLocation(toTs.get(namedExpected(expected))),
+        );
         if (message !== null) {
           context.report({ node: call, message });
         }

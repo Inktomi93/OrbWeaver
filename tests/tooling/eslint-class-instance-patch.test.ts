@@ -3,7 +3,8 @@
 // TypeScript gives the right operand of `??` (the left operand's type), so a fallback that is never stored in the class
 // is accepted and a fallback that is stored in it is still refused. A library value handed to a library class, as
 // `process` to `events.once`, is not judged: the library's declarations type a runtime-built instance through an interface
-// the class implements, so nothing in them can show the instance; a value this tree spells is still judged.
+// the class implements, so nothing in them can show the instance. The value's own declaration decides, not its type's, so
+// a value this tree spells is still judged when it is typed by the library's interface.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
@@ -20,7 +21,7 @@ const PRELUDE = [
   "declare const seen: { refusal?: ConflictError };",
   "declare const ended: boolean;",
   "declare const failed: Error;",
-  'import { once, proc } from "probe-events";',
+  'import { type Emitter, type EmitterShape, once, proc } from "probe-events";',
 ].join("\n");
 
 // A library that types its runtime-built emitter through an interface its emitter class implements, as @types/node
@@ -28,7 +29,7 @@ const PRELUDE = [
 const LIBRARY = [
   "export interface EmitterShape { on(event: string, listener: () => void): this }",
   "export declare class Emitter implements EmitterShape { on(event: string, listener: () => void): this }",
-  "export interface Proc extends EmitterShape { readonly pid: number }",
+  "export interface Proc extends EmitterShape { readonly pid: number; readonly self: Proc }",
   "export declare const proc: Proc;",
   "export declare function once(emitter: Emitter, event: string): Promise<void>;",
 ].join("\n");
@@ -70,6 +71,22 @@ test.for([
   ["a branch stored as the class", "export const a: ConflictError = ended ? new ConflictError() : failed;", true],
   ["a library value handed to a library class", "export const a = once(proc, 'exit');", false],
   ["a literal this tree spells handed to a library class", "export const a = once({ on() { return this; } }, 'exit');", true],
+  [
+    "a literal this tree spells, typed as the library's interface, handed to a library class",
+    "const shape: EmitterShape = { on() { return this; } };\nexport const a = once(shape, 'exit');",
+    true,
+  ],
+  [
+    "a literal this tree spells, typed as the library's interface, stored as a library class",
+    "const shape: EmitterShape = { on() { return this; } };\nexport const a: Emitter = shape;",
+    true,
+  ],
+  [
+    "a factory this tree spells, typed as the library's interface, handed to a library class",
+    "function make(): EmitterShape {\n  return { on() { return this; } };\n}\nexport const a = once(make(), 'exit');",
+    true,
+  ],
+  ["a library value's member handed to a library class", "export const a = once(proc.self, 'exit');", false],
 ] as const)("the patched rule judges %s", ([, source, refused], { scratch }) => {
   expect(findings(scratch, source)).toEqual(refused ? [RULE] : []);
 });

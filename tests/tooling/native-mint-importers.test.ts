@@ -47,3 +47,28 @@ test.for(ROWS)(
     expect(violations.map(({ from }) => from)).toEqual(typeImports === "refused" ? [STRANGER] : []);
   },
 );
+
+// The security rows' reach, spelled here and not read from the table: widening an importer list or freeing a type import
+// on one of them is a change to who may hold the authority, so it must change this list too.
+const SECURITY_REACH = [
+  {
+    row: "principal",
+    mint: "packages/server/src/entry/auth/principal-mint.ts",
+    importers: ["packages/server/src/entry/auth/seam.ts", "packages/server/src/entry/compose/chat.ts"],
+  },
+  {
+    row: "viewer-visibility",
+    mint: "packages/server/src/domain/chat/substrate/viewer-visibility-registry.ts",
+    importers: ["packages/server/src/domain/chat/verbs/resolve-viewer-visibility.ts", "packages/server/src/domain/chat/persistence/plugin-reads.ts"],
+  },
+  {
+    row: "boot-grant",
+    mint: "packages/db/src/client/wiring-boot.ts",
+    importers: ["packages/server/src/entry/lifecycle.ts", "tooling/src/seed/", "tests/support/"],
+  },
+] as const satisfies readonly { readonly row: keyof typeof MINT_IMPORTERS; readonly mint: string; readonly importers: readonly string[] }[];
+
+test.for(SECURITY_REACH)("the $row mint admits only its named importers and refuses a type import from any other", ({ row, mint, importers }) => {
+  const { tests, typeImports, ...reach } = MINT_IMPORTERS[row];
+  expect({ mint: reach.mint, importers: Object.keys(reach.importers), tests, typeImports }).toEqual({ mint, importers, tests: false, typeImports: "refused" });
+});

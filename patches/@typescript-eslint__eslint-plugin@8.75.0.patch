@@ -1,30 +1,50 @@
 diff --git a/dist/rules/no-unsafe-class-instance-assignment.js b/dist/rules/no-unsafe-class-instance-assignment.js
-index 148e62a0eaf6efaaa3d23dfb5c077cc6d4cb140f..110439c7a97f7a5a3fb38b5621acf0b5db8552a1 100644
+index 148e62a0eaf6efaaa3d23dfb5c077cc6d4cb140f..db1984414789e068e43a5f1927a44f4b46a03863 100644
 --- a/dist/rules/no-unsafe-class-instance-assignment.js
 +++ b/dist/rules/no-unsafe-class-instance-assignment.js
-@@ -102,11 +102,20 @@ exports.default = (0, util_1.createRule)({
+@@ -102,11 +102,40 @@ exports.default = (0, util_1.createRule)({
                      .getIndexInfosOfType(resolved)
                      .some(indexInfo => containsClass(indexInfo.type, seen)));
          }
-+        // A type every declaration of which sits in a declaration file: a library or platform type, not one this tree spells.
-+        function declaredOnlyInLibraries(type) {
-+            const declarations = type.getSymbol()?.getDeclarations() ?? [];
-+            return declarations.length > 0 && declarations.every(declaration => declaration.getSourceFile().isDeclarationFile);
++        // A file of a library or the platform: a default lib file or one resolved from node_modules. A declaration file this
++        // tree writes is not one.
++        function isLibraryFile(sourceFile) {
++            const program = services.program;
++            return (program.isSourceFileDefaultLibrary(sourceFile) ||
++                program.isSourceFileFromExternalLibrary(sourceFile) ||
++                sourceFile.fileName.includes('/node_modules/'));
++        }
++        function declaredOnlyInLibraries(symbol) {
++            const declarations = symbol?.getDeclarations() ?? [];
++            return declarations.length > 0 && declarations.every(declaration => isLibraryFile(declaration.getSourceFile()));
++        }
++        // The site checkSite judges names a value a library declares, as `process` or `process.stdout`: the value is
++        // built at run time and typed only by the library. A literal, a call or a binding this tree declares is not.
++        let siteFromLibrary = false;
++        function namesLibraryValue(node) {
++            const named = node.type === utils_1.AST_NODE_TYPES.MemberExpression ? node.property : node;
++            if (named.type !== utils_1.AST_NODE_TYPES.Identifier) {
++                return false;
++            }
++            const symbol = checker.getSymbolAtLocation(services.esTreeNodeToTSNodeMap.get(named));
++            // An imported binding is the library's value under a local name.
++            return declaredOnlyInLibraries(symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
 +        }
          function isInstanceOf(source, classType) {
              const classTarget = getClassTarget(classType);
 +            // A library value handed to a library class is the runtime's own instance: a library types a value it builds
 +            // (`process` for `events.once`) through an interface its class implements, so no declaration can show it.
-+            const libraryClass = declaredOnlyInLibraries(classType);
++            // The value's own declaration decides, so a tree value typed by the library's interface is still judged.
++            const libraryClass = declaredOnlyInLibraries(classType.getSymbol());
              return tsutils
                  .intersectionConstituents(source)
 -                .some(part => (tsutils.isObjectType(part) &&
-+                .some(part => (libraryClass && declaredOnlyInLibraries(part)) ||
++                .some(part => (libraryClass && siteFromLibrary) ||
 +                (tsutils.isObjectType(part) &&
                  tsutils.isObjectFlagSet(part, ts.ObjectFlags.Mapped)) ||
                  (0, util_1.matchesTypeOrBaseType)(services, type => getClassTarget(type) === classTarget, part));
          }
-@@ -172,7 +181,17 @@ exports.default = (0, util_1.createRule)({
+@@ -172,7 +201,17 @@ exports.default = (0, util_1.createRule)({
                      findViolation(sourceIndexType, targetIndexType, false));
              });
          }
@@ -43,7 +63,7 @@ index 148e62a0eaf6efaaa3d23dfb5c077cc6d4cb140f..110439c7a97f7a5a3fb38b5621acf0b5
              switch (node.type) {
                  case utils_1.AST_NODE_TYPES.ArrowFunctionExpression:
                  case utils_1.AST_NODE_TYPES.ConditionalExpression:
-@@ -181,7 +200,7 @@ exports.default = (0, util_1.createRule)({
+@@ -181,12 +220,13 @@ exports.default = (0, util_1.createRule)({
                  case utils_1.AST_NODE_TYPES.SequenceExpression:
                      return;
              }
@@ -52,7 +72,13 @@ index 148e62a0eaf6efaaa3d23dfb5c077cc6d4cb140f..110439c7a97f7a5a3fb38b5621acf0b5
              if (!contextualType) {
                  return;
              }
-@@ -228,8 +247,9 @@ exports.default = (0, util_1.createRule)({
+             const isLiteral = node.type === utils_1.AST_NODE_TYPES.ObjectExpression ||
+                 node.type === utils_1.AST_NODE_TYPES.ArrayExpression;
++            siteFromLibrary = namesLibraryValue(node);
+             const violation = findViolation(services.getTypeAtLocation(node), contextualType, isLiteral);
+             if (violation) {
+                 context.report({
+@@ -228,8 +268,9 @@ exports.default = (0, util_1.createRule)({
              },
              CallExpression: checkArguments,
              ConditionalExpression(node) {
@@ -64,7 +90,7 @@ index 148e62a0eaf6efaaa3d23dfb5c077cc6d4cb140f..110439c7a97f7a5a3fb38b5621acf0b5
              },
              JSXExpressionContainer(node) {
                  if (node.expression.type !== utils_1.AST_NODE_TYPES.JSXEmptyExpression) {
-@@ -237,8 +257,9 @@ exports.default = (0, util_1.createRule)({
+@@ -237,8 +278,9 @@ exports.default = (0, util_1.createRule)({
                  }
              },
              LogicalExpression(node) {

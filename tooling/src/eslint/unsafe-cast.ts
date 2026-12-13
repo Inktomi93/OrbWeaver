@@ -30,6 +30,8 @@ const PAGE_REALM = "runs in the page as a Playwright evaluate callback, where th
 // reads are checked, and a deeper re-spelling of the contract would be a second copy that drifts.
 const PAGE_SEAM = "a page read checked at the page→Node seam on its container and every field the Node side reads, then named as its contract";
 
+const FORM_FIELD_WRITE =
+  "a field written back by name from the form's own values or the stored row it was seeded from: setFieldValue's `DeepKeys` generic cannot take a name an entries walk yields, and the value is that field's own";
 const SHAPE_KEEPING_WALK =
   "a shape-keeping walk: every string leaf is replaced by a string and every array and plain object is rebuilt with the same members, so the caller's type holds for the copy";
 
@@ -196,6 +198,14 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     "Object.fromEntries(entries)": SHAPE_KEEPING_WALK,
     "stripHiddenSpans(value).content": SHAPE_KEEPING_WALK,
     "value.map((entry: unknown) => stripHiddenDeep(entry))": SHAPE_KEEPING_WALK,
+  },
+  "packages/client/src/forms/editor/create-autosave-entity-form.tsx": {
+    "stored.get(name)": FORM_FIELD_WRITE,
+    value: FORM_FIELD_WRITE,
+  },
+  "packages/client/src/forms/editor/create-saved-entity-form.ts": {
+    value:
+      "`promote` writes a field by a name known only at run time: setFieldValue's `DeepKeys` generic cannot take it, and the form's own validators judge the value on save",
   },
   "packages/client/src/data/use-gated-query.ts": {
     // biome-ignore lint/style/useNamingConvention: a home key is the cast operand's source text, here a module constant.
@@ -407,7 +417,10 @@ function addedToParameters(checker: ts.TypeChecker, target: ts.Type, carried: ts
 // admits can be instantiated as a brand and is minted by the cast. An arm the constraint excludes, as `number` under
 // `T extends string`, can never be a `T` and mints nothing.
 function mintsByParameter(checker: ts.TypeChecker, target: ts.Type, carried: ts.Type): boolean {
-  const added = addedToParameters(checker, target, carried) ?? [];
+  const added = addedToParameters(checker, target, carried);
+  if (added === null) {
+    return !checker.isTypeAssignableTo(carried, target) && namesParameterValue(checker, target, carried);
+  }
   const constraints = (target.isUnion() ? target.types : [target])
     .filter((arm) => arm.isTypeParameter())
     .map((parameter) => checker.getBaseConstraintOfType(parameter));
@@ -417,6 +430,23 @@ function mintsByParameter(checker: ts.TypeChecker, target: ts.Type, carried: ts.
         constraint === undefined || isUntyped(constraint) || checker.isTypeAssignableTo(arm, constraint) || checker.isTypeAssignableTo(constraint, arm),
     ),
   );
+}
+
+// A target whose value the caller instantiates: a type parameter in an arm or an intersection (`T & string`), or an
+// indexed access over one (`T[K]`). A cast to it that the value does not already satisfy holds only by the caller's
+// choice, as a cast to a bare parameter does. An indexed access whose constraint the value already covers only picks
+// among the value's own arms, so it mints nothing. A parameter inside a container (`readonly T[]`, `Promise<T>`), a key
+// set (`keyof T`) or a conditional type is outside this check.
+function namesParameterValue(checker: ts.TypeChecker, type: ts.Type, carried: ts.Type): boolean {
+  if (type.isUnionOrIntersection()) {
+    return type.types.some((part) => namesParameterValue(checker, part, carried));
+  }
+  // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+  if ((type.flags & ts.TypeFlags.IndexedAccess) === 0) {
+    return type.isTypeParameter();
+  }
+  const constraint = checker.getBaseConstraintOfType(type);
+  return constraint === undefined || isUntyped(constraint) || !checker.isTypeAssignableTo(constraint, carried);
 }
 
 // The platform's library declares this identifier: its global scope (`globalThis`, a module symbol with no declaration)
@@ -858,6 +888,15 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
         }
         return isSpelledLiteral(expression) ? "spelled-literal" : "value";
       };
+      // `never`, spelled or reached by an empty intersection (`ProbeId & number`), is assignable to every type, so the cast
+      // names whatever the place the value goes wants: judge that type. With no such place, the cast hands the value to nothing.
+      const namedTarget = (cast: ts.Node, written: ts.Type): ts.Type | null => {
+        if (!isNever(written)) {
+          return written;
+        }
+        const wanted = ts.isExpression(cast) ? checker.getContextualType(cast) : undefined;
+        return wanted === undefined || isNever(wanted) ? null : wanted;
+      };
       const judge = (node: Assertion): void => {
         if (
           isConstCast(node.typeAnnotation) ||
@@ -867,12 +906,16 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
         ) {
           return;
         }
+        const target = namedTarget(toTs.get(node), checker.getTypeFromTypeNode(toTs.get(node.typeAnnotation) as ts.TypeNode));
+        if (target === null) {
+          return;
+        }
         const message =
           syntacticReason(node) ??
           typedReason(
             scope,
             { node, operand: operandOf(node.expression), file: toTs.get(node).getSourceFile() },
-            checker.getTypeFromTypeNode(toTs.get(node.typeAnnotation) as ts.TypeNode),
+            target,
             checker.getTypeAtLocation(toTs.get(node.expression)),
           );
         if (message !== null) {
