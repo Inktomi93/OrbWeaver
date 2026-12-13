@@ -15,11 +15,14 @@
 // - The syntax context is the census's own (./census.ts `contextOf`), so a plan row and a census shape use one
 //   vocabulary.
 
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { Node, NoSubstitutionTemplateLiteral, SourceFile, StringLiteral } from "@typescript/native/ast";
 import {
   isArrayBindingPattern,
   isArrowFunction,
   isAsExpression,
+  isBindingElement,
   isCallExpression,
   isClassDeclaration,
   isComputedPropertyName,
@@ -64,10 +67,13 @@ import { SymbolFlags } from "@typescript/native/sync";
 import { editorColumnOf, editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { WalkScope } from "../files-scope.ts";
 import { inScope } from "../files-scope.ts";
+import { gitGrep } from "../literal-hits.ts";
 import type { NativeWorld } from "../native.ts";
 import { aliasTarget, constituents, DEFAULT_LIBRARY, declarationKeys, eachDescendant, hasFlag, sameNode } from "../native.ts";
 import { programsApart } from "../worlds.ts";
 import { contextOf, contextShape, contextSignature, Slots } from "./census.ts";
+import type { DryRunEdit, EditTrialReport, PlannedPlace } from "./edit-trial.ts";
+import { editTrial } from "./edit-trial.ts";
 
 /**
  * What a site does, read from its syntax alone, first match wins. `literal`: a string literal. `doc`: inside a doc
@@ -83,8 +89,10 @@ export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
  * How a site hides from a syntax census of the target's name. `alias`: found through another symbol's group, or a
  * renaming import or export. `destructure`: inside a binding pattern. `computed-key`: inside a computed property name,
  * or the key of an element access. `hand-off`: passed whole, through parentheses and assertions, as an argument.
+ * `rebound`: a use of a local the target was destructured or assigned into, which find-references does not link back
+ * (`const { getLog } = await import(...)`).
  */
-export const HIDING_TAGS = ["alias", "destructure", "computed-key", "hand-off"] as const;
+export const HIDING_TAGS = ["alias", "destructure", "computed-key", "hand-off", "rebound"] as const;
 export type HidingTag = (typeof HIDING_TAGS)[number];
 
 /** Why a reference find-references answered is not a planned site: outside the `--files` scope, in a file the merged
@@ -159,7 +167,16 @@ export interface TargetPlan {
   readonly census: readonly CensusRow[];
   /** Symbol mode: the references find-references answered that are not sites, by reason. */
   readonly unplaced: Readonly<Record<UnplacedReason, number>>;
+  /** The second method: each in-scope `path:line` of the tracked tree that spells the target's name as a word and holds
+   *  no site (a comment, a string, another binding of the name); null for a root with no git checkout. */
+  readonly textOnly?: readonly string[] | null;
+  /** The run's positive control: the target's own declaration among its sites, when its file is in scope. */
+  readonly control?: TargetControl;
 }
+
+/** Whether a target found its own declaration, which find-references always answers. */
+export const TARGET_CONTROLS = ["declaration-found", "declaration-missing", "out-of-scope"] as const;
+export type TargetControl = (typeof TARGET_CONTROLS)[number];
 
 /** The site plans of a run, with the key rule and the vocabularies a reader needs. */
 export interface SitesReport {
@@ -171,6 +188,8 @@ export interface SitesReport {
   readonly worldsApart: readonly string[];
   /** Each `--check` key with its verdict; null without `--check`. */
   readonly check: Readonly<Record<CheckVerdict, readonly string[]>> | null;
+  /** The edit trial of a codemod dry run; null without `--trial`. */
+  readonly trial: EditTrialReport | null;
   readonly limits: readonly string[];
 }
 
@@ -192,6 +211,8 @@ const TARGET_JOIN = "#";
 const ROW_JOIN = ":";
 const OWN_GROUP = "own";
 const SHOWN_SAMPLES = 3;
+const GIT_DIR = ".git";
+const TYPESCRIPT_FILE = /\.[cm]?tsx?$/u;
 
 // The tree-sitter grammar spells a constructor as a method named `constructor`.
 const CONSTRUCTOR_NAME = "constructor";
@@ -347,12 +368,13 @@ const isComputedKey = (node: Node): boolean =>
   within(node, isComputedPropertyName) || (isElementAccessExpression(node.parent) && sameNode(node.parent.argumentExpression, node));
 
 /** How a site hides from a syntax census, by {@link HIDING_TAGS}. */
-export function hidingTags(node: Node, group: string | undefined): readonly HidingTag[] {
+export function hidingTags(node: Node, group: string | undefined, rebound = false): readonly HidingTag[] {
   const tests: Readonly<Record<HidingTag, () => boolean>> = {
-    alias: () => (group !== undefined && group !== OWN_GROUP) || isRenamingSpecifier(node),
+    alias: () => (!rebound && group !== undefined && group !== OWN_GROUP) || isRenamingSpecifier(node),
     destructure: () => within(node, (at) => isObjectBindingPattern(at) || isArrayBindingPattern(at)),
     "computed-key": () => isComputedKey(node),
     "hand-off": () => isHandedOff(node),
+    rebound: () => rebound,
   };
   return HIDING_TAGS.filter((tag) => tests[tag]());
 }
@@ -385,6 +407,8 @@ interface Found {
   readonly group?: string;
   readonly declaredIn?: string;
   readonly match?: TypeMatch;
+  /** Reached through a local the target was bound into, one step past find-references. */
+  readonly rebound?: boolean;
 }
 
 // The `--in-scope` names the checker resolves to a value at each node, in one batch.
@@ -397,8 +421,14 @@ function namesInScope(world: NativeWorld, nodes: readonly Node[], names: readonl
   return nodes.map((_, at) => names.filter((_name, index) => answers[at * names.length + index] !== undefined));
 }
 
-// Keys every site by file, enclosing names and kind, in source order.
-function keyed(found: readonly Found[], world: NativeWorld, names: readonly string[]): readonly PlannedSite[] {
+/** The site key rule, the one home the codemod side matches: every site in `found` keyed
+ *  `<path>#<enclosing names>#<ordinal>` ({@link enclosingNames}), the ordinal counting the sites of the same
+ *  {@link referenceKind} in that scope in source order; each with its place, for keying an error to it. */
+function keySites(
+  found: readonly Found[],
+  world: NativeWorld,
+  names: readonly string[],
+): { readonly sites: readonly PlannedSite[]; readonly places: readonly PlannedPlace[] } {
   const slots = new Slots();
   const sorted = found.toSorted((a, b) => a.file.localeCompare(b.file) || a.node.getStart() - b.node.getStart());
   const resolvable = namesInScope(
@@ -407,7 +437,8 @@ function keyed(found: readonly Found[], world: NativeWorld, names: readonly stri
     names,
   );
   const ordinals = new Map<string, number>();
-  return sorted.map(({ node, file, group, declaredIn, match }, at) => {
+  const places: PlannedPlace[] = [];
+  const sites = sorted.map(({ node, file, group, declaredIn, match, rebound }, at): PlannedSite => {
     const source = node.getSourceFile();
     const start = node.getStart(source);
     const kind = referenceKind(node);
@@ -417,15 +448,17 @@ function keyed(found: readonly Found[], world: NativeWorld, names: readonly stri
     ordinals.set(counted, ordinal + 1);
     const context = contextOf(node, slots);
     const rowKey = rowKeyOf(node, kind, file);
+    const key = `${scope}${KEY_JOIN}${String(ordinal)}`;
+    places.push({ key, file, start, end: node.end, statement: { start: context.statement.pos, end: context.statement.end } });
     return {
-      key: `${scope}${KEY_JOIN}${String(ordinal)}`,
+      key,
       path: file,
       line: editorLineOf(source, start),
       column: editorColumnOf(source, start) + 1,
       kind,
       context: contextShape(context.steps),
       signature: contextSignature(context.steps),
-      hides: hidingTags(node, group),
+      hides: hidingTags(node, group, rebound === true),
       ...(rowKey === undefined ? {} : { rowKey }),
       ...(names.length === 0 ? {} : { inScope: resolvable[at] ?? [] }),
       ...(group === undefined ? {} : { group }),
@@ -433,6 +466,7 @@ function keyed(found: readonly Found[], world: NativeWorld, names: readonly stri
       ...(match === undefined ? {} : { match }),
     };
   });
+  return { sites, places };
 }
 
 function tally<K extends string>(keys: readonly K[], values: readonly K[]): Partial<Record<K, number>> {
@@ -562,30 +596,77 @@ function referenceSites(
   const ordered = groups
     .map((group, at) => ({ group, label: labels[at] ?? OWN_GROUP }))
     .toSorted((a, b) => Number(b.label === OWN_GROUP) - Number(a.label === OWN_GROUP));
-  const nodes = world.batch(ordered.map(({ group }) => resolved(group.references)));
-  const homes = world.batch(ordered.map(({ group }) => declaredInOf(world, group.definition)));
-  const seen = new Set<string>();
-  const found: Found[] = [];
-  const unplaced = noneUnplaced();
-  for (const [at, { group, label }] of ordered.entries()) {
-    for (const [index, handle] of group.references.entries()) {
-      const placed = placeOf(world.fileOf(handle), nodes[at]?.[index], scope);
-      if ("reason" in placed) {
-        unplaced[placed.reason] += 1;
-      } else if (!seen.has(placed.place)) {
-        seen.add(placed.place);
-        found.push({ node: placed.node, file: placed.file, group: label, declaredIn: homes[at] ?? OURS });
+  const collected = new Collected(world, scope);
+  collected.add(ordered, false);
+  // One step past find-references: the uses of each local the target was destructured or assigned into.
+  const locals = collected.found.flatMap(({ node }) => boundLocal(node) ?? []);
+  const localGroups = world.batch(locals.map((local) => world.referencedSymbolsOf(local)));
+  collected.add(
+    localGroups.flatMap((held, at) => held.map((group) => ({ group, label: locals[at]?.getText() ?? OWN_GROUP }))),
+    true,
+  );
+  return { found: collected.found, unplaced: collected.unplaced };
+}
+
+// The sites of labelled groups, each place once, and the references that are no site by reason.
+class Collected {
+  readonly found: Found[] = [];
+  readonly unplaced = noneUnplaced();
+  readonly #seen = new Set<string>();
+  readonly #world: NativeWorld;
+  readonly #scope: WalkScope;
+
+  constructor(world: NativeWorld, scope: WalkScope) {
+    this.#world = world;
+    this.#scope = scope;
+  }
+
+  add(groups: readonly { readonly group: ReferencedSymbolEntry; readonly label: string }[], rebound: boolean): void {
+    const world = this.#world;
+    const nodes = world.batch(groups.map(({ group }) => resolved(group.references)));
+    const homes = world.batch(groups.map(({ group }) => declaredInOf(world, group.definition)));
+    for (const [at, { group, label }] of groups.entries()) {
+      const declaredIn = homes[at] ?? OURS;
+      for (const [index, handle] of group.references.entries()) {
+        this.#place(placeOf(world.fileOf(handle), nodes[at]?.[index], this.#scope), { group: label, declaredIn, rebound });
       }
     }
   }
-  return { found, unplaced };
+
+  #place(placed: ReturnType<typeof placeOf>, found: { readonly group: string; readonly declaredIn: string; readonly rebound: boolean }): void {
+    if ("reason" in placed) {
+      // A rebound local's own references outside scope say nothing about the target.
+      this.unplaced[placed.reason] += found.rebound ? 0 : 1;
+    } else if (!this.#seen.has(placed.place)) {
+      this.#seen.add(placed.place);
+      const { rebound, ...rest } = found;
+      this.found.push({ node: placed.node, file: placed.file, ...rest, ...(rebound ? { rebound } : {}) });
+    }
+  }
 }
 
-function symbolPlan(world: NativeWorld, { asked, scope, names }: PlanAsk): TargetPlan {
+// The local a reference is bound into: the name a destructure gives it, or the declarator it initializes whole.
+function boundLocal(node: Node): Node | undefined {
+  const { parent } = node;
+  const local = isBindingElement(parent) ? parent.name : undefined;
+  if (local !== undefined && isIdentifier(local)) {
+    return local;
+  }
+  const value = accessOf(node);
+  return isVariableDeclaration(value.parent) && sameNode(value.parent.initializer, value) && isIdentifier(value.parent.name) ? value.parent.name : undefined;
+}
+
+// A target's plan, and its sites' places for the edit trial.
+interface Planned {
+  readonly plan: TargetPlan;
+  readonly places: readonly PlannedPlace[];
+}
+
+function symbolPlan(world: NativeWorld, { asked, scope, names }: PlanAsk): Planned {
   const { name, file, source } = targetName(world, asked);
   const { found, unplaced } = referenceSites(world, name, scope);
-  const sites = keyed(found, world, names);
-  return {
+  const { sites, places } = keySites(found, world, names);
+  const plan: TargetPlan = {
     asked,
     mode: "symbol",
     declared: lineLabel(file, source, name),
@@ -599,6 +680,7 @@ function symbolPlan(world: NativeWorld, { asked, scope, names }: PlanAsk): Targe
     census: censusOf(sites),
     unplaced,
   };
+  return { plan, places };
 }
 
 // How `type` holds the target: itself, or a union holding every arm of it.
@@ -621,7 +703,7 @@ const isLiteralCandidate = (node: Node): node is StringLiteral | NoSubstitutionT
 // Files a type pass reads per round: each round's answers are released before the next, so the pass holds one round's.
 const TYPE_FILES_PER_ROUND = 64;
 
-function typePlan(world: NativeWorld, { asked, scope, names: inScopeNames }: PlanAsk): TargetPlan {
+function typePlan(world: NativeWorld, { asked, scope, names: inScopeNames }: PlanAsk): Planned {
   const { name, file, source } = targetName(world, asked);
   const { checker } = world;
   const [target] = world.batch([
@@ -667,8 +749,8 @@ function typePlan(world: NativeWorld, { asked, scope, names: inScopeNames }: Pla
     }
     world.releaseAnswers();
   }
-  const sites = keyed(found, world, inScopeNames);
-  return {
+  const { sites, places } = keySites(found, world, inScopeNames);
+  const plan: TargetPlan = {
     asked,
     mode: "type",
     declared: lineLabel(file, source, name),
@@ -682,6 +764,7 @@ function typePlan(world: NativeWorld, { asked, scope, names: inScopeNames }: Pla
     census: censusOf(sites),
     unplaced: references.unplaced,
   };
+  return { plan, places };
 }
 
 // biome-ignore lint/correctness/useYield: a request generator that asks nothing answers at once.
@@ -702,17 +785,45 @@ function checkOf(targets: readonly TargetPlan[], touched: readonly string[]): Re
 /** What a site plan asks: symbols and types as `<path>#<declaration path>`, the prefixes whose sites it keeps, the
  *  names to resolve at each site, and the keys a codemod touched, to check against the plan. */
 export interface SitesAsk {
+  readonly root: string;
   readonly symbols: readonly string[];
   readonly types: readonly string[];
   readonly files: WalkScope;
   readonly inScope: readonly string[];
   readonly check: readonly string[] | null;
+  /** A codemod dry run's edits to load into a throwaway snapshot (./edit-trial.ts); null runs no trial. */
+  readonly trial: readonly DryRunEdit[] | null;
 }
 
-/** The site plan of every asked symbol and type over the session's merged program. */
+// The name a target's declaration path ends in: the word a text search looks for.
+const lastName = (asked: string): string => asked.slice(Math.max(asked.lastIndexOf(TARGET_JOIN), asked.lastIndexOf(NAME_JOIN)) + 1);
+
+// The second method: each in-scope line of the tracked tree that spells the target's name as a word and holds no site.
+// Null for a root with no git checkout.
+function textOnly(root: string, plan: TargetPlan, scope: WalkScope): readonly string[] | null {
+  if (!existsSync(join(root, GIT_DIR))) {
+    return null;
+  }
+  const sited = new Set(plan.sites.map(({ path, line }) => `${path}:${String(line)}`));
+  return gitGrep(root, null, ["-w", "-F", lastName(plan.asked)])
+    .filter(({ file }) => inScope(scope, file) && TYPESCRIPT_FILE.test(file))
+    .map(({ file, line }) => `${file}:${String(line)}`)
+    .filter((at) => !sited.has(at));
+}
+
+// The run's own positive control: a target declared in scope must find its own declaration among its sites.
+function controlOf(plan: TargetPlan, scope: WalkScope): TargetControl {
+  if (!inScope(scope, plan.rowKey.slice(0, plan.rowKey.indexOf(ROW_JOIN)))) {
+    return "out-of-scope";
+  }
+  return plan.sites.some(({ kind, rowKey }) => kind === "declaration" && rowKey === plan.rowKey) ? "declaration-found" : "declaration-missing";
+}
+
+/** The site plan of every asked symbol and type over the session's merged program, and the edit trial when asked. */
 export function sitesPass(world: NativeWorld, ask: SitesAsk): SitesReport {
-  const plan = (asked: string): PlanAsk => ({ asked, scope: ask.files, names: ask.inScope });
-  const targets = [...ask.symbols.map((asked) => symbolPlan(world, plan(asked))), ...ask.types.map((asked) => typePlan(world, plan(asked)))];
+  const asking = (asked: string): PlanAsk => ({ asked, scope: ask.files, names: ask.inScope });
+  const planned = [...ask.symbols.map((asked) => symbolPlan(world, asking(asked))), ...ask.types.map((asked) => typePlan(world, asking(asked)))];
+  const targets = planned.map(({ plan }) => ({ ...plan, textOnly: textOnly(ask.root, plan, ask.files), control: controlOf(plan, ask.files) }));
   return {
     keyRule: KEY_RULE,
     kinds: REFERENCE_KINDS,
@@ -720,6 +831,10 @@ export function sitesPass(world: NativeWorld, ask: SitesAsk): SitesReport {
     targets,
     worldsApart: programsApart(world.worldConfigs),
     check: ask.check === null ? null : checkOf(targets, ask.check),
+    trial:
+      ask.trial === null
+        ? null
+        : editTrial(world, { root: ask.root, edits: ask.trial, planned: planned.flatMap(({ places }) => places), scopeOf: enclosingNames }),
     limits: SITE_LIMITS,
   };
 }

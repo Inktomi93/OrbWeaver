@@ -3,6 +3,7 @@
 // reference kind. A site a text census misses (an alias, a barrel, a value typed with no annotation, a literal its
 // context types) is planned; a same-named local and a string the target type does not ask for are not.
 import { expect, test } from "@orb/testkit/tooling";
+import { readDryRun } from "../../../tooling/src/unwired/graph/edit-trial.ts";
 import { sitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
 import type { PlannedSite, SitesAsk, SitesReport } from "../../../tooling/src/unwired/graph/site-plan.ts";
 import { GRAPH_SOURCE, graphTree } from "./_planted.ts";
@@ -16,8 +17,9 @@ const RENAMED = `${GRAPH_SOURCE}/renamed.ts`;
 const LOCAL = `${GRAPH_SOURCE}/local.ts`;
 const ROLE = `${GRAPH_SOURCE}/role.ts`;
 const ROLE_USE = `${GRAPH_SOURCE}/role-use.ts`;
+const OTHER = `${GRAPH_SOURCE}/other.ts`;
 
-const NO_ASK: SitesAsk = { symbols: [], types: [], files: null, inScope: [], check: null };
+const NO_ASK: Omit<SitesAsk, "root"> = { symbols: [], types: [], files: null, inScope: [], check: null, trial: null };
 
 async function plan(
   plantedTree: (tree: Record<string, string>) => Promise<string>,
@@ -25,7 +27,7 @@ async function plan(
   ask: Partial<SitesAsk>,
 ): Promise<SitesReport> {
   const root = await plantedTree(graphTree(files));
-  return await sitesGraph(root, { ...NO_ASK, ...ask }, () => undefined);
+  return await sitesGraph(root, { ...NO_ASK, root, ...ask }, () => undefined);
 }
 
 const SYMBOL_TREE = {
@@ -157,4 +159,87 @@ test("a check confirms planned keys, refutes others and names the planned sites 
   expect(report.check).toEqual({ confirmed: [`${USE}#module#0`], refuted: [`${USE}#nowhere#0`], unresolved: [`${USE}#run#0`] });
   expect(report.targets[0]?.sites.map(({ key, inScope }) => `${key} ${(inScope ?? []).join(",")}`)).toEqual([`${USE}#module#0 `, `${USE}#run#0 ctx`]);
   expect(report.targets[0]?.unplaced).toEqual({ "outside-scope": 1, "outside-program": 0, "unresolved-node": 0 });
+});
+
+test("a use of a local the target was destructured into is planned one step past find-references", TIMEOUT, async ({ plantedTree }) => {
+  const report = await plan(
+    plantedTree,
+    {
+      [LOG]: "export function getLog(base: number): number {\n  return base;\n}",
+      [USE]: 'export async function boot(): Promise<number> {\n  const { getLog } = await import("./log.ts");\n  return getLog(1);\n}',
+    },
+    { symbols: [`${LOG}#getLog`] },
+  );
+  const [target] = report.targets;
+  expect(target?.sites.filter(({ path }) => path === USE).map(({ key, kind, hides }) => `${key} ${kind} ${hides.join(",")}`)).toEqual([
+    `${USE}#boot#0 declaration destructure`,
+    `${USE}#boot#0 call rebound`,
+  ]);
+  expect(target?.control).toBe("declaration-found");
+});
+
+// A codemod dry run's stream, as `pnpm codemod workflow run --format jsonl` writes it: one `run_diff` event per file.
+const dryRun = (edits: readonly { readonly path: string; readonly diff: readonly string[] }[]): string =>
+  edits
+    .map(({ path, diff }) => JSON.stringify({ event: "run_diff", path, diff: [`--- [before] ${path}`, `+++ [after]  ${path}`, ...diff, ""].join("\n") }))
+    .join("\n");
+
+const TRIAL_TREE = {
+  [LOG]: "export function getLog(base: number): number {\n  return base;\n}\n",
+  [USE]: 'import { getLog } from "./log.ts";\nexport function run(): number {\n  return getLog(1);\n}',
+  [OTHER]: "export const other = 1;\n",
+};
+
+test("a dry run that breaks a caller is attributed to the edited file and keyed to the caller's planned site", TIMEOUT, async ({ plantedTree }) => {
+  const trial = readDryRun(
+    dryRun([
+      {
+        path: "log.ts",
+        diff: [
+          "@@ -1,3 +1,3 @@",
+          "-export function getLog(base: number): number {",
+          "+export function getLog(base: number, extra: string): number {",
+          "   return base;",
+          " }",
+        ],
+      },
+      // A clean edit in the same pack: the bisect must own the caller's error to the edit that breaks it.
+      { path: "other.ts", diff: ["@@ -1 +1 @@", "-export const other = 1;", "+export const other = 2;"] },
+    ]),
+    GRAPH_SOURCE,
+  );
+  const report = await plan(plantedTree, TRIAL_TREE, { symbols: [`${LOG}#getLog`], trial });
+  expect(report.trial?.control).toBe("caught");
+  expect(report.trial?.errors.map(({ at, code, kind, cause, site }) => `${at} TS${String(code)} ${kind} ${cause} ${site ?? ""}`)).toEqual([
+    `${USE}:3 TS2554 read ${LOG} ${USE}#run#0`,
+  ]);
+});
+
+test("an error beside a planned site, in its statement, is keyed to that site", TIMEOUT, async ({ plantedTree }) => {
+  const trial = readDryRun(
+    dryRun([{ path: "log.ts", diff: ["@@ -1 +1 @@", "-export function getLog(base: number): number {", "+export function getLog(base: number): string {"] }]),
+    GRAPH_SOURCE,
+  );
+  const tree = {
+    ...TRIAL_TREE,
+    [USE]: 'import { getLog } from "./log.ts";\nexport function run(): number {\n  const made: number = getLog(1);\n  return made;\n}\n',
+  };
+  const report = await plan(plantedTree, tree, { symbols: [`${LOG}#getLog`], trial });
+  expect(report.trial?.errors.map(({ at, code, site }) => `${at} TS${String(code)} ${site ?? ""}`)).toEqual([
+    // The edited body's own return no longer fits, and sits on no planned site.
+    `${LOG}:2 TS2322 `,
+    `${USE}:3 TS2322 ${USE}#run#0`,
+  ]);
+});
+
+test("a clean dry run adds no error, and a diff that does not fit its file is refused", TIMEOUT, async ({ plantedTree }) => {
+  const trial = readDryRun(
+    dryRun([
+      { path: "use.ts", diff: ["@@ -3 +3 @@", "-  return getLog(1);", "+  return getLog(2);"] },
+      { path: "log.ts", diff: ["@@ -1 +1 @@", "-export function getLog(base: string): number {", "+export function getLog(base: number): number {"] },
+    ]),
+    GRAPH_SOURCE,
+  );
+  const report = await plan(plantedTree, TRIAL_TREE, { trial });
+  expect(report.trial).toMatchObject({ edited: [USE], refused: [{ file: LOG, why: "diff-mismatch" }], errors: [], syntax: [], control: "caught" });
 });

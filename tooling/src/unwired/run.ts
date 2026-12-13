@@ -38,6 +38,8 @@ import { BUCKETS, MEMBER_BUCKETS } from "./graph/analyse.ts";
 import { censusText, SITE_CLASSES, shapeLine, TOP_SHAPES } from "./graph/census.ts";
 import { CSS_BUCKETS } from "./graph/css.ts";
 import { DOM_BUCKETS } from "./graph/dom.ts";
+import type { DryRunEdit } from "./graph/edit-trial.ts";
+import { readDryRun } from "./graph/edit-trial.ts";
 import type { LostBreakdown } from "./graph/lost.ts";
 import type { GraphOptions, ProfileKind } from "./graph/options.ts";
 import { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
@@ -64,6 +66,7 @@ import {
   unionsGraph,
   verifyGraph,
 } from "./graph/scan.ts";
+import type { SitesReport } from "./graph/site-plan.ts";
 import type { TrialBucket } from "./graph/trial.ts";
 import { BLIND_SHAPES, CONTROL_SIDES, TRIAL_BUCKETS, TRIAL_GROUP, TRIAL_NO_VERDICT, TRIAL_PHASES, TRIAL_VERDICTS } from "./graph/trial.ts";
 import { FileLedger } from "./graph/trial-ledger.ts";
@@ -132,7 +135,7 @@ const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "wh
 const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--why=<member|Owner.member|file:line>]... [--files=<prefix>[,<prefix>]...] [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
 const GRAPH_SESSION_USAGE = `${GRAPH_BUILD_USAGE} [--from=<file>]`;
 const DIFF_USAGE = `pnpm unwired ${DIFF_VERB} <commit-a> <commit-b> [verb] [--root=<dir>]`;
-const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
+const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl> [--trial-target=<the dry run's -t>]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
 const DEFAULT_PORTS_OUT = "reports/unwired/port-targets.json";
 const DEFAULT_BASE = "main";
 const DEFAULT_HEAD = "HEAD";
@@ -663,10 +666,13 @@ interface GraphArgs {
   readonly inScope: readonly string[];
   /** The file of keys a codemod touched, checked against the site plan. */
   readonly check: string | null;
+  /** A codemod dry run's jsonl to trial, and the directory that run targeted. */
+  readonly trial: string | null;
+  readonly trialTarget: string | null;
   readonly options: GraphOptions;
 }
 
-const GRAPH_FLAG = /^--(root|out|bucket|sample|profile|why|files|trace|ablate|dump|from|explain-lost|type|in-scope|check)(?:=(.+))?$/u;
+const GRAPH_FLAG = /^--(root|out|bucket|sample|profile|why|files|trace|ablate|dump|from|explain-lost|type|in-scope|check|trial|trial-target)(?:=(.+))?$/u;
 const VERIFY_FLAGS: ReadonlySet<string> = new Set(["bucket", "sample"]);
 // The verify flag the census reads too: an even sample of the members it asks.
 const SAMPLE_FLAG = "sample";
@@ -675,7 +681,10 @@ const TYPE_FLAG = "type";
 // The site plan's names to resolve at each site, and the file of keys a codemod touched.
 const IN_SCOPE_FLAG = "in-scope";
 const CHECK_FLAG = "check";
-const SITES_FLAGS: ReadonlySet<string> = new Set([TYPE_FLAG, IN_SCOPE_FLAG, CHECK_FLAG]);
+// The site plan's edit trial: a codemod dry run's jsonl, and the `-t` directory that run was given.
+const EDIT_TRIAL_FLAG = "trial";
+const EDIT_TRIAL_TARGET_FLAG = "trial-target";
+const SITES_FLAGS: ReadonlySet<string> = new Set([TYPE_FLAG, IN_SCOPE_FLAG, CHECK_FLAG, EDIT_TRIAL_FLAG, EDIT_TRIAL_TARGET_FLAG]);
 const SOURCE_VERBS: Readonly<Partial<Record<GraphVerb, string>>> = {
   "graph-dom": "reads the program's source, which a dump does not carry",
   "graph-census": "reads the role sites of its own build, which a dump may not hold",
@@ -804,6 +813,8 @@ function parseGraphArgs(verb: GraphVerb, argv: readonly string[]): GraphArgs {
     types: flags.get(TYPE_FLAG) ?? [],
     inScope: single(flags, IN_SCOPE_FLAG)?.split(",") ?? [],
     check: single(flags, CHECK_FLAG),
+    trial: single(flags, EDIT_TRIAL_FLAG),
+    trialTarget: single(flags, EDIT_TRIAL_TARGET_FLAG),
     options: graphOptions(flags, `${at.slice(0, at.length - extname(at).length)}${PROFILE_DIR_SUFFIX}`),
   };
 }
@@ -987,6 +998,10 @@ async function runGraphCensus(args: GraphArgs): Promise<number> {
   return EXIT.clean;
 }
 
+// A dry run's edits, its paths read under the run's own target directory.
+const trialEdits = (args: GraphArgs): readonly DryRunEdit[] | null =>
+  args.trial === null ? null : readDryRun(readFileSync(resolve(args.root, args.trial), "utf8"), args.trialTarget ?? ".");
+
 // One line per site, then each target's counts by kind.
 async function runGraphSites(args: GraphArgs): Promise<number> {
   const check =
@@ -997,11 +1012,21 @@ async function runGraphSites(args: GraphArgs): Promise<number> {
           .filter((line) => line !== "");
   const report = await sitesGraph(
     args.root,
-    { symbols: args.names, types: args.types, files: args.options.files, inScope: args.inScope, check },
+    { root: args.root, symbols: args.names, types: args.types, files: args.options.files, inScope: args.inScope, check, trial: trialEdits(args) },
     log,
     args.options,
   );
   const path = write(args.root, args.out, report);
+  writeSites(report);
+  logSession(report.session);
+  logSites(report);
+  log(`worlds apart, not read: ${report.worldsApart.join(", ") || "none"}; written to ${path}`);
+  logLimits(report.limits);
+  return sitesExit(report);
+}
+
+// One stdout line per site, check verdict and trial row.
+function writeSites(report: SitesReport): void {
   for (const { asked, sites } of report.targets) {
     for (const site of sites) {
       process.stdout.write(`${asked}\t${site.key}\t${site.kind}\t${site.path}:${String(site.line)}:${String(site.column)}\t${site.context}\n`);
@@ -1012,16 +1037,42 @@ async function runGraphSites(args: GraphArgs): Promise<number> {
       process.stdout.write(`check\t${verdict}\t${key}\n`);
     }
   }
-  logSession(report.session);
-  for (const { asked, declared, scanned, sites, kinds, census, unplaced } of report.targets) {
-    const counts = [...Object.entries(kinds), ...Object.entries(unplaced)].map(([name, count]) => `${name}=${String(count)}`);
-    log(`${asked} (${declared}) scanned=${String(scanned)} sites=${String(sites.length)} shapes=${String(census.length)} ${counts.join(" ")}`);
+  const { trial } = report;
+  for (const { at, code, kind, cause, site, scope, text } of trial?.errors ?? []) {
+    process.stdout.write(`trial-error\t${at}\tTS${String(code)}\t${kind}\t${site ?? scope}\tcaused by ${cause}\t${text}\n`);
   }
-  log(`worlds apart, not read: ${report.worldsApart.join(", ") || "none"}; written to ${path}`);
-  logLimits(report.limits);
-  // A check that refutes a key or leaves a planned site unnamed fails the run, so a dry run's reconciliation cannot pass unread.
-  const failed = report.check !== null && (report.check.refuted.length > 0 || report.check.unresolved.length > 0);
-  return failed ? EXIT.violations : EXIT.clean;
+  for (const { file, text } of trial?.syntax ?? []) {
+    process.stdout.write(`trial-syntax\t${file}\t${text}\n`);
+  }
+  for (const { file, why } of trial?.refused ?? []) {
+    process.stdout.write(`trial-refused\t${file}\t${why}\n`);
+  }
+}
+
+// Each target's counts, and the trial's.
+function logSites({ targets, trial }: SitesReport): void {
+  for (const { asked, declared, scanned, sites, kinds, census, unplaced, textOnly, control } of targets) {
+    const counts = [...Object.entries(kinds), ...Object.entries(unplaced)].map(([name, count]) => `${name}=${String(count)}`);
+    log(
+      `${asked} (${declared}) scanned=${String(scanned)} sites=${String(sites.length)} shapes=${String(census.length)} ${counts.join(" ")} text-only=${textOnly === null || textOnly === undefined ? "no git" : String(textOnly.length)} control=${control ?? "none"}`,
+    );
+  }
+  if (trial !== null) {
+    log(
+      `trial edited=${String(trial.edited.length)} refused=${String(trial.refused.length)} checked=${String(trial.checked)} snapshots=${String(trial.snapshots)} syntax=${String(trial.syntax.length)} errors=${String(trial.errors.length)} control=${trial.control}`,
+    );
+  }
+}
+
+// A run whose own control missed has no verdict. A check that refutes a key or leaves a planned site unnamed, and a trial
+// that refused an edit or found an error, fail the run, so a dry run's reconciliation cannot pass unread.
+function sitesExit({ targets, check, trial }: SitesReport): number {
+  if (targets.some(({ control }) => control === "declaration-missing") || trial?.control === "missed") {
+    return EXIT.toolError;
+  }
+  const checkFailed = check !== null && (check.refuted.length > 0 || check.unresolved.length > 0);
+  const trialFailed = trial !== null && (trial.errors.length > 0 || trial.syntax.length > 0 || trial.refused.length > 0);
+  return checkFailed || trialFailed ? EXIT.violations : EXIT.clean;
 }
 
 const MEMBER_BUCKET_SET: ReadonlySet<Bucket> = new Set(MEMBER_BUCKETS);
