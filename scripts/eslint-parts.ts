@@ -140,7 +140,10 @@ interface PartRun {
 
 // The flags after `eslint` in the `lint:eslint` script, so a process lints exactly as `pnpm lint:eslint` does.
 function lintScriptFlags(root: string): string[] {
-  const manifest = z.object({ scripts: z.record(z.string(), z.string()) }).parse(JSON.parse(readFileSync(join(root, "package.json"), "utf8")));
+  const manifest = z
+    .object({ scripts: z.record(z.string(), z.string()) })
+    .strip()
+    .parse(JSON.parse(readFileSync(join(root, "package.json"), "utf8")));
   const [command, ...flags] = (manifest.scripts[ESLINT_LINT_SCRIPT] ?? "").split(" ");
   if (command !== "eslint") {
     throw new Error(`the ${ESLINT_LINT_SCRIPT} script no longer starts with eslint; teach scripts/eslint-parts.ts its new form`);
