@@ -70,3 +70,29 @@ test("a lone angle bracket in prose is not a tag, so the quote after it curls", 
 
   expect(await typeset(`2 < 3 and "yes" > "no"`)).toBe("2 < 3 and “yes” > “no”");
 });
+
+test("a quote opens or closes by the prose around the tags, not by the tag boundary", async () => {
+  const typeset = await typesetterOf();
+
+  expect(await typeset('"<i>Really</i>"')).toBe("“<i>Really</i>”");
+  expect(await typeset('He said "hello, <b>world</b>"')).toBe("He said “hello, <b>world</b>”");
+  expect(await typeset('<em>"Fine."</em>')).toBe("<em>“Fine.”</em>");
+  expect(await typeset('"`code`"')).toBe("“`code`”");
+});
+
+test("a double hyphen right after or before a tag becomes a dash", async () => {
+  const typeset = await typesetterOf();
+
+  expect(await typeset("<b>Wait</b>--no")).toBe("<b>Wait</b>—no");
+  expect(await typeset("Wait--<i>no</i>")).toBe("Wait—<i>no</i>");
+  expect(await typeset("<br> -- then")).toBe("<br>—then");
+});
+
+test("pre and textarea bodies and HTML comments keep their quotes and double hyphens, and the prose around them is typeset", async () => {
+  const typeset = await typesetterOf();
+  const verbatim = ['<pre>a -- "b"</pre>', '<textarea name="t">"x" -- y</textarea>', '<!-- a -- b "c" -->', '<!-- `x` -- "y" -->'];
+
+  for (const element of verbatim) {
+    expect(await typeset(`"in" ${element} "out"`)).toBe(`“in” ${element} “out”`);
+  }
+});
