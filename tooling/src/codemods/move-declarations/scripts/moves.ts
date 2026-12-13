@@ -9,7 +9,8 @@
 // - An importer in another module of the same package is spelled through that module's front door, which gains the
 //   re-export. Another package's importer is refused when its door lacks the name: that door is the package's API.
 // - A move is refused when the destination is another domain's internals for an importer or a needed import, when a
-//   needed import climbs `DOMAIN_TIERS` into a ports file of the same or a higher rank, when a server importer at or
+//   needed import climbs `DOMAIN_TIERS` into a ports file of the same or a higher rank or into a higher package or
+//   server tier, when a server importer at or
 //   below the domain tier would reach a domain, when the destination already binds a moving name, when an importer
 //   would import its own importer back, or when a dynamic import names it.
 
@@ -201,6 +202,11 @@ function edgeRefusal(to: string, target: string): { readonly outcome: JoinRefusa
         detail: `${to} (${destination.tier}) would use ${target} (${provider.tier}), which DOMAIN_TIERS does not rank below it`,
       };
     }
+  }
+  const lands = placementOf(to);
+  const reads = placementOf(target);
+  if (lands !== null && reads !== null && tierRank(reads) > tierRank(lands)) {
+    return { outcome: "upward-edge", detail: `${to} would import ${target}, which sits in a higher package or server tier` };
   }
   const from = domainOf(to);
   const into = domainOf(target);

@@ -10,8 +10,8 @@ const TEXT = "packages/contracts/src/text";
 const STATS = "packages/contracts/src/stats";
 const DOMAIN = "packages/server/src/domain";
 const FROM_DOMAIN = "../../../../../contracts/src";
-const FROM_TRANSPORT = "../../../../contracts/src";
-const FROM_INFRA = "../../../contracts/src";
+const FROM_MODULE = "../../../../contracts/src";
+const FROM_AREA = "../../../contracts/src";
 const FROM_CLIENT = "../../contracts/src";
 
 const reads = (from: string, names: Readonly<Record<string, readonly string[]>>): string =>
@@ -74,9 +74,23 @@ const TREE = {
     "export const squeeze = (value: string): string => value.trim();",
     // two server domains and no vocabulary: server primitives
     "export const lower = (value: string): string => value.toLowerCase();",
-    // the client alone reads it: the planted one-consumer function
+    // the client alone reads it, outside any feature: the client lib floor
     "export const clientOnly = (value: string): string => value.toUpperCase();",
+    // one client feature alone reads it: that feature's lib
+    "export const featureOnly = (value: string): string => value.repeat(2);",
+    // one db module alone reads it
+    "export const dbOnly = (value: string): string => value.padEnd(3);",
   ].join("\n"),
+  // an area named after the inference package carries its vocabulary
+  "packages/contracts/src/inference/reads.ts": [
+    // two inference areas read it: the lower one, which the higher may import
+    "export const capOf = (value: number): number => value * 2;",
+    // the server and inference compute it: shared wire logic stays in contracts
+    "export const sharedCap = (value: number): number => value + 1;",
+  ].join("\n"),
+  // a domain-free area kit has a module for: the kit door, which every reader enters from another package
+  "packages/contracts/src/slug/index.ts": "export const slugOf = (value: string): string => value.toLowerCase();",
+  "packages/kit/src/slug/index.ts": "export const kitSlug = 1;",
   [`${TEXT}/both.ts`]: [
     'import type { RpgSheet } from "../rpg/sheet.ts";',
     'import type { ChatRoom } from "../chat/room.ts";',
@@ -107,10 +121,12 @@ const TREE = {
       "text/trim.ts": ["lower", "squeeze"],
       "text/both.ts": ["pair"],
       "stats/spend.ts": ["spendOf"],
+      "inference/reads.ts": ["sharedCap"],
+      "slug/index.ts": ["slugOf"],
     }),
     'import type { ChatRoom } from "../../../../../contracts/src/chat/room.ts";',
     "declare const room: ChatRoom;",
-    "export const played = [repairSheet({ hp: 1 }), healSheet({ hp: 1 }), viewSheet({ hp: 1 }), sheetLabel({ hp: 1 }), sheetKey({ hp: 1 }), buildPrompt(), HP_LIMIT, START_HP, typedHp(1), lower(squeeze('A')), pair({ hp: 1 }, room), spendOf(room), linkedHp(1), buildNotes(), cacheHp(1)];",
+    "export const played = [repairSheet({ hp: 1 }), healSheet({ hp: 1 }), viewSheet({ hp: 1 }), sheetLabel({ hp: 1 }), sheetKey({ hp: 1 }), buildPrompt(), HP_LIMIT, START_HP, typedHp(1), lower(squeeze('A')), pair({ hp: 1 }, room), spendOf(room), linkedHp(1), buildNotes(), cacheHp(1), sharedCap(1), slugOf('S')];",
   ].join("\n"),
   [`${DOMAIN}/chat/verbs/send.ts`]: [
     reads(FROM_DOMAIN, { "rpg/index.ts": ["sheetLabel"], "text/trim.ts": ["lower"], "text/both.ts": ["pair"], "stats/spend.ts": ["spendOf"] }),
@@ -119,14 +135,22 @@ const TREE = {
   // a stats domain folder, so stats is a domain name
   [`${DOMAIN}/stats/index.ts`]: "export const statsDomain = 1;",
   "packages/server/src/transport/trpc/sheet.ts": [
-    reads(FROM_TRANSPORT, { "rpg/index.ts": ["sheetKey", "sheetRoute"] }),
+    reads(FROM_MODULE, { "rpg/index.ts": ["sheetKey", "sheetRoute"] }),
     "export const routed = [sheetKey({ hp: 4 }), sheetRoute({ hp: 4 })];",
   ].join("\n"),
-  "packages/server/src/infra/sheet-cache.ts": [reads(FROM_INFRA, { "rpg/index.ts": ["cacheHp"] }), "export const cached = cacheHp(5);"].join("\n"),
+  "packages/server/src/infra/cache/sheet.ts": [reads(FROM_MODULE, { "rpg/index.ts": ["cacheHp"] }), "export const cached = cacheHp(5);"].join("\n"),
   "packages/client/src/view.ts": [
-    reads(FROM_CLIENT, { "text/trim.ts": ["clientOnly", "squeeze"], "rpg/index.ts": ["START_HP", "viewSheet"] }),
-    "export const shown = [clientOnly('a'), squeeze('b'), viewSheet({ hp: 3 }), START_HP];",
+    reads(FROM_CLIENT, { "text/trim.ts": ["clientOnly", "squeeze"], "rpg/index.ts": ["START_HP", "viewSheet"], "slug/index.ts": ["slugOf"] }),
+    "export const shown = [clientOnly('a'), squeeze('b'), viewSheet({ hp: 3 }), START_HP, slugOf('T')];",
   ].join("\n"),
+  "packages/client/src/features/rpg/lib/meter.ts": [reads(FROM_DOMAIN, { "text/trim.ts": ["featureOnly"] }), "export const meter = featureOnly('m');"].join(
+    "\n",
+  ),
+  "packages/db/src/query/list.ts": [reads(FROM_AREA, { "text/trim.ts": ["dbOnly"] }), "export const listed = dbOnly('d');"].join("\n"),
+  "packages/inference/src/plan/axis.ts": [reads(FROM_AREA, { "inference/reads.ts": ["capOf", "sharedCap"] }), "export const axis = capOf(sharedCap(1));"].join(
+    "\n",
+  ),
+  "packages/inference/src/roles/pick.ts": [reads(FROM_AREA, { "inference/reads.ts": ["capOf"] }), "export const picked = capOf(2);"].join("\n"),
 };
 
 const keptName = (by: string): string => by.slice(by.lastIndexOf("/") + 1);
@@ -150,8 +174,11 @@ test("each contracts function gets its home from its whole-program consumers, an
     "function buildPrompt server|rpg|||rpg package:rpg",
     "function cacheHp server|rpg|infra||rpg package:rpg",
     "function capHp server|rpg|||rpg package:rpg",
+    "function capOf inference|||| package:inference",
     "function clampHp server|rpg||engine.ts:floorHp|rpg contracts:",
     "function clientOnly client|||| package:client",
+    "function dbOnly db|||| package:db",
+    "function featureOnly client|||| package:client",
     "function floorHp |||engine.ts:viewSheet|rpg contracts:",
     "function healSheet server|rpg|||rpg package:rpg",
     "function keyPart server|rpg|||rpg package:rpg",
@@ -161,9 +188,11 @@ test("each contracts function gets its home from its whole-program consumers, an
     "function pair server|chat,rpg|||chat,rpg needs-ruling:chat,rpg",
     "function promptHp server|rpg|||rpg package:rpg",
     "function repairSheet server|rpg|||rpg package:rpg",
+    "function sharedCap inference,server|rpg||| contracts:",
     "function sheetKey server|rpg|transport||rpg package:rpg",
     "function sheetLabel server|chat,rpg|||rpg owner-injected:rpg",
     "function sheetRoute server||transport||rpg package:rpg",
+    "function slugOf client,server|rpg||| kit:",
     "function spendOf server|chat,rpg|||stats owner-injected:stats",
     "function squeeze client,server|rpg||| kit:",
     "function truncHp server|rpg|||rpg package:rpg",
@@ -173,34 +202,37 @@ test("each contracts function gets its home from its whole-program consumers, an
     "value HP_LIMIT server|rpg|||rpg package:rpg",
     "value START_HP client,server|rpg|||rpg contracts:",
   ]);
-  // a declaration that leaves with no planned file says why, so the plan's gaps stay visible
-  expect(report.functions.flatMap(({ name, blockedBy }) => (blockedBy === null ? [] : [`${name}: ${blockedBy}`])).toSorted()).toEqual([
-    "cacheHp: placement-rule:infra",
-    "clientOnly: placement-rule:client",
-    "lower: placement-rule:primitives",
+  // a declaration that leaves with no planned file says why, and one the law places in no single file lists the options
+  expect(
+    report.functions
+      .flatMap(({ name, blockedBy, options }) => (blockedBy === null ? [] : [`${name}: ${blockedBy}${options.length > 0 ? ` ${options.join(" | ")}` : ""}`]))
+      .toSorted(),
+  ).toEqual([
+    "lower: needs-ruling packages/server/src/primitives/text/trim.ts | stay in contracts",
     "pair: needs-ruling",
     "sheetLabel: ports-tier",
     "spendOf: ports-tier",
-    "squeeze: placement-rule:kit",
+    "squeeze: needs-ruling packages/kit/src/text/index.ts | stay in contracts",
   ]);
-  expect(report.functionPlan.moves).toEqual(
-    [
-      "repairSheet",
-      "healSheet",
-      "truncHp",
-      "capHp",
-      "HP_LIMIT",
-      "promptHp",
-      "buildPrompt",
-      "sheetKey",
-      "keyPart",
-      "sheetRoute",
-      "linkedHp",
-      "noteHp",
-      "buildNotes",
-    ].map((name) => ({
-      row: `${RPG}/engine.ts:${name}`,
-      to: `${DOMAIN}/rpg/substrate/engine.ts`,
-    })),
-  );
+  expect(report.functionPlan.moves.map(({ row, to }) => `${row} -> ${to}`).toSorted()).toEqual([
+    "packages/contracts/src/inference/reads.ts:capOf -> packages/inference/src/plan/reads.ts",
+    "packages/contracts/src/rpg/engine.ts:HP_LIMIT -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:buildNotes -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:buildPrompt -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:cacheHp -> packages/server/src/infra/cache/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:capHp -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:healSheet -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:keyPart -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:linkedHp -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:noteHp -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:promptHp -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:repairSheet -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:sheetKey -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:sheetRoute -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:truncHp -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/slug/index.ts:slugOf -> packages/kit/src/slug/index.ts",
+    "packages/contracts/src/text/trim.ts:clientOnly -> packages/client/src/lib/trim.ts",
+    "packages/contracts/src/text/trim.ts:dbOnly -> packages/db/src/query/trim.ts",
+    "packages/contracts/src/text/trim.ts:featureOnly -> packages/client/src/features/rpg/lib/trim.ts",
+  ]);
 });

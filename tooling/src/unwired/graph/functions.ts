@@ -13,8 +13,7 @@
 // - The owning domain is the domain whose contracts area holds the function's own file. A function in an area no domain
 //   names is owned by the domains whose declarations its text names; several of them need a ruling.
 // - A server reader outside every domain (transport, entry, infra) is an area, never a domain: a function one domain and
-//   such an area read is that domain's. An area above the domain tier reaches it through the domain's door, which the
-//   mover writes; an area at or below it cannot, so the row waits on the placement rule for the lowest such area.
+//   such an area read is that domain's. `function-destinations.ts` names the file each home moves into.
 // - Usage is only an answer over the whole program. The shapes verb takes no `--files`, and the report header names the
 //   walk it ran.
 import type { Identifier, Node, SourceFile } from "@typescript/native/ast";
@@ -32,27 +31,20 @@ import {
   isVariableStatement,
   SyntaxKind,
 } from "@typescript/native/ast";
-import { placementOf, tierRank } from "../../floor/shared-facts/placement.ts";
 import type { NativeWorld } from "../native.ts";
 import { eachDescendant, lineOf } from "../native.ts";
 import { isProduction } from "../worlds.ts";
+import type { Consumers, Destination, FunctionHome, Home, Placed } from "./function-destinations.ts";
+import { belowDoor, destinationOf } from "./function-destinations.ts";
 
 const CONTRACTS = "packages/contracts/src/";
 const SERVER_PACKAGE = "server";
 const KIT_PACKAGE = "kit";
 const PRIMITIVES_AREA = "primitives";
-const DOMAIN_ROOT = "packages/server/src/domain/";
-const SERVER_ROOT = "packages/server/src/";
 const DOMAIN_FILE = /^packages\/server\/src\/domain\/([^/]+)\//u;
 const SERVER_AREA = /^packages\/server\/src\/([^/]+)\//u;
 const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
 const PACKAGE_FILE = /^packages\/([^/]+)\//u;
-// Pure feature-local logic sits in a domain's `substrate/` (Core-0 §5), the home a one-domain function is planned into.
-const DOMAIN_LOGIC = "substrate";
-
-/** The home a function takes under the five-home rule; `package` is the one consumer package, `unread` has none. */
-export const FUNCTION_HOMES = ["contracts", "kit", "primitives", "owner-injected", "package", "needs-ruling", "unread"] as const;
-export type FunctionHome = (typeof FUNCTION_HOMES)[number];
 
 /** One contracts function and where it belongs. */
 export interface FunctionRow {
@@ -77,8 +69,12 @@ export interface FunctionRow {
   readonly home: FunctionHome;
   /** The one package or domain, the owning domain, or the domains a ruling picks from. */
   readonly target: readonly string[];
+  /** The production files outside contracts that read it, through any leaving contracts caller. */
+  readonly files: readonly string[];
   /** The file the keyed plan moves it to, or null when the census alone names no file. */
   readonly to: string | null;
+  /** The destinations a `needs-ruling` row picks from; empty otherwise. */
+  readonly options: readonly string[];
   /** What a declaration that leaves contracts waits on before the plan can name its file; null when it is planned or
    *  stays. A tooling or ordering step inside the plan, never a schedule. */
   readonly blockedBy: BlockedBy | null;
@@ -125,13 +121,9 @@ interface Declared {
   readonly exported: boolean;
 }
 
-interface Placed {
-  readonly home: FunctionHome;
-  readonly target: readonly string[];
-}
-
 interface Readers {
   readonly outside: Set<string>;
+  readonly files: Set<string>;
   readonly domains: Set<string>;
   readonly areas: Set<string>;
   readonly tests: Set<string>;
@@ -139,13 +131,6 @@ interface Readers {
   readonly callers: Set<string>;
   /** The contracts declarations that are no function and read it, by `<file>:<line>`. */
   readonly fixed: Set<string>;
-}
-
-interface Consumers {
-  readonly packages: readonly string[];
-  readonly domains: readonly string[];
-  readonly areas: readonly string[];
-  readonly keptBy: readonly string[];
 }
 
 const hasExport = (node: Node): boolean =>
@@ -206,6 +191,7 @@ function statementOf(node: Node): Node {
 
 const emptyReaders = (): Readers => ({
   outside: new Set(),
+  files: new Set(),
   domains: new Set(),
   areas: new Set(),
   tests: new Set(),
@@ -232,6 +218,7 @@ function recordReader(
     }
   } else {
     into.outside.add(packageOf(file));
+    into.files.add(file);
     const domain = DOMAIN_FILE.exec(file)?.[1];
     if (domain !== undefined) {
       into.domains.add(domain);
@@ -291,7 +278,7 @@ function vocabularyOf(world: NativeWorld, declared: readonly Declared[], domainN
 }
 
 // The server-only homes: one domain owns it, or its vocabulary picks the owner of an injected op.
-function serverPlaced(domains: readonly string[], vocabulary: readonly string[]): Placed {
+function serverPlaced(domains: readonly string[], vocabulary: readonly string[]): Home {
   if (domains.length === 1) {
     return { home: "package", target: domains };
   }
@@ -304,8 +291,10 @@ function serverPlaced(domains: readonly string[], vocabulary: readonly string[])
   return { home: vocabulary.length === 1 ? "owner-injected" : "needs-ruling", target: vocabulary };
 }
 
-// The five homes, for a function read by `packages` and, within the server, by `domains`.
-function placed({ packages, domains, keptBy }: Consumers, vocabulary: readonly string[]): Placed {
+// The five homes, for a function read by `packages` and, within the server, by `domains`. Logic several packages compute
+// stays in contracts when its text names a domain or its contracts area is named after a workspace package, whose
+// vocabulary it carries; only domain-free logic goes to kit.
+function placed({ packages, domains, keptBy }: Consumers, vocabulary: readonly string[], packageArea: boolean): Home {
   if (keptBy.length > 0) {
     return { home: "contracts", target: [] };
   }
@@ -313,14 +302,14 @@ function placed({ packages, domains, keptBy }: Consumers, vocabulary: readonly s
     return { home: "unread", target: [] };
   }
   if (packages.length > 1) {
-    return { home: vocabulary.length > 0 ? "contracts" : KIT_PACKAGE, target: [] };
+    return { home: vocabulary.length > 0 || packageArea ? "contracts" : KIT_PACKAGE, target: [] };
   }
   const [only = ""] = packages;
   return only === SERVER_PACKAGE ? serverPlaced(domains, vocabulary) : { home: "package", target: [only] };
 }
 
 const samePlace = (a: Placed | undefined, b: Placed | undefined): boolean =>
-  a !== undefined && b !== undefined && a.home === b.home && a.target.join() === b.target.join();
+  a !== undefined && b !== undefined && a.home === b.home && a.target.join() === b.target.join() && a.files.join() === b.files.join();
 
 // What a caller's home makes of the functions it calls: the package, domain or area it leaves for, `kept` while it
 // stays, or nothing when it is unread or not yet settled.
@@ -355,10 +344,16 @@ function consumersOf(read: Readers, homes: ReadonlyMap<string, Placed>, domainNa
   const domains = new Set(read.domains);
   const areas = new Set(read.areas);
   const keptBy = new Set(read.fixed);
+  const files = new Set(read.files);
   for (const caller of read.callers) {
-    const share = callerShare(homes.get(caller), domainNames);
+    const home = homes.get(caller);
+    const share = callerShare(home, domainNames);
     if (share.kept === true) {
       keptBy.add(caller);
+    } else {
+      for (const file of home?.files ?? []) {
+        files.add(file);
+      }
     }
     for (const [into, value] of [
       [packages, share.package],
@@ -370,25 +365,39 @@ function consumersOf(read: Readers, homes: ReadonlyMap<string, Placed>, domainNa
       }
     }
   }
-  return { packages: [...packages].toSorted(), domains: [...domains].toSorted(), areas: [...areas].toSorted(), keptBy: [...keptBy].toSorted() };
+  return {
+    packages: [...packages].toSorted(),
+    domains: [...domains].toSorted(),
+    areas: [...areas].toSorted(),
+    keptBy: [...keptBy].toSorted(),
+    files: [...files].toSorted(),
+  };
 }
 
 interface Census {
   readonly readers: ReadonlyMap<string, Readers>;
   readonly vocabulary: ReadonlyMap<string, readonly string[]>;
   readonly domainNames: ReadonlySet<string>;
+  /** The workspace packages, whose names a contracts area may carry. */
+  readonly packageNames: ReadonlySet<string>;
 }
 
 // An exported type is a wire shape: it stays in contracts whoever reads it.
-const WIRE_SHAPE: Placed = { home: "contracts", target: [] };
+const WIRE_SHAPE: Placed = { home: "contracts", target: [], files: [] };
 
 // A node's home this round, from what its readers have settled so far.
-function homeOf({ row, kind, exported }: Declared, { readers, vocabulary, domainNames }: Census, homes: ReadonlyMap<string, Placed>): Placed | undefined {
+function homeOf({ row, file, kind, exported }: Declared, census: Census, homes: ReadonlyMap<string, Placed>): Placed | undefined {
   if (kind === "type" && exported) {
     return WIRE_SHAPE;
   }
-  const read = readers.get(row);
-  return read === undefined ? undefined : placed(consumersOf(read, homes, domainNames), vocabulary.get(row) ?? []);
+  const read = census.readers.get(row);
+  if (read === undefined) {
+    return undefined;
+  }
+  const consumers = consumersOf(read, homes, census.domainNames);
+  const area = CONTRACTS_AREA.exec(file)?.[1];
+  const packageArea = area !== undefined && census.packageNames.has(area);
+  return { ...placed(consumers, census.vocabulary.get(row) ?? [], packageArea), files: consumers.files };
 }
 
 function settle(declared: readonly Declared[], census: Census): ReadonlyMap<string, Placed> {
@@ -411,27 +420,11 @@ function settle(declared: readonly Declared[], census: Census): ReadonlyMap<stri
   return homes;
 }
 
-const DOMAIN_RANK = tierRank({ pkg: SERVER_PACKAGE, tier: "domain", domain: null });
-const areaRank = (area: string): number => {
-  const placement = placementOf(`${SERVER_ROOT}${area}/`);
-  return placement === null ? DOMAIN_RANK : tierRank(placement);
-};
-
-// The lowest server area that reads it from at or below the domain tier, which no domain door can serve.
-const belowDoor = ({ areas }: Consumers): string | undefined =>
-  areas.filter((area) => areaRank(area) <= DOMAIN_RANK).toSorted((a, b) => areaRank(a) - areaRank(b))[0];
-
-// A one-domain function's file in that domain's substrate, named after the contracts file it leaves. A server area above
-// the domain tier reaches it through the domain's door, which the mover writes.
-function destinationOf(file: string, { home, target }: Placed, consumers: Consumers, domainNames: ReadonlySet<string>): string | null {
-  const [domain] = target;
-  return home === "package" && target.length === 1 && domain !== undefined && domainNames.has(domain) && belowDoor(consumers) === undefined
-    ? `${DOMAIN_ROOT}${domain}/${DOMAIN_LOGIC}/${file.slice(file.lastIndexOf("/") + 1)}`
-    : null;
-}
-
-// What a leaving declaration with no planned file waits on: the planner writes files for one-domain server homes only.
-function blockerFor({ home, target }: Placed, consumers: Consumers, domainNames: ReadonlySet<string>): BlockedBy {
+// What a leaving declaration with no planned file waits on: a destination with options waits on a ruling.
+function blockerFor({ home, target }: Placed, consumers: Consumers, { options }: Destination, domainNames: ReadonlySet<string>): BlockedBy {
+  if (options.length > 0) {
+    return "needs-ruling";
+  }
   const [one] = target;
   if (home === "package" && one !== undefined && !domainNames.has(one)) {
     return `placement-rule:${one}`;
@@ -487,22 +480,24 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
   const production = world.files.filter((source) => isProduction(world.siteOf(source).file));
   const domainNames = new Set(production.flatMap((source) => DOMAIN_FILE.exec(world.siteOf(source).file)?.[1] ?? []));
   const declared = production.filter((source) => world.siteOf(source).file.startsWith(CONTRACTS)).flatMap((source) => declaredIn(world, source));
-  const census = { readers: readersOf(world, declared), vocabulary: vocabularyOf(world, declared, domainNames), domainNames };
+  const productionFiles = new Set(production.map((source) => world.siteOf(source).file));
+  const packageNames = new Set([...productionFiles].flatMap((file) => PACKAGE_FILE.exec(file)?.[1] ?? []));
+  const census = { readers: readersOf(world, declared), vocabulary: vocabularyOf(world, declared, domainNames), domainNames, packageNames };
   const homes = settle(declared, census);
   const placedRows = declared.map(({ row, file }) => {
-    const home = homes.get(row) ?? { home: "unread" as const, target: [] };
+    const home: Placed = homes.get(row) ?? { home: "unread", target: [], files: [] };
     const consumers = consumersOf(census.readers.get(row) ?? emptyReaders(), homes, domainNames);
-    return { row, home, consumers, to: destinationOf(file, home, consumers, domainNames) };
+    return { row, home, consumers, destination: destinationOf(file, home, consumers, { domainNames, productionFiles }) };
   });
-  const planned = new Map(placedRows.flatMap(({ row, to }) => (to === null ? [] : [[row, to] as const])));
+  const planned = new Map(placedRows.flatMap(({ row, destination: { to } }) => (to === null ? [] : [[row, to] as const])));
   const held = movingThisRound(declared, census.readers, planned);
   const functions = declared.flatMap(({ row, file, name, kind, exported }, index): FunctionRow[] => {
     const placedRow = placedRows[index];
     if (!exported || kind === "type" || placedRow === undefined) {
       return [];
     }
-    const { home, consumers } = placedRow;
-    const to = held.has(row) ? null : placedRow.to;
+    const { home, consumers, destination } = placedRow;
+    const to = held.has(row) ? null : destination.to;
     const leaves = home.home !== "contracts" && home.home !== "unread";
     return [
       {
@@ -514,9 +509,11 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
         ...consumers,
         tests: [...(census.readers.get(row)?.tests ?? [])].toSorted(),
         vocabulary: census.vocabulary.get(row) ?? [],
-        ...home,
+        home: home.home,
+        target: home.target,
         to,
-        blockedBy: to !== null || !leaves ? null : (held.get(row) ?? blockerFor(home, consumers, domainNames)),
+        options: destination.options,
+        blockedBy: to !== null || !leaves ? null : (held.get(row) ?? blockerFor(home, consumers, destination, domainNames)),
       },
     ];
   });
