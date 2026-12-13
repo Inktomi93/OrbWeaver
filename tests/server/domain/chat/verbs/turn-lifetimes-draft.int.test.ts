@@ -7,7 +7,7 @@ import { registerCancellationRoom } from "./turn-cancellation-physical.ts";
 const withPeer = registerCancellationRoom();
 
 test("a draft consumer's return closes its actual native request without leaving generation or canon behind", async () => {
-  await withPeer("stream", async ({ h, peer, events }) => {
+  await withPeer("stream", async ({ h, peer, events, start }) => {
     const iter = h.root.services.chat.impersonateStream({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId })[Symbol.asyncIterator]();
     const finish = iter.return?.bind(iter);
     if (finish === undefined) {
@@ -29,6 +29,12 @@ test("a draft consumer's return closes its actual native request without leaving
       expect(await readRoomCanon(h.root, h.owner, h.chatId)).toEqual([]);
       // A draft fans no chat event at all.
       expect(events).toEqual([]);
+      // The control: a turn in the same room fans its events through this recorder.
+      const pending = start();
+      await expect.poll(() => events.map(({ type }) => type)).toContain("delta");
+      await h.root.services.chat.abort({ principal: h.owner, chatId: h.chatId });
+      expect(await pending).toMatchObject({ aborted: true, abortReason: "user" });
+      expect(events.map(({ type }) => type)).toContain("turnAborted");
     } finally {
       await finish(undefined);
       await h.root.services.chat.abort({ principal: h.owner, chatId: h.chatId });
