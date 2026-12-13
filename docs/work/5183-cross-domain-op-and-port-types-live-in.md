@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-09
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 2,1,1,1,2
@@ -22,7 +22,7 @@ In contracts, server-internal ports sit beside the wire, so the unwired scan can
 
 ## Done when
 
-No server-to-server op or port type remains in `@orb/contracts`, the server ports tier holds them in tier order, D367 and Core-0 §3 state the home, the shapes scan has no D367 exception, and the suites that read the moved types pass.
+No server-to-server op or port type remains in `@orb/contracts`, the server ports tier holds them in tier order, D367 and Core-0 §3 state the home, the shapes scan has no D367 exception, and the suites that read the moved types pass. Each generated tier rule switches to error as its tier reaches zero, with no violation list, and the `domain-no-cross-feature` comment states the ports-tier rule.
 
 ## Evidence
 

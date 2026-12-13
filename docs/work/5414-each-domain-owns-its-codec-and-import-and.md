@@ -20,7 +20,7 @@ Domain vocabulary in the floor tier hides edges between entities from the tier r
 
 ## Done when
 
-No entity folder remains under `primitives/serde` apart from `lib`, each codec lives in its domain, the import and export aggregators call codecs through domain doors, and the portability, import and export suites pass.
+No entity folder remains under `primitives/serde` apart from `lib`, each codec lives in its domain, the import and export aggregators call codecs through domain doors, and the portability, import and export suites pass. A dependency-cruiser rule is on at zero: `primitives/serde/` holds only `lib/`, and an entity codec lives only in `domain/<d>/codec/`; it refuses a planted entity folder under `primitives/serde/`.
 
 ## Evidence
 

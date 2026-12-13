@@ -1,7 +1,7 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-11
+updated: 2026-12-13
 priority: P3
 challenge: C
 scores: 1,0,1,0,1
@@ -21,7 +21,7 @@ The arrays are the only map of the rules, several rules sit in the wrong one, an
 
 ## Done when
 
-No behaviour change: `pnpm depcruise` reports the same verdicts, and each rule sits in the array named for its domain.
+No behaviour change: `pnpm depcruise` reports the same verdicts, each rule sits in the array named for its domain, and every rule carries a comment saying what it guards, including `kit-purity`, the cake rules, the client tiers and `infra-below-domain`.
 
 ## Evidence
 

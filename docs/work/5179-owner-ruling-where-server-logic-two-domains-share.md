@@ -21,7 +21,7 @@ No lawful home exists for logic two server domains share, so it goes to the most
 
 ## Done when
 
-Core-0 §2 and §4 state the five homes, and every function the 5176 census reports sits in one of them.
+Core-0 §2 and §4 state the five homes, and every function the 5176 census reports sits in one of them. A rule is on at zero refusing `@orb/db` schema tables and domain contract types in `packages/server/src/primitives/**`, starting with `embedding-generation`, and it refuses a planted import.
 
 ## Evidence
 

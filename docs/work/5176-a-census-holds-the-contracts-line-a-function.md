@@ -21,7 +21,7 @@ The package grew one-side logic because nothing decided where a function goes; t
 
 ## Done when
 
-The census reports every contracts function with one consumer package and refuses a planted one, and every reported function has moved (5177, 5178) or has moved to its home under the 5179 ruling.
+The census reports every contracts function with one consumer package and refuses a planted one, and every reported function has moved (5177, 5178) or has moved to its home under the 5179 ruling. A per-file ESLint rule over `packages/contracts` is on at zero with no violation list: an exported function needs readers in two packages, and an engine that names no contracts type belongs in kit. The whole-tree census on main backs the rule, because the census cannot run on a standard CI runner.
 
 ## Evidence
 
