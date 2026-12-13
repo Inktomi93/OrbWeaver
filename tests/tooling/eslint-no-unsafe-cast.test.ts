@@ -648,6 +648,24 @@ test.for([
     source: "export const a = { bare: 1 } as Painted | number;",
     found: "plain value named as a brand",
   },
+  {
+    name: "a predicate that narrows a field of rows that already carry their witness marks",
+    source:
+      "type Rows = (Painted & { readonly id: string | null }) | (Seen & { readonly id: string | null });\nexport const a = (row: Rows): row is Rows & { readonly id: string } => row.id !== null;",
+    found: null,
+  },
+  {
+    name: "a predicate that narrows a union of rows to the arms of one kind",
+    source:
+      "type Rows = { readonly kind: 'a'; readonly n: number } | { readonly kind: 'b'; readonly s: string };\nexport const a = (row: Rows): row is Rows & { readonly kind: 'a' } => row.kind === 'a';",
+    found: null,
+  },
+  {
+    name: "a predicate that makes a plain shape a union of witnesses",
+    source:
+      "export const a = (row: { readonly bare: number; readonly id: string | null }): row is (Painted & { readonly id: string }) | (Seen & { readonly id: string }) => row.id !== null;",
+    found: "type predicate that adds a brand",
+  },
   { name: "a number cast to a union holding a brand and number", source: "declare const n: number;\nexport const a = n as ProbeId | number;", found: null },
   { name: "a plain string cast to a union holding a brand and string", source: "export const a = raw as ProbeId | string;", found: null },
   // An angle-bracket cast asserts what `as` asserts.

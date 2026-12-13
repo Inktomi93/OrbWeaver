@@ -21,18 +21,18 @@ const typeImport = (from: string, mint: string): string => `import type { Minted
 
 const ROWS = Object.entries(MINT_IMPORTERS).map(([name, row]) => ({ rule: `mint-importers-${name}`, ...row }));
 
+// A directory importer admits a module planted under it.
+const plantedAt = (importer: string): string => (importer.endsWith("/") ? `${importer}mint-owner-probe.ts` : importer);
+
 test.for(ROWS)("$rule refuses a value import from a module it does not list", async ({ rule, mint, importers, tests }, { plantedTree }) => {
-  const [owner] = Object.keys(importers);
-  if (owner === undefined) {
-    throw new Error(`${rule} lists no importer`);
-  }
+  const owners = Object.keys(importers).map(plantedAt);
   const root = await plantedTree({
     [mint]: MINTED,
-    [owner]: valueImport(owner, mint),
+    ...Object.fromEntries(owners.map((owner) => [owner, valueImport(owner, mint)])),
     [STRANGER]: valueImport(STRANGER, mint),
     [TEST]: valueImport(TEST, mint),
   });
-  const violations = await cruiseRules(root, [owner, STRANGER, TEST], [rule]);
+  const violations = await cruiseRules(root, [...owners, STRANGER, TEST], [rule]);
   expect(unresolvable(violations)).toEqual([]);
   expect(violations.map(({ from }) => from).toSorted()).toEqual(tests ? [STRANGER] : [STRANGER, TEST].toSorted());
 });

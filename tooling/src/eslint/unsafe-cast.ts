@@ -79,6 +79,9 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     knobs:
       "the registry erases a preset's knob generic; `resolveRulePresetKnobs` validates every bag against the def's own knob schema before a builder runs, so each key it reads is present and of its declared kind; that parser answers the erased record, and no parser is typed by a def's own knob generic",
   },
+  "packages/server/src/domain/credentials/substrate/mint-secret.ts": {
+    "{ ...args }": `${MINT_RULING}: \`mintSecret\` is the one credential-mint site of a \`ResolvedSecret\` that docs/law/Core-0-Architecture-and-Structure.md names, called only after credential ownership and AAD verification`,
+  },
   "packages/server/src/domain/credentials/substrate/execution-witness.ts": {
     "Object.freeze({})": `${MINT_RULING}: \`mintCredentialExecutionWitness\` is the one mint of a \`CredentialExecutionWitness\`, an identity token the module's own map resolves, minted after ownership and AAD verification; the phantom-symbol interface has no runtime constructor`,
   },
@@ -542,6 +545,11 @@ interface Judge {
   readonly isBrand: (type: ts.Type) => boolean;
   // A type a cast or predicate names that holds a brand in any arm: `raw as ProbeId | number` mints the `ProbeId` arm.
   readonly namesBrand: (type: ts.Type) => boolean;
+  // Naming `target` over `carried` adds a brand the value does not already hold. A whole brand is added unless the
+  // checker already accepts the value as it. A union is judged by its brand arms: one is added when no arm of the
+  // value carries its marks, so narrowing a row that already carries a witness's mark (`row is Row & { id: ChatId }`)
+  // adds nothing.
+  readonly addsBrand: (target: ts.Type, carried: ts.Type) => boolean;
   // The file is a mint home: a plain string may become a brand here.
   readonly mints: boolean;
 }
@@ -677,7 +685,7 @@ function typedReason(judge: Judge, { node, operand, file }: Cast, target: ts.Typ
   }
   // Only a cast that adds the brand is a mint. One the checker already accepts narrows nothing, and one that only drops
   // `null` or `undefined` from a value already branded is a non-null assertion, not a mint.
-  if (judge.mints || !judge.namesBrand(target) || judge.checker.isTypeAssignableTo(judge.checker.getNonNullableType(carried), target)) {
+  if (judge.mints || !judge.addsBrand(target, carried)) {
     return null;
   }
   // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
@@ -685,7 +693,7 @@ function typedReason(judge: Judge, { node, operand, file }: Cast, target: ts.Typ
 }
 
 // What a predicate asserts about its parameter: a brand it adds, or whatever a type parameter names over an untyped value.
-function predicateReason({ checker, namesBrand }: Judge, node: TSESTree.TSTypePredicate, predicateNode: ts.Node): string | null {
+function predicateReason({ checker, addsBrand }: Judge, node: TSESTree.TSTypePredicate, predicateNode: ts.Node): string | null {
   if (node.typeAnnotation === null || node.parameterName.type !== AST_NODE_TYPES.Identifier) {
     return null;
   }
@@ -700,12 +708,12 @@ function predicateReason({ checker, namesBrand }: Judge, node: TSESTree.TSTypePr
   if (target.isTypeParameter() && isOpaque(checker, narrowed)) {
     return GENERIC_PREDICATE;
   }
-  return namesBrand(target) && !checker.isTypeAssignableTo(checker.getNonNullableType(narrowed), target) ? MINTED_BY_PREDICATE : null;
+  return addsBrand(target, narrowed) ? MINTED_BY_PREDICATE : null;
 }
 
 // `function f(u: UserId): ConsentingHostId; function f(u: UserId): UserId { … }` mints the brand at every call: the
 // overload's return is a promise the implementation never makes. An ambient overload set has no implementation to judge.
-function overloadMints({ checker, namesBrand }: Judge, declaration: ts.Node): boolean {
+function overloadMints({ checker, addsBrand }: Judge, declaration: ts.Node): boolean {
   if (!ts.isFunctionLike(declaration) || declaration.name === undefined) {
     return false;
   }
@@ -714,12 +722,7 @@ function overloadMints({ checker, namesBrand }: Judge, declaration: ts.Node): bo
   );
   const promised = checker.getSignatureFromDeclaration(declaration)?.getReturnType();
   const kept = implementation === undefined ? undefined : checker.getSignatureFromDeclaration(implementation)?.getReturnType();
-  return (
-    promised !== undefined &&
-    kept !== undefined &&
-    namesBrand(promised) &&
-    !checker.isTypeAssignableTo(checker.getNonNullableType(kept), checker.getNonNullableType(promised))
-  );
+  return promised !== undefined && kept !== undefined && addsBrand(promised, kept);
 }
 
 // zod's `custom`, however it is reached: `z.custom`, a renamed `z`, or a named import, judged by its declaration.
@@ -749,10 +752,25 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
       // A brand beside `null` or `undefined` is still the brand: `raw as UserId | null` mints as `raw as UserId` does.
       const isBrand = (type: ts.Type): boolean => {
         const present = checker.getNonNullableType(type);
-        if (isUntyped(present) || isNever(present)) {
+        // An intersection whose members conflict (`Row & { kind: "other" }`) is empty, so every type accepts it; it
+        // names no brand.
+        if (isUntyped(present) || isNever(present) || checker.isTypeAssignableTo(present, checker.getNeverType())) {
           return false;
         }
         return isPhantomBrand(marks, present) || isWitness(marks, present) || (brand !== null && checker.isTypeAssignableTo(present, brand));
+      };
+      // Every mark a brand arm keys is a member of the value's arm, of a type the mark's own type accepts.
+      const carriesMarks = (held: ts.Type, arm: ts.Type): boolean => {
+        const keyed = checker.getPropertiesOfType(arm).filter((property) => isBrandMarkKeyed(marks, property));
+        const own = checker.getPropertiesOfType(held);
+        return (
+          keyed.length > 0 &&
+          keyed.every((mark) =>
+            own.some(
+              (member) => member.escapedName === mark.escapedName && checker.isTypeAssignableTo(checker.getTypeOfSymbol(member), checker.getTypeOfSymbol(mark)),
+            ),
+          )
+        );
       };
       const scope: Judge = {
         checker,
@@ -760,6 +778,18 @@ export function noUnsafeCastRule(homes: Readonly<Record<string, Readonly<Record<
         namesBrand: (type) => {
           const present = checker.getNonNullableType(type);
           return isBrand(present) || (present.isUnion() && present.types.some(isBrand));
+        },
+        addsBrand: (target, carried) => {
+          const present = checker.getNonNullableType(target);
+          const held = checker.getNonNullableType(carried);
+          if (checker.isTypeAssignableTo(held, present)) {
+            return false;
+          }
+          if (isBrand(present)) {
+            return true;
+          }
+          const heldArms = held.isUnion() ? held.types : [held];
+          return present.isUnion() && present.types.filter(isBrand).some((arm) => !heldArms.some((value) => carriesMarks(value, arm)));
         },
         mints: Object.hasOwn(mintHomes, filename),
       };

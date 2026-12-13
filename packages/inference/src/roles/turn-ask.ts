@@ -13,7 +13,7 @@ import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool } from "../contract/chat.ts";
 import { SIDE_GEN_POSTURE } from "../contract/chat-posture.ts";
 import type { Resolved } from "../contract/resolved.ts";
-import { statedOnConnection, withPresetWindow } from "../contract/resolved.ts";
+import { statedOnConnection, statedSentOnConnection, withPresetWindow } from "../contract/resolved.ts";
 import type { WordedIntentOp } from "../contract/runtime.ts";
 import type { SideGenTask } from "../contract/side-gen.ts";
 import type { StructuredRoundSend, TurnAsk, TurnStructured } from "../contract/turn-route.ts";
@@ -137,7 +137,7 @@ export interface BuddyTurnIngredients {
 /** A familiar turn's question: the preset with a value no offered route's model takes removed (D68), under the cap and
  *  carry rung the send carries, so the door weighs the params the request sends. */
 export function buddyTurnAsk(connection: Resolved<"buddy">, turn: BuddyTurnIngredients): TurnAsk<"buddy"> {
-  const params: SentIntent = { ...statedOnConnection(turn.intent, connection), maxOutputTokens: turn.maxOutputTokens, carryReasoning: turn.carryReasoning };
+  const params: SentIntent = { ...statedSentOnConnection(turn.intent, connection), maxOutputTokens: turn.maxOutputTokens, carryReasoning: turn.carryReasoning };
   return mintTurnAsk(connection, { params, tools: turn.tools, terminal: false, continues: false });
 }
 

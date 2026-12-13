@@ -166,13 +166,17 @@ export function routesOf<T extends Task>(connection: Resolved<T>): readonly [Res
 /** The params a turn on `connection` carries: `intent` minus every value no offered route's model takes (D68). The
  *  selector weighs the rest per route, and the route the turn is sent on drops what its model does not take, with a
  *  warning. */
-export function statedOnConnection(intent: SentIntent, connection: Resolved): SentIntent;
-export function statedOnConnection(intent: UserIntent, connection: Resolved): UserIntent;
 export function statedOnConnection(intent: UserIntent, connection: Resolved): UserIntent {
   const [first, ...rest] = routesOf(connection);
   const stated = statedOnRoutes(intent, [generationOf(first), ...rest.map((route) => generationOf(route))]);
   // Stating only removes values, so an expanded intent stays expanded, and one not yet expanded keeps its lists.
   return isWorded(intent) ? reshapedIntent(intent, stated) : stated;
+}
+
+/** {@link statedOnConnection} for the params a turn sends: the result is reshaped from `intent`, so it keeps the
+ *  expansion a worded intent carries and stays word-free when `intent` is. */
+export function statedSentOnConnection(intent: SentIntent, connection: Resolved): SentIntent {
+  return reshapedIntent(intent, statedOnConnection(intent, connection));
 }
 
 /** The name a chat turn's errors and log lines give its connection: `<provider> chat (<model>)`, with `responses` in

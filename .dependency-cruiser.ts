@@ -2799,6 +2799,7 @@ const SCRIPT_INFERENCE_REACHES = {
 } as const satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
 
 // A mint module and the only modules that may import a value from it, each with the reason; a type-only import is free.
+// An importer key is a file, or a directory with its trailing slash that admits every module under it.
 // One policy (`mintImporterRules`) turns each row into its rule, `mint-importers-<row>`. A row names a module, never a
 // symbol: a module that holds two mints admits the importers of both.
 interface MintRow {
@@ -2825,6 +2826,8 @@ export const MINT_IMPORTERS = {
       "packages/inference/src/roles/side-gen.ts": "WORD_EXPANSION: a side generation states no word list, so it mints its intent with no drops",
       "packages/inference/src/backends/openai-compat/phrase-ban.ts":
         "reshapedIntent: a phrase-ban reshaping carries the expansion the turn already minted, never a new one",
+      "packages/inference/src/contract/resolved.ts":
+        "isWorded and reshapedIntent: stating an intent on a connection carries the expansion the turn already minted, never a new one",
     },
     tests: false,
   },
@@ -2843,21 +2846,22 @@ export const MINT_IMPORTERS = {
   "model-table-ids": {
     mint: "packages/inference/src/capability/sources/models/ids.ts",
     importers: {
-      "packages/inference/src/capability/sources/rows.ts":
-        "idsWhere and idsOfKeys: the row index reads the vendor tables; a curated or measured row file that imported the mint could brand an id list it wrote itself",
+      "packages/inference/src/capability/sources/models/":
+        "idsWhere and idsOfKeys: each vendor table mints the ids of the models it keys; a curated or measured row file that imported the mint could brand an id list it wrote itself",
     },
     tests: false,
   },
 } as const satisfies Readonly<Record<string, MintRow>>;
 
 const exactPath = (path: string): string => `^${RegExp.escape(path)}$`;
+const importerPath = (path: string): string => (path.endsWith("/") ? `^${RegExp.escape(path)}` : exactPath(path));
 
 function mintImporterRules(rows: Readonly<Record<string, MintRow>>): IForbiddenRuleType[] {
   return Object.entries(rows).map(([name, { mint, importers, tests }]) => ({
     name: `mint-importers-${name}`,
     comment: `${mint} is a mint: only the modules MINT_IMPORTERS lists for it import a value from it, so no other module builds what it mints.`,
     severity: "error",
-    from: { pathNot: [exactPath(mint), ...Object.keys(importers).map(exactPath), ...(tests ? [TEST_TREES] : [])] },
+    from: { pathNot: [exactPath(mint), ...Object.keys(importers).map(importerPath), ...(tests ? [TEST_TREES] : [])] },
     to: { path: exactPath(mint), dependencyTypesNot: ["type-only", "type-import"] },
   }));
 }
