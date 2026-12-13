@@ -216,12 +216,17 @@ const writerReference = (name: string): { selector: string; message: string }[] 
   { selector: stringSpelled(`'${name}'`), message: IDENTITY_WRITER_MESSAGE },
 ];
 
-// A raw SQL write: the verb, then the table name or, in a template, an interpolation of the table.
+// A raw SQL write: the verb, an optional schema qualifier, then the table name or, in a template, an interpolation of
+// the table.
 const RAW_WRITE_VERB = String.raw`(?:insert(?:\s+or\s+\w+)?\s+into|replace\s+into|update(?:\s+or\s+\w+)?)`;
 
-const rawWriteText = (table: string): string => String.raw`/\b${RAW_WRITE_VERB}\s+[${"`"}"']?${table}[${"`"}"']?(?!\w)/i`;
+const SQL_QUOTE = "[`\"']?";
 
-const RAW_WRITE_HEAD = String.raw`/\b${RAW_WRITE_VERB}\s+[${"`"}"']?$/i`;
+const RAW_WRITE_SCHEMA = String.raw`(?:${SQL_QUOTE}\w+${SQL_QUOTE}\.)?`;
+
+const rawWriteText = (table: string): string => String.raw`/\b${RAW_WRITE_VERB}\s+${RAW_WRITE_SCHEMA}${SQL_QUOTE}${table}${SQL_QUOTE}(?!\w)/i`;
+
+const RAW_WRITE_HEAD = String.raw`/\b${RAW_WRITE_VERB}\s+${RAW_WRITE_SCHEMA}${SQL_QUOTE}$/i`;
 
 const RAW_USERS_WRITE_TEXT = rawWriteText("users");
 
@@ -238,24 +243,40 @@ const VARIANTS_UPDATE = `CallExpression${memberAt("callee", "update")}${variants
 
 const VARIANTS_UPDATE_SET = `CallExpression${memberAt("callee", "set")}[callee.object.type='CallExpression']${memberAt("callee.object.callee", "update")}${variantsTableAt("callee.object.arguments.0")}`;
 
-// The value positions that only read the table: a query source or join, the drizzle read helpers, a `.select` column
-// map, a `sql` interpolation (a raw write is judged by its text), a shorthand holder that keeps the canonical name, and
-// a member or type read. A write call's own argument is judged by the write selectors.
-const VARIANTS_READ_POSITIONS = [
-  "MemberExpression > Identifier",
+// A query-builder source or join counts as a read only on a select chain, so a helper spelled `from` is not one.
+const SELECT_CHAIN_METHOD = "/^(select|selectDistinct|selectDistinctOn|from|innerJoin|leftJoin|rightJoin|fullJoin|crossJoin)$/";
+
+// The value positions that only read the table: the object of a member read, a select-chain source or join, a delete,
+// the drizzle read helpers (`alias` and `aliasedTable` write nothing: drizzle emits the alias name), `$count`, a
+// `.select` column map and a `sql` interpolation (a raw write is judged by its text). A write call's own argument is
+// judged by the write selectors.
+const variantsReadPositions = (ref: string): string =>
+  [
+    `MemberExpression > ${ref}.object`,
+    `CallExpression[callee.property.name=/^(from|innerJoin|leftJoin|rightJoin|fullJoin|crossJoin)$/][callee.object.type='CallExpression'][callee.object.callee.property.name=${SELECT_CHAIN_METHOD}] > ${ref}`,
+    `CallExpression${memberAt("callee", "delete")} > ${ref}`,
+    `CallExpression${memberAt("callee", "$count")} > ${ref}`,
+    `CallExpression[callee.name=/^(rowTuple|alias|aliasedTable|getTableColumns)$/] > ${ref}`,
+    `CallExpression${memberAt("callee", "select")} > ObjectExpression > Property > ${ref}.value`,
+    `TemplateLiteral > ${ref}`,
+    `:matches(${VARIANTS_INSERT}, ${VARIANTS_JSON_INSERT}, ${VARIANTS_UPDATE}) > ${ref}`,
+    `CallExpression${DYNAMIC_CALLEE} > ${ref}`,
+  ].join(", ");
+
+// An identifier that is not the table value: a member name (the member is judged), an import or export name (the
+// specifier is judged), a type query, or an object key. A destructured key is judged by its own selector.
+const VARIANTS_NAME_POSITIONS = [
+  "MemberExpression > Identifier.property",
   "ImportSpecifier > Identifier",
   "ExportSpecifier > Identifier",
   "TSTypeQuery > Identifier",
   "TSQualifiedName > Identifier",
-  "Property > Identifier.key",
-  "Property[shorthand=true] > Identifier",
-  "CallExpression[callee.property.name=/^(from|innerJoin|leftJoin|rightJoin|fullJoin|delete)$/] > Identifier",
-  "CallExpression[callee.name=/^(rowTuple|aliasedTable|getTableName|getTableColumns)$/] > Identifier",
-  `CallExpression${memberAt("callee", "select")} > ObjectExpression > Property > Identifier`,
-  "TemplateLiteral > Identifier",
-  `:matches(${VARIANTS_INSERT}, ${VARIANTS_JSON_INSERT}, ${VARIANTS_UPDATE}) > Identifier`,
-  `CallExpression${DYNAMIC_CALLEE} > Identifier`,
+  "ObjectExpression > Property > Identifier.key",
 ].join(", ");
+
+// The `.set` argument, looked through up to two type wrappers (`satisfies`, `as const`).
+const variantsSetArgument = (tail: string): string =>
+  `:matches(${VARIANTS_UPDATE_SET} > ${tail}, ${VARIANTS_UPDATE_SET} > ${TYPE_WRAPPER} > ${tail}, ${VARIANTS_UPDATE_SET} > ${TYPE_WRAPPER} > ${TYPE_WRAPPER} > ${tail})`;
 
 const CANON_TEXT_WRITE_MESSAGE =
   "Write message_variants rows, or their text columns, through the canon writers in domain/chat/persistence/canon-write.ts; they cap every text column at MESSAGE_TEXT_MAX_CHARS. Only import-write.ts, which checks each imported row, and verbs/fork.ts, which copies stored rows, write the table outside it.";
@@ -263,7 +284,11 @@ const CANON_TEXT_WRITE_MESSAGE =
 // Every insert is refused, and an update must call `.set` on the builder at once with an object literal that names no
 // capped column, spreads nothing and computes no key. A non-text update (token, cost or tool-call backfills, generation
 // observation) stays legal. `.set(variable)` is not judged: its keys are not in the source. Any other value use of the
-// table is refused, so a rebinding or a helper call cannot carry it to a write this rule does not see.
+// table is refused, so a rebinding, a holder or a helper call cannot carry it to a write this rule does not see. The SQL
+// name `message_variants` is refused as a bare string, so `sql.identifier` and `sql.raw` cannot spell the table.
+// Residuals, each kept out because closing it would refuse real reads or needs type information: a namespace import
+// handed whole to a helper or read with a computed key (`schema[k]`), a helper method spelled `delete` (its receiver
+// is a plain handle, like the drizzle verb's), and a raw table name assembled from string pieces.
 export const CANON_TEXT_WRITE_RESTRICTIONS = [
   {
     id: "canon-text-write",
@@ -271,15 +296,18 @@ export const CANON_TEXT_WRITE_RESTRICTIONS = [
       VARIANTS_INSERT,
       VARIANTS_JSON_INSERT,
       `${VARIANTS_UPDATE}:not(MemberExpression${memberNamed("set")} > CallExpression.object)`,
-      `${VARIANTS_UPDATE_SET} > ObjectExpression > Property${keySpelled(alternation(MESSAGE_TEXT_CAPPED_COLUMNS))}`,
-      `${VARIANTS_UPDATE_SET} > ObjectExpression > :matches(${DYNAMIC_KEY}, SpreadElement)`,
-      `${VARIANTS_UPDATE_SET} > :matches(ConditionalExpression, LogicalExpression)`,
+      variantsSetArgument(`ObjectExpression > Property${keySpelled(alternation(MESSAGE_TEXT_CAPPED_COLUMNS))}`),
+      variantsSetArgument(`ObjectExpression > :matches(${DYNAMIC_KEY}, SpreadElement)`),
+      variantsSetArgument(":matches(ConditionalExpression, LogicalExpression)"),
       `CallExpression${DYNAMIC_CALLEE}${variantsTableAt("arguments.0")}`,
       `:matches(Literal[value=${rawWriteText("message_variants")}], TemplateElement[value.raw=${rawWriteText("message_variants")}])`,
+      stringSpelled("'message_variants'"),
       `TemplateLiteral:has(TemplateElement[value.raw=${RAW_WRITE_HEAD}]):has(Identifier[name='${VARIANTS}'])`,
       `ImportSpecifier:matches([imported.name='${VARIANTS}'], [imported.value='${VARIANTS}']):not([local.name='${VARIANTS}'])`,
       `ExportSpecifier:matches([local.name='${VARIANTS}'], [local.value='${VARIANTS}'])`,
-      `Identifier[name='${VARIANTS}']:not(${VARIANTS_READ_POSITIONS})`,
+      `ObjectPattern > Property${keySpelled(`'${VARIANTS}'`)}`,
+      `Identifier[name='${VARIANTS}']:not(${VARIANTS_NAME_POSITIONS}, ObjectPattern > Property > Identifier, ${variantsReadPositions("Identifier")})`,
+      `MemberExpression${memberAt("", VARIANTS)}:not(${variantsReadPositions("MemberExpression")})`,
     ].map((selector) => ({ selector, message: CANON_TEXT_WRITE_MESSAGE })),
   },
 ];

@@ -561,6 +561,27 @@ const CANON_WRITE_SHAPES: readonly (readonly [source: string, findings: number])
   ['export { messageVariants as x } from "@orb/db";', 1],
   ['import { messageVariants } from "@orb/db";\nexport { messageVariants as x };', 1],
   ['export { messageVariants } from "@orb/db";', 1],
+  // Raw SQL that names the table schema-qualified, as an identifier, or through its runtime name.
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+  ["export const w = (db: D, text: string) => db.run(sql`update main.message_variants set content = ${text}`);", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+  ['export const w = (db: D, text: string) => db.run(sql`UPDATE "main"."message_variants" SET content = ${text}`);', 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+  ['export const w = (db: D, text: string) => db.run(sql`update ${sql.identifier("message_variants")} set content = ${text}`);', 1],
+  ['export const w = (db: D) => db.run(sql.raw("update " + getTableName(messageVariants) + " set content = \'x\'"));', 1],
+  // A `.set` argument behind a type wrapper.
+  ["export const w = (db: D, text: string) => db.update(messageVariants).set({ content: text } satisfies Patch);", 1],
+  ['export const w = (db: D) => db.update(messageVariants).set({ content: "x" } as const);', 1],
+  ["export const w = (db: D, patch: P) => db.update(messageVariants).set({ ...patch } satisfies Patch);", 1],
+  ["export const w = (db: D, b: boolean, text: string) => db.update(messageVariants).set((b ? { content: text } : {}) as Patch);", 1],
+  // A helper spelled like a query-builder read method, off a receiver that is not a select chain.
+  ['export const w = (h: H) => h.from(messageVariants).set({ content: "x" });', 1],
+  ['export const w = (h: H) => h.innerJoin(messageVariants).set({ content: "x" });', 1],
+  // The table held in, read off, or destructured out of a holder.
+  ["export const tables = { messages, messageVariants };", 1],
+  ['import * as schema from "@orb/db";\nexport const t = schema.messageVariants;', 1],
+  ['import * as schema from "@orb/db";\nconst { messageVariants: t } = schema;\nexport const w = (db: D) => db.update(t).set({ content: "x" });', 1],
+  ['import * as schema from "@orb/db";\nexport const { messageVariants } = schema;', 1],
   // The keys of a `.set(variable)` are not in the source; the rule does not judge it.
   ["export const w = (db: D, values: V) => db.update(messageVariants).set(values).where(w);", 0],
 ];
@@ -594,8 +615,8 @@ test("only the canon writers insert a message variant or write its text, whateve
     for (const [source, findings] of CANON_WRITE_SHAPES) {
       rows.push([path, source, { [CANON_TEXT]: findings }]);
     }
-    // The read positions: a query source, a join, a select map, the read helpers, a `sql` interpolation, a shorthand
-    // holder and a type query.
+    // The read positions: a query source, a join, a select map, the read helpers, a `sql` interpolation, a member read
+    // off a namespace in a read position and a type query.
     for (const source of [
       "export const w = (db: D) => db.update(messageVariants).set({ tokensIn: 1, costUsd: null }).where(w);",
       "export const w = (db: D) => db.update(messageVariants).set({ toolCalls: sql`json_set(tool_calls, path, name)` });",
@@ -608,7 +629,11 @@ test("only the canon writers insert a message variant or write its text, whateve
       // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
       "export const d = sql`DELETE FROM ${messageVariants} WHERE ${messageVariants.id} IN (${ids})`;",
       "export const w = (db: D) => db.delete(messageVariants).where(w);",
-      "export const tables = { messages, messageVariants };",
+      'export const other = alias(messageVariants, "mv_other");',
+      "export const n = (db: D, where: W) => db.$count(messageVariants, where);",
+      'import * as schema from "@orb/db";\nexport const r = (db: D) => db.selectDistinct().from(schema.messageVariants).leftJoin(messages, w);',
+      "export const r = (db: D) => db.query.messageVariants.findMany();",
+      "export const w = (db: D) => db.update(messageVariants).set({ tokensIn: 1 } satisfies Patch);",
       'import { messageVariants } from "@orb/db";\nexport type Variant = typeof messageVariants.$inferSelect;',
       "export const w = (db: D, text: string) => db.update(messages).set({ content: text });",
       "export const w = (db: D) => db.insert(messages).values(row);",
