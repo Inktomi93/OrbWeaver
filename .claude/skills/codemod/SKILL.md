@@ -196,7 +196,7 @@ A rewrite that changes a type proves the new type is not wider. A wider type com
 
 After a type change, rewrite the sites the compiler names with `tooling/src/codemods/compiler-sites`. Do not write a one-shot codemod for them.
 
-1. Write the log from the target directory, so its paths are relative to it: `pnpm exec tsc -p <tsconfig> --noEmit --pretty false > codemod-compiler-sites.log`.
+1. Write the log from the target directory, so its paths are relative to it: `pnpm exec tsc -p <tsconfig> --noEmit --pretty false > codemod-compiler-sites.txt`.
 2. Write `codemod-compiler-sites.json`: a list of rules. Each rule names a diagnostic `code`, an optional `message` regex, the node `kinds` at the error position and an `action`.
 3. Pick the action: `replace` takes a `template` with `$NODE`; `delete` cuts a list member with its comma; `add-property` adds `name: value` to an object literal.
 4. Use `$<group>` for a named group of the message regex. Use `$IN_SCOPE(a|b)` for the first of those names in scope: a parameter, an earlier declaration in an enclosing block, or a loop binding.

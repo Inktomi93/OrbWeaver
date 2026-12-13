@@ -1,5 +1,5 @@
 // Rewrites the sites a compiler diagnostic log names. Write the log from the target directory first, so its paths are
-// relative to the target: `pnpm exec tsc -p <tsconfig> --noEmit --pretty false > codemod-compiler-sites.log`.
+// relative to the target: `pnpm exec tsc -p <tsconfig> --noEmit --pretty false > codemod-compiler-sites.txt`.
 // Only the files the log names are visited.
 
 import { files } from "codemod/files";
@@ -16,7 +16,7 @@ interface Params {
 }
 
 export default async function main({ params, target }: WorkflowContext<Params>): Promise<void> {
-  const transformParams = { log: params.log ?? "codemod-compiler-sites.log", rules: params.rules ?? "codemod-compiler-sites.json" };
+  const transformParams = { log: params.log ?? "codemod-compiler-sites.txt", rules: params.rules ?? "codemod-compiler-sites.json" };
   const named = await step("List the files the log names", () => filesNamed(files.read(transformParams.log)));
   for (const [language, extension] of [
     ["typescript", ".ts"],

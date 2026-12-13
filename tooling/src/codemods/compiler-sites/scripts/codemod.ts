@@ -10,7 +10,7 @@ import { files } from "codemod/files";
 import { warn } from "codemod/runtime";
 import { count, withCounts } from "../../tally.ts";
 
-const DEFAULT_LOG = "codemod-compiler-sites.log";
+const DEFAULT_LOG = "codemod-compiler-sites.txt";
 const DEFAULT_RULES = "codemod-compiler-sites.json";
 
 const DIAGNOSTIC_LINE = /^(?<file>[^(]+)\((?<line>\d+),(?<column>\d+)\): error TS(?<code>\d+): (?<message>.*)$/u;
