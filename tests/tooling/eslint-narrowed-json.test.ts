@@ -79,7 +79,7 @@ function lint(root: string, file: string, source: string): readonly string[] {
     },
     { filename: join(root, file) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.map(({ message }) => message);
 }
 
@@ -100,7 +100,7 @@ test.for([
 ])("the narrowed JSON rule reports $name", ({ source, found }, { scratch }) => {
   const messages = lint(scratch, FILE, source);
   expect(messages).toHaveLength(found === null ? 0 : 1);
-  expect(messages.filter((message) => !message.includes(found ?? ""))).toEqual([]);
+  expect(messages).not.toContainEqual(expect.not.stringContaining(found ?? ""));
 });
 
 test("the mint's own cast is allowed; another function in the kit file asserting the brand is refused", ({ scratch }) => {

@@ -276,14 +276,8 @@ test("effective UI/client native rules reject stock classes in real class carrie
         },
         { filename: path },
       );
-      expect(
-        messages.filter(({ fatal }) => fatal),
-        source,
-      ).toEqual([]);
-      expect(
-        messages.filter(({ ruleId }) => ruleId !== rule),
-        source,
-      ).toEqual([]);
+      expect(messages, source).not.toContainEqual(expect.objectContaining({ fatal: true }));
+      expect(new Set(messages.map(({ ruleId }) => ruleId)).difference(new Set([rule])), source).toEqual(new Set());
       return messages.map(({ message }) => message);
     };
     const lint = (source: string): readonly string[] => lintWith(RULE, source);

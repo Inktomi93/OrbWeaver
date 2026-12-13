@@ -1,6 +1,7 @@
 // `orb/no-type-forward` reports each spelling of a type re-export, including an export of a name imported as a type,
 // and passes a value re-export, a locally declared type and a type alias; with `workspaceOnly` it reports only a
 // forward from another workspace package, and `contractHome` admits a forward from that one module (D327).
+
 import { expect, test } from "@orb/testkit/tooling";
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
@@ -21,7 +22,7 @@ function findings(source: string, options: { readonly workspaceOnly?: boolean; r
     },
     { filename: "packages/server/src/domain/probe/index.ts" },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.map(({ column }) => column);
 }
 

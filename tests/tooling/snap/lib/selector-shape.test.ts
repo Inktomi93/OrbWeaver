@@ -4,6 +4,7 @@
 // prose REFUSES, and every real selector shape (including the ones a false-positive predicate would eat:
 // `nav a`, `:has(a b)`, quoted attribute values, custom elements, `text=`) passes untouched.
 
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { OPTIONAL_SELECTOR_FLAGS, SELECTOR_VALUE_FLAGS, selectorRefusalForFlag, unmatchableSelectorRefusal } from "../../../../tooling/src/snap/index.ts";
 
@@ -12,7 +13,7 @@ import { OPTIONAL_SELECTOR_FLAGS, SELECTOR_VALUE_FLAGS, selectorRefusalForFlag, 
 // SELECTOR_VALUE_FLAGS would silently reopen the hole for exactly the flags whose values skip
 // validateFlagValue entirely.
 test("every optional-inline-selector flag is inside the judged population", () => {
-  expect([...OPTIONAL_SELECTOR_FLAGS].filter((flag) => !SELECTOR_VALUE_FLAGS.has(flag))).toEqual([]);
+  expect(nonEmpty([...OPTIONAL_SELECTOR_FLAGS]).filter((flag) => !SELECTOR_VALUE_FLAGS.has(flag))).toEqual([]);
 });
 
 test("the pair flags are judged on their HEAD only, and a bare --key is not a selector at all", () => {

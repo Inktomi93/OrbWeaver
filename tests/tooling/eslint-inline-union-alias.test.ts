@@ -33,7 +33,7 @@ async function findings(plantedTree: (files: Readonly<Record<string, string>>) =
     },
     { filename: join(root, PROBE) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === RULE);
 }
 

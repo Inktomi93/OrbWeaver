@@ -62,10 +62,7 @@ test.for([
     },
     { filename: path },
   );
-  expect(
-    messages.filter(({ fatal }) => fatal),
-    row.source,
-  ).toEqual([]);
+  expect(messages, row.source).not.toContainEqual(expect.objectContaining({ fatal: true }));
   expect(
     messages.map(({ ruleId }) => ruleId),
     row.source,

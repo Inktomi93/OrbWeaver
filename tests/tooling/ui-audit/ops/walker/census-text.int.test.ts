@@ -17,6 +17,7 @@ import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { wcagContrastRatio } from "@orb/kit/theme-derivation";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { RelationalPopulationReport } from "@orb/testkit/node";
 import { AUDIT_ARGV, configureRelationalCliBudget, findingSelectors, RELATIONAL_CLI_TIMEOUT_MS, readAuditReport, relationalDocument } from "@orb/testkit/node";
 import type { ToolFixtures } from "@orb/testkit/tooling";
@@ -56,10 +57,10 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const body = `<button disabled style="${CONTROL_BOX}"><span style="${DIM_LABEL}">Pick one</span></button>`;
     const report = await auditFixture(scratch, runSnap, "inactive-descendant", body);
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toHaveLength(0);
+    expect(nonEmpty(report.findings).filter(({ rule }) => rule === "contrast")).toHaveLength(0);
     expect(report.populationAccounting?.["contrast"]?.excluded).toMatchObject({ inactiveExempt: 1 });
     // The advisory is the arm that MUST NOT fire in its place: 3.45:1 is above the UI-component floor.
-    expect(report.findings.filter(({ rule }) => rule === "inactive-control-legibility")).toHaveLength(0);
+    expect(nonEmpty(report.findings).filter(({ rule }) => rule === "inactive-control-legibility")).toHaveLength(0);
     return report;
   },
 );
@@ -77,7 +78,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const body = `<div role="button" aria-disabled="true" style="${CONTROL_BOX}"><span style="${DIM_LABEL}">Pick one</span></div>`;
     const report = await auditFixture(scratch, runSnap, "inactive-aria-descendant", body);
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["contrast"]?.excluded).toMatchObject({ inactiveExempt: 1 });
     return report;
   },
@@ -129,7 +130,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const body = `<div id="nm-1" style="${DIM_LABEL_PLATE}">Volume</div><div role="slider" aria-labelledby="nm-1" aria-disabled="true" style="${CONTROL_BOX}"></div>`;
     const report = await auditFixture(scratch, runSnap, "named-by-disabled", body);
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["contrast"]?.excluded).toMatchObject({ inactiveExempt: 1 });
     return report;
   },
@@ -148,7 +149,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const body = `<div id="nm-a" style="${DIM_LABEL_PLATE}">Volume</div><div role="slider" aria-labelledby="nm-z nm-a" aria-disabled="true" style="${CONTROL_BOX}"></div>`;
     const report = await auditFixture(scratch, runSnap, "named-token-list", body);
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     // Silent BECAUSE exempt, not silent because unjudged — the distinction the first run of these
     // fixtures got wrong (a black-backdrop label passed the ratio outright).
     expect(report.populationAccounting?.["contrast"]?.excluded).toMatchObject({ inactiveExempt: 1 });
@@ -217,7 +218,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const body = `<div id="nm-4" style="color:#000000;font-size:16px;opacity:0.3;background:#ffffff;width:140px">Volume</div><div role="slider" aria-labelledby="nm-4" aria-disabled="true" style="${CONTROL_BOX}"></div>`;
     const report = await auditFixture(scratch, runSnap, "named-below-floor", body);
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toHaveLength(0);
+    expect(nonEmpty(report.findings).filter(({ rule }) => rule === "contrast")).toHaveLength(0);
     const advisories = report.findings.filter(({ rule }) => rule === "inactive-control-legibility");
     expect(advisories).toHaveLength(1);
   },
@@ -243,7 +244,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const body = `<div data-disabled style="${CONTROL_BOX}"><span style="${DIM_LABEL}">Volume</span></div>`;
     const report = await auditFixture(scratch, runSnap, "vendor-disabled", body);
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["contrast"]?.excluded).toMatchObject({ inactiveExempt: 1 });
     return report;
   },
@@ -289,7 +290,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const body = `<div style="${CONTROL_BOX};${MASK}"><span style="${DIM_LABEL}">Volume</span></div>`;
     const report = await auditFixture(scratch, runSnap, "masked-ancestor", body);
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["contrast"]?.excluded).toMatchObject({ maskedForeground: 1 });
     return report;
   },
@@ -343,7 +344,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const body = `<div style="${BG_BOX};background-size:auto"></div>`;
     const report = await auditFixture(scratch, runSnap, "bg-distortion-auto", body);
-    expect(report.findings.filter(({ rule }) => rule === "distorted-image")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["distorted-image"]?.excluded).toMatchObject({ objectFitDoesNotScale: 1 });
     return report;
   },
@@ -551,7 +552,7 @@ const ART_BESIDE_INK_SHAPES = [
 
 test.for(ART_BESIDE_INK_SHAPES)("%s stays a flat backdrop", async ([name, body], { runSnap, scratch }) => {
   const report = await auditFixture(scratch, runSnap, `ink-beside-${name.replaceAll(" ", "-")}`, body);
-  expect(report.findings.filter(({ rule }) => rule === "contrast")).toEqual([]);
+  expect(report.findings).not.toContainEqual(expect.objectContaining({ rule: "contrast" }));
   expect(report.populationAccounting?.["contrast"]).toMatchObject({ judged: 1, affected: 0 });
   expect(report.populationAccounting?.["text-over-art"]?.excluded).toMatchObject({ flatBackdrop: 1 });
   expect(report.populationAccounting?.["gray-on-color"]).toMatchObject({ excluded: expect.not.objectContaining({ pixelSampled: expect.anything() }) });
@@ -569,7 +570,7 @@ auditRuleTest(
   "the same plate over no art stays a flat backdrop",
   async ({ runSnap, scratch }) => {
     const report = await auditFixture(scratch, runSnap, "plate-over-flat", GLASS_PLATE);
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["contrast"]).toMatchObject({ judged: 1, affected: 0 });
     expect(report.populationAccounting?.["text-over-art"]?.excluded).toMatchObject({ flatBackdrop: 1 });
     return report;
@@ -599,7 +600,7 @@ auditRuleTest(
   "a translucent gradient over its own opaque fill is measured from pixels, not filed as art",
   async ({ runSnap, scratch }) => {
     const report = await auditFixture(scratch, runSnap, "gradient-over-fill", SHADOWED_ROW("#000000", "#ffffff"));
-    expect(report.findings.filter(({ rule }) => rule === "text-over-art")).toEqual([]);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["gray-on-color"]?.excluded).toMatchObject({ pixelSampled: 1 });
     return report;
   },
@@ -641,14 +642,14 @@ const UNREACHED_GRADIENT_PROOFS = [
 
 auditRuleTest(UNREACHED_GRADIENT_PROOFS, "a translucent gradient row past a carousel edge is unseen", async ({ runSnap, scratch }) => {
   const report = await auditFixture(scratch, runSnap, "gradient-over-fill-unreached", PAST_CAROUSEL_EDGE(SHADOWED_ROW("#000000", "#ffffff")));
-  expect(report.findings.filter(({ rule }) => rule === "text-over-art")).toEqual([]);
+  expect(report.findings).toEqual([]);
   return report;
 });
 
 auditRuleTest(UNREACHED_GRADIENT_PROOFS, "a translucent gradient with no opaque base past a carousel edge is unseen", async ({ runSnap, scratch }) => {
   const noBase = "<style>html, body { background: transparent !important; }</style>";
   const report = await auditFixture(scratch, runSnap, "gradient-no-base-unreached", `${noBase}${PAST_CAROUSEL_EDGE(SHADOWED_ROW("transparent", "#ffffff"))}`);
-  expect(report.findings.filter(({ rule }) => rule === "text-over-art")).toEqual([]);
+  expect(report.findings).toEqual([]);
   return report;
 });
 
@@ -679,7 +680,7 @@ auditRuleTest(
       "fade-over-caption",
       `<div style="${INK_BOX}"><span style="color:#ffffff;font-size:14px">Look</span>${fade}</div>`,
     );
-    expect(report.findings.filter(({ rule }) => rule === "text-over-art")).toEqual([]);
+    expect(nonEmpty(report.findings).filter(({ rule }) => rule === "text-over-art")).toEqual([]);
     return report;
   },
 );
@@ -722,7 +723,7 @@ auditRuleTest(
   "an art row clipped by its scroller does not back the ink below the scroller",
   async ({ runSnap, scratch }) => {
     const report = await auditFixture(scratch, runSnap, "clipped-art-row", `${SCROLLED_GRID("auto")}${BARE_INK_UNDER_GRID}`);
-    expect(report.findings.filter(({ rule }) => rule === "text-over-art")).toEqual([]);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["gray-on-color"]).toMatchObject({ judged: 1 });
     return report;
   },
@@ -743,7 +744,7 @@ auditRuleTest(
   "the same art row unclipped still backs the covered ink",
   async ({ runSnap, scratch }) => {
     const report = await auditFixture(scratch, runSnap, "unclipped-art-row", `${SCROLLED_GRID("visible")}${INK_UNDER_GRID}`);
-    expect(report.findings.filter(({ rule }) => rule === "text-over-art")).toEqual([]);
+    expect(nonEmpty(report.findings).filter(({ rule }) => rule === "text-over-art")).toEqual([]);
     return report;
   },
 );
@@ -765,7 +766,7 @@ auditRuleTest(
   "an art row clipped wholly out of its scroller does not back ink across the scroller's edge",
   async ({ runSnap, scratch }) => {
     const report = await auditFixture(scratch, runSnap, "art-row-clipped-out", INK_ACROSS_SCROLLER_EDGE(70, ""));
-    expect(report.findings.filter(({ rule }) => rule === "text-over-art")).toEqual([]);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["gray-on-color"]).toMatchObject({ judged: 1 });
     return report;
   },
@@ -776,7 +777,7 @@ auditRuleTest(
   "an art row inside its scroller's visible box still backs the covered ink",
   async ({ runSnap, scratch }) => {
     const report = await auditFixture(scratch, runSnap, "art-row-in-view", INK_ACROSS_SCROLLER_EDGE(38, OPAQUE_COVER));
-    expect(report.findings.filter(({ rule }) => rule === "text-over-art")).toEqual([]);
+    expect(nonEmpty(report.findings).filter(({ rule }) => rule === "text-over-art")).toEqual([]);
     return report;
   },
 );
@@ -797,7 +798,7 @@ auditRuleTest(
   "a caption scrolled out of its strip does not meet an art layer outside the strip",
   async ({ runSnap, scratch }) => {
     const report = await auditFixture(scratch, runSnap, "clipped-caption-beside-art", CLIPPED_CAPTION);
-    expect(report.findings.filter(({ rule }) => rule === "text-over-art")).toEqual([]);
+    expect(nonEmpty(report.findings).filter(({ rule }) => rule === "text-over-art")).toEqual([]);
     return report;
   },
 );
@@ -840,7 +841,7 @@ auditRuleTest(
   "a caption past a carousel edge over the wallpaper is unseen, not a manual art check",
   async ({ runSnap, scratch }) => {
     const report = await auditFixture(scratch, runSnap, "wallpaper-past-carousel", `${WALLPAPER}${PAST_CAROUSEL_EDGE(WHITE_INK)}`);
-    expect(report.findings.filter(({ rule }) => rule === "text-over-art")).toEqual([]);
+    expect(report.findings).toEqual([]);
     return report;
   },
 );
@@ -850,7 +851,7 @@ auditRuleTest(
   "a caption clipped out of its strip in view is unseen, not sampled from the neighbour's pixels",
   async ({ runSnap, scratch }) => {
     const report = await auditFixture(scratch, runSnap, "wallpaper-clipped-in-view", `${WALLPAPER}${CAPTION_CLIPPED_IN_VIEW}`);
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toEqual([]);
+    expect(report.findings).toEqual([]);
     return report;
   },
 );
@@ -861,7 +862,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const panel = '<div role="dialog" aria-label="Panel" style="position:fixed;top:0;left:0;width:400px;height:120px;background:#202020"></div>';
     const report = await auditFixture(scratch, runSnap, "wallpaper-under-panel", `${WALLPAPER}<div style="${INK_BOX}">${WHITE_INK}</div>${panel}`);
-    expect(report.findings.filter(({ rule }) => rule === "text-over-art")).toEqual([]);
+    expect(report.findings).toEqual([]);
     return report;
   },
 );
@@ -959,7 +960,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const frosted = '<div style="position:fixed;inset:0;background:rgba(255,255,255,0.3);backdrop-filter:blur(4px)"></div>';
     const report = await auditFixture(scratch, runSnap, "caption-under-frost", `${wallpaperOf("#dddddd")}${captionCard("#999999", "")}${frosted}`);
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toEqual([]);
+    expect(report.findings).toEqual([]);
     return report;
   },
 );
@@ -978,7 +979,7 @@ auditRuleTest(
     // The cover spans the caption's first few glyphs only: the left probe column falls under it, the rest do not.
     const head = '<div style="position:absolute;top:0;left:0;width:12px;height:100%;background:#000000"></div>';
     const report = await auditFixture(scratch, runSnap, "wallpaper-partly-covered", `${WALLPAPER}<div style="${INK_BOX}">${WHITE_INK}${head}</div>`);
-    expect(report.findings.filter(({ rule }) => rule === "text-over-art")).toEqual([]);
+    expect(report.findings).toEqual([]);
     return report;
   },
 );
@@ -996,7 +997,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const dialog = '<div style="position:fixed;inset:0;background:#000000"></div>';
     const report = await auditFixture(scratch, runSnap, "plate-under-dialog", `${plateCard("#dddddd", "#999999", "")}${dialog}`);
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toEqual([]);
+    expect(report.findings).toEqual([]);
     return report;
   },
 );
@@ -1014,7 +1015,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const frosted = '<div style="position:fixed;inset:0;background:rgba(255,255,255,0.3);backdrop-filter:blur(4px)"></div>';
     const report = await auditFixture(scratch, runSnap, "plate-under-frost", `${plateCard("#dddddd", "#999999", "")}${frosted}`);
-    expect(report.findings.filter(({ rule }) => rule === "contrast")).toEqual([]);
+    expect(report.findings).toEqual([]);
     return report;
   },
 );

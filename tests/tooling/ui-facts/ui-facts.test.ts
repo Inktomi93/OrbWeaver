@@ -73,7 +73,7 @@ test("an exception needs a cited ruling and then removes its site", ({ scratch }
     JSON.stringify({ entries: [{ kind: "raw-button", at: "packages/client/src/features/probe/components/x.tsx", ruling: "D336 names this button" }] }),
   );
   const facts = analyse(root, entries, null);
-  expect(facts.sites.filter((site) => site.kind === "raw-button")).toHaveLength(0);
+  expect(facts.sites).toEqual([]);
   expect(facts.excepted).toHaveLength(1);
 });
 

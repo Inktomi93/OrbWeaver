@@ -2,6 +2,7 @@
 // are what it must equal.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { JOINT_BATCH_RULINGS, jointBatchRulingOf } from "../../../tooling/src/eslint/index.ts";
 
@@ -35,7 +36,7 @@ test("the D337 group equals D337's table with its owners, and the D259 group is 
   expect(ops.length).toBeGreaterThan(0);
   expect([...opsOf("D337")].toSorted()).toEqual(ops.toSorted());
   expect(decision).toMatch(/signup statements stay under D259/u);
-  expect(opsOf("D259").filter((op) => opsOf("D337").includes(op))).toEqual([]);
+  expect(nonEmpty(opsOf("D259")).filter((op) => opsOf("D337").includes(op))).toEqual([]);
 });
 
 test("a ruling needs the op's owner among the crossed domains, by any name of the op", () => {

@@ -12,6 +12,7 @@
 // cannot silently disappear from the denominator").
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { AUDIT_ARGV, auditReport, configureRelationalCliBudget, RELATIONAL_CLI_TIMEOUT_MS, relationalDocument } from "@orb/testkit/node";
 import { expect, test } from "@orb/testkit/tooling";
 import { GRID_COMPOSITED_WITHOUT_RESAMPLE, GRID_INHERITED_LANDING } from "../../../../../tooling/src/ui-audit/lib/checks-grid.ts";
@@ -54,7 +55,7 @@ test("in Chromium Law 4 EXCLUDES promoted text by name and counts all three excl
 
   const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as GridReport;
   expect(report.populationAccounting?.["off-grid-text"]?.excluded).toEqual({ [GRID_COMPOSITED_WITHOUT_RESAMPLE]: 1, readingSurface: 1, snapped: 1 });
-  expect(report.findings.filter((finding) => finding.rule === "off-grid-text")).toEqual([]);
+  expect(nonEmpty(report.findings).filter((finding) => finding.rule === "off-grid-text")).toEqual([]);
 });
 
 /** ONE promoted layer, THREE text nodes, at the SAME quarter-pixel landing — the only difference between
@@ -118,10 +119,7 @@ test("in Chromium Law 4 EXCLUDES text under each of the three promotion shapes b
 
   expect(res.stdout).toMatch(new RegExp(`POPULATION\\s+off-grid-text candidates=3 judged=0 .*excluded\\(${GRID_COMPOSITED_WITHOUT_RESAMPLE}=3\\)`, "u"));
   const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as GridReport;
-  expect(
-    report.findings.filter((finding) => finding.rule === "off-grid-text"),
-    "no promoted layer resamples its glyphs in Chromium (§10)",
-  ).toEqual([]);
+  expect(report.findings, "no promoted layer resamples its glyphs in Chromium (§10)").toEqual([]);
 });
 
 /** Five promotion roots on the same quarter-pixel landing: backdrop-filter on the element, an absolute `::before`
@@ -151,7 +149,7 @@ test("in Chromium Law 3 EXCLUDES every promotion root by name, element or pseudo
   expect(res.stdout).not.toContain("INSTRUMENT ERROR");
   const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as GridReport;
   expect(report.populationAccounting?.["promoted-layer-offset"]?.excluded[GRID_COMPOSITED_WITHOUT_RESAMPLE], "carried in the report, not only stdout").toBe(5);
-  expect(report.findings.filter((finding) => finding.rule === "promoted-layer-offset")).toEqual([]);
+  expect(report.findings).toEqual([]);
 });
 
 /** An in-flow `::before` carrying backdrop-filter. Its backdrop edge changes with the landing (§10), so it is

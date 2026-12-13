@@ -6,7 +6,7 @@ import { appendFileSync, copyFileSync, lstatSync, mkdirSync, readdirSync, statSy
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { forEachNonEmpty } from "@orb/testkit/iso";
+import { forEachNonEmpty, nonEmpty } from "@orb/testkit/iso";
 import { ownedTempDir } from "@orb/testkit/node/helpers";
 import { expect, test } from "@orb/testkit/tooling";
 import { execGit, runGit } from "@orb/tooling/floor/git/git";
@@ -100,9 +100,9 @@ forEachNonEmpty(regenerated, "regenerated rows", (row) => {
       utimesSync(join(copy, path), COPIED_AT_SECONDS, COPIED_AT_SECONDS);
     }
     // The control: the walk saw the generator rewrite every stale output.
-    expect(outputs.filter((path) => !tracked.includes(path))).toEqual([]);
-    expect(tracked.filter((path) => matching([path], row.outputs).length === 0)).toEqual([]);
+    expect(nonEmpty(outputs).filter((path) => !tracked.includes(path))).toEqual([]);
+    expect(nonEmpty(tracked).filter((path) => matching([path], row.outputs).length === 0)).toEqual([]);
     // The checkout's own outputs are untouched: every write landed in the copy.
-    expect(checkoutOutputs.filter((path, at) => statSync(join(original, path)).mtimeMs !== checkoutStamps[at])).toEqual([]);
+    expect(nonEmpty(checkoutOutputs).filter((path, at) => statSync(join(original, path)).mtimeMs !== checkoutStamps[at])).toEqual([]);
   });
 });

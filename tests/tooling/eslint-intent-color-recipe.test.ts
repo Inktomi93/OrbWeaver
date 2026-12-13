@@ -32,7 +32,7 @@ async function findings(source: string, path: string): Promise<number> {
     },
     { filename: join(ROOT, path) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === RULE).length;
 }
 

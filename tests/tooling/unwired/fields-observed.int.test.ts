@@ -4,6 +4,8 @@
 // observed nor a finding. The sink is each send's resolved target:
 // a logger-named function that writes a file, a console look-alike and a send from the observability home to the
 // network stay findings.
+
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { FieldsReport } from "../../../tooling/src/unwired/index.ts";
 import { fieldsScan, JUDGED_WORK, libraryModule, NODE_TYPES, plantJudged } from "./_planted.ts";
@@ -100,7 +102,7 @@ test("a member sent only to a resolved observability sink is observed, and a loo
   for (const finding of ["Stashed.zqStashed unclassified", "Spilled.zqSpilled file", "Echoed.zqEchoed unclassified", "Beacon.zqBeacon wire"]) {
     expect(reported).toContain(finding);
   }
-  expect([...report.observed, ...report.unwired].filter(({ home }) => home === "BusRecord")).toEqual([]);
+  expect(nonEmpty([...report.observed, ...report.unwired]).filter(({ home }) => home === "BusRecord")).toEqual([]);
 });
 
 // A value of ours that fills a log field takes that field's sends through the carry, as the agent-sdk wire's

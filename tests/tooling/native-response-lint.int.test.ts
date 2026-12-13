@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isPlainObject } from "@orb/kit/guards";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint } from "eslint";
 import ts from "typescript";
@@ -61,7 +62,7 @@ test("tracing owns its native rejection handler without exempting raw void promi
   });
   const [qualified] = await eslint.lintText(source, { filePath, warnIgnored: true });
   expect(qualified?.fatalErrorCount).toBe(0);
-  expect(qualified?.messages.filter(({ ruleId }) => ruleId === FLOATING_RULE)).toEqual([]);
+  expect(present(qualified).messages).not.toContainEqual(expect.objectContaining({ ruleId: FLOATING_RULE }));
   const [control] = await eslint.lintText(`${source}\nvoid Promise.reject(new Error("unowned"));\n`, { filePath, warnIgnored: true });
   expect(control?.fatalErrorCount).toBe(0);
   expect(control?.messages.filter(({ ruleId }) => ruleId === FLOATING_RULE)).toHaveLength(1);

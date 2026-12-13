@@ -35,10 +35,7 @@ test("native bulk delete permissions admit only their statements and preserve sc
     };
     const verify = (input: string): readonly Linter.LintMessage[] => {
       const messages = linter.verify(input, [config], { filename: path });
-      expect(
-        messages.filter(({ fatal }) => fatal === true),
-        path,
-      ).toEqual([]);
+      expect(messages, path).not.toContainEqual(expect.objectContaining({ fatal: true }));
       return messages;
     };
     const source = readFileSync(join(repoRoot, path), "utf8");

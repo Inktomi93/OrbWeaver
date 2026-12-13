@@ -94,7 +94,7 @@ function lint(root: string, source: string): readonly string[] {
     },
     { filename: join(root, FILE) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.map(({ message }) => message);
 }
 
@@ -194,7 +194,7 @@ test.for([
 ])("the raw-id rule reports $name", ({ source, found }, { scratch }) => {
   const messages = lint(scratch, source);
   expect(messages).toHaveLength(found === null ? 0 : 1);
-  expect(messages.filter((message) => !message.includes(found ?? ""))).toEqual([]);
+  expect(messages).not.toContainEqual(expect.not.stringContaining(found ?? ""));
 });
 
 test("a message key returned to ESLint can coexist with chat and message brands", ({ scratch }) => {

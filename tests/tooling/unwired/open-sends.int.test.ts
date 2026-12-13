@@ -2,6 +2,8 @@
 // library that reads keys, a downloaded file, a library or an unseen caller that hands an object in and reads it back,
 // or a library a module augmentation types. In the provider backends a value is a provider send only when it reaches a
 // request; a parsed response and a logger field bag are not, and a literal element read of the parsed value is its read.
+
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { FieldsReport } from "../../../tooling/src/unwired/index.ts";
 import { fieldsScan, GRAPH_SOURCE, NODE_TYPES } from "./_planted.ts";
@@ -154,7 +156,7 @@ test("an open slot sends to the logger, library or file it leads to, and a backe
   }
   // The parsed reply is read through its literal element reads, so neither key is reported; the augmentation's member
   // is read by the library it augments.
-  expect([...found].filter((line) => /^(Reply\.zqDone|Reply\.zqCalls|Register\.zqMeta) /u.test(line))).toEqual([]);
+  expect(nonEmpty([...found]).filter((line) => /^(Reply\.zqDone|Reply\.zqCalls|Register\.zqMeta) /u.test(line))).toEqual([]);
   expect(report.received).toEqual([]);
 });
 

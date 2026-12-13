@@ -2,6 +2,7 @@
 // two realms that declare one global with different shapes each read their own members, and a file both programs hold
 // is walked once, in the merged program.
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { FRESH_BUILD, MEMBER_BUCKETS, scanGraph } from "../../../tooling/src/unwired/index.ts";
 import { WORLDS_APART } from "../../../tooling/src/unwired/worlds.ts";
@@ -68,5 +69,5 @@ test("the memory peak read after an apart program is named for Node", { timeout:
   const scan = await scanGraph(root, () => undefined, { ...FRESH_BUILD, profile });
   const peaks = Object.keys(scan.session.profile?.peaks ?? {});
   expect(peaks).toContain(`node rss MB after apart program ${UI_WORLD}`);
-  expect(peaks.filter((name) => name.startsWith("apart program"))).toEqual([]);
+  expect(nonEmpty(peaks).filter((name) => name.startsWith("apart program"))).toEqual([]);
 });

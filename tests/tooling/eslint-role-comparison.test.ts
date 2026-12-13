@@ -81,10 +81,7 @@ async function findings(probe: Probe, body: string, prefix = DECLARATIONS): Prom
     },
     { filename: fileName },
   );
-  expect(
-    found.filter(({ fatal }) => fatal === true),
-    body,
-  ).toEqual([]);
+  expect(found, body).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === RULE).length;
 }
 

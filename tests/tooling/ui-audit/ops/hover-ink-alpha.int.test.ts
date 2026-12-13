@@ -40,5 +40,5 @@ test("a hover rule that fades the ink alpha is judged at the blend it paints", a
 test("a hover rule that keeps the blend legible stays clean", async ({ runSnap, scratch }) => {
   const legible = await hoverReport(scratch, runSnap, "hover-alpha-legible", inkHover("0.9", "0.8"));
   expect(legible.populationAccounting?.["hover-contrast"]).toMatchObject({ judged: 1, affected: 0 });
-  expect(legible.findings.filter((finding) => finding.rule === "hover-contrast")).toEqual([]);
+  expect(legible.findings).toEqual([]);
 });

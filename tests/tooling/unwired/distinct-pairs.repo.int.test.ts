@@ -4,6 +4,7 @@
 // pair may be linked by a type name one side's declaration spells. A link only a value flow makes needs the whole census.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import ts from "typescript";
 import { distinctKey, distinctPairs, pairSides, readLedger } from "../../../tooling/src/unwired/ledger.ts";
@@ -150,5 +151,5 @@ test("a pair linked by an alias, a heritage clause or a member type counts as li
 // The shapes scan and the census key a pair with its sides in one order, so a pair written the other way round matches
 // no row and judges nothing.
 test("every distinct pair is keyed with its sides in order", () => {
-  expect(PAIRS.filter((pair) => distinctKey(...pairSides(pair)) !== pair)).toEqual([]);
+  expect(nonEmpty(PAIRS).filter((pair) => distinctKey(...pairSides(pair)) !== pair)).toEqual([]);
 });

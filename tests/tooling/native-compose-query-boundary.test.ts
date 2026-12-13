@@ -4,6 +4,7 @@
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { afterAll, beforeAll } from "vitest";
 import type { Violation } from "./_native-cruise.ts";
@@ -164,7 +165,7 @@ test("the shared run resolves every planted module and reports only planted viol
   expect(unresolvable(cases)).toEqual([]);
   const plantedPaths = new Set(planted.flatMap(({ paths }) => paths));
   expect(cases.length).toBeGreaterThan(0);
-  expect(cases.filter(({ from }) => !plantedPaths.has(from))).toEqual([]);
+  expect(nonEmpty(cases).filter(({ from }) => !plantedPaths.has(from))).toEqual([]);
 });
 
 test.for(planted)("native entry query ownership judges $name", (row) => {

@@ -115,7 +115,7 @@ function lint(root: string, file: string, source: string, library?: { readonly n
     },
     { filename: join(root, file) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.map(({ message }) => message);
 }
 
@@ -545,7 +545,7 @@ test.for([
 ])("the cast rule reports $name", ({ source, found }, { scratch }) => {
   const messages = lint(scratch, FILE, source);
   expect(messages).toHaveLength(found === null ? 0 : 1);
-  expect(messages.filter((message) => !message.includes(found ?? ""))).toEqual([]);
+  expect(messages).not.toContainEqual(expect.not.stringContaining(found ?? ""));
 });
 
 test("a mint home makes a number brand from a plain number; the same line elsewhere is refused", ({ scratch }) => {

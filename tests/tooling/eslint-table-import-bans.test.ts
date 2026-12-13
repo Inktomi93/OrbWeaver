@@ -39,10 +39,7 @@ async function counts(path: string, source: string): Promise<Record<Rule, number
     },
     { filename: path },
   );
-  expect(
-    messages.filter(({ fatal }) => fatal),
-    source,
-  ).toEqual([]);
+  expect(messages, source).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return Object.fromEntries(RULES.map((rule) => [rule, messages.filter((message) => message.ruleId === rule).length])) as Record<Rule, number>;
 }
 
