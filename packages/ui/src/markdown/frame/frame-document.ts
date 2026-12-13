@@ -9,8 +9,8 @@
 
 import type { ReactElement } from "react";
 import { createElement, useEffect, useEffectEvent, useState } from "react";
-import type { FrameFault } from "../../content/sandbox-frame/frame-fault.ts";
-import { FrameRendererUnavailableError, isFrameRendererUnavailable, reportFrameFault } from "../../content/sandbox-frame/frame-fault.ts";
+import type { FrameFault } from "#lib";
+import { FrameRendererUnavailableError, isFrameRendererUnavailable, reportFrameFault } from "#lib";
 import { FrameDocumentContext } from "./frame-document-context.ts";
 
 /** Where one frame document stands: rendering, rendered and finished, or failed with the fault its frame shows. */

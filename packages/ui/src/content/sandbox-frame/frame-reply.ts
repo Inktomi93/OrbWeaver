@@ -15,7 +15,7 @@
 // hover colour or a marker rule still travels. A selector the parser refuses is kept rather than guessed at.
 
 import { clampCardFrameRootAttributes, clampCardFrameThemeTokens } from "@orb/kit/card-frame";
-import { LIVE_TOKEN_ROOT_ATTRIBUTE } from "#lib";
+import { LIVE_TOKEN_ROOT_ATTRIBUTE, reportFrameDegrade } from "#lib";
 
 // The frame's own rules over the app's: the reply sits inside its bubble, so the frame paints no second surface,
 // and the bubble slot keeps only its reading typography; the body's root carries `data-frame-reply`
@@ -71,7 +71,8 @@ function isAppSheet(sheet: CSSStyleSheet): boolean {
   return owner instanceof HTMLStyleElement && owner.dataset["viteDevId"] !== undefined;
 }
 
-// The sheet's rules, or none when the CSSOM refuses to read them (a cross-origin sheet throws `SecurityError`).
+// The sheet's rules, or none when the CSSOM refuses to read them (a cross-origin sheet throws `SecurityError`): a
+// degrade the frame draws without (D375).
 function readableRules(sheet: CSSStyleSheet): readonly CSSRule[] {
   try {
     return [...sheet.cssRules];
@@ -79,11 +80,13 @@ function readableRules(sheet: CSSStyleSheet): readonly CSSRule[] {
     if (!(error instanceof DOMException && error.name === CSSOM_REFUSAL)) {
       throw error;
     }
+    reportFrameDegrade("stylesheet-unreadable", error);
     return [];
   }
 }
 
-// A selector the frame's parser does not take (it throws `SyntaxError`) keeps its rule, since its match cannot be read.
+// A selector the frame's parser does not take (it throws `SyntaxError`) keeps its rule, since its match cannot be read:
+// a degrade (D375).
 function canMatch(selectorText: string, document: Document): boolean {
   try {
     return document.querySelector(selectorText.replaceAll(UNMATCHABLE_STATE, "")) !== null;
@@ -91,6 +94,7 @@ function canMatch(selectorText: string, document: Document): boolean {
     if (!(error instanceof DOMException && error.name === SELECTOR_REFUSAL)) {
       throw error;
     }
+    reportFrameDegrade("selector-unparsed", error);
     return true;
   }
 }

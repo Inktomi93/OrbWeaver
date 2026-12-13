@@ -67,7 +67,7 @@
     "./log-viewer": "./src/primitives/log-viewer/index.ts",
     "./macro-textarea": "./src/primitives/macro-textarea/index.ts",
     "./markdown": "./src/markdown/index.ts",
-    "./frame-fault": "./src/content/sandbox-frame/frame-fault.ts",
+    "./frame-fault": "./src/lib/frame-fault.ts",
     "./frame-markdown": "./src/markdown/frame/index.ts",
     "./media-grid": "./src/primitives/media-grid/index.ts",
     "./media-tile-grid": "./src/primitives/media-tile-grid/index.ts",

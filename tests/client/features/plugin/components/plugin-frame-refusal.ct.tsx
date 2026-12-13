@@ -208,7 +208,8 @@ for (const fault of MINT_FAULT_CLASSES) {
     });
     const component = await mount<typeof PluginFrameTextScaleStory>(STORY, { width: STORY_WIDTH, fontScale: 1 });
     try {
-      const notice = page.locator(`[data-slot="plain-notice"][data-reason="${fault}"]`);
+      // The notice draws inside the surface's attribution shell, the group its plugin and title name.
+      const notice = page.getByRole("group", { name: FRAME_TITLE, exact: true }).locator(`[data-slot="plain-notice"][data-reason="${fault}"]`);
       await notice.scrollIntoViewIfNeeded();
       await expect(notice).toBeVisible();
       // The notice names its class in copy and offers no control, since no setting changes a fault.

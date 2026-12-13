@@ -15,6 +15,7 @@ import { CARD_FRAME_MINTS_IN_FLIGHT, CARD_FRAME_ROUTE, cardFrameMintResponseSche
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { viewerRunsCardScripts } from "@orb/contracts/settings";
 import type { CharacterId } from "@orb/kit/ids";
+import { parseJsonText } from "@orb/kit/json";
 import type { FrameFault, FrameFloorFault, FrameKind, FrameMintFault } from "@orb/ui/frame-fault";
 import { isFrameMintUnreachable, reportFrameFault } from "@orb/ui/frame-fault";
 import { useQuery } from "@tanstack/react-query";
@@ -22,7 +23,6 @@ import { useEffect, useState } from "react";
 import type { z } from "zod";
 import { surfaceDeferredFailure } from "#lib";
 import { forgetIfCurrent, rememberBounded } from "./bounded-memo.ts";
-import { readJsonBody } from "./http-error.ts";
 import { roomRosterOptions, useTRPC } from "./trpc.ts";
 import { useGatedQuery } from "./use-gated-query.ts";
 
@@ -102,7 +102,8 @@ async function mintCardFrame(body: string): Promise<MintAnswer | MintRefusal> {
   }
 }
 
-// The mint's faults are D375's mint classes; an error no predicate recognises rejects to the error boundary.
+// The mint's faults are D375's mint classes; an error no predicate recognises rejects, and the hook throws it to the
+// surface's error boundary.
 async function postMint(body: string): Promise<MintAnswer | MintRefusal> {
   let response: Response;
   try {
@@ -120,7 +121,17 @@ async function postMint(body: string): Promise<MintAnswer | MintRefusal> {
   if (!response.ok) {
     return { fault: "mint-refused" };
   }
-  const parsed = cardFrameMintResponseSchema.safeParse(await readJsonBody(response));
+  // A body the network drops mid-read is the network's fault, not a refusal.
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (error) {
+    if (!isFrameMintUnreachable(error)) {
+      throw error;
+    }
+    return { fault: "mint-unreachable" };
+  }
+  const parsed = cardFrameMintResponseSchema.safeParse(parseJsonText(text));
   return parsed.success ? { url: parsed.data.url, granted: parsed.data.granted } : { fault: "mint-refused" };
 }
 
@@ -240,7 +251,9 @@ function useCardFrameMint(request: CardFrameRequest | undefined, attempt: number
   // during RENDER (`resolved.key !== key ⇒ pending`) instead of by a synchronous `setState` inside the
   // effect — which is a cascading render, and which React's own lint bans. So the only `setState` here is
   // the async one in the mint's callback: the legitimate "an external system answered" shape.
-  const [resolved, setResolved] = useState<{ readonly key: string; readonly answer: MintAnswer | MintRefusal } | undefined>(undefined);
+  const [resolved, setResolved] = useState<
+    { readonly key: string; readonly answer: MintAnswer | MintRefusal } | { readonly key: string; readonly defect: unknown } | undefined
+  >(undefined);
   // The serialized body and its attempt key are the effect's dependencies — strings, so they compare by value
   // where `request` (a fresh object every render) would re-mint on every paint.
   const body = request === undefined ? undefined : JSON.stringify(cardFrameMintBody(request));
@@ -253,8 +266,9 @@ function useCardFrameMint(request: CardFrameRequest | undefined, attempt: number
     let live = true;
     const pending = minted.get(key) ?? mintCardFrame(body);
     rememberBounded(minted, key, pending, MINTED_CACHE_CAP);
-    // `mintCardFrame` answers every mint fault by its class (D375); `.catch` owns an unrecognised error and a throw
-    // from the callback, both of which reach the error boundary.
+    // `mintCardFrame` answers every mint fault by its class (D375). An unrecognised error is held and thrown during the
+    // next render, so it reaches the surface's error boundary; an unmounted frame has no boundary, so its error goes to
+    // the page's global handler.
     pending
       .then((settled) => {
         // A FAILED MINT IS NOT AN ANSWER, so it must not be remembered as one: caching a 401, an offline blip or a
@@ -269,7 +283,14 @@ function useCardFrameMint(request: CardFrameRequest | undefined, attempt: number
           setResolved({ key, answer: settled });
         }
       })
-      .catch(surfaceDeferredFailure);
+      .catch((error: unknown) => {
+        forgetIfCurrent(minted, key, pending);
+        if (live) {
+          setResolved({ key, defect: error });
+        } else {
+          surfaceDeferredFailure(error);
+        }
+      });
     return (): void => {
       live = false;
     };
@@ -283,6 +304,9 @@ function useCardFrameMint(request: CardFrameRequest | undefined, attempt: number
   }
   if (key === undefined || resolved?.key !== key) {
     return { state: "pending" };
+  }
+  if ("defect" in resolved) {
+    throw resolved.defect;
   }
   const { answer } = resolved;
   return "fault" in answer ? { state: "faulted", fault: answer.fault } : { state: "routed", url: answer.url, granted: answer.granted };

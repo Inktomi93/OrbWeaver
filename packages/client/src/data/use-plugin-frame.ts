@@ -18,12 +18,12 @@ import { CSRF_HEADER } from "@orb/contracts/identity";
 import type { PluginFrameMintRequest, pluginFrameMintRequestSchema } from "@orb/contracts/plugin";
 import { PLUGIN_FRAME_ROUTE, pluginFrameMintResponseSchema } from "@orb/contracts/plugin";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
+import { parseJsonText } from "@orb/kit/json";
 import type { FrameMintFault } from "@orb/ui/frame-fault";
 import { isFrameMintUnreachable, reportFrameFault } from "@orb/ui/frame-fault";
 import { useEffect, useState } from "react";
 import type { z } from "zod";
 import { surfaceDeferredFailure } from "#lib";
-import { readJsonBody } from "./http-error.ts";
 
 export type PluginFrameRequest = Readonly<z.input<typeof pluginFrameMintRequestSchema>> & Pick<PluginFrameMintRequest, "pluginId">;
 
@@ -48,7 +48,7 @@ type MintAnswer = Exclude<PluginFrameMint, { readonly state: "pending" }>;
 const PENDING: PluginFrameMint = { state: "pending" };
 
 /** POST one serialized mint body; a mint the network or the server refuses, or an answer that is not a mint, resolves
- *  to its fault (D375). Any other error rejects to the error boundary. */
+ *  to its fault (D375). Any other error rejects, and the hook throws it to the surface's error boundary. */
 async function mintPluginFrame(body: string): Promise<MintAnswer> {
   let response: Response;
   try {
@@ -66,7 +66,17 @@ async function mintPluginFrame(body: string): Promise<MintAnswer> {
   if (!response.ok) {
     return { state: "faulted", fault: "mint-refused" };
   }
-  const parsed = pluginFrameMintResponseSchema.safeParse(await readJsonBody(response));
+  // A body the network drops mid-read is the network's fault, not a refusal.
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (error) {
+    if (!isFrameMintUnreachable(error)) {
+      throw error;
+    }
+    return { state: "faulted", fault: "mint-unreachable" };
+  }
+  const parsed = pluginFrameMintResponseSchema.safeParse(parseJsonText(text));
   return parsed.success ? { state: "routed", url: parsed.data.url } : { state: "faulted", fault: "mint-refused" };
 }
 
@@ -97,7 +107,9 @@ function revokeFrameInBackground(url: string): void {
  * which is a cascading render and which React's own lint bans. The `useCardFrame` mint's shape, for the same reason.
  */
 export function usePluginFrameMint(request: PluginFrameRequest | undefined): PluginFrameMint {
-  const [resolved, setResolved] = useState<{ readonly body: string; readonly answer: MintAnswer } | undefined>(undefined);
+  const [resolved, setResolved] = useState<
+    { readonly body: string; readonly answer: MintAnswer } | { readonly body: string; readonly defect: unknown } | undefined
+  >(undefined);
   const body = request === undefined ? undefined : JSON.stringify(pluginFrameMintBody(request));
 
   useEffect(() => {
@@ -107,8 +119,9 @@ export function usePluginFrameMint(request: PluginFrameRequest | undefined): Plu
     let live = true;
     let handle: string | undefined;
     const pending = mintPluginFrame(body);
-    // `mintPluginFrame` answers every mint fault by its class; `.catch` owns an unrecognised error and a throw from
-    // the callback.
+    // `mintPluginFrame` answers every mint fault by its class (D375). An unrecognised error is held and thrown during
+    // the next render, so it reaches the surface's error boundary; an unmounted surface has no boundary, so its error
+    // goes to the page's global handler.
     pending
       .then((answer) => {
         if (answer.state === "faulted") {
@@ -123,7 +136,13 @@ export function usePluginFrameMint(request: PluginFrameRequest | undefined): Plu
           setResolved({ body, answer });
         }
       })
-      .catch(surfaceDeferredFailure);
+      .catch((error: unknown) => {
+        if (live) {
+          setResolved({ body, defect: error });
+        } else {
+          surfaceDeferredFailure(error);
+        }
+      });
     return (): void => {
       live = false;
       if (handle !== undefined) {
@@ -134,5 +153,11 @@ export function usePluginFrameMint(request: PluginFrameRequest | undefined): Plu
 
   // A handle NEVER outlives the bytes it was minted for: a theme flip or a different surface changes `body`,
   // and until the new mint answers the mint is pending.
-  return body !== undefined && resolved?.body === body ? resolved.answer : PENDING;
+  if (body === undefined || resolved?.body !== body) {
+    return PENDING;
+  }
+  if ("defect" in resolved) {
+    throw resolved.defect;
+  }
+  return resolved.answer;
 }

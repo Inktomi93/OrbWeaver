@@ -12,9 +12,9 @@ import {
 } from "@orb/kit/card-frame";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { FrameFloorFault } from "#lib";
 import { cn } from "#lib";
 import { cssVar } from "#tokens";
-import type { FrameFloorFault } from "./frame-fault.ts";
 import { gateFrameFocus, holdsAdmittedFocus } from "./frame-focus.ts";
 import { buildSrcDoc } from "./srcdoc.ts";
 

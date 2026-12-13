@@ -13,7 +13,7 @@ plan: typed-enforcers
 
 ## What
 
-A control's label lives in one of three client tables: SAMPLING_KNOB_CATALOG, SAMPLING_FLAG_LABELS, or KNOB_LABELS in packages/client/src/features/preset/lib/effective-knobs.ts, which is a Record\<string, string>. knobLabel takes a string, searches with find and falls back to the raw key, so carryReasoning, reasoningSeed, quality and providerContextCompression have no label and print their code name.
+A control's label lives in one of three client tables: the sampler catalog, the sampler flag labels, or the knob label map in the preset effective-knobs module, which is a Record\<string, string>. knobLabel takes a string, searches with find and falls back to the raw key, so carryReasoning, reasoningSeed, quality and providerContextCompression have no label and print their code name.
 
 ## Why
 

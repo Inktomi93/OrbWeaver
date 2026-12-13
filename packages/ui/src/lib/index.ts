@@ -75,6 +75,8 @@ export {
   FOCUS_RING_WITHIN,
   FOCUS_RING_WITHIN_INSET,
 } from "./focus-ring.ts";
+export type { FrameDegrade, FrameFault, FrameFloorFault, FrameKind, FrameMintFault } from "./frame-fault.ts";
+export { FrameRendererUnavailableError, isFrameRendererUnavailable, reportFrameDegrade, reportFrameFault } from "./frame-fault.ts";
 export { GROUND, WALLPAPER_PLATE } from "./ground.ts";
 export { HOVER_CUE, HOVER_DIM, HOVER_REVEAL, HOVER_SWAP, HOVER_YIELD, INERT_UNTIL_HOVER } from "./hover-reveal.ts";
 export { createKeyboardInsetReader, subscribeKeyboardInset } from "./keyboard-inset.ts";

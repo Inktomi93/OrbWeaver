@@ -358,15 +358,13 @@ const LAYER_DIRECTION = LAYER_ROWS.map(
 const UI_FRAME_MARKDOWN_FRAME_ONLY: IForbiddenRuleType = {
   name: "ui-frame-markdown-frame-only",
   severity: "error",
-  // The test renders the frame lift in node, and the story mounts the document builder under the app error boundary: the
-  // one production importer builds its document only in a mounted effect behind the card-frame mint, so neither the
-  // lift nor a builder defect can be reached through it.
+  // The test renders the frame lift in node: the one production importer builds its document only in a mounted effect
+  // behind the card-frame mint, so no node test can reach the lift through it.
   from: {
     pathNot: [
       "^packages/ui/src/markdown/frame/",
       "^packages/client/src/features/chat/components/reply-frame\\.tsx$",
       "^tests/ui/markdown/frame-lift\\.dom\\.test\\.ts$",
-      "^tests/client/features/chat/components/_frame-document-stories\\.tsx$",
     ],
   },
   to: { path: "^packages/ui/src/markdown/frame/" },
@@ -1861,7 +1859,7 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/preset/lib/template-rows.ts": "TEMPLATE_KIND_LABEL: the display word a template's kind chip and its list kicker print",
   },
   "tests/client/features/preset/components/sampler-order-grip-pairing.ct.tsx": {
-    "packages/client/src/features/preset/lib/sampling-knob-catalog.ts": "SAMPLING_FLAG_LABELS: the sampler order list's accessible name",
+    "packages/client/src/features/preset/lib/preset-control-copy.ts": "knobLabel: the sampler order list's accessible name",
   },
   "tests/client/features/config/lib/theme-css-warnings.test.ts": {
     "packages/client/src/features/config/lib/theme-css-warnings.ts":

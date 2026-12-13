@@ -1,13 +1,13 @@
 import type { CardSpanOrigin } from "@orb/kit/content";
 import type { ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
+import type { FrameFloorFault } from "#lib";
 import { cn } from "#lib";
 import { Button } from "#primitives/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "#primitives/collapsible";
 import { Dialog, DialogClose, DialogPopup, DialogTitle } from "#primitives/dialog";
 import { ChevronDown, ChevronUp, Code, Expand, Icon, X } from "#primitives/icons";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "#primitives/tooltip";
-import type { FrameFloorFault } from "../sandbox-frame/frame-fault.ts";
 import { SandboxFrame, useSandboxTheme } from "../sandbox-frame/index.ts";
 import { IMMERSIVE_CARD_LABELS } from "./control-labels.ts";
 import { immersiveCardVariants } from "./variants.ts";

@@ -9,7 +9,8 @@
 // and 300% text on a phone instead of clipping.
 //
 // A hostile frame is played by evaluating in the frame's own document: `parent.postMessage` from there is exactly
-// what a reply's own script could send.
+// what a reply's own script could send. An error the frame document builder does not recognise reaches the
+// transcript's error boundary, while a stylesheet the browser refuses to read only drops its rules (D375).
 
 import { spawn } from "node:child_process";
 import type { MessageView } from "@orb/contracts/chat";
@@ -982,6 +983,53 @@ test("a handle that is gone again after its fresh mint leaves the reply on the i
   await expect(page.locator(faultNotice("handle-lost"))).toHaveCount(1);
   // Given up: no third mint and no further serve.
   expect([traffic.mints, traffic.serves]).toEqual([2, 2]);
+});
+
+// The browser's stylesheet object model fails one way per case when the page reads an app stylesheet's rules, which is
+// what the frame document builder does while it builds a reply's look. A `SecurityError` is the refusal the builder
+// recognises; any other error is a defect.
+const CSSOM_FAILURES = { recognised: "SecurityError", unrecognised: "TypeError" } as const;
+
+async function failAppStylesheetReads(page: Page, failure: (typeof CSSOM_FAILURES)[keyof typeof CSSOM_FAILURES]): Promise<void> {
+  await page.addInitScript((kind) => {
+    const read: ((this: CSSStyleSheet) => CSSRuleList) | undefined = Object.getOwnPropertyDescriptor(CSSStyleSheet.prototype, "cssRules")?.get;
+    Object.defineProperty(CSSStyleSheet.prototype, "cssRules", {
+      configurable: true,
+      get(this: CSSStyleSheet): CSSRuleList {
+        if (this.ownerNode instanceof HTMLLinkElement || read === undefined) {
+          throw kind === "SecurityError" ? new DOMException("planted", "SecurityError") : new TypeError("planted");
+        }
+        return read.call(this);
+      },
+    });
+  }, failure);
+}
+
+test("an unrecognised error while the frame document builds reaches the transcript's error boundary, never the frame's error state", async ({
+  corpus,
+  mount,
+  page,
+}) => {
+  const room = await openStyledRoom(STYLED_BODY);
+  await using root = room.root;
+  await using traffic = await serveRoom(page, root, corpus);
+  await failAppStylesheetReads(page, CSSOM_FAILURES.unrecognised);
+  await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
+  // The boundary keeps its status line once it has caught an error; the reply never answered with a fault notice.
+  await expect(page.locator('[data-slot="query-boundary-status"]')).toHaveCount(1);
+  await expect(page.locator('[data-slot="plain-notice"]')).toHaveCount(0);
+  expect(traffic.mints).toBe(0);
+});
+
+test("a stylesheet the browser refuses to read is a degrade: the reply still frames, with no error state", async ({ corpus, mount, page }) => {
+  const room = await openStyledRoom(STYLED_BODY);
+  await using root = room.root;
+  await using _traffic = await serveRoom(page, root, corpus);
+  await failAppStylesheetReads(page, CSSOM_FAILURES.recognised);
+  await mount<typeof RoutedCardTextScaleStory>(STORY, { chatId: room.chatId, fontScale: 1 });
+  await expect(page.frameLocator(`${REPLY_FRAME} ${SANDBOX}`).locator("#w6p-location")).toHaveText("Camelot · Great Hall");
+  await expect(page.locator('[data-slot="query-boundary-status"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="plain-notice"]')).toHaveCount(0);
 });
 
 test("a reply whose mint the server refuses reads on the inert path and says its frame could not draw", async ({ corpus, mount, page }) => {

@@ -1,6 +1,6 @@
-// A patch key a model authored is read as the patch's own key, and the merge answers a state only once the snapshot
-// state's schema parsed it. A key named like an inherited object member (`constructor`) is no keyed plane and never
-// reaches the state; a `null` cleared onto a non-nullable leaf is refused as data.
+// The merge answers a state only once the snapshot state's schema parsed it. A patch key named like an inherited object
+// member (`constructor`) lands in the merged object as a plain key and the parse drops it, so it never reaches the
+// state; a `null` cleared onto a non-nullable leaf is refused as data.
 // @subject packages/server/src/domain/rpg/substrate/merge.ts
 
 import type { RpgSnapshotState } from "@orb/contracts/rpg";
