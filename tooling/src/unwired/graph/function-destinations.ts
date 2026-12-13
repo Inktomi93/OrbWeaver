@@ -1,7 +1,9 @@
 // The file a leaving contracts declaration moves into, from its home and where its readers sit, or the options a ruling
 // picks from when the law names no single file.
 // - A one-domain row goes to the domain's substrate. A server area above the domain tier reaches it through the domain's
-//   door; an area at or below it cannot, so the row goes to the module of that lowest area its readers sit in.
+//   door; an area at or below it cannot. infra is the I/O adapter tier (Core-0 §3) and a contracts declaration does no
+//   I/O, so such a row goes to server primitives, below every reader and lawful for a substrate to import, in the module
+//   named after the one module its lowest readers share.
 // - A client row goes to the one feature's `lib/` that reads it, else to the client `lib/` floor every tier may import
 //   (`docs/law/client-architecture-lockdown.md` §3).
 // - An inference row goes to the lowest area in `INFERENCE_TIERS` that reads it, which every higher reader may import;
@@ -97,14 +99,15 @@ const modulesUnder = (root: string, files: readonly string[]): readonly string[]
     ...new Set(files.flatMap((file) => (file.startsWith(root) && file.slice(root.length).includes("/") ? [file.slice(root.length).split("/")[0] ?? ""] : []))),
   ].toSorted();
 
-function oneModule(root: string, files: readonly string[], file: string): Destination {
+// The one module under `root` the readers sit in, as the same-named module under `into`; a ruling otherwise.
+function oneModule(root: string, files: readonly string[], file: string, into = root): Destination {
   const modules = modulesUnder(root, files);
   const [only] = modules;
   if (modules.length === 1 && only !== undefined) {
-    return planned(`${root}${only}/${fileBase(file)}`);
+    return planned(`${into}${only}/${fileBase(file)}`);
   }
   return ruling(
-    modules.length === 0 ? [`${root}${areaOf(file)}/${fileBase(file)}`, STAY_IN_CONTRACTS] : modules.map((each) => `${root}${each}/${fileBase(file)}`),
+    modules.length === 0 ? [`${into}${areaOf(file)}/${fileBase(file)}`, STAY_IN_CONTRACTS] : modules.map((each) => `${into}${each}/${fileBase(file)}`),
   );
 }
 
@@ -145,7 +148,7 @@ function packageDestination(file: string, { target, files }: Placed, consumers: 
     const below = belowDoor(consumers);
     return below === undefined
       ? planned(`${DOMAIN_ROOT}${one}/${DOMAIN_LOGIC}/${file.slice(file.lastIndexOf("/") + 1)}`)
-      : oneModule(`${SERVER_ROOT}${below}/`, files, file);
+      : oneModule(`${SERVER_ROOT}${below}/`, files, file, `${SERVER_ROOT}${PRIMITIVES_AREA}/`);
   }
   switch (one) {
     case "client":

@@ -219,7 +219,7 @@ test("each contracts function gets its home from its whole-program consumers, an
     "packages/contracts/src/rpg/engine.ts:HP_LIMIT -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:buildNotes -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:buildPrompt -> packages/server/src/domain/rpg/substrate/engine.ts",
-    "packages/contracts/src/rpg/engine.ts:cacheHp -> packages/server/src/infra/cache/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:cacheHp -> packages/server/src/primitives/cache/engine.ts",
     "packages/contracts/src/rpg/engine.ts:capHp -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:healSheet -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:keyPart -> packages/server/src/domain/rpg/substrate/engine.ts",
