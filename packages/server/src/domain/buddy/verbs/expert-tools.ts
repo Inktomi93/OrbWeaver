@@ -109,9 +109,15 @@ const findRulesArgs = z.strictObject({
 const explainRuleArgs = z.strictObject({
   ruleRef: z.string().describe("The rule's id, as find_rules lists it."),
 });
-const listRulePresetsArgs = z.strictObject({
-  presetRef: z.string().optional().describe('One rule preset\'s id, as list_rule_presets lists it; leave it out, or say "all", to list every rule preset.'),
-});
+// The ids ride in the argument's own description, so a model that fills the argument reads the refs it may name
+// instead of inventing one; the refusal below carries them again for a model that guessed anyway.
+const listRulePresetsArgsFor = (presetIds: readonly string[]): z.ZodObject<{ presetRef: z.ZodOptional<z.ZodString> }, z.core.$strict> =>
+  z.strictObject({
+    presetRef: z
+      .string()
+      .optional()
+      .describe(`One rule preset's id, exactly one of ${presetIds.join(", ")}; leave it out, or say "all", to list every rule preset.`),
+  });
 const listPaneArgs = z.strictObject({
   group: z.string().optional().describe("A settings pane such as chat-behavior; leave it out to list every pane."),
 });
@@ -380,7 +386,10 @@ function listRulePresets(presets: readonly RulePresetView[], presetRef: string |
   }
   const preset = presets.find((candidate) => candidate.id === ref);
   return preset === undefined
-    ? { ok: false, error: `list_rule_presets: there is no rule preset ${ref}; list_rule_presets with no presetRef lists them` }
+    ? {
+        ok: false,
+        error: `list_rule_presets: there is no rule preset ${ref}; the rule presets are ${presets.map((row) => row.id).join(", ")}; list_rule_presets with no presetRef lists them`,
+      }
     : { ok: true, value: preset };
 }
 
@@ -513,7 +522,7 @@ export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraf
       area: "chat",
       description:
         "List the shipped rule presets, each by what it does, its scope, what it spends and its knob keys; name one id to read its knobs in full. A rule preset is a tested automation pattern the user can add instead of a hand-written rule; proposing one keeps its scope and lineage.",
-      argsSchema: listRulePresetsArgs,
+      argsSchema: listRulePresetsArgsFor(ctx.expertOps.listRulePresets().map((row) => row.id)),
       handler: async ({ presetRef }, exec) => {
         await requireCallerAgent(ctx, exec.principal.userId);
         return listRulePresets(ctx.expertOps.listRulePresets(), presetRef);

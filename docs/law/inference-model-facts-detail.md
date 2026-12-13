@@ -6,13 +6,17 @@ updated: 2026-12-08
 
 # Inference model facts: the shapes, the record, the axes and the boundary
 
-What the inference package is for and where it ends. This doc is the one home of the package's goal, its standards, its boundary and the typed shapes that build them, followed by the fact record, the per-axis planners and the package layout. `docs/law/Tier-3b-Providers.md` holds the axes, dispatch, resolution and the invariants. The Decisions in `docs/plans/model-facts/design.md` give the reason behind each shape.
+What the inference package is for and where it ends. This doc is the one home of the package's goal, its standards, its boundary and the typed shapes that build them, followed by the fact record, the per-axis planners and the package layout. `docs/law/Tier-3b-Providers.md` holds the axes, dispatch, resolution and the invariants. "Decisions" below gives the reason behind each shape, and "Settled questions" lists what was rejected.
 
 ## What is inference, and what is not
 
 ### The goal
 
 The compiler does the work. Code never branches on a vendor, server, wire or api name: it reads a fact, and a new member of any union fails `tsc` at every table that handles it. A true Custom OpenAI-compatible endpoint is fully user-declared: the user states its routes, its server type, its samplers and its parameters, and no code asks which server it is.
+
+A fact about a model is stated once and read by every route that serves it, with its source shown. A route states only what differs about that route. A provider is data, a protocol is a table row, and an axis with a send-side spelling is a pure planner that proposes the spellings a route can carry. The next provider, model, route or axis is a data change, never a new branch.
+
+Every stated thing has a witness: carried, or refused by name. Every reported thing has a reader. A system that cannot tell "not asked for" from "asked for and lost" renders the second as the first. So the record keeps every attempt, a refusal carries its kind, an unmodelled frame warns (standard 6), the SDK's warnings are forwarded, and a capability leaf with no reader is deleted instead of kept as a promise.
 
 ### The standards
 
@@ -24,7 +28,7 @@ The compiler does the work. Code never branches on a vendor, server, wire or api
 6. **An unknown field or frame warns and never breaks a turn.** A wire gives everything it receives one of three verdicts. Mapped: a table row says what it is and where it goes. Witnessed: an unknown extra field on a frame the wire reads, or an unknown frame or item type, is passed over with an `unmodelled_wire_field` warning naming the key and the route (`WARNING_CODE` in `packages/contracts/src/inference/warnings.ts`, raised by `packages/inference/src/backends/wire/unmodelled-witness.ts`), logged once per route and key, and the wire capture holds the bytes. Refused: the turn fails naming the frame and the route only when the unread thing is the answer, such as a turn that ends with no content after an unmodelled frame. A new vendor spelling becomes a table row once a warning shows it.
 7. **A closed vocabulary is declared once.** It is one `as const` tuple, and its union types every list, set, prefix and table over it. A second schema, id list or option shape is derived from the first (`z.infer`, `.extend`, `.pick`, a mapped type), never re-listed, so a new member cannot reach one copy and miss the other.
 8. **A key is spelled once.** A request body key, a span or log event name, an env name or a label separator lives in one constant, and every writer and reader imports it. A built-in provider id is a constant or a literal typed by `BuiltinProviderId` (`packages/inference/src/capability/sources/rows.ts`), so `tsc` checks it. Narrow the package's own error classes with `instanceof`, never by their `name`.
-9. **No silent default.** A value the input does not state is refused or recorded absent, never invented: no `?? 0` score, no fallback device, no fallback permission. A guess is an `estimated` attempt that names itself (decision 11 in `docs/plans/model-facts/design.md`).
+9. **No silent default.** A value the input does not state is refused or recorded absent, never invented: no `?? 0` score, no fallback device, no fallback permission. A guess is an `estimated` attempt that names itself. A large default for an unstated limit and a zero read as infinity are the same defect.
 10. **A rule two backends share is one function.** Each backend calls it and never carries a copy: the 403 rule, the compose ask and the role floor are each one home (see "The shapes, as built").
 
 The connection and preset split, setting by setting:
@@ -95,7 +99,7 @@ Assignability alone cannot catch a depth error, because a wrong recursion round-
 
 Every axis gets the same four things, or a stated reason it does not need them: capability shape, planner, request spelling and reply normalisation. The generic is a default; the specific is a statement. A fact moves up to the model only when it is the same on every route. Sampling, tools, structured output, reasoning, turns, cache and price are the route's.
 
-A planner is pure, reads only the folded capability and the resolved route's features, and returns its candidate spellings for this route or every named reason it cannot. A backend sends the plan and spells nothing of its own. A `Record<Wire, …>` holds only what is the same for every server on that wire; a fact that can differ between two servers on one wire or api is a route feature or a curated row.
+A planner is pure, reads only the folded capability and the resolved route's features, and returns its candidate spellings for this route or every named reason it cannot. A backend sends the plan and spells nothing of its own: a backend that spells a shape is the defect, and so is a per-provider operation. Only an axis with a send-side spelling gets a planner. Limits and price are data. Token counting is a planner because the mechanism is the route's. A `Record<Wire, …>` holds only what is the same for every server on that wire; a fact that can differ between two servers on one wire or api is a route feature or a curated row.
 
 | axis | planner | role |
 | - | - | - |
@@ -163,6 +167,26 @@ The shell may import the wire and the floor, the wire may import the floor only,
 
 The arbitraries are in `tests/support/node/arbitraries/inference.ts`.
 
+**Every planner and backend case runs two servers on one wire and api that state different features, and asserts each gets its own answer.** A matrix over apis alone cannot fail on a fact keyed by api. A mutation target lands in the same change as the file it names.
+
+## Decisions
+
+Each ruling carries its reason, so an author can overturn it knowingly.
+
+- **A fact is model-intrinsic or route-scoped, and the two are never conflated.** The same weights behave differently per protocol: OpenRouter's chat endpoint refuses a thinking-off request its Messages endpoint accepts (`packages/inference/src/capability/sources/measured/openrouter.ts`), and its catalog advertises sampler knobs the upstream strips (`packages/inference/src/capability/sources/advertised/openrouter.ts`). Conflating them leaks both ways.
+- **The connection offers its server's routes and resolves exactly one `(wire, api, model)` per request. It stores no chosen route.** One server speaking chat, responses and an Anthropic format would otherwise need several rows, connections and copies of one key. The pin is the `connection.api` override.
+- **The row holds the server-level features; each route holds its wire, dialect, path and api features.** `detectServer`, `modelInfoApi`, `catalogReader`, `sleep` and `rerankPath` describe the server and set the mirror key; `serverFeaturesOf` in `packages/contracts/src/inference/providers.ts` is their one reader. `prefill`, `responsesReasoningStream`, `reasoningKeys`, `thinkingOff`, `samplerKeys`, `tokenizeApi`, `toolCarriage` and `pricing` describe how one endpoint spells a request. Two routes of one api differ by `path`, and `auto` offers each in row order. Each api's protocol default (`PROTOCOL_DEFAULT_FEATURES` in `packages/contracts/src/inference/features.ts`) is the fold's lowest layer, and no planner reads it.
+- **Detection states facts, never routes.** The route list and task ceiling come from the registered row; no probe knows a server's protocols.
+- **Discovery writes facts, never routes, and never invents a limit.** It decodes per row, persists a snapshot and fabricates no cap.
+- **The cross-route stage is generation-only and whitelisted.** Embedding capability is hashed into the persisted generation id, so a copied value would move a live vector space. Rerank owns no generation, and `dtype` and `onnx` are deployment data. Generation may copy the model's context window from a model-level source (the router's model-level `context_length`, never a served window), the input modalities, and a maximum input or an output cap only from a model-level source (never a router's `top_provider`). The OpenRouter catalog states neither of the last two at model level, so the stage copies neither. It writes neither the window nor modalities onto an `auth: endpoint` row, whose window is whatever that deployment serves. An output modality is never copied, because a copied `image` would claim generation the direct route may not serve.
+- **A user's model change may move an embed space; nothing else may.** `EmbedSpaceChangePreview` warns and names what re-indexes. No copied value, mark or cold mirror moves the hash.
+- **One cross-route source sits below `curated`.** The persisted `catalog:openrouter` snapshot is the only source, so the stage ranks nothing. A vendor cite outranks a router's statement; the stage stands in only where the route and the curated rows are silent.
+- **Price is route-owned.** A router's rate on a direct turn is another vendor's bill. The route price shape is `tokenPricingSchema` inside `features`, and context tiers are a property of that route price. The same schema is the stored parser for `message_variants.cost_details.pricing` and the client's editable price leaves.
+- **A leaf change is one change.** A shape that adds, removes or reshapes a leaf changes the record, its projection test and the client row together. A new leaf fails `tsc` until all three agree.
+- **Cut over; never stage.** No compatibility layer, no `@deprecated` alias, no second reader of one fact, no flag that flips a shape, no `TODO` standing in for the second half. A wide mechanical edit is a codemod (`.claude/skills/codemod/SKILL.md`), not an alias. Data outside the repo is converted where it enters.
+- **`@orb/inference` is the only inference workspace package.** No second package, parity harness or gate row for one is kept.
+- **A user-visible bug lands in the package that serves it**, so the tree is correct at every push.
+
 ## Dependencies
 
 `@huggingface/transformers` is the `local-light` wire (D39): in-process transformers.js and ONNX behind a worker, the embedder and cross-encoder reranker every install is seeded with. OpenRouter runs on `@ai-sdk/openai-compatible`: the router frames middleware in `packages/inference/src/backends/openai-compat/router-frames.ts` reads what the compatible schema strips. `ai` stays for `wrapLanguageModel` and `extractReasoningMiddleware`. `@ai-sdk/provider` is the abstraction every wire implements. `pnpm knip` owns "declared but unused" for every workspace.
@@ -179,10 +203,23 @@ The arbitraries are in `tests/support/node/arbitraries/inference.ts`.
 
 ## Settled questions
 
-- **A router-upstream pin.** No connection exposes one. Forcing an upstream is the router's configuration, and a stored pin would be wrong the moment the router re-routes.
+- **A router-upstream pin.** No connection exposes one. Forcing an upstream is the router's configuration, and a stored pin would be wrong the moment the router re-routes. The upstream changes per request and is never dialled, so it is labelled on the fact and is not a key. A provider-by-upstream table would be a second catalog with no verification. A surface that needs a pin makes it a request field, never a column.
 - **Effort is per request; nothing is frozen.** The prefix caches are keyed on prompt content, and effort never enters the prompt. The reasoning replay (`generation.reasoning.replay`) is the fact that can move a prefix, and it is the planner's.
 - **`logprobs` rides every route that returns them**, and a route that returns none drops the ask with a warning (`packages/inference/src/plan/request.ts`). `n` is not carried.
 - **The string rule's home** is type law 8 in `docs/law/Spine-TypeScript-and-Patterns.md`.
+- **Out of scope until a surface can consume them:** service tiers, video generation, speech, realtime, transcription and `n`.
+- **Rejected:**
+  - Adopting models.dev at run time: a third-party read-time dependency, one trust tier, no vendor cite.
+  - A per-model curated row: a row per generation goes stale and cannot be discovered from the provider. Curated rows describe a family or a route.
+  - A connection that stores a chosen route, and a third capability level per router upstream.
+  - A probe that decides protocols.
+  - A `Pick` as the statable-leaf whitelist, and a per-leaf switch inside the projection or the explainer.
+  - Per-provider code in a builder.
+  - Invented limits in either direction.
+  - Copying a value or a mark into a hashed embedding field with no user action.
+  - A named-resource cache action for direct Google: the reference half is built (`packages/inference/src/backends/google/options.ts`), while the missing half is a remote resource lifecycle with a TTL and a storage bill.
+  - A compatibility layer or alias for the record, a second capability version, or a dual write.
+  - A generic multiplexer, a planner registry or a constraint solver: a runtime registry would end the "new axis fails `tsc`" property.
 
 ## Testing helpers
 

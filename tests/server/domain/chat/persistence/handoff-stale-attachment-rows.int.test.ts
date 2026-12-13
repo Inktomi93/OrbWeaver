@@ -1,9 +1,12 @@
 // A chat_books, chat_regex_scripts or chat_documents row owned by a former host, as a handoff that did not detach
 // them left them, must apply nothing and be listed nowhere: the world-info pool, the regex resolver and the databank
 // chat scope read a chat attachment only when the room's host owns it, and the member racks and the document panel
-// list through the same owner check (D64). The rows are planted directly because no current write path leaves one
-// behind.
+// list through the same owner check (D64). The pool reads the room's books through world-info's op, over the read the
+// book rack lists through, so the turn is checked before the rack. The rows are planted directly because no current
+// write path leaves one behind.
 // @subject packages/server/src/domain/chat/assembly/world-info/pool.ts
+// @subject packages/server/src/domain/world-info/persistence/queries.ts
+// @subject packages/server/src/domain/world-info/verbs/attachments/load-host-chat-entries.ts
 // @subject packages/server/src/domain/regex/persistence/resolve-sources.ts
 // @subject packages/server/src/domain/world-info/verbs/attachments/list-for-chat.ts
 // @subject packages/server/src/domain/regex/verbs/attachments/list-for-chat.ts
@@ -55,7 +58,7 @@ function expectOnlyHostAttachments(turn: SentTurn): void {
 }
 
 test("a former host's book and script left attached are listed by neither rack and apply nothing to the new host's turn, however the former host edits them", async () => {
-  await using h = await documentRoom(["First reply.", "Second reply."]);
+  await using h = await documentRoom(["First reply.", "Second reply.", "Third reply."]);
   const formerHost = h.owner;
   const stale = await attachRoomAttachments(h, formerHost, FORMER);
   const newHost = await invitePerson(h);
@@ -63,7 +66,9 @@ test("a former host's book and script left attached are listed by neither rack a
   await seatOwnCard(h, newHost);
   const own = await attachRoomAttachments(h, newHost, NEW_HOST);
   await plantStaleRows(h, stale);
-  // The racks hide the row the room no longer applies; the new host's own attachment is the positive control.
+  // The turn and the racks leave out the row the room no longer applies; the new host's own attachment is the
+  // positive control.
+  expectOnlyHostAttachments(await sendTurn(h, newHost, MESSAGE));
   expect(await roomRack(h, newHost)).toEqual({ books: [own.bookId], scripts: [own.scriptId] });
 
   await editAttachments(h, formerHost, stale, SEATED_EDIT);

@@ -5,9 +5,10 @@
 // The item key carries the digest's content hash as a compare token, so a strike lands only on the item the
 // player read.
 
-import type { CharacterId, ChatId, ChatMemoryStrikeId, MessageId, UserId } from "@orb/kit/ids";
+import type { CharacterId, ChatId, ChatMemoryStrikeId, MessageId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
+import type { Principal } from "#identity";
 
 /** A stored content hash is a SHA-256 hex digest. */
 const CONTENT_HASH_PATTERN = /^[0-9a-f]{64}$/u;
@@ -136,12 +137,12 @@ export interface ImportedMemoryStrike {
   readonly createdAt: number;
 }
 
-/** The chat-owned write of a restored room's strikes. The import already holds the room it wrote, so it takes no
- *  principal, only the host it seated; a strike the room already holds is kept as it is, so a repeated restore
- *  never doubles one. */
+/** The chat-owned write of a restored room's strikes. A re-import reaches its room through the importer's claim on a
+ *  character, so the op writes only when `importer` may act as the room's host; a strike the room already holds is
+ *  kept as it is, so a repeated restore never doubles one. */
 export type ImportMemoryStrikesOp = (args: {
   readonly chatId: ChatId;
-  readonly hostUserId: UserId;
+  readonly importer: Principal;
   readonly strikes: readonly ImportedMemoryStrike[];
 }) => Promise<void>;
 

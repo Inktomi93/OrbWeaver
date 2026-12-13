@@ -10,6 +10,7 @@
 // primary key's own intent — `DESC` under a newest-first `createdAt`, and `ASC` inside a `priority` band so
 // a newly created entry appends to the END of its band instead of jumping the queue.
 
+import type { HostChatBookEntry } from "@orb/contracts/chat";
 import type { BookAttachmentTargets, BookAttachmentView, BookUsage, BookView, BookWithUsage, EntryView, WorldBookRole } from "@orb/contracts/world-info";
 import { entryMetadataSchema } from "@orb/contracts/world-info";
 import type { Db } from "@orb/db";
@@ -210,6 +211,37 @@ export async function listHostChatBooks(db: Db, chatId: ChatId, hostUserId: User
     .where(and(eq(chatBooks.chatId, chatId), eq(worldBooks.ownerId, hostUserId)))
     .orderBy(desc(worldBooks.createdAt), desc(worldBooks.id));
   return rows.map((r) => toAttachmentView(r.book, null));
+}
+
+/** The enabled entries of the books {@link listHostChatBooks} lists: the room-scope arm of the turn's lore pool. It reads
+ *  through the rack's own read, so the rack and the prompt never disagree about which books the room applies. */
+export async function listHostChatBookEntries(db: Db, chatId: ChatId, hostUserId: UserId): Promise<HostChatBookEntry[]> {
+  const books = await listHostChatBooks(db, chatId, hostUserId);
+  if (books.length === 0) {
+    return [];
+  }
+  return await db
+    .select({
+      id: worldEntries.id,
+      title: worldEntries.title,
+      content: worldEntries.content,
+      enabled: worldEntries.enabled,
+      priority: worldEntries.priority,
+      keys: worldEntries.keys,
+      ignoreBudget: worldEntries.ignoreBudget,
+      metadata: worldEntries.metadata,
+    })
+    .from(worldEntries)
+    .where(
+      and(
+        inArray(
+          worldEntries.worldBookId,
+          books.map((book) => book.id),
+        ),
+        eq(worldEntries.enabled, true),
+      ),
+    )
+    .orderBy(desc(worldEntries.priority), asc(worldEntries.id));
 }
 
 /** Reverse of {@link listHostChatBooks}, without its owner filter. A book attached to zero chats returns []. */

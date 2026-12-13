@@ -1,6 +1,6 @@
 // domain/chat/contract/import — the `ChatImportContext` DI bundle for the bulk-import WRITE op
 // (`createBulkImportChats`, Option B). A PURPOSE-BUILT context (NOT the full `ChatContext`): the bulk-import
-// path needs only the db handle + the injected clock + the chat id minters — no `can()`/roles/bus/assembly.
+// path needs the db handle, the injected clock, the chat id minters and the room host gate — no bus/assembly.
 // Homed under `contract/` (the `types-in-contract`/`no-context-returntype` gate forbids an exported type in a
 // conventional `context.ts` slot); an explicit `interface`, never `ReturnType<typeof …>`.
 //
@@ -9,6 +9,7 @@
 // row shapes — D26 slot/variant, the founding roster, branch resolution); it learns nothing about ST.
 
 import type { MintSyntheticGroupCharacterOp } from "@orb/contracts/character";
+import type { PermitsRoomHost } from "@orb/contracts/chat";
 import type { BumpStatsCanonVersion } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -57,6 +58,9 @@ export interface ChatImportContext {
    *  one are authored by the identical row. Called ONCE per imported chat that carries a narrator slot (the
    *  verb is itself find-or-mint idempotent, so a retry is free); a chat with none never calls it. */
   readonly mintSyntheticGroupCharacter: MintSyntheticGroupCharacterOp;
+  /** The dedup-skip persona heal writes the room's anchor pin and its user turns only when the importer may act as
+   *  the room's host; a re-import reaches the room through the importer's claim, not the host seat. */
+  readonly permitsRoomHost: PermitsRoomHost;
 }
 
 export type ChatImportAssemblyContext = Omit<DbAssemblyInput<ChatImportContext>, "bumpStatsCanonVersion"> & {
@@ -67,4 +71,5 @@ export type ChatImportAssemblyContext = Omit<DbAssemblyInput<ChatImportContext>,
 export interface ImportMemoryStrikesContext {
   readonly db: Db;
   readonly newMemoryStrikeId: () => ChatMemoryStrikeId;
+  readonly permitsRoomHost: PermitsRoomHost;
 }

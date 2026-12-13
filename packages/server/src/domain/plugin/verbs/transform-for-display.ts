@@ -7,7 +7,7 @@
 // → markdown), so there is no server-side render path to hook, and a guest invoke is async and server-side. The
 // two honest arms were "server re-reads canon and the client re-renders the result" and this one. This one
 // wins on three counts:
-//   1. LAW 6/7 BY CONSTRUCTION. The transformed text goes STRAIGHT to the markdown renderer — no macro plane is
+//   1. LAW 6 AND D378 BY CONSTRUCTION. The transformed text goes STRAIGHT to the markdown renderer — no macro plane is
 //      entered downstream — so plugin-authored text never reaches `processMacros` and needs no neutralization.
 //      The other arm would have to `neutralizeMacros` the whole row, killing the row's OWN legitimate macros.
 //   2. STRICTLY LEAK-FREE. The guest sees only text the installer's client already had on screen: narrower

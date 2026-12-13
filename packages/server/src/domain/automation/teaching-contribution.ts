@@ -11,7 +11,7 @@
 // macro-inert BY CHANNEL: teaching injections merge into the assembly's injections splice, whose
 // `resolveContent` hook is identity in production (`chat/assembly/injections.ts`) — so a model-authored
 // `{{getglobalvar::…}}` reaches the assembled prompt as LITERAL BRACES (pinned). No `neutralizeMacros` here either: neutralization is for text entering a
-// macro-EXECUTION plane (law 7), and this plane executes nothing — mutating the bytes would break the
+// macro-EXECUTION plane (D378), and this plane executes nothing — mutating the bytes would break the
 // VERBATIM law for zero defense.
 //
 // AUTHORITY, fail-safe both directions (§3-S5.3): the read (`selectChatGuidance`) yields a row only when

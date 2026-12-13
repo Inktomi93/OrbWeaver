@@ -198,13 +198,41 @@ export interface SeqSpan {
  * @remarks
  * The ids stay the match, since only the host's reorder renumbers seqs and the ids follow it. A stored seq answers
  * for an endpoint whose message is gone: a delete never renumbers, so the struck turns that survive still sit between
- * the two seqs, and a member deleting their own message at a span's edge cannot lift the host's strike. A reorder can
- * carry a live endpoint past a gone one's stored seq, so the ends are ordered rather than left inverted and empty.
+ * the two seqs, and a member deleting their own message at a span's edge cannot lift the host's strike. The ends are
+ * ordered rather than left inverted and empty, so a span whose ends crossed still covers something.
  */
 export function resolveStrikeSpan(stored: SeqSpan, live: { readonly seqStart: number | undefined; readonly seqEnd: number | undefined }): SeqSpan {
   const start = live.seqStart ?? stored.seqStart;
   const end = live.seqEnd ?? stored.seqEnd;
   return { seqStart: Math.min(start, end), seqEnd: Math.max(start, end) };
+}
+
+/**
+ * Whether re-sequencing the room's live messages from `before` to `after` takes a message out of the strike's span.
+ *
+ * @remarks
+ * A strike stores only its endpoints, so the turns it covers are whatever sits between them by seq. A reorder renumbers
+ * live messages, and a move that carries an endpoint past the other end, past a gone endpoint's stored seq, or a
+ * struck turn out past an end changes that set: a struck turn would reach memory again. The host's reorder is
+ * cosmetic and the strike is a privacy act, so such a move is refused. A move that brings a turn into the span only
+ * over-drops, the safe side. `after` maps every message `before` maps.
+ */
+export function reorderLiftsStrike(
+  strike: SeqSpan & Pick<RecallStrike, "messageStartId" | "messageEndId">,
+  before: ReadonlyMap<MessageId, number>,
+  after: ReadonlyMap<MessageId, number>,
+): boolean {
+  const spanUnder = (seqs: ReadonlyMap<MessageId, number>): SeqSpan =>
+    resolveStrikeSpan(strike, { seqStart: seqs.get(strike.messageStartId), seqEnd: seqs.get(strike.messageEndId) });
+  const from = spanUnder(before);
+  const to = spanUnder(after);
+  for (const [id, seq] of before) {
+    const moved = after.get(id) ?? seq;
+    if (seq >= from.seqStart && seq <= from.seqEnd && (moved < to.seqStart || moved > to.seqEnd)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** A pooled digest as strike matching reads it: its grid position, bucket, staleness hash and resolved span, as

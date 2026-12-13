@@ -162,7 +162,7 @@ import type { WordListsAssemblyContext } from "#domain/word-lists";
 import { createWordListsService } from "#domain/word-lists";
 import type { WorkloadContributions, WorkloadProgressBus } from "#domain/workloads";
 import { createWorkloadProgressBus } from "#domain/workloads";
-import { createAttachOwnedBooksByName, createImportStandaloneLorebooks } from "#domain/world-info";
+import { createAttachOwnedBooksByName, createImportStandaloneLorebooks, createLoadHostChatBookEntries } from "#domain/world-info";
 import { APP_NAME, APP_URL } from "#foundation/config";
 import type { Env } from "#foundation/env/record";
 import { allowedHostsInput, installKind, publicAddresses } from "#foundation/env/record";
@@ -1281,6 +1281,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     gatherDatabank: createGatherDatabankForTurn(databank.gatherRetrieval, withRetrievalDegrade),
     rpg: rpgOpsDelegate,
     resolveRegexSources: regexCompose.resolveRegexSources,
+    // Built here, not off world-info's compose result: world-info composes after chat, and the read needs only `db`.
+    loadHostChatBookEntries: createLoadHostChatBookEntries({ db }),
     // The FOREIGN S2 teaching contributions (D145's registry). tool-use's contribution attaches the turn
     // HOST's own plugin tools — the second door D146 governs, the first being automation's `run_tool` arm.
     // Automation's contribution (C1/S5) delivers the chat's standing ANALYSIS GUIDANCE — one verbatim,

@@ -1,5 +1,6 @@
 // @subject packages/server/src/domain/chat/persistence/import-write.ts
-// A re-import heals each user slot's persona on the slot the first import wrote, whichever seq origin it used.
+// A re-import heals each user slot's persona on the slot the first import wrote, whichever seq origin it used. The
+// room's pin and its user slots are the host's: an ex-host's re-import reaches the room through the claim and heals neither.
 
 import { createPersonaSchema } from "@orb/contracts/persona";
 import { chats, messages } from "@orb/db";
@@ -9,7 +10,7 @@ import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { plantLegacyZeroCanon } from "@orb/testkit/node/composed";
+import { plantLegacyZeroCanon, seedChatInvite } from "@orb/testkit/node/composed";
 import { and, asc, eq } from "drizzle-orm";
 import { importedSeqs, LEGACY_IMPORT_ARMS, textRoom } from "../scenario-physical.ts";
 
@@ -124,5 +125,22 @@ test("a legacy room that lost its seq-0 slot heals its pin but no slot, because 
   expect(await userPersonas(room)).toEqual([null]);
   expect(await h.root.db.select({ anchorPersonaId: chats.anchorPersonaId }).from(chats).where(eq(chats.id, room.chatId)).get()).toEqual({
     anchorPersonaId: anchor,
+  });
+});
+
+test("an ex-host's re-import after a handoff writes no persona pin and no user slot into the new host's room", async () => {
+  await using h = await textRoom([REPLY]);
+  const room = await importedRoom(h, false, true);
+  const nominee = await h.root.principalFor((await h.root.actor()).id);
+  const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: room.chatId, input: { invitedHandle: nominee.handle } });
+  await h.root.services.chat.acceptInvite({ principal: nominee, inviteId: invitation.inviteId });
+  await h.root.services.chat.nominateHostHandoff({ principal: h.owner, chatId: room.chatId, userId: nominee.userId });
+  await h.root.services.chat.acceptHostHandoff({ principal: nominee, chatId: room.chatId });
+  await createPersonas(h);
+
+  expect(await room.reimport()).toMatchObject({ ok: true, created: false });
+  expect(await userPersonas(room)).toEqual([null, null]);
+  expect(await h.root.db.select({ anchorPersonaId: chats.anchorPersonaId }).from(chats).where(eq(chats.id, room.chatId)).get()).toEqual({
+    anchorPersonaId: null,
   });
 });

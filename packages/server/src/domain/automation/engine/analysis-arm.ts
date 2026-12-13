@@ -18,7 +18,7 @@
 //   • MODEL-authored output is DATA (§2 law 6): guidance is stored + delivered VERBATIM (never through
 //     `renderArmTemplate`/`processMacros`); text that must enter a macro-EXECUTION plane downstream —
 //     lore content into world-info's render, a suggested steer into a guided turn — is
-//     `neutralizeMacros`'d at THIS boundary (law 7), so a model-authored `{{getglobalvar}}` survives only
+//     `neutralizeMacros`'d at THIS boundary (D378), so a model-authored `{{getglobalvar}}` survives only
 //     as literal braces.
 //
 // THE NEEDLE WALL (§8b of the C1 design; RULED): the ONLY analysis output that may reach the
@@ -329,7 +329,7 @@ const ROUTE_APPLIERS: Record<AnalysisOutputClass, RouteApplier> = {
   },
 
   // Model-suggested guided turns — confirm-class BY NATURE. The suggested steer is machine-authored text
-  // that will enter the guided-turn plane, so it is neutralized at the stash (law 7).
+  // that will enter the guided-turn plane, so it is neutralized at the stash (D378).
   suggest: (deps, frame, pass) => {
     const suggestions = pass.payload.suggestions;
     if (pass.action.routes.suggest === undefined || suggestions === undefined || suggestions.length === 0) {
@@ -347,7 +347,7 @@ const ROUTE_APPLIERS: Record<AnalysisOutputClass, RouteApplier> = {
   // direct write. Three things happen here and nowhere else:
   //   • the CLEAN verdict draws nothing — the common case, and the reason the verdict is a field rather than
   //     an inference from an empty string (`contract/analysis.ts::analysisRewriteSchema`);
-  //   • the model's bytes are NEUTRALIZED at this boundary (law 7) before they can be stashed, so a
+  //   • the model's bytes are NEUTRALIZED at this boundary (D378) before they can be stashed, so a
   //     model-authored `{{getglobalvar::…}}` can never become live macro syntax in a message row;
   //   • the act is PINNED to the audited (messageId, variantId) and HASHED over the exact bytes the audit
   //     read. Both pins are re-checked inside the chat verb at confirm — a swipe refuses `superseded`, an

@@ -1,4 +1,4 @@
-import type { ContentSignatures, ToolCallRecord, VariantMetadata } from "@orb/contracts/chat";
+import type { ChatSource, ContentSignatures, ToolCallRecord, VariantMetadata } from "@orb/contracts/chat";
 
 type Snapshot = NonNullable<ContentSignatures["previous"]>;
 
@@ -35,6 +35,31 @@ function continuationParts(content: string, signatures: Snapshot | undefined): S
   return [{ text: content }];
 }
 
+/** The whole message's citations: the parent's unchanged, then the continuation's shifted past the text in front of
+ *  them, as its tool offsets are. A source's span is an offset into the reply that cited it, and the stored content is
+ *  the parent joined to the continuation. */
+function continuedSources(args: {
+  readonly beforeContent: string;
+  readonly before: VariantMetadata;
+  readonly addition: VariantMetadata | null | undefined;
+  readonly additionOffset?: number;
+}): readonly ChatSource[] | undefined {
+  const parent = args.before.sources;
+  const added = args.addition?.sources;
+  if (parent === undefined && added === undefined) {
+    return undefined;
+  }
+  const shift = args.beforeContent.length + (args.additionOffset ?? 0);
+  return [
+    ...(parent ?? []),
+    ...(added ?? []).map((source) => ({
+      ...source,
+      atChars: source.atChars + shift,
+      ...(source.endChars === undefined ? {} : { endChars: source.endChars + shift }),
+    })),
+  ];
+}
+
 /** Preserve current and pre-continue boundaries in the existing private metadata, bounded to one undo snapshot. */
 export function continuedSignatureMetadata(args: {
   readonly beforeContent: string;
@@ -57,8 +82,12 @@ export function continuedSignatureMetadata(args: {
     beforeTools.length + addedTools.length === 0
       ? {}
       : { continuationTools: { beforeContent: args.beforeContent, before: [...beforeTools], after: [...beforeTools, ...addedTools], undone: false } };
+  const sources = continuedSources(args);
+  const sourceMetadata: VariantMetadata = sources === undefined ? {} : { sources };
   if (before === undefined && addition === undefined) {
-    return Object.keys(toolMetadata).length === 0 ? (args.addition ?? null) : { ...args.addition, ...toolMetadata };
+    return Object.keys(toolMetadata).length + Object.keys(sourceMetadata).length === 0
+      ? (args.addition ?? null)
+      : { ...args.addition, ...toolMetadata, ...sourceMetadata };
   }
   const previous = {
     content: args.beforeContent,
@@ -69,6 +98,7 @@ export function continuedSignatureMetadata(args: {
   return {
     ...args.addition,
     ...toolMetadata,
+    ...sourceMetadata,
     contentSignatures: {
       content: args.beforeContent + args.additionContent,
       text: [...previous.text, ...continuationParts(args.additionContent, addition)],

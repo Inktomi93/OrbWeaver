@@ -323,7 +323,7 @@ export interface ApplyProseRewriteParams extends MessageScopedParams {
   readonly variantId: MessageVariantId;
   /** sha256-hex of that variant's content as the audit read it (`@orb/server/primitives/content-hash`). */
   readonly expectedContentHash: string;
-  /** The full corrected reply — already `neutralizeMacros`'d by the producer (§2 law 7). */
+  /** The full corrected reply — already `neutralizeMacros`'d by the producer (D378). */
   readonly content: string;
 }
 

@@ -160,7 +160,8 @@ export function buildRpg(deps: RpgComposeDeps): RpgComposeResult {
   return {
     service,
     chatOps: createRpgChatOps(ctx),
-    importGame: createImportRpgGame(ctx),
+    // The host gate reaches the campaign import alone; every other rpg verb decides authority in `guard.ts`.
+    importGame: createImportRpgGame({ ...ctx, permitsRoomHost: deps.rpgChatOps.permitsRoomHost }),
     [Symbol.asyncDispose]: () => lifetime.disposeAsync(),
   };
 }

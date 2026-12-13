@@ -23,6 +23,7 @@ import type {
   TurnInitiator,
 } from "@orb/contracts/chat";
 import { DEFAULT_MESSAGE_KIND, MESSAGE_TEXT_MAX_CHARS } from "@orb/contracts/chat";
+import type { Principal } from "@orb/contracts/identity";
 import type { ProviderId } from "@orb/contracts/inference";
 import { generationUsageSchema, modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
@@ -185,27 +186,47 @@ async function loadExistingImports(db: Db, characterId: CharacterId, hashes: rea
  * this safe to run on every subsequent import, forever.
  *
  * The three planes are the same three the fresh write sets, so a healed room is indistinguishable from one
- * imported today: the room's pin, the HOST SEAT's active persona (scoped to `ownerId` — a member's seat is
- * their own business), and each user slot, matched by `seq = index + origin` against the room's own import
+ * imported today: the room's pin, the importer's own seat's active persona (no other member's seat is touched),
+ * and each user slot, matched by `seq = index + origin` against the room's own import
  * origin ({@link importSeqOrigin}). A seq match survives a deleted slot, which a position among the survivors
  * does not. A room whose origin its slots cannot prove heals its pin and seat but no slot.
+ *
+ * THE PIN AND THE SLOTS ARE THE HOST'S. A re-import reaches its room through the importer's claim on the character,
+ * not through the host seat, so an ex-host who handed the room off still arrives here. Only the importer's own seat
+ * heals unless `permitsRoomHost` says the importer may act as this room's host.
  */
-function healPersonaAttribution(
+async function healPersonaAttribution(
   ctx: ChatImportContext,
   room: {
     readonly existing: ExistingImport;
     readonly origin: ImportSeqOrigin | null;
-    readonly ownerId: UserId;
+    readonly importer: Principal;
     readonly ci: BulkImportChatInput;
   },
-): BatchStmt[] {
+): Promise<BatchStmt[]> {
   const { db } = ctx;
-  const { existing, origin, ownerId, ci } = room;
+  const { existing, origin, importer, ci } = room;
   const anchor = ci.anchorPersonaId;
   // Gated twice — the stored room must still be anchor-less AND this run must have resolved a persona for it —
-  // so an ordinary re-import of an already-attributed corpus produces ZERO statements.
+  // so an ordinary re-import of an already-attributed corpus produces ZERO statements and asks no host gate.
   if (anchor === null || existing.anchorPersonaId !== null) {
     return [];
+  }
+  const ownSeat = batchStmt(
+    db
+      .update(chatParticipants)
+      .set({ activePersonaId: anchor })
+      .where(
+        and(
+          eq(chatParticipants.chatId, existing.chatId),
+          eq(chatParticipants.kind, "human"),
+          eq(chatParticipants.userId, importer.userId),
+          isNull(chatParticipants.activePersonaId),
+        ),
+      ),
+  );
+  if (!(await ctx.permitsRoomHost(importer, existing.chatId))) {
+    return [ownSeat];
   }
   const stmts: BatchStmt[] = [
     batchStmt(
@@ -214,19 +235,7 @@ function healPersonaAttribution(
         .set({ anchorPersonaId: anchor })
         .where(and(eq(chats.id, existing.chatId), isNull(chats.anchorPersonaId))),
     ),
-    batchStmt(
-      db
-        .update(chatParticipants)
-        .set({ activePersonaId: anchor })
-        .where(
-          and(
-            eq(chatParticipants.chatId, existing.chatId),
-            eq(chatParticipants.kind, "human"),
-            eq(chatParticipants.userId, ownerId),
-            isNull(chatParticipants.activePersonaId),
-          ),
-        ),
-    ),
+    ownSeat,
   ];
   if (origin === null) {
     return stmts;
@@ -940,10 +949,10 @@ async function recordSkippedImport(args: {
   readonly ctx: ChatImportContext;
   readonly state: ImportRunState;
   readonly existing: ExistingImport;
-  readonly ownerId: UserId;
+  readonly importer: Principal;
   readonly ci: BulkImportChatInput;
 }): Promise<void> {
-  const { ctx, state, existing, ownerId, ci } = args;
+  const { ctx, state, existing, importer, ci } = args;
   if (existing.landing) {
     // Another run is still landing this room, so its slots cannot be paired yet and its roster is not there to heal.
     state.remaps.push({ kind: "unproven-origin", chatId: existing.chatId });
@@ -953,7 +962,7 @@ async function recordSkippedImport(args: {
   const origin = await importSeqOrigin(ctx.db, existing.chatId, ci.messages.length);
   state.remaps.push(await loadImportedRemap(ctx.db, existing.chatId, ci, origin));
   state.chatsSkipped += 1;
-  state.chatsPersonaHealed += collectInto(state.healStmts, healPersonaAttribution(ctx, { existing, origin, ownerId, ci }));
+  state.chatsPersonaHealed += collectInto(state.healStmts, await healPersonaAttribution(ctx, { existing, origin, importer, ci }));
 }
 
 /** Commit one fresh candidate's opening stage, returning the exact winning claim when another invocation won the
@@ -992,15 +1001,16 @@ async function commitImportCandidate(args: {
 async function importOneChat(args: {
   readonly ctx: ChatImportContext;
   readonly state: ImportRunState;
-  readonly ownerId: UserId;
+  readonly importer: Principal;
   readonly characterId: CharacterId;
   readonly ci: BulkImportChatInput;
 }): Promise<void> {
-  const { ctx, state, ownerId, characterId, ci } = args;
+  const { ctx, state, importer, characterId, ci } = args;
+  const ownerId = importer.userId;
   // The content identity first; the whole-file hash a row imported before it carries second.
   const already = state.existing[ci.importHash] ?? (ci.fileHash === undefined ? undefined : state.existing[ci.fileHash]);
   if (already !== undefined) {
-    await recordSkippedImport({ ctx, state, existing: already, ownerId, ci });
+    await recordSkippedImport({ ctx, state, existing: already, importer, ci });
     return;
   }
 
@@ -1013,7 +1023,7 @@ async function importOneChat(args: {
   const claimed = await commitImportCandidate({ db: ctx.db, stmts: openingStmts(plan), characterId, importHash: ci.importHash, metadata });
   if (claimed !== null) {
     state.existing[ci.importHash] = claimed;
-    await recordSkippedImport({ ctx, state, existing: claimed, ownerId, ci });
+    await recordSkippedImport({ ctx, state, existing: claimed, importer, ci });
     return;
   }
   // One atomic batch for a long room held the server for seconds, so the room lands in stages and readers wait for
@@ -1076,8 +1086,9 @@ export function createBulkImportChats(assembly: ChatImportAssemblyContext): Bulk
     db: databaseForOwner(assembly.db),
     bumpStatsCanonVersion: (batch, _db, ownerId) => assembly.bumpStatsCanonVersion(batchHandle(batch), assembly.db, ownerId),
   };
-  return async ({ ownerId, characterId, chats: input }): Promise<BulkImportChatsResult> => {
+  return async ({ importer, characterId, chats: input }): Promise<BulkImportChatsResult> => {
     const { db } = ctx;
+    const ownerId = importer.userId;
     await assertImportPreconditions(ctx.ownerReads, ownerId, characterId, input);
     const existing = await loadExistingImports(
       db,
@@ -1103,7 +1114,7 @@ export function createBulkImportChats(assembly: ChatImportAssemblyContext): Bulk
     };
 
     for (const ci of input) {
-      await importOneChat({ ctx, state, ownerId, characterId, ci });
+      await importOneChat({ ctx, state, importer, characterId, ci });
     }
 
     if (state.healStmts.length > 0) {

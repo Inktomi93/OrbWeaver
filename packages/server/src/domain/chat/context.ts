@@ -39,7 +39,14 @@ import { backfillGroupCharacters, backfillMemory } from "./memory/backfill/backf
 import { estimateMemoryBackfillCalls } from "./memory/backfill/estimate.ts";
 import { restampStrikeSeqsStatement } from "./memory/persistence/strikes.ts";
 import { recallMemory } from "./memory/recall/recall.ts";
-import { buildMemoryView, forkMemoryStrikes, restampStrikesForHandoff, restoreMemoryStrike, writeMemoryStrike } from "./memory/strikes.ts";
+import {
+  buildMemoryView,
+  forkMemoryStrikes,
+  reorderLiftsRoomStrike,
+  restampStrikesForHandoff,
+  restoreMemoryStrike,
+  writeMemoryStrike,
+} from "./memory/strikes.ts";
 import { emptyMemoryScopePredicate, loadBackfillChatIds } from "./persistence/backfill-scope.ts";
 import { loadTranscriptNames } from "./substrate/chat-identity.ts";
 import { resolveAnchorState } from "./substrate/participants-humans.ts";
@@ -141,6 +148,7 @@ export function createChatContext(input: ChatAssemblyContext): ChatContext {
       restore: (args) => restoreMemoryStrike(ctx, args),
       restampForHandoff: (chatId, pairs) => restampStrikesForHandoff(ctx, chatId, pairs),
       restampSeqsAfterReorder: (chatId) => restampStrikeSeqsStatement(ctx.db, chatId),
+      reorderLiftsStrike: (args) => reorderLiftsRoomStrike(ctx, args),
       forkStrikes: (args) => forkMemoryStrikes(ctx, args),
     },
   };
