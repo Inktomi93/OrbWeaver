@@ -1,12 +1,13 @@
 ---
 kind: decision
-status: open
+status: blocked
 updated: 2026-12-13
 priority: P2
 challenge: SSS
 scores: 2,3,2,2,1
 override: SSS
 area: rpg
+blocked: owner
 plan: rpg-correctness
 ---
 

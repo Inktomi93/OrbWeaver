@@ -1,11 +1,12 @@
 ---
 kind: decision
-status: open
-updated: 2026-12-01
+status: blocked
+updated: 2026-12-13
 priority: P3
 challenge: B
 scores: 1,3,1,0,1
 area: security
+blocked: owner
 plan: chat-html-and-presets
 ---
 

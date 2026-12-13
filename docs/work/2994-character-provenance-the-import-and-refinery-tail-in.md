@@ -1,12 +1,13 @@
 ---
 kind: decision
-status: open
-updated: 2026-12-01
+status: blocked
+updated: 2026-12-13
 priority: P3
 challenge: SSS
 scores: 1,2,1,0,1
 override: SSS
 area: client
+blocked: owner
 plan: cross-surface-consistency
 ---
 

@@ -1,12 +1,13 @@
 ---
 kind: work
-status: open
+status: blocked
 updated: 2026-12-13
 priority: P3
 challenge: SSS
 scores: 2,3,2,1,2
 override: SSS
 area: chat
+blocked: owner
 plan: authorization-and-visibility
 ---
 

@@ -1,13 +1,12 @@
 ---
 kind: decision
-status: blocked
-updated: 2026-12-01
+status: open
+updated: 2026-12-13
 priority: P2
 challenge: SS
 scores: 2,2,2,1,1
 override: SS
 area: security
-blocked: owner
 plan: chat-html-and-presets
 ---
 
@@ -27,4 +26,4 @@ A security-builder rules whether member and system sheets carry, and under which
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Owner ruling (deja:53a51efa-f1a9-4ba1-b5f4-e18167c87fd4): option (c). A member's or system row's sheet carries for every viewer behind a host room switch, as a null author, with media forced off. The CSS stays inside frames, with no script and no fetch.
