@@ -14,7 +14,7 @@ test("a child that throws for every key shows the error arm for the new key, wit
   await component.update({ name: "b" });
   // A reset loop never reaches this arm: React gives up with its maximum-update-depth error and unmounts the tree.
   await expect(component.getByRole("alert")).toContainText("failed b");
-  expect(pageErrors.filter((message) => /Maximum update depth|#185/u.test(message))).toEqual([]);
+  expect(pageErrors).not.toContainEqual(expect.stringMatching(/Maximum update depth|#185/u));
 });
 
 test("a deferred change to a failing fresh key reads it once and keeps the error arm", async ({ mount }) => {

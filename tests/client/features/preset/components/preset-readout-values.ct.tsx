@@ -6,6 +6,7 @@ import type { ChatId } from "@orb/kit/ids";
 import { enlargedTextGeometry, setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName, routeAuthConfig, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { PRESET_CAPABILITY_CONNECTION_NAME, PRESET_READOUT_BUDGET_LABEL } from "#client/features/preset/lib/preset-names.ts";
 import { PROVIDER_TASK_LABELS } from "#client/lib/index.ts";
@@ -46,7 +47,7 @@ for (const scale of TEXT_SCALES) {
     const budget = page.getByText(PRESET_READOUT_BUDGET_LABEL, { exact: true });
     await expect(budget).toBeVisible();
     const geometry = await enlargedTextGeometry(page.locator("#root"));
-    expect(geometry.findings.filter((finding) => finding.includes(VALUE_CUT))).toEqual([]);
+    expect(nonEmpty(geometry.findings).filter((finding) => finding.includes(VALUE_CUT))).toEqual([]);
   });
 
   test(`at ${scale * 100}% text the effective readout's connection picker shows its whole value`, async ({ mount, page }) => {

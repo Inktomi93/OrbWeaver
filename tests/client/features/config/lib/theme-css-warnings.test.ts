@@ -1,4 +1,4 @@
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { TOKENS } from "@orb/ui/tokens";
 import { themeCssHookWarnings } from "#client/features/config/lib/theme-css-warnings.ts";
@@ -36,7 +36,7 @@ test("an unknown name with nothing near it warns without a suggestion", () => {
   expect(rest).toEqual([]);
   expect(warning?.severity).toBe("warning");
   expect(css.slice(warning?.from, warning?.to)).toBe("shell-zzzzzzzzzzzzzz");
-  expect(SURFACE.filter((hook) => warning?.message.includes(hook.name))).toEqual([]);
+  expect(nonEmpty(SURFACE).filter((hook) => warning?.message.includes(hook.name))).toEqual([]);
 });
 
 test("a recorded rename names its successor, and a retirement names none", () => {

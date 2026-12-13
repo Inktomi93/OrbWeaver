@@ -150,7 +150,7 @@ function idsByPosition(pairs: readonly string[], from: number, to: number): read
     const position = Number(pair.slice(0, split));
     byPosition.set(position, (byPosition.get(position) ?? new Set()).add(pair.slice(split + 1)));
   }
-  expect([...byPosition].filter(([, ids]) => ids.size > 1)).toEqual([]);
+  expect(nonEmpty([...byPosition]).filter(([, ids]) => ids.size > 1)).toEqual([]);
   return Array.from({ length: to - from + 1 }, (_, offset) => [...(byPosition.get(from + offset) ?? [])][0]);
 }
 

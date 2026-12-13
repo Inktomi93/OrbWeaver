@@ -8,6 +8,7 @@ import { setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName, createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { CorpusPlayback } from "@orb/testkit/iso";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
@@ -153,8 +154,8 @@ test("a model id in a connection's label splits at a slash in the picker and its
     const follows = breaksInside(lines, SLASHED_MODEL);
     // The control: the id is wider than the line, so every surface splits it somewhere.
     expect(follows.length).toBeGreaterThan(0);
-    expect(follows.filter((character) => character !== "/")).toEqual([]);
-    expect(lines.filter(startsOnSeparator)).toEqual([]);
+    expect(nonEmpty(follows).filter((character) => character !== "/")).toEqual([]);
+    expect(nonEmpty(lines).filter(startsOnSeparator)).toEqual([]);
   }
 });
 
@@ -187,5 +188,5 @@ test("a wrapped connection label never starts a line on its separator", async ({
   }
   // The control: the sweep wrapped the label, so the check below judges real line heads.
   expect(wrapped.length).toBeGreaterThan(0);
-  expect(wrapped.filter(([, atHead]) => atHead !== 0)).toEqual([]);
+  expect(nonEmpty(wrapped).filter(([, atHead]) => atHead !== 0)).toEqual([]);
 });

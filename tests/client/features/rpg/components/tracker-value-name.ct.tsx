@@ -38,5 +38,5 @@ test("the empty status line's button name contains its visible placeholder", asy
   expect(name).toContain(RPG_STATUS_PLACEHOLDER);
   const result = await accessibilityScan(page);
   const mismatched = result.violations.find(({ id }) => id === LABEL_MISMATCH)?.nodes ?? [];
-  expect(mismatched.filter(({ html }) => html.includes(REST_SLOT))).toEqual([]);
+  expect(mismatched).not.toContainEqual(expect.objectContaining({ html: expect.stringContaining(REST_SLOT) }));
 });

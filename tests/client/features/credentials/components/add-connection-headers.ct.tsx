@@ -7,6 +7,7 @@ import { CUSTOM_OPENAI_PROVIDER_ID, providerDisplayLabel } from "@orb/contracts/
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import { ADD_CONNECTION_NAME, CONNECTION_PROVIDER_FIELD_NAME } from "#client/features/credentials/lib/connections-copy.ts";
@@ -135,7 +136,7 @@ test("a header line with no colon is refused on the field and nothing is saved u
   await headers.fill(`${TOKEN_HEADER} ${TOKEN}`);
   await add.click();
   await expect(headers).toHaveAttribute("aria-invalid", "true");
-  expect((await caller.connection.list()).filter((row) => row.providerId === GATEWAY_PROVIDER)).toEqual([]);
+  expect(nonEmpty(await caller.connection.list()).filter((row) => row.providerId === GATEWAY_PROVIDER)).toEqual([]);
 
   // Positive control: the same header written as `Name: value` is accepted, lists the gateway's model and is saved.
   await headers.fill(`${TOKEN_HEADER}: ${TOKEN}`);

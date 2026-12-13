@@ -3,6 +3,7 @@ import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { ASSET_KIND_ITEMS, WORKLOAD_KIND_LABELS } from "#client/features/workloads/lib/workloads-model.ts";
@@ -61,7 +62,7 @@ test("scheduling the asset index rebuild without choosing a kind saves nothing",
   // and nothing was created.
   await expect(dialog.getByRole("combobox", { name: WORKLOAD_REBUILD_KIND_NAME, exact: true })).toHaveAttribute("aria-invalid", "true");
   expect(sent).toEqual([]);
-  expect((await caller.workloads.listSchedules({})).filter((schedule) => schedule.kind === "assets-rebuild-index")).toEqual([]);
+  expect(nonEmpty(await caller.workloads.listSchedules({})).filter((schedule) => schedule.kind === "assets-rebuild-index")).toEqual([]);
 });
 
 test("running the asset index rebuild without choosing a kind sends nothing", async ({ mount, page }) => {

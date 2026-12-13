@@ -5,7 +5,7 @@ import type { ChatBusEvent, MessageView } from "@orb/contracts/chat";
 import type { ChatId, MessageId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { AppDataProviders, createClientRuntime } from "@orb/testkit/browser";
-import { createSeededIds, FIXTURE_ID_CURSOR } from "@orb/testkit/iso";
+import { createSeededIds, FIXTURE_ID_CURSOR, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makeMessageView } from "@orb/testkit/node/helpers";
 import { QueryObserver } from "@tanstack/react-query";
@@ -81,7 +81,7 @@ test("a room read answered before a delete never lands over the delete's carrier
       expect(reads).toBe(3);
       expect(runtime.queryClient.getQueryState(options.queryKey)?.fetchStatus).toBe("idle");
     });
-    expect(shown.slice(afterCarrier).filter((messageIds) => messageIds.includes(deleted))).toEqual([]);
+    expect(nonEmpty(shown.slice(afterCarrier)).filter((messageIds) => messageIds.includes(deleted))).toEqual([]);
     expect(runtime.queryClient.getQueryData(options.queryKey)?.messages.map((message) => message.id)).toEqual([kept]);
   } finally {
     unsubscribe();
@@ -192,7 +192,7 @@ for (const kind of ["messageCommitted", ...VIEW_CARRIER_KINDS] as const) {
         expect(reads).toBe(3);
         expect(runtime.queryClient.getQueryState(options.queryKey)?.fetchStatus).toBe("idle");
       });
-      expect(shown.slice(afterCarrier).filter(subject.lost)).toEqual([]);
+      expect(nonEmpty(shown.slice(afterCarrier)).filter(subject.lost)).toEqual([]);
       expect(runtime.queryClient.getQueryData(options.queryKey)?.messages).toEqual(subject.after);
     } finally {
       unsubscribe();
