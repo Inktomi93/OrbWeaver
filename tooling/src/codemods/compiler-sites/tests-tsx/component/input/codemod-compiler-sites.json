@@ -1,0 +1,38 @@
+[
+  {
+    "id": "brand-provider",
+    "code": 2345,
+    "message": "Argument of type '\"(?<value>[a-z]+)\"' is not assignable to parameter of type 'ProviderId'",
+    "kinds": [
+      "string"
+    ],
+    "action": "replace",
+    "template": "castId($NODE)",
+    "imports": [
+      {
+        "name": "castId",
+        "from": "@orb/kit/ids"
+      }
+    ]
+  },
+  {
+    "id": "drop-consent",
+    "code": 2353,
+    "message": "'(?<name>ownerConsented)' does not exist in type",
+    "kinds": [
+      "pair",
+      "shorthand_property_identifier"
+    ],
+    "action": "delete"
+  },
+  {
+    "id": "fill-funder",
+    "code": 2741,
+    "message": "Property '(?<name>funderUserId)' is missing",
+    "kinds": [
+      "object"
+    ],
+    "action": "add-property",
+    "template": "$<name>: $IN_SCOPE(funder|userId)"
+  }
+]
