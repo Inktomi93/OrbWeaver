@@ -98,7 +98,7 @@ test("obscured targets scan past the old cap and retain a later distinct collisi
   const auditRun = await runSnap(["--file", join(scratch, "obscured-populations.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
   const report = await readAuditReport(auditRun.stdout);
   expect(report.findings.filter(({ rule }) => rule === "obscured-target")).toHaveLength(2);
-  expect(report.populationAccounting?.["obscured-target"]).toMatchObject({
+  expect(report.populationAccounting["obscured-target"]).toMatchObject({
     affected: 24,
     populations: 2,
     emitted: 6,
@@ -124,7 +124,7 @@ test("obscured withholding names the exact partially visible subject and centre"
       centre: expect.objectContaining({ x: -30 }),
     }),
   ]);
-  expect(report.populationAccounting?.["obscured-target"]).toMatchObject({ candidates: 1, judged: 0, withheld: { unaskable: 1 } });
+  expect(report.populationAccounting["obscured-target"]).toMatchObject({ candidates: 1, judged: 0, withheld: { unaskable: 1 } });
 });
 
 test("obscured census recentres a partially visible subject before judging its centre", async ({ runSnap, scratch }) => {
@@ -142,7 +142,7 @@ test("obscured census recentres a partially visible subject before judging its c
   expect(result.code).toBe(0);
   expect(report.obscuredRecentred).toBe(1);
   expect(report.obscuredUnaskable).toEqual([]);
-  expect(report.populationAccounting?.["obscured-target"]).toMatchObject({ candidates: 1, judged: 1, withheld: { unaskable: 0 } });
+  expect(report.populationAccounting["obscured-target"]).toMatchObject({ candidates: 1, judged: 1, withheld: { unaskable: 0 } });
 });
 
 /** A short scroller whose third button overflows its box and sits over the next sibling's pixels. A tap
@@ -190,7 +190,7 @@ test("obscured census keeps a null compositor answer withheld after the centre i
 
   expect(result.code).toBe(2);
   expect(report.obscuredUnaskable).toEqual([expect.objectContaining({ selector: expect.stringContaining("data-slot=null-hit"), reason: "hit-test-null" })]);
-  expect(report.populationAccounting?.["obscured-target"]).toMatchObject({ candidates: 1, judged: 0, withheld: { unaskable: 1 } });
+  expect(report.populationAccounting["obscured-target"]).toMatchObject({ candidates: 1, judged: 0, withheld: { unaskable: 1 } });
 });
 
 // ── THE INK-END PROBE: text whose end runs under a sibling control ─────────────
@@ -234,7 +234,7 @@ auditRuleTest(
   "a title clear of the inline button is judged clean",
   async ({ runSnap, scratch }) => {
     const report = await auditBand(scratch, runSnap, "band-census-clear", listBand("", "8px"));
-    expect(report.populationAccounting?.["obscured-target"]).toMatchObject({ affected: 0, withheld: { unaskable: 0 } });
+    expect(report.populationAccounting["obscured-target"]).toMatchObject({ affected: 0, withheld: { unaskable: 0 } });
     return report;
   },
 );
@@ -251,7 +251,7 @@ auditRuleTest(
   "a title truncated before the inline button is judged clean",
   async ({ runSnap, scratch }) => {
     const report = await auditBand(scratch, runSnap, "band-census-cut", listBand("width:80px;overflow:hidden", "0px"));
-    expect(report.populationAccounting?.["obscured-target"]).toMatchObject({ affected: 0, withheld: { unaskable: 0 } });
+    expect(report.populationAccounting["obscured-target"]).toMatchObject({ affected: 0, withheld: { unaskable: 0 } });
     return report;
   },
 );
@@ -298,7 +298,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const report = await auditBand(scratch, runSnap, "overlay-declared", overlayRow(declare(OVERLAY), declare(OVERLAY)));
     expect(nonEmpty(report.findings).filter(({ rule }) => rule === "obscured-target")).toEqual([]);
-    expect(report.populationAccounting?.["obscured-target"]).toMatchObject({ affected: 0, withheld: { unaskable: 0 } });
+    expect(report.populationAccounting["obscured-target"]).toMatchObject({ affected: 0, withheld: { unaskable: 0 } });
     return report;
   },
 );

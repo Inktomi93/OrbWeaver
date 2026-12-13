@@ -61,7 +61,7 @@ auditRuleTest(
     const { report } = await auditFixture({ scratch, runSnap, name: "overhang-defect", body: `${CARD}${hero(100)}` });
     const findings = report.findings.filter(({ rule }) => rule === "headline-overhang");
     expect(findings).toHaveLength(1);
-    expect(report.populationAccounting?.["headline-overhang"]).toMatchObject({ candidates: 1, judged: 1, emitted: 1, withheld: {} });
+    expect(report.populationAccounting["headline-overhang"]).toMatchObject({ candidates: 1, judged: 1, emitted: 1, withheld: {} });
   },
 );
 
@@ -82,7 +82,7 @@ auditRuleTest(
     // the accounting has to say so.
     const { report } = await auditFixture({ scratch, runSnap, name: "overhang-inside", body: `${CARD}${hero(500)}` });
     expect(nonEmpty(report.findings).filter(({ rule }) => rule === "headline-overhang")).toHaveLength(0);
-    expect(report.populationAccounting?.["headline-overhang"]).toMatchObject({
+    expect(report.populationAccounting["headline-overhang"]).toMatchObject({
       candidates: 1,
       judged: 0,
       affected: 0,
@@ -111,7 +111,7 @@ auditRuleTest(
 </div>`;
     const { report, code } = await auditFixture({ scratch, runSnap, name: "overhang-clipped", body: `${CARD}${clipped}` });
     expect(nonEmpty(report.findings).filter(({ rule }) => rule === "headline-overhang")).toHaveLength(0);
-    expect(report.populationAccounting?.["headline-overhang"]).toMatchObject({ candidates: 1, judged: 0, withheld: { "clipped-away": 1 } });
+    expect(report.populationAccounting["headline-overhang"]).toMatchObject({ candidates: 1, judged: 0, withheld: { "clipped-away": 1 } });
     // A withheld candidate is a NO VERDICT run, not a pass — the runner must refuse rather than report clean.
     expect(code).toBe(2);
     return report;
@@ -140,7 +140,7 @@ auditRuleTest(
     const { report } = await auditFixture({ scratch, runSnap, name: "leak-defect", body: inlineFill(20, 20) });
     const findings = report.findings.filter(({ rule }) => rule === "inline-padding-leak");
     expect(findings).toHaveLength(1);
-    expect(report.populationAccounting?.["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 1, emitted: 1, withheld: {} });
+    expect(report.populationAccounting["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 1, emitted: 1, withheld: {} });
   },
 );
 
@@ -160,7 +160,7 @@ auditRuleTest(
     // a highlight and a leak is the rendered multiple, never the padding value on its own.
     const { report } = await auditFixture({ scratch, runSnap, name: "leak-highlight", body: inlineFill(12, 24) });
     expect(report.findings).toEqual([]);
-    expect(report.populationAccounting?.["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 1, affected: 0 });
+    expect(report.populationAccounting["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 1, affected: 0 });
     return report;
   },
 );
@@ -189,7 +189,7 @@ auditRuleTest(
       viewport: "420x600",
     });
     expect(report.findings).toEqual([]);
-    expect(report.populationAccounting?.["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 1, affected: 0 });
+    expect(report.populationAccounting["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 1, affected: 0 });
     return report;
   },
 );
@@ -207,7 +207,7 @@ auditRuleTest(
   async ({ runSnap, scratch }) => {
     const { report } = await auditFixture({ scratch, runSnap, name: "leak-below-floor", body: inlineFill(2, 24) });
     expect(report.findings).toEqual([]);
-    expect(report.populationAccounting?.["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 0, excluded: { "padding-below-floor": 1 } });
+    expect(report.populationAccounting["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 0, excluded: { "padding-below-floor": 1 } });
     return report;
   },
 );
@@ -230,7 +230,7 @@ auditRuleTest(
     const clipped = `<div style="width:600px;height:8px;overflow:hidden"><div style="position:relative;top:100px">${inlineFill(20, 20, "Marker", "clipped-marker")}</div></div>`;
     const { report, code } = await auditFixture({ scratch, runSnap, name: "leak-clipped", body: clipped });
     expect(report.findings).toEqual([]);
-    expect(report.populationAccounting?.["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 0, withheld: { "clipped-away": 1 } });
+    expect(report.populationAccounting["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 0, withheld: { "clipped-away": 1 } });
     expect(code).toBe(2);
     return report;
   },

@@ -2,7 +2,9 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RulePopulationAccounting } from "@orb/tooling/ui-audit";
+import type { DesignAuditReport } from "@orb/tooling/snap";
+import type { Finding, RulePopulationAccounting } from "@orb/tooling/ui-audit";
+import { countBySeverity } from "@orb/tooling/ui-audit";
 import { afterAll, beforeAll } from "vitest";
 import { expect, test } from "./fixtures.ts";
 import type { RelationalPopulationReport, SilentDisposition } from "./ui-audit-relational.ts";
@@ -23,14 +25,71 @@ function row(over: Partial<RulePopulationAccounting>): RulePopulationAccounting 
   return { candidates: 1, judged: 0, affected: 0, populations: 0, emitted: 0, withheld: {}, excluded: {}, collapsed: {}, ...over };
 }
 
-/** A report filed the way a run files one and read through the run's door. `null` is a run whose accounting omits
- *  the rule; `"unaccounted"` is a report with no accounting at all. */
-async function report(accounting: RulePopulationAccounting | null | "unaccounted", fired = false): Promise<RelationalPopulationReport> {
+// A clean run's report with every field the artifact requires, typed by the artifact so a new required field fails tsc
+// here. The cases vary only the findings and the population accounting.
+const QUIET_REPORT: DesignAuditReport = {
+  contract: "snap-design-audit-v1",
+  route: "/",
+  url: "http://orb.test/",
+  viewport: { width: 1280, height: 800 },
+  device: null,
+  browserEnvironment: null,
+  actions: [],
+  actionsFailed: 0,
+  navError: null,
+  failOn: "P1",
+  findings: [],
+  counts: countBySeverity([]),
+  pixelSampledBackdrops: 0,
+  backdropRefusals: [],
+  censusReach: null,
+  obscuredRecentred: 0,
+  obscuredUnaskable: [],
+  hoverPass: null,
+  populationAccounting: {},
+  populationRuleVerdicts: [],
+  censusCaps: null,
+  documentFrame: null,
+  viewportFrameVerdict: "complete",
+  censusCapVerdict: "complete",
+  populationVerdict: "complete",
+  hoverVerdict: "complete",
+  forceVerdict: "complete",
+  instrumentPageErrorVerdict: "complete",
+  evidenceGaps: [],
+  terminalGap: null,
+  themeEvidence: { request: null, applied: null, resolution: null, rendered: null },
+  domPopulation: null,
+  shellState: null,
+  surfaceStateAccounting: null,
+  drive: "rest",
+  selectorProof: [],
+  selectorsUnproven: 0,
+  problems: [],
+};
+
+const CONTRAST_FINDING: Finding = {
+  rule: "contrast",
+  severity: "P1",
+  selector: "main > p",
+  value: "2.1:1",
+  message: "text contrast below the floor",
+  origin: "orbweaver",
+};
+
+async function fileReport(body: object): Promise<string> {
   filed += 1;
   const path = join(dir, `report-${String(filed)}.json`);
+  await writeFile(path, JSON.stringify(body));
+  return `report ${path}`;
+}
+
+/** A report filed the way a run files one and read through the run's door. `null` is a run whose accounting omits
+ *  the rule. */
+async function report(accounting: RulePopulationAccounting | null, fired = false): Promise<RelationalPopulationReport> {
   const populationAccounting = accounting === null ? {} : { contrast: accounting };
-  await writeFile(path, JSON.stringify({ findings: fired ? [{ rule: "contrast" }] : [], ...(accounting === "unaccounted" ? {} : { populationAccounting }) }));
-  return await readAuditReport(`report ${path}`);
+  const findings = fired ? [CONTRAST_FINDING] : [];
+  return await readAuditReport(await fileReport({ ...QUIET_REPORT, findings, counts: countBySeverity(findings), populationAccounting }));
 }
 
 const NO_DISPOSITION_MATCH = /is not \{/u;
@@ -52,7 +111,7 @@ test.for<readonly [string, SilentDisposition, RulePopulationAccounting | null]>(
   expect(() => expectPopulation(filedReport, "contrast", disposition)).not.toThrow();
 });
 
-test.for<readonly [string, SilentDisposition, RulePopulationAccounting | null | "unaccounted"]>([
+test.for<readonly [string, SilentDisposition, RulePopulationAccounting | null]>([
   ["a judged claim on a rule that judged nothing", { kind: "judged" }, NO_CANDIDATE],
   ["a judged claim where every judged subject fired", { kind: "judged" }, row({ judged: 1, affected: 1, populations: 1, emitted: 1 })],
   ["a judged claim beside a withheld subject", { kind: "judged" }, row({ candidates: 2, judged: 1, withheld: { unresolved: 1 } })],
@@ -62,11 +121,18 @@ test.for<readonly [string, SilentDisposition, RulePopulationAccounting | null | 
   ["an exclusion under another reason", { kind: "excluded", reason: "other" }, EXCLUDED],
   ["a no-candidate claim on a judged rule", { kind: "no-candidate" }, JUDGED_CLEAN],
   ["a no-population claim on a rule with a row", { kind: "no-population" }, NO_CANDIDATE],
-  ["a no-population claim on a report with no accounting", { kind: "no-population" }, "unaccounted"],
   ["a judged claim on a rule with no row", { kind: "judged" }, null],
 ])("%s is refused", async ([, disposition, accounting]) => {
   const filedReport = await report(accounting);
   expect(() => expectPopulation(filedReport, "contrast", disposition)).toThrow(NO_DISPOSITION_MATCH);
+});
+
+// A report with no accounting holds no evidence any rule looked, so no silent claim may read it.
+test("a report that is not a design-audit artifact is refused at the read, before any claim reads it", async () => {
+  const { contract: _contract, populationAccounting: _accounting, ...unaccounted } = QUIET_REPORT;
+  await expect(readAuditReport(await fileReport(unaccounted))).rejects.toThrow(/populationAccounting/u);
+  await expect(readAuditReport(await fileReport({ ...QUIET_REPORT, findings: [{ rule: "contrast" }] }))).rejects.toThrow(/severity/u);
+  await expect(readAuditReport(await fileReport(QUIET_REPORT))).resolves.toMatchObject({ findings: [], populationAccounting: {} });
 });
 
 test("a judged claim beside an excluded subject holds only when the case's own excluded proof names that reason", async () => {

@@ -26,12 +26,12 @@ test("every capped relational census publishes the complete candidate, judged, e
     timeoutMs: RELATIONAL_CLI_TIMEOUT_MS,
   });
   const report = await readAuditReport(res.stdout);
-  expect(report.populationAccounting?.["cohort-anatomy"]).toMatchObject({
+  expect(report.populationAccounting["cohort-anatomy"]).toMatchObject({
     candidates: 14,
     judged: 14,
     emitted: 12,
     withheld: { cap: 2 },
   });
-  expect(report.populationAccounting?.["row-void"]).toMatchObject({ candidates: 10, judged: 10, emitted: 8, withheld: { cap: 2 } });
-  expect(report.populationAccounting?.["pane-ink"]).toMatchObject({ candidates: 8, judged: 8, emitted: 6, withheld: { cap: 2 } });
+  expect(report.populationAccounting["row-void"]).toMatchObject({ candidates: 10, judged: 10, emitted: 8, withheld: { cap: 2 } });
+  expect(report.populationAccounting["pane-ink"]).toMatchObject({ candidates: 8, judged: 8, emitted: 6, withheld: { cap: 2 } });
 });

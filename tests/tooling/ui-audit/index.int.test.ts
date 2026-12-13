@@ -1223,7 +1223,7 @@ auditRuleTest(
     await writeFile(join(scratch, "walker-proven-rows.html"), page("color:#111;background:#fff"));
     const res = await runSnap(["--file", join(scratch, "walker-proven-rows.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
     const report = await readAuditReport(res.stdout);
-    expect(report.populationAccounting?.["gradient-text"]).toMatchObject({ affected: 0, withheld: {} });
+    expect(report.populationAccounting["gradient-text"]).toMatchObject({ affected: 0, withheld: {} });
     return report;
   },
 );

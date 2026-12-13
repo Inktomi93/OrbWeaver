@@ -76,14 +76,14 @@ const AUDIT_RUN = Symbol("auditRun");
 export interface RelationalPopulationReport {
   readonly [AUDIT_RUN]: true;
   readonly findings: readonly { readonly rule: DesignAuditRuleId }[];
-  readonly obscuredRecentred?: number;
-  readonly obscuredUnaskable?: readonly {
+  readonly obscuredRecentred: number;
+  readonly obscuredUnaskable: readonly {
     readonly selector: string;
     readonly reason: string;
     readonly centre: { readonly x: number; readonly y: number };
     readonly rect: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number };
   }[];
-  readonly populationAccounting?: PopulationAccounting;
+  readonly populationAccounting: PopulationAccounting;
 }
 
 /** The filed report behind a run's `report <path>` line, parsed whole through the design-audit report schema. */
@@ -114,15 +114,15 @@ function judgedClean(row: RulePopulationAccounting, claimedExclusions: ReadonlyS
 
 /** How many of a row's subjects the disposition accounts for. Zero means the rule was silent for another cause. */
 function subjectsDisposed(
-  accounting: PopulationAccounting | undefined,
+  accounting: PopulationAccounting,
   rule: DesignAuditRuleId,
   disposition: SilentDisposition,
   context: { readonly alongsideFires: boolean; readonly claimedExclusions: ReadonlySet<string> },
 ): number {
   const { alongsideFires, claimedExclusions } = context;
-  const row = accounting?.[rule];
+  const row = accounting[rule];
   if (row === undefined) {
-    return accounting !== undefined && disposition.kind === "no-population" ? 1 : 0;
+    return disposition.kind === "no-population" ? 1 : 0;
   }
   const withheld = countOf(row.withheld);
   switch (disposition.kind) {
@@ -153,7 +153,7 @@ export function expectPopulation(
   disposition: SilentDisposition,
   { alongsideFires = false, siblings = [] }: PopulationContext = {},
 ): void {
-  const row = report.populationAccounting?.[rule];
+  const row = report.populationAccounting[rule];
   const claimedExclusions = new Set(siblings.flatMap((sibling) => (sibling.kind === "excluded" ? [sibling.reason] : [])));
   expect(
     subjectsDisposed(report.populationAccounting, rule, disposition, { alongsideFires, claimedExclusions }),

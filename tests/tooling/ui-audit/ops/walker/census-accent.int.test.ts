@@ -91,7 +91,7 @@ auditRuleTest(
     const report = await readAuditReport(res.stdout);
     // A full-box gradient ring is a border on four sides, the one shape §6 does not ban, and its paint is an image with
     // no background colour for the bar channel to read: the two candidates are the bar and the picker art, never the ring.
-    expect(report.populationAccounting?.["side-tab"]).toMatchObject({ candidates: 2, affected: 1, excluded: { illustratedPickerArt: 1 } });
+    expect(report.populationAccounting["side-tab"]).toMatchObject({ candidates: 2, affected: 1, excluded: { illustratedPickerArt: 1 } });
     return report;
   },
 );
