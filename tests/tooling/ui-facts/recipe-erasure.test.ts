@@ -41,6 +41,7 @@ const WEAVE_GLYPH = "art/web-weave/variants#weaveGlyphVariants";
 const CLOSED_BY_TYPE: Readonly<Record<string, readonly string[]>> = {
   "cap > artDecoration": [CARD],
   "clamp > lines": [TEXT],
+  "lines > truncate": [TEXT],
   "minHeight > size+stacked": [BUTTON],
   "minHeight > size+wrap": [BUTTON],
   "placed > cue": [PICTURE_BUTTON],
