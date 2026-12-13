@@ -258,8 +258,9 @@ export interface Departure {
   readonly exported: readonly string[];
   readonly text: string;
   readonly imports: readonly NeededImport[];
-  /** Exported helpers that stay and that the destination imports from the source, a type-only one as a type. */
-  readonly kept: readonly { readonly name: string; readonly typeOnly: boolean }[];
+  /** Helpers that stay and that the destination imports from the source, a type-only one as a type; `exported` when the
+   *  source already exports it, so a door may name it. */
+  readonly kept: readonly { readonly name: string; readonly typeOnly: boolean; readonly exported: boolean }[];
   /** Helpers both sides read, which stay: each gains `export`, since a kept helper's signature may name it. */
   readonly shared: readonly string[];
   /** The source's file header when every declaration leaves, so the file is deleted and its header travels with them;
@@ -424,7 +425,11 @@ export function departureOf(source: SourceFile, rows: readonly PlannedName[]): D
     exported,
     text: joinedText(source, ordered, exported),
     imports,
-    kept: [...kept].map((name) => ({ name, typeOnly: statementsOf(source, name).every((statement) => statement.typeOnly) })),
+    kept: [...kept].map((name) => ({
+      name,
+      typeOnly: statementsOf(source, name).every((statement) => statement.typeOnly),
+      exported: statementsOf(source, name).some((statement) => isExported(source, statement)),
+    })),
     shared: [...shared],
     header: source.statements.every((statement) => moving.has(statement) || statement.declared.length === 0) ? fileHeader(source) : "",
     droppedImports: imports.filter(({ local }) => !stillReadBy(source, moving).has(local)).map(({ local }) => local),

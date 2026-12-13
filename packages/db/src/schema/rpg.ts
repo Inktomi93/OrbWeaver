@@ -29,7 +29,15 @@ import type {
   RpgTrackerValues,
   RpgWeather,
 } from "@orb/contracts/rpg";
-import { RPG_CHECKPOINT_TRIGGERS, RPG_GAME_MODES, RPG_GAME_STATUSES, RPG_JOURNAL_TYPES, RPG_SNAPSHOT_KIND, RPG_SNAPSHOT_KINDS } from "@orb/contracts/rpg";
+import {
+  RPG_CHECKPOINT_SNAPSHOT_KINDS,
+  RPG_CHECKPOINT_TRIGGERS,
+  RPG_GAME_MODES,
+  RPG_GAME_STATUSES,
+  RPG_JOURNAL_TYPES,
+  RPG_SNAPSHOT_KIND,
+  RPG_SNAPSHOT_KINDS,
+} from "@orb/contracts/rpg";
 import type {
   CharacterId,
   ChatId,
@@ -52,7 +60,6 @@ import { checkList } from "../query/check-list.ts";
 import { foreignKeyOnDelete } from "../query/foreign-key.ts";
 import { characters } from "./character.ts";
 import { chats, messages, messageVariants } from "./chat.ts";
-import { RPG_CHECKPOINT_SNAPSHOT_KINDS } from "./enums.ts";
 import { presets } from "./preset.ts";
 import { users } from "./users.ts";
 
