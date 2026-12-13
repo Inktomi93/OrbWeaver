@@ -15,7 +15,7 @@ import type {
   RpgTrackerDef,
 } from "@orb/contracts/rpg";
 import { RPG_NO_CHANGES_TOOL, RPG_STRUCTURED_ROUND_SHAPES, rpgExtractionSchema } from "@orb/contracts/rpg";
-import type { ForcedToolRoundInput, Resolved, StructuredRoundSend, WordFreeIntent } from "@orb/inference";
+import type { ForcedToolRoundInput, Resolved, StructuredRoundSend, TurnRoute, WordFreeIntent } from "@orb/inference";
 import {
   GenerationObservationPersistenceError,
   planStructuredFor,
@@ -31,7 +31,7 @@ import type { StateRoundPlans } from "#src/domain/rpg/contract/params.ts";
 import type { RpgRoundsDeps, StructuredRound } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgRunToolRound, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
 import { constrainExtractionSchema, recordToolCalls, toolCallsToExtraction } from "#src/domain/rpg/substrate/extraction.ts";
-import { STATE_ROUND_WITHHELD, toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
+import { STATE_ROUND_WITHHELD } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { describePatchFields, patchChangesToToolCalls, stateRoundPatchSchema } from "#src/domain/rpg/substrate/structured-patch.ts";
 import { stateRoundChangesSchema, structuredChangesToToolCalls } from "#src/domain/rpg/substrate/structured-round.ts";
 import { UPDATE_INVENTORY_TOOL_NAME } from "#src/domain/rpg/substrate/tools.ts";
@@ -237,13 +237,15 @@ const STRUCTURED_FRAMES: Readonly<Record<RpgStructuredRoundShape, ProseSlotId>> 
  *  structured round never projects either schema. The shape is the first candidate the plan fits, in
  *  `RPG_STRUCTURED_ROUND_SHAPES` order. Each shape is built from its own tools (`buildStructuredRoundTools`), and the
  *  tool round's own list is the `union` set. A shape's plan and its request read one send, so the round goes out on the
- *  route its shape was planned on. */
+ *  route its shape was planned on. `route` is the tool round's, asked with the tools it sends, so whether its `required`
+ *  goes out as asked is answered for that list. */
 export function structuredShapes(
-  conn: Resolved<"chat">,
+  route: TurnRoute,
   refs: ExtractionRefs,
   tools: StructuredRoundTools,
   params: WordFreeIntent,
 ): { readonly sends: (shape: RpgStructuredRoundShape) => StructuredRoundSend; readonly plans: StateRoundPlans } {
+  const conn = route.connection;
   const built = new Map<RpgStructuredRoundShape, StructuredRoundSend>();
   const sends = (shape: RpgStructuredRoundShape): StructuredRoundSend => {
     const found = built.get(shape);
@@ -262,11 +264,11 @@ export function structuredShapes(
   // first route, so the shape chosen is one its send carries.
   const fits = (shape: RpgStructuredRoundShape): boolean => {
     const send = sends(shape);
-    const route = turnRouteOf(send.ask);
-    return route.structured.length > 0 && planStructuredFor(route.connection, { formats: [send.format], withheld: STATE_ROUND_WITHHELD }).ok;
+    const sent = turnRouteOf(send.ask);
+    return sent.structured.length > 0 && planStructuredFor(sent.connection, { formats: [send.format], withheld: STATE_ROUND_WITHHELD }).ok;
   };
   const structuredShape = (): RpgStructuredRoundShape | null => RPG_STRUCTURED_ROUND_SHAPES.find(fits) ?? null;
-  return { sends, plans: { toolRoundForced: toolRoundRoute(conn, params, tools.union).choiceForced, structuredShape } };
+  return { sends, plans: { toolRoundForced: route.choiceForced, structuredShape } };
 }
 
 /** Build the structured round in `shape`. The system prompt is `lead` (the tool round's own header, plane teaching

@@ -143,8 +143,8 @@ export function createWordStatus(ctx: ConnectionContext): ConnectionService["wor
     }
     // Each entry is read on the route a turn carrying it is sent on: the owner's Chat-role preset with the entries beside
     // its own words, through the same expansion and route choice a turn makes.
-    const preset = await ctx.resolveChatRolePresetParams(params.principal.userId);
-    const status = await ctx.runtime.catalogs.wordStatus(resolved, preset, params.entries, params.signal);
+    const [intent, stops] = await Promise.all([ctx.resolveChatRolePresetParams(params.principal.userId), ctx.resolveHostStops(params.principal.userId)]);
+    const status = await ctx.runtime.catalogs.wordStatus(resolved, { intent, stops }, params.entries, params.signal);
     return {
       connection: { label: row.label, model: row.model },
       metered: resolved.provider.metered,

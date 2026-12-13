@@ -890,6 +890,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     runtime,
     heldWordLists: async (ownerId, names) => new Set((await wordLists.readByNames(ownerId, names)).map((list) => list.name)),
     resolveChatRolePresetParams,
+    resolveHostStops: async (userId) => (await settings.loadUserSettings(userId)).chat.customStoppingStrings,
     audit,
     ownedCredentialProvider: createOwnedCredentialProvider(db),
     relabelCredential: credentials.relabel,

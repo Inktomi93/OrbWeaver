@@ -13,14 +13,12 @@ import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { ExtractCtx, PromptInputs, RpgRoundsAssemblyDeps, RpgRoundsDeps, StructuredRound } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgContext, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
 import { constrainExtractionSchema, salvageExtraction } from "#src/domain/rpg/substrate/extraction.ts";
-import { buildStructuredRoundTools } from "#src/domain/rpg/substrate/extraction-prompt.ts";
-import { fallbackStateRound, hasStructuredWriter, primaryStateRound, toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
+import { hasStructuredWriter, toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { stateRoundNeededTokens } from "#src/domain/rpg/substrate/state-round-fit.ts";
 import { buildActorRefIndex, extractionToStateDelta } from "../apply.ts";
 import { createExtractionMints } from "../mints.ts";
-import { stateRoundRequestText } from "./delivery.ts";
-import { buildExtractionUserPrompt, extractionSystem, resolveExtractionRefs, toolRoundSystem } from "./prompts.ts";
-import { extractionSend, extractStructured, roomWindowed, stateRoundIntent, stateRoundWindowOf, withGenerationObservation } from "./round-connection.ts";
+import { buildExtractionUserPrompt, extractionSystem, resolveExtractionRefs } from "./prompts.ts";
+import { extractionSend, extractStructured, roomWindowed, stateRoundIntent, withGenerationObservation } from "./round-connection.ts";
 import {
   logExtractionOutcome,
   logStrippedKeys,
@@ -30,7 +28,9 @@ import {
   truncatedRoundFailure,
   warnIfStructuredUnavailable,
 } from "./round-log.ts";
-import { foldRoundCalls, requestStructuredCalls, STRUCTURED_ROUND_VEHICLE, structuredRound, structuredShapes } from "./structured.ts";
+import type { StateRoundRequest } from "./state-round-request.ts";
+import { stateRoundRequest, stateRoundRequestText, stateRoundWindowOf } from "./state-round-request.ts";
+import { foldRoundCalls, requestStructuredCalls, STRUCTURED_ROUND_VEHICLE } from "./structured.ts";
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
 // RESYNC — the HOST deep-rebuild model call (crunchy-cluster §1.3). The ONE non-inherited rpg model call.
@@ -79,16 +79,15 @@ const RESYNC_EVENTS = { unparseable: "rpg.resync.unparseable", stripped: "rpg.re
 
 type ResyncRoundResult = { readonly ok: true; readonly delta: RpgStateDelta } | { readonly ok: false; readonly reason: string };
 
-/** The resync's TOOL-ROUND arm: one state-only turn, the 7 per-plane tools, `tool_choice:"required"`. Errors
- *  are DATA (the RESYNC-OR grammar): a throw becomes the host's sentence, never a silent empty rebuild. The game's
- *  state-capture vehicle picks a structured round instead where it asks for one, and a downgraded round that
- *  came back empty is retried once as a structured round, exactly as the in-turn round does. */
-async function resyncViaToolRound(
+/** The resync on the vehicle {@link stateRoundRequest} chooses: the TOOL ROUND, one state-only turn with the per-plane
+ *  tools and `tool_choice:"required"`; the structured round the game's state-capture vehicle asks for first; or the
+ *  structured extraction where the route carries no forced round. Errors are DATA (the RESYNC-OR grammar): a throw
+ *  becomes the host's sentence, never a silent empty rebuild. A downgraded round that came back empty is retried once
+ *  as a structured round, exactly as the in-turn round does. */
+async function resyncRound(
   deps: RpgRoundsDeps,
   args: {
     readonly chatId: ChatId;
-    /** A connection whose round route carries a forced tool round (`toolRoundRoute`); any other takes the structured
-     *  degrade instead. */
     readonly conn: Resolved<"chat">;
     readonly baseState: RpgSnapshotState;
     readonly inputs: PromptInputs;
@@ -99,21 +98,16 @@ async function resyncViaToolRound(
   },
 ): Promise<ResyncRoundResult> {
   const { chatId, inputs, userPrompt, params } = args;
-  const { refs, config, prose } = inputs;
-  const roundTools = buildStructuredRoundTools(refs, config, prose);
-  const tools = roundTools.union;
-  const route = toolRoundRoute(args.conn, params);
-  const conn = route.connection;
-  const shapes = structuredShapes(conn, refs, roundTools, params);
-  const primary = primaryStateRound(config.stateCaptureVehicle, shapes.plans);
-  const lead = { lead: toolRoundSystem(inputs), prose };
-  if (primary !== null) {
-    return await resyncViaStructuredRound(deps, {
-      ...args,
-      round: structuredRound(primary, shapes.sends(primary), roundTools[primary], lead),
-      priorCalls: [],
-    });
+  const { refs, config } = inputs;
+  const request = stateRoundRequest(args.conn, inputs, userPrompt, { caller: "resync", params });
+  if (request.vehicle === "extraction") {
+    return await resyncViaStructured(deps, args);
   }
+  if (request.vehicle === "structured") {
+    return await resyncViaStructuredRound(deps, { ...args, round: request.round, priorCalls: [] });
+  }
+  const { route } = request;
+  const conn = route.connection;
   warnIfStructuredUnavailable({ logger: deps.logger, chatId, model: conn.model, api: conn.api, vehicle: config.stateCaptureVehicle });
   let calls: readonly RpgToolCall[];
   try {
@@ -123,9 +117,9 @@ async function resyncViaToolRound(
         // Same correlation key as the in-turn round (see `ExtractCtx.chatId`) — a host-clicked resync is exactly
         // the moment an operator is reading the wire ring for that chat.
         chatId,
-        systemPrompt: toolRoundSystem(inputs),
-        history: [{ role: "user", content: [{ type: "text", text: userPrompt }] }],
-        tools,
+        systemPrompt: request.systemPrompt,
+        history: [{ role: "user", content: [{ type: "text", text: request.userPrompt }] }],
+        tools: request.tools,
         signal: args.signal,
       }),
     );
@@ -142,22 +136,18 @@ async function resyncViaToolRound(
     deps.logger.warn({ event: RESYNC_EVENTS.failed, chatId, model: conn.model, api: conn.api, err }, "rpg resync tool round failed");
     return { ok: false, reason: `${RESYNC_FAILED_REASON} ${errorMessage(err)}` };
   }
-  const fallback = fallbackStateRound(calls, shapes.plans);
+  const fallback = request.retry(calls);
   if (fallback !== null) {
     logStructuredFallback({
       logger: deps.logger,
       chatId,
       model: conn.model,
       api: conn.api,
-      shape: fallback,
+      shape: fallback.shape,
       calls: calls.length,
       event: "rpg.resync.structured_fallback",
     });
-    return await resyncViaStructuredRound(deps, {
-      ...args,
-      round: structuredRound(fallback, shapes.sends(fallback), roundTools[fallback], lead),
-      priorCalls: calls,
-    });
+    return await resyncViaStructuredRound(deps, { ...args, round: fallback.round, priorCalls: calls });
   }
   // The SAME loss log both in-turn tool vehicles run, in the resync's own event namespace.
   return {
@@ -206,29 +196,14 @@ async function resyncViaStructuredRound(
   return { ok: true, delta };
 }
 
-function resyncNeededTokens(
-  conn: Resolved<"chat">,
-  inputs: PromptInputs,
-  userPrompt: string,
-  mode: { readonly toolRound: boolean; readonly params: WordFreeIntent },
-): number {
-  const { toolRound, params } = mode;
-  const primary = stateRoundNeededTokens(stateRoundRequestText(conn, inputs, userPrompt, { vehicle: toolRound ? "resync-tools" : "extraction", params }));
-  if (!toolRound) {
-    return primary;
-  }
-  const roundTools = buildStructuredRoundTools(inputs.refs, inputs.config, inputs.prose);
-  const shapes = structuredShapes(conn, inputs.refs, roundTools, params);
-  if (primaryStateRound(inputs.config.stateCaptureVehicle, shapes.plans) !== null) {
-    return primary;
-  }
+// The resync's request priced, with the structured retry an empty downgraded round owes reserved beside it.
+function resyncNeededTokens(request: StateRoundRequest, userPrompt: string): number {
+  const primary = stateRoundNeededTokens(stateRoundRequestText(request));
   // Empty calls describe the possible retry; a forced round or unsupported format has no retry to reserve.
-  const fallback = fallbackStateRound([], shapes.plans);
-  if (fallback === null) {
-    return primary;
-  }
-  const round = structuredRound(fallback, shapes.sends(fallback), roundTools[fallback], { lead: toolRoundSystem(inputs), prose: inputs.prose });
-  return Math.max(primary, stateRoundNeededTokens([round.systemPrompt, userPrompt, JSON.stringify(round.send.format.schema)]));
+  const retry = request.vehicle === "tools" ? request.retry([]) : null;
+  return retry === null
+    ? primary
+    : Math.max(primary, stateRoundNeededTokens([retry.round.systemPrompt, userPrompt, JSON.stringify(retry.round.send.format.schema)]));
 }
 
 async function fitResyncPrompt(
@@ -238,19 +213,17 @@ async function fitResyncPrompt(
     readonly conn: Resolved<"chat">;
     readonly baseState: RpgSnapshotState;
     readonly inputs: PromptInputs;
-    readonly toolRound: boolean;
     /** The round's params, the ones its gate asked with and its request sends ({@link stateRoundIntent}). */
     readonly params: WordFreeIntent;
   },
 ): Promise<{ readonly ok: true; readonly userPrompt: string } | { readonly ok: false; readonly reason: string }> {
-  const { conn, inputs, toolRound, params } = args;
-  const windowTokens = stateRoundWindowOf(conn, {
-    toolRound,
-    params,
-    extractionSchema: constrainExtractionSchema(projectJsonSchema(rpgExtractionSchema), inputs.refs),
-  });
-  const price = (candidate: string): number => resyncNeededTokens(conn, inputs, candidate, { toolRound, params });
-  const fixedTokens = price(buildExtractionUserPrompt([], args.baseState, inputs.config, inputs.prose));
+  const { conn, inputs, params } = args;
+  const requestOf = (candidate: string): StateRoundRequest => stateRoundRequest(conn, inputs, candidate, { caller: "resync", params });
+  const price = (candidate: string): number => resyncNeededTokens(requestOf(candidate), candidate);
+  const fixedPrompt = buildExtractionUserPrompt([], args.baseState, inputs.config, inputs.prose);
+  // The route, and so its window, does not move with the prompt: the round's tools and params choose it.
+  const windowTokens = stateRoundWindowOf(requestOf(fixedPrompt));
+  const fixedTokens = price(fixedPrompt);
   if (fixedTokens >= windowTokens) {
     return {
       ok: false,
@@ -299,8 +272,7 @@ export function buildRunResyncExtraction(input: RpgRoundsAssemblyDeps): RpgConte
     // connection would predictably fail and, on hosted creds, cost real spend). TWO vehicles satisfy it now:
     // wire tools (the catch-up round) or the structured writer (the degrade where no forced round is carried).
     const roundParams = await stateRoundIntent(deps, chatId);
-    const toolRound = toolRoundRoute(conn, roundParams).forcedRound;
-    if (!(toolRound || hasStructuredWriter(conn, roundParams))) {
+    if (!(toolRoundRoute(conn, roundParams).forcedRound || hasStructuredWriter(conn, roundParams))) {
       deps.logger.warn({ event: "rpg.resync.readonly", chatId, model: conn.model, api: conn.api }, "rpg resync: connection has no state writer — no rebuild");
       return { ok: false, reason: RESYNC_READONLY_REASON };
     }
@@ -315,7 +287,7 @@ export function buildRunResyncExtraction(input: RpgRoundsAssemblyDeps): RpgConte
     // teach sees it on the rebuild exactly as they see it on a turn — the inherited-preview rule.
     const prose = await deps.rpgChatOps.resolveChatPresetProse(chatId);
     const inputs: PromptInputs = { config: resyncConfig, refs, playerDisplayName, reconcile: true, prose };
-    const fitted = await fitResyncPrompt(deps, { chatId, conn, baseState, inputs, toolRound, params: roundParams });
+    const fitted = await fitResyncPrompt(deps, { chatId, conn, baseState, inputs, params: roundParams });
     if (!fitted.ok) {
       return fitted;
     }
@@ -327,7 +299,7 @@ export function buildRunResyncExtraction(input: RpgRoundsAssemblyDeps): RpgConte
       sourceMessageId: null,
       sourceVariantId: null,
     });
-    return toolRound ? await resyncViaToolRound(observed, args) : await resyncViaStructured(observed, args);
+    return await resyncRound(observed, args);
   };
 }
 

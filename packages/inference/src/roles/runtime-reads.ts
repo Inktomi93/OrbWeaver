@@ -228,11 +228,12 @@ export function tokenReads(
         words: (await built.openAiCompat.tokens.lookup(target, { items: words, wordOf: (word) => word, signal, gate })).map(({ tokens }) => tokens),
       };
     },
-    wordStatus: async (resolved, intent, entries, signal): Promise<{ readonly antislop: boolean; readonly entries: readonly WordStatus[] }> => {
-      // A turn on the Chat role with no room behind it: no host stops, no names, and no macro context for its breakers.
+    wordStatus: async (resolved, { intent, stops }, entries, signal): Promise<{ readonly antislop: boolean; readonly entries: readonly WordStatus[] }> => {
+      // A turn on the Chat role with no room behind it: the owner's own stops, which every room they host sends, but no
+      // names and no macro context for its breakers, which only a room has.
       const { ask } = await chatTurnAsk((connection, stated, names) => wordedIntent(deps.readWordLists, connection, stated, names), resolved, {
         preset: { ...intent, wordExtras: [...(intent.wordExtras ?? []), ...entries] },
-        stops: [],
+        stops,
         breakers: BREAKERS_AS_WRITTEN,
         names: null,
         tools: false,

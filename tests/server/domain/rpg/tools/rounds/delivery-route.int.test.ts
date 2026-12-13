@@ -7,6 +7,7 @@
 // @subject packages/server/src/domain/rpg/tools/rounds/round-connection.ts
 // @subject packages/server/src/domain/rpg/tools/rounds/resync.ts
 // @subject packages/server/src/domain/rpg/tools/rounds/structured.ts
+// @subject packages/server/src/domain/rpg/tools/rounds/state-round-request.ts
 
 import type { Principal } from "@orb/contracts/identity";
 import type { DeclaredCapability, DeclaredRoute } from "@orb/contracts/inference";
@@ -345,6 +346,38 @@ test("a host resync builds its forced tool round on the route the round is sent 
     ok: false,
   });
   expect(none.sent).toEqual([]);
+});
+
+// Both routes carry tools. Chat completions, listed first, compiles every tool strict, takes one strict tool per request
+// and has a small window; Responses has no such ceiling and the large window. A stand-in tool fits either, so a round
+// asked without its own tools ties the routes on chat completions, where the round's state tools break the ceiling.
+const ONE_STRICT_TOOL_FIRST: Pick<DeclaredCapability, "generation" | "routes"> = {
+  generation: {
+    input: ["text"],
+    context: { window: 64_000 },
+    tools: { parallel: true, silencesProse: false },
+    output: { maxTokens: { min: 1, max: 8192 }, structured: ["schema"], structuredLimits: { maxStrictTools: 1 }, modalities: ["text"] },
+  },
+  routes: [
+    {
+      route: CHAT_ROUTE,
+      features: { strictJson: "default-on", structuredCarrier: "compiled" },
+      capability: { generation: { context: { window: SMALL_WINDOW } } },
+    },
+  ],
+};
+
+// The route is fixed first and the tool list derives from it; the round then asks with exactly the list it sends, so
+// its preview and its send answer for those tools. Red on a round asked without its tools: the preview prices the round
+// against chat completions' small window and tells the room it overflows, while the round goes out on Responses.
+test("a forced state round is asked with the tools it sends, so its preview prices the route those tools go out on", async () => {
+  await using h = await resyncRoomOn(ONE_STRICT_TOOL_FIRST, "tools");
+  expect((await h.root.services.rpg.getGame({ principal: h.owner, chatId: h.chatId })).effectiveDelivery).toMatchObject({
+    path: "tool-round",
+    stateRoundOverflow: null,
+  });
+  await h.root.services.rpg.resyncFromStory({ principal: h.owner, chatId: h.chatId, signal: new AbortController().signal });
+  expect(h.sent).toEqual([{ path: "/responses", body: expect.objectContaining({ ["tool_choice"]: "required" }) }]);
 });
 
 // Chat completions carries the forced tool round but no structured payload: no native format, and no named tool to force

@@ -6,12 +6,11 @@
 import type { NextTurnVoice } from "@orb/contracts/chat";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved, StructuredRoundSend, WordFreeIntent } from "@orb/inference";
-import { generationOf, isResolveRefusal, runStructuredChat, structuredRoundSend, turnRouteOf, withPresetWindow } from "@orb/inference";
+import { isResolveRefusal, runStructuredChat, structuredRoundSend, withPresetWindow } from "@orb/inference";
 import type { ChatId, ConsentingHostId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
 import type { RpgStateParams } from "#src/domain/rpg/contract/params.ts";
 import type { ExtractCtx, RpgRoundsDeps } from "#src/domain/rpg/contract/rounds.ts";
-import { toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
 
 /** The structured-output schema NAME the structured extraction passes as `responseFormat.name` (OpenAI
  *  `json_schema.name`; Anthropic tool name). One home — no scattered magic string. */
@@ -40,20 +39,10 @@ export async function stateParamsOf(deps: RpgRoundsDeps, chatId: ChatId, conn: R
 }
 
 /** The structured extraction's send on `conn`: the round's params under the extraction schema, withholding no vehicle.
- *  Its window probe ({@link stateRoundWindowOf}) and its request ({@link extractStructured}) read this one value. */
+ *  Its window probe (`stateRoundWindowOf` in `state-round-request.ts`) and its request ({@link extractStructured}) read
+ *  this one value. */
 export function extractionSend(conn: Resolved<"chat">, params: WordFreeIntent, schema: WireReady): StructuredRoundSend {
   return structuredRoundSend(conn, { params, format: { name: EXTRACTION_SCHEMA_NAME, schema }, withheld: [] });
-}
-
-/** The window of the route a state round is sent on, which can differ from the connection's first offered route: a
- *  forced tool round's, or the structured extraction's under its schema, a side generation as `extractStructured`
- *  sends it. The round is priced against it. */
-export function stateRoundWindowOf(
-  conn: Resolved<"chat">,
-  round: { readonly toolRound: boolean; readonly params: WordFreeIntent; readonly extractionSchema: WireReady },
-): number {
-  const sentOn = round.toolRound ? toolRoundRoute(conn, round.params) : turnRouteOf(extractionSend(conn, round.params, round.extractionSchema).ask);
-  return generationOf(sentOn.connection).context.window;
 }
 
 /** Emit the extraction JSON TEXT: a READ-ONLY structured emission (no tools mounted — extraction never mutates

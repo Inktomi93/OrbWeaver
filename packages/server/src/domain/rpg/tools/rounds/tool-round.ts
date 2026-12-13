@@ -10,10 +10,8 @@ import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { PromptInputs, RpgRoundsAssemblyDeps } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgRunToolRound, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
 import { recordToolCalls } from "#src/domain/rpg/substrate/extraction.ts";
-import { buildStructuredRoundTools } from "#src/domain/rpg/substrate/extraction-prompt.ts";
-import { fallbackStateRound, primaryStateRound, toolRoundRoute } from "#src/domain/rpg/substrate/readonly-axis.ts";
 import { buildRunExtraction } from "./extraction.ts";
-import { buildExtractionUserPrompt, cheapRoundTools, resolveExtractionRefs, toolRoundSystem, toolRoundUserPrompt } from "./prompts.ts";
+import { buildExtractionUserPrompt, resolveExtractionRefs } from "./prompts.ts";
 import { stateRoundIntent, withGenerationObservation } from "./round-connection.ts";
 import {
   auditFailure,
@@ -25,7 +23,8 @@ import {
   truncatedRoundFailure,
   warnIfStructuredUnavailable,
 } from "./round-log.ts";
-import { foldRoundCalls, runStructuredStateRound, structuredRound, structuredShapes, withInventoryAudit } from "./structured.ts";
+import { stateRoundRequest } from "./state-round-request.ts";
+import { foldRoundCalls, runStructuredStateRound, withInventoryAudit } from "./structured.ts";
 
 function failedToolRoundDelta(
   err: unknown,
@@ -57,18 +56,10 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
     const { chatId, turnId, baseState, turnConnection, reconcile, signal } = input;
     const empty = { statePatch: {}, journal: [] };
     const params = await stateRoundIntent(deps, chatId);
-    // The round is built on the route it is sent on, which its params and forced tools can move off the turn
-    // connection's first route; every read below is that route's.
-    const route = toolRoundRoute(turnConnection.connection, params);
-    const conn = route.connection;
-    // No forced round on that route: the shared-plane proof lets it ride the SAME structured extraction (which
-    // runs its own pre-flight cancel check, so the degrade inherits cancellation identically).
-    if (!route.forcedRound) {
-      return buildRunExtraction(deps)(input);
-    }
+    const { connection } = turnConnection;
     // CANCELLED BEFORE THE CALL — no ref resolve, no model call, no spend (the structured arm's posture).
     if (isCancelled(signal)) {
-      logCancelled({ logger: deps.logger, chatId, model: conn.model, api: conn.api, vehicle: "cheap tool round", preflight: true });
+      logCancelled({ logger: deps.logger, chatId, model: connection.model, api: connection.api, vehicle: "cheap tool round", preflight: true });
       return empty;
     }
     const { refs, playerDisplayName, config } = await resolveExtractionRefs(deps, chatId, baseState, reconcile);
@@ -76,24 +67,27 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
     const prose = turnConnection.prose;
     const inputs: PromptInputs = { config, refs, playerDisplayName, reconcile, prose };
     const userPrompt = buildExtractionUserPrompt(turnConnection.transcript, baseState, config, prose);
-    const history = [{ role: "user" as const, content: [{ type: "text" as const, text: toolRoundUserPrompt(userPrompt, prose) }] }];
-    const roundTools = buildStructuredRoundTools(refs, config, prose);
-    const wireTools = roundTools.union;
-    const shapes = structuredShapes(conn, refs, roundTools, params);
-    const primary = primaryStateRound(config.stateCaptureVehicle, shapes.plans);
-    if (primary !== null) {
-      const structured = structuredRound(primary, shapes.sends(primary), roundTools[primary], { lead: toolRoundSystem(inputs), prose });
-      return await runStructuredStateRound(deps, { input, refs, round: structured, userPrompt, priorCalls: [] });
+    const request = stateRoundRequest(connection, inputs, userPrompt, { caller: "turn", params });
+    // No forced round on the round's route: the shared-plane proof lets it ride the SAME structured extraction.
+    if (request.vehicle === "extraction") {
+      return buildRunExtraction(deps)(input);
     }
+    if (request.vehicle === "structured") {
+      return await runStructuredStateRound(deps, { input, refs, round: request.round, userPrompt, priorCalls: [] });
+    }
+    // The round is built on the route it is sent on, which its params and its tools can move off the turn connection's
+    // first route; every read below is that route's.
+    const { route } = request;
+    const conn = route.connection;
     warnIfStructuredUnavailable({ logger: deps.logger, chatId, model: conn.model, api: conn.api, vehicle: config.stateCaptureVehicle });
     const round: ForcedToolRoundInput = {
       route,
       // The wire-capture correlation key (see `ExtractCtx.chatId`): without it the one round that writes the state
       // records anonymously in `/api/_debug/wire/captures?chatId=`.
       chatId,
-      systemPrompt: toolRoundSystem(inputs),
-      history,
-      tools: cheapRoundTools(route, wireTools),
+      systemPrompt: request.systemPrompt,
+      history: [{ role: "user", content: [{ type: "text", text: request.userPrompt }] }],
+      tools: request.tools,
       signal,
     };
     let calls: readonly RpgToolCall[];
@@ -113,21 +107,20 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       return failedToolRoundDelta(err, { chatId, conn, signal, logger: deps.logger });
     }
     deps.trace?.({ phase: "tool", chatId, turnId, vehicle: "cheap tool round", calls: recordToolCalls(calls) });
-    const fallback = fallbackStateRound(calls, shapes.plans);
+    const fallback = request.retry(calls);
     if (fallback !== null) {
       logStructuredFallback({
         logger: deps.logger,
         chatId,
         model: conn.model,
         api: conn.api,
-        shape: fallback,
+        shape: fallback.shape,
         calls: calls.length,
         event: "rpg.toolround.structured_fallback",
       });
-      const structured = structuredRound(fallback, shapes.sends(fallback), roundTools[fallback], { lead: toolRoundSystem(inputs), prose });
-      return await runStructuredStateRound(deps, { input, refs, round: structured, userPrompt, priorCalls: calls });
+      return await runStructuredStateRound(deps, { input, refs, round: fallback.round, userPrompt, priorCalls: calls });
     }
-    const audited = await withInventoryAudit({ deps, round, prose, wireTools, turnId, baseState, transcript: turnConnection.transcript, calls });
+    const audited = await withInventoryAudit({ deps, round, prose, wireTools: request.tools, turnId, baseState, transcript: turnConnection.transcript, calls });
     const delta = await foldRoundCalls(deps, {
       chatId,
       conn,
