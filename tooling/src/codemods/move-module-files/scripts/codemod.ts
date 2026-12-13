@@ -11,7 +11,8 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files } from "codemod/files";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import { planEntries, planField, planObject, planString, readPlan } from "../../lib/plan.ts";
+import { planImports } from "../../lib/specifier.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own.
 const DEFAULT_PLAN_FILE = "codemod-module-moves.json";
@@ -62,21 +63,8 @@ const MODULE_SPECIFIER: RuleConfig<TS> = {
 /** Every static, dynamic or mocked module specifier and every comment; the plan decides which ones change. */
 export const getSelector: GetSelector<TS> = () => MODULE_SPECIFIER;
 
-function readPlan(planFile: string): ReadonlyMap<string, string> {
-  const parsed: unknown = JSON.parse(files.read(planFile));
-  const moves = isRecord(parsed) ? parsed["moves"] : undefined;
-  if (!isRecord(moves)) {
-    throw new Error(`${planFile}: expected { "moves": { "old/path.ts": "new/path.ts" } }`);
-  }
-  return new Map(
-    Object.entries(moves).map(([from, to]) => {
-      if (typeof to !== "string") {
-        throw new Error(`${planFile}: moves.${from} maps to a non-string`);
-      }
-      return [from, to] as const;
-    }),
-  );
-}
+const readMoves = (path: string): ReadonlyMap<string, string> =>
+  readPlan(path, (value, at) => planField(planObject(value, at), at, "moves", planEntries(planString)));
 
 function dirOf(path: string): string {
   const slash = path.lastIndexOf("/");
@@ -135,12 +123,9 @@ interface Scope {
   readonly entries: readonly AliasEntry[];
 }
 
-function entriesOf(dir: string, manifest: unknown): readonly AliasEntry[] {
-  const imports = isRecord(manifest) ? manifest["imports"] : undefined;
-  if (!isRecord(imports)) {
-    return [];
-  }
-  const entries = Object.entries(imports).flatMap(([key, value]): AliasEntry[] => {
+// A conditions object maps no single path, so only a string target is an alias entry.
+function entriesOf(dir: string, imports: ReadonlyMap<string, unknown>): readonly AliasEntry[] {
+  const entries = [...imports].flatMap(([key, value]): AliasEntry[] => {
     if (typeof value !== "string") {
       return [];
     }
@@ -177,7 +162,7 @@ function scopeOf(path: string, scopes: Map<string, Scope | null>): Scope | null 
   for (const dir of existingAncestors(dirOf(path))) {
     const manifest = dir === "" ? PACKAGE_MANIFEST : join(dir, PACKAGE_MANIFEST);
     if (files.exists(manifest)) {
-      scope = { dir, entries: entriesOf(dir, JSON.parse(files.read(manifest))) };
+      scope = { dir, entries: entriesOf(dir, readPlan(manifest, planImports)) };
     }
   }
   scopes.set(dirOf(path), scope);
@@ -303,7 +288,7 @@ function editOf(node: SgNode<TS>, context: MoveContext): Edit | null {
 }
 
 const codemod: Codemod<TS> = (root, options) => {
-  const plan = readPlan(options.params["plan"] ?? DEFAULT_PLAN_FILE);
+  const plan = readMoves(options.params["plan"] ?? DEFAULT_PLAN_FILE);
   const importer = root.relativeFilename();
   const context: MoveContext = { plan, importer, moved: plan.get(importer) ?? importer, scopes: new Map() };
   const rootNode = root.root();

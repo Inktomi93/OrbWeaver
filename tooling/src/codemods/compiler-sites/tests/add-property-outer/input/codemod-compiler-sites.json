@@ -1,0 +1,1 @@
+[{"id":"fill","code":2741,"message":"Property '(?<name>[a-z])' is missing","kinds":["object"],"action":"add-property","template":"$<name>: 0"},{"id":"wrap","code":2345,"kinds":["call_expression"],"action":"replace","template":"h($NODE)"}]

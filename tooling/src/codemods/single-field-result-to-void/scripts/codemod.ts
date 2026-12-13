@@ -5,9 +5,9 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { planField, planList, planObject, planString, readPlan } from "../../lib/plan.ts";
 
 const DEFAULT_PLAN_FILE = "codemod-single-field-result.json";
 const NEWLINE = 0x0a;
@@ -31,31 +31,20 @@ const ANY_NODE: RuleConfig<TS> = { rule: { any: [{ kind: "return_statement" }, {
 /** Files that return an object, declare a member or define a router entry can change; the plan picks. */
 export const getSelector: GetSelector<TS> = () => ANY_NODE;
 
-const STRING_FIELDS = ["verb", "field", "resultType", "verbFile", "serviceFile", "routerFile"] as const;
+const readVerb: PlanReader<Verb> = (value, at) => {
+  const verb = planObject(value, at);
+  const text = (key: keyof Verb): string => planField(verb, at, key, planString);
+  return {
+    verb: text("verb"),
+    field: text("field"),
+    resultType: text("resultType"),
+    verbFile: text("verbFile"),
+    serviceFile: text("serviceFile"),
+    routerFile: text("routerFile"),
+  };
+};
 
-function readPlan(targetDir: string, planFile: string): readonly Verb[] {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, planFile)));
-  if (parsed === null || typeof parsed !== "object" || !("verbs" in parsed) || !Array.isArray(parsed.verbs)) {
-    throw new Error(`${planFile}: expected { "verbs": [...] }`);
-  }
-  return parsed.verbs.map((entry: unknown, index: number): Verb => {
-    const record = isRecord(entry) ? entry : undefined;
-    for (const key of STRING_FIELDS) {
-      if (record === undefined || typeof record[key] !== "string") {
-        throw new Error(`${planFile}: verb ${index} needs ${key}`);
-      }
-    }
-    const text = (key: (typeof STRING_FIELDS)[number]): string => String(record?.[key]);
-    return {
-      verb: text("verb"),
-      field: text("field"),
-      resultType: text("resultType"),
-      verbFile: text("verbFile"),
-      serviceFile: text("serviceFile"),
-      routerFile: text("routerFile"),
-    };
-  });
-}
+const readVerbs = (path: string): readonly Verb[] => readPlan(path, (value, at) => planField(planObject(value, at), at, "verbs", planList(readVerb)));
 
 // `Promise<ResultType>` -> `Promise<void>` on the node that holds the type annotation.
 function voidPromise(scope: SgNode<TS>, resultType: string): readonly Edit[] {
@@ -99,7 +88,7 @@ function routerOutput(rootNode: SgNode<TS>, verb: Verb): readonly Edit[] {
 }
 
 const codemod: Codemod<TS> = (root, options) => {
-  const plan = readPlan(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE);
+  const plan = readVerbs(join(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE));
   const file = root.relativeFilename();
   const rootNode = root.root();
   const bytes = new TextEncoder().encode(rootNode.text());

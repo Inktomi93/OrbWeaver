@@ -31,6 +31,15 @@ export const planString: PlanReader<string> = (value, at) => {
   return value;
 };
 
+/** A string with text in it: a name or a reason that an empty string would leave unsaid. */
+export const planText: PlanReader<string> = (value, at) => {
+  const text = planString(value, at);
+  if (text === "") {
+    throw new PlanError(at, "a non-empty string");
+  }
+  return text;
+};
+
 export const planNumber: PlanReader<number> = (value, at) => {
   if (typeof value !== "number") {
     throw new PlanError(at, "a number");
@@ -49,6 +58,16 @@ export function planList<T>(entry: PlanReader<T>): PlanReader<readonly T[]> {
 }
 
 export const planStrings: PlanReader<readonly string[]> = planList(planString);
+
+/** A `["from", "to"]` pair of strings. */
+export const planPair: PlanReader<readonly [string, string]> = (value, at) => {
+  const pair = planStrings(value, at);
+  const [first, second] = pair;
+  if (pair.length !== 2 || first === undefined || second === undefined) {
+    throw new PlanError(at, "a pair of two strings");
+  }
+  return [first, second];
+};
 
 /** Whether a parsed value is a JSON object: neither null nor a list. */
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -98,24 +117,35 @@ export function planField<T>(record: object, at: string, key: string, reader: Pl
   return reader(readMember(record, key), memberAt(at, key));
 }
 
+/** A plan object read for its member `key` alone: `{ "moves": ... }` read as its moves. */
+export function planMember<T>(key: string, reader: PlanReader<T>): PlanReader<T> {
+  return (value, at) => planField(planObject(value, at), at, key, reader);
+}
+
 /** The member `key` of a plan object, read by `reader`, or undefined when the object leaves it out. */
 export function optionalField<T>(record: object, at: string, key: string, reader: PlanReader<T>): T | undefined {
   const value = readMember(record, key);
   return value === undefined ? undefined : reader(value, memberAt(at, key));
 }
 
-/** The plan file at `path` in the target, parsed and read by `reader`; any bad value throws one message naming the file. */
-export function readPlan<T>(path: string, reader: PlanReader<T>): T {
-  const text = files.read(path);
+/** JSON `text` parsed and read by `reader`; any bad value throws one message, naming `file` when given. */
+export function parsePlan<T>(text: string, reader: PlanReader<T>, file?: string): T {
+  const named = file === undefined ? {} : { file };
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch (error) {
-    throw new PlanError("", `JSON (${error instanceof Error ? error.message : String(error)})`, { file: path, cause: error });
+    throw new PlanError("", `JSON (${error instanceof Error ? error.message : String(error)})`, { ...named, cause: error });
   }
   try {
     return reader(parsed, "");
   } catch (error) {
-    throw error instanceof PlanError ? new PlanError(error.at, error.expected, { file: path, cause: error }) : error;
+    throw error instanceof PlanError ? new PlanError(error.at, error.expected, { ...named, cause: error }) : error;
   }
 }
+
+/** The plan file at `path` in the target, parsed and read by `reader`; any bad value throws one message naming the file. */
+export const readPlan = <T>(path: string, reader: PlanReader<T>): T => parsePlan(files.read(path), reader, path);
+
+/** Any JSON value, unread: a member whose shape its own reader judges later, or a pass-through. */
+export const planValue: PlanReader<unknown> = (value) => value;

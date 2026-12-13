@@ -182,6 +182,35 @@ test("a world whose config cannot be read closes the compiler process it started
   }
 });
 
+// A world whose compiler died cannot release its snapshot, so its dispose throws; it must still close the API, which
+// destroys the parent's pipes to the dead process.
+test("a world whose compiler died still closes its API when its dispose throws", async ({ plantedTree }) => {
+  const root = await plantedTree(TREE);
+  const spawned: ChildProcess[] = [];
+  const take = (message: unknown): void => {
+    const child = spawnedChild(message);
+    if (child !== undefined) {
+      spawned.push(child);
+    }
+  };
+  subscribe(CHILD_PROCESS_CHANNEL, take);
+  const opened = new DisposableStack();
+  let world: MutantWorld;
+  try {
+    world = opened.use(MutantWorld.open(root, WORLD));
+  } finally {
+    unsubscribe(CHILD_PROCESS_CHANNEL, take);
+  }
+  const [compiler] = spawned;
+  expect(spawned).toHaveLength(1);
+  compiler?.kill("SIGKILL");
+  await expect.poll(() => compiler?.exitCode ?? compiler?.signalCode).not.toBeNull();
+  // The release request meets the dead process's pipe.
+  expect(() => opened.dispose()).toThrow(/EBADF|EPIPE/u);
+  // A closed API refuses a request before it reaches the pipe; an open one would meet the dead pipe again.
+  expect(() => world.judge(edit(root, "start + 1", "start - 1"))).toThrow(/SyncRpcChannel is closed/u);
+});
+
 test("a mutant outside the world's program passes unread", async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
   using world = MutantWorld.open(root, WORLD);

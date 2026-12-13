@@ -2,7 +2,7 @@
 // The plan is the proof: this transform has no type information, so it rewrites only the planned calls.
 //
 // Plan, `codemod-cast-id-sites.json`: `[{ "site": "<path>#<enclosing names>#<kind>#<ordinal>" }]`, the ordinal counting the
-// file's `castId` calls in that scope. Write it with the `positions` param: the rule's `path:line:column` findings, as
+// file's `castId(...)` and `ids.castId(...)` calls in that scope, as the checker counts them. Write it with the `positions` param: the rule's `path:line:column` findings, as
 // a JSON array, keyed in a run that rewrites nothing.
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
@@ -13,11 +13,20 @@ import { attach, count, withCounts } from "../../tally.ts";
 import { DEFAULT_SITES_FILE } from "./plan-file.ts";
 
 const CAST_ID = "castId";
+const MEMBER_CAST_ID = ".castId";
 const NEWLINE_BYTE = 0x0a;
 
+const BARE_CALLEE = { field: "function", kind: "identifier", regex: `^${CAST_ID}$` } as const;
+
+// The checker counts `ids.castId(...)` among the scope's calls as it counts `castId(...)`, so the keys count both.
 const CAST_ID_CALL: RuleConfig<TS> = {
-  rule: { kind: "call_expression", has: { field: "function", kind: "identifier", regex: `^${CAST_ID}$` } },
+  rule: {
+    kind: "call_expression",
+    any: [{ has: BARE_CALLEE }, { has: { field: "function", kind: "member_expression", has: { field: "property", regex: `^${CAST_ID}$` } } }],
+  },
 };
+
+const isBare = (call: SgNode<TS>): boolean => call.field("function")?.kind() === "identifier";
 
 const CAST_ID_SPECIFIER: RuleConfig<TS> = {
   rule: { kind: "import_specifier", has: { kind: "identifier", regex: `^${CAST_ID}$` }, inside: { kind: "import_statement", stopBy: "end" } },
@@ -77,19 +86,21 @@ const codemod: Codemod<TS> = withCounts((root, options) => {
     planSites(() => true),
   );
   const keys = shapeKeys(file, calls);
-  const edits: Edit[] = [];
-  for (const [index, call] of calls.entries()) {
-    const argument = argumentOf(call);
-    if (argument !== null && sites.has(keys[index] ?? "")) {
-      edits.push(call.replace(BARE_KINDS.has(argument.kind()) ? argument.text() : `(${argument.text()})`));
-      count("dropped", "castId");
-    }
-  }
-  if (edits.length === 0) {
+  const dropped = calls.filter((call, index) => argumentOf(call) !== null && sites.has(keys[index] ?? ""));
+  if (dropped.length === 0) {
     return Promise.resolve(null);
   }
-  const removal = edits.length === calls.length ? importEdit(rootNode) : null;
+  const edits = dropped.map(dropEdit);
+  // A member call reads its own receiver, so the import goes once no bare call is left.
+  const bare = calls.filter(isBare);
+  const removal = bare.length > 0 && bare.every((call) => dropped.includes(call)) ? importEdit(rootNode) : null;
   return Promise.resolve(rootNode.commitEdits(removal === null ? edits : [...edits, removal]));
 });
+
+function dropEdit(call: SgNode<TS>): Edit {
+  const argument = argumentOf(call);
+  count("dropped", isBare(call) ? CAST_ID : MEMBER_CAST_ID);
+  return call.replace(argument === null || BARE_KINDS.has(argument.kind()) ? (argument?.text() ?? "") : `(${argument.text()})`);
+}
 
 export default codemod;

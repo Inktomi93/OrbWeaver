@@ -6,7 +6,7 @@ import type { Codemod, GetSelector, RuleConfig } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
 import { attach, withCounts } from "../../tally.ts";
 import { planField, planObject, planStrings, readPlan } from "../plan.ts";
-import { declarationAt, referenceKind, rowKey, SiteKeys } from "../site-key.ts";
+import { declarationAt, matchKind, referenceKind, rowKey, SiteKeys } from "../site-key.ts";
 
 const PLAN = "codemod-site-key.json";
 const TARGET: RuleConfig<TSX> = {
@@ -18,6 +18,20 @@ const TARGET: RuleConfig<TSX> = {
       { kind: "shorthand_property_identifier", regex: "^target$" },
       { kind: "shorthand_property_identifier_pattern", regex: "^target$" },
       { kind: "string", regex: "^.target.$" },
+    ],
+  },
+};
+
+// Whole nodes a codemod may match around a name spelled `target`: each keys as the kind the checker gives the name.
+const HAS_TARGET = { kind: "identifier", regex: "^target$" } as const;
+const WHOLE: RuleConfig<TSX> = {
+  rule: {
+    any: [
+      { kind: "import_statement", has: { ...HAS_TARGET, stopBy: "end" } },
+      { kind: "import_specifier", has: { field: "name", ...HAS_TARGET } },
+      { kind: "export_specifier", has: { field: "name", ...HAS_TARGET } },
+      { kind: "export_statement", has: { kind: "export_clause", has: { kind: "export_specifier", has: { field: "name", ...HAS_TARGET } } } },
+      { kind: "call_expression", has: { field: "function", any: [HAS_TARGET, { kind: "member_expression", has: { field: "property", regex: "^target$" } }] } },
     ],
   },
 };
@@ -37,6 +51,10 @@ const codemod: Codemod<TSX> = withCounts((root) => {
   });
   const declarations = readPlan(PLAN, (value, at) => planField(planObject(value, at), at, "declarations", planStrings));
   attach("sites", sites);
+  attach(
+    "matched",
+    top.findAll(WHOLE).map((node) => `${node.kind()} ${matchKind(node)}`),
+  );
   attach(
     "found",
     declarations.map((path) => {

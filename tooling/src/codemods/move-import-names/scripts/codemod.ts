@@ -2,8 +2,9 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import type { PlanReader } from "../../lib/plan.ts";
+import { planEntries, planField, planList, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
 const DEFAULT_PLAN_FILE = "codemod-import-moves.json";
@@ -12,7 +13,7 @@ interface ImportMove {
   readonly from: string;
   readonly to: string;
   /** Imported name to its name in `to`; an equal pair moves the name without renaming it. */
-  readonly names: Readonly<Record<string, string>>;
+  readonly names: ReadonlyMap<string, string>;
   /** Paths relative to the target directory; the move is a decision per file, never a sweep. */
   readonly files: readonly string[];
 }
@@ -22,38 +23,17 @@ const IMPORT_STATEMENT: RuleConfig<TS> = { rule: { kind: "import_statement" } };
 /** Every import statement; the plan decides which files and modules change. */
 export const getSelector: GetSelector<TS> = () => IMPORT_STATEMENT;
 
-function readPlan(targetDir: string, planFile: string): readonly ImportMove[] {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, planFile)));
-  if (parsed === null || typeof parsed !== "object" || !("moves" in parsed) || !Array.isArray(parsed.moves)) {
-    throw new Error(`${planFile}: expected { "moves": [...] }`);
-  }
-  return parsed.moves.map((move: unknown, index: number): ImportMove => {
-    if (
-      move === null ||
-      typeof move !== "object" ||
-      !("from" in move && typeof move.from === "string") ||
-      !("to" in move && typeof move.to === "string") ||
-      !("names" in move && move.names !== null && typeof move.names === "object") ||
-      !("files" in move && Array.isArray(move.files))
-    ) {
-      throw new Error(`${planFile}: move ${index} needs from, to, names and files`);
-    }
-    const names: Record<string, string> = {};
-    for (const [name, renamed] of Object.entries(move.names)) {
-      if (typeof renamed !== "string") {
-        throw new Error(`${planFile}: move ${index} maps ${name} to a non-string`);
-      }
-      names[name] = renamed;
-    }
-    const files = move.files.map((file: unknown) => {
-      if (typeof file !== "string") {
-        throw new Error(`${planFile}: move ${index} lists a non-string file`);
-      }
-      return file;
-    });
-    return { from: move.from, to: move.to, names, files };
-  });
-}
+const readMove: PlanReader<ImportMove> = (value, at) => {
+  const move = planObject(value, at);
+  return {
+    from: planField(move, at, "from", planString),
+    to: planField(move, at, "to", planString),
+    names: planField(move, at, "names", planEntries(planString)),
+    files: planField(move, at, "files", planStrings),
+  };
+};
+
+const readMoves = (path: string): readonly ImportMove[] => readPlan(path, (value, at) => planField(planObject(value, at), at, "moves", planList(readMove)));
 
 function sourceOf(statement: SgNode<TS>): string | undefined {
   return statement
@@ -99,7 +79,7 @@ function splitDoor(door: SgNode<TS>, move: ImportMove, renames: Map<string, stri
   const moved: string[] = [];
   for (const specifier of specifiersOf(door)) {
     const imported = specifier.field("name")?.text() ?? "";
-    const renamed = move.names[imported];
+    const renamed = move.names.get(imported);
     if (renamed === undefined) {
       kept.push(specifier.text());
       continue;
@@ -152,7 +132,7 @@ function renameInPlace(move: ImportMove, rootNode: SgNode<TS>, context: MoveCont
 
 function renameSpecifier(specifier: SgNode<TS>, move: ImportMove, context: MoveContext): readonly Edit[] {
   const imported = specifier.field("name")?.text() ?? "";
-  const renamed = move.names[imported];
+  const renamed = move.names.get(imported);
   if (renamed === undefined || renamed === imported) {
     return [];
   }
@@ -174,7 +154,7 @@ function renameDynamicKeys(move: ImportMove, rootNode: SgNode<TS>, context: Move
   const edits: Edit[] = [];
   // `{ name }` binds the export's own name, so its references rename too; `{ name: local }` renames only the key.
   for (const key of rootNode.findAll({ rule: { kind: "shorthand_property_identifier_pattern", inside: { kind: "object_pattern", inside: destructure } } })) {
-    const renamed = move.names[key.text()];
+    const renamed = move.names.get(key.text());
     if (renamed !== undefined && renamed !== key.text()) {
       edits.push(key.replace(renamed));
       context.renames.set(key.text(), renamed);
@@ -183,7 +163,7 @@ function renameDynamicKeys(move: ImportMove, rootNode: SgNode<TS>, context: Move
   // A `property_identifier` whose parent is a pair pattern is that pair's key; its value side binds an `identifier`.
   const keyed = { kind: "property_identifier", inside: { kind: "pair_pattern", inside: { kind: "object_pattern", inside: destructure } } } as const;
   for (const key of rootNode.findAll({ rule: keyed })) {
-    const renamed = move.names[key.text()];
+    const renamed = move.names.get(key.text());
     if (renamed !== undefined && renamed !== key.text()) {
       edits.push(key.replace(renamed));
     }
@@ -196,7 +176,7 @@ function escapeRegex(text: string): string {
 }
 
 const codemod: Codemod<TS> = (root, options) => {
-  const plan = readPlan(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE);
+  const plan = readMoves(join(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE));
   const file = root.relativeFilename();
   const moves = plan.filter((move) => move.files.includes(file));
   if (moves.length === 0) {

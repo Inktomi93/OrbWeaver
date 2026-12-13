@@ -13,6 +13,8 @@
 //   unambiguous, so a rewrite loses nothing a refusal would keep.
 
 import { GROUPING_DIRS } from "../../floor/shared-facts/module-shapes.ts";
+import type { PlanReader } from "./plan.ts";
+import { optionalField, parsePlan, planEntries, planObject, planValue } from "./plan.ts";
 
 const PACKAGE_SOURCE = /^packages\/(?<pkg>[^/]+)\/src\/(?<rest>.+)$/u;
 const SUBPATH_ALIAS = "#src/";
@@ -68,12 +70,15 @@ function shallowRelative(fromDir: readonly string[], to: readonly string[]): str
 /** The package a repository path sits in, when it is under a package's `src`. */
 export const packageOf = (path: string): string | undefined => locate(path)?.pkg;
 
+/**
+ * A `package.json`'s `imports` map, in its order: each alias to its target, a path pattern or a conditions object. A
+ * manifest with no map has none; a map that is not an object is refused.
+ */
+export const planImports: PlanReader<ReadonlyMap<string, unknown>> = (value, at) =>
+  optionalField(planObject(value, at), at, "imports", planEntries(planValue)) ?? new Map<string, unknown>();
+
 /** The keys of a package's `imports` map, from its `package.json` text. */
-export function importAliases(packageJson: string): readonly string[] {
-  const parsed: unknown = JSON.parse(packageJson);
-  const imports: unknown = typeof parsed === "object" && parsed !== null && "imports" in parsed ? parsed.imports : undefined;
-  return typeof imports === "object" && imports !== null ? Object.keys(imports) : [];
-}
+export const importAliases = (packageJson: string): readonly string[] => [...parsePlan(packageJson, planImports).keys()];
 
 // The specifier between two files of one package, or undefined when no form the policy allows resolves there.
 function samePackageSpecifier(from: Located, to: Located, aliases: readonly string[]): string | undefined {

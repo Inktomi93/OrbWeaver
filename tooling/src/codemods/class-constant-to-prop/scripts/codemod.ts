@@ -5,9 +5,9 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-import { isRecord, isStringList } from "../../lib/plan.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { memberAt, PlanError, planField, planList, planMember, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
 
 const DEFAULT_MAP_FILE = "codemod-class-constant-map.json";
 const CLASS_HELPER = "cn";
@@ -23,23 +23,22 @@ const JSX_ATTRIBUTE: RuleConfig<TSX> = { rule: { kind: "jsx_attribute" } };
 
 export const getSelector: GetSelector<TSX> = () => JSX_ATTRIBUTE;
 
-function readRules(targetDir: string, mapFile: string): ReadonlyMap<string, ConstantRule> {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
-  const list = isRecord(parsed) ? parsed["rules"] : undefined;
-  if (!Array.isArray(list)) {
-    throw new Error(`${mapFile}: expected { rules: [...] }`);
-  }
+const readRule: PlanReader<ConstantRule> = (value, at) => {
+  const rule = planObject(value, at);
+  return { constant: planField(rule, at, "constant", planString), props: planField(rule, at, "props", planStrings) };
+};
+
+// A constant listed twice is refused: two prop lists for one constant cannot both apply.
+const readRules: PlanReader<ReadonlyMap<string, ConstantRule>> = (value, at) => {
   const rules = new Map<string, ConstantRule>();
-  for (const entry of list) {
-    const constant = isRecord(entry) ? entry["constant"] : undefined;
-    const props = isRecord(entry) ? entry["props"] : undefined;
-    if (typeof constant !== "string" || !isStringList(props)) {
-      throw new Error(`${mapFile}: a rule needs a string constant and a props list of strings`);
+  for (const [index, rule] of planMember("rules", planList(readRule))(value, at).entries()) {
+    if (rules.has(rule.constant)) {
+      throw new PlanError(`${memberAt(at, "rules")}[${String(index)}].constant`, `a constant no other rule lists (${rule.constant})`);
     }
-    rules.set(constant, { constant, props });
+    rules.set(rule.constant, rule);
   }
   return rules;
-}
+};
 
 const propName = (prop: string): string => prop.split("=")[0] ?? prop;
 
@@ -114,7 +113,7 @@ function rewriteAttribute(attribute: SgNode<TSX>, rules: ReadonlyMap<string, Con
 }
 
 const codemod: Codemod<TSX> = (root, options) => {
-  const rules = readRules(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE);
+  const rules = readPlan(join(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE), readRules);
   const rootNode = root.root();
   const attributes = options.matches ?? rootNode.findAll(JSX_ATTRIBUTE);
   const edits = attributes.flatMap((attribute) => rewriteAttribute(attribute, rules));

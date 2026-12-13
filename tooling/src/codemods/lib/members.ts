@@ -22,11 +22,20 @@ const isMember = <N extends Syntax<N>>(node: N): boolean => node.isNamed() && no
 const startLine = <N extends Syntax<N>>(node: N): number => node.range().start.line;
 const endLine = <N extends Syntax<N>>(node: N): number => node.range().end.line;
 
-// The comments directly above `node`, each on the line before the next, nearest last; none when a blank line parts them.
-function leadingComments<N extends Syntax<N>>(node: N): readonly N[] {
+// A comment that starts on the line its previous token ends on trails that token: `a: 1, // about a`.
+function trailsToken<N extends Syntax<N>>(comment: N): boolean {
+  const before = comment.prev();
+  return before !== null && before.kind() !== COMMENT && endLine(before) === startLine(comment);
+}
+
+/**
+ * The comments directly above `node`, each on the line before the next or on its own line, nearest last. None when a
+ * blank line parts them, and never a comment that trails the token before it on that token's line.
+ */
+export function leadingComments<N extends Syntax<N>>(node: N): readonly N[] {
   const comments: N[] = [];
   let first = node;
-  for (let above = node.prev(); above?.kind() === COMMENT && endLine(above) + 1 >= startLine(first); above = above.prev()) {
+  for (let above = node.prev(); above?.kind() === COMMENT && endLine(above) + 1 >= startLine(first) && !trailsToken(above); above = above.prev()) {
     comments.unshift(above);
     first = above;
   }

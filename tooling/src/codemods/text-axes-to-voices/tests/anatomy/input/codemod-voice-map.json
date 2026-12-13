@@ -1,6 +1,6 @@
 [
   {
-    "site": "a.tsx#module#value#0",
+    "site": "a.tsx#module#import#0",
     "before": "import { DIALOG_SCROLL_CLASS } from \"@orb/ui/dialog\";",
     "after": "import { DialogBody } from \"@orb/ui/layout\";"
   },

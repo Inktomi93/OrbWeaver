@@ -11,7 +11,8 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode, TransformData } fr
 import type TS from "codemod/ast-grep/langs/tsx";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { isRecord, optionalField, PlanError, planField, planList, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
 import { KEYED, keyPositions, shapeKeys, UNKEYED } from "../../lib/positions.ts";
 import { planSpecifier } from "../../lib/specifier.ts";
 import { attach, withCounts } from "../../tally.ts";
@@ -56,63 +57,45 @@ const JSX_TEXT: RuleConfig<TS> = { rule: { kind: "jsx_text" } };
 /** Every string literal that could be a value, and every JSX text run; the plan decides which files and texts change. */
 export const getSelector: GetSelector<TS> = () => ({ rule: { any: [STRING_VALUE.rule, JSX_TEXT.rule] } });
 
-/** The string under `key`, or undefined when the entry holds none. */
-function stringField(entry: Readonly<Record<string, unknown>>, key: string): string | undefined {
-  const value: unknown = entry[key];
-  return typeof value === "string" ? value : undefined;
-}
+const POSITION = /^\d+:\d+$/u;
 
-function parseRewrite(entry: unknown, planFile: string, index: number): LiteralRewrite {
-  if (!isRecord(entry)) {
-    throw new Error(`${planFile}: rewrite ${index} is not an object`);
+const planPosition: PlanReader<string> = (value, at) => {
+  const position = planString(value, at);
+  if (!POSITION.test(position)) {
+    throw new PlanError(at, "a line:column position");
   }
-  const literal = stringField(entry, "literal");
-  const pattern = stringField(entry, "pattern");
-  const expression = stringField(entry, "expression");
-  const binding = stringField(entry, "binding");
-  const from = stringField(entry, "from");
-  const files: unknown = entry["files"];
-  if ((literal === undefined && pattern === undefined) || expression === undefined || binding === undefined || from === undefined || !Array.isArray(files)) {
-    throw new Error(`${planFile}: rewrite ${index} needs literal or pattern, expression, binding, from and files`);
+  return position;
+};
+
+const readExtra: PlanReader<ExtraBinding> = (value, at) => {
+  const extra = planObject(value, at);
+  return { binding: planField(extra, at, "binding", planString), from: planField(extra, at, "from", planString) };
+};
+
+const readRewrite: PlanReader<LiteralRewrite> = (value, at) => {
+  const entry = planObject(value, at);
+  const literal = optionalField(entry, at, "literal", planString);
+  const pattern = optionalField(entry, at, "pattern", planString);
+  if (literal === undefined && pattern === undefined) {
+    throw new PlanError(at, "a rewrite with a literal or a pattern");
   }
-  const listed = files.map((file: unknown) => {
-    if (typeof file !== "string") {
-      throw new Error(`${planFile}: rewrite ${index} lists a non-string file`);
-    }
-    return file;
-  });
+  const positions = optionalField(entry, at, "at", planList(planPosition));
+  const sites = optionalField(entry, at, "sites", planStrings);
   return {
     ...(literal === undefined ? {} : { literal }),
     ...(pattern === undefined ? {} : { pattern }),
-    expression,
-    binding,
-    from,
-    files: listed,
-    also: parseAlso(entry["also"], planFile, index),
-    ...parseAt(entry["at"], planFile, index),
-    ...parseSites(entry["sites"], planFile, index),
+    expression: planField(entry, at, "expression", planString),
+    binding: planField(entry, at, "binding", planString),
+    from: planField(entry, at, "from", planString),
+    files: planField(entry, at, "files", planStrings),
+    also: optionalField(entry, at, "also", planList(readExtra)) ?? [],
+    ...(positions === undefined ? {} : { at: positions }),
+    ...(sites === undefined ? {} : { sites }),
   };
-}
+};
 
-function parseAt(at: unknown, planFile: string, index: number): Pick<LiteralRewrite, "at"> {
-  if (at === undefined) {
-    return {};
-  }
-  if (Array.isArray(at) && at.every((position: unknown) => typeof position === "string" && /^\d+:\d+$/u.test(position))) {
-    return { at };
-  }
-  throw new Error(`${planFile}: rewrite ${index} has an at that is not a list of line:column positions`);
-}
-
-function parseSites(sites: unknown, planFile: string, index: number): Pick<LiteralRewrite, "sites"> {
-  if (sites === undefined) {
-    return {};
-  }
-  if (Array.isArray(sites) && sites.every((site: unknown) => typeof site === "string")) {
-    return { sites };
-  }
-  throw new Error(`${planFile}: rewrite ${index} has sites that are not a list of site keys`);
-}
+const readRewrites = (path: string): readonly LiteralRewrite[] =>
+  readPlan(path, (value, at) => planField(planObject(value, at), at, "rewrites", planList(readRewrite)));
 
 // The value strings of exactly `literal`'s text, in source order: the shape a rewrite's site keys count.
 const literalNodes = (rootNode: SgNode<TS>, literal: string): readonly SgNode<TS>[] =>
@@ -162,42 +145,22 @@ function keyRewrites(rootNode: SgNode<TS>, file: string, rewrites: readonly Lite
 
 /** How many `at` positions a keying run's plan gives, across its rewrites and their files. */
 export function positionCount(planFile: string): number {
-  return readPlan("", planFile).reduce((total, rewrite) => total + (rewrite.literal === undefined ? 0 : (rewrite.at?.length ?? 0)), 0);
+  return readRewrites(planFile).reduce((total, rewrite) => total + (rewrite.literal === undefined ? 0 : (rewrite.at?.length ?? 0)), 0);
 }
 
 /** The plan text a keying run writes: the positions plan with each rewrite's `at` replaced by the `sites` it keyed to. */
 export function sitedPlanText(planFile: string, keyed: readonly unknown[]): string {
-  const parsed: unknown = JSON.parse(targetFiles.read(planFile));
-  const rewrites = isRecord(parsed) && Array.isArray(parsed["rewrites"]) ? parsed["rewrites"] : [];
-  const sited = rewrites.map((entry: unknown, index) => {
-    if (!isRecord(entry) || entry["at"] === undefined) {
+  const parsed = readPlan(planFile, planObject);
+  const rewrites = planField(parsed, "", "rewrites", planList(planObject));
+  const sited = rewrites.map((entry, index) => {
+    if (entry["at"] === undefined) {
       return entry;
     }
     const { at: _at, ...rest } = entry;
     const sites = keyed.flatMap((each) => (isRecord(each) && each["rewrite"] === index && typeof each["site"] === "string" ? [each["site"]] : []));
     return { ...rest, sites };
   });
-  return `${JSON.stringify({ ...(isRecord(parsed) ? parsed : {}), rewrites: sited }, null, 2)}\n`;
-}
-
-function parseAlso(also: unknown, planFile: string, index: number): readonly ExtraBinding[] {
-  if (also === undefined) {
-    return [];
-  }
-  if (!Array.isArray(also)) {
-    throw new Error(`${planFile}: rewrite ${index} has an also that is not a list`);
-  }
-  return also.map((extra: unknown) => {
-    if (!isRecord(extra)) {
-      throw new Error(`${planFile}: rewrite ${index} lists an also entry that is not an object`);
-    }
-    const binding = stringField(extra, "binding");
-    const from = stringField(extra, "from");
-    if (binding === undefined || from === undefined) {
-      throw new Error(`${planFile}: rewrite ${index} lists an also entry without binding and from`);
-    }
-    return { binding, from };
-  });
+  return `${JSON.stringify({ ...parsed, rewrites: sited }, null, 2)}\n`;
 }
 
 // The rewrite's own binding, then each extra name its expression reads. One name is one import: the same binding
@@ -211,14 +174,6 @@ function need(needed: Map<string, LiteralRewrite>, rewrite: LiteralRewrite): voi
     }
     needed.set(entry.binding, entry);
   }
-}
-
-function readPlan(targetDir: string, planFile: string): readonly LiteralRewrite[] {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, planFile)));
-  if (parsed === null || typeof parsed !== "object" || !("rewrites" in parsed) || !Array.isArray(parsed.rewrites)) {
-    throw new Error(`${planFile}: expected { "rewrites": [...] }`);
-  }
-  return parsed.rewrites.map((entry: unknown, index: number) => parseRewrite(entry, planFile, index));
 }
 
 function isPropertyKey(node: SgNode<TS>): boolean {
@@ -333,7 +288,7 @@ function importEdits(rootNode: SgNode<TS>, needed: ReadonlyMap<string, LiteralRe
 
 const codemod: Codemod<TS> = withCounts((root, options) => {
   const positions = options.params["positions"];
-  const plan = readPlan(options.targetDir, positions ?? options.params["plan"] ?? DEFAULT_PLAN_FILE);
+  const plan = readRewrites(join(options.targetDir, positions ?? options.params["plan"] ?? DEFAULT_PLAN_FILE));
   const file = root.relativeFilename();
   const rewrites = plan.filter((entry) => entry.files.includes(file));
   const rootNode = root.root();

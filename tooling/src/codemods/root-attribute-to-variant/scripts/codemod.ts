@@ -5,9 +5,8 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type CSS from "codemod/ast-grep/langs/css";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import { planEntries, planMember, planString, readPlan } from "../../lib/plan.ts";
 
 const DEFAULT_MAP_FILE = "codemod-root-attribute-map.json";
 const ROOT = ":root";
@@ -17,21 +16,7 @@ const RULE_SET: RuleConfig<CSS> = { rule: { kind: "rule_set", has: { kind: "sele
 export const getSelector: GetSelector<CSS> = () => RULE_SET;
 
 /** Attribute selector text (`[data-shadow]`, `[data-texture="grain"]`) → the variant name that replaces it. */
-function readMap(targetDir: string, mapFile: string): ReadonlyMap<string, string> {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
-  const attributes = isRecord(parsed) ? parsed["attributes"] : undefined;
-  if (!isRecord(attributes)) {
-    throw new Error(`${mapFile}: expected { "attributes": { "[data-x]": "variant-name" } }`);
-  }
-  return new Map(
-    Object.entries(attributes).map(([from, to]) => {
-      if (typeof to !== "string") {
-        throw new Error(`${mapFile}: attributes.${from} maps to a non-string`);
-      }
-      return [from, to] as const;
-    }),
-  );
-}
+const readAttributes = planMember("attributes", planEntries(planString));
 
 /** Split a selector list on its top-level commas, so `:is(a, b)` stays one part. */
 function splitList(text: string): string[] {
@@ -95,7 +80,7 @@ function rewrite(rule: SgNode<CSS>, map: ReadonlyMap<string, string>): string | 
 }
 
 const codemod: Codemod<CSS> = (root, options) => {
-  const map = readMap(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE);
+  const map = readPlan(join(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE), readAttributes);
   const rootNode = root.root();
   const rules = options.matches ?? rootNode.findAll(RULE_SET);
   const edits: Edit[] = [];

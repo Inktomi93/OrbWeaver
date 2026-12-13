@@ -4,10 +4,22 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
-import { files as targetFiles } from "codemod/files";
 import { warn } from "codemod/runtime";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import {
+  memberAt,
+  optionalField,
+  PlanError,
+  planEntries,
+  planField,
+  planList,
+  planObject,
+  planPair,
+  planString,
+  planStrings,
+  readPlan,
+} from "../../lib/plan.ts";
 
 const DEFAULT_MAP_FILE = "codemod-extractions.json";
 
@@ -30,53 +42,29 @@ interface Extraction {
   readonly overrides: readonly string[];
 }
 
-function isPair(value: unknown): value is readonly [string, string] {
-  return Array.isArray(value) && value.length === 2 && typeof value[0] === "string" && typeof value[1] === "string";
-}
+const planMatchValue: PlanReader<MatchValue> = (value, at) => (value === true ? true : planString(value, at));
 
-const STRING_FIELDS = ["element", "door", "to", "toDoor"] as const;
+const readMatch: PlanReader<Readonly<Record<string, MatchValue>>> = (value, at) => {
+  const match = planEntries(planMatchValue)(value, at);
+  if (match.size === 0) {
+    throw new PlanError(at, "a match of at least one attribute");
+  }
+  return Object.fromEntries(match);
+};
 
-function readMatch(entry: Readonly<Record<string, unknown>>, label: string): Readonly<Record<string, MatchValue>> {
-  const raw = entry["match"];
-  if (!isRecord(raw)) {
-    throw new Error(`${label} needs a match object`);
-  }
-  const match: Record<string, MatchValue> = {};
-  for (const [name, value] of Object.entries(raw)) {
-    if (typeof value !== "string" && value !== true) {
-      throw new Error(`${label} matches ${name} on a value that is neither a string nor true`);
-    }
-    match[name] = value;
-  }
-  if (Object.keys(match).length === 0) {
-    throw new Error(`${label} matches no attribute`);
-  }
-  return match;
-}
-
-function readExtraction(entry: unknown, label: string): Extraction {
-  if (!isRecord(entry)) {
-    throw new Error(`${label} is not an object`);
-  }
-  const fields = Object.fromEntries(STRING_FIELDS.map((field) => [field, field in entry ? entry[field] : undefined]));
-  const attributes = entry["attributes"];
-  const overrides = entry["overrides"] ?? [];
-  if (!(STRING_FIELDS.every((field) => typeof fields[field] === "string") && Array.isArray(attributes) && attributes.every(isPair))) {
-    throw new Error(`${label} needs element, door, to, toDoor as strings and attributes as [name, value] pairs`);
-  }
-  if (!(Array.isArray(overrides) && overrides.every((axis) => typeof axis === "string"))) {
-    throw new Error(`${label} needs overrides as an array of axis names`);
-  }
+const readExtraction: PlanReader<Extraction> = (value, at) => {
+  const entry = planObject(value, at);
+  const text = (key: "element" | "door" | "to" | "toDoor"): string => planField(entry, at, key, planString);
   return {
-    element: String(fields["element"]),
-    door: String(fields["door"]),
-    match: readMatch(entry, label),
-    to: String(fields["to"]),
-    toDoor: String(fields["toDoor"]),
-    attributes,
-    overrides,
+    element: text("element"),
+    door: text("door"),
+    match: planField(entry, at, "match", readMatch),
+    to: text("to"),
+    toDoor: text("toDoor"),
+    attributes: planField(entry, at, "attributes", planList(planPair)),
+    overrides: optionalField(entry, at, "overrides", planStrings) ?? [],
   };
-}
+};
 
 /** Component → axis → the value it resolves when the call site names none; `""` means the axis draws nothing. */
 type Defaults = ReadonlyMap<string, Readonly<Record<string, string>>>;
@@ -86,36 +74,20 @@ interface ExtractionMap {
   readonly defaults: Defaults;
 }
 
-function readDefaults(raw: unknown, mapFile: string): Defaults {
-  if (!isRecord(raw)) {
-    throw new Error(`${mapFile}: expected "defaults": { "<Component>": { "<axis>": "<value>" } }`);
-  }
-  return new Map(
-    Object.entries(raw).map(([component, axes]: [string, unknown]) => {
-      const strings = isRecord(axes) ? Object.entries(axes).flatMap(([axis, value]) => (typeof value === "string" ? [[axis, value] as const] : [])) : [];
-      if (!isRecord(axes) || strings.length !== Object.keys(axes).length) {
-        throw new Error(`${mapFile}: defaults.${component} must map each axis to a string`);
-      }
-      return [component, Object.fromEntries(strings)] as const;
-    }),
-  );
-}
+const readAxes: PlanReader<Readonly<Record<string, string>>> = (value, at) => Object.fromEntries(planEntries(planString)(value, at));
 
-function readMap(targetDir: string, mapFile: string): ExtractionMap {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
-  if (parsed === null || typeof parsed !== "object" || !("extractions" in parsed) || !Array.isArray(parsed.extractions) || !("defaults" in parsed)) {
-    throw new Error(`${mapFile}: expected { "defaults": {...}, "extractions": [...] }`);
-  }
-  const extractions = parsed.extractions.map((entry: unknown, index: number) => readExtraction(entry, `${mapFile}: extraction ${index}`));
-  const defaults = readDefaults(parsed.defaults, mapFile);
+const readMap: PlanReader<ExtractionMap> = (value, at) => {
+  const map = planObject(value, at);
+  const extractions = planField(map, at, "extractions", planList(readExtraction));
+  const defaults = planField(map, at, "defaults", planEntries(readAxes));
   // Every component on either side states its defaults, so a move that would change an unnamed axis is caught.
   for (const name of new Set(extractions.flatMap((extraction) => [extraction.element, extraction.to]))) {
     if (!defaults.has(name)) {
-      throw new Error(`${mapFile}: defaults has no entry for ${name}`);
+      throw new PlanError(memberAt(at, "defaults"), `an entry for ${name}`);
     }
   }
   return { extractions, defaults };
-}
+};
 
 const ELEMENT: RuleConfig<TSX> = { rule: { any: [{ kind: "jsx_opening_element" }, { kind: "jsx_self_closing_element" }] } };
 const IMPORT: RuleConfig<TSX> = { rule: { kind: "import_statement" } };
@@ -395,7 +367,7 @@ function importEdits(rootNode: SgNode<TSX>, imports: ReadonlyMap<string, Element
 }
 
 const codemod: Codemod<TSX> = (root, options) => {
-  const map = readMap(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE);
+  const map = readPlan(join(options.targetDir, options.params["map"] ?? DEFAULT_MAP_FILE), readMap);
   const rootNode = root.root();
   const imports = elementImports(rootNode, map.extractions);
   const moves = imports.size === 0 ? null : moveElements(rootNode, imports, map, root.filename());

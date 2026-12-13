@@ -482,17 +482,29 @@ function inType(chain: readonly Node[]): boolean {
 
 // The comment holding `position`, among the trivia before `token`: the previous token's trailing comments and the
 // token's leading ones both start at its full start. Trivia that is no comment is a shebang.
-function commentKind(text: string, token: Node, position: number): HitKind {
+function commentRange(text: string, token: Node, position: number): { readonly pos: number } | undefined {
   const ranges = [...(getTrailingCommentRanges(text, token.pos) ?? []), ...(getLeadingCommentRanges(text, token.pos) ?? [])];
-  const range = ranges.find((candidate) => position >= candidate.pos && position < candidate.end);
+  return ranges.find((candidate) => position >= candidate.pos && position < candidate.end);
+}
+
+function commentKind(text: string, token: Node, position: number): HitKind {
+  const range = commentRange(text, token, position);
   return range !== undefined && text.startsWith("/**", range.pos) ? "jsdoc" : "comment";
+}
+
+// A doc node's span starts at its host's full start, so a plain comment in the same trivia, such as a `//` line above a
+// doc block that ends the file, sits inside it too: only a position inside a doc comment's own range is `jsdoc`.
+function docKind(text: string, chain: readonly Node[], position: number): HitKind {
+  const host = chain.find((node) => !isJSDocNodeKind(node.kind));
+  const range = host === undefined ? undefined : commentRange(text, host, position);
+  return range === undefined || text.startsWith("/**", range.pos) ? "jsdoc" : "comment";
 }
 
 function parsedKind(source: SourceFile, position: number): HitKind {
   const token = getTokenAtPosition(source, position);
   const chain = ancestors(token);
   if (chain.some((node) => isJSDocNodeKind(node.kind))) {
-    return "jsdoc";
+    return docKind(source.text, chain, position);
   }
   if (position < skipTrivia(source.text, token.pos)) {
     return commentKind(source.text, token, position);

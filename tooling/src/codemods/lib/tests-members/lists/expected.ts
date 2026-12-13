@@ -24,3 +24,9 @@ call();
 enum Mode {
   Keep,
 }
+
+const keptBefore = 1; // the note trails keptBefore
+
+const noted = {
+  keepNoted: 1, // the note trails keepNoted
+};

@@ -281,11 +281,11 @@ A migration that a census can list runs as one workflow: a `shell` plan step, on
 | - | - |
 | `binding.ts` | `bindsPlanned`, `importOf`, `importBinding`: whether a name is the planned declaration, and which import it reads |
 | `scope.ts` | `bindingNames`, `namesInScope`, `nearestBinder`, `scopesOf`: what each scope around a site binds |
-| `members.ts` | `deleteMember`, `mergeEdits`: delete a list member, its statement when it was the only one |
+| `members.ts` | `deleteMember`, `deleteMembers`: delete a list member, its statement when it was the only one; `leadingComments`: the comments directly above a node, never a comment that trails the token before it |
 | `syntax.ts` | `unwrap`, `outerOf`, `stringText`, `keyText`, `memberName`: see through wrappers and read keys |
-| `plan.ts` | `readPlan`, `planSites` and the `plan*` readers: one error shape for a bad plan |
+| `plan.ts` | `readPlan`, `parsePlan`, `planSites`, `planMember` and the `plan*` readers: one error shape for a bad plan, map or config. Read every JSON input through them; a free-form config gets its own `PlanReader` |
 | `site-key.ts` | `SiteKeys`, `referenceKind`, `enclosingNames`, `rowKey`, `declarationAt`: plan keys |
-| `specifier.ts` | `importSpecifier`, `planSpecifier`: the import specifier a file writes for a module, in the form the import policy wants |
+| `specifier.ts` | `importSpecifier`, `planSpecifier`: the import specifier a file writes for a module, in the form the import policy wants; `planImports`: a `package.json` `imports` map |
 | `positions.ts` | `keyPositions`, `shapeKeys`, `parsePosition`, `parseLineOrdinal`: a keying run's producer positions to site keys |
 
 ## Run, test and debug

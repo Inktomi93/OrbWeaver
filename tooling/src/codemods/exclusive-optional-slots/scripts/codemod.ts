@@ -9,6 +9,7 @@
 import type { Codemod, Edit, GetSelector, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
 import { failStep } from "codemod/runtime";
+import { leadingComments } from "../../lib/members.ts";
 import { optionalField, planEntries, planField, planList, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
 import { rowKey, splitRowKey } from "../../lib/site-key.ts";
 import { keyText } from "../../lib/syntax.ts";
@@ -76,14 +77,17 @@ function removal(start: SgNode<TS>, end: SgNode<TS>, bytes: Uint8Array): Edit {
 function fieldOf(node: SgNode<TS>, inactive: ReadonlyMap<string, string> | undefined, bytes: Uint8Array): Field {
   const key = node.field("name");
   const name = keyText(key) ?? "";
-  const comment = node.prev();
-  const doc = comment?.kind() === "comment" ? comment : null;
-  const end = node.next();
+  const docs = leadingComments(node);
+  const semicolon = node.next()?.kind() === ";" ? node.next() : null;
+  const last = semicolon ?? node;
+  // A comment on the field's own line after it is the field's note, and moves with it.
+  const note = last.next();
+  const trailing = note?.kind() === "comment" && note.range().start.line === last.range().end.line ? note : null;
   return {
     name,
-    allowed: `${doc === null ? "" : `${doc.text()}\n${ARM_INDENT}`}${node.text()};`,
+    allowed: `${docs.map((doc) => `${doc.text()}\n${ARM_INDENT}`).join("")}${node.text()};${trailing === null ? "" : ` ${trailing.text()}`}`,
     forbidden: `${node.children().some((child) => child.kind() === "readonly") ? "readonly " : ""}${key?.text() ?? name}?: ${inactive?.get(name) ?? "never"};`,
-    removal: removal(doc ?? node, end?.kind() === ";" ? end : node, bytes),
+    removal: removal(docs[0] ?? node, trailing ?? last, bytes),
   };
 }
 

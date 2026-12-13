@@ -6,7 +6,9 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-import { isRecord } from "../../lib/plan.ts";
+import { leadingComments } from "../../lib/members.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { planField, planList, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
 import { planSpecifier } from "../../lib/specifier.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
@@ -35,33 +37,13 @@ const IMPORT_SPECIFIER: RuleConfig<TS> = { rule: { kind: "import_specifier" } };
 /** Every top-level declaration and import specifier; the plan decides which files and names change. */
 export const getSelector: GetSelector<TS> = () => ({ rule: { any: [TOP_LEVEL_CONST.rule, IMPORT_SPECIFIER.rule] } });
 
-function stringField(entry: Readonly<Record<string, unknown>>, key: string): string | undefined {
-  const value: unknown = entry[key];
-  return typeof value === "string" ? value : undefined;
-}
+const readMove: PlanReader<ConstantMove> = (value, at) => {
+  const move = planObject(value, at);
+  const text = (key: string): string => planField(move, at, key, planString);
+  return { name: text("name"), expression: text("expression"), binding: text("binding"), from: text("from"), files: planField(move, at, "files", planStrings) };
+};
 
-function parseMove(entry: unknown, planFile: string, index: number): ConstantMove {
-  if (!isRecord(entry)) {
-    throw new Error(`${planFile}: move ${index} is not an object`);
-  }
-  const name = stringField(entry, "name");
-  const expression = stringField(entry, "expression");
-  const binding = stringField(entry, "binding");
-  const from = stringField(entry, "from");
-  const files: unknown = entry["files"];
-  if (name === undefined || expression === undefined || binding === undefined || from === undefined || !Array.isArray(files)) {
-    throw new Error(`${planFile}: move ${index} needs name, expression, binding, from and files`);
-  }
-  return { name, expression, binding, from, files: files.map((file: unknown) => String(file)) };
-}
-
-function readPlan(targetDir: string, planFile: string): readonly ConstantMove[] {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, planFile)));
-  if (parsed === null || typeof parsed !== "object" || !("moves" in parsed) || !Array.isArray(parsed.moves)) {
-    throw new Error(`${planFile}: expected { "moves": [...] }`);
-  }
-  return parsed.moves.map((entry: unknown, index: number) => parseMove(entry, planFile, index));
-}
+const readMoves = (path: string): readonly ConstantMove[] => readPlan(path, (value, at) => planField(planObject(value, at), at, "moves", planList(readMove)));
 
 /** The one `const NAME = value;` declaration at the top level, or undefined when the file has none or another scope redeclares the name. */
 function declarationOf(rootNode: SgNode<TS>, declarations: readonly SgNode<TS>[], name: string): SgNode<TS> | undefined {
@@ -79,17 +61,6 @@ function declarationOf(rootNode: SgNode<TS>, declarations: readonly SgNode<TS>[]
 function statementOf(declaration: SgNode<TS>): SgNode<TS> {
   const parent = declaration.parent();
   return parent !== null && parent.kind() === "export_statement" ? parent : declaration;
-}
-
-/** The comment lines that sit directly above the statement, so the explanation leaves with the constant it explained. */
-function leadingComments(statement: SgNode<TS>): readonly SgNode<TS>[] {
-  const comments: SgNode<TS>[] = [];
-  let expectedLine = statement.range().start.line;
-  for (let before = statement.prev(); before !== null && before.kind() === "comment" && before.range().end.line === expectedLine - 1; before = before.prev()) {
-    comments.push(before);
-    expectedLine = before.range().start.line;
-  }
-  return comments;
 }
 
 // Parents that make an identifier a binding, not a reference: a rewrite would replace the binding with an expression.
@@ -229,7 +200,8 @@ function declaredMove(rootNode: SgNode<TS>, declaration: SgNode<TS>, move: Const
   if (isNameRebound(rootNode, move.name, statement)) {
     return undefined;
   }
-  const first = leadingComments(statement).at(-1) ?? statement;
+  // The comments directly above go with the constant they explain.
+  const first = leadingComments(statement)[0] ?? statement;
   // The line goes with the statement, so the constants around it stay one block. Edit positions are UTF-8 byte offsets.
   const end = statement.range().end.index;
   const ends = new TextEncoder().encode(rootNode.text())[end] === NEWLINE_BYTE ? end + 1 : end;
@@ -249,7 +221,7 @@ function importedMove(rootNode: SgNode<TS>, text: string, move: ConstantMove): M
 }
 
 const codemod: Codemod<TS> = (root, options) => {
-  const plan = readPlan(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE);
+  const plan = readMoves(join(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE));
   const file = root.relativeFilename();
   const specifier = (from: string): string => planSpecifier(file, from, (pkg) => targetFiles.read(join(options.targetDir, "packages", pkg, "package.json")));
   const moves = plan.filter((entry) => entry.files.includes(file)).map((move) => ({ ...move, from: specifier(move.from) }));

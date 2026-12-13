@@ -241,12 +241,24 @@ function handle(diagnostic: Diagnostic, fixes: FileFixes): void {
 const within = (inner: SgNode, outer: SgNode): boolean =>
   outer.range().start.index <= inner.range().start.index && inner.range().end.index <= outer.range().end.index;
 
-// A site inside another planned site is dropped: the outer edit rewrites or removes its text, so the two cannot both
-// apply, and a rerun against a fresh log reaches the inner site if it still errs. The earlier of two equal sites stays.
+// Where a fix's edit stops: its edit's end, or for a deletion the end of the member it removes.
+const reach = ({ fix, site }: Planned): number => ("edit" in fix ? fix.edit.endPos : site.range().end.index);
+
+// An add-property outer only inserts after its last member, so an inner fix that ends before that point applies beside
+// it; one that reaches the point would overlap the insertion.
+function blocks(outer: Planned, inner: Planned): boolean {
+  const insertion = "edit" in outer.fix && outer.fix.edit.startPos === outer.fix.edit.endPos ? outer.fix.edit.startPos : undefined;
+  return insertion === undefined || reach(inner) >= insertion;
+}
+
+// A site inside another planned site is dropped when the outer edit rewrites or removes its text, so the two cannot
+// both apply, and a rerun against a fresh log reaches the inner site if it still errs. The earlier of two equal sites
+// stays.
 function outermost(fixes: FileFixes): readonly Planned[] {
   return fixes.planned.filter((each, index) => {
     const outer = fixes.planned.find(
-      (other, otherIndex) => otherIndex !== index && within(each.site, other.site) && (!within(other.site, each.site) || otherIndex < index),
+      (other, otherIndex) =>
+        otherIndex !== index && within(each.site, other.site) && (!within(other.site, each.site) || otherIndex < index) && blocks(other, each),
     );
     if (outer === undefined) {
       return true;

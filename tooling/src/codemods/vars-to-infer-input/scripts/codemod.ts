@@ -5,8 +5,9 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import type { PlanReader } from "../../lib/plan.ts";
+import { memberAt, optionalField, PlanError, planField, planList, planObject, planString, planText, readPlan } from "../../lib/plan.ts";
 
 const DEFAULT_PLAN_FILE = "codemod-vars-to-infer-input.json";
 // Marks the lines `assert` mode appends; `rewrite` mode removes them again with the rewrite.
@@ -39,43 +40,38 @@ const FACTORY_CALL: RuleConfig<TS> = { rule: { kind: "call_expression", has: { f
 /** Only files that call the factory can change. */
 export const getSelector: GetSelector<TS> = () => FACTORY_CALL;
 
-function readPlan(targetDir: string, planFile: string): Plan {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, planFile)));
-  if (
-    parsed === null ||
-    typeof parsed !== "object" ||
-    !("sites" in parsed) ||
-    !Array.isArray(parsed.sites) ||
-    !("skip" in parsed) ||
-    !Array.isArray(parsed.skip)
-  ) {
-    throw new Error(`${planFile}: expected { "sites": [...], "skip": [...] }`);
-  }
-  const sites = parsed.sites.map((site: unknown, index: number) => {
-    if (site === null || typeof site !== "object" || !("file" in site && typeof site.file === "string") || !("type" in site && typeof site.type === "string")) {
-      throw new Error(`${planFile}: site ${index} needs file and type`);
-    }
-    return { file: site.file, type: site.type, proved: "proved" in site && typeof site.proved === "string" ? site.proved : null };
-  });
-  const skip = parsed.skip.map((entry: unknown, index: number) => {
-    if (
-      entry === null ||
-      typeof entry !== "object" ||
-      !("type" in entry && typeof entry.type === "string") ||
-      !("reason" in entry && typeof entry.reason === "string") ||
-      entry.reason === ""
-    ) {
-      throw new Error(`${planFile}: skip ${index} needs type and a reason`);
-    }
-    return { type: entry.type, reason: entry.reason };
-  });
-  for (const site of sites) {
-    if (skip.some((entry) => entry.type === site.type)) {
-      throw new Error(`${planFile}: ${site.type} is both a site and on the skip list`);
+// A site's `proved` is the procedure an `assert` typecheck passed, or null (or absent) before it has.
+const planProved: PlanReader<string | null> = (value, at) => (value === null ? null : planString(value, at));
+
+const readSite: PlanReader<Plan["sites"][number]> = (value, at) => {
+  const site = planObject(value, at);
+  return {
+    file: planField(site, at, "file", planString),
+    type: planField(site, at, "type", planString),
+    proved: optionalField(site, at, "proved", planProved) ?? null,
+  };
+};
+
+const readSkip: PlanReader<Plan["skip"][number]> = (value, at) => {
+  const entry = planObject(value, at);
+  return { type: planField(entry, at, "type", planString), reason: planField(entry, at, "reason", planText) };
+};
+
+const readSitesAndSkips: PlanReader<Plan> = (value, at) => {
+  const plan = planObject(value, at);
+  const sites = planField(plan, at, "sites", planList(readSite));
+  const skip = planField(plan, at, "skip", planList(readSkip));
+  const skipped = new Set(skip.map((entry) => entry.type));
+  for (const [index, site] of sites.entries()) {
+    if (skipped.has(site.type)) {
+      throw new PlanError(
+        `${memberAt(at, "sites")}[${String(index)}].type`,
+        `a type the skip list does not hold (${site.type} is both a site and on the skip list)`,
+      );
     }
   }
   return { sites, skip };
-}
+};
 
 // A field the node's kind may not have (an identifier callee has no `property`), so the result is nullable.
 function fieldOf(node: SgNode<TS> | null | undefined, name: string): SgNode<TS> | null | undefined {
@@ -185,7 +181,7 @@ function rewriteEdits(rootNode: SgNode<TS>, sites: readonly Site[], bytes: Uint8
 }
 
 const codemod: Codemod<TS> = (root, options) => {
-  const plan = readPlan(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE);
+  const plan = readPlan(join(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE), readSitesAndSkips);
   const file = root.relativeFilename();
   const listed = plan.sites.filter((site) => site.file === file);
   const types = new Set(listed.map((site) => site.type));
