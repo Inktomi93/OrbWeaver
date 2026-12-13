@@ -499,6 +499,19 @@ const TEST_CONSTANT_HOMES = {
     "resolveTrigger: the taxonomy filter and cascade-depth builder every offered trigger resolves through",
   "packages/server/src/domain/admin/contract/errors.ts": "ADMIN_OP_CODES: the refusal codes admin and sessions suites assert",
   "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the switch-off refusal the buddy hatch suite asserts",
+  // The rpg room-scope terms: every verb and turn hook takes its game and its claim from one chat, so no production path
+  // hands a door one room's claim with another room's game or variant, and the claimed-room suite drives the doors here.
+  "packages/server/src/domain/rpg/persistence/checkpoints.ts":
+    "insertCheckpoint: drives the room-scope term no production path can reach with a mismatched pair",
+  "packages/server/src/domain/rpg/persistence/games.ts": "updateGame: drives the room-scope term no production path can reach with a mismatched pair",
+  "packages/server/src/domain/rpg/persistence/journal.ts":
+    "insertJournalEntry, updateJournalEntry and deleteJournalEntry: drive the room-scope term no production path can reach with a mismatched pair",
+  "packages/server/src/domain/rpg/persistence/sheets.ts": "upsertSheet: drives the room-scope term no production path can reach with a mismatched pair",
+  "packages/server/src/domain/rpg/persistence/snapshots.ts":
+    "writeHandSnapshot, updateSnapshotState, writeStagedSnapshotAndJournal and commitSnapshotForVariant: drive the room-scope term no production path can reach with a mismatched pair",
+  "packages/server/src/domain/rpg/persistence/turn-tool-calls.ts":
+    "recordTurnToolCalls: drives the room-scope term no production path can reach with a mismatched pair",
+  "packages/server/src/domain/rpg/substrate/default-state.ts": "defaultSnapshotState: the born state the room-scope cases write through the snapshot doors",
   "packages/server/src/domain/buddy/contract/loop.ts":
     "BUDDY_FAILED_CHECKS_MAX and SMALL_WINDOW_TOKENS: the run of failed checks that ends a build, and the size small-window starts below; clipToolResult, storedToolResult, TOOL_RESULT_CHARS_MAX, clipNote, verbatimRefusal, unrunRefusal and failedChecksReason: the tool-result clip and verbatim store the bounds property drives at the cap, and the sentences the build suite asserts",
   // No door runs the settings-tools registration check: it refuses before a tool exists, so the suite forces it here.
