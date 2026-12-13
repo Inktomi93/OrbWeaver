@@ -2,18 +2,21 @@
 // merged program, keyed `<path>#<enclosing names>#<reference kind>#<ordinal>` by the codemod side's scope rule, the ordinal
 // counted per reference kind. A site a text census misses (an alias, a barrel, a value typed with no annotation, a literal its
 // context types) is planned; a same-named local and a string the target type does not ask for are not.
-import { writeFileSync } from "node:fs";
+import type { ChildProcess } from "node:child_process";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@orb/testkit/tooling";
+import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { configureFixtureGitIdentity, execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import type { TestOptions } from "vitest";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import { readDryRun } from "../../../tooling/src/unwired/graph/edit-trial.ts";
+import { spawnedChild } from "../../../tooling/src/floor/process/proc.ts";
+import { readAppliedTree, readDryRun } from "../../../tooling/src/unwired/graph/edit-trial.ts";
 import { readCodemodKeys } from "../../../tooling/src/unwired/graph/reconcile.ts";
 import { coupledSitesGraph, sitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
 import type { PlannedSite, SitesAsk, SitesReport } from "../../../tooling/src/unwired/graph/site-plan.ts";
 import type { FileType, HitKind } from "../../../tooling/src/unwired/literal-hits.ts";
-import { GRAPH_SOURCE, graphTree } from "./_planted.ts";
+import { GRAPH_SOURCE, graphTree, LIB } from "./_planted.ts";
 
 const TIMEOUT = { timeout: 120_000 };
 // The CLI case spawns the tool, which loads its module graph before the run.
@@ -383,6 +386,111 @@ test("a clean dry run adds no error, and a diff that does not fit its file is re
   );
   const report = await plan(plantedTree, TRIAL_TREE, { trial });
   expect(report.trial).toMatchObject({ edited: [USE], refused: [{ file: LOG, why: "diff-mismatch" }], errors: [], syntax: [], control: "caught" });
+});
+
+// A move's dry run creates the destination and repoints the caller at it: the trial loads the new file beside the
+// edits, so a moved body that lost an import shows as its error, and a whole move adds none.
+const MOVED = `${GRAPH_SOURCE}/moved.ts`;
+const movedDryRun = (body: readonly string[]): string =>
+  dryRun([
+    { path: "log.ts", diff: ["@@ -1,3 +0,0 @@", "-export function getLog(base: number): number {", "-  return base;", "-}"] },
+    { path: "use.ts", diff: ["@@ -1 +1 @@", '-import { getLog } from "./log.ts";', '+import { getLog } from "./moved.ts";'] },
+    { path: "moved.ts", diff: [`@@ -0,0 +1,${String(body.length)} @@`, ...body.map((line) => `+${line}`)] },
+  ]);
+
+test("a dry run that creates a file loads it, and an error in the new file is owned by it", TIMEOUT, async ({ plantedTree }) => {
+  const clean = await plan(plantedTree, TRIAL_TREE, {
+    symbols: [`${LOG}#getLog`],
+    trial: readDryRun(movedDryRun(["export function getLog(base: number): number {", "  return base;", "}"]), GRAPH_SOURCE),
+  });
+  expect(clean.trial).toMatchObject({ edited: [LOG, USE, MOVED], refused: [], errors: [], syntax: [], control: "caught" });
+  const broken = await plan(plantedTree, TRIAL_TREE, {
+    symbols: [`${LOG}#getLog`],
+    trial: readDryRun(movedDryRun(["export function getLog(base: number): number {", "  return missing(base);", "}"]), GRAPH_SOURCE),
+  });
+  expect(broken.trial?.errors.map(({ at, code, cause }) => `${at} TS${String(code)} ${cause}`)).toEqual([`${MOVED}:2 TS2304 ${MOVED}`]);
+});
+
+// A codemod run for real into a scratch checkout: the trial reads the checkout's changes from git, so a created file far
+// past the length a dry run's diff is cut at is judged whole, down to its last line.
+test("a trial over a checkout the codemod ran on judges a long created file whole", TIMEOUT, async ({ plantedTree }) => {
+  const checkout = await plantedTree(graphTree(TRIAL_TREE));
+  execFixtureGit(checkout, ["init", "-q"]);
+  configureFixtureGitIdentity(checkout);
+  execFixtureGit(checkout, ["add", "-A"]);
+  execFixtureGit(checkout, ["commit", "-q", "-m", "chore: the tree before the move"]);
+  const filler = Array.from({ length: 1200 }, (_, at) => `export const filler${String(at)} = ${String(at)};`);
+  const moved = ["export function getLog(base: number): number {", "  return base;", "}", ...filler, "export const last: number = missing;"];
+  writeFileSync(join(checkout, MOVED), `${moved.join("\n")}\n`);
+  writeFileSync(join(checkout, USE), TRIAL_TREE[USE].replace("./log.ts", "./moved.ts"));
+  rmSync(join(checkout, LOG));
+  const report = await plan(plantedTree, TRIAL_TREE, { symbols: [`${LOG}#getLog`], trial: readAppliedTree(checkout) });
+  expect(report.trial).toMatchObject({ edited: [LOG, USE, MOVED], refused: [], syntax: [], control: "caught" });
+  expect(report.trial?.errors.map(({ at, code }) => `${at} TS${String(code)}`)).toEqual([`${MOVED}:${String(moved.length)} TS2304`]);
+});
+
+// Every compiler a trial starts and disposes has been reaped once the run resolves: an unreaped one stays a defunct
+// child of the tool for the rest of the run.
+test("a trial run leaves no compiler process unreaped", TIMEOUT, async ({ plantedTree }) => {
+  const children: ChildProcess[] = [];
+  const take = (message: unknown): void => {
+    const child = spawnedChild(message);
+    if (child !== undefined) {
+      children.push(child);
+    }
+  };
+  subscribe("child_process", take);
+  try {
+    await plan(plantedTree, TRIAL_TREE, {
+      symbols: [`${LOG}#getLog`],
+      trial: readDryRun(movedDryRun(["export function getLog(base: number): number {", "  return base;", "}"]), GRAPH_SOURCE),
+    });
+  } finally {
+    unsubscribe("child_process", take);
+  }
+  expect(children.length).toBeGreaterThan(0);
+  expect(children.filter((child) => child.exitCode === null && child.signalCode === null).map(({ pid }) => pid)).toEqual([]);
+});
+
+// The plugin author worlds are one program each, and every target's literal search reads the same ones: a run opens
+// them once, however many targets it plans.
+const AUTHOR_TREE = {
+  ...SYMBOL_TREE,
+  "packages/showcase-plugins/plugins/main/main.ts": "export const authored = 1;\n",
+  "packages/showcase-plugins/tsconfig.author-main.json": plantedTsconfig({ lib: LIB, include: ["plugins/*/main.ts"] }),
+};
+
+async function childrenOf(run: () => Promise<unknown>): Promise<number> {
+  let spawned = 0;
+  const take = (message: unknown): void => {
+    spawned += spawnedChild(message) === undefined ? 0 : 1;
+  };
+  subscribe("child_process", take);
+  try {
+    await run();
+  } finally {
+    unsubscribe("child_process", take);
+  }
+  return spawned;
+}
+
+test("a run opens the plugin author worlds once, however many targets it plans", TIMEOUT, async ({ plantedTree }) => {
+  const one = await childrenOf(() => plan(plantedTree, AUTHOR_TREE, { symbols: [`${LOG}#getLog`] }, { git: true }));
+  const three = await childrenOf(() => plan(plantedTree, AUTHOR_TREE, { symbols: [`${LOG}#getLog`, `${USE}#top`], types: [`${LOG}#Logger`] }, { git: true }));
+  expect(one).toBeGreaterThan(0);
+  expect(three).toBe(one);
+});
+
+// The codemod CLI cuts a long diff short and keeps its hunk header, so a cut diff applies cleanly to an empty file and
+// would trial a fragment of the new text.
+test("a dry run diff cut short of its hunk header's counts is refused, never trialled as a fragment", TIMEOUT, async ({ plantedTree }) => {
+  const whole = ["export function getLog(base: number): number {", "  return base;", "}"];
+  const cut = dryRun([
+    { path: "log.ts", diff: ["@@ -1,3 +0,0 @@", "-export function getLog(base: number): number {", "-  return base;", "-}"] },
+    { path: "moved.ts", diff: [`@@ -0,0 +1,${String(whole.length)} @@`, ...whole.slice(0, 2).map((line) => `+${line}`), "", "... (diff truncated)"] },
+  ]);
+  const report = await plan(plantedTree, TRIAL_TREE, { trial: readDryRun(cut, GRAPH_SOURCE) });
+  expect(report.trial).toMatchObject({ edited: [LOG], refused: [{ file: MOVED, why: "diff-truncated" }], syntax: [] });
 });
 
 // Each place a name can sit that no site holds, by the literal search's own classifier: the kind and the file type a

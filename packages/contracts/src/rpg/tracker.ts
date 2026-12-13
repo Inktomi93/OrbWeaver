@@ -43,8 +43,7 @@ export const RPG_TRACKER_COLOR_RE =
 //  string projection every map/lock/find already keys on), not embedded ref objects: it keeps this module free
 //  of an `./actor` import (which imports THIS one for the value plane — the cycle is physics, not taste), and
 //  it stores flat, so a carrier list reads the same as a lock path.
-const rpgTrackerAppliesToSchema = z.union([rpgTrackerCarrierClassSchema, z.array(z.string().min(1))]);
-type RpgTrackerAppliesTo = z.infer<typeof rpgTrackerAppliesToSchema>;
+export const rpgTrackerAppliesToSchema = z.union([rpgTrackerCarrierClassSchema, z.array(z.string().min(1))]);
 
 /** THE unified tracked-field definition. Lives in `RpgGameConfig.trackers[]` — ONE home for every tracker in
  *  a game, whatever its subject.
@@ -117,16 +116,6 @@ export function trackerCeiling(def: RpgTrackerDef, value: RpgTrackerValue | unde
   return value?.max ?? def.max;
 }
 
-/** The ANTI-DRIFT write rule for a per-carrier ceiling: a requested ceiling EQUAL to the def's default stores
- *  `null` (no override), anything else stores the number. Every max write — the panel's per-character edit, a
- *  future import — goes through here, so a stored override always means "deliberately different". */
-export function resolveTrackerMaxOverride(def: RpgTrackerDef, requested: number | null): number | null {
-  if (requested === null || requested === def.max) {
-    return null;
-  }
-  return Math.max(1, requested);
-}
-
 // ══════════════════════════════════════════════════════════════════════════════════════════════════════════
 // CARRIER RESOLUTION — the ONE pure home for "who carries this tracker".
 // ══════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -149,43 +138,10 @@ export interface RpgTrackerCarrier {
   readonly revokes: readonly string[];
 }
 
-// Does a carrier CLASS (or explicit key list) cover this carrier, BEFORE grants/revokes? An explicit list
-// matches by the ONE `actorRefKey` projection (never by name — a rename must not orphan a carrier).
-function trackerAppliesToCarrier(appliesTo: RpgTrackerAppliesTo, carrier: RpgTrackerCarrier): boolean {
-  if (Array.isArray(appliesTo)) {
-    return appliesTo.includes(carrier.actorKey);
-  }
-  return appliesTo === "everyone" || appliesTo === carrier.kind;
-}
-
-// THE carrier predicate: `resolve(appliesTo) + grants − revokes`. A REVOKE beats everything (it is the
-//  host saying "not this one, not on them"); a GRANT reaches an actor the class/list missed (the one-off
-//  ad-hoc arm). A `subject:"game"` tracker has no carriers at all — it is one value on the snapshot.
-function carriesTracker(def: RpgTrackerDef, carrier: RpgTrackerCarrier): boolean {
-  if (def.subject === "game") {
-    return false;
-  }
-  if (carrier.revokes.includes(def.key)) {
-    return false;
-  }
-  return carrier.grants.includes(def.key) || trackerAppliesToCarrier(def.appliesTo, carrier);
-}
-
 /** The ONE tracker ordering: `sort` ascending, ties broken by `key` so the order is total + stable across
  *  reads. */
 export function sortTrackers(defs: readonly RpgTrackerDef[]): readonly RpgTrackerDef[] {
   return defs.toSorted((a, b) => (a.sort !== b.sort ? a.sort - b.sort : a.key.localeCompare(b.key)));
-}
-
-/** Every tracker ONE actor effectively carries, in `sort` then declaration order (the actor-side read — "what
- *  does Kael have?"). This is what the panel renders per row AND what the per-actor write schema offers. */
-export function trackersForCarrier(defs: readonly RpgTrackerDef[], carrier: RpgTrackerCarrier): readonly RpgTrackerDef[] {
-  return sortTrackers(defs.filter((def) => carriesTracker(def, carrier)));
-}
-
-/** The game-subject trackers, in render order. */
-export function gameTrackers(defs: readonly RpgTrackerDef[]): readonly RpgTrackerDef[] {
-  return sortTrackers(defs.filter((def) => def.subject === "game"));
 }
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -210,53 +166,6 @@ export interface RpgTrackerWriteGroup {
   readonly setKeys: readonly string[];
 }
 
-/** The writable trackers for one carrier: carried AND not `locked` (prevent-at-schema). */
-function writableTrackersFor(defs: readonly RpgTrackerDef[], carrier: RpgTrackerCarrier): readonly RpgTrackerDef[] {
-  return trackersForCarrier(defs, carrier).filter((def) => !def.locked);
-}
-
-/** Build the per-call write-surface groups. Carriers whose writable sets are identical collapse into one
- *  group (keyed by the ordered key signature), preserving first-seen order so the projected schema is stable
- *  across calls — a per-call schema that reshuffles is a prompt-cache and xgrammar-compile miss for nothing. */
-export function buildTrackerWriteGroups(defs: readonly RpgTrackerDef[], carriers: readonly RpgTrackerCarrier[]): readonly RpgTrackerWriteGroup[] {
-  const bySignature = new Map<string, { deltaKeys: readonly string[]; setKeys: readonly string[]; targetRefs: string[] }>();
-  for (const carrier of carriers) {
-    const writable = writableTrackersFor(defs, carrier);
-    const deltaKeys = writable.filter((d) => d.write === "delta").map((d) => d.key);
-    const setKeys = writable.filter((d) => d.write === "set").map((d) => d.key);
-    const signature = `${deltaKeys.join(" ")}\u0000${setKeys.join(" ")}`;
-    const group = bySignature.get(signature);
-    if (group === undefined) {
-      bySignature.set(signature, { deltaKeys, setKeys, targetRefs: [carrier.name] });
-      continue;
-    }
-    group.targetRefs.push(carrier.name);
-  }
-  return [...bySignature.values()];
-}
-
-/** The ACTOR-subject write surface for the whole GAME — every unlocked actor tracker any carrier could hold,
- *  split by the `write` axis. Config-derived ONLY: it never reads the live carriers, so the same game answers
- *  the same keys on every turn. This is the CACHE-STABLE superset of {@link buildTrackerWriteGroups}'s per-actor
- *  sets (`cacheStableExtractionRefs` binds it on the folded turn, whose tool payload sits inside a cached
- *  prompt prefix); a `locked` tracker stays absent from it, so prevent-at-schema survives the widening. */
-export function actorTrackerWriteKeys(defs: readonly RpgTrackerDef[]): { readonly deltaKeys: readonly string[]; readonly setKeys: readonly string[] } {
-  const writable = sortTrackers(defs.filter((def) => def.subject === "actor" && !def.locked));
-  return {
-    deltaKeys: writable.filter((d) => d.write === "delta").map((d) => d.key),
-    setKeys: writable.filter((d) => d.write === "set").map((d) => d.key),
-  };
-}
-
-/** The game-subject write surface: the unlocked game trackers split by the `write` axis. */
-export function gameTrackerWriteKeys(defs: readonly RpgTrackerDef[]): { readonly deltaKeys: readonly string[]; readonly setKeys: readonly string[] } {
-  const writable = gameTrackers(defs).filter((def) => !def.locked);
-  return {
-    deltaKeys: writable.filter((d) => d.write === "delta").map((d) => d.key),
-    setKeys: writable.filter((d) => d.write === "set").map((d) => d.key),
-  };
-}
-
 // ══════════════════════════════════════════════════════════════════════════════════════════════════════════
 // Readings and vocabulary keep per-carrier data separate from once-per-turn meaning.
 // ══════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -279,15 +188,6 @@ export function trackerReading(def: RpgTrackerDef, value: RpgTrackerValue | unde
   // that actually applies to the actor it is narrating, never the party default a carrier deliberately left.
   const ceiling = trackerCeiling(def, value);
   return ceiling === null ? `${def.label} ${raw}` : `${def.label} ${raw}/${ceiling}`;
-}
-
-/** ONE tracker's VOCABULARY gloss — `Corruption (how corrupted someone is.)`, the hint omitted when empty.
- *  The `attributeGloss` twin (same `label (hint)` grammar, same reason): the MEANING is taught ONCE per turn,
- *  and each carrier's line then carries only the `label value/max` {@link trackerReading}. Teaching the hint
- *  per carrier multiplied the host's prose by the party size, and — worse — a carrier with no reading yet
- *  glossed to nothing at all, so a freshly-defined tracker reached the model NOWHERE. */
-export function trackerVocabulary(def: RpgTrackerDef): string {
-  return def.hint === "" ? def.label : `${def.label} (${def.hint})`;
 }
 
 /** A meter tracker's numeric reading, or `null` when it has none (a text/list tracker, or an unset/non-numeric

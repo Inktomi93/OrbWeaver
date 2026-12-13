@@ -11,7 +11,7 @@
 // rebuilt from the live npcs, which would pin the ENTIRE plane on one NPC's mood edit.
 
 import type { RpgActorRef, RpgActorView, RpgNpcGuideField, RpgNpcRef, RpgRelationship, RpgTrackerDef, RpgTrackerEntry } from "@orb/contracts/rpg";
-import { meterDisplayNumber, RPG_NPC_GUIDE_FIELDS, trackerCeiling, trackerReading } from "@orb/contracts/rpg";
+import { RPG_NPC_GUIDE_FIELDS, trackerCeiling, trackerReading } from "@orb/contracts/rpg";
 import { readOwnKey } from "@orb/kit/objects";
 import { Button } from "@orb/ui/button";
 import { ChevronDown, ChevronRight, Icon, UserPlus, X } from "@orb/ui/icons";
@@ -23,6 +23,7 @@ import { MutedLine, Tip } from "#components";
 import { DIALOG_VERBS } from "#lib";
 import { actorKey } from "../lib/actor-key.ts";
 import { RELATIONSHIP_GLYPHS, resolveTrackerIcon } from "../lib/glyphs.ts";
+import { meterDisplayNumber } from "../lib/profile.ts";
 import {
   npcCancelPromoteName,
   npcConfirmDismissName,

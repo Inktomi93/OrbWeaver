@@ -12,7 +12,7 @@ import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect } from "@orb/testkit/node";
 import { TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
 import { and, eq } from "drizzle-orm";
-import { RPG_STATE_CHANGES_FIELD } from "#contracts/rpg/structured-round.ts";
+import { RPG_STATE_CHANGES_FIELD } from "#server/domain/rpg/substrate/structured-round.ts";
 import { fundingConnection, test } from "../verbs/runtime-funding.fixtures.ts";
 
 test("nested real provider failure preserves its original outer object and strikes once", async ({ app, harness, db, ownerCaller, fundingProvider }) => {

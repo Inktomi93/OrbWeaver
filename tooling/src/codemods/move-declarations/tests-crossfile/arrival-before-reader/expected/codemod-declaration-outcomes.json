@@ -1,0 +1,7 @@
+[
+  {
+    "row": "packages/a/src/old.ts:LIMIT",
+    "outcome": "moved",
+    "detail": ""
+  }
+]

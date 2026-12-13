@@ -541,9 +541,15 @@ interface Found {
 }
 
 /** Search the working tree's tracked files for each name as its own text, bounded where it ends in a word character,
- *  or null for a root with no git index. Parsed files are read on `world`, the graph program the caller owns.
+ *  or null for a root with no git index. Parsed files are read on `world`, the graph program the caller owns. A caller
+ *  that searches many times passes the plugin sources it read once: each read opens every author world's program.
  *  @throws Error when a name is not {@link isLiteralName} text on one line, before any search. */
-export function searchLiterals(root: string, world: NativeWorld, names: readonly string[]): LiteralSearch | null {
+export function searchLiterals(
+  root: string,
+  world: NativeWorld,
+  names: readonly string[],
+  readPlugins: () => PluginSources = () => readPluginSources(root),
+): LiteralSearch | null {
   const wanted = [...new Set(names)];
   const refused = wanted.filter((name) => !isLiteralName(name));
   if (refused.length > 0) {
@@ -571,7 +577,7 @@ export function searchLiterals(root: string, world: NativeWorld, names: readonly
     }
   }
   const all = [...hits.values()].flat();
-  const plugins = readPluginSources(root);
+  const plugins = readPlugins();
   const manifests = bundleManifests(root);
   const resolver = new Resolver(world);
   const resolved = resolvedHits(world, resolver, all);

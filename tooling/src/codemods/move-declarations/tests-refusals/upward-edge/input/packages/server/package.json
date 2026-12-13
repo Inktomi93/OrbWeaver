@@ -1,0 +1,1 @@
+{"name": "@orb/server", "imports": {"#*": "./src/*/index.ts", "#src/*": "./src/*"}, "exports": {"./domain/rpg": "./src/domain/rpg/index.ts"}}

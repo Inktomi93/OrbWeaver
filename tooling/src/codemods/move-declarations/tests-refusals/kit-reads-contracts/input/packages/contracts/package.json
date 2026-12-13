@@ -1,0 +1,1 @@
+{"name": "@orb/contracts", "exports": {"./slug": "./src/slug/index.ts"}}

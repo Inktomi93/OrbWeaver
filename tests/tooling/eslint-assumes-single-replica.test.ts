@@ -41,6 +41,7 @@ const CACHE = "export const cache = new Map<string, number>();\n";
 test.for([
   ["a module-scope mutable new Map", CACHE, "cache"],
   ["a module-scope Set with a non-literal seed", "export const seen = new Set<string>(external);\n", "seen"],
+  ["a non-literal Set declared through its mutable type", "export const seen: Set<string> = new Set(external);\n", "seen"],
   ["a module-scope array accumulator mutated by push and shift", RING, "ring"],
   ["a module-scope array accumulator mutated by splice", "export const q: string[] = [];\nexport function drop(): void {\n  q.splice(0, 1);\n}\n", "q"],
   ["a module-scope instance of a local class with a non-readonly field", RECORDER, "recorder"],
@@ -64,6 +65,8 @@ test.for([
 test.for([
   ["the identical Map with the file annotation", `${ANNOTATION}${CACHE}`],
   ["a Map seeded purely from an array literal", 'export const CONFIG = new Map([["a", 1], ["b", 2]]);\n'],
+  ["a derived Set declared through its read-only view", "export const PLANES: ReadonlySet<string> = new Set(Object.keys(external));\n"],
+  ["a derived Map declared through its read-only view", "export const ARMS: ReadonlyMap<string, number> = new Map(Object.entries(external));\n"],
   [
     "an array literal that is only read",
     'export const LOOKUP = ["a", "b", "c"];\nexport function has(x: string): boolean {\n  return LOOKUP.includes(x);\n}\n',

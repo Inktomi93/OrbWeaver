@@ -1,0 +1,1 @@
+{ "name": "@orb/a", "exports": { "./x": "./src/x/index.ts" }, "imports": { "#*": "./src/*/index.ts", "#src/*": "./src/*" } }

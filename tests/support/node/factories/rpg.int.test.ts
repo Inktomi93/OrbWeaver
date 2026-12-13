@@ -3,12 +3,13 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
-import { RPG_NO_CHANGES_TOOL, RPG_SNAPSHOT_KIND } from "@orb/contracts/rpg";
+import { RPG_SNAPSHOT_KIND } from "@orb/contracts/rpg";
 import { messages, rpgCheckpoints, rpgSnapshots } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { eq } from "drizzle-orm";
 import { vi } from "vitest";
 import { seedCorpusActors, seedRecallRoom } from "../corpus-actors.ts";
+import type { CorpusToolCall } from "../corpus-provider.ts";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -16,19 +17,26 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
 } from "../corpus-provider.ts";
+import { quietRpgCall } from "../corpus-rpg-wire.ts";
 import { expect, test } from "../fixtures.ts";
 import { createServerHarness } from "../server.ts";
 import { captureRpgTurnToolCalls, seedRpgJournalEntryRows, seedRpgSheetsRows } from "./rows/rpg.ts";
 import { captureRpgSnapshot, seedRpgCheckpointRows, seedRpgGameRows } from "./rows.ts";
 
 test("a genuine folded RPG turn retains its actual quiet tool call on the returned assistant variant without buying a second state round", async () => {
+  // the quiet call the scripted model sent, picked from the tools its one request offered
+  const answered: CorpusToolCall[] = [];
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
     chatText: "The traveller waits beside the orbital loom.",
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: [],
-    toolCall: { name: RPG_NO_CHANGES_TOOL, argumentsJson: "{}" },
+    toolCall: (offered) => {
+      const call = quietRpgCall(offered);
+      answered.push(call);
+      return call;
+    },
   });
   await using root = await createServerHarness({ providerFetch: provider.execute });
   const { owner, connections } = await seedCorpusActors(root);
@@ -60,7 +68,10 @@ test("a genuine folded RPG turn retains its actual quiet tool call on the return
   await vi.waitFor(async () => {
     const records = await captureRpgTurnToolCalls(root.db, game.id, [variantId]);
     expect(records.map((row) => [row.gameId, row.messageId, row.variantId, row.failure])).toEqual([[game.id, assistant.id, variantId, null]]);
-    expect(records.flatMap((row) => row.calls.map((call) => [call.name, call.args]))).toEqual([[RPG_NO_CHANGES_TOOL, "{}"]]);
+    expect(records.flatMap((row) => row.calls.map((call) => [call.name, call.args, call.verdict]))).toEqual(
+      answered.map(({ name, argumentsJson }) => [name, argumentsJson, "applied"]),
+    );
+    expect(answered).toHaveLength(1);
   });
   const views = await root.services.rpg.listTurnToolCalls({ principal: owner, chatId });
   expect(views.map((view) => view.variantId)).toEqual([variantId]);

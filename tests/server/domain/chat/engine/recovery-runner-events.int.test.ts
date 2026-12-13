@@ -15,7 +15,7 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { anthropicSse, anthropicTextReply, messageEnd, messageStart, toolUseBlock } from "@orb/testkit/node/helpers";
-import type { RPG_TOOL_ROUND_TOOL_NAMES } from "#contracts/rpg/extraction.ts";
+import type { RPG_TOOL_ROUND_TOOL_NAMES } from "#server/domain/rpg/substrate/extraction.ts";
 import { MESSAGES_PATH } from "../scenario-physical.ts";
 
 const MODEL = "claude-opus-5-5";

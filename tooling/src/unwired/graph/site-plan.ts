@@ -89,6 +89,8 @@ import type { FileType, HitKind, LiteralSearch } from "../literal-hits.ts";
 import { fileType, GIT_GREP_FLAGS, HIT_KINDS as HIT_KIND_ORDER, searchLiterals, WORD_GREP_FLAGS } from "../literal-hits.ts";
 import type { NativeWorld } from "../native.ts";
 import { aliasTarget, constituents, DEFAULT_LIBRARY, declarationKeys, eachDescendant, hasFlag, sameNode, slotProperties } from "../native.ts";
+import type { PluginSources } from "../plugin-surface.ts";
+import { readPluginSources } from "../plugin-surface.ts";
 import { programsApart } from "../worlds.ts";
 import { contextOf, contextShape, contextSignature, Slots } from "./census.ts";
 import type { CoupledDecl } from "./coupled.ts";
@@ -1141,7 +1143,10 @@ function controlOf(plan: TargetPlan, scope: WalkScope): TargetControl {
  *  a built graph's `facts`, each target's coupled declarations. */
 export function sitesPass(world: NativeWorld, ask: SitesAsk, facts: GraphFacts | null = null): SitesReport {
   const searched = new Map<string, LiteralSearch | null>();
-  const search = (name: string): LiteralSearch | null => searched.getOrInsertComputed(name, () => searchLiterals(ask.root, world, [name]));
+  // every search reads the same author worlds, and each read opens their programs
+  const plugins = new Map<string, PluginSources>();
+  const readPlugins = (): PluginSources => plugins.getOrInsertComputed(ask.root, () => readPluginSources(ask.root));
+  const search = (name: string): LiteralSearch | null => searched.getOrInsertComputed(name, () => searchLiterals(ask.root, world, [name], readPlugins));
   const asking = (asked: string): PlanAsk => ({ search, asked, scope: ask.files, names: ask.inScope, facts });
   const planned = [...ask.symbols.map((asked) => symbolPlan(world, asking(asked))), ...ask.types.map((asked) => typePlan(world, asking(asked)))];
   const targets = planned.map(({ plan }) => ({

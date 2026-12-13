@@ -12,7 +12,7 @@ area: rpg
 
 ## What
 
-When a concurrent turn's writes lose to a later turn, every call in the losing turn gets the overridden verdict, including an upsert_quest whose quest is still in the state, because markMergeLosses in packages/contracts/src/rpg/extraction.ts attributes the loss per turn.
+When a concurrent turn's writes lose to a later turn, every call in the losing turn gets the overridden verdict, including an upsert_quest whose quest is still in the state, because markMergeLosses in packages/server/src/domain/rpg/substrate/extraction.ts attributes the loss per turn.
 
 ## Why
 

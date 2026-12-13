@@ -33,7 +33,8 @@ export {
   isPrivateCorpusConfigArgument,
   loadCorpusFixture,
 } from "./corpus.ts";
-export { CORPUS_STRUCTURED_REPLIES } from "./corpus-provider.ts";
+export { CORPUS_STRUCTURED_REPLIES, offeredToolNames } from "./corpus-provider.ts";
+export { quietRpgCall } from "./corpus-rpg-wire.ts";
 export { createTestEnv } from "./env.ts";
 export { failOnExportNote } from "./export-notes.ts";
 export { makeRuleView } from "./factories/automation-view.ts";

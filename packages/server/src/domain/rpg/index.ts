@@ -24,6 +24,37 @@ export { createExportRpgGame, createImportRpgGame } from "./persistence/portabil
 export { createRpgService } from "./service.ts";
 export { createRpgHandWrites } from "./snapshot-edit.ts";
 export { createRpgStagingStore } from "./staging.ts";
+export {
+  rpgCreateCheckpointInputSchema,
+  rpgCreateGameInputSchema,
+  rpgDeleteJournalEntryInputSchema,
+  rpgDeleteQuestInputSchema,
+  rpgDismissActorInputSchema,
+  rpgEditJournalEntryInputSchema,
+  rpgEditQuestObjectiveInputSchema,
+  rpgEditSnapshotInputSchema,
+  rpgListJournalInputSchema,
+  rpgListTurnToolCallsInputSchema,
+  rpgPatchActorInputSchema,
+  rpgPatchSheetInputSchema,
+  rpgPopulateFromCharacterInputSchema,
+  rpgPromoteActorInputSchema,
+  rpgReadGameInputSchema,
+  rpgRestoreCheckpointInputSchema,
+  rpgRollDiceInputSchema,
+  rpgUpdateConfigInputSchema,
+  rpgUpsertQuestInputSchema,
+} from "./substrate/inputs.ts";
+export { handDoorResultSchema, populateResultSchema, promoteActorResultSchema, resyncResultSchema, rollDiceResultSchema } from "./substrate/results.ts";
+export {
+  rpgCheckpointViewSchema,
+  rpgConfigViewSchema,
+  rpgGameViewSchema,
+  rpgJournalEntryViewSchema,
+  rpgRevealViewSchema,
+  rpgTrackerViewSchema,
+  rpgTurnToolCallsViewSchema,
+} from "./substrate/views.ts";
 // The 7 cheap-mode state tool defs (§4.5) — a factory closing over `RpgContext`; W1c-b registers them into the
 // ONE `toolUse` registry at compose (the imagery precedent).
 export { rpgToolDefinitions } from "./tools/index.ts";

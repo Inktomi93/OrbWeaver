@@ -8,11 +8,18 @@
 //   adds alone is `combined`.
 // - Every run plants one error of its own (CONTROL_TEXT) into the first edited file's text and must see it come back;
 //   a run that misses it has no verdict.
+// - The codemod CLI cuts a long diff short and keeps its hunk header; a hunk whose body holds fewer lines than its header
+//   counts refuses its file, since its text is a fragment. A codemod with a large created file runs for real into a
+//   scratch checkout instead, and the trial reads that checkout's whole changes from git (`readAppliedTree`).
+// - A diff whose one hunk adds lines to nothing creates a file, such as a moved declaration's new home: the snapshot
+//   holds its text, the trial checks it, and its errors are placed by that text, since the program has no parse of it.
 
-import { posix, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, posix, relative, resolve } from "node:path";
 import type { Node } from "@typescript/native/ast";
 import { isSourceFile, isStatement } from "@typescript/native/ast";
-import type { Diagnostic } from "@typescript/native/sync";
+import type { APIRequestGenerator, Diagnostic } from "@typescript/native/sync";
+import { execGit } from "../../floor/git/git.ts";
 import { editorLineOf, lineStartsOf } from "../../floor/typescript/editor-lines.ts";
 import type { Splice } from "../../floor/typescript/import-graph.ts";
 import { addedErrors, diagnosticKey, ImportGraph, spliced } from "../../floor/typescript/import-graph.ts";
@@ -26,9 +33,9 @@ export interface DryRunEdit {
   readonly diff: string;
 }
 
-/** Why an edited file is not in the trial: its diff does not apply to the program's text, or the merged program does
- *  not hold it. */
-export const EDIT_REFUSALS = ["diff-mismatch", "outside-program"] as const;
+/** Why an edited file is not in the trial: its diff does not apply to the program's text, the dry run cut its diff
+ *  short, or the merged program does not hold it. */
+export const EDIT_REFUSALS = ["diff-mismatch", "diff-truncated", "outside-program"] as const;
 type EditRefusal = (typeof EDIT_REFUSALS)[number];
 
 /** An error the edits added: where it sits in the unedited tree, its code and first line, what its site does, the
@@ -77,7 +84,7 @@ const EDITS_PER_SNAPSHOT = 256;
 // A line no edit can make legal: a number given a string.
 const CONTROL_TEXT = '\nconst __editTrialControl: number = "control";\n';
 const NO_NEWLINE = "\\";
-const HUNK = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/u;
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/u;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
@@ -95,12 +102,51 @@ export function readDryRun(stream: string, target: string): readonly DryRunEdit[
     });
 }
 
+// A git diff's file header, `+++ b/<path>`, or `--- a/<path>` for a deleted file whose new side is /dev/null.
+const DIFF_FILE = /^(?:\+\+\+ b|--- a)\/(.+)$/mu;
+const DIFF_START = "diff --git ";
+// A whole-tree move's diff runs to tens of megabytes.
+const DIFF_BUFFER = 536_870_912;
+
+// A created file as a diff of one hunk that adds every line to nothing, the shape a dry run reports.
+function creationDiff(text: string): string {
+  const lines = text.split("\n");
+  const closed = lines.at(-1) === "";
+  const body = closed ? lines.slice(0, -1) : lines;
+  return [`@@ -0,0 +1,${String(body.length)} @@`, ...body.map((line) => `+${line}`), ...(closed ? [] : [`${NO_NEWLINE} No newline at end of file`]), ""].join(
+    "\n",
+  );
+}
+
+/** The edits of a codemod run for real into `checkout`, a git checkout of the program's own commit: every tracked
+ *  change as git's whole diff, which no CLI cuts short, and every untracked file as created. Paths are
+ *  repository-relative, as the checkout mirrors the root. */
+export function readAppliedTree(checkout: string): readonly DryRunEdit[] {
+  const changed = execGit(checkout, ["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/"], {
+    maxBuffer: DIFF_BUFFER,
+  })
+    .split(/^(?=diff --git )/mu)
+    .filter((part) => part.startsWith(DIFF_START))
+    .flatMap((part) => {
+      const file = DIFF_FILE.exec(part.slice(0, part.indexOf("@@")))?.[1];
+      const hunks = part.indexOf("\n@@");
+      return file === undefined || hunks === -1 ? [] : [{ file, diff: part.slice(hunks + 1) }];
+    });
+  const created = execGit(checkout, ["ls-files", "--others", "--exclude-standard", "-z"])
+    .split("\0")
+    .filter((file) => file !== "")
+    .map((file) => ({ file, diff: creationDiff(readFileSync(join(checkout, file), "utf8")) }));
+  return [...changed, ...created];
+}
+
 // One hunk's old and new lines, each with its newline unless a no-newline marker follows it.
 interface Hunk {
   readonly oldStart: number;
   readonly oldCount: number;
   readonly old: string;
   readonly next: string;
+  /** Whether the body holds every line its header counts: the codemod CLI cuts a long diff short, header intact. */
+  readonly whole: boolean;
 }
 
 // The sides a hunk body line belongs to, by its first character: context to both, `-` to the old, `+` to the new.
@@ -127,11 +173,12 @@ function addLine(hunk: { readonly old: string[]; readonly next: string[] }, line
 
 function hunksOf(diff: string): readonly Hunk[] {
   const lines = diff.split("\n");
-  const hunks: { oldStart: number; oldCount: number; old: string[]; next: string[] }[] = [];
+  const hunks: { oldStart: number; oldCount: number; newCount: number; old: string[]; next: string[] }[] = [];
   for (const [at, line] of lines.entries()) {
     const header = HUNK.exec(line);
     if (header !== null) {
-      hunks.push({ oldStart: Number(header[1]), oldCount: header[2] === undefined ? 1 : Number(header[2]), old: [], next: [] });
+      const count = (text: string | undefined): number => (text === undefined ? 1 : Number(text));
+      hunks.push({ oldStart: Number(header[1]), oldCount: count(header[2]), newCount: count(header[3]), old: [], next: [] });
       continue;
     }
     const hunk = hunks.at(-1);
@@ -139,7 +186,13 @@ function hunksOf(diff: string): readonly Hunk[] {
       addLine(hunk, line, lines[at + 1]);
     }
   }
-  return hunks.map(({ oldStart, oldCount, old, next }) => ({ oldStart, oldCount, old: old.join(""), next: next.join("") }));
+  return hunks.map(({ oldStart, oldCount, newCount, old, next }) => ({
+    oldStart,
+    oldCount,
+    old: old.join(""),
+    next: next.join(""),
+    whole: old.length === oldCount && next.length === newCount,
+  }));
 }
 
 /** A unified diff as splices of `base`, or null when a hunk's old lines are not the base's. */
@@ -158,11 +211,12 @@ export function diffSplices(base: string, diff: string): readonly Splice[] | nul
   return splices;
 }
 
-// One edited file ready to load: its new text and the splices that make it.
+// One edited file ready to load: its new text, the splices that make it, and whether the dry run created it.
 interface Loaded {
   readonly file: string;
   readonly splices: readonly Splice[];
   readonly text: string;
+  readonly created: boolean;
 }
 
 // One snapshot's outcome: each edited file that does not parse, and the errors the rest added.
@@ -179,6 +233,8 @@ class EditTrial {
   readonly #imports: ImportGraph;
   readonly #base = new Map<string, readonly Diagnostic[]>();
   readonly #checked = new Set<string>();
+  // The files a dry run creates: the program holds none, so they have no base errors and no import readers yet.
+  readonly #created = new Set<string>();
   snapshots = 0;
 
   constructor(world: NativeWorld, root: string) {
@@ -191,14 +247,17 @@ class EditTrial {
     return resolve(this.#root, file);
   }
 
-  // The edited files and each file an edit of them can break, as the program holds them.
+  // The edited files and each file an edit of them can break, as the program holds them, and every created file, which
+  // no file of the program reads yet.
   #checkedFor(edited: readonly string[]): readonly string[] {
-    const readers = edited.flatMap((file) => this.#imports.readers(this.#absolute(file), false).map((at) => relative(this.#root, at)));
-    return [...new Set([...edited, ...readers])].filter((file) => this.#world.has(file)).sort();
+    const held = edited.filter((file) => !this.#created.has(file));
+    const readers = held.flatMap((file) => this.#imports.readers(this.#absolute(file), false).map((at) => relative(this.#root, at)));
+    const created = edited.filter((file) => this.#created.has(file));
+    return [...[...new Set([...held, ...readers])].filter((file) => this.#world.has(file)), ...created].sort();
   }
 
   #baseErrors(files: readonly string[]): readonly Diagnostic[] {
-    const missing = files.filter((file) => !this.#base.has(file));
+    const missing = files.filter((file) => !(this.#base.has(file) || this.#created.has(file)));
     if (missing.length > 0) {
       const [found = []] = this.#world.batch([this.#world.program.getSemanticDiagnostics.gen(missing.map((file) => this.#absolute(file)))]);
       for (const file of missing) {
@@ -213,6 +272,11 @@ class EditTrial {
 
   /** Load `pack` in one snapshot and diff its checked files' errors against the base program's. */
   run(pack: readonly Loaded[]): Outcome {
+    for (const { file, created } of pack) {
+      if (created) {
+        this.#created.add(file);
+      }
+    }
     const edited = pack.map(({ file }) => file);
     const checked = this.#checkedFor(edited);
     for (const file of checked) {
@@ -220,13 +284,26 @@ class EditTrial {
     }
     const base = this.#baseErrors(checked);
     this.snapshots += 1;
+    const root = this.#root;
+    const createdPaths = new Set(edited.filter((file) => this.#created.has(file)).map((file) => this.#absolute(file)));
     const {
-      answers: [syntax = [], semantic = []],
+      answers: [[syntax, semantic] = [[], []]],
     } = this.#world.trial(Object.fromEntries(pack.map(({ file, text }) => [this.#absolute(file), text])), (program) => [
-      program.getSyntacticDiagnostics.gen(edited.map((file) => this.#absolute(file))),
-      program.getSemanticDiagnostics.gen(checked.map((file) => this.#absolute(file))),
+      (function* (): APIRequestGenerator<readonly [readonly Diagnostic[], readonly Diagnostic[]]> {
+        // A created file joins a snapshot's program only beside an edit that imports it; a pack the bisect split from its
+        // importer asks nothing of it.
+        const absent = new Set<string>();
+        for (const file of createdPaths) {
+          if ((yield* program.getSourceFileMetadata.gen(file)) === undefined) {
+            absent.add(file);
+          }
+        }
+        const present = (files: readonly string[]): string[] => files.map((file) => resolve(root, file)).filter((file) => !absent.has(file));
+        return [yield* program.getSyntacticDiagnostics.gen(present(edited)), yield* program.getSemanticDiagnostics.gen(present(checked))];
+      })(),
     ]);
-    const splices = new Map(pack.map(({ file, splices: own }) => [this.#absolute(file), own]));
+    // A created file has no base text to map an error back into, so its errors keep their place in the new text.
+    const splices = new Map(pack.filter(({ created }) => !created).map(({ file, splices: own }) => [this.#absolute(file), own]));
     return {
       syntax: syntax.map((diagnostic) => ({ file: relative(this.#root, diagnostic.fileName ?? ""), text: firstLine(diagnostic.text) })),
       added: addedErrors(base, semantic, splices).filter(({ diagnostic }) => diagnostic.reportsUnnecessary !== true),
@@ -291,19 +368,29 @@ export interface EditTrialAsk {
   readonly scopeOf: (node: Node) => string;
 }
 
+// A diff that creates its file: one hunk, and it removes no line from an empty file.
+function isCreation(diff: string): boolean {
+  const hunks = hunksOf(diff);
+  return hunks.length === 1 && hunks[0]?.oldStart === 0 && hunks[0].oldCount === 0;
+}
+
 // Each edit applied to the program's text of its file, or the reason it cannot be.
 function load(world: NativeWorld, edits: readonly DryRunEdit[]): { readonly loaded: readonly Loaded[]; readonly refused: EditTrialReport["refused"] } {
   const refused: { readonly file: string; readonly why: EditRefusal }[] = [];
   const loaded: Loaded[] = [];
   for (const { file, diff } of edits) {
-    const base = world.source(file)?.text;
+    const held = world.source(file)?.text;
+    const created = held === undefined && isCreation(diff);
+    const base = created ? "" : held;
     const splices = base === undefined ? null : diffSplices(base, diff);
     if (base === undefined) {
       refused.push({ file, why: "outside-program" });
+    } else if (hunksOf(diff).some(({ whole }) => !whole)) {
+      refused.push({ file, why: "diff-truncated" });
     } else if (splices === null) {
       refused.push({ file, why: "diff-mismatch" });
     } else {
-      loaded.push({ file, splices, text: spliced(base, splices) });
+      loaded.push({ file, splices, text: spliced(base, splices), created });
     }
   }
   return { loaded, refused };
@@ -333,13 +420,20 @@ function parsedRun(
 function errorRow(
   world: NativeWorld,
   error: Outcome["added"][number],
-  { root, planned, scopeOf, cause }: Pick<EditTrialAsk, "root" | "planned" | "scopeOf"> & { readonly cause: string },
+  {
+    root,
+    planned,
+    scopeOf,
+    cause,
+    created,
+  }: Pick<EditTrialAsk, "root" | "planned" | "scopeOf"> & { readonly cause: string; readonly created: ReadonlyMap<string, string> },
 ): EditError {
   const file = relative(root, error.diagnostic.fileName ?? "");
   const source = world.source(file);
   const node = source === undefined ? undefined : touching(source, error.pos);
+  const line = source === undefined ? lineStartsOf((created.get(file) ?? "").slice(0, error.pos)).length : editorLineOf(source, error.pos);
   return {
-    at: `${file}:${String(source === undefined ? 0 : editorLineOf(source, error.pos))}`,
+    at: `${file}:${String(line)}`,
     code: error.diagnostic.code,
     text: firstLine(error.diagnostic.text),
     kind: editedSiteKind(error.diagnostic.code, node),
@@ -349,17 +443,29 @@ function errorRow(
   };
 }
 
+// An error inside a created file is that file's own: no half of a bisect holds the file without the edit that imports
+// it, so the bisect alone would call it combined.
+function createdOwner(root: string, created: ReadonlyMap<string, string>, error: Outcome["added"][number]): string | undefined {
+  const file = relative(root, error.diagnostic.fileName ?? "");
+  return created.has(file) ? file : undefined;
+}
+
 /** Load a dry run's edits into throwaway snapshots and report every error they add. */
 export function editTrial(world: NativeWorld, { root, edits, planned, scopeOf }: EditTrialAsk): EditTrialReport {
   const { loaded, refused } = load(world, edits);
   const trial = new EditTrial(world, root);
   const syntax: Outcome["syntax"][number][] = [];
   const errors: EditError[] = [];
+  const created = new Map(loaded.filter((each) => each.created).map(({ file, text }) => [file, text] as const));
   for (let start = 0; start < loaded.length; start += EDITS_PER_SNAPSHOT) {
     const run = parsedRun(trial, loaded.slice(start, start + EDITS_PER_SNAPSHOT));
     syntax.push(...run.syntax);
     const owned = run.outcome.added.length === 0 ? new Map<string, string>() : owners(trial, run.pack, run.outcome);
-    errors.push(...run.outcome.added.map((error) => errorRow(world, error, { root, planned, scopeOf, cause: owned.get(keyOf(error)) ?? COMBINED })));
+    errors.push(
+      ...run.outcome.added.map((error) =>
+        errorRow(world, error, { root, planned, scopeOf, created, cause: createdOwner(root, created, error) ?? owned.get(keyOf(error)) ?? COMBINED }),
+      ),
+    );
   }
   return {
     edited: loaded.map(({ file }) => file),

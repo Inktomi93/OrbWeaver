@@ -1,0 +1,1 @@
+upward-edge: packages/kit/src/slug/index.ts would import packages/contracts/src/slug/words.ts, which sits in a higher package or server tier

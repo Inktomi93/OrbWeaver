@@ -1,0 +1,14 @@
+schema_version: "1.0"
+engine: "2.2"
+name: "move-declarations"
+version: "0.1.0"
+description: "Move top-level declarations to another file by a keyed plan: the private helpers only they read travel with them, the destination gains their imports, re-exports go, importers are repointed through move-import-names, and a move that would climb DOMAIN_TIERS, cross into another domain, split a helper or land on a moved key is refused."
+author: "Orbweaver"
+license: "MIT"
+targets:
+  languages: ["typescript", "tsx"]
+capabilities: []
+workflows:
+  - name: main
+    default: true
+    path: workflow.ts

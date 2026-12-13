@@ -1,0 +1,5 @@
+{
+  "moves": {
+    "tests/a/x/engine.test.ts": "tests/b/engine.test.ts"
+  }
+}

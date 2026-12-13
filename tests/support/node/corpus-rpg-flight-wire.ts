@@ -2,11 +2,11 @@
 
 import { CHAT_REACT_TOOL_NAME } from "@orb/contracts/chat";
 import { modelIdSchema } from "@orb/contracts/inference";
-import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import type { ControlledTimers } from "../iso/timers.ts";
 import { createCorpusChatWire } from "./corpus-chat-wire.ts";
 import type { CorpusProviderCompletion } from "./corpus-provider.ts";
-import { CORPUS_RPG_JOURNAL_TOOL, CORPUS_RPG_SCENE_TOOL } from "./corpus-rpg-wire.ts";
+import { offeredToolNames } from "./corpus-provider.ts";
+import { CORPUS_RPG_JOURNAL_TOOL, CORPUS_RPG_SCENE_TOOL, quietRpgCall } from "./corpus-rpg-wire.ts";
 import type { CorpusWireSpend } from "./corpus-wire-spend.ts";
 import { refuseUnspentSteps } from "./corpus-wire-spend.ts";
 
@@ -96,10 +96,10 @@ const recursionReplies: readonly CorpusProviderCompletion[] = [
   },
 ];
 const roundCues = [RPG_CANCEL_CUE, RPG_AFTER_CANCEL_CUE, RPG_AFTER_CANCEL_CUE, RPG_FOREIGN_STOP_CUE, RPG_FOREIGN_STOP_CUE] as const;
-const roundReplies: readonly CorpusProviderCompletion[] = [
+const roundReplies: readonly (CorpusProviderCompletion | ((body: string) => CorpusProviderCompletion))[] = [
   { text: RPG_ROUND_TEXT, toolCalls: [] },
   { text: RPG_ROUND_TEXT, toolCalls: [] },
-  { text: "", toolCalls: [{ name: RPG_NO_CHANGES_TOOL, argumentsJson: "{}" }] },
+  (body): CorpusProviderCompletion => ({ text: "", toolCalls: [quietRpgCall(offeredToolNames(body))] }),
   { text: RPG_ROUND_TEXT, toolCalls: [] },
   {
     text: "",
@@ -193,7 +193,7 @@ export function createRpgFlightWire(spend: CorpusWireSpend): RpgFlightWire & Dis
       }
       rounds += 1;
       roundRequests.push(body);
-      return reply;
+      return typeof reply === "function" ? reply(body) : reply;
     },
   };
 }

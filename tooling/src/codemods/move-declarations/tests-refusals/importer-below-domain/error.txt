@@ -1,0 +1,1 @@
+upward-edge: packages/server/src/infra/cache.ts (infra) would import packages/server/src/domain/rpg/substrate/engine.ts, which only a tier above the domain may reach through its door

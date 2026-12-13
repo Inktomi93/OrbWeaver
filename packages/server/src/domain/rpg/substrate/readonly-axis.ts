@@ -28,10 +28,10 @@ import type {
   RpgStructuredRoundShape,
   RpgToolCall,
 } from "@orb/contracts/rpg";
-import { isUsableToolCall } from "@orb/contracts/rpg";
 import type { ChatTool, Resolved, TurnAsk, TurnRoute, WordFreeIntent } from "@orb/inference";
 import { foldedTurnAsk, forcedRoundAsk, structuredRoundAsk, turnRouteOf } from "@orb/inference";
 import type { RpgStateParams, StateRoundPlans } from "../contract/params.ts";
+import { isUsableToolCall } from "./extraction.ts";
 
 /** The per-mode WRITER-capability predicate. A mapped Record, not a switch — a new `RpgExtractionMode` member
  *  without a row is a tsc error (§5.5 string-union dispatch discipline), so the honest-arms verdict can never

@@ -1,0 +1,1 @@
+{ "moves": [{ "row": "packages/a/src/cfg.ts:flag", "to": "packages/b/src/cfg.ts" }, { "row": "packages/a/src/x.ts:useFlag", "to": "packages/b/src/x.ts" }] }
