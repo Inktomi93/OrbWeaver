@@ -1,5 +1,6 @@
 // Exercise the effective native identity-root and vector-substrate boundaries through the real flat config.
 import { join } from "node:path";
+import { MESSAGE_TEXT_CAPPED_COLUMNS } from "@orb/contracts/chat";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
@@ -21,7 +22,20 @@ const INBOX = "orb/notifications-inbox-owner";
 const SETTINGS_KV = "orb/settings-kv-owner";
 const INBOX_REEXPORT = "orb/notifications-inbox-owner-reexport";
 const SETTINGS_KV_REEXPORT = "orb/settings-kv-owner-reexport";
-const RULES = [USERS, USERS_REEXPORT, VECTOR, VECTOR_REEXPORT, VECTOR_WRITE, VECTOR_COSINE, INBOX, SETTINGS_KV, INBOX_REEXPORT, SETTINGS_KV_REEXPORT] as const;
+const CANON_TEXT = "orb/canon-text-write";
+const RULES = [
+  USERS,
+  USERS_REEXPORT,
+  VECTOR,
+  VECTOR_REEXPORT,
+  VECTOR_WRITE,
+  VECTOR_COSINE,
+  INBOX,
+  SETTINGS_KV,
+  INBOX_REEXPORT,
+  SETTINGS_KV_REEXPORT,
+  CANON_TEXT,
+] as const;
 type Rule = (typeof RULES)[number];
 type Row = readonly [path: string, source: string, expected: Partial<Record<Rule, number>>];
 
@@ -498,5 +512,149 @@ test("top-k cosine SQL is spelled only in search persistence", CONFIG_TIMEOUT, a
     rows.push([path, 'export const q = "SELECT vector_distance_cos(a, b)";', {}]);
   }
   const { actual, expected } = await verdicts(rows, [VECTOR_COSINE]);
+  expect(actual).toEqual(expected);
+});
+
+// The canon writers and the two files that write rows the cap already judged: the import check and the fork copy.
+const CANON_WRITERS = [
+  "packages/server/src/domain/chat/persistence/canon-write.ts",
+  "packages/server/src/domain/chat/persistence/import-write.ts",
+  "packages/server/src/domain/chat/verbs/fork.ts",
+] as const;
+
+// Each write shape a security review probed against the rule, with the findings it must raise outside the writers.
+const CANON_WRITE_SHAPES: readonly (readonly [source: string, findings: number])[] = [
+  // Builder writes.
+  ["export const w = (tx: D, text: string) => tx.update(messageVariants).set({ content: text });", 1],
+  [
+    "export const w = (db: D, text: string) => db.insert(messageVariants).values(row).onConflictDoUpdate({ target: messageVariants.id, set: { content: text } });",
+    1,
+  ],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+  ["export const w = (db: D, text: string) => db.update(messageVariants).set({ content: sql`upper(${text})` });", 1],
+  ["export const w = (db: D, text: string) => db.update((messageVariants)).set({ content: text });", 1],
+  ["export const w = (db: D, text: string) => db.update(tables.messageVariants).set({ content: text });", 1],
+  // Raw SQL, by the table's name or by an interpolation of the table.
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+  ["export const w = (db: D, text: string, id: string) => db.run(sql`update message_variants set content = ${text} where id = ${id}`);", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+  ["export const w = (db: D, text: string) => db.all(sql`UPDATE message_variants SET reasoning = ${text} RETURNING id`);", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+  ["export const w = (db: D, text: string, id: string) => db.run(sql`insert into message_variants (id, content) values (${id}, ${text})`);", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+  ["export const w = (db: D, text: string) => db.run(sql`update ${messageVariants} set content = ${text}`);", 1],
+  ['export const w = (db: D) => db.run("UPDATE message_variants SET content = ?");', 1],
+  // A `.set` argument whose keys a spread or a branch carries.
+  ["export const w = (db: D, content: string) => db.update(messageVariants).set({ ...{ content } });", 1],
+  ["export const w = (db: D, patch: P) => db.update(messageVariants).set({ ...patch, tokensIn: 1 });", 1],
+  ["export const w = (db: D, b: boolean, text: string) => db.update(messageVariants).set(b ? { content: text } : { reasoning: text });", 1],
+  // A builder stored before its `.set`, and the table handed to a helper the rule cannot follow.
+  ['const u = (db: D) => db.update(messageVariants);\nexport const w = (db: D) => u(db).set({ content: "x" });', 1],
+  ["export const w = (text: string) => updateOf(messageVariants).set({ content: text });", 1],
+  // Rebinding the table under another name.
+  ["const [t] = [messageVariants];\nexport const w = t;", 1],
+  ['export const w = (db: D) => db.update((0, messageVariants)).set({ content: "x" });', 1],
+  ["let t: unknown;\nt = messageVariants;", 1],
+  ['export const w = (db: D, t = messageVariants) => db.update(t).set({ content: "x" });', 1],
+  ['export const w = (db: D, b: boolean) => db.update(b ? messageVariants : messages).set({ content: "x" });', 1],
+  ['export const w = (db: D) => db.update({ v: messageVariants }.v).set({ content: "x" });', 1],
+  ['export { messageVariants as x } from "@orb/db";', 1],
+  ['import { messageVariants } from "@orb/db";\nexport { messageVariants as x };', 1],
+  ['export { messageVariants } from "@orb/db";', 1],
+  // Raw SQL that names the table schema-qualified, as an identifier, or through its runtime name.
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+  ["export const w = (db: D, text: string) => db.run(sql`update main.message_variants set content = ${text}`);", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+  ['export const w = (db: D, text: string) => db.run(sql`UPDATE "main"."message_variants" SET content = ${text}`);', 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+  ['export const w = (db: D, text: string) => db.run(sql`update ${sql.identifier("message_variants")} set content = ${text}`);', 1],
+  ['export const w = (db: D) => db.run(sql.raw("update " + getTableName(messageVariants) + " set content = \'x\'"));', 1],
+  // A `.set` argument behind a type wrapper.
+  ["export const w = (db: D, text: string) => db.update(messageVariants).set({ content: text } satisfies Patch);", 1],
+  ['export const w = (db: D) => db.update(messageVariants).set({ content: "x" } as const);', 1],
+  ["export const w = (db: D, patch: P) => db.update(messageVariants).set({ ...patch } satisfies Patch);", 1],
+  ["export const w = (db: D, b: boolean, text: string) => db.update(messageVariants).set((b ? { content: text } : {}) as Patch);", 1],
+  // A helper spelled like a query-builder read method, off a receiver that is not a select chain.
+  ['export const w = (h: H) => h.from(messageVariants).set({ content: "x" });', 1],
+  ['export const w = (h: H) => h.innerJoin(messageVariants).set({ content: "x" });', 1],
+  // The table held in, read off, or destructured out of a holder.
+  ["export const tables = { messages, messageVariants };", 1],
+  ['import * as schema from "@orb/db";\nexport const t = schema.messageVariants;', 1],
+  ['import * as schema from "@orb/db";\nconst { messageVariants: t } = schema;\nexport const w = (db: D) => db.update(t).set({ content: "x" });', 1],
+  ['import * as schema from "@orb/db";\nexport const { messageVariants } = schema;', 1],
+  // The keys of a `.set(variable)` are not in the source; the rule does not judge it.
+  ["export const w = (db: D, values: V) => db.update(messageVariants).set(values).where(w);", 0],
+];
+
+test("only the canon writers insert a message variant or write its text, whatever the receiver or binding spelling", CONFIG_TIMEOUT, async () => {
+  const rows: Row[] = [];
+  for (const path of [
+    "packages/server/src/domain/chat/verbs/x.ts",
+    "packages/server/src/domain/chat/persistence/x.ts",
+    "packages/server/src/domain/chat/engine/x.ts",
+    "packages/server/src/entry/compose/x.ts",
+  ]) {
+    for (const source of [
+      "export const w = (db: D) => db.update(messageVariants).set({ content }).where(w);",
+      ...MESSAGE_TEXT_CAPPED_COLUMNS.map((column) => `export const w = (db: D, text: string) => db.update(messageVariants).set({ ${column}: text });`),
+      'export const w = (db: D, text: string) => db.update(messageVariants).set({ "content": text });',
+      "export const w = (db: D, key: string, text: string) => db.update(messageVariants).set({ [key]: text });",
+      "export const w = (tx: D, text: string) => tx.update(schema.messageVariants).set({ reasoning: text });",
+      "export const w = (db: D, text: string) => db.update(messageVariants as never).set({ content: text });",
+      "export const w = (db: D) => db.insert(messageVariants).values(row);",
+      "export const w = (ctx: C) => ctx.db?.insert(messageVariants);",
+      'export const w = (db: D) => db["insert"](messageVariants);',
+      "export const w = (db: D) => db.insert(schema.messageVariants);",
+      "export const w = (db: D) => insertRowsAsJson(db, messageVariants, rows);",
+      'const KEY = "update";\nexport const w = (db: D) => db[KEY](messageVariants);',
+      'import { messageVariants as variants } from "@orb/db";\nexport const w = (db: D) => db.update(variants).set({ content: "x" });',
+      "export const table = messageVariants;",
+    ]) {
+      rows.push([path, source, { [CANON_TEXT]: 1 }]);
+    }
+    for (const [source, findings] of CANON_WRITE_SHAPES) {
+      rows.push([path, source, { [CANON_TEXT]: findings }]);
+    }
+    // The read positions: a query source, a join, a select map, the read helpers, a `sql` interpolation, a member read
+    // off a namespace in a read position and a type query.
+    for (const source of [
+      "export const w = (db: D) => db.update(messageVariants).set({ tokensIn: 1, costUsd: null }).where(w);",
+      "export const w = (db: D) => db.update(messageVariants).set({ toolCalls: sql`json_set(tool_calls, path, name)` });",
+      "export const r = (db: D, text: string) => db.select().from(messageVariants).where(eq(messageVariants.content, text));",
+      "export const r = (db: D) => db.select().from(messages).innerJoin(messageVariants, eq(messageVariants.id, messages.selectedVariantId));",
+      "export const r = (db: D) => db.select({ row: messageVariants, tuple: rowTuple(messageVariants) }).from(messageVariants);",
+      'export const selected = aliasedTable(messageVariants, "selected_variant");',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+      "export const n = sql<number>`(select count(*) from ${messageVariants} where ${messageVariants.messageId} = ${messages.id})`;",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: The fixture asserts literal template-source bytes, not interpolation in this test.
+      "export const d = sql`DELETE FROM ${messageVariants} WHERE ${messageVariants.id} IN (${ids})`;",
+      "export const w = (db: D) => db.delete(messageVariants).where(w);",
+      'export const other = alias(messageVariants, "mv_other");',
+      "export const n = (db: D, where: W) => db.$count(messageVariants, where);",
+      'import * as schema from "@orb/db";\nexport const r = (db: D) => db.selectDistinct().from(schema.messageVariants).leftJoin(messages, w);',
+      "export const r = (db: D) => db.query.messageVariants.findMany();",
+      "export const w = (db: D) => db.update(messageVariants).set({ tokensIn: 1 } satisfies Patch);",
+      'import { messageVariants } from "@orb/db";\nexport type Variant = typeof messageVariants.$inferSelect;',
+      "export const w = (db: D, text: string) => db.update(messages).set({ content: text });",
+      "export const w = (db: D) => db.insert(messages).values(row);",
+    ]) {
+      rows.push([path, source, {}]);
+    }
+  }
+  for (const path of [
+    ...CANON_WRITERS,
+    "packages/server/src/foundation/observability/debug/inspect/x.ts",
+    "packages/client/src/features/probe.ts",
+    "tests/server/domain/chat/probe.int.test.ts",
+  ]) {
+    for (const source of [
+      "export const w = (db: D) => db.insert(messageVariants).values(row);",
+      "export const w = (db: D, text: string) => db.update(messageVariants).set({ content: text });",
+      "export const counted = [messages, messageVariants];",
+    ]) {
+      rows.push([path, source, {}]);
+    }
+  }
+  const { actual, expected } = await verdicts(rows, [CANON_TEXT]);
   expect(actual).toEqual(expected);
 });

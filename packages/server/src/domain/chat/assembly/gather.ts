@@ -202,7 +202,7 @@ async function gatherMemory(
   memoryOps: GatherMemoryOps,
   args: {
     readonly chatId: ChatId;
-    readonly runAsUserId: UserId;
+    readonly runAsUserId: ConsentingHostId;
     readonly characterIds: readonly CharacterId[];
     readonly foreign: ForeignInputs;
     readonly recent: readonly MsgRow[];
@@ -232,6 +232,7 @@ async function gatherMemory(
   const { warningEpisode } = args;
   if (out !== undefined) {
     out.memoryRecall = {
+      hostUserId: args.runAsUserId,
       groupCharacterId: sharedCharId,
       recent: args.recent,
       names: args.names,
@@ -246,6 +247,7 @@ async function gatherMemory(
       scopedCharacterId: sharedCharId,
       isGroup: args.characterIds.length > 1,
     },
+    hostUserId: args.runAsUserId,
     groupCharacterId: sharedCharId,
     signal: args.signal,
     // The recall live-window cutoff = the PREVIOUS turn's canon fit boundary (the newest assistant row's

@@ -13,7 +13,9 @@ export interface ChatRoomInputDeps {
   readonly loadUserSettings: LoadUserSettings;
   readonly getEffectiveConfig: NonNullable<DebugRoutesOptions["effectiveConfig"]>;
   readonly loadOptionalPreset: LoadOptionalPreset;
-  readonly resolveHostUserId: (chatId: ChatId) => Promise<UserId | null>;
+  /** The room's present host from the un-gated roster read. These ops read the host's settings and spend nothing, so a
+   *  disabled host still configures the room; the plain id cannot fund work, which takes `ConsentingHostId`. */
+  readonly readPresentHostUserId: (chatId: ChatId) => Promise<UserId | null>;
   readonly resolveTurnPersonas: ResolveTurnPersonas;
   readonly rpg: ChatContext["rpg"];
 }

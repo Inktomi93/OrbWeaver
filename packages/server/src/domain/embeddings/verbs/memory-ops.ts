@@ -4,6 +4,7 @@
 
 import type { MemoryEmbedSpace } from "@orb/contracts/embeddings";
 import { DomainInternalFaultError } from "@orb/kit/errors";
+import type { ConsentingHostId } from "@orb/kit/ids";
 import type { MemoryEmbeddingDeps, MemoryEmbeddingOps } from "../contract/memory-ops.ts";
 import type { EmbeddingsService } from "../contract/service.ts";
 
@@ -29,19 +30,20 @@ function memorySegmentReceipts(rows: readonly EmbeddingSegmentRow[], results: Aw
 
 /**
  * A chat's digest/segment SPACE is its HOST's: vector tasks are owner-scoped (§7.5), and D18 chats have no owner
- * column, so the host is resolved per write. A store whose planned owner is no longer the room's present host
- * THROWS: the room changed hands mid-sweep, and writing on would put the old host's vectors in the new host's room.
+ * column, so the host is re-read per write. A store whose planned owner is no longer the room's consenting host
+ * THROWS: the room changed hands, or its host left or was disabled mid-sweep, and writing on would put the old host's
+ * vectors in the new host's room or spend an account that no longer consents.
  */
 export function createMemoryEmbeddingOps(deps: MemoryEmbeddingDeps): MemoryEmbeddingOps {
-  const { embeddings, resolveChatHostUserId } = deps;
+  const { embeddings, resolveConsentingHostUserId } = deps;
   return {
     // No binding is the resolver's `NoConnectionError`, never a default: that would silently write into a space nobody reads.
-    resolveMemoryEmbedSpace: async (hostUserId): Promise<MemoryEmbedSpace> => {
+    resolveMemoryEmbedSpace: async (hostUserId): Promise<MemoryEmbedSpace<ConsentingHostId>> => {
       const generation = await embeddings.resolveGeneration(hostUserId, "embed");
       return { ownerId: hostUserId, model: generation.space, generationId: generation.id, generationEpoch: generation.epoch };
     },
     embeddingsStore: async (params): Promise<MemoryEmbedSpace> => {
-      const hostUserId = await resolveChatHostUserId(params.key.chatId);
+      const hostUserId = await resolveConsentingHostUserId(params.key.chatId);
       if (hostUserId !== params.ownerId) {
         throw new DomainInternalFaultError(`memory digest owner changed during sweep for chat ${params.key.chatId}`);
       }
@@ -71,7 +73,7 @@ export function createMemoryEmbeddingOps(deps: MemoryEmbeddingDeps): MemoryEmbed
     embeddingsStoreSegments: async (params, signal): Promise<MemoryEmbedSpace[]> => {
       const rows: EmbeddingSegmentRow[] = [];
       for (const p of params) {
-        const hostUserId = await resolveChatHostUserId(p.chatId);
+        const hostUserId = await resolveConsentingHostUserId(p.chatId);
         if (hostUserId !== p.ownerId) {
           throw new DomainInternalFaultError(`memory segment owner changed during sweep for chat ${p.chatId}`);
         }

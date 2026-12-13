@@ -2392,6 +2392,20 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     },
     {
       files: ["packages/server/src/**/*.{ts,tsx}"],
+      // The debug DB probes hold only ReadOnlyDb, so a write from them fails the typecheck
+      // (`tests/server/foundation/observability/debug/inspect/read-only-probes.test-d.ts`).
+      ignores: [
+        ...homes(
+          "packages/server/src/domain/chat/persistence/canon-write.ts",
+          "packages/server/src/domain/chat/persistence/import-write.ts",
+          "packages/server/src/domain/chat/verbs/fork.ts",
+        ),
+        DEBUG_DB_PROBES,
+      ],
+      rules: { "orb/canon-text-write": "error" },
+    },
+    {
+      files: ["packages/server/src/**/*.{ts,tsx}"],
       ignores: homes(
         "packages/server/src/domain/sessions/persistence/users.ts",
         "packages/server/src/domain/sessions/verbs/link-external-id.ts",

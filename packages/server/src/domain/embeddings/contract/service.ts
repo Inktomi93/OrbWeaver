@@ -37,6 +37,7 @@ import type {
   ChatDigestId,
   ChatId,
   ChatSegmentId,
+  ConsentingHostId,
   DocumentChunkId,
   EmbedGenerationId,
   ImageEmbeddingId,
@@ -215,9 +216,9 @@ export interface EmbeddingsContext {
   readonly loadAssetOwner: AssetEmbeddingReads["loadAssetOwner"];
   /** The sessions enabled read. A sweep row embeds on its owner's encoder, so a disabled owner's rows are skipped. */
   readonly isAccountEnabled: ResolveUserEnabled;
-  /** The chat's PRESENT host (chat's own read), `null` for a hostless room: the funder whose generation a
-   *  memory prune pins. */
-  readonly loadChatHostUserId: (chatId: ChatId) => Promise<UserId | null>;
+  /** The chat's host when it consents (seated, present and enabled), else `null`: the funder whose generation a
+   *  memory prune pins. Resolving that generation can probe the host's encoder, so it takes the consent proof. */
+  readonly resolveConsentingHostUserId: (chatId: ChatId) => Promise<ConsentingHostId | null>;
   /** The owner's target generation just moved and its old vectors are gone: queue their full rebuild. Called
    *  after the switch commits, by whichever caller moved it; fire-and-forget. */
   readonly onTargetGenerationMoved: (ownerId: UserId) => void;

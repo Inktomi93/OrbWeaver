@@ -1,7 +1,7 @@
 // Shared owner data and injected operations; implementations and authority resolution stay in server domains.
 // An op two server domains read keeps its params here beside it (D367).
 
-import type { AdmittedFunder, AssetId, CharacterId, ChatId, ChatParticipantId, EmbedGenerationId, PresetId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, CharacterId, ChatId, ChatParticipantId, ConsentingHostId, EmbedGenerationId, PresetId, UserId } from "@orb/kit/ids";
 import type { BlockKey } from "@orb/kit/recall";
 import type { IanaTimeZone } from "@orb/kit/time";
 import type { Principal } from "#identity";
@@ -166,7 +166,8 @@ export type RequestTurnOp = (params: RequestTurnParams) => Promise<TurnOutcome>;
  *  character, never a sentinel/null).
  */
 export interface MemoryDigestInput {
-  readonly ownerId: AdmittedFunder;
+  /** The room host whose encoder embeds the digest; the write spends that account, so it takes the consent proof. */
+  readonly ownerId: ConsentingHostId;
   readonly model: string;
   readonly key: BlockKey;
   readonly text: string;
@@ -181,7 +182,8 @@ export interface MemoryDigestInput {
  *  overwhelming majority of cases — a block too big for the embed model's window becomes N chunks rather than
  *  one truncated row, each carrying the honest span of the messages its text contains. */
 export interface StoreSegmentParams {
-  readonly ownerId: AdmittedFunder;
+  /** The room host whose encoder embeds the chunk; the write spends that account, so it takes the consent proof. */
+  readonly ownerId: ConsentingHostId;
   readonly model: string;
   readonly generationId: EmbedGenerationId;
   readonly generationEpoch: number;
