@@ -13,7 +13,7 @@
 // room, and a library edit happens in no room, so the rule gate asks this question for every domain-bus rule.
 //
 // A CHAT-SCOPED fact returns `null` here and is NOT this module's business: its scope is a room, answered by
-// membership/host authority in `persistence/authority.ts`.
+// membership/host authority in `guard.ts`.
 
 import type { TriggerFact } from "@orb/contracts/automation";
 import type { Db } from "@orb/db";

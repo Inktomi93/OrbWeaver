@@ -1,8 +1,7 @@
-// domain/databank/persistence/scrape-canon — the shared §2 canon-write tail every scraper ends in:
+// domain/databank/verbs/scrape/finalize-scrape — the shared §2 canon-write tail every scraper ends in:
 // importHash over the fetched bytes → dedup → CAS store → synchronous extraction →
-// documents row → enqueue ingest. Not under verbs/ because it is shared verb logic — a verb file
-// importing a sibling verb's value is dep-cruiser `domain-no-cross-verb` — and not substrate because it writes rows;
-// it is the helper three verbs (web/youtube/wiki) close over. Extracted ONCE because all three run the identical
+// documents row → enqueue ingest. A verb never imports a sibling verb (`domain-no-cross-verb`), so the composition
+// root builds this once and hands it to the three scrape verbs (web/youtube/wiki). Extracted ONCE because all three run the identical
 // pipeline and differ only in origin/mime/name/sourceUrl (a 3-consumer duplication that changes together). The
 // scrape-specific concern each verb owns itself is the FETCH (URL derivation + the leak-free `ScrapeFailedError`
 // collapse); this tail assumes the bytes are already in hand and never touches the fetch.
@@ -10,13 +9,13 @@
 import type { UploadResult } from "@orb/contracts/databank";
 import type { UserId } from "@orb/kit/ids";
 import { sha256Hex } from "#primitives/content-hash";
-import type { ScrapeName, ScrapeWrite } from "../contract/params.ts";
+import type { FinalizeScrape, ScrapeName, ScrapeWrite } from "#src/domain/databank/contract/params.ts";
 
-import type { DatabankContext } from "../contract/service.ts";
-import { activeSpaceModel } from "../substrate/active-space.ts";
-import { queueIngest } from "../substrate/queue-ingest.ts";
-import { findByImportHash, requireOwnedMeta, toDocumentView } from "./queries.ts";
-import { attachIngestDestination, insertIngestDocument, requireIngestDestination } from "./scope.ts";
+import type { DatabankContext } from "#src/domain/databank/contract/service.ts";
+import { findByImportHash, requireOwnedMeta, toDocumentView } from "#src/domain/databank/persistence/queries.ts";
+import { attachIngestDestination, insertIngestDocument, requireIngestDestination } from "#src/domain/databank/persistence/scope.ts";
+import { activeSpaceModel } from "#src/domain/databank/substrate/active-space.ts";
+import { queueIngest } from "#src/domain/databank/substrate/queue-ingest.ts";
 
 const NAME_MAX = 500;
 
@@ -31,10 +30,15 @@ function resolveName(name: ScrapeName, title: string | undefined): string {
   return raw.slice(0, NAME_MAX);
 }
 
-/** The §2 canon tail: dedup on `(ownerId, importHash)` → CAS store → extract → documents row → enqueue ingest.
- *  A duplicate returns the existing document (ingest skipped). Extraction runs synchronously; its failure aborts
- *  before any row exists (the upload precedent — `extractedText` is NOT NULL canon). */
-export async function finalizeScrape(ctx: DatabankContext, write: ScrapeWrite): Promise<UploadResult> {
+/** The canon-write tail over this context, for the composition root to hand to the scrape verbs. */
+export function createFinalizeScrape(ctx: DatabankContext): FinalizeScrape {
+  return (write) => finalizeScrape(ctx, write);
+}
+
+// The §2 canon tail: dedup on `(ownerId, importHash)` → CAS store → extract → documents row → enqueue ingest.
+// A duplicate returns the existing document (ingest skipped). Extraction runs synchronously; its failure aborts
+// before any row exists (the upload precedent — `extractedText` is NOT NULL canon).
+async function finalizeScrape(ctx: DatabankContext, write: ScrapeWrite): Promise<UploadResult> {
   const { destination } = write;
   const principal = write.principal;
   const ownerId: UserId = write.principal.userId;

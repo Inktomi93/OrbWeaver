@@ -1,5 +1,5 @@
 // verb: scrapeWeb — fetch a web page over the self-enforcing safeFetch egress guard, then the SAME §2 canon tail
-// as upload (`persistence/scrape-canon`: importHash → CAS → documents row → enqueue ingest).
+// as upload (`FinalizeScrape`: importHash → CAS → documents row → enqueue ingest).
 // databank adds ZERO SSRF guard logic: `ctx.fetchUrl` is the compose-bound ANY_HOST safeFetch port — https-only,
 // private-range denial, per-hop re-validation all ride the injected op. A refused OR failed fetch (the op throws)
 // collapses to ONE leak-free `ScrapeFailedError` (BAD_REQUEST) — the reason + any resolved private address stay
@@ -13,10 +13,9 @@ import type { UploadResult } from "@orb/contracts/databank";
 import { getLog } from "#foundation/observability";
 import { isRecordedEgressBlock } from "#infra/network";
 import { ScrapeFailedError } from "#src/domain/databank/contract/errors.ts";
-import type { ScrapeWebParams } from "#src/domain/databank/contract/params.ts";
+import type { FinalizeScrape, ScrapeWebParams } from "#src/domain/databank/contract/params.ts";
 
 import type { DatabankContext, DatabankService } from "#src/domain/databank/contract/service.ts";
-import { finalizeScrape } from "#src/domain/databank/persistence/scrape-canon.ts";
 
 const HTML_MIME = "text/html";
 /** The stored-XSS guard refuses `text/html` as a STORED asset (stored-XSS). The fetched page is UTF-8 text, so the blob is
@@ -31,7 +30,7 @@ function fallbackName(url: string): string {
   return `${parsed.hostname}${path}`;
 }
 
-export function createScrapeWeb(ctx: DatabankContext): DatabankService["scrapeWeb"] {
+export function createScrapeWeb(ctx: DatabankContext, deps: { readonly finalizeScrape: FinalizeScrape }): DatabankService["scrapeWeb"] {
   return async ({ principal, url, destination, signal }: ScrapeWebParams): Promise<UploadResult> => {
     let bytes: Uint8Array;
     try {
@@ -47,7 +46,7 @@ export function createScrapeWeb(ctx: DatabankContext): DatabankService["scrapeWe
       throw new ScrapeFailedError({ cause: err });
     }
 
-    return finalizeScrape(ctx, {
+    return deps.finalizeScrape({
       principal,
       signal,
       destination,

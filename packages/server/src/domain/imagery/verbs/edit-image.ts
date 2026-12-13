@@ -12,9 +12,8 @@ import { acceptsImageEdit } from "@orb/contracts/inference";
 import type { AssetId } from "@orb/kit/ids";
 import { ImageEditUnsupportedError, ImageryNotConfiguredError } from "../contract/errors.ts";
 import type { EditImageParams, EditImageSource } from "../contract/params.ts";
-
+import type { RunGeneration } from "../contract/results.ts";
 import type { ImageryContext, ImageryService, ResolvedGenerateImage } from "../contract/service.ts";
-import { runGeneration } from "../persistence/generate-core.ts";
 import { assertSizeOffered, SIZE_PRESETS, statedRatioAndSeed } from "../substrate/size.ts";
 
 /** Default fan-out when the caller omits `n` (the wire clamps to 1..4). */
@@ -42,7 +41,7 @@ async function resolveOrThrow(ctx: ImageryContext, caller: Principal, signal: Ab
   }
 }
 
-export function createEditImage(ctx: ImageryContext): ImageryService["editImage"] {
+export function createEditImage(ctx: ImageryContext, deps: { readonly runGeneration: RunGeneration }): ImageryService["editImage"] {
   return async (p: EditImageParams): Promise<GeneratedPicture> => {
     const imageBytes = await resolveSourceBytes(ctx, p.caller, p.source);
     // Every reference reads through the same owner gate as the source, so a picture the caller does not own refuses
@@ -58,8 +57,7 @@ export function createEditImage(ctx: ImageryContext): ImageryService["editImage"
     }
     assertSizeOffered(p.size, { model: resolution.connection.model, capability: resolution.capability });
 
-    const outcome = await runGeneration(
-      ctx,
+    const outcome = await deps.runGeneration(
       {
         connection: resolution.connection,
         prompt: p.instruction,

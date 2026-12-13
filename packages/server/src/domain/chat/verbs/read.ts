@@ -132,7 +132,6 @@ import type { HistoryBudgetInput, HistoryMacroNames } from "../contract/results.
 import type { ChatService } from "../contract/service.ts";
 import type { ChatBusReplayEvent, ChatDetailData, ChatEventAttach, ChatLineageData, ChatListPageData, ChatSummaryData } from "../contract/views.ts";
 import { gateLineagePerAncestor, requireHost, requireParticipant } from "../guard.ts";
-import { resolveAnchor } from "../persistence/anchor.ts";
 import { loadChatIdentityProducer } from "../persistence/identity.ts";
 import { loadInlineReplyAssetIds } from "../persistence/message-asset-links.ts";
 import { loadMessagePositions, positionCanonPage } from "../persistence/message-positions.ts";
@@ -929,7 +928,7 @@ function createGetChat(ctx: ReadContext, deps: ReadDeps): ChatService["getChat"]
       identities,
       viewerUserId: principal.userId,
       viewerOwnedCharacterIds: await resolveViewerOwnedCharacterIds(ctx.getCard, participants, principal.userId),
-      anchor: await resolveAnchor(ctx, participants, anchorPersonaId),
+      anchor: await ctx.resolveAnchor(participants, anchorPersonaId),
     });
   };
 }

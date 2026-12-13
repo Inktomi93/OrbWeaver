@@ -27,6 +27,7 @@ import { createListAttachments } from "./verbs/list-attachments.ts";
 import { createReindex } from "./verbs/reindex.ts";
 import { createRemove } from "./verbs/remove.ts";
 import { createRename } from "./verbs/rename.ts";
+import { createFinalizeScrape } from "./verbs/scrape/finalize-scrape.ts";
 import { createScrapeWeb } from "./verbs/scrape/scrape-web.ts";
 import { createScrapeWiki } from "./verbs/scrape/scrape-wiki.ts";
 import { createScrapeYoutube } from "./verbs/scrape/scrape-youtube.ts";
@@ -38,13 +39,14 @@ export function createDatabankService(input: DbAssemblyInput<DatabankContext>): 
   const attachGlobal = createAttachGlobal(ctx);
   const attachToChat = createAttachToChat(ctx);
   const attachToCharacter = createAttachToCharacter(ctx);
+  const finalizeScrape = createFinalizeScrape(ctx);
   return {
     upload,
     importAttached: createImportAttached({ upload, attachGlobal, attachToCharacter, attachToChat }),
     createFromText: createCreateFromText(ctx),
-    scrapeWeb: createScrapeWeb(ctx),
-    scrapeYoutube: createScrapeYoutube(ctx),
-    scrapeWiki: createScrapeWiki(ctx),
+    scrapeWeb: createScrapeWeb(ctx, { finalizeScrape }),
+    scrapeYoutube: createScrapeYoutube(ctx, { finalizeScrape }),
+    scrapeWiki: createScrapeWiki(ctx, { finalizeScrape }),
     get: createGet(ctx),
     list: createList(ctx),
     bankHealth: createBankHealth(ctx),

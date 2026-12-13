@@ -3,11 +3,11 @@
 // The host's manual compaction door: the host compacts through the router under the room preset's compaction setting, a
 // second press with nothing new writes nothing, and a member is refused before any model call.
 
+import { CHAT_NOT_HOST_OP_CODE } from "@orb/contracts/chat";
 import type { PromptConfig } from "@orb/contracts/preset";
 import { DEFAULT_COMPACT_INSTRUCTIONS, DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { CHAT_OP_CODES } from "#server/domain/chat/contract/errors.ts";
 import { invitePerson } from "../../../domain/chat/persona-cache-physical.ts";
 import { quietOf, textRoom, wireOf, wireText } from "../../../domain/chat/scenario-physical.ts";
 
@@ -58,6 +58,6 @@ test("a member's compact is refused before any model call, and the host's own pr
   const member = await invitePerson(h);
   const memberCaller = await h.root.internalCallerFor(member.userId);
 
-  await expect(quietOf(h, () => memberCaller.chat.compact({ chatId: h.chatId }))).rejects.toMatchObject({ cause: { code: CHAT_OP_CODES.notHost } });
+  await expect(quietOf(h, () => memberCaller.chat.compact({ chatId: h.chatId }))).rejects.toMatchObject({ cause: { code: CHAT_NOT_HOST_OP_CODE } });
   expect((await h.caller.chat.compact({ chatId: h.chatId })).updated).toBe(true);
 });

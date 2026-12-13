@@ -592,7 +592,7 @@ interface PendingSuggestionBase {
   /** The identity a confirmed execution runs AS: the rule AUTHOR, or the plugin's INSTALLER. The confirmer is
    *  the AUTHORIZER only (§3-S4: ownership, funding and the variable namespace all key off this user, never
    *  off who clicked). It is also the user whose standing the confirm re-check and the void sweep re-prove,
-   *  per origin (`persistence/authority.ts::askActorStillStands`): a rule author must still host, a plugin
+   *  per origin (`askActorStillStands` in `guard.ts`): a rule author must still host, a plugin
    *  installer must still hold the membership the ask recorded, under the host it recorded. */
   readonly actorUserId: UserId;
   readonly expiresAt: number;
@@ -706,7 +706,7 @@ export interface SuggestionStore {
 
 /** What the "does this user still hold host here" predicate needs — a SUBSET of the `AutomationContext`,
  *  so the dispatch passes its own ctx and a verb passes its own. The predicate itself is ONE home
- *  (`persistence/authority.ts`): the dispatch gate, the S4 confirm re-check and the host-handoff VOID sweep
+ *  (`guard.ts`): the dispatch gate, the S4 confirm re-check and the host-handoff VOID sweep
  *  must never answer it differently. */
 export interface AuthorityDeps {
   readonly db: Db;

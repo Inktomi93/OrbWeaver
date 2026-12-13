@@ -22,7 +22,7 @@
 //      raised to still hosts, and its INSTALLER holds the same membership. Here that host's yes IS the
 //      authority, so the installer need not host (owner ruling; the one exception to the rule origin's
 //      actor-must-host check). On a handoff both die fail-closed: no re-mint, no transfer.
-//      `persistence/authority.ts::askActorStillStands` owns both answers.
+//      `askActorStillStands` in `guard.ts` owns both answers.
 //   4. EXECUTE by ORIGIN, then by class. A rule's `confirm` runs the STASHED arm through the injected
 //      dispatcher with `confirmFirst` cleared, in the STORED frame, and records a `fired` row stamped with
 //      the confirmer; its `invitation` has no stored payload by construction (`budget_refused` precedes
@@ -48,7 +48,7 @@ import { SuggestionNotFoundError, SuggestionRefusedError } from "../contract/err
 import type { ArmOutcome, ArmsResult, PendingSuggestion, RuleRow } from "../contract/ops.ts";
 import type { ConfirmSuggestionParams } from "../contract/params.ts";
 import type { AutomationContext, AutomationService } from "../contract/service.ts";
-import { askActorStillStands } from "../persistence/authority.ts";
+import { askActorStillStands } from "../guard.ts";
 import { loadCallerRole } from "../persistence/canon-reads.ts";
 import { insertFireWithRuleStamp } from "../persistence/fires.ts";
 import { selectRuleRow } from "../persistence/rules.ts";

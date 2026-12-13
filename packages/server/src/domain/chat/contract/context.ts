@@ -92,6 +92,7 @@ import type { MemoryConfig, MemoryLog, MemoryRecallPhaseEmitter, MemoryRecallSin
 import type { RpgTurnOps } from "./rpg-turn.ts";
 import type { SideGenRoute, SideGenSend } from "./side-gen.ts";
 import type { HashTokenOp, SignupInviteCapability, SignupInviteDeps } from "./signup.ts";
+import type { ResolvedAnchor } from "./views.ts";
 
 // The explicit ChatContext DI bundle + every injected cross-feature op type; `context.ts` builds it. Every
 // cross-feature/infra dependency is an injected op — chat never sideways-imports a sibling domain.
@@ -592,7 +593,13 @@ type ResolvePromptVariablesOp = (chatId: ChatId) => Promise<readonly ChoiceBlock
 export type ChatTeachingRegistry = readonly TeachingContribution[];
 
 /** Ops `createChatContext` binds over the finished context; composition never supplies them. */
+/** The room's pin for a room detail, read over the room's roster. */
+export type ResolveAnchorOp = (participants: readonly ParticipantData[], anchorPersonaId: PersonaId | null) => Promise<ResolvedAnchor>;
+
 export interface ChatContextBoundOps {
+  /** The pin's standing from the human-seat lens plus the owner lookup a held pin needs, bound here because every
+   *  verb that returns a room detail needs it and one verb never imports another. */
+  readonly resolveAnchor: ResolveAnchorOp;
   /** Assembly's name-word expansion (`assembly/sampler-names.ts`): each whole name and its words, for a server's word
    *  list to leave alone. Bound here so `memory/` reaches it without importing `assembly/`. */
   readonly nameWords: NameWordsOp;

@@ -48,7 +48,6 @@ import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "../contrac
 import type { StartChatParams } from "../contract/params.ts";
 import type { StartChatData } from "../contract/results.ts";
 import type { ChatService } from "../contract/service.ts";
-import { resolveAnchor } from "../persistence/anchor.ts";
 import { buildGreetingSeed } from "../persistence/greeting-seed.ts";
 import { loadChatIdentityProducer } from "../persistence/identity.ts";
 import { buildInitialParticipantRows } from "../persistence/participants-read.ts";
@@ -278,7 +277,7 @@ function createStartChatVerb(ctx: ChatContext, deps: StartChatDeps): ChatService
         viewerOwnedCharacterIds: await resolveViewerOwnedCharacterIds(ctx.getCard, participants, hostUserId),
         // Born-here host: `joinSeq` 0, so the checkpoint clamp is inert by construction (there is no
         // pre-membership canon in a room this call just created).
-        anchor: await resolveAnchor(ctx, participants, chatRow.anchorPersonaId),
+        anchor: await ctx.resolveAnchor(participants, chatRow.anchorPersonaId),
       }),
       opening: seedOutcome(seed.views),
     };

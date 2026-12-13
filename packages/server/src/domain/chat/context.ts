@@ -24,8 +24,9 @@ import { buildTurnUserMacros } from "./assembly/user-macros.ts";
 import { loadCharacterCardLore, loadInheritedWorldBooks } from "./assembly/world-info/pool.ts";
 import type { SmartArbitrationResult } from "./contract/arbitration.ts";
 import type { ChatBoundBackfillOps } from "./contract/bound-backfill.ts";
-import type { ChatContext } from "./contract/context.ts";
+import type { ChatContext, ResolveAnchorOp } from "./contract/context.ts";
 import type { MemoryConfig, ResolveBackfillMemoryConfig } from "./contract/memory.ts";
+import type { ResolvedAnchor } from "./contract/views.ts";
 import type { ChatAssemblyContext } from "./contract/wiring.ts";
 import { runAutoMode } from "./engine/auto-mode.ts";
 import { characterLine } from "./engine/character-line.ts";
@@ -41,6 +42,19 @@ import { restampStrikeSeqsStatement } from "./memory/persistence/strikes.ts";
 import { recallMemory } from "./memory/recall/recall.ts";
 import { buildMemoryView, forkMemoryStrikes, restampStrikesForHandoff, restoreMemoryStrike, writeMemoryStrike } from "./memory/strikes.ts";
 import { emptyMemoryScopePredicate, loadBackfillChatIds } from "./persistence/backfill-scope.ts";
+import { loadPersonaOwnerId } from "./persistence/identity.ts";
+import { resolveAnchorState } from "./substrate/participants-humans.ts";
+
+// The pin's standing, plus the persona owner's handle when the pin is held.
+async function resolveAnchor(ctx: ChatContext, ...[participants, anchorPersonaId]: Parameters<ResolveAnchorOp>): Promise<ResolvedAnchor> {
+  const state = await resolveAnchorState(ctx, participants, anchorPersonaId);
+  if (state !== "held" || anchorPersonaId === null) {
+    return { state, ownerHandle: null };
+  }
+  const ownerId = await loadPersonaOwnerId(ctx.db, anchorPersonaId);
+  const publics = ownerId === null ? null : await ctx.resolveUserPublics(ownerId, anchorPersonaId);
+  return { state, ownerHandle: publics?.handle ?? null };
+}
 
 /** The `assembly/` entries `service.ts` hands to the verbs, the engine and the substrate passes that run assembly. */
 export const chatAssemblyOps: ChatAssemblyOps = {
@@ -120,6 +134,7 @@ export function createChatContext(input: ChatAssemblyContext): ChatContext {
       };
     },
     nameWords: chatAssemblyOps.allowedNameWords,
+    resolveAnchor: (participants, anchorPersonaId) => resolveAnchor(ctx, participants, anchorPersonaId),
     gatherAssembleContext: (...args) => gatherAssembleContext({ ctx, memoryOps: { recallMemory, loadTranscriptNames } }, ...args),
     memoryStrikes: {
       view: (args) => buildMemoryView(ctx, args),
