@@ -3,7 +3,7 @@
 
 import type { CharacterId, ChatId, ChatTurnId, ConsentingHostId, MessageId, MessageVariantId, PresetId, RpgGameId, UserId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
-import type { ChatMembership } from "#identity";
+import type { ChatMembership, Principal } from "#identity";
 import type { ProseOverrides } from "#prose-slot";
 import type { ChatRpgPointer, RpgGameTemplate, RpgParticipantActor } from "#rpg";
 import type { ChatInjection } from "./assemble.ts";
@@ -69,6 +69,12 @@ interface AdmittedMembership extends ChatMembership {
 
 /** The caller's PRESENT role in a chat, or `null` (not a present member, or no such chat; one leak-free answer). */
 export type GetMembership = (chatId: ChatId, userId: UserId) => Promise<AdmittedMembership | null>;
+
+/** May `principal` act as the chat's host, as `can(principal, "host", …)` decides over their PRESENT seat? The gate a
+ *  restore overlay asks before it writes room state only the host may create: a re-import reaches its room through
+ *  the importer's claim on a character, so an ex-host still arrives with a handed-off room's id. `false` for a
+ *  non-member and a missing chat alike. */
+export type PermitsRoomHost = (principal: Principal, chatId: ChatId) => Promise<boolean>;
 
 /** Merge the healed `metadata.rpg` `{gameId}` pointer into the chat. Chat stores the pointer blind: the truth is the
  *  game row. A detach is {@link DetachRpgPointer}. */

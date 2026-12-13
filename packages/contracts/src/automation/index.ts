@@ -522,7 +522,7 @@ export const automationActionSchema = z.discriminatedUnion("type", [
   //
   // NOT suggestible (no `confirmFirst`): consent is PER-ROUTE (`apply: "confirm"`), because one pass can mix
   // postures — a direct steer beside a confirm-first lore write. `brief`/`steer` are HOST-authored and render
-  // as templates like every arm field; the model's OUTPUTS are machine-authored DATA and never render (laws 6/7).
+  // as templates like every arm field; the model's OUTPUTS are machine-authored DATA and never render (law 6, D378).
   z
     .object({
       type: z.literal("run_analysis"),

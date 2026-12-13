@@ -1113,7 +1113,9 @@ function planResequence(ordered: readonly { readonly id: MessageId; readonly seq
 
 /** `moveMessage` — host-only. Reorders a slot to a new seq position via a parked, collision-free
  *  re-sequence. Refused (`locked`) while a turn is in flight: a running turn reads and appends canon by seq, so a
- *  reorder under it would land mid-generation. Emits messagesReordered. A no-op move emits nothing. */
+ *  reorder under it would land mid-generation. Refused (`move_lifts_strike`) when the move would take a struck turn
+ *  out of its memory strike, since a strike covers whatever sits between its endpoints by seq. Emits
+ *  messagesReordered. A no-op move emits nothing. */
 function createMoveMessage(ctx: ChatContext, emit: EmitDurableChatEventOp, activeTurns: ActiveTurns): ClaimingVerb<"moveMessage"> {
   return async ({ principal, chatId, messageId, toSeq }: MoveMessageParams, claim: ClaimRoom): Promise<void> => {
     await requireHost(ctx, principal, chatId);
@@ -1131,6 +1133,13 @@ function createMoveMessage(ctx: ChatContext, emit: EmitDurableChatEventOp, activ
     const newSeqById = new Map<MessageId, number>(ordered.map((m) => [m.id, m.seq]));
     for (const a of plan.assignments) {
       newSeqById.set(a.id, a.seq);
+    }
+    const before = new Map<MessageId, number>(ordered.map((m) => [m.id, m.seq]));
+    if (await ctx.memoryStrikes.reorderLiftsStrike({ chatId, before, after: newSeqById })) {
+      throw new ChatOperationError(
+        CHAT_OP_CODES.moveLiftsStrike,
+        `chat ${chatId}: this move would take a struck turn out of its memory strike; restore the strike first`,
+      );
     }
     const deltas = await loadVariableDeltas(ctx.db, chatId);
     // A standalone (out-of-turn) delta (`messageId === null`) is not reordered — it keeps its stamped seq.

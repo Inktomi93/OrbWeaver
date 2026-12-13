@@ -3,6 +3,7 @@
 
 import type { CreateCharacterInput } from "@orb/contracts/character";
 import type { BulkImportChatsOp, FindImportedChatHashes, ImportMemoryStrikesOp } from "@orb/contracts/chat";
+import type { Principal } from "@orb/contracts/identity";
 import type { PersonaCollisionChoices } from "@orb/contracts/import";
 import type { BulkImportPersonas } from "@orb/contracts/persona";
 import type { PortableFile } from "@orb/contracts/portability";
@@ -148,6 +149,9 @@ export interface ImportProfileDeps {
 
 /** DI bundle every import verb closes over. `profile` is absent for the card-only slice. */
 export interface ImportContext {
+  /** The authenticated importer; host-only room overlays on a re-import ask the chat host gate with it. */
+  readonly principal: Principal;
+  /** `principal.userId`, the owner every owned row this import reads or writes is scoped by. */
   readonly ownerId: UserId;
   readonly createCharacter: CreateImportedCharacter;
   readonly findByImportHash: FindCharacterByImportHash;

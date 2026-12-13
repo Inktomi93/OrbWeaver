@@ -5,7 +5,7 @@
 // FOLLOWS THE ORIGIN by construction here — there is exactly one function that can move rule-authored bytes
 // into a book, so a second path cannot quietly carry fewer belts. What DIFFERS per origin stays at the
 // caller: the ARM renders its host-authored `contentTemplate` (host text is macro-legal); the ANALYSIS
-// route `neutralizeMacros`-es model bytes and span-stamps its keys BEFORE they reach this belt (§2 law 7 —
+// route `neutralizeMacros`-es model bytes and span-stamps its keys BEFORE they reach this belt (D378 —
 // machine-authored text entering world-info's macro-execution plane is neutralized at the write boundary).
 
 import type { AutomationRuleId } from "@orb/kit/ids";

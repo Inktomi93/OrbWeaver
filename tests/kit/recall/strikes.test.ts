@@ -1,9 +1,9 @@
 // A player's strike names a span of the story: it matches every bucket's digest of that span by tier and endpoints,
 // never by grid position alone, and any summary at its tier or above whose span shares a turn with the strike's is
-// left out beside it.
+// left out beside it. A host's reorder that would take a struck turn out of the span is caught before it lands.
 import { ID_PREFIX, mintTypeId } from "@orb/kit/ids";
 import type { ResolvedStrike, StrikeCandidate } from "@orb/kit/recall";
-import { matchStrikes, resolveStrikeSpan } from "@orb/kit/recall";
+import { matchStrikes, reorderLiftsStrike, resolveStrikeSpan } from "@orb/kit/recall";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
@@ -176,4 +176,34 @@ test("a strike's span takes each live endpoint's seq, falls back to the stored s
   expect(resolveStrikeSpan(stored, { seqStart: undefined, seqEnd: undefined })).toEqual(stored);
   // A reorder carried the live end below the gone start's stored seq: the span orders its ends rather than inverting.
   expect(resolveStrikeSpan(stored, { seqStart: undefined, seqEnd: 2 })).toEqual({ seqStart: 2, seqEnd: 4 });
+});
+
+/** The room's live messages laid out in `order` (message indexes) over the seq slots they held, as a reorder leaves
+ *  them: the moved block reuses its own seqs. */
+function laidOut(order: readonly number[], slots: readonly number[]): ReadonlyMap<(typeof messages)[number], number> {
+  return new Map(order.map((index, position) => [msg(index), slots[position] ?? Number.NaN]));
+}
+
+const STRUCK = { messageStartId: msg(2), messageEndId: msg(5), seqStart: 2, seqEnd: 5 };
+// A one-turn strike on a tail turn since deleted: the next append took its seq, so the turn now sitting there is struck.
+const goneTail = mintTypeId(ID_PREFIX.message, ids.next);
+const STRUCK_GONE_TAIL = { messageStartId: goneTail, messageEndId: goneTail, seqStart: 8, seqEnd: 8 };
+const ALL = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+const WITHOUT_START = [0, 1, 3, 4, 5, 6, 7, 8];
+
+test.for([
+  { name: "the live end carried in front of the deleted start", live: WITHOUT_START, order: [5, 0, 1, 3, 4, 6, 7, 8], lifts: true },
+  { name: "the live end carried in front of the live start", live: ALL, order: [5, 0, 1, 2, 3, 4, 6, 7, 8], lifts: true },
+  { name: "a struck turn carried out past the end", live: ALL, order: [0, 1, 2, 4, 5, 6, 7, 8, 3], lifts: true },
+  { name: "a later line moved in front of the whole scene", live: ALL, order: [8, 0, 1, 2, 3, 4, 5, 6, 7], lifts: false },
+  { name: "an unstruck line moved into the span", live: ALL, order: [0, 1, 2, 3, 7, 4, 5, 6, 8], lifts: false },
+  { name: "a struck turn carried in front of the deleted start", live: WITHOUT_START, order: [0, 3, 1, 4, 5, 6, 7, 8], lifts: true },
+  // With the start deleted its stored seq stays put, so shifting the scene's turns down across it lifts them too.
+  { name: "an earlier line moved behind the scene with the start deleted", live: WITHOUT_START, order: [1, 3, 4, 5, 6, 0, 7, 8], lifts: true },
+  { name: "lines reordered after the scene with the start deleted", live: WITHOUT_START, order: [0, 1, 3, 4, 5, 7, 6, 8], lifts: false },
+  { name: "the turn on a deleted one-turn strike's seq moved away", live: ALL, order: [8, 0, 1, 2, 3, 4, 5, 6, 7], lifts: true, strike: STRUCK_GONE_TAIL },
+  { name: "turns before a deleted one-turn strike's seq reordered", live: ALL, order: [1, 0, 2, 3, 4, 5, 6, 7, 8], lifts: false, strike: STRUCK_GONE_TAIL },
+])("a reorder lifts a strike only when a struck turn leaves its span: $name", ({ live, order, lifts, strike }) => {
+  const before = laidOut(live, live);
+  expect(reorderLiftsStrike(strike ?? STRUCK, before, laidOut(order, live))).toBe(lifts);
 });

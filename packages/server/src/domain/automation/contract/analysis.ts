@@ -144,7 +144,7 @@ export type AnalysisOutputClass = (typeof ANALYSIS_OUTPUT_CLASSES)[number];
 
 // ── the model payload (composed per enabled routes) ───────────────────────────────────────────────────
 /** One lore entry as the MODEL emits it (route-enabled only). Machine-authored: the applier neutralizes
- *  macros and span-stamps the key before anything durable happens (§2 law 7). */
+ *  macros and span-stamps the key before anything durable happens (D378). */
 const analysisLoreEntrySchema = z
   .object({
     /** The entry's stable key — the idempotency handle WITHIN a span (the applier prefixes the span start). */
@@ -460,7 +460,7 @@ export type AnalysisConfirmAct =
    *  against the room as it stands NOW, and either mismatch REFUSES without touching canon:
    *    • `variantId` no longer the slot's selected one ⇒ SUPERSEDED (the host swiped between ask and yes);
    *    • the hash no longer matches ⇒ STALE (someone edited the text the audit was written against).
-   *  `content` is already `neutralizeMacros`'d at the stash (law 7 — a model-authored `{{…}}` must not become
+   *  `content` is already `neutralizeMacros`'d at the stash (D378 — a model-authored `{{…}}` must not become
    *  live syntax in a message row) and is written WHOLE as a new variant, which is the revert obligation's
    *  mechanism: the audited variant survives as a swipe, so undoing a confirmed rewrite is the swipe control
    *  the room already has, forever, with no expiry. */

@@ -175,6 +175,10 @@ export const CHAT_OP_CODES = {
    *  resolves to the messages it covered. A strike names the item the host read, so it is refused rather than
    *  landed on whatever now sits at that position; the view re-reads and the host decides again. */
   memoryItemStale: MEMORY_ITEM_STALE_OP_CODE,
+  /** `moveMessage` would take a struck turn out of its strike: an endpoint carried past the other end, live or deleted,
+   *  or a struck turn carried out past an end. The strike is a privacy act and the reorder is cosmetic, so the move is
+   *  refused; the host restores the strike first to make it. Host-only surface, so the refusal leaks nothing. */
+  moveLiftsStrike: "move_lifts_strike",
   /** A registered D50 prompt transform DELIBERATELY aborted the generation — an
    *  automation `transform_draft` rule or a plugin returned `{abort}` instead of a draft. Deliberately NOT the
    *  D53 skip: a broken/slow transform is skipped silently and the turn proceeds, while this is a transform

@@ -5,7 +5,7 @@
 //   member macros → member DISPLAY regex → PLUGIN DISPLAY TRANSFORMS → markdown.
 // So this hook takes the text `renderMessageForDisplay` has already produced and hands its answer straight to
 // the markdown renderer. Two consequences, both deliberate:
-//   • The plugin's output never re-enters a macro plane, which is what satisfies interaction-spec §2 laws 6/7
+//   • The plugin's output never re-enters a macro plane, which is what satisfies interaction-spec §2 law 6 and D378
 //     BY CONSTRUCTION — no `neutralizeMacros` is needed and no legitimate `{{char}}` in the row is collateral.
 //   • A member's own DISPLAY regex scripts CANNOT post-process a plugin annotation. That is the recorded
 //     ordering, not an accident: the viewer's regex is about the CANON they were shown, and a plugin's

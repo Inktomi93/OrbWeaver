@@ -21,7 +21,7 @@ import { can } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import type { CharacterService } from "#domain/character";
 import type { ChatServiceDeps } from "#domain/chat";
-import { createBulkImportChats, createReadInheritedChatBooks, createWiredChatGuards, loadPresentHostUserId } from "#domain/chat";
+import { createBulkImportChats, createPermitsRoomHost, createReadInheritedChatBooks, createWiredChatGuards, loadPresentHostUserId } from "#domain/chat";
 import { createBulkImportPersonas } from "#domain/persona";
 import type { SessionsService } from "#domain/sessions";
 import { createResolveUserEnabled } from "#domain/sessions";
@@ -136,6 +136,7 @@ export function buildWorldInfo(deps: WorldInfoComposeDeps): WorldInfoComposeResu
     // import; this filters an imported message's asset refs to the ones that landed.
     filterExistingAssetIds: async (ownerId, assetIds) => (await assets.resolveOwnedAssetRefs(ownerId, assetIds)).map((r) => r.assetId),
     mintSyntheticGroupCharacter: deps.character.mintSyntheticGroupCharacter,
+    permitsRoomHost: createPermitsRoomHost({ db, can }),
   });
   const bulkImportPersonas = createBulkImportPersonas({
     db,

@@ -114,6 +114,7 @@ export { createLoadCoParticipantOwner } from "./verbs/load-co-participant-owner.
 export { createLoadConsentingHostUserId } from "./verbs/load-consenting-host.ts";
 export { createChatMemorySearchOps } from "./verbs/memory-search.ts";
 export { setParticipantActivePersona } from "./verbs/participants.ts";
+export { createPermitsRoomHost } from "./verbs/permits-room-host.ts";
 export { createPluginChatAuthority } from "./verbs/plugin-authority.ts";
 export { createPostNarratorMessage } from "./verbs/post-narrator-message.ts";
 export { createReactToolHandler } from "./verbs/react-tool-handler.ts";

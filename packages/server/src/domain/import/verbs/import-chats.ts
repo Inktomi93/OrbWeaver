@@ -23,7 +23,7 @@ export function createImportChats(ctx: ImportContext): ImportService["importChat
     }
     const chats = disambiguateChatTitles(built);
     const counts = await profile.bulkImportChats({
-      ownerId,
+      importer: ctx.principal,
       characterId: input.characterId,
       chats,
     });
