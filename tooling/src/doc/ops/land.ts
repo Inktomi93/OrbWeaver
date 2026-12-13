@@ -235,10 +235,11 @@ function staleTrailers(
     for (const { id, name } of closed) {
       if (names.includes(name)) {
         bound.add(id);
-      } else if (!stale.has(id)) {
-        stale.set(
+      } else {
+        stale.getOrInsertComputed(
           id,
-          `${String(id)}: commit ${commit.sha.slice(0, SHORT_SHA)} closes it but its tree holds no ${name} — the trailer names another item; if it is right, pnpm doc land ${String(id)} --evidence ${head}`,
+          () =>
+            `${String(id)}: commit ${commit.sha.slice(0, SHORT_SHA)} closes it but its tree holds no ${name} — the trailer names another item; if it is right, pnpm doc land ${String(id)} --evidence ${head}`,
         );
       }
     }

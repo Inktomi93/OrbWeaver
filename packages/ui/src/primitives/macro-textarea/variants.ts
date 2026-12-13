@@ -1,4 +1,4 @@
-import { CAP, MIN_HEIGHT, tv } from "#lib";
+import { CAP, CAPTION, FIELD_STACK, MIN_HEIGHT, tv } from "#lib";
 
 // The macro-textarea skin. The textarea rides the shared textarea skin (composed via
 // `#primitives/textarea`, not reimplemented) with a monospace override so `{{macro}}` markers
@@ -13,7 +13,7 @@ import { CAP, MIN_HEIGHT, tv } from "#lib";
 export const macroTextareaVariants = tv({
   slots: {
     // The code measure is a length, so the plain fields in the same column can end on this edge.
-    root: `relative flex flex-col gap-field ${CAP.code} min-inline-0`,
+    root: `relative ${FIELD_STACK} ${CAP.code} min-inline-0`,
     // resize-y: a native bottom-drag handle — the field auto-grows with content (the shared
     // textarea skin's `field-sizing: content`) but a caller can still pull it taller by hand
     // (persona-panel redesign — a long description wants more room on demand).
@@ -34,12 +34,12 @@ export const macroTextareaVariants = tv({
       `,
       "hover:bg-muted data-highlighted:bg-accent data-highlighted:text-accent-foreground",
     ],
-    itemMain: "flex flex-col gap-field min-inline-0",
+    itemMain: `${FIELD_STACK} min-inline-0`,
     itemName: "font-mono text-code leading-label-relaxed text-foreground",
-    itemSource: "shrink-0 text-label leading-label text-muted-foreground",
-    itemDescription: "truncate text-label leading-label text-muted-foreground",
-    helper: "font-sans text-label leading-label text-muted-foreground",
-    argHint: "font-sans text-label leading-label text-muted-foreground",
+    itemSource: `shrink-0 ${CAPTION}`,
+    itemDescription: `truncate ${CAPTION}`,
+    helper: `font-sans ${CAPTION}`,
+    argHint: `font-sans ${CAPTION}`,
   },
 });
 

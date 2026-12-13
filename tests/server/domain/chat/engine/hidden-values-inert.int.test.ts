@@ -4,7 +4,7 @@
 // none of them, and the three readers that once acted on a hidden value are run on the model that reached them.
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { ApiFeatures, CapabilityOverride, GenerationCapability } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, EFFORT_SPELLING, WIRE } from "@orb/contracts/inference";
 import type { CapabilityKnob, UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, statesKnob } from "@orb/contracts/preset";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
@@ -95,7 +95,7 @@ async function bind(h: ChatRoot, generation: Declared, features: ApiFeatures = {
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, ...generation },
       server: { detectServer: false },
-      routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features }],
+      routes: [{ route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features }],
     },
   });
   await h.caller.connection.setBinding({ task: "chat", connectionId: connection.id });
@@ -178,7 +178,7 @@ const MANDATORY: Declared = { reasoning: { mode: "effort", enabled: true, mandat
 
 async function mandatoryRun(params: UserIntent): Promise<JsonValue> {
   await using h = await coreHttpRoom([response]);
-  expect(statesKnob(await bind(h, MANDATORY, { effort: "reasoning_effort" }), "reasoning")).toBe(false);
+  expect(statesKnob(await bind(h, MANDATORY, { effort: EFFORT_SPELLING.reasoningEffort }), "reasoning")).toBe(false);
   await adoptPreset(h, params);
   using stack = new DisposableStack();
   const warnings = roomWarnings(h, stack);

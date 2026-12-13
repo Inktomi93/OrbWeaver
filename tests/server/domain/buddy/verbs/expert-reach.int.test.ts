@@ -15,7 +15,7 @@ import { automationTriggerFor } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import { BUDDY_INSTANCE_SETTINGS_TOOL, BUDDY_LINK_SETTING_TOOL, BUDDY_PROPOSAL_KINDS } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -103,7 +103,7 @@ test("no chat-area tool and no draft kind reaches a credential, a connection's t
     credentialId: key.id,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: CORPUS_TEXT_MODEL,
-    declared: { ...DECLARED, routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, extras: { ["api_key"]: SECRETS.extra } }] },
+    declared: { ...DECLARED, routes: [{ route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, extras: { ["api_key"]: SECRETS.extra } }] },
     transport: { headers: { ["x-api-key"]: SECRETS.header } },
   });
   // The control: the human's own read holds the secrets the tools must leave out.

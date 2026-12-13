@@ -49,7 +49,7 @@ import { InlineToken } from "@orb/ui/inline-token";
 import { Contents, Stack } from "@orb/ui/layout";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
-import { ContextTabBody, QueryBoundary } from "#components";
+import { BACKGROUND_GRID_NAME, ContextTabBody, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useTRPC } from "#data";
 import type { ChatSettingsSectionContribution, ChatSettingsSectionState, ContributorRegistry } from "#lib";
 import { INJECTIONS_LABEL } from "#lib";
@@ -368,7 +368,7 @@ function HostControls({
     <Stack gap="section">
       <DisclosureSection defaultOpen={CLOSED_BY_DEFAULT} kicker={CHAT_HOST_CONTROLS_NAME} sectionId={CHAT_CONTEXT_SECTION_IDS.hostControls}>
         <Stack gap="section">
-          <DisclosureSection defaultOpen={OPEN_BY_DEFAULT} kicker="Background" sectionId="background">
+          <DisclosureSection defaultOpen={OPEN_BY_DEFAULT} kicker={BACKGROUND_GRID_NAME} sectionId="background">
             <ChatBackgroundSection chatId={chatId} background={background} />
           </DisclosureSection>
           {groupScope === null ? null : (

@@ -11,7 +11,7 @@
 import { CHAT_CONTINUE_REPLY_NAME } from "@orb/client/lib";
 import type { ChatWarning } from "@orb/contracts/chat";
 import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { PromptSection } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, mintPromptSectionId } from "@orb/contracts/preset";
 import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
@@ -82,8 +82,8 @@ async function toolsOn(root: Harness, chatId: ChatId): Promise<void> {
     },
     server: { detectServer: false },
     routes: [
-      { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
-      { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+      { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+      { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { prefill: "prefix-flag" } },
     ],
   });
   await root.services.rpg.createGame({ principal, chatId, mode: "lite" });

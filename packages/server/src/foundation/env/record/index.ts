@@ -9,6 +9,7 @@ import {
   AUTH_FALLBACK_TRUSTED_PEERS_KEY,
   AUTH_FALLBACKS,
   authModeSchema,
+  BIND_HOST_KEY,
   MIN_PASSWORD_LENGTH,
   OIDC_CLIENT_ID_KEY,
   OIDC_CLIENT_SECRET_KEY,
@@ -735,7 +736,7 @@ function refineEnv(val: EnvObject, ctx: z.RefinementCtx, envFileKeys: ReadonlySe
     inContainer: install === "container",
   });
   if (bind.refusal !== null) {
-    ctx.addIssue({ code: "custom", path: ["BIND_HOST"], message: bind.refusal });
+    ctx.addIssue({ code: "custom", path: [BIND_HOST_KEY], message: bind.refusal });
   }
   // A malformed ALLOWED_HOSTS entry would match nothing, so the name the operator meant to allow would be refused
   // on every request with no hint why. Refuse it here, once per entry, naming it.

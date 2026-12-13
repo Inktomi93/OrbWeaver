@@ -230,7 +230,7 @@ function signatureParameters(node: MethodSignatureDeclaration | PropertySignatur
   if (isMethodSignatureDeclaration(node)) {
     return node.parameters;
   }
-  return isFunctionTypeNode(node.type) ? node.type.parameters : [];
+  return node.type !== undefined && isFunctionTypeNode(node.type) ? node.type.parameters : [];
 }
 
 // The named object type a type member belongs to, as `Home` or `Home.nested`; null for a member of any other type

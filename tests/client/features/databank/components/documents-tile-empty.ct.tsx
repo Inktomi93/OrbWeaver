@@ -9,7 +9,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { DATABANK_INGEST_GLOSS } from "#client/features/databank/lib/databank-copy.ts";
 import { DATABANK_ADD_FIRST_DOCUMENT_NAME, DATABANK_EMPTY_TITLE, databankOpenSectionName } from "#client/features/databank/lib/databank-names.ts";
-import { DATABANK_SECTION_LABEL } from "#client/features/databank/lib/databank-section-label.ts";
+import { DATABANK_SECTION_LABEL } from "#client/lib/rail-names.ts";
 import type { HomeTilesStory } from "./_documents-tile-stories.tsx";
 
 test("an empty bank states its emptiness at shelf weight: label, both doors and the gloss, with no empty-state island", async ({ corpus, mount, page }) => {

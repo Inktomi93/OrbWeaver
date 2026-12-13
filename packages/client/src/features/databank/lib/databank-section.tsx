@@ -29,6 +29,7 @@
 // curation and it is already full.
 
 import { Database } from "@orb/ui/icons";
+import { DATABANK_SECTION_LABEL } from "#lib";
 import type { SectionDefinition } from "#state";
 import { databankSectionSelection } from "#state";
 import { DatabankLibraryAnchor } from "../anchors/databank-library-anchor.tsx";
@@ -37,7 +38,6 @@ import { useDatabankListHeader } from "../hooks/use-databank-list-header.tsx";
 import { DatabankDetailSurface } from "../surfaces/databank-detail-surface.tsx";
 import { DatabankLibrarySurface } from "../surfaces/databank-library-surface.tsx";
 import { DATABANK_CONTEXT_EMPTY } from "./databank-copy.ts";
-import { DATABANK_SECTION_LABEL } from "./databank-section-label.ts";
 import { useDatabankSelectionTitle } from "./databank-selection-title.ts";
 
 export const databankSection: SectionDefinition = {
@@ -45,7 +45,7 @@ export const databankSection: SectionDefinition = {
   rail: { label: DATABANK_SECTION_LABEL, icon: Database, group: "authoring", mobile: "sheet" },
   panelDefaults: { list: "docked", context: "collapsed" },
   placeholder: {
-    title: "Databank",
+    title: DATABANK_SECTION_LABEL,
     description: "Files, pages and pasted text you index once. The passages that matter get pulled into your chats as they happen.",
   },
   list: () => (

@@ -67,8 +67,12 @@ test("the reaction pill and the character chips clear the contrast rule on every
     const judged = audited.audit.populationAccounting.contrast;
     expect(judged?.judged ?? 0, `${seed.name}: the rule judged no text`).toBeGreaterThan(0);
     expect(judged?.withheld, `${seed.name}: the rule left text unjudged`).toEqual({});
-    const failing = audited.audit.findings.filter(({ rule, selector }) => rule === "contrast" && onTheRoomsControls(selector));
-    expect(failing, `${seed.name}: ${failing.map(({ selector, value }) => `${selector} ${value}`).join(" | ")}`).toEqual([]);
+    // A clean page holds no finding at all; the judged count above is the control.
+    const { findings } = audited.audit;
+    expect(
+      findings.map(({ rule, selector, value }) => (rule === "contrast" && onTheRoomsControls(selector) ? `${selector} ${value}` : null)),
+      `${seed.name}: a contrast finding on the room's controls`,
+    ).toEqual(findings.map(() => null));
     // The rule reads these controls: a pill whose ink fades into its fill is a finding on that pill.
     const fade = await page.addStyleTag({ content: `[data-slot="message-reactions"] { opacity: 0.45; }` });
     const faded = await readSurfaceDesignAudit(page);

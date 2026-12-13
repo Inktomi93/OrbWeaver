@@ -7,6 +7,7 @@ import { expect, test } from "@orb/testkit/tooling";
 import type { IForbiddenRuleType } from "dependency-cruiser";
 import ts from "typescript";
 import config, { ADMISSIONS } from "../../.dependency-cruiser.ts";
+import { readMember } from "../../tooling/src/floor/instrument/member.ts";
 
 const FORBIDDEN: readonly IForbiddenRuleType[] = config.forbidden;
 
@@ -202,7 +203,7 @@ function stalePartsOf(pattern: string): readonly string[] {
 
 // A rule side names its patterns under `path` or `pathNot`; a side or either key may be absent.
 function fieldOf(value: unknown, key: string): unknown {
-  return typeof value === "object" && value !== null && key in value ? Reflect.get(value, key) : undefined;
+  return typeof value === "object" && value !== null && key in value ? readMember(value, key) : undefined;
 }
 
 function patternsOf(value: unknown): readonly string[] {

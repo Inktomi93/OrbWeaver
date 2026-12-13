@@ -9,7 +9,7 @@ import { Select } from "@orb/ui/select";
 import { Toggle } from "@orb/ui/toggle";
 import type { ReactElement } from "react";
 import { setBulkMode, setCharacterSortMode, setCharacterViewMode, useCharacterBulkMode, useCharacterSortMode, useCharacterViewMode } from "#state";
-import { CHARACTER_GROUP_BY_TAG_NAME, CHARACTER_SELECT_MULTIPLE_NAME, CHARACTER_SORT_NAME } from "../lib/character-names.ts";
+import { CHARACTER_GROUP_BY_TAG_NAME, CHARACTER_SELECT_MULTIPLE_NAME, CHARACTER_SELECT_NAME, CHARACTER_SORT_NAME } from "../lib/character-names.ts";
 
 /** The §4.5 sort labels — a TOTAL Record over `CHARACTER_LIST_SORTS` (a new sort member fails `tsc`;
  *  Spine-TypeScript-and-Patterns §7.5). The `random`/`name-desc` drops never appear because the tuple is the one home. */
@@ -76,7 +76,7 @@ export function CharacterViewGroup(): ReactElement {
         size="sm"
       >
         <Icon icon={Pencil} size="sm" />
-        Select
+        {CHARACTER_SELECT_NAME}
       </Toggle>
     </Section>
   );

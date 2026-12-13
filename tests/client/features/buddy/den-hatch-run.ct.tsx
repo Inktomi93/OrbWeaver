@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import type { BUDDY_HATCH_MIRRORS } from "@orb/contracts/buddy";
 import { BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createCorpusHarness } from "@orb/testkit/node/composed";
@@ -97,8 +97,8 @@ async function hatchRoot(wire: ReturnType<typeof hatchWire>): Promise<{ readonly
       generation: { image: { edit: true }, context: { window: 32_000 }, output: { modalities: ["image"] } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { images: "images-api" } },
       ],
     },
   });

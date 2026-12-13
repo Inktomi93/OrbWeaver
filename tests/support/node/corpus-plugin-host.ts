@@ -1,7 +1,7 @@
 // Native guest returns are retained in private plugin KV, never projected into the portable corpus.
 
 import { characterCardV3Schema } from "@orb/contracts/character";
-import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
 import type { JsonValue } from "@orb/kit/json";
@@ -182,8 +182,8 @@ h.ui.registerCommand({name:"emit",describe:"Publish installer-scoped private dat
       generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { images: "images-api" } },
       ],
     },
   });

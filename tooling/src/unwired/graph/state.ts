@@ -479,12 +479,7 @@ export class GraphState implements GraphFacts {
 
   /** Whether a repository-relative file ships in the product ({@link inProduct}). */
   product(file: string): boolean {
-    let known = this.#product.get(file);
-    if (known === undefined) {
-      known = inProduct(this, file);
-      this.#product.set(file, known);
-    }
-    return known;
+    return this.#product.getOrInsertComputed(file, () => inProduct(this, file));
   }
 
   edge(map: "run" | "typ" | "doc", from: GraphKey, to: GraphKey): void {
@@ -597,9 +592,7 @@ export class GraphState implements GraphFacts {
   /** Each key is read through our own global door, from `file`. */
   doorRead(keys: Iterable<DeclKey>, file: string): void {
     for (const key of keys) {
-      if (!this.doorReads.has(key)) {
-        this.doorReads.set(key, file);
-      }
+      this.doorReads.getOrInsert(key, file);
     }
   }
 

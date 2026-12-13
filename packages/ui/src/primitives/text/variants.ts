@@ -5,16 +5,19 @@ import {
   HIDDEN_AT,
   HOVER_CUE,
   INKS,
+  INLINE_FIELD_ROW,
   MAX_HEIGHT,
   PASS_THROUGH,
   PULSE,
   PUSH,
   RECEDED,
   RUN_INSET,
+  SCROLLER,
   SCROLLER_Y,
   SELF,
   SR_ONLY_AT,
   TEXT_ALIGN,
+  TITLE_STEP,
   TONE_TEXT,
   tv,
   WIDTH,
@@ -129,7 +132,7 @@ export const textVariants = tv({
       // title IS a surface's content rather than a directory entry. A feature cannot spell it otherwise —
       // `size="title"` is one of the four @orb/ui-internal axes the density A3 arm reds at a feature call
       // site — so the choice was a voice or an exemption.
-      promoted: "font-sans text-title leading-title font-semibold tracking-normal text-foreground",
+      promoted: `font-sans ${TITLE_STEP} tracking-normal text-foreground`,
       // THE MUTED BODY LINE (added 2026-08-23, owner ruling on #573). The most common near-miss the density
       // burn-down kept hitting: a plain `<Text ink="muted">` — an empty-state line, a "Loading…", a
       // deferred-state sentence — which is body-step regular text that has RECEDED. No voice reached it:
@@ -164,7 +167,7 @@ export const textVariants = tv({
       // Deliberately sets NO COLOR: the skin that owns the band owns the ink, so the unset ink survives
       // here and one className on the call site still beats it. Callers that need a bigger mark than the
       // title step override `font-size` (the echo tile rides `--size-avatar-hero` inline).
-      monogram: "font-sans text-title leading-title font-semibold tracking-normal",
+      monogram: `font-sans ${TITLE_STEP} tracking-normal`,
     },
     // THE READING-LENGTH MODIFIER (side-eye F-31, 2026-08-02). `text-micro` (10.5px, leading-micro) was
     // doing five jobs — kicker, gloss, explainer prose, subtitle, status — and while contrast passes
@@ -230,7 +233,7 @@ export const textVariants = tv({
     push: PUSH,
     self: SELF,
     // `both` is a preformatted payload that can run past its box on either axis.
-    scroll: { y: SCROLLER_Y, both: "relative overflow-auto overscroll-contain" },
+    scroll: { y: SCROLLER_Y, both: SCROLLER },
     passThrough: PASS_THROUGH,
     maxHeight: { scrollSm: MAX_HEIGHT.scrollSm },
     // The widest the run grows: `prose` is a paragraph's measure, capped on the paragraph and never on the page.
@@ -244,7 +247,7 @@ export const textVariants = tv({
       block: "block",
       cluster: "inline-flex items-center",
       clusterTight: "inline-flex items-center gap-tight",
-      clusterField: "inline-flex items-center gap-field",
+      clusterField: INLINE_FIELD_ROW,
       lineField: "flex gap-field",
       baselineRow: "flex items-baseline gap-row",
       // A line of runs that moves a run to the next line when it does not fit, as a button's inner row.

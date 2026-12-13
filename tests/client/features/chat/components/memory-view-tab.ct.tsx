@@ -18,6 +18,7 @@ import {
   CORPUS_TEXT_MODEL,
   createChatRoot,
   createCorpusProviderExecution,
+  MEMORY_BACKFILL_BLOCK_SIZE,
   readRoomCanon,
   SUMMARIZE_TRANSCRIPT_MARKER,
   seedChatInvite,
@@ -36,7 +37,6 @@ import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { MemoryViewTabStory } from "./_memory-view-stories.tsx";
 
 const STORY = "tests/client/features/chat/components/_memory-view-stories/MemoryViewTabStory";
-const BLOCK_SIZE = 2;
 const SCENES = 4;
 const RETOLD = "It was told again.";
 // A summary long enough that every part of a row must wrap inside the phone's column: spaced words in the anchor and the
@@ -103,7 +103,7 @@ async function memoryRoom(options: RoomOptions = {}): Promise<ChatRoot & { reado
       server: { startJobs: false },
       providerFetch: physical.execute,
       memoryEnabled: true,
-      memoryDefaults: { mode: "mixC", blockSize: BLOCK_SIZE, verbatimWindow: 0, maxTier: 0 },
+      memoryDefaults: { mode: "mixC", blockSize: MEMORY_BACKFILL_BLOCK_SIZE, verbatimWindow: 0, maxTier: 0 },
       characters: [
         createCharacterSchema.parse({ handle: "keeper", name: "Keeper", description: "The keeper of the ledger." }),
         ...(options.group === true ? [createCharacterSchema.parse({ handle: "scout", name: "Scout", description: "The scout who rides ahead." })] : []),

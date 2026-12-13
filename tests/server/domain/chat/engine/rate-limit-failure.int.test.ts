@@ -3,6 +3,7 @@
 
 import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
 import { ProviderError } from "@orb/inference";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { createControlledTimers, createFrozenClock, makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
@@ -15,7 +16,6 @@ import {
 
 const MODEL = modelIdSchema.parse("claude-opus-5-5");
 const RETRY_AFTER_SECONDS = 3600;
-const MS_PER_SECOND = 1000;
 // The retry loop's longest single backoff; each tick moves the controlled timers past it so every retry fires.
 const BACKOFF_TICK_MS = 10_000;
 

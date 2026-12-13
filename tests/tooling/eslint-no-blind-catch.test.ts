@@ -29,11 +29,7 @@ const eslints = new Map<string, ESLint>();
 
 async function messages(root: string, source: string, path: string): Promise<readonly Linter.LintMessage[]> {
   const filename = join(root, path);
-  let eslint = eslints.get(root);
-  if (eslint === undefined) {
-    eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: root });
-    eslints.set(root, eslint);
-  }
+  const eslint = eslints.getOrInsertComputed(root, () => new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: root }));
   const config = await resolvedConfig(eslint, filename);
   expect(config).toBeDefined();
   // The probe's own package program: the rule asks the checker which library declares a receiver or a handler.

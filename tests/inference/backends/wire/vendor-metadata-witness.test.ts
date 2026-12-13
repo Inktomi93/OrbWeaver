@@ -10,7 +10,7 @@
 // part), so no vendor byte can add a field there and `runAnthropicChatTurn` cannot be driven to one; an SDK upgrade is the
 // only source. Red: the fold or the drain ignoring the table, or the fold refusing an unanswered turn.
 import type { Dialect, ResolvedWarning } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, DIALECTS, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, DIALECTS, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { ownText } from "@orb/inference";
 import { testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -71,7 +71,7 @@ async function foldedWarnings(dialect: Dialect, bag: Record<string, number | nul
     providerMetadataKey: key,
     metadataFields: transportFactsOf({ dialect }).metadataFields,
     warnings,
-    log: providerLogger(SILENT_LOG, "openai-compat", PROVIDER),
+    log: providerLogger(SILENT_LOG, WIRE.openaiCompat, PROVIDER),
     logged: createWitnessLog(),
   });
   return warnings.filter((warning) => warning.code === WARNING_CODE.unmodelledWireField);
@@ -124,7 +124,7 @@ test("a witnessed bag field on a turn that gave the user nothing is warned, and 
       secrets: NO_PROVIDER_SECRETS,
       route: ROUTE,
       warnings,
-      log: providerLogger(SILENT_LOG, "anthropic-messages", PROVIDER),
+      log: providerLogger(SILENT_LOG, WIRE.anthropicMessages, PROVIDER),
       logged: createWitnessLog(),
     });
   expect(fold).not.toThrow();

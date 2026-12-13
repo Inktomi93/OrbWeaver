@@ -31,6 +31,7 @@ import { ADD_DIALOG_COPY, CONNECTION_FORM_COPY, modelIdExample } from "../lib/ad
 import type { AddModelOnKeyFormValues, addModelScope } from "../lib/add-model-on-key-form-model.ts";
 import { addModelActionGloss, addModelActionLabel } from "../lib/add-model-on-key-form-model.ts";
 import { serverStatementsOf } from "../lib/connection-route-scope.ts";
+import { CONNECTION_LABEL_FIELD_NAME } from "../lib/credentials-names.ts";
 import { failedCatalogSource, modelCheckOf, modelListSource, typedModelAllowed } from "../lib/model-picker-model.ts";
 import { ConnectionLimitsStep } from "./connection-limits-step.tsx";
 import type { ModelPickerProps } from "./model-picker.tsx";
@@ -194,7 +195,12 @@ function AddModelOnKeyBody({
           </form.AppField>
           <form.AppField name="label">
             {(field): ReactElement => (
-              <field.TextField label="Label" hint={CONNECTION_FORM_COPY.labelHint} placeholder={`${providerLabel} · …`} autoComplete="off" />
+              <field.TextField
+                label={CONNECTION_LABEL_FIELD_NAME}
+                hint={CONNECTION_FORM_COPY.labelHint}
+                placeholder={`${providerLabel} · …`}
+                autoComplete="off"
+              />
             )}
           </form.AppField>
           <form.AppField name="allowBackground">

@@ -8,7 +8,7 @@
 
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { BuddyDb } from "@orb/db";
 import type { BuddyBranchId, CharacterHandle, UserId } from "@orb/kit/ids";
 import { castId, ID_PREFIX } from "@orb/kit/ids";
@@ -53,8 +53,8 @@ const PRICED: Declared = {
   generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
   server: { detectServer: false },
   routes: [
-    { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: PRICING } },
-    { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: PRICING } },
+    { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { pricing: PRICING } },
+    { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { pricing: PRICING } },
   ],
 };
 /** A row of the wrong kind for the buddy's chat task: binding it is a real resolve failure, never "no model". */

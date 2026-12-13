@@ -4,7 +4,7 @@
 // and an audio chat model stay. A `-pro` id lists, and resolves to the row's Responses route, the one it answers on.
 // Model ids: the realtime, live, audio and -pro ids are the vendor list's own non-chat entries; a chat id stands for a model that stays listed.
 import type { CatalogUnlisted, RouteKey } from "@orb/contracts/inference";
-import { modelIdSchema, OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { modelIdSchema, OPENAI_PROVIDER_ID, providerIdSchema, WIRE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import { curatedUnlisted } from "#inference/capability/sources/curated/loader.ts";
@@ -61,7 +61,7 @@ test("an OpenAI family no chat route serves is left off the list and named, and 
   // Each entry carries its curated row's own cite: the realtime row's, in the vendor's words.
   const route: RouteKey = {
     provider: providerIdSchema.parse(OPENAI_PROVIDER),
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
     api: "chat-completions",
     path: null,
     nativeChat: null,

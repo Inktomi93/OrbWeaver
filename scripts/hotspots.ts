@@ -128,10 +128,9 @@ function tally(commits: readonly Commit[], wideLimit: number, recentFrom: string
       if (file.from !== null) {
         current.set(file.from, path);
       }
-      const keep = judged.get(path) ?? counted(path, tracked);
-      judged.set(path, keep);
+      const keep = judged.getOrInsertComputed(path, () => counted(path, tracked));
       if (keep) {
-        const row = rows.get(path) ?? {
+        const row = rows.getOrInsertComputed(path, () => ({
           path,
           commits: 0,
           fixes: 0,
@@ -142,8 +141,7 @@ function tally(commits: readonly Commit[], wideLimit: number, recentFrom: string
           size: lineCount(path),
           hot: 0,
           focused: 0,
-        };
-        rows.set(path, row);
+        }));
         record(row, commit, file.lines, { wide: wideLimit, recentFrom });
       }
     }

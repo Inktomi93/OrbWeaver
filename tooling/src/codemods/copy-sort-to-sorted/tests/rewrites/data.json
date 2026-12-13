@@ -1,0 +1,18 @@
+[
+  {
+    "data": {
+      "rewritten": {
+        "toSorted": 6
+      }
+    },
+    "file": "a.ts"
+  },
+  {
+    "data": {
+      "rewritten": {
+        "toSorted": 1
+      }
+    },
+    "file": "b.ts"
+  }
+]

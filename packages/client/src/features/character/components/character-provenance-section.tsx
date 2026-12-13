@@ -7,6 +7,7 @@ import { Row, Section, Stack } from "@orb/ui/layout";
 import { StatFigure } from "@orb/ui/stat-figure";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
+import { CHARACTER_FACET_LABELS } from "#lib";
 
 /** The derived refinery signal the readout shows (a numeric quality score), or null. */
 interface CharacterRefinery {
@@ -35,7 +36,7 @@ export function CharacterProvenanceSection({ importedFrom, importHash, extension
       </Section>
 
       {importedFrom === null && importHash === null ? null : (
-        <Section heading="Provenance">
+        <Section heading={CHARACTER_FACET_LABELS.provenance}>
           {importedFrom === null ? null : <ProvenanceRow label="Imported from" value={importedFrom} />}
           {importHash === null ? null : <ProvenanceRow label="Import hash" value={importHash} />}
         </Section>

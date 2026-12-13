@@ -23,8 +23,7 @@ async function linted(repoRoot: string, cases: readonly ImportCase[]): Promise<r
     const entry = entries.get(path) ?? (await resolvedConfig(eslint, path)).rules["no-restricted-imports"] ?? "off";
     entries.set(path, entry);
     const key = JSON.stringify([entry, source]);
-    const refusals = verdicts.get(key) ?? refusalsOf(linter, path, source, entry);
-    verdicts.set(key, refusals);
+    const refusals = verdicts.getOrInsertComputed(key, () => refusalsOf(linter, path, source, entry));
     results.push([path, source, refusals]);
   }
   return results;

@@ -454,3 +454,6 @@ export const PRESET_SERVER_PARAMS_LABEL = "This server";
 export function presetServerParamGloss(bodyKey: string, usesDefault: boolean): string {
   return usesDefault ? `Sent as ${bodyKey}: the connection's default.` : `Sent as ${bodyKey}.`;
 }
+
+/** A prompt section's template body field. */
+export const PRESET_SECTION_TEMPLATE_NAME = "Template";

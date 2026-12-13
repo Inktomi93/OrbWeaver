@@ -209,8 +209,8 @@ export function listeningPids(deps: PlatformDeps = {}): ListeningPortsRead {
     // A named owner wins over an unnamed row for the same port (IPv4 and IPv6 halves of one listener).
     if (row.pid !== null && bound.get(row.localPort)?.kind !== "pid") {
       bound.set(row.localPort, { kind: "pid", pid: row.pid });
-    } else if (!bound.has(row.localPort)) {
-      bound.set(row.localPort, { kind: "unknown" });
+    } else {
+      bound.getOrInsert(row.localPort, { kind: "unknown" });
     }
   }
   return { kind: "read", value: bound };

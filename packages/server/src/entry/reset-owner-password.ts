@@ -20,6 +20,7 @@ import { EnvRefusedError } from "#foundation/env/refusal";
 import { createAuditWiring } from "#foundation/observability";
 import { createPasswordHasher, generatePassword } from "#infra/auth";
 import { keyfileReport, removeSecretFile, resolveSessionSecret, writeSecretFile } from "#infra/crypto";
+import { SESSION_SECRET_ENV } from "../foundation/data-layout/contract.ts";
 import type { ProcessSeams } from "./compose/process-seams.ts";
 
 const EXIT_REFUSED = 1;
@@ -71,7 +72,7 @@ async function resetOwnerPassword(seams: ProcessSeams): Promise<number> {
     keyfileReport(env.NODE_ENV),
   );
   if (secret.kind === "absent" || secret.value === null) {
-    const where = secret.path === null ? "SESSION_SECRET" : resolve(secret.path);
+    const where = secret.path === null ? SESSION_SECRET_ENV : resolve(secret.path);
     return refuse(`no usable session secret at ${where}, so no new password could sign in. Restore it from the backup taken with the database.`);
   }
 

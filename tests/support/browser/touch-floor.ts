@@ -24,7 +24,7 @@ import { TOKENS } from "@orb/ui/tokens";
 import type { Locator, Page } from "@playwright/test";
 import type { HitAxis } from "../iso/hit-extent-walk.ts";
 import { pseudoHitEnvelope, readPseudoGeometry, walkFrom } from "../iso/hit-extent-walk.ts";
-import { LAYOUT_SUBPIXEL_PX } from "./enlarged-text-geometry.ts";
+import { LAYOUT_SUBPIXEL_PX } from "../iso/layout.ts";
 import { diagnosticTarget } from "./performance-entry.ts";
 
 /** One control's effective hit target, in CSS px. */

@@ -58,7 +58,10 @@ rg --count-matches '<regex>' --type ts <paths>
 - Add the missing owner by hand first: the recipe value, token, primitive or helper. A codemod moves a site only to an owner that exists.
 - Treat a site as mechanical only when the owner writes exactly what it replaces. Send any other site to the hand-edit list.
 - Write the plan as a JSON file in the target directory, and read it with `readPlan` from `tooling/src/codemods/lib/plan.ts`. Keep it out of the commit.
-- Key each planned use site by where it sits, never by its line: `<path>#<enclosing names>#<ordinal>`, the ordinal counting the target's sites of the same reference kind in that scope. Key a planned declaration by its row key, `<path>:Home.member`. `SiteKeys` and `rowKey` in `tooling/src/codemods/lib/site-key.ts` build both, as `pnpm unwired graph-sites` does, and "The site key" in `reference/hiding-shapes.md` states the rule. Never key a site by its line or its text alone.
+- Key each planned use site by where it sits, never by its line: `<path>#<enclosing names>#<ordinal>`, the ordinal counting the target's sites of the same reference kind in that scope. Key a planned declaration by its row key, `<path>:Home.member`. `SiteKeys` and `rowKey` in `tooling/src/codemods/lib/site-key.ts` build both, as `pnpm unwired graph-sites` does, and "The site key" in `reference/hiding-shapes.md` states the rule. Never key a stored plan by its line or its text alone.
+- Make `pnpm unwired graph-sites` the producer when the target is a symbol or a type. It emits site keys directly.
+- When a producer prints lines, give the codemod a keying mode. Its `positions` param names the producer's file. The transform keys its own matches with `keyPositions` from `tooling/src/codemods/lib/positions.ts` and rewrites nothing. The workflow writes the keyed plan with `keyedPlan` from `tooling/src/codemods/keyed-plan.ts`, and refuses the run when a position keys no match. `tooling/src/codemods/drop-proven-cast-id` shows the pattern.
+- A plan the same run produces from the same tree may keep lines, since nothing moves between the two steps. `tooling/src/codemods/compiler-sites` and `tooling/src/codemods/class-token-to-prop` do this.
 - List every excluded site under a skip key with its reason. `tooling/src/codemods/vars-to-infer-input/scripts/codemod.ts` refuses a plan that lists one type as both a site and a skip.
 - Build an index the whole target needs in an earlier step, and pass the part each file needs as params. Never read or parse other files from every file's run.
 
@@ -74,7 +77,7 @@ Each codemod is one directory under `tooling/src/codemods/`. Copy the closest ex
 | `tests/<case>/input.ts` and `expected.ts` | one case per shape |
 | `tests/<case>/input/` and `expected/` | a directory case: files the codemod creates or deletes, a plan file it reads from the target, or an import that must resolve to another file of the case |
 | `tests/<case>/data.json` | the data the case must report: `[{ "file": ..., "data": ... }]` |
-| `tests-crossfile/<case>/input/` and `expected/` | a case that edits files other than the one handed to the transform; the suite runs it through the package's `workflow run` |
+| `tests-crossfile/<case>/input/` and `expected/` | a case that edits files other than the one handed to the transform; the suite runs it through the package's `workflow run`, with each `name=value` string in the case's `params.json` as a `--param` |
 | `tests-refusals/<case>/input/` and `error.txt` | an input the codemod must refuse, with a fragment of the message |
 | `scripts/<second>.ts` with `tests-<second>/` | a second transform; its fixtures prove that script (`tooling/src/codemods/plugin-node-sources/scripts/node-schemas.ts`) |
 
@@ -276,8 +279,9 @@ A migration that a census can list runs as one workflow: a `shell` plan step, on
 | `scope.ts` | `bindingNames`, `namesInScope`, `nearestBinder`, `scopesOf`: what each scope around a site binds |
 | `members.ts` | `deleteMember`, `mergeEdits`: delete a list member, its statement when it was the only one |
 | `syntax.ts` | `unwrap`, `outerOf`, `stringText`, `keyText`, `memberName`: see through wrappers and read keys |
-| `plan.ts` | `readPlan` and the `plan*` readers: one error shape for a bad plan |
+| `plan.ts` | `readPlan`, `planSites` and the `plan*` readers: one error shape for a bad plan |
 | `site-key.ts` | `SiteKeys`, `referenceKind`, `enclosingNames`, `rowKey`, `declarationAt`: plan keys |
+| `positions.ts` | `keyPositions`, `shapeKeys`, `parsePosition`, `parseLineOrdinal`: a keying run's producer positions to site keys |
 
 ## Run, test and debug
 

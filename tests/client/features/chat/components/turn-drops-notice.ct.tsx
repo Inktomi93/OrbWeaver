@@ -9,7 +9,7 @@
 import { CHAT_API_LABELS, CHAT_CONTINUE_REPLY_NAME, factRowId, MAX_CONTEXT_NAME } from "@orb/client/lib";
 import type { ChatWarning } from "@orb/contracts/chat";
 import { OWN_SERVER_FEATURES_IGNORED_CODE, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
-import { BUILTIN_PROVIDERS, OWN_SERVER_FEATURES, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, OWN_SERVER_FEATURES, VLLM_PROVIDER_ID, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { StreamFrame } from "@orb/contracts/stream";
 import { NATIVE_BAN_LIMITS } from "@orb/contracts/word-lists";
 import type { ChatId } from "@orb/kit/ids";
@@ -661,8 +661,8 @@ test("a dropped own-server option's notice opens the host's chat connection with
       declared: {
         ...paid.declared,
         routes: [
-          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { antislop: true } },
-          { route: { wire: "openai-compat", api: null, path: null }, features: { antislop: true } },
+          { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { antislop: true } },
+          { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { antislop: true } },
         ],
       },
     },

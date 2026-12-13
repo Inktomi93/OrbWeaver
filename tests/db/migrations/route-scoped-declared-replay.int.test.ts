@@ -16,6 +16,7 @@ import {
   OPENAI_PROVIDER_ID,
   providerIdSchema,
   VLLM_PROVIDER_ID,
+  WIRE,
 } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { createDb, runMigrations } from "@orb/db";
@@ -31,9 +32,9 @@ const MIGRATION = "0053_route-scoped-declared";
 const STAMP = 1_797_000_000_000;
 const ADMIN_ROW = providerIdSchema.parse("acme-local");
 const PRICE = { inputPerMTok: 1, outputPerMTok: 2 };
-const CHAT: DeclaredRouteKey = { wire: "openai-compat", api: "chat-completions", path: null };
-const RESPONSES: DeclaredRouteKey = { wire: "openai-compat", api: "responses", path: null };
-const WHOLE: DeclaredRouteKey = { wire: "openai-compat", api: null, path: null };
+const CHAT: DeclaredRouteKey = { wire: WIRE.openaiCompat, api: "chat-completions", path: null };
+const RESPONSES: DeclaredRouteKey = { wire: WIRE.openaiCompat, api: "responses", path: null };
+const WHOLE: DeclaredRouteKey = { wire: WIRE.openaiCompat, api: null, path: null };
 const PLUGIN_ROW = providerIdSchema.parse("plugin:acme/srv");
 const MESSAGES_PATH = declaredRouteKeySchema.parse({ wire: "anthropic-messages", api: "anthropic-messages", path: "/anthropic" });
 const byKey = (keys: readonly DeclaredRouteKey[]): readonly DeclaredRouteKey[] => keys.toSorted((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));

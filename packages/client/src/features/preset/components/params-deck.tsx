@@ -58,6 +58,7 @@ import { EditorPage, QueryBoundary, SettingRowGroup, SettingTrackRow } from "#co
 import { useSuspenseQuery, useTRPC } from "#data";
 import type { AppFormInstance } from "#forms/editor";
 import { CLEAR_VALUE, clearItem } from "#forms/editor";
+import { COMPOSE_AXIS_LABELS } from "#lib";
 import {
   budgetRangeFor,
   carries,
@@ -194,7 +195,7 @@ function SamplingCluster({
     return null;
   }
   return (
-    <Section kicker="Sampling">
+    <Section kicker={COMPOSE_AXIS_LABELS.sampling}>
       {knobs.length === 0 ? null : (
         // ONE grid per cluster: the name track sizes to the widest name IN THIS CLUSTER, which is what
         // gives the column its single x (`KnobGrid`'s own note carries why the track keeps the token as a
@@ -349,7 +350,7 @@ function BudgetKnob({
         effective={effective?.knobs["thinkingBudgetTokens"]}
         form={form}
         hint="Cap the tokens the model may spend reasoning before it answers."
-        label="Thinking budget"
+        label={ADJUSTED_KNOB_NAMES.thinkingBudgetTokens.label}
         largeStep={pageStep(range.min, range.max)}
         max={range.max}
         min={range.min}

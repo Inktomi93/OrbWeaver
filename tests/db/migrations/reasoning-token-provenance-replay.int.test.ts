@@ -5,6 +5,7 @@
 // @subject packages/db/src/schema/chat.ts
 // @subject packages/db/src/schema/imagery.ts
 
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { chatGenerationObservations, createDb, imageryGenerations, messageVariants, runMigrations } from "@orb/db";
 import type { IdSource } from "@orb/kit/ids";
@@ -24,7 +25,7 @@ const REASONING = 42;
 const REPLIES = [
   { provider: "claude-sub", reasoning: REASONING, mark: "estimated" },
   { provider: "claude-api", reasoning: REASONING, mark: "estimated" },
-  { provider: "openrouter", reasoning: REASONING, mark: "measured" },
+  { provider: OPENROUTER_PROVIDER_ID, reasoning: REASONING, mark: "measured" },
   { provider: null, reasoning: REASONING, mark: "measured" },
   { provider: "claude-sub", reasoning: null, mark: "unrecorded" },
 ] as const;

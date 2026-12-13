@@ -22,6 +22,7 @@ import { useSettingsViewerView } from "#data";
 import type { CommandPaletteSource, PaletteCommandRow } from "#lib";
 import type { ConfigGroupRegistry } from "#state";
 import { openConfigTo, setConfigSearchMatch } from "#state";
+import { CONFIG_SECTION_LABEL } from "./config-copy.ts";
 import type { ConfigSearchEntry } from "./config-search.ts";
 import { buildConfigSearchEntries } from "./config-search.ts";
 import { useConfigSubcategories } from "./config-subcategories.ts";
@@ -68,7 +69,7 @@ function useConfigPaletteRows(): readonly PaletteCommandRow[] {
 
 export const configPaletteSource: CommandPaletteSource = {
   id: "config-settings",
-  heading: "Settings",
+  heading: CONFIG_SECTION_LABEL,
   icon: Settings,
   useRows: useConfigPaletteRows,
 };

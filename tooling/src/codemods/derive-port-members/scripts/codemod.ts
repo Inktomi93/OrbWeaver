@@ -1,14 +1,22 @@
 // Rewrites hand-typed port members and restating aliases to derive from their owner (`Owner["m"]`, `Pick<Owner, …>`
 // for a whole port, the owner's alias), adds the type-only imports and door exports the derive needs. The targets come from `pnpm unwired ports`, which
-// matched each member to its owner with the type checker; this transform only edits text at those positions.
+// matched each member to its owner with the type checker; this transform only edits text at those declarations.
+//
+// Plan, `codemod-port-targets.json`: the `{ "targets": [...] }` that `pnpm unwired ports` writes, with each member,
+// collapse and alias target's `line` replaced by `row`, the row key (`<path>:Home.member`) of the member or alias it
+// names first. The `positions` param names the producer's file; a run with it rewrites nothing and writes that plan.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode, TransformData } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
+import { files as targetFiles } from "codemod/files";
 import { join } from "path";
 import type { PlanReader } from "../../lib/plan.ts";
-import { optionalField, planField, planList, planNumber, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
+import { isRecord, optionalField, planField, planList, planNumber, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
+import { KEYED, positionText, UNKEYED } from "../../lib/positions.ts";
+import { rowKey } from "../../lib/site-key.ts";
+import { attach, withCounts } from "../../tally.ts";
+import { DEFAULT_TARGETS_FILE } from "./plan-file.ts";
 
-const DEFAULT_TARGETS_FILE = "reports/unwired/port-targets.json";
 // Only these kinds are mechanical; the census leaves the others to judgment.
 // The census's APPLIED_KINDS; the sandbox cannot import it, so the list is repeated here and the fixtures pin it.
 const APPLIED_KINDS = new Set(["derive", "derive-params", "concept", "add-door-export"]);
@@ -25,7 +33,10 @@ interface PortTarget {
   readonly kind: string;
   readonly form: string;
   readonly file: string;
-  readonly line: number;
+  /** The producer's 1-based line of the first named member or alias; a keying run reads it. */
+  readonly line?: number;
+  /** The row key of the first named member or alias; the rewrite reads it. */
+  readonly row?: string;
   readonly members: readonly string[];
   readonly type: string | null;
   readonly imports: readonly { readonly name: string; readonly from: string }[];
@@ -55,11 +66,14 @@ const readImport: PlanReader<PortTarget["imports"][number]> = (value, at) => {
 
 const readTarget: PlanReader<PortTarget> = (value, at) => {
   const record = planObject(value, at);
+  const line = optionalField(record, at, "line", planNumber);
+  const row = optionalField(record, at, "row", planString);
   return {
     kind: planField(record, at, "kind", planString),
     form: planField(record, at, "form", planString),
     file: planField(record, at, "file", planString),
-    line: planField(record, at, "line", planNumber),
+    ...(line === undefined ? {} : { line }),
+    ...(row === undefined ? {} : { row }),
     members: planField(record, at, "members", planStrings),
     // An export-only target names no type.
     type: optionalField(record, at, "type", planNullableString) ?? null,
@@ -68,15 +82,73 @@ const readTarget: PlanReader<PortTarget> = (value, at) => {
   };
 };
 
-// The targets file `pnpm unwired ports` writes.
-function readTargets(targetDir: string, file: string): readonly PortTarget[] {
-  return readPlan(join(targetDir, file), (value, at) => planField(planObject(value, at), at, "targets", planList(readTarget)));
+// A targets file: the keyed plan, or the producer's file a keying run reads.
+function readTargets(path: string): readonly PortTarget[] {
+  return readPlan(path, (value, at) => planField(planObject(value, at), at, "targets", planList(readTarget)));
 }
+
+const applied = (target: PortTarget): boolean => APPLIED_KINDS.has(target.kind);
+const edited = (target: PortTarget): boolean => applied(target) && EDITED_FORMS.has(target.form);
 
 const nameOf = (member: SgNode<TS>): string => member.find({ rule: { kind: "property_identifier" } })?.text() ?? "";
 
-function memberAt(rootNode: SgNode<TS>, line: number, name: string): SgNode<TS> | null {
-  return rootNode.findAll(MEMBER).find((member) => member.range().start.line === line - 1 && nameOf(member) === name) ?? null;
+const ALIAS: RuleConfig<TS> = { rule: { kind: "type_alias_declaration" } };
+
+// The member or alias a target names first, by its producer line or by its row key.
+function declarationOf(rootNode: SgNode<TS>, file: string, target: PortTarget): SgNode<TS> | undefined {
+  const candidates = target.form === "type" ? rootNode.findAll(ALIAS) : rootNode.findAll(MEMBER);
+  if (target.row !== undefined) {
+    return candidates.find((candidate) => rowKey(file, candidate) === target.row);
+  }
+  // A collapse names its port by any member on the line; a member or alias by its first name.
+  const named = (candidate: SgNode<TS>): boolean => {
+    if (target.form === "collapse") {
+      return target.members.includes(nameOf(candidate));
+    }
+    const name = target.form === "type" ? candidate.field("name")?.text() : nameOf(candidate);
+    return name === target.members[0];
+  };
+  return candidates.find((candidate) => candidate.range().start.line + 1 === target.line && named(candidate));
+}
+
+// A keying run: the row key of each edited target in this file, by its index in the producer's list.
+function keyTargets(rootNode: SgNode<TS>, file: string, targets: readonly PortTarget[]): void {
+  const keyed: TransformData[] = [];
+  const unkeyed: string[] = [];
+  for (const [index, target] of targets.entries()) {
+    if (target.file !== file || !edited(target)) {
+      continue;
+    }
+    const declaration = declarationOf(rootNode, file, target);
+    if (declaration === undefined) {
+      unkeyed.push(`${positionText({ path: file, line: target.line ?? 0 })} ${target.members[0] ?? ""}`);
+    } else {
+      keyed.push({ target: index, row: rowKey(file, declaration) });
+    }
+  }
+  attach(KEYED, keyed);
+  attach(UNKEYED, unkeyed);
+}
+
+/** How many targets a keying run must key: every applied member, collapse and alias target. */
+export function editedCount(producerFile: string): number {
+  return readTargets(producerFile).filter(edited).length;
+}
+
+/** The plan text a keying run writes: the producer's targets, each keyed one carrying its row in place of its line. */
+export function keyedTargetsText(producerFile: string, keyed: readonly unknown[]): string {
+  const parsed: unknown = JSON.parse(targetFiles.read(producerFile));
+  const targets = isRecord(parsed) && Array.isArray(parsed["targets"]) ? parsed["targets"] : [];
+  const rows = new Map(keyed.flatMap((entry) => (isRecord(entry) && typeof entry["target"] === "number" ? [[entry["target"], entry["row"]]] : [])));
+  const rekeyed = targets.map((entry: unknown, index) => {
+    const row = rows.get(index);
+    if (!isRecord(entry) || row === undefined) {
+      return entry;
+    }
+    const { line: _line, ...rest } = entry;
+    return { ...rest, row };
+  });
+  return `${JSON.stringify({ ...(isRecord(parsed) ? parsed : {}), targets: rekeyed }, null, 2)}\n`;
 }
 
 // `readonly a?: (x) => y` keeps its modifiers and swaps the annotation; a method becomes a property.
@@ -125,28 +197,20 @@ function memberwise(first: SgNode<TS> | undefined, target: PortTarget, type: str
     .map((candidate) => deriveMember(candidate, `${home}["${nameOf(candidate)}"]`));
 }
 
-function aliasEdits(rootNode: SgNode<TS>, target: PortTarget, type: string): Edit[] {
-  const alias = rootNode
-    .findAll({ rule: { kind: "type_alias_declaration" } })
-    .find((candidate) => candidate.range().start.line === target.line - 1 && candidate.field("name")?.text() === target.members[0]);
-  const value = alias?.field("value") ?? null;
-  return value === null ? [] : [value.replace(type)];
-}
-
-function memberEdits(rootNode: SgNode<TS>, target: PortTarget): Edit[] {
+function memberEdits(rootNode: SgNode<TS>, file: string, target: PortTarget): Edit[] {
   const { type } = target;
-  if (type === null) {
+  if (type === null || target.row === undefined) {
     return [];
   }
+  const declaration = declarationOf(rootNode, file, target);
   if (target.form === "type") {
-    return aliasEdits(rootNode, target, type);
+    const value = declaration?.field("value") ?? null;
+    return value === null ? [] : [value.replace(type)];
   }
   if (target.form === "collapse") {
-    const first = rootNode.findAll(MEMBER).find((candidate) => candidate.range().start.line === target.line - 1 && target.members.includes(nameOf(candidate)));
-    return (first === undefined ? null : collapsePort(first, target, type)) ?? memberwise(first, target, type);
+    return (declaration === undefined ? null : collapsePort(declaration, target, type)) ?? memberwise(declaration, target, type);
   }
-  const member = memberAt(rootNode, target.line, target.members[0] ?? "");
-  return member === null ? [] : [deriveMember(member, type)];
+  return declaration === undefined ? [] : [deriveMember(declaration, type)];
 }
 
 const IMPORT_BRACES = /(?<!\{)\{([^}]*)\}/u;
@@ -234,15 +298,20 @@ function exportEdits(rootNode: SgNode<TS>, entries: readonly TargetExport[]): Ed
   return edits;
 }
 
-const codemod: Codemod<TS> = (root, options) => {
+const codemod: Codemod<TS> = withCounts((root, options) => {
   const file = root.relativeFilename();
-  const targets = readTargets(options.targetDir, options.params["targets"] ?? DEFAULT_TARGETS_FILE).filter((target) => APPLIED_KINDS.has(target.kind));
   const rootNode = root.root();
-  const mine = targets.filter((target) => target.file === file && EDITED_FORMS.has(target.form));
+  const positions = options.params["positions"];
+  if (positions !== undefined) {
+    keyTargets(rootNode, file, readTargets(join(options.targetDir, positions)));
+    return Promise.resolve(null);
+  }
+  const targets = readTargets(join(options.targetDir, options.params["targets"] ?? DEFAULT_TARGETS_FILE)).filter(applied);
+  const mine = targets.filter((target) => target.file === file && edited(target));
   const doors = targets.flatMap((target) => target.exports).filter((entry) => entry.file === file);
   const unique = [...new Map(doors.map((entry) => [`${entry.name}|${entry.from ?? ""}`, entry])).values()];
   const edits = [
-    ...mine.flatMap((target) => memberEdits(rootNode, target)),
+    ...mine.flatMap((target) => memberEdits(rootNode, file, target)),
     ...importEdits(
       rootNode,
       mine.flatMap((target) => target.imports),
@@ -250,6 +319,6 @@ const codemod: Codemod<TS> = (root, options) => {
     ...exportEdits(rootNode, unique),
   ];
   return Promise.resolve(edits.length === 0 ? null : rootNode.commitEdits(edits));
-};
+});
 
 export default codemod;

@@ -29,17 +29,12 @@ const configs = new Map<string, Promise<ResolvedConfig>>();
 
 async function configFor(root: string, filename: string): Promise<ResolvedConfig> {
   const key = `${root}\0${filename}`;
-  let config = configs.get(key);
-  if (config === undefined) {
-    let eslint = eslints.get(root);
-    if (eslint === undefined) {
-      eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: root });
-      eslints.set(root, eslint);
-    }
-    config = resolvedConfig(eslint, filename);
-    configs.set(key, config);
-  }
-  return await config;
+  return await configs.getOrInsertComputed(key, () =>
+    resolvedConfig(
+      eslints.getOrInsertComputed(root, () => new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: root })),
+      filename,
+    ),
+  );
 }
 
 async function messages(root: string, rule: string, source: string, path: string): Promise<readonly Linter.LintMessage[]> {

@@ -3,7 +3,7 @@
 // every offered route: a value only a later route carries moves the preview there, and the readout names that route.
 // On DeepSeek's `auto` row a stated seed rides only a continue, so a send previews the plain chat route.
 import type { ProviderDefInput } from "@orb/contracts/inference";
-import { builtinProvider, providerDefSchema } from "@orb/contracts/inference";
+import { builtinProvider, DIALECT, EFFORT_SPELLING, providerDefSchema, WIRE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -23,8 +23,8 @@ const DISPLAY_SPLIT: ProviderDefInput = {
   catalog: "url",
   metered: false,
   routes: [
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], features: { effort: "reasoning_effort" } },
-    { wire: "anthropic-messages", apis: ["anthropic-messages"], path: "/anthropic" },
+    { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"], features: { effort: EFFORT_SPELLING.reasoningEffort } },
+    { wire: WIRE.anthropicMessages, apis: ["anthropic-messages"], path: "/anthropic" },
   ],
 };
 

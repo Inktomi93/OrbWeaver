@@ -285,8 +285,7 @@ function shippedScripts(manifests: ReadonlyMap<string, Manifest>): ReadonlyMap<s
   const queue = [...manifests].flatMap(([name, manifest]) => startScripts(name, manifest).map((script) => ({ name, script })));
   for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
     const { name, script } = next;
-    const done = shipped.get(name) ?? new Set<string>();
-    shipped.set(name, done);
+    const done = shipped.getOrInsertComputed(name, () => new Set<string>());
     if (done.has(script)) {
       continue;
     }

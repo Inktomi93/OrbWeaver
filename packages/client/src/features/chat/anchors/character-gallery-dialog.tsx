@@ -25,7 +25,7 @@ import { GalleryLoadMore } from "../components/gallery-load-more.tsx";
 import { GalleryUploadZone } from "../components/gallery-upload-zone.tsx";
 import { useGalleryCollection, useRemoveFromGallery } from "../hooks/use-character-gallery.ts";
 import { useGalleryFocus } from "../hooks/use-gallery-focus.ts";
-import { CHAT_GALLERY_ADD_NAME, CHAT_GALLERY_EMPTY_TITLE, characterGalleryName } from "../lib/chat-surface-names.ts";
+import { CHAT_GALLERY_ADD_NAME, CHAT_GALLERY_EMPTY_TITLE, characterGalleryName, GALLERY_ORDER_NAME } from "../lib/chat-surface-names.ts";
 import { galleryImageName } from "../lib/gallery-image-name.ts";
 import { galleryThumbUrl } from "../lib/gallery-thumb.ts";
 
@@ -225,7 +225,7 @@ export function CharacterGalleryDialog({ open, onOpenChange, characterId, charac
             )}
             {galleryEmpty ? null : (
               <ToggleGroup
-                aria-label="Order"
+                aria-label={GALLERY_ORDER_NAME}
                 onValueChange={(picked): void => {
                   const next = picked[0];
                   if (isGallerySort(next)) {

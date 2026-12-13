@@ -1,6 +1,6 @@
 import { IMAGE_NEGATIVE_PROMPT_FIELD_NAME, IMAGE_SIZE_FIELD_NAME, IMAGE_SIZE_LABELS, ROOM_PICTURES_NOTE } from "@orb/client/lib";
 import { MAX_IMAGE_COUNT, MAX_NEGATIVE_CHARS, MIN_IMAGE_COUNT } from "@orb/contracts/imagery";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { LAYOUT_SUBPIXEL_PX, PLATFORM_TEXT_SCALES, resolvedLength, setPlatformTextSize, settledBox, toggleStripLayout } from "@orb/testkit/browser/spec";
@@ -89,8 +89,8 @@ test("a model that lists the 2K tier offers the 2K presets and no 4K one, and th
       generation: { image: { sizes: ["1K", "2K"] }, context: { window: 32_000 }, output: { modalities: ["image"] } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { images: "images-api" } },
       ],
     },
   });

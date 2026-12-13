@@ -3,8 +3,11 @@
 //
 // No imports: a codemod workflow loads this file in the transform sandbox, which has no Node built-ins.
 
+/** Every package's source. */
+export const PACKAGE_SOURCE = "packages/*/src/**/*.{ts,tsx}";
+
 /** Every package's and the tooling's own source. */
-export const SOURCE = ["packages/*/src/**/*.{ts,tsx}", "tooling/src/**/*.{ts,tsx}"];
+export const SOURCE = [PACKAGE_SOURCE, "tooling/src/**/*.{ts,tsx}"];
 
 /** The client's source. */
 export const CLIENT_SRC = "packages/client/src/**/*.{ts,tsx}";

@@ -316,7 +316,7 @@ const pins = (type: Node): boolean =>
 function discriminates(member: PropertySignatureDeclaration, name: string): boolean {
   const arm = member.parent;
   const union = isTypeLiteralNode(arm) ? arm.parent : undefined;
-  if (union === undefined || !isUnionTypeNode(union) || !pins(member.type)) {
+  if (union === undefined || !isUnionTypeNode(union) || member.type === undefined || !pins(member.type)) {
     return false;
   }
   return union.types.some(
@@ -342,7 +342,7 @@ function declaredFields(scope: Scope): ReadonlyMap<string, Field[]> {
       node === undefined ||
       !(isPropertySignatureDeclaration(node) || isMethodSignatureDeclaration(node) || isPropertyDeclaration(node) || isPropertyAssignment(node)) ||
       !(isIdentifier(node.name) || isStringLiteral(node.name)) ||
-      (isPropertySignatureDeclaration(node) && (forbids(node.type) || discriminates(node, node.name.text)))
+      (isPropertySignatureDeclaration(node) && ((node.type !== undefined && forbids(node.type)) || discriminates(node, node.name.text)))
     ) {
       continue;
     }

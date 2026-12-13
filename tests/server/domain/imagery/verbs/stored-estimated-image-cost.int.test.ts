@@ -9,7 +9,7 @@
 import type { TokenProvenance } from "@orb/contracts/chat";
 import type { PortableImageryCall } from "@orb/contracts/imagery";
 import { portableImageryCallSchema } from "@orb/contracts/imagery";
-import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import type { PortableFile } from "@orb/contracts/portability";
 import type { AssetId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -45,8 +45,8 @@ async function generatedPictures(root: ServerTestHarness, pictures: Uint8Array[]
       generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images: "images-api" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { images: "images-api" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { images: "images-api" } },
       ],
     },
   });

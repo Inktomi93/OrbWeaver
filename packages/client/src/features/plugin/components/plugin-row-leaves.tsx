@@ -17,7 +17,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { DestructiveAction } from "#components";
 import type { Trpc } from "#data";
 import { useInvalidation, useTRPC } from "#data";
-import { rethrowUnlessTrpcFailure } from "#lib";
+import { DIALOG_VERBS, rethrowUnlessTrpcFailure } from "#lib";
 import {
   APPLY_UPDATE_LABEL,
   approveLabel,
@@ -423,7 +423,7 @@ export function ReConsentNotice({ plugin, onAllow, onRemove, allowing, removing 
           trigger={
             // Removal stays quieter than approval without adding another page-level primary.
             <Button variant="ghost" loading={removing} size="sm">
-              Remove {plugin.name}
+              {DIALOG_VERBS.remove} {plugin.name}
             </Button>
           }
         />

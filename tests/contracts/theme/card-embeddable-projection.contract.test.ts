@@ -2,6 +2,7 @@ import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { ThemeOverride } from "@orb/contracts/theme";
 import { cardEmbeddableSubset, themeBackgroundSchema, themeOverrideSchema } from "@orb/contracts/theme";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const COMPLETE_OVERRIDE = {
@@ -39,7 +40,7 @@ test("projection preserves absence and omits explicitly undefined fields", () =>
 
 test("a theme shares no key with appearance, so density and chat style stay viewer-owned", () => {
   const appearance = appearanceSettingsSchema.parse({ density: "compact", chatStyle: "flat" });
-  const overlap = Object.keys(themeOverrideSchema.shape).filter((key) => Object.hasOwn(appearance, key));
+  const overlap = nonEmpty(Object.keys(themeOverrideSchema.shape)).filter((key) => Object.hasOwn(appearance, key));
   expect(overlap).toEqual([]);
   expect(appearance.density).toBe("compact");
   expect(appearance.chatStyle).toBe("flat");

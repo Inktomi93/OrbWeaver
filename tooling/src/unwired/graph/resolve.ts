@@ -1536,7 +1536,9 @@ function memberValues(node: TypeNode, member: string, names: LibraryNames): read
     return memberValues(node.type, member, names);
   }
   if (isTypeLiteralNode(node)) {
-    return node.members.flatMap((signature) => (isPropertySignatureDeclaration(signature) && keyText(signature.name) === member ? [signature.type] : []));
+    return node.members.flatMap((signature) =>
+      isPropertySignatureDeclaration(signature) && keyText(signature.name) === member && signature.type !== undefined ? [signature.type] : [],
+    );
   }
   if (!isTypeReferenceNode(node)) {
     return [];
@@ -1987,7 +1989,9 @@ function* elementNode(world: NativeWorld, node: TypeNode): APIRequestGenerator<r
 // A type literal's member type nodes of one name.
 function memberNodes(node: TypeNode, name: string): readonly TypeNode[] {
   return isTypeLiteralNode(node)
-    ? node.members.flatMap((member) => (isPropertySignatureDeclaration(member) && isKeyName(member.name) && member.name.text === name ? [member.type] : []))
+    ? node.members.flatMap((member) =>
+        isPropertySignatureDeclaration(member) && isKeyName(member.name) && member.name.text === name && member.type !== undefined ? [member.type] : [],
+      )
     : [];
 }
 

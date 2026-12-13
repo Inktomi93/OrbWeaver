@@ -1,1 +1,30 @@
-{ "schemas.ts:3:0": "strict", "schemas.ts:5:0": "strip", "schemas.ts:5:1": "strict", "schemas.ts:7:1": "strip", "schemas.ts:7:2": "strict", "schemas.ts:8:0": "strip", "schemas.ts:10:0": "strict" }
+[
+  {
+    "site": "schemas.ts#module#0",
+    "mode": "strict"
+  },
+  {
+    "site": "schemas.ts#module#1",
+    "mode": "strip"
+  },
+  {
+    "site": "schemas.ts#module#2",
+    "mode": "strict"
+  },
+  {
+    "site": "schemas.ts#module#4",
+    "mode": "strip"
+  },
+  {
+    "site": "schemas.ts#module#5",
+    "mode": "strict"
+  },
+  {
+    "site": "schemas.ts#module#6",
+    "mode": "strip"
+  },
+  {
+    "site": "schemas.ts#module#7",
+    "mode": "strict"
+  }
+]

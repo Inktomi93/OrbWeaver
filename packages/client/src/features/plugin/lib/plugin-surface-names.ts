@@ -12,3 +12,6 @@ export const PLUGIN_SURFACE_EMPTY_TITLE = "This plugin has no content to show he
 
 /** The empty plugin surface's way out: it boots the guest again. */
 export const PLUGIN_SURFACE_RELOAD_NAME = "Reload";
+
+/** The settings rail group that holds the plugin sections. */
+export const PLUGINS_GROUP_LABEL = "Plugins";

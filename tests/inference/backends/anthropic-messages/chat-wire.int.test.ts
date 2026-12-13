@@ -8,7 +8,7 @@
 import { PLAIN_TEXT_MIME } from "@orb/contracts/assets";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import type { Capability, EffortLevel, PromptCacheSettings, ProviderDef, RouteBodyTransport } from "@orb/contracts/inference";
-import { PROMPT_CACHE_LONG_TTL, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
+import { PROMPT_CACHE_LONG_TTL, SHIPPED_PROMPT_CACHE, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { ResponseCacheControl } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
@@ -719,7 +719,7 @@ test("a thinking block the API dropped for a prefix mismatch is counted on the r
 
 test("the Messages arm keeps the usage frame once, in its raw usage, and the rest of the bag beside it", async () => {
   const { turn } = await drive({ model: "claude-fable-5-2", reply: (model) => textReply(model, "ok", []), params: { effort: "high" } });
-  const raw = present(turn.providerMetadata?.wire === "anthropic-messages" ? turn.providerMetadata.raw : undefined);
+  const raw = present(turn.providerMetadata?.wire === WIRE.anthropicMessages ? turn.providerMetadata.raw : undefined);
   expect(raw.usage).toMatchObject({ ["output_tokens"]: expect.any(Number) });
   expect(raw.metadata).toMatchObject({ inputTransformations: [] });
   expect(raw.metadata).not.toHaveProperty("usage");

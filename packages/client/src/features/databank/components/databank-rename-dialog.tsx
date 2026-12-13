@@ -42,7 +42,7 @@ export function DatabankRenameDialog({ open, onOpenChange, currentName, onRename
       }}
       title={DATABANK_RENAME_NAME}
     >
-      <Input aria-label={DATABANK_DOCUMENT_NAME_FIELD_NAME} onValueChange={setName} placeholder="Document name" value={name} />
+      <Input aria-label={DATABANK_DOCUMENT_NAME_FIELD_NAME} onValueChange={setName} placeholder={DATABANK_DOCUMENT_NAME_FIELD_NAME} value={name} />
     </FormDialog>
   );
 }

@@ -12,8 +12,10 @@
 import { REQUEST_ID_HEADERS } from "@orb/contracts/chat";
 import type { WireCapture } from "@orb/contracts/debug";
 import { wireCaptureSchema } from "@orb/contracts/debug";
+import { WIRE } from "@orb/contracts/inference";
 import { ownText, ProviderError } from "@orb/inference";
 import { secretSafeRedactionMarker, secretScrubReach } from "@orb/kit/secret-redaction";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { createFrozenClock, errorChainMessages, nonEmpty, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { overreadLimit } from "#inference/backends/http/capped-body.ts";
@@ -151,7 +153,7 @@ function capturing(response: () => Response, entries: CaptureRow[]): ReturnType<
       chatId: undefined,
       buddyStep: undefined,
       api: "chat-completions",
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       providerId: testProviderId("wire-literal"),
       model: testModelId("wire-literal"),
       reply: true,
@@ -268,7 +270,6 @@ async function cutAnswer(status: number, headers: Record<string, string>): Promi
 }
 
 const RETRY_AFTER_SECONDS = 7;
-const MS_PER_SECOND = 1000;
 
 // A cut takes the body, never the headers, so a rate limit's stated reset and the vendor's request id survive it, and a
 // retry waits the time the server named rather than the default backoff.

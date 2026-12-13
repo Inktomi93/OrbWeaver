@@ -11,6 +11,7 @@ const CONFIG_LOAD = { timeout: 120_000 };
 const SYNTAX = "no-restricted-syntax";
 const TAIL = "orb/no-tail-recorder-read";
 const ALIAS = "orb/owned-root-alias";
+const FILTER_BINDING = "orb/no-unproven-filter-binding";
 
 const SUITE = "tests/server/domain/probe/probe.int.test.ts";
 const TOOL_SUITE = "tests/tooling/snap/probe.test.ts";
@@ -71,6 +72,26 @@ test.for([
 ] as const)("an empty population: %s", CONFIG_LOAD, async ([, source, expected], { repoRoot }) => {
   for (const path of [SUITE, TOOL_SUITE, SPEC]) {
     expect(await count(repoRoot, SYNTAX, source, path), path).toBe(expected);
+  }
+});
+
+const FILTERED = "const xs = rows.filter((row) => row.ok);\n";
+
+test.for([
+  ["a const filter held equal to an empty list", `${FILTERED}expect(xs).toEqual([]);`, 1],
+  ["a const filter held strictly equal to an empty list", `${FILTERED}expect(xs).toStrictEqual([]);`, 1],
+  ["a const filter held to length zero", `${FILTERED}expect(xs).toHaveLength(0);`, 1],
+  ["a const filter's length held zero", `${FILTERED}expect(xs.length).toBe(0);`, 1],
+  ["a const filter under expect.soft with a message", `${FILTERED}expect.soft(xs, "none").toEqual([]);`, 1],
+  ["a const filter on an optional receiver", "const xs = rows?.filter((row) => row.ok);\nexpect(xs).toEqual([]);", 1],
+  ["a const filter read inside a case", `${FILTERED}test("none", () => {\n  expect(xs).toEqual([]);\n});`, 1],
+  ["a const filter over a proven source", "const xs = nonEmpty(rows).filter((row) => row.ok);\nexpect(xs).toEqual([]);", 0],
+  ["a const filter held to a match", `${FILTERED}expect(xs).toEqual([row]);`, 0],
+  ["a const filter held not empty", `${FILTERED}expect(xs).not.toEqual([]);`, 0],
+  ["a const that holds no filter", "const xs = rows.map((row) => row.ok);\nexpect(xs).toEqual([]);", 0],
+] as const)("an empty population behind a const: %s", CONFIG_LOAD, async ([, source, expected], { repoRoot }) => {
+  for (const path of [SUITE, TOOL_SUITE, SPEC]) {
+    expect(await count(repoRoot, FILTER_BINDING, source, path), path).toBe(expected);
   }
 });
 

@@ -235,7 +235,7 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
     roleHandlingFloor: [
       {
         keys: ["generation", "turns", "roleHandlingFloor"],
-        name: "message handling",
+        name: FACT_NAMES.turns,
         edit: { kind: "enum", options: ROLE_HANDLING },
         needs: "The loosest way this server takes your messages. A preset can ask for a stricter one, never a looser one.",
       },
@@ -270,7 +270,7 @@ const EMBEDDING_ROWS: CapabilityRowTable<"embedding"> = {
   ],
   mrl: [{ keys: ["embedding", "mrl"], name: "truncatable", edit: { kind: "boolean" } }],
   maxInputTokens: [
-    { keys: ["embedding", "maxInputTokens"], name: "max input", edit: numberEdit(embeddingCapabilitySchema.shape.maxInputTokens), format: tokens },
+    { keys: ["embedding", "maxInputTokens"], name: FACT_NAMES.maxInput, edit: numberEdit(embeddingCapabilitySchema.shape.maxInputTokens), format: tokens },
   ],
   input: [{ keys: ["embedding", "input"], name: "takes", edit: { kind: "list" } }],
   // The form one image item takes is the one embedding fact a custom server states for itself: on the `embedding-items` route a
@@ -299,7 +299,7 @@ const RERANK_ROWS: CapabilityRowTable<"rerank"> = {
   maxInputTokens: [
     {
       keys: ["rerank", "maxInputTokens"],
-      name: "max input",
+      name: FACT_NAMES.maxInput,
       // The resolver raises a smaller window to its floor, so a value under it is refused where it is typed.
       edit: { ...numberEdit(rerankCapabilitySchema.shape.maxInputTokens), min: { value: RERANK_MIN_WINDOW_TOKENS, reads: tokens(RERANK_MIN_WINDOW_TOKENS) } },
       format: tokens,

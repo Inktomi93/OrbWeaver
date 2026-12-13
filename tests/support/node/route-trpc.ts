@@ -7,6 +7,7 @@ import type { Page, Request, Response, Route } from "@playwright/test";
 import { expect } from "@playwright/test";
 import type { z } from "zod";
 import { UNCLASSIFIED_FAULT_MESSAGE } from "../../../packages/server/src/transport/trpc/fault-copy.ts";
+import { nonEmpty } from "../iso/non-empty.ts";
 import type { TrpcWire } from "../iso/trpc-wire.ts";
 // The ONE tRPC code union home (tests/support/node/matchers.ts, derived through classifyDomainError —
 // Spine-TypeScript-and-Patterns §7.5). Type-only: erased, no vitest runtime in the Playwright process.
@@ -550,7 +551,7 @@ export async function routeTrpc<const TRoutes extends object>(
     for (const [index, proc] of procs.entries()) {
       record(proc, Reflect.get(byIndex, String(index)));
     }
-    const missing = procs.filter((proc) => !Object.hasOwn(routes, proc));
+    const missing = nonEmpty(procs).filter((proc) => !Object.hasOwn(routes, proc));
     expect.soft(missing, `routeTrpc: unhandled procedures: ${missing.join(", ")}`).toEqual([]);
     if (missing.length > 0) {
       await route.abort("failed");

@@ -27,7 +27,7 @@
 // The samplers are stated by a declared capability, so the funnel sends them and the SDK is the only gate in the way.
 // The compatible package's route over the same input is the control that the gate is the native factory's.
 import type { ProviderId, SamplingRangeKnob } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, EFFORT_LEVELS, OPENAI_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, EFFORT_LEVELS, OPENAI_PROVIDER_ID, OUTPUT_CAP_FIELD, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatEvent, ChatHistoryMessage, ChatTool, SentIntent } from "@orb/inference";
 import type { JsonObject, JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
@@ -329,15 +329,15 @@ interface CapCell {
 }
 
 const CAP_CELLS: readonly CapCell[] = [
-  { why: "a reasoning model's cap is renamed", model: "gpt-5.4", field: "max_completion_tokens" },
-  { why: "o3 is a reasoning model too", model: "o3", field: "max_completion_tokens" },
-  { why: "gpt-4o keeps max_tokens", model: "gpt-4o", field: "max_tokens" },
-  { why: "a chat-tuned gpt-5 keeps max_tokens", model: "gpt-5-chat-latest", field: "max_tokens" },
+  { why: "a reasoning model's cap is renamed", model: "gpt-5.4", field: OUTPUT_CAP_FIELD.maxCompletionTokens },
+  { why: "o3 is a reasoning model too", model: "o3", field: OUTPUT_CAP_FIELD.maxCompletionTokens },
+  { why: "gpt-4o keeps max_tokens", model: "gpt-4o", field: OUTPUT_CAP_FIELD.maxTokens },
+  { why: "a chat-tuned gpt-5 keeps max_tokens", model: "gpt-5-chat-latest", field: OUTPUT_CAP_FIELD.maxTokens },
 ];
 
 test.for(CAP_CELLS)("the native route's output cap: $why ($model)", async ({ model, field }) => {
   const { body } = await chatTurn(OPENAI, model, { declaredFeatures: SDK_SPELLING, params: { maxOutputTokens: OUTPUT_CAP } });
-  const other = field === "max_tokens" ? "max_completion_tokens" : "max_tokens";
+  const other = field === OUTPUT_CAP_FIELD.maxTokens ? "max_completion_tokens" : "max_tokens";
   expect(body[field]).toBe(OUTPUT_CAP);
   expect(body[other]).toBeUndefined();
 });

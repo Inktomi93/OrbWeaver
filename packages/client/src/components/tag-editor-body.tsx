@@ -26,6 +26,7 @@ import { EditorPage } from "./editor-page.tsx";
 import { SettingSwitchRow } from "./setting-switch-row.tsx";
 import {
   mergeTagLegend,
+  TAG_BACKGROUND_FIELD_NAME,
   TAG_EDITOR_NAME_FIELD_NAME,
   TAG_HIDE_ON_CARDS_NAME,
   TAG_MERGE_CONFIRM_NAME,
@@ -236,7 +237,7 @@ function TagColorControls({ form }: { readonly form: AutosaveSession<TagEditorVa
     <Row align="start" gap="block">
       <form.AppField name="color">
         {(field): ReactElement => (
-          <Field description={<TagColorReadout value={field.state.value} />} label="Background" name="tag-color" width="content">
+          <Field description={<TagColorReadout value={field.state.value} />} label={TAG_BACKGROUND_FIELD_NAME} name="tag-color" width="content">
             <ColorField onValueChange={(value): void => field.handleChange(value === "" ? null : value)} value={field.state.value ?? ""} />
           </Field>
         )}

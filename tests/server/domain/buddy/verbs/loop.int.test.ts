@@ -11,7 +11,7 @@ import { automationTriggerFor } from "@orb/contracts/automation";
 import { BUDDY_ASK_TOOL, BUDDY_RULE_PROPOSALS_DIR, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { EndpointFeatures } from "@orb/contracts/inference";
-import { BUDDY_TASK, builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { WorkloadEvent } from "@orb/contracts/workloads";
@@ -217,7 +217,7 @@ async function loopBuddy(
         kind: "generation",
         generation: { input: ["text"], context: { window: size }, tools: { parallel: false } },
         server: { detectServer: false },
-        routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features }],
+        routes: [{ route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features }],
       },
     });
     await ownerCaller.connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });

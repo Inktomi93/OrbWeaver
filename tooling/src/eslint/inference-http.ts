@@ -23,6 +23,7 @@ import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
+import { readMember } from "../floor/instrument/member.ts";
 import { requireTypeServices } from "./checker.ts";
 import { READER_HOMES_SCHEMA, READER_SHAPES_SCHEMA, rawReaderCheck, readerHomesOf, readerShapesOf } from "./raw-stream-reader.ts";
 import { STATIC_CONST_DEPTH, stableBinding, staticKeyName, staticMemberName, unwrapTsValue } from "./static-values.ts";
@@ -134,7 +135,7 @@ export const unboundedReplyReadRule: OrbRule = {
   create(context: OrbRuleContext): RuleVisitor {
     const option = ruleOption(context.options);
     const rawReaders = rawReaderCheck(context, readerHomesOf(option), readerShapesOf(option));
-    if (typeof option === "object" && option !== null && Reflect.get(option, "replyBodies") === false) {
+    if (typeof option === "object" && option !== null && readMember(option, "replyBodies") === false) {
       return rawReaders.visitor;
     }
     const { checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);

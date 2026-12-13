@@ -5,7 +5,7 @@
 // rows names `provider: "anthropic"` beside its wire.
 
 import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema } from "@orb/contracts/inference";
+import { providerIdSchema, WIRE } from "@orb/contracts/inference";
 import { makeProviderRowInput } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -47,7 +47,7 @@ test("anthropic's route facts stay on its own row and never cross to a second an
   await caller.connection.createAdminProvider({
     provider: makeProviderRowInput(SECOND, {
       label: "Acme Claude",
-      wire: "anthropic-messages",
+      wire: WIRE.anthropicMessages,
       dialect: undefined,
       apis: ["anthropic-messages"],
       auth: "endpoint",

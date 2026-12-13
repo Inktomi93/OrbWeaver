@@ -6,7 +6,7 @@
 // @subject packages/inference/src/plan/words.ts
 
 import type { DeclaredCapability, ResolvedWarning } from "@orb/contracts/inference";
-import { VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { VLLM_PROVIDER_ID, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness } from "@orb/testkit/node/composed";
@@ -50,8 +50,8 @@ test("on the user's own server the readout says the slop list needs a chat that 
     kind: "generation",
     server: { detectServer: false },
     routes: [
-      { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { antislop: true } },
-      { route: { wire: "openai-compat", api: null, path: null }, features: { antislop: true } },
+      { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { antislop: true } },
+      { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { antislop: true } },
     ],
   });
   expect(await drops()).toEqual([]);

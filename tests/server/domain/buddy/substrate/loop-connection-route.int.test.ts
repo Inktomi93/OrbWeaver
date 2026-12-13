@@ -2,7 +2,7 @@
 // selector sends a tool turn on, not on the connection's first offered route. A server that answers chat completions
 // without tools and Responses with them serves the role.
 // @subject packages/server/src/domain/buddy/substrate/connection.ts
-import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -43,7 +43,7 @@ async function splitRow(caller: Caller): Promise<UserConnectionId> {
       ],
       routes: [
         {
-          route: { wire: "openai-compat", api: "chat-completions", path: null },
+          route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null },
           features: { toolCarriage: "none" },
           capability: { generation: { context: { window: FIRST_ROUTE_WINDOW } } },
         },

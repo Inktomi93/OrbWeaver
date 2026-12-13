@@ -286,8 +286,7 @@ class RecordBuilder {
     if (!("member" in leaf)) {
       return listIn(this.facts, leaf.spec);
     }
-    const byMember = this.members.get(leaf.spec) ?? new Map<string, RawAttempt[]>();
-    this.members.set(leaf.spec, byMember);
+    const byMember = this.members.getOrInsertComputed(leaf.spec, () => new Map<string, RawAttempt[]>());
     return listIn(byMember, leaf.member);
   }
 

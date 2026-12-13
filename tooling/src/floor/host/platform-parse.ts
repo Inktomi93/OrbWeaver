@@ -3,6 +3,8 @@
 
 /** One TCP socket as the OS reports it: the local port, the peer (empty for a listener) and the owner pid
  *  when the tool could name it. */
+import { MS_PER_SECOND } from "@orb/kit/time";
+
 export interface SocketRow {
   readonly localPort: number;
   readonly peerHost: string;
@@ -113,7 +115,6 @@ const PS_PPID_COLUMN = 1;
 const PS_TIME_COLUMN = 2;
 const PS_COMMAND_COLUMN = 3;
 
-const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;

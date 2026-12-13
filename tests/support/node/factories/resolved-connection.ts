@@ -16,6 +16,7 @@ import type {
 import {
   builtinProvider,
   CUSTOM_OPENAI_PROVIDER_ID,
+  DIALECT,
   describeRoute,
   foldRouteFeatures,
   primaryRoute,
@@ -89,7 +90,7 @@ function resolvedFields<T extends Task>(
   const folded = {
     wire: providerWire(provider),
     api,
-    dialect: providerDialect(provider) ?? "openai-compatible",
+    dialect: providerDialect(provider) ?? DIALECT.openaiCompatible,
     baseUrl: routeBaseUrl(provider.baseUrl ?? (provider.auth === "endpoint" ? TEST_BASE_URL : null), route.path),
   };
   return {

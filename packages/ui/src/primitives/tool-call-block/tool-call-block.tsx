@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { Badge } from "#primitives/badge";
 import { Check, Icon, TriangleAlert } from "#primitives/icons";
+import { TOOL_CALL_ERROR_LABEL } from "./tool-call-block-names.ts";
 import { toolCallBlockVariants } from "./variants.ts";
 
 // ui-local structural mirror of @orb/contracts/chat's ToolCallRecord — ui never imports contracts.
@@ -63,7 +64,7 @@ export function ToolCallBlock({ record }: ToolCallBlockProps): ReactElement {
         <span aria-live="polite" className={slots.status()} data-slot="tool-call-block-status">
           {state === "error" ? (
             <Badge tone="destructive" variant="solid">
-              <Icon icon={TriangleAlert} size="xs" /> Error
+              <Icon icon={TriangleAlert} size="xs" /> {TOOL_CALL_ERROR_LABEL}
             </Badge>
           ) : null}
           {state === "unexecuted" ? <Badge>Requested, not run</Badge> : null}

@@ -6,7 +6,7 @@
 // route cannot carry, the one-call-at-a-time switch on each route, and a continuation a route cannot make.
 
 import type { Capability, DeclaredCapability } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, WARNING_CODE } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatTool } from "@orb/inference";
 import { toolInputOf } from "@orb/kit/json-schema";
 import { nonEmpty, present } from "@orb/testkit/iso";
@@ -138,7 +138,7 @@ test("a Responses turn with tools carries `parallel_tool_calls: false`, and a se
 
 test("the chat-completions route sends the one-call-at-a-time switch, and the Messages route spells it its own way", async () => {
   const compat = await driveChat(
-    { wire: "openai-compat", api: "chat-completions" },
+    { wire: WIRE.openaiCompat, api: "chat-completions" },
     { script: SCRIPT, capability: chatCapability({ tools: { parallel: true } }), tools: [TOOL], params: ONE_AT_A_TIME },
   );
   expect(compat.captured[0]).toMatchObject({ ["parallel_tool_calls"]: false });

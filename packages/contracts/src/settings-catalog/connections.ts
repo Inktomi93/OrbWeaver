@@ -14,6 +14,10 @@ export const UTILITY_MODEL_SETTING = "utility-model";
 export const EMBED_MODEL_SETTING = "embed-model";
 export const RERANK_MODEL_SETTING = "rerank-model";
 
+/** The utility and rerank role rows' names, which the Group tab's Smart picker names too. */
+export const UTILITY_MODEL_LABEL = "Utility model";
+export const RERANK_MODEL_LABEL = "Rerank model";
+
 export const CONNECTIONS_CATALOG = {
   [CONNECTIONS_LIST_SUB]: {
     label: "Your connections",
@@ -53,7 +57,7 @@ export const CONNECTIONS_CATALOG = {
         },
       },
       [UTILITY_MODEL_SETTING]: {
-        label: "Utility model",
+        label: UTILITY_MODEL_LABEL,
         keywords: ["summarize", "structured", "caption", "memory", "digest", "background"],
         teach: {
           summary: "Summaries, structured extraction and image captions run here. It must allow background work, or those quietly skip.",
@@ -69,7 +73,7 @@ export const CONNECTIONS_CATALOG = {
         },
       },
       [RERANK_MODEL_SETTING]: {
-        label: "Rerank model",
+        label: RERANK_MODEL_LABEL,
         keywords: ["rerank", "relevance", "smart", "speaker", "order", "ranking"],
         teach: {
           summary: "Reorders retrieved results by relevance, and ranks the characters when a room's Smart speaker order picks who replies.",

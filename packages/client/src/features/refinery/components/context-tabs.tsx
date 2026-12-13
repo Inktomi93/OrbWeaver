@@ -12,6 +12,7 @@ import type { RefineryAnalyzeMode, RefineryRewriteMode, RefinerySchemaStage, Ref
 import { refineryVerdictSchema } from "@orb/contracts/refinery";
 import type { RefineryRunId } from "@orb/kit/ids";
 import { modelDisplayName } from "@orb/kit/model-name";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { Button } from "@orb/ui/button";
 import { Card } from "@orb/ui/card";
 import { DiffView } from "@orb/ui/diff";
@@ -60,7 +61,6 @@ type SnapshotList = inferOutput<Trpc["character"]["listSnapshots"]>;
 
 const STAGE_TONE: Record<RefineryStage, RenderHintTone> = { score: "info", rewrite: "neutral", analyze: "warn" };
 const STAGE_WORD: Record<RefineryStage, string> = { score: "Score", rewrite: "Rewrite", analyze: "Analyze" };
-const MS_PER_SECOND = 1000;
 
 /** The label convention's prefixes — the version walk's classifier. */
 const REFINERY_SNAPSHOT_PREFIX = "auto: before refinery apply";

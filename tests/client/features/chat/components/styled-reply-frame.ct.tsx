@@ -21,6 +21,7 @@ import type { ThemeChatStyle } from "@orb/contracts/theme";
 import { THEME_CHAT_STYLES } from "@orb/contracts/theme";
 import type { CharacterId, ChatId, MessageId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { LAYOUT_SUBPIXEL_PX } from "@orb/testkit/browser/spec";
 import type { CardFrameMintRecord, CardFrameServing, CardFrameTraffic } from "@orb/testkit/ct";
 import { ROOM_PROCEDURES, routeAuthConfig, routeCardFrames, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -88,8 +89,6 @@ const MODEL_PANEL_CHUNKS = [
 const LONG_BODY = "Arthur crosses the great hall without a word, past the hearth and the long tables, and stops before the dais. ".repeat(8).trim();
 const BUBBLE = '[data-slot="message-bubble"]';
 const PHONE_VIEWPORT = { width: 320, height: 640 } as const;
-// Two boxes laid out at the same width can differ by a rounding step of the device pixel grid.
-const SUBPIXEL_PX = 1;
 const FORMING_CHIP = '[data-slot="forming-card-chip"]';
 const FRAME_UNAVAILABLE_NOTICE = `[data-slot="plain-notice"][data-reason="${PLAIN_REPLY_REASON.frameUnavailable}"]`;
 const STREAM_STORY = "tests/client/features/chat/components/_styled-reply-stream-stories/StyledReplyStreamStory";
@@ -1490,13 +1489,13 @@ test("a framed reply's height follows its content down from a taller held state,
   const framePx = async (): Promise<number> => (await sizeOf(frame)).height;
   // Positive control: the held state stands taller than the framed content, so the frame has to come down.
   expect(heldPx).toBeGreaterThan(await contentPx());
-  await expect.poll(async () => Math.abs((await framePx()) - (await contentPx()))).toBeLessThanOrEqual(SUBPIXEL_PX);
+  await expect.poll(async () => Math.abs((await framePx()) - (await contentPx()))).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
   const closedPx = await framePx();
   const drawer = page.frameLocator(`${REPLY_FRAME} ${SANDBOX}`).locator(".w6p-bar summary");
   await drawer.click();
   await expect.poll(framePx).toBeGreaterThan(closedPx);
   await drawer.click();
-  await expect.poll(async () => Math.abs((await framePx()) - closedPx)).toBeLessThanOrEqual(SUBPIXEL_PX);
+  await expect.poll(async () => Math.abs((await framePx()) - closedPx)).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
 });
 
 test("a reader pinned to the end stays pinned while the newest reply's frame lands, and through a swipe of it", async ({ corpus, mount, page }) => {
@@ -1518,7 +1517,7 @@ test("a reader pinned to the end stays pinned while the newest reply's frame lan
   const endGap = async (): Promise<number> => await scroller.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
   // Positive control: the transcript scrolls, and the reader starts at its end.
   expect(await scroller.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeGreaterThan(SCROLL_END_THRESHOLD_PX);
-  await expect.poll(endGap).toBeLessThanOrEqual(SUBPIXEL_PX);
+  await expect.poll(endGap).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
   // From here on, every layout in which the list or a row changes size records how far the reader sits from the end, as
   // it will paint: a resize observer made after the list's own runs after the list's in the same delivery, which comes
   // after layout and before paint. A frame callback would read the layout before the list had its turn. A row that
@@ -1545,7 +1544,7 @@ test("a reader pinned to the end stays pinned while the newest reply's frame lan
   const reply = page.frameLocator(`${row} ${REPLY_FRAME} ${SANDBOX}`).locator("[data-frame-reply]");
   await expect
     .poll(async () => Math.abs((await sizeOf(frame)).height - (await reply.evaluate((node) => Math.ceil(node.getBoundingClientRect().bottom)))))
-    .toBeLessThanOrEqual(SUBPIXEL_PX);
+    .toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
   expect(await widestGap(), "while the frame landed").toBeLessThanOrEqual(SCROLL_END_THRESHOLD_PX);
   // The swipe: its live reply takes the framed row's place, from its first chunk to its last.
   await streamEachChunk(page, STREAM_CHUNKS);
@@ -1572,7 +1571,7 @@ async function commitBelowFold(input: {
 }): Promise<string> {
   const { room, page, placeReader, deliver } = input;
   await expect(page.locator(`[data-slot="message-row"][data-message-id="${room.messageId}"] ${REPLY_FRAME} ${SANDBOX}`)).toHaveAttribute("data-drawn", "");
-  await expect.poll(async () => await endGapOf(page)).toBeLessThanOrEqual(SUBPIXEL_PX);
+  await expect.poll(async () => await endGapOf(page)).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
   await placeReader();
   await streamEachChunk(page, STREAM_CHUNKS);
   const caller = await room.root.internalCallerFor(room.root.ownerId);
@@ -1611,7 +1610,7 @@ test("a reader pinned to the end stays there when a fast styled reply commits be
   // The frame drew at its own height, and the reader still sits at the end of the list below it.
   await expect(page.locator(`${row} ${REPLY_FRAME} ${SANDBOX}`)).toHaveAttribute("data-drawn", "");
   await expect(page.frameLocator(`${row} ${REPLY_FRAME} ${SANDBOX}`).locator(".w6p-tall")).toBeVisible();
-  await expect.poll(async () => await endGapOf(page)).toBeLessThanOrEqual(SUBPIXEL_PX);
+  await expect.poll(async () => await endGapOf(page)).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
 });
 
 test("a reader scrolled up is not moved to a fast styled reply, whose frame draws below them off screen", async ({ corpus, mount, page }) => {
@@ -1742,9 +1741,9 @@ for (const width of WIDTHS) {
         const contentMove = framed.content.height - pending.content.height;
         expect(
           {
-            pending: Math.abs(pending.bubble.width - longWidth) <= SUBPIXEL_PX,
-            framed: Math.abs(framed.bubble.width - longWidth) <= SUBPIXEL_PX,
-            height: Math.abs(bubbleMove) <= Math.abs(contentMove) + SUBPIXEL_PX && bubbleMove * contentMove >= -SUBPIXEL_PX,
+            pending: Math.abs(pending.bubble.width - longWidth) <= LAYOUT_SUBPIXEL_PX,
+            framed: Math.abs(framed.bubble.width - longWidth) <= LAYOUT_SUBPIXEL_PX,
+            height: Math.abs(bubbleMove) <= Math.abs(contentMove) + LAYOUT_SUBPIXEL_PX && bubbleMove * contentMove >= -LAYOUT_SUBPIXEL_PX,
           },
           `long ${String(longWidth)}, pending ${JSON.stringify(pending)}, framed ${JSON.stringify(framed)}`,
         ).toEqual({ pending: true, framed: true, height: true });

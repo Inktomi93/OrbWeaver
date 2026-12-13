@@ -18,6 +18,7 @@
 import type { CallExpression, Node, NonNullExpression, TypeReferenceNode } from "@typescript/native/ast";
 import { formatSyntaxKind, isSourceFile, isStatement, SyntaxKind } from "@typescript/native/ast";
 import type { ReferencedSymbolEntry } from "@typescript/native/sync";
+import { readMember } from "../../floor/instrument/member.ts";
 import { tableCalls } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
 import { lineOf, sameNode } from "../native.ts";
@@ -133,7 +134,7 @@ export class Slots {
 
 function slotAmong(parent: Node, child: Node, names: readonly string[]): Slot | undefined {
   for (const name of names) {
-    const held: unknown = Reflect.get(parent, name);
+    const held: unknown = readMember(parent, name);
     if (isNode(held)) {
       if (sameNode(held, child)) {
         return { name, index: null };
@@ -446,8 +447,7 @@ class Census {
   #count(site: CountedSite): void {
     const { context, found } = site;
     const shape = contextShape(context.steps);
-    const tally = this.#shapes.get(shape) ?? newTally();
-    this.#shapes.set(shape, tally);
+    const tally = this.#shapes.getOrInsertComputed(shape, () => newTally());
     tally.sites += 1;
     tally.classes[found] += 1;
     this.#sites[found] += 1;
@@ -488,9 +488,7 @@ class Census {
     if (product && expected.some((role) => READS.has(role))) {
       tally.unreadProductReads += 1;
       const member = `${bucket} ${label}`;
-      if (!tally.unreadMembers.has(member)) {
-        tally.unreadMembers.set(member, line);
-      }
+      tally.unreadMembers.getOrInsert(member, line);
     }
   }
 

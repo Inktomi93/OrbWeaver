@@ -67,7 +67,7 @@ export function makeCorpusSection(contributions: CorpusSectionContributions): Se
     rail: { label: CORPUS_SECTION_LABEL, icon: Library, group: "primary", mobile: "sheet" },
     panelDefaults: { list: "docked", context: "collapsed" },
     placeholder: {
-      title: "Corpus",
+      title: CORPUS_SECTION_LABEL,
       description: "Search, read, understand and label your whole library in one place.",
     },
     list: () => <CorpusWorkspaceList modes={modes} />,

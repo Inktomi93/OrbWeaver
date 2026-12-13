@@ -17,6 +17,8 @@ import { Row, Section, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
 import { MutedLine } from "#components";
+import { CHARACTER_PROMPT_SLOT_LABELS, DATABANK_SECTION_LABEL, INJECTIONS_LABEL } from "#lib";
+import { CHAT_CONTEXT_TAB_LABELS } from "../lib/chat-context-tab-labels.ts";
 import { CHAT_PREVIEW_DIAGNOSTICS_LABEL, CHAT_PREVIEW_LATEST_MATCH_LABEL } from "../lib/chat-surface-names.ts";
 import { DatabankPassageDetail } from "./databank-passage-detail.tsx";
 import { MacroDiagnosticsDetail } from "./macro-diagnostics-detail.tsx";
@@ -84,7 +86,7 @@ function OverrideSources({ sources }: { readonly sources: AssembleTrace["overrid
   const rows: readonly { readonly label: string; readonly source: string | undefined }[] = [
     { label: "Main prompt", source: sources.mainPrompt },
     { label: "Post-history", source: sources.postHistory },
-    { label: "Scenario", source: sources.scenario },
+    { label: CHARACTER_PROMPT_SLOT_LABELS.scenario, source: sources.scenario },
     { label: "Author's note", source: sources.authorsNote },
   ];
   const present = rows.filter((row) => row.source !== undefined);
@@ -109,8 +111,8 @@ function OverrideSources({ sources }: { readonly sources: AssembleTrace["overrid
 function TraceSummary({ trace }: { readonly trace: AssembleTrace }): ReactElement {
   const flags: readonly { readonly label: string; readonly on: boolean }[] = [
     { label: "Compact summary", on: trace.compactSummaryIncluded },
-    { label: "Memory", on: trace.memoryIncluded },
-    { label: "Databank", on: trace.databankIncluded },
+    { label: CHAT_CONTEXT_TAB_LABELS.memory, on: trace.memoryIncluded },
+    { label: DATABANK_SECTION_LABEL, on: trace.databankIncluded },
     { label: "Guided instruction", on: trace.guidedInstructionIncluded },
   ];
   const activeFlags = flags.filter((flag) => flag.on);
@@ -127,7 +129,7 @@ function TraceSummary({ trace }: { readonly trace: AssembleTrace }): ReactElemen
         <TraceLine label="Static sections" value={sectionList(trace.staticSections)} />
         <TraceLine label="Dynamic sections" value={sectionList(trace.dynamicSections)} />
         <TraceLine label="World info" value={`${trace.worldInfoIncluded} included, ${trace.worldInfoDropped.length} dropped`} />
-        <TraceLine label="Injections" value={String(trace.chatInjectionsIncluded)} />
+        <TraceLine label={INJECTIONS_LABEL} value={String(trace.chatInjectionsIncluded)} />
         {trace.matchedKeys.length > 0 ? <TraceLine label="Matched keys" value={trace.matchedKeys.map((match) => match.key).join(", ")} /> : null}
         {latestMatches.length > 0 ? <TraceLine label={CHAT_PREVIEW_LATEST_MATCH_LABEL} value={latestMatches.join(", ")} /> : null}
         {trace.staticCacheBusters.length > 0 ? <TraceLine label="Cache busters" value={trace.staticCacheBusters.join(", ")} /> : null}

@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DeclaredCapability, DeclaredRouteKey } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, declaredCapabilitySchema, providerIdSchema, VLLM_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import { createDb, runMigrations } from "@orb/db";
 import type { IdSource, UserConnectionId, UserCredentialId } from "@orb/kit/ids";
@@ -27,9 +27,9 @@ const STATEMENT_BREAKPOINT = "--> statement-breakpoint";
 const STAMP = 1_797_100_000_000;
 const CUSTOM = providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID);
 const VLLM = providerIdSchema.parse(VLLM_PROVIDER_ID);
-const CHAT: DeclaredRouteKey = { wire: "openai-compat", api: "chat-completions", path: null };
-const WHOLE: DeclaredRouteKey = { wire: "openai-compat", api: null, path: null };
-const RESPONSES: DeclaredRouteKey = { wire: "openai-compat", api: "responses", path: null };
+const CHAT: DeclaredRouteKey = { wire: WIRE.openaiCompat, api: "chat-completions", path: null };
+const WHOLE: DeclaredRouteKey = { wire: WIRE.openaiCompat, api: null, path: null };
+const RESPONSES: DeclaredRouteKey = { wire: WIRE.openaiCompat, api: "responses", path: null };
 
 /** The declarations a Custom connection holds before the migration, each stated as an older build wrote it. */
 const SAVED = [

@@ -9,7 +9,7 @@ import { BUDDY_PET_PACKS, BUDDY_STAT_ROOM, BUDDY_STATS } from "@orb/contracts/bu
 import { BUDDY_DEN_ROOMS } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { DARK_CUSTOM_THEME, LIGHT_TONE_THEME, present } from "@orb/testkit/iso";
+import { DARK_CUSTOM_THEME, LIGHT_TONE_THEME, nonEmpty, present } from "@orb/testkit/iso";
 import { PIXEL_SCENE_DEPTHS } from "@orb/ui/pixel-scene";
 import { TOKENS } from "@orb/ui/tokens";
 import type { Locator, Page, TestInfo } from "@playwright/test";
@@ -116,7 +116,7 @@ for (const width of [...PHONES, DESKTOP]) {
       throw new Error("the familiar's slot did not lay out");
     }
     expect(props.length).toBeGreaterThan(0);
-    const touching = props.filter(
+    const touching = nonEmpty(props).filter(
       (box) => box.x < familiar.x + familiar.width && familiar.x < box.x + box.width && box.y < familiar.y + familiar.height && familiar.y < box.y + box.height,
     );
     expect(touching).toEqual([]);

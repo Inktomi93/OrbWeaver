@@ -3,7 +3,7 @@
 // the readout as a code alone, so its reasons go to the operator's log; a warning the turn would raise rides the carriage
 // to the readout.
 import type { OpenAiCompatApi, ProviderDefInput } from "@orb/contracts/inference";
-import { providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { DIALECT, providerDefSchema, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -28,7 +28,7 @@ function serverOf(id: string, api: OpenAiCompatApi): ProviderDefInput {
     auth: "endpoint",
     catalog: "url",
     metered: false,
-    routes: [{ wire: "openai-compat", dialect: "openai-compatible", apis: [api], features: { reasoningChannel: "openrouter-block" } }],
+    routes: [{ wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: [api], features: { reasoningChannel: "openrouter-block" } }],
   };
 }
 
@@ -100,8 +100,8 @@ test("a connection addressed by a session route previews that route, even where 
     metered: false,
     features: { catalogReader: "anthropic", diagnostics: "anthropic" },
     routes: [
-      { wire: "agent-sdk", apis: ["agent-sdk"] },
-      { wire: "anthropic-messages", apis: ["anthropic-messages"] },
+      { wire: WIRE.agentSdk, apis: ["agent-sdk"] },
+      { wire: WIRE.anthropicMessages, apis: ["anthropic-messages"] },
     ],
   } satisfies ProviderDefInput);
   await root.services.connection.createAdminProvider({ principal, provider: server });

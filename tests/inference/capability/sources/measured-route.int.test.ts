@@ -5,7 +5,7 @@
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 
 import type { RouteKey } from "@orb/contracts/inference";
-import { modelIdSchema, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { modelIdSchema, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { measuredRows } from "#inference/capability/sources/measured/loader.ts";
@@ -30,7 +30,7 @@ test.for(MEASURED_MODELS)("%s: its measurements read on OpenRouter's chat route 
   // The control: the chat route reads at least one measured row for the model.
   expect(measuredRows({ ...query, route: chat }).length).toBeGreaterThan(0);
 
-  expect(measuredRows({ ...query, route: { ...chat, wire: "anthropic-messages", api: "anthropic-messages" } })).toEqual([]);
+  expect(measuredRows({ ...query, route: { ...chat, wire: WIRE.anthropicMessages, api: "anthropic-messages" } })).toEqual([]);
   expect(measuredRows({ ...query, route: { ...chat, api: "responses" } })).toEqual([]);
 });
 

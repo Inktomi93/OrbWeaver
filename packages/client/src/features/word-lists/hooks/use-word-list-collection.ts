@@ -7,7 +7,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { useQuery } from "@tanstack/react-query";
 import { useCollectionCount, useCreateWordList, useInvalidation, useTRPC } from "#data";
 import type { CollectionCount, CollectionInsight, CollectionMemberId } from "#lib";
-import { notify, phraseCount, readTextWithin, WORD_LISTS_GROUP_ID } from "#lib";
+import { notify, phraseCount, readTextWithin, WORD_LISTS_GROUP_ID, WORD_PHRASES_NAME } from "#lib";
 import { requestWordImport, selectCollectionMember, useCollectionSelection } from "#state";
 
 const wordListIdSchema = typeIdSchema(ID_PREFIX.wordList);
@@ -35,7 +35,7 @@ export function useWordListsInsights(): readonly CollectionInsight[] | undefined
         ? {}
         : { open: { label: `Open ${firstBan.name}`, memberId: firstBan.id, run: (): void => selectCollectionMember(WORD_LISTS_GROUP_ID, firstBan.id) } }),
     },
-    { id: "phrases", label: "Phrases", value: phraseCount(rows.reduce((sum, row) => sum + row.entryCount, 0)) },
+    { id: "phrases", label: WORD_PHRASES_NAME, value: phraseCount(rows.reduce((sum, row) => sum + row.entryCount, 0)) },
   ];
 }
 

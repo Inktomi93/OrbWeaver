@@ -14,10 +14,10 @@ import { assetUploadRefusalSchema, blobUrl, storedAssetSchema } from "@orb/contr
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { DEFAULT_UPLOAD_CAPS, UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
 import { ID_PREFIX } from "@orb/kit/ids";
-
 import type { ServedHold } from "@orb/testkit/ct";
 import { absenceWindow, holdServed, routeAuthConfig } from "@orb/testkit/ct";
 import { expect } from "@orb/testkit/ct-corpus";
+import { LAYOUT_SUBPIXEL_PX } from "@orb/testkit/iso";
 import { createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
 import {
@@ -690,7 +690,6 @@ interface Box {
   readonly height: number;
 }
 
-const SUBPIXEL_PX = 1;
 const MOST_LINES = 2;
 const LAYOUT_HEIGHT_PX = 900;
 const PHONE_WIDTH_PX = 390;
@@ -711,7 +710,7 @@ function expectSameBoxes(before: readonly Box[], after: readonly Box[]): void {
   for (const [at, box] of before.entries()) {
     const now = after[at];
     for (const edge of ["x", "y", "width", "height"] as const) {
-      expect(Math.abs((now?.[edge] ?? Number.NaN) - box[edge])).toBeLessThanOrEqual(SUBPIXEL_PX);
+      expect(Math.abs((now?.[edge] ?? Number.NaN) - box[edge])).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
     }
   }
 }
@@ -745,8 +744,8 @@ function layoutCase(width: number): AvatarCase {
       const shown = await client.readRefusalLine(line);
       expect(shown.ink).toBe(shown.destructiveInk);
       expect(shown.lines).toBeLessThanOrEqual(MOST_LINES);
-      expect(Math.abs(shown.left - (host?.x ?? Number.NaN))).toBeLessThanOrEqual(SUBPIXEL_PX);
-      expect(shown.width).toBeGreaterThanOrEqual((host?.width ?? Number.NaN) - SUBPIXEL_PX);
+      expect(Math.abs(shown.left - (host?.x ?? Number.NaN))).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
+      expect(shown.width).toBeGreaterThanOrEqual((host?.width ?? Number.NaN) - LAYOUT_SUBPIXEL_PX);
       expectSameBoxes(before, await boxesOf(identity.locator("*")));
 
       await pick(page, control, PICKED_FILE);

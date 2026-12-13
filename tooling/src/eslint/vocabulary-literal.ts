@@ -2,7 +2,7 @@
 // member instead (Spine-TypeScript-and-Patterns §3: one importable tuple per axis). The checker decides, never the
 // text: a literal is that vocabulary's member only where its slot is typed by the vocabulary, that is where the type it
 // is assigned, passed, returned, defaulted to or compared with holds every member (sentinels of its own beside them
-// allowed), or two or more members and nothing else under an annotation written from the vocabulary. The same text in any
+// allowed), or two or more members under an annotation written from the vocabulary. The same text in any
 // other slot (a log label, a header value, a field an SDK types) is another concept and passes. A collection probe
 // (`has`, `get`, `delete`, `includes`, `indexOf`, `lastIndexOf`) is the collection's member slot, and an element-access
 // key or the left operand of `in` is the slot of the keys its table names. A type position and a module specifier have
@@ -19,9 +19,10 @@
 // TypeScript interns a union by its members, so a subset slot's type cannot tell a narrowed vocabulary from another
 // vocabulary spelled alike (`ImageSpelling` holds two of the dialect's members). The slot's declared annotation
 // decides: a subset slot is the vocabulary's when its annotation names a type holding every member, reads the member
-// map, or is the `typeof` of a constant built from it. A subset slot with no annotation the rule can reach (a field a
-// zod schema infers, a value control flow narrowed, a literal type spelled in place) shows no lineage, so it passes;
-// `tsc` holds its spelling to the subset.
+// map, or is the `typeof` of a constant built from it. An unannotated constant is declared by its initializer, so
+// `const kind = warning.adjustment` reaches the property's annotation. A subset slot with no annotation the rule can
+// reach (a field a zod schema infers, a value control flow narrowed, a literal type spelled in place) shows no lineage,
+// so it passes; `tsc` holds its spelling to the subset.
 //
 // Each vocabulary is registered by its member map, an object whose properties name the members, at the one file that
 // declares it. A tuple-backed axis gets its member map beside the tuple at its home, checked total by
@@ -112,12 +113,21 @@ function derivesFrom(checker: ts.TypeChecker, node: ts.Node, vocabulary: Vocabul
   }
   if (ts.isIdentifier(node)) {
     const symbol = checker.getSymbolAtLocation(node);
-    if (symbol !== undefined && targetOf(checker, symbol) === vocabulary.symbol) {
+    const target = symbol === undefined ? undefined : targetOf(checker, symbol);
+    if (target === vocabulary.symbol) {
       return true;
+    }
+    // A tuple spread into another (`[...PLAIN_CHAT_WARNING_CODES, …]`) is read through its own initializer.
+    const declaration = target?.valueDeclaration;
+    if (depth < DERIVATION_DEPTH_MAX && declaration !== undefined && ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) {
+      return derivesFrom(checker, declaration.initializer, vocabulary, depth + 1);
     }
   }
   if (ts.isTypeQueryNode(node) && depth < DERIVATION_DEPTH_MAX) {
     return queryDerives(checker, node, vocabulary, depth);
+  }
+  if (ts.isIndexedAccessTypeNode(node) && depth < DERIVATION_DEPTH_MAX && propertyDerives(checker, node, vocabulary, depth)) {
+    return true;
   }
   return ts.forEachChild(node, (child) => derivesFrom(checker, child, vocabulary, depth)) === true;
 }
@@ -142,6 +152,16 @@ function queryDerives(checker: ts.TypeChecker, node: ts.TypeQueryNode, vocabular
     declaration.initializer !== undefined &&
     derivesFrom(checker, declaration.initializer, vocabulary, depth + 1)
   );
+}
+
+// A property read off a type (`ChatSettingsAdjustedWarning["adjustment"]`) derives when the property's annotation does.
+function propertyDerives(checker: ts.TypeChecker, node: ts.IndexedAccessTypeNode, vocabulary: Vocabulary, depth: number): boolean {
+  const index = checker.getTypeFromTypeNode(node.indexType);
+  const property = index.isStringLiteral() ? checker.getTypeFromTypeNode(node.objectType).getProperty(index.value) : undefined;
+  return (property?.declarations ?? []).some((declaration) => {
+    const annotation = annotationOf(declaration);
+    return annotation !== undefined && derivesFrom(checker, annotation, vocabulary, depth + 1);
+  });
 }
 
 // The annotation a declaration states its type by, or undefined when it states none.
@@ -173,8 +193,9 @@ const annotationsOf = (symbol: ts.Symbol | undefined): readonly ts.TypeNode[] =>
     return annotation === undefined ? [] : [annotation];
   });
 
-// A slot is typed by the vocabulary when it holds every member (sentinels of its own beside them allowed), or two or
-// more members and nothing else under an annotation written from the vocabulary. A slot of one member passes even then:
+// A slot is typed by the vocabulary when it holds every member, or two or more members under an annotation written from
+// the vocabulary; either may hold sentinels of its own beside them (`PROVIDER_COMPATIBILITY_MODE` beside the drop
+// classes). A slot of one member passes even then:
 // a generic instantiated at one member (`WireAddress<"agent-sdk">`) reaches an annotation that only mentions the
 // vocabulary (`api: ApiOf<W>`), and `tsc` holds the one spelling.
 function typedBy(checker: ts.TypeChecker, slot: Slot, vocabulary: Vocabulary, literal: string): boolean {
@@ -182,7 +203,7 @@ function typedBy(checker: ts.TypeChecker, slot: Slot, vocabulary: Vocabulary, li
   if (values === undefined || holdsEvery(values, vocabulary)) {
     return values !== undefined;
   }
-  const subset = values.size > 1 && values.has(literal) && [...values].every((value) => vocabulary.names.has(value));
+  const subset = vocabulary.names.has(literal) && values.has(literal) && [...values].filter((value) => vocabulary.names.has(value)).length > 1;
   return subset && slot.annotations.some((annotation) => derivesFrom(checker, annotation, vocabulary, 0));
 }
 
@@ -217,11 +238,21 @@ export const vocabularyLiteralRule: OrbRule = {
     if (active.length === 0) {
       return {};
     }
-    // The annotation a value is declared with: a name's declaration, or the property a member read reaches.
+    // The annotation a value is declared with: a name's declaration, or the property a member read reaches. An
+    // unannotated constant (`const kind = warning.adjustment`) is declared by its initializer, so the walk follows it.
+    const expressionAnnotations = (expression: ts.Expression, depth: number): readonly ts.TypeNode[] => {
+      const symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(expression) ? expression.name : expression);
+      const target = symbol === undefined ? undefined : targetOf(checker, symbol);
+      const annotations = annotationsOf(target);
+      const declaration = target?.valueDeclaration;
+      if (annotations.length > 0 || depth >= DERIVATION_DEPTH_MAX || declaration === undefined || !ts.isVariableDeclaration(declaration)) {
+        return annotations;
+      }
+      return declaration.initializer === undefined ? [] : expressionAnnotations(declaration.initializer, depth + 1);
+    };
     const declaredAnnotations = (node: TSESTree.Node): readonly ts.TypeNode[] => {
       const tsNode = toTs.get(node);
-      const symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(tsNode) ? tsNode.name : tsNode);
-      return symbol === undefined ? [] : annotationsOf(targetOf(checker, symbol));
+      return ts.isExpression(tsNode) ? expressionAnnotations(tsNode, 0) : [];
     };
     // The annotation the literal's contextual slot is declared with: a typed variable, an object property's signature,
     // a parameter, a function's return type or a `satisfies` type.

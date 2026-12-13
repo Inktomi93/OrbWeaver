@@ -655,3 +655,6 @@ export function guardedEditName(
   }
   return GUARDED_FIELD_NAMES[field];
 }
+
+/** First model setup's door that changes the model chat uses. */
+export const FIRST_MODEL_CHANGE_CHAT_NAME = "Change";

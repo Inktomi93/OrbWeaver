@@ -1,6 +1,7 @@
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
+import { readMember } from "../floor/instrument/member.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 
 // A case that only proves something is absent passes when its setup never reached the guard (Spine-Testing §3). It owes a
@@ -274,7 +275,7 @@ function flagOption(options: readonly unknown[], flag: "absence" | "literal", fa
   if (typeof option !== "object" || option === null || !(flag in option)) {
     return fallback;
   }
-  return Reflect.get(option, flag) === true;
+  return readMember(option, flag) === true;
 }
 
 const LITERAL_MESSAGE =

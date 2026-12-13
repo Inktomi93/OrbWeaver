@@ -19,7 +19,7 @@ import { useRef, useState } from "react";
 import { QueryBoundary, RowActionsMenu, SettingRowGroup, SettingSwitchRow, SettingTrackRow } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useTRPC } from "#data";
-import { rethrowUnlessTrpcFailure } from "#lib";
+import { DIALOG_VERBS, rethrowUnlessTrpcFailure } from "#lib";
 import { installedPluginControlId } from "#state";
 import { usePluginChatVisibility } from "../hooks/use-plugin-chat-visibility.ts";
 import type { PluginBundlePreview } from "../lib/plugin-bundle.ts";
@@ -194,7 +194,7 @@ export function PluginRow({ plugin, onApproved }: PluginRowProps): ReactElement 
                       // one place a person read a different verb for the same act (side-eye P2-7).
                       confirmLabel: "Remove plugin",
                       description: REMOVE_PLUGIN_DESCRIPTION,
-                      label: "Remove",
+                      label: DIALOG_VERBS.remove,
                       onConfirm: (): void => uninstall.mutate({ pluginId: plugin.id }),
                       title: `Remove "${plugin.name}"?`,
                     }}

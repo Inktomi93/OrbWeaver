@@ -1209,8 +1209,7 @@ function* functionChase(world: NativeWorld, frame: Frame, index: number, walk: W
  *  follows. */
 function* portFills(world: NativeWorld, port: InterfaceDeclaration): APIRequestGenerator<PortFills> {
   const key = nodeKey(port);
-  const memo = portFillMemo.get(world) ?? new Map<string, PortFills>();
-  portFillMemo.set(world, memo);
+  const memo = portFillMemo.getOrInsertComputed(world, () => new Map<string, PortFills>());
   const known = memo.get(key);
   if (known !== undefined) {
     return known;

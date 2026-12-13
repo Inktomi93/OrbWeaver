@@ -41,15 +41,15 @@ export function createReviewImport(ctx: PersonaContext): PersonaService["reviewI
         const name = mintPersonaName(persona.name.trim(), taken);
         taken.add(foldPersonaName(name));
         known.push({ ...identity, id: ctx.newPersonaId(), name });
-      } else if (!collisions.has(key)) {
-        collisions.set(key, {
+      } else {
+        collisions.getOrInsertComputed(key, () => ({
           key,
           name: persona.name,
           existingDescription: holder.description,
           incomingDescription: persona.description,
           differs: differingPersonaFields(identity, holder),
           keepBothName: mintPersonaName(persona.name.trim(), taken),
-        });
+        }));
       }
     }
     return [...collisions.values()];

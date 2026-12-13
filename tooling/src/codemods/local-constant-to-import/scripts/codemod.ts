@@ -10,6 +10,7 @@ import { isRecord } from "../../lib/plan.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
 const DEFAULT_PLAN_FILE = "codemod-local-constants.json";
+const NEWLINE_BYTE = 0x0a;
 
 interface ConstantMove {
   /** The constant's name. */
@@ -131,8 +132,14 @@ function isNameRebound(rootNode: SgNode<TS>, name: string, removed: SgNode<TS>):
 }
 
 /** The specifier a file imports the name with under its own spelling, when the file imports the constant instead of declaring it. */
-function importedSpecifier(rootNode: SgNode<TS>, name: string): SgNode<TS> | undefined {
-  return rootNode.findAll(IMPORT_SPECIFIER).find((specifier) => specifier.field("name")?.text() === name && specifier.field("alias") === null);
+function importedSpecifier(rootNode: SgNode<TS>, move: ConstantMove): SgNode<TS> | undefined {
+  // An import of the move's own binding from its home is the move done: a rerun leaves it.
+  const done = (specifier: SgNode<TS>): boolean =>
+    move.name === move.binding &&
+    specifier.inside({ rule: { kind: "import_statement", has: { field: "source", regex: `^["']${move.from.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}["']$` } } });
+  return rootNode
+    .findAll(IMPORT_SPECIFIER)
+    .find((specifier) => specifier.field("name")?.text() === move.name && specifier.field("alias") === null && !done(specifier));
 }
 
 /** The edit that drops a specifier: its whole import statement when it is the statement's only one, else the specifier from the list. */
@@ -169,17 +176,19 @@ function importEdits(rootNode: SgNode<TS>, needed: ReadonlyMap<string, ConstantM
   const missing = [...needed.values()].filter((entry) => !importsBinding(statements, entry.binding));
   const edits: Edit[] = [];
   const lines: string[] = [];
-  for (const entry of missing) {
-    const named = valueImportOf(statements, entry.from, edited);
+  // One module's bindings go on one import: the file's value import of it, else one new line.
+  for (const [from, entries] of Map.groupBy(missing, (entry) => entry.from)) {
+    const bindings = entries.map((entry) => entry.binding);
+    const named = valueImportOf(statements, from, edited);
     if (named === undefined) {
-      lines.push(`import { ${entry.binding} } from "${entry.from}";`);
+      lines.push(`import { ${bindings.join(", ")} } from "${from}";`);
       continue;
     }
     const names = named
       .children()
       .filter((child) => child.kind() === "import_specifier")
       .map((child) => child.text());
-    edits.push(named.replace(`{ ${[...names, entry.binding].join(", ")} }`));
+    edits.push(named.replace(`{ ${[...names, ...bindings].join(", ")} }`));
   }
   if (lines.length === 0) {
     return edits;
@@ -206,6 +215,8 @@ function referenceEdits(rootNode: SgNode<TS>, move: ConstantMove, removed: SgNod
 
 // One move's edits in one file: the removal and the rewritten references, with the import statement or list they touch.
 interface MoveEdits {
+  /** The edit that removes the declaration or the import specifier. */
+  readonly removal: Edit;
   readonly edits: readonly Edit[];
   readonly removedAt: number;
   readonly editedAt: number | undefined;
@@ -218,19 +229,22 @@ function declaredMove(rootNode: SgNode<TS>, declaration: SgNode<TS>, move: Const
     return undefined;
   }
   const first = leadingComments(statement).at(-1) ?? statement;
-  const removal = { startPos: first.range().start.index, endPos: statement.range().end.index, insertedText: "" };
-  return { edits: [removal, ...referenceEdits(rootNode, move, statement)], removedAt: statement.range().start.index, editedAt: undefined };
+  // The line goes with the statement, so the constants around it stay one block. Edit positions are UTF-8 byte offsets.
+  const end = statement.range().end.index;
+  const ends = new TextEncoder().encode(rootNode.text())[end] === NEWLINE_BYTE ? end + 1 : end;
+  const removal = { startPos: first.range().start.index, endPos: ends, insertedText: "" };
+  return { removal, edits: referenceEdits(rootNode, move, statement), removedAt: statement.range().start.index, editedAt: undefined };
 }
 
 /** The edits for a file that imports the constant: its specifier goes, its references are rewritten. */
 function importedMove(rootNode: SgNode<TS>, text: string, move: ConstantMove): MoveEdits | undefined {
-  const specifier = importedSpecifier(rootNode, move.name);
+  const specifier = importedSpecifier(rootNode, move);
   const removal = specifier === undefined ? undefined : specifierRemoval(specifier, text);
   if (specifier === undefined || removal === undefined || isNameRebound(rootNode, move.name, specifier)) {
     return undefined;
   }
   // A whole-statement removal also takes the statement out of the import list the binding may land on.
-  return { edits: [removal, ...referenceEdits(rootNode, move, specifier)], removedAt: removal.startPos, editedAt: specifier.parent()?.range().start.index };
+  return { removal, edits: referenceEdits(rootNode, move, specifier), removedAt: removal.startPos, editedAt: specifier.parent()?.range().start.index };
 }
 
 const codemod: Codemod<TS> = (root, options) => {
@@ -242,7 +256,8 @@ const codemod: Codemod<TS> = (root, options) => {
   const rootNode = root.root();
   const text = rootNode.text();
   const declarations = rootNode.findAll(TOP_LEVEL_CONST);
-  const edits: Edit[] = [];
+  const removals: Edit[] = [];
+  const references: Edit[] = [];
   const removed = new Set<number>();
   const edited = new Set<number>();
   const needed = new Map<string, ConstantMove>();
@@ -252,13 +267,16 @@ const codemod: Codemod<TS> = (root, options) => {
     if (done === undefined) {
       continue;
     }
-    edits.push(...done.edits);
+    removals.push(done.removal);
+    references.push(...done.edits);
     removed.add(done.removedAt);
     if (done.editedAt !== undefined) {
       edited.add(done.editedAt);
     }
     needed.set(move.binding, move);
   }
+  // A reference inside another moved constant's declaration leaves with that declaration (`MINUTE = 60 * SECOND`).
+  const edits = [...removals, ...references.filter((edit) => !removals.some((removal) => removal.startPos <= edit.startPos && edit.endPos <= removal.endPos))];
   if (edits.length === 0) {
     return Promise.resolve(null);
   }

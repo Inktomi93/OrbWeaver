@@ -41,6 +41,7 @@ const WEAVE_GLYPH = "art/web-weave/variants#weaveGlyphVariants";
 const CLOSED_BY_TYPE: Readonly<Record<string, readonly string[]>> = {
   "cap > artDecoration": [CARD],
   "clamp > lines": [TEXT],
+  "lines > truncate": [TEXT],
   "minHeight > size+stacked": [BUTTON],
   "minHeight > size+wrap": [BUTTON],
   "placed > cue": [PICTURE_BUTTON],
@@ -310,8 +311,7 @@ function soloErasures(recipes: readonly ComponentRecipe[]): ReadonlyMap<string, 
   const solo = new Map<string, Set<string>>();
   for (const recipe of recipes.filter(({ applied }) => applied.length === 1)) {
     const key = recipe.applied.map(tableKey).join("+");
-    const held = solo.get(key) ?? new Set<string>();
-    solo.set(key, held);
+    const held = solo.getOrInsertComputed(key, () => new Set<string>());
     for (const [pair, arm] of recipeErasures(recipe)) {
       held.add(armKey(pair, arm));
     }

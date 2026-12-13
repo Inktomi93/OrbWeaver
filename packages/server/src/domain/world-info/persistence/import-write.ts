@@ -361,10 +361,7 @@ async function bookLibraryOf(db: Db, ownerId: UserId): Promise<BookLibrary> {
   const owned = await loadOwnedBooksForDedup(db, ownerId);
   const library: BookLibrary = { byKey: new Map(), takenNames: owned.map((book) => book.name) };
   for (const book of owned) {
-    const key = bookContentKey(book);
-    if (!library.byKey.has(key)) {
-      library.byKey.set(key, { id: book.id, name: book.name, owned: true });
-    }
+    library.byKey.getOrInsert(bookContentKey(book), { id: book.id, name: book.name, owned: true });
   }
   return library;
 }

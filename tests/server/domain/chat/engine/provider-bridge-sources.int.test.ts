@@ -4,7 +4,7 @@
 // HERE, on the economics the engine writes: the source list arrives, and a result with none leaves the key off
 // (the same spread-if-present discipline the field has at every hop).
 
-import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { ownText, quietTurnAsk } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
@@ -46,10 +46,10 @@ async function citedResult(parts: readonly StreamPart[]): Promise<ChatResult> {
   const context: ResultContext = {
     model: testModelId("openrouter/test-model"),
     providerMetadataKey: "openrouter",
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
     route: {
       provider: testProviderId(OPENROUTER_PROVIDER_ID),
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       path: null,
       nativeChat: null,

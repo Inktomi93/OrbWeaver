@@ -900,7 +900,9 @@ class Builder {
       }),
       ...sites.intersectedLiterals.flatMap(({ literal, others }) => {
         // a ban, `when?: undefined`, holds no field of the type it intersects: it refuses the key
-        const members = own(literal.members.filter((member) => !(isPropertySignatureDeclaration(member) && BANS.has(member.type.kind))));
+        const members = own(
+          literal.members.filter((member) => !(isPropertySignatureDeclaration(member) && member.type !== undefined && BANS.has(member.type.kind))),
+        );
         return others.flatMap((base) => members.map((member) => ({ ...member, base })));
       }),
     ];

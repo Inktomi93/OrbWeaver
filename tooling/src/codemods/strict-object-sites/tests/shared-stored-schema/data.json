@@ -1,0 +1,11 @@
+[
+  {
+    "data": {
+      "declared": {
+        "strict": 1,
+        "strip": 2
+      }
+    },
+    "file": "theme.ts"
+  }
+]

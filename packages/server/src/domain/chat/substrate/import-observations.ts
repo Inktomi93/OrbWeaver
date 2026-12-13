@@ -33,8 +33,7 @@ export function importedObservationRows(
   const turns = new Map<number, ChatTurnId>();
   return pendingGenerationObservationsSchema.parse(ci.pendingGenerationObservations ?? []).map((row) => {
     const { sourceMessageId, sourceVariantId } = sourceIdsOf(row, identity);
-    const turnId = turns.get(row.turnIndex) ?? newChatTurnId();
-    turns.set(row.turnIndex, turnId);
+    const turnId = turns.getOrInsertComputed(row.turnIndex, () => newChatTurnId());
     return {
       ...row.leg,
       chatId: identity.chatId,

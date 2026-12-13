@@ -2,6 +2,7 @@
 // summary ring is intentionally absent. Raw protocol strings cross the redaction door before this module
 // constructs anything that may be written to a run slot.
 import { writeFile } from "node:fs/promises";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import type { Page } from "@playwright/test";
 import type {
   BrowserNetworkCookie,
@@ -17,8 +18,6 @@ import type { NetworkBodyInput, NetworkCookieInput, RawNetworkEvidence } from ".
 import { redactNetworkEvidence } from "./har-redaction.ts";
 import type { NetworkHarWriteReceipt } from "./network-har-receipt.ts";
 import { networkHarReceipt } from "./network-har-receipt.ts";
-
-const MS_PER_SECOND = 1000;
 
 function responseFor(record: BrowserNetworkRecord): BrowserNetworkResponse {
   if (record.response !== null) {

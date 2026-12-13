@@ -3,6 +3,7 @@
 // (`fetchJson` here, `wrapFetch`, driven by `language-model/reply-body-guard.test.ts`). A credential a JSON body spells as `\u`
 // escapes and that straddles the cut leaves neither half in the message.
 
+import { WIRE } from "@orb/contracts/inference";
 import { ownText, ProviderError } from "@orb/inference";
 import { createFrozenClock } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -31,7 +32,7 @@ test("a credential a JSON error body spells as escapes and that straddles the sa
     signal: new AbortController().signal,
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: ownText`credit read`,
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
   }).catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(ProviderError);
   const message = failure instanceof Error ? failure.message : "";
@@ -70,7 +71,7 @@ test("a markup tag a JSON error body spells as escapes is read as the tag it is,
     signal: new AbortController().signal,
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: ownText`credit read`,
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
   }).catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(ProviderError);
   const message = failure instanceof Error ? failure.message : "";
@@ -103,7 +104,7 @@ test("a probe that answers on any status reads a huge body to its cap and cancel
     signal: new AbortController().signal,
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: ownText`probe`,
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
     answerAnyStatus: true,
   });
   expect(answer).toMatchObject({ status: 501, json: null });
@@ -135,7 +136,7 @@ test("a probe body that arrives in several chunks and ends under the cap is read
     signal: new AbortController().signal,
     secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
     label: ownText`probe`,
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
     answerAnyStatus: true,
   });
   expect(answer).toMatchObject({ status: 200, json: { first: "one", second: "two" } });

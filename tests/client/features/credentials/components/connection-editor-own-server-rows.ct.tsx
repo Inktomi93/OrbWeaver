@@ -19,6 +19,7 @@ import {
   PROVIDER_ITEM_REPLAYS,
   REASONING_ITEM_REPLAYS,
   VLLM_PROVIDER_ID,
+  WIRE,
 } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -246,8 +247,8 @@ test("a vLLM row keeps the envelope when its tokenize endpoint is declared other
     label: VLLM_LABEL,
     declared: {
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { tokenizeApi: "llama-cpp" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { tokenizeApi: "llama-cpp" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { tokenizeApi: "llama-cpp" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { tokenizeApi: "llama-cpp" } },
       ],
     },
   });
@@ -269,8 +270,8 @@ test("a llama.cpp row is offered the envelope on its chat route whatever tokeniz
     label: LLAMA_CPP_LABEL,
     declared: {
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { tokenizeApi: "vllm" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { tokenizeApi: "vllm" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { tokenizeApi: "vllm" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { tokenizeApi: "vllm" } },
       ],
     },
   });

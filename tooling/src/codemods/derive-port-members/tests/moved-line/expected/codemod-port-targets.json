@@ -1,0 +1,14 @@
+{
+ "targets": [
+  {
+   "kind": "derive",
+   "form": "member",
+   "file": "a.ts",
+   "row": "a.ts:MixedPort.create",
+   "members": ["create"],
+   "type": "SessionsService[\"create\"]",
+   "imports": [{ "name": "SessionsService", "from": "./door/service.ts" }],
+   "exports": []
+  }
+ ]
+}

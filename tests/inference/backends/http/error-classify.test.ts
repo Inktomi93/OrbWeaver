@@ -4,6 +4,7 @@
 // under `input`/`prompt`. A 400 that carries neither stays `invalid`.
 
 import { APICallError, JSONParseError, TypeValidationError } from "@ai-sdk/provider";
+import { WIRE } from "@orb/contracts/inference";
 import type { ProviderError } from "@orb/inference";
 import { ownText } from "@orb/inference";
 import { createFrozenClock } from "@orb/testkit/iso";
@@ -174,11 +175,11 @@ test("a 503 the vendor says not to retry is not retried, and the same answer wit
 
 test("the vendor's retry refusal is read in any spelling of its header name and of its value, and a retry it allows changes nothing", () => {
   for (const headers of [{ ["X-Should-Retry"]: "false" }, { ["x-should-retry"]: " False " }]) {
-    expect(classifyHttpAnswer(503, "", "openai-compat", headers)).toEqual({ kind: "server", retryable: false });
+    expect(classifyHttpAnswer(503, "", WIRE.openaiCompat, headers)).toEqual({ kind: "server", retryable: false });
   }
   // A vendor that says retry is not read: only a refusal is, and a status that never retried has nothing to clear.
-  expect(classifyHttpAnswer(503, "", "openai-compat", { ["x-should-retry"]: "true" })).toEqual({ kind: "server", retryable: true });
-  expect(classifyHttpAnswer(400, "", "openai-compat", { ["x-should-retry"]: "false" })).toEqual({ kind: "invalid", retryable: false });
+  expect(classifyHttpAnswer(503, "", WIRE.openaiCompat, { ["x-should-retry"]: "true" })).toEqual({ kind: "server", retryable: true });
+  expect(classifyHttpAnswer(400, "", WIRE.openaiCompat, { ["x-should-retry"]: "false" })).toEqual({ kind: "invalid", retryable: false });
 });
 
 /** What a fetch raises when the endpoint cannot be reached: undici wraps the system error in `TypeError: fetch failed`. */

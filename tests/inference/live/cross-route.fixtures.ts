@@ -35,6 +35,7 @@ import {
   OPENAI_PROVIDER_ID,
   OPENROUTER_PROVIDER_ID,
   turnsOf,
+  WIRE,
   WIRE_ADDS_THINKING_BUDGET,
   WIRE_DEFS,
   WIRES,
@@ -582,15 +583,15 @@ function replayResponse(request: Request): Response {
     return recorded === undefined ? Response.json({ error: { message: "the replay scripts no read" } }, { status: 404 }) : Response.json(recorded);
   }
   if (path.endsWith("/responses")) {
-    return eventResponse(hostedScript({ wire: "openai-compat", api: "responses" }, { ...REPLAY_SCRIPT, stop: "stop" }));
+    return eventResponse(hostedScript({ wire: WIRE.openaiCompat, api: "responses" }, { ...REPLAY_SCRIPT, stop: "stop" }));
   }
   if (path.endsWith("/messages")) {
-    return eventResponse(hostedScript({ wire: "anthropic-messages", api: "anthropic-messages" }, { ...REPLAY_SCRIPT, stop: "end_turn" }));
+    return eventResponse(hostedScript({ wire: WIRE.anthropicMessages, api: "anthropic-messages" }, { ...REPLAY_SCRIPT, stop: "end_turn" }));
   }
   if (path.includes(":streamGenerateContent")) {
-    return eventResponse(hostedScript({ wire: "google-generative-ai", api: "google-generative-ai" }, { ...REPLAY_SCRIPT, stop: "stop" }));
+    return eventResponse(hostedScript({ wire: WIRE.googleGenerativeAi, api: "google-generative-ai" }, { ...REPLAY_SCRIPT, stop: "stop" }));
   }
-  return eventResponse(hostedScript({ wire: "openai-compat", api: "chat-completions" }, { ...REPLAY_SCRIPT, stop: "stop" }));
+  return eventResponse(hostedScript({ wire: WIRE.openaiCompat, api: "chat-completions" }, { ...REPLAY_SCRIPT, stop: "stop" }));
 }
 
 /** The composed root with the wire-capture ring on and the vendor scripted, for the offline replay. */
@@ -620,13 +621,10 @@ type CredentialId = Awaited<ReturnType<ServerTestHarness["services"]["credential
 const CREDENTIALS = new WeakMap<ServerTestHarness, Map<string, Promise<CredentialId>>>();
 
 function credentialFor(root: ServerTestHarness, providerId: string, key: string): Promise<CredentialId> {
-  const byProvider = CREDENTIALS.get(root) ?? new Map<string, Promise<CredentialId>>();
-  CREDENTIALS.set(root, byProvider);
-  const stored =
-    byProvider.get(providerId) ??
-    root.principalFor(root.ownerId).then(async (principal) => (await root.services.credentials.add({ principal, provider: providerId, key })).id);
-  byProvider.set(providerId, stored);
-  return stored;
+  const byProvider = CREDENTIALS.getOrInsertComputed(root, () => new Map<string, Promise<CredentialId>>());
+  return byProvider.getOrInsertComputed(providerId, () =>
+    root.principalFor(root.ownerId).then(async (principal) => (await root.services.credentials.add({ principal, provider: providerId, key })).id),
+  );
 }
 
 /** The connection's stored declaration: the model's kind, and on an OpenRouter chat or Responses route the echo ask. */
@@ -642,10 +640,8 @@ const CONNECTIONS = new WeakMap<ServerTestHarness, Map<string, Promise<Resolved<
 
 /** The route's connection on this root, created on its first turn. */
 export function connectionOn(root: ServerTestHarness, route: LiveRoute, key: string): Promise<Resolved<"chat">> {
-  const byRoute = CONNECTIONS.get(root) ?? new Map<string, Promise<Resolved<"chat">>>();
-  CONNECTIONS.set(root, byRoute);
-  const connection = byRoute.get(route.label) ?? createConnection(root, route, key);
-  byRoute.set(route.label, connection);
+  const byRoute = CONNECTIONS.getOrInsertComputed(root, () => new Map<string, Promise<Resolved<"chat">>>());
+  const connection = byRoute.getOrInsertComputed(route.label, () => createConnection(root, route, key));
   return connection;
 }
 
@@ -1044,7 +1040,7 @@ function statedFacts(stated: Exclude<StatedTurn, { readonly refused: true }>): P
 }
 
 function cacheFacts(turn: CrossRouteTurn, connection: Resolved<"chat">, generation: GenerationCapability): object {
-  if (turn !== "cache-write-then-read" || connection.api === "agent-sdk") {
+  if (turn !== "cache-write-then-read" || connection.api === WIRE.agentSdk) {
     return {};
   }
   const turns = turnsOf(generation);

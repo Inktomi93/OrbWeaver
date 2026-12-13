@@ -3,7 +3,7 @@
 // Each suite passes its own root builder.
 import { join } from "node:path";
 import type { AgentSdkAuth, ProviderAuth, ProviderDef } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, isAgentSdkAuth, PROVIDER_AUTHS, providerIdSchema } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, isAgentSdkAuth, PROVIDER_AUTHS, providerIdSchema, WIRE } from "@orb/contracts/inference";
 import type { CLAUDE_RUNTIME_ENV_KNOBS } from "@orb/contracts/preset";
 import {
   ANTHROPIC_API_KEY_ENV,
@@ -212,7 +212,7 @@ export async function otherSignInIsRefused(rootFor: RootFor, auth: RefusedAuth):
   const owner = await root.internalCallerFor(root.ownerId);
   const providerId = providerIdSchema.parse(`relay-${auth}`);
   await owner.connection.createAdminProvider({
-    provider: makeProviderRowInput(providerId, { wire: "agent-sdk", dialect: undefined, auth, apis: ["agent-sdk"] }),
+    provider: makeProviderRowInput(providerId, { wire: WIRE.agentSdk, dialect: undefined, auth, apis: ["agent-sdk"] }),
   });
   const connectionId = await savedConnection(root, providerId, null, REFUSED_AUTH_URLS[auth]);
   await expect(root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId })).rejects.toMatchObject({

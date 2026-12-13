@@ -2,7 +2,7 @@
 // @subject packages/inference/src/backends/agent-sdk/runner.ts
 import type { Wire } from "@orb/contracts/inference";
 
-import { CUSTOM_OPENAI_PROVIDER_ID, NORMALIZED_FINISH_REASONS, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, NORMALIZED_FINISH_REASONS, OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -19,7 +19,7 @@ const REPLY = DELTAS.join("");
 const COMPLETE: ChatScript = { deltas: DELTAS, stop: "stop", tokensIn: 11, tokensOut: 7 };
 
 function terminatedScript(wire: Wire): ChatScript {
-  return wire === "anthropic-messages" ? { ...COMPLETE, stop: "end_turn" } : COMPLETE;
+  return wire === WIRE.anthropicMessages ? { ...COMPLETE, stop: "end_turn" } : COMPLETE;
 }
 
 for (const route of CONFORMANCE_CHAT_ROUTES) {
@@ -66,7 +66,7 @@ test("openai-compat/chat-completions — the plain dialect's cut is truncated, n
   // wire CAN tell: the SDK's own sentence names the end, so the reducer must classify it `truncated`.
   const { error, value } = await settledProviderError(() =>
     driveChat(
-      { wire: "openai-compat", api: "chat-completions" },
+      { wire: WIRE.openaiCompat, api: "chat-completions" },
       { providerId: CUSTOM_OPENAI_PROVIDER_ID, script: { deltas: DELTAS, stop: null, tokensIn: 11, tokensOut: 7 } },
     ),
   );
@@ -82,7 +82,7 @@ test("openai-compat/chat-completions — the OpenAI dialect's cut is truncated t
   // already reads as a cut. The kind and retryability are the plain dialect's; only the sentence is ours.
   const { error, value } = await settledProviderError(() =>
     driveChat(
-      { wire: "openai-compat", api: "chat-completions" },
+      { wire: WIRE.openaiCompat, api: "chat-completions" },
       { providerId: OPENAI_PROVIDER_ID, script: { deltas: DELTAS, stop: null, tokensIn: 11, tokensOut: 7 } },
     ),
   );
