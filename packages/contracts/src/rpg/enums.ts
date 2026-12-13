@@ -43,6 +43,8 @@ export type RpgCheckpointTrigger = (typeof RPG_CHECKPOINT_TRIGGERS)[number];
 export const RPG_SNAPSHOT_KINDS = ["turn", "hand", "bookmark"] as const;
 type RpgSnapshotKind = (typeof RPG_SNAPSHOT_KINDS)[number];
 export const RPG_SNAPSHOT_KIND = { turn: "turn", hand: "hand", bookmark: "bookmark" } as const satisfies { readonly [K in RpgSnapshotKind]: K };
+/** The snapshot kinds a checkpoint may pin: only its own bookmark copy, never a beat. */
+export const RPG_CHECKPOINT_SNAPSHOT_KINDS = [RPG_SNAPSHOT_KIND.bookmark] as const;
 
 // The TRACKER axes. These four tuples ARE the design: pool/meter/cast-field/band-orb/widget were never five
 // concepts, they are one def read along these axes.

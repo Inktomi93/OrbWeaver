@@ -1,0 +1,1 @@
+{ "moves": [{ "row": "packages/server/src/domain/admin/guards/guard.ts:isOwner", "to": "packages/server/src/domain/admin/substrate/owner.ts" }] }

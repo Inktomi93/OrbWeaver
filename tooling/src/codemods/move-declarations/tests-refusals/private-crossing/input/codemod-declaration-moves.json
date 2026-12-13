@@ -1,0 +1,1 @@
+{ "moves": [{ "row": "packages/server/src/domain/assets/persistence/queries.ts:ownedAssetForGallery", "to": "packages/server/src/domain/gallery/persistence/gallery.ts" }] }

@@ -91,6 +91,32 @@ const TREE = {
     // the type home alone reads it: the lowest area is the one its reader may import
     "export const contractCap = (value: number): number => value - 1;",
   ].join("\n"),
+  // an engine in a product-named area: it names no contracts type and reads one kit module, so it extends that module
+  "packages/contracts/src/identity/handle.ts": [
+    'import { slugify } from "../../../kit/src/slug/index.ts";',
+    "export const handleOf = (value: string): string => slugify(value);",
+  ].join("\n"),
+  "packages/kit/src/slug/index.ts": "export const slugify = (value: string): string => value.toLowerCase();",
+  // a wire-meaning form: it names a contracts type, so two packages computing it keep it in contracts
+  "packages/contracts/src/chat/label.ts": [
+    'import type { ChatRoom } from "./room.ts";',
+    "export const roomLabel = (room: ChatRoom): string => room.name;",
+    // it reads a contracts value and names no type: a ruling picks
+    'export const LABEL_MARK = "#";',
+    "export const markLabel = (value: string): string => LABEL_MARK + value;",
+    // a constant both packages read names no type and is no engine: wire vocabulary, it stays
+    'export const LABEL_HEADER = "x-label";',
+    // logic naming no type that chat, the domain its area names, computes itself: shared product logic, it stays
+    "export const chatBadge = (count: number): string => String(count);",
+  ].join("\n"),
+  // the same shape the chat domain never reads, only the server entry: an engine, kit's
+  "packages/contracts/src/chat/stamp.ts": "export const stampOf = (id: string): string => id;",
+  // an engine no kit module reads, whose kit module a ruling named
+  "packages/contracts/src/import/index.ts": "export const commonWrapper = (paths: readonly string[]): string => paths.join();",
+  // read by two serde modules: no domain names its area, so the shared serde lib holds it (D376)
+  "packages/contracts/src/versioned/index.ts": "export const liftForward = (version: number): number => version + 1;",
+  // read by two serde modules in rpg's vocabulary: rpg's codec, which 5414 founds
+  [`${RPG}/codec.ts`]: "export const rpgFields = (count: number): number => count;",
   // the session area is the sessions domain's vocabulary, though their names differ
   "packages/contracts/src/session/view.ts": "export const sessionView = (id: string): string => id;",
   [`${DOMAIN}/sessions/index.ts`]: "export const sessionsDomain = 1;",
@@ -126,14 +152,22 @@ const TREE = {
       "text/both.ts": ["pair"],
       "stats/spend.ts": ["spendOf"],
       "inference/reads.ts": ["sharedCap"],
+      "identity/handle.ts": ["handleOf"],
+      "chat/label.ts": ["roomLabel", "markLabel"],
     }),
     'import type { ChatRoom } from "../../../../../contracts/src/chat/room.ts";',
     "declare const room: ChatRoom;",
-    "export const played = [repairSheet({ hp: 1 }), healSheet({ hp: 1 }), viewSheet({ hp: 1 }), sheetLabel({ hp: 1 }), sheetKey({ hp: 1 }), buildPrompt(), HP_LIMIT, START_HP, typedHp(1), lower(squeeze('A')), pair({ hp: 1 }, room), spendOf(room), linkedHp(1), buildNotes(), cacheHp(1), serdeHp(1), sharedCap(1)];",
+    "export const played = [repairSheet({ hp: 1 }), healSheet({ hp: 1 }), viewSheet({ hp: 1 }), sheetLabel({ hp: 1 }), sheetKey({ hp: 1 }), buildPrompt(), HP_LIMIT, START_HP, typedHp(1), lower(squeeze('A')), pair({ hp: 1 }, room), spendOf(room), linkedHp(1), buildNotes(), cacheHp(1), serdeHp(1), sharedCap(1), handleOf('h'), roomLabel(room), markLabel('n')];",
   ].join("\n"),
   [`${DOMAIN}/chat/verbs/send.ts`]: [
-    reads(FROM_DOMAIN, { "rpg/index.ts": ["sheetLabel"], "text/trim.ts": ["lower"], "text/both.ts": ["pair"], "stats/spend.ts": ["spendOf"] }),
-    "export const sent = [sheetLabel({ hp: 2 }), lower('B'), pair({ hp: 2 }, { name: 'c' }), spendOf({ name: 'd' })];",
+    reads(FROM_DOMAIN, {
+      "rpg/index.ts": ["sheetLabel"],
+      "text/trim.ts": ["lower"],
+      "text/both.ts": ["pair"],
+      "stats/spend.ts": ["spendOf"],
+      "chat/label.ts": ["chatBadge"],
+    }),
+    "export const sent = [sheetLabel({ hp: 2 }), lower('B'), pair({ hp: 2 }, { name: 'c' }), spendOf({ name: 'd' }), chatBadge(2)];",
   ].join("\n"),
   // a stats domain folder, so stats is a domain name
   [`${DOMAIN}/stats/index.ts`]: "export const statsDomain = 1;",
@@ -142,16 +176,40 @@ const TREE = {
     "export const routed = [sheetKey({ hp: 4 }), sheetRoute({ hp: 4 }), sessionView('s')];",
   ].join("\n"),
   "packages/server/src/infra/cache/sheet.ts": [reads(FROM_MODULE, { "rpg/index.ts": ["cacheHp"] }), "export const cached = cacheHp(5);"].join("\n"),
-  "packages/server/src/primitives/serde/chat/index.ts": [reads(FROM_DOMAIN, { "rpg/index.ts": ["serdeHp"] }), "export const chatSerde = serdeHp(6);"].join(
-    "\n",
-  ),
+  "packages/server/src/primitives/serde/chat/index.ts": [
+    reads(FROM_DOMAIN, { "rpg/index.ts": ["serdeHp"], "versioned/index.ts": ["liftForward"], "rpg/codec.ts": ["rpgFields"] }),
+    "export const chatSerde = [serdeHp(6), liftForward(1), rpgFields(1)];",
+  ].join("\n"),
+  "packages/server/src/primitives/serde/card/index.ts": [
+    reads(FROM_DOMAIN, { "versioned/index.ts": ["liftForward"], "rpg/codec.ts": ["rpgFields"] }),
+    "export const cardSerde = [liftForward(2), rpgFields(2)];",
+  ].join("\n"),
+  "packages/server/src/entry/boot/stamp.ts": [
+    reads(FROM_MODULE, { "chat/stamp.ts": ["stampOf"], "chat/label.ts": ["LABEL_HEADER"], "import/index.ts": ["commonWrapper"] }),
+    "export const stamped = [stampOf('s'), LABEL_HEADER, commonWrapper(['a'])];",
+  ].join("\n"),
   "packages/client/src/view.ts": [
-    reads(FROM_CLIENT, { "text/trim.ts": ["clientOnly", "squeeze"], "rpg/index.ts": ["START_HP", "viewSheet"] }),
-    "export const shown = [clientOnly('a'), squeeze('b'), viewSheet({ hp: 3 }), START_HP];",
+    reads(FROM_CLIENT, {
+      "text/trim.ts": ["clientOnly", "squeeze"],
+      "rpg/index.ts": ["START_HP", "viewSheet"],
+      "identity/handle.ts": ["handleOf"],
+      "chat/label.ts": ["roomLabel", "markLabel", "LABEL_HEADER", "chatBadge"],
+      "chat/stamp.ts": ["stampOf"],
+      "import/index.ts": ["commonWrapper"],
+    }),
+    "export const shown = [clientOnly('a'), squeeze('b'), viewSheet({ hp: 3 }), START_HP, handleOf('H'), roomLabel({ name: 'r' }), markLabel('m'), LABEL_HEADER, chatBadge(1), stampOf('t'), commonWrapper(['b'])];",
   ].join("\n"),
   "packages/client/src/features/rpg/lib/meter.ts": [reads(FROM_DOMAIN, { "text/trim.ts": ["featureOnly"] }), "export const meter = featureOnly('m');"].join(
     "\n",
   ),
+  // only the rpg schema file reads these: the tuple an enum column takes stays in contracts (D34), and the other value
+  // lands in that schema file, never in a new one
+  "packages/contracts/src/rpg/kinds.ts": 'export const CHECKPOINT_KINDS = ["bookmark"] as const;\nexport const CHECKPOINT_LIMIT = 3;',
+  "packages/db/src/schema/rpg.ts": [
+    reads(FROM_AREA, { "rpg/kinds.ts": ["CHECKPOINT_KINDS", "CHECKPOINT_LIMIT"] }),
+    "const text = (name: string, options: { readonly enum: readonly string[] }): string => name + options.enum.join();",
+    "export const rpgTable = { kind: text('kind', { enum: CHECKPOINT_KINDS }), limit: CHECKPOINT_LIMIT };",
+  ].join("\n"),
   "packages/db/src/query/list.ts": [reads(FROM_AREA, { "text/trim.ts": ["dbOnly"] }), "export const listed = dbOnly('d');"].join("\n"),
   "packages/inference/src/plan/axis.ts": [reads(FROM_AREA, { "inference/reads.ts": ["capOf", "sharedCap"] }), "export const axis = capOf(sharedCap(1));"].join(
     "\n",
@@ -184,33 +242,45 @@ test("each contracts function gets its home from its whole-program consumers, an
     "function cacheHp server|rpg|infra||rpg package:rpg",
     "function capHp server|rpg|||rpg package:rpg",
     "function capOf inference|||| package:inference",
+    "function chatBadge client,server|chat|||chat contracts:",
     "function clampHp server|rpg||engine.ts:floorHp|rpg contracts:",
     "function clientOnly client|||| package:client",
+    "function commonWrapper client,server||entry|| kit:",
     "function contractCap inference|||| package:inference",
     "function dbOnly db|||| package:db",
     "function featureOnly client|||| package:client",
     "function floorHp |||engine.ts:viewSheet|rpg contracts:",
+    "function handleOf client,server|rpg||| kit:",
     "function healSheet server|rpg|||rpg package:rpg",
     "function keyPart server|rpg|||rpg package:rpg",
+    "function liftForward server||primitives|| primitives:",
     "function linkedHp server|rpg|||rpg package:rpg",
     "function lower server|chat,rpg||| primitives:",
+    "function markLabel client,server|rpg|||chat contracts:",
     "function noteHp server|rpg|||rpg package:rpg",
     "function pair server|chat,rpg|||chat,rpg needs-ruling:chat,rpg",
     "function promptHp server|rpg|||rpg package:rpg",
     "function repairSheet server|rpg|||rpg package:rpg",
+    "function roomLabel client,server|rpg|||chat contracts:",
+    "function rpgFields server||primitives||rpg package:rpg",
     "function serdeHp server|rpg|primitives||rpg package:rpg",
     "function sessionView server||transport||sessions package:sessions",
-    "function sharedCap inference,server|rpg||| contracts:",
+    "function sharedCap inference,server|rpg||| kit:",
     "function sheetKey server|rpg|transport||rpg package:rpg",
     "function sheetLabel server|chat,rpg|||rpg owner-injected:rpg",
     "function sheetRoute server||transport||rpg package:rpg",
     "function spendOf server|chat,rpg|||stats owner-injected:stats",
-    "function squeeze client,server|rpg||| contracts:",
+    "function squeeze client,server|rpg||| kit:",
+    "function stampOf client,server||entry||chat kit:",
     "function truncHp server|rpg|||rpg package:rpg",
     "function typedHp server|rpg||engine.ts:TypedHp|rpg contracts:",
     "function unreadHelper ||||rpg unread:",
     "function viewSheet client,server|rpg|||rpg contracts:",
+    "value CHECKPOINT_KINDS db|||rpg.ts:3|rpg contracts:",
+    "value CHECKPOINT_LIMIT db||||rpg package:db",
     "value HP_LIMIT server|rpg|||rpg package:rpg",
+    "value LABEL_HEADER client,server||entry||chat contracts:",
+    "value LABEL_MARK |||label.ts:markLabel|chat contracts:",
     "value START_HP client,server|rpg|||rpg contracts:",
   ]);
   // a declaration that leaves with no planned file says why, and one the law places in no single file lists the options
@@ -218,8 +288,29 @@ test("each contracts function gets its home from its whole-program consumers, an
     report.functions
       .flatMap(({ name, blockedBy, options }) => (blockedBy === null ? [] : [`${name}: ${blockedBy}${options.length > 0 ? ` ${options.join(" | ")}` : ""}`]))
       .toSorted(),
-  ).toEqual(["pair: needs-ruling", "sheetLabel: ports-tier", "spendOf: ports-tier"]);
+  ).toEqual([
+    "pair: needs-ruling",
+    // D376: rpg's vocabulary two serde modules read waits for rpg's codec folder
+    "rpgFields: placement-rule:codec packages/server/src/domain/rpg/codec/codec.ts",
+    "sharedCap: needs-ruling a new kit module named for its job",
+    "sheetLabel: ports-tier",
+    "spendOf: ports-tier",
+    "squeeze: needs-ruling a new kit module named for its job",
+    // an engine the chat domain never computes, though chat's area holds it
+    "stampOf: needs-ruling a new kit module named for its job",
+  ]);
+  // the checker's form decides kit against contracts: a contracts type keeps a row, a contracts value asks a ruling
+  // that names it, and an engine reads only kit
+  expect(
+    report.functions
+      .filter(({ name }) => ["handleOf", "markLabel", "roomLabel"].includes(name))
+      .map(({ name, form }) => `${name} types=${form.types.join(",")} values=${form.values.join(",")} kit=${form.kit.join(",")}`)
+      .toSorted(),
+  ).toEqual(["handleOf types= values= kit=slug", "markLabel types= values=LABEL_MARK kit=", "roomLabel types=ChatRoom values= kit="]);
   expect(report.functionPlan.moves.map(({ row, to }) => `${row} -> ${to}`).toSorted()).toEqual([
+    "packages/contracts/src/identity/handle.ts:handleOf -> packages/kit/src/slug/index.ts",
+    // the kit module a ruling named, founded by the move
+    "packages/contracts/src/import/index.ts:commonWrapper -> packages/kit/src/archive-paths/index.ts",
     "packages/contracts/src/inference/reads.ts:capOf -> packages/inference/src/plan/reads.ts",
     "packages/contracts/src/inference/reads.ts:contractCap -> packages/inference/src/contract/reads.ts",
     "packages/contracts/src/rpg/engine.ts:HP_LIMIT -> packages/server/src/domain/rpg/substrate/engine.ts",
@@ -237,10 +328,14 @@ test("each contracts function gets its home from its whole-program consumers, an
     "packages/contracts/src/rpg/engine.ts:sheetKey -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:sheetRoute -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:truncHp -> packages/server/src/domain/rpg/substrate/engine.ts",
+    // the schema file that reads it, named for its producer domain
+    "packages/contracts/src/rpg/kinds.ts:CHECKPOINT_LIMIT -> packages/db/src/schema/rpg.ts",
     "packages/contracts/src/session/view.ts:sessionView -> packages/server/src/domain/sessions/substrate/view.ts",
     "packages/contracts/src/text/trim.ts:clientOnly -> packages/client/src/lib/trim.ts",
     "packages/contracts/src/text/trim.ts:dbOnly -> packages/db/src/query/trim.ts",
     "packages/contracts/src/text/trim.ts:featureOnly -> packages/client/src/features/rpg/lib/trim.ts",
     "packages/contracts/src/text/trim.ts:lower -> packages/server/src/primitives/text/index.ts",
+    // two serde modules read it and no domain names its area: the shared serde lib (D376)
+    "packages/contracts/src/versioned/index.ts:liftForward -> packages/server/src/primitives/serde/lib/versioned.ts",
   ]);
 });
