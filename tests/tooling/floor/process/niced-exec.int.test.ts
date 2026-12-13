@@ -21,8 +21,12 @@ import { pidAlive } from "@orb/tooling/floor/artifacts/run-retention";
 import { listProcesses, processGroupId } from "@orb/tooling/floor/host/platform";
 import { runNicedSync } from "@orb/tooling/floor/process/proc";
 import { TOOLING_PRIORITY } from "@orb/tooling/floor/process/process-priority";
+import { z } from "zod";
 import { spawnedPid } from "../../_child-pid.ts";
 import { scaledBudget } from "../../_load-budget.ts";
+
+/** What the in-process script prints: the full-priority child's reading, the niced child's, and the caller's own priority. */
+const priorityReadSchema = z.object({ full: z.string(), niced: z.string(), callerPriority: z.number() });
 
 const REPO_ROOT = new URL("../../../../", import.meta.url);
 const NICED_EXEC_PATH = `${REPO_ROOT.pathname}tooling/src/floor/process/niced-exec.ts`;
@@ -82,7 +86,7 @@ test("under runTool, a full-priority child stays at the caller's priority while 
   });
 
   const result = execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" });
-  const parsed = JSON.parse(result) as { full: string; niced: string; callerPriority: number };
+  const parsed = priorityReadSchema.parse(JSON.parse(result));
 
   expect(String(parsed.callerPriority), "runTool must never touch the caller's own priority").toBe(ambientPriority);
   expect(parsed.full, "a full-priority child inherits the CALLER's own priority, never a niced leftover").toBe(ambientPriority);

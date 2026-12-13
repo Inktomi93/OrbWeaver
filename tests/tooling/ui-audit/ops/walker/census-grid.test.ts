@@ -16,16 +16,19 @@
 // house-wide, and this repo already sandboxes untrusted source through vm in the regex watchdog.)
 import { runInNewContext } from "node:vm";
 import { expect, test } from "@orb/testkit/tooling";
+import { z } from "zod";
 import type { AuditEngine } from "../../../../../tooling/src/ui-audit/contract/types.ts";
 import { GRID_COMPOSITED_WITHOUT_RESAMPLE } from "../../../../../tooling/src/ui-audit/lib/checks-grid.ts";
 import { WALKER_CENSUS_GRID } from "../../../../../tooling/src/ui-audit/ops/walker/census-grid.ts";
 
-interface CensusRow {
-  candidates: number;
-  judged: number;
-  withheld: Record<string, number>;
-  excluded: Record<string, number>;
-}
+// What the segment leaves in the page's accounting. The vm hands back a value from its own realm, so each run reads it through its schema.
+const censusRowSchema = z.object({
+  candidates: z.number(),
+  judged: z.number(),
+  withheld: z.record(z.string(), z.number()),
+  excluded: z.record(z.string(), z.number()),
+});
+type CensusRow = z.output<typeof censusRowSchema>;
 
 /** One text candidate in a `will-change` layer at a quarter-pixel landing — the shape Law 4 judges, so
  *  every arm below differs ONLY in what the sr-only predicate answers about it. */
@@ -67,7 +70,7 @@ function runLaw4(srOnlyText: unknown): CensusRow {
   };
   // The segment is a statement list, so it is wrapped in an IIFE — the only text added to the shipped
   // string, and it changes no scope the walker relies on (one function body, exactly as in the page).
-  return runInNewContext(`(function () {\n${WALKER_CENSUS_GRID}\n  return relationalAccounting["off-grid-text"];\n})()`, sandbox) as CensusRow;
+  return censusRowSchema.parse(runInNewContext(`(function () {\n${WALKER_CENSUS_GRID}\n  return relationalAccounting["off-grid-text"];\n})()`, sandbox));
 }
 
 function settles(row: CensusRow): boolean {
@@ -132,14 +135,14 @@ const PROMOTION_OF_HOST: Record<PromotedHost, string> = {
   matrix3d: "3d",
 };
 const HOST_SHAPES = ["backdrop-filter", "will-change", "preserve-3d", "matrix3d"] as const satisfies readonly PromotedHost[];
-interface GridRun {
-  readonly law3: CensusRow;
-  readonly law4: CensusRow;
-  readonly layers: readonly { readonly promotion: string }[];
-  readonly texts: readonly { readonly promotion: string }[];
-}
+const gridRunSchema = z.object({
+  law3: censusRowSchema,
+  law4: censusRowSchema,
+  layers: z.array(z.object({ promotion: z.string() })),
+  texts: z.array(z.object({ promotion: z.string() })),
+});
 
-function runPromotedHost(auditEngine: AuditEngine | undefined, shape: PromotedHost): GridRun {
+function runPromotedHost(auditEngine: AuditEngine | undefined, shape: PromotedHost): z.output<typeof gridRunSchema> {
   const row = (): CensusRow => ({ candidates: 0, judged: 0, withheld: {}, excluded: {} });
   const accounting = { "off-grid-text": row(), "promoted-layer-offset": row(), "off-grid-transform": row() };
   const bump = (target: Record<string, number>, reason: string): void => {
@@ -171,10 +174,12 @@ function runPromotedHost(auditEngine: AuditEngine | undefined, shape: PromotedHo
     allEls: [host],
     srOnlyText: (): boolean => false,
   };
-  return runInNewContext(
-    `(function () {\n${WALKER_CENSUS_GRID}\n  return { law3: relationalAccounting["promoted-layer-offset"], law4: relationalAccounting["off-grid-text"], layers: promotedLayerOffsets, texts: offGridTexts };\n})()`,
-    sandbox,
-  ) as GridRun;
+  return gridRunSchema.parse(
+    runInNewContext(
+      `(function () {\n${WALKER_CENSUS_GRID}\n  return { law3: relationalAccounting["promoted-layer-offset"], law4: relationalAccounting["off-grid-text"], layers: promotedLayerOffsets, texts: offGridTexts };\n})()`,
+      sandbox,
+    ),
+  );
 }
 
 test.each(HOST_SHAPES)("in Chromium a %s host and its text are EXCLUDED by name, never judged", (shape) => {

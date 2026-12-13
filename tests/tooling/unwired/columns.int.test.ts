@@ -5,13 +5,21 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
+import { z } from "zod";
 import type { ColumnsReport } from "../../../tooling/src/unwired/index.ts";
 import { columnsGraph, runUnwired } from "../../../tooling/src/unwired/index.ts";
 import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
 import { fieldsScan, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, NODE_TYPES, plantJudged, WORLD } from "./_planted.ts";
 
 const scan = (root: string, ledger: Ledger = []): Promise<ColumnsReport> => columnsGraph({ root, ledger }, () => undefined);
-const named = (report: ColumnsReport): string[] => report.unwired.map(({ home, member, kind }) => `${home}.${member} ${kind}`).toSorted();
+// The `--out` file is the report as JSON; these cases read the rows the scan reports, its deliberate rows and each column's write count.
+const reportFileSchema = z.object({
+  unwired: z.array(z.object({ home: z.string(), member: z.string(), kind: z.string() })),
+  deliberate: z.array(z.unknown()),
+  columns: z.array(z.object({ key: z.string(), writes: z.number() })),
+});
+const named = (report: { readonly unwired: readonly { readonly home: string; readonly member: string; readonly kind: string }[] }): string[] =>
+  report.unwired.map(({ home, member, kind }) => `${home}.${member} ${kind}`).toSorted();
 
 const DRIZZLE = [
   "export interface Column<R extends boolean> { readonly required: R; primaryKey(): Column<R>; notNull(): Column<R> }",
@@ -440,7 +448,7 @@ test("raw SQL in a drizzle template writes the columns its statement names in it
   const root = await plantedTree(RAW_SQL);
   const out = join(root, "columns.json");
   expect(await runUnwired(["columns", `--root=${root}`, `--out=${out}`])).toBe(0);
-  const report = JSON.parse(readFileSync(out, "utf8")) as ColumnsReport;
+  const report = reportFileSchema.parse(JSON.parse(readFileSync(out, "utf8")));
   expect(named(report)).toEqual([
     "ghostKv.pluginId never-written",
     "otherKv.key never-written",

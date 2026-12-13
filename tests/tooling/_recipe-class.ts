@@ -2,11 +2,16 @@
 // respelling moves the fixture with it. The recipe is the one the lint's reader found the component applying, called as the render calls it.
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isPlainObject } from "@orb/kit/guards";
 import { loadUiSources } from "../../tooling/src/eslint/ui-classes/source.ts";
 import { componentTables } from "../../tooling/src/eslint/ui-classes/variant-tables.ts";
 
 export type RecipeProps = Readonly<Record<string, string | number | boolean>>;
 type Recipe = (props: RecipeProps) => string;
+
+function isRecipe(value: unknown): value is Recipe {
+  return typeof value === "function";
+}
 
 const ROOT = join(import.meta.dirname, "../..");
 const TABLES = componentTables(ROOT, loadUiSources(ROOT));
@@ -17,8 +22,9 @@ export async function recipeClasses(door: string, component: string, props: Reci
   if (table === undefined || others.length > 0) {
     throw new TypeError(`${component} does not apply exactly one recipe table`);
   }
-  const recipe = ((await import(pathToFileURL(join(ROOT, table.file)).href)) as Readonly<Record<string, Recipe | undefined>>)[table.name];
-  if (recipe === undefined) {
+  const exported: unknown = await import(pathToFileURL(join(ROOT, table.file)).href);
+  const recipe = isPlainObject(exported) ? exported[table.name] : undefined;
+  if (!isRecipe(recipe)) {
     throw new TypeError(`${table.file} exports no ${table.name}`);
   }
   const rival = recipe(against).split(/\s+/u);
