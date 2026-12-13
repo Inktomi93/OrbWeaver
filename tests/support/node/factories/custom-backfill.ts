@@ -6,7 +6,7 @@
 // and the fixtures' way to describe such a connection.
 
 import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey } from "@orb/contracts/inference";
-import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, declaredRouteKeysOf, sameDeclaredRoute } from "@orb/contracts/inference";
+import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, declaredRouteKeysOf, sameDeclaredRoute, THINKING_OFF_SPELLING } from "@orb/contracts/inference";
 
 const CUSTOM_ROW = CUSTOM_OPENAI_PROVIDER_ID;
 
@@ -42,7 +42,7 @@ export function backfillCustomBake(declared: DeclaredCapability | null): Declare
   const entries: readonly DeclaredRoute[] = stored.routes ?? [];
   const baked = keys.map((key): DeclaredRoute => {
     const own = entries.find((entry) => sameDeclaredRoute(entry.route, key));
-    return { ...own, route: key, features: { thinkingOff: "chat_template_kwargs", ...own?.features } };
+    return { ...own, route: key, features: { thinkingOff: THINKING_OFF_SPELLING.chatTemplateKwargs, ...own?.features } };
   });
   const foreign = entries.filter((entry) => !keys.some((key) => sameDeclaredRoute(entry.route, key)));
   const generates = stored.kind === undefined || stored.kind === "generation";

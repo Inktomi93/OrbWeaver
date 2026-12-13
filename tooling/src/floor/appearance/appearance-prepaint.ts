@@ -3,21 +3,25 @@
 // the evidence types/read door, so callers do not gain a second Appearance API.
 
 import type { BrowserContext, Page } from "@playwright/test";
+import { z } from "zod";
+import { pageParse } from "../browser/page-validate.ts";
 
 const PREPAINT_RECORDER_KEY = "__orbAppearancePrepaint";
 
-export interface AppearancePrepaintSample {
-  readonly phase: "init" | "mutation";
-  readonly dataTheme: string | null;
-  readonly fontScale: string;
-  readonly reducedMotion: string | null;
-  readonly appReady: string | null;
-}
+// The object the init script below records, key for key.
+const appearancePrepaintSampleSchema = z
+  .strictObject({
+    phase: z.enum(["init", "mutation"]),
+    dataTheme: z.string().nullable(),
+    fontScale: z.string(),
+    reducedMotion: z.string().nullable(),
+    appReady: z.string().nullable(),
+  })
+  .readonly();
+export type AppearancePrepaintSample = z.infer<typeof appearancePrepaintSampleSchema>;
 
-export interface AppearancePrepaintEvidence {
-  readonly samples: readonly AppearancePrepaintSample[];
-  readonly overflow: number;
-}
+const appearancePrepaintEvidenceSchema = z.strictObject({ samples: z.array(appearancePrepaintSampleSchema).readonly(), overflow: z.number() }).readonly();
+export type AppearancePrepaintEvidence = z.infer<typeof appearancePrepaintEvidenceSchema>;
 
 export async function installAppearancePrepaintRecorder(context: BrowserContext): Promise<void> {
   await context.addInitScript(`(() => {
@@ -82,8 +86,8 @@ export async function installAppearancePrepaintRecorder(context: BrowserContext)
 
 export async function readAppearancePrepaintEvidence(page: Page): Promise<AppearancePrepaintEvidence> {
   const value = await page.evaluate(`globalThis[${JSON.stringify(PREPAINT_RECORDER_KEY)}]`);
-  if (typeof value !== "object" || value === null) {
+  if (value === undefined) {
     throw new Error("INSTRUMENT ERROR: appearance prepaint recorder is unavailable");
   }
-  return value as AppearancePrepaintEvidence;
+  return pageParse(appearancePrepaintEvidenceSchema, value, "the appearance prepaint recorder");
 }

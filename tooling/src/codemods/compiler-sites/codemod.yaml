@@ -1,0 +1,14 @@
+schema_version: "1.0"
+engine: "2.2"
+name: "compiler-sites"
+version: "0.1.0"
+description: "Rewrite exactly the sites a compiler diagnostic log names, by a rule per diagnostic code, and report every named site no rule handles."
+author: "Orbweaver"
+license: "MIT"
+targets:
+  languages: ["typescript", "tsx"]
+capabilities: []
+workflows:
+  - name: main
+    default: true
+    path: workflow.ts

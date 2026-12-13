@@ -27,8 +27,7 @@
 //
 // Routine model-free selection: the real turn uses only the external scripted provider.
 
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { handleSchema } from "@orb/contracts/identity";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { pageObject, pageString } from "@orb/tooling/floor/browser/page-validate";
@@ -96,7 +95,7 @@ test("P3 mid-slot resume: a MEMBER resuming INSIDE an open <lie> tag never recei
     await host.trpc.rpg.createGame.mutate({ chatId, mode: "lite" });
     await host.trpc.rpg.updateConfig.mutate({ chatId, patch: { deception: true, hiddenContentReveal: true } });
 
-    const member = await loginLocal(origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+    const member = await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
     await addMemberToChat(host, member, chatId, LOCAL_MEMBER.handle);
 
     // The HOST watches the turn live — their stream carries the raw deltas, which is how we learn the

@@ -3,7 +3,7 @@
 // browser integration proves the same attachment against Playwright.
 import { EventEmitter } from "node:events";
 import { expect, test } from "@orb/testkit/tooling";
-import type { Page, Request, Response } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import { REQUEST_BODY_BUDGET_BYTES, REQUEST_BODY_CAP_BYTES, REQUEST_RING_CAPACITY } from "../../../../tooling/src/snap/index.ts";
 import { RequestRing } from "../../../../tooling/src/snap/ops/request-ring.ts";
 
@@ -11,15 +11,35 @@ interface FakeRequestSpec {
   readonly url: string;
   readonly type?: string;
   readonly bodySize?: number;
-  readonly sizes?: () => Promise<Awaited<ReturnType<Request["sizes"]>>>;
+  readonly sizes?: () => Promise<Sizes>;
 }
 
 function fakePage(): EventEmitter & Page {
   return new EventEmitter() as EventEmitter & Page;
 }
 
-function fakeRequest(spec: FakeRequestSpec): Request {
-  // eslint-disable-next-line orb/no-test-fabrication -- Controlled Request events expose the six consumed methods to measure pending sizes, retention and eviction. Ends when native protocol injection supplies those cases.
+type Sizes = Awaited<ReturnType<Request["sizes"]>>;
+
+// The six methods the ring consumes, so the pending sizes, retention and eviction cases can be driven. The page emits these untyped.
+interface FakeRequest {
+  readonly method: () => string;
+  readonly url: () => string;
+  readonly resourceType: () => string;
+  readonly timing: () => { readonly responseEnd: number };
+  readonly failure: () => null;
+  readonly sizes: () => Promise<Sizes>;
+}
+
+// The five methods the ring consumes, so deferred and rejected bodies and the exact content and budget limits can be driven.
+interface FakeResponse {
+  readonly request: () => FakeRequest;
+  readonly url: () => string;
+  readonly status: () => number;
+  readonly headers: () => Record<string, string>;
+  body: () => Promise<Buffer>;
+}
+
+function fakeRequest(spec: FakeRequestSpec): FakeRequest {
   return {
     method: () => "GET",
     url: () => spec.url,
@@ -28,27 +48,26 @@ function fakeRequest(spec: FakeRequestSpec): Request {
     failure: () => null,
     sizes:
       spec.sizes ??
-      (async (): Promise<Awaited<ReturnType<Request["sizes"]>>> => ({
+      (async (): Promise<Sizes> => ({
         requestBodySize: 1,
         requestHeadersSize: 2,
         responseBodySize: spec.bodySize ?? 0,
         responseHeadersSize: 3,
       })),
-  } as unknown as Request;
+  };
 }
 
-function fakeResponse(request: Request, body: string, contentType: string): Response {
-  // eslint-disable-next-line orb/no-test-fabrication -- Controlled Response methods expose deferred/rejected bodies and exact content/budget limits, not successful browser behavior. Ends when native protocol injection supplies those cases.
+function fakeResponse(request: FakeRequest, body: string, contentType: string): FakeResponse {
   return {
     request: () => request,
     url: () => request.url(),
     status: () => 200,
     headers: () => ({ "content-type": contentType }),
     body: async () => Buffer.from(body),
-  } as unknown as Response;
+  };
 }
 
-function issue(page: EventEmitter & Page, url: string, body: string, contentType: string): Request {
+function issue(page: EventEmitter & Page, url: string, body: string, contentType: string): FakeRequest {
   const request = fakeRequest({ url, bodySize: Buffer.byteLength(body) });
   page.emit("request", request);
   page.emit("response", fakeResponse(request, body, contentType));
@@ -162,12 +181,12 @@ test("a checkpoint is a stable lifetime sequence mark, not a destructive clear",
 test("plain reads return a bounded snapshot without waiting for unfinished sizes or reading bodies", async () => {
   const ring = new RequestRing();
   const page = fakePage();
-  const sizes = deferred<Awaited<ReturnType<Request["sizes"]>>>();
+  const sizes = deferred<Sizes>();
   const body = deferred<Buffer>();
   let bodyReads = 0;
   ring.attachPage(page);
   const request = fakeRequest({ url: "http://fixture/pending", sizes: () => sizes.promise });
-  const response = fakeResponse(request, "{}", "application/json") as Response & { body: () => Promise<Buffer> };
+  const response = fakeResponse(request, "{}", "application/json");
   response.body = (): Promise<Buffer> => {
     bodyReads += 1;
     return body.promise;
@@ -198,7 +217,7 @@ test("body reads wait only for matching eligible work and retain explicit failur
   const stopUnrelated = ring.beginBodyCapture("unrelated");
   const emitDeferred = (url: string, body: ReturnType<typeof deferred<Buffer>>): void => {
     const request = fakeRequest({ url });
-    const response = fakeResponse(request, "", "application/json") as Response & { body: () => Promise<Buffer> };
+    const response = fakeResponse(request, "", "application/json");
     response.body = (): Promise<Buffer> => body.promise;
     page.emit("request", request);
     page.emit("response", response);
@@ -206,7 +225,7 @@ test("body reads wait only for matching eligible work and retain explicit failur
   emitDeferred("http://fixture/selected.json", selectedBody);
   emitDeferred("http://fixture/unrelated", unrelatedBody);
   const ignored = fakeRequest({ url: "http://fixture/ignored" });
-  const ignoredResponse = fakeResponse(ignored, "{}", "application/json") as Response & { body: () => Promise<Buffer> };
+  const ignoredResponse = fakeResponse(ignored, "{}", "application/json");
   let ignoredBodyReads = 0;
   ignoredResponse.body = (): Promise<Buffer> => {
     ignoredBodyReads += 1;
@@ -215,7 +234,7 @@ test("body reads wait only for matching eligible work and retain explicit failur
   page.emit("request", ignored);
   page.emit("response", ignoredResponse);
   const css = fakeRequest({ url: "http://fixture/selected.css" });
-  const cssResponse = fakeResponse(css, "body", "text/css") as Response & { body: () => Promise<Buffer> };
+  const cssResponse = fakeResponse(css, "body", "text/css");
   let cssBodyReads = 0;
   cssResponse.body = (): Promise<Buffer> => {
     cssBodyReads += 1;

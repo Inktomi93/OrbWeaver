@@ -4,8 +4,10 @@
 import type { ChildProcess } from "node:child_process";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { CliResult, ToolFixtures } from "@orb/testkit/tooling";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
+import { z } from "zod";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import { checkWorldsWatched, OPTIONS_PROBE_STEP } from "../../../tooling/src/unwired/graph/worlds-check.ts";
 import { COMPILER_CHANNEL, compilerStartOf } from "../../../tooling/src/unwired/native.ts";
@@ -16,9 +18,12 @@ const WORLD_A = "packages/a/tsconfig.json";
 const WORLD_B = "packages/b/tsconfig.json";
 const DOM_LIB = "/lib.dom.d.ts";
 
+// The planted config re-read whole, so a world's own options and files survive the case's loosening.
+const plantedConfigSchema = z.looseObject({ compilerOptions: z.looseObject({}) });
+
 // A planted package config: the shared fixture options with the alias, and any option the case loosens.
 const world = (overrides: Readonly<Record<string, boolean | readonly string[]>> = {}): string => {
-  const config = JSON.parse(plantedTsconfig({ lib: LIB, paths: { [ALIAS]: ["./shared/*"] } })) as { readonly compilerOptions: object };
+  const config = plantedConfigSchema.parse(JSON.parse(plantedTsconfig({ lib: LIB, paths: { [ALIAS]: ["./shared/*"] } })));
   return JSON.stringify({ ...config, compilerOptions: { ...config.compilerOptions, ...overrides } });
 };
 
@@ -155,7 +160,7 @@ const TYPES_TREE: Readonly<Record<string, string>> = {
 test("the merged program resolves a world's types entry from the world's own folder", { timeout: 240_000 }, async ({ plantedTree, runCli }) => {
   const root = await plantedTree({ ...TYPES_TREE });
   const run = await runCli("unwired", ["graph-worlds-check", `--root=${root}`, `--out=${join(root, "worlds-check.json")}`]);
-  expect(run.stdout.split("\n").filter((line) => /^(?:explained|unexplained|world-only)\t/u.test(line))).toEqual([]);
+  expect(nonEmpty(run.stdout.split("\n")).filter((line) => /^(?:explained|unexplained|world-only)\t/u.test(line))).toEqual([]);
   const summary = run.stderr.split("\n").find((line) => line.startsWith("merged-errors=")) ?? "";
   expect(summary.split(" ").slice(0, 5)).toEqual(["merged-errors=1", "matched=1", "explained=0", "unexplained=0", "world-only=0"]);
   await expect(run).toExitWith(EXIT.clean);

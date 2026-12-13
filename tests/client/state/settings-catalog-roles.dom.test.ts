@@ -11,6 +11,7 @@ import { configSectionNavs } from "@orb/client/state";
 import type { GlobalAction } from "@orb/contracts/identity";
 import { CONFIG_CATALOG, CONFIG_GROUP_IDS, catalogRequiredAction } from "@orb/contracts/settings-catalog";
 import { configSections } from "@orb/testkit/browser";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { configGroups } from "#client/compose/config-groups.ts";
 
@@ -42,7 +43,7 @@ test.for(VIEWERS)("the catalog's role gates show $role exactly the groups and se
   });
 
   expect(rows.length).toBeGreaterThan(0);
-  expect(rows.filter((row) => row.pane !== row.catalog)).toEqual([]);
+  expect(nonEmpty(rows).filter((row) => row.pane !== row.catalog)).toEqual([]);
 });
 
 test("the gated rows the drift check reads are live: a user is refused and an admin shown each catalog gate", () => {

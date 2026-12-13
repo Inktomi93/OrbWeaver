@@ -5,7 +5,7 @@ import type { ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent, TurnOutcome } from "@orb/contracts/chat";
-import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
 import { createControlledTimers, createFrozenClock, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import type { ChatRoot } from "@orb/testkit/node/composed";
@@ -277,8 +277,8 @@ async function cancellationRoom(): Promise<CancellationRoom> {
           generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true }, sampling: { logitBias: true } },
           server: { detectServer: false },
           routes: [
-            { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { tokenizeApi: "vllm" } },
-            { route: { wire: "openai-compat", api: null, path: null }, features: { tokenizeApi: "vllm" } },
+            { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { tokenizeApi: "vllm" } },
+            { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { tokenizeApi: "vllm" } },
           ],
         },
       });

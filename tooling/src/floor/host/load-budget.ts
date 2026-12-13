@@ -284,11 +284,11 @@ export function budgets<const K extends string>(bases: Readonly<Record<K, number
     return current[name];
   };
   // Getters keep the record's shape (spread, `toEqual`, key access) while each read lands in the current epoch.
-  // `Object.defineProperties` types its result as the plain object; every key of `bases` gets a getter, so every key is present.
+  // The copy of `bases` carries the record's type; each of its keys is then redefined as a getter.
   return Object.defineProperties(
-    {},
+    { ...bases },
     Object.fromEntries(Object.keys(bases).map((name) => [name, { enumerable: true, get: (): number | undefined => ceilingOf(name) }])),
-  ) as Record<K, number>;
+  );
 }
 
 /** The two RESULT pairs every load-aware line carries: `load=<la1>/<cores>` and `budget-factor=<f>`. A

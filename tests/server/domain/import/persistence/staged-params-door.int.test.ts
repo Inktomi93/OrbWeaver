@@ -11,14 +11,13 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, handleSchema } from "@orb/contracts/identity";
 import { importStartedSchema, ST_SETTINGS_FILE, STAGED_MANIFEST_FILE } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import type { WorkloadMode, wireStartWorkloadEnvelope } from "@orb/contracts/workloads";
 import { OPERATOR_TREE_WORKLOAD_KIND, WORKLOAD_RUN_ACCOUNT_NOT_OWNER, WORKLOAD_RUN_ACCOUNT_REFUSAL } from "@orb/contracts/workloads";
 import { workloadSchedules, workloads } from "@orb/db";
-import type { Handle, UserId, WorkloadId, WorkloadScheduleId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { UserId, WorkloadId, WorkloadScheduleId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
@@ -157,8 +156,9 @@ test.for(WIRE_VERBS)("$verb refuses every server-owned param from any caller and
       await expect(call(caller, input)).toThrowTRPCError("BAD_REQUEST");
     }
     expect(await call(caller, PLAIN_RUN)).toBeDefined();
-    expect((await caller.workloads.list()).filter((row) => row.kind.startsWith("import"))).toEqual([]);
-    expect((await caller.workloads.listSchedules()).filter((row) => row.kind.startsWith("import"))).toEqual([]);
+    // A verb stores a run, a schedule or nothing, so either list may be empty; the plain run's answer above is the control.
+    const stored = [...(await caller.workloads.list()), ...(await caller.workloads.listSchedules())];
+    expect(stored).not.toContainEqual(expect.objectContaining({ kind: expect.stringMatching(/^import/u) }));
   }
 });
 
@@ -261,7 +261,7 @@ test.for(WIRE_VERBS)("$verb of the operator's tree answers the box owner alone",
   await expect(call(admin, input)).toThrowTRPCError("FORBIDDEN");
 
   expect(await call(await root.internalCallerFor(root.ownerId), input)).toBeDefined();
-  expect((await trpc.workloads.listSchedules()).filter((row) => row.kind === input.kind)).toEqual([]);
+  expect(await trpc.workloads.listSchedules()).not.toContainEqual(expect.objectContaining({ kind: input.kind }));
 });
 
 test("a member's retry of a stored bare row is refused, and the owner's retry of its own is not", SLOW, async () => {
@@ -385,7 +385,7 @@ test("a member's own folder upload still runs through the route, with the operat
     env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" },
   });
   await plantOperatorTree(root);
-  const { id, cookie } = await signedInMember(root, castId<Handle>("upload-member"));
+  const { id, cookie } = await signedInMember(root, handleSchema.parse("upload-member"));
 
   const response = await post(root, profile(root, ORIGINAL), [], { headers: { ...CSRF_HEADERS, cookie } });
 

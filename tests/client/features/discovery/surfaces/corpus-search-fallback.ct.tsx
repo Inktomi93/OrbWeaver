@@ -18,6 +18,7 @@ import {
   createCorpusProviderExecution,
   seedCorpusConnections,
   seedEmbeddingConnection,
+  WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import { CORPUS_KEYWORD_FALLBACK_TEXT, CORPUS_SEARCH_DISCLOSURE_NAME } from "#client/features/discovery/lib/corpus-control-names.ts";
 import { CORPUS_SEMANTIC_RETRY_MS } from "#client/features/discovery/lib/corpus-search-targets.ts";
@@ -37,7 +38,6 @@ const SERVED = [
   "discovery.characterFacets",
   "discovery.catalog",
 ] as const;
-const WORKLOAD_DEADLINE_MS = 60_000;
 const FALLBACK = '[data-slot="search-keyword-fallback"]';
 
 test.use({ hasTouch: false, isMobile: false });

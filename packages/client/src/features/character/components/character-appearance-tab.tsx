@@ -35,6 +35,7 @@ import { ThemePreviewPane, ThemeSwatchStrip } from "@orb/ui/theme-swatch";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import {
+  BACKGROUND_GRID_NAME,
   BackgroundSourceField,
   CORNER_RADIUS_NAME,
   ContextTabBody,
@@ -56,6 +57,7 @@ import {
   CHARACTER_RESET_LOOK_CONFIRM_NAME,
   CHARACTER_RESET_LOOK_NAME,
   CHARACTER_START_FROM_THEME_NAME,
+  CHARACTER_SURFACE_BACKGROUND_NAME,
 } from "../lib/character-names.ts";
 import type { CharacterThemeFormValues } from "../lib/character-theme-form-model.ts";
 import {
@@ -130,7 +132,7 @@ function BackgroundControl({ characterId, serverValue }: BackgroundControlProps)
   const update = useUpdateCharacter({ trpc, invalidation });
 
   return (
-    <Section heading="Background">
+    <Section heading={BACKGROUND_GRID_NAME}>
       <BackgroundSourceField
         onChange={(next): void => {
           update.mutate({ characterId, input: { backgroundOverride: next } });
@@ -249,7 +251,7 @@ function ThemeControlsBody({ characterName, session }: ThemeControlsBodyProps): 
         <Section heading="Surface">
           <SettingRowGroup>
             <SettingTrackRow>
-              <form.AppField name="background">{(field): ReactElement => <field.ColorField label="Background" />}</form.AppField>
+              <form.AppField name="background">{(field): ReactElement => <field.ColorField label={CHARACTER_SURFACE_BACKGROUND_NAME} />}</form.AppField>
             </SettingTrackRow>
             <SettingTrackRow>
               <form.AppField name="accent">{(field): ReactElement => <field.ColorField label="Accent" />}</form.AppField>

@@ -1,0 +1,13 @@
+[
+  {
+    "data": {
+      "refused": {
+        "getLog": 1
+      },
+      "threaded": {
+        "getLog": 1
+      }
+    },
+    "file": "a.ts"
+  }
+]

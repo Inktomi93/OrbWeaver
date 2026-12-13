@@ -3,7 +3,7 @@
 // goes to Responses and a tool-less turn to chat completions. The provider edge answers each request from one finite
 // plan, naming the protocol each reply is for, and records the request it was sent.
 
-import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
@@ -71,7 +71,7 @@ async function splitRow(caller: Caller, options: { readonly structured: boolean 
       ],
       routes: [
         {
-          route: { wire: "openai-compat", api: "chat-completions", path: null },
+          route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null },
           features: { toolCarriage: "none" },
           capability: { generation: { context: { window: CHAT_ROUTE_WINDOW } } },
         },
@@ -107,7 +107,7 @@ async function replayRow(caller: Caller): Promise<UserConnectionId> {
       ],
       routes: [
         {
-          route: { wire: "openai-compat", api: "chat-completions", path: null },
+          route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null },
           capability: { generation: { context: { window: CHAT_ROUTE_WINDOW }, reasoning: { replay: "none" } } },
         },
       ],

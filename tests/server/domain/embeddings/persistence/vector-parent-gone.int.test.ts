@@ -160,7 +160,7 @@ test("a card deleted during its own embed settles quietly, and a card that stays
 
   expect(await root.db.select().from(characters).where(eq(characters.id, removed.id))).toEqual([]);
   expect(await root.db.select().from(characterEmbeddings).where(eq(characterEmbeddings.characterId, removed.id))).toEqual([]);
-  expect(root.observability.logLines(LOG_SCAN_LIMIT).filter((line) => line.includes(SUPERVISED_FAILURE))).toEqual([]);
+  expect(root.observability.logLines(LOG_SCAN_LIMIT)).not.toContainEqual(expect.stringContaining(SUPERVISED_FAILURE));
 });
 
 test("a digest lands nothing once its chat or its scoped character is gone, and drops only a speaker who vanished", async () => {
@@ -310,5 +310,5 @@ test("an image below the floor whose asset is deleted before its skip verdict la
 
   await expect(indexing).resolves.toBeNull();
   expect(await skipped()).toEqual([kept]);
-  expect(root.observability.logLines(LOG_SCAN_LIMIT).filter((line) => line.includes("image_index_skips"))).toEqual([]);
+  expect(root.observability.logLines(LOG_SCAN_LIMIT)).not.toContainEqual(expect.stringContaining("image_index_skips"));
 });

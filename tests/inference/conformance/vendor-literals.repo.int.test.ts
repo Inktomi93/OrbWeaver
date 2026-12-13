@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { arch, platform } from "node:process";
 import { pathToFileURL } from "node:url";
 import { CLAUDE_CHILD_PINNED_ENV_KEYS } from "@orb/contracts/preset";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import ts from "typescript";
 import { COWORK_DENYLIST } from "#inference/backends/agent-sdk/translate.ts";
@@ -260,7 +261,7 @@ test("the Messages event, block and delta types the seam lets through are the in
 
 test("every SDK option the warning fold maps to a knob is a feature an installed SDK warns by that spelling", () => {
   const literals = new Set(AI_SDK_DISTS.flatMap((name) => [...featureSpellings(distOf(name)).literals]));
-  expect(Object.keys(SDK_SETTING_KNOB).filter((option) => !literals.has(option))).toStrictEqual([]);
+  expect(nonEmpty(Object.keys(SDK_SETTING_KNOB)).filter((option) => !literals.has(option))).toStrictEqual([]);
 });
 
 // A warning whose feature is a template ending in "tool " names one tool the turn offered by its name or id.
@@ -270,11 +271,11 @@ test("every tool feature prefix the warning fold reads is one an installed SDK s
   const spellings = AI_SDK_DISTS.map((name) => featureSpellings(distOf(name)));
   const literals = new Set(spellings.flatMap((spelling) => [...spelling.literals]));
   const heads = new Set(spellings.flatMap((spelling) => [...spelling.heads]));
-  expect(TOOL_FEATURE_PREFIXES.filter((prefix) => !(literals.has(prefix) || heads.has(prefix)))).toStrictEqual([]);
+  expect(nonEmpty(TOOL_FEATURE_PREFIXES).filter((prefix) => !(literals.has(prefix) || heads.has(prefix)))).toStrictEqual([]);
   const toolHeads = [...heads].filter((head) => head.endsWith(TOOL_HEAD_END));
   // The control: the dists were read and name tools this way.
   expect(toolHeads.length).toBeGreaterThan(0);
-  expect(toolHeads.filter((head) => !TOOL_FEATURE_PREFIXES.some((prefix) => head.startsWith(prefix)))).toStrictEqual([]);
+  expect(nonEmpty(toolHeads).filter((head) => !TOOL_FEATURE_PREFIXES.some((prefix) => head.startsWith(prefix)))).toStrictEqual([]);
 });
 
 test("the examples prefix is the installed AI SDK middleware's default", () => {
@@ -289,7 +290,9 @@ test("the examples prefix is the installed AI SDK middleware's default", () => {
 
 test("every loader frame the escape guard reads is a function the installed transformers dist declares", () => {
   const declared = declarations(distOf(TRANSFORMERS));
-  expect(TRANSFORMERS_LOADER_FRAMES.filter((frame) => !ts.isFunctionDeclaration(declared.get(frame) ?? ts.factory.createEmptyStatement()))).toStrictEqual([]);
+  expect(
+    nonEmpty(TRANSFORMERS_LOADER_FRAMES).filter((frame) => !ts.isFunctionDeclaration(declared.get(frame) ?? ts.factory.createEmptyStatement())),
+  ).toStrictEqual([]);
 });
 
 /** The bundled agent runtime's executable, read whole. */
@@ -312,7 +315,7 @@ function bundledRuntime(): Buffer {
 
 test("every denied cowork tool is a tool the bundled agent runtime ships", () => {
   const runtime = bundledRuntime();
-  expect(COWORK_DENYLIST.filter((tool) => !runtime.includes(JSON.stringify(tool)))).toStrictEqual([]);
+  expect(nonEmpty(COWORK_DENYLIST).filter((tool) => !runtime.includes(JSON.stringify(tool)))).toStrictEqual([]);
 });
 
 // The pin list is the second control beside the child env's allowlists (a name the runtime adds later still never
@@ -321,7 +324,7 @@ test("every denied cowork tool is a tool the bundled agent runtime ships", () =>
 test("every credential, identity and routing variable the child env pins is a name the bundled agent runtime reads", () => {
   const runtime = bundledRuntime();
   expect(CLAUDE_CHILD_PINNED_ENV_KEYS.length).toBeGreaterThan(0);
-  expect(CLAUDE_CHILD_PINNED_ENV_KEYS.filter((name) => !runtime.includes(name))).toStrictEqual([]);
+  expect(nonEmpty(CLAUDE_CHILD_PINNED_ENV_KEYS).filter((name) => !runtime.includes(name))).toStrictEqual([]);
   // The control: a name the runtime cannot read is reported.
   expect(["ANTHROPIC_API_KEY_NOT_A_VARIABLE"].filter((name) => !runtime.includes(name))).toStrictEqual(["ANTHROPIC_API_KEY_NOT_A_VARIABLE"]);
 });
@@ -407,8 +410,8 @@ test("every chat body key the installed compatible SDK writes has a fate on Olla
   expect(written).toContain("messages");
   expect(written).toContain("stream_options");
   const known = sourceTuple(OLLAMA_NATIVE, OLLAMA_KEY_TUPLE);
-  expect([...written].filter((key) => !known.has(key))).toStrictEqual([]);
-  expect([...known].filter((key) => !written.has(key))).toStrictEqual([]);
+  expect(nonEmpty([...written]).filter((key) => !known.has(key))).toStrictEqual([]);
+  expect(nonEmpty([...known]).filter((key) => !written.has(key))).toStrictEqual([]);
 });
 
 const GOOGLE = "@ai-sdk/google";
@@ -466,11 +469,11 @@ test("every finish reason the installed Google SDK maps is one the refusal fold 
   expect(mapped.size).toBeGreaterThan(0);
   const named = sourceTuple(GOOGLE_REFUSAL, "GOOGLE_FINISH_REASONS");
   const blocks = sourceBlockFlags(GOOGLE_REFUSAL, "GOOGLE_FINISH_VERDICTS");
-  expect([...mapped.keys()].filter((reason) => !named.has(reason))).toStrictEqual([]);
-  expect([...named].filter((reason) => !blocks.has(reason))).toStrictEqual([]);
+  expect(nonEmpty([...mapped.keys()]).filter((reason) => !named.has(reason))).toStrictEqual([]);
+  expect(nonEmpty([...named]).filter((reason) => !blocks.has(reason))).toStrictEqual([]);
   const filtered = [...mapped].flatMap(([reason, unified]) => (unified === "content-filter" ? [reason] : []));
   expect(filtered.length).toBeGreaterThan(0);
-  expect(filtered.filter((reason) => blocks.get(reason) !== true)).toStrictEqual([]);
+  expect(nonEmpty(filtered).filter((reason) => blocks.get(reason) !== true)).toStrictEqual([]);
 });
 
 function firstUnionCall(node: ts.Node): ts.CallExpression | undefined {

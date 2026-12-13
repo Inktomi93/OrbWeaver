@@ -3,7 +3,7 @@
 // @subject packages/server/src/entry/compose/chat-tools.ts
 
 import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema } from "@orb/contracts/chat";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { messageReactions } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "@orb/testkit/node/composed";
@@ -98,8 +98,11 @@ test("on a strict reshaping row the react tool's left-out optional arrives as nu
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { strictJson: "default-on", structuredMode: "strict-compatible" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { strictJson: "default-on", structuredMode: "strict-compatible" } },
+        {
+          route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null },
+          features: { strictJson: "default-on", structuredMode: "strict-compatible" },
+        },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { strictJson: "default-on", structuredMode: "strict-compatible" } },
       ],
     },
   });

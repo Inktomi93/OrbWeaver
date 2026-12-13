@@ -51,7 +51,7 @@ function lint(root: string, source: string): readonly string[] {
     },
     { filename: join(root, FILE) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.map(({ message }) => message);
 }
 

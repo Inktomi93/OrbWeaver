@@ -1,7 +1,16 @@
 // Rewrites `x.type === "Identifier"` and `case "Identifier":` into the typescript-eslint enum member, which
 // `@typescript-eslint/no-unsafe-enum-comparison` demands and which narrows a TSESTree union the same way.
+//
+// Another AST shares the `type` member and its names (regexpp's `AST.Element` has a `"Group"` type), so a comparison
+// whose receiver is declared with a type imported from another module stays. A receiver with no annotation is taken as
+// typescript-eslint's: a wrong rewrite compares a foreign union with the enum, which `pnpm typecheck` refuses.
 import type { Codemod, Edit, GetSelector, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
+import { warn } from "codemod/runtime";
+import { importBinding } from "../../lib/binding.ts";
+import { nearestBinder } from "../../lib/scope.ts";
+import { memberName, unwrap } from "../../lib/syntax.ts";
+import { count, withCounts } from "../../tally.ts";
 
 const UTILS = "@typescript-eslint/utils";
 const NODE_ENUM = "AST_NODE_TYPES";
@@ -39,15 +48,60 @@ interface Reference {
   readonly text: string;
 }
 
-function receiverOf(typeSide: SgNode<TS>): string | null {
-  if (typeSide.is("identifier")) {
-    return typeSide.text() === "type" ? "" : null;
-  }
-  if (typeSide.is("member_expression") && typeSide.field("property").text() === "type") {
-    return typeSide.field("object").text();
-  }
-  return null;
+const TYPE_MEMBER = "type";
+const UTILS_SCOPE = "@typescript-eslint/";
+const DECLARING_KINDS: ReadonlySet<string> = new Set(["required_parameter", "optional_parameter", "variable_declarator"]);
+
+interface Receiver {
+  /** The receiver's text, which picks between enums that share a name; empty for a bare `type`. */
+  readonly text: string;
+  /** The name the receiver chain starts from: `node` in `node.callee.type`. */
+  readonly root: SgNode<TS> | null;
 }
+
+// The expression one step down a member chain: an access's object, a call's callee.
+function chainStep(node: SgNode<TS>): SgNode<TS> | null {
+  if (node.is("member_expression")) {
+    return node.field("object");
+  }
+  if (node.is("subscript_expression")) {
+    return node.field("object");
+  }
+  return node.is("call_expression") ? node.field("function") : null;
+}
+
+// The name a member chain starts from, through calls, accesses and wrappers.
+function chainRoot(node: SgNode<TS>): SgNode<TS> | null {
+  const bare = unwrap(node);
+  if (bare.is("identifier")) {
+    return bare;
+  }
+  const inner = chainStep(bare);
+  return inner === null ? null : chainRoot(inner);
+}
+
+function receiverOf(side: SgNode<TS>): Receiver | null {
+  const typeSide = unwrap(side);
+  if (typeSide.is("identifier")) {
+    return typeSide.text() === TYPE_MEMBER ? { text: "", root: typeSide } : null;
+  }
+  const object = chainStep(typeSide);
+  return object !== null && memberName(typeSide) === TYPE_MEMBER ? { text: object.text(), root: chainRoot(object) } : null;
+}
+
+/** The module a receiver's declared type is imported from, when its annotation names an import; null otherwise. */
+function declaredTypeModule(root: SgNode<TS>): string | null {
+  const binding = nearestBinder(root, [root.text()]);
+  const holder = binding?.node.ancestors().find((ancestor) => DECLARING_KINDS.has(ancestor.kind()));
+  const annotation = holder?.field("type");
+  const typeName = annotation?.find({ rule: { any: [{ kind: "identifier" }, { kind: "type_identifier" }] } });
+  return typeName === null || typeName === undefined ? null : (importBinding(root.getRoot().root(), typeName.text())?.from ?? null);
+}
+
+const isForeign = (receiver: Receiver): boolean => {
+  const module = receiver.root === null ? null : declaredTypeModule(receiver.root);
+  return module !== null && !module.startsWith(UTILS_SCOPE);
+};
 
 function enumReference(name: string, receiver: string): Reference | null {
   const scope = SCOPE_TYPES[name];
@@ -141,7 +195,7 @@ function importEdits(statements: readonly SgNode<TS>[], needed: ReadonlySet<stri
 
 interface Site {
   readonly literal: SgNode<TS>;
-  readonly receiver: string;
+  readonly receiver: Receiver;
 }
 
 function comparisonSites(rootNode: SgNode<TS>): Site[] {
@@ -166,7 +220,7 @@ function comparisonSites(rootNode: SgNode<TS>): Site[] {
 function caseSites(rootNode: SgNode<TS>): Site[] {
   const sites: Site[] = [];
   for (const statement of rootNode.findAll(SWITCH_ON_TYPE)) {
-    const discriminant = statement.field("value")?.child(1) ?? null;
+    const discriminant = statement.field("value");
     const receiver = discriminant === null ? null : receiverOf(discriminant);
     if (receiver === null) {
       continue;
@@ -181,7 +235,7 @@ function caseSites(rootNode: SgNode<TS>): Site[] {
   return sites;
 }
 
-const codemod: Codemod<TS> = (root) => {
+const codemod: Codemod<TS> = withCounts((root) => {
   const rootNode = root.root();
   const statements = rootNode.findAll({ rule: { kind: "import_statement" } });
   if (!statements.some((statement) => stringValue(statement.field("source")) === UTILS)) {
@@ -191,17 +245,25 @@ const codemod: Codemod<TS> = (root) => {
   const needed = new Set<string>();
   for (const { literal, receiver } of [...comparisonSites(rootNode), ...caseSites(rootNode)]) {
     const name = stringValue(literal);
-    const reference = name === null ? null : enumReference(name, receiver);
-    if (reference !== null) {
-      needed.add(reference.enumName);
-      edits.push(literal.replace(reference.text));
+    const reference = name === null ? null : enumReference(name, receiver.text);
+    if (reference === null) {
+      continue;
     }
+    if (isForeign(receiver)) {
+      count("skipped", "foreign AST");
+      warn(`skipped ${root.relativeFilename()} ${receiver.text}.type === ${literal.text()}: the receiver's type is not typescript-eslint's`, {
+        receiver: receiver.text,
+      });
+      continue;
+    }
+    needed.add(reference.enumName);
+    edits.push(literal.replace(reference.text));
   }
   if (edits.length === 0) {
     return Promise.resolve(null);
   }
   edits.push(...importEdits(statements, needed));
   return Promise.resolve(rootNode.commitEdits(edits));
-};
+});
 
 export default codemod;

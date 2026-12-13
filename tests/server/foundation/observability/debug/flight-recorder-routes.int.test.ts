@@ -3,8 +3,7 @@
 // does not leak through a whole-record dump. Each read goes over HTTP behind the debug token.
 import { CUSTOM_OPENAI_PROVIDER_ID, SHIPPED_PROMPT_CACHE, WARNING_CODE } from "@orb/contracts/inference";
 import type { RpgTraceEvent } from "@orb/contracts/rpg";
-import type { ChatId, ChatTurnId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -22,9 +21,9 @@ const DEBUG_TOKEN = "flight-recorder-debug-token";
 const DEBUG_HEADERS = { "x-debug-token": DEBUG_TOKEN };
 
 test("the rpg trace route answers each record as its sequence, time and event, filtered to the chat asked for", async ({ ids, clock }) => {
-  const chatId = castId<ChatId>(ids.next("chat"));
-  const otherChatId = castId<ChatId>(ids.next("chat"));
-  const turnId = castId<ChatTurnId>(ids.next("chat_turn"));
+  const chatId = ids.typeId(ID_PREFIX.chat);
+  const otherChatId = ids.typeId(ID_PREFIX.chat);
+  const turnId = ids.typeId(ID_PREFIX.chatTurn);
   await using root = await createServerHarness({ rpgTrace: true, debugToken: DEBUG_TOKEN, clock });
   const recorder = root.app.rpgTrace;
   if (recorder === undefined) {

@@ -24,19 +24,19 @@ export const factBatchIdSchema = z.string().min(1).brand<"FactBatchId">();
 export type FactBatchId = z.infer<typeof factBatchIdSchema>;
 
 export const contextScopeDimensionSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("exact"), value: contextIndexSchema }),
-  z.object({ kind: z.literal("aggregate"), values: z.union([z.literal("all"), z.array(contextIndexSchema)]) }),
-  z.object({ kind: z.literal("not-applicable"), reason: z.string().min(1) }),
+  z.strictObject({ kind: z.literal("exact"), value: contextIndexSchema }),
+  z.strictObject({ kind: z.literal("aggregate"), values: z.union([z.literal("all"), z.array(contextIndexSchema)]) }),
+  z.strictObject({ kind: z.literal("not-applicable"), reason: z.string().min(1) }),
 ]);
 export const pageScopeDimensionSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("exact"), value: pageIndexSchema }),
-  z.object({ kind: z.literal("aggregate"), values: z.union([z.literal("all"), z.array(pageIndexSchema)]) }),
-  z.object({ kind: z.literal("not-applicable"), reason: z.string().min(1) }),
+  z.strictObject({ kind: z.literal("exact"), value: pageIndexSchema }),
+  z.strictObject({ kind: z.literal("aggregate"), values: z.union([z.literal("all"), z.array(pageIndexSchema)]) }),
+  z.strictObject({ kind: z.literal("not-applicable"), reason: z.string().min(1) }),
 ]);
 export const windowScopeDimensionSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("exact"), value: evidenceWindowIdSchema }),
-  z.object({ kind: z.literal("aggregate"), values: z.union([z.literal("all"), z.array(evidenceWindowIdSchema)]) }),
-  z.object({ kind: z.literal("not-applicable"), reason: z.string().min(1) }),
+  z.strictObject({ kind: z.literal("exact"), value: evidenceWindowIdSchema }),
+  z.strictObject({ kind: z.literal("aggregate"), values: z.union([z.literal("all"), z.array(evidenceWindowIdSchema)]) }),
+  z.strictObject({ kind: z.literal("not-applicable"), reason: z.string().min(1) }),
 ]);
 
 export type InstrumentScopeDimension<T extends ContextIndex | PageIndex | EvidenceWindowId> =
@@ -44,7 +44,7 @@ export type InstrumentScopeDimension<T extends ContextIndex | PageIndex | Eviden
   | { readonly kind: "aggregate"; readonly values: "all" | T[] }
   | { readonly kind: "not-applicable"; readonly reason: string };
 
-export const instrumentCurrentScopeSchema = z.object({
+export const instrumentCurrentScopeSchema = z.strictObject({
   kind: z.literal("scope-v1"),
   context: contextScopeDimensionSchema,
   page: pageScopeDimensionSchema,
@@ -52,7 +52,7 @@ export const instrumentCurrentScopeSchema = z.object({
 });
 export type InstrumentCurrentScope = z.infer<typeof instrumentCurrentScopeSchema>;
 
-export const instrumentLegacyScopeSchema = z.object({
+export const instrumentLegacyScopeSchema = z.strictObject({
   kind: z.literal("legacy"),
   context: z.number().int().nonnegative().nullable(),
   page: z.number().int().nonnegative().nullable(),

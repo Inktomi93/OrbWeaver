@@ -17,6 +17,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/tooling";
 import type { ConcurrencyProfile, DerivedCap, Machine, ProfileCeilings, UnitCosts } from "@orb/tooling/floor/host/concurrency-profile";
 import {
@@ -35,6 +36,7 @@ import {
   UNIT_PRICED_CAPS,
 } from "@orb/tooling/floor/host/concurrency-profile";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
+import { z } from "zod";
 
 const BODY = readFileSync(CONCURRENCY_PROFILE_PATH, "utf8");
 const COSTS = parseUnitCosts(BODY);
@@ -298,14 +300,25 @@ test("the budget door reads the committed file end to end, per profile and machi
   );
 });
 
+function objectAt(parent: Readonly<Record<string, unknown>>, key: string): Record<string, unknown> {
+  const child = parent[key];
+  if (!isPlainObject(child)) {
+    throw new TypeError(`"${key}" is not an object in the committed profile file`);
+  }
+  return child;
+}
+
 /** The committed file with one shared-row field (or, given `row: "unitCosts.<name>"`, one unit-cost field)
  *  replaced or DROPPED (when `value` is absent) — the two ways an edit to the JSON breaks it. Built by
  *  rewriting the entry list rather than mutating, so the parsed body stays the oracle for every other case. */
 function bodyWith(path: readonly [string, string], field: string, value?: unknown): string {
-  const file = JSON.parse(BODY) as Record<string, Record<string, Record<string, unknown>>>;
+  const file: unknown = JSON.parse(BODY);
+  if (!isPlainObject(file)) {
+    throw new TypeError("the committed profile file is not a JSON object");
+  }
   const [section, key] = path;
-  const table = file[section] ?? {};
-  const entries: [string, unknown][] = Object.entries(table[key] ?? {}).filter(([name]) => name !== field);
+  const table = objectAt(file, section);
+  const entries: [string, unknown][] = Object.entries(objectAt(table, key)).filter(([name]) => name !== field);
   if (value !== undefined) {
     entries.push([field, value]);
   }
@@ -327,7 +340,7 @@ test("worker and slot ceilings reject zero, and the machine share must be a frac
 test("a broken unit-cost row REFUSES loudly — never an unbounded cap", () => {
   expect(() => parseUnitCosts('{"profiles":{}}')).toThrow(/has no "unitCosts" object/u);
   expect(() => parseUnitCosts(bodyWith(["unitCosts", "ctWorker"], "cores"))).toThrow(/"unitCosts.ctWorker" field "cores" is undefined/u);
-  const free = JSON.parse(BODY) as { unitCosts: Record<string, unknown> };
+  const free = z.looseObject({ unitCosts: z.record(z.string(), z.unknown()) }).parse(JSON.parse(BODY));
   free.unitCosts["hookLeg"] = { cores: 0, memoryMiB: 0, baseMemoryMiB: 0 };
   expect(() => parseUnitCosts(JSON.stringify(free)), "a unit that costs nothing derives no cap").toThrow(/prices neither cores nor memory/u);
 });
@@ -355,11 +368,8 @@ moduleApi.registerHooks({ load(url, context, nextLoad) {
 } });
 `;
 
-interface WrapperCapture {
-  readonly command: string;
-  readonly args: readonly string[];
-  readonly cwd: string | null;
-}
+const wrapperCaptureSchema = z.object({ command: z.string(), args: z.array(z.string()), cwd: z.string().nullable() });
+type WrapperCapture = z.output<typeof wrapperCaptureSchema>;
 
 function runWrapper(
   script: "cpd.ts",
@@ -386,7 +396,7 @@ function runWrapper(
       env,
       encoding: "utf8",
     });
-    const capture = existsSync(captureFile) ? (JSON.parse(readFileSync(captureFile, "utf8")) as WrapperCapture) : null;
+    const capture = existsSync(captureFile) ? wrapperCaptureSchema.parse(JSON.parse(readFileSync(captureFile, "utf8"))) : null;
     return { status: result.status, stderr: result.stderr, capture };
   } finally {
     rmSync(dir, { recursive: true, force: true });

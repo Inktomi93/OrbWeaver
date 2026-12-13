@@ -6,7 +6,7 @@
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { ImageAspectRatio } from "@orb/contracts/imagery";
-import { OPENROUTER_PROVIDER_ID, providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, providerDefSchema, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -204,8 +204,8 @@ test("OpenRouter carries the ratio and seed on both image routes: its images fie
         generation: { context: { window: 32_000 }, output: { modalities: ["text", "image"] } },
         server: { detectServer: false },
         routes: [
-          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { images } },
-          { route: { wire: "openai-compat", api: null, path: null }, features: { images } },
+          { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { images } },
+          { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { images } },
         ],
       },
     });

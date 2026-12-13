@@ -1,6 +1,7 @@
 // `stack status` and `stack logs`: the record's verdict, the ports, the two answers, the served-module
 // probe, the pins the launch used and the auth mode the server really resolved.
 import { readFileSync } from "node:fs";
+import { authConfigSchema } from "@orb/contracts/auth-config";
 import { print } from "../../floor/artifacts/artifacts.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { ExitCode } from "../../floor/cli/exit-contract.ts";
@@ -56,8 +57,8 @@ async function effectiveAuthMode(serverPort: number): Promise<string | null> {
   // null renders as AUTH_MODE=? in the status line (doDevStatus in dev-status.ts) beside the healthz line and decides nothing. Ends if this value drives a verdict.
   try {
     const res = await fetch(authConfigUrl(serverPort), { signal: AbortSignal.timeout(budget(PROBE_TIMEOUT_BASE_MS)) });
-    const body = (await res.json()) as { mode?: unknown };
-    return typeof body.mode === "string" ? body.mode : null;
+    const config = authConfigSchema.safeParse(await res.json());
+    return config.success ? config.data.mode : null;
   } catch {
     return null;
   }

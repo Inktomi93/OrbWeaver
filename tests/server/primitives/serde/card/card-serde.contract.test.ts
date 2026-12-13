@@ -2,12 +2,11 @@
 // Wire cards are the JSON text a user drops in (the wire spells its keys in snake_case); canonical values come from production.
 
 import type { CharacterCard, CharacterCardV3 } from "@orb/contracts/character";
-import { characterCardV3Schema } from "@orb/contracts/character";
+import { characterCardV3Schema, characterHandleSchema } from "@orb/contracts/character";
 import { regexScriptCardSchema } from "@orb/contracts/regex";
 import { narrowEntryMetadata } from "@orb/contracts/world-info";
 import { isPlainObject } from "@orb/kit/guards";
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { messageRoleToSt } from "@orb/kit/message-role";
 import { matchEntryKeys } from "@orb/kit/world-info";
@@ -23,7 +22,7 @@ import {
   selectBestCharacterBook,
   UNTITLED_LORE_ENTRY_TITLE,
 } from "@orb/server/primitives/serde/card";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { exportCardFields } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
@@ -50,7 +49,7 @@ const SCRIPT = regexScriptCardSchema.parse({ id: "st-client-id", name: "trim", f
 /** Fully populated emitter input; tests override the fields they are about. */
 function exportFields(over: Partial<ExportCardFields> = {}): ExportCardFields {
   return {
-    handle: castId<CharacterHandle>("aria"),
+    handle: characterHandleSchema.parse("aria"),
     name: "Aria",
     description: "A brave knight",
     personality: "bold",
@@ -295,7 +294,7 @@ describe("buildCardV3 emits the strict V3 wire", () => {
   test("a card with no promotions and no group-only greetings omits those keys", () => {
     const keys = ["nickname", "source", "creation_date", "modification_date", "group_only_greetings"] as const;
     const bare = buildCardV3(exportFields({ nickname: null, source: null, creationDate: null, modificationDate: null }), []);
-    expect(keys.filter((key) => key in bare.data)).toEqual([]);
+    expect(nonEmpty(keys).filter((key) => key in bare.data)).toEqual([]);
     // Positive control: the same emitter writes the promotions when the fields are set.
     const full = buildCardV3(exportFields({ greetings: [{ text: "a" }, { text: "b", groupOnly: true }] }), []);
     expect(keys.filter((key) => key in full.data)).toEqual([...keys]);

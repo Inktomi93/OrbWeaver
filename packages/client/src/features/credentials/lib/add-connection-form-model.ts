@@ -20,6 +20,7 @@ import {
   coherentApis,
   DECLARABLE_APIS,
   DECLARED_PROTOCOLS,
+  DIALECT,
   declaredPathSchema,
   LOCAL_LIGHT_MODELS,
   providerDialect,
@@ -341,7 +342,7 @@ export function modelIdExample(provider: ProviderDef): string {
   if (provider.auth === "endpoint") {
     return "e.g. Qwen/Qwen3-32B";
   }
-  return `e.g. ${providerDialect(provider) === "openrouter" ? "anthropic/claude-opus-5" : WIRE_MODEL_EXAMPLES[catalogWire(provider)]}`;
+  return `e.g. ${providerDialect(provider) === DIALECT.openrouter ? "anthropic/claude-opus-5" : WIRE_MODEL_EXAMPLES[catalogWire(provider)]}`;
 }
 
 /** The plain-function field validator — provider picked, secret present where the auth kind needs one, a

@@ -5,6 +5,7 @@
 // worlds on the TypeScript 7.1 API (tooling/src/unwired/worlds.ts WorldConfigs).
 import { join } from "node:path";
 import ts from "typescript";
+import { z } from "zod";
 
 /** The test worlds, the node world first. */
 export const TEST_WORLDS = ["tsconfig.node.json", "tsconfig.tests-dom.json", "tsconfig.tests-iso.json"] as const;
@@ -33,6 +34,9 @@ interface WorldSpecs {
   readonly exclude: readonly string[];
 }
 
+// The two members of a parsed config's `raw` this reader takes; a config holds many more.
+const worldSpecsSchema = z.object({ include: z.array(z.string()).optional(), exclude: z.array(z.string()).optional() }).strip();
+
 // What tsc includes when a config and its bases name no `include`.
 const DEFAULT_INCLUDE = ["**/*"];
 
@@ -41,6 +45,6 @@ const DEFAULT_INCLUDE = ["**/*"];
  *  that text alone gets nothing. No file is enumerated. */
 export function worldSpecs(root: string, config: string): WorldSpecs {
   // tsc writes the specs it resolved through `extends` back onto the parsed config's `raw`.
-  const { include = DEFAULT_INCLUDE, exclude = [] } = loadWorld(root, config, { readDirectory: () => [] }).raw as Partial<WorldSpecs>;
+  const { include = DEFAULT_INCLUDE, exclude = [] } = worldSpecsSchema.parse(loadWorld(root, config, { readDirectory: () => [] }).raw);
   return { include, exclude };
 }

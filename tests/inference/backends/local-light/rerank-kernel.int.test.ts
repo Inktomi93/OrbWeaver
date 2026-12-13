@@ -11,6 +11,7 @@ import { modelIdSchema } from "@orb/contracts/inference";
 import type { LocalLightModelCache } from "@orb/inference";
 import { ownText, ProviderError } from "@orb/inference";
 import { brandedId } from "@orb/kit/ids";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { ownedTempDir } from "@orb/testkit/node/helpers";
 import { RERANK_CLAMPED_EVENT } from "#inference/contract/provider-events.ts";
@@ -179,7 +180,7 @@ test("a pair past the window is cut to it in the model's own tokens: the query t
   // The control: a pair inside the window reaches the tokenizer whole and logs no cut.
   const inside = await reranked(["d".repeat(20)], "q".repeat(10));
   expect(pairsOf(inside.record)).toEqual(["tokenizer:pair:10:20"]);
-  expect(inside.log.filter((line) => line.includes(RERANK_CLAMPED_EVENT))).toEqual([]);
+  expect(nonEmpty(inside.log).filter((line) => line.includes(RERANK_CLAMPED_EVENT))).toEqual([]);
 });
 
 async function refusalOf(attempt: Promise<unknown>): Promise<unknown> {

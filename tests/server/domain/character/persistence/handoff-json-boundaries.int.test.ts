@@ -1,13 +1,14 @@
 // @subject packages/server/src/domain/character/persistence/handoff-copy-write.ts
 
 import { refinerySignalsSchema } from "@orb/contracts/character";
+import { HOST_ROLES } from "@orb/contracts/identity";
 import { themeOverrideSchema } from "@orb/contracts/theme";
 import { assets, characters, chatParticipants, chats } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { HandoffActors } from "../../chat/substrate/handoff.fixtures.ts";
 import { handoffActors } from "../../chat/substrate/handoff.fixtures.ts";
@@ -46,7 +47,7 @@ for (const field of ["themeOverride", "backgroundOverride"] as const) {
       await harness.db
         .select({ userId: chatParticipants.userId })
         .from(chatParticipants)
-        .where(and(eq(chatParticipants.chatId, actors.chat.id), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq))),
+        .where(and(eq(chatParticipants.chatId, actors.chat.id), inArray(chatParticipants.role, HOST_ROLES), isNull(chatParticipants.leftSeq))),
     ).toEqual([{ userId: actors.host.userId }]);
     expect(await harness.db.select({ pendingHostUserId: chats.pendingHostUserId }).from(chats).where(eq(chats.id, actors.chat.id))).toEqual([
       { pendingHostUserId: actors.nominee.userId },

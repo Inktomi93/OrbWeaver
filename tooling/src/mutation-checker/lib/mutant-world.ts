@@ -4,6 +4,7 @@
 // file reaches past its importers.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { isPlainObject } from "@orb/kit/guards";
 import type { Location, Mutant, Position } from "@stryker-mutator/api/core";
 import type { APIRequestGenerator, Diagnostic, Program, Snapshot } from "@typescript/native/sync";
 import { API, all, formatDiagnostics } from "@typescript/native/sync";
@@ -89,8 +90,12 @@ export class MutantWorld implements Disposable {
     if (read.error !== undefined) {
       throw new Error(`${config}: ${read.error.text}`);
     }
-    const json = read.config as { readonly compilerOptions?: Readonly<Record<string, unknown>> };
-    this.#layer = { [config]: JSON.stringify({ ...json, compilerOptions: { ...json.compilerOptions, ...CHECKER_OPTION_OVERRIDES } }) };
+    const json: unknown = read.config;
+    if (!isPlainObject(json)) {
+      throw new Error(`${config}: the config is not an object`);
+    }
+    const compilerOptions = isPlainObject(json["compilerOptions"]) ? json["compilerOptions"] : {};
+    this.#layer = { [config]: JSON.stringify({ ...json, compilerOptions: { ...compilerOptions, ...CHECKER_OPTION_OVERRIDES } }) };
     this.#base = this.#snapshot({});
     this.#baseProgram = this.#programOf(this.#base);
     this.#held = new Set(this.#baseProgram.getSourceFileNames());
@@ -182,11 +187,10 @@ export class MutantWorld implements Disposable {
   // Built on the first changed declaration only: most runs never need it, and it reads every source file's imports.
   #importGraph(): ImportGraph {
     if (this.#imports === undefined) {
-      const program = this.#baseProgram;
-      const sources = this.#batch(this.#worldSources().map((name) => program.getSourceFile.gen(name))).flatMap((source) =>
+      const sources = this.#batch(this.#worldSources().map((name) => this.#baseProgram.getSourceFile.gen(name))).flatMap((source) =>
         source === undefined ? [] : [source],
       );
-      this.#imports = ImportGraph.build(program, (requests) => this.#batch(requests), sources);
+      this.#imports = ImportGraph.build(this.#baseProgram, (requests) => this.#batch(requests), sources);
     }
     return this.#imports;
   }
@@ -202,11 +206,11 @@ export class MutantWorld implements Disposable {
     if (!this.has(file)) {
       return { errors: [], checked: [] };
     }
-    using held = new DisposableStack();
     const base = this.#original(file);
     const edit = { file, splice: spliceOf(base, location, replacement) };
-    const snapshot = held.adopt(this.#snapshot({ [file]: spliced(base.text, [edit.splice]) }), (made) => made.dispose());
-    const program = this.#programOf(snapshot);
+    // A mutant's snapshot and program each hold a compiler-side handle; both go when the judgement ends, program first.
+    using snapshot = this.#snapshot({ [file]: spliced(base.text, [edit.splice]) });
+    using program = this.#programOf(snapshot);
     const own = this.#errorsIn(program, [file], edit);
     if (own.length > 0) {
       return { errors: own, checked: [file] };
@@ -228,6 +232,7 @@ export class MutantWorld implements Disposable {
   }
 
   [Symbol.dispose](): void {
+    this.#baseProgram[Symbol.dispose]();
     this.#base.dispose();
     this.#api.close();
   }

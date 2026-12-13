@@ -540,7 +540,7 @@ test.describe("a section swap", () => {
     const endX = await mainX(page);
     const samples = (await readSamples(page)).map((frame) => frame["main"] ?? Number.NaN);
     expect(Math.abs(endX - startX)).toBeGreaterThan(REAL_TRACK);
-    expect(samples.filter((x) => !(x >= Math.min(startX, endX) - 1 && x <= Math.max(startX, endX) + 1))).toStrictEqual([]);
+    expect(nonEmpty(samples).filter((x) => !(x >= Math.min(startX, endX) - 1 && x <= Math.max(startX, endX) + 1))).toStrictEqual([]);
     expect(await animationStarts(page)).toStrictEqual([]);
     const swapped = await layoutShift(page);
     expect(swapped).toBeLessThan(CLS_BUDGET);
@@ -632,7 +632,7 @@ test.describe("a section swap", () => {
     expect(seen.length).toBeGreaterThan(0);
     const pseudos = seen.flatMap((transition) => transition.pseudos);
     expect(pseudos).toContain("::view-transition-new(orb-section-content)");
-    expect(pseudos.filter((pseudo) => pseudo.includes("(root)"))).toStrictEqual([]);
+    expect(nonEmpty(pseudos).filter((pseudo) => pseudo.includes("(root)"))).toStrictEqual([]);
     await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));
     expect(seen.map(({ groupMorphs, fit, anchor, oldReturns }) => ({ groupMorphs, fit, anchor, oldReturns }))).toStrictEqual(
       seen.map(() => ({ groupMorphs: false, fit: "none", anchor: "0px 0px", oldReturns: false })),
@@ -849,7 +849,7 @@ test.describe("on a phone", () => {
     await waitForShellIdle(page);
     const xs = (await readSamples(page)).map((frame) => frame["listPanel"] ?? Number.NaN);
     expect(xs.length).toBeGreaterThan(2);
-    expect(xs.filter((x) => !(x >= -width - HOLD_SLACK && x <= HOLD_SLACK))).toStrictEqual([]);
+    expect(nonEmpty(xs).filter((x) => !(x >= -width - HOLD_SLACK && x <= HOLD_SLACK))).toStrictEqual([]);
     // The stamp is gone before any style reads it, so each arm is stamped here and read on the list band's action, the
     // one box a desktop door moves inside the list pane: on a phone no arm may move it.
     const arms = await page.locator(DOOR_BOXES.listAction).evaluate((action) => {
@@ -1254,7 +1254,7 @@ test("at an overlay width a closing details sheet keeps its box below the topbar
   await waitForShellIdle(page);
   const tops = z.array(z.number()).parse(await page.evaluate((): unknown => Reflect.get(globalThis, "__sheetTops")));
   expect(tops.length).toBeGreaterThan(3);
-  expect(tops.filter((top) => top !== openTop)).toStrictEqual([]);
+  expect(nonEmpty(tops).filter((top) => top !== openTop)).toStrictEqual([]);
 });
 
 /** Per frame once the context pane is collapsing and still on screen: the shadow it casts. Read back by {@link exitShadows}. */
@@ -1817,11 +1817,11 @@ function roomMotionCases(it: typeof test, scrollbars: ScrollbarRegime): void {
       const frames = await readThreadFrames(page);
       expect(new Set(frames.map((frame) => frame.overflows)), "the frames cover the thread in and out of overflow").toStrictEqual(new Set([true, false]));
       expect(
-        frames.filter((frame) => Math.abs(frame.chat - frame.composer) > LAYOUT_SUBPIXEL_PX),
+        nonEmpty(frames).filter((frame) => Math.abs(frame.chat - frame.composer) > LAYOUT_SUBPIXEL_PX),
         "frames off the composer's axis",
       ).toStrictEqual([]);
       expect(
-        frames.filter((frame) => frame.property !== (frame.gutter > 0 ? `${String(frame.gutter)}px` : "")),
+        nonEmpty(frames).filter((frame) => frame.property !== (frame.gutter > 0 ? `${String(frame.gutter)}px` : "")),
         "frames whose published gutter is not the one the port gives up",
       ).toStrictEqual([]);
     });
@@ -1845,7 +1845,7 @@ function roomMotionCases(it: typeof test, scrollbars: ScrollbarRegime): void {
         expect(axisGap(before), "before").toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
         expect(axisGap(after), "after").toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
         // Every point of the glide has the two tracks on one axis.
-        expect(centres.filter((point) => Math.abs(point.chat - point.composer) > LAYOUT_SUBPIXEL_PX)).toStrictEqual([]);
+        expect(nonEmpty(centres).filter((point) => Math.abs(point.chat - point.composer) > LAYOUT_SUBPIXEL_PX)).toStrictEqual([]);
         const travel = centreOf(after.composer) - centreOf(before.composer);
         expect(Math.abs(travel), "the toggle moved nothing, so the read proves nothing").toBeGreaterThan(REAL_TRACK / 2);
         const [first, middle, last] = centres;
@@ -1866,7 +1866,7 @@ function roomMotionCases(it: typeof test, scrollbars: ScrollbarRegime): void {
         const { before, after, frames } = await toggleRecorded(page, leg);
         expect(axisGap(before), "before").toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
         expect(axisGap(after), "after").toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
-        expect(frames.filter((frame) => Math.abs(frame.chat - frame.composer) > LAYOUT_SUBPIXEL_PX)).toStrictEqual([]);
+        expect(nonEmpty(frames).filter((frame) => Math.abs(frame.chat - frame.composer) > LAYOUT_SUBPIXEL_PX)).toStrictEqual([]);
         expect(Math.abs(centreOf(after.composer) - centreOf(before.composer)), "the toggle moved nothing, so the read proves nothing").toBeGreaterThan(
           REAL_TRACK / 2,
         );

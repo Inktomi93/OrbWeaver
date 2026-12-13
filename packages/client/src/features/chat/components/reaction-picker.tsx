@@ -41,6 +41,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { PickerDialog, Tip } from "#components";
 import { reactionChoiceName } from "../lib/chat-surface-names.ts";
+import { MESSAGE_REACTION_ADD_NAME } from "../lib/message-action-names.ts";
 
 /** The picked segment target: a span index + that span's speaker (the CLAIM the server re-validates). */
 interface ReactionSegmentTarget {
@@ -105,7 +106,7 @@ export function ReactionPicker({
   );
   return (
     <PickerDialog
-      title="Add a reaction"
+      title={MESSAGE_REACTION_ADD_NAME}
       popupProps={{ "data-slot": "reaction-picker", "data-chat-id": chatId, "data-variant-id": variantId }}
       // THE TARGET IS PER VISIT, AND CLOSING ENDS THE VISIT — "whole-message is the DEFAULT target; a segment
       // is an explicit narrowing per visit". This component stays mounted with `open=false` (the popup content

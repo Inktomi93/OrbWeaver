@@ -2,9 +2,8 @@
 // columns that scroll sideways and collapsed scrollers. The platform text-scale suites and the surface walk share them.
 import { OVERLAY_RELATION_ATTRIBUTE } from "@orb/ui/lib";
 import type { Locator, Page } from "@playwright/test";
+import { LAYOUT_SUBPIXEL_PX } from "../iso/layout.ts";
 
-/** Layout rounding can read a box a fraction past its container with nothing clipped; a one-pixel box is a screen-reader span. */
-export const LAYOUT_SUBPIXEL_PX = 1;
 const REACHABLE =
   'button, a[href], input, textarea, select, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], [role="textbox"]';
 // The character band's chip row scrolls by ruling: it keeps each chip whole rather than wrap into a ragged void. A strip built to scroll sideways

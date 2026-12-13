@@ -5,21 +5,37 @@ import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { isPlainObject } from "@orb/kit/guards";
 import { expect, test } from "@orb/testkit/tooling";
 import { scaledBudget } from "./_load-budget.ts";
 
 interface SandboxLinker {
-  workingDirectory: string;
   linkNodeModulesEntries: (basePath: string, realDir: string, sandboxDir: string) => Promise<void>;
+}
+
+function isSandboxLinker(value: unknown): value is SandboxLinker {
+  return isPlainObject(value) && typeof value["linkNodeModulesEntries"] === "function";
 }
 
 const require = createRequire(import.meta.url);
 const CHILD_TIMEOUT_BASE_MS = 10_000;
 const STRYKER_CORE_ROOT = dirname(require.resolve("@stryker-mutator/core/package.json"));
-const mod = (await import(pathToFileURL(join(STRYKER_CORE_ROOT, "dist/src/sandbox/sandbox.js")).href)) as Record<
-  "Sandbox",
-  { readonly prototype: SandboxLinker }
->;
+// Stryker ships its sandbox as untyped JavaScript, so the class and the linker it makes are checked where they are read.
+const strykerSandbox: unknown = await import(pathToFileURL(join(STRYKER_CORE_ROOT, "dist/src/sandbox/sandbox.js")).href);
+const sandboxClass: unknown = isPlainObject(strykerSandbox) ? strykerSandbox["Sandbox"] : undefined;
+
+/** A Sandbox made without its constructor's work: the linker reads only the working directory and its own method. */
+function newLinker(workingDirectory: string): SandboxLinker {
+  if (typeof sandboxClass !== "function") {
+    throw new TypeError("Stryker's sandbox module no longer exports a Sandbox class");
+  }
+  const prototype: unknown = Reflect.get(sandboxClass, "prototype");
+  const bare: unknown = isPlainObject(prototype) ? Object.create(prototype) : undefined;
+  if (!isSandboxLinker(bare)) {
+    throw new TypeError("Stryker's Sandbox no longer has linkNodeModulesEntries");
+  }
+  return Object.assign(bare, { workingDirectory });
+}
 
 test("package dependency links load under sandbox read grants and workspace imports stay inside the sandbox", async ({ scratch: root }) => {
   const sandbox = join(root, ".stryker-tmp", "sandbox");
@@ -35,8 +51,7 @@ test("package dependency links load under sandbox read grants and workspace impo
   await writeFile(join(sandboxWorkspace, "index.mjs"), 'export default "instrumented";');
   await symlink(store, join(packageModules, "dependency"), "junction");
   await symlink(workspace, join(scopedModules, "contracts"), "junction");
-  const linker = Object.create(mod.Sandbox.prototype) as SandboxLinker;
-  linker.workingDirectory = sandbox;
+  const linker = newLinker(sandbox);
   await linker.linkNodeModulesEntries(root, join(root, "node_modules"), join(sandbox, "node_modules"));
   await linker.linkNodeModulesEntries(root, packageModules, sandboxModules);
 
@@ -70,8 +85,7 @@ test("the copied pnpm store retains relative links and relocates absolute juncti
   await writeFile(join(target, "index.mjs"), 'export default "transitive";');
   await symlink(relative(parent, target), join(parent, "relative"), "junction");
   await symlink(target, join(parent, "absolute"), "junction");
-  const linker = Object.create(mod.Sandbox.prototype) as SandboxLinker;
-  linker.workingDirectory = sandbox;
+  const linker = newLinker(sandbox);
   await linker.linkNodeModulesEntries(root, join(root, "node_modules"), join(sandbox, "node_modules"));
   const sandboxStore = join(sandbox, "node_modules", ".pnpm");
   const sandboxTarget = await realpath(join(sandboxStore, "target", "node_modules", "target"));

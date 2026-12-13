@@ -1,4 +1,4 @@
-import { MIN_HEIGHT, MODAL_SURFACE, OVERLAY_MOTION, POPUP_DESCRIPTION, PUSH, SCRIM, TITLE_STEP, tv, WRAP } from "#lib";
+import { FIELD_ROW, MIN_HEIGHT, MODAL_SURFACE, OVERLAY_MOTION, POPUP_DESCRIPTION, PUSH, ROW_STRIP, SCRIM, SCROLLER_Y, TITLE_STEP, tv, WRAP } from "#lib";
 
 // Wide data pickers use a field inset to retain narrow-screen reading width; lg keeps its usual modal gutter.
 // Backdrop is the theme-aware `--scrim` token (never `bg-black/50`); the stack sits at `--z-modal`.
@@ -26,7 +26,7 @@ export const dialogVariants = tv({
     // A landscape phone's dialog gives its inset and its heading gap back to its content, because its chrome is already most of the box. A stacked
     // dialog (enlarged text on a portrait phone or a desktop) gives its heading gap back to the row step, and its inset back to the field step at any
     // width, for the same reason; a landscape phone's keeps its own insets.
-    popup: `relative flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain max-block-full ${MODAL_SURFACE}
+    popup: `${SCROLLER_Y} flex flex-col overflow-x-hidden max-block-full ${MODAL_SURFACE}
       @max-cq-20:p-field
       dialog-short:glass-short:gap-row dialog-short:glass-short:p-row dialog-short:glass-short:pbs-0
       dialog-stacked:gap-row
@@ -41,7 +41,8 @@ export const dialogVariants = tv({
     // landscape phone is never one) scrolls its header away: at enlarged text it is taller than the room a control below it needs. A short phone
     // sheet's header holds its one line by the same law.
     header: `
-      flex shrink-0 items-center justify-between gap-row border-be border-border pbe-field
+      ${ROW_STRIP}
+      shrink-0 justify-between border-be border-border pbe-field
       dialog-short:glass-short:flex-nowrap dialog-short:glass-short:bg-popover dialog-short:glass-short:pbs-row
       dialog-short:glass-short:not-inline-narrow:sticky dialog-short:glass-short:not-inline-narrow:inset-bs-0
       dialog-short:glass-short:not-inline-narrow:z-(--z-raised) dialog-short:glass-short:not-inline-narrow:-mx-row
@@ -59,7 +60,7 @@ export const dialogVariants = tv({
     // A tiny dialog (enlarged text on a landscape phone) stacks its actions to a height that can exceed the body, so the row
     // scrolls with the sheet there instead of covering every field; a tiny phone sheet's row does the same.
     footer: `
-      sticky inset-be-0 z-(--z-raised) flex shrink-0 flex-wrap items-center justify-end-safe gap-field bg-popover pbs-field
+      sticky inset-be-0 z-(--z-raised) ${FIELD_ROW} shrink-0 flex-wrap justify-end-safe bg-popover pbs-field
       dialog-tiny:static
       sheet-tiny:static
     `,

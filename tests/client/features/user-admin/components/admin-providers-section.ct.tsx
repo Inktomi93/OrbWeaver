@@ -4,7 +4,7 @@
 // the dialog's selects, chat APIs and tasks read in plain words.
 // @subject packages/client/src/features/user-admin/components/admin-providers-section.tsx
 
-import { CATALOG_STRATEGIES, DIALECTS, PROVIDER_AUTHS, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import { CATALOG_STRATEGIES, DIALECTS, PROVIDER_AUTHS, WIRE, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import { createTimeLib, UTC_TIME_ZONE } from "@orb/kit/time";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -197,7 +197,7 @@ test("the dialog's selects, chat APIs and tasks read in plain words, not the sch
   await expect(dialog.getByRole("combobox", { name: ADMIN_PROVIDER_AUTH_NAME, exact: true })).toHaveAccessibleDescription(ADMIN_PROVIDER_AUTH_NOTE);
 
   // The default wire's chat APIs and tasks, as toggles.
-  const openAi = WIRE_DEFS["openai-compat"];
+  const openAi = WIRE_DEFS[WIRE.openaiCompat];
   const apis = dialog.getByRole("group", { name: ADMIN_PROVIDER_APIS_NAME, exact: true });
   for (const api of openAi.apis) {
     await expect(apis.getByRole("button", { name: CHAT_API_LABELS[api], exact: true })).toBeVisible();

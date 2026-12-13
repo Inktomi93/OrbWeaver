@@ -4,6 +4,7 @@
 // allocating function, a bare `--profile` stays wall-only, and a kind outside the tuple is refused before any world opens.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import { PROFILES } from "../../../tooling/src/unwired/index.ts";
@@ -89,5 +90,5 @@ test("a bare profile measures wall time alone, and a kind outside the tuple is r
   const refused = await runCli("brand-flow", [...base, "--profile=wall,leak"]);
   await expect(refused).toExitWith(EXIT.misuse);
   expect(refused.stderr).toContain("--profile=leak");
-  expect(refused.stderr.split("\n").filter((line) => line.startsWith("profile "))).toEqual([]);
+  expect(nonEmpty(refused.stderr.split("\n")).filter((line) => line.startsWith("profile "))).toEqual([]);
 });

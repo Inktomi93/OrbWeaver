@@ -16,7 +16,7 @@ export const optionStripVariants = tv({
       DISABLED_STATE,
     ],
     leading: "flex shrink-0 items-center justify-center text-muted-foreground",
-    body: "flex flex-1 items-center gap-field min-inline-0",
+    body: `${FIELD_ROW} flex-1 min-inline-0`,
     label: ["truncate font-mono text-code leading-label-relaxed text-foreground", DISABLED_INK_WITHIN],
     description: `truncate ${CAPTION}`,
   },

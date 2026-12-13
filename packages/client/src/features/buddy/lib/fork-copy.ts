@@ -1,7 +1,8 @@
-// The words of a session's fork, its upstream merge and a drawn familiar (D365), in a zero-import module so a spec reads the
-// same names it renders.
+// The words of a session's fork, its upstream merge and a drawn familiar (D365). Its one runtime import is another
+// zero-import leaf, so a spec reads the same names it renders without the component graph.
 
 import type { BuddyMergeChoice } from "@orb/contracts/buddy";
+import { KEEP_MINE_NAME } from "#src/lib/keep-mine-name.ts";
 
 // Fork a plugin into a new session.
 export const DEN_FORK_ACTION = "Fork a plugin";
@@ -51,7 +52,7 @@ export function mergeFileGroupName(path: string): string {
 }
 
 export const MERGE_CHOICE_WORDS = {
-  "keep-theirs": { label: "Keep mine", description: "Your session's copy stays." },
+  "keep-theirs": { label: KEEP_MINE_NAME, description: "Your session's copy stays." },
   "take-upstream": { label: "Take upstream", description: "Upstream's copy replaces yours." },
   "hand-to-buddy": { label: "Hand to my familiar", description: "Both copies go in the file with conflict markers, for your familiar to settle." },
 } as const satisfies Record<BuddyMergeChoice, { readonly label: string; readonly description: string }>;

@@ -12,13 +12,15 @@ import {
   borrowedRoutes,
   CONNECTION_OP_CODES,
   CUSTOM_OPENAI_PROVIDER_ID,
+  DIALECT,
   declaredPathSchema,
   OPENAI_PROVIDER_ID,
   providerIdSchema,
   serverTypeRowOf,
   VLLM_PROVIDER_ID,
+  WIRE,
 } from "@orb/contracts/inference";
-import { makeProviderRow, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { makeProviderRow, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -32,9 +34,9 @@ const ANTHROPIC_VERSION_HEADER = "anthropic-version";
 const RETIRES = "2031-01-01";
 const refusal = { code: "BAD_REQUEST", cause: { code: CONNECTION_OP_CODES.declaredRouteIncoherent } };
 
-const CHAT: ConnectionRoute = { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] };
-const RESPONSES: ConnectionRoute = { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] };
-const MESSAGES: ConnectionRoute = { wire: "anthropic-messages", apis: ["anthropic-messages"] };
+const CHAT: ConnectionRoute = { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] };
+const RESPONSES: ConnectionRoute = { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] };
+const MESSAGES: ConnectionRoute = { wire: WIRE.anthropicMessages, apis: ["anthropic-messages"] };
 
 /** The built-in local server row a pick lends from. */
 function serverRowOf(id: Parameters<typeof serverTypeRowOf>[0]): ProviderDef {
@@ -139,7 +141,7 @@ test("a picked vLLM server lends its routes and features, and the connection's o
       serverType: VLLM_PROVIDER_ID,
       server: { detectServer: false },
       generation: { sampling },
-      routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { samplerEnvelope: "vllm-xargs" } }],
+      routes: [{ route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { samplerEnvelope: "vllm-xargs" } }],
     },
   });
   // The pick wrote vLLM's protocols onto the connection, so what it answers is stored rather than inferred later.
@@ -164,14 +166,14 @@ test("a route outside the three protocols, an unknown server type and either sta
   const caller = await root.internalCallerFor(root.ownerId);
   const onCustom = (declared: DeclaredCapability): Promise<unknown> =>
     caller.connection.create({ providerId: CUSTOM, credentialId: null, baseUrl: BOX_BASE, model: MODEL, declared });
-  const secondPath: ConnectionRoute = { wire: "anthropic-messages", apis: ["anthropic-messages"], path: declaredPathSchema.parse("/v2") };
+  const secondPath: ConnectionRoute = { wire: WIRE.anthropicMessages, apis: ["anthropic-messages"], path: declaredPathSchema.parse("/v2") };
   // The positive control: a Messages route on a path of its own is one of the three protocols.
   await expect(onCustom(owning({ ownRoutes: [CHAT, secondPath] }))).resolves.toMatchObject({ providerId: CUSTOM });
 
   const refusedRoutes: readonly ConnectionRoute[] = [
-    { wire: "agent-sdk", apis: ["agent-sdk"] },
-    { wire: "google-generative-ai", apis: ["google-generative-ai"] },
-    { wire: "anthropic-messages", apis: [] },
+    { wire: WIRE.agentSdk, apis: ["agent-sdk"] },
+    { wire: WIRE.googleGenerativeAi, apis: ["google-generative-ai"] },
+    { wire: WIRE.anthropicMessages, apis: [] },
   ];
   for (const route of refusedRoutes) {
     await expect(
@@ -208,12 +210,12 @@ test("a Messages-first server's kind read warms the Anthropic list its resolve r
   expect(viewed.route).toMatchObject({ wire: "anthropic-messages", api: "anthropic-messages" });
   // The positive control: the read dialed a list. Every dial is the Anthropic one; the row's OpenAI list is never read.
   expect(dials.length).toBeGreaterThan(0);
-  expect(dials.filter((dial) => dial.anthropicVersion === null)).toEqual([]);
+  expect(nonEmpty(dials).filter((dial) => dial.anthropicVersion === null)).toEqual([]);
 });
 
 /** A server row whose one route answers Messages, so its catalog reader is none and it detects no server. */
 async function messagesOnlyRow(root: ServerTestHarness): Promise<ProviderDef> {
-  const row = makeProviderRow("acme-messages", { wire: "anthropic-messages", dialect: undefined, apis: ["anthropic-messages"] });
+  const row = makeProviderRow("acme-messages", { wire: WIRE.anthropicMessages, dialect: undefined, apis: ["anthropic-messages"] });
   await root.services.connection.createAdminProvider({ principal: await root.principalFor(root.ownerId), provider: row });
   return row;
 }
@@ -300,7 +302,7 @@ test("a draft that states Messages first lists through the Anthropic list, and a
   // The control: with no statement the draft lists as the row does, through the OpenAI list.
   const plain = await caller.connection.draftCatalogModels(draft);
   expect(plain.listed ? plain.models.map((entry) => entry.id) : plain).toEqual([MODEL]);
-  expect(dials.filter((dial) => dial.anthropicVersion !== null)).toEqual([]);
+  expect(nonEmpty(dials).filter((dial) => dial.anthropicVersion !== null)).toEqual([]);
 
   const own = await caller.connection.draftCatalogModels({ ...draft, declared: { ownRoutes: [MESSAGES] } });
   expect(own.listed ? own.models.map((entry) => entry.id) : own).toEqual([MODEL]);

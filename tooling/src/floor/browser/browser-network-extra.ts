@@ -7,8 +7,8 @@ import { BROWSER_EVIDENCE_SOURCES } from "./browser-evidence-ring.ts";
 export const NETWORK_EXTRA_KINDS = ["requestExtra", "responseExtra"] as const;
 export type NetworkExtraKind = (typeof NETWORK_EXTRA_KINDS)[number];
 
-interface PendingExtra {
-  readonly event: unknown;
+interface PendingExtra<Event> {
+  readonly event: Event;
   readonly scope: InstrumentCurrentScope;
 }
 
@@ -20,22 +20,25 @@ interface ExtraScopeStats {
   end: number;
 }
 
-interface PendingNetworkExtraInput {
+/** One ExtraInfo event, tagged by the kind that decides which queue holds it. */
+export type NetworkExtraEvent<Request, Response> =
+  | { readonly kind: "requestExtra"; readonly event: Request }
+  | { readonly kind: "responseExtra"; readonly event: Response };
+
+type PendingNetworkExtraInput<Request, Response> = NetworkExtraEvent<Request, Response> & {
   readonly requestId: string;
-  readonly kind: NetworkExtraKind;
-  readonly event: unknown;
   readonly scope: InstrumentCurrentScope;
   readonly isActive: (requestId: string) => boolean;
-}
+};
 
 interface PendingOrderEntry {
   readonly kind: NetworkExtraKind;
   readonly requestId: string;
 }
 
-export class PendingNetworkExtras {
-  readonly #request = new Map<string, PendingExtra[]>();
-  readonly #response = new Map<string, PendingExtra[]>();
+export class PendingNetworkExtras<Request = unknown, Response = unknown> {
+  readonly #request = new Map<string, PendingExtra<Request>[]>();
+  readonly #response = new Map<string, PendingExtra<Response>[]>();
   readonly #evictable = new Map<string, PendingOrderEntry>();
   readonly #scopes = new Map<string, ExtraScopeStats>();
   readonly #capacity: number;
@@ -50,7 +53,7 @@ export class PendingNetworkExtras {
     this.#capacity = capacity;
   }
 
-  #map(kind: NetworkExtraKind): Map<string, PendingExtra[]> {
+  #map(kind: NetworkExtraKind): Map<string, readonly PendingExtra<unknown>[]> {
     return kind === "requestExtra" ? this.#request : this.#response;
   }
 
@@ -96,21 +99,37 @@ export class PendingNetworkExtras {
     }
   }
 
-  assign({ requestId, kind, event, scope, isActive }: PendingNetworkExtraInput): void {
-    const pending = this.#map(kind);
-    const queue = pending.get(requestId) ?? [];
-    if (queue.length === 0 && !isActive(requestId)) {
+  assign(input: PendingNetworkExtraInput<Request, Response>): void {
+    const { kind, requestId, scope, isActive } = input;
+    const queued =
+      input.kind === "requestExtra"
+        ? this.#enqueue(this.#request, requestId, { event: input.event, scope })
+        : this.#enqueue(this.#response, requestId, { event: input.event, scope });
+    if (queued === 1 && !isActive(requestId)) {
       this.#evictable.set(this.#orderKey(kind, requestId), { kind, requestId });
     }
-    queue.push({ event, scope });
     this.#retainedEntries += 1;
     this.#observe(scope);
-    pending.set(requestId, queue);
     this.#trim(isActive);
   }
 
-  take(requestId: string, kind: NetworkExtraKind): unknown {
-    const pending = this.#map(kind);
+  // The queue's length after the push, so the caller can tell a first entry from a later one.
+  #enqueue<Event>(pending: Map<string, PendingExtra<Event>[]>, requestId: string, entry: PendingExtra<Event>): number {
+    const queue = pending.get(requestId) ?? [];
+    queue.push(entry);
+    pending.set(requestId, queue);
+    return queue.length;
+  }
+
+  takeRequest(requestId: string): Request | null {
+    return this.#take(this.#request, "requestExtra", requestId);
+  }
+
+  takeResponse(requestId: string): Response | null {
+    return this.#take(this.#response, "responseExtra", requestId);
+  }
+
+  #take<Event>(pending: Map<string, PendingExtra<Event>[]>, kind: NetworkExtraKind, requestId: string): Event | null {
     const queue = pending.get(requestId);
     const value = queue?.shift() ?? null;
     if (value !== null) {
@@ -120,7 +139,7 @@ export class PendingNetworkExtras {
       pending.delete(requestId);
       this.#evictable.delete(this.#orderKey(kind, requestId));
     }
-    return value?.event ?? null;
+    return value === null ? null : value.event;
   }
 
   discard(requestId: string): void {

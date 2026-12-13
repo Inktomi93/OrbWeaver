@@ -8,6 +8,7 @@ import type { TurnAbortReason } from "@orb/contracts/chat";
 import type { NotificationType } from "@orb/contracts/notifications";
 import { messages, messageVariants, notifications, pendingTurns } from "@orb/db";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot, ChatRootOptions } from "@orb/testkit/node/composed";
 import { connectDevice, freshHeldDb, readRoomCanon, seedChatInvite } from "@orb/testkit/node/composed";
@@ -33,7 +34,7 @@ test("a member's host-offline send queues the frozen identity and the host recon
   const queued = await h.root.db.select().from(pendingTurns).where(eq(pendingTurns.chatId, h.chatId));
   expect(queued).toHaveLength(1);
   expect(queued[0]).toMatchObject({ triggeredBy: member.userId, runAsUserId: h.owner.userId, timeZone: UTC_TIME_ZONE });
-  expect(h.requests.filter((request) => new URL(request.url).pathname.endsWith("/chat/completions"))).toEqual([]);
+  expect(nonEmpty(h.requests).filter((request) => new URL(request.url).pathname.endsWith("/chat/completions"))).toEqual([]);
   const online = new AbortController();
   await connectDevice(h.root, h.owner.userId, online.signal);
   try {

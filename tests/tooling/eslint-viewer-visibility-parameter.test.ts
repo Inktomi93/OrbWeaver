@@ -80,7 +80,7 @@ function lint(root: string, file: string, text: string): readonly Linter.LintMes
     },
     { filename: join(root, file) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found;
 }
 

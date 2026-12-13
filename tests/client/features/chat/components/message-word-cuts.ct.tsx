@@ -5,7 +5,7 @@
 // turns on the composed server; only the own server's chat stream and tokenizer are scripted.
 
 import { createCharacterSchema } from "@orb/contracts/character";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { WordCut } from "@orb/contracts/word-lists";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
@@ -124,8 +124,8 @@ async function cutRoom(stack: AsyncDisposableStack, server: OpenAiServer, chats:
       },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features },
-        { route: { wire: "openai-compat", api: null, path: null }, features },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features },
       ],
     },
   });

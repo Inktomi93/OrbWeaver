@@ -1,7 +1,6 @@
 [
   {
-    "file": "a.tsx",
-    "line": 1,
+    "site": "a.tsx#module#jsx#0",
     "before": "<Text size=\"micro\" tone=\"warning\">",
     "after": "<Text voice=\"gloss\" tone=\"warning\">"
   }

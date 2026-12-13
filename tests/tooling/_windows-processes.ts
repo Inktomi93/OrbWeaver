@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { test as toolingTest } from "@orb/testkit/tooling";
 import { processInfo } from "../../tooling/src/floor/host/platform.ts";
 import type { ProcessTreeRow } from "../../tooling/src/floor/host/process-tree.ts";
+import { readMember } from "../../tooling/src/floor/instrument/member.ts";
 import type { ChildExit, FullPriorityChild, ProcessGroupDeps } from "../../tooling/src/floor/process/proc.ts";
 import { spawnFullPriorityChild } from "../../tooling/src/floor/process/proc.ts";
 import { SESSION_INSTRUMENT } from "../../tooling/src/snap/lib/session-plan.ts";
@@ -54,7 +55,7 @@ export const test = toolingTest.extend<{ windows: WindowsProcesses }>({
         new Promise<void>((resolve) => leaf.stdout?.once("data", () => resolve())),
       ]);
       const metadata: unknown = JSON.parse(rootReady);
-      const slotDir: unknown = typeof metadata === "object" && metadata !== null ? Reflect.get(metadata, "slotDir") : undefined;
+      const slotDir: unknown = typeof metadata === "object" && metadata !== null ? readMember(metadata, "slotDir") : undefined;
       if (
         typeof slotDir !== "string" ||
         processInfo(root.pid)?.cmdline.includes(checkout) !== true ||

@@ -3,12 +3,12 @@
 import type { AutomationBusEvent } from "@orb/contracts/automation";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import type { ModelDelta } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
-import type { ChatId, Handle, UserId } from "@orb/kit/ids";
-import { castId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import type { ChatId, UserId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { decodeStreamChunk } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -361,8 +361,8 @@ export async function openRoom(): Promise<Room> {
       generation: { input: ["text"], context: { window: 32_000 }, reasoning: { mode: "adaptive", enabled: true } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { reasoningKeys: ["reasoning_content"] } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { reasoningKeys: ["reasoning_content"] } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { reasoningKeys: ["reasoning_content"] } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { reasoningKeys: ["reasoning_content"] } },
       ],
     },
   });
@@ -415,7 +415,7 @@ async function seatAccount(room: Room, account: Account): Promise<Seat> {
 }
 
 export async function admit(room: Room, handle: string): Promise<Seat> {
-  return await seatAccount(room, await signedInMember(room.root, castId<Handle>(handle)));
+  return await seatAccount(room, await signedInMember(room.root, handleSchema.parse(handle)));
 }
 
 /** The stored member stamps, read through the host's verbatim replay: each text token's stamp, or the token itself

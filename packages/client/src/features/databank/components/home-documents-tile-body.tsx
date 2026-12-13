@@ -42,7 +42,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { TrailingArrow } from "#components";
 import { useSuspenseQuery, useTRPC } from "#data";
-import { timeLib } from "#lib";
+import { DATABANK_SECTION_LABEL, timeLib } from "#lib";
 import { openModal, selectDocumentFromList, setActiveSection, setDatabankPhaseFilter } from "#state";
 import { DATABANK_INGEST_GLOSS } from "../lib/databank-copy.ts";
 import { bankHealth, bankHealthLine, documentSubtitle, ingestBadge, ingestPollInterval, showsPhaseChip } from "../lib/databank-model.ts";
@@ -53,7 +53,6 @@ import {
   DATABANK_RECENT_DOCUMENTS_NAME,
   databankOpenSectionName,
 } from "../lib/databank-names.ts";
-import { DATABANK_SECTION_LABEL } from "../lib/databank-section-label.ts";
 
 /** Opening a document from home is a CROSS-SECTION navigation: write databank's own selection, then move
  *  the rail (the `#state` module actions — the sanctioned channel; home never wires this). */

@@ -5,7 +5,7 @@
 
 import type { MessageView } from "@orb/contracts/chat";
 import type { EndpointFeatures, OwnServerFeature, TokenPricing } from "@orb/contracts/inference";
-import { builtinProvider, LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { builtinProvider, LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import type { Clock } from "../../iso/clock.ts";
 import { createFrozenClock } from "../../iso/clock.ts";
@@ -112,8 +112,8 @@ export async function meteredRoom(options: MeteredRoomOptions = {}): Promise<Met
         generation: { input: ["text"], context: { window: 32_000 } },
         server: { detectServer: false },
         routes: [
-          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: METERED_RATES, ...options.declaredFeatures } },
-          { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: METERED_RATES, ...options.declaredFeatures } },
+          { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { pricing: METERED_RATES, ...options.declaredFeatures } },
+          { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { pricing: METERED_RATES, ...options.declaredFeatures } },
         ],
       },
     });

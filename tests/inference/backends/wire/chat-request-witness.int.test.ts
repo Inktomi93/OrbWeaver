@@ -13,6 +13,7 @@ import {
   OPENROUTER_PROVIDER_ID,
   providerDefSchema,
   WARNING_CODE,
+  WIRE,
   WIRE_DEFS,
   WIRES,
 } from "@orb/contracts/inference";
@@ -30,7 +31,7 @@ import type {
 import { mediaPart, toChatRequest } from "@orb/inference";
 import { projectJsonSchema, projectToolInput } from "@orb/kit/json-schema";
 import type { MessageRole } from "@orb/kit/message-role";
-import { forEachNonEmpty } from "@orb/testkit/iso";
+import { forEachNonEmpty, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { carriesHistory } from "@orb/testkit/node/helpers";
 import { z } from "zod";
@@ -263,25 +264,25 @@ const ROUTE_SETUPS: { readonly [W in Wire]: { readonly [A in keyof WitnessTable[
   "openai-compat": {
     "chat-completions": {
       providerId: CUSTOM_OPENAI_PROVIDER_ID,
-      model: modelForWire("openai-compat"),
+      model: modelForWire(WIRE.openaiCompat),
       declaredFeatures: { antislop: true, prefill: "prefix-flag" },
       capability: OPENAI_BREAKPOINTS,
       history: HOSTED_HISTORY,
       replayRow: { providerId: OPENROUTER_PROVIDER_ID, model: "anthropic/claude-sonnet-5.5" },
     },
     responses: {
-      ...hosted("openai-compat", "responses", OPENAI_BREAKPOINTS),
-      replayRow: { providerId: OPENROUTER_RESPONSES.id, model: modelForWire("openai-compat"), server: OPENROUTER_RESPONSES },
+      ...hosted(WIRE.openaiCompat, "responses", OPENAI_BREAKPOINTS),
+      replayRow: { providerId: OPENROUTER_RESPONSES.id, model: modelForWire(WIRE.openaiCompat), server: OPENROUTER_RESPONSES },
     },
   },
   "anthropic-messages": {
     "anthropic-messages": {
-      ...hosted("anthropic-messages", "anthropic-messages"),
-      replayRow: { providerId: OPENROUTER_MESSAGES.id, model: modelForWire("anthropic-messages"), server: OPENROUTER_MESSAGES },
+      ...hosted(WIRE.anthropicMessages, "anthropic-messages"),
+      replayRow: { providerId: OPENROUTER_MESSAGES.id, model: modelForWire(WIRE.anthropicMessages), server: OPENROUTER_MESSAGES },
     },
   },
-  "google-generative-ai": { "google-generative-ai": hosted("google-generative-ai", "google-generative-ai") },
-  "agent-sdk": { "agent-sdk": { providerId: "claude-sub", model: modelForWire("agent-sdk"), capability: CAPABILITY, history: AGENT_HISTORY } },
+  "google-generative-ai": { "google-generative-ai": hosted(WIRE.googleGenerativeAi, "google-generative-ai") },
+  "agent-sdk": { "agent-sdk": { providerId: "claude-sub", model: modelForWire(WIRE.agentSdk), capability: CAPABILITY, history: AGENT_HISTORY } },
   "local-light": {},
 };
 
@@ -304,7 +305,7 @@ async function observe(wire: Wire, api: ChatApi, setup: RouteSetup, kind: TurnKi
   const row = kind === "replay" ? (setup.replayRow ?? setup) : setup;
   const turn = await driveRouteTurn(
     { wire, api },
-    { deltas: [REPLY], stop: wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3, structuredOutput: { [FORMAT_FIELD]: "seen" } },
+    { deltas: [REPLY], stop: wire === WIRE.anthropicMessages ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3, structuredOutput: { [FORMAT_FIELD]: "seen" } },
     async (root, chatId) => {
       if (row.server !== undefined) {
         await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: row.server });
@@ -320,7 +321,12 @@ async function observe(wire: Wire, api: ChatApi, setup: RouteSetup, kind: TurnKi
       const common = { connection, systemPrompt: { static: SYSTEM_MARK, dynamic: "" }, chatId, signal: new AbortController().signal };
       switch (kind) {
         case "continuation":
-          return toChatRequest({ ...common, params: {}, history: wire === "agent-sdk" ? setup.history : CONTINUATION_HISTORY, prefillReasoning: PREFILL_MARK });
+          return toChatRequest({
+            ...common,
+            params: {},
+            history: wire === WIRE.agentSdk ? setup.history : CONTINUATION_HISTORY,
+            prefillReasoning: PREFILL_MARK,
+          });
         case "replay":
           return toChatRequest({ ...common, params: {}, history: setup.history, responseCache: { enabled: true } });
         case "main":
@@ -427,10 +433,10 @@ const CLEAR_ROW: ChatHistoryMessage = { role: "system", wireMeta: { clearAt: "ne
  *  the chat room's turn-scoped cue sits, so there it ends the history and the role floor keeps it. */
 function statedRows(wire: Wire): readonly ChatHistoryMessage[] {
   const named: ChatHistoryMessage = { role: "user", name: ROW_NAME, content: [{ type: "text", text: NAMED_TEXT }] };
-  if (wire === "google-generative-ai") {
+  if (wire === WIRE.googleGenerativeAi) {
     return [CLEAR_ROW, ...EARLIER_ROWS, named];
   }
-  return wire === "anthropic-messages" ? [...EARLIER_ROWS, named, CLEAR_ROW] : [...EARLIER_ROWS, CLEAR_ROW, named];
+  return wire === WIRE.anthropicMessages ? [...EARLIER_ROWS, named, CLEAR_ROW] : [...EARLIER_ROWS, CLEAR_ROW, named];
 }
 
 /** The same prompt as the names `content` mode leaves it: the speaker in the text, and no `name`. */
@@ -449,7 +455,7 @@ const HISTORY_FIELDS = Object.keys(HISTORY_PROBES).filter((key): key is HistoryF
 async function observeRows(wire: Wire, api: ChatApi, setup: RouteSetup, history: readonly ChatHistoryMessage[]): Promise<Observed> {
   const turn = await driveRouteTurn(
     { wire, api },
-    { deltas: [REPLY], stop: wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3 },
+    { deltas: [REPLY], stop: wire === WIRE.anthropicMessages ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3 },
     async (root, chatId) => {
       const connection = await wireConnection(root, {
         task: "chat",
@@ -519,7 +525,7 @@ const ATTACHMENTS = [
 type Attachment = (typeof ATTACHMENTS)[number];
 // Every type the composer offers only where the route carries it is walked, so a converter's verdict on one is read off a real turn.
 test("the attachment walk covers every type the composer offers beside pictures and video", () => {
-  expect(CARRIED_ONLY_ATTACHMENT_TYPES.filter((type) => !ATTACHMENTS.some((attachment) => attachment.type === type))).toStrictEqual([]);
+  expect(nonEmpty(CARRIED_ONLY_ATTACHMENT_TYPES).filter((type) => !ATTACHMENTS.some((attachment) => attachment.type === type))).toStrictEqual([]);
 });
 const TAKES_EVERY_KIND = chatCapability({ reasoning: { mode: "none", enabled: false }, input: ["text", ...new Set(ATTACHMENTS.map(({ kind }) => kind))] });
 const DROP_CODE_OF = {
@@ -542,7 +548,7 @@ const MEDIA_ROUTES: readonly MediaRoute[] = [
   ...new Map(
     BUILTIN_PROVIDERS.flatMap((provider) =>
       provider.routes.flatMap((route) =>
-        route.wire === "agent-sdk" || route.features?.nativeChat !== undefined
+        route.wire === WIRE.agentSdk || route.features?.nativeChat !== undefined
           ? []
           : route.apis.map((api): [string, MediaRoute] => [
               `${route.wire}/${api}/${route.dialect ?? "row default"}`,
@@ -570,7 +576,7 @@ async function observeAttachment(
   let verdict: AttachmentVerdict = "withheld";
   const observed = await driveRouteTurn(
     { wire: route.wire, api: route.api },
-    { deltas: [REPLY], stop: route.wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3 },
+    { deltas: [REPLY], stop: route.wire === WIRE.anthropicMessages ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3 },
     async (root, chatId) => {
       const connection = await wireConnection(root, {
         task: "chat",
@@ -625,7 +631,7 @@ const PDF_FILE = ATTACHMENTS[3];
 
 for (const role of ["user", "assistant"] as const) {
   test(`a model with no file input reads a text file as text and loses a PDF, named, on a ${role} row`, async () => {
-    const route = MEDIA_ROUTES.find((candidate) => candidate.wire === "anthropic-messages");
+    const route = MEDIA_ROUTES.find((candidate) => candidate.wire === WIRE.anthropicMessages);
     if (route === undefined) {
       throw new Error("no built-in anthropic-messages route");
     }
@@ -643,7 +649,7 @@ async function observeReference(route: MediaRoute): Promise<{ readonly key: stri
   let key: string | null = null;
   const observed = await driveRouteTurn(
     { wire: route.wire, api: route.api },
-    { deltas: [REPLY], stop: route.wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3 },
+    { deltas: [REPLY], stop: route.wire === WIRE.anthropicMessages ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3 },
     async (root, chatId) => {
       const connection = await wireConnection(root, {
         task: "chat",

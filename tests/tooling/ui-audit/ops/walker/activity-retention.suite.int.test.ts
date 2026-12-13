@@ -1,28 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { nonEmpty } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { AUDIT_ARGV, auditReport, configureRelationalCliBudget, RELATIONAL_CLI_TIMEOUT_MS } from "@orb/testkit/node";
 import { expect, test } from "@orb/testkit/tooling";
+import { parseDesignAuditReport } from "@orb/tooling/snap";
 
 configureRelationalCliBudget();
-
-interface ActivityAuditReport {
-  readonly findings: readonly { readonly rule: string; readonly selector?: string }[];
-  readonly populationAccounting: Readonly<Record<string, { readonly candidates: number; readonly judged: number; readonly emitted: number }>>;
-  readonly domPopulation: {
-    readonly accounting: {
-      readonly walked: number;
-      readonly renderedSubjects: number;
-      readonly retainedHiddenSubjects: number;
-    };
-  };
-  readonly themeEvidence: {
-    readonly rendered: {
-      readonly shellScope: { readonly present: boolean };
-      readonly subjectPolarities: { readonly light: number; readonly dark: number; readonly mixed: number; readonly unknown: number };
-    };
-  };
-}
 
 function activityDocument(activeBody: string, retainedBody: string): string {
   return `<!doctype html><html data-app-ready="settled" style="color-scheme:dark"><head><meta charset="utf-8"><title>activity retention</title></head>
@@ -41,8 +24,9 @@ test("a closed inactive off-canvas pane stays in identity accounting without req
   const result = await runSnap(["--file", join(scratch, "closed-pane.html"), "--viewport", "360x640", ...AUDIT_ARGV], {
     timeoutMs: RELATIONAL_CLI_TIMEOUT_MS,
   });
-  const report = JSON.parse(await readFile(auditReport(result.stdout), "utf8")) as ActivityAuditReport;
-  expect(report.domPopulation.accounting).toMatchObject({ walked: 7, renderedSubjects: 4, retainedHiddenSubjects: 3 });
+  const report = parseDesignAuditReport(await readFile(auditReport(result.stdout), "utf8"));
+  const accounting = present(report.domPopulation).accounting;
+  expect(accounting).toMatchObject({ walked: 7, renderedSubjects: 4, retainedHiddenSubjects: 3 });
   expect(report.findings).toEqual([]);
   expect(result.stdout).not.toContain("INSTRUMENT ERROR");
 });
@@ -69,15 +53,14 @@ test("visible inactive paint and boxless ancestors remain judged", async ({ runS
   const result = await runSnap(["--file", join(scratch, "pane-controls.html"), "--viewport", "360x640", ...AUDIT_ARGV], {
     timeoutMs: RELATIONAL_CLI_TIMEOUT_MS,
   });
-  const report = JSON.parse(await readFile(auditReport(result.stdout), "utf8")) as ActivityAuditReport;
+  const report = parseDesignAuditReport(await readFile(auditReport(result.stdout), "utf8"));
+  const accounting = present(report.domPopulation).accounting;
   for (const testId of ["partial-paint", "zero-box-paint", "escaped-paint"]) {
-    expect(report.findings.some(({ rule, selector }) => rule === "inactive-control-legibility" && (selector?.includes(testId) ?? false))).toBe(true);
+    expect(report.findings.some(({ rule, selector }) => rule === "inactive-control-legibility" && selector.includes(testId))).toBe(true);
   }
-  expect(report.findings.some(({ rule, selector }) => rule === "contrast" && (selector?.includes("contents-paint") ?? false))).toBe(true);
-  expect(report.domPopulation.accounting).toMatchObject({ walked: 17, renderedSubjects: 13, retainedHiddenSubjects: 4 });
-  expect(report.domPopulation.accounting.renderedSubjects + report.domPopulation.accounting.retainedHiddenSubjects).toBe(
-    report.domPopulation.accounting.walked,
-  );
+  expect(report.findings.some(({ rule, selector }) => rule === "contrast" && selector.includes("contents-paint"))).toBe(true);
+  expect(accounting).toMatchObject({ walked: 17, renderedSubjects: 13, retainedHiddenSubjects: 4 });
+  expect(accounting.renderedSubjects + accounting.retainedHiddenSubjects).toBe(accounting.walked);
 });
 
 test("active off-frame controls retain the loud viewport measurement refusal", async ({ runSnap, scratch }) => {
@@ -105,30 +88,32 @@ test("retained Activity-shaped DOM stays in identity accounting but outside the 
     <span data-testid="inert-paint" style="color:#fff;background:#fff">Visible inert paint</span></section>`;
   await writeFile(join(scratch, "activity-retained.html"), activityDocument(active, retained));
   const result = await runSnap(["--file", join(scratch, "activity-retained.html"), "--fail-on", "P3", ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
-  const report = JSON.parse(await readFile(auditReport(result.stdout), "utf8")) as ActivityAuditReport;
+  const report = parseDesignAuditReport(await readFile(auditReport(result.stdout), "utf8"));
+  const accounting = present(report.domPopulation).accounting;
 
-  expect(nonEmpty(report.findings).some(({ selector }) => selector?.includes("retained") ?? false)).toBe(false);
+  expect(nonEmpty(report.findings).some(({ selector }) => selector.includes("retained"))).toBe(false);
   expect(
-    report.findings.filter(({ rule }) => ["contrast", "skipped-heading", "tabindex-positive", "z-index-escalation", "aria-name", "tap-target"].includes(rule)),
+    nonEmpty(report.findings).filter(({ rule }) =>
+      ["contrast", "skipped-heading", "tabindex-positive", "z-index-escalation", "aria-name", "tap-target"].includes(rule),
+    ),
   ).toHaveLength(0);
-  expect(report.findings.some(({ rule, selector }) => rule === "inactive-control-legibility" && (selector?.includes("inert-paint") ?? false))).toBe(true);
+  expect(report.findings.some(({ rule, selector }) => rule === "inactive-control-legibility" && selector.includes("inert-paint"))).toBe(true);
   expect(
     nonEmpty(report.findings).some(
-      ({ rule, selector }) => ["aria-name", "tap-target", "duplicate-action-door"].includes(rule) && (selector?.includes("inert-control") ?? false),
+      ({ rule, selector }) => ["aria-name", "tap-target", "duplicate-action-door"].includes(rule) && selector.includes("inert-control"),
     ),
   ).toBe(false);
   expect(report.populationAccounting["aria-name"]?.candidates).toBe(1);
   expect(report.populationAccounting["tap-target"]?.candidates).toBe(1);
-  expect(report.domPopulation.accounting.renderedSubjects + report.domPopulation.accounting.retainedHiddenSubjects).toBe(
-    report.domPopulation.accounting.walked,
-  );
-  expect(report.domPopulation.accounting.retainedHiddenSubjects).toBeGreaterThan(0);
-  const polarities = report.themeEvidence.rendered.subjectPolarities;
-  expect(report.themeEvidence.rendered.shellScope.present).toBe(false);
-  expect(polarities.light + polarities.dark + polarities.mixed + polarities.unknown).toBe(report.domPopulation.accounting.renderedSubjects);
+  expect(accounting.renderedSubjects + accounting.retainedHiddenSubjects).toBe(accounting.walked);
+  expect(accounting.retainedHiddenSubjects).toBeGreaterThan(0);
+  const rendered = present(report.themeEvidence.rendered);
+  const polarities = rendered.subjectPolarities;
+  expect(rendered.shellScope.present).toBe(false);
+  expect(polarities.light + polarities.dark + polarities.mixed + polarities.unknown).toBe(accounting.renderedSubjects);
   expect(polarities.mixed).toBe(0);
-  expect(result.stdout).toContain(`dom-rendered=${String(report.domPopulation.accounting.renderedSubjects)}`);
-  expect(result.stdout).toContain(`dom-retained-hidden=${String(report.domPopulation.accounting.retainedHiddenSubjects)}`);
+  expect(result.stdout).toContain(`dom-rendered=${String(accounting.renderedSubjects)}`);
+  expect(result.stdout).toContain(`dom-retained-hidden=${String(accounting.retainedHiddenSubjects)}`);
 });
 
 test("a retained main landmark cannot satisfy the rendered-surface landmark rule", async ({ runSnap, scratch }) => {
@@ -137,7 +122,7 @@ test("a retained main landmark cannot satisfy the rendered-surface landmark rule
     '<!doctype html><html data-app-ready="settled" style="color-scheme:dark"><head><meta charset="utf-8"><title>hidden main</title></head><body style="margin:0;background:#000;color:#fff;font:16px system-ui"><section role="region" aria-label="Active"><h1>Active surface</h1></section><section style="display:none"><main>retained</main></section></body></html>',
   );
   const auditRun = await runSnap(["--file", join(scratch, "hidden-main.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
-  const report = JSON.parse(await readFile(auditReport(auditRun.stdout), "utf8")) as ActivityAuditReport;
+  const report = parseDesignAuditReport(await readFile(auditReport(auditRun.stdout), "utf8"));
   expect(report.findings.some(({ rule }) => rule === "landmark-missing")).toBe(true);
 });
 
@@ -152,13 +137,14 @@ test("a visibility-visible descendant is rendered and operable while its non-ove
   const auditRun = await runSnap(["--file", join(scratch, "visibility-override.html"), "--fail-on", "P3", ...AUDIT_ARGV], {
     timeoutMs: RELATIONAL_CLI_TIMEOUT_MS,
   });
-  const report = JSON.parse(await readFile(auditReport(auditRun.stdout), "utf8")) as ActivityAuditReport;
+  const report = parseDesignAuditReport(await readFile(auditReport(auditRun.stdout), "utf8"));
+  const accounting = present(report.domPopulation).accounting;
 
   expect(report.populationAccounting["aria-name"]?.candidates).toBe(1);
   expect(report.populationAccounting["tap-target"]?.candidates).toBe(1);
-  expect(report.findings.some(({ rule, selector }) => rule === "aria-name" && (selector?.includes("restored-control") ?? false))).toBe(true);
-  expect(report.findings.some(({ rule, selector }) => rule === "tap-target" && (selector?.includes("restored-control") ?? false))).toBe(true);
-  expect(report.findings.some(({ rule, selector }) => rule === "contrast" && (selector?.includes("restored-paint") ?? false))).toBe(true);
-  expect(nonEmpty(report.findings).some(({ selector }) => selector?.includes("still-hidden") ?? false)).toBe(false);
-  expect(report.domPopulation.accounting.retainedHiddenSubjects).toBeGreaterThan(0);
+  expect(report.findings.some(({ rule, selector }) => rule === "aria-name" && selector.includes("restored-control"))).toBe(true);
+  expect(report.findings.some(({ rule, selector }) => rule === "tap-target" && selector.includes("restored-control"))).toBe(true);
+  expect(report.findings.some(({ rule, selector }) => rule === "contrast" && selector.includes("restored-paint"))).toBe(true);
+  expect(nonEmpty(report.findings).some(({ selector }) => selector.includes("still-hidden"))).toBe(false);
+  expect(accounting.retainedHiddenSubjects).toBeGreaterThan(0);
 });

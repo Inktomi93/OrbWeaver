@@ -2,6 +2,7 @@
 // reference, a field initializer writes, a literal handed to a generic parameter writes the slot its sibling argument
 // types, statics fill the slot a class value lands in, a lazy import uses its module whole, and an object literal's
 // method finds its own literal.
+
 import { expect, test } from "@orb/testkit/tooling";
 import type { Node } from "@typescript/native/ast";
 import { isPropertyAccessExpression } from "@typescript/native/ast";
@@ -113,7 +114,7 @@ test("a read through a generic keyof walks back to the type the keys came from",
       "export const themed = <T extends Settings>(): boolean => flagsFor<T>().theme;",
     ]),
   );
-  expect(scan.lostReads.filter((read) => read.startsWith(FILE))).toEqual([]);
+  expect(scan.lostReads).toEqual([]);
   expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Settings.size"]);
 });
 
@@ -156,7 +157,10 @@ test("a library member's read ends at the library, never lost", { timeout: 120_0
       'export const joined = (parts: readonly string[]): string => parts.join(",") + [...parts].join(";");',
       "export const table = (pairs: readonly (readonly [string, number])[]): Record<string, number> => Object.fromEntries(pairs);",
       "export const again = (pairs: readonly (readonly [string, number])[]): Record<string, number> => Object.fromEntries(pairs);",
+      // The control: a member nothing reads, so an empty lost list comes from a walk that judged this file.
+      "export interface Spare { readonly unread: string }",
     ]),
   );
-  expect(scan.lostReads.filter((read) => read.startsWith(FILE))).toEqual([]);
+  expect(scan.lostReads).toEqual([]);
+  expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Spare.unread"]);
 });

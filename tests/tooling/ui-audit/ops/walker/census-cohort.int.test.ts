@@ -1,6 +1,7 @@
 // Adversarial row-binding control for #984 through the shipped CLI and real Chromium geometry.
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { AUDIT_ARGV, configureRelationalCliBudget, RELATIONAL_CLI_TIMEOUT_MS, readAuditReport, relationalDocument } from "@orb/testkit/node";
 import { auditRuleTest, expect, test } from "@orb/testkit/tooling";
 
@@ -209,7 +210,7 @@ ${disclosureGroup("a", "", true)}${disclosureGroup("b", "", false)}${disclosureG
   const report = await readAuditReport(res.stdout);
   expect(report.populationAccounting?.["cohort-anatomy"]).toMatchObject({ candidates: 1, judged: 1, withheld: {} });
   expect(
-    report.findings.filter(({ rule }) => rule === "cohort-anatomy"),
+    nonEmpty(report.findings).filter(({ rule }) => rule === "cohort-anatomy"),
     `an open group is its band plus its body, not a mis-sized row:\n${res.stdout}`,
   ).toHaveLength(0);
   expect(res.stdout).not.toContain("INSTRUMENT ERROR");

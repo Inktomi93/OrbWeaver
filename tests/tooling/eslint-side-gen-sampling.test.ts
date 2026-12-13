@@ -28,10 +28,7 @@ async function findings(source: string, path = VERB): Promise<readonly string[]>
     },
     { filename: join(ROOT, path) },
   );
-  expect(
-    found.filter(({ fatal }) => fatal === true),
-    source,
-  ).toEqual([]);
+  expect(found, source).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === RULE).map(({ line, column }) => `${String(line)}:${String(column)}`);
 }
 

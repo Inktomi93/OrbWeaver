@@ -3,6 +3,7 @@
 // writes it.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { execFixtureGit, FIXTURE_GIT_IDENTITY } from "@orb/tooling/floor/git/git-fixture";
@@ -46,7 +47,7 @@ function expectEveryBucket(run: { readonly stderr: string }, out: string): void 
   const buckets = Object.entries(report).flatMap(([name, value]) => (Array.isArray(value) && name !== "limits" ? [`${name}=${String(value.length)}`] : []));
   expect(buckets.map((bucket) => bucket.slice(0, bucket.indexOf("=")))).toEqual(expect.arrayContaining(["unwired", "judged", "rejudge", "deliberate"]));
   const summary = run.stderr.split("\n").find((line) => line.startsWith("scanned=")) ?? "";
-  expect(buckets.filter((bucket) => !summary.split(" ").includes(bucket))).toEqual([]);
+  expect(nonEmpty(buckets).filter((bucket) => !summary.split(" ").includes(bucket))).toEqual([]);
 }
 
 // The ledger file a planted tree holds, one entry per line as the tool writes it.
@@ -251,7 +252,7 @@ test("a two-prefix --files build walks both prefixes, so a contracts member's wh
   expect(why(both.stderr).filter((line) => line.includes(`\t${SERVER_READ}:2\t`))).toHaveLength(1);
   expect(both.stdout).not.toContain(`member-write-only\t${CONTRACTS_NOTE}:Note.text`);
   const contracts = await graph("packages/contracts/");
-  expect(why(contracts.stderr).filter((line) => line.includes(SERVER_READ))).toEqual([]);
+  expect(nonEmpty(why(contracts.stderr)).filter((line) => line.includes(SERVER_READ))).toEqual([]);
   expect(contracts.stdout).toContain(`member-write-only\t${CONTRACTS_NOTE}:Note.text`);
 });
 

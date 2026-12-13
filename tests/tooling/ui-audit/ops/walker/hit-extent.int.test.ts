@@ -20,6 +20,8 @@ import { join } from "node:path";
 import { HIT_EXTENT_WALK_SOURCE, PSEUDO_ENVELOPE_SOURCE } from "@orb/testkit/iso";
 import { AUDIT_ARGV, auditReport, configureRelationalCliBudget, RELATIONAL_CLI_TIMEOUT_MS } from "@orb/testkit/node";
 import { expect, test } from "@orb/testkit/tooling";
+import type { DesignAuditReport } from "@orb/tooling/snap";
+import { parseDesignAuditReport } from "@orb/tooling/snap";
 import { WALKER_HIT_EXTENT } from "../../../../../tooling/src/ui-audit/ops/walker/hit-extent.ts";
 
 configureRelationalCliBudget();
@@ -155,11 +157,7 @@ ${WALKER_HIT_EXTENT}
   return out.join(" | ");
 })()`;
 
-interface TapTargetReport {
-  readonly findings: readonly { readonly rule: string; readonly selector: string; readonly value?: string }[];
-}
-
-function tapTargetSelectors(report: TapTargetReport): readonly string[] {
+function tapTargetSelectors(report: DesignAuditReport): readonly string[] {
   return report.findings.filter((finding) => finding.rule === "tap-target").map((finding) => finding.selector);
 }
 
@@ -170,7 +168,7 @@ test("#1678 — a pseudo-carried coarse floor is NOT a tap-target finding, and a
   // `--mobile`, because the 44px floor is pointer-CONDITIONAL (D62): at fine the rule owes 24px and the
   // 28px pseudo satisfies it, so a desktop run cannot tell the two shapes apart at all.
   const run = await runSnap(["--file", file, "--mobile", ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
-  const report = JSON.parse(await readFile(auditReport(run.stdout), "utf8")) as TapTargetReport;
+  const report = parseDesignAuditReport(await readFile(auditReport(run.stdout), "utf8"));
   const flagged = tapTargetSelectors(report);
 
   // THE ROW'S CLAIM, REFUTED AND PINNED: the auditor publishes the PSEUDO's extent for a row-floored value.
@@ -277,7 +275,7 @@ test("#2300 — ancestor credit, on a DOM where credit is the only thing that ca
   await writeFile(file, CREDIT_DOCUMENT);
 
   const run = await runSnap(["--file", file, "--mobile", ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
-  const report = JSON.parse(await readFile(auditReport(run.stdout), "utf8")) as TapTargetReport;
+  const report = parseDesignAuditReport(await readFile(auditReport(run.stdout), "utf8"));
   const flagged = tapTargetSelectors(report);
 
   // THE TWO ARMS THAT RED WHEN THE CREDIT STOPS BEING A MEASUREMENT. Both are sub-floor controls that the

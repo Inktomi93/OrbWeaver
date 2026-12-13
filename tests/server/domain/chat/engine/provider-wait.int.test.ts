@@ -3,7 +3,7 @@
 // for it: a large local model's cold start keeps its turn inside the idle window, then streams as usual.
 import type { ChatBusEvent, ProviderWaitPhase } from "@orb/contracts/chat";
 import { HTTP_STATUS } from "@orb/kit/http-status";
-import { finiteReplies } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -96,7 +96,7 @@ test("a slow first token is named once and waited out, never ended early", async
   expect([first, second]).toEqual([waiting, { type: "providerWait", chatId: h.chatId, turnId: waiting?.turnId, phase: "started" }]);
   expect(third).toMatchObject({ type: "delta", turnId: waiting?.turnId });
   expect(seen.filter((event) => event.type === "providerWait")).toHaveLength(2);
-  expect(seen.filter((event) => event.type === "turnAborted")).toEqual([]);
+  expect(nonEmpty(seen).filter((event) => event.type === "turnAborted")).toEqual([]);
   await h.root.settleBackground();
 });
 
@@ -208,7 +208,7 @@ async function retriedTurn(status: number, counts: { readonly waiting: number; r
   await new Promise<void>((resolve) => setImmediate(resolve));
   await expect.poll(() => phases().length, POLL).toBe(counts.answered);
   const whileAnswered = phases();
-  expect(seen.filter((event) => event.type === "delta")).toEqual([]);
+  expect(nonEmpty(seen).filter((event) => event.type === "delta")).toEqual([]);
   bodyReleased.resolve();
   await expect
     .poll(() => {

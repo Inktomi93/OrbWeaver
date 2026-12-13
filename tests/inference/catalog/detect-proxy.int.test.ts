@@ -5,11 +5,12 @@
 // @subject packages/inference/src/catalog/detect.ts
 // @subject packages/inference/src/resolve/behave-as.ts
 import type { Capability } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, contextLimitSource, requireGenerationRead, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, contextLimitSource, requireGenerationRead, VLLM_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { ChatHistoryMessage, Resolved } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import { MS_PER_MINUTE, MS_PER_WEEK } from "@orb/kit/time";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshDb, hearUserBus, plantForeignCatalogSnapshot } from "@orb/testkit/node/composed";
@@ -180,7 +181,7 @@ test("a llama-swap root is named as the proxy, and a model it has not loaded is 
   expect(features?.["modelInfoApi"]).toBeUndefined();
   // Positive control beside the absence: the proxy was asked which models are loaded.
   expect(asked).toContain("/running");
-  expect(asked.filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
+  expect(nonEmpty(asked).filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
 });
 
 test("behind llama-swap a loaded model's own server is read at its upstream, and the connection takes that server's facts", async () => {
@@ -357,8 +358,8 @@ test("a connection's declared sampler envelope and antislop survive detection be
     declared: {
       kind: "generation",
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { samplerEnvelope: "vllm-xargs", antislop: true } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { samplerEnvelope: "vllm-xargs", antislop: true } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { samplerEnvelope: "vllm-xargs", antislop: true } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { samplerEnvelope: "vllm-xargs", antislop: true } },
       ],
     },
   });
@@ -482,7 +483,7 @@ test("a llama-swap that has another model ready and this one stopped is never as
   expect(features).toBeDefined();
   // Positive control beside the absence: the proxy was asked which models are loaded.
   expect(asked).toContain("/running");
-  expect(asked.filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
+  expect(nonEmpty(asked).filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
 });
 
 test("a llama-swap that has this model ready beside another it stopped reads this model's server at its upstream", async () => {
@@ -525,7 +526,7 @@ test("a model id ending in v1 keeps that segment in every upstream probe", async
   );
 
   expect(asked).toContain(`${upstream}/v1/models`);
-  expect(asked.filter((path) => path.startsWith("/upstream/") && !path.startsWith(`${upstream}/`))).toStrictEqual([]);
+  expect(nonEmpty(asked).filter((path) => path.startsWith("/upstream/") && !path.startsWith(`${upstream}/`))).toStrictEqual([]);
   expect(features?.["strictJson"]).toBe("default-on");
 });
 
@@ -659,7 +660,7 @@ test("after a restart, a model the proxy has stopped keeps the window its server
   const { asked, window } = await resolveAfterStop(() => Response.json(VLLM_MODELS));
 
   expect(window).toStrictEqual({ size: VLLM_MODELS.data[0]?.["max_model_len"], estimated: false });
-  expect(asked.filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
+  expect(asked).toStrictEqual([]);
 });
 
 test("after a restart, a model named while loaded whose list was never stored is not asked for it once the proxy stopped it", async () => {
@@ -670,7 +671,7 @@ test("after a restart, a model named while loaded whose list was never stored is
   expect(window?.estimated).toBe(true);
   // Positive control beside the absence: the restarted process asked the proxy whether the model is loaded.
   expect(asked).toContain("/running");
-  expect(asked.filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
+  expect(nonEmpty(asked).filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
 });
 
 // llama.cpp's warm reads its list and then its native `/props` for the model, so its list warm sends the model's server

@@ -15,12 +15,13 @@
 import type { AutomationActionType } from "@orb/contracts/automation";
 import { ruleActsLine } from "@orb/contracts/automation";
 import { BUDDY_ASK_TOOL, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
+import { characterHandleSchema } from "@orb/contracts/character";
 import type { AgentAction } from "@orb/contracts/identity";
 import { PLUGIN_MANIFEST_ENTRY, pluginSlugSchema } from "@orb/contracts/plugin";
 import type { CatalogGroup } from "@orb/contracts/settings-catalog";
 import { CONFIG_CATALOG, catalogLeavesOf } from "@orb/contracts/settings-catalog";
-import type { AutomationRuleId, BuddyBranchId, CharacterHandle, ChatId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import type { AutomationRuleId, BuddyBranchId, ChatId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { noticeToast, SECTION_LABELS } from "@orb/testkit/ct";
@@ -540,7 +541,7 @@ test("the familiar authors an opener rule for a room, it fires there, and the ki
   test.setTimeout(CASE_LIVE_FOLLOW_UP_MS);
   const ids = runIds();
   const room = runName("deck-room");
-  const characterId = await mintFreshCharacter(castId<CharacterHandle>(runName("deck")), "Card Keeper", "The keeper sets a worn deck on the table.");
+  const characterId = await mintFreshCharacter(characterHandleSchema.parse(runName("deck")), "Card Keeper", "The keeper sets a worn deck on the table.");
   let chatId: ChatId | undefined;
   try {
     const chat = await startGroupChat({ characterIds: [characterId], title: room });

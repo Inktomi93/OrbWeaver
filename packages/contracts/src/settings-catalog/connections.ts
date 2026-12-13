@@ -1,3 +1,4 @@
+import { RERANK_MODEL_LABEL, UTILITY_MODEL_LABEL } from "./role-labels.ts";
 import type { CatalogGroup } from "./types.ts";
 
 // The ids the connection doors address: `ADD_CONNECTION_DOOR` and the role doors in `packages/client/src/lib/connection-roles.ts`
@@ -53,7 +54,7 @@ export const CONNECTIONS_CATALOG = {
         },
       },
       [UTILITY_MODEL_SETTING]: {
-        label: "Utility model",
+        label: UTILITY_MODEL_LABEL,
         keywords: ["summarize", "structured", "caption", "memory", "digest", "background"],
         teach: {
           summary: "Summaries, structured extraction and image captions run here. It must allow background work, or those quietly skip.",
@@ -69,7 +70,7 @@ export const CONNECTIONS_CATALOG = {
         },
       },
       [RERANK_MODEL_SETTING]: {
-        label: "Rerank model",
+        label: RERANK_MODEL_LABEL,
         keywords: ["rerank", "relevance", "smart", "speaker", "order", "ranking"],
         teach: {
           summary: "Reorders retrieved results by relevance, and ranks the characters when a room's Smart speaker order picks who replies.",

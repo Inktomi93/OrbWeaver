@@ -5,12 +5,11 @@
 
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import { importStartedSchema } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import type { WorkloadParamsByKind } from "@orb/contracts/workloads";
-import type { Handle, UserId, WorkloadId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { UserId, WorkloadId } from "@orb/kit/ids";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -40,7 +39,7 @@ async function box(): Promise<Box> {
       env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "owner" },
     }),
   );
-  const member = await signedInMember(root, castId<Handle>("portability-member"));
+  const member = await signedInMember(root, handleSchema.parse("portability-member"));
   const run = root.runAdmittedWorkload;
   if (run === undefined) {
     throw new Error("the harness did not expose manual workload execution");
@@ -154,7 +153,7 @@ describe("portability routes — GET /api/export/library + POST /api/import/bund
     const stolen = await root.services.workloads.get({ id: theft.id, caller: await root.principalFor(root.ownerId) });
     expect(stolen.status).toBe("failed");
     expect(stolen.error ?? "").toMatch(/staging root/u);
-    expect((await root.services.preset.list({ userId: root.ownerId })).filter(({ isSystemDefault }) => !isSystemDefault)).toEqual([]);
+    expect(await root.services.preset.list({ userId: root.ownerId })).not.toContainEqual(expect.objectContaining({ isSystemDefault: false }));
     await session.run(uploaderRun);
     const done = await root.services.workloads.get({ id: uploaderRun, caller: await root.principalFor(member.id) });
     expect(done).toMatchObject({ status: "succeeded" });
@@ -207,6 +206,6 @@ describe("registerImportBundle — owner scoping + the server-minted staging tok
     expect(response.status).toBe(500);
     await response.arrayBuffer();
     expect(start).toHaveBeenCalledOnce();
-    expect((await readdir(root.importStagingDir, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile())).toEqual([]);
+    expect(nonEmpty(await readdir(root.importStagingDir, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile())).toEqual([]);
   });
 });

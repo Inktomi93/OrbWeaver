@@ -4,6 +4,7 @@
 import { lineStarts, SOFT_HYPHEN, setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { WrappedSelectStory } from "./_wrapped-value-stories.tsx";
 
 const STORY = "tests/ui/primitives/select/_wrapped-value-stories/WrappedSelectStory";
@@ -22,5 +23,5 @@ test("a word wider than the pane breaks at its hyphenation points, and the value
   await expect(value).toHaveCSS("hyphens", "auto");
   const starts = await value.evaluate(lineStarts);
   expect(starts.length).toBeGreaterThan(0);
-  expect(starts.filter((start) => start.previous !== SOFT_HYPHEN)).toEqual([]);
+  expect(nonEmpty(starts).filter((start) => start.previous !== SOFT_HYPHEN)).toEqual([]);
 });

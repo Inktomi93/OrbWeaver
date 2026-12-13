@@ -16,12 +16,22 @@ import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { BOX_LOAD_ENV } from "@orb/tooling/floor/host/load-budget";
 import { beforeEach, vi } from "vitest";
+import { z } from "zod";
 import { scaledBudget } from "../../_load-budget.ts";
 
 const CLI_TIMEOUT_MS = scaledBudget(180_000);
 vi.setConfig({ testTimeout: CLI_TIMEOUT_MS, hookTimeout: CLI_TIMEOUT_MS });
 
 const QUIET = ["--no-shot", "--no-deadcss", "--no-failure-evidence"];
+
+const sizeSchema = z.object({ width: z.number(), height: z.number() });
+const manifestSchema = z.object({
+  environment: z.object({
+    device: z.string().nullable(),
+    viewport: sizeSchema,
+    browser: z.array(z.object({ applied: z.object({ viewport: sizeSchema }) })),
+  }),
+});
 
 /** A planted quiet box (class): a contended host labels the rate arms `load-suspect` and adds a
  *  run-global annotation, none of which is about the device contract these arms pin. */
@@ -103,13 +113,7 @@ test("#1678 — the MANIFEST records the size the browser got, never a phone bes
     .find((token) => token.startsWith("json="))
     ?.slice("json=".length);
   expect(manifestPath, `no json= token in:\n${run.stdout}`).toBeTypeOf("string");
-  const manifest = JSON.parse(await readFile(String(manifestPath), "utf8")) as {
-    readonly environment: {
-      readonly device: string | null;
-      readonly viewport: { readonly width: number; readonly height: number };
-      readonly browser: readonly { readonly applied: { readonly viewport: { readonly width: number; readonly height: number } } }[];
-    };
-  };
+  const manifest = manifestSchema.parse(JSON.parse(await readFile(String(manifestPath), "utf8")));
 
   expect(manifest.environment.device).toBe("iPhone 14 Pro Max");
   // The top line now AGREES with the nested browser evidence it ships beside…

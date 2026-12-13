@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { availableParallelism, totalmem } from "node:os";
 import process from "node:process";
+import { isPlainObject } from "@orb/kit/guards";
 import { processEnvValue } from "../process/process-env.ts";
 
 /** The committed data file — exported so the tests and every reader agree on one path. */
@@ -112,10 +113,10 @@ function costField(row: Record<string, unknown>, where: string, field: keyof Uni
 }
 
 function objectAt(value: unknown, what: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     return refuse(what);
   }
-  return value as Record<string, unknown>;
+  return value;
 }
 
 function parseFile(body: string): Record<string, unknown> {
@@ -134,10 +135,7 @@ function parseFile(body: string): Record<string, unknown> {
  *  {@link ConcurrencyProfile} is a compile error here until it is read and validated. */
 function ceilingsFrom(file: Record<string, unknown>, name: ConcurrencyProfileName): ProfileCeilings {
   const profiles = file["profiles"];
-  const row = objectAt(
-    typeof profiles === "object" && profiles !== null ? (profiles as Record<string, unknown>)[name] : undefined,
-    `has no "${name}" profile object`,
-  );
+  const row = objectAt(isPlainObject(profiles) ? profiles[name] : undefined, `has no "${name}" profile object`);
   const where = `profile "${name}"`;
   const share = row["machineShare"];
   const queue = row["wholeVerifyQueue"];

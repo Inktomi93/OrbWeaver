@@ -1,4 +1,4 @@
-import { MODAL_SURFACE, OVERLAY_MOTION, POPUP_DESCRIPTION, SCRIM, TITLE_STEP, tv } from "#lib";
+import { MODAL_SURFACE, OVERLAY_MOTION, POPUP_DESCRIPTION, ROW_STRIP, SCRIM, TITLE_STEP, tv } from "#lib";
 
 /**
  * Slot classes for the alert-dialog overlay stack (ui-package-design §5). COMPOSES dialog's shared
@@ -17,6 +17,6 @@ export const alertDialogVariants = tv({
     popup: `${MODAL_SURFACE} max-inline-cq-24 ${OVERLAY_MOTION.modalPopup}`,
     title: TITLE_STEP,
     description: POPUP_DESCRIPTION,
-    actions: "mbs-section flex flex-wrap items-center justify-end gap-row",
+    actions: `mbs-section ${ROW_STRIP} flex-wrap justify-end`,
   },
 });

@@ -176,7 +176,8 @@ test("a product read find-references names refutes the finding with no snapshot"
   expect(report.trials.map(({ label, verdict, references, checked, errors, compiles }) => ({ label, verdict, references, checked, errors, compiles }))).toEqual(
     [{ label: `${LIB}:DEFAULTS`, verdict: REFUTED_REFERENCES, references: [`${SHAPE}:3`], checked: [], errors: [], compiles: 0 }],
   );
-  expect(lines.filter((line) => line.startsWith("trial groups "))).toEqual([]);
+  // A refutation by references snapshots nothing, so the trial prints no progress line at all.
+  expect(lines).toEqual([]);
 });
 
 // One file's candidates share a snapshot. A conditional type's check reads `b` where neither find-references nor the base

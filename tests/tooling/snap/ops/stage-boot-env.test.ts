@@ -5,6 +5,7 @@
 // `--stage-connection` delivers a key as a credential call's body, never through this env.
 import { secretFileEnvName } from "@orb/kit/env-file";
 import { DEBUG_TOKEN_ENV } from "@orb/server/foundation/env/record";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { stageBandPorts } from "../../../../tooling/src/floor/host/ports.ts";
 import { PROVIDER_KEY_NAMES } from "../../../../tooling/src/floor/process/operator-keys.ts";
@@ -44,7 +45,7 @@ test.for(Object.entries(SPELLINGS))(
       expect(env[name]).toBe(`${name}-value`);
     }
     expect(env[DEBUG_TOKEN_ENV]).toMatch(/^[0-9a-f]+$/u);
-    expect(planted.filter((name) => Object.hasOwn(env, name))).toEqual([]);
+    expect(nonEmpty(planted).filter((name) => Object.hasOwn(env, name))).toEqual([]);
     expect(JSON.stringify(env)).not.toContain(PLANTED);
   },
 );

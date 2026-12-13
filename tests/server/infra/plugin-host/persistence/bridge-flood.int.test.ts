@@ -8,7 +8,7 @@ import type { PluginStatus } from "@orb/contracts/plugin";
 import { PLUGIN_CHANNEL_FULL_CODE, PLUGIN_KV_VALUE_MAX_BYTES } from "@orb/contracts/plugin";
 import { DomainRateLimitError } from "@orb/kit/errors";
 import { brandedId, createIdSource } from "@orb/kit/ids";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { GuestRun, NativeServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, guestRunner, installGuest } from "@orb/testkit/node/composed";
@@ -176,12 +176,12 @@ function expectContained(outcomes: readonly FloodOutcome[], served: readonly str
     if (outcome.kind === "interrupted") {
       continue;
     }
-    expect(outcome.names.filter((name) => name !== CHANNEL_FULL && !served.includes(name))).toEqual([]);
+    expect(nonEmpty(outcome.names).filter((name) => name !== CHANNEL_FULL && !served.includes(name))).toEqual([]);
   }
 }
 
 async function expectBrokerKept(owners: Owners, broker: number): Promise<void> {
-  expect(owners.edge.delivered.filter((value) => parsePluginIpcMessage(value)?.kind === BROKER_STOPPED)).toEqual([]);
+  expect(nonEmpty(owners.edge.delivered).filter((value) => parsePluginIpcMessage(value)?.kind === BROKER_STOPPED)).toEqual([]);
   expect(owners.edge.children).toHaveLength(1);
   expect(firstChild(owners.edge)).toMatchObject({ exitCode: null, signalCode: null });
   expect(brokerPid(owners.edge)).toBe(broker);
@@ -231,7 +231,7 @@ test("three plugins of one owner flooding host calls with megabyte results are r
       throw new Error(`a flood invoke did not report its calls: ${JSON.stringify(outcome)}`);
     }
     expect(outcome.value).toContain(CHANNEL_FULL);
-    expect(outcome.value.filter((name) => name !== CHANNEL_FULL && name !== "ok")).toEqual([]);
+    expect(nonEmpty(outcome.value).filter((name) => name !== CHANNEL_FULL && name !== "ok")).toEqual([]);
   }
   await expectBrokerKept(owners, broker);
 });
@@ -245,7 +245,7 @@ test("a showcase-sized burst, every full stored value read back at once, is serv
   // The largest value the store keeps, less room for its key and quotes, so every write lands.
   const bytes = PLUGIN_KV_VALUE_MAX_BYTES - HOST_CALLS_IN_FLIGHT_MAX;
   expect(await run("readBack", { calls: HOST_CALLS_IN_FLIGHT_MAX, bytes })).toEqual({ ok: true, value: HOST_CALLS_IN_FLIGHT_MAX });
-  expect(owners.edge.delivered.filter((value) => parsePluginIpcMessage(value)?.kind === BROKER_STOPPED)).toEqual([]);
+  expect(nonEmpty(owners.edge.delivered).filter((value) => parsePluginIpcMessage(value)?.kind === BROKER_STOPPED)).toEqual([]);
 });
 
 // The broker's main thread serializes every Worker's frames and also sends the heartbeat its watchdog judges (D347), and
@@ -288,7 +288,7 @@ test("as many plugins as the broker has Workers, each looping megabyte fetch res
   // went missing long enough to replace the broker.
   expect(Math.min(...loops.map(({ rounds }) => rounds))).toBeGreaterThan(1);
   expect(Math.min(...loops.map(({ served }) => served))).toBeGreaterThan(0);
-  expect(edge.delivered.filter((value) => parsePluginIpcMessage(value)?.kind === BROKER_STOPPED)).toEqual([]);
+  expect(nonEmpty(edge.delivered).filter((value) => parsePluginIpcMessage(value)?.kind === BROKER_STOPPED)).toEqual([]);
   expect(firstChild(edge)).toMatchObject({ exitCode: null, signalCode: null });
   expect(brokerPid(edge)).toBe(broker);
 });
@@ -341,7 +341,7 @@ test.for([
     expect(Math.min(...soleRounds)).toBeGreaterThan(1);
     expect(Math.max(...sharedRounds)).toBeGreaterThan(1);
     expect(answers.length).toBeGreaterThan(0);
-    expect(answers.filter((answer) => JSON.stringify(answer) !== JSON.stringify({ ok: true, value: null }))).toEqual([]);
+    expect(nonEmpty(answers).filter((answer) => JSON.stringify(answer) !== JSON.stringify({ ok: true, value: null }))).toEqual([]);
     expectPeakUnderCeiling(broker, owners.root.env.PLUGIN_BROKER_MEMORY_LIMIT_BYTES);
   },
 );

@@ -4,7 +4,7 @@
 // list carries but the schema cannot read costs that row alone, and the skip is reported on the catalog's warn line.
 // The listing and a forced refresh both name the kinds a partial answer lacks.
 import type { ModelKind, ModelListing } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, leafAt, providerDialect, TASK_DEFS, winnerOf } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, DIALECT, leafAt, providerDialect, TASK_DEFS, winnerOf } from "@orb/contracts/inference";
 import { createFrozenClock, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -16,7 +16,7 @@ import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const CLOCK = createFrozenClock();
 
-const OPENROUTER = BUILTIN_PROVIDERS.find((provider) => providerDialect(provider) === "openrouter");
+const OPENROUTER = BUILTIN_PROVIDERS.find((provider) => providerDialect(provider) === DIALECT.openrouter);
 const CHAT_MODEL = "vendor/chat-model";
 const EMBEDDING_MODEL = "vendor/embedding-model";
 const RERANK_MODEL = "vendor/rerank-model";

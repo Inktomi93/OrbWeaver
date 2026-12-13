@@ -6,9 +6,8 @@
 // The seeded local users (global-setup → multi-user-seed): `owner` (role=owner, via the login form) and
 // `member` (role=user). The HOST/owner also resolves un-credentialed via the 127.0.0.1 fallback seam.
 
+import { handleSchema } from "@orb/contracts/identity";
 import { isPlainObject } from "@orb/kit/guards";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { loginLocal, ownerActor } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { E2E_DEBUG_TOKEN, LOCAL_MEMBER, LOCAL_OWNER } from "./support/modes.ts";
@@ -22,7 +21,7 @@ test("the un-credentialed fallback resolves the OWNER (role=owner)", async ({ ba
 });
 
 test("a seeded MEMBER logs in and the seam resolves them as role=user", async ({ baseURL }) => {
-  const member = await loginLocal(baseURL ?? "", castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+  const member = await loginLocal(baseURL ?? "", handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
   const who = await member.whoami();
   expect(who.authenticated).toBe(true);
   expect(who.handle).toBe(LOCAL_MEMBER.handle);
@@ -30,13 +29,13 @@ test("a seeded MEMBER logs in and the seam resolves them as role=user", async ({
 });
 
 test("the seeded OWNER can log in via the form too (role=owner)", async ({ baseURL }) => {
-  const owner = await loginLocal(baseURL ?? "", castId<Handle>(LOCAL_OWNER.handle), LOCAL_OWNER.password);
+  const owner = await loginLocal(baseURL ?? "", handleSchema.parse(LOCAL_OWNER.handle), LOCAL_OWNER.password);
   expect((await owner.whoami()).role).toBe("owner");
 });
 
 test("a MEMBER is REFUSED an owner-only proc (admin.listUsers → 403), but the owner is allowed", async ({ baseURL }) => {
   const origin = baseURL ?? "";
-  const member = await loginLocal(origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+  const member = await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
   const refused = await member.expectError("admin.listUsers", {}, "query");
   expect(refused.status).toBe(403);
 
@@ -46,7 +45,7 @@ test("a MEMBER is REFUSED an owner-only proc (admin.listUsers → 403), but the 
 });
 
 test("bad credentials mint no session (login is a real gate)", async ({ baseURL }) => {
-  await expect(loginLocal(baseURL ?? "", castId<Handle>(LOCAL_MEMBER.handle), "wrong-password")).rejects.toThrow(NO_SESSION_COOKIE);
+  await expect(loginLocal(baseURL ?? "", handleSchema.parse(LOCAL_MEMBER.handle), "wrong-password")).rejects.toThrow(NO_SESSION_COOKIE);
 });
 
 // THE /api/_debug REFUSAL, end-to-end on a booted stack. It lives HERE, on a real logged-in
@@ -70,7 +69,7 @@ test("bad credentials mint no session (login is a real gate)", async ({ baseURL 
 // certification drive. Do not promote it to `@smoke` casually; that is a push-cost decision, not a tidy-up.
 test("a logged-in NON-ADMIN is refused /api/_debug, and the refusal NAMES the arm", async ({ baseURL }) => {
   const origin = baseURL ?? "";
-  const member = await loginLocal(origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+  const member = await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
 
   const refused = await fetch(`${origin}/api/_debug/info`, { headers: member.headers });
   expect(refused.status, "a member's session must never open the diagnostics door").toBe(401);

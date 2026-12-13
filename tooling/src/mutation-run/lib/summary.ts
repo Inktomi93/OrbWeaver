@@ -1,5 +1,7 @@
 // What a finished report says. Zero killed gets its own exit: a sandbox that escaped to unmutated code and a
 // file whose every mutant survives look identical from here, and neither may read as a clean run.
+
+import { z } from "zod";
 import { EXIT } from "../../floor/cli/exit-contract.ts";
 import type { MutantStatus, ReportMutant, ReportSurvivor } from "../../mutation-arid/index.ts";
 import { MUTANT_STATUSES } from "../../mutation-arid/index.ts";
@@ -9,8 +11,11 @@ const NOT_MEASURED = "NotMeasured";
 /** Stryker's statuses plus {@link NOT_MEASURED}: a Survived mutant whose run completed no test, which is no evidence either way. */
 export type StatusCounts = Readonly<Record<MutantStatus | typeof NOT_MEASURED, number>>;
 
+// A record keyed by an enum is total in zod, so the parse proves every status got its zero.
+const statusZeroesSchema = z.record(z.enum(MUTANT_STATUSES), z.number());
+
 export function countStatuses(mutants: readonly ReportMutant[]): StatusCounts {
-  const counts = { ...(Object.fromEntries(MUTANT_STATUSES.map((status) => [status, 0])) as Record<MutantStatus, number>), [NOT_MEASURED]: 0 };
+  const counts = { ...statusZeroesSchema.parse(Object.fromEntries(MUTANT_STATUSES.map((status) => [status, 0]))), [NOT_MEASURED]: 0 };
   for (const { status, testsCompleted } of mutants) {
     counts[status === "Survived" && testsCompleted === 0 ? NOT_MEASURED : status] += 1;
   }

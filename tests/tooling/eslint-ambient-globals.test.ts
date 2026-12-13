@@ -40,10 +40,7 @@ async function findings(rule: string, path: string, source: string, forced?: Lin
     },
     { filename },
   );
-  expect(
-    messages.filter(({ fatal }) => fatal === true),
-    source,
-  ).toEqual([]);
+  expect(messages, source).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return messages;
 }
 

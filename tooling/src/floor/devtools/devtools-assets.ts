@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isPlainObject } from "@orb/kit/guards";
 import type { DevToolsAssetEntry, DevToolsAssetManifest, DevToolsAssetPin, VerifiedDevToolsAssets } from "./devtools-assets-types.ts";
 
 export type { DevToolsAssetEntry, DevToolsAssetManifest, DevToolsAssetPin, DevToolsAssetServer, VerifiedDevToolsAssets } from "./devtools-assets-types.ts";
@@ -68,10 +69,10 @@ function sha256(bytes: Buffer | string): string {
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     throw new Error(`${label} must be an object`);
   }
-  return value as Record<string, unknown>;
+  return value;
 }
 
 function stringField(value: unknown, label: string): string {
@@ -82,10 +83,10 @@ function stringField(value: unknown, label: string): string {
 }
 
 function integerField(value: unknown, label: string): number {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw new Error(`${label} must be a non-negative safe integer`);
   }
-  return value as number;
+  return value;
 }
 
 function checksumField(value: unknown, label: string): string {
@@ -141,7 +142,7 @@ function parseAsset(value: unknown, index: number): DevToolsAssetEntry {
   };
 }
 
-function parseManifest(value: unknown): DevToolsAssetManifest {
+export function parseDevToolsAssetManifest(value: unknown): DevToolsAssetManifest {
   const manifest = record(value, "manifest");
   if (manifest["schemaVersion"] !== 1) {
     throw new Error("unsupported DevTools asset manifest schema");
@@ -159,7 +160,7 @@ function parseNotice(value: unknown, label: string): DevToolsLicenseFile {
   };
 }
 
-function parseLicenses(input: unknown): DevToolsLicenseManifest {
+export function parseDevToolsLicenses(input: unknown): DevToolsLicenseManifest {
   const manifest = record(input, "licenses");
   if (manifest["schemaVersion"] !== 1) {
     throw new Error("unsupported DevTools license manifest schema");
@@ -275,8 +276,8 @@ export function adjudicateDevToolsClosure(input: DevToolsClosureInput, installed
   if (sha256(input.manifestText) !== pin.manifestSha256) {
     throw new Error("DevTools closure manifest checksum does not match the tuple pin");
   }
-  const manifest = parseManifest(JSON.parse(input.manifestText));
-  const licenses = parseLicenses(JSON.parse(input.licensesText));
+  const manifest = parseDevToolsAssetManifest(JSON.parse(input.manifestText));
+  const licenses = parseDevToolsLicenses(JSON.parse(input.licensesText));
   if (installed.version !== pin.playwrightVersion || installed.browserVersion !== pin.browserVersion) {
     throw new Error(
       `Playwright/Chromium tuple drift: installed ${installed.version}/${installed.browserVersion}, pinned ${pin.playwrightVersion}/${pin.browserVersion}`,

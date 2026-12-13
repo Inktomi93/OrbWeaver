@@ -23,11 +23,12 @@
 
 import { Blocks } from "@orb/ui/icons";
 import type { ConfigGroupDefinition } from "#state";
+import { PLUGINS_GROUP_LABEL } from "./plugin-surface-names.ts";
 
 export const pluginsGroup: ConfigGroupDefinition = {
   id: "plugins",
   shelf: "extensions",
-  label: "Plugins",
+  label: PLUGINS_GROUP_LABEL,
   icon: Blocks,
   description: "Sandboxed scripts that can extend chats. Each one runs only with the permissions you grant it.",
   body: { kind: "sections" },

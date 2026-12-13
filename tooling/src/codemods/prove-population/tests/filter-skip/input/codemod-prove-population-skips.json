@@ -1,1 +1,8 @@
-["checks.test.ts:6:0", "checks.test.ts:7:1"]
+[
+  {
+    "site": "checks.test.ts#module#call#0"
+  },
+  {
+    "site": "checks.test.ts#module#call#2"
+  }
+]

@@ -1,0 +1,15 @@
+[
+  {
+    "data": {
+      "calls": [
+        "Row planned Row from @orb/ui/row",
+        "Aliased planned Row from @orb/ui/row",
+        "Def other default from @orb/ui/row",
+        "Other other Row from @orb/ui/other",
+        "local other local",
+        "Row other local"
+      ]
+    },
+    "file": "a.ts"
+  }
+]

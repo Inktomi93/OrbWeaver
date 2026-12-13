@@ -1,6 +1,6 @@
 // @subject packages/server/src/domain/chat/engine/recover-narrative.ts
 // @subject packages/server/src/domain/rpg/chat-ops/flush.ts
-import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
 import { jsonValueSchema } from "@orb/kit/json";
@@ -46,8 +46,8 @@ async function foldedRoom(replies: readonly CoreWireReply[], options: { readonly
       ...(options.prefill === true
         ? {
             routes: [
-              { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
-              { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+              { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+              { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { prefill: "prefix-flag" } },
             ],
           }
         : {}),

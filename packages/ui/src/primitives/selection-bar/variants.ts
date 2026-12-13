@@ -1,4 +1,4 @@
-import { tv } from "#lib";
+import { FIELD_ROW, ROW_STRIP, tv } from "#lib";
 
 // The selection-bar skin — bulk-action chrome (ui-package-design §12 Wave 3-C; work-order #21).
 // The bar is sticky to the bottom edge of its scroll container (a message or character list).
@@ -41,9 +41,9 @@ export const selectionBarVariants = tv({
   // among themselves keep their one-line bar: their cluster's minimum is one item.
   slots: {
     root: "sticky inset-x-0 inset-be-0 z-(--z-raised) flex shrink-0 items-start gap-row border-bs border-border bg-background px-row py-field",
-    body: "flex flex-1 flex-wrap items-center gap-row min-inline-0",
+    body: `${ROW_STRIP} flex-1 flex-wrap min-inline-0`,
     count: "flex-none text-body leading-body whitespace-nowrap text-muted-foreground",
-    actions: "flex flex-1 flex-wrap items-center justify-end gap-field min-inline-fit",
+    actions: `${FIELD_ROW} flex-1 flex-wrap justify-end min-inline-fit`,
     clear: "flex-none",
   },
   // A bar that would fill its pane (`usePinnedBarCap`) holds to a share of it and scrolls the rest inside, so the rows under it stay reachable.

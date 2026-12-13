@@ -4,13 +4,12 @@
 // HERE, on the economics the engine writes: the source list arrives, and a result with none leaves the key off
 // (the same spread-if-present discipline the field has at every hop).
 
-import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { ownText, quietTurnAsk } from "@orb/inference";
-import type { ChatId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { createRunChatTurnBridge } from "@orb/server/domain/chat";
-import { makeGenerationCapability, testModelId, testProviderId } from "@orb/testkit/iso";
+import { createSeededIds, makeGenerationCapability, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { makeResolvedSecret } from "@orb/testkit/node/composed";
@@ -46,10 +45,10 @@ async function citedResult(parts: readonly StreamPart[]): Promise<ChatResult> {
   const context: ResultContext = {
     model: testModelId("openrouter/test-model"),
     providerMetadataKey: "openrouter",
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
     route: {
       provider: testProviderId(OPENROUTER_PROVIDER_ID),
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       path: null,
       nativeChat: null,
@@ -85,7 +84,7 @@ async function turnRequestOf(harness: ServerTestHarness): Promise<TurnRequest> {
   const { ask } = await quietTurnAsk(harness.app.runtime.wordedIntent, connection, { intent: {}, maxContextTokens: undefined });
   return {
     connection,
-    chatId: castId<ChatId>("chat_bridge_sources"),
+    chatId: createSeededIds().typeId(ID_PREFIX.chat),
     prompt: {
       static: "system",
       dynamic: "",

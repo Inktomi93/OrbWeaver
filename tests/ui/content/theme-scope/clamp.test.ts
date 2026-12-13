@@ -1,5 +1,5 @@
 import { AA_NORMAL_RATIO, carriedLiteralRoles, carriedReadingHosts, oklchToSrgb, proseInkCorrection, wcagContrastRatio } from "@orb/kit/theme-derivation";
-import { HEARTH_ACCENT } from "@orb/testkit/iso";
+import { HEARTH_ACCENT, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ToneMixKnob } from "@orb/ui/tokens";
 import {
@@ -65,7 +65,7 @@ function literalVars(vars: Readonly<Record<string, string>>): Readonly<Record<st
 test("a carried scope emits every tone literal: a colour for each tone it judges, the mix fallback for a primary it cannot", () => {
   const judged = literalVars(clampThemeTokens({ background: MID_BASE }, undefined, HEARTH_ACCENT).vars);
   expect(Object.keys(judged).toSorted()).toEqual([...LITERAL_VARS].toSorted());
-  expect(Object.values(judged).filter((value) => toOklch(value) === null)).toEqual([]);
+  expect(nonEmpty(Object.values(judged)).filter((value) => toOklch(value) === null)).toEqual([]);
   const unknownPrimary = literalVars(clampThemeTokens({ background: MID_BASE }).vars);
   expect(Object.keys(unknownPrimary).toSorted()).toEqual([...LITERAL_VARS].toSorted());
   for (const role of LITERAL_ROLES) {
@@ -95,7 +95,7 @@ test("an accent-only scope over a carried palette emits its primary and the inac
       TOKENS["opacity.disabled"].cssVar,
     ].toSorted(),
   );
-  expect(primaryLiterals.filter((name) => toOklch(vars[name] ?? "") === null)).toEqual([]);
+  expect(nonEmpty(primaryLiterals).filter((name) => toOklch(vars[name] ?? "") === null)).toEqual([]);
 });
 
 test("a carried scope paints the primary it judged, and turns its solid steps toward the end its ink does not sit on", () => {

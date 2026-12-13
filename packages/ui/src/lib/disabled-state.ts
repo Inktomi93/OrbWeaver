@@ -15,17 +15,17 @@
 // Base UI signals disabled on its parts with `data-disabled` and on a real <button>, <input> or <textarea> with the
 // native `:disabled` pseudo; a control that is both composes both spellings.
 
+/** {@link DISABLED_STATE} with the pointer kept: a label or legend of a disabled control, a chip in a field, a menu item the highlight still follows. */
+export const DISABLED_DIM = "data-disabled:opacity-disabled data-disabled:text-muted-foreground";
+
 /** A fill-less control, on Base UI's `data-disabled`. */
-export const DISABLED_STATE = "data-disabled:pointer-events-none data-disabled:opacity-disabled data-disabled:text-muted-foreground";
+export const DISABLED_STATE = `data-disabled:pointer-events-none ${DISABLED_DIM}`;
 
 /** {@link DISABLED_STATE} on the native `:disabled` pseudo. */
 export const DISABLED_STATE_NATIVE = "disabled:pointer-events-none disabled:opacity-disabled disabled:text-muted-foreground";
 
 /** {@link DISABLED_STATE} on `aria-disabled`, for a list that marks a disabled row only there (cmdk). */
 export const DISABLED_STATE_ARIA = "aria-disabled:pointer-events-none aria-disabled:opacity-disabled aria-disabled:text-muted-foreground";
-
-/** {@link DISABLED_STATE} with the pointer kept: a label or legend of a disabled control, a chip in a field, a menu item the highlight still follows. */
-export const DISABLED_DIM = "data-disabled:opacity-disabled data-disabled:text-muted-foreground";
 
 /** The root of a control whose parts paint the disabled look themselves: it only refuses the pointer. */
 export const DISABLED_POINTER = "data-disabled:pointer-events-none";
@@ -36,20 +36,6 @@ export const DISABLED_ACTIVE = "data-active:data-disabled:text-muted-foreground"
 /** A disabled control whose state reads from the copy beside it: full strength, the muted ink kept. */
 export const DISABLED_UNDIMMED = "disabled:opacity-100 data-disabled:opacity-100";
 
-// A field's content is the muted ink at the derived step, as a colour alpha rather than element opacity, so the box and
-// its edge stay at full strength. D355's solve judges that ink over the muted fill.
-/** A form control drawn by its edge, on Base UI's `data-disabled`: the muted fill under its dimmed content. */
-export const DISABLED_FIELD = `
-  data-disabled:pointer-events-none data-disabled:bg-muted data-disabled:text-muted-foreground/(--opacity-disabled)
-  data-disabled:placeholder:text-muted-foreground/(--opacity-disabled)
-`;
-
-/** {@link DISABLED_FIELD} on the native `:disabled` pseudo. */
-export const DISABLED_FIELD_NATIVE = `
-  disabled:pointer-events-none disabled:bg-muted disabled:text-muted-foreground/(--opacity-disabled)
-  disabled:placeholder:text-muted-foreground/(--opacity-disabled)
-`;
-
 /** {@link DISABLED_FIELD}'s content alone, for a part that sets its own ink and placeholder inside a field box (a number field's input). */
 export const DISABLED_FIELD_INK =
   "data-disabled:text-muted-foreground/(--opacity-disabled) data-disabled:placeholder:text-muted-foreground/(--opacity-disabled)";
@@ -57,21 +43,23 @@ export const DISABLED_FIELD_INK =
 /** {@link DISABLED_FIELD_INK} on the native `:disabled` pseudo (the input inside a combobox or autocomplete group). */
 export const DISABLED_FIELD_INK_NATIVE = "disabled:text-muted-foreground/(--opacity-disabled) disabled:placeholder:text-muted-foreground/(--opacity-disabled)";
 
+// A field's content is the muted ink at the derived step, as a colour alpha rather than element opacity, so the box and
+// its edge stay at full strength. D355's solve judges that ink over the muted fill.
+/** A form control drawn by its edge, on Base UI's `data-disabled`: the muted fill under its dimmed content. */
+export const DISABLED_FIELD = `
+  data-disabled:pointer-events-none data-disabled:bg-muted ${DISABLED_FIELD_INK}
+`;
+
+/** {@link DISABLED_FIELD} on the native `:disabled` pseudo. */
+export const DISABLED_FIELD_NATIVE = `
+  disabled:pointer-events-none disabled:bg-muted ${DISABLED_FIELD_INK_NATIVE}
+`;
+
 /** {@link DISABLED_FIELD_INK} for a glyph inside a {@link DISABLED_GROUP} field (a select's chevron). */
 export const DISABLED_FIELD_INK_WITHIN = "group-data-disabled/disabled:text-muted-foreground/(--opacity-disabled)";
 
 /** {@link DISABLED_FIELD}'s box on a group whose disabled input is a descendant (a combobox or autocomplete input group); the input paints {@link DISABLED_FIELD_INK_NATIVE}. */
 export const DISABLED_FIELD_WITHIN = "has-data-disabled:pointer-events-none has-data-disabled:bg-muted";
-
-/** A selection control's box or track: the muted pair at every state, its check, dot or thumb carrying the on and off meaning. */
-export const DISABLED_SELECTION = `
-  data-disabled:pointer-events-none data-disabled:bg-muted data-disabled:text-muted-foreground
-  data-checked:data-disabled:border-input-border data-checked:data-disabled:bg-muted data-checked:data-disabled:text-muted-foreground
-  data-indeterminate:data-disabled:border-input-border data-indeterminate:data-disabled:bg-muted data-indeterminate:data-disabled:text-muted-foreground
-`;
-
-/** A slider's range and knob on their own `data-disabled` parts: the muted ink as their fill, at full strength, over the muted rail. */
-export const DISABLED_MARK = "data-disabled:bg-muted-foreground data-disabled:opacity-100";
 
 // A disabled switch sits on the muted track on and off, so it is never louder than an enabled one, and its knob carries
 // the state: the muted ink at full strength at the on end, dimmed by the derived step at the off end. D355's solve judges
@@ -81,6 +69,15 @@ export const DISABLED_SWITCH = `
   data-disabled:pointer-events-none data-disabled:bg-muted
   data-checked:data-disabled:border-input-border data-checked:data-disabled:bg-muted
 `;
+
+/** A selection control's box or track: the switch track's muted pair with its ink at every state, its check, dot or thumb carrying the on and off meaning. */
+export const DISABLED_SELECTION = `
+  ${DISABLED_SWITCH} data-disabled:text-muted-foreground data-checked:data-disabled:text-muted-foreground
+  data-indeterminate:data-disabled:border-input-border data-indeterminate:data-disabled:bg-muted data-indeterminate:data-disabled:text-muted-foreground
+`;
+
+/** A slider's range and knob on their own `data-disabled` parts: the muted ink as their fill, at full strength, over the muted rail. */
+export const DISABLED_MARK = "data-disabled:bg-muted-foreground data-disabled:opacity-100";
 
 /** A switch's knob: the muted ink, dimmed by the derived step when off and at full strength when on. */
 export const DISABLED_SWITCH_THUMB = `

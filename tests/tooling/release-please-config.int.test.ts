@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { releaseTagRef } from "@orb/kit/version-identity";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, fixturePath, test } from "@orb/testkit/tooling";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
 import { parse } from "yaml";
@@ -66,7 +67,8 @@ test("release-please JSON version bumps remain formatted without relaxing whites
   const biome = join(repoRoot, "node_modules/.bin/biome");
   const clean = await spawnNiced(biome, args, { cwd: tree });
   expect(clean.code, clean.stderr).toBe(0);
-  expect(clean.stdout).toContain(`Checked ${paths.length} files`);
+  // Biome reports its checked-file summary on stderr; a run that checked fewer files than planted would pass the exit code alone.
+  expect(clean.stderr).toContain(`Checked ${paths.length} files`);
   for (const [path, content] of generated) {
     expect(read(tree, path)).toBe(content);
     expect(z.object({ version: z.string() }).parse(JSON.parse(content)).version).toBe("9.8.7");
@@ -109,7 +111,7 @@ test("a workbench-only commit reaches no plugin authoring release, and an SDK co
     .filter((entry) => entry.isFile())
     .map((entry) => `packages/workbench/src/${relative(workbenchRoot, join(entry.parentPath, entry.name))}`);
   expect(workbenchFiles.length, "packages/workbench/src holds no file to judge").toBeGreaterThan(0);
-  expect(workbenchFiles.filter((path) => inPluginAuthoringRelease(config, path))).toEqual([]);
+  expect(nonEmpty(workbenchFiles).filter((path) => inPluginAuthoringRelease(config, path))).toEqual([]);
   // The positive control: the same rule must still take the packages this release exists to version.
   expect(AUTHORING_PACKAGES.map((name) => inPluginAuthoringRelease(config, `packages/${name}/src/index.ts`))).toEqual([true, true]);
 });

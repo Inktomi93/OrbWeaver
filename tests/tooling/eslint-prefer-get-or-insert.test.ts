@@ -56,9 +56,9 @@ async function findings(body: string): Promise<readonly Linter.LintMessage[]> {
     { filename: fileName },
   );
   expect(
-    found.filter(({ fatal }) => fatal === true),
+    found.find(({ fatal }) => fatal === true),
     body,
-  ).toEqual([]);
+  ).toBeUndefined();
   return found.filter(({ ruleId }) => ruleId === RULE);
 }
 

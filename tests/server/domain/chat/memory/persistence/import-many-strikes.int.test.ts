@@ -1,17 +1,15 @@
 // A room file carrying more memory strikes than one insert can bind restores every strike onto the room it lands.
 // @subject packages/server/src/domain/chat/memory/persistence/import-strikes.ts
 
-import { createCharacterSchema } from "@orb/contracts/character";
+import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import { chatMemoryStrikes } from "@orb/db";
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import type { PortableMemoryStrike } from "@orb/server/primitives/serde/chat-bundle";
 import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { signedInBox, transcriptFile } from "@orb/testkit/node/composed";
 
-const HANDLE = castId<CharacterHandle>("keeper");
+const HANDLE = characterHandleSchema.parse("keeper");
 // A strike row binds its 11 columns, so 3,000 strikes in one insert bind 33,000 values, past SQLite's 32,766.
 const STRIKE_COUNT = 3000;
 // Every strike needs a span of its own: 80 messages hold 3,240 spans with start at or before end.

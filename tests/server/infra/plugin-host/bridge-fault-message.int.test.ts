@@ -8,6 +8,7 @@ import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_KV_KEY_MAX_CHARS, PLUGIN_MAIN_ENTRY, PLUGIN_UI_HOST_CALL_FAILED, pluginManifestSchema } from "@orb/contracts/plugin";
 import { pluginKv } from "@orb/db";
 import type { PluginId } from "@orb/kit/ids";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makePluginBundle, seedInstalledPlugin, seedPluginGrant, withheldTable } from "@orb/testkit/node/composed";
@@ -64,5 +65,5 @@ test("a database fault in a bridge operation reaches the guest as the fixed sent
   await using _fault = await withheldTable(root.db, pluginKv);
   expect(await runLogged(root, pluginId, READ)).toBe(FAULT_LINE);
   const guestLog = (await root.services.plugin.getLog({ caller: owner, pluginId })).map(({ message }) => message);
-  expect(guestLog.filter((message) => message.includes(getTableName(pluginKv)))).toEqual([]);
+  expect(nonEmpty(guestLog).filter((message) => message.includes(getTableName(pluginKv)))).toEqual([]);
 });

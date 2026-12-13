@@ -114,7 +114,7 @@ const SOLUTION = "tsconfig.json";
 // The part of the solution config the merged program reads; the rest of the file is the compiler's.
 const SolutionConfig = z.looseObject({
   references: z
-    .array(z.object({ path: z.string() }))
+    .array(z.object({ path: z.string() }).strip())
     .readonly()
     .optional(),
 });

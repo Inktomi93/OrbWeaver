@@ -53,6 +53,9 @@ for await (const line of lines) {
   if (message.type === "control_request") {
     throw new Error(`unscripted SDK control ${message.request.subtype}`);
   }
+  if (message.type !== "user") {
+    throw new Error(`unscripted SDK input ${message.type}`);
+  }
   const prompt = sdkUserPromptText(message);
   if (prompt.includes("SDK_PRIVATE_STDOUT_PREFIX_EOF")) {
     await new Promise((resolve) => process.stdout.write(`private-stdout-prefix-safe-context: ${token.slice(0, 64)}`, resolve));

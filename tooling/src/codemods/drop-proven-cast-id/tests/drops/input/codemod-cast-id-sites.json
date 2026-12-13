@@ -1,1 +1,20 @@
-["a.ts:4", "b.ts:4", "b.ts:5", "b.ts:6", "c.tsx:4", "d.ts:3"]
+[
+  {
+    "site": "a.ts#module#call#0"
+  },
+  {
+    "site": "b.ts#module#call#0"
+  },
+  {
+    "site": "b.ts#module#call#1"
+  },
+  {
+    "site": "b.ts#module#call#2"
+  },
+  {
+    "site": "c.tsx#module#call#0"
+  },
+  {
+    "site": "d.ts#module#call#0"
+  }
+]

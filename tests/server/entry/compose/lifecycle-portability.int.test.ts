@@ -6,6 +6,7 @@ import { PORTABLE_IMPORT_ORDER, PORTABLE_KINDS } from "@orb/contracts/portabilit
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
 // biome-ignore lint/performance/noNamespaceImport: the census denominator is every native schema export, including future tables that named imports would omit.
 import * as schema from "@orb/db/schema";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { is } from "drizzle-orm";
@@ -54,8 +55,8 @@ test("every native owner_id table has one non-stale portability disposition", ()
   const carried = PORTABLE_KINDS.flatMap((kind) => PORTABLE_CANON_TABLES[kind].map((table) => ({ kind, table })));
   const classified = NON_PORTABLE_CANON.map(({ table }) => table);
   const answered = [...carried.map(({ table }) => table), ...classified];
-  expect(answered.filter((name) => !names.has(name))).toEqual([]);
-  expect(answered.filter((name, index) => answered.indexOf(name) !== index)).toEqual([]);
+  expect(nonEmpty(answered).filter((name) => !names.has(name))).toEqual([]);
+  expect(nonEmpty(answered).filter((name, index) => answered.indexOf(name) !== index)).toEqual([]);
   const uncovered = [...tables]
     .filter(([table]) => getTableConfig(table).columns.some((column) => column.name === "owner_id"))
     .map(([, name]) => name)
@@ -91,7 +92,7 @@ test("every declared single-entity door is mounted on the native composed router
   const rulings = doors.filter((door) => "ruled" in door);
   const trpcDoors = doors.filter((door) => "transport" in door && door.transport === "trpc");
   const httpDoors = doors.filter((door) => "transport" in door && door.transport === "http");
-  expect(rulings.filter((door) => door.ruled.trim().length === 0)).toEqual([]);
+  expect(nonEmpty(rulings).filter((door) => door.ruled.trim().length === 0)).toEqual([]);
   expect(trpcDoors.filter((door) => !procedures.has(door.cite)).map((door) => door.cite)).toEqual([]);
   expect(httpDoors.filter((door) => !http.has(`${door.method} ${door.cite}`)).map((door) => `${door.method} ${door.cite}`)).toEqual([]);
 });

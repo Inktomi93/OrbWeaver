@@ -131,3 +131,6 @@ export const TAG_LIBRARY_READ_LABEL = "your tags";
 export function settingResetName(label: string): string {
   return `Reset ${label} to its default`;
 }
+
+/** The tag editor's field for the chip's background colour. */
+export const TAG_BACKGROUND_FIELD_NAME = "Background";

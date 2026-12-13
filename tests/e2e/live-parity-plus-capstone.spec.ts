@@ -23,11 +23,11 @@
 // proves the HOST side end-to-end (the lie is in host canon + the reveal eye parses it) and the reasoning-strip
 // WIRING (deception-active flips the game verdict) — see the report for the precise boundary.
 
+import { characterHandleSchema } from "@orb/contracts/character";
 import { CARD_FRAME_ROUTE, cardFrameMintResponseSchema } from "@orb/contracts/chat";
 import { buildCardFrameCsp } from "@orb/kit/card-frame";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { CharacterHandle, CharacterId, ChatId, MessageId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { revealActionName } from "@orb/ui/lib";
 import type { Page, Response } from "@playwright/test";
 import { RPG_CONTEXT_TAB_LABELS } from "#client/features/rpg/lib/rpg-names.ts";
@@ -118,7 +118,7 @@ test("P3 deception: a planted lie is host-revealed (eye + standing-lie inventory
   tag: "@live",
 }, async ({ page }) => {
   test.setTimeout(CASE_LIVE_TURN_MS);
-  const { chatId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-pp-p3"));
+  const { chatId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-pp-p3"));
   try {
     // ── BE: enabling deception makes the game DECEPTION-ACTIVE. `getConfigView` is the host-truth read the
     // teaching + the reasoning-strip both derive from — off by default, on after the toggle. ──
@@ -191,7 +191,7 @@ test("P4 immersive HTML: a planted :::card settles routed under the D294 grant, 
   tag: "@live",
 }, async ({ page }) => {
   test.setTimeout(CASE_LIVE_TURN_MS);
-  const { chatId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-pp-p4"));
+  const { chatId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-pp-p4"));
   try {
     // BE: the card teaching knob is on by default (getConfigView truth); the render is toggle-independent, so
     // we assert the default and move on (a stored card renders regardless of a later toggle-off).
@@ -277,7 +277,7 @@ test("P4 immersive HTML: a refused mint leaves the card on the script-dead srcdo
   tag: "@live",
 }, async ({ page }) => {
   test.setTimeout(CASE_LIVE_TURN_MS);
-  const { chatId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-pp-p4-floor"));
+  const { chatId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-pp-p4-floor"));
   try {
     await editMessage(chatId, await greetingRowId(chatId), `The old man slides a folded paper across the table.\n${CARD_FENCE}`);
     await page.route(`**${CARD_FRAME_ROUTE}`, (route) => route.fulfill({ status: MINT_REFUSED_STATUS }));
@@ -309,7 +309,7 @@ test("P5 CYOA: a planted :::choices renders clickable buttons and clicking one s
   tag: "@live",
 }, async ({ page }) => {
   test.setTimeout(CASE_LIVE_LOOP_MS);
-  const { chatId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-pp-p5-cyoa"));
+  const { chatId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-pp-p5-cyoa"));
   try {
     // BE: cyoa defaults OFF; flip it on (the standing-mode knob). The render is toggle-independent — a stored
     // choices fence renders regardless — but the flip proves the knob is real (config truth).
@@ -355,7 +355,7 @@ test("P5 plot: the snapshot plot plane renders on the act rail, advances, and a 
   tag: "@live",
 }, async ({ page }) => {
   test.setTimeout(CASE_STREAM_MS);
-  const { chatId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-pp-p5-plot"));
+  const { chatId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-pp-p5-plot"));
   try {
     // BE: plot progression defaults ON (config truth).
     expect((await getConfigView(chatId)).plotProgression).toBe(true);
@@ -415,7 +415,7 @@ test("P5 wand: a Plot-submenu game steer fires a real turn and resolves LIVE off
   tag: "@live",
 }, async () => {
   test.setTimeout(CASE_LIVE_LOOP_MS);
-  const { chatId, cleanup } = await seedGame(castId<CharacterHandle>("e2e-pp-p5-wand"));
+  const { chatId, cleanup } = await seedGame(characterHandleSchema.parse("e2e-pp-p5-wand"));
   try {
     // Seed a KNOWN scene state the steer's `{{rpgSceneState}}` macro must resolve into the provider prompt.
     const marker = "Ashfell Night Market";

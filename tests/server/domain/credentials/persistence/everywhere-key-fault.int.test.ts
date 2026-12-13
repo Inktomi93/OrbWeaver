@@ -7,6 +7,7 @@
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { userCredentials } from "@orb/db";
 import { CREDENTIALS_OP_CODES } from "@orb/server/domain/credentials";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
@@ -33,5 +34,5 @@ test("a stored key that no longer decrypts refuses use-for-everything and binds 
     code: CREDENTIALS_OP_CODES.decryptFailed,
   });
   const bindings = await root.services.connection.listBindings({ signal: new AbortController().signal, principal });
-  expect(bindings.filter(({ binding }) => binding?.connectionId === connection.id)).toEqual([]);
+  expect(nonEmpty(bindings).filter(({ binding }) => binding?.connectionId === connection.id)).toEqual([]);
 });

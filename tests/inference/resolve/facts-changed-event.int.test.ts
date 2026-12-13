@@ -7,7 +7,7 @@
 // row that moved to another list, or was saved onto another server, hears nothing more of the one it left, and a
 // removed row's owner is told nothing more, even when a read of the row was still waiting on its host.
 import type { ConnectionView, ProviderId } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, NANOGPT_PROVIDER_ID, providerDialect, providerIdSchema } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CUSTOM_OPENAI_PROVIDER_ID, DIALECT, NANOGPT_PROVIDER_ID, providerDialect, providerIdSchema } from "@orb/contracts/inference";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { Resolved } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
@@ -52,7 +52,7 @@ function openRouterHost(input: StatedInput): typeof fetch {
 }
 
 function openRouterId(): ProviderId {
-  const row = BUILTIN_PROVIDERS.find((provider) => providerDialect(provider) === "openrouter");
+  const row = BUILTIN_PROVIDERS.find((provider) => providerDialect(provider) === DIALECT.openrouter);
   if (row === undefined) {
     throw new Error("the built-in providers carry no OpenRouter row");
   }

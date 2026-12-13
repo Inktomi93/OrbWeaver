@@ -34,7 +34,7 @@ async function messages(root: string, source: string, path: string): Promise<rea
     },
     { filename },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found;
 }
 

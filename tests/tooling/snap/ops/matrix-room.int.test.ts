@@ -11,6 +11,7 @@ import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/tooling";
 import { afterEach } from "vitest";
+import { z } from "zod";
 import { provisionMatrixRoom } from "../../../../tooling/src/snap/ops/matrix-room.ts";
 import { listeningAddress } from "../../_server-address.ts";
 
@@ -28,6 +29,9 @@ interface StageState extends Omit<Stage, "baseUrl"> {
   readonly importFails: boolean;
 }
 
+const jsonObjectSchema = z.record(z.string(), z.unknown());
+const characterFieldsSchema = z.object({ name: z.string() });
+
 let server: Server | null = null;
 
 afterEach(async () => {
@@ -41,7 +45,10 @@ afterEach(async () => {
 async function body(request: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of request) {
-    chunks.push(chunk as Buffer);
+    if (!Buffer.isBuffer(chunk)) {
+      throw new Error("the stage request body arrived as text, not bytes");
+    }
+    chunks.push(chunk);
   }
   return Buffer.concat(chunks);
 }
@@ -69,9 +76,9 @@ function answerImport(state: StageState, upload: string): string {
 }
 
 /** The four procedures the fixture calls, each answering from the stand-in's own rows. */
-function answerProcedure(state: StageState, procedure: string, input: Record<string, unknown>): string | null {
+function answerProcedure(state: StageState, procedure: string, input: z.output<typeof jsonObjectSchema>): string | null {
   if (procedure === "character.create") {
-    const fields = input["input"] as { readonly name: string };
+    const fields = characterFieldsSchema.parse(input["input"]);
     state.characters.set(state.characterId, fields.name);
     return envelope({ id: state.characterId, name: fields.name });
   }
@@ -105,7 +112,7 @@ async function answer(state: StageState, request: IncomingMessage, response: Ser
   }
   const procedure = url.pathname.split("/").at(-1) ?? "";
   state.calls.push(procedure);
-  const input = (request.method === "POST" ? JSON.parse(raw.toString() || "{}") : JSON.parse(url.searchParams.get("input") ?? "{}")) as Record<string, unknown>;
+  const input = jsonObjectSchema.parse(request.method === "POST" ? JSON.parse(raw.toString() || "{}") : JSON.parse(url.searchParams.get("input") ?? "{}"));
   const reply = answerProcedure(state, procedure, input);
   if (reply === null) {
     response.writeHead(404).end();
@@ -148,7 +155,7 @@ test("a staged run imports a transcript naming its own character, hands back tha
   const name = stage.characters.get(characterId);
   expect(name).toMatch(/^orb-matrix-room-/u);
   expect(stage.transcripts).toHaveLength(1);
-  const header = JSON.parse(stage.transcripts[0]?.split("\n")[0] ?? "{}") as Record<string, unknown>;
+  const header = jsonObjectSchema.parse(JSON.parse(stage.transcripts[0]?.split("\n")[0] ?? "{}"));
   expect(header["character_name"]).toBe(name);
   expect(stage.calls).toEqual(["character.create", "import", "chat.listChats"]);
 

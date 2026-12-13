@@ -7,6 +7,7 @@ import {
   CUSTOM_OPENAI_PROVIDER_ID,
   DEFAULT_ATTACHMENT_QUALITY,
   declaredCapabilitySchema,
+  EFFORT_SPELLING,
   inlineSpeaker,
   isBeltOwnedBodyKey,
   OPENAI_PROVIDER_ID,
@@ -15,6 +16,7 @@ import {
   providerIdSchema,
   VLLM_PROVIDER_ID,
   WARNING_CODE,
+  WIRE,
 } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
@@ -127,7 +129,7 @@ const EFFORT = generationCapability({ reasoning: { mode: "effort", enabled: true
 
 test("a minimal turn sends exactly one request body on each transport, so a provider SDK upgrade that reshapes any field fails here", async () => {
   const params = { effort: "high" } satisfies UserIntent;
-  const compatible = await send({ capability: EFFORT, declaredFeatures: { effort: "reasoning_effort" } }, { params });
+  const compatible = await send({ capability: EFFORT, declaredFeatures: { effort: EFFORT_SPELLING.reasoningEffort } }, { params });
   expect(compatible.body).toEqual({
     model: "shaping-model",
     ["reasoning_effort"]: "high",
@@ -567,7 +569,7 @@ test("a moving picture on a user row and on a prior reply both ride the wire as 
   for (const row of [user, reply]) {
     const parts = Array.isArray(row?.["content"]) ? row["content"] : [];
     expect(parts).toContainEqual({ type: "video_url", ["video_url"]: { url: motion } });
-    expect(parts.filter((part) => isPlainObject(part) && "image_url" in part)).toEqual([]);
+    expect(nonEmpty(parts).filter((part) => isPlainObject(part) && "image_url" in part)).toEqual([]);
   }
 });
 
@@ -890,7 +892,7 @@ test("the shipped deepseek row spells effort words literally, turns thinking off
   const max = await send({ providerId: deepseek, capability }, { params: { effort: "max" } });
   expect(max.body["reasoning_effort"]).toBe("max");
 
-  const mapped = await send({ capability, declaredFeatures: { effort: "reasoning_effort" } }, { params: { effort: "max" } });
+  const mapped = await send({ capability, declaredFeatures: { effort: EFFORT_SPELLING.reasoningEffort } }, { params: { effort: "max" } });
   expect(mapped.body["reasoning_effort"]).toBe("xhigh");
 
   // `thinkingOff: "reasoning_effort"`: the off is the effort word itself, no kwargs beside it.
@@ -1119,8 +1121,8 @@ test("on the envelope a thinking turn asks the server not to end inside its reas
         ...THINKS,
         server: { detectServer: false },
         routes: [
-          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: ENVELOPE },
-          { route: { wire: "openai-compat", api: null, path: null }, features: ENVELOPE },
+          { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: ENVELOPE },
+          { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: ENVELOPE },
         ],
       },
     },
@@ -1135,8 +1137,8 @@ test("on the envelope a thinking turn asks the server not to end inside its reas
         ...THINKS,
         server: { detectServer: false },
         routes: [
-          { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: ENVELOPE },
-          { route: { wire: "openai-compat", api: null, path: null }, features: ENVELOPE },
+          { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: ENVELOPE },
+          { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: ENVELOPE },
         ],
       },
     },

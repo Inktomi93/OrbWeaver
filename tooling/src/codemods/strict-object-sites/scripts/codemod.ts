@@ -1,15 +1,19 @@
-// Gives each `z.object(` site a JSON plan in the target directory names its declared unknown-key mode: `strict` becomes
-// `z.strictObject(`, `strip` gains an explicit `.strip()`, and `loose` turns `z.object(...).loose()` into `z.looseObject(...)`.
-// A site is `<path relative to the target>:<1-based line of the constructor name>:<0-based ordinal of the z.object,
-// z.strictObject and z.looseObject calls on that line>`; counting all three keeps a site's key stable after a rewrite.
+// Gives each object-constructor site a plan names its declared unknown-key mode: `strict` becomes `z.strictObject(`,
+// `strip` gains an explicit `.strip()`, and `loose` turns `z.object(...).loose()` into `z.looseObject(...)`.
+//
+// Plan, `codemod-strict-object-sites.json`: `[{ "site": "<path>#<enclosing names>#<kind>#<ordinal>", "mode": "strict" }]`, the
+// ordinal counting the `z.object`, `z.strictObject` and `z.looseObject` calls in the scope by their constructor name;
+// counting all three keeps a site's key stable after a rewrite. Write it with the `positions` param: a JSON object of
+// `"<path>:<line>:<ordinal on the line>": "<mode>"`, keyed in a run that rewrites nothing.
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
-import { join } from "path";
-
-// The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
-const DEFAULT_SITES_FILE = "codemod-strict-object-sites.json";
+import type { PlanReader } from "../../lib/plan.ts";
+import { PlanError, planEntries, planField, planSites, readPlan } from "../../lib/plan.ts";
+import type { PositionedEntry } from "../../lib/positions.ts";
+import { KEYED, keyPositions, parseLineOrdinal, shapeKeys, UNKEYED } from "../../lib/positions.ts";
+import { attach, count, withCounts } from "../../tally.ts";
+import { DEFAULT_SITES_FILE } from "./plan-file.ts";
 
 const OBJECT_MODES = ["strict", "strip", "loose"] as const;
 type ObjectMode = (typeof OBJECT_MODES)[number];
@@ -21,23 +25,23 @@ const CONSTRUCTOR_CALL: RuleConfig<TS> = {
 /** Every object-constructor call; the plan decides which ones change. */
 export const getSelector: GetSelector<TS> = () => CONSTRUCTOR_CALL;
 
-function isObjectMode(value: unknown): value is ObjectMode {
-  return OBJECT_MODES.some((mode) => mode === value);
-}
+const planMode: PlanReader<ObjectMode> = (value, at) => {
+  const mode = OBJECT_MODES.find((each) => each === value);
+  if (mode === undefined) {
+    throw new PlanError(at, `one of ${OBJECT_MODES.join(", ")}`);
+  }
+  return mode;
+};
 
-function readPlan(targetDir: string, sitesFile: string): ReadonlyMap<string, ObjectMode> {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, sitesFile)));
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error(`${sitesFile}: expected an object of "<path>:<line>:<ordinal>" keys`);
-  }
-  const plan = new Map<string, ObjectMode>();
-  for (const [site, mode] of Object.entries(parsed)) {
-    if (!isObjectMode(mode)) {
-      throw new Error(`${sitesFile}: ${site} names ${String(mode)}, not one of ${OBJECT_MODES.join(", ")}`);
+/** The positions a hand plan of `"<path>:<line>:<ordinal>": "<mode>"` names, each carrying its mode. */
+export function readModePositions(path: string): readonly PositionedEntry[] {
+  return [...readPlan(path, planEntries(planMode))].map(([site, mode]) => {
+    const position = parseLineOrdinal(site);
+    if (position === undefined) {
+      throw new PlanError(site, "a <path>:<line>:<ordinal> position", { file: path });
     }
-    plan.set(site, mode);
-  }
-  return plan;
+    return { position, payload: { mode } };
+  });
 }
 
 // The method a call is the receiver of, as in `.strip` for `z.object({}).strip()`, with the call that applies it.
@@ -66,29 +70,40 @@ function editsFor(call: SgNode<TS>, property: SgNode<TS>, mode: ObjectMode, site
   return [property.replace("looseObject"), { startPos: end, endPos: chained.call.range().end.index, insertedText: "" }];
 }
 
-const codemod: Codemod<TS> = (root, options) => {
-  const plan = readPlan(options.targetDir, options.params["sites"] ?? DEFAULT_SITES_FILE);
+const codemod: Codemod<TS> = withCounts((root, options) => {
   const rootNode = root.root();
   const calls: readonly SgNode<TS>[] = options.matches ?? rootNode.findAll(CONSTRUCTOR_CALL);
   const file = root.relativeFilename();
-  const perLine = new Map<number, number>();
+  const sited = calls
+    .flatMap((call) => {
+      const property = call.field("function")?.field("property");
+      return property === undefined || property === null ? [] : [{ call, property }];
+    })
+    .toSorted((a, b) => a.property.range().start.index - b.property.range().start.index);
+  const properties = sited.map(({ property }) => property);
+  const positions = options.params["positions"];
+  if (positions !== undefined) {
+    const keyed = keyPositions(file, properties, readModePositions(positions));
+    attach(KEYED, keyed[KEYED]);
+    attach(UNKEYED, keyed[UNKEYED]);
+    return Promise.resolve(null);
+  }
+  const plan = readPlan(
+    options.params["sites"] ?? DEFAULT_SITES_FILE,
+    planSites((record, at) => planField(record, at, "mode", planMode)),
+  );
+  const keys = shapeKeys(file, properties);
   const edits: Edit[] = [];
-  const sited = calls.flatMap((call) => {
-    const property = call.field("function")?.field("property");
-    return property === undefined || property === null ? [] : [{ call, property }];
-  });
-  for (const { call, property } of sited.toSorted((a, b) => a.property.range().start.index - b.property.range().start.index)) {
-    const line = property.range().start.line + 1;
-    const ordinal = perLine.get(line) ?? 0;
-    perLine.set(line, ordinal + 1);
-    const site = `${file}:${String(line)}:${String(ordinal)}`;
+  for (const [index, { call, property }] of sited.entries()) {
+    const site = keys[index] ?? "";
     const mode = plan.get(site);
     if (mode === undefined || property.text() !== "object") {
       continue;
     }
     edits.push(...editsFor(call, property, mode, site));
+    count("declared", mode);
   }
   return Promise.resolve(edits.length === 0 ? null : rootNode.commitEdits(edits));
-};
+});
 
 export default codemod;

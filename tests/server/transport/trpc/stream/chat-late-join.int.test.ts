@@ -4,8 +4,9 @@
 // @subject packages/server/src/domain/chat/verbs/read.ts
 // @subject packages/server/src/domain/chat/persistence/queries.ts
 
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { handleSchema } from "@orb/contracts/identity";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { vi } from "vitest";
 import { z } from "zod";
@@ -88,7 +89,7 @@ test("a member who opens the room inside a hidden span reads only the bytes the 
 
 test("a seat that holds no chair in the room gets no frame of the turn, and reads the room on that socket once seated", async () => {
   await using room = await openRoom();
-  const account = await signedInMember(room.root, castId<Handle>("late-join-outsider"));
+  const account = await signedInMember(room.root, handleSchema.parse("late-join-outsider"));
   const seated = await admit(room, "late-join-seated");
   const turn = room.send();
   await room.tokensLogged();
@@ -110,7 +111,7 @@ test("a seat that holds no chair in the room gets no frame of the turn, and read
     await chaired.waitFor((frames) => frames.some(({ event }) => event.type === "messageCommitted" && event.view?.content === content));
     // `drained` orders the socket's queue, and the chat pump can lag the user room behind it. This frame came down that
     // same pump, which is first in first out, so every event before it has now been judged: a late leak is in this list.
-    expect(typesOf(chaired.frames).filter((type) => TURN_FRAME_TYPES.has(type))).toEqual([]);
+    expect(nonEmpty(typesOf(chaired.frames)).filter((type) => TURN_FRAME_TYPES.has(type))).toEqual([]);
     expect(chaired.frames.flatMap(({ event }) => (event.type === "messageCommitted" ? [event.view?.content] : []))).toEqual([content]);
   } finally {
     await stranger.close();
@@ -123,7 +124,7 @@ test("a from-join member attaching while the host rerolls a pre-join row gets no
   const first = room.send();
   await room.tokensLogged();
   room.reply().release();
-  const outcome = z.object({ messages: z.array(z.object({ id: z.string(), role: z.string() })) }).parse(await first);
+  const outcome = z.object({ messages: z.array(z.object({ id: typeIdSchema(ID_PREFIX.message), role: z.string() })) }).parse(await first);
   const target = outcome.messages.find((message) => message.role === "assistant");
   if (target === undefined) {
     throw new Error("the first turn committed no assistant row");
@@ -132,7 +133,7 @@ test("a from-join member attaching while the host rerolls a pre-join row gets no
   const member = await admit(room, "late-join-floored");
   await room.root.services.chat.setMemberHistoryVisibility({ principal: room.host, chatId: room.chatId, userId: member.id, visibility: "from-join" });
   room.rearm();
-  const swipe = room.root.services.chat.swipe({ principal: room.host, chatId: room.chatId, messageId: castId(target.id) });
+  const swipe = room.root.services.chat.swipe({ principal: room.host, chatId: room.chatId, messageId: target.id });
   await room.tokensLogged(2 * tokenCount + AFTER_JOIN.length);
   const device = await openDevice(room, member);
   try {
@@ -165,7 +166,7 @@ test("a turn that aborts mid-replay closes the joiner's ghost, and a device arri
     await late.waitFor((frames) => frames.length > 0);
     await room.root.services.chat.commitMessage({ principal: room.host, chatId: room.chatId, content: "the barrier row" });
     await late.waitFor((frames) => typesOf(frames).includes("messageCommitted"));
-    expect(typesOf(late.frames).filter((type) => type === "delta" || type === "turnStarted" || type === "turnAccepted")).toEqual([]);
+    expect(nonEmpty(typesOf(late.frames)).filter((type) => type === "delta" || type === "turnStarted" || type === "turnAccepted")).toEqual([]);
   } finally {
     await device.close();
     await late.close();
@@ -177,14 +178,14 @@ test("a swipe in flight reaches a joiner as a swipe of its target, carrying only
   const first = room.send();
   await room.tokensLogged();
   room.reply().release();
-  const outcome = z.object({ messages: z.array(z.object({ id: z.string(), role: z.string() })) }).parse(await first);
+  const outcome = z.object({ messages: z.array(z.object({ id: typeIdSchema(ID_PREFIX.message), role: z.string() })) }).parse(await first);
   const target = outcome.messages.find((message) => message.role === "assistant");
   if (target === undefined) {
     throw new Error("the first turn committed no assistant row");
   }
   room.rearm();
   const logged = tokenCount + AFTER_JOIN.length;
-  const swipe = room.root.services.chat.swipe({ principal: room.host, chatId: room.chatId, messageId: castId(target.id) });
+  const swipe = room.root.services.chat.swipe({ principal: room.host, chatId: room.chatId, messageId: target.id });
   await room.tokensLogged(logged + tokenCount);
   const device = await openDevice(room, room.hostSeat);
   try {

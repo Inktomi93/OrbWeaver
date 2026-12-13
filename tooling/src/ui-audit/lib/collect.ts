@@ -122,6 +122,8 @@
 //   gray-on-color                    must be tallied in a single pass or they drift apart
 //   script-error                     not collected here AT ALL: the runner captures uncaught page errors
 //                                    (ops/run.ts → checkScriptErrors) — events, not DOM candidates
+
+import { z } from "zod";
 import type { Finding, PopulationAccounting, RulePopulationAccounting } from "../contract/findings.ts";
 import type { DesignAuditRuleFamily } from "../contract/rules.ts";
 import { DESIGN_AUDIT_RULE_FAMILIES } from "../contract/rules.ts";
@@ -157,10 +159,13 @@ export interface AuditCollection {
   readonly populationAccounting: PopulationAccounting;
 }
 
+// A record keyed by an enum is total in zod, so the parse proves every family got its zero.
+const familyCountsSchema = z.record(z.enum(DESIGN_AUDIT_RULE_FAMILIES), z.number());
+
 /** Runs every enabled family through the same dispatch that produces its population evidence. */
 export function collectAudit(samples: RawSamples): AuditCollection {
   const findings: Finding[] = [];
-  const familyScans = Object.fromEntries(DESIGN_AUDIT_RULE_FAMILIES.map((family) => [family, 0])) as Record<DesignAuditRuleFamily, number>;
+  const familyScans = familyCountsSchema.parse(Object.fromEntries(DESIGN_AUDIT_RULE_FAMILIES.map((family) => [family, 0])));
   const populationAccounting: Record<string, RulePopulationAccounting> = {};
   for (const family of DESIGN_AUDIT_RULE_FAMILIES) {
     const result = AUDIT_FAMILY_CHECKERS[family](samples);

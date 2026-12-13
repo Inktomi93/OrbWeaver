@@ -33,7 +33,7 @@
 | a namespace import | `import` | the `import_clause` |
 | a local function | `local` | its name in this file |
 
-Treat a name as imported when `kind` is `external`, or, when the module does not resolve, when its `node` sits inside an `import_statement`. A check that reads only the ancestor fails for a module the target resolves, such as a workspace package under the repository root. `tooling/src/codemods/class-token-to-prop/scripts/codemod.ts` applies the rule. Its `tests/resolved` case proves the resolved branch for named, aliased and default imports beside a shadowing local; its cases whose imports do not resolve prove the other branch.
+Treat a name as imported when `kind` is `external`, or, when the module does not resolve, when its `node` sits inside an `import_statement`. A check that reads only the ancestor fails for a module the target resolves, such as a workspace package under the repository root. `importOf` and `bindsPlanned` in `tooling/src/codemods/lib/binding.ts` apply the rule; read the declared name from `nameNode`, since `node` can be a whole declarator. `tooling/src/codemods/lib/tests-binding/` proves both branches: barrels, aliases, defaults, namespaces, a shadowing local and a declaring file matched at a directory boundary.
 
 ## The TypeScript checker needs 7.0.x
 

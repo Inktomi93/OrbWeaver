@@ -5,7 +5,7 @@
 // model whose row lists one ratio: the planner, the imagery verb, the executor and the error mapping are production, and
 // the provider's transport is never reached.
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
-import { IMAGE_REFUSAL_DETAIL_KEY, imageRefusalCausesOf, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { IMAGE_REFUSAL_DETAIL_KEY, imageRefusalCausesOf, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -50,7 +50,7 @@ test("a ratio the image model does not list is refused on the wire with its caus
       kind: "generation",
       generation: { context: { window: 32_000 }, output: { modalities: ["image"] }, image: { aspectRatios: [LISTED_RATIO] } },
       server: { detectServer: false },
-      routes: [{ route: { wire: "openai-compat", api: null, path: null }, features: { images: "images-api" } }],
+      routes: [{ route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { images: "images-api" } }],
     },
   });
   await h.caller.connection.setBinding({ task: "generateImage", connectionId: image.id });

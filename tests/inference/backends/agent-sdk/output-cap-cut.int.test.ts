@@ -3,6 +3,8 @@
 // to thinking and no text was written. The runtime gives up after its own continuations and reports a failed result
 // beside a synthetic notice frame; the notice is no model output. The scripted child writes those protocol frames, and
 // the real runner reduces them. A cut that wrote text keeps it: `tests/server/domain/chat/engine/sdk-reported-context-fill.int.test.ts`.
+
+import { WIRE } from "@orb/contracts/inference";
 import type { ChatResult } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -11,7 +13,7 @@ import { conformanceRoot, modelForWire } from "../../conformance/runtime.fixture
 import { wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const SESSION_ID = "7c1a0a8e-0f3b-4f55-9d0e-1c2b3a4d5e6f";
-const MODEL = modelForWire("agent-sdk");
+const MODEL = modelForWire(WIRE.agentSdk);
 const CAP_NOTICE = "API Error: the response exceeded the output token maximum";
 
 const INIT = { type: "system", subtype: "init", ["session_id"]: SESSION_ID, apiKeySource: "none", model: MODEL };

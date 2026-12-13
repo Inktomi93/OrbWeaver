@@ -11,11 +11,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { AgentAction, AgentRefusal } from "@orb/contracts/identity";
-import { agentRefusalLabel } from "@orb/contracts/identity";
+import { agentRefusalLabel, userIdSchema } from "@orb/contracts/identity";
 import type { PluginTrialCall, SnippetResult } from "@orb/contracts/plugin";
 import { PLUGIN_CAPABILITY_ERROR_NAME, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY, pluginCapabilityRefused } from "@orb/contracts/plugin";
 import type { BuddyBuildLogId, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import type { CommandOutput } from "@orb/kit/output-compression";
 import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -38,7 +38,7 @@ type WorkspaceFiles = WorkbenchRunInput["work"];
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const COMMAND_NOT_FOUND_EXIT = 127;
 // The agent principal the run acts for; the workbench only hands it to the grant check.
-const AGENT = castId<UserId>(createSeededIds().uuid());
+const AGENT = userIdSchema.parse(createSeededIds().uuid());
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -63,7 +63,7 @@ const refusingGit: WorkbenchGit = { commit: noHistory, log: noHistory, branch: n
 // The session's output log is the server's; these cases record each run's output and read no earlier one.
 const recordingLog: WorkbenchRunInput["output"] = {
   previous: () => Promise.resolve(undefined),
-  record: () => Promise.resolve(castId<BuddyBuildLogId>("log")),
+  record: () => Promise.resolve(createSeededIds().typeId(ID_PREFIX.buddyBuildLog)),
   read: noHistory,
 };
 // The plugin host is the server's; these cases reach none of it unless they script it.
@@ -152,14 +152,15 @@ const THROWING_LOG_PORTS = {
 
 test("the positive control: the output log stores a run and answers the id logs reads it by", { tags: ["slow"] }, async () => {
   const recorded: string[] = [];
+  const logId = createSeededIds().typeId(ID_PREFIX.buddyBuildLog);
   const output: WorkbenchRunInput["output"] = {
     ...recordingLog,
     record: (script) => {
       recorded.push(script);
-      return Promise.resolve(castId<BuddyBuildLogId>("log"));
+      return Promise.resolve(logId);
     },
   };
-  expect(finished(await run("echo stored", { output })).logId).toBe("log");
+  expect(finished(await run("echo stored", { output })).logId).toBe(logId);
   expect(recorded).toStrictEqual(["echo stored"]);
 });
 
@@ -321,7 +322,7 @@ test("js and node read the script from standard input when the file is a dash", 
 test.for(ABSENT_INTERPRETERS)("%s is refused with the JavaScript runtimes the workbench has", { tags: ["slow"] }, async (name) => {
   const result = finished(await run(`${name} -c 1`));
   expect(result.exitCode).toBe(COMMAND_NOT_FOUND_EXIT);
-  expect(HOST_COMMAND_NAMES.js.filter((runtime) => !result.stderr.includes(`\`${runtime}\``))).toEqual([]);
+  expect(nonEmpty(HOST_COMMAND_NAMES.js).filter((runtime) => !result.stderr.includes(`\`${runtime}\``))).toEqual([]);
 });
 
 // A substitution with no closing delimiter after its replacement: the short form, and the form a live build sent.
@@ -708,7 +709,7 @@ test("each refused host command prints its own reason and next step, names the g
   expect(new Set(printed).size).toBe(printed.length);
   // A missing grant names the grant. No refusal sends the model to the ask tool: the user's reply gives no grant.
   expect(printed[0]).toContain(HOST_COMMAND_ACTION.logs);
-  expect(printed.filter((line) => line.includes(BUDDY_ASK_TOOL))).toStrictEqual([]);
+  expect(nonEmpty(printed).filter((line) => line.includes(BUDDY_ASK_TOOL))).toStrictEqual([]);
 });
 
 test("a caller's port hears every refusal the host decides, with its code and the line the model read", {

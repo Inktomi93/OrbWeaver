@@ -14,7 +14,7 @@ import { useState } from "react";
 import { FormDialog } from "#components";
 import type { Trpc } from "#data";
 import { DIALOG_VERBS } from "#lib";
-import { WORLD_INFO_BOOK_DESCRIPTION_NAME, WORLD_INFO_BOOK_DETAILS_NAME } from "../lib/world-info-names.ts";
+import { WORLD_INFO_BOOK_DESCRIPTION_NAME, WORLD_INFO_BOOK_DETAILS_NAME, WORLD_INFO_BOOK_NAME_FIELD_NAME } from "../lib/world-info-names.ts";
 
 // The dialog sends the wire patch whole (`input: patch`), so the type is the router's own. The description is
 // trimmed and `""` clears it — `updateBook` has no null form.
@@ -61,7 +61,7 @@ export function BookDetailsDialog({ open, onOpenChange, currentName, currentDesc
         <Input
           value={name}
           onValueChange={setName}
-          placeholder="Book name"
+          placeholder={WORLD_INFO_BOOK_NAME_FIELD_NAME}
           // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog opens on an explicit action; its name field takes focus
           autoFocus={true}
         />

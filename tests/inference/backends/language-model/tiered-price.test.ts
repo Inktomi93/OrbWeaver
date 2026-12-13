@@ -7,7 +7,7 @@
 // 200K (developers.openai.com/api/docs/pricing, ai.google.dev/gemini-api/docs/pricing), OpenRouter through
 // `pricing.overrides[].min_prompt_tokens` (openrouter.ai/docs/guides/overview/models), each read 2026-12-04.
 import type { TokenPricing } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { ownText } from "@orb/inference";
 import { makeGenerationCapability, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -56,10 +56,10 @@ async function costOf(
   const context: ResultContext = {
     model: testModelId("vendor/priced-model"),
     providerMetadataKey: "openrouter",
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
     route: {
       provider: testProviderId(OPENROUTER_PROVIDER_ID),
-      wire: "openai-compat",
+      wire: WIRE.openaiCompat,
       api: "chat-completions",
       path: null,
       nativeChat: null,

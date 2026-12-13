@@ -1,0 +1,15 @@
+{
+  "interfaces": [
+    {
+      "row": "a.ts:ModalTitleProps",
+      "modes": [
+        [
+          "truncate"
+        ],
+        [
+          "words"
+        ]
+      ]
+    }
+  ]
+}

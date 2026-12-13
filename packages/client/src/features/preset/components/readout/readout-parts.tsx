@@ -33,6 +33,7 @@ import type { EffectiveProfileRow } from "#src/features/preset/lib/effective-kno
 import { honoredKnobLabels, knobLabel, MIROSTAT_SKIPPED_GLOSS, previewRouteLabel, provenanceSuffix } from "#src/features/preset/lib/effective-knobs.ts";
 import { formatCount } from "#src/features/preset/lib/format-count.ts";
 import {
+  PRESET_CONTEXT_LIMIT_NAME,
   PRESET_DERIVED_INPUT_SUFFIX,
   PRESET_ESTIMATED_LIMIT_SUFFIX,
   PRESET_OPEN_CONNECTIONS_NAME,
@@ -279,7 +280,7 @@ export function CapabilityCard({
             wrap this row onto several lines, so the panel states the readable name and leaves the raw
             identifier to Connections, which is its home. */}
         {model === undefined || modelName === undefined ? null : <DatumRow label="Model" value={modelName} />}
-        <DatumRow label="Context window" suffix={contextWindowSuffix(read)} value={formatKnobValue(capability.context.window)} />
+        <DatumRow label={PRESET_CONTEXT_LIMIT_NAME} suffix={contextWindowSuffix(read)} value={formatKnobValue(capability.context.window)} />
         {capability.context.maxInputTokens === undefined ? null : (
           <DatumRow
             label={PRESET_READOUT_MAX_INPUT_LABEL}

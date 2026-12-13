@@ -15,6 +15,7 @@
 // import site, one policy underneath.
 import { execFileSync, spawnSync } from "node:child_process";
 import process from "node:process";
+import { isPlainObject } from "@orb/kit/guards";
 import type { BoxLoad, MeasurementVerdict } from "@orb/tooling/floor/host/load-budget";
 import {
   boxLoadKnobError,
@@ -164,28 +165,39 @@ function runCommandWithBudget(run: CommandBudget): string {
       stdio: ["ignore", "pipe", "pipe"],
     });
   } catch (err) {
-    const e = err as { code?: string; signal?: string | null; stdout?: string };
-    // A timeout kill has TWO shapes and BOTH are load kills. The original ruling — `signal:"SIGTERM"` (a
-    // plain non-zero exit has `signal:null`) — still holds and is kept; what changed is the INPUT. Measured:
-    // a `pnpm` child killed at its budget under loadavg 38/24 cores threw the
-    // OTHER shape instead — `code:"ETIMEDOUT"`, `errno:-110`, `syscall:"spawnSync pnpm"`, with `signal:null`
-    // and `status:0`, because node surfaces spawnSync's own `error` field rather than a signalled exit when
-    // the killed child's group does not report the signal back. The SIGTERM-only discriminator therefore
-    // dropped the kill into the generic branch below, which printed `child exit 0` — the opaque, unclassified
-    // red this whole module exists to prevent, and it cost a lane the archaeology anyway.
-    if (isTimeoutKill(e)) {
-      throw loadKillError({ what: label, budgetMs });
+    const verdict = stdoutOfGateVerdict(err, budgetMs, label);
+    if (verdict === undefined) {
+      throw err;
     }
-    const status = (e as { status?: number | null }).status;
-    if (status === 1 && typeof e.stdout === "string") {
-      return e.stdout;
-    }
-    if (typeof status === "number") {
-      const stderr = (e as { stderr?: string }).stderr ?? "";
-      throw new Error(`${label} child exit ${status}${stderr === "" ? "" : `: ${stderr}`}`, { cause: err });
-    }
-    throw err;
+    return verdict;
   }
+}
+
+/** The stdout of a child that exited 1 (a gate verdict); a kill or a fatal exit is thrown legibly, and anything else is undefined for the caller to rethrow. */
+function stdoutOfGateVerdict(err: unknown, budgetMs: number, label: string): string | undefined {
+  if (!isPlainObject(err)) {
+    return undefined;
+  }
+  const { code, signal, status, stdout, stderr } = err;
+  // A timeout kill has TWO shapes and BOTH are load kills. The original ruling — `signal:"SIGTERM"` (a
+  // plain non-zero exit has `signal:null`) — still holds and is kept; what changed is the INPUT. Measured:
+  // a `pnpm` child killed at its budget under loadavg 38/24 cores threw the
+  // OTHER shape instead — `code:"ETIMEDOUT"`, `errno:-110`, `syscall:"spawnSync pnpm"`, with `signal:null`
+  // and `status:0`, because node surfaces spawnSync's own `error` field rather than a signalled exit when
+  // the killed child's group does not report the signal back. The SIGTERM-only discriminator therefore
+  // dropped the kill into the generic branch below, which printed `child exit 0` — the opaque, unclassified
+  // red this whole module exists to prevent, and it cost a lane the archaeology anyway.
+  if (isTimeoutKill({ code: typeof code === "string" ? code : undefined, signal: typeof signal === "string" ? signal : null })) {
+    throw loadKillError({ what: label, budgetMs });
+  }
+  if (status === 1 && typeof stdout === "string") {
+    return stdout;
+  }
+  if (typeof status === "number") {
+    const childStderr = typeof stderr === "string" ? stderr : "";
+    throw new Error(`${label} child exit ${status}${childStderr === "" ? "" : `: ${childStderr}`}`, { cause: err });
+  }
+  return undefined;
 }
 
 export function runNodeWithBudget(args: readonly string[], opts: ChildBudgetOpts, budgetMs: number, label: string): string {

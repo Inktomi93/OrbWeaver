@@ -1,0 +1,12 @@
+[
+  {
+    "data": {
+      "replaced": {
+        "import_statement": 1,
+        "jsx_closing_element": 2,
+        "jsx_opening_element": 2
+      }
+    },
+    "file": "a.tsx"
+  }
+]

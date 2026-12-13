@@ -8,7 +8,7 @@
 // @subject packages/server/src/domain/embeddings/verbs/runtime-connection.ts
 
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { BUILT_IN_EMBED_DIMS, CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
+import { BUILT_IN_EMBED_DIMS, CUSTOM_OPENAI_PROVIDER_ID, EFFORT_SPELLING, modelIdSchema, THINKING_OFF_SPELLING, WIRE } from "@orb/contracts/inference";
 import { createResolveEmbeddingConnection } from "@orb/server/domain/embeddings";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -77,7 +77,7 @@ test("the backfill states only what the connection leaves unsaid", () => {
   const own = backfillCustomBake({
     ...SAVED,
     server: { detectServer: false, imageEmbedApi: "embedding-items", errorSpellings: [] },
-    routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { thinkingOff: "none" } }],
+    routes: [{ route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { thinkingOff: EFFORT_SPELLING.none } }],
     generation: { sampling: { temperature: { min: 0, max: 1 } } },
   });
   expect(own.server).toMatchObject({ imageEmbedApi: "embedding-items", errorSpellings: [] });
@@ -86,9 +86,9 @@ test("the backfill states only what the connection leaves unsaid", () => {
 
   const bare = backfillCustomBake(null);
   expect(bare.server).toMatchObject({ imageEmbedApi: "vllm-messages", errorSpellings: ["chat-template-roles"] });
-  expect(nonEmpty(bare.routes ?? []).every((entry) => entry.features?.thinkingOff === "chat_template_kwargs")).toBe(true);
+  expect(nonEmpty(bare.routes ?? []).every((entry) => entry.features?.thinkingOff === THINKING_OFF_SPELLING.chatTemplateKwargs)).toBe(true);
   expect(bare.generation?.sampling).toMatchObject({ topK: { min: 0, max: 200 }, minP: { min: 0, max: 1 } });
 
-  const ownRoutes = { ...SAVED, ownRoutes: [{ wire: "openai-compat", apis: ["chat-completions"] }] } satisfies DeclaredCapability;
+  const ownRoutes = { ...SAVED, ownRoutes: [{ wire: WIRE.openaiCompat, apis: ["chat-completions"] }] } satisfies DeclaredCapability;
   expect(backfillCustomBake(ownRoutes)).toEqual(ownRoutes);
 });

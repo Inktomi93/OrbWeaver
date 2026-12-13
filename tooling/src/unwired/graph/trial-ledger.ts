@@ -12,13 +12,13 @@ import type { DeclKey } from "./decl-key.ts";
 import type { Trial, TrialBucket, TrialLedger } from "./trial.ts";
 
 // The trials were written by this module alone, so a record's shape is its writer's contract.
-const TrialRecord = z.object({
+const TrialRecord = z.strictObject({
   tree: z.string(),
   bucket: z.string(),
   key: z.string(),
   trial: z.custom<Trial>((value) => typeof value === "object" && value !== null && "verdict" in value),
 });
-const FailureRecord = z.object({ tree: z.string(), failure: z.string() });
+const FailureRecord = z.strictObject({ tree: z.string(), failure: z.string() });
 const LedgerLine = z.union([TrialRecord, FailureRecord]);
 
 const slot = (bucket: string, key: string): string => `${bucket}\t${key}`;

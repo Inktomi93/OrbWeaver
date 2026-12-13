@@ -4,11 +4,12 @@
 
 import { Bell } from "@orb/ui/icons";
 import type { ConfigGroupDefinition } from "#state";
+import { NOTIFICATIONS_GROUP_LABEL } from "./notifications-copy.ts";
 
 export const notificationsGroup: ConfigGroupDefinition = {
   id: "notifications",
   shelf: "user",
-  label: "Notifications",
+  label: NOTIFICATIONS_GROUP_LABEL,
   icon: Bell,
   description: "Pick how each notification reaches you: a pop-up, your inbox, or off.",
   body: { kind: "sections" },

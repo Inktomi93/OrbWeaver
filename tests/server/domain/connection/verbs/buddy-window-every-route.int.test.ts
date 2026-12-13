@@ -4,7 +4,7 @@
 // @subject packages/server/src/domain/connection/verbs/bindings.ts
 
 import type { DeclaredCapability } from "@orb/contracts/inference";
-import { BUDDY_TASK, CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID, DIALECT, GENERATION_FLOOR, WIRE } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -23,8 +23,8 @@ async function splitRow(caller: Caller, rowWindow: number | null): Promise<UserC
     server: { detectServer: false },
     generation: { tools: { parallel: false }, ...(rowWindow === null ? {} : { context: { window: rowWindow } }) },
     ownRoutes: [
-      { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-      { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+      { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+      { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
     ],
     routes: [{ route: CHAT_ROUTE, capability: { generation: { context: { window: STATED_WINDOW } } } }],
   };

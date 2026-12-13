@@ -2,12 +2,10 @@
 // each screen prints, and the phone's tab bar, You sheet and push-and-Back navigation.
 
 import { APPEARANCE_BOOT_AXES, DATA_THEME_ATTR } from "@orb/client/state";
-import { HOME_QUICK_PICKS_LIMIT } from "@orb/contracts/character";
+import { characterHandleSchema, HOME_QUICK_PICKS_LIMIT } from "@orb/contracts/character";
 import { OS_PREFERENCE_MODES } from "@orb/contracts/settings";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { FONT_SCALE } from "@orb/kit/font-scale";
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { pickKeys } from "@orb/kit/objects";
 import { channelName, SECTION_LABELS } from "@orb/testkit/ct";
 import type { Locator, Page } from "@playwright/test";
@@ -706,7 +704,7 @@ test.describe("committed corpus shell on a phone", () => {
     test.skip(!isMobile, PHONE_ONLY);
     const suffix = info.project.name.replace("corpus-", "");
     const ids = await Promise.all(
-      PROBE_NAMES.map(async (name, index) => mintFreshCharacter(castId<CharacterHandle>(`e2e-shell-${suffix}-${String(index)}`), name, PROBE_GREETING)),
+      PROBE_NAMES.map(async (name, index) => mintFreshCharacter(characterHandleSchema.parse(`e2e-shell-${suffix}-${String(index)}`), name, PROBE_GREETING)),
     );
     try {
       await openHome(page);

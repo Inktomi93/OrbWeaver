@@ -130,8 +130,11 @@ test("visibleEntries keeps exactly the record after the newest successful compac
 
       // Nothing the copy reads is a compaction or a spend-only entry, and nothing at or before the cut is left in it.
       const cut = compaction?.throughSeq ?? -1;
-      expect(rest.filter((entry) => entry.kind === "compaction" || entry.kind === "compaction-refused" || entry.kind === "reaction")).toEqual([]);
-      expect(rest.filter((entry) => entry.seq <= cut)).toEqual([]);
+      // A generated record can end on its cut, so the copy may be empty; the record-order check below is the control.
+      for (const entry of rest) {
+        expect(["compaction", "compaction-refused", "reaction"]).not.toContain(entry.kind);
+        expect(entry.seq).toBeGreaterThan(cut);
+      }
 
       // Every entry after the cut is there, in record order: nothing is dropped and nothing is duplicated.
       const expected = entries.flatMap((entry) =>

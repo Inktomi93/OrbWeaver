@@ -16,10 +16,15 @@ import { useEffect, useId, useState } from "react";
 import { CommitFooter, useSetBinding, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { useSuspenseQuery } from "#data";
-import { ALLOW_BACKGROUND_SETTING, CHAT_ROLE_DOOR, connectionSummary, MEMORY_COST_SENTENCE, notify } from "#lib";
+import { ALLOW_BACKGROUND_SETTING, CHAT_ROLE_DOOR, CONNECTION_ROLE_LABELS, connectionSummary, MEMORY_COST_SENTENCE, notify } from "#lib";
 import { openConfigTo } from "#state";
 import { CLAUDE_SUBSCRIPTION_NOTICE, isClaudeSubscription } from "../lib/add-connection-form-model.ts";
-import { FIRST_MODEL_ADD_UTILITY_CHOICE, FIRST_MODEL_ADD_UTILITY_NAME, FIRST_MODEL_FINISH_NAME } from "../lib/credentials-names.ts";
+import {
+  FIRST_MODEL_ADD_UTILITY_CHOICE,
+  FIRST_MODEL_ADD_UTILITY_NAME,
+  FIRST_MODEL_CHANGE_CHAT_NAME,
+  FIRST_MODEL_FINISH_NAME,
+} from "../lib/credentials-names.ts";
 
 type ConnectionListItem = inferOutput<Trpc["connection"]["list"]>[number];
 
@@ -171,7 +176,7 @@ export function FirstModelSetup({
         </Text>
         {chatState.failure === null ? (
           <Button disabled={chatState.pending} variant="ghost" onClick={onChangeChat} size="sm">
-            Change
+            {FIRST_MODEL_CHANGE_CHAT_NAME}
           </Button>
         ) : (
           <Button variant="ghost" onClick={retryChat} size="sm">
@@ -181,7 +186,7 @@ export function FirstModelSetup({
       </Row>
       <Stack gap="tight">
         <Text id={labelId} voice="label">
-          Utility model
+          {CONNECTION_ROLE_LABELS.summarize}
         </Text>
         <Text cap="prose" prose={true} voice="gloss">
           {`Memory summaries, image captions and extraction run in the background on a Utility model, and a cheaper model is fine for it. ${MEMORY_COST_SENTENCE}`}

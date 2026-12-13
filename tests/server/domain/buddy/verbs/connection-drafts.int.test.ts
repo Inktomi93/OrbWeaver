@@ -11,7 +11,7 @@
 import { BUDDY_CONNECTION_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
-import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -169,7 +169,7 @@ async function draftUser(root: ServerTestHarness, edge: Edge, who: "member" | "i
     credentialId: otherKey.id,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
     model: "second-model",
-    declared: { ...DECLARED, routes: [{ route: { wire: "openai-compat", api: "chat-completions", path: null }, extras: { ["api_key"]: SECRETS.extra } }] },
+    declared: { ...DECLARED, routes: [{ route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, extras: { ["api_key"]: SECRETS.extra } }] },
     transport: { headers: { ["x-api-key"]: SECRETS.header } },
   });
   return { root, principal, caller, edge, tools: chatToolsFor(root, principal) };

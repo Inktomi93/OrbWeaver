@@ -67,7 +67,7 @@ export function holdCorpusProcedure<const TPath extends TrpcProcedurePath>(calle
       }
       const { input } = sent;
       call(input).then(
-        (output) => hold.release(JSON.parse(JSON.stringify(output ?? null)) as Release),
+        (output) => hold.release(output as Release),
         async (error: unknown) => hold.release((await servedFailure(error, path, input)) as Release),
       );
     },
@@ -154,7 +154,7 @@ export function serveCorpusProcedures<const TPath extends TrpcProcedurePath>(
         const settle = (): void => {
           const answer = async (): Promise<Release> => {
             try {
-              return JSON.parse(JSON.stringify((await call(input)) ?? null)) as Release;
+              return (await call(input)) as Release;
             } catch (error) {
               return (await servedFailure(error, path, input)) as Release;
             }

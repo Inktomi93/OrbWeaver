@@ -53,10 +53,7 @@ async function findings(path: string, body: string, prefix = DECLARATIONS): Prom
     },
     { filename: fileName },
   );
-  expect(
-    found.filter(({ fatal }) => fatal === true),
-    body,
-  ).toEqual([]);
+  expect(found, body).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === RULE).length;
 }
 
@@ -204,8 +201,26 @@ test("a new reasoning mode fails tsc at the Agent SDK speller's sink", { timeout
   const speller = program.getSourceFile(SPELLER);
   expect(speller).toBeDefined();
   const errors = speller === undefined ? [] : program.getSemanticDiagnostics(speller);
-  const sinkLines = errors.map(({ start }) =>
-    start === undefined || speller === undefined ? "" : speller.text.split("\n")[speller.getLineAndCharacterOfPosition(start).line]?.trim(),
-  );
-  expect(sinkLines).toContain('assertNever(resolved, "agentSdkSpelling");');
+  // The sink is the `assertNever(resolved, ...)` call; its second argument is a branded text whose spelling is not the test's business.
+  const sinks: ts.CallExpression[] = [];
+  const collect = (node: ts.Node): void => {
+    const [first] = ts.isCallExpression(node) ? node.arguments : [];
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "assertNever" &&
+      first !== undefined &&
+      ts.isIdentifier(first) &&
+      first.text === "resolved"
+    ) {
+      sinks.push(node);
+    }
+    ts.forEachChild(node, collect);
+  };
+  if (speller !== undefined) {
+    collect(speller);
+  }
+  expect(sinks).toHaveLength(1);
+  const failing = sinks.filter((sink) => errors.some(({ start }) => start !== undefined && start >= sink.getStart() && start < sink.end));
+  expect(failing).toHaveLength(1);
 });

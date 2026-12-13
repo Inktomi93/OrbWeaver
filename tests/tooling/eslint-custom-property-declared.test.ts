@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
@@ -39,7 +40,7 @@ async function findings(source: string, file = SOURCE): Promise<readonly string[
     },
     { filename: join(ROOT, file) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === RULE).map(({ message }) => message);
 }
 
@@ -126,5 +127,5 @@ test("reads count from top-level sources, a dynamic prefix and a computed-style 
 });
 
 test("every runtime-written name carries the app's prefix", () => {
-  expect(Object.keys(RUNTIME_CUSTOM_PROPERTIES).filter((name) => !name.startsWith("--orb-"))).toEqual([]);
+  expect(nonEmpty(Object.keys(RUNTIME_CUSTOM_PROPERTIES)).filter((name) => !name.startsWith("--orb-"))).toEqual([]);
 });

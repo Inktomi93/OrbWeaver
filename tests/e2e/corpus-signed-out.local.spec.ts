@@ -2,9 +2,8 @@
 // navigations settle on the latest one, and a signed-in invite handoff scrubs only its own query fields.
 import { randomBytes } from "node:crypto";
 import { SIGNUP_MAX_TTL_MS } from "@orb/contracts/chat";
-import { viewerViewSchema } from "@orb/contracts/identity";
+import { handleSchema, viewerViewSchema } from "@orb/contracts/identity";
 import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import type { Browser, BrowserContext, Page, TestInfo } from "@playwright/test";
 import { devices } from "@playwright/test";
 import { JOIN_CREATE_ACCOUNT_NAME, SIGN_IN_NAME } from "#client/features/auth/lib/pending-join-names.ts";
@@ -106,7 +105,7 @@ async function withMemberInvite(baseURL: string, info: TestInfo, run: (token: st
   const owner = await loginLocal(baseURL, handle, password);
   // The local stack's database is shared by every cell of a run, so each project mints its own host.
   const account = {
-    handle: castId<Handle>(`rt3-host-${info.project.name.replace("corpus-local-", "")}`),
+    handle: handleSchema.parse(`rt3-host-${info.project.name.replace("corpus-local-", "")}`),
     password: randomBytes(PASSWORD_BYTES).toString("hex"),
   };
   await owner.trpc.admin.createUser.mutate(account);

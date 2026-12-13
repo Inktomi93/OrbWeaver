@@ -3,6 +3,7 @@
 // sweep. Every rule in the host-slots.ts header binds here too; this module only owns where it is enforced.
 import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import process from "node:process";
+import { isPlainObject } from "@orb/kit/guards";
 
 /** Who holds a slot, as its file records it. */
 export interface HostSlotHolder {
@@ -63,10 +64,10 @@ export function readHolder(path: string): PoolRecord | null {
   // an unreadable or torn slot or ticket file is debris and null is the verdict: takeAnySlot prints "an unreadable record" and steals the slot, isHead prints "an unreadable ticket" and prunes it, the lease neither rewrites nor deletes it and prints that it left it, and liveHolders and hostSlotQueued count it as no live holder. Ends if a caller reads null as "someone holds this" or as "mine".
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-    if (typeof parsed !== "object" || parsed === null) {
+    if (!isPlainObject(parsed)) {
       return null;
     }
-    const row = parsed as Record<string, unknown>;
+    const row = parsed;
     const pid = row["pid"];
     if (typeof pid !== "number") {
       return null;

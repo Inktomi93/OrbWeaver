@@ -8,7 +8,7 @@
 
 import type { CaptureTarget, WireCaptureScopeResponse } from "@orb/contracts/debug";
 import { WIRE_CAPTURE_SCOPE_ROUTES, WIRE_CAPTURES_ROUTE, wireCaptureScopeResponseSchema, wireCapturesResponseSchema } from "@orb/contracts/debug";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -21,15 +21,15 @@ import { chatCapability, conformanceRoot, hostedScript, modelForWire } from "../
 import { eventResponse, scriptedResponses } from "../../conformance/transport.fixtures.ts";
 import { wireConnection } from "../../roles/runtime.fixtures.ts";
 
-const OPENAI_ROUTE: ChatRoute = { wire: "openai-compat", api: "chat-completions" };
-const ANTHROPIC_ROUTE: ChatRoute = { wire: "anthropic-messages", api: "anthropic-messages" };
+const OPENAI_ROUTE: ChatRoute = { wire: WIRE.openaiCompat, api: "chat-completions" };
+const ANTHROPIC_ROUTE: ChatRoute = { wire: WIRE.anthropicMessages, api: "anthropic-messages" };
 const OPENAI_PROVIDER = CUSTOM_OPENAI_PROVIDER_ID;
 const ANTHROPIC_PROVIDER = "anthropic";
 const SCRIPT = { deltas: ["ok"], stop: "stop", tokensIn: 5, tokensOut: 1 } as const;
 
 /** The replies a turn on each route consumes, in the order the case sends them. */
 function replies(routes: readonly ChatRoute[]): readonly (() => Response)[] {
-  return routes.map((route) => () => eventResponse(hostedScript(route, route.wire === "anthropic-messages" ? { ...SCRIPT, stop: "end_turn" } : SCRIPT)));
+  return routes.map((route) => () => eventResponse(hostedScript(route, route.wire === WIRE.anthropicMessages ? { ...SCRIPT, stop: "end_turn" } : SCRIPT)));
 }
 
 function connectionOn(root: ServerTestHarness, route: ChatRoute, providerId: string): Promise<Resolved<"chat">> {
@@ -99,7 +99,7 @@ test("a scoped server captures the armed route and connection for their turns an
   await sendTurn(root, openai, chatId);
   expect(await capturedRoutes(root, chatId), "nothing is armed").toEqual([]);
 
-  expect(await arm(root, { route: { wire: "anthropic-messages" } }, 1)).toEqual({ status: HTTP_STATUS.ok, scoped: true });
+  expect(await arm(root, { route: { wire: WIRE.anthropicMessages } }, 1)).toEqual({ status: HTTP_STATUS.ok, scoped: true });
   await sendTurn(root, openai, chatId);
   expect(await capturedRoutes(root, chatId), "the armed route is not this turn's").toEqual([]);
   await sendTurn(root, anthropic, chatId);
@@ -123,7 +123,7 @@ test("the server-wide switch captures every turn and refuses to arm a scope", as
   await sendTurn(root, await connectionOn(root, OPENAI_ROUTE, OPENAI_PROVIDER), chatId);
   await sendTurn(root, await connectionOn(root, ANTHROPIC_ROUTE, ANTHROPIC_PROVIDER), chatId);
   expect(await capturedRoutes(root, chatId)).toEqual([OPENAI_ENTRY, ANTHROPIC_ENTRY]);
-  expect((await arm(root, { route: { wire: "openai-compat" } }, 1)).status).toBe(HTTP_STATUS.conflict);
+  expect((await arm(root, { route: { wire: WIRE.openaiCompat } }, 1)).status).toBe(HTTP_STATUS.conflict);
 });
 
 test("an armed scope with no turns left, and a disarmed one, capture nothing more", async () => {
@@ -155,7 +155,7 @@ test("a spent target leaves the armed state, and arming again lists only the liv
   const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
   const openai = await connectionOn(root, OPENAI_ROUTE, OPENAI_PROVIDER);
   const byConnection: CaptureTarget = { connectionId: openai.connectionId };
-  const byWire: CaptureTarget = { route: { wire: "anthropic-messages" } };
+  const byWire: CaptureTarget = { route: { wire: WIRE.anthropicMessages } };
   await arm(root, byConnection, 1);
   // The control: an armed target is listed with its whole budget before its turn.
   expect(await armedState(root)).toEqual([{ target: byConnection, remaining: 1 }]);

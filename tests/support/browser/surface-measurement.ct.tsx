@@ -354,7 +354,7 @@ test("production density variants conform to their own tokens and off-token over
   const healthy = await readSurfaceDesignAudit(page);
   await attachNativeFile(info, info, "production-density-healthy", { body: JSON.stringify(healthy, null, 2), contentType: "application/json" });
   expect(healthy.samples.tierDrifts?.length).toBeGreaterThan(0);
-  expect(healthy.audit.findings.filter(({ rule }) => rule === "tier-drift")).toEqual([]);
+  expect(nonEmpty(healthy.audit.findings).filter(({ rule }) => rule === "tier-drift")).toEqual([]);
   await page.getByRole("textbox", { name: "Title field", exact: true }).evaluate((element, textMicro) => {
     element.style.setProperty("font-size", `var(${textMicro})`);
   }, TOKENS["text.micro"].cssVar);
@@ -370,7 +370,7 @@ test("cohort geometry compares the same declared variant rather than every butto
   await expect(page.getByRole("button", { name: "Full control", exact: true })).toHaveAttribute("data-size", "md");
   const healthy = await readSurfaceDesignAudit(page);
   await attachNativeFile(info, info, "production-cohort-healthy", { body: JSON.stringify(healthy, null, 2), contentType: "application/json" });
-  expect(healthy.audit.findings.filter(({ rule }) => rule === "cohort-anatomy")).toEqual([]);
+  expect(nonEmpty(healthy.audit.findings).filter(({ rule }) => rule === "cohort-anatomy")).toEqual([]);
   await target.evaluate((element, sizeControlMd) => {
     element.style.setProperty("block-size", `var(${sizeControlMd})`);
   }, TOKENS["size.control-md"].cssVar);
@@ -387,7 +387,7 @@ test("a tall region that ends in its member rows is sized by its data and is no 
   const design = await readSurfaceDesignAudit(page);
   await attachNativeFile(info, info, "pane-ink-members", { body: JSON.stringify(design.audit, null, 2), contentType: "application/json" });
   expect(design.audit.populationAccounting["pane-ink"]).toMatchObject({ candidates: 1, judged: 0, excluded: { memberList: 1 } });
-  expect(design.audit.findings.filter(({ rule }) => rule === "pane-ink")).toEqual([]);
+  expect(nonEmpty(design.audit.findings).filter(({ rule }) => rule === "pane-ink")).toEqual([]);
 });
 
 for (const ending of ["prose", "bullets"] as const) {
@@ -1150,7 +1150,7 @@ test.describe("coarse-pointer framework controls", () => {
     expect(await touchTargetFindings(page)).toEqual([]);
     const healthy = await readSurfaceDesignAudit(page);
     await attachNativeFile(info, info, "tiled-hit-healthy", { body: JSON.stringify(healthy, null, 2), contentType: "application/json" });
-    expect(healthy.audit.findings.filter(({ rule }) => rule === "tap-target")).toEqual([]);
+    expect(nonEmpty(healthy.audit.findings).filter(({ rule }) => rule === "tap-target")).toEqual([]);
     await page.addStyleTag({ content: `button[aria-label="Tiled Left"]::before { inline-size: ${floor - 1}px; block-size: ${floor - 1}px; }` });
     expect(await left.evaluate((element) => getComputedStyle(element, "::before").inlineSize)).toBe(`${floor - 1}px`);
     expect(await hitExtent(left, "x")).toBeLessThan(floor);

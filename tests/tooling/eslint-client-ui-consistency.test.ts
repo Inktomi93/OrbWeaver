@@ -28,10 +28,7 @@ async function findings(rule: string, source: string, path = FEATURE): Promise<r
     },
     { filename: join(ROOT, path) },
   );
-  expect(
-    found.filter(({ fatal }) => fatal === true),
-    source,
-  ).toEqual([]);
+  expect(found, source).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === rule);
 }
 
@@ -62,7 +59,7 @@ test.for(["rotate-90", "z-10", "opacity-50", "rounded-lg", "shadow-md", "transla
 
 test("a word that is not a class and a token utility pass the paint-class rule", async () => {
   const found = await findings(CLASSES, 'export const A = () => <div className="flex" data-shape="rounded" data-key="border shadow" />;');
-  expect(found.filter(({ message }) => message.includes("raw radius, shadow, border"))).toEqual([]);
+  expect(found).toEqual([]);
 });
 
 const DESTRUCTIVE = "orb/destructive-needs-confirm";
@@ -131,6 +128,7 @@ test.for([
   ["an inline Keep step", "<Row><Button>Keep</Button><Button>Remove</Button></Row>"],
   ["an inline Cancel step", "<Row><Button>Cancel</Button><Button>Delete</Button></Row>"],
   ["an inline Cancel step by shared verb", "<Row><Button>{DIALOG_VERBS.cancel}</Button><Button>Delete</Button></Row>"],
+  ["an inline Keep step by shared verb", "<Row><Button>{DIALOG_VERBS.keep}</Button><Button>Delete</Button></Row>"],
   ["an inline Cancel step in a dialog close", "<Row><DialogClose render={<Button>Cancel</Button>} /><Button>Delete</Button></Row>"],
   ["an inline verb step in a dialog close", "<Row><AlertDialogClose render={<Button>{DIALOG_VERBS.cancel}</Button>} /><Button>Delete</Button></Row>"],
   ["an editing dialog", "<FormDialog submit={save}><Button>Remove</Button></FormDialog>"],

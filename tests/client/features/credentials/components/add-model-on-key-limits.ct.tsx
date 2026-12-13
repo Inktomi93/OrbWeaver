@@ -6,7 +6,15 @@
 // a statement for a route the row stopped offering.
 
 import type { DeclaredCapability, DeclaredRoute, DeclaredRouteKey } from "@orb/contracts/inference";
-import { adminRouteMatchOf, CUSTOM_OPENAI_PROVIDER_ID, primaryRoute, providerDefSchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import {
+  adminRouteMatchOf,
+  CUSTOM_OPENAI_PROVIDER_ID,
+  primaryRoute,
+  providerDefSchema,
+  providerIdSchema,
+  VLLM_PROVIDER_ID,
+  WIRE,
+} from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { TrpcRecorder } from "@orb/testkit/ct";
@@ -61,7 +69,7 @@ const STATED_WINDOW = 131_072;
 const REAL = { window: 1_000_000 } as const;
 const TYPED = { window: "1,000,000" } as const;
 // What the seed connection states about its server and its chat route, beside its own model's window and price.
-const CHAT_ROUTE = { wire: "openai-compat", api: "chat-completions", path: null } as const satisfies DeclaredRouteKey;
+const CHAT_ROUTE = { wire: WIRE.openaiCompat, api: "chat-completions", path: null } as const satisfies DeclaredRouteKey;
 const CARRIED_PREFILL = "deliver";
 const CARRIED_BODY = { excludeBody: ["user"] };
 const SERVER_STATEMENTS = {
@@ -205,7 +213,7 @@ test("a new model on the key carries what the source connection states about the
 test("a new model on the key carries the server the source picked, its protocols and a statement on one of them", async ({ mount, page }) => {
   await using root = await freshRoot();
   const caller = await root.internalCallerFor(root.ownerId);
-  const onResponses: DeclaredRoute = { route: { wire: "openai-compat", api: "responses", path: null }, transport: CARRIED_BODY };
+  const onResponses: DeclaredRoute = { route: { wire: WIRE.openaiCompat, api: "responses", path: null }, transport: CARRIED_BODY };
   await mountSavedKey({ page, mount }, caller, {
     serverType: providerIdSchema.parse(VLLM_PROVIDER_ID),
     server: { detectServer: false },

@@ -11,6 +11,7 @@ import {
   providerIdSchema,
   SYSTEM_ROW_PLACEMENT,
   VLLM_PROVIDER_ID,
+  WIRE,
 } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -236,8 +237,8 @@ test("a route-stated sampler records the route stage, above every tier", async (
       kind: "generation",
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { antislop: true } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { antislop: true } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { antislop: true } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { antislop: true } },
       ],
     },
   });
@@ -280,8 +281,8 @@ test("a prefix-flag continue records the route's reasoning seed above the declar
       generation: { reasoning: { mode: "effort", enabled: true }, turns: { assistantPrefill: true } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { prefill: "prefix-flag" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { prefill: "prefix-flag" } },
       ],
     },
   });

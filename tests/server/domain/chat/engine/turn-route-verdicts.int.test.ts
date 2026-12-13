@@ -6,7 +6,7 @@
 import { PDF_MIME } from "@orb/contracts/assets";
 import type { ChatWarningCode } from "@orb/contracts/chat";
 import { CHAT_REACT_TOOL_NAME, reactToolArgsSchema, SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
-import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, DIALECT, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { DEFAULT_FORMAT_STRINGS, DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { WORD_EFFECT_DEFAULT } from "@orb/contracts/word-lists";
@@ -206,8 +206,8 @@ async function bindSplitRow(h: ChatRoot): Promise<void> {
       generation: { input: ["text"], output: { maxTokens: { min: 1, max: 256 } }, tools: { parallel: true, silencesProse: false } },
       server: { detectServer: false },
       ownRoutes: [
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
       ],
       routes: [
         {
@@ -324,8 +324,8 @@ async function bindWordedRow(h: ChatRoot, responsesStatesNoBias: boolean): Promi
       },
       server: { detectServer: false },
       ownRoutes: [
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
       ],
       routes: [
         {
@@ -412,8 +412,8 @@ async function bindSlopRow(h: ChatRoot, slopEntries: readonly string[]): Promise
       },
       server: { detectServer: false },
       ownRoutes: [
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
       ],
       routes: [
         { route: route("chat-completions"), capability: { generation: { reasoning: { mode: "none", enabled: false } } } },
@@ -475,8 +475,8 @@ async function bindStopRow(h: ChatRoot): Promise<void> {
       },
       server: { detectServer: false },
       ownRoutes: [
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
       ],
       routes: [
         {
@@ -549,8 +549,8 @@ async function bindContinueRow(h: ChatRoot, tools = false): Promise<void> {
       },
       server: { detectServer: false },
       ownRoutes: [
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
       ],
       routes: [
         { route: route("responses"), capability: { generation: { context: { window: FIRST_ROUTE_WINDOW } } } },

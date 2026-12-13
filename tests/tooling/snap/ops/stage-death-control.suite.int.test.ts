@@ -172,7 +172,8 @@ test("T4 — killing one half of a real daemon-bound stage makes death sticky, s
     // the defect — while a row that vanished without being named belongs to whoever else was running.
     const sweptBands = new Set([...swept.stdout.matchAll(/\bband (\d+):/gu)].map((match) => Number(match[1])));
     expect(sweptBands.has(ownedBand)).toBe(true);
-    expect(liveSiblings.filter((sibling) => sweptBands.has(sibling.band))).toEqual([]);
+    // A quiet box has no live sibling, so the claim is an empty overlap; the owned band above proves the sweep's record was read.
+    expect(sweptBands.intersection(new Set(liveSiblings.map(({ band }) => band)))).toEqual(new Set());
     // …and a live sibling row this sweep left in place must be the row it found. An ABSENT one is its own
     // owner's teardown landing inside our window (the table is shared and no row here obeys our
     // lifecycle) — unattributable, so it substitutes itself rather than reading as a red.

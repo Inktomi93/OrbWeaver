@@ -3,7 +3,7 @@
 import { WIRE_CAPTURES_ROUTE, wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { Capability, ChatApi, DeclaredCapability, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTool, ProviderExecutor, SentIntent } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
@@ -246,10 +246,12 @@ export function hostedScript(route: ChatRoute, script: ChatScript): SseEvent[] {
   if (route.api === "responses") {
     return responsesScript(script);
   }
-  if (route.wire === "google-generative-ai") {
+  if (route.wire === WIRE.googleGenerativeAi) {
     return googleScript(script);
   }
-  return route.wire === "anthropic-messages" ? anthropicScript(script).map((event) => ({ event: event.type, data: { ...event } })) : openAiCompatScript(script);
+  return route.wire === WIRE.anthropicMessages
+    ? anthropicScript(script).map((event) => ({ event: event.type, data: { ...event } }))
+    : openAiCompatScript(script);
 }
 
 function agentSdkFrames(script: ChatScript, model: string): Record<string, unknown>[] {
@@ -309,9 +311,9 @@ export function skipReasonFor(wire: Wire, task: ConformanceTask): SkipReason | n
 
 export function hasDriver(wire: Wire, task: ConformanceTask): boolean {
   if (task === "chat" || task === "structured") {
-    return wire === "openai-compat" || wire === "anthropic-messages" || wire === "google-generative-ai" || wire === "agent-sdk";
+    return wire === WIRE.openaiCompat || wire === WIRE.anthropicMessages || wire === WIRE.googleGenerativeAi || wire === WIRE.agentSdk;
   }
-  return wire === "local-light" || wire === "openai-compat" || wire === "google-generative-ai";
+  return wire === WIRE.localLight || wire === WIRE.openaiCompat || wire === WIRE.googleGenerativeAi;
 }
 
 export function chatCapability(overrides: Partial<GenerationCapability> = {}): Capability {
@@ -324,7 +326,7 @@ export function chatCapability(overrides: Partial<GenerationCapability> = {}): C
 
 export function modelForWire(wire: Wire): string {
   // Opus 4.5 stays: the walk needs a Claude row that carries every sampler beside a thinking budget; Opus 5.5 states only stop.
-  return wire === "anthropic-messages" ? "claude-opus-4-5-20251101" : "conformance-model-1";
+  return wire === WIRE.anthropicMessages ? "claude-opus-4-5-20251101" : "conformance-model-1";
 }
 
 export interface ChatArmResult {
@@ -473,7 +475,7 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
   const model = modelForWire(wire);
   using plans = new DisposableStack();
   await using root = await conformanceRoot(
-    wire === "agent-sdk"
+    wire === WIRE.agentSdk
       ? { sdkSpawn: physicalSdkScenario({ frames: agentSdkFrames(options.script, model) }).spawn }
       : {
           providerFetch: plans.use(
@@ -594,7 +596,7 @@ export async function driveRouteTurn(
   const model = modelForWire(route.wire);
   using plans = new DisposableStack();
   await using root = await conformanceRoot(
-    route.wire === "agent-sdk"
+    route.wire === WIRE.agentSdk
       ? {
           sdkSpawn: physicalSdkScenario({
             frames: script.structuredOutput === undefined ? agentSdkFrames(script, model) : agentSdkStructuredFrames(model, script.structuredOutput),
@@ -647,12 +649,12 @@ export async function driveStructuredMalformed(wire: Wire, events: string = TRUN
   const model = modelForWire(wire);
   using plans = new DisposableStack();
   await using root = await conformanceRoot(
-    wire === "agent-sdk"
+    wire === WIRE.agentSdk
       ? { sdkSpawn: physicalSdkScenario({ frames: agentSdkStructuredFrames(model, undefined) }).spawn }
       : {
           // The local-light wire serves no structured task, so the resolve refuses before any request exists.
           providerFetch:
-            wire === "local-light"
+            wire === WIRE.localLight
               ? (): Promise<Response> => Promise.reject(new Error("the refused structured task must not reach the network"))
               : plans.use(scriptedResponses([() => new Response(events, { status: 200, headers: { "content-type": "text/event-stream" } })])).execute,
         },
@@ -661,8 +663,8 @@ export async function driveStructuredMalformed(wire: Wire, events: string = TRUN
     connection: await wireConnection(root, {
       task: "structured",
       providerId: providerForWire(wire),
-      model: wire === "local-light" ? DEFAULT_EMBED_MODEL : model,
-      ...(wire === "local-light" ? {} : { capability: chatCapability() }),
+      model: wire === WIRE.localLight ? DEFAULT_EMBED_MODEL : model,
+      ...(wire === WIRE.localLight ? {} : { capability: chatCapability() }),
     }),
     inputs: [{ systemPrompt: "Answer in JSON.", userPrompt: "What is the answer?" }],
     responseFormat: CONFORMANCE_RESPONSE_FORMAT,
@@ -683,14 +685,14 @@ function embeddingsBody(dims: number): string {
 async function driveEmbed(wire: Wire, signal?: AbortSignal): Promise<unknown> {
   using plans = new DisposableStack();
   await using root = await conformanceRoot(
-    wire === "local-light"
+    wire === WIRE.localLight
       ? {}
       : {
           providerFetch: plans.use(
             scriptedResponses([
               () =>
                 new Response(
-                  wire === "google-generative-ai" ? JSON.stringify({ embedding: { values: new Array(EMBED_DIMS).fill(1) } }) : embeddingsBody(EMBED_DIMS),
+                  wire === WIRE.googleGenerativeAi ? JSON.stringify({ embedding: { values: new Array(EMBED_DIMS).fill(1) } }) : embeddingsBody(EMBED_DIMS),
                   { headers: { "content-type": "application/json" } },
                 ),
             ]),
@@ -701,8 +703,8 @@ async function driveEmbed(wire: Wire, signal?: AbortSignal): Promise<unknown> {
     connection: await wireConnection(root, {
       task: "embed",
       providerId: providerForWire(wire),
-      model: wire === "local-light" ? DEFAULT_EMBED_MODEL : "text-embedding-conformance",
-      ...(wire === "local-light"
+      model: wire === WIRE.localLight ? DEFAULT_EMBED_MODEL : "text-embedding-conformance",
+      ...(wire === WIRE.localLight
         ? {}
         : { capability: { kind: "embedding" as const, embedding: { ...EMBEDDING_FLOOR, dims: EMBED_DIMS, input: ["text" as const] } } }),
     }),
@@ -751,6 +753,6 @@ export function driveCancellable(wire: Wire, signal: AbortSignal): Promise<unkno
   if (task === "embed") {
     return driveEmbed(wire, signal);
   }
-  const stop = wire === "anthropic-messages" ? "end_turn" : "stop";
+  const stop = wire === WIRE.anthropicMessages ? "end_turn" : "stop";
   return driveChat(wire, { script: { deltas: ["hello"], stop, tokensIn: 1, tokensOut: 1 }, signal });
 }

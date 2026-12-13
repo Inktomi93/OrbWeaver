@@ -1,20 +1,25 @@
 import {
   CAP,
+  CAPTION,
+  FIELD_LABEL,
   FLOOR,
   GROW,
   HIDDEN_AT,
   HOVER_CUE,
   INKS,
+  INLINE_FIELD_ROW,
   MAX_HEIGHT,
   PASS_THROUGH,
   PULSE,
   PUSH,
   RECEDED,
   RUN_INSET,
+  SCROLLER,
   SCROLLER_Y,
   SELF,
   SR_ONLY_AT,
   TEXT_ALIGN,
+  TITLE_STEP,
   TONE_TEXT,
   tv,
   WIDTH,
@@ -63,9 +68,9 @@ export const textVariants = tv({
       // because only here is the tracked label a control's own name in a width-contended flex row (the
       // `kicker` twin sits in a Section heading row and has the identical dead column with no reported
       // symptom — flagged, deliberately not swept here).
-      interactiveKicker: "-me-(--tracking-micro) font-sans text-label leading-label font-semibold tracking-micro text-muted-foreground uppercase",
+      interactiveKicker: `-me-(--tracking-micro) font-sans ${CAPTION} font-semibold tracking-micro uppercase`,
       // The name of ONE datum (the mocks' `.meter .mline` label half).
-      label: "font-sans text-label leading-label font-medium tracking-normal text-foreground",
+      label: `font-sans ${FIELD_LABEL} tracking-normal`,
       // The VALUE — a numeric readout, a count, a timer. Tabular figures in the body face at the gloss step (D5), so
       // columns of numbers align and digits stop jittering as they tick. Its nearest neighbour is `gloss`: the same face
       // and step, but a datum is the value itself, so it keeps the foreground ink and the fixed-width figures.
@@ -114,7 +119,7 @@ export const textVariants = tv({
       // interactive text, and 10.5px interactive text was the review's #15 (seven nodes under the readable
       // floor). Caps + tracking + mono carry the register; the step carries the legibility. Muted because a
       // credit stands behind the title it credits.
-      credit: "font-mono text-label leading-label font-medium tracking-micro text-muted-foreground uppercase",
+      credit: `font-mono ${CAPTION} font-medium tracking-micro uppercase`,
       // THE ONE ITEM PROMOTED ABOVE ITS SIBLINGS (added 2026-08-16, program #102). The headline step —
       // between the masthead and the `title` its siblings run at — for the single entry a surface has
       // decided you came for: home's resume-room hero. It is the type half of the CD3 focal (the other
@@ -129,7 +134,7 @@ export const textVariants = tv({
       // title IS a surface's content rather than a directory entry. A feature cannot spell it otherwise —
       // `size="title"` is one of the four @orb/ui-internal axes the density A3 arm reds at a feature call
       // site — so the choice was a voice or an exemption.
-      promoted: "font-sans text-title leading-title font-semibold tracking-normal text-foreground",
+      promoted: `font-sans ${TITLE_STEP} tracking-normal text-foreground`,
       // THE MUTED BODY LINE (added 2026-08-23, owner ruling on #573). The most common near-miss the density
       // burn-down kept hitting: a plain `<Text ink="muted">` — an empty-state line, a "Loading…", a
       // deferred-state sentence — which is body-step regular text that has RECEDED. No voice reached it:
@@ -164,7 +169,7 @@ export const textVariants = tv({
       // Deliberately sets NO COLOR: the skin that owns the band owns the ink, so the unset ink survives
       // here and one className on the call site still beats it. Callers that need a bigger mark than the
       // title step override `font-size` (the echo tile rides `--size-avatar-hero` inline).
-      monogram: "font-sans text-title leading-title font-semibold tracking-normal",
+      monogram: `font-sans ${TITLE_STEP} tracking-normal`,
     },
     // THE READING-LENGTH MODIFIER (side-eye F-31, 2026-08-02). `text-micro` (10.5px, leading-micro) was
     // doing five jobs — kicker, gloss, explainer prose, subtitle, status — and while contrast passes
@@ -230,7 +235,7 @@ export const textVariants = tv({
     push: PUSH,
     self: SELF,
     // `both` is a preformatted payload that can run past its box on either axis.
-    scroll: { y: SCROLLER_Y, both: "relative overflow-auto overscroll-contain" },
+    scroll: { y: SCROLLER_Y, both: SCROLLER },
     passThrough: PASS_THROUGH,
     maxHeight: { scrollSm: MAX_HEIGHT.scrollSm },
     // The widest the run grows: `prose` is a paragraph's measure, capped on the paragraph and never on the page.
@@ -244,7 +249,7 @@ export const textVariants = tv({
       block: "block",
       cluster: "inline-flex items-center",
       clusterTight: "inline-flex items-center gap-tight",
-      clusterField: "inline-flex items-center gap-field",
+      clusterField: INLINE_FIELD_ROW,
       lineField: "flex gap-field",
       baselineRow: "flex items-baseline gap-row",
       // A line of runs that moves a run to the next line when it does not fit, as a button's inner row.

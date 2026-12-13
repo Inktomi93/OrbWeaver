@@ -31,6 +31,7 @@ import type { AppFormInstance } from "#forms/editor";
 import { macroFieldHelper, macroFieldInvalid } from "#forms/editor";
 import { isPlainMarkerSection, isTemplatedMarkerSection } from "#src/features/preset/lib/assembly-model.ts";
 import type { PresetEditorValues } from "#src/features/preset/lib/preset-editor-values.ts";
+import { PRESET_SECTION_TEMPLATE_NAME } from "#src/features/preset/lib/preset-names.ts";
 import { openConfigTo } from "#state";
 import { PresetMacroSuggestions } from "../preset-macro-suggestions.tsx";
 import type { MarkerCopy } from "./marker-copy.ts";
@@ -94,7 +95,7 @@ function TemplatedMarkerBody({ form, section, index, presetId }: SectionBodyProp
       <PresetMacroSuggestions form={form} presetId={presetId}>
         {(suggestions): ReactElement => (
           <MacroTextarea
-            aria-label="Template"
+            aria-label={PRESET_SECTION_TEMPLATE_NAME}
             minHeight="scrollSm"
             // The empty string is NOT a stored state (§5.2a): clearing the field writes `undefined`, which
             // is exactly "the built-in default rides".

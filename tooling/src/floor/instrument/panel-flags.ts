@@ -13,6 +13,8 @@
 // over `--appearance-preset`.
 
 import { readFileSync } from "node:fs";
+import { isPlainObject } from "@orb/kit/guards";
+import { z } from "zod";
 import type { NavMethod } from "./nav.ts";
 
 /** One expanded action: the exact `{method, target}` pair every probe's nav queue carries. Each CLI maps it
@@ -35,16 +37,19 @@ const PRESETS_PATH = new URL("./panel-presets.json", import.meta.url);
  *  preset that could navigate would silently move the surface the run claims to be measuring. */
 const PRESET_METHODS: readonly NavMethod[] = ["panel"];
 
-interface PresetFile {
-  readonly presets?: Record<string, { readonly why?: string; readonly nav?: unknown }>;
-}
+// The catalogue is authored beside this reader, so every key is declared and a misspelt one refuses.
+const presetFileSchema = z.strictObject({
+  "$schema-note": z.string().optional(),
+  presets: z.record(z.string(), z.strictObject({ why: z.string().optional(), nav: z.unknown().optional() })).optional(),
+});
+type PresetFile = z.infer<typeof presetFileSchema>;
 
 /** Null when the committed file is missing or unparseable — the caller turns that into an ARG ERROR naming
  *  the path, never a silent "no such preset" that blames the caller for a broken file. */
 function readPresetFile(): PresetFile | null {
   // an unreadable or invalid preset file answers null, and loadPanelPreset turns null into an { error } that applyPanelPresetFlag pushes onto the flag parser's errors, so no nav action is queued. Ends if a caller reads null without refusing.
   try {
-    return JSON.parse(readFileSync(PRESETS_PATH, "utf8")) as PresetFile;
+    return presetFileSchema.parse(JSON.parse(readFileSync(PRESETS_PATH, "utf8")));
   } catch {
     return null;
   }
@@ -59,11 +64,12 @@ export function panelPresetNames(): readonly string[] {
  *  (packages/client/src/dev/agent-nav/panel-request.ts owns it and refuses loudly on an unknown one); what is
  *  checked is the SHAPE the flags themselves check — `<name>=<mode>` with both halves present — so a malformed committed row is misuse at parse time rather than a mid-run refusal. */
 function readPresetAction(name: string, raw: unknown): PanelPresetAction | string {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isPlainObject(raw)) {
     return `--panels "${name}" has a nav entry that is not an object in tooling/src/floor/instrument/panel-presets.json`;
   }
-  const { method, target } = raw as { method?: unknown; target?: unknown };
-  if (typeof method !== "string" || !(PRESET_METHODS as readonly string[]).includes(method)) {
+  const { method, target } = raw;
+  const presetMethod = PRESET_METHODS.find((candidate) => candidate === method);
+  if (typeof method !== "string" || presetMethod === undefined) {
     return `--panels "${name}" names method ${JSON.stringify(method)} — a panel preset expands only into: ${PRESET_METHODS.join(", ")}`;
   }
   if (typeof target !== "string") {
@@ -73,7 +79,7 @@ function readPresetAction(name: string, raw: unknown): PanelPresetAction | strin
   if (method === "panel" && (eq <= 0 || eq === target.length - 1)) {
     return `--panels "${name}" has a panel entry of ${JSON.stringify(target)} — expected name=mode`;
   }
-  return { method: method as NavMethod, target };
+  return { method: presetMethod, target };
 }
 
 /** `--panels <name>` → its ordered nav actions, or a stated reason naming the valid profiles. */

@@ -1,0 +1,11 @@
+[
+  {
+    "data": {
+      "threaded": {
+        "getLog": 1,
+        "securityEvent": 1
+      }
+    },
+    "file": "a.ts"
+  }
+]

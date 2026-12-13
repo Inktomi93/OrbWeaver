@@ -58,15 +58,28 @@ export const AVATAR_SIZE_ITEMS: readonly SelectOption[] = [
   { value: "lg", label: "Large" },
 ] satisfies readonly { value: AppearanceSettings["avatarSize"]; label: string }[];
 
+/** Each avatar shape's option label. */
+export const AVATAR_SHAPE_LABELS: Readonly<Record<AppearanceSettings["avatarShape"], string>> = {
+  round: "Round",
+  square: "Square",
+  rounded: "Rounded",
+};
+
+/** Each avatar aspect's option label. */
+export const AVATAR_ASPECT_LABELS: Readonly<Record<AppearanceSettings["avatarAspect"], string>> = {
+  square: "Square",
+  portrait: "Portrait (2:3)",
+};
+
 export const AVATAR_SHAPE_ITEMS: readonly SelectOption[] = [
-  { value: "round", label: "Round" },
-  { value: "square", label: "Square" },
-  { value: "rounded", label: "Rounded" },
+  { value: "round", label: AVATAR_SHAPE_LABELS.round },
+  { value: "square", label: AVATAR_SHAPE_LABELS.square },
+  { value: "rounded", label: AVATAR_SHAPE_LABELS.rounded },
 ] satisfies readonly { value: AppearanceSettings["avatarShape"]; label: string }[];
 
 export const AVATAR_ASPECT_ITEMS: readonly SelectOption[] = [
-  { value: "square", label: "Square" },
-  { value: "portrait", label: "Portrait (2:3)" },
+  { value: "square", label: AVATAR_ASPECT_LABELS.square },
+  { value: "portrait", label: AVATAR_ASPECT_LABELS.portrait },
 ] satisfies readonly { value: AppearanceSettings["avatarAspect"]; label: string }[];
 
 export const AVATAR_RING_ITEMS: readonly SelectOption[] = [

@@ -3,13 +3,13 @@
 // control the model does not state stays off the room (D68); a drop of one it states is announced.
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { CapabilityOverride } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS, WARNING_CODE } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
-import { makePromptConfig } from "@orb/testkit/iso";
+import { makePromptConfig, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, makeAssetBytes, meteredRoom } from "@orb/testkit/node/composed";
@@ -109,7 +109,7 @@ test("a dropped knob the model does not state stays off the room, while a droppe
   expect(outcome.messages).toMatchObject([{ content: REPLY }]);
   const adjusted = events.filter((event) => event.type === "warning" && event.code === SETTINGS_ADJUSTED_CODE);
   expect(adjusted.filter((event) => event.adjustment === WARNING_CODE.effortDropped)).toHaveLength(1);
-  expect(adjusted.filter((event) => event.adjustment === WARNING_CODE.samplingKnobDropped)).toEqual([]);
+  expect(nonEmpty(adjusted).filter((event) => event.adjustment === WARNING_CODE.samplingKnobDropped)).toEqual([]);
   const [body] = await sentBodies(h);
   expect(body?.["temperature"]).toBeUndefined();
 });
@@ -134,7 +134,9 @@ test("a preset's stored sampler stays unsent and unannounced on a model without 
   expect(withoutTopK?.[DEFAULT_SAMPLER_KEYS.topK]).toBeUndefined();
   expect(withTopK?.[DEFAULT_SAMPLER_KEYS.topK]).toBe(STORED_TOP_K);
   expect(
-    events.filter((event) => event.type === "warning" && event.code === SETTINGS_ADJUSTED_CODE && event.adjustment === WARNING_CODE.samplingKnobDropped),
+    nonEmpty(events).filter(
+      (event) => event.type === "warning" && event.code === SETTINGS_ADJUSTED_CODE && event.adjustment === WARNING_CODE.samplingKnobDropped,
+    ),
   ).toEqual([]);
   expect((await h.caller.preset.get({ id: preset.id })).config.params.topK).toBe(STORED_TOP_K);
 });
@@ -188,8 +190,8 @@ test("a banned phrase a row cannot check reaches the room with its cause and wit
       generation: { input: ["text"], context: { window: 32_000 }, sampling: { bannedStrings: true } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { bannedStringsSpelling: "vllm-bad-words" } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { bannedStringsSpelling: "vllm-bad-words" } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { bannedStringsSpelling: "vllm-bad-words" } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { bannedStringsSpelling: "vllm-bad-words" } },
       ],
     },
   });
@@ -225,5 +227,5 @@ test("a turn on a metered route that declared own-server features announces the 
   const plainEvents = roomEvents(plain, plainSubscription);
   await plain.reply("reported", METERED_CALL);
   expect(plainEvents.filter((event) => event.type === "turnCompleted")).toHaveLength(1);
-  expect(plainEvents.filter((event) => event.type === "warning" && event.code === WARNING_CODE.ownServerFeaturesIgnored)).toEqual([]);
+  expect(nonEmpty(plainEvents).filter((event) => event.type === "warning" && event.code === WARNING_CODE.ownServerFeaturesIgnored)).toEqual([]);
 });

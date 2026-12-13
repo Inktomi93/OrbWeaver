@@ -5,22 +5,24 @@
 // growth is measured rather than blind; missing/malformed/incompatible evidence must refuse, never pass.
 import { copyFile, readFile, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { nonEmpty } from "@orb/testkit/iso";
+import { forged, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { HOST_POOL_ROOT_ENV } from "@orb/tooling/floor/host/host-slots";
-import type { HeapComparisonReceipt, HeapRetainerReceipt, HeapSnapshotReceipt, SnapRunIndex } from "@orb/tooling/snap";
+import type { SnapRunIndex } from "@orb/tooling/snap";
 import {
   assertComparableHeapSnapshots,
   heapBrowserContextIdSchema,
   heapCaptureSessionIdSchema,
   heapTargetIdSchema,
   loadHeapSnapshotReceipt,
+  readSnapRunIndex,
   withHeapDevToolsParser,
 } from "@orb/tooling/snap";
 import type { Page } from "@playwright/test";
 import { vi } from "vitest";
-import { HEAP_OUTGOING_EDGE_CAP } from "../../../../../tooling/src/snap/contract/heap.ts";
+import { z } from "zod";
+import { HEAP_OUTGOING_EDGE_CAP, heapSnapshotReceiptSchema } from "../../../../../tooling/src/snap/contract/heap.ts";
 import { captureRawHeap } from "../../../../../tooling/src/snap/ops/heap-capture.ts";
 import { scaledBudget } from "../../../_load-budget.ts";
 
@@ -62,8 +64,23 @@ document.querySelector("#release").addEventListener("click", () => { globalThis.
 globalThis.__orb = { consoleErrors: () => ({ records: [], dropped: 0, cap: 128 }), resetEvidence: () => {} };
 </script></body></html>`;
 
-function readJson<T>(path: string): Promise<T> {
-  return readFile(path, "utf8").then((source) => JSON.parse(source) as T);
+// The fields each receipt's cases read; the snapshot receipt parses through production's own schema.
+const comparisonSchema = z.object({
+  deltas: z.object({ detachedCount: z.number() }),
+  classes: z.object({ rows: z.array(z.object({ className: z.string(), countDelta: z.number() })) }),
+  problems: z.array(z.object({ metric: z.string(), subject: z.string() })),
+});
+const retainersSchema = z.object({
+  selected: z.object({ detached: z.boolean() }),
+  paths: z.array(z.unknown()),
+  dominators: z.array(z.unknown()),
+  candidates: z.number(),
+  outgoing: z.object({ total: z.number(), shown: z.number(), omitted: z.number(), rows: z.array(z.unknown()) }),
+  limits: z.array(z.object({ source: z.string(), complete: z.boolean(), policy: z.record(z.string(), z.number()).nullable() })),
+});
+
+async function readJson<T>(path: string, schema: z.ZodType<T>): Promise<T> {
+  return schema.parse(JSON.parse(await readFile(path, "utf8")));
 }
 
 function indexPath(stdout: string): string {
@@ -139,7 +156,7 @@ test("a named session preserves exact-page labels, reports retained growth/retai
     expect(leaked.stdout, leaked.stdout).not.toContain("HEAP REFUSED");
     expect(leaked.stdout, leaked.stdout).toContain("heap=measured");
     const leakedIndexPath = indexPath(leaked.stdout);
-    const leakedIndex = await readJson<SnapRunIndex>(leakedIndexPath);
+    const leakedIndex = await readSnapRunIndex(leakedIndexPath);
     expect(leakedIndex.resultPairs, JSON.stringify(leakedIndex, null, 2)).toContainEqual(["heap", "measured"]);
     await expect(leaked).toExitWith(EXIT.clean);
     expect(leaked.stderr).toBe("");
@@ -150,18 +167,18 @@ test("a named session preserves exact-page labels, reports retained growth/retai
 
     expect(leakedIndex.resultPairs).toContainEqual(["heap-comparisons", "1"]);
     expect(leakedIndex.verdict.arms.find((row) => row.arm === "heap")?.state).toBe("passed");
-    const summary = await readJson<HeapSnapshotReceipt>(artifact(leakedIndex, "snap-heap-snapshot-v1"));
+    const summary = await readJson(artifact(leakedIndex, "snap-heap-snapshot-v1"), heapSnapshotReceiptSchema);
     expect(summary.identity.parser).toEqual({ package: "chrome-devtools-mcp", version: "1.11.0", engine: "HeapSnapshotManager" });
     expect(summary.population.nodes).toBeGreaterThan(0);
     expect(summary.population.objects).toBeGreaterThan(0);
     expect(summary.parserProblems.total).toBeGreaterThan(0);
     expect(summary.parserProblems.omitted).toBeGreaterThan(0);
     expect(summary.detached.count).toBeGreaterThan(0);
-    const comparison = await readJson<HeapComparisonReceipt>(artifact(leakedIndex, "snap-heap-comparison-v1"));
+    const comparison = await readJson(artifact(leakedIndex, "snap-heap-comparison-v1"), comparisonSchema);
     expect(comparison.deltas.detachedCount).toBeGreaterThan(0);
     expect(comparison.problems.some((row) => row.metric === "class-growth" && row.subject === "OrbHeapLeak")).toBe(true);
     expect(comparison.problems.some((row) => row.metric === "detached-dom-growth")).toBe(true);
-    const retainers = await readJson<HeapRetainerReceipt>(artifact(leakedIndex, "snap-heap-retainers-v1"));
+    const retainers = await readJson(artifact(leakedIndex, "snap-heap-retainers-v1"), retainersSchema);
     expect(retainers.selected.detached).toBe(true);
     expect(retainers.paths.length).toBeGreaterThan(0);
     expect(retainers.dominators.length).toBeGreaterThan(1);
@@ -194,8 +211,8 @@ test("a named session preserves exact-page labels, reports retained growth/retai
       },
     );
     await expect(released).toExitWith(EXIT.clean);
-    const releasedIndex = await readJson<SnapRunIndex>(indexPath(released.stdout));
-    const cleanComparison = await readJson<HeapComparisonReceipt>(artifact(releasedIndex, "snap-heap-comparison-v1"));
+    const releasedIndex = await readSnapRunIndex(indexPath(released.stdout));
+    const cleanComparison = await readJson(artifact(releasedIndex, "snap-heap-comparison-v1"), comparisonSchema);
     expect(nonEmpty(cleanComparison.classes.rows).some((row) => row.className === "OrbHeapLeak" && row.countDelta > 0)).toBe(false);
     expect(nonEmpty(cleanComparison.classes.rows).some((row) => row.className === "Detached <article>" && row.countDelta > 0)).toBe(false);
     expect(nonEmpty(cleanComparison.problems).some((row) => row.subject === "OrbHeapLeak")).toBe(false);
@@ -261,8 +278,8 @@ test("scenario checkpoints share the page-arm label owner without a scenario-onl
   expect(run.stdout).toContain("HEAP         scenario-before");
   expect(run.stdout).toContain("HEAP         scenario-after");
   expect(run.stdout).toContain("HEAP COMPARE scenario-before->scenario-after");
-  const index = await readJson<SnapRunIndex>(indexPath(run.stdout));
-  const comparison = await readJson<HeapComparisonReceipt>(artifact(index, "snap-heap-comparison-v1"));
+  const index = await readSnapRunIndex(indexPath(run.stdout));
+  const comparison = await readJson(artifact(index, "snap-heap-comparison-v1"), comparisonSchema);
   expect(comparison.deltas.detachedCount).toBeGreaterThan(0);
 });
 
@@ -285,8 +302,8 @@ test("capture keeps the primary, disable, and detach failures without closing th
   const detach = vi.fn((): Promise<void> => Promise.reject(new Error("detach failure")));
   const cdp = { send, on: vi.fn(), off: vi.fn(), detach };
   const context = { newCDPSession: vi.fn(async () => cdp), close: vi.fn(async () => undefined) };
-  // eslint-disable-next-line orb/no-test-fabrication -- Controlled CDP capture must retain primary, disable and detach failures without closing the owner context. Ends when native protocol injection supplies all three faults.
-  const page = { context: () => context } as unknown as Page;
+  // Controlled CDP capture must retain primary, disable and detach failures without closing the owner context.
+  const page = forged<Page>({ context: () => context });
 
   let caught: unknown;
   try {
@@ -295,7 +312,7 @@ test("capture keeps the primary, disable, and detach failures without closing th
     caught = error;
   }
   expect(caught).toBeInstanceOf(AggregateError);
-  const messages = (caught as AggregateError).errors.map((error) => (error as Error).message);
+  const messages = caught instanceof AggregateError ? caught.errors.map((error) => (error instanceof Error ? error.message : String(error))) : [];
   expect(messages).toEqual(expect.arrayContaining(["primary take failure", "disable failure", "detach failure"]));
   expect(detach).toHaveBeenCalledTimes(1);
   expect(context.newCDPSession).toHaveBeenCalledTimes(1);

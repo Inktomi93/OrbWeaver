@@ -6,6 +6,7 @@ import type { Capability, ModelDelta } from "@orb/contracts/inference";
 import { NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatResult } from "@orb/inference";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
@@ -80,7 +81,7 @@ async function turn(
 test("a hidden display still sends exclude, and drops the reasoning the route streams back", async () => {
   const { recorded, deltas, result } = await turn({ thinkingDisplay: "omitted" });
   expect(recorded[0]?.body["reasoning"]).toEqual({ effort: "high", exclude: true });
-  expect(deltas.filter((delta) => delta.kind === "reasoning")).toEqual([]);
+  expect(nonEmpty(deltas).filter((delta) => delta.kind === "reasoning")).toEqual([]);
   expect(deltas.some((delta) => delta.kind === "text")).toBe(true);
   expect(result.reply).toBe("Done.");
   expect(result.reasoning).toBe("");
@@ -98,7 +99,7 @@ test("a shown display keeps the reasoning the route streams back", async () => {
 test("a route that offers no hide still shows no reasoning, and says nothing was ignored", async () => {
   const noHide = generationCapability({ reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] } });
   const { deltas, result } = await turn({ thinkingDisplay: "omitted" }, { providerId: NANOGPT_PROVIDER_ID, capability: noHide });
-  expect(deltas.filter((delta) => delta.kind === "reasoning")).toEqual([]);
+  expect(nonEmpty(deltas).filter((delta) => delta.kind === "reasoning")).toEqual([]);
   expect(result.reasoning).toBe("");
-  expect(result.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.displayDropped)).toEqual([]);
+  expect(result.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.displayDropped }));
 });

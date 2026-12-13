@@ -1,0 +1,13 @@
+[
+  {
+    "data": {
+      "nested": {
+        "drop": 1
+      },
+      "rewritten": {
+        "drop": 2
+      }
+    },
+    "file": "a.ts"
+  }
+]

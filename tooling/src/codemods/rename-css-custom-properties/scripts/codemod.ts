@@ -5,6 +5,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type CSS from "codemod/ast-grep/langs/css";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 // The map lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
 const DEFAULT_MAP_FILE = "codemod-css-property-map.json";
@@ -26,17 +27,18 @@ export const getSelector: GetSelector<CSS> = () => VAR_CALL;
 
 function readMap(targetDir: string, mapFile: string): ReadonlyMap<string, PropertyTarget> {
   const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, mapFile)));
-  const properties = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>)["properties"] : undefined;
-  if (properties === null || typeof properties !== "object" || Array.isArray(properties)) {
+  const properties = isRecord(parsed) ? parsed["properties"] : undefined;
+  if (!isRecord(properties)) {
     throw new Error(`${mapFile}: expected { "properties": { "--old": { "name": "--new", "unit"?: "px" } } }`);
   }
   return new Map(
     Object.entries(properties).map(([from, to]) => {
-      const target = to as Partial<PropertyTarget> | null;
-      if (target === null || typeof target.name !== "string" || (target.unit !== undefined && typeof target.unit !== "string")) {
+      const name = isRecord(to) ? to["name"] : undefined;
+      const unit = isRecord(to) ? to["unit"] : undefined;
+      if (typeof name !== "string" || (unit !== undefined && typeof unit !== "string")) {
         throw new Error(`${mapFile}: properties.${from} needs a string name and an optional string unit`);
       }
-      return [from, target.unit === undefined ? { name: target.name } : { name: target.name, unit: target.unit }] as const;
+      return [from, unit === undefined ? { name } : { name, unit }] as const;
     }),
   );
 }

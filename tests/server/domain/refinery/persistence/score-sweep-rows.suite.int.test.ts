@@ -6,14 +6,13 @@
 // @subject packages/server/src/domain/refinery/workload-contributions.ts
 // @subject packages/server/src/entry/compose/refinery.ts
 
-import { createCharacterSchema } from "@orb/contracts/character";
+import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { characters, refineryRuns, refinerySessions, workloads } from "@orb/db";
 import { DomainForbiddenError, DomainNotFoundError } from "@orb/kit/errors";
 import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, seedCorpusConnections } from "@orb/testkit/node/composed";
@@ -58,22 +57,22 @@ test("admitted singular and bulk estimates exactly match FILL/refresh execution 
   const member = await root.principalFor((await root.actor()).id);
   await fund(root, owner);
   await fund(root, member);
-  const scored = await card(root, member, castId<CharacterHandle>("previously-scored"), { description: "A previously scored private member paragraph." });
+  const scored = await card(root, member, characterHandleSchema.parse("previously-scored"), { description: "A previously scored private member paragraph." });
   await root.settleBackground();
   const warm = await root.services.workloads.start({ caller: member, ownerId: null, mode: "singular", input: FILL });
   await executeAdmitted(root, warm.id);
   expect(await root.services.workloads.get({ caller: member, id: warm.id })).toMatchObject({ status: "succeeded", result: { scanned: 1, scored: 1 } });
-  const own = await card(root, owner, castId<CharacterHandle>("owner-description"), {
+  const own = await card(root, owner, characterHandleSchema.parse("owner-description"), {
     description: "Only the owner reads this private description in a singular pass.",
   });
-  const depth = await card(root, owner, castId<CharacterHandle>("owner-depth"), {
+  const depth = await card(root, owner, characterHandleSchema.parse("owner-depth"), {
     depthPrompt: { prompt: "A populated depth note alone is refinable.", depth: 4, role: "system" },
   });
-  await card(root, owner, castId<CharacterHandle>("owner-name-only"));
-  const greeting = await card(root, member, castId<CharacterHandle>("member-greeting"), {
+  await card(root, owner, characterHandleSchema.parse("owner-name-only"));
+  const greeting = await card(root, member, characterHandleSchema.parse("member-greeting"), {
     greetings: [{ text: "The member's private greeting is refinable without a description." }],
   });
-  await card(root, member, castId<CharacterHandle>("member-name-only"));
+  await card(root, member, characterHandleSchema.parse("member-name-only"));
   const room = await root.services.chat.startChat({ principal: owner, characterIds: [own.id], opening: "none" });
   const group = await root.services.character.mintSyntheticGroupCharacter({ ownerId: owner.userId, chatId: room.chat.id });
   const synthetic = await root.db.select().from(characters).where(eq(characters.id, group.characterId)).get();

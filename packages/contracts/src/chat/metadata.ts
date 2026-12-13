@@ -12,6 +12,7 @@ import type { ChatDocumentVisibility } from "#databank";
 import { GUIDED_IMPERSONATE_PERSONS, guidedActionKindSchema, REWRITE_TOGGLE_IDS } from "#preset";
 import type { ChatRpgPointer } from "#rpg";
 import type { ThemeBackground } from "#theme";
+import { RERANK_MODEL_LABEL, UTILITY_MODEL_LABEL } from "../settings-catalog/role-labels.ts";
 import type { RegexTierAllow } from "./regex-tiers.ts";
 
 // ── Room overrides (host-only; exactly three fields) ──
@@ -89,8 +90,8 @@ const SMART_PICKERS = ["reranker", "utility"] as const;
 export type SmartPicker = (typeof SMART_PICKERS)[number];
 /** The picker names the host reads under Smart on the Group tab. */
 export const SMART_PICKER_LABELS: Record<SmartPicker, string> = {
-  reranker: "Rerank model",
-  utility: "Utility model",
+  reranker: RERANK_MODEL_LABEL,
+  utility: UTILITY_MODEL_LABEL,
 };
 /** The Group-tab switch that turns on Smart's Utility-model picker; the arbiter prompt's editor copy names it too. */
 export const SMART_UTILITY_SWITCH_LABEL = `Use the ${SMART_PICKER_LABELS.utility} instead`;

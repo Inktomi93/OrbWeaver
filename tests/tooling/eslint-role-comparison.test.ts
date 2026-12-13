@@ -81,10 +81,7 @@ async function findings(probe: Probe, body: string, prefix = DECLARATIONS): Prom
     },
     { filename: fileName },
   );
-  expect(
-    found.filter(({ fatal }) => fatal === true),
-    body,
-  ).toEqual([]);
+  expect(found, body).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === RULE).length;
 }
 
@@ -177,6 +174,116 @@ test("a program that loads no role home still refuses a restated role", async ()
   const room = 'type Seat = "host" | "member";\nexport const g = (seat: Seat): boolean => seat === "host";';
   expect(await findings(UNLOADED_PROBE, `${restated}\n${room}`, "")).toBe(2);
   expect(await findings(UNLOADED_PROBE, 'type Mood = "calm" | "busy";\nexport const f = (mood: Mood): boolean => mood === "calm";', "")).toBe(0);
+});
+
+// A drizzle predicate on a role column, in the server program that loads the real schema and drizzle's operators.
+const SQL_PROBE = PROBES[0];
+const SQL_DECLARATIONS = [
+  'import { HOST_ROLES, OWNER_ROLES } from "@orb/contracts/identity";',
+  'import type { UserRole } from "@orb/contracts/identity";',
+  'import { PARTICIPANT_ROLES, isHostRole } from "@orb/kit/message-author";',
+  'import type { ParticipantRole } from "@orb/kit/message-author";',
+  'import { characterBooks, chatParticipants, messages, users } from "@orb/db";',
+  'import { eq as same, gt, inArray, ne, notInArray, or, sql as query } from "drizzle-orm";',
+  'import { alias } from "drizzle-orm/sqlite-core";',
+  'const hostSeat = alias(chatParticipants, "host_seat");',
+  "declare const seatRole: ParticipantRole;",
+  "declare const userRole: UserRole;",
+  'declare const guest: Exclude<UserRole, "owner">;',
+  "declare const args: { readonly hostRoles: readonly ParticipantRole[] };",
+  "declare const flag: boolean;",
+  'const MINE = ["host"] as const;',
+  'const HOST = "host";',
+  "export const keep = [same, gt, inArray, ne, notInArray, or, query, HOST_ROLES, OWNER_ROLES, PARTICIPANT_ROLES, isHostRole, MINE, HOST] as const;",
+].join("\n");
+
+test.for([
+  ["a literal", 'export const f = () => same(chatParticipants.role, "host");', 1],
+  ["a literal on the left", 'export const f = () => same("owner", users.role);', 1],
+  ["a literal through an inequality", 'export const f = () => ne(users.role, "owner");', 1],
+  ["a literal through an ordering", 'export const f = () => gt(users.role, "admin");', 1],
+  ["a role-typed variable", "export const f = () => same(chatParticipants.role, seatRole);", 1],
+  ["a user role-typed variable", "export const f = () => same(users.role, userRole);", 1],
+  ["a narrowed role", "export const f = () => same(users.role, guest);", 1],
+  ["a const bound to a literal", "export const f = () => same(chatParticipants.role, HOST);", 1],
+  ["an inline array of role literals", 'export const f = () => inArray(chatParticipants.role, ["host"]);', 1],
+  ["an inline array beside a spread list", 'export const f = () => notInArray(users.role, [...OWNER_ROLES, "admin"]);', 1],
+  ["an inline array of role-typed values", "export const f = () => inArray(users.role, [userRole]);", 1],
+  ["a const bound to an inline array", "export const f = () => inArray(chatParticipants.role, MINE);", 1],
+  ["the bare role tuple", "export const f = () => inArray(chatParticipants.role, PARTICIPANT_ROLES);", 1],
+  ["a spread of an inline array", 'export const f = () => notInArray(chatParticipants.role, [...["host"]]);', 1],
+  ["a conditional with a spelled branch", 'export const f = () => inArray(chatParticipants.role, flag ? HOST_ROLES : ["host"]);', 1],
+  ["a table alias", 'export const f = () => same(hostSeat.role, "host");', 1],
+  ["a table alias in a list", 'export const f = () => inArray(hostSeat.role, ["host"]);', 1],
+  ["an asserted literal", 'export const f = () => same(chatParticipants.role, "host" as ParticipantRole);', 1],
+  ["two sites in one predicate", 'export const f = () => or(same(users.role, "owner"), inArray(chatParticipants.role, ["host"]));', 2],
+] as const)("refuses a role column handed %s", async ([, body, count]) => {
+  expect(await findings(SQL_PROBE, body, SQL_DECLARATIONS)).toBe(count);
+});
+
+test.for([
+  ["the host list", "export const f = () => inArray(chatParticipants.role, HOST_ROLES);"],
+  ["the owner list", "export const f = () => inArray(users.role, OWNER_ROLES);"],
+  ["a spread of the owner list", "export const f = () => notInArray(users.role, [...OWNER_ROLES]);"],
+  ["a list the kernel hands in", "export const f = () => inArray(chatParticipants.role, args.hostRoles);"],
+  ["a filter over the role tuple", "export const f = () => inArray(chatParticipants.role, PARTICIPANT_ROLES.filter(isHostRole));"],
+  ["a const bound to a derived list", "const LEADS = PARTICIPANT_ROLES.filter(isHostRole);\nexport const f = () => inArray(hostSeat.role, LEADS);"],
+  ["a destructured derived list", "export const f = ({ roles }: { readonly roles: readonly ParticipantRole[] }) => inArray(chatParticipants.role, roles);"],
+  ["a conditional over derived lists", "export const f = () => inArray(chatParticipants.role, flag ? HOST_ROLES : args.hostRoles);"],
+  ["two role columns compared", "export const f = () => same(hostSeat.role, chatParticipants.role);"],
+  ["a message role, not a user or room role", 'export const f = () => same(messages.role, "user");'],
+  ["a lorebook role", 'export const f = () => same(characterBooks.role, "primary");'],
+] as const)("passes a role column handed %s", async ([, body]) => {
+  expect(await findings(SQL_PROBE, body, SQL_DECLARATIONS)).toBe(0);
+});
+
+// The same predicate spelled in a raw drizzle `sql` template, under the tag's import alias.
+test.for([
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["= with an interpolated literal", "export const f = () => query`${chatParticipants.role} = ${'host'}`;", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["= with a quoted literal", "export const f = () => query`${users.role} = 'owner'`;", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["<> with an interpolated literal", "export const f = () => query`${users.role} <> ${'owner'}`;", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["!= with a quoted literal", "export const f = () => query`${chatParticipants.role} != 'host'`;", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["IN with a quoted list", "export const f = () => query`${chatParticipants.role} IN ('host')`;", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["not in with an interpolated literal", "export const f = () => query`${users.role} not in (${'owner'}, ${'admin'})`;", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["a literal on the left", "export const f = () => query`'owner' = ${users.role}`;", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["an interpolated literal on the left", "export const f = () => query`${'host'} = ${chatParticipants.role}`;", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["a const bound to a literal", "export const f = () => query`${chatParticipants.role} = ${HOST}`;", 1],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["a table alias", "export const f = () => query`${hostSeat.role}='host'`;", 1],
+  [
+    "a gate inside a larger predicate",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+    "export const f = () => query`exists (select 1 where ${chatParticipants.kind} = ${'human'} and ${chatParticipants.role} = ${'host'})`;",
+    1,
+  ],
+] as const)("refuses a raw sql template that compares a role column with %s", async ([, body, count]) => {
+  expect(await findings(SQL_PROBE, body, SQL_DECLARATIONS)).toBe(count);
+});
+
+test.for([
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["a derived list embedded as a predicate", "export const f = () => query`exists (select 1 where ${inArray(chatParticipants.role, HOST_ROLES)})`;"],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["an imported role list", "export const f = () => query`${users.role} in ${OWNER_ROLES}`;"],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["a role read earlier, the continue fence's shape", "export const f = () => query`${chatParticipants.role} = ${seatRole}`;"],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["a non-role column with a quoted role word", "export const f = () => query`${messages.role} = 'user'`;"],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["a non-role column with an interpolated role word", "export const f = () => query`${messages.role} = ${'user'}`;"],
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["a role column selected, not compared", "export const f = () => query`select ${users.role}, 'owner' as label`;"],
+] as const)("passes a raw sql template with %s", async ([, body]) => {
+  expect(await findings(SQL_PROBE, body, SQL_DECLARATIONS)).toBe(0);
 });
 
 test("only the named homes may compare a role", async () => {

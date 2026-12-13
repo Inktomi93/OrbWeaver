@@ -73,7 +73,7 @@ function lint(root: string, path: string, source: string, principal: readonly st
     },
     { filename: file },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.map(({ ruleId }) => ruleId);
 }
 

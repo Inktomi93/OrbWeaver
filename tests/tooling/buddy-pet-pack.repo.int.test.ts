@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
+import { z } from "zod";
 import type { CozyPackData } from "../../scripts/buddy-pet-pack.ts";
 import { COZY_ANIMALS_PATH, COZY_OUTPUT_PATH, convertCozyAnimals, readCozySheet } from "../../scripts/buddy-pet-pack.ts";
 
@@ -13,13 +14,16 @@ const ROOT = join(import.meta.dirname, "..", "..");
 const readJson = (path: string): unknown => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
 const convert = (raw: unknown): Promise<CozyPackData> => convertCozyAnimals(raw, (sheet) => readCozySheet(ROOT, sheet));
 
-interface PackDocument {
-  animals: { name: string; category: string; sheet: string }[];
-  ["sheet_rows"]: { frames: number }[];
-}
+// The two tables the cases below break; every other key rides along untouched for the converter's own parse to judge.
+const packDocumentSchema = z.looseObject({
+  animals: z.array(z.looseObject({ name: z.string(), category: z.string(), sheet: z.string() })),
+  ["sheet_rows"]: z.array(z.looseObject({ frames: z.number() })),
+});
 
 // A fresh copy of the shipped document each case may break.
-const shipped = (): PackDocument => structuredClone(readJson(COZY_ANIMALS_PATH) as PackDocument);
+const shipped = (): z.output<typeof packDocumentSchema> => structuredClone(packDocumentSchema.parse(readJson(COZY_ANIMALS_PATH)));
+
+const generatedHeadroomSchema = z.object({ animals: z.array(z.object({ id: z.string(), headroom: z.number().optional() })) });
 
 function at<T>(items: readonly T[], index: number): T {
   const item = items[index];
@@ -37,7 +41,7 @@ test("the committed pet pack data is a fresh conversion of the shipped animals.j
 const HEADROOM_EXTREMES = { turkey: 2, newt: 39, fox: 12 } as const;
 
 test("an animal's headroom is the empty rows above its idle art, from the turkey that fills its frame to the low newt", () => {
-  const { animals } = readJson(COZY_OUTPUT_PATH) as { animals: { id: string; headroom?: number }[] };
+  const { animals } = generatedHeadroomSchema.parse(readJson(COZY_OUTPUT_PATH));
   const measured = Object.fromEntries(animals.filter((animal) => animal.id in HEADROOM_EXTREMES).map((animal) => [animal.id, animal.headroom]));
   expect(measured).toEqual(HEADROOM_EXTREMES);
 });

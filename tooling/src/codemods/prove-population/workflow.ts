@@ -1,23 +1,32 @@
+import type { TransformData } from "codemod/ast-grep";
 import { parse } from "codemod/ast-grep";
 import type { WorkflowContext } from "codemod/workflow";
-import { forEachFile, step } from "codemod/workflow";
-import transform from "./scripts/codemod.ts";
+import { commitChanges, forEachFile, step } from "codemod/workflow";
+import { keyedPlan } from "../keyed-plan.ts";
+import transform, { readSkipPositions } from "./scripts/codemod.ts";
+import { DEFAULT_SKIPS_FILE } from "./scripts/plan-file.ts";
 
 interface Params {
-  /** Path, relative to the target, of a JSON array of `<path>:<line>:<ordinal>` filter sites left for hand review. */
+  /** Path, relative to the target, of the keyed plan of filter sites left for hand review. */
   readonly skips?: string;
+  /** Path, relative to the target, of a JSON array of `<path>:<line>:<ordinal>` filter sites: key them into the skips plan and rewrite nothing. */
+  readonly positions?: string;
 }
 
 const EXCLUDE = ["**/node_modules/**", "**/codemods/*/tests*/**"];
 
 export default async function main({ params, target }: WorkflowContext<Params>): Promise<void> {
-  const transformParams = { skips: params.skips ?? "codemod-prove-population-skips.json" };
+  const skips = params.skips ?? DEFAULT_SKIPS_FILE;
+  const positions = params.positions;
+  const transformParams = { skips, ...(positions === undefined ? {} : { positions }) };
+  const given = positions === undefined ? 0 : await step("Read the filter sites", () => readSkipPositions(positions).length);
+  const outputs: (TransformData | undefined)[] = [];
   for (const [language, include] of [
     ["typescript", "**/*.ts"],
     ["tsx", "**/*.tsx"],
   ] as const) {
-    await step(
-      `Prove the population behind every, some, filter and negated optional-chain checks (${language})`,
+    const run = await step(
+      `${positions === undefined ? "Prove the population behind every, some, filter and negated optional-chain checks" : "Key the filter sites"} (${language})`,
       forEachFile({ include: [include], exclude: EXCLUDE, language }, async (file) => {
         const result = await transform(parse(file), { params: transformParams, language, targetDir: target });
         if (result !== null && typeof result === "object" && typeof result.edit === "string") {
@@ -26,5 +35,12 @@ export default async function main({ params, target }: WorkflowContext<Params>):
         return result !== null && typeof result === "object" ? result.data : undefined;
       }),
     );
+    outputs.push(...run.outputs);
+  }
+  if (positions !== undefined) {
+    await step("Write the keyed plan", () => {
+      commitChanges([...keyedPlan(skips, given, outputs)]);
+      return null;
+    });
   }
 }

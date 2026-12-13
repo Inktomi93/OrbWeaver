@@ -117,6 +117,7 @@ export {
   backgroundRepairs,
   bindRefusal,
   CHAT_ROLE_DOOR,
+  CONNECTION_ROLE_LABELS,
   CONNECTIONS_LIST_ADDRESS,
   connectionHost,
   connectionSummary,
@@ -311,6 +312,7 @@ export {
   PROMPT_CACHE_REQUEST_SETTING,
   PROMPT_CACHE_SYSTEM_SETTING,
 } from "./item-switch-names.ts";
+export { KEEP_MINE_NAME } from "./keep-mine-name.ts";
 export { BAND_NEW_LABEL } from "./list-band-names.ts";
 export type { ListPaneHeaderProps, ListPaneHeaderView } from "./list-pane-header-view.ts";
 export { LIST_PANE_TITLE_ID } from "./list-pane-title-id.ts";
@@ -367,7 +369,7 @@ export {
   PROVIDER_WIRE_LABELS,
   samplerKnobWords,
 } from "./provider-labels.ts";
-export { PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "./rail-names.ts";
+export { DATABANK_SECTION_LABEL, PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "./rail-names.ts";
 export {
   REGEX_PASS_GLYPHS,
   REGEX_PASS_LABELS,

@@ -2,6 +2,7 @@ import type { Server } from "node:http";
 import { createServer } from "node:http";
 import { expect, test } from "@orb/testkit/tooling";
 import { afterEach, beforeEach } from "vitest";
+import { z } from "zod";
 import { provisionRatedStageThemes } from "../../../../tooling/src/floor/appearance/rated-theme-fixture.ts";
 import { listeningAddress } from "../../_server-address.ts";
 
@@ -12,6 +13,14 @@ interface StoredTheme {
   readonly css: string | null;
   readonly isSeed: false;
 }
+
+/** The request body the stub procedures read: a create names the theme, a removal names the id. */
+const requestInputSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().optional(),
+  override: z.object({ background: z.string().optional() }).optional(),
+  css: z.string().optional(),
+});
 
 let server: Server;
 let baseUrl = "";
@@ -49,7 +58,7 @@ beforeEach(async () => {
       body += chunk.toString();
     });
     request.on("end", () => {
-      const input = JSON.parse(body) as { id?: string; name?: string; override?: { background?: string }; css?: string };
+      const input = requestInputSchema.parse(JSON.parse(body));
       mutations += 1;
       if (procedure === "settings.createTheme") {
         const id = `theme_fixture_${String(nextId).padStart(2, "0")}`;

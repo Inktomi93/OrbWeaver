@@ -1,8 +1,11 @@
 // The pure parsers behind `platform.ts`: each reads one OS tool's documented output shape into the shared
 // socket and process facts. No I/O and no platform read here, so every branch is provable with fixture text.
+import { isPlainObject } from "@orb/kit/guards";
 
 /** One TCP socket as the OS reports it: the local port, the peer (empty for a listener) and the owner pid
  *  when the tool could name it. */
+import { MS_PER_SECOND } from "@orb/kit/time";
+
 export interface SocketRow {
   readonly localPort: number;
   readonly peerHost: string;
@@ -113,7 +116,6 @@ const PS_PPID_COLUMN = 1;
 const PS_TIME_COLUMN = 2;
 const PS_COMMAND_COLUMN = 3;
 
-const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
@@ -401,10 +403,10 @@ export function parsePsProcesses(output: string): readonly ProcessEntry[] {
 }
 
 function cimRow(item: unknown): ProcessEntry | null {
-  if (typeof item !== "object" || item === null) {
+  if (!isPlainObject(item)) {
     return null;
   }
-  const row = item as Record<string, unknown>;
+  const row = item;
   const pid = row["ProcessId"];
   if (typeof pid !== "number") {
     return null;
@@ -460,9 +462,12 @@ export function parseCimCompletion(json: string, pid: number): ProcessCompletion
   if (parsed.length === 0) {
     return { kind: "gone" };
   }
-  const row = parsed[0] as Record<string, unknown> | null;
-  const identity = row?.["identity"];
-  return row?.["pid"] === pid && typeof identity === "string" && DECIMAL_RE.test(identity) ? { kind: "live", identity } : null;
+  const row: unknown = parsed[0];
+  if (!isPlainObject(row)) {
+    return null;
+  }
+  const identity = row["identity"];
+  return row["pid"] === pid && typeof identity === "string" && DECIMAL_RE.test(identity) ? { kind: "live", identity } : null;
 }
 
 /** The ordinary Linux `/proc` NUL-separated argv or environ blob as one space-joined string. */

@@ -10,7 +10,7 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { DeclaredCapability, DeclaredRoute } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, DIALECT, WIRE } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { RpgStateCaptureVehicle } from "@orb/contracts/rpg";
@@ -39,7 +39,7 @@ const NO_TOOLS = { toolCarriage: "none" } as const;
 // The room host's chat role bound to a row whose own server answers chat completions first and Responses second.
 async function bindSplitRow(harness: ServerTestHarness, host: Principal, responsesCarriesTools: boolean): Promise<void> {
   const routes: DeclaredRoute[] = [
-    { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: NO_TOOLS },
+    { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: NO_TOOLS },
     ...(responsesCarriesTools ? [] : [{ route: { wire: "openai-compat", api: "responses", path: null }, features: NO_TOOLS } as const]),
   ];
   const row = await harness.services.connection.create({
@@ -53,8 +53,8 @@ async function bindSplitRow(harness: ServerTestHarness, host: Principal, respons
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true, silencesProse: false } },
       server: { detectServer: false },
       ownRoutes: [
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-        { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
       ],
       routes,
     },
@@ -86,8 +86,8 @@ test("a room whose every route withholds tools keeps its trackers read-only", as
 const CHAT_ROUTE = { wire: "openai-compat", api: "chat-completions", path: null } as const;
 const RESPONSES_ROUTE = { wire: "openai-compat", api: "responses", path: null } as const;
 const OWN_ROUTES: DeclaredCapability["ownRoutes"] = [
-  { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
-  { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"] },
+  { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+  { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
 ];
 
 // A game room whose preset sends `params`, its host's chat role bound to a row of its own server's two routes. No state

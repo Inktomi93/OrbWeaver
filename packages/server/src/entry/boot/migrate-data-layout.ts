@@ -30,6 +30,7 @@ import {
   keeperRemedy,
   LEGACY_ENTRIES,
   LEGACY_SECRET_FILE_NAMES,
+  SESSION_SECRET_ENV,
 } from "#foundation/data-layout";
 import type { Env } from "#foundation/env/record";
 import type { Logger } from "#foundation/observability";
@@ -405,7 +406,7 @@ function logReport(root: string, layout: DataLayout, report: DataLayoutMigration
 function warnStrandedSessionSecret(root: string, deps: Pick<MigrateDataLayoutDeps, "layout" | "env" | "logger">): void {
   const { layout, logger } = deps;
   const sessionSecret = deps.env.SESSION_SECRET;
-  if (!layout.explicit.has("SESSION_SECRET") || sessionSecret === undefined) {
+  if (!layout.explicit.has(SESSION_SECRET_ENV) || sessionSecret === undefined) {
     return;
   }
   const path = join(root, LEGACY_SECRET_FILE_NAMES.sessionSecret);
@@ -417,7 +418,7 @@ function warnStrandedSessionSecret(root: string, deps: Pick<MigrateDataLayoutDep
     return;
   }
   getLog(logger).warn(
-    { root, legacyKeyfile: path, keptBy: "SESSION_SECRET" },
+    { root, legacyKeyfile: path, keptBy: SESSION_SECRET_ENV },
     `boot/data-layout: ${path} holds another session secret than the SESSION_SECRET in use, so every local password, session and live invite hashed with it no longer matches: ${keeperRemedy("SESSION_SECRET", path)}, or delete ${path} once nothing depends on it`,
   );
 }

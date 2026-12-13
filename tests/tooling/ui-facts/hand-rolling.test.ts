@@ -4,12 +4,44 @@ import process from "node:process";
 import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, plantDir, plantFile, test } from "@orb/testkit/tooling";
 import { vi } from "vitest";
-import type { Hit } from "../../../tooling/src/eslint/ui-classes/hand-model.ts";
-import { byPlace } from "../../../tooling/src/eslint/ui-classes/hand-model.ts";
+import { z } from "zod";
+import type { Hit, KeepCode } from "../../../tooling/src/eslint/ui-classes/hand-model.ts";
+import { byPlace, CATEGORIES, KEEP_REASONS, VERDICTS } from "../../../tooling/src/eslint/ui-classes/hand-model.ts";
 import { loadValueTokens } from "../../../tooling/src/eslint/ui-classes/tokens.ts";
 import { runUiFacts } from "../../../tooling/src/ui-facts/index.ts";
 import type { MigrationPlan } from "../../../tooling/src/ui-facts/migration.ts";
+import { readPlan } from "../../../tooling/src/ui-facts/migration.ts";
 import { plantTheme } from "./_theme.ts";
+
+const isKeepCode = (value: string): value is KeepCode => Object.hasOwn(KEEP_REASONS, value);
+
+// The census file has no reader of its own: `runUiFacts` writes `facts` as JSON. A hit's `where` and `layer` are closed
+// unions the census module does not export, so this schema spells them; annotating it `z.ZodType<Hit>` fails the
+// compile when a value it admits is one the census no longer writes, and the parse fails when the census writes one it lacks.
+const hitSchema: z.ZodType<Hit> = z.strictObject({
+  category: z.enum(CATEGORIES),
+  path: z.string(),
+  line: z.number(),
+  section: z.string(),
+  layer: z.enum(["client", "ui"]),
+  where: z.enum(["sheet", "query", "string", "constant", "timer", "prop", "class", "style", "element", "cluster"]),
+  detail: z.string(),
+  verdict: z.enum(VERDICTS),
+  match: z.string().nullable(),
+  owner: z.string(),
+  reason: z.string(),
+  keep: z.string().refine(isKeepCode).nullable(),
+  element: z
+    .strictObject({
+      source: z.string(),
+      name: z.string(),
+      carried: z.boolean(),
+      place: z.strictObject({ plain: z.boolean(), peers: z.array(z.string()), opaque: z.string().nullable(), column: z.number() }),
+      props: z.record(z.string(), z.string().nullable()),
+    })
+    .nullable(),
+});
+const censusFileSchema = z.looseObject({ handRolling: z.array(hitSchema) });
 
 const REPO_ROOT = join(import.meta.dirname, "../../..");
 const THEME = [
@@ -93,7 +125,7 @@ function census(root: string, only = "hand-rolling"): { readonly hits: readonly 
   } finally {
     write.mockRestore();
   }
-  const json = JSON.parse(readFileSync(join(root, "census/ui-facts.json"), "utf8")) as { readonly handRolling: readonly Hit[] };
+  const json = censusFileSchema.parse(JSON.parse(readFileSync(join(root, "census/ui-facts.json"), "utf8")));
   return { hits: json.handRolling, markdown: readFileSync(join(root, "census/ui-facts.md"), "utf8") };
 }
 
@@ -430,34 +462,58 @@ test("an edit to one primitive removes no row on another, however many doors com
 
 test("an arm that writes a part inside the component names no arm for a class on its root", ({ scratch }) => {
   const root = plantDir(scratch, "part-slot");
-  plant(root, { "components/uses.tsx": 'import { Row } from "@orb/ui/layout";\nexport const A = () => <Row className="sticky" />;' });
+  // The control is Flat: the same arm written on its root, so the census names the pin arm for its class.
+  plant(root, {
+    "components/uses.tsx": 'import { Flat, Row } from "@orb/ui/layout";\nexport const A = () => <><Row className="sticky" /><Flat className="sticky" /></>;',
+  });
   plantFile(
     root,
     "packages/ui/src/layout/variants.ts",
-    "export const rowVariants = tv({ slots: { root: '', label: '' }, variants: { pin: { top: { label: 'sticky top-0' }, flat: 'block-full' } } });",
+    [
+      "export const rowVariants = tv({ slots: { root: '', label: '' }, variants: { pin: { top: { label: 'sticky top-0' }, flat: 'block-full' } } });",
+      "export const flatVariants = tv({ variants: { pin: { top: 'sticky top-0', flat: 'block-full' } } });",
+    ].join("\n"),
   );
   plantFile(
     root,
     "packages/ui/src/layout/components.tsx",
-    "export function Row({ pin, className }) {\n  return <div className={rowVariants({ pin, className })} />;\n}",
+    [
+      "export function Row({ pin, className }) {\n  return <div className={rowVariants({ pin, className })} />;\n}",
+      "export function Flat({ pin, className }) {\n  return <div className={flatVariants({ pin, className })} />;\n}",
+    ].join("\n"),
   );
-  expect(census(root).hits.filter((hit) => hit.owner.includes("pin"))).toEqual([]);
+  const pinned = census(root).hits.filter((hit) => hit.detail === "sticky");
+  expect(pinned.map((hit) => [hit.element?.name, hit.owner])).toEqual([["Flat", "part of: flat.pin.top"]]);
 });
 
 test("an axis that writes only a part inside the component chooses nothing on its root", ({ scratch }) => {
   const root = plantDir(scratch, "slot-axis");
-  plant(root, { "components/uses.tsx": 'import { Row } from "@orb/ui/layout";\nexport const A = () => <Row className="text-center" />;' });
+  // The control is Flat: the same axis written on its root, so the census offers it a new arm for the class.
+  plant(root, {
+    "components/uses.tsx":
+      'import { Flat, Row } from "@orb/ui/layout";\nexport const A = () => <><Row className="text-center" /><Flat className="text-center" /></>;',
+  });
   plantFile(
     root,
     "packages/ui/src/layout/variants.ts",
-    "export const rowVariants = tv({ slots: { root: '', label: '' }, variants: { edge: { start: { label: 'text-start' }, end: { label: 'text-end' } } } });",
+    [
+      "export const rowVariants = tv({ slots: { root: '', label: '' }, variants: { edge: { start: { label: 'text-start' }, end: { label: 'text-end' } } } });",
+      "export const flatVariants = tv({ variants: { edge: { start: 'text-start', end: 'text-end' } } });",
+    ].join("\n"),
   );
   plantFile(
     root,
     "packages/ui/src/layout/components.tsx",
-    "export function Row({ edge, className }) {\n  return <div className={rowVariants({ edge, className })} />;\n}",
+    [
+      "export function Row({ edge, className }) {\n  return <div className={rowVariants({ edge, className })} />;\n}",
+      "export function Flat({ edge, className }) {\n  return <div className={flatVariants({ edge, className })} />;\n}",
+    ].join("\n"),
   );
-  expect(census(root).hits.filter((hit) => hit.detail === "text-center")).toEqual([]);
+  const centered = census(root).hits.filter((hit) => hit.detail === "text-center");
+  expect(centered.map((hit) => [hit.element?.name, hit.owner])).toEqual([
+    ["Row", "no axis: text-center on row"],
+    ["Flat", "new arm: flat.edge"],
+  ]);
 });
 
 test("a containing block is a coded keep, on a primitive with no arm that writes it and on one with an arm that does", ({ scratch }) => {
@@ -470,7 +526,7 @@ test("an arm worn whole is the arm's own row, never a part of it", ({ scratch })
   const root = plantDir(scratch, "part-whole");
   plantBoxes(root, SCROLL_DOOR, 'import { Box } from "@orb/ui/one";\nexport const B = () => <Box className="overflow-y-auto overscroll-contain sticky" />;');
   const hits = census(root).hits;
-  expect(hits.filter((hit) => hit.owner.startsWith("part of"))).toEqual([]);
+  expect(nonEmpty(hits).filter((hit) => hit.owner.startsWith("part of"))).toEqual([]);
   expect(hits.filter((hit) => hit.owner === "box.scroll").map((hit) => hit.line)).toEqual([2, 2, 2]);
 });
 
@@ -648,7 +704,7 @@ test("an arm of several families is a composition: it offers none of them as a c
     'import { Row } from "@orb/ui/layout";\nexport const A = () => <Row className="relative" />;\nexport const B = () => <Row className="p-row" />;',
   );
   const hits = census(root).hits;
-  expect(hits.filter((hit) => hit.detail === "relative" && hit.verdict !== "keep")).toEqual([]);
+  expect(nonEmpty(hits).filter((hit) => hit.detail === "relative" && hit.verdict !== "keep")).toEqual([]);
   expect(hits.filter((hit) => hit.detail === "p-row")).toMatchObject([{ verdict: "decide", owner: "new arm: row.inset" }]);
 });
 
@@ -675,13 +731,17 @@ test("a class held in a constant is judged on the element that wears it, and a p
 
 test("one constant worn by three elements is one class set, not a repeat", ({ scratch }) => {
   const root = plantDir(scratch, "constant-cluster");
+  const trio = 'className="flex-1 min-inline-0 truncate"';
   plant(root, {
     "components/uses.tsx": [
       'const MEDIA = "shrink-0 grow rounded-base overflow-hidden";',
       "export const A = () => <><img className={MEDIA} /><video className={MEDIA} /><audio className={MEDIA} /></>;",
     ].join("\n"),
+    // The control: another set written out three times is a repeat, so the census judged this tree's clusters.
+    "components/written.tsx": `export const B = () => <><span ${trio} /><span ${trio} /><span ${trio} /></>;`,
   });
-  expect(census(root).hits.filter((hit) => hit.category === "repeated-cluster")).toEqual([]);
+  const clusters = census(root).hits.filter((hit) => hit.category === "repeated-cluster");
+  expect(clusters.map(({ path }) => path)).toEqual(Array.from({ length: 3 }, () => `${FEATURE}/components/written.tsx`));
 });
 
 test("a side inset no arm writes stays a row, on a box or on a primitive that is no box", ({ scratch }) => {
@@ -782,7 +842,7 @@ test("a default arm, an arm key and a compared string are not class text", ({ sc
   );
   const classes = census(root).hits.filter((hit) => hit.category === "class-utility");
   // `border` and `border-2` are an arm key, a default, a condition and a comparison here, never a utility the file writes.
-  expect(classes.filter((hit) => hit.detail.startsWith("border"))).toEqual([]);
+  expect(nonEmpty(classes).filter((hit) => hit.detail.startsWith("border"))).toEqual([]);
   expect(classes.some((hit) => hit.detail === "p-row")).toBe(true);
 });
 
@@ -994,7 +1054,7 @@ function migrate(root: string, mode: "plan" | "prove", owner = "row.justify"): {
   }
 }
 
-const planOf = (root: string): MigrationPlan => JSON.parse(readFileSync(join(root, MAP), "utf8")) as MigrationPlan;
+const planOf = (root: string): MigrationPlan => readPlan(root, MAP);
 
 const MIGRATING = [
   'import { Row, Row as Line } from "@orb/ui/layout";',
@@ -1607,7 +1667,8 @@ test("a later axis the door fixes or leaves on its false arm counts, not the tab
     [
       `export const fooVariants = tv({ variants: { ${later} } });`,
       "export const flagVariants = tv({ variants: { first: { row: 'px-row' }, on: { true: 'px-section', false: 'px-block' } } });",
-      "export const ownVariants = tv({ variants: { clip: { true: 'truncate', false: 'text-clip whitespace-nowrap' } } });",
+      // `truncate` writes white-space itself and evicts `whitespace-nowrap`, so the winner here is `text-ellipsis`, which leaves it in place.
+      "export const ownVariants = tv({ variants: { clip: { true: 'text-ellipsis', false: 'text-clip whitespace-nowrap' } } });",
       "export const openVariants = tv({ variants: { focus: { true: ['outline-none', FOCUS_RING], false: '' } } });",
     ].join("\n"),
   );
@@ -1632,7 +1693,9 @@ test("a later axis the door fixes or leaves on its false arm counts, not the tab
   expect(reason("Fixed", "fixed.first", "px-row")).toBe("px-block from the later axis renders after the first slot and conflicts with px-row");
   expect(reason("Param", "param.first", "px-row")).toBe("px-block from the later axis renders after the first slot and conflicts with px-row");
   expect(reason("Flag", "flag.first", "px-row")).toBe("px-block from the on axis renders after the first slot and conflicts with px-row");
-  expect(reason("Own", "own.clip", "truncate")).toBe('default arm "false" writes whitespace-nowrap, which the class leaves in place and the prop would drop');
+  expect(reason("Own", "own.clip", "text-ellipsis")).toBe(
+    'default arm "false" writes whitespace-nowrap, which the class leaves in place and the prop would drop',
+  );
   expect(reason("Open", "open.focus", "outline-none")).toBe('arm "true" holds a name the reader cannot resolve, so it can write more than outline-none');
 });
 

@@ -2,9 +2,9 @@
 // @subject packages/inference/src/backends/agent-sdk/runner.ts
 
 import type { Wire } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { PROVIDER_ERROR_KINDS } from "#inference/contract/errors.ts";
-
 import { CONFORMANCE_WIRES, cellTest, driveStructuredMalformed, settledProviderError } from "./runtime.fixtures.ts";
 
 for (const wire of CONFORMANCE_WIRES) {
@@ -23,7 +23,7 @@ for (const wire of CONFORMANCE_WIRES) {
 }
 
 cellTest("agent-sdk", "structured", "the missing structured_output frame is named, not collapsed to a blank item", async () => {
-  const { error } = await settledProviderError(() => driveStructuredMalformed("agent-sdk"));
+  const { error } = await settledProviderError(() => driveStructuredMalformed(WIRE.agentSdk));
   // The agent-sdk wire is the one that can tell "the turn succeeded but produced no structured frame" apart
   // from "the transport broke", and it must say so rather than serialise `undefined` into the item's text.
   expect(error?.kind, "a turn with no structured_output frame is a structurally-invalid RESPONSE").toBe("invalid");
@@ -69,7 +69,7 @@ const ANTHROPIC_UNPARSABLE = [
 
 for (const { event, events, kind } of ANTHROPIC_UNPARSABLE) {
   cellTest("anthropic-messages", "structured", `${event} that quotes a transient word is not retried`, async () => {
-    const { error } = await settledProviderError(() => driveStructuredMalformed("anthropic-messages", events));
+    const { error } = await settledProviderError(() => driveStructuredMalformed(WIRE.anthropicMessages, events));
     expect(error?.kind).toBe(kind);
     expect(error?.retryable).toBe(false);
   });

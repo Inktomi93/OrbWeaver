@@ -28,6 +28,7 @@ import {
   unpricedReasonSchema,
 } from "../inference/usage.ts";
 import type { Wire } from "../inference/wires.ts";
+import { WIRE } from "../inference/wires.ts";
 import type { WordCutCounts } from "../word-lists/index.ts";
 import { wordCutCountsOf, wordCutCountsSchema, wordCutSchema } from "../word-lists/index.ts";
 import { messageKindSchema, messageRoleSchema } from "./participants.ts";
@@ -353,7 +354,7 @@ export function variantRunFactsOf(
   readonly reportedContextFill: ReportedContextFill | null;
 } {
   const provider = metadata?.providerMetadata;
-  const sdk = provider?.wire === "agent-sdk" ? provider : null;
+  const sdk = provider?.wire === WIRE.agentSdk ? provider : null;
   const reach = metadata?.[VARIANT_METADATA_OUTPUT_CAP_KEY];
   return {
     outputCapReached: reach === OUTPUT_CAP_REACH.carried || (reach === OUTPUT_CAP_REACH.lastContinue && !continuationUndone) || sdk?.outputCapReached === true,

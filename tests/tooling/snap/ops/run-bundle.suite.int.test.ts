@@ -7,6 +7,7 @@ import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { InstrumentArtifactMetadata } from "@orb/tooling/floor/artifacts/artifact-out";
 import { beginInstrumentRun, finishInstrumentRun, registerInstrumentArtifact } from "@orb/tooling/floor/artifacts/artifact-out";
+import { runIdSchema } from "@orb/tooling/floor/artifacts/run-retention";
 import type { BrowserDiagnostic } from "@orb/tooling/floor/browser/browser-diagnostics";
 import { summarizeOrbConsoleCompleteness } from "@orb/tooling/floor/browser/browser-diagnostics";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
@@ -14,7 +15,7 @@ import { installOutputSink } from "@orb/tooling/floor/cli/log";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { BOX_LOAD_ENV } from "@orb/tooling/floor/host/load-budget";
 import { vi } from "vitest";
-import type { InstrumentEvidenceScope } from "../../../../tooling/src/floor/artifacts/artifact-scope.ts";
+import { z } from "zod";
 import { aggregateScope, artifactRef, exactScope, factBatchId, scopeMatches } from "../../../../tooling/src/floor/artifacts/artifact-scope.ts";
 import { FILMSTRIP_LIMITS } from "../../../../tooling/src/snap/contract/filmstrip.ts";
 import { snapArmFact } from "../../../../tooling/src/snap/contract/run-facts.ts";
@@ -35,7 +36,7 @@ import {
   registerSnapSessionProvenance,
   writeSnapDiagnosticEvidence,
 } from "../../../../tooling/src/snap/ops/run-bundle.ts";
-import { listSnapRunIndices, printSnapReports, resolveSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
+import { listSnapRunIndices, printSnapReports, readSnapRunIndex, resolveSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 
 const CLI_TIMEOUT_MS = scaledBudget(120_000);
@@ -46,106 +47,10 @@ const QUIET_BOX = "0.2/24";
 const PLANTED_STARTED_AT = "2026-09-03T12:00:00.000Z";
 vi.setConfig({ testTimeout: CLI_TIMEOUT_MS, hookTimeout: CLI_TIMEOUT_MS });
 
-interface RunIndex {
-  readonly v: number;
-  readonly identity: {
-    readonly runId: string;
-    readonly checkout: string;
-    readonly root: string;
-    readonly indexPath: string;
-    readonly slotPath: string;
-    readonly checkouts: {
-      readonly primary: { readonly name: string; readonly path: string; readonly rootRelativePath: string };
-      readonly subject: { readonly kind: string; readonly name: string; readonly path: string; readonly rootRelativePath: string };
-    };
-    readonly sha: string;
-    readonly dirty: { readonly state: string; readonly digest: string | null };
-    readonly gitFailures?: readonly { readonly field: string; readonly detail: string }[];
-  };
-  readonly process: { readonly argv: readonly string[]; readonly finishedAt: string; readonly lane: string | null; readonly agent: string | null };
-  readonly provenance: {
-    readonly session: string | null;
-    readonly sessionCall: number | null;
-    readonly evidenceWindow: number | null;
-    readonly sessionBinding: { readonly kind: string; readonly url: string } | null;
-    readonly stage:
-      | string
-      | {
-          readonly mode: string;
-          readonly state: string;
-          readonly ownerCheckout: string | null;
-          readonly band: number | null;
-          readonly ref: string | null;
-          readonly binding: { readonly kind: string; readonly url: string } | null;
-          readonly failure: string | null;
-        };
-    readonly concurrency: readonly string[];
-  };
-  readonly verdict: {
-    readonly exit: number;
-    readonly state: string;
-    readonly arms: readonly {
-      readonly arm: string;
-      readonly state: string;
-      readonly source: string;
-      readonly lifetime: string;
-      readonly detail: string | null;
-    }[];
-  };
-  readonly resultPairs: readonly (readonly [string, string])[];
-  readonly results?: {
-    readonly batches: readonly {
-      readonly arms: readonly {
-        readonly arm: string;
-        readonly artifacts: readonly string[];
-        readonly data: { readonly state: string };
-      }[];
-    }[];
-  };
-  readonly diagnostics: {
-    readonly state: string;
-    readonly totals: { readonly dropped: number; readonly complete: boolean } | null;
-    readonly records: { readonly total: number; readonly limitEvents: number; readonly complete: boolean };
-    readonly recordArtifacts: readonly string[];
-    readonly rawChannels?: readonly { readonly channel: string; readonly artifact: string; readonly records: number | null; readonly complete: boolean }[];
-  };
-  readonly artifacts: readonly {
-    readonly path: string;
-    readonly relativePath: string;
-    readonly bytes: number;
-    readonly producer: string;
-    readonly producerArm?: string | null;
-    readonly channel?: string;
-    readonly mediaType?: string;
-    readonly role: string;
-    readonly completeness: string;
-    readonly completenessDetail?: string;
-    readonly scope: InstrumentEvidenceScope;
-    readonly records?: number | null;
-    readonly limits?: readonly { readonly source: string; readonly complete: boolean; readonly events: readonly unknown[] }[];
-    readonly declaration?: string;
-  }[];
-  readonly findings: readonly {
-    readonly severity: string;
-    readonly arms: readonly string[];
-    readonly channels: readonly string[];
-    readonly what: string;
-    readonly where: string;
-    readonly evidence: readonly {
-      readonly source: string;
-      readonly artifact: string;
-      readonly scope: InstrumentEvidenceScope;
-    }[];
-    readonly confidence: string;
-    readonly completeness: string;
-    readonly conflicts: readonly string[];
-    readonly occurrences: number;
-    /** WHETHER THE ROW VOTED (item 4) — and the field the load-suspect annotation is read by:
-     *  `counted: false` with `reason: "load-suspect"` is a measured number nothing may promote. */
-    readonly disposition: { readonly counted: boolean; readonly reason: string };
-    readonly next: string;
-  }[];
-}
+const corePopulationSchema = z.object({ records: z.number(), dropped: z.number().nullable(), complete: z.boolean(), basis: z.string() });
+const corePopulationsSchema = z.object({
+  populations: z.object({ pageErrors: corePopulationSchema, failedRequests: corePopulationSchema, captures: corePopulationSchema }),
+});
 
 const DECLARED_JSON: InstrumentArtifactMetadata = {
   producer: "snap",
@@ -232,7 +137,12 @@ async function openSlot(
   await writeFile(join(dir, ".inflight"), `${JSON.stringify({ startedAt: PLANTED_STARTED_AT })}\n`);
   return {
     dir,
-    completion: { slot: { instrument: "snap", runId, dir, relDir: join("reports", "runs", "snap", runId), racing }, root, exit: EXIT.clean, error: null },
+    completion: {
+      slot: { instrument: "snap", runId: runIdSchema.parse(runId), dir, relDir: join("reports", "runs", "snap", runId), racing },
+      root,
+      exit: EXIT.clean,
+      error: null,
+    },
   };
 }
 
@@ -292,7 +202,7 @@ test("a completed run writes a self-consistent index and its receipt READ comman
     env: { [RUN_LANE_ENV]: lane, [RUN_AGENT_ENV]: "bundle-agent", [BOX_LOAD_ENV]: QUIET_BOX },
   });
   const path = indexPath(run.stdout);
-  const index = JSON.parse(await readFile(path, "utf8")) as RunIndex;
+  const index = await readSnapRunIndex(path);
   expect(index.v).toBe(1);
   expect(path).toContain(index.identity.runId);
   expect(index.identity.root).toBe(repoRoot);
@@ -327,13 +237,7 @@ test("a completed run writes a self-consistent index and its receipt READ comman
   expect(armFacts.find((fact) => fact.arm === "map")?.artifacts).toEqual(["evidence/map.json", captureManifest?.relativePath]);
   const coreArtifact = index.artifacts.find((artifact) => artifact.relativePath === "evidence/core-capture.json");
   expect(coreArtifact).toMatchObject({ completeness: "bounded", completenessDetail: expect.stringContaining("latest-per-URL") });
-  const core = JSON.parse(await readFile(coreArtifact?.path ?? "missing-core-capture", "utf8")) as {
-    readonly populations: {
-      readonly pageErrors: Readonly<Record<string, unknown>>;
-      readonly failedRequests: Readonly<Record<string, unknown>>;
-      readonly captures: Readonly<Record<string, unknown>>;
-    };
-  };
+  const core = corePopulationsSchema.parse(JSON.parse(await readFile(coreArtifact?.path ?? "missing-core-capture", "utf8")));
   expect(core.populations).toEqual({
     pageErrors: { records: 0, dropped: 0, complete: true, basis: "all-observed" },
     failedRequests: { records: 0, dropped: null, complete: false, basis: "latest-per-url" },
@@ -447,9 +351,10 @@ test("THE INVERSE: a load-suspect arm annotates the same clean run — one uncou
     parseSnapArgs(["--no-shot", "--no-deadcss"]),
     diskSafeArgv(["snap", "--file", "loaded.html", "--no-shot", "--no-deadcss"]),
   );
-  const index = JSON.parse(await readFile(path, "utf8")) as RunIndex;
+  const index = await readSnapRunIndex(path);
 
-  const annotations = index.findings.filter((finding) => finding.severity === "annotation");
+  const findings = index.findings ?? [];
+  const annotations = findings.filter((finding) => finding.severity === "annotation");
   expect(annotations).toHaveLength(1);
   expect(annotations[0]).toMatchObject({
     arms: ["app-snapshot"],
@@ -462,7 +367,7 @@ test("THE INVERSE: a load-suspect arm annotates the same clean run — one uncou
   expect(index.resultPairs.find(([key]) => key === "load")?.[1]).toBe("96.0/24(planted)");
   expect(index.resultPairs.find(([key]) => key === "app-snapshot")?.[1]).toBe("load-suspect");
   // The label is the ONLY difference: nothing failed, nothing refused.
-  expect(index.findings.filter((finding) => finding.severity !== "annotation")).toEqual([]);
+  expect(nonEmpty(findings).filter((finding) => finding.severity !== "annotation")).toEqual([]);
   const report = await runCli("snap", ["--report", path, "--problems"]);
   await expect(report).toExitWith(EXIT.clean);
   expect(report.stdout).toContain("FINDING      annotation | load-suspect: planted loaded-box reading");
@@ -485,8 +390,8 @@ test("same-SHA worktrees retain checkout and byte-sensitive dirty identity; exac
   const linkedSlot = await openSlot(linked, "collision");
   registerSnapResultPairs([["app-snapshot", "measured"]]);
   const linkedPath = await completeSnapRun(linkedSlot.completion, parseSnapArgs([]), diskSafeArgv(["snap"]));
-  const main = JSON.parse(await readFile(mainPath, "utf8")) as RunIndex;
-  const sibling = JSON.parse(await readFile(linkedPath, "utf8")) as RunIndex;
+  const main = await readSnapRunIndex(mainPath);
+  const sibling = await readSnapRunIndex(linkedPath);
 
   expect(main.identity.sha).toBe(sibling.identity.sha);
   expect(main.identity.root).toBe(root);
@@ -518,7 +423,7 @@ test("same-SHA worktrees retain checkout and byte-sensitive dirty identity; exac
   const absentSlot = await openSlot(root, "static-absent");
   registerSnapResultPairs([["app-snapshot", "absent"]]);
   const absentPath = await completeSnapRun(absentSlot.completion, parseSnapArgs([]), diskSafeArgv(["snap", "--file", "static.html"]));
-  const absent = JSON.parse(await readFile(absentPath, "utf8")) as RunIndex;
+  const absent = await readSnapRunIndex(absentPath);
   expect(absent.verdict.arms.find((arm) => arm.arm === "app-snapshot")).toMatchObject({
     state: "refused",
     detail: "enabled arm emitted no typed fact",
@@ -606,7 +511,7 @@ test("failed Git identity reads are unknown with field-level failures rather tha
   const slot = await openSlot(root, "unknown-source");
   registerSnapResultPairs([["app-snapshot", "measured"]]);
   const path = await completeSnapRun(slot.completion, parseSnapArgs([]), diskSafeArgv(["snap"]));
-  const index = JSON.parse(await readFile(path, "utf8")) as RunIndex;
+  const index = await readSnapRunIndex(path);
   expect(index.identity).toMatchObject({
     sha: "unavailable",
     ref: "unavailable",
@@ -634,17 +539,16 @@ test("browser-free reader preserves explicit early-v1 compatibility while curren
   const slot = await openSlot(root, "legacy-v1");
   registerSnapResultPairs([["app-snapshot", "absent"]]);
   const path = await completeSnapRun(slot.completion, parseSnapArgs([]), diskSafeArgv(["snap"]));
-  const current = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
-  const identity = current["identity"] as Record<string, unknown>;
-  identity["indexPath"] = undefined;
-  identity["slotPath"] = undefined;
-  identity["checkouts"] = undefined;
-  const provenance = current["provenance"] as Record<string, unknown>;
-  provenance["stage"] = "live";
-  const diagnostics = current["diagnostics"] as Record<string, unknown>;
-  diagnostics["counts"] = undefined;
-  diagnostics["rawChannels"] = undefined;
-  await writeFile(path, `${JSON.stringify(current, null, 2)}\n`);
+  const current = await readSnapRunIndex(path);
+  // An early-v1 index lacks the allocation-owned identity, the typed stage receipt and the diagnostic inventory;
+  // `undefined` members drop out of the serialization.
+  const legacy = {
+    ...current,
+    identity: { ...current.identity, indexPath: undefined, slotPath: undefined, checkouts: undefined },
+    provenance: { ...current.provenance, stage: "live" },
+    diagnostics: { ...current.diagnostics, counts: undefined, rawChannels: undefined },
+  };
+  await writeFile(path, `${JSON.stringify(legacy, null, 2)}\n`);
 
   const report = await runCli("snap", ["--report", path, "--all"]);
   await expect(report).toExitWith(EXIT.clean);
@@ -784,7 +688,7 @@ test("multi-arm diagnostics round-trip preserves severity/caps and keeps trace.z
   } finally {
     releaseReceipt();
   }
-  const index = JSON.parse(await readFile(path, "utf8")) as RunIndex;
+  const index = await readSnapRunIndex(path);
 
   expect(index.diagnostics).toMatchObject({ state: "incomplete", totals: { dropped: 4, complete: false }, records: { total: 25 } });
   expect(index.artifacts.filter((artifact) => artifact.role === "primary").length).toBeGreaterThan(6);
@@ -821,7 +725,8 @@ test("multi-arm diagnostics round-trip preserves severity/caps and keeps trace.z
   // touched it, while the run itself printed `50 of 55`. The population was 55 both before and after the
   // dedup fix, so no count could ever have fenced that regression; the assertion that CAN is the one
   // below, which names the row by its arm.
-  const expectedFindings = index.findings.length;
+  const findings = index.findings ?? [];
+  const expectedFindings = findings.length;
   expect(receiptLines).toContain(
     `FINDINGS   omitted=${String(expectedFindings - 5)} of ${String(expectedFindings)}; full population in run.json and READ below`,
   );
@@ -831,19 +736,18 @@ test("multi-arm diagnostics round-trip preserves severity/caps and keeps trace.z
   // now plants, `ARM_ATTRIBUTED_TEXT`) is allowed to count as "a producer already described this arm".
   // Pre-fix that annotation deleted this row; the count did not move, which is exactly why a bare
   // `omitted=N of M` could not see it.
-  const deadCssRow = index.findings.find((row) => row.severity === "error" && row.arms.includes("dead-css"));
-  expect(
-    deadCssRow?.what,
-    `no dead-css problem row in:\n${index.findings.map((row) => `${row.severity} ${row.arms.join(",")} ${row.what}`).join("\n")}`,
-  ).toContain("enabled arm emitted no typed fact");
+  const deadCssRow = findings.find((row) => row.severity === "error" && row.arms.includes("dead-css"));
+  expect(deadCssRow?.what, `no dead-css problem row in:\n${findings.map((row) => `${row.severity} ${row.arms.join(",")} ${row.what}`).join("\n")}`).toContain(
+    "enabled arm emitted no typed fact",
+  );
   // …and the annotation it must NOT be suppressed by is really in the population, so the fence above is
   // asserting over the fixture we think it is.
-  expect(index.findings.some((row) => row.severity === "annotation" && row.arms.includes("dead-css"))).toBe(true);
+  expect(findings.some((row) => row.severity === "annotation" && row.arms.includes("dead-css"))).toBe(true);
   // THE OTHER DIRECTION. `motion` IS described by its own analyzer problem row, so it gets exactly one
   // error row — the producer's. Without this the suite would pass with the dedup disabled entirely (a
   // derived denominator moves with the population, so no count can catch that), and a fence that only
   // bites one way is half an instrument.
-  const motionRows = index.findings.filter((row) => row.severity === "error" && row.arms.includes("motion"));
+  const motionRows = findings.filter((row) => row.severity === "error" && row.arms.includes("motion"));
   expect(motionRows).toHaveLength(1);
   expect(motionRows[0]?.what).toContain("motion-evidence");
   expect(receiptLines).toContain(`FORENSICS  open the raw chromium-trace at ${chromiumTracePath}`);
@@ -930,7 +834,7 @@ test("named session on an isolated stage preserves multi-context diagnostic iden
   });
   registerSnapResultPairs([["app-snapshot", "measured"]]);
   const path = await completeSnapRun(slot.completion, parseSnapArgs(["--session", "p-isolated"]), diskSafeArgv(["snap", "--session", "p-isolated"]));
-  const index = JSON.parse(await readFile(path, "utf8")) as RunIndex;
+  const index = await readSnapRunIndex(path);
 
   expect(index.identity).toMatchObject({
     indexPath: path,
@@ -999,7 +903,7 @@ test("a slot holds one diagnostic artifact per capture — distinct names, a rep
 
   registerSnapResultPairs([["app-snapshot", "measured"]]);
   const runIndexPath = await completeSnapRun(slot.completion, parseSnapArgs([]), diskSafeArgv(["snap", "--matrix"]));
-  const index = JSON.parse(await readFile(runIndexPath, "utf8")) as RunIndex;
+  const index = await readSnapRunIndex(runIndexPath);
   expect(index.diagnostics.recordArtifacts).toEqual(expect.arrayContaining([...paths]));
   expect(index.diagnostics.records.total).toBe(3);
   // Attribution is per ARTIFACT: a raw channel row that named only the first file would credit cell v02's
@@ -1186,9 +1090,10 @@ test("composite findings correlate the same unsafe-port failure across diagnosti
   ]);
   const opts = { ...parseSnapArgs(["--requests"]), interactionPerf: true } satisfies Args;
   const path = await completeSnapRun({ ...slot.completion, exit: EXIT.violations }, opts, diskSafeArgv(["snap", "--requests", "--perf"]));
-  const index = JSON.parse(await readFile(path, "utf8")) as RunIndex;
+  const index = await readSnapRunIndex(path);
 
-  const unsafe = index.findings.find((finding) => finding.what.includes("ERR_UNSAFE_PORT"));
+  const findings = index.findings ?? [];
+  const unsafe = findings.find((finding) => finding.what.includes("ERR_UNSAFE_PORT"));
   expect(unsafe).toMatchObject({
     severity: "error",
     arms: ["requests"],
@@ -1205,30 +1110,30 @@ test("composite findings correlate the same unsafe-port failure across diagnosti
   // An instrumentation line is TYPED at the producer: the `%c` timestamp prefix and the trailing
   // colour arguments are terminal configuration, not evidence, and carrying them cost ~250 bytes a row.
   // The attribution (arm + channel) is unchanged; what the row SAYS is now the reading.
-  const perfRow = index.findings.find((finding) => finding.what.startsWith("perf slow commit Region"));
+  const perfRow = findings.find((finding) => finding.what.startsWith("perf slow commit Region"));
   expect(perfRow).toMatchObject({ severity: "annotation", arms: ["react-profile"], channels: ["orb-attribution"] });
   expect(perfRow?.what).toBe("perf slow commit Region value=31ms");
-  expect(index.findings.find((finding) => finding.what.startsWith("input click #save"))).toMatchObject({
+  expect(findings.find((finding) => finding.what.startsWith("input click #save"))).toMatchObject({
     severity: "annotation",
     arms: ["interaction-perf"],
     channels: ["orb-attribution"],
   });
   // Narrow on purpose: only an ATTRIBUTED instrumentation line is re-typed. Ordinary console prose that
   // happens to carry the same words keeps its own text verbatim (the negative control two rows below).
-  expect(nonEmpty(index.findings.filter((finding) => finding.channels.includes("orb-attribution"))).some((finding) => finding.what.includes("color:red"))).toBe(
+  expect(nonEmpty(findings.filter((finding) => finding.channels.includes("orb-attribution"))).some((finding) => finding.what.includes("color:red"))).toBe(
     false,
   );
-  expect(index.findings.find((finding) => finding.what.startsWith("User preference: [perf]"))).toMatchObject({
+  expect(findings.find((finding) => finding.what.startsWith("User preference: [perf]"))).toMatchObject({
     severity: "warning",
     arms: [],
     channels: ["browser-diagnostics"],
   });
-  expect(index.findings.find((finding) => finding.what.includes("ring copy is not"))).toMatchObject({
+  expect(findings.find((finding) => finding.what.includes("ring copy is not"))).toMatchObject({
     severity: "warning",
     arms: [],
     channels: ["browser-diagnostics"],
   });
-  expect(index.findings.find((finding) => finding.what.startsWith("click-duration-ms"))).toMatchObject({
+  expect(findings.find((finding) => finding.what.startsWith("click-duration-ms"))).toMatchObject({
     severity: "annotation",
     arms: ["interaction-perf"],
     channels: ["interaction-perf"],
@@ -1288,7 +1193,7 @@ test("a malformed core completeness receipt is an explicit indexed problem rathe
   }
   registerSnapResultPairs([["app-snapshot", "measured"]]);
   const path = await completeSnapRun(slot.completion, parseSnapArgs([]), diskSafeArgv(["snap"]));
-  const index = JSON.parse(await readFile(path, "utf8")) as RunIndex;
+  const index = await readSnapRunIndex(path);
   expect(index.verdict).toMatchObject({ exit: EXIT.clean, state: "passed" });
   expect(index.findings).toEqual([
     expect.objectContaining({
@@ -1329,7 +1234,7 @@ test("interrupted session runs synthesize terminal evidence, indices are immutab
     },
   });
   const path = await completeSnapRun(interrupted, opts, diskSafeArgv(["snap", "--react-profile"]));
-  const index = JSON.parse(await readFile(path, "utf8")) as RunIndex;
+  const index = await readSnapRunIndex(path);
 
   expect(index.verdict).toMatchObject({ exit: EXIT.toolError, state: "refused" });
   expect(index.resultPairs).toEqual([
@@ -1423,7 +1328,7 @@ test("refusal after slot is indexed with a truthful terminal verdict", async ({ 
   const run = await runCli("snap", ["--file", missing, "--text"], { timeoutMs: CLI_TIMEOUT_MS });
   await expect(run).toExitWith(EXIT.violations);
   const path = indexPath(run.stdout);
-  const index = JSON.parse(await readFile(path, "utf8")) as RunIndex;
+  const index = await readSnapRunIndex(path);
   expect(index.verdict.exit).not.toBe(EXIT.clean);
   expect(index.verdict.arms.some((arm) => arm.state === "refused" || arm.state === "failed")).toBe(true);
   expect(run.stdout.trimEnd().split("\n").at(-1)).toContain(`index=${path}`);
@@ -1531,67 +1436,29 @@ test("a real over-cap filmstrip receipt survives the declaration reader — a du
   expect(declared?.limits?.[0]?.events).toContainEqual(expect.objectContaining({ kind: "duration-cap", original: overCapMs }));
 });
 
-function firstDiagnosticRecord(artifact: Record<string, unknown>): Record<string, unknown> {
-  const records = artifact["records"];
-  const first = Array.isArray(records) ? records[0] : undefined;
-  if (typeof first !== "object" || first === null) {
-    throw new Error("planted diagnostic artifact has no first record");
-  }
-  return first as Record<string, unknown>;
-}
-
 test("diagnostic disk evidence rejects noncanonical identity and incomplete measured-limit receipts", async ({ scratch }) => {
   const safe = redactBrowserDiagnostics([diagnostic(0)]);
-  const malformedRows: readonly (readonly [string, (artifact: Record<string, unknown>) => void])[] = [
-    [
-      "origin",
-      (artifact): void => {
-        firstDiagnosticRecord(artifact)["origin"] = "console-ish";
-      },
-    ],
-    [
-      "level",
-      (artifact): void => {
-        firstDiagnosticRecord(artifact)["level"] = "fatal";
-      },
-    ],
-    [
-      "timestamp",
-      (artifact): void => {
-        firstDiagnosticRecord(artifact)["timestamp"] = -1;
-      },
-    ],
-    [
-      "context",
-      (artifact): void => {
-        firstDiagnosticRecord(artifact)["contextIndex"] = -1;
-      },
-    ],
-    [
-      "policy",
-      (artifact): void => {
-        const receipt = firstDiagnosticRecord(artifact)["_orbMeasuredLimit"] as Record<string, unknown>;
-        receipt["policy"] = { maxDepth: 1 };
-      },
-    ],
+  const batch = { v: 1, records: safe.records, _orbMeasuredLimit: safe._orbMeasuredLimit };
+  const first = present(safe.records[0]);
+  const withFirstRecord = (patch: Readonly<Record<string, unknown>>): unknown => ({
+    ...batch,
+    records: batch.records.map((record, position) => (position === 0 ? { ...record, ...patch } : record)),
+  });
+  const malformedRows: readonly (readonly [string, unknown])[] = [
+    ["origin", withFirstRecord({ origin: "console-ish" })],
+    ["level", withFirstRecord({ level: "fatal" })],
+    ["timestamp", withFirstRecord({ timestamp: -1 })],
+    ["context", withFirstRecord({ contextIndex: -1 })],
+    ["policy", withFirstRecord({ _orbMeasuredLimit: { ...first._orbMeasuredLimit, policy: { maxDepth: 1 } } })],
     [
       "event",
-      (artifact): void => {
-        const receipt = firstDiagnosticRecord(artifact)["_orbMeasuredLimit"] as Record<string, unknown>;
-        receipt["events"] = [{ kind: "unknown", path: "$.text", original: 1, retained: 1, omitted: -1 }];
-      },
+      withFirstRecord({
+        _orbMeasuredLimit: { ...first._orbMeasuredLimit, events: [{ kind: "unknown", path: "$.text", original: 1, retained: 1, omitted: -1 }] },
+      }),
     ],
-    [
-      "batch-policy",
-      (artifact): void => {
-        const receipt = artifact["_orbMeasuredLimit"] as Record<string, unknown>;
-        receipt["policy"] = { maxDepth: 1 };
-      },
-    ],
+    ["batch-policy", { ...batch, _orbMeasuredLimit: { ...batch._orbMeasuredLimit, policy: { maxDepth: 1 } } }],
   ];
-  for (const [name, mutate] of malformedRows) {
-    const artifact = structuredClone({ v: 1, records: safe.records, _orbMeasuredLimit: safe._orbMeasuredLimit }) as Record<string, unknown>;
-    mutate(artifact);
+  for (const [name, artifact] of malformedRows) {
     const path = join(scratch, `diagnostic-${name}.json`);
     await writeFile(path, `${JSON.stringify(artifact)}\n`);
     await expect(readSnapDiagnosticArtifact(path), name).rejects.toThrow("not browser-diagnostics artifact v1");

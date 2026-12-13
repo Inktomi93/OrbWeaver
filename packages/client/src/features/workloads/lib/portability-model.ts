@@ -11,7 +11,7 @@ import { PORTABILITY_ROUTES, PORTABLE_KINDS, settingNoteSchema, WHOLE_LIBRARY_ON
 import { isPlainObject } from "@orb/kit/guards";
 import type { TreeImportPlan } from "#data";
 import { skippedByReason } from "#data";
-import { cardBooksNotLinkedNote, cardImportFailedDetail, cardImportRefusalLine, IN_LIBRARY_DETAIL, inLibraryClause } from "#lib";
+import { cardBooksNotLinkedNote, cardImportFailedDetail, cardImportRefusalLine, DATABANK_SECTION_LABEL, IN_LIBRARY_DETAIL, inLibraryClause } from "#lib";
 import {
   IMPORT_LEFT_BEHIND_NAMED_MAX,
   IMPORT_LEFT_ON_DISK_PHRASE,
@@ -80,7 +80,7 @@ export const PORTABLE_KIND_LABELS: Record<PortableKind, string> = {
   "world-info": "World info",
   regex: "Regex scripts",
   "word-lists": "Word lists",
-  databank: "Databank",
+  databank: DATABANK_SECTION_LABEL,
   preset: "Presets",
   theme: "Themes",
   "user-settings": "Settings",

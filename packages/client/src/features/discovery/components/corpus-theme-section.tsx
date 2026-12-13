@@ -7,6 +7,7 @@ import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import type { Trpc } from "#data";
 import { selectCorpusArtifact, useSelectedCorpusDestination } from "#state";
+import { CORPUS_STAGE_LABELS } from "../lib/corpus-control-names.ts";
 
 type ThemeRow = inferOutput<Trpc["discovery"]["home"]>["sceneThemes"][number];
 
@@ -22,7 +23,7 @@ export function CorpusThemeSection({
     return null;
   }
   return (
-    <Section kicker="Story themes" level={2}>
+    <Section kicker={CORPUS_STAGE_LABELS.storyThemes} level={2}>
       {[
         { label: "Scenes", rows: sceneThemes },
         { label: "Arcs", rows: arcThemes },

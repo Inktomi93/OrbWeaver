@@ -3,6 +3,7 @@
 // enumeration, with every rule filtered out and a parser that reads nothing, so no typed program loads.
 // @subject scripts/eslint-parts.ts
 import { join, relative } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { TEST_WORLDS, worldSpecs } from "@orb/tooling/floor/testing/test-worlds";
 import { ESLint } from "eslint";
@@ -46,14 +47,14 @@ test("pre-push and the contributor workflow lint the whole tree through the part
   const contributor = runLines(repoRoot, "contributor");
   expect(contributor).toContain(PARTS_COMMAND);
   // A bare `pnpm lint:eslint` line there is a whole-tree run in one process, the form that exhausts its heap.
-  expect(contributor.filter((line) => line === `pnpm ${ESLINT_LINT_SCRIPT}` || line.startsWith(`pnpm ${ESLINT_LINT_SCRIPT} `))).toEqual([]);
+  expect(nonEmpty(contributor).filter((line) => line === `pnpm ${ESLINT_LINT_SCRIPT}` || line.startsWith(`pnpm ${ESLINT_LINT_SCRIPT} `))).toEqual([]);
 });
 
 test("the parts lint every file a whole-tree run lints, and no file twice", { timeout: 300_000 }, async ({ repoRoot }) => {
   const whole = await enumeratedFiles(repoRoot, { targets: ["."], ignorePatterns: [] });
   const byPart = await Promise.all(ESLINT_PARTS.map((part) => enumeratedFiles(repoRoot, part)));
   const linted = byPart.flat();
-  const twice = linted.filter((file, index) => linted.indexOf(file) !== index);
+  const twice = nonEmpty(linted).filter((file, index) => linted.indexOf(file) !== index);
   expect(whole.length).toBeGreaterThan(0);
   expect(twice).toEqual([]);
   expect(linted.toSorted()).toEqual(whole.toSorted());

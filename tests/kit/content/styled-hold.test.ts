@@ -4,6 +4,7 @@
 
 import type { StyledHoldSegment } from "@orb/kit/content";
 import { scanStyledHold, stripStyleElements, stripTags } from "@orb/kit/content";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { readLinearTime } from "@orb/testkit/node/helpers";
 
@@ -106,7 +107,7 @@ test("a real preset reply shows its prose and none of its protocol, at every len
   for (let length = 1; length <= SOLA_REPLY.length; length += 1) {
     const shown = shownText(SOLA_REPLY.slice(0, length));
     expect(
-      SOLA_PROTOCOL.filter((marker) => shown.includes(marker)),
+      nonEmpty(SOLA_PROTOCOL).filter((marker) => shown.includes(marker)),
       `at ${length}`,
     ).toEqual([]);
     expect(shown, `at ${length}`).not.toMatch(/[<>]/u);

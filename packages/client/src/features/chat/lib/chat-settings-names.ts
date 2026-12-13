@@ -41,9 +41,6 @@ export const PROSE_RESET_NAME = "Reset to built-in";
 /** A stale prose slot's door to the updated built-in wording. */
 export const PROSE_USE_NEW_WORDING_NAME = "Use the new wording";
 
-/** A stale prose slot's door that keeps the user's wording. */
-export const PROSE_KEEP_MINE_NAME = "Keep mine";
-
 /** The host band's disclosure kicker, rendered only for the host. */
 export const CHAT_HOST_CONTROLS_NAME = "Host controls";
 

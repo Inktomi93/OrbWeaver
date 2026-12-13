@@ -7,16 +7,9 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AUDIT_ARGV, auditReport, configureRelationalCliBudget, RELATIONAL_CLI_TIMEOUT_MS, relationalDocument } from "@orb/testkit/node";
 import { expect, test } from "@orb/testkit/tooling";
+import { parseDesignAuditReport } from "@orb/tooling/snap";
 
 configureRelationalCliBudget();
-
-interface StatePaintReport {
-  readonly findings: readonly { readonly rule: string; readonly selector: string; readonly value: string }[];
-  readonly populationAccounting?: Readonly<
-    Record<string, { readonly judged: number; readonly withheld: Readonly<Record<string, number>>; readonly excluded: Readonly<Record<string, number>> }>
-  >;
-  readonly hoverPass: { readonly outcome: { readonly kind: string }; readonly forceFailures: readonly string[] } | null;
-}
 
 /** `hover-*` rows of the RESULT machine line (cli.int.test.ts's token-split idiom). */
 function hoverRow(stdout: string, key: string): string {
@@ -43,8 +36,8 @@ test("an escaped Tailwind class name no longer mangles the :hover strip — the 
   const res = await runSnap(["--file", join(scratch, "escape-fix.html"), ...AUDIT_ARGV], {
     timeoutMs: RELATIONAL_CLI_TIMEOUT_MS,
   });
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as StatePaintReport;
-  const row = report.populationAccounting?.["hover-contrast"];
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+  const row = report.populationAccounting["hover-contrast"];
 
   expect(hoverRow(res.stdout, "selectors-unparseable")).toBe("0");
   expect(report.findings.filter(({ rule }) => rule === "hover-contrast")).toHaveLength(1);
@@ -76,8 +69,8 @@ test("the attribute census forces Base-UI state paint: a failing pair fires, the
 <p style="padding:12px">a paragraph no state rule touches</p>`),
   );
   const res = await runSnap(["--file", join(scratch, "attr-census.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as StatePaintReport;
-  const row = report.populationAccounting?.["hover-contrast"];
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+  const row = report.populationAccounting["hover-contrast"];
   const hover = report.findings.filter(({ rule }) => rule === "hover-contrast");
 
   // FIRES — presence form and the valued cmdk form, each naming its state so a reader reproduces it.
@@ -123,13 +116,13 @@ test("a listener re-arming the forced attribute is caught by the pass-final veri
 </script>`),
   );
   const res = await runSnap(["--file", join(scratch, "attr-stuck.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as StatePaintReport;
-  const row = report.populationAccounting?.["hover-contrast"];
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
+  const row = report.populationAccounting["hover-contrast"];
 
   expect(Number(hoverRow(res.stdout, "not-restored"))).toBeGreaterThan(0);
   expect(row?.withheld["notRestored"]).toBeGreaterThan(0);
   // The read taken under the un-releasable state is withheld — no finding is published from it.
-  expect(report.findings.filter(({ rule }) => rule === "hover-contrast")).toHaveLength(0);
+  expect(report.findings).toEqual([]);
   // A withheld candidate makes the run a NO VERDICT, exactly as a stuck :hover always has.
   await expect(res).toExitWith(2);
 });
@@ -168,7 +161,7 @@ test("state-gated glow is read under force: a non-house layer under [data-select
   const res = await runSnap(["--file", join(scratch, "state-glow.html"), "--fail-on", "P3", ...AUDIT_ARGV], {
     timeoutMs: RELATIONAL_CLI_TIMEOUT_MS,
   });
-  const report = JSON.parse(await readFile(auditReport(res.stdout), "utf8")) as StatePaintReport;
+  const report = parseDesignAuditReport(await readFile(auditReport(res.stdout), "utf8"));
   const glow = report.findings.filter(({ rule }) => rule === "glow-shadow").map(({ selector }) => selector);
 
   expect(glow, "a state-gated glow painting OVER content fires, with the state in the selector").toContain("#gbad[data-selected]::before");

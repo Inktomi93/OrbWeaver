@@ -11,6 +11,7 @@ export const DIALOG_VERBS = {
   create: "Create",
   discard: "Discard",
   done: "Done",
+  keep: "Keep",
   remove: "Remove",
   restore: "Restore",
   retry: "Retry",

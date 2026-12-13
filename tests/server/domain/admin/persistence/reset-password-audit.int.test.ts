@@ -6,8 +6,7 @@
 // @subject packages/server/src/domain/admin/persistence/audited-write.ts
 
 import { auditLogs, users } from "@orb/db";
-import type { SocketId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { brandedId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { refuseWrites } from "@orb/testkit/node/composed";
 import { principal } from "@orb/testkit/node/helpers";
@@ -25,7 +24,7 @@ test("the composed guarded audit stays adjacent and atomic with the password and
   expect(originalHash).not.toBeNull();
   const session = await app.sessions.create({ userId: target.id });
   const evicted = vi.fn();
-  app.sockets.goLive(app.sockets.adopt(target.id, castId<SocketId>(ids.next("socket")), null), {
+  app.sockets.goLive(app.sockets.adopt(target.id, brandedId("SocketId").parse(ids.next("socket")), null), {
     onAttach: vi.fn(),
     onAnnounce: vi.fn(),
     onDetach: vi.fn(),

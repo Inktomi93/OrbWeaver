@@ -11,10 +11,10 @@ import kitPackage from "./packages/kit/package.json" with { type: "json" };
 import serverPackage from "./packages/server/package.json" with { type: "json" };
 import uiPackage from "./packages/ui/package.json" with { type: "json" };
 import workbenchPackage from "./packages/workbench/package.json" with { type: "json" };
-import { INFERENCE_AREAS, INFERENCE_TIERS } from "./tooling/src/eslint/inference-tiers.ts";
-import { GROUPING_DIRS } from "./tooling/src/eslint/module-shapes.ts";
 import { CONFIRMED_ACTION_MINT_HOMES } from "./tooling/src/eslint/ui-feature-policy.ts";
 import { exactPathPattern } from "./tooling/src/floor/paths/exact-path-pattern.ts";
+import { INFERENCE_AREAS, INFERENCE_TIERS } from "./tooling/src/floor/shared-facts/inference-tiers.ts";
+import { GROUPING_DIRS } from "./tooling/src/floor/shared-facts/module-shapes.ts";
 import { BROWSER_TEST_SUFFIXES, TEST_KIND_DEFINITIONS, TEST_KIND_SUFFIXES } from "./tooling/src/floor/testing/test-kinds.ts";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -220,6 +220,8 @@ const SUBPATH_LEAF_IMPORTERS = [
   // The two name leaves a node-side spec reads without the component graph; each takes the knob's name and the provider labels from their own leaves.
   "packages/client/src/features/credentials/lib/credentials-names.ts",
   "packages/client/src/features/preset/lib/preset-names.ts",
+  // The buddy words a node-side spec reads; it takes the shared Keep mine name from its own leaf.
+  "packages/client/src/features/buddy/lib/fork-copy.ts",
   // Three more name leaves a node-side spec reads; each takes the estimate mark from its own leaf.
   "packages/client/src/forms/editor/bound-fields/macro-field-names.ts",
   "packages/client/src/features/discovery/lib/route-cost.ts",
@@ -706,7 +708,9 @@ const TEST_CONSTANT_HOMES = {
     "sentInjectionLabel: the name the prompt view gives each injection a turn sent, which its component test reads the lines by",
   "packages/client/src/lib/context-pane-names.ts":
     "the side panes' names, edge controls and exits the shell prints, which the walk opens and dismisses a pane by",
-  "packages/client/src/lib/rail-names.ts": "PRIMARY_NAV_NAME and YOU_TAB_LABEL: the rail navigation's name and its You tab",
+  "packages/client/src/lib/rail-names.ts":
+    "PRIMARY_NAV_NAME, YOU_TAB_LABEL and DATABANK_SECTION_LABEL: the rail navigation's name, its You tab and the Databank section's name",
+  "packages/client/src/lib/keep-mine-name.ts": "KEEP_MINE_NAME: the door that keeps the user's own version, which the prose action suite presses",
   "packages/client/src/lib/overflow-names.ts":
     "TRAIL_OVERFLOW_LABEL and BAND_OVERFLOW_LABEL: the More triggers an action folds into when its row runs out of room, which the walk presses it through",
   "packages/client/src/lib/row-menu-names.ts": "ROW_RENAME_NAME and its siblings: the library row menu items and the delete confirm title",
@@ -834,8 +838,6 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/features/regex/lib/regex-names.ts": "REGEX_FIND_PATTERN_NAME and its siblings: the regex editor, tester and pipeline names",
   "packages/client/src/features/databank/lib/databank-names.ts": "DATABANK_SEARCH_NAME and its siblings: the library, Home tile, add dialog and landing names",
   "packages/client/src/features/databank/lib/databank-copy.ts": "DATABANK_INGEST_GLOSS: the gloss the Home Documents tile teaches an empty bank with",
-  "packages/client/src/features/databank/lib/databank-section-label.ts":
-    "DATABANK_SECTION_LABEL: the section's label, which the Home tile's open-section door names",
   "packages/client/src/features/discovery/lib/corpus-search-targets.ts":
     "CORPUS_SEARCH_TARGETS: the closed set of Corpus search targets, one suite case per kind and label",
   "packages/client/src/features/databank/lib/databank-upload-copy.ts":

@@ -36,6 +36,7 @@ import { STAMPED_VARIANT_AXES } from "@orb/ui/lib";
 import { TONES } from "@orb/ui/tokens";
 import { SyntaxKind } from "@typescript/native/ast";
 import { placementOf } from "../../floor/shared-facts/placement.ts";
+import { SERVER_SOURCE_ROOT } from "../../floor/shared-facts/source-globs.ts";
 import { looksLikeTestFilename } from "../../floor/testing/test-kinds.ts";
 import { PLUGIN_CONTRACT, PUBLISHED_SDK, publishedAt } from "../plugin-surface.ts";
 import { isProduction } from "../worlds.ts";
@@ -47,7 +48,6 @@ import { NO_ROLES, READS, withRoles } from "./roles.ts";
 import type { RootKind } from "./roots.ts";
 import type { DeclInfo, GraphKey } from "./sites.ts";
 import { isDeclKey, MEMBER_KINDS, moduleFile, moduleKey, UNNAMED } from "./sites.ts";
-import { SERVER_SOURCE } from "./spellings.ts";
 import type { BindingFact, GraphFacts, MemberRoles, ReadonlyEdges, RegistrySite } from "./state.ts";
 import { inProduct, productReader, testSource } from "./state.ts";
 import type { VariantAxis } from "./variants.ts";
@@ -346,7 +346,7 @@ class Analyser {
   #registries(): void {
     const state = this.#state;
     const declared = new Set([...state.decls.values()].map(({ file, name }) => `${file}#${name}`));
-    const server = [...state.decls.values()].filter(({ file }) => file.startsWith(SERVER_SOURCE));
+    const server = [...state.decls.values()].filter(({ file }) => file.startsWith(SERVER_SOURCE_ROOT));
     const serverNames = new Set([...server.map(({ name }) => name), ...state.serverNames]);
     const domains = new Set(server.flatMap(({ file }) => placementOf(file)?.domain ?? []));
     for (const site of state.registrySites) {

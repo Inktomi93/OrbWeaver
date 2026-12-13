@@ -1,9 +1,11 @@
 // How one area imports another's type: its front door (a server area's index.ts, or any package `exports` entry,
 // the root `.` included), the name the door exports it under, and whether the import would close a cycle.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { isPlainObject } from "@orb/kit/guards";
 import ts from "typescript";
 import { aliased } from "../eslint/index.ts";
+import { manifestExports } from "../floor/shared-facts/package-names.ts";
 import { isProduction } from "./worlds.ts";
 
 /** A module another area imports through: its specifier and its repository-relative file. */
@@ -22,9 +24,8 @@ function exportTarget(entry: unknown): string | null {
   if (typeof entry === "string") {
     return entry;
   }
-  if (entry !== null && typeof entry === "object") {
-    const conditions = entry as Readonly<Record<string, unknown>>;
-    return exportTarget(conditions["import"] ?? conditions["default"] ?? conditions["types"]);
+  if (isPlainObject(entry)) {
+    return exportTarget(entry["import"] ?? entry["default"] ?? entry["types"]);
   }
   return null;
 }
@@ -36,9 +37,8 @@ function packageDoors(root: string, ownerFile: string): readonly Door[] {
   if (!existsSync(manifestPath)) {
     return [];
   }
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { readonly exports?: Readonly<Record<string, unknown>> };
   const doors: (Door & { readonly depth: number })[] = [];
-  for (const [key, entry] of Object.entries(manifest.exports ?? {})) {
+  for (const [key, entry] of Object.entries(manifestExports(manifestPath))) {
     const target = exportTarget(entry)?.replace(/^\.\//u, "") ?? null;
     if (target === null || !target.endsWith("index.ts") || !(inner === target || inner.startsWith(`${dirname(target)}/`))) {
       continue;

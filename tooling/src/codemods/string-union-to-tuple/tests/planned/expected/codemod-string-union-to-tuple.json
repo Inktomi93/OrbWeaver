@@ -1,0 +1,7 @@
+{
+  "sites": [
+    { "alias": "a.ts:Keeps", "tuple": "KEPT_ENDS" },
+    { "alias": "a.ts:HTTPMethod" },
+    { "alias": "a.ts:Status" }
+  ]
+}

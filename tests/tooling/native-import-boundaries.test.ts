@@ -4,7 +4,8 @@ import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import eslintConfig from "../../eslint.config.ts";
-import { CHAT_ART_GATE_SOURCES, SERVER_IMPORT_HOMES, SERVER_SOURCE_ROOT } from "../../tooling/src/eslint/security-policy.ts";
+import { CHAT_ART_GATE_SOURCES, SERVER_IMPORT_HOMES } from "../../tooling/src/eslint/security-policy.ts";
+import { SERVER_SOURCE_ROOT } from "../../tooling/src/floor/shared-facts/source-globs.ts";
 import { resolvedConfig } from "./_eslint-config.ts";
 
 type ImportCase = readonly [path: string, source: string, refusals: number];

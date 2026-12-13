@@ -7,6 +7,7 @@
 // to where the reader was.
 
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { Locator, Page } from "@playwright/test";
 import {
   FRAMED_LINK_ADDRESS_NAME,
@@ -267,7 +268,7 @@ for (const [width, viewport] of [
     const { lines, split } = await hostLines(confirm.locator(HOST_PART));
     expect(split).toBe(0);
     expect(lines.join("")).toBe(LONG_HOST);
-    expect(lines.slice(0, -1).filter((line) => !line.endsWith("."))).toEqual([]);
+    expect(nonEmpty(lines.slice(0, -1)).filter((line) => !line.endsWith("."))).toEqual([]);
     expect(lines.length).toBeGreaterThan(width === "phone" ? 1 : 0);
     await expect(confirm.locator(ADDRESS_PART)).toHaveText(`https://${LONG_HOST}/login`);
     await expectUnclipped(confirm.locator(HOST_PART), page);

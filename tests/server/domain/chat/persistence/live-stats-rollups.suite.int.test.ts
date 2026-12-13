@@ -4,7 +4,7 @@
 
 import type { TurnOutcome } from "@orb/contracts/chat";
 import { parseVariantMetadata, VARIANT_METADATA_REASONING_MS_KEY } from "@orb/contracts/chat";
-import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { characterStats, chatGenerationObservations, dailyStats, messages, messageVariants, modelStats, ownerStats } from "@orb/db";
 import { createFrozenClock, finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -176,8 +176,8 @@ async function reasoningRoom(windows: readonly number[]): Promise<
       generation: { input: ["text"], context: { window: 32_000 }, reasoning: { mode: "adaptive", enabled: true } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { reasoningKeys: ["reasoning_content"] } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { reasoningKeys: ["reasoning_content"] } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { reasoningKeys: ["reasoning_content"] } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { reasoningKeys: ["reasoning_content"] } },
       ],
     },
   });
@@ -265,15 +265,15 @@ test("new-slot + swipe + continue + reviewed impersonate commit: no drift vs rec
       server: { detectServer: false },
       routes: [
         {
-          route: { wire: "openai-compat", api: "chat-completions", path: null },
+          route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null },
           features: { pricing: { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1, cacheWritePerMTok: 0.5 } },
         },
         {
-          route: { wire: "openai-compat", api: "responses", path: null },
+          route: { wire: WIRE.openaiCompat, api: "responses", path: null },
           features: { pricing: { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1, cacheWritePerMTok: 0.5 } },
         },
         {
-          route: { wire: "openai-compat", api: null, path: null },
+          route: { wire: WIRE.openaiCompat, api: null, path: null },
           features: { pricing: { inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.1, cacheWritePerMTok: 0.5 } },
         },
       ],
@@ -513,5 +513,5 @@ test("native SDK provenance persists beside the actual reasoning window in one p
     },
   });
   const arm = sidecar.providerMetadata;
-  expect(arm !== undefined && arm.wire === "agent-sdk" && arm.warmSpareClaimed).toBe(true);
+  expect(arm !== undefined && arm.wire === WIRE.agentSdk && arm.warmSpareClaimed).toBe(true);
 });

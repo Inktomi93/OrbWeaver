@@ -14,7 +14,9 @@ import { HOST_POOL_ROOT_ENV } from "@orb/tooling/floor/host/host-slots";
 import type { CDPSession } from "@playwright/test";
 import { chromium } from "@playwright/test";
 import { vi } from "vitest";
+import { z } from "zod";
 import { assertCompleteNetworkHar, buildNetworkHar, writeNetworkHar } from "../../../../tooling/src/snap/lib/network-har.ts";
+import { readSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 import { listeningAddress } from "../../_server-address.ts";
 
@@ -28,6 +30,14 @@ const NETWORK_CANARIES = {
   userinfo: "har-userinfo-canary",
 } as const;
 const LARGE_BYTES = 1_100_000;
+
+// `assertCompleteNetworkHar` is the production completeness check; this declares the members of an entry the cases below read.
+const harEntrySchema = z.looseObject({
+  request: z.looseObject({ headers: z.array(z.unknown()) }),
+  response: z.looseObject({ headers: z.array(z.looseObject({ name: z.string() })), cookies: z.array(z.unknown()) }),
+  timings: z.looseObject({ wait: z.unknown() }),
+  _orb: z.looseObject({ generation: z.number(), pageIndex: z.number(), failure: z.unknown() }),
+});
 
 function indexPath(stdout: string): string {
   const match = /\bindex=(\/\S+\/run\.json)\b/u.exec(stdout)?.[1];
@@ -109,7 +119,7 @@ async function loopbackServer(): Promise<{ readonly base: string; readonly close
 }
 
 function delayedExtraAndFailedBody(cdp: CDPSession): CDPSession {
-  return new Proxy(cdp, {
+  const proxy = new Proxy(cdp, {
     get(target, property) {
       if (property === "send") {
         return async (method: string, params?: unknown): Promise<unknown> => {
@@ -126,7 +136,8 @@ function delayedExtraAndFailedBody(cdp: CDPSession): CDPSession {
                 setTimeout(() => listener(payload), 40);
               }
             : listener;
-          return Reflect.apply(target.on, target, [event, delivered]) as CDPSession;
+          Reflect.apply(target.on, target, [event, delivered]);
+          return proxy;
         };
       }
       const value: unknown = Reflect.get(target, property, target);
@@ -137,6 +148,7 @@ function delayedExtraAndFailedBody(cdp: CDPSession): CDPSession {
       return bound;
     },
   });
+  return proxy;
 }
 
 function rejectNetworkEnable(cdp: CDPSession): CDPSession {
@@ -161,12 +173,19 @@ function rejectNetworkEnable(cdp: CDPSession): CDPSession {
 }
 
 function withoutPath(value: unknown, path: readonly string[]): unknown {
-  const clone = structuredClone(value);
-  let cursor = clone as Record<string, unknown>;
+  const clone: unknown = structuredClone(value);
+  let cursor: unknown = clone;
   for (const key of path.slice(0, -1)) {
-    cursor = cursor[key] as Record<string, unknown>;
+    if (typeof cursor !== "object" || cursor === null) {
+      throw new Error(`planted path ${path.join(".")} leaves the HAR at ${key}`);
+    }
+    cursor = Reflect.get(cursor, key);
   }
-  Reflect.deleteProperty(cursor, path.at(-1) as string);
+  const last = path.at(-1);
+  if (typeof cursor !== "object" || cursor === null || last === undefined) {
+    throw new Error(`planted path ${path.join(".")} does not end on an object`);
+  }
+  Reflect.deleteProperty(cursor, last);
   return clone;
 }
 
@@ -216,23 +235,16 @@ test("real CDP Network evidence produces complete redacted HAR across redirects,
       for (const canary of Object.values(NETWORK_CANARIES)) {
         expect(serialized).not.toContain(canary);
       }
-      const log = har.log as { readonly entries: readonly Record<string, unknown>[] };
-      expect(log.entries.length).toBeGreaterThan(7);
-      expect(log.entries.some((entry) => (entry["_orb"] as { readonly generation: number }).generation > 0)).toBe(true);
-      expect(log.entries.some((entry) => (entry["_orb"] as { readonly pageIndex: number }).pageIndex === 1)).toBe(true);
-      expect(log.entries.some((entry) => (entry["request"] as { readonly headers: readonly unknown[] }).headers.length > 0)).toBe(true);
-      expect(log.entries.some((entry) => (entry["response"] as { readonly cookies: readonly unknown[] }).cookies.length >= 2)).toBe(true);
-      expect(
-        log.entries.some(
-          (entry) =>
-            (entry["response"] as { readonly headers: readonly { readonly name: string }[] }).headers.filter(
-              (header) => header.name.toLowerCase() === "x-duplicate",
-            ).length >= 2,
-        ),
-      ).toBe(true);
-      expect(log.entries.some((entry) => typeof (entry["timings"] as { readonly wait?: unknown }).wait === "number")).toBe(true);
-      expect(log.entries.some((entry) => JSON.stringify(entry).includes("body-too-large"))).toBe(true);
-      expect(log.entries.some((entry) => (entry["_orb"] as { readonly failure: unknown }).failure !== null)).toBe(true);
+      const entries = z.array(harEntrySchema).parse(har.log.entries);
+      expect(entries.length).toBeGreaterThan(7);
+      expect(entries.some((entry) => entry._orb.generation > 0)).toBe(true);
+      expect(entries.some((entry) => entry._orb.pageIndex === 1)).toBe(true);
+      expect(entries.some((entry) => entry.request.headers.length > 0)).toBe(true);
+      expect(entries.some((entry) => entry.response.cookies.length >= 2)).toBe(true);
+      expect(entries.some((entry) => entry.response.headers.filter((header) => header.name.toLowerCase() === "x-duplicate").length >= 2)).toBe(true);
+      expect(entries.some((entry) => typeof entry.timings.wait === "number")).toBe(true);
+      expect(entries.some((entry) => JSON.stringify(entry).includes("body-too-large"))).toBe(true);
+      expect(entries.some((entry) => entry._orb.failure !== null)).toBe(true);
       const records = await networkRecordsForPages(session.contexts.flatMap((context) => context.pages));
       expect(records.some((record) => record.pageIndex === 1)).toBe(true);
     });
@@ -324,25 +336,7 @@ test("session export snapshots the CDP HAR without closing its browser owner", a
     await expect(boot).toExitWith(EXIT.violations);
     const exported = await runCli("snap", ["--session-export", name], { env, timeoutMs: scaledBudget(60_000, 4) });
     await expect(exported).toExitWith(EXIT.clean);
-    const exportIndex = JSON.parse(readFileSync(indexPath(exported.stdout), "utf8")) as {
-      readonly identity: { readonly runId: string };
-      readonly provenance: {
-        readonly session: string | null;
-        readonly sessionCall: number | null;
-        readonly evidenceWindow: number | null;
-        readonly sessionBinding: { readonly kind: string; readonly url: string } | null;
-        readonly stage: {
-          readonly mode: string;
-          readonly state: string;
-          readonly ownerCheckout: string | null;
-          readonly band: number | null;
-          readonly ref: string | null;
-          readonly binding: { readonly kind: string; readonly url: string } | null;
-          readonly failure: string | null;
-        };
-        readonly concurrency: readonly string[];
-      };
-    };
+    const exportIndex = await readSnapRunIndex(indexPath(exported.stdout));
     const { concurrency, ...stableProvenance } = exportIndex.provenance;
     expect(stableProvenance).toEqual({
       session: name,
@@ -361,7 +355,7 @@ test("session export snapshots the CDP HAR without closing its browser owner", a
     });
     // Other runs on the machine may or may not be live, so the list can be empty; each row it holds must be well formed.
     // That the export never lists itself is proven below, over a list a planted sibling keeps non-empty.
-    expect(concurrency.filter((row) => !/^\S+ \(pid \d+, started \d{4}-\d{2}-\d{2}T\S+Z\)$/u.test(row))).toEqual([]);
+    expect(nonEmpty(concurrency).filter((row) => !/^\S+ \(pid \d+, started \d{4}-\d{2}-\d{2}T\S+Z\)$/u.test(row))).toEqual([]);
 
     // A live sibling run is real provenance, not flake noise. Plant one through the production slot door
     // and prove export records it without ever listing the export run itself.
@@ -369,10 +363,7 @@ test("session export snapshots the CDP HAR without closing its browser owner", a
     try {
       const concurrentExport = await runCli("snap", ["--session-export", name], { env, timeoutMs: scaledBudget(60_000, 4) });
       await expect(concurrentExport).toExitWith(EXIT.clean);
-      const concurrentIndex = JSON.parse(readFileSync(indexPath(concurrentExport.stdout), "utf8")) as {
-        readonly identity: { readonly runId: string };
-        readonly provenance: { readonly concurrency: readonly string[] };
-      };
+      const concurrentIndex = await readSnapRunIndex(indexPath(concurrentExport.stdout));
       expect(concurrentIndex.provenance.concurrency.some((row) => row.startsWith(`${sibling.runId} (`))).toBe(true);
       expect(nonEmpty(concurrentIndex.provenance.concurrency).some((row) => row.startsWith(`${concurrentIndex.identity.runId} (`))).toBe(false);
     } finally {
@@ -387,9 +378,9 @@ test("session export snapshots the CDP HAR without closing its browser owner", a
       expect(harText).not.toContain(canary);
       expect(requestsText).not.toContain(canary);
     }
-    const parsedHar = JSON.parse(harText) as { readonly log?: { readonly _orbRetention?: unknown } };
+    const parsedHar: unknown = JSON.parse(harText);
     assertCompleteNetworkHar(parsedHar);
-    expect(browserEvidenceRetentionBatchSchema.parse(parsedHar.log._orbRetention).rows).toEqual(
+    expect(browserEvidenceRetentionBatchSchema.parse(Reflect.get(parsedHar.log, "_orbRetention")).rows).toEqual(
       expect.arrayContaining([expect.objectContaining({ source: "browser-network-completed", complete: true })]),
     );
     const stillLive = await runCli("snap", ["--session", name, "--eval", "document.querySelector('h1')?.textContent", "--no-shot"], {

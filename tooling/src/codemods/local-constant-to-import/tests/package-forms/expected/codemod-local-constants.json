@@ -1,0 +1,15 @@
+{
+  "moves": [
+    {
+      "name": "SEND",
+      "expression": "SEND_LABEL",
+      "binding": "SEND_LABEL",
+      "from": "packages/client/src/features/chat/lib/names.ts",
+      "files": [
+        "packages/client/src/features/chat/components/a.ts",
+        "packages/client/src/features/chat/components/deep/b.ts",
+        "packages/client/src/features/presets/c.ts"
+      ]
+    }
+  ]
+}

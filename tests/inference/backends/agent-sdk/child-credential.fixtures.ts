@@ -3,7 +3,7 @@
 // Each suite passes its own root builder.
 import { join } from "node:path";
 import type { AgentSdkAuth, ProviderAuth, ProviderDef } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, isAgentSdkAuth, PROVIDER_AUTHS, providerIdSchema } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, isAgentSdkAuth, PROVIDER_AUTHS, providerIdSchema, WIRE } from "@orb/contracts/inference";
 import type { CLAUDE_RUNTIME_ENV_KNOBS } from "@orb/contracts/preset";
 import {
   ANTHROPIC_API_KEY_ENV,
@@ -14,7 +14,7 @@ import {
 } from "@orb/contracts/preset";
 import type { toChatRequest } from "@orb/inference";
 import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
-import { builtinAgentSdkRow, makeProviderRowInput } from "@orb/testkit/iso";
+import { builtinAgentSdkRow, makeProviderRowInput, nonEmpty } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import { physicalSdkScenario } from "@orb/testkit/node/composed";
@@ -129,7 +129,7 @@ export async function childCarriesItsOwnCredential(rootFor: RootFor, auth: Agent
   expect(env?.[spec.carries]).toBe(spec.secret);
   expect(env?.[spec.unset]).toBeUndefined();
   expect(env?.[ANTHROPIC_AUTH_TOKEN_ENV]).toBeUndefined();
-  expect(Object.entries(env ?? {}).filter(([, value]) => value === HOST_SECRET)).toEqual([]);
+  expect(nonEmpty(Object.entries(env ?? {})).filter(([, value]) => value === HOST_SECRET)).toEqual([]);
   expect(env?.[CLAUDE_CONFIG_DIR_ENV]).toBe(spec.runtimeDir(root, key.id));
 }
 
@@ -150,7 +150,7 @@ export async function apiKeyConnectionsKeepApartDirs(rootFor: RootFor): Promise<
   // carried, both keys spawned, and the two keys' directories are two.
   const spawned = edge.environments.map((env) => ({ key: env[ANTHROPIC_API_KEY_ENV], dir: env[CLAUDE_CONFIG_DIR_ENV] }));
   expect(new Set(spawned.map(({ key }) => key))).toEqual(new Set(dirOfKey.keys()));
-  expect(spawned.filter(({ key, dir }) => key === undefined || dirOfKey.get(key) !== dir)).toEqual([]);
+  expect(nonEmpty(spawned).filter(({ key, dir }) => key === undefined || dirOfKey.get(key) !== dir)).toEqual([]);
   expect(new Set(dirOfKey.values()).size).toBe(dirOfKey.size);
 }
 
@@ -212,7 +212,7 @@ export async function otherSignInIsRefused(rootFor: RootFor, auth: RefusedAuth):
   const owner = await root.internalCallerFor(root.ownerId);
   const providerId = providerIdSchema.parse(`relay-${auth}`);
   await owner.connection.createAdminProvider({
-    provider: makeProviderRowInput(providerId, { wire: "agent-sdk", dialect: undefined, auth, apis: ["agent-sdk"] }),
+    provider: makeProviderRowInput(providerId, { wire: WIRE.agentSdk, dialect: undefined, auth, apis: ["agent-sdk"] }),
   });
   const connectionId = await savedConnection(root, providerId, null, REFUSED_AUTH_URLS[auth]);
   await expect(root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId })).rejects.toMatchObject({

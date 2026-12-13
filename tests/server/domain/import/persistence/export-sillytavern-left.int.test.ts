@@ -8,7 +8,7 @@
 import { Buffer } from "node:buffer";
 import { ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, ST_SETTINGS_FILE, stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makeAssetBytes } from "@orb/testkit/node/composed";
 import { strFromU8, unzipSync } from "fflate";
@@ -58,7 +58,7 @@ test("a Data Bank file attached only to a chat rides that chat's header and its 
   expect(strFromU8(present(zip[`${ST_EXPORT_PROFILE_DIR}${present(attached).url.slice(1)}`]))).toBe("The ford floods at dusk.");
   const stSettings = stSettingsSchema.parse(JSON.parse(strFromU8(present(zip[`${ST_EXPORT_PROFILE_DIR}${ST_SETTINGS_FILE}`]))));
   expect(stSettings["extension_settings"].attachments).toEqual([]);
-  expect(zipReport(zip).left.filter(({ kind }) => kind === "databank")).toEqual([]);
+  expect(zipReport(zip).left).not.toContainEqual(expect.objectContaining({ kind: "databank" }));
 });
 
 test("a Data Bank file nothing lists and a picture no character holds are named with no SillyTavern home and not written", async () => {
@@ -84,7 +84,7 @@ test("a Data Bank file nothing lists and a picture no character holds are named 
       { kind: "gallery", item: picture.hash, reason: "no-sillytavern-home" },
     ]),
   );
-  expect(Object.keys(zip).filter((path) => path.includes("Loose notes") || path.includes(picture.hash))).toEqual([]);
+  expect(nonEmpty(Object.keys(zip)).filter((path) => path.includes("Loose notes") || path.includes(picture.hash))).toEqual([]);
   expect(await exportDryRun(root)).toEqual(zipReport(zip));
 });
 

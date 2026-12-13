@@ -1,4 +1,4 @@
-import { MIN_HEIGHT, POPUP_DESCRIPTION, SCRIM_BASE, TITLE_STEP, tv } from "#lib";
+import { MIN_HEIGHT, POPUP_DESCRIPTION, SCRIM_BASE, SCROLLER_Y, TITLE_STEP, tv } from "#lib";
 
 // The panel is a bottom sheet; its live swipe transform is wired to Base UI's --drawer-* vars
 // (transition suspended while data-swiping so the gesture tracks 1:1). The backdrops compose
@@ -25,7 +25,7 @@ export const drawerVariants = tv({
       data-swiping:transition-none
     `,
     // `flex-1 min-h-0` (not `h-full`) so the content scroll region resolves against the popup's max-h cap.
-    content: "relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain p-section inline-full min-block-0",
+    content: `${SCROLLER_Y} flex flex-1 flex-col overflow-x-hidden p-section inline-full min-block-0`,
     swipeArea: "fixed inset-x-0 inset-be-0 z-(--z-overlay) touch-none block-row",
     indent: "transition-transform duration-(--motion-layout) ease-out-expo data-active:scale-95",
     indentBackground: `pointer-events-none opacity-0 ${SCRIM_BASE} transition-opacity duration-(--motion-layout) ease-out-expo data-active:opacity-100`,

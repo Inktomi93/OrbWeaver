@@ -1,4 +1,4 @@
-import { ACCENT_HOVER, CAPTION, COLOR_MOTION, CORNER, FOCUS_RING_ON_POPOVER, FOCUS_RING_OUTLINE, tv } from "#lib";
+import { ACCENT_HOVER, CAPTION, COLOR_MOTION, CORNER, FIELD_STACK, FOCUS_RING_ON_POPOVER, FOCUS_RING_OUTLINE, INLINE_FIELD_ROW, tv } from "#lib";
 import type { Tone } from "#tokens";
 
 export const toastVariants = tv({
@@ -64,7 +64,7 @@ export const toastVariants = tv({
     // `block` and `control-sm` all shift together. Stated in tokens so it can never drift from the button.
     // Under `@cq-16` of the viewport's own width (an enlarged root on a phone) the close button's side reservation would leave the
     // title a sliver, so the reservation moves above the copy and the title takes the card's full width.
-    content: "flex flex-1 flex-col gap-field pe-(--size-control-sm) min-inline-0 @max-cq-16/toast:pe-0 @max-cq-16/toast:pbs-(--size-control-sm)",
+    content: `${FIELD_STACK} flex-1 pe-(--size-control-sm) min-inline-0 @max-cq-16/toast:pe-0 @max-cq-16/toast:pbs-(--size-control-sm)`,
     title: "text-label leading-label font-semibold",
     description: CAPTION,
     close: `
@@ -82,8 +82,8 @@ export const toastVariants = tv({
     // phone) scrolls under it, so its one door is always in reach and never past the clip. It rests in place when the
     // notice fits.
     action: `
-      sticky inset-be-(--spacing-section) mbs-field inline-flex items-center justify-center gap-field rounded-control bg-tone-solid px-block text-label
-      leading-label font-medium whitespace-nowrap text-tone-foreground
+      sticky inset-be-(--spacing-section) mbs-field ${INLINE_FIELD_ROW}
+      justify-center rounded-control bg-tone-solid px-block text-label leading-label font-medium whitespace-nowrap text-tone-foreground
       ${COLOR_MOTION} outline-none block-(--size-control-sm) inline-fit
       hover:bg-tone-solid-hover
       active:bg-tone-solid-active

@@ -12,7 +12,7 @@ const ACTION = "JSXElement[openingElement.name.name=/^(Button|GlyphButton|Inline
 const VERB = String.raw`JSXText[value=/^\s*(Restore|Delete|Remove|Reset|Discard|Clear|Revert|Drop|Wipe|Erase|Overwrite|Replace)\b(?![^]*\b(search|filters?)\b)/i]`;
 const TONE = "JSXOpeningElement:has(> JSXAttribute[name.name='tone'][value.value='destructive'])";
 const CANDIDATE = `${ACTION}:matches(:has(> ${VERB}), :has(> ${TONE}))`;
-const KEEP = String.raw`:matches(JSXText[value=/^\s*(Cancel|Keep)\s*$/], JSXExpressionContainer[expression.object.name='DIALOG_VERBS'][expression.property.name='cancel'])`;
+const KEEP = String.raw`:matches(JSXText[value=/^\s*(Cancel|Keep)\s*$/], JSXExpressionContainer[expression.object.name='DIALOG_VERBS'][expression.property.name=/^(cancel|keep)$/])`;
 const KEEP_CONTROL = `${ACTION}:has(> ${KEEP})`;
 const KEEP_CLOSE = `JSXElement[openingElement.name.name=/^(Alert)?DialogClose$/]:has(${KEEP_CONTROL})`;
 const TRIGGER = "JSXOpeningElement[name.name='DestructiveAction'] > JSXAttribute[name.name='trigger'] > JSXExpressionContainer > JSXElement";

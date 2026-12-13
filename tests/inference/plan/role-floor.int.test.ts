@@ -12,6 +12,7 @@ import {
   inlineSpeaker,
   joinRoleText,
   WARNING_CODE,
+  WIRE,
 } from "@orb/contracts/inference";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
 import { reasoningPart, toChatRequest } from "@orb/inference";
@@ -96,29 +97,29 @@ function builtinRowFor(wire: Wire, api: ChatApi): string {
 
 const ROUTES: { readonly [A in TranscriptChatApi]: RouteCase } = {
   "chat-completions": {
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
     providerId: CUSTOM_OPENAI_PROVIDER_ID,
     rowsOf: (body) => rowsAt(body, "messages"),
     assistant: "assistant",
     stop: "stop",
   },
   responses: {
-    wire: "openai-compat",
-    providerId: builtinRowFor("openai-compat", "responses"),
+    wire: WIRE.openaiCompat,
+    providerId: builtinRowFor(WIRE.openaiCompat, "responses"),
     rowsOf: (body) => rowsAt(body, "input"),
     assistant: "assistant",
     stop: "stop",
   },
   "anthropic-messages": {
-    wire: "anthropic-messages",
-    providerId: builtinRowFor("anthropic-messages", "anthropic-messages"),
+    wire: WIRE.anthropicMessages,
+    providerId: builtinRowFor(WIRE.anthropicMessages, "anthropic-messages"),
     rowsOf: (body) => rowsAt(body, "messages"),
     assistant: "assistant",
     stop: "end_turn",
   },
   "google-generative-ai": {
-    wire: "google-generative-ai",
-    providerId: builtinRowFor("google-generative-ai", "google-generative-ai"),
+    wire: WIRE.googleGenerativeAi,
+    providerId: builtinRowFor(WIRE.googleGenerativeAi, "google-generative-ai"),
     rowsOf: (body) => rowsAt(body, "contents"),
     assistant: "model",
     stop: "stop",

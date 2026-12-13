@@ -114,7 +114,7 @@ async function seedAppearanceBootHint(context: BrowserContext, patch: Appearance
  * patch keeps the account's real value, which is what makes this an override of named axes rather than a
  * synthetic settings blob.
  */
-export function deepMergeSettings(base: unknown, patch: SettingsPatch): unknown {
+export function deepMergeSettings(base: unknown, patch: SettingsPatch): Record<string, unknown> {
   if (!isPlainObject(base)) {
     return { ...patch };
   }
@@ -129,7 +129,7 @@ export function deepMergeSettings(base: unknown, patch: SettingsPatch): unknown 
 /** Accumulate repeated appearance flags in argv order — later keys win, so
  *  `--full-motion --appearance '{"reducedMotion":true}'` ends up reduced, as written. */
 export function mergeAppearancePatches(base: AppearancePatch | null, next: AppearancePatch): AppearancePatch {
-  return base === null ? next : (deepMergeSettings(base, next) as AppearancePatch);
+  return base === null ? next : deepMergeSettings(base, next);
 }
 
 /**
@@ -258,7 +258,7 @@ function themeListUrl(requestUrl: string): string | null {
  *  authenticated), then reuse the answer for every later request. Every failure arm — no origin, a non-200,
  *  an unparseable body, a name that is not in the library — returns null AFTER printing the loud warning,
  *  so a run can never quietly review the account's own theme under another theme's name. */
-const THEME_RESOLUTION_SOURCES = ["default", "seed", "custom", "unknown"] as const;
+export const THEME_RESOLUTION_SOURCES = ["default", "seed", "custom", "unknown"] as const;
 export type ThemeResolutionSource = (typeof THEME_RESOLUTION_SOURCES)[number];
 
 export interface ThemeResolutionEvidence {

@@ -1,0 +1,80 @@
+[
+  {
+    "data": {
+      "calls": [
+        "getLog planned getLog from ./log/index.ts",
+        "log planned getLog from ./log/logger.ts"
+      ]
+    },
+    "file": "a.ts"
+  },
+  {
+    "data": {
+      "calls": []
+    },
+    "file": "arrow/log/logger.ts"
+  },
+  {
+    "data": {
+      "calls": [
+        "getLog other getLog from ./other/logger.ts",
+        "getLog other local"
+      ]
+    },
+    "file": "b.ts"
+  },
+  {
+    "data": {
+      "calls": [
+        "getLog other getLog from ./xlog/logger.ts"
+      ]
+    },
+    "file": "c.ts"
+  },
+  {
+    "data": {
+      "calls": [
+        "getLog planned getLog from ./arrow/log/logger.ts"
+      ]
+    },
+    "file": "d.ts"
+  },
+  {
+    "data": {
+      "calls": [
+        "getLog planned getLog from #foundation/observability",
+        "renamed other getLog from ./log/logger.ts",
+        "elsewhere other getLog from ./other/logger.ts",
+        "getLog other local"
+      ]
+    },
+    "file": "e.ts"
+  },
+  {
+    "data": {
+      "calls": []
+    },
+    "file": "log/index.ts"
+  },
+  {
+    "data": {
+      "calls": [
+        "getLog planned local",
+        "getLog other local"
+      ]
+    },
+    "file": "log/logger.ts"
+  },
+  {
+    "data": {
+      "calls": []
+    },
+    "file": "other/logger.ts"
+  },
+  {
+    "data": {
+      "calls": []
+    },
+    "file": "xlog/logger.ts"
+  }
+]

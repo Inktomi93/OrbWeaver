@@ -4,6 +4,7 @@
 import { resolvedLength, LAYOUT_SUBPIXEL_PX as SUBPIXEL, setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import { TOKENS } from "@orb/ui/tokens";
 import type { Locator } from "@playwright/test";
 import type { MetaSlotStory, NameFitStory, QualifierPairStory, TitleQualifierStory, WrappedStampStory } from "./_title-qualifier-stories.tsx";
@@ -189,7 +190,7 @@ test("two rows told apart only by their qualifier stay apart at 200% text on a p
     }),
   );
   // Each stamp wraps onto the lines it needs and is painted whole, so the minute that differs is on screen.
-  expect(shown.filter((qualifier) => !qualifier.whole)).toEqual([]);
+  expect(nonEmpty(shown).filter((qualifier) => !qualifier.whole)).toEqual([]);
   expect(shown.some((qualifier) => qualifier.lines > 1)).toBe(true);
   expect(new Set(shown.map((qualifier) => qualifier.text)).size).toBe(2);
 });

@@ -161,10 +161,7 @@ async function findings(body: string, header = "", spec = SPEC, real = false): P
     },
     { filename: fileName },
   );
-  expect(
-    found.filter(({ fatal }) => fatal === true),
-    body,
-  ).toEqual([]);
+  expect(found, body).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found;
 }
 

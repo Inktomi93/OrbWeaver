@@ -17,9 +17,9 @@
 // Self-seeded: spec-owned characters (unique handles + display names) and a uniquely-titled chat, torn
 // down in a finally — never `listChats()[0]` on the shared DB.
 
+import { characterHandleSchema } from "@orb/contracts/character";
 import { GROUP_OUTPUT_LABELS } from "@orb/contracts/chat";
-import type { CharacterHandle, CharacterId, ChatId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { CharacterId, ChatId } from "@orb/kit/ids";
 import type { Page } from "@playwright/test";
 import { CHAT_CONTEXT_TAB_LABELS } from "#client/features/chat/lib/chat-context-tab-labels.ts";
 import { CHAT_STOP_NAME, CHAT_STOPPING_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
@@ -43,9 +43,9 @@ import type { GroupConfigInput } from "./support/trpc.ts";
 import { assistantTurns, characterSeats, deleteChat, getGroupConfig, mintFreshCharacter, removeCharacter, startGroupChat } from "./support/trpc.ts";
 
 const CHARACTERS = [
-  { handle: castId<CharacterHandle>("e2e-hub-alpha"), name: "Hubspec Alpha" },
-  { handle: castId<CharacterHandle>("e2e-hub-bravo"), name: "Hubspec Bravo" },
-  { handle: castId<CharacterHandle>("e2e-hub-cirrus"), name: "Hubspec Cirrus" },
+  { handle: characterHandleSchema.parse("e2e-hub-alpha"), name: "Hubspec Alpha" },
+  { handle: characterHandleSchema.parse("e2e-hub-bravo"), name: "Hubspec Bravo" },
+  { handle: characterHandleSchema.parse("e2e-hub-cirrus"), name: "Hubspec Cirrus" },
 ] as const;
 
 const LIVE_TIMEOUT_MS = 180_000;

@@ -4,7 +4,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { INFERENCE_AREAS } from "../../tooling/src/eslint/inference-tiers.ts";
+import { INFERENCE_AREAS } from "../../tooling/src/floor/shared-facts/inference-tiers.ts";
 import { cruiseRules, fires, unresolvable } from "./_native-cruise.ts";
 
 const RULE = "package-subpath-crossing";

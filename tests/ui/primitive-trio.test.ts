@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { forEachNonEmpty } from "@orb/testkit/iso";
+import { forEachNonEmpty, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const PRIMITIVES = fileURLToPath(new URL("../../packages/ui/src/primitives", import.meta.url));
@@ -33,9 +33,7 @@ forEachNonEmpty(NAMES, "primitive directories", (name) => {
   });
 
   test(`${name} has no default export`, () => {
-    const defaults = files(name)
-      .filter((file) => /\.tsx?$/u.test(file))
-      .filter((file) => DEFAULT_EXPORT.test(read(name, file)));
+    const defaults = nonEmpty(files(name).filter((file) => /\.tsx?$/u.test(file))).filter((file) => DEFAULT_EXPORT.test(read(name, file)));
     expect(defaults).toEqual([]);
   });
 });
@@ -49,7 +47,7 @@ forEachNonEmpty(
       const own = camel(componentOf(name));
       const exported = [...read(name, "variants.ts").matchAll(TV_EXPORT)].map((match) => match.groups?.["id"] ?? "");
       expect(exported.filter((id) => id === `${own}Variants`)).toHaveLength(1);
-      expect(exported.filter((id) => !new RegExp(`^${own}(?:[A-Z]\\w*)?Variants$`, "u").test(id))).toEqual([]);
+      expect(nonEmpty(exported).filter((id) => !new RegExp(`^${own}(?:[A-Z]\\w*)?Variants$`, "u").test(id))).toEqual([]);
     });
   },
 );

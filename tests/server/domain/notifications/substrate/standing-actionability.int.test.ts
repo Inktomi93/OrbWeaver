@@ -2,6 +2,7 @@
 // @subject packages/server/src/domain/notifications/verbs/list.ts
 // @subject packages/server/src/domain/notifications/verbs/replay-since.ts
 import type { InboxView } from "@orb/contracts/notifications";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { Fixtures } from "@orb/testkit/node";
 import { freshCountedDb, seedChatInvite } from "@orb/testkit/node/composed";
 import { test as base, expect } from "../_fixtures.ts";
@@ -59,7 +60,7 @@ test("a page of consent + informational rows asks NOTHING — no round trip is o
   counted.queries.reset();
   const page = await harness.services.notifications.list({ principal: actors.alice });
   expect(page.items.map((row) => row.actionable)).toEqual([false, true]);
-  expect(counted.queries.statements().filter((statement) => /from "(?:chat_invites|chats)"/u.test(statement))).toEqual([]);
+  expect(nonEmpty(counted.queries.statements()).filter((statement) => /from "(?:chat_invites|chats)"/u.test(statement))).toEqual([]);
   await harness.services.notifications.record({ event: actors.aliceInvite });
   counted.queries.reset();
   expect((await harness.services.notifications.list({ principal: actors.alice })).items[0]?.actionable).toBe(true);
@@ -99,7 +100,7 @@ test("the standing consent ask is actionable on its own presence — no id, no l
   counted.queries.reset();
   const page = await harness.services.notifications.list({ principal: actors.alice });
   expect(page.items).toEqual([raised]);
-  expect(counted.queries.statements().filter((statement) => /from "(?:chat_invites|chats)"/u.test(statement))).toEqual([]);
+  expect(nonEmpty(counted.queries.statements()).filter((statement) => /from "(?:chat_invites|chats)"/u.test(statement))).toEqual([]);
 });
 test("every other field rides through untouched", async ({ harness, notificationActors: actors }) => {
   const raised = await harness.services.notifications.record({ event: actors.aliceInvite });

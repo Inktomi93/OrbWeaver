@@ -25,7 +25,7 @@ for (const enabled of [false, true]) {
     const initial = await runs();
     await root.settleBackground();
     expect(await runs()).toEqual(initial);
-    expect(initial.filter(({ status }) => status === "queued")).toEqual([]);
+    expect(initial).not.toContainEqual(expect.objectContaining({ status: "queued" }));
 
     await root.services.settings.updateAppSettings({ principal, partial: { corpusAutoindex: false } });
     await root.settleBackground();

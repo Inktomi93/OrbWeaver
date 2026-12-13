@@ -12,8 +12,8 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { CADENCE_INTERVAL_MS } from "@orb/contracts/workloads";
 import { contentSpanRaw } from "@orb/kit/content";
-import type { AssetId, CharacterHandle, ChatId, MessageId, UserId, WorkloadId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import type { AssetId, CharacterHandle, ChatId, MessageId, WorkloadId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import type { HeldDb, ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -144,8 +144,8 @@ export function aWeekAgo(box: GcBox): number {
 /** Stamp every blob as last put at `atMs` (the lever `putBytes` pulls on every write and dedup hit). */
 export async function stampEveryBlob(box: GcBox, atMs: number): Promise<void> {
   for await (const owner of box.cas.listOwners()) {
-    for await (const hash of box.cas.listHashes(castId<UserId>(owner))) {
-      await box.cas.putBytes(castId<UserId>(owner), await box.cas.read(castId<UserId>(owner), hash), atMs);
+    for await (const hash of box.cas.listHashes(owner)) {
+      await box.cas.putBytes(owner, await box.cas.read(owner, hash), atMs);
     }
   }
 }

@@ -1,5 +1,6 @@
 // Tests derive values from production (Spine-Testing §3, §9): these rules refuse the hand-typed copy, the refusal that
-// never names its reason, the ambient id, the case table that can come up empty and the capture copied past custody.
+// never names its reason, the ambient id, the case table that can come up empty, the filtered list held empty behind a
+// const and the capture copied past custody.
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
@@ -367,6 +368,77 @@ export const noFilteredCaseTableRule: OrbRule = {
           holdsFilter(context.sourceCode, table)
         ) {
           context.report({ node: table, message: FILTERED_TABLE_MESSAGE });
+        }
+      },
+    };
+  },
+};
+
+const FILTER_BINDING_MESSAGE =
+  "A filtered list held empty passes when its source is empty. Prove the source where the const takes it: `const xs = nonEmpty(rows).filter(...)`, with nonEmpty from @orb/testkit/iso. When the source is empty on purpose, assert it whole beside a positive control that fails when nothing was recorded.";
+const EMPTY_LIST_MATCHERS = new Set(["toEqual", "toStrictEqual"]);
+const ZERO_MATCHERS = new Set(["toBe", "toEqual", "toStrictEqual"]);
+const POPULATION_PROOF = "nonEmpty";
+
+const isZero = (node: TSESTree.Node | undefined): boolean => node?.type === AST_NODE_TYPES.Literal && node.value === 0;
+
+// An identifier bound by `const` to `<receiver>.filter(...)`, where the receiver is not `nonEmpty(...)`.
+function isUnprovenFilterConst(sourceCode: Source, node: TSESTree.Node): boolean {
+  const value = unwrapped(node);
+  if (value.type !== AST_NODE_TYPES.Identifier) {
+    return false;
+  }
+  const declarator = constInitOf(sourceCode, value)?.node;
+  if (declarator?.type !== AST_NODE_TYPES.VariableDeclarator || declarator.id.type !== AST_NODE_TYPES.Identifier || declarator.init === null) {
+    return false;
+  }
+  const init = unwrapped(declarator.init);
+  const callee = init.type === AST_NODE_TYPES.CallExpression ? unwrapped(init.callee) : undefined;
+  if (callee?.type !== AST_NODE_TYPES.MemberExpression || staticName(callee) !== "filter") {
+    return false;
+  }
+  const receiver = unwrapped(callee.object);
+  return receiver.type !== AST_NODE_TYPES.CallExpression || calledName(receiver.callee) !== POPULATION_PROOF;
+}
+
+// The list a non-negated matcher holds empty: `expect(xs).toEqual([])`, `.toStrictEqual([])` and `.toHaveLength(0)` give `xs`,
+// and `expect(xs.length).toBe(0)` gives `xs` too.
+function listHeldEmpty(
+  matcher: TSESTree.MemberExpression,
+  args: readonly TSESTree.CallExpressionArgument[],
+  subject: TSESTree.Node,
+): TSESTree.Node | undefined {
+  const name = staticName(matcher) ?? "";
+  const [expected] = args;
+  if (args.length !== 1) {
+    return undefined;
+  }
+  if (
+    (EMPTY_LIST_MATCHERS.has(name) && expected?.type === AST_NODE_TYPES.ArrayExpression && expected.elements.length === 0) ||
+    (name === "toHaveLength" && isZero(expected))
+  ) {
+    return subject;
+  }
+  const zeroLength = ZERO_MATCHERS.has(name) && isZero(expected) && subject.type === AST_NODE_TYPES.MemberExpression && staticName(subject) === "length";
+  return zeroLength ? subject.object : undefined;
+}
+
+/** Refuse a `const` that holds an unproven `.filter()` result, held empty or its length held at zero: the restriction on an
+ *  inline filter, one binding away. */
+export const noUnprovenFilterBindingRule: OrbRule = {
+  meta: { type: "problem", schema: [] },
+  create(context: OrbRuleContext): RuleVisitor {
+    return {
+      "CallExpression[callee]"(call: TSESTree.CallExpression): void {
+        const matcher = unwrapped(call.callee);
+        const held = matcher.type === AST_NODE_TYPES.MemberExpression ? unwrapped(matcher.object) : undefined;
+        const subject = held?.type === AST_NODE_TYPES.CallExpression && isExpectCall(held) ? held.arguments[0] : undefined;
+        if (matcher.type !== AST_NODE_TYPES.MemberExpression || held === undefined || subject === undefined) {
+          return;
+        }
+        const list = listHeldEmpty(matcher, call.arguments, unwrapped(subject));
+        if (list !== undefined && isUnprovenFilterConst(context.sourceCode, list)) {
+          context.report({ node: held, message: FILTER_BINDING_MESSAGE });
         }
       },
     };

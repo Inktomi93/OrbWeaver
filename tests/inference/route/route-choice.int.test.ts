@@ -11,10 +11,12 @@ import {
   providerIdSchema,
   VLLM_PROVIDER_ID,
   WARNING_CODE,
+  WIRE,
 } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import { generationOf } from "@orb/inference";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
@@ -205,7 +207,7 @@ test("every turn over the offered routes and request shapes rides the first rout
   // both boundaries of the choice.
   const walked = connections.flatMap((_, profile) => SHAPES.map((shape) => check(profile, shape)));
   expect(walked.flatMap((checked) => checked.broken)).toEqual([]);
-  expect(OUTCOMES.filter((outcome) => !walked.some((checked) => checked.outcome === outcome))).toEqual([]);
+  expect(nonEmpty(OUTCOMES).filter((outcome) => !walked.some((checked) => checked.outcome === outcome))).toEqual([]);
 });
 
 test("the refusal carries every route's structured violations for the client", async () => {
@@ -227,7 +229,7 @@ test("the refusal carries every route's structured violations for the client", a
     detail: SCHEMA_REJECTED_DETAIL,
   });
   // vLLM's chat and /responses routes carry a schema by guided decoding, and its Messages route by the Anthropic format.
-  const modeOn = (route: Route): string => (route.wire === "anthropic-messages" ? "anthropic-format" : "guided-decoding");
+  const modeOn = (route: Route): string => (route.wire === WIRE.anthropicMessages ? "anthropic-format" : "guided-decoding");
   expect(error.violations).toEqual(routes.map((route) => ({ kind: "no-vehicle", mode: modeOn(route), cause: "tools-with-reasoning" })));
 });
 

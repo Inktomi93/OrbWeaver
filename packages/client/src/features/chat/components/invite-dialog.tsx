@@ -42,6 +42,7 @@ import { useCreateInvite, useRevokeInvite } from "../hooks/use-invite-mutations.
 import type { InviteFormValues } from "../lib/invite-form-model.ts";
 import { asksSignup, inviteExpiryItems, inviteJoinLink, signupBounds, signupBoundsNotice, toCreateInviteInput } from "../lib/invite-form-model.ts";
 import {
+  CHAT_INVITE_PEOPLE_NAME,
   INVITE_BY_HANDLE_NAME,
   INVITE_OUTSTANDING_HEADING,
   INVITE_OUTSTANDING_READ,
@@ -66,7 +67,7 @@ export function InviteDialog({ chatId, open, onOpenChange, finalFocus }: InviteD
       open={open}
       onOpenChange={onOpenChange}
       {...(finalFocus === undefined ? {} : { finalFocus })}
-      title="Invite people"
+      title={CHAT_INVITE_PEOPLE_NAME}
       description="Anyone with an invite link can join until it expires or runs out of uses."
       testKey="inviteDialog"
       dismissLabel={DIALOG_VERBS.done}

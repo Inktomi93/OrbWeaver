@@ -41,13 +41,13 @@ export function snapExitState(value: number): "passed" | "failed" | "refused" {
 }
 
 export const ARM_FACT_DATA_SCHEMAS = {
-  "dead-css": z.object({ ...armStateShape, deadTokens: count, emptyRules: count }),
-  aria: z.object({ ...armStateShape, captures: count, failures: count }),
-  eval: z.object({ ...armStateShape, expressions: count, failures: count }),
-  contrast: z.object({ ...armStateShape, checks: count, failures: count }),
-  map: z.object({ ...armStateShape, entries: count, domFallbacks: count, failures: count }),
-  assert: z.object({ ...armStateShape, assertions: count, failures: count }),
-  "design-audit": z.object({
+  "dead-css": z.strictObject({ ...armStateShape, deadTokens: count, emptyRules: count }),
+  aria: z.strictObject({ ...armStateShape, captures: count, failures: count }),
+  eval: z.strictObject({ ...armStateShape, expressions: count, failures: count }),
+  contrast: z.strictObject({ ...armStateShape, checks: count, failures: count }),
+  map: z.strictObject({ ...armStateShape, entries: count, domFallbacks: count, failures: count }),
+  assert: z.strictObject({ ...armStateShape, assertions: count, failures: count }),
+  "design-audit": z.strictObject({
     ...armStateShape,
     findings: count,
     p0: count,
@@ -71,9 +71,9 @@ export const ARM_FACT_DATA_SCHEMAS = {
     unprovenSelectors: count,
     artifact,
   }),
-  "app-snapshot": z.object({ ...armStateShape, snapshots: count, unavailable: count }),
-  heap: z.object({ ...armStateShape, snapshots: count, comparisons: count, retainers: count, findings: count, errors: count }),
-  filmstrip: z.object({
+  "app-snapshot": z.strictObject({ ...armStateShape, snapshots: count, unavailable: count }),
+  heap: z.strictObject({ ...armStateShape, snapshots: count, comparisons: count, retainers: count, findings: count, errors: count }),
+  filmstrip: z.strictObject({
     ...armStateShape,
     observedFrames: count,
     retainedFrames: count,
@@ -86,15 +86,15 @@ export const ARM_FACT_DATA_SCHEMAS = {
     limitEvents: count,
     artifact,
   }),
-  shot: z.object({ ...armStateShape, requested: count, produced: count }),
-  cascade: z.object({ ...armStateShape, queries: count, failures: count }),
-  requests: z.object({ ...armStateShape, recorded: count, shown: count, evicted: count, artifact }),
-  lighthouse: z.object({ ...armStateShape, audits: count, failedAudits: count, artifactCount: count }),
-  motion: z.object({ ...armStateShape, measurements: count, problems: count, artifact }),
-  "interaction-perf": z.object({ ...armStateShape, steps: count, breachSteps: count, artifact }),
-  "cpu-profile": z.object({ ...armStateShape, nodes: count, samples: count, artifact }),
-  "boot-trace": z.object({ ...armStateShape, events: count, insights: count, artifact }),
-  "react-profile": z.object({ ...armStateShape, renderers: count, commits: count, components: count, artifact }),
+  shot: z.strictObject({ ...armStateShape, requested: count, produced: count }),
+  cascade: z.strictObject({ ...armStateShape, queries: count, failures: count }),
+  requests: z.strictObject({ ...armStateShape, recorded: count, shown: count, evicted: count, artifact }),
+  lighthouse: z.strictObject({ ...armStateShape, audits: count, failedAudits: count, artifactCount: count }),
+  motion: z.strictObject({ ...armStateShape, measurements: count, problems: count, artifact }),
+  "interaction-perf": z.strictObject({ ...armStateShape, steps: count, breachSteps: count, artifact }),
+  "cpu-profile": z.strictObject({ ...armStateShape, nodes: count, samples: count, artifact }),
+  "boot-trace": z.strictObject({ ...armStateShape, events: count, insights: count, artifact }),
+  "react-profile": z.strictObject({ ...armStateShape, renderers: count, commits: count, components: count, artifact }),
 } satisfies Record<Arm, z.ZodType>;
 
 export type ArmFactDataByArm = { readonly [A in Arm]: z.infer<(typeof ARM_FACT_DATA_SCHEMAS)[A]> };
@@ -131,60 +131,75 @@ const armFactBase = {
 } as const;
 
 const ARM_FACT_SCHEMAS = {
-  "dead-css": z.object({
+  "dead-css": z.strictObject({
     ...armFactBase,
     arm: z.literal("dead-css"),
     schema: z.literal(ARM_FACT_SCHEMA_IDS["dead-css"]),
     data: ARM_FACT_DATA_SCHEMAS["dead-css"],
   }),
-  aria: z.object({ ...armFactBase, arm: z.literal("aria"), schema: z.literal(ARM_FACT_SCHEMA_IDS.aria), data: ARM_FACT_DATA_SCHEMAS.aria }),
-  eval: z.object({ ...armFactBase, arm: z.literal("eval"), schema: z.literal(ARM_FACT_SCHEMA_IDS.eval), data: ARM_FACT_DATA_SCHEMAS.eval }),
-  contrast: z.object({ ...armFactBase, arm: z.literal("contrast"), schema: z.literal(ARM_FACT_SCHEMA_IDS.contrast), data: ARM_FACT_DATA_SCHEMAS.contrast }),
-  map: z.object({ ...armFactBase, arm: z.literal("map"), schema: z.literal(ARM_FACT_SCHEMA_IDS.map), data: ARM_FACT_DATA_SCHEMAS.map }),
-  assert: z.object({ ...armFactBase, arm: z.literal("assert"), schema: z.literal(ARM_FACT_SCHEMA_IDS.assert), data: ARM_FACT_DATA_SCHEMAS.assert }),
-  "design-audit": z.object({
+  aria: z.strictObject({ ...armFactBase, arm: z.literal("aria"), schema: z.literal(ARM_FACT_SCHEMA_IDS.aria), data: ARM_FACT_DATA_SCHEMAS.aria }),
+  eval: z.strictObject({ ...armFactBase, arm: z.literal("eval"), schema: z.literal(ARM_FACT_SCHEMA_IDS.eval), data: ARM_FACT_DATA_SCHEMAS.eval }),
+  contrast: z.strictObject({
+    ...armFactBase,
+    arm: z.literal("contrast"),
+    schema: z.literal(ARM_FACT_SCHEMA_IDS.contrast),
+    data: ARM_FACT_DATA_SCHEMAS.contrast,
+  }),
+  map: z.strictObject({ ...armFactBase, arm: z.literal("map"), schema: z.literal(ARM_FACT_SCHEMA_IDS.map), data: ARM_FACT_DATA_SCHEMAS.map }),
+  assert: z.strictObject({ ...armFactBase, arm: z.literal("assert"), schema: z.literal(ARM_FACT_SCHEMA_IDS.assert), data: ARM_FACT_DATA_SCHEMAS.assert }),
+  "design-audit": z.strictObject({
     ...armFactBase,
     arm: z.literal("design-audit"),
     schema: z.literal(ARM_FACT_SCHEMA_IDS["design-audit"]),
     data: ARM_FACT_DATA_SCHEMAS["design-audit"],
   }),
-  "app-snapshot": z.object({
+  "app-snapshot": z.strictObject({
     ...armFactBase,
     arm: z.literal("app-snapshot"),
     schema: z.literal(ARM_FACT_SCHEMA_IDS["app-snapshot"]),
     data: ARM_FACT_DATA_SCHEMAS["app-snapshot"],
   }),
-  heap: z.object({ ...armFactBase, arm: z.literal("heap"), schema: z.literal(ARM_FACT_SCHEMA_IDS.heap), data: ARM_FACT_DATA_SCHEMAS.heap }),
-  filmstrip: z.object({ ...armFactBase, arm: z.literal("filmstrip"), schema: z.literal(ARM_FACT_SCHEMA_IDS.filmstrip), data: ARM_FACT_DATA_SCHEMAS.filmstrip }),
-  shot: z.object({ ...armFactBase, arm: z.literal("shot"), schema: z.literal(ARM_FACT_SCHEMA_IDS.shot), data: ARM_FACT_DATA_SCHEMAS.shot }),
-  cascade: z.object({ ...armFactBase, arm: z.literal("cascade"), schema: z.literal(ARM_FACT_SCHEMA_IDS.cascade), data: ARM_FACT_DATA_SCHEMAS.cascade }),
-  requests: z.object({ ...armFactBase, arm: z.literal("requests"), schema: z.literal(ARM_FACT_SCHEMA_IDS.requests), data: ARM_FACT_DATA_SCHEMAS.requests }),
-  lighthouse: z.object({
+  heap: z.strictObject({ ...armFactBase, arm: z.literal("heap"), schema: z.literal(ARM_FACT_SCHEMA_IDS.heap), data: ARM_FACT_DATA_SCHEMAS.heap }),
+  filmstrip: z.strictObject({
+    ...armFactBase,
+    arm: z.literal("filmstrip"),
+    schema: z.literal(ARM_FACT_SCHEMA_IDS.filmstrip),
+    data: ARM_FACT_DATA_SCHEMAS.filmstrip,
+  }),
+  shot: z.strictObject({ ...armFactBase, arm: z.literal("shot"), schema: z.literal(ARM_FACT_SCHEMA_IDS.shot), data: ARM_FACT_DATA_SCHEMAS.shot }),
+  cascade: z.strictObject({ ...armFactBase, arm: z.literal("cascade"), schema: z.literal(ARM_FACT_SCHEMA_IDS.cascade), data: ARM_FACT_DATA_SCHEMAS.cascade }),
+  requests: z.strictObject({
+    ...armFactBase,
+    arm: z.literal("requests"),
+    schema: z.literal(ARM_FACT_SCHEMA_IDS.requests),
+    data: ARM_FACT_DATA_SCHEMAS.requests,
+  }),
+  lighthouse: z.strictObject({
     ...armFactBase,
     arm: z.literal("lighthouse"),
     schema: z.literal(ARM_FACT_SCHEMA_IDS.lighthouse),
     data: ARM_FACT_DATA_SCHEMAS.lighthouse,
   }),
-  motion: z.object({ ...armFactBase, arm: z.literal("motion"), schema: z.literal(ARM_FACT_SCHEMA_IDS.motion), data: ARM_FACT_DATA_SCHEMAS.motion }),
-  "interaction-perf": z.object({
+  motion: z.strictObject({ ...armFactBase, arm: z.literal("motion"), schema: z.literal(ARM_FACT_SCHEMA_IDS.motion), data: ARM_FACT_DATA_SCHEMAS.motion }),
+  "interaction-perf": z.strictObject({
     ...armFactBase,
     arm: z.literal("interaction-perf"),
     schema: z.literal(ARM_FACT_SCHEMA_IDS["interaction-perf"]),
     data: ARM_FACT_DATA_SCHEMAS["interaction-perf"],
   }),
-  "cpu-profile": z.object({
+  "cpu-profile": z.strictObject({
     ...armFactBase,
     arm: z.literal("cpu-profile"),
     schema: z.literal(ARM_FACT_SCHEMA_IDS["cpu-profile"]),
     data: ARM_FACT_DATA_SCHEMAS["cpu-profile"],
   }),
-  "boot-trace": z.object({
+  "boot-trace": z.strictObject({
     ...armFactBase,
     arm: z.literal("boot-trace"),
     schema: z.literal(ARM_FACT_SCHEMA_IDS["boot-trace"]),
     data: ARM_FACT_DATA_SCHEMAS["boot-trace"],
   }),
-  "react-profile": z.object({
+  "react-profile": z.strictObject({
     ...armFactBase,
     arm: z.literal("react-profile"),
     schema: z.literal(ARM_FACT_SCHEMA_IDS["react-profile"]),
@@ -240,7 +255,7 @@ export function snapArmFact<A extends Arm>(input: {
   return parseSnapArmFact({ kind: "arm", ...input });
 }
 
-const failureSummarySchema = z.object({
+const failureSummarySchema = z.strictObject({
   navigation: count,
   navActions: count,
   pageErrors: count,
@@ -279,19 +294,19 @@ const CORE_FACT_PROVENANCE = {
 } as const;
 
 const SNAP_CORE_FACT_SCHEMAS = {
-  "snap-rate-posture-v1": z.object({
+  "snap-rate-posture-v1": z.strictObject({
     ...coreBase,
     schema: z.literal("snap-rate-posture-v1"),
     source: z.literal(CORE_FACT_PROVENANCE.rate.source),
     lifetime: z.literal(CORE_FACT_PROVENANCE.rate.lifetime),
     data: snapRatePostureSchema,
   }),
-  "snap-core-run-v1": z.object({
+  "snap-core-run-v1": z.strictObject({
     ...coreBase,
     schema: z.literal("snap-core-run-v1"),
     source: z.literal(CORE_FACT_PROVENANCE.run.source),
     lifetime: z.literal(CORE_FACT_PROVENANCE.run.lifetime),
-    data: z.object({
+    data: z.strictObject({
       exit: exitCodeSchema,
       state: z.enum(["passed", "failed", "refused"]),
       pages: count,
@@ -304,28 +319,28 @@ const SNAP_CORE_FACT_SCHEMAS = {
       failures: failureSummarySchema,
     }),
   }),
-  "snap-browser-retention-v1": z.object({
+  "snap-browser-retention-v1": z.strictObject({
     ...coreBase,
     schema: z.literal("snap-browser-retention-v1"),
     source: z.literal(CORE_FACT_PROVENANCE.retention.source),
     lifetime: z.literal(CORE_FACT_PROVENANCE.retention.lifetime),
     data: browserEvidenceRetentionBatchSchema,
   }),
-  "snap-terminal-v1": z.object({
+  "snap-terminal-v1": z.strictObject({
     ...coreBase,
     schema: z.literal("snap-terminal-v1"),
     source: z.literal(CORE_FACT_PROVENANCE.terminal.source),
     lifetime: z.literal(CORE_FACT_PROVENANCE.terminal.lifetime),
-    data: z.object({ exit: exitCodeSchema, state: z.enum(["passed", "failed", "refused"]), detail: z.string().min(1) }),
+    data: z.strictObject({ exit: exitCodeSchema, state: z.enum(["passed", "failed", "refused"]), detail: z.string().min(1) }),
   }),
 } as const;
 
 type SnapCoreFact = z.infer<(typeof SNAP_CORE_FACT_SCHEMAS)[keyof typeof SNAP_CORE_FACT_SCHEMAS]>;
 
-const snapRunResultsSchema = z.object({
+const snapRunResultsSchema = z.strictObject({
   v: z.literal(SNAP_RUN_RESULTS_VERSION),
   batches: z.array(
-    z.object({
+    z.strictObject({
       id: factBatchIdSchema,
       core: z.array(
         z.discriminatedUnion("schema", [

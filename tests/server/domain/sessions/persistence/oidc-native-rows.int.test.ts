@@ -20,7 +20,7 @@ import { toError } from "@orb/kit/error-message";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { MS_PER_HOUR } from "@orb/kit/time";
-import { createControlledTimers, createFrozenClock, createSeededIds, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
+import { createControlledTimers, createFrozenClock, createSeededIds, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { beginOidcLogin, cookieHeader, finishOidcLogin, signInWithOidc } from "@orb/testkit/node/auth";
 import { configureOidc, createServerHarness, freshDb, freshHeldDb, seedCallerInvite } from "@orb/testkit/node/composed";
@@ -289,7 +289,7 @@ test("a handle that became an owner seed-key look-alike after the callback is re
   expect(confirmed.status).toBe(404);
   const restartedOwner = await restarted.internalCallerFor(ownerId);
   expect(
-    (await restartedOwner.admin.listUsers()).filter(({ externalId }) => externalId === brandedId("ExternalId").parse("restart-policy-joiner")),
+    nonEmpty(await restartedOwner.admin.listUsers()).filter(({ externalId }) => externalId === brandedId("ExternalId").parse("restart-policy-joiner")),
   ).toHaveLength(0);
   expect((await restartedOwner.invites.listInvites({ chatId: room.id })).find(({ id }) => id === invite.inviteId)).toMatchObject({ remainingUses: 1 });
   const signedOut = await restarted.http.request("/api/auth/me", { headers: { cookie: cookieHeader(confirmed) } });
@@ -354,7 +354,7 @@ test("a join held under one identity provider is refused at the confirm once the
   const confirmed = await switched.http.request("/api/auth/oidc/pending/confirm", confirmRequest(held.cookie));
   expect(confirmed.status).toBe(404);
   expect(writes(confirmed, SESSION_COOKIE_PATTERN)).toEqual([]);
-  expect((await fresh.db.select().from(users)).filter(({ externalId }) => externalId === MEMBER.sub)).toEqual([]);
+  expect(nonEmpty(await fresh.db.select().from(users)).filter(({ externalId }) => externalId === MEMBER.sub)).toEqual([]);
   const owner = await switched.internalCallerFor(held.ownerId);
   expect((await owner.invites.listInvites({ chatId: held.roomId })).find(({ id }) => id === held.inviteId)).toMatchObject({ remainingUses: 1 });
 });

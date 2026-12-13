@@ -183,8 +183,8 @@ function registerEchoGeometryCase(width: number, scale: number): void {
     for (const row of await rows.all()) {
       await row.scrollIntoViewIfNeeded();
       const geometry = await enlargedTextGeometry(row);
-      expect(geometry.findings.filter((finding) => finding.includes(" overlaps "))).toEqual([]);
-      expect(geometry.declaredOverlays.filter((pair) => !ECHO_DECLARED.test(pair))).toEqual([]);
+      expect(geometry.findings).not.toContainEqual(expect.stringContaining(" overlaps "));
+      expect(geometry.declaredOverlays).not.toContainEqual(expect.not.stringMatching(ECHO_DECLARED));
     }
   });
 }

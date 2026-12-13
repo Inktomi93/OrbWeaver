@@ -1,8 +1,7 @@
 // An invite joiner reaches the join dialog only once they can speak; the room, invite and account are real local-mode rows.
 import { randomBytes } from "node:crypto";
-import { CSRF_HEADER, viewerViewSchema } from "@orb/contracts/identity";
+import { CSRF_HEADER, handleSchema, viewerViewSchema } from "@orb/contracts/identity";
 import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import type { Browser, Page, TestInfo } from "@playwright/test";
 import { devices } from "@playwright/test";
 import { testId } from "#client/lib/test-ids.ts";
@@ -60,7 +59,7 @@ test.describe("committed corpus joiner", () => {
     { tag: "@smoke" },
     async ({ browser, baseURL }, info) => {
       // The local stack's database is shared by every cell of a run, so each project mints its own joiner.
-      const handle = castId<Handle>(`joiner-${info.project.name.replace("corpus-local-", "")}`);
+      const handle = handleSchema.parse(`joiner-${info.project.name.replace("corpus-local-", "")}`);
       await withInvitedJoiner({ browser, baseURL: baseURL ?? "", info, handle }, async ({ joiner, page, joinPath }) => {
         const persona = await joiner.trpc.persona.create.mutate({ input: { name: PERSONA_NAME, description: "A joiner who already speaks." } });
         await joiner.trpc.settings.updateUserSettingsSection.mutate({
@@ -77,7 +76,7 @@ test.describe("committed corpus joiner", () => {
   test("a joiner with no persona names one in the first-run ask before the join dialog opens", { tag: "@smoke" }, async ({ browser, baseURL }, info) => {
     // This handle is the one the harness stack leaves out of its persona auto-create (E2E_FIRST_RUN_ASK_HANDLES).
     await withInvitedJoiner(
-      { browser, baseURL: baseURL ?? "", info, handle: castId<Handle>(firstRunAskHandle(info.project.name)) },
+      { browser, baseURL: baseURL ?? "", info, handle: handleSchema.parse(firstRunAskHandle(info.project.name)) },
       async ({ joiner, page, joinPath }) => {
         expect(await joiner.trpc.persona.list.query()).toEqual([]);
         let previews = 0;

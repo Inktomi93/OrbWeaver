@@ -14,7 +14,7 @@ import { localPath } from "@orb/db/local-path";
 import { databaseHandle } from "@orb/db/wiring-driver";
 import type { Handle } from "@orb/kit/ids";
 import { createResetOwnerPassword } from "#domain/sessions";
-import { INITIAL_PASSWORD_FILE_NAME } from "#foundation/data-layout";
+import { INITIAL_PASSWORD_FILE_NAME, SESSION_SECRET_ENV } from "#foundation/data-layout";
 import { fileReadCommand, installKind } from "#foundation/env/record";
 import { EnvRefusedError } from "#foundation/env/refusal";
 import { createAuditWiring } from "#foundation/observability";
@@ -71,7 +71,7 @@ async function resetOwnerPassword(seams: ProcessSeams): Promise<number> {
     keyfileReport(env.NODE_ENV),
   );
   if (secret.kind === "absent" || secret.value === null) {
-    const where = secret.path === null ? "SESSION_SECRET" : resolve(secret.path);
+    const where = secret.path === null ? SESSION_SECRET_ENV : resolve(secret.path);
     return refuse(`no usable session secret at ${where}, so no new password could sign in. Restore it from the backup taken with the database.`);
   }
 

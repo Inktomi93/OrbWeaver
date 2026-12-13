@@ -3,7 +3,7 @@
 // control leaves the viewport, and the page never scrolls sideways. The picker's hint is the proxy's, without Orbweaver's
 // names rule, which applies only to its own push-down.
 
-import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { VLLM_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -52,8 +52,8 @@ test("the slop list and strength stay inside a phone width, and the list's hint 
       kind: "generation",
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { antislop: true } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { antislop: true } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { antislop: true } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { antislop: true } },
       ],
     },
   });

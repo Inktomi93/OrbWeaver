@@ -1,12 +1,17 @@
 // Drops `castId<T>(x)` to `x` at the sites `orb/no-unsafe-cast` proved redundant: the argument already carries the brand.
-// The site list is the proof: this transform has no type information, so it rewrites only the listed lines.
+// The plan is the proof: this transform has no type information, so it rewrites only the planned calls.
+//
+// Plan, `codemod-cast-id-sites.json`: `[{ "site": "<path>#<enclosing names>#<kind>#<ordinal>" }]`, the ordinal counting the
+// file's `castId` calls in that scope. Write it with the `positions` param: the rule's `path:line:column` findings, as
+// a JSON array, keyed in a run that rewrites nothing.
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
-import { join } from "path";
+import { planSites, readPlan } from "../../lib/plan.ts";
+import { KEYED, keyPositions, readPositionList, shapeKeys, UNKEYED } from "../../lib/positions.ts";
+import { attach, count, withCounts } from "../../tally.ts";
+import { DEFAULT_SITES_FILE } from "./plan-file.ts";
 
-const DEFAULT_SITES_FILE = "codemod-cast-id-sites.json";
 const CAST_ID = "castId";
 const NEWLINE_BYTE = 0x0a;
 
@@ -22,14 +27,6 @@ const CAST_ID_SPECIFIER: RuleConfig<TS> = {
 const BARE_KINDS = new Set(["identifier", "member_expression", "subscript_expression", "call_expression", "parenthesized_expression"]);
 
 export const getSelector: GetSelector<TS> = () => CAST_ID_CALL;
-
-function readSites(targetDir: string, sitesFile: string): ReadonlySet<string> {
-  const parsed: unknown = JSON.parse(targetFiles.read(join(targetDir, sitesFile)));
-  if (!Array.isArray(parsed) || parsed.some((site) => typeof site !== "string")) {
-    throw new Error(`${sitesFile}: expected an array of "path:line" strings`);
-  }
-  return new Set(parsed);
-}
 
 function argumentOf(call: SgNode<TS>): SgNode<TS> | null {
   const args =
@@ -64,16 +61,28 @@ function importEdit(rootNode: SgNode<TS>): Edit | null {
   return { startPos: previous?.range().start.index ?? start.index, endPos: specifier.range().end.index, insertedText: "" };
 }
 
-const codemod: Codemod<TS> = (root, options) => {
-  const sites = readSites(options.targetDir, options.params["sites"] ?? DEFAULT_SITES_FILE);
+const codemod: Codemod<TS> = withCounts((root, options) => {
   const file = root.relativeFilename();
   const rootNode = root.root();
   const calls = rootNode.findAll(CAST_ID_CALL);
+  const positions = options.params["positions"];
+  if (positions !== undefined) {
+    const keyed = keyPositions(file, calls, readPositionList(positions));
+    attach(KEYED, keyed[KEYED]);
+    attach(UNKEYED, keyed[UNKEYED]);
+    return Promise.resolve(null);
+  }
+  const sites = readPlan(
+    options.params["sites"] ?? DEFAULT_SITES_FILE,
+    planSites(() => true),
+  );
+  const keys = shapeKeys(file, calls);
   const edits: Edit[] = [];
-  for (const call of calls) {
+  for (const [index, call] of calls.entries()) {
     const argument = argumentOf(call);
-    if (argument !== null && sites.has(`${file}:${call.range().start.line + 1}`)) {
+    if (argument !== null && sites.has(keys[index] ?? "")) {
       edits.push(call.replace(BARE_KINDS.has(argument.kind()) ? argument.text() : `(${argument.text()})`));
+      count("dropped", "castId");
     }
   }
   if (edits.length === 0) {
@@ -81,6 +90,6 @@ const codemod: Codemod<TS> = (root, options) => {
   }
   const removal = edits.length === calls.length ? importEdit(rootNode) : null;
   return Promise.resolve(rootNode.commitEdits(removal === null ? edits : [...edits, removal]));
-};
+});
 
 export default codemod;

@@ -5,6 +5,7 @@
 // fold's distinct pairs are runtime values: their refusals live in `model-key.test.ts`, which a type cannot evaluate.
 // Model ids: gpt-4o is the dated-snapshot spelling the key type folds.
 import type { ProviderId, RouteKey } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
 import type { RouteScope } from "#inference/contract/identity.ts";
@@ -31,14 +32,14 @@ test("the route key is a record of its members, never a joined string", () => {
   // @ts-expect-error a concatenated route string is not a route key
   const joined: RouteKey = "openai|openai-compat|responses";
   // @ts-expect-error every member is stated, `null` where the route states none
-  const partial: RouteKey = { provider, wire: "openai-compat", api: "responses" };
-  const full: RouteKey = { provider, wire: "openai-compat", api: "responses", path: null, nativeChat: null, samplerEnvelope: null };
+  const partial: RouteKey = { provider, wire: WIRE.openaiCompat, api: "responses" };
+  const full: RouteKey = { provider, wire: WIRE.openaiCompat, api: "responses", path: null, nativeChat: null, samplerEnvelope: null };
   expectTypeOf([joined, partial, full]).toBeArray();
 });
 
 test("a route scope names only its provider and wire", () => {
-  const scope: RouteScope = { provider, wire: "google-generative-ai" };
+  const scope: RouteScope = { provider, wire: WIRE.googleGenerativeAi };
   // @ts-expect-error a scope is read before a route is chosen, so it cannot claim an api
-  const claimsApi: RouteScope = { provider, wire: "openai-compat", api: "responses" };
+  const claimsApi: RouteScope = { provider, wire: WIRE.openaiCompat, api: "responses" };
   expectTypeOf([scope, claimsApi]).toBeArray();
 });

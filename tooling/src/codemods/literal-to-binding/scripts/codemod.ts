@@ -1,15 +1,21 @@
 // Rewrites an exact string literal, JSX text, or an expression matching an ast-grep pattern, to a production binding in
 // the files a plan lists, importing the binding once. A literal rewrite may name the positions it changes, so a plan
 // built from a typed lint's findings rewrites those sites and leaves the same text in a slot of another concept.
+//
+// A literal rewrite's `sites` are site keys, `<path>#<enclosing names>#<kind>#<ordinal>`, the ordinal counting the strings of
+// that exact text in the scope. The `positions` param names a plan whose rewrites carry ESLint's `at` positions
+// (`line:column`, 1-based) instead; a run with it rewrites nothing and writes the plan back with `sites` in place of `at`.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type { Codemod, Edit, GetSelector, RuleConfig, SgNode, TransformData } from "codemod/ast-grep";
 // The TSX grammar is a superset; the TypeScript step's nodes carry the same kinds.
 import type TS from "codemod/ast-grep/langs/tsx";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
-
-// The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
-const DEFAULT_PLAN_FILE = "codemod-literal-bindings.json";
+import { isRecord } from "../../lib/plan.ts";
+import { KEYED, keyPositions, shapeKeys, UNKEYED } from "../../lib/positions.ts";
+import { planSpecifier } from "../../lib/specifier.ts";
+import { attach, withCounts } from "../../tally.ts";
+import { DEFAULT_PLAN_FILE } from "./plan-file.ts";
 
 interface LiteralRewrite {
   /** The string's exact text, without quotes. Set `literal` or `pattern`, not both. */
@@ -20,13 +26,15 @@ interface LiteralRewrite {
   readonly expression: string;
   /** The name the expression needs in scope. */
   readonly binding: string;
-  /** The module that exports the binding. */
+  /** The module that exports the binding: a package specifier, or the module's repository path, which each file imports in the form `importSpecifier` in `tooling/src/codemods/lib/specifier.ts` picks. */
   readonly from: string;
   /** Paths relative to the target directory; the rewrite is a decision per file, never a sweep. */
   readonly files: readonly string[];
   /** Further names the expression needs in scope, each with its module, as `queryFailedLabel(CORPUS_READ_LABELS.search)` does. */
   readonly also?: readonly ExtraBinding[];
-  /** The `line:column` starts, 1-based as ESLint reports them, of the literals this rewrite changes; absent, every one. */
+  /** The site keys of the literals this rewrite changes; absent, every one. */
+  readonly sites?: readonly string[];
+  /** A keying run's input: the `line:column` starts, 1-based as ESLint reports them, the run turns into `sites`. */
   readonly at?: readonly string[];
 }
 
@@ -49,13 +57,13 @@ const JSX_TEXT: RuleConfig<TS> = { rule: { kind: "jsx_text" } };
 export const getSelector: GetSelector<TS> = () => ({ rule: { any: [STRING_VALUE.rule, JSX_TEXT.rule] } });
 
 /** The string under `key`, or undefined when the entry holds none. */
-function stringField(entry: object, key: string): string | undefined {
-  const value: unknown = (entry as Record<string, unknown>)[key];
+function stringField(entry: Readonly<Record<string, unknown>>, key: string): string | undefined {
+  const value: unknown = entry[key];
   return typeof value === "string" ? value : undefined;
 }
 
 function parseRewrite(entry: unknown, planFile: string, index: number): LiteralRewrite {
-  if (entry === null || typeof entry !== "object") {
+  if (!isRecord(entry)) {
     throw new Error(`${planFile}: rewrite ${index} is not an object`);
   }
   const literal = stringField(entry, "literal");
@@ -63,7 +71,7 @@ function parseRewrite(entry: unknown, planFile: string, index: number): LiteralR
   const expression = stringField(entry, "expression");
   const binding = stringField(entry, "binding");
   const from = stringField(entry, "from");
-  const files: unknown = (entry as Record<string, unknown>)["files"];
+  const files: unknown = entry["files"];
   if ((literal === undefined && pattern === undefined) || expression === undefined || binding === undefined || from === undefined || !Array.isArray(files)) {
     throw new Error(`${planFile}: rewrite ${index} needs literal or pattern, expression, binding, from and files`);
   }
@@ -80,8 +88,9 @@ function parseRewrite(entry: unknown, planFile: string, index: number): LiteralR
     binding,
     from,
     files: listed,
-    also: parseAlso((entry as Record<string, unknown>)["also"], planFile, index),
-    ...parseAt((entry as Record<string, unknown>)["at"], planFile, index),
+    also: parseAlso(entry["also"], planFile, index),
+    ...parseAt(entry["at"], planFile, index),
+    ...parseSites(entry["sites"], planFile, index),
   };
 }
 
@@ -95,10 +104,80 @@ function parseAt(at: unknown, planFile: string, index: number): Pick<LiteralRewr
   throw new Error(`${planFile}: rewrite ${index} has an at that is not a list of line:column positions`);
 }
 
-// A node's start in ESLint's 1-based `line:column` spelling.
-function startOf(node: SgNode<TS>): string {
-  const { line, column } = node.range().start;
-  return `${line + 1}:${column + 1}`;
+function parseSites(sites: unknown, planFile: string, index: number): Pick<LiteralRewrite, "sites"> {
+  if (sites === undefined) {
+    return {};
+  }
+  if (Array.isArray(sites) && sites.every((site: unknown) => typeof site === "string")) {
+    return { sites };
+  }
+  throw new Error(`${planFile}: rewrite ${index} has sites that are not a list of site keys`);
+}
+
+// The value strings of exactly `literal`'s text, in source order: the shape a rewrite's site keys count.
+const literalNodes = (rootNode: SgNode<TS>, literal: string): readonly SgNode<TS>[] =>
+  rootNode.findAll(STRING_VALUE).filter((node) => node.text().slice(1, -1) === literal);
+
+// The ids of the strings each sited rewrite planned in this file; a rewrite with no `sites` plans every one.
+function plannedIds(rootNode: SgNode<TS>, file: string, rewrites: readonly LiteralRewrite[]): ReadonlyMap<LiteralRewrite, ReadonlySet<number>> {
+  return new Map(
+    rewrites.flatMap((rewrite) => {
+      if (rewrite.literal === undefined || rewrite.sites === undefined) {
+        return [];
+      }
+      const nodes = literalNodes(rootNode, rewrite.literal);
+      const keys = shapeKeys(file, nodes);
+      const sites = new Set(rewrite.sites);
+      return [[rewrite, new Set(nodes.filter((_, index) => sites.has(keys[index] ?? "")).map((node) => node.id()))]];
+    }),
+  );
+}
+
+// The site keys a file's keyed entries carry.
+const sitesOf = (entries: TransformData): readonly string[] =>
+  (Array.isArray(entries) ? entries : []).flatMap((entry) => (isRecord(entry) && typeof entry["site"] === "string" ? [entry["site"]] : []));
+
+// A keying run: each rewrite's `at` positions in this file, keyed among the strings of its literal.
+function keyRewrites(rootNode: SgNode<TS>, file: string, rewrites: readonly LiteralRewrite[], all: readonly LiteralRewrite[]): void {
+  const keyed: { readonly rewrite: number; readonly site: string }[] = [];
+  const unkeyed: string[] = [];
+  for (const rewrite of rewrites) {
+    if (rewrite.literal === undefined || rewrite.at === undefined) {
+      continue;
+    }
+    if (rewrite.files.length !== 1) {
+      throw new Error(`${rewrite.literal}: a rewrite keyed from at positions lists one file, since a position names a place in one file`);
+    }
+    const positioned = rewrite.at.map((at) => {
+      const [line, column] = at.split(":").map(Number);
+      return { position: { path: file, line: line ?? 0, column: column ?? 0 }, payload: {} };
+    });
+    const result = keyPositions(file, literalNodes(rootNode, rewrite.literal), positioned);
+    keyed.push(...sitesOf(result[KEYED]).map((site) => ({ rewrite: all.indexOf(rewrite), site })));
+    unkeyed.push(...(Array.isArray(result[UNKEYED]) ? result[UNKEYED].map(String) : []));
+  }
+  attach(KEYED, keyed);
+  attach(UNKEYED, unkeyed);
+}
+
+/** How many `at` positions a keying run's plan gives, across its rewrites and their files. */
+export function positionCount(planFile: string): number {
+  return readPlan("", planFile).reduce((total, rewrite) => total + (rewrite.literal === undefined ? 0 : (rewrite.at?.length ?? 0)), 0);
+}
+
+/** The plan text a keying run writes: the positions plan with each rewrite's `at` replaced by the `sites` it keyed to. */
+export function sitedPlanText(planFile: string, keyed: readonly unknown[]): string {
+  const parsed: unknown = JSON.parse(targetFiles.read(planFile));
+  const rewrites = isRecord(parsed) && Array.isArray(parsed["rewrites"]) ? parsed["rewrites"] : [];
+  const sited = rewrites.map((entry: unknown, index) => {
+    if (!isRecord(entry) || entry["at"] === undefined) {
+      return entry;
+    }
+    const { at: _at, ...rest } = entry;
+    const sites = keyed.flatMap((each) => (isRecord(each) && each["rewrite"] === index && typeof each["site"] === "string" ? [each["site"]] : []));
+    return { ...rest, sites };
+  });
+  return `${JSON.stringify({ ...(isRecord(parsed) ? parsed : {}), rewrites: sited }, null, 2)}\n`;
 }
 
 function parseAlso(also: unknown, planFile: string, index: number): readonly ExtraBinding[] {
@@ -109,7 +188,7 @@ function parseAlso(also: unknown, planFile: string, index: number): readonly Ext
     throw new Error(`${planFile}: rewrite ${index} has an also that is not a list`);
   }
   return also.map((extra: unknown) => {
-    if (extra === null || typeof extra !== "object") {
+    if (!isRecord(extra)) {
       throw new Error(`${planFile}: rewrite ${index} lists an also entry that is not an object`);
     }
     const binding = stringField(extra, "binding");
@@ -174,10 +253,15 @@ interface Planned {
   readonly needed: Map<string, LiteralRewrite>;
 }
 
-function literalEdits(rootNode: SgNode<TS>, rewrites: readonly LiteralRewrite[], { edits, needed }: Planned): void {
+function literalEdits(
+  rootNode: SgNode<TS>,
+  rewrites: readonly LiteralRewrite[],
+  planned: ReadonlyMap<LiteralRewrite, ReadonlySet<number>>,
+  { edits, needed }: Planned,
+): void {
   for (const node of rootNode.findAll(STRING_VALUE)) {
     const text = node.text().slice(1, -1);
-    const rewrite = rewrites.find((entry) => entry.literal === text && (entry.at === undefined || entry.at.includes(startOf(node))));
+    const rewrite = rewrites.find((entry) => entry.literal === text && (planned.get(entry)?.has(node.id()) ?? true));
     if (rewrite !== undefined && !isPropertyKey(node)) {
       // A JSX attribute value takes an expression only inside braces.
       const braced = node.parent()?.kind() === "jsx_attribute";
@@ -219,12 +303,13 @@ function valueImportTail(statements: readonly SgNode<TS>[], from: string): SgNod
   return statement?.findAll({ rule: { kind: "import_specifier" } }).at(-1);
 }
 
-// A module the file already imports from takes the new bindings on that line; any other module gets one new line.
+// A module the file already imports from takes the new bindings on that line; any other module gets one new line, after
+// the last import, or at the top of a file with none.
 function importEdits(rootNode: SgNode<TS>, needed: ReadonlyMap<string, LiteralRewrite>): Edit[] {
   const statements = rootNode.findAll({ rule: { kind: "import_statement" } });
   const last = statements.at(-1);
   const missing = [...needed.values()].filter((entry) => !importsBinding(statements, entry.binding));
-  if (missing.length === 0 || last === undefined) {
+  if (missing.length === 0) {
     return [];
   }
   const edits: Edit[] = [];
@@ -240,28 +325,39 @@ function importEdits(rootNode: SgNode<TS>, needed: ReadonlyMap<string, LiteralRe
     }
   }
   if (lines.length > 0) {
-    const at = last.range().end.index;
-    edits.push({ startPos: at, endPos: at, insertedText: lines.join("") });
+    const at = last?.range().end.index ?? 0;
+    edits.push({ startPos: at, endPos: at, insertedText: last === undefined ? `${lines.join("").slice(1)}\n\n` : lines.join("") });
   }
   return edits;
 }
 
-const codemod: Codemod<TS> = (root, options) => {
-  const plan = readPlan(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE);
+const codemod: Codemod<TS> = withCounts((root, options) => {
+  const positions = options.params["positions"];
+  const plan = readPlan(options.targetDir, positions ?? options.params["plan"] ?? DEFAULT_PLAN_FILE);
   const file = root.relativeFilename();
   const rewrites = plan.filter((entry) => entry.files.includes(file));
+  const rootNode = root.root();
+  if (positions !== undefined) {
+    keyRewrites(rootNode, file, rewrites, plan);
+    return Promise.resolve(null);
+  }
   if (rewrites.length === 0) {
     return Promise.resolve(null);
   }
-  const rootNode = root.root();
+  const specifier = (from: string): string => planSpecifier(file, from, (pkg) => targetFiles.read(join(options.targetDir, "packages", pkg, "package.json")));
+  const located = rewrites.map((rewrite) => ({
+    ...rewrite,
+    from: specifier(rewrite.from),
+    also: (rewrite.also ?? []).map((extra) => ({ ...extra, from: specifier(extra.from) })),
+  }));
   const planned: Planned = { edits: [], needed: new Map() };
-  literalEdits(rootNode, rewrites, planned);
-  jsxTextEdits(rootNode, rewrites, planned);
-  patternEdits(rootNode, rewrites, planned);
+  literalEdits(rootNode, located, plannedIds(rootNode, file, located), planned);
+  jsxTextEdits(rootNode, located, planned);
+  patternEdits(rootNode, located, planned);
   if (planned.edits.length === 0) {
     return Promise.resolve(null);
   }
   return Promise.resolve(rootNode.commitEdits([...planned.edits, ...importEdits(rootNode, planned.needed)]));
-};
+});
 
 export default codemod;

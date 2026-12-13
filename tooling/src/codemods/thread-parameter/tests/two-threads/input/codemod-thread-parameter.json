@@ -1,0 +1,20 @@
+[
+  {
+    "callee": "getLog",
+    "declaredIn": "foundation/observability/logger.ts",
+    "from": "#foundation/observability",
+    "argument": 0,
+    "binders": ["ctx"],
+    "field": "logger",
+    "sites": ["a.ts#both#call#1"]
+  },
+  {
+    "callee": "securityEvent",
+    "declaredIn": "foundation/observability/logger.ts",
+    "from": "#foundation/observability",
+    "argument": 3,
+    "binders": ["ctx"],
+    "field": "logger",
+    "sites": ["a.ts#both#call#0"]
+  }
+]

@@ -1,0 +1,13 @@
+[
+  {
+    "data": {
+      "moved": {
+        "STACK": 1
+      },
+      "skipped": {
+        "declared below its use": 1
+      }
+    },
+    "file": "packages/ui/src/lib/state.ts"
+  }
+]

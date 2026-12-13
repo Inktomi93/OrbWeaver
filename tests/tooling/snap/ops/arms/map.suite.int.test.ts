@@ -8,11 +8,17 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { afterAll, vi } from "vitest";
+import { z } from "zod";
+import { readSnapRunIndex } from "../../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../../_load-budget.ts";
 
 const RUN_ID = `snap_map_${process.pid}`;
 const REPO_ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
 const OUT_NAMES: string[] = [];
+// The capture manifest is the snap run's own JSON; no production schema owns it, so the test declares the members it reads.
+const manifestSchema = z.looseObject({
+  captures: z.array(z.looseObject({ mapAtlas: z.unknown(), mapShell: z.unknown(), mapResult: z.array(z.record(z.string(), z.unknown())).optional() })),
+});
 const TIMEOUT_MS = scaledBudget(60_000);
 
 vi.setConfig({ testTimeout: TIMEOUT_MS, hookTimeout: TIMEOUT_MS });
@@ -67,10 +73,8 @@ function resultValue(stdout: string, key: string): string {
   return value;
 }
 
-async function manifest(stdout: string): Promise<Record<string, unknown>> {
-  const index = JSON.parse(await readFile(resultValue(stdout, "index"), "utf8")) as {
-    readonly artifacts: ReadonlyArray<{ readonly path: string; readonly producer: string; readonly channel: string; readonly schema: string }>;
-  };
+async function manifest(stdout: string): Promise<z.infer<typeof manifestSchema>> {
+  const index = await readSnapRunIndex(resultValue(stdout, "index"));
   const artifact = index.artifacts.find(
     (candidate) => candidate.producer === "snap" && candidate.channel === "capture-manifest" && candidate.schema === "snap-manifest-v1",
   );
@@ -78,7 +82,7 @@ async function manifest(stdout: string): Promise<Record<string, unknown>> {
     throw new Error("run index did not inventory the Snap JSON manifest");
   }
   expect(artifact).toMatchObject({ producer: "snap", channel: "capture-manifest", schema: "snap-manifest-v1" });
-  return JSON.parse(await readFile(artifact.path, "utf8")) as Record<string, unknown>;
+  return manifestSchema.parse(JSON.parse(await readFile(artifact.path, "utf8")));
 }
 
 function outName(suffix: string): string {
@@ -120,10 +124,10 @@ test("live map prints executable SPA atlas, factual desktop shell geometry, and 
   expect(run.stdout).not.toContain('textbox  "Misleading placeholder"');
 
   const data = await manifest(run.stdout);
-  const capture = (data["captures"] as Record<string, unknown>[])[0];
-  expect(capture?.["mapAtlas"]).toMatchObject({ status: "available", capabilities: { sections: ["home", "chats"] } });
-  expect(capture?.["mapShell"]).toMatchObject({ status: "available", regime: "wide", section: "chats" });
-  const compose = (capture?.["mapResult"] as Record<string, unknown>[] | undefined)?.find((row) => row["name"] === "Compose");
+  const capture = data.captures[0];
+  expect(capture?.mapAtlas).toMatchObject({ status: "available", capabilities: { sections: ["home", "chats"] } });
+  expect(capture?.mapShell).toMatchObject({ status: "available", regime: "wide", section: "chats" });
+  const compose = capture?.mapResult?.find((row) => row["name"] === "Compose");
   expect(compose).toMatchObject({ selector: '[aria-label="Compose"]:visible', visibility: "visible", actionability: "actionable" });
 
   const click = await runCli(

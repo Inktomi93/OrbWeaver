@@ -3,7 +3,7 @@
 // will key the same route as: an unstated `nativeChat` is `"none"`, never `null`. A curated cell that matches
 // `nativeChat: "none"` is then reachable through that key, and `routeMatches` compares every member the key carries.
 import type { ProviderDef, RouteKey } from "@orb/contracts/inference";
-import { builtinProvider, declaredPathSchema, modelIdSchema, providerIdSchema, routeKeysOf } from "@orb/contracts/inference";
+import { builtinProvider, declaredPathSchema, modelIdSchema, providerIdSchema, routeKeysOf, WIRE } from "@orb/contracts/inference";
 import { makeProviderRow, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { curatedRows } from "#inference/capability/sources/curated/loader.ts";
@@ -40,7 +40,7 @@ test("a curated cell that matches nativeChat none is read under the key a row's 
 
 const ROUTE: RouteKey = {
   provider: providerIdSchema.parse("ollama"),
-  wire: "openai-compat",
+  wire: WIRE.openaiCompat,
   api: "chat-completions",
   path: null,
   nativeChat: "none",
@@ -51,7 +51,7 @@ const ROUTE: RouteKey = {
  *  pairs it with a route that differs in it: the cell holds on `ROUTE` and fails on its twin. */
 const MEMBER_CASES: { readonly [Member in keyof RouteKey]: { readonly match: Parameters<typeof routeMatches>[0]; readonly twin: RouteKey } } = {
   provider: { match: { provider: ROUTE.provider }, twin: { ...ROUTE, provider: providerIdSchema.parse("lm-studio") } },
-  wire: { match: { wire: ROUTE.wire }, twin: { ...ROUTE, wire: "anthropic-messages" } },
+  wire: { match: { wire: ROUTE.wire }, twin: { ...ROUTE, wire: WIRE.anthropicMessages } },
   api: { match: { api: ROUTE.api }, twin: { ...ROUTE, api: "responses" } },
   path: { match: { path: ROUTE.path }, twin: { ...ROUTE, path: declaredPathSchema.parse("/other") } },
   nativeChat: { match: { nativeChat: ROUTE.nativeChat }, twin: { ...ROUTE, nativeChat: "ollama" } },

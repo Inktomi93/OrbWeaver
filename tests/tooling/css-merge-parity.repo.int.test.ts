@@ -1,6 +1,7 @@
 // Tailwind compilation and the production-shaped Oxide scan establish utility-family and token emission parity.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 // Devtime build/verify machinery at the @orb/ui package ROOT — no `exports` subpath by design.
 import { assertTokenContract } from "@orb/ui/token-contract";
@@ -141,7 +142,7 @@ test("the compiler probe covers every contract-derived @theme namespace", () => 
 test("stable compilation emits every generated theme target from production-shaped candidates", () => {
   const targets = contractThemeTargets();
   expect(targets.length, "INSTRUMENT ERROR: generated theme target population is zero").toBeGreaterThan(0);
-  expect(targets.filter((target) => !COMPILED_CSS.includes(`${target}:`))).toStrictEqual([]);
+  expect(nonEmpty(targets).filter((target) => !COMPILED_CSS.includes(`${target}:`))).toStrictEqual([]);
 });
 
 test("compiler-positive families and Orb's governed merge registry are set-equal both ways", () => {

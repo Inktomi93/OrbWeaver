@@ -11,7 +11,7 @@
 import type { CharacterDetail } from "@orb/contracts/character";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ActivityBucket, CharacterStatsView, ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { RETIRED_CANON_KIND } from "@orb/contracts/stats";
 import { dailyStats, modelStats, ownerStats, spendLedger } from "@orb/db";
@@ -96,8 +96,8 @@ async function bindPricedConnection(h: ChatRoot): Promise<void> {
       generation: { input: ["text"], context: { window: 32_000 } },
       server: { detectServer: false },
       routes: [
-        { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
-        { route: { wire: "openai-compat", api: null, path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+        { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
+        { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { pricing: { inputPerMTok: 1, outputPerMTok: 2 } } },
       ],
     },
   });

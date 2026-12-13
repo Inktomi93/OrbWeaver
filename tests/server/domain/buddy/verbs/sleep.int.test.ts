@@ -10,7 +10,7 @@ import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference"
 import { ACTIVE_WORKLOAD_STATUSES } from "@orb/contracts/workloads";
 import { toError } from "@orb/kit/error-message";
 import { MS_PER_MINUTE } from "@orb/kit/time";
-import { finiteReplies } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -103,7 +103,7 @@ test("the inactivity ceiling cancels a stuck build once its user is away past it
   root.timers.advance(CEILING_MS + MS_PER_MINUTE);
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "sleeping" });
   const rows = await root.services.workloads.list({ caller: principal, kind: "buddy-build" });
-  expect(rows.filter((row) => ACTIVE_WORKLOAD_STATUSES.includes(row.status))).toStrictEqual([]);
+  expect(nonEmpty(rows).filter((row) => ACTIVE_WORKLOAD_STATUSES.includes(row.status))).toStrictEqual([]);
   expect(rows).toHaveLength(1);
 
   // Its user's next message wakes it.

@@ -11,12 +11,12 @@ import {
   CORPUS_TEXT_MODEL,
   createChatRoot,
   createCorpusProviderExecution,
+  MEMORY_BACKFILL_BLOCK_SIZE,
   memoryBackfillLines,
   SUMMARIZE_TRANSCRIPT_MARKER,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
 
-const BLOCK_SIZE = 2;
 const LOG_SCAN_LIMIT = 2000;
 const ISOLATED_FAULT = "memory digest: block summarize FAILED";
 const logRecordSchema = z.looseObject({ level: z.string(), msg: z.string().optional() });
@@ -24,6 +24,7 @@ const logRecordSchema = z.looseObject({ level: z.string(), msg: z.string().optio
 test("a cancel during the digest batch logs no per-block summarizer fault", async () => {
   const lifetime = new AbortController();
   let summarizeRequests = 0;
+  let cancelling = true;
   const physical = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -38,13 +39,16 @@ test("a cancel during the digest batch logs no per-block summarizer fault", asyn
       const request = new Request(input, init);
       if (request.method === "POST" && (await request.clone().text()).includes(SUMMARIZE_TRANSCRIPT_MARKER)) {
         summarizeRequests += 1;
-        lifetime.abort();
-        return new Response("upstream gave way", { status: 500 });
+        if (cancelling) {
+          lifetime.abort();
+          return new Response("upstream gave way", { status: 500 });
+        }
+        return new Response("upstream refused", { status: 400 });
       }
       return await physical.execute(request);
     },
     memoryEnabled: true,
-    memoryDefaults: { mode: "mixC", blockSize: BLOCK_SIZE, verbatimWindow: 0, maxTier: 0 },
+    memoryDefaults: { mode: "mixC", blockSize: MEMORY_BACKFILL_BLOCK_SIZE, verbatimWindow: 0, maxTier: 0 },
     characters: [createCharacterSchema.parse({ handle: "iris", name: "iris", description: "iris keeps the ledger." })],
     transcript: memoryBackfillLines(8, "Earlier"),
   });
@@ -57,9 +61,17 @@ test("a cancel during the digest batch logs no per-block summarizer fault", asyn
 
   // Positive control: the batch reached the provider, so the cancel landed while it was in flight.
   expect(summarizeRequests).toBeGreaterThan(0);
-  const faults = h.root.observability
-    .logLines(LOG_SCAN_LIMIT)
-    .map((line) => logRecordSchema.parse(JSON.parse(line)))
-    .filter((record) => record.level === "error" && record.msg?.startsWith(ISOLATED_FAULT) === true);
-  expect(faults).toHaveLength(0);
+  const records = (): unknown[] => h.root.observability.logLines(LOG_SCAN_LIMIT).map((line) => logRecordSchema.parse(JSON.parse(line)));
+  const fault = expect.objectContaining({ level: "error", msg: expect.stringMatching(new RegExp(`^${RegExp.escape(ISOLATED_FAULT)}`, "u")) });
+  expect(records()).not.toContainEqual(fault);
+
+  // The control: an upstream refusal with no cancel is logged as that fault, so the log above was read. A refusal, not
+  // the 500, because the provider retries a 500 with backoff and the fault would land past the case's budget.
+  cancelling = false;
+  const uncancelled = await h.caller.workloads.start({ input: { kind: "memory-backfill", params: {} }, mode: "singular" });
+  const ending = new AbortController();
+  const running = run(uncancelled.id, ending.signal).catch(() => undefined);
+  await expect.poll(records).toContainEqual(fault);
+  ending.abort();
+  await running;
 });

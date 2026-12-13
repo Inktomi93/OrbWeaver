@@ -113,3 +113,6 @@ export const PERSONA_FROM_CHARACTER_NAME = "New persona from a character";
 /** The list band's import door. It names the format: a SillyTavern persona has no standalone file, so that route is the
  *  profile-folder import under Backup & Restore, which the Personas help points to. */
 export const PERSONA_RESTORE_NAME = "Restore a persona from an Orbweaver backup file";
+
+/** The name a persona the create button makes starts with. */
+export const PERSONA_NEW_DEFAULT_NAME = "New persona";

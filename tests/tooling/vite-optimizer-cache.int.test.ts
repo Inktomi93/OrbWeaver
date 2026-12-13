@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
+import { z } from "zod";
 import { scaledBudget } from "./_load-budget.ts";
+
+/** The driver's last stdout line: each origin's cache directory, whether the peer's output survived, and whether a same-port restart reused its own. */
+const observedSchema = z.object({ caches: z.array(z.string()), peerPreserved: z.boolean(), stableReuse: z.boolean() });
 
 test("distinct dev ports own disjoint optimizer caches and same-port restarts reuse completed output", { timeout: scaledBudget(30_000) }, async ({
   repoRoot,
@@ -61,11 +65,7 @@ try {
   );
   const result = await spawnNiced("node", [driver], { cwd: repoRoot, timeoutMs: scaledBudget(30_000) });
   expect(result.code, result.stderr).toBe(0);
-  const observed = JSON.parse(result.stdout.trim().split("\n").at(-1) ?? "") as {
-    readonly caches: readonly string[];
-    readonly peerPreserved: boolean;
-    readonly stableReuse: boolean;
-  };
+  const observed = observedSchema.parse(JSON.parse(result.stdout.trim().split("\n").at(-1) ?? ""));
   expect(observed.peerPreserved, result.stdout).toBe(true);
   expect(observed.caches[0]).not.toBe(observed.caches[1]);
   expect(observed.caches[0]).toBe(observed.caches[2]);

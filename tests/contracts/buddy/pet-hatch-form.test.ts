@@ -4,7 +4,7 @@
 
 import { BUDDY_PET_DEFAULT, BUDDY_PET_PACK_IDS, BUDDY_PET_PACKS, buddyHatchFormSchema } from "@orb/contracts/buddy";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { createSeededIds } from "@orb/testkit/iso";
+import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const COZY = "cozy-pixel-animals";
@@ -16,7 +16,7 @@ const hatches = (pet: unknown): boolean => buddyHatchFormSchema.safeParse({ conn
 test("every animal of the default pack hatches", () => {
   const ids = Object.keys(BUDDY_PET_PACKS[COZY].creatures);
   expect(ids).toHaveLength(200);
-  expect(ids.filter((creature) => !hatches({ pack: COZY, creature }))).toEqual([]);
+  expect(nonEmpty(ids).filter((creature) => !hatches({ pack: COZY, creature }))).toEqual([]);
 });
 
 test("a creature the pack lacks is refused, including a name the creature table inherits", () => {

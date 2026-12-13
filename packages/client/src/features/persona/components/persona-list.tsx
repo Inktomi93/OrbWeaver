@@ -20,7 +20,14 @@ import { notify, personaRowQualifiers, readTextWithin, rethrowUnlessTrpcFailure,
 import { selectPersonaEditor, usePersonaEditorId } from "#state";
 import { useCreatePersona, useImportPersonaFile, useRemovePersona } from "../hooks/use-persona-mutations.ts";
 import { useDefaultPersona } from "../hooks/use-playing-persona.ts";
-import { nowDefaultNotice, PERSONA_FROM_CHARACTER_NAME, PERSONA_NEW_NAME, PERSONA_RESTORE_NAME } from "../lib/persona-copy.ts";
+import {
+  nowDefaultNotice,
+  PERSONA_FIRST_RUN_CREATE_NAME,
+  PERSONA_FROM_CHARACTER_NAME,
+  PERSONA_NEW_DEFAULT_NAME,
+  PERSONA_NEW_NAME,
+  PERSONA_RESTORE_NAME,
+} from "../lib/persona-copy.ts";
 import { resolveNewChatPersona } from "../lib/persona-current.ts";
 import { PersonaFromCharacterDialog } from "./persona-from-character-dialog.tsx";
 import { PersonaPanelRow } from "./persona-panel-row.tsx";
@@ -53,7 +60,7 @@ export function PersonaList(): ReactElement {
   const onCreate = async (): Promise<void> => {
     // useCreatePersona (hooks/use-persona-mutations.ts) carries errorToast "Couldn't create the persona."; this catch only keeps the callers' own notify from toasting it twice. Ends if useCreatePersona drops its errorToast.
     try {
-      const created = await create.mutateAsync({ input: { name: "New persona", description: "" } });
+      const created = await create.mutateAsync({ input: { name: PERSONA_NEW_DEFAULT_NAME, description: "" } });
       setExpandedId(created.id);
     } catch (error) {
       rethrowUnlessTrpcFailure(error);
@@ -118,7 +125,7 @@ export function PersonaList(): ReactElement {
                 }}
               >
                 <Icon icon={Plus} size="sm" />
-                Create persona
+                {PERSONA_FIRST_RUN_CREATE_NAME}
               </Button>
             }
             icon={<Icon icon={Drama} size="md" />}

@@ -1,6 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import type { Profiler } from "node:inspector";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { nonEmpty, present } from "@orb/testkit/iso";
@@ -9,6 +8,7 @@ import { expect, test } from "@orb/testkit/tooling";
 import type { MeterData, StepReport } from "@orb/tooling/cpu-profile";
 import { APPEARANCE_PRESET_FLAG } from "@orb/tooling/floor/appearance/appearance-flags";
 import { launchProbeSession, withProbeSession } from "@orb/tooling/floor/browser/browser";
+import { PREFERRED_COLOR_SCHEMES } from "@orb/tooling/floor/browser/browser-media";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { verifyDevToolsAssets } from "@orb/tooling/floor/devtools/devtools-assets";
 import { BOX_LOAD_ENV } from "@orb/tooling/floor/host/load-budget";
@@ -16,12 +16,18 @@ import { withProcessEnv } from "@orb/tooling/floor/process/process-env";
 import type { AuditData } from "@orb/tooling/motion-audit";
 import type { CDPSession } from "@playwright/test";
 import { beforeEach, vi } from "vitest";
+import { z } from "zod";
+import { parseMeterData } from "../../../../tooling/src/cpu-profile/lib/evidence.ts";
 import { buildReports } from "../../../../tooling/src/cpu-profile/ops/report.ts";
-import type { TimingCapability } from "../../../../tooling/src/floor/host/timing-capability.ts";
+import { TIMING_EVIDENCE_POLICIES } from "../../../../tooling/src/floor/host/timing-capability.ts";
 import { animationTotals } from "../../../../tooling/src/motion-audit/lib/animations.ts";
 import { clsTotals, loafTotals, observedClsTotals } from "../../../../tooling/src/motion-audit/lib/verdicts.ts";
+import { animationRecords, flagRecords, motionSnapshot } from "../../../../tooling/src/motion-audit/ops/page-validate.ts";
 import { evaluateMotionAudit } from "../../../../tooling/src/motion-audit/ops/report.ts";
+import type { SnapAnalyzerProblem } from "../../../../tooling/src/snap/contract/analyzer.ts";
+import type { SnapRunIndex } from "../../../../tooling/src/snap/contract/run-index.ts";
 import { interactionPerfFact } from "../../../../tooling/src/snap/lib/interaction-perf-verdict.ts";
+import { readSnapAnalyzerProblems } from "../../../../tooling/src/snap/lib/run-report-problems.ts";
 import { CPU_PROFILE_ARM } from "../../../../tooling/src/snap/ops/arms/cpu-profile.ts";
 import {
   INTERACTION_PERF_CLICK_BREACH_MS,
@@ -29,6 +35,7 @@ import {
   interactionPerfExit,
   interactionPerfProblems,
 } from "../../../../tooling/src/snap/ops/arms/interaction-perf.ts";
+import { readSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 
 const CLI_TIMEOUT_MS = scaledBudget(180_000);
@@ -94,37 +101,127 @@ const DIRTY_MOTION_FIXTURE = FIXTURE.replace(
     '{tag:"anim",at:41,offender:"#scroll-width",detail:"animating non-compositor width",overBudget:true,animation:{target:"#scroll-width",properties:["width"],compositorClean:false,attribution:{owner:"application",mechanism:"css-animation"},timeline:"scroll"}}]',
 );
 
-interface AnalyzerProblem {
-  readonly arm: string;
-  readonly metric: string;
-  readonly subject: string;
-  readonly observed: string;
-  readonly threshold: string;
-  readonly detail?: string;
+const stepReportSchema: z.ZodType<StepReport> = z.object({
+  idx: z.number(),
+  label: z.string(),
+  longTaskCount: z.number(),
+  longTaskTotalMs: z.number(),
+  longTaskWorstMs: z.number(),
+  worstBlockingMs: z.number().nullable(),
+  worstScript: z.string().nullable(),
+  clickDurMs: z.number().nullable(),
+  clickInputDelayMs: z.number().nullable(),
+  clickProcessingMs: z.number().nullable(),
+  worstRafGapMs: z.number(),
+  shiftScore: z.number(),
+});
+
+// A meter row goes through the production reader, so the test and the report agree on what a page's meter is.
+const meterRowSchema = z.unknown().transform((value, context) => {
+  const meter = parseMeterData(value);
+  if (meter === null) {
+    context.addIssue({ code: "custom", message: "the artifact's raw meter row is not meter data" });
+    return z.NEVER;
+  }
+  return meter;
+});
+
+const perfArtifactSchema = z.object({
+  contract: z.string(),
+  cycles: z.number(),
+  raw: z.array(meterRowSchema),
+  reports: z.array(stepReportSchema),
+  gaps: z.array(z.unknown()),
+  withheld: z.string().nullable(),
+  timingPolicy: z.enum(TIMING_EVIDENCE_POLICIES),
+});
+type PerfArtifact = z.infer<typeof perfArtifactSchema> & { readonly problems: readonly SnapAnalyzerProblem[] };
+
+const viewportSchema = z.object({ width: z.number(), height: z.number() });
+const environmentRequestSchema = z.object({
+  device: z.string().nullable(),
+  viewport: viewportSchema,
+  colorScheme: z.enum(PREFERRED_COLOR_SCHEMES).nullable(),
+  reducedMotion: z.boolean(),
+  contrast: z.enum(["more", "no-preference"]).nullable(),
+  reducedTransparency: z.boolean(),
+});
+const environmentEvidenceSchema = z.object({
+  requested: environmentRequestSchema,
+  applied: environmentRequestSchema.extend({
+    screen: viewportSchema,
+    userAgent: z.string().nullable(),
+    deviceScaleFactor: z.number(),
+    isMobile: z.boolean(),
+    hasTouch: z.boolean(),
+  }),
+  actual: z.object({
+    device: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("named"), name: z.string() }),
+      z.object({ kind: z.literal("desktop") }),
+      z.object({ kind: z.literal("unmatched") }),
+    ]),
+    viewport: viewportSchema.nullable(),
+    innerViewport: viewportSchema,
+    screen: viewportSchema,
+    userAgent: z.string(),
+    deviceScaleFactor: z.number(),
+    maxTouchPoints: z.number(),
+    hasTouch: z.boolean(),
+    pointer: z.enum(["coarse", "fine", "mixed", "none"]),
+    hover: z.enum(["hover", "none", "mixed", "unknown"]),
+    colorScheme: z.enum([...PREFERRED_COLOR_SCHEMES, "mixed", "no-preference"]),
+    reducedMotion: z.boolean(),
+    contrast: z.enum(["more", "less", "mixed", "no-preference"]),
+    reducedTransparency: z.boolean(),
+    isMobile: z.boolean().nullable(),
+  }),
+  mismatches: z.array(z.string()),
+});
+const frameTotalsSchema = z.object({ total: z.number(), dropped: z.number(), pct: z.number().nullable() });
+
+// The page-bridge members go through motion-audit's own validators: they are the readers that decide what the
+// audit may judge, so the artifact is read by the code that wrote what is in it.
+const auditDataSchema: z.ZodType<AuditData> = z.object({
+  environment: environmentEvidenceSchema,
+  applicationMotion: z
+    .object({ requested: z.boolean().nullable(), applied: z.boolean().nullable(), reached: z.number(), samples: z.array(z.unknown()) })
+    .nullable(),
+  motion: z.unknown().transform(motionSnapshot),
+  animations: z.unknown().transform(animationRecords),
+  flags: z.unknown().transform(flagRecords),
+  frames: z.object({ raw: frameTotalsSchema, classified: z.object({ total: z.number(), dropped: z.number() }), budgeted: frameTotalsSchema }),
+  pageErrors: z.array(z.string()),
+  traceEventCount: z.number(),
+  stepFailed: z.boolean(),
+  reachFailures: z.number(),
+  measuredInput: z.boolean(),
+});
+
+const motionArtifactSchema = z.object({
+  contract: z.string(),
+  selector: z.object({ action: z.object({ kind: z.string(), selector: z.string().nullable() }) }),
+  windowMs: z.number(),
+  throttle: z.number(),
+  timingPolicy: z.enum(TIMING_EVIDENCE_POLICIES),
+  data: auditDataSchema.nullable(),
+});
+
+const cpuProfileSchema = z.object({
+  nodes: z.array(z.object({ id: z.number(), callFrame: z.object({ url: z.string() }) })),
+  samples: z.array(z.number()).optional(),
+  timeDeltas: z.array(z.number()).optional(),
+  startTime: z.number(),
+  endTime: z.number(),
+});
+
+/** The analyzer rows an artifact the run index names carries, read by the reader `--report` itself uses. */
+async function analyzerProblemsOf(index: SnapRunIndex, path: string): Promise<readonly SnapAnalyzerProblem[]> {
+  const artifact = present(index.artifacts.find((candidate) => candidate.path === path));
+  return present(await readSnapAnalyzerProblems(artifact)).problems;
 }
 
-interface PerfArtifact {
-  readonly contract: string;
-  readonly cycles: number;
-  readonly raw: readonly MeterData[];
-  readonly reports: readonly StepReport[];
-  readonly gaps: readonly unknown[];
-  readonly withheld: string | null;
-  readonly problems: readonly AnalyzerProblem[];
-  readonly timingPolicy: TimingCapability["policy"];
-}
-
-interface PerfIndex {
-  readonly verdict: { readonly state: string; readonly arms: readonly { readonly arm: string; readonly state: string }[] };
-  readonly artifacts: readonly {
-    readonly producerArm: string | null;
-    readonly channel: string;
-    readonly completeness: string;
-    readonly records: number | null;
-  }[];
-}
-
-async function assertWithheldPerf(perf: CliResult, artifact: PerfArtifact, index: PerfIndex, report: CliResult): Promise<void> {
+async function assertWithheldPerf(perf: CliResult, artifact: PerfArtifact, index: SnapRunIndex, report: CliResult): Promise<void> {
   await expect(perf).toExitWith(EXIT.toolError);
   expect(perf.stdout).toContain(`WITHHELD (${artifact.withheld})`);
   expect(perf.stdout).toContain("perf=withheld");
@@ -147,7 +244,7 @@ async function assertWithheldPerf(perf: CliResult, artifact: PerfArtifact, index
   expect(report.stdout).not.toContain("VERDICT      failed");
 }
 
-async function assertMeasuredPerf(perf: CliResult, artifact: PerfArtifact, index: PerfIndex, report: CliResult): Promise<void> {
+async function assertMeasuredPerf(perf: CliResult, artifact: PerfArtifact, index: SnapRunIndex, report: CliResult): Promise<void> {
   await expect(perf).toExitWith(EXIT.clean);
   expect(artifact.withheld).toBeNull();
   const clean = artifact.reports.filter((row) => row.label === "click #clean");
@@ -330,22 +427,12 @@ test("Snap motion/perf artifacts are strict supersets of the retained engine eva
   expect(motion.stdout).toContain("measured-input=1");
   expect(motion.stdout).toContain("motion-artifact=");
   expect(motion.stdout).not.toContain("frame population is ABSENT");
-  const motionArtifact = JSON.parse(await readFile(resultValue(motion.stdout, "motion-artifact"), "utf8")) as {
-    readonly contract: string;
-    readonly selector: { readonly action: { readonly kind: string; readonly selector: string | null } };
-    readonly windowMs: number;
-    readonly throttle: number;
-    readonly timing: TimingCapability;
-    readonly timingPolicy: TimingCapability["policy"];
-    readonly gaps: readonly unknown[];
-    readonly data: AuditData | null;
-  };
+  const motionArtifact = motionArtifactSchema.parse(JSON.parse(await readFile(resultValue(motion.stdout, "motion-artifact"), "utf8")));
   expect(motionArtifact.contract).toBe("snap-motion-v1");
   expect(motionArtifact.selector.action).toMatchObject({ kind: "motion-click", selector: "#target" });
   expect(motionArtifact.windowMs).toBe(800);
   expect(motionArtifact.throttle).toBe(1);
-  expect(motionArtifact.data).not.toBeNull();
-  const motionData = motionArtifact.data as AuditData;
+  const motionData = present(motionArtifact.data);
   const motionEvaluation = evaluateMotionAudit(motionData, motionArtifact.windowMs, motionArtifact.timingPolicy);
   const cls = clsTotals(motionData.motion);
   const observed = observedClsTotals(motionData.motion);
@@ -389,7 +476,12 @@ test("Snap motion/perf artifacts are strict supersets of the retained engine eva
   expect(perf.stdout).toMatch(/steps=[1-9]\d*/u);
   expect(perf.stdout).toContain("perf-artifact=");
   expect(perf.stdout).not.toContain("measurement window is ABSENT");
-  const perfArtifact = JSON.parse(await readFile(resultValue(perf.stdout, "perf-artifact"), "utf8")) as PerfArtifact;
+  const perfArtifactPath = resultValue(perf.stdout, "perf-artifact");
+  const perfIndex = await readSnapRunIndex(resultValue(perf.stdout, "index"));
+  const perfArtifact: PerfArtifact = {
+    ...perfArtifactSchema.parse(JSON.parse(await readFile(perfArtifactPath, "utf8"))),
+    problems: await analyzerProblemsOf(perfIndex, perfArtifactPath),
+  };
   expect(perfArtifact.contract).toBe("snap-interaction-perf-v1");
   expect(perfArtifact.cycles).toBe(2);
   expect(perfArtifact.reports).toEqual(perfArtifact.raw.flatMap(buildReports));
@@ -400,7 +492,6 @@ test("Snap motion/perf artifacts are strict supersets of the retained engine eva
     expect(page.installed?.some((type) => type === "long-animation-frame" || type === "longtask")).toBe(true);
     expect(page.events.some((event) => Number.isFinite(event.inputDelay) && Number.isFinite(event.processing) && Number.isFinite(event.dur))).toBe(true);
   }
-  const perfIndex = JSON.parse(await readFile(resultValue(perf.stdout, "index"), "utf8")) as PerfIndex;
   const perfReport = await runCli("snap", ["--report", resultValue(perf.stdout, "index"), "--problems", "--arm", "interaction-perf"]);
   await expect(perfReport).toExitWith(EXIT.clean);
   expect(perfIndex.artifacts.find((artifact) => artifact.producerArm === "interaction-perf")).toMatchObject({
@@ -421,40 +512,24 @@ test("a failing motion artifact carries the exact offender and threshold into th
   const motion = await runCli("snap", ["--file", file, "--motion", "#target", "--motion-window", "800", "--motion-no-throttle", ...QUIET], {
     timeoutMs: CLI_TIMEOUT_MS,
   });
-  const artifact = JSON.parse(await readFile(resultValue(motion.stdout, "motion-artifact"), "utf8")) as {
-    readonly problems: readonly AnalyzerProblem[];
-  };
-  expect(artifact.problems).toEqual(
+  const index = await readSnapRunIndex(resultValue(motion.stdout, "index"));
+  const problems = await analyzerProblemsOf(index, resultValue(motion.stdout, "motion-artifact"));
+  expect(problems).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ arm: "motion", metric: "dirty-animation", subject: "#spin", observed: "width", threshold: "compositor-only" }),
       expect.objectContaining({ arm: "motion", metric: "dirty-animation", subject: "#scroll-width", observed: "width", threshold: "compositor-only" }),
     ]),
   );
-  const index = JSON.parse(await readFile(resultValue(motion.stdout, "index"), "utf8")) as {
-    readonly results: {
-      readonly batches: readonly {
-        readonly core: readonly {
-          readonly schema: string;
-          readonly data: {
-            readonly acceleration?: {
-              readonly backend: string;
-              readonly posture: string;
-              readonly gpuCompositing: string;
-              readonly rasterization: string;
-            };
-          };
-        }[];
-      }[];
-    };
-  };
-  const acceleration = index.results.batches.flatMap((batch) => batch.core).find((fact) => fact.schema === "snap-rate-posture-v1")?.data.acceleration;
+  const acceleration = present(index.results)
+    .batches.flatMap((batch) => batch.core)
+    .find((fact) => fact.schema === "snap-rate-posture-v1")?.data.acceleration;
   if (acceleration === undefined) {
     throw new Error("the run index omitted its raw browser acceleration provenance");
   }
   expect(["hardware", "software"]).toContain(acceleration.posture);
   expect(acceleration.backend).not.toBe("");
   const software = acceleration.posture === "software";
-  const accelerationGap = artifact.problems.find((problem) => problem.metric === "hardware browser acceleration");
+  const accelerationGap = problems.find((problem) => problem.metric === "hardware browser acceleration");
   await expect(motion).toExitWith(software ? EXIT.toolError : EXIT.violations);
   expect(acceleration.gpuCompositing === "disabled_software").toBe(software);
   expect(acceleration.rasterization === "disabled_software").toBe(software);
@@ -478,7 +553,7 @@ test("the CPU arm profiles the shared action tape and refuses an empty tape", as
   await expect(profiled).toExitWith(EXIT.clean);
   const path = resultValue(profiled.stdout, "cpu-profile");
   expect(path).toMatch(/\.cpuprofile$/u);
-  const artifact = JSON.parse(await readFile(path, "utf8")) as Profiler.Profile;
+  const artifact = cpuProfileSchema.parse(JSON.parse(await readFile(path, "utf8")));
   expect(artifact.nodes.length).toBeGreaterThan(0);
   expect(artifact.samples?.length).toBeGreaterThan(0);
   expect(Number.isFinite(artifact.startTime)).toBe(true);

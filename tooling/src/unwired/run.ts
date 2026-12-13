@@ -12,7 +12,8 @@
 // (./coverage.ts); `hits` prints every literal hit of a name across the tracked tree, classified by where it sits
 // (./literal-hits.ts); `graph-trial` deletes each finding of the named buckets in a throwaway snapshot
 // (./graph/trial.ts); `graph-census` counts the compiler's references to every product member by the context each
-// sits in and the role the graph gave it (./graph/census.ts), and refuses `--from`.
+// sits in and the role the graph gave it (./graph/census.ts), and refuses `--from`; `graph-sites` writes the site plan of
+// each named symbol or `--type` a codemod reads (./graph/site-plan.ts), over the merged program alone.
 //
 // - Every scan splits its rows by the review ledger (./ledger.ts) of the tree it reads. A whole-tree run (no `--files`,
 //   `--from` or `--ablate`) over a tree that holds a ledger records its rows there, and every run at a commit writes its
@@ -37,17 +38,24 @@ import { BUCKETS, MEMBER_BUCKETS } from "./graph/analyse.ts";
 import { censusText, SITE_CLASSES, shapeLine, TOP_SHAPES } from "./graph/census.ts";
 import { CSS_BUCKETS } from "./graph/css.ts";
 import { DOM_BUCKETS } from "./graph/dom.ts";
+import type { DryRunEdit } from "./graph/edit-trial.ts";
+import { readDryRun } from "./graph/edit-trial.ts";
 import type { LostBreakdown } from "./graph/lost.ts";
 import type { GraphOptions, ProfileKind } from "./graph/options.ts";
 import { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
 import { outsideTable } from "./graph/procedures.ts";
 import { compilerProfileLines, profileLines } from "./graph/profile.ts";
+import type { Origin } from "./graph/provenance.ts";
+import { DEFAULT_CONTEXT, DEFAULT_SWEEP_FILES } from "./graph/provenance.ts";
 import type { Query, QueryAnswer } from "./graph/query.ts";
+import type { ReconcileAsk } from "./graph/reconcile.ts";
+import { readCodemodKeys, readExplained } from "./graph/reconcile.ts";
 import type { GraphSessionReport } from "./graph/scan.ts";
 import {
   censusGraph,
   codesGraph,
   columnsGraph,
+  coupledSitesGraph,
   cssGraph,
   domGraph,
   fieldsGraph,
@@ -58,10 +66,12 @@ import {
   removedKeysGraph,
   scanGraph,
   shapesGraph,
+  sitesGraph,
   trialGraph,
   unionsGraph,
   verifyGraph,
 } from "./graph/scan.ts";
+import type { SitesReport, TextOnly } from "./graph/site-plan.ts";
 import type { TrialBucket } from "./graph/trial.ts";
 import { BLIND_SHAPES, CONTROL_SIDES, TRIAL_BUCKETS, TRIAL_GROUP, TRIAL_NO_VERDICT, TRIAL_PHASES, TRIAL_VERDICTS } from "./graph/trial.ts";
 import { FileLedger } from "./graph/trial-ledger.ts";
@@ -91,6 +101,8 @@ const POSITIVE_COUNT = /^[1-9]\d*$/u;
 const TRIAL_VERB = "graph-trial";
 const TRIAL_SYNOPSIS = `pnpm unwired ${TRIAL_VERB} --bucket=<${TRIAL_BUCKETS.join("|")}> [--bucket=<name>]... [--verdict=<${SORT_VERDICTS.join("|")}>]... [--limit=<n>] [--profile=<${PROFILES.join("|")}>[,...]] [--root=<dir>] [--out=<file>]`;
 const HITS_VERB = "hits";
+/** The verb that plans every site of a symbol or a type for a codemod. */
+const SITES_VERB = "graph-sites";
 /** The reference-graph verbs: the buckets, a member bucket's find-references check, the custom-property pass, the
  *  DOM-hook pass, the queries each name is asked (./graph/query.ts), and the merged program checked against each world. */
 const GRAPH_VERBS = [
@@ -104,6 +116,7 @@ const GRAPH_VERBS = [
   "graph-reach",
   "graph-worlds-check",
   "graph-census",
+  SITES_VERB,
   "codes",
 ] as const;
 type GraphVerb = (typeof GRAPH_VERBS)[number];
@@ -119,6 +132,7 @@ const GRAPH_OUT: Readonly<Record<GraphVerb, string>> = {
   codes: "reports/unwired/codes.json",
   "graph-worlds-check": "reports/unwired/graph-worlds-check.json",
   "graph-census": "reports/unwired/graph-census.json",
+  [SITES_VERB]: "reports/unwired/graph-sites.json",
 };
 // The query each query verb asks; the other graph verbs ask none.
 const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "why", "graph-users": "users", "graph-impact": "impact", "graph-reach": "reach" };
@@ -126,7 +140,7 @@ const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "wh
 const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--why=<member|Owner.member|file:line>]... [--files=<prefix>[,<prefix>]...] [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
 const GRAPH_SESSION_USAGE = `${GRAPH_BUILD_USAGE} [--from=<file>]`;
 const DIFF_USAGE = `pnpm unwired ${DIFF_VERB} <commit-a> <commit-b> [verb] [--root=<dir>]`;
-const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
+const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl> [--trial-target=<the dry run's -t>]] [--coupled] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
 const DEFAULT_PORTS_OUT = "reports/unwired/port-targets.json";
 const DEFAULT_BASE = "main";
 const DEFAULT_HEAD = "HEAD";
@@ -332,7 +346,14 @@ function writeRejudge(rows: readonly Rejudge[]): void {
 // work the run names, never a failure: its row keeps the verdict until a person judges it again.
 const ruledExit = (root: string, deliberate: number): number => (deliberate > 0 && holdsLedger(root) ? EXIT.violations : EXIT.clean);
 
-const deliberateRunSchema = z.object({ deliberateRun: z.object({ root: z.string(), head: z.string(), applied: z.array(z.string()) }).optional() });
+const deliberateRunSchema = z
+  .object({
+    deliberateRun: z
+      .object({ root: z.string(), head: z.string(), applied: z.array(z.string()) })
+      .strip()
+      .optional(),
+  })
+  .strip();
 
 // A consumer report's run block, or null when the report is missing, unreadable or carries none.
 function consumerReport(root: string, path: string): ConsumerReport {
@@ -488,10 +509,14 @@ const stateDir = (): string => join(processEnvValue(STATE_HOME) ?? join(homedir(
 
 /** What a stored run holds beside its report: the commit, whether the run covered the whole tree, and each ledger
  *  family's rows, which `diff` compares. */
-const storedRunSchema = z.object({
-  run: z.object({ commit: z.string(), date: z.string(), whole: z.boolean() }),
-  ledgerRows: z.array(z.object({ scan: z.enum(LEDGER_SCANS), complete: z.boolean(), rows: z.array(z.object({ key: z.string(), kind: z.string() })) })),
-});
+const storedRunSchema = z
+  .object({
+    run: z.object({ commit: z.string(), date: z.string(), whole: z.boolean() }).strip(),
+    ledgerRows: z.array(
+      z.object({ scan: z.enum(LEDGER_SCANS), complete: z.boolean(), rows: z.array(z.object({ key: z.string(), kind: z.string() }).strip()) }).strip(),
+    ),
+  })
+  .strip();
 
 // After a run at a commit: keep its report under the commit, and on a whole-tree run over a tree that holds a ledger,
 // record its rows there. A run outside any commit keeps nothing: no commit names it.
@@ -649,24 +674,75 @@ interface GraphArgs {
   readonly out: string;
   readonly bucket: MemberBucket | null;
   readonly sample: number | null;
-  /** The names a query verb asks about. */
+  /** The names a query verb asks about, or the symbols the site plan asks. */
   readonly names: readonly string[];
+  /** The types the site plan asks. */
+  readonly types: readonly string[];
+  /** The names the site plan resolves at each site. */
+  readonly inScope: readonly string[];
+  /** The file of keys a codemod touched, checked against the site plan. */
+  readonly check: string | null;
+  /** A codemod dry run's jsonl to trial, and the directory that run targeted. */
+  readonly trial: string | null;
+  readonly trialTarget: string | null;
+  /** Whether the site plan builds the graph and lists each target's coupled declarations. */
+  readonly coupled: boolean;
+  /** A codemod's keyed dry run to reconcile, and the lane's reasons for one-sided keys. */
+  readonly reconcile: string | null;
+  readonly explained: string | null;
+  /** `--provenance`: the context width and how blame treats sweeps; null blames nothing. */
+  readonly provenance: { readonly context: number; readonly ignoreSweeps: boolean; readonly wide: number } | null;
   readonly options: GraphOptions;
 }
 
-const GRAPH_FLAG = /^--(root|out|bucket|sample|profile|why|files|trace|ablate|dump|from|explain-lost)(?:=(.+))?$/u;
+const GRAPH_FLAG =
+  /^--(root|out|bucket|sample|profile|why|files|trace|ablate|dump|from|explain-lost|type|in-scope|check|trial|trial-target|coupled|reconcile|explained|provenance|context|no-ignore-sweeps|sweep-files)(?:=(.+))?$/u;
 const VERIFY_FLAGS: ReadonlySet<string> = new Set(["bucket", "sample"]);
 // The verify flag the census reads too: an even sample of the members it asks.
 const SAMPLE_FLAG = "sample";
+// The site plan's own flag: a type whose every site it plans.
+const TYPE_FLAG = "type";
+// The site plan's names to resolve at each site, and the file of keys a codemod touched.
+const IN_SCOPE_FLAG = "in-scope";
+const CHECK_FLAG = "check";
+// The site plan's edit trial: a codemod dry run's jsonl, and the `-t` directory that run was given.
+const EDIT_TRIAL_FLAG = "trial";
+const EDIT_TRIAL_TARGET_FLAG = "trial-target";
+// The site plan's coupled closure: it builds the whole graph first.
+const COUPLED_FLAG = "coupled";
+// The site plan's reconcile: a codemod's keyed dry run, and the lane's file of reasons for one-sided keys.
+const RECONCILE_FLAG = "reconcile";
+const EXPLAINED_FLAG = "explained";
+// The site plan's provenance: blame each hit, with a context window, walking past sweeps unless told not to.
+const PROVENANCE_FLAG = "provenance";
+const CONTEXT_FLAG = "context";
+const NO_IGNORE_SWEEPS_FLAG = "no-ignore-sweeps";
+const SWEEP_FILES_FLAG = "sweep-files";
+const SITES_FLAGS: ReadonlySet<string> = new Set([
+  TYPE_FLAG,
+  IN_SCOPE_FLAG,
+  CHECK_FLAG,
+  EDIT_TRIAL_FLAG,
+  EDIT_TRIAL_TARGET_FLAG,
+  COUPLED_FLAG,
+  RECONCILE_FLAG,
+  EXPLAINED_FLAG,
+  PROVENANCE_FLAG,
+  CONTEXT_FLAG,
+  NO_IGNORE_SWEEPS_FLAG,
+  SWEEP_FILES_FLAG,
+]);
 const SOURCE_VERBS: Readonly<Partial<Record<GraphVerb, string>>> = {
   "graph-dom": "reads the program's source, which a dump does not carry",
   "graph-census": "reads the role sites of its own build, which a dump may not hold",
 };
-// A verb that reads the merged program alone builds no graph: it takes these flags and refuses the rest.
-const WORLD_VERBS: ReadonlySet<GraphVerb> = new Set<GraphVerb>(["graph-dom"]);
-const WORLD_FLAGS: ReadonlySet<string> = new Set(["root", "out", "profile", "from"]);
+// A verb that reads the merged program alone builds no graph: it takes its own flags and refuses the rest.
+const WORLD_FLAGS: Readonly<Partial<Record<GraphVerb, ReadonlySet<string>>>> = {
+  "graph-dom": new Set(["root", "out", "profile", "from"]),
+  [SITES_VERB]: new Set(["root", "out", "profile", "files", ...SITES_FLAGS]),
+};
 // The flags a run may repeat; every other flag takes one value.
-const REPEATED_FLAGS: ReadonlySet<string> = new Set(["why", "trace", "ablate"]);
+const REPEATED_FLAGS: ReadonlySet<string> = new Set(["why", "trace", "ablate", TYPE_FLAG]);
 const PROFILE_FLAG = "profile";
 const EXPLAIN_LOST_FLAG = "explain-lost";
 const FLAG_PREFIX = "--";
@@ -676,18 +752,25 @@ const PROFILE_DIR_SUFFIX = ".profile";
 // The profiles the compiler writes while it builds the graph: a run from a dump builds none.
 const COMPILER_PROFILES: ReadonlySet<ProfileKind> = new Set<ProfileKind>(["cpu", "heap"]);
 
-// A flag's value when it is given bare: `--profile` profiles wall time, `--explain-lost` takes none.
+// A flag's value when it is given bare: `--profile` profiles wall time, `--explain-lost` and `--coupled` take none.
 const BARE_VALUES: ReadonlyMap<string, string> = new Map([
   [PROFILE_FLAG, PROFILES[0]],
   [EXPLAIN_LOST_FLAG, ""],
+  [COUPLED_FLAG, ""],
+  [PROVENANCE_FLAG, ""],
+  [NO_IGNORE_SWEEPS_FLAG, ""],
 ]);
+const VALUELESS_FLAGS: ReadonlySet<string> = new Set([EXPLAIN_LOST_FLAG, COUPLED_FLAG, PROVENANCE_FLAG, NO_IGNORE_SWEEPS_FLAG]);
 
 // One flag's name and value, refused when the verb takes no such flag, it repeats a single flag, or its value is wrong.
 function graphFlag(verb: GraphVerb, arg: string, flags: ReadonlyMap<string, readonly string[]>): { readonly name: string; readonly given: string } {
   const [, name = "", value] = GRAPH_FLAG.exec(arg) ?? [];
-  const known = name !== "" && (verb === "graph-verify" || !VERIFY_FLAGS.has(name) || (verb === "graph-census" && name === SAMPLE_FLAG));
+  const known =
+    name !== "" &&
+    (!SITES_FLAGS.has(name) || verb === SITES_VERB) &&
+    (verb === "graph-verify" || !VERIFY_FLAGS.has(name) || (verb === "graph-census" && name === SAMPLE_FLAG));
   const given = value ?? BARE_VALUES.get(name);
-  if (!known || given === undefined || (flags.has(name) && !REPEATED_FLAGS.has(name)) || (name === EXPLAIN_LOST_FLAG && value !== undefined)) {
+  if (!known || given === undefined || (flags.has(name) && !REPEATED_FLAGS.has(name)) || (VALUELESS_FLAGS.has(name) && value !== undefined)) {
     throw new UsageError(`${arg}: unknown or repeated argument\n${USAGE}`);
   }
   return { name, given };
@@ -697,7 +780,7 @@ function graphFlags(verb: GraphVerb, argv: readonly string[]): { readonly flags:
   const flags = new Map<string, string[]>();
   const names: string[] = [];
   for (const arg of argv) {
-    if (!arg.startsWith(FLAG_PREFIX) && QUERY_OF[verb] !== undefined) {
+    if (!arg.startsWith(FLAG_PREFIX) && (QUERY_OF[verb] !== undefined || verb === SITES_VERB)) {
       names.push(arg);
       continue;
     }
@@ -706,6 +789,9 @@ function graphFlags(verb: GraphVerb, argv: readonly string[]): { readonly flags:
   }
   if (QUERY_OF[verb] !== undefined && names.length === 0) {
     throw new UsageError(`${verb} needs a name to ask about\n${USAGE}`);
+  }
+  if (verb === SITES_VERB && names.length === 0 && !flags.has(TYPE_FLAG)) {
+    throw new UsageError(`${verb} needs a <path>#<declaration path> or a --type to plan\n${USAGE}`);
   }
   return { flags, names };
 }
@@ -748,7 +834,8 @@ function graphOptions(flags: ReadonlyMap<string, readonly string[]>, profileDir:
 
 function parseGraphArgs(verb: GraphVerb, argv: readonly string[]): GraphArgs {
   const { flags, names } = graphFlags(verb, argv);
-  const unbuilt = WORLD_VERBS.has(verb) ? [...flags.keys()].filter((name) => !WORLD_FLAGS.has(name)) : [];
+  const worldFlags = WORLD_FLAGS[verb];
+  const unbuilt = worldFlags === undefined ? [] : [...flags.keys()].filter((name) => !worldFlags.has(name));
   if (unbuilt.length > 0) {
     throw new UsageError(`${verb} reads the merged program and builds no graph; drop --${unbuilt.join(", --")}\n${USAGE}`);
   }
@@ -774,6 +861,15 @@ function parseGraphArgs(verb: GraphVerb, argv: readonly string[]): GraphArgs {
     bucket,
     sample: sample === null ? null : Number(sample),
     names,
+    types: flags.get(TYPE_FLAG) ?? [],
+    inScope: single(flags, IN_SCOPE_FLAG)?.split(",") ?? [],
+    check: single(flags, CHECK_FLAG),
+    trial: single(flags, EDIT_TRIAL_FLAG),
+    trialTarget: single(flags, EDIT_TRIAL_TARGET_FLAG),
+    coupled: flags.has(COUPLED_FLAG),
+    reconcile: single(flags, RECONCILE_FLAG),
+    explained: single(flags, EXPLAINED_FLAG),
+    provenance: provenanceArgs(flags),
     options: graphOptions(flags, `${at.slice(0, at.length - extname(at).length)}${PROFILE_DIR_SUFFIX}`),
   };
 }
@@ -957,6 +1053,206 @@ async function runGraphCensus(args: GraphArgs): Promise<number> {
   return EXIT.clean;
 }
 
+// `--provenance` and the flags that shape it, each count refused unless it is a whole number.
+function provenanceArgs(flags: ReadonlyMap<string, readonly string[]>): GraphArgs["provenance"] {
+  const count = (name: string, fallback: number): number => {
+    const given = single(flags, name);
+    if (given !== null && !WHOLE_COUNT.test(given)) {
+      throw new UsageError(`--${name}=${given}: expected a whole number`);
+    }
+    return given === null ? fallback : Number(given);
+  };
+  const shaped = [CONTEXT_FLAG, NO_IGNORE_SWEEPS_FLAG, SWEEP_FILES_FLAG].filter((name) => flags.has(name));
+  if (!flags.has(PROVENANCE_FLAG)) {
+    if (shaped.length > 0) {
+      throw new UsageError(`--${shaped.join(", --")} shape --provenance; add it\n${USAGE}`);
+    }
+    return null;
+  }
+  return { context: count(CONTEXT_FLAG, DEFAULT_CONTEXT), ignoreSweeps: !flags.has(NO_IGNORE_SWEEPS_FLAG), wide: count(SWEEP_FILES_FLAG, DEFAULT_SWEEP_FILES) };
+}
+const WHOLE_COUNT = /^\d+$/u;
+
+// A codemod's keyed dry run and the lane's reasons, read from the files the flags name.
+function reconcileAsk(args: GraphArgs): ReconcileAsk | null {
+  if (args.reconcile === null) {
+    if (args.explained !== null) {
+      throw new UsageError(`--explained explains a --reconcile; add it\n${USAGE}`);
+    }
+    return null;
+  }
+  return {
+    keys: readCodemodKeys(readFileSync(resolve(args.root, args.reconcile), "utf8")),
+    explained: args.explained === null ? new Map() : readExplained(readFileSync(resolve(args.root, args.explained), "utf8")),
+  };
+}
+
+// A dry run's edits, its paths read under the run's own target directory.
+const trialEdits = (args: GraphArgs): readonly DryRunEdit[] | null =>
+  args.trial === null ? null : readDryRun(readFileSync(resolve(args.root, args.trial), "utf8"), args.trialTarget ?? ".");
+
+// One line per site, then each target's counts by kind.
+async function runGraphSites(args: GraphArgs): Promise<number> {
+  const check =
+    args.check === null
+      ? null
+      : readFileSync(resolve(args.root, args.check), "utf8")
+          .split("\n")
+          .filter((line) => line !== "");
+  const report = await (args.coupled ? coupledSitesGraph : sitesGraph)(
+    args.root,
+    {
+      root: args.root,
+      symbols: args.names,
+      types: args.types,
+      files: args.options.files,
+      inScope: args.inScope,
+      check,
+      trial: trialEdits(args),
+      reconcile: reconcileAsk(args),
+      provenance: args.provenance,
+    },
+    log,
+    args.options,
+  );
+  const path = write(args.root, args.out, report);
+  writeSites(report);
+  logSession(report.session);
+  logSites(report);
+  log(`worlds apart, not read: ${report.worldsApart.join(", ") || "none"}; written to ${path}`);
+  logLimits(report.limits);
+  return sitesExit(report);
+}
+
+// One stdout line per site, check verdict and trial row.
+function writeSites(report: SitesReport): void {
+  for (const { asked, sites } of report.targets) {
+    for (const site of sites) {
+      process.stdout.write(`${asked}\t${site.key}\t${site.kind}\t${site.path}:${String(site.line)}:${String(site.column)}\t${site.context}\n`);
+    }
+  }
+  for (const { asked, coupled } of report.targets) {
+    for (const { rowKey, relation, via } of coupled ?? []) {
+      process.stdout.write(`coupled\t${asked}\t${relation}\t${rowKey}\tvia ${via}\n`);
+    }
+  }
+  for (const [verdict, keys] of Object.entries(report.check ?? {})) {
+    for (const key of keys) {
+      process.stdout.write(`check\t${verdict}\t${key}\n`);
+    }
+  }
+  writeTrial(report.trial);
+  writeText(report.targets);
+  writeReconcile(report.reconcile);
+}
+
+// One stdout line per text-only hit, with its kind and file type, and its origin under `--provenance`.
+function writeText(targets: SitesReport["targets"]): void {
+  for (const { asked, textOnly } of targets) {
+    for (const { at, kind, fileType: type, provenance } of textOnly?.hits ?? []) {
+      process.stdout.write(`text\t${asked}\t${at}\t${kind}\t${type}${originText(provenance?.origin)}\n`);
+    }
+  }
+}
+
+const originText = (origin: Origin | null | undefined): string => {
+  if (origin === undefined) {
+    return "";
+  }
+  if (origin === null) {
+    return "\tnot committed";
+  }
+  const ids = [...origin.closes.map((id) => `closes ${id}`), ...origin.refs.map((id) => `refs ${id}`)];
+  return `\t${origin.sha.slice(0, SHORT_SHA)} ${origin.date.slice(0, DATE_LENGTH)} ${origin.subject}${ids.length === 0 ? "" : ` (${ids.join(", ")})`}`;
+};
+// An ISO date's `YYYY-MM-DD`.
+const DATE_LENGTH = 10;
+
+// The reconcile's three buckets, each one-sided key with its reason or its origin.
+function writeReconcile(reconcile: SitesReport["reconcile"]): void {
+  if (reconcile === null) {
+    return;
+  }
+  for (const key of reconcile.both) {
+    process.stdout.write(`reconcile\tboth\t${key}\n`);
+  }
+  for (const { key, kind, hides, explained, origin } of reconcile.checkerOnly) {
+    process.stdout.write(
+      `reconcile\tchecker-only\t${key}\t${kind}\t${hides.join(",") || "no hiding shape"}\t${explained ?? "unexplained"}${originText(origin)}\n`,
+    );
+  }
+  for (const { key, explained } of reconcile.codemodOnly) {
+    process.stdout.write(`reconcile\tcodemod-only\t${key}\t${explained ?? "unexplained"}\n`);
+  }
+}
+
+// One stdout line per trial error, syntax error and refused edit.
+function writeTrial(trial: SitesReport["trial"]): void {
+  for (const { at, code, kind, cause, site, scope, text } of trial?.errors ?? []) {
+    process.stdout.write(`trial-error\t${at}\tTS${String(code)}\t${kind}\t${site ?? scope}\tcaused by ${cause}\t${text}\n`);
+  }
+  for (const { file, text } of trial?.syntax ?? []) {
+    process.stdout.write(`trial-syntax\t${file}\t${text}\n`);
+  }
+  for (const { file, why } of trial?.refused ?? []) {
+    process.stdout.write(`trial-refused\t${file}\t${why}\n`);
+  }
+}
+
+// A text pass's counts: its receipt, its hits by kind and its other files by extension.
+const textSummary = ({ receipt, kinds, byExtension, typescript }: TextOnly): string =>
+  [
+    `ts:${String(typescript.length)}`,
+    ...Object.entries(byExtension).map(([extension, lines]) => `${extension}:${String(lines.length)}`),
+    `kinds{${Object.entries(kinds)
+      .map(([kind, count]) => `${kind}=${String(count)}`)
+      .join(" ")}}`,
+    `searched=${String(receipt.searched)} matched=${String(receipt.matched)} ignored=${String(receipt.ignored)} git grep ${receipt.args.join(" ")}`,
+  ].join(" ");
+
+// Each target's counts, and the trial's.
+function logSites({ targets, trial, coupledLeftOut, reconcile, blame }: SitesReport): void {
+  for (const { asked, declared, scanned, sites, kinds, census, unplaced, textOnly, control, stringKeys } of targets) {
+    const counts = [...Object.entries(kinds), ...Object.entries(unplaced)].map(([name, count]) => `${name}=${String(count)}`);
+    log(
+      `${asked} (${declared}) scanned=${String(scanned)} sites=${String(sites.length)} shapes=${String(census.length)} ${counts.join(" ")} text-only=${textOnly === null || textOnly === undefined ? "no git" : textSummary(textOnly)} control=${control ?? "none"} string-keys=${stringKeys}`,
+    );
+  }
+  for (const { relation, why } of coupledLeftOut ?? []) {
+    log(`coupled closure leaves ${relation}: ${why}`);
+  }
+  if (blame !== null) {
+    log(
+      `profile blame files=${String(blame.files)} untracked-skipped=${String(blame.untracked)} wall=${ms(blame.wallMs)} sweeps-ignored=${String(blame.sweeps.length)}`,
+    );
+  }
+  if (reconcile !== null) {
+    const text = Object.entries(reconcile.textOnly).map(([kind, count]) => `${kind}=${String(count)}`);
+    log(
+      `reconcile codemod-keys=${String(reconcile.codemodKeys)} both=${String(reconcile.both.length)} checker-only=${String(reconcile.checkerOnly.length)} codemod-only=${String(reconcile.codemodOnly.length)} unexplained=${String(reconcile.unexplained)} text-only{${text.join(" ")}}`,
+    );
+  }
+  if (trial !== null) {
+    log(
+      `trial edited=${String(trial.edited.length)} refused=${String(trial.refused.length)} checked=${String(trial.checked)} snapshots=${String(trial.snapshots)} syntax=${String(trial.syntax.length)} errors=${String(trial.errors.length)} control=${trial.control}`,
+    );
+  }
+}
+
+// A run whose own control missed has no verdict. A check that refutes a key or leaves a planned site unnamed, and a trial
+// that refused an edit or found an error, fail the run, so a dry run's reconciliation cannot pass unread.
+// A reconcile with no codemod key read no keyed dry run, so it has no verdict either; one with a one-sided key no reason
+// covers fails.
+function sitesExit({ targets, check, trial, reconcile }: SitesReport): number {
+  if (targets.some(({ control }) => control === "declaration-missing") || trial?.control === "missed" || reconcile?.codemodKeys === 0) {
+    return EXIT.toolError;
+  }
+  const checkFailed = check !== null && (check.refuted.length > 0 || check.unresolved.length > 0);
+  const trialFailed = trial !== null && (trial.errors.length > 0 || trial.syntax.length > 0 || trial.refused.length > 0);
+  const reconcileFailed = reconcile !== null && reconcile.unexplained > 0;
+  return checkFailed || trialFailed || reconcileFailed ? EXIT.violations : EXIT.clean;
+}
+
 const MEMBER_BUCKET_SET: ReadonlySet<Bucket> = new Set(MEMBER_BUCKETS);
 const isMemberBucket = (bucket: Bucket): bucket is MemberBucket => MEMBER_BUCKET_SET.has(bucket);
 
@@ -1102,6 +1398,9 @@ async function runGraph(args: GraphArgs): Promise<number> {
   }
   if (args.verb === "graph-census") {
     return await runGraphCensus(args);
+  }
+  if (args.verb === SITES_VERB) {
+    return await runGraphSites(args);
   }
   return args.verb === "graph-verify" && args.bucket !== null ? await runGraphVerify(args, args.bucket) : await runGraphScan(args);
 }

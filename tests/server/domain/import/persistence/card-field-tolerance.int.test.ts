@@ -9,7 +9,7 @@ import { CHARACTER_HANDLE_WIRE_KEY, characterCardV3Schema } from "@orb/contracts
 import { importNoteLine } from "@orb/contracts/import";
 import { exportCharacterPath } from "@orb/contracts/portability";
 import type { CharacterId } from "@orb/kit/ids";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { harness, importThroughDialog } from "./_st-tree-door.ts";
@@ -60,7 +60,7 @@ test("a card's malformed fields drop to their defaults and are named, and the re
   const entries = await caller.worldInfo.listEntries({ bookId: present(book).id });
   expect(entries.map(({ content, priority }) => ({ content, priority }))).toEqual([{ content: "The lantern burns blue.", priority: 0 }]);
   const notes = imported.notes ?? [];
-  expect(MALFORMED_FIELDS.filter((field) => !notes.some((note) => namesField(note, field)))).toEqual([]);
+  expect(nonEmpty(MALFORMED_FIELDS).filter((field) => !notes.some((note) => namesField(note, field)))).toEqual([]);
 
   // The control: the same card well formed carries no note, so the names above are verdicts on the malformed fields.
   const clean = await importThroughDialog(root, "lantern-clean.json", cardFile(false));

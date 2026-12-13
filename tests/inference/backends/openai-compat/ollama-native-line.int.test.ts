@@ -4,7 +4,7 @@
 // transient cut would be a retryable `server`. A line that never ends is cut at the stream's line bound, not buffered.
 import { setImmediate } from "node:timers/promises";
 import type { SummarizeResult } from "@orb/contracts/providers";
-import { errorChainMessages, makeGenerationCapability } from "@orb/testkit/iso";
+import { errorChainMessages, makeGenerationCapability, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot } from "../../roles/runtime.fixtures.ts";
 
@@ -86,7 +86,7 @@ test("a native line that opens with a key keeps no fragment of it down the refus
     (error: unknown) => error,
   );
   expect(failure).toMatchObject({ kind: "invalid", retryable: false, message: expect.stringContaining("Ollama sent a line that is not JSON") });
-  expect(errorChainMessages(failure).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
+  expect(nonEmpty(errorChainMessages(failure)).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
 });
 
 test("a native line that never ends is refused as a final server error without reading the whole body", async () => {

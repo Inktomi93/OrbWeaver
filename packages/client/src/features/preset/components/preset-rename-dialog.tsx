@@ -49,7 +49,7 @@ export function PresetRenameDialog({ open, onOpenChange, currentName, onRename }
       open={open}
       title={PRESET_RENAME_NAME}
     >
-      <Input value={name} onValueChange={setName} aria-label={PRESET_NAME_FIELD_NAME} placeholder="Preset name" />
+      <Input value={name} onValueChange={setName} aria-label={PRESET_NAME_FIELD_NAME} placeholder={PRESET_NAME_FIELD_NAME} />
     </FormDialog>
   );
 }

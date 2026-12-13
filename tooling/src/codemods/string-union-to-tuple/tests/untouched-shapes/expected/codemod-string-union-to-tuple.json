@@ -1,0 +1,16 @@
+{
+  "sites": [
+    {
+      "alias": "a.ts:Mixed"
+    },
+    {
+      "alias": "a.ts:Single"
+    },
+    {
+      "alias": "a.ts:Generic"
+    },
+    {
+      "alias": "a.ts:f.Inner"
+    }
+  ]
+}

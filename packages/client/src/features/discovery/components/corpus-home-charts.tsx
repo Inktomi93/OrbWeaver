@@ -35,7 +35,7 @@ import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data"
 import { testId, timeLib } from "#lib";
 import { selectCorpusArtifact } from "#state";
 import { chartLabelWithDenominator, chartSpread, toBarItems, topRanked } from "../lib/corpus-charts.ts";
-import { CORPUS_PARAM_NAMES, CORPUS_READ_LABELS } from "../lib/corpus-control-names.ts";
+import { CORPUS_PARAM_NAMES, CORPUS_READ_LABELS, CORPUS_STAGE_LABELS } from "../lib/corpus-control-names.ts";
 import { localThemeDrift } from "../lib/story-time-folds.ts";
 import { CorpusComputedStamp } from "./corpus-computed-stamp.tsx";
 import { ParamSelect, ParamToggle } from "./corpus-controls.tsx";
@@ -96,7 +96,7 @@ function KeywordExplorerRead(): ReactElement | null {
   const drawn = topRanked(top, (row) => row.count, KEYWORD_BAR_CAP);
 
   return (
-    <Section kicker="Keywords" level={2}>
+    <Section kicker={CORPUS_STAGE_LABELS.keywords} level={2}>
       <Stack data-testid={testId("corpusKeywordExplorer")} gap="block">
         {/* Above the bars, as every other Corpus list carries it: under the chart it sat directly over the "Cooccurs with" picker and read as that picker's caption. */}
         <CorpusComputedStamp rows={top} />

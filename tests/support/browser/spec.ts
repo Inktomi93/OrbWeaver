@@ -1,6 +1,7 @@
 // The spec door: Node-side helpers a component spec drives the page with; nothing here loads client modules.
 
 export { touchGesture } from "@orb/tooling/floor/browser/touch-gesture";
+export { LAYOUT_SUBPIXEL_PX } from "../iso/layout.ts";
 export type { SurfacePaneRequest } from "../node/surface-audit.ts";
 export { accessibilityEvidence, accessibilityScan } from "./accessibility-scan.ts";
 export { formatFindings, unnamedLandmarkElementFindings } from "./accessible-names.ts";
@@ -15,7 +16,7 @@ export { REREAD_FINDING, STRANDED_FOCUS_FINDING } from "./delete-aftermath.ts";
 export { densityFindings, formatDensityFindings } from "./density-census.ts";
 export type { DisclosureWalkHooks } from "./disclosure-walk.ts";
 export { usesProgrammaticScroll, walkDisclosures } from "./disclosure-walk.ts";
-export { enlargedTextFindings, enlargedTextGeometry, LAYOUT_SUBPIXEL_PX } from "./enlarged-text-geometry.ts";
+export { enlargedTextFindings, enlargedTextGeometry } from "./enlarged-text-geometry.ts";
 export { formatFormIdentityFindings } from "./form-identity.ts";
 export { lineStarts, SOFT_HYPHEN } from "./line-breaks.ts";
 export { emulateMedia, releaseEmulatedMedia } from "./media-emulation.ts";

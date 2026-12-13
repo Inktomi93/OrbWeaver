@@ -167,7 +167,7 @@ forEachNonEmpty(IMPORT_PREVIEW_KINDS, "preview kinds", (kind) => {
     expect(items).toHaveLength(inAlice.length + inBob.length);
     expect(inAlice.length).toBeGreaterThan(0);
     expect(inBob).toHaveLength(inAlice.length);
-    expect(inAlice.filter((item) => item.reuse === "upload")).toEqual([]);
+    expect(nonEmpty(inAlice).filter((item) => item.reuse === "upload")).toEqual([]);
     expect(nonEmpty(inBob).every((item) => item.reuse === "upload")).toBe(true);
   });
 });

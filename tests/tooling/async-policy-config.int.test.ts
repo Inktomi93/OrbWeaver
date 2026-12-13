@@ -7,6 +7,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint } from "eslint";
+import { parseBiomeConfig } from "./_biome-config.ts";
 
 const FLOATING_RULE = "@typescript-eslint/no-floating-promises";
 
@@ -55,14 +56,7 @@ test("async policy: raw void cannot own a rejecting Promise while await/catch/su
 
 test("syntax policy: Biome does not pressure unsafe async, runner-status, or regex rewrites", () => {
   const repoRoot = process.cwd();
-  const biome = JSON.parse(readFileSync(join(repoRoot, "biome.json"), "utf8")) as {
-    readonly linter?: {
-      readonly rules?: {
-        readonly performance?: { readonly noAwaitInLoops?: string; readonly useTopLevelRegex?: string };
-        readonly suspicious?: { readonly noFocusedTests?: string; readonly noSkippedTests?: string };
-      };
-    };
-  };
+  const biome = parseBiomeConfig(readFileSync(join(repoRoot, "biome.json"), "utf8"));
   expect(biome.linter?.rules?.performance?.noAwaitInLoops).toBe("off");
   expect(biome.linter?.rules?.performance?.useTopLevelRegex).toBe("off");
   expect(biome.linter?.rules?.suspicious?.noSkippedTests).toBe("off");

@@ -13,7 +13,7 @@ import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import { finiteReplies, makePluginProviderRow, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { finiteReplies, makePluginProviderRow, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   CORPUS_EMBED_MODEL,
@@ -169,8 +169,8 @@ test("a provider plugin's key reaches only its host: no transcript, run, model r
   expect(chatTranscript).not.toContain(CANARY);
   const buddyRequests = sent.filter((request) => new URL(request.url).host !== VENDOR_HOST);
   expect(buddyRequests.some((request) => request.body.includes(VENDOR_MODEL))).toBe(true);
-  expect(buddyRequests.filter((request) => request.body.includes(CANARY) || request.authorization?.includes(CANARY) === true)).toEqual([]);
+  expect(nonEmpty(buddyRequests).filter((request) => request.body.includes(CANARY) || request.authorization?.includes(CANARY) === true)).toEqual([]);
   const logs = root.observability.logLines(LOG_SCAN_LIMIT);
   expect(logs.length).toBeGreaterThan(0);
-  expect(logs.filter((line) => line.includes(CANARY))).toEqual([]);
+  expect(nonEmpty(logs).filter((line) => line.includes(CANARY))).toEqual([]);
 });

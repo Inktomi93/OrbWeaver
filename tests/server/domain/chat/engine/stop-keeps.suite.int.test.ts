@@ -7,7 +7,7 @@
 
 import type { ChatBusEvent, MessageView, TurnAbortReason } from "@orb/contracts/chat";
 import { CHAT_REACT_TOOL_NAME, parseVariantMetadata, reactToolArgsSchema } from "@orb/contracts/chat";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import type { ActivityBucket, CharacterStatsView, ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
@@ -225,8 +225,8 @@ async function afterToolCallStop<T>(
         ? {}
         : {
             routes: [
-              { route: { wire: "openai-compat", api: "chat-completions", path: null }, features: { pricing } },
-              { route: { wire: "openai-compat", api: null, path: null }, features: { pricing } },
+              { route: { wire: WIRE.openaiCompat, api: "chat-completions", path: null }, features: { pricing } },
+              { route: { wire: WIRE.openaiCompat, api: null, path: null }, features: { pricing } },
             ],
           }),
     },

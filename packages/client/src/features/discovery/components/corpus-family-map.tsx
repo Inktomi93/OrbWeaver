@@ -14,6 +14,7 @@ import { CollectionGrid } from "#components";
 import type { Trpc } from "#data";
 import { revealContextPanel, selectCorpusArtifact } from "#state";
 import { corpusFamilyAnalysisLabel, corpusFamilyMemberNames, resolveCorpusArchetypeNames } from "../lib/corpus-archetype-presentation.ts";
+import { CORPUS_STAGE_LABELS } from "../lib/corpus-control-names.ts";
 import { toFaceItems } from "../lib/corpus-faces.ts";
 import { facetLabel } from "../lib/corpus-vocabulary.ts";
 
@@ -162,7 +163,7 @@ export function CorpusFamilyMap({ families, focal, canOpenFamilies }: CorpusFami
         gap="row"
         itemKey={(family): string => `${family.label}-${family.members[0]?.characterId ?? family.size.toString()}`}
         items={families}
-        label="Visual families"
+        label={CORPUS_STAGE_LABELS.families}
         renderItem={(family, index): ReactElement => <FamilyPlate family={family} name={names[index] ?? facetLabel(family.label)} />}
       />
     </Stack>

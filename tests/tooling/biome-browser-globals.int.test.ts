@@ -5,6 +5,8 @@ import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { runNicedSync } from "@orb/tooling/floor/process/proc";
 import { describe } from "vitest";
+import type { BiomeReport } from "./_biome-config.ts";
+import { parseBiomeConfig, parseBiomeReport } from "./_biome-config.ts";
 import { scaledBudget } from "./_load-budget.ts";
 
 const CONFIG_REL = "biome.json";
@@ -28,33 +30,6 @@ const BIOME_EXIT_DIAGNOSTICS = 1;
 const SPAWN_BUDGET_MS = scaledBudget(60_000);
 const STDOUT_BUFFER_BYTES = 16_000_000;
 const PLANTED_FILE_COUNT = 2;
-
-interface BiomeDiagnostic {
-  readonly category?: string;
-  readonly message?: string;
-  readonly location?: { readonly path?: string };
-}
-
-/** biome's `--reporter=json` payload, narrowed to what this pin reads. `summary.unchanged` counts the files
- *  biome actually read (nothing is written), which is the scanned-file receipt behind every zero below. */
-interface BiomeReport {
-  readonly summary: { readonly unchanged?: number; readonly skipped?: number; readonly diagnosticsNotPrinted?: number };
-  readonly diagnostics: readonly BiomeDiagnostic[];
-}
-
-interface NoRestrictedGlobalsRow {
-  readonly level?: string;
-  readonly options?: { readonly deniedGlobals?: Readonly<Record<string, string>> };
-}
-
-interface OverrideRow {
-  readonly includes?: readonly string[];
-  readonly linter?: { readonly rules?: { readonly style?: { readonly noRestrictedGlobals?: NoRestrictedGlobalsRow | string } } };
-}
-
-interface BiomeConfig {
-  readonly overrides?: readonly OverrideRow[];
-}
 
 function plant(root: string, rel: string, content: string): void {
   const abs = join(root, rel);
@@ -81,7 +56,7 @@ function checkWithBiome(scratch: string, repoRoot: string, files: readonly strin
   if (res.status !== BIOME_EXIT_CLEAN && res.status !== BIOME_EXIT_DIAGNOSTICS) {
     throw new Error(`biome check did not reach a verdict (status ${String(res.status)}):\n${res.stderr}`);
   }
-  return JSON.parse(res.stdout) as BiomeReport;
+  return parseBiomeReport(res.stdout);
 }
 
 function restrictedGlobalMessages(report: BiomeReport, path: string): readonly string[] {
@@ -139,7 +114,7 @@ describe("biome.json browser-purity override (#1312): noRestrictedGlobals over u
 
   test("the row itself: exactly the nine names at level error, and every message names the tsc blind spot", ({ repoRoot }) => {
     // biome.json is STRICT JSON (no comments), so JSON.parse is the honest reader.
-    const config = JSON.parse(readFileSync(join(repoRoot, CONFIG_REL), "utf8")) as BiomeConfig;
+    const config = parseBiomeConfig(readFileSync(join(repoRoot, CONFIG_REL), "utf8"));
     const row = (config.overrides ?? []).find((o) => OVERRIDE_INCLUDES.every((glob) => o.includes?.includes(glob) ?? false));
     if (row === undefined) {
       throw new Error(`biome.json has no override row whose includes carry ${OVERRIDE_INCLUDES.join(" + ")}`);

@@ -4,6 +4,7 @@
 // @subject packages/contracts/src/preset/index.ts
 
 import { exportStChatCompletionPreset, tryImportStChatCompletionPreset } from "@orb/contracts/preset";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 // SillyTavern's chat-completion preset with markers, an injected literal with a trigger, samplers and the nudges.
@@ -66,7 +67,7 @@ test("a config exported as a SillyTavern preset imports back to the same config"
   expect(second.config).toEqual(first.config);
   expect(second.dropped).toEqual([]);
   expect(left).toEqual([]);
-  expect(Object.keys(preset).filter((field) => ST_SENSITIVE_FIELDS.includes(field))).toEqual([]);
+  expect(nonEmpty(Object.keys(preset)).filter((field) => ST_SENSITIVE_FIELDS.includes(field))).toEqual([]);
 });
 
 test("the preset's regex scripts ride where SillyTavern keeps preset scripts", () => {

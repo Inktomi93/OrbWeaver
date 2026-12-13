@@ -5,7 +5,7 @@
 
 import { declaredRouteLabel, factRowId, TOKEN_COUNT_WORDS, UNMEASURED_CAUSE_WORDS } from "@orb/client/lib";
 import type { CapabilityExplanation, FactSource, RouteKey } from "@orb/contracts/inference";
-import { modelIdSchema, providerIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { modelIdSchema, providerIdSchema, VLLM_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { MakeFactsOptions } from "@orb/testkit/iso";
 import { makeCapability, makeCapabilityFacts, makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -14,7 +14,7 @@ import { FACT_NAMES } from "#client/features/credentials/lib/credentials-names.t
 
 const ROUTE: RouteKey = {
   provider: providerIdSchema.parse(VLLM_PROVIDER_ID),
-  wire: "openai-compat",
+  wire: WIRE.openaiCompat,
   api: null,
   path: null,
   nativeChat: null,

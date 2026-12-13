@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { LAYOUT_SUBPIXEL_PX } from "./enlarged-text-geometry.ts";
+import { LAYOUT_SUBPIXEL_PX } from "../iso/layout.ts";
 
 /** How one qualified `ListRow` lays its title line out: whether the qualifier shares the name's line, whether the name keeps the least
  *  width it is owed (its own text, or the title floor when the text is longer, or the whole title line when that is narrower), whether it is cut short of its own text, and whether the

@@ -6,8 +6,9 @@
 
 import type { Codemod, Edit, GetSelector, SgNode, SgRoot } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { symbols } from "codemod/semantic";
+import { planField, planObject, planString, readPlan } from "../../lib/plan.ts";
+import { declarationAt } from "../../lib/site-key.ts";
 
 // The config lives in the target directory so a directory fixture can carry its own.
 const DEFAULT_CONFIG_FILE = "codemod-rename.json";
@@ -19,16 +20,6 @@ interface RenameConfig {
   readonly from: string;
   readonly to: string;
 }
-
-const DECLARATION_PARENTS = [
-  "function_declaration",
-  "generator_function_declaration",
-  "class_declaration",
-  "abstract_class_declaration",
-  "variable_declarator",
-  "type_alias_declaration",
-  "interface_declaration",
-] as const;
 
 const SHORTHAND_KINDS = new Set(["shorthand_property_identifier", "shorthand_property_identifier_pattern"]);
 
@@ -42,26 +33,15 @@ function readConfig(params: Record<string, string> | undefined): RenameConfig {
   if (file !== undefined && from !== undefined && to !== undefined) {
     return { file, from, to };
   }
-  const parsed: unknown = JSON.parse(targetFiles.read(params?.["config"] ?? DEFAULT_CONFIG_FILE));
-  if (parsed === null || typeof parsed !== "object") {
-    throw new Error("rename config: expected an object with file, from and to");
-  }
-  const candidate = parsed as Partial<Record<keyof RenameConfig, unknown>>;
-  if (typeof candidate.file !== "string" || typeof candidate.from !== "string" || typeof candidate.to !== "string") {
-    throw new Error("rename config: file, from and to must be strings");
-  }
-  return { file: candidate.file, from: candidate.from, to: candidate.to };
+  return readPlan(params?.["config"] ?? DEFAULT_CONFIG_FILE, (value, at) => {
+    const record = planObject(value, at);
+    return { file: planField(record, at, "file", planString), from: planField(record, at, "from", planString), to: planField(record, at, "to", planString) };
+  });
 }
 
-/** The identifier that declares `name` at module level, or null when this file declares no such symbol. */
+/** The name of the module-level declaration of `name`, or null when this file declares none: a nested local of the same name is not it. */
 function findDeclaration(rootNode: SgNode<TS>, name: string): SgNode<TS> | null {
-  return rootNode.find({
-    rule: {
-      any: [{ kind: "identifier" }, { kind: "type_identifier" }],
-      regex: `^${name}$`,
-      inside: { any: DECLARATION_PARENTS.map((kind) => ({ kind })) },
-    },
-  });
+  return declarationAt(rootNode, name)?.field("name") ?? null;
 }
 
 /** `{ from }` means key `from`, value `from`; the key must survive the rename. */

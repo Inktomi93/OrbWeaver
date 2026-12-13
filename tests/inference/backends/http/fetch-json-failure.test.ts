@@ -3,9 +3,10 @@
 // reading, the service's own words, and the vendor's request id on the error. A keyed boundary keeps no raw thrown object
 // as the cause.
 import { APICallError } from "@ai-sdk/provider";
+import { WIRE } from "@orb/contracts/inference";
 import type { ProviderError } from "@orb/inference";
 import { ownText, ProviderError as ProviderErrorClass } from "@orb/inference";
-import { createFrozenClock, errorChainMessages } from "@orb/testkit/iso";
+import { createFrozenClock, errorChainMessages, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { providerErrorFromHttp } from "#inference/backends/http/error-classify.ts";
 import { fetchJson } from "#inference/backends/http/fetch-json.ts";
@@ -27,7 +28,7 @@ async function failureOf(reply: () => Response, signal: AbortSignal = new AbortC
     signal,
     secrets: SECRETS,
     label: ownText`rerank`,
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
   }).catch((error: unknown) => error);
   if (!(failure instanceof ProviderErrorClass)) {
     throw new Error("the call was expected to fail with a ProviderError");
@@ -48,7 +49,7 @@ test("a failed answer carries the vendor's request id, as the SDK path's failure
       responseBody: "{}",
     }),
     ownText`chat`,
-    { now: CLOCK.now, secrets: SECRETS, wire: "openai-compat" },
+    { now: CLOCK.now, secrets: SECRETS, wire: WIRE.openaiCompat },
   );
   expect(sdk.requestId).toBe(REQUEST_ID);
   expect((await failureOf(() => Response.json({}, { status: 500 }))).requestId, "an answer that names no id carries none").toBeUndefined();
@@ -90,14 +91,14 @@ test("a 2xx reply that opens with a long key keeps no fragment of it down the ch
     signal: new AbortController().signal,
     secrets: resolvedScrubSet({ credential: { secret: key }, transport: null }),
     label: ownText`models`,
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
   }).catch((error: unknown) => error);
   if (!(failure instanceof ProviderErrorClass)) {
     throw new Error("the call was expected to fail with a ProviderError");
   }
   expect(failure).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("not JSON") });
   const chain = errorChainMessages(failure);
-  expect(chain.filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
+  expect(nonEmpty(chain).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
 });
 
 test("a keyed transport failure keeps its error class and system code down the cause chain, and drops the key and every other field", async () => {
@@ -109,7 +110,7 @@ test("a keyed transport failure keeps its error class and system code down the c
     signal: new AbortController().signal,
     secrets: SECRETS,
     label: ownText`models`,
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
   }).catch((error: unknown) => error);
   if (!(failure instanceof ProviderErrorClass)) {
     throw new Error("the call was expected to fail with a ProviderError");
@@ -183,7 +184,7 @@ test.each([
     signal: new AbortController().signal,
     secrets: SECRETS,
     label: ownText`rerank`,
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
   }).then(
     (result) => result.status,
     (error: unknown) => (error instanceof ProviderErrorClass ? error.message : error),
@@ -199,7 +200,7 @@ test("a probe whose body tears keeps its status rather than throwing the raw tea
     signal: new AbortController().signal,
     secrets: SECRETS,
     label: ownText`probe`,
-    wire: "openai-compat",
+    wire: WIRE.openaiCompat,
     answerAnyStatus: true,
   }).catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(ProviderErrorClass);

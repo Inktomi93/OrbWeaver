@@ -70,6 +70,6 @@ for (const { title, row, described } of ROWS) {
     // The responding state is a description, which N2 leaves out of the label; it must still be there to announce.
     await expect(body).toHaveAccessibleDescription(described ? /\S/u : "");
     const report = await auditSurface({ name: title, scope: component, state: "loaded", witnesses: [body], checks: ["names"] });
-    expect(report.names.filter(({ rule }) => rule === "label-not-in-name")).toEqual([]);
+    expect(report.names).not.toContainEqual(expect.objectContaining({ rule: "label-not-in-name" }));
   });
 }

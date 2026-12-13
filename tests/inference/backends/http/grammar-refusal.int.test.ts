@@ -5,7 +5,7 @@
 // naming its rule, never an unmapped body. vLLM spells the refusal by the backend that gave up, so each spelling is a case.
 
 import type { WireSchemaViolation } from "@orb/contracts/inference";
-import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { VLLM_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { toolInputOf } from "@orb/kit/json-schema";
@@ -42,7 +42,7 @@ test.for(CASES)("a vLLM turn whose strict tool grammar the $backend backend refu
   const refusal = (): Response =>
     Response.json({ error: { message, type: "BadRequestError", param: null, code: HTTP_STATUS.badRequest } }, { status: HTTP_STATUS.badRequest });
   const { error, receipts } = await driveRefusedChat(
-    { wire: "openai-compat", api: "chat-completions" },
+    { wire: WIRE.openaiCompat, api: "chat-completions" },
     { providerId: VLLM_PROVIDER_ID, refusal, asksSleep: true, tools: [TOOL] },
   );
   const violation: WireSchemaViolation = { kind: "vendor-refused", mode: "guided-decoding", rule };

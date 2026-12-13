@@ -8,7 +8,7 @@
 // real finding; the structural readers below simply see nothing, and the node COUNT they report is the
 // count they actually read.
 
-import { finiteNumberOrNull } from "@orb/kit/guards";
+import { finiteNumberOrNull, isPlainObject } from "@orb/kit/guards";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type {
   LighthouseAuditNode,
@@ -45,7 +45,7 @@ export function parseLighthouseMode(raw: string): LighthouseMode | null {
 }
 
 function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  return isPlainObject(value) ? value : null;
 }
 
 function text(value: unknown, fallback: string): string {

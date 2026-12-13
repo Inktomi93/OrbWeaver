@@ -19,8 +19,6 @@ export async function captureCorpusRead<Path extends TrpcProcedurePath>(
   const capturedInput = lockCorpusInput(input);
   await root.app.settleBackground();
   const caller = await root.internalCallerFor(viewerUserId);
-  const output = await procedureAt(caller, path)(capturedInput);
-  // The real router owns the result's schema; the network round-trip erases brands and absent output.
-  const wire = JSON.parse(JSON.stringify(output ?? null)) as TrpcWireOutput<Path>;
+  const wire = await procedureAt(caller, path)(capturedInput);
   return admitCorpusCapture(path, viewerUserId, { input: capturedInput, output: wire });
 }

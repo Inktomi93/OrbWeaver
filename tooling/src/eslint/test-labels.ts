@@ -6,6 +6,7 @@ import type { ProductionModule } from "./production-modules.ts";
 import { lazy, productionModules } from "./production-modules.ts";
 import { staticTextValue, unwrapTsValue } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
+import { posixPath } from "./syntax.ts";
 
 // Production modules whose exported strings are names a user can read: a spec locates a control by the exported value.
 // Only an export named for what it holds counts (`CHATS_SECTION_LABEL`, `MESSAGE_EDIT_NAME`, `IMMERSIVE_CARD_LABELS`); a
@@ -52,8 +53,8 @@ function collectStrings(node: ts.Node, path: string, found: (value: string, path
       }
     }
   } else if (ts.isArrayLiteralExpression(node)) {
-    for (const element of node.elements) {
-      collectStrings(element, path, found);
+    for (const [index, element] of node.elements.entries()) {
+      collectStrings(element, `${path}[${String(index)}]`, found);
     }
   }
 }
@@ -215,6 +216,9 @@ function extendedStrings(module: string, source: ts.SourceFile): [string, string
   return found;
 }
 
+// A tuple member, whose slot is the tuple's union: `tsc` holds a spelled member, so a package site is no copy.
+const TUPLE_MEMBER = /\[\d+\]/u;
+
 /** The one owner of a label, or none when several exports hold it: a constant that is the label outranks a table field that repeats the word. */
 function soleOwner(held: ReadonlyMap<string, ExportedLabel>): ExportedLabel | undefined {
   const owners = [...held.values()];
@@ -234,7 +238,7 @@ function soleOwners(
   for (const [module, value, exportName, kind] of strings) {
     if (value.length >= MIN_LABEL_LENGTH) {
       const held = owners.get(value) ?? new Map<string, ExportedLabel>();
-      const key = `${module}\n${exportName.split(".")[0]}`;
+      const key = `${module}\n${exportName.split(/[.[]/u)[0]}`;
       held.set(key, held.get(key) ?? (kind === undefined ? { module, exportName } : { module, exportName, kind }));
       owners.set(value, held);
     }
@@ -445,11 +449,87 @@ function isValueSite(node: TSESTree.Node): boolean {
   }
 }
 
-type Scope = "named" | "all";
+const SCOPES = ["named", "all", "source"] as const;
+type Scope = (typeof SCOPES)[number];
 
 function scopeOf(options: readonly unknown[]): Scope {
   const [option] = options;
-  return typeof option === "object" && option !== null && "scope" in option && option.scope === "all" ? "all" : "named";
+  const scope = typeof option === "object" && option !== null && "scope" in option ? option.scope : undefined;
+  return SCOPES.find((member) => member === scope) ?? "named";
+}
+
+// Production source (scope `source`): a copy literal that equals an exported label is written as the label, so the
+// copy cannot drift from it. A copy literal is JSX text, or a string in a copy attribute or property; an env key
+// constant's value is judged at any value site, as in a test. Only an owner the file may import counts, so a client
+// feature is never sent to another feature's module (policy `client-features-no-cross`): a label two features share
+// lives in a shared home.
+const COPY_ATTRIBUTES: ReadonlySet<string> = new Set(["label", "title", "aria-label", "placeholder", "heading", "kicker", "description"]);
+const COPY_PROPERTIES: ReadonlySet<string> = new Set(["label", "title", "heading", "kicker", "description", "placeholder", "navLabel", "name"]);
+const CLIENT_FEATURE = /^packages\/client\/src\/features\/([^/]+)\//u;
+// The workspace packages each package's source may import, beside its own.
+const PACKAGE_READS: Readonly<Record<string, readonly string[]>> = {
+  client: ["ui", "contracts", "kit"],
+  ui: ["kit"],
+  server: ["contracts", "kit", "inference", "db"],
+  inference: ["contracts", "kit"],
+  contracts: ["kit"],
+};
+
+const packageOf = (path: string): string | undefined => /^packages\/([^/]+)\/src\//u.exec(path)?.[1];
+
+/** Whether a production file may import a module: its own package outside another client feature, or a package it reads. */
+export function mayImport(file: string, module: string): boolean {
+  const own = packageOf(file);
+  const home = packageOf(module);
+  if (own === undefined || home === undefined || file === module) {
+    return false;
+  }
+  if (own !== home) {
+    return PACKAGE_READS[own]?.includes(home) === true;
+  }
+  const feature = CLIENT_FEATURE.exec(module)?.[1];
+  return feature === undefined || CLIENT_FEATURE.exec(file)?.[1] === feature;
+}
+
+function copySlot(node: TSESTree.Node): boolean {
+  const { parent } = node;
+  if (node.type === AST_NODE_TYPES.JSXText) {
+    return true;
+  }
+  if (parent?.type === AST_NODE_TYPES.JSXAttribute && parent.name.type === AST_NODE_TYPES.JSXIdentifier) {
+    return COPY_ATTRIBUTES.has(parent.name.name);
+  }
+  if (parent?.type === AST_NODE_TYPES.JSXExpressionContainer) {
+    return parent.parent.type === AST_NODE_TYPES.JSXElement || copySlot(parent);
+  }
+  if (parent?.type === AST_NODE_TYPES.Property && parent.value === node && !parent.computed) {
+    const key = parent.key.type === AST_NODE_TYPES.Identifier ? parent.key.name : String(parent.key.value);
+    return COPY_PROPERTIES.has(key);
+  }
+  return false;
+}
+
+function sourceCopyVisitor(context: OrbRuleContext, labels: ReadonlyMap<string, ExportedLabel>, values: ReadonlyMap<string, ExportedLabel>): RuleVisitor {
+  const file = posixPath(context.filename).slice(posixPath(context.cwd).length + 1);
+  const report = reporter(context, SOURCE_REMEDY);
+  const vocabulary = closedVocabularySlot(context);
+  const judge = (node: TSESTree.Node, text: string): void => {
+    const value = text.trim();
+    const label = copySlot(node) ? labels.get(value) : undefined;
+    const env = isValueSite(node) ? values.get(value) : undefined;
+    const owner = label ?? (env?.kind === "env" ? env : undefined);
+    if (owner !== undefined && !TUPLE_MEMBER.test(owner.exportName) && mayImport(file, owner.module) && !vocabulary(node)) {
+      report(node, value, owner);
+    }
+  };
+  return {
+    Literal: (node: TSESTree.Literal): void => {
+      if (typeof node.value === "string") {
+        judge(node, node.value);
+      }
+    },
+    JSXText: (node: TSESTree.JSXText): void => judge(node, node.value),
+  };
 }
 
 interface ValueIndex {
@@ -465,7 +545,26 @@ function valueIndex(extended: ReadonlyMap<string, ExportedLabel>): ValueIndex {
   };
 }
 
-function reporter(context: OrbRuleContext): (node: TSESTree.Node, value: string, owner: ExportedLabel) => void {
+const TEST_REMEDY = "Import it so the test follows the product.";
+const SOURCE_REMEDY = "Import it, so the copy follows its owner.";
+
+// A literal in a slot typed by a closed string union is the checker's to hold (orb/vocabulary-literal), so it is no copy.
+function closedVocabularySlot(context: OrbRuleContext): (node: TSESTree.Node) => boolean {
+  const services = context.sourceCode.parserServices;
+  const program = services?.program ?? undefined;
+  const nodes = services?.esTreeNodeToTSNodeMap;
+  if (program === undefined || nodes === undefined) {
+    return () => false;
+  }
+  const checker = program.getTypeChecker();
+  return (node) => {
+    const literal = nodes.get(node);
+    const slot = ts.isExpression(literal) ? checker.getContextualType(literal) : undefined;
+    return slot !== undefined && isClosedVocabulary(slot);
+  };
+}
+
+function reporter(context: OrbRuleContext, remedy = TEST_REMEDY): (node: TSESTree.Node, value: string, owner: ExportedLabel) => void {
   const reported = new Set<TSESTree.Node>();
   return (node, value, owner) => {
     if (reported.has(node)) {
@@ -474,7 +573,7 @@ function reporter(context: OrbRuleContext): (node: TSESTree.Node, value: string,
     reported.add(node);
     context.report({
       node,
-      message: `"${value}" is hand-copied: ${owner.module} exports it as ${owner.exportName}. Import it so the test follows the product.`,
+      message: `"${value}" is hand-copied: ${owner.module} exports it as ${owner.exportName}. ${remedy}`,
     });
   };
 }
@@ -565,10 +664,14 @@ export function handCopiedLabelRule(labelIndex: () => ReadonlyMap<string, Export
   return {
     meta: {
       type: "problem",
-      schema: [{ type: "object", properties: { scope: { enum: ["named", "all"] } }, additionalProperties: false }],
+      schema: [{ type: "object", properties: { scope: { enum: [...SCOPES] } }, additionalProperties: false }],
     },
     create(context: OrbRuleContext): RuleVisitor {
-      const all = scopeOf(context.options) === "all";
+      const scope = scopeOf(context.options);
+      if (scope === "source") {
+        return sourceCopyVisitor(context, labelIndex(), valuesOf().values);
+      }
+      const all = scope === "all";
       const labels = labelIndex();
       const extended = extendedIndex();
       const { values, routes } = valuesOf();

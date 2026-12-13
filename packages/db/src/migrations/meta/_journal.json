@@ -477,6 +477,13 @@
       "when": 1797116000085,
       "tag": "0067_plugin-providers-json-repair",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1797137878517,
+      "tag": "0068_users-single-owner-index",
+      "breakpoints": true
     }
   ]
 }

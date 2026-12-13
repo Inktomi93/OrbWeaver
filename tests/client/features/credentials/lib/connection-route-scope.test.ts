@@ -6,7 +6,7 @@
 // route's view, as the limits step and the fact rows write it, keeps the server block and every route's entry.
 
 import type { DeclaredCapability, DeclaredRouteKey } from "@orb/contracts/inference";
-import { builtinProvider, declaredCapabilitySchema, declaredRouteKeySchema, declaredRouteOf, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { builtinProvider, declaredCapabilitySchema, declaredRouteKeySchema, declaredRouteOf, VLLM_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import {
   declaredFromRouteView,
@@ -18,8 +18,8 @@ import {
   withRouteExtras,
 } from "#client/features/credentials/lib/connection-route-scope.ts";
 
-const CHAT: DeclaredRouteKey = { wire: "openai-compat", api: "chat-completions", path: null };
-const RESPONSES: DeclaredRouteKey = { wire: "openai-compat", api: "responses", path: null };
+const CHAT: DeclaredRouteKey = { wire: WIRE.openaiCompat, api: "chat-completions", path: null };
+const RESPONSES: DeclaredRouteKey = { wire: WIRE.openaiCompat, api: "responses", path: null };
 const SERVER = { detectServer: false } as const;
 const CHAT_ENTRY = { route: CHAT, extras: { seed: 1 } } as const;
 const RESPONSES_ENTRY = { route: RESPONSES, extras: { seed: 2 }, transport: { excludeBody: ["user"] } } as const;

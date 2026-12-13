@@ -5,6 +5,7 @@
 import { RESERVED_CLAUDE_ENV_KEYS } from "@orb/contracts/preset";
 import { DATABASE_URL_KEY } from "@orb/server/foundation/data-layout";
 import { childEnvFrom, childRefusedEnvNames } from "@orb/server/foundation/env/record";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const VALUE = "planted";
@@ -31,7 +32,7 @@ test("every reserved agent SDK key and the database URL are refused in upper, lo
   const names = childRefusedEnvNames(source);
 
   expect(names.toSorted()).toEqual(refused.toSorted());
-  expect(names.filter((name) => (KEPT as readonly string[]).includes(name))).toEqual([]);
+  expect(nonEmpty(names).filter((name) => (KEPT as readonly string[]).includes(name))).toEqual([]);
 });
 
 // The builder is the one source of every inheriting child's environment, and its record is the Windows proof the

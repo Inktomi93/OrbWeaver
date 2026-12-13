@@ -1,1 +1,14 @@
-{ "theme.ts:4:0": "strip", "theme.ts:4:1": "strip", "theme.ts:5:0": "strict" }
+[
+  {
+    "site": "theme.ts#module#call#0",
+    "mode": "strip"
+  },
+  {
+    "site": "theme.ts#module#call#1",
+    "mode": "strip"
+  },
+  {
+    "site": "theme.ts#module#call#2",
+    "mode": "strict"
+  }
+]

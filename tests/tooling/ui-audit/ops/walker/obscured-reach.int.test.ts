@@ -22,6 +22,7 @@
 // declines to answer at this coordinate", and the sub-pixel boundary is the whole mechanism.
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { RelationalPopulationReport } from "@orb/testkit/node";
 import { AUDIT_ARGV, configureRelationalCliBudget, expectPopulation, RELATIONAL_CLI_TIMEOUT_MS, readAuditReport, relationalDocument } from "@orb/testkit/node";
 import type { ToolFixtures } from "@orb/testkit/tooling";
@@ -161,7 +162,7 @@ test("a target clipped by a scroll ancestor is reachable by scrolling, not obscu
   const result = await runSnap(["--file", join(scratch, "obscured-scroll-clipped.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
   const report = await readAuditReport(result.stdout);
 
-  expect(report.findings.filter(({ rule }) => rule === "obscured-target")).toEqual([]);
+  expect(nonEmpty(report.findings).filter(({ rule }) => rule === "obscured-target")).toEqual([]);
 });
 
 test("a target still covered after the scroller reveals it reports", async ({ runSnap, scratch }) => {
@@ -296,7 +297,7 @@ auditRuleTest(
   "text under a control that its own box declares as a designed overlay is excluded, not found",
   async ({ runSnap, scratch }) => {
     const report = await auditBand(scratch, runSnap, "overlay-declared", overlayRow(declare(OVERLAY), declare(OVERLAY)));
-    expect(report.findings.filter(({ rule }) => rule === "obscured-target")).toEqual([]);
+    expect(nonEmpty(report.findings).filter(({ rule }) => rule === "obscured-target")).toEqual([]);
     expect(report.populationAccounting?.["obscured-target"]).toMatchObject({ affected: 0, withheld: { unaskable: 0 } });
     return report;
   },

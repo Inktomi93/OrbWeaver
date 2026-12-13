@@ -5,11 +5,12 @@
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import { z } from "zod";
-import { participantKindSchema, participantRoleSchema } from "#chat";
+import { participantKindSchema, participantRoleSchema, TURN_ABORT_REASONS } from "#chat";
 import {
   buddyStepRefSchema,
   chatApiSchema,
   declaredPathSchema,
+  generationUsageLegSchema,
   modelIdSchema,
   NATIVE_CHAT_APIS,
   providerIdSchema,
@@ -172,3 +173,90 @@ export const chatInspectionSchema = z.discriminatedUnion("found", [
   chatInspectionFields.extend({ found: z.literal(true), chat: inspectedChatSchema }),
 ]);
 export type ChatInspection = z.infer<typeof chatInspectionSchema>;
+
+const spanAttributesSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]));
+
+/** One event a span recorded, its time in epoch milliseconds. */
+export const serializedSpanEventSchema = z.strictObject({ name: z.string(), at: z.number(), attributes: spanAttributesSchema.optional() });
+export type SerializedSpanEvent = z.infer<typeof serializedSpanEventSchema>;
+
+// Trace correlation handles, never entity ids, so named grammars stand where `orb/no-raw-id` would ask for a brand.
+const OTEL_SPAN_ID_RE = /^[0-9a-f]{16}$/u;
+/** An OpenTelemetry span id: 8 bytes as lowercase hex, minted by the tracer. */
+const otelSpanIdSchema = z.string().regex(OTEL_SPAN_ID_RE);
+/** The request a span ran under: a caller's validated `x-request-id`, a minted UUID, or a detached task's own handle. */
+const traceRequestIdSchema = z.string().min(1);
+
+/** One span of a request trace: native time tuples converted to milliseconds, native attribute arrays flattened. */
+export const serializedSpanSchema = z.strictObject({
+  spanId: otelSpanIdSchema,
+  /** A root span's key is present and undefined: the server writes it on every span. */
+  parentSpanId: z.union([otelSpanIdSchema, z.undefined()]),
+  name: z.string(),
+  startedAt: z.number(),
+  durationMs: z.number(),
+  status: z.enum(["ok", "error"]),
+  attributes: spanAttributesSchema,
+  events: z.array(serializedSpanEventSchema),
+  requestId: traceRequestIdSchema,
+});
+export type SerializedSpan = z.infer<typeof serializedSpanSchema>;
+
+const requestTraceTotalsSchema = z.strictObject({ spanCount: z.int(), dbSpanCount: z.int(), dbDurationMs: z.number(), providerDurationMs: z.number() });
+export type RequestTraceTotals = z.infer<typeof requestTraceTotalsSchema>;
+
+/** One sealed request trace: the `GET /api/_debug/traces/:requestId` response. */
+export const requestTraceSchema = serializedSpanSchema
+  .pick({ requestId: true, startedAt: true, durationMs: true, status: true })
+  .extend({ rootName: z.string(), spans: z.array(serializedSpanSchema), totals: requestTraceTotalsSchema });
+export type RequestTrace = z.infer<typeof requestTraceSchema>;
+
+/** The `GET /api/_debug/traces` response: the newest traces, each without its spans. */
+export const requestTracesResponseSchema = z.strictObject({
+  count: z.int(),
+  traces: z.array(requestTraceSchema.omit({ spans: true })).readonly(),
+});
+export type RequestTracesResponse = z.infer<typeof requestTracesResponseSchema>;
+
+/** A runner event on an outcome row, read by its kind and time. Its other members stay as the server wrote them: the
+ *  free-text ones are scrubbed-text brands that only the inference scrubber mints, so no reader may parse them into one. */
+const wireOutcomeEventSchema = z.looseObject({ kind: z.string(), at: z.number() });
+
+// Either cost arm carries the same token and stop counts; the picked members are not cost fields.
+const outcomeUsageSchema = generationUsageLegSchema.options[0].pick({
+  tokensOut: true,
+  maxOutputTokens: true,
+  modelCalls: true,
+  stopReason: true,
+  terminalReason: true,
+});
+
+/** One turn's outcome metadata, never its reply body. Tokens sum all model calls; the output ceiling applies per call, so
+ *  `modelCalls` is their denominator. Unknown reasons and absent accounting are kept as they arrived. */
+export const wireOutcomeSchema = outcomeUsageSchema
+  .extend({
+    /** The room the turn ran in. Absent on a buddy build step, which has no chat and carries `buddyStep` instead. */
+    chatId: wireCaptureSchema.shape.chatId,
+    /** The buddy build step the turn ran for. */
+    buddyStep: wireCaptureSchema.shape.buddyStep,
+    at: wireCaptureSchema.shape.at,
+    model: wireCaptureSchema.shape.model.nullable(),
+    /** Engine lifecycle, not provider termination: a returned but refused generation is still completed. */
+    disposition: z.enum(["completed", ...TURN_ABORT_REASONS]),
+    finishReason: z.string().nullable(),
+    contentChars: z.int().nonnegative(),
+    reasoningChars: z.int().nonnegative(),
+    reasoningEffort: z.string().nullable(),
+    /** Arguments stay the raw model text: a malformed call is diagnostic evidence, not parseable input. */
+    toolCalls: z.array(z.strictObject({ name: z.string(), args: z.string() }).readonly()).readonly(),
+    /** Diagnostic codes stay raw strings rather than claiming the application warning schema's admission. */
+    warnings: z.array(z.strictObject({ code: z.string(), message: z.string() }).readonly()).readonly(),
+    /** The runner's other events: refusals, billed-model changes, denied tools and the runner's diagnostics. */
+    events: z.array(wireOutcomeEventSchema).readonly(),
+  })
+  .readonly();
+export type WireOutcomeRow = z.infer<typeof wireOutcomeSchema>;
+
+/** The `GET /api/_debug/wire/outcomes` response. */
+export const wireOutcomesResponseSchema = z.strictObject({ enabled: z.boolean(), count: z.int(), outcomes: z.array(wireOutcomeSchema).readonly() });
+export type WireOutcomesResponse = z.infer<typeof wireOutcomesResponseSchema>;

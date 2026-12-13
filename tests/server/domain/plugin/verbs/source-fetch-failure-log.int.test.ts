@@ -6,12 +6,11 @@
 
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { CORPUS_PLUGIN_GIT_URL, createServerHarness } from "@orb/testkit/node/composed";
 import { z } from "zod";
 
 const UPSTREAM_FAULT = "connection reset by the plugin source";
 const BUNDLE_URL = "https://plugins.example.test/ledger.zip";
-const GIT_URL = "https://git.example.test/ledger.git";
 const PRIVATE_ADDRESS = "192.168.1.50";
 const LOG_SCAN_LIMIT = 500;
 const logRecordSchema = z.looseObject({ level: z.string(), security: z.boolean().optional(), err: z.looseObject({ message: z.string() }).optional() });
@@ -63,6 +62,6 @@ test("a git source that cannot be cloned is a BAD_REQUEST and the log keeps the 
   await using root = await rootWithBrokenSource();
   const rpc = await root.internalCallerFor(root.ownerId);
   expect(recordedCauses(root)).toBe(0);
-  await expect(rpc.plugin.previewFromGit({ url: GIT_URL })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await expect(rpc.plugin.previewFromGit({ url: CORPUS_PLUGIN_GIT_URL })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   expect(recordedCauses(root)).toBe(1);
 });

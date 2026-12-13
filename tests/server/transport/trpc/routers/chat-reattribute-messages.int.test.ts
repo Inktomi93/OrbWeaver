@@ -6,12 +6,12 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import { REATTRIBUTE_MESSAGES_MAX, TURN_ABORTED_OP_CODE } from "@orb/contracts/chat";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
 import { DomainOperationError } from "@orb/kit/errors";
-import type { CharacterId, ChatId, Handle, MessageId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
-import { decodeStreamChunk, forged, present } from "@orb/testkit/iso";
+import type { CharacterId, ChatId, MessageId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { decodeStreamChunk, forged, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { signInWithPassword } from "@orb/testkit/node/auth";
 import type { ChatRoot, ServerTestHarness } from "@orb/testkit/node/composed";
@@ -85,7 +85,7 @@ async function voiceRollup(h: ChatRoot, characterId: CharacterId): Promise<unkno
 
 /** Joins the corpus's second human as a plain member. */
 async function memberOf(h: ChatRoot): Promise<Caller> {
-  const secondUserId = await h.root.app.sessions.ensureUser(castId<Handle>("reattr-member"));
+  const secondUserId = await h.root.app.sessions.ensureUser(handleSchema.parse("reattr-member"));
   const member = await h.root.principalFor(secondUserId);
   const invitation = await seedChatInvite(h.root, { principal: h.owner, chatId: h.chatId, input: { invitedHandle: member.handle } });
   await h.root.services.chat.acceptInvite({ principal: member, inviteId: invitation.inviteId });
@@ -93,7 +93,7 @@ async function memberOf(h: ChatRoot): Promise<Caller> {
 }
 
 async function strangerOf(h: ChatRoot, handle: string): Promise<{ readonly caller: Caller; readonly characterId: CharacterId }> {
-  const account = await h.root.actor({ handle: castId<Handle>(handle) });
+  const account = await h.root.actor({ handle: handleSchema.parse(handle) });
   const caller = await h.root.internalCallerFor(account.id);
   const card = await caller.character.create({ input: createCharacterSchema.parse({ handle: `${handle}-card`, name: FOREIGN_NAME, description: "Private." }) });
   // A real seat in the stranger's own room: the gate must key on this room's roster, not on "seated somewhere".
@@ -287,7 +287,7 @@ test("a seat removed between the gate and the write loses the race: no stamp, no
     gate.release();
     expect(await attempt).toBe(TURN_ABORTED_OP_CODE);
   });
-  expect(events.filter((event) => event.type === "messageEdited")).toEqual([]);
+  expect(nonEmpty(events).filter((event) => event.type === "messageEdited")).toEqual([]);
   expect(await stampOf(h, firstReply)).toBe(ada);
   expect(await Promise.all([voiceRollup(h, ada), voiceRollup(h, bex)])).toEqual(rollups);
   await expect(h.caller.chat.reattributeMessages({ chatId: h.chatId, messageIds: [firstReply], characterId: bex })).toThrowTRPCError("NOT_FOUND");
@@ -316,7 +316,7 @@ test("stamping a row with the voice it already has writes and emits nothing", as
 test("a re-voice of a row under a member's floor reaches the host and never the floored member, live or replayed", async () => {
   await using h = await textRoom([], { characters: [ADA, BEX], transcript: TRANSCRIPT, server: { env: LOCAL_ENV, secretBoxKey: SECRET_BOX_TEST_KEY } });
   const { firstReply, secondReply, bex } = await roomOver(h);
-  const handle = castId<Handle>("reattr-floored");
+  const handle = handleSchema.parse("reattr-floored");
   const password = "a-real-floored-password-through-production-login";
   const user = await h.caller.admin.createUser({ handle, password });
   await h.caller.settings.updateAppSettings({ partial: { localMultiUser: true } });

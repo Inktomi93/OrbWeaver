@@ -1,7 +1,7 @@
 // @subject packages/server/src/domain/notifications/verbs/list.ts
 // @subject packages/server/src/domain/notifications/persistence/queries.ts
 
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { seedChatInvite } from "@orb/testkit/node/composed";
 import { describe } from "vitest";
 import { expect, listEveryPage, recordPastOnePage, test } from "../_fixtures.ts";
@@ -103,7 +103,7 @@ describe("list — dismissed state", () => {
     await svc.record({ event: consent.large, supersedeActiveOfSameType: true });
     await svc.retract({ recipientUserId: actors.alice.userId, type: consent.large.type });
     const page = await svc.list({ principal: actors.alice, state: "dismissed" });
-    expect(page.items.filter((item) => item.type === consent.large.type)).toEqual([]);
+    expect(nonEmpty(page.items).filter((item) => item.type === consent.large.type)).toEqual([]);
     expect(page.items.length).toBeGreaterThan(0);
   });
 });

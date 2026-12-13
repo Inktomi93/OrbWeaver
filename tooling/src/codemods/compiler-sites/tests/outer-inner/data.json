@@ -1,0 +1,13 @@
+[
+  {
+    "data": {
+      "nested": {
+        "wrap-argument": 1
+      },
+      "rewritten": {
+        "wrap-call": 1
+      }
+    },
+    "file": "a.ts"
+  }
+]

@@ -266,7 +266,7 @@ export const waystoneVariants = tv({
 export const ringGaugeVariants = tv({
   slots: {
     // The orb column: the ring over an optional label + value readout (the mockup .orb stack).
-    root: "flex flex-col items-center gap-field",
+    root: `${FIELD_STACK} items-center`,
     svg: "block block-(--size-control-lg) inline-(--size-control-lg)",
     // The empty ring track + the value glyph centered in the arc. The track takes the EDGE token for the
     // reason `arcMeterVariants.track` states (#685, swept here by #693 — this gauge is the arc meter's

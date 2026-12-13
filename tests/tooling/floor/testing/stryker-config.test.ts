@@ -5,6 +5,7 @@ import { expect, test } from "@orb/testkit/tooling";
 import { readConcurrencyProfile } from "@orb/tooling/floor/host/concurrency-profile";
 import { createStrykerConfig, MUTATION_WORLD_ENV } from "@orb/tooling/floor/testing/stryker-config";
 import { vi } from "vitest";
+import { z } from "zod";
 
 const REPO_ROOT = join(import.meta.dirname, "../../../..");
 const ARID_PLUGIN = "./tooling/src/mutation-arid/index.ts";
@@ -31,6 +32,8 @@ test("the checker's world comes from the run, so the root solution file is never
   expect(createStrykerConfig().tsconfigFile).toBe("packages/kit/tsconfig.json");
 });
 
+const pluginModuleSchema = z.object({ strykerPlugins: z.array(z.object({ name: z.string() })) });
+
 // The plugins pull a compiler in at import, which costs seconds; loading them at collection keeps that out of every case's timeout.
 const PLUGINS = await Promise.all(
   (
@@ -41,7 +44,7 @@ const PLUGINS = await Promise.all(
   ).map(async ({ path, names }) => ({
     path,
     names,
-    exported: ((await import(pathToFileURL(join(REPO_ROOT, path)).href)) as { readonly strykerPlugins: readonly { readonly name: string }[] }).strykerPlugins,
+    exported: pluginModuleSchema.parse(await import(pathToFileURL(join(REPO_ROOT, path)).href)).strykerPlugins,
   })),
 );
 

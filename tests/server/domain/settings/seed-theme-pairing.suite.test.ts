@@ -3,6 +3,7 @@
 
 import type { ThemeOverride } from "@orb/contracts/theme";
 import { isPlainObject } from "@orb/kit/guards";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { THEME_OVERRIDE_COLOR_VARS, THEME_SCOPE_EMIT_VARS } from "@orb/ui/theme-scope/emit-vars";
 import { SEED_THEME_VALUE_SETS, TOKENS } from "@orb/ui/tokens";
@@ -67,7 +68,7 @@ describe("each seeded override equals the ui palette it mirrors", () => {
 
   test("every paired property is one the theme scope emits, so a renamed variable breaks the pairing here", () => {
     const emitted: readonly string[] = THEME_SCOPE_EMIT_VARS;
-    expect(COLOR_FIELDS.map(({ cssVar }) => cssVar).filter((cssVar) => !emitted.includes(cssVar))).toEqual([]);
+    expect(nonEmpty(COLOR_FIELDS.map(({ cssVar }) => cssVar)).filter((cssVar) => !emitted.includes(cssVar))).toEqual([]);
   });
 
   test("the shipped set is Hearth, Mocha and Light, in that order, under their sentinel ids", () => {

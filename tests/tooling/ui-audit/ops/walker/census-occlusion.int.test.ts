@@ -8,6 +8,7 @@
 // fire is a rule nobody can trust to be quiet.
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import type { RelationalPopulationReport } from "@orb/testkit/node";
 import { AUDIT_ARGV, configureRelationalCliBudget, RELATIONAL_CLI_TIMEOUT_MS, readAuditReport, relationalDocument } from "@orb/testkit/node";
 import type { ToolFixtures } from "@orb/testkit/tooling";
@@ -80,7 +81,7 @@ auditRuleTest(
     // lives in the card. Proven inapplicable — which is a different claim from "measured and clean", and
     // the accounting has to say so.
     const { report } = await auditFixture({ scratch, runSnap, name: "overhang-inside", body: `${CARD}${hero(500)}` });
-    expect(report.findings.filter(({ rule }) => rule === "headline-overhang")).toHaveLength(0);
+    expect(nonEmpty(report.findings).filter(({ rule }) => rule === "headline-overhang")).toHaveLength(0);
     expect(report.populationAccounting?.["headline-overhang"]).toMatchObject({
       candidates: 1,
       judged: 0,
@@ -109,7 +110,7 @@ auditRuleTest(
   <h1 data-slot="buried-hero" style="position:relative;top:100px;margin:0;width:360px;font-size:48px;line-height:56px">Big Hero Line</h1>
 </div>`;
     const { report, code } = await auditFixture({ scratch, runSnap, name: "overhang-clipped", body: `${CARD}${clipped}` });
-    expect(report.findings.filter(({ rule }) => rule === "headline-overhang")).toHaveLength(0);
+    expect(nonEmpty(report.findings).filter(({ rule }) => rule === "headline-overhang")).toHaveLength(0);
     expect(report.populationAccounting?.["headline-overhang"]).toMatchObject({ candidates: 1, judged: 0, withheld: { "clipped-away": 1 } });
     // A withheld candidate is a NO VERDICT run, not a pass — the runner must refuse rather than report clean.
     expect(code).toBe(2);
@@ -158,7 +159,7 @@ auditRuleTest(
     // 24px of padding clears the candidate floor, so this IS judged — and passes. The distinction between
     // a highlight and a leak is the rendered multiple, never the padding value on its own.
     const { report } = await auditFixture({ scratch, runSnap, name: "leak-highlight", body: inlineFill(12, 24) });
-    expect(report.findings.filter(({ rule }) => rule === "inline-padding-leak")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 1, affected: 0 });
     return report;
   },
@@ -187,7 +188,7 @@ auditRuleTest(
       body: inlineFill(12, 24, long, "wrapped-highlight"),
       viewport: "420x600",
     });
-    expect(report.findings.filter(({ rule }) => rule === "inline-padding-leak")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 1, affected: 0 });
     return report;
   },
@@ -205,7 +206,7 @@ auditRuleTest(
   "an inline fill below the padding floor is excluded rather than counted as judged",
   async ({ runSnap, scratch }) => {
     const { report } = await auditFixture({ scratch, runSnap, name: "leak-below-floor", body: inlineFill(2, 24) });
-    expect(report.findings.filter(({ rule }) => rule === "inline-padding-leak")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 0, excluded: { "padding-below-floor": 1 } });
     return report;
   },
@@ -228,7 +229,7 @@ auditRuleTest(
     // (and passes) rather than withheld — withholding is for a subject the walk could not measure at all.
     const clipped = `<div style="width:600px;height:8px;overflow:hidden"><div style="position:relative;top:100px">${inlineFill(20, 20, "Marker", "clipped-marker")}</div></div>`;
     const { report, code } = await auditFixture({ scratch, runSnap, name: "leak-clipped", body: clipped });
-    expect(report.findings.filter(({ rule }) => rule === "inline-padding-leak")).toHaveLength(0);
+    expect(report.findings).toEqual([]);
     expect(report.populationAccounting?.["inline-padding-leak"]).toMatchObject({ candidates: 1, judged: 0, withheld: { "clipped-away": 1 } });
     expect(code).toBe(2);
     return report;

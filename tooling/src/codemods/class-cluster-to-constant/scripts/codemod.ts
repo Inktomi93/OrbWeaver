@@ -1,13 +1,18 @@
 // Replaces a run of class tokens that a shared constant owns, inside a class string, with that constant, by a map read
-// from the target directory: `"flex flex-col gap-field inline-full"` becomes `` `${FIELD_STACK} inline-full` ``. A run is
-// the cluster's tokens next to each other in any order. A string that is exactly one cluster becomes the bare constant.
-// Strings that are not class text (an object key, a comparison, a module specifier, a type) are left alone. The import is
-// added to the lib barrel's own statement; sorting it is Biome's.
+// from the target directory: `"flex flex-col gap-field inline-full"` becomes `` `${FIELD_STACK} inline-full` ``, and a
+// scattered run `"flex flex-col items-center gap-field"` becomes `` `${FIELD_STACK} items-center` ``. A run is
+// what `classRuns` (tooling/src/floor/shared-facts/class-runs.ts) reads, the reader `orb/no-hand-spelled-cluster` refuses with. A
+// string that is exactly one cluster becomes the bare constant. Strings that are not class text (an object key, a
+// comparison, a module specifier, a type) are left alone. The import is added to the lib barrel's own statement;
+// sorting it is Biome's. In a constant's own lib file no import is added, its own declaration is not a run of itself,
+// and a run above the declaration that holds it is skipped, since the constant is not yet initialized there.
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
-import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import type { ClassRun } from "../../../floor/shared-facts/class-runs.ts";
+import { classRuns, largestFirst } from "../../../floor/shared-facts/class-runs.ts";
+import { optionalField, planField, planList, planObject, planStrings, readPlan, planString as readString } from "../../lib/plan.ts";
 import { count, withCounts } from "../../tally.ts";
 
 const DEFAULT_MAP_FILE = "codemod-cluster-map.json";
@@ -34,63 +39,52 @@ const STRINGS: RuleConfig<TS> = { rule: { any: [{ kind: "string" }, { kind: "tem
 export const getSelector: GetSelector<TS> = () => STRINGS;
 
 function readMap(targetDir: string, mapFile: string): ClusterMap {
-  const parsed = JSON.parse(targetFiles.read(join(targetDir, mapFile))) as {
-    readonly clusters?: readonly { readonly name: string; readonly classes: readonly string[]; readonly file: string }[];
-    readonly skip?: readonly string[];
-    readonly from?: string;
-  };
-  if (parsed.clusters === undefined || parsed.from === undefined) {
-    throw new Error(`${mapFile}: expected { from, clusters: [{ name, classes, file }], skip? }`);
-  }
-  const clusters = parsed.clusters
-    .map((entry) => ({ name: entry.name, classes: new Set(entry.classes), file: entry.file }))
-    .sort((left, right) => right.classes.size - left.classes.size);
+  const parsed = readPlan(join(targetDir, mapFile), (value, at) => {
+    const record = planObject(value, at);
+    const cluster = planList((entry, where) => {
+      const fields = planObject(entry, where);
+      return {
+        name: planField(fields, where, "name", readString),
+        classes: planField(fields, where, "classes", planStrings),
+        file: planField(fields, where, "file", readString),
+      };
+    });
+    return {
+      clusters: planField(record, at, "clusters", cluster),
+      skip: optionalField(record, at, "skip", planStrings),
+      from: planField(record, at, "from", readString),
+    };
+  });
+  const clusters = largestFirst(parsed.clusters.map((entry) => ({ name: entry.name, classes: new Set(entry.classes), file: entry.file })));
   return { clusters, skip: parsed.skip ?? [], from: parsed.from };
 }
 
-interface Run {
-  readonly start: number;
-  readonly end: number;
-  readonly cluster: Cluster;
-}
-
-/** The runs of one fragment's text, in order. Each token belongs to at most one run. */
-function runsIn(text: string, clusters: readonly Cluster[]): readonly Run[] {
-  const tokens = [...text.matchAll(/\S+/gu)].map((match) => ({ text: match[0], start: match.index, end: match.index + match[0].length }));
-  const taken = tokens.map(() => false);
-  const runs: Run[] = [];
-  for (const cluster of clusters) {
-    const size = cluster.classes.size;
-    for (let index = 0; index + size <= tokens.length; index += 1) {
-      const window = tokens.slice(index, index + size);
-      const free = window.every((_, offset) => taken[index + offset] === false);
-      if (free && new Set(window.map((token) => token.text)).size === size && window.every((token) => cluster.classes.has(token.text))) {
-        window.forEach((_, offset) => {
-          taken[index + offset] = true;
-        });
-        runs.push({ start: window[0]?.start ?? 0, end: window[size - 1]?.end ?? 0, cluster });
-        index += size - 1;
-      }
-    }
-  }
-  return runs.sort((left, right) => left.start - right.start);
-}
-
-/** The text with each run swapped for a template substitution. */
-function substitute(text: string, runs: readonly Run[]): string {
+/**
+ * The text with each run swapped for a template substitution at its first token. A run's other tokens leave; each
+ * class that stays keeps the whitespace that led it, so the site's own classes keep their order and lines.
+ */
+function substitute(text: string, runs: readonly ClassRun<Cluster>[]): string {
+  const firsts = new Map(runs.map((run) => [run.tokens[0]?.start, run.cluster.name]));
+  const dropped = new Set(runs.flatMap((run) => run.tokens.slice(1).map((token) => token.start)));
   let out = "";
   let cursor = 0;
-  for (const run of runs) {
-    out += `${text.slice(cursor, run.start)}\${${run.cluster.name}}`;
-    cursor = run.end;
+  for (const match of text.matchAll(/\S+/gu)) {
+    const lead = text.slice(cursor, match.index);
+    const at = match.index;
+    cursor = at + match[0].length;
+    if (dropped.has(at)) {
+      continue;
+    }
+    const name = firsts.get(at);
+    out += `${lead}${name === undefined ? match[0] : `\${${name}}`}`;
   }
   return out + text.slice(cursor);
 }
 
-/** A run that is the whole text but for the whitespace around it. */
-function wholeRun(text: string, runs: readonly Run[]): Run | undefined {
+/** A run that is every class of the text. */
+function wholeRun(text: string, runs: readonly ClassRun<Cluster>[]): ClassRun<Cluster> | undefined {
   const [only] = runs;
-  return runs.length === 1 && only !== undefined && text.slice(0, only.start).trim() === "" && text.slice(only.end).trim() === "" ? only : undefined;
+  return runs.length === 1 && only !== undefined && only.tokens.length === text.split(/\s+/u).filter(Boolean).length ? only : undefined;
 }
 
 const NOT_CLASS_PARENTS: ReadonlySet<string> = new Set([
@@ -130,8 +124,56 @@ interface Planned {
   readonly names: readonly string[];
 }
 
+/** The runs a piece of one literal's text holds that the rewrite may move. */
+type RunsOf = (text: string) => readonly ClassRun<Cluster>[];
+
+// The cluster constant a literal is the initializer of, through `as` and `satisfies`, when this file declares it.
+function declaredBy(node: SgNode<TS>, home: ReadonlyMap<string, number>): string | undefined {
+  let value = node;
+  for (
+    let parent = value.parent();
+    parent !== null && (parent.kind() === "as_expression" || parent.kind() === "satisfies_expression");
+    parent = value.parent()
+  ) {
+    value = parent;
+  }
+  const declarator = value.parent();
+  const name = declarator?.kind() === "variable_declarator" && declarator.field("value")?.id() === value.id() ? declarator.field("name")?.text() : undefined;
+  return name !== undefined && home.has(name) ? name : undefined;
+}
+
+// Where this file declares each cluster it is the home of: the end of its top-level declaration.
+function homeDeclarations(rootNode: SgNode<TS>, filename: string, clusters: readonly Cluster[]): ReadonlyMap<string, number> {
+  const own = new Set(clusters.filter((cluster) => filename.endsWith(`${LIB_DIR}${cluster.file}`)).map((cluster) => cluster.name));
+  const declared = new Map<string, number>();
+  for (const declarator of rootNode.findAll({
+    rule: { kind: "variable_declarator", inside: { kind: "lexical_declaration", inside: { any: [{ kind: "program" }, { kind: "export_statement" }] } } },
+  })) {
+    const name = declarator.field("name")?.text();
+    if (name !== undefined && own.has(name)) {
+      declared.set(name, declarator.range().end.index);
+    }
+  }
+  return declared;
+}
+
+// A literal's own constant claims its run, and a constant declared in this file below the literal cannot be read there.
+function runsFor(node: SgNode<TS>, clusters: readonly Cluster[], home: ReadonlyMap<string, number>): RunsOf {
+  const claimed = declaredBy(node, home);
+  const at = node.range().start.index;
+  return (text) =>
+    classRuns(text, clusters, claimed).filter((run) => {
+      const declaredEnd = home.get(run.cluster.name);
+      if (declaredEnd !== undefined && declaredEnd > at) {
+        count("skipped", "declared below its use");
+        return false;
+      }
+      return true;
+    });
+}
+
 /** The edit for one string literal, or undefined when it holds no run or cannot be rewritten safely. */
-function planString(node: SgNode<TS>, clusters: readonly Cluster[]): Planned | undefined {
+function planString(node: SgNode<TS>, runsOf: RunsOf): Planned | undefined {
   const fragments = node.children().filter((child) => child.kind() === "string_fragment");
   const clean = fragments.length === 1 && node.children().every((child) => child.kind() !== "escape_sequence");
   const fragment = fragments[0];
@@ -139,7 +181,7 @@ function planString(node: SgNode<TS>, clusters: readonly Cluster[]): Planned | u
     return undefined;
   }
   const text = fragment.text();
-  const runs = runsIn(text, clusters);
+  const runs = runsOf(text);
   if (runs.length === 0) {
     return undefined;
   }
@@ -158,19 +200,19 @@ function planString(node: SgNode<TS>, clusters: readonly Cluster[]): Planned | u
 }
 
 /** The edits for one template literal: its own text chunks, or the whole literal when it is one cluster. */
-function planTemplate(node: SgNode<TS>, clusters: readonly Cluster[]): readonly Planned[] {
+function planTemplate(node: SgNode<TS>, runsOf: RunsOf): readonly Planned[] {
   const fragments = node.children().filter((child) => child.kind() === "string_fragment");
   const hasSubstitution = node.children().some((child) => child.kind() === "template_substitution");
   const only = fragments[0];
   if (!hasSubstitution && fragments.length === 1 && only !== undefined) {
-    const runs = runsIn(only.text(), clusters);
+    const runs = runsOf(only.text());
     const whole = wholeRun(only.text(), runs);
     if (whole !== undefined) {
       return [{ edit: node.replace(whole.cluster.name), names: [whole.cluster.name] }];
     }
   }
   return fragments.flatMap((fragment) => {
-    const runs = runsIn(fragment.text(), clusters);
+    const runs = runsOf(fragment.text());
     return runs.length === 0 ? [] : [{ edit: fragment.replace(substitute(fragment.text(), runs)), names: runs.map((run) => run.cluster.name) }];
   });
 }
@@ -218,25 +260,26 @@ const codemod: Codemod<TS> = withCounts((root, options) => {
     return Promise.resolve(null);
   }
   const rootNode = root.root();
+  const home = homeDeclarations(rootNode, filename, map.clusters);
   const planned: Planned[] = [];
   for (const node of options.matches ?? rootNode.findAll(STRINGS)) {
     if (isNotClassText(node)) {
       continue;
     }
+    const runsOf = runsFor(node, map.clusters, home);
     const found =
-      node.kind() === "template_string"
-        ? planTemplate(node, map.clusters)
-        : [planString(node, map.clusters)].flatMap((plan) => (plan === undefined ? [] : [plan]));
+      node.kind() === "template_string" ? planTemplate(node, runsOf) : [planString(node, runsOf)].flatMap((plan) => (plan === undefined ? [] : [plan]));
     planned.push(...found);
   }
   if (planned.length === 0) {
     return Promise.resolve(null);
   }
   const edits = planned.map((plan) => plan.edit);
+  // A constant this file declares is in scope already.
   const importing = importEdit(
     rootNode,
     filename,
-    planned.flatMap((plan) => plan.names),
+    planned.flatMap((plan) => plan.names).filter((name) => !home.has(name)),
     map,
   );
   for (const name of planned.flatMap((plan) => plan.names)) {

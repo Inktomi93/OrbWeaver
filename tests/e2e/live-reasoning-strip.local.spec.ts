@@ -25,8 +25,7 @@
 
 import type { MessageView } from "@orb/contracts/chat";
 import { messageViewSchema } from "@orb/contracts/chat";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { handleSchema } from "@orb/contracts/identity";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { makePromptConfig, present } from "@orb/testkit/iso";
 import { pageObject, pageString } from "@orb/tooling/floor/browser/page-validate";
@@ -126,7 +125,7 @@ test("P3 reasoning host-only: a deception turn's reasoning channel is withheld f
     await host.trpc.rpg.createGame.mutate({ chatId, mode: "lite" });
     await host.trpc.rpg.updateConfig.mutate({ chatId, patch: { deception: true, hiddenContentReveal: true } });
 
-    const member = await loginLocal(origin, castId<Handle>(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
+    const member = await loginLocal(origin, handleSchema.parse(LOCAL_MEMBER.handle), LOCAL_MEMBER.password);
     await addMemberToChat(host, member, chatId, LOCAL_MEMBER.handle);
 
     // ── LIVE: both viewers subscribe their OWN stream, THEN the host fires a real turn (the fixture streams a

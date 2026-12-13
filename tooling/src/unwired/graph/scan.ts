@@ -3,7 +3,7 @@
 // scan, the fields report, the member scan, the columns scan or the reference census over it. Every result carries what
 // the session ran under, so a narrowed, ablated or dumped run is never read as a fresh build of the whole tree.
 //
-// The DOM-hook pass, the unions scan, the removed-keys check and the shapes scan read the merged program alone, so
+// The DOM-hook pass, the unions scan, the removed-keys check, the shapes scan and the site plan read the merged program alone, so
 // their session loads no roots and builds no graph; only the profile option applies to them.
 //
 // A session watches every compiler process its worlds start (../native.ts COMPILER_CHANNEL). When the run fails and a
@@ -63,6 +63,8 @@ import type { CarrySink, CarryStep } from "./roles.ts";
 import { loadRoots } from "./roots.ts";
 import type { ShapesOptions, ShapesReport } from "./shapes.ts";
 import { shapesPass } from "./shapes.ts";
+import type { SitesAsk, SitesReport } from "./site-plan.ts";
+import { sitesPass, withProvenance } from "./site-plan.ts";
 import type { BuildSession } from "./state.ts";
 import { productReader } from "./state.ts";
 import type { TrialBucket, TrialLedger, TrialReport } from "./trial.ts";
@@ -604,6 +606,43 @@ export async function removedKeysGraph(
 /** Report the second homes, synonyms and re-export chains of the session's merged program; no graph is built. */
 export function shapesGraph(options: ShapesOptions, log: GraphLog): Promise<WithSession<ShapesReport>> {
   return worldSession(options.root, log, FRESH_BUILD, ({ world, time }) => time("analyse", () => shapesPass(world(), options)));
+}
+
+/** Plan the sites of each asked symbol and type over the session's merged program (./site-plan.ts); no graph is built. */
+export function sitesGraph(
+  root: string,
+  ask: SitesAsk,
+  log: GraphLog,
+  options: Pick<GraphOptions, "profile"> = FRESH_BUILD,
+): Promise<WithSession<SitesReport>> {
+  return worldSession(
+    root,
+    log,
+    options,
+    async ({ world, time }) =>
+      await withProvenance(
+        world(),
+        time("analyse", () => sitesPass(world(), ask)),
+        ask,
+      ),
+  );
+}
+
+/** Build the graph, then plan the sites of each asked symbol and type with the declarations the graph ties each to
+ *  (./coupled.ts). The closure reads relations across the whole tree, so the build walks all of it. */
+export function coupledSitesGraph(
+  root: string,
+  ask: SitesAsk,
+  log: GraphLog,
+  options: Pick<GraphOptions, "profile"> = FRESH_BUILD,
+): Promise<WithSession<SitesReport>> {
+  return session(root, log, { options: { ...FRESH_BUILD, profile: options.profile }, ...NO_SITES }, ({ graph, world, time }) =>
+    withProvenance(
+      world(),
+      time("analyse", () => sitesPass(world(), ask, graph.facts)),
+      ask,
+    ),
+  );
 }
 
 /** Build the graph, then judge every product callable's parameters against its calls. The calls come from the merged
