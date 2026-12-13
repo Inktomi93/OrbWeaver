@@ -75,6 +75,7 @@ export interface StoredDigest extends DigestRow {
 
 const storedDigestColumns = {
   id: chatDigests.id,
+  generationId: chatDigests.generationId,
   scopedCharacterId: chatDigests.scopedCharacterId,
   tier: chatDigests.tier,
   blockIdx: chatDigests.blockIdx,
@@ -96,8 +97,8 @@ export async function resolveDigestSpans<R extends DigestRow>(db: Db, chatId: Ch
   const spans = await loadSegmentSpans(db, chatId);
   const seqSpans = rows.map((row) => {
     const range = tier0RangeOf(fanOut, row.tier, row.blockIdx);
-    const first = spans.get(range.startIdx);
-    const last = spans.get(range.endIdx);
+    const first = spans.spanOf(row.generationId, range.startIdx);
+    const last = spans.spanOf(row.generationId, range.endIdx);
     return first === undefined || last === undefined ? null : { seqStart: first.seqStart, seqEnd: last.seqEnd };
   });
   const seqs = [...new Set(seqSpans.flatMap((span) => (span === null ? [] : [span.seqStart, span.seqEnd])))];
