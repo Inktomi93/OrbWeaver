@@ -57,6 +57,10 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     "Reflect.apply(target, thisArg, args)":
       "Tailwind Variants' overloads resolve to `any` through `Reflect.apply`; every one of them returns a variant component",
   },
+  "tests/support/node/corpus-procedure.ts": {
+    "JSON.parse(JSON.stringify(answer ?? null))":
+      "the JSON round trip of a real procedure's own answer is the wire form by construction; a generic path has no runtime output schema, because a procedure without `.output()` only infers its output",
+  },
   "packages/contracts/src/inference/wire-subset.ts": {
     walked:
       "a brand-transparent transform (`WireReady`, packages/kit/src/json-schema/index.ts): the scrub rebuilds the caller's schema node by node and hands back the caller's own type without minting it; no factory fits, because the brand is phantom and a parse cannot carry it",

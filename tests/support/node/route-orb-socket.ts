@@ -21,8 +21,9 @@
 // routeTrpc resolves to `null` exactly as the real void-returning procedure does.
 
 import type { SubscriptionErrorFrame } from "@orb/contracts/rpc";
-import type { StreamFrame, StreamRoomRef, streamAttachInputSchema } from "@orb/contracts/stream";
-import { roomKey } from "@orb/contracts/stream";
+import type { StreamFrame, StreamRoomRef } from "@orb/contracts/stream";
+import { roomKey, streamAttachInputSchema } from "@orb/contracts/stream";
+import { isPlainObject } from "@orb/kit/guards";
 import type { Page, Request, Route } from "@playwright/test";
 
 /** Anything the stub can put on the wire — a room frame, or the socket's typed terminal error. */
@@ -55,17 +56,18 @@ function socketBody(frames: readonly ScriptedFrame[], includeReturn: boolean): s
 
 /** Unvalidated, unnormalized `stream.attach` wire observations; neither the ref nor cursor proves server admission. */
 interface AttachRequest {
-  readonly ref: StreamRoomRef;
-  readonly sinceSeq: number | null;
+  readonly ref: unknown;
+  readonly sinceSeq: unknown;
 }
 
-/** Passive, unvalidated and unnormalized wire observations; no method proves server admission or valid IDs. */
+/** Passive wire observations; no method proves server admission. Only {@link OrbSocketRecorder.attachRequests} keeps
+ *  a malformed input; the room lenses hold the refs that pass the server's attach schema. */
 export interface OrbSocketRecorder {
   /** How many `stream.connect` EventSource requests were served. ONE per page is the invariant. */
   readonly connects: () => number;
-  /** Every attached room ref, in call order — the "did this surface open a room it shouldn't?" lens. */
+  /** Every well-formed attached room ref, in call order — the "did this surface open a room it shouldn't?" lens. */
   readonly attaches: () => readonly StreamRoomRef[];
-  /** The same attaches WITH their replay request — the lens for "did this room ask for a replay?". */
+  /** Every attach input as sent, malformed ones included, WITH its replay request — the lens for "did this room ask for a replay?". */
   readonly attachRequests: () => readonly AttachRequest[];
   readonly detaches: () => readonly StreamRoomRef[];
   /** Attached room KEYS (`"user"` / `"rpg:<id>"` / `"workloads:<id>"`) — the terse form for an assertion. */
@@ -134,13 +136,21 @@ function decodeStreamAttaches(req: Request, url: URL, wanted: "attach" | "detach
     if (proc !== `stream.${wanted}`) {
       continue;
     }
-    const rawInput: unknown = Reflect.get(byIndex, String(i));
-    const input = rawInput as Partial<Pick<ReturnType<typeof streamAttachInputSchema.parse>, "ref" | "sinceSeq">> | null | undefined;
-    if (input?.ref !== undefined) {
-      attaches.push({ entry: i, request: { ref: input.ref, sinceSeq: input.sinceSeq ?? null } });
+    const input: unknown = Reflect.get(byIndex, String(i));
+    if (isPlainObject(input) && input["ref"] !== undefined) {
+      attaches.push({ entry: i, request: { ref: input["ref"], sinceSeq: input["sinceSeq"] ?? null } });
     }
   }
   return attaches;
+}
+
+// The rooms the observed refs name, read through the server's own attach schema. A malformed ref names no room the
+// server would open, so it stays only in the raw observations.
+function roomRefs(requests: readonly AttachRequest[]): StreamRoomRef[] {
+  return requests.flatMap(({ ref }) => {
+    const parsed = streamAttachInputSchema.shape.ref.safeParse(ref);
+    return parsed.success ? [parsed.data] : [];
+  });
 }
 
 // The transport answers HTTP 200 for a batch that holds a refusal and for a scripted `trpcError`, so the status cannot
@@ -150,12 +160,14 @@ function admittedRefs(body: unknown, isBatch: boolean, decoded: readonly Decoded
   if (typeof envelopes !== "object" || envelopes === null) {
     return [];
   }
-  return decoded
-    .filter(({ entry }) => {
-      const envelope: unknown = Reflect.get(envelopes, String(entry));
-      return typeof envelope === "object" && envelope !== null && Object.hasOwn(envelope, "result");
-    })
-    .map(({ request }) => request.ref);
+  return roomRefs(
+    decoded
+      .filter(({ entry }) => {
+        const envelope: unknown = Reflect.get(envelopes, String(entry));
+        return typeof envelope === "object" && envelope !== null && Object.hasOwn(envelope, "result");
+      })
+      .map(({ request }) => request),
+  );
 }
 
 /** Matches the ONE multiplexed socket subscription (`stream.connect`) — the procedure
@@ -358,12 +370,12 @@ export async function routeOrbSocket(page: Page, opts: RouteOrbSocketOptions = {
 
   return {
     connects: (): number => connects,
-    attaches: (): readonly StreamRoomRef[] => attached.map((a) => a.ref),
+    attaches: (): readonly StreamRoomRef[] => roomRefs(attached),
     attachRequests: (): readonly AttachRequest[] => [...attached],
-    detaches: (): readonly StreamRoomRef[] => detached.map((a) => a.ref),
+    detaches: (): readonly StreamRoomRef[] => roomRefs(detached),
     // The ONE routing key, straight from the contract — a hand-rolled projection here would drift the moment
     // a channel is keyed by something other than a chatId (the `workloads` room, S5, is keyed by workloadId).
-    attachedChannels: (): readonly string[] => attached.map(({ ref }) => roomKey(ref)),
+    attachedChannels: (): readonly string[] => roomRefs(attached).map(roomKey),
     served: (): Promise<void> => served.promise,
   };
 }
