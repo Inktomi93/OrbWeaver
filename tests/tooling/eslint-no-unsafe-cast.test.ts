@@ -507,6 +507,12 @@ test.for([
       found: "type predicate that adds a brand",
     },
     { name: `a ${witness} witness cast to itself`, source: `declare const held: ${witness} | null;\nexport const a = held as ${witness};`, found: null },
+    // A mapped type copies the mark onto new member symbols, so the copy is the witness as much as the original is.
+    ...[`Readonly<${witness}>`, `Required<${witness}>`, `Pick<${witness}, keyof ${witness}>`].map((mapped) => ({
+      name: `a literal without the mark cast to ${mapped}`,
+      source: `export const a: ${witness} = { bare: 1 } as ${mapped};`,
+      found: "plain value named as a brand",
+    })),
   ]),
   { name: "a witness its minter built", source: "export const a = paintedOf(1);", found: null },
   {

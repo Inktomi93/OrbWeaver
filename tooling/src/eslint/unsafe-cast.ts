@@ -432,7 +432,10 @@ interface MarkScope {
 // library is the program's answer under `isLibrarySource`: a sibling workspace package reached through its `node_modules`
 // link is an external import to the compiler, and its marks are still house marks.
 function isBrandMarkKeyed({ sources, checker, file: linted }: MarkScope, property: ts.Symbol): boolean {
-  const name = property.valueDeclaration === undefined ? undefined : ts.getNameOfDeclaration(property.valueDeclaration);
+  // A homomorphic mapped type (`Readonly`, `Required`, `Pick`) makes new member symbols with no value declaration; each
+  // keeps its source member's declarations, which name the mark.
+  const member = property.valueDeclaration ?? property.getDeclarations()?.[0];
+  const name = member === undefined ? undefined : ts.getNameOfDeclaration(member);
   if (name === undefined || !ts.isComputedPropertyName(name) || !ts.isIdentifier(name.expression)) {
     return false;
   }
