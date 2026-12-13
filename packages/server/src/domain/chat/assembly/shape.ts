@@ -700,7 +700,7 @@ function userRowAuthorName(
 /** Maps the loaded canon (`MessageView[]`) → SHAPE wire input rows: drops hidden + system rows and resolves
  *  each row's macros against its own stamps + the per-chat `macroNames` producer (matching client display
  *  resolution). The ONE mapping shared by the engine turn pipeline and the host/admin shape-trace preview
- *  (`verbs/read.ts`) — both reach it via the `substrate/assembly-access` seam (no drift, no duplicate). */
+ *  (`verbs/read.ts`) — both reach it through the assembly ops the composition root injects (no drift, no duplicate). */
 /** The seq the compaction marker covers THROUGH — covered rows fall out of the shaped prompt history (full-reset:
  *  the marker stands in for them). Api-agnostic (covered turns never re-enter on any source). `null` (no
  *  exclusion) unless a NON-empty `compactSummary` is present, so a stale `compactedThroughSeq` alone never trims. */

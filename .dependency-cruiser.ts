@@ -631,8 +631,8 @@ const TEST_CONSTANT_HOMES = {
     "appendVariantStatements: the canon writer's variant statements its persistence suite commits against the real sidecar column",
   "packages/server/src/domain/chat/substrate/wire-history.ts":
     "shapeConvertFit and buildWireHistory: the fit whose count mechanism its suite asserts, which no chat door shows",
-  "packages/server/src/domain/chat/substrate/assembly-access.ts": "shapeTurn: the SHAPE pass the fit suite hands the fit, as the turn pipeline does",
-  "packages/server/src/domain/chat/assembly/history-budget.ts": "buildHistoryBudget: the room the fit suite fits a turn into, as the turn pipeline builds it",
+  "packages/server/src/domain/chat/context.ts":
+    "chatAssemblyOps: the SHAPE pass, the room and the fit's cost rule the fit suite hands the fit, as the composition root hands them to the turn pipeline",
   "packages/server/src/domain/discovery/substrate/hub-math.ts":
     "computeGroupHubs and HUB_YIELD_WORK_BUDGET: the hub math whose yield budget and cancellation the suite holds it to",
   "packages/server/src/domain/discovery/themes/name-prompt.ts": "THEME_NAME_KEYWORDS_LEAD: the lead the scripted provider recognises a naming request by",
@@ -2669,17 +2669,18 @@ const DOMAIN_AUTHORITY = [
   {
     name: "domain-substrate-no-io",
     comment:
-      "substrate/ holds pure feature-local helpers with zero I/O (Core-0-Architecture-and-Structure.md §4): row access lives in persistence/, a database handle comes from @orb/db only through persistence/ or a root composition file, and infra/ is reached through injected ops. A type from anywhere stays legal.",
+      "substrate/ holds pure feature-local helpers with zero I/O (Core-0-Architecture-and-Structure.md §4): row access lives in persistence/, a database handle comes from @orb/db only through persistence/ or a root composition file, infra/ is reached through injected ops, and the domain's own named subsystems and composition root are reached through the ops the composition root injects, never imported. A type from anywhere stays legal.",
     severity: "error",
-    from: { path: `${SRV}domain/.+/substrate/` },
+    from: { path: `${SRV}domain/([^/]+)/(.*)substrate/` },
     to: {
-      path: [DB, `${SRV}domain/.+/persistence/`, `${SRV}infra/`],
+      path: [DB, `${SRV}domain/.+/persistence/`, `${SRV}infra/`, `${SRV}domain/$1/[^/]+/`, `${SRV}domain/$1/(service|context)\\.ts$`],
+      pathNot: [`${SRV}domain/$1/${MEDIATING_SLOTS}/`, `${SRV}domain/$1/$2substrate/`],
       dependencyTypesNot: ["type-only"],
     },
   },
   {
     name: "domain-substrate-mediates-subsystems",
-    comment: "Root composition surfaces may assemble subsystems; verbs receive them through substrate injection.",
+    comment: "Root composition surfaces may assemble subsystems; verbs receive them from the composition root.",
     severity: "error",
     from: {
       path: `${SRV}domain/([^/]+)/(verbs/)?[^/]+\\.ts$`,
@@ -2776,7 +2777,8 @@ const DOMAIN_AUTHORITY = [
   },
   {
     name: "domain-no-cross-subsystem",
-    comment: "A named subsystem reaches another only through substrate/. persistence/ is database access (Core-0 §4), so it reaches no subsystem at all.",
+    comment:
+      "A named subsystem reaches another only through the ops the composition root injects. persistence/ is database access (Core-0 §4), so it reaches no subsystem at all.",
     severity: "error",
     from: {
       path: `${SRV}domain/([^/]+)/([^/]+)/`,

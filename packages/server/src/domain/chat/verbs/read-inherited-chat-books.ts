@@ -7,15 +7,18 @@ import type { ChatBookView } from "@orb/contracts/world-info";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { ChatId } from "@orb/kit/ids";
+import type { ChatAssemblyOps } from "../assembly/ops.ts";
 import type { ChatContext } from "../contract/context.ts";
 import { requireParticipant } from "../guard.ts";
 import { loadParticipants } from "../persistence/participants-read.ts";
-import { loadInheritedWorldBooks } from "../substrate/assembly-access.ts";
 import { viewerReadsHidden } from "../substrate/member-visibility.ts";
 import { classifyParticipant } from "../substrate/participant-actor.ts";
 import { humanSeatPersonasOf, lorePersonaIdsOf, presentAndEnabledHumanUserIdsOf } from "../substrate/participants-humans.ts";
 
-export function createReadInheritedChatBooks(input: DbAssemblyInput<Pick<ChatContext, "db" | "can" | "getCard" | "resolveUserEnabled">>) {
+export function createReadInheritedChatBooks(
+  input: DbAssemblyInput<Pick<ChatContext, "db" | "can" | "getCard" | "resolveUserEnabled">>,
+  assembly: Pick<ChatAssemblyOps, "loadInheritedWorldBooks">,
+) {
   const ctx = { ...input, db: databaseForOwner(input.db) };
   return async (principal: Principal, chatId: ChatId): Promise<ChatBookView[]> => {
     const membership = await requireParticipant(ctx, principal, chatId);
@@ -30,7 +33,7 @@ export function createReadInheritedChatBooks(input: DbAssemblyInput<Pick<ChatCon
     });
     const cards = await Promise.all(characterIds.map((characterId) => ctx.getCard({ ownerId, characterId })));
     const consent = await presentAndEnabledHumanUserIdsOf(ctx, participants);
-    const books = await loadInheritedWorldBooks(ctx.db, {
+    const books = await assembly.loadInheritedWorldBooks(ctx.db, {
       chatId,
       ownerId,
       characterIds: characterIds.filter((_id, index) => cards[index] !== null),

@@ -68,7 +68,7 @@ export {
   repairStaleJoinSeq,
   sweepLandingChatsOnBoot,
 } from "./persistence/wiring-reads.ts";
-export { createChatService, createVisibleExtractQuiet } from "./service.ts";
+export { createChatService, createImageryRoomAccess, createReadInheritedChatBooks, createVisibleExtractQuiet } from "./service.ts";
 // The ONE D16 per-bus-event visibility verdict (`substrate/auth/clamp`). Exported because the LIVE half of
 // the chat ROOM stream runs OUTSIDE the domain (the per-chat fan-out is transport state, keyed by chatId
 // only) yet must apply the IDENTICAL verdict the durable replay applies: one emitted event is BOTH fanned
@@ -106,7 +106,6 @@ export { emitPictureWarnings } from "./verbs/generate-image.ts";
 export { createGenerationObservationSink } from "./verbs/generation-observation-sink.ts";
 export { createGetMembership } from "./verbs/get-membership.ts";
 export { createGetPendingUserText } from "./verbs/get-pending-user-text.ts";
-export { createImageryRoomAccess } from "./verbs/imagery-room-access.ts";
 // The two co-participant asset reference checks assets consumes (`AssetsContext`): room membership is chat's data.
 export { createLoadChatAssetRefs } from "./verbs/load-chat-asset-refs.ts";
 export { createLoadCoParticipantOwner } from "./verbs/load-co-participant-owner.ts";
@@ -119,7 +118,6 @@ export { createReactToolHandler } from "./verbs/react-tool-handler.ts";
 // B7 — the `react` tool's standalone write op (deliberately NOT a ChatService member — its one consumer is
 // the composition root's tool definition, `entry/compose/chat-tools.ts`; contract/params.ts states why).
 export { createReactAsCharacter } from "./verbs/reactions.ts";
-export { createReadInheritedChatBooks } from "./verbs/read-inherited-chat-books.ts";
 // D337 — the seat half of a persona delete, which persona's delete batch places ahead of the delete.
 export { createReseatPersonaSeatsStatement } from "./verbs/reseat-persona-seats-statement.ts";
 // THE cross-domain viewer-visibility op (the read-visibility D-entry) — membership AND the D16 canon floor as

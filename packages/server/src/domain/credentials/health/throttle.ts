@@ -1,9 +1,9 @@
-// domain/credentials/substrate/health-throttle — substrate mediator for the `health/` subsystem; the
-// single seam test-health imports. `now` is the injected clock value, never read from a wall-clock here.
+// domain/credentials/health/throttle — the `health/` subsystem's cooldown and strike policy, built at the composition
+// root and injected into test-health. `now` is the injected clock value, never read from a wall-clock here.
 
 import type { UserCredentialId } from "@orb/kit/ids";
 import type { CredentialHealthThrottle } from "../contract/health.ts";
-import { createCredentialHealthCache, HEALTH_STRIKE_LIMIT, HEALTH_THROTTLE_MS } from "../health/cache.ts";
+import { createCredentialHealthCache, HEALTH_STRIKE_LIMIT, HEALTH_THROTTLE_MS } from "./cache.ts";
 
 /** Bind graph-local cooldown and strike policy to its owned state. */
 export function createCredentialHealthThrottle(): CredentialHealthThrottle {

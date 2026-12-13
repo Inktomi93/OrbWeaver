@@ -16,7 +16,6 @@ import { RuleValidationError } from "../contract/errors.ts";
 import type { RunRuleNowParams } from "../contract/params.ts";
 import type { AutomationContext, AutomationService } from "../contract/service.ts";
 import { requireRuleAuthority } from "../guard.ts";
-import { dispatchRuleNow } from "../substrate/run-now.ts";
 
 export function createRunRuleNow(ctx: AutomationContext): AutomationService["runRuleNow"] {
   return async ({ principal, ruleId }: RunRuleNowParams): Promise<RunRuleNowResult> => {
@@ -24,7 +23,7 @@ export function createRunRuleNow(ctx: AutomationContext): AutomationService["run
     if (!rule.enabled) {
       throw new RuleValidationError("rule_disabled", "this rule is disabled — enable it before running it");
     }
-    const outcome = await dispatchRuleNow(ctx, rule, rule.chatId, principal.userId);
+    const outcome = await ctx.dispatchRuleNow(rule, rule.chatId, principal.userId);
     if (outcome === null) {
       // The one reachable null for an enabled rule of either scope: a transform_draft rule, which rewrites a
       // draft INSIDE the turn pipeline and has no out-of-turn meaning at all. (An owner-global rule cannot

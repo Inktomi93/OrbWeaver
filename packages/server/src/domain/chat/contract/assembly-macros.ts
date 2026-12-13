@@ -113,6 +113,12 @@ export interface BuildTurnUserMacrosArgs {
   readonly prng: RandomSource;
 }
 
+/** Build the per-turn user-macro registries and draw record; `null` for the empty-defs fast path. */
+export type BuildTurnUserMacrosOp = (args: BuildTurnUserMacrosArgs) => TurnUserMacros | null;
+
+/** Each whole name and its words, empties dropped and repeats removed: the allow list a server's word list leaves alone. */
+export type NameWordsOp = (names: readonly string[]) => readonly string[];
+
 /** The `buildTurnUserMacros` product — the per-turn registry pair + the effective draw record + refusals. */
 export interface TurnUserMacros {
   /** The per-turn RENDER registry: `createDefaultRegistry()` + the accepted defs (input bindings baked in). */

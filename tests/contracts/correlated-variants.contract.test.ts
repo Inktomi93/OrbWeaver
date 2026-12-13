@@ -108,7 +108,9 @@ test("debug existence does not invent a chat for a missing row", ({ ids }) => {
       createdAt: 0,
       updatedAt: 0,
     },
-    participants: [{ id: "corrupt-human-seat", kind: "human", role: "member", userId: null, characterId: null, characterName: null }],
+    participants: [
+      { id: mintTypeId(ID_PREFIX.chatParticipant, ids.next), kind: "human", role: "member", userId: null, characterId: null, characterName: null },
+    ],
   };
   expect(chatInspectionSchema.parse(found)).toEqual(found);
   expect(chatInspectionSchema.safeParse({ ...found, found: false }).success).toBe(false);

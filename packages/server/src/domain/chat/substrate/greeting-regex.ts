@@ -20,9 +20,9 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { RegexPassCall } from "@orb/kit/regex";
 import { regexCallReadsRetrieval } from "@orb/kit/regex";
 import { getLog } from "#foundation/observability";
+import type { ChatAssemblyOps } from "../assembly/ops.ts";
 import type { ChatContext } from "../contract/context.ts";
 import type { ResolveForeignInputsOp } from "../contract/foreign.ts";
-import { buildTurnMacroContext } from "./assembly-access.ts";
 import { classifyParticipant } from "./participant-actor.ts";
 import { hostConsentOf, humanSeatPersonasOf } from "./participants-humans.ts";
 import { resolveHostTierRegexScripts } from "./regex-tier.ts";
@@ -49,7 +49,11 @@ export type SaveGreetingTexts = <T extends GreetingText>(room: GreetingRoom, gre
 
 export function createSaveGreetingTexts(
   ctx: ChatContext,
-  deps: { readonly resolveForeignInputs: ResolveForeignInputsOp; readonly prng: RandomSource },
+  deps: {
+    readonly assembly: Pick<ChatAssemblyOps, "buildTurnMacroContext">;
+    readonly resolveForeignInputs: ResolveForeignInputsOp;
+    readonly prng: RandomSource;
+  },
 ): SaveGreetingTexts {
   return async (room, greetings) => {
     const consent = await hostConsentOf(ctx, room.participants);
@@ -93,7 +97,7 @@ export function createSaveGreetingTexts(
       },
       foreign,
     );
-    const macroCtx = buildTurnMacroContext({ assembleCtx: assembleContext, model: "", chatId: room.chatId, random: deps.prng });
+    const macroCtx = deps.assembly.buildTurnMacroContext({ assembleCtx: assembleContext, model: "", chatId: room.chatId, random: deps.prng });
     return greetings.map((greeting) => ({
       ...greeting,
       // One pass per greeting: each is its own single text, as an edit's re-apply is.

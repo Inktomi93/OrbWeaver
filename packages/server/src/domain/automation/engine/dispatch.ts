@@ -438,7 +438,7 @@ async function runGates(rc: RuleCtx, actions: readonly AutomationAction[]): Prom
   //
   // A MANUAL run is exempt, and this is the ONE gate outside `runGates`' two whether-to-fire-by-itself skips
   // that a manual run lifts — for a structural reason, not convenience: R7 synthesizes its fact from the
-  // rule's own trigger (`substrate/run-now.ts`, `synthFact`), and that fact names no row, so there is no
+  // rule's own trigger (`engine/run-now.ts`, `synthFact`), and that fact names no row, so there is no
   // subject to own and no stranger's id for the arms or the predicate to read. What the arm then does with a
   // subject-less fact is the arm's own honest answer (an image arm with nothing to illustrate refuses typed).
   if (rc.rule.triggerBus === "domain" && rc.deps.manualBy === null && !(await ownsFactSubject(rc.ctx.db, rc.deps.resolved.fact, rc.rule.ownerId))) {

@@ -5,8 +5,10 @@
 // `AutomationOps` with the write ops — no stubs, no reserved slots here.
 
 import type {
+  AutomationAction,
   AutomationCelPlanes,
   AutomationRuleTools,
+  AutomationRunOutcome,
   BuddyFireView,
   CheckRuleCondition,
   CreateRuleFromPresetOp,
@@ -39,7 +41,9 @@ import type {
   AnalysisConfirmDeps,
   ApplyProseRewrite,
   ArmDispatch,
+  ArmsResult,
   AutomationOps,
+  DispatchFrame,
   EnabledRuleIndex,
   IsPluginLive,
   ListRuleTools,
@@ -103,6 +107,11 @@ export interface AutomationContext {
   /** The analysis CONFIRM executor (`engine/analysis-confirm.ts`), bound beside {@link runArm} because the
    *  confirm verb may not import `engine/` (`domain-substrate-mediates-subsystems`). */
   readonly runAnalysisConfirm: (deps: AnalysisConfirmDeps, pending: PendingSuggestion, rule: RuleRow, act: AnalysisConfirmAct) => Promise<void>;
+  /** Run ONE rule now (`engine/run-now.ts`), for R7 and the S4 invitation's confirm. `null` means the rule reached no
+   *  terminal: a `transform_draft` rule registers into the turn pipeline and never dispatches. */
+  readonly dispatchRuleNow: (rule: RuleRow, chatId: ChatId | null, manualBy: UserId) => Promise<AutomationRunOutcome | null>;
+  /** Run a stashed confirm-first arm's continuation against the frame the confirmed arm ran in (`engine/run-now.ts`). */
+  readonly runStashedContinuation: (continuation: readonly AutomationAction[], frame: DispatchFrame) => Promise<ArmsResult>;
   /** The CEL planes a live dispatch reads (`engine/cel-env.ts`), bound beside {@link runArm} because the dry-run verb may not
    *  import `engine/` and must preview the same variables the live render reads. */
   readonly buildCelPlanes: (args: {
@@ -151,7 +160,10 @@ export interface AutomationContext {
 }
 
 /** Service inputs exclude the two owner-built runtime operations. */
-export type AutomationServiceDeps = Omit<AutomationContext, "runArm" | "runAnalysisConfirm" | "buildCelPlanes" | "serialLanes">;
+export type AutomationServiceDeps = Omit<
+  AutomationContext,
+  "runArm" | "runAnalysisConfirm" | "dispatchRuleNow" | "runStashedContinuation" | "buildCelPlanes" | "serialLanes"
+>;
 
 /** The automation surface. The global-variable slice is owner-scoped on `principal.userId`; the
  *  rule-lifecycle slice gates host authority over the chat's membership. */

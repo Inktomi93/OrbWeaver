@@ -6,9 +6,9 @@ import type { ClaimChatOp, RequestTurnOp, ResolveNextTurnAskOp } from "@orb/cont
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { Resolved, TurnAsk } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
-import { createChatContext } from "./context.ts";
+import { chatAssemblyOps, chatTurnEngineOps, createChatContext } from "./context.ts";
 import type { ChatServiceDeps } from "./contract/context.ts";
-import type { VisibleExtractQuiet, VisibleExtractQuietDeps } from "./contract/imagery-access.ts";
+import type { ImageryRoomAccess, ImageryRoomAccessDeps, VisibleExtractQuiet, VisibleExtractQuietDeps } from "./contract/imagery-access.ts";
 import type { ChatService } from "./contract/service.ts";
 import type { SignupInviteOps } from "./contract/signup.ts";
 import type { ChatAssemblyContext } from "./contract/wiring.ts";
@@ -27,6 +27,7 @@ import { createExtractQuiet } from "./verbs/extract-quiet.ts";
 import { createFork } from "./verbs/fork.ts";
 import { createGenerateImage } from "./verbs/generate-image.ts";
 import { createGetMembership } from "./verbs/get-membership.ts";
+import { createImageryRoomAccess as createImageryRoomAccessVerb } from "./verbs/imagery-room-access.ts";
 import { createInvitePreview } from "./verbs/invite-preview.ts";
 import { createInvites } from "./verbs/invites.ts";
 import { createLoadParticipantViews } from "./verbs/load-participant-views.ts";
@@ -36,6 +37,7 @@ import { createParticipants } from "./verbs/participants.ts";
 import { createQuietGenerate } from "./verbs/quiet-generate.ts";
 import { createReactions } from "./verbs/reactions.ts";
 import { createRead } from "./verbs/read.ts";
+import { createReadInheritedChatBooks as createReadInheritedChatBooksVerb } from "./verbs/read-inherited-chat-books.ts";
 import { createSignupInvite } from "./verbs/signup-invite.ts";
 import { createStartChat } from "./verbs/start-chat.ts";
 import { createDeferredSettlement, createReleaseWaitingRound, createRequestTurn, createTurn } from "./verbs/turn.ts";
@@ -50,8 +52,21 @@ export function createVisibleExtractQuiet(deps: DbAssemblyInput<VisibleExtractQu
       ...createQuietExtractionInputs(deps),
       resolveUtilityPresetParams: deps.resolveUtilityPresetParams,
       resolveUserMacroDefs: deps.resolveUserMacroDefs,
+      buildTurnUserMacros: chatAssemblyOps.buildTurnUserMacros,
     }),
   });
+}
+
+/** The room-picture seat check, bound to the engine's turn-identity rule. */
+export function createImageryRoomAccess(deps: ImageryRoomAccessDeps): ImageryRoomAccess {
+  return createImageryRoomAccessVerb(deps, chatTurnEngineOps);
+}
+
+/** The room's inherited world-book projection, bound to assembly's lore read. */
+export function createReadInheritedChatBooks(
+  deps: Parameters<typeof createReadInheritedChatBooksVerb>[0],
+): ReturnType<typeof createReadInheritedChatBooksVerb> {
+  return createReadInheritedChatBooksVerb(deps, chatAssemblyOps);
 }
 
 /** Assemble the chat composition-root product: the routed {@link ChatService} PLUS the PRINCIPAL-FREE
@@ -131,6 +146,7 @@ export function createChatService(
             },
     },
     {
+      assembly: chatAssemblyOps,
       emit: deps.emit,
       emitProviderWait: deps.emitLive,
       holder: deps.holder,
@@ -144,13 +160,19 @@ export function createChatService(
 
   const { loadParticipantViews, loadParticipantViewsBatch } = createLoadParticipantViews(ctx);
   // ONE greeting save pass for the three greeting writes: founding, an in-window join and a step to an alternate.
-  const saveGreetingTexts = createSaveGreetingTexts(ctx, { resolveForeignInputs: deps.resolveForeignInputs, prng: deps.prng });
+  const saveGreetingTexts = createSaveGreetingTexts(ctx, {
+    assembly: chatAssemblyOps,
+    resolveForeignInputs: deps.resolveForeignInputs,
+    prng: deps.prng,
+  });
 
   // The turn collaborators, shared by the human verbs (createTurn) AND the non-human `requestTurn` seam
   // (createRequestTurn) — ONE engine + one active-turns Set, so an autonomous turn locks/aborts/budgets on the
   // same substrate a human send does.
   const turnDeps = {
     engine,
+    assembly: chatAssemblyOps,
+    turnEngine: chatTurnEngineOps,
     admission,
     activeTurns: deps.activeTurns,
     emit: deps.emit,
@@ -169,6 +191,7 @@ export function createChatService(
   const turn = createTurn(ctx, turnDeps);
   const requestTurn = createRequestTurn(ctx, turnDeps);
   const edit = createEdit(ctx, {
+    assembly: chatAssemblyOps,
     emit: deps.emit,
     resolveForeignInputs: deps.resolveForeignInputs,
     claimChat,
@@ -185,6 +208,7 @@ export function createChatService(
   const invites = createInvites(ctx, { emit: deps.emit, loadParticipantViews, claimChat, assemblePreview });
   const signupInvites = createSignupInvite(ctx, { ...deps.signup, assemblePreview, emit: deps.emit });
   const { resolveNextTurnAsk, ...read } = createRead(ctx, {
+    assembly: chatAssemblyOps,
     openTurns: deps.openTurns,
     loadParticipantViews,
     loadParticipantViewsBatch,

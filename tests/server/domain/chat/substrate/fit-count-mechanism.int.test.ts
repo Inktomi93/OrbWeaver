@@ -13,8 +13,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
-import { buildHistoryBudget } from "#server/domain/chat/assembly/history-budget.ts";
-import { shapeTurn } from "#server/domain/chat/substrate/assembly-access.ts";
+import { chatAssemblyOps } from "#server/domain/chat/context.ts";
 import { buildWireHistory, convertsToEmptyWireRow, shapeConvertFit } from "#server/domain/chat/substrate/wire-history.ts";
 
 const BOX = "http://127.0.0.1:8000/v1";
@@ -59,10 +58,11 @@ async function counterFor(
 
 async function fitWith(counter: PassageCounter<AbortSignal>): ReturnType<typeof shapeConvertFit> {
   return await shapeConvertFit({
+    fit: chatAssemblyOps,
     passage: { counter, system: ["You are a narrator."], signal: new AbortController().signal },
     canon: [],
     shape: (canon) =>
-      shapeTurn({
+      chatAssemblyOps.shapeTurn({
         canon,
         appendUserTurn: "the lantern goes out",
         injections: undefined,
@@ -77,6 +77,7 @@ async function fitWith(counter: PassageCounter<AbortSignal>): ReturnType<typeof 
     convert: (history) =>
       buildWireHistory(
         {
+          fit: chatAssemblyOps,
           attachmentVerdict: () => "withheld",
           attachmentRoomTokens: Number.POSITIVE_INFINITY,
           resolveImageUrl: NO_IMAGES,
@@ -89,7 +90,7 @@ async function fitWith(counter: PassageCounter<AbortSignal>): ReturnType<typeof 
         },
         history,
       ),
-    budget: buildHistoryBudget({
+    budget: chatAssemblyOps.buildHistoryBudget({
       windowTokens: WINDOW,
       maxInputTokens: undefined,
       maxContextTokens: undefined,

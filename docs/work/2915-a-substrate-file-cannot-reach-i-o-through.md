@@ -13,7 +13,7 @@ plan: checked-law
 
 ## What
 
-The policy `domain-substrate-no-io` refuses a direct runtime import of the database, a persistence module or infra from `substrate/`. A substrate file that imports its domain's `engine/` or `service.ts` still reaches the database through it. `packages/server/src/domain/automation/substrate/run-now.ts`, `packages/server/src/domain/chat/substrate/assembly-access.ts` and `packages/server/src/domain/chat/substrate/turn-access.ts` do this today.
+The policy `domain-substrate-no-io` refuses a direct runtime import of the database, a persistence module or infra from `substrate/`. A substrate file that imports its domain's `engine/` or `service.ts` still reaches the database through it. Automation's run-now mediator and chat's assembly-access and turn-access mediators in `substrate/` did this; their logic now sits in `packages/server/src/domain/automation/engine/run-now.ts` and the op bundles `packages/server/src/domain/chat/context.ts` builds.
 
 ## Why
 

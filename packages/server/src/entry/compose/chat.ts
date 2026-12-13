@@ -459,7 +459,6 @@ export function buildChatService(input: ChatComposeInput): ChatComposeResult {
     resolveChatProse,
     resolveMemoryConfig,
     readMemoryDefaults: () => input.settings.getEffectiveConfig().memoryDefaults,
-    resolveChat: inferenceOps.resolveChat,
     getCard: ({ ownerId, characterId }) => input.character.getCard({ principal: hostPrincipal(ownerId), characterId }),
     resolveCharacterDistillates: createResolveOwnedDistillates(db),
     // ── HOST-HANDOFF COPY — the four OWNING-domain write

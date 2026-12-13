@@ -1,4 +1,4 @@
-// @subject packages/server/src/domain/automation/substrate/run-now.ts
+// @subject packages/server/src/domain/automation/engine/run-now.ts
 // @subject packages/server/src/domain/automation/service.ts
 import { setImmediate as physicalTurn } from "node:timers/promises";
 import { ruleRefusalReason } from "@orb/contracts/automation";

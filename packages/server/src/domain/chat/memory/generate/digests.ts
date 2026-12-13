@@ -30,7 +30,6 @@ import { GenerationSupersededError } from "#primitives/embedding-generation";
 import type { ChatContext } from "#src/domain/chat/contract/context.ts";
 import type { BlockSpan, DigestRow, MemoryConfig, MemoryPassCounts, MemoryScope, Tier0Counts, WitnessInterval } from "#src/domain/chat/contract/memory.ts";
 import type { SideGenRoute } from "#src/domain/chat/contract/side-gen.ts";
-import { allowedNameWords } from "#src/domain/chat/substrate/assembly-access.ts";
 import { resolveCfg } from "../constants.ts";
 import { loadCanonThroughSeq, loadChatMeta, loadDigestHashes, loadDigestSpeakers, loadDigestsForScope, loadTranscriptNames } from "../persistence/queries.ts";
 
@@ -71,9 +70,9 @@ export interface SummarizeFunder {
 
 /** The names a digest of this transcript tells, with their words: every character and persona its rows name, and the
  *  default user's name when no row names a persona, as the transcript renders such a row. */
-function transcriptSpeakerNames(names: RowMacroNameContext): readonly string[] {
+function transcriptSpeakerNames(ctx: ChatContext, names: RowMacroNameContext): readonly string[] {
   const personas = [...names.personaNamesById.values()].map(({ name }) => name);
-  return allowedNameWords([...[...names.characterNamesById.values()].map(({ name }) => name), ...(personas.length === 0 ? [DEFAULT_PERSONA_NAME] : personas)]);
+  return ctx.nameWords([...[...names.characterNamesById.values()].map(({ name }) => name), ...(personas.length === 0 ? [DEFAULT_PERSONA_NAME] : personas)]);
 }
 
 /** A summarize call as the memory build fits and sends it: the window of the route it goes out on, and its options. */
@@ -237,7 +236,7 @@ export async function planDigests(ctx: ChatContext, args: GenerateDigestsArgs): 
   }
   const canon = await loadCanonThroughSeq(ctx.db, chatId, cutoff);
   const macroNames = await loadTranscriptNames(ctx.db, canon);
-  const slopAllowNames = transcriptSpeakerNames(macroNames);
+  const slopAllowNames = transcriptSpeakerNames(ctx, macroNames);
   // Read only once a block has aged out: a funder with no Utility model has no window, and a pass with
   // nothing to digest must still complete. The window is the route's the call is sent on, asked with its names.
   const call = await summarizeCall(ctx, { funderUserId: args.funderUserId, signal: args.signal, slopAllowNames });

@@ -1,5 +1,5 @@
 // The in-memory health-probe throttle + circuit-breaker state. A named subsystem, not `persistence/` — these
-// are graph-owned Maps. Reached only through `substrate/health-throttle.ts`, never a direct verb import.
+// are graph-owned Maps. Reached only through `health/throttle.ts`, never a direct verb import.
 //
 // ASSUMES(single-replica): the throttle window + strike counters are graph-local — an admin status-poll on
 // a multi-replica deploy hits whichever replica answered, and a restart resets a credential mid-strike.

@@ -1,8 +1,7 @@
-// domain/automation/substrate/run-now — the verbs↔ENGINE mediator for R7 (`runRuleNow`), for the S4
-// invitation's confirm (which IS an R7 run), and for the S4 CONFIRM class's stashed CONTINUATION (
-// OWNER RULING: STASH — the arms behind a raised confirmation). SUBSTRATE mediates because `engine/` is a
-// named subsystem a verb may not import directly (`domain-substrate-mediates-subsystems`) — the same seam
-// `handle-event.ts` is for the bus side.
+// domain/automation/engine/run-now — the manual entries into dispatch: R7 (`runRuleNow`), the S4 invitation's
+// confirm (which IS an R7 run), and the S4 CONFIRM class's stashed CONTINUATION (OWNER RULING: STASH — the arms
+// behind a raised confirmation). A verb may not import `engine/` (`domain-substrate-mediates-subsystems`), so
+// `service.ts` binds both entries onto the context and the verbs receive them from the composition root.
 //
 // WHAT A MANUAL RUN IS: ONE fresh dispatch of ONE rule at cascade depth 0, through the same sequence a bus
 // fire runs, minus the two WHETHER-TO-FIRE-BY-ITSELF gates (the fire-rate cap and the CEL predicate) and
@@ -23,9 +22,9 @@ import type { AutomationAction, AutomationRunOutcome, AutomationTrigger } from "
 import type { ChatId, UserId } from "@orb/kit/ids";
 import type { ArmsResult, DispatchFrame, ResolvedTrigger, RuleRow } from "../contract/ops.ts";
 import type { AutomationContext } from "../contract/service.ts";
-import { runArms, runDispatch } from "../engine/dispatch.ts";
-import { synthFact } from "./dry-run.ts";
-import { automationChatLaneKey, automationDomainLaneKey } from "./serial-lanes.ts";
+import { synthFact } from "../substrate/dry-run.ts";
+import { automationChatLaneKey, automationDomainLaneKey } from "../substrate/serial-lanes.ts";
+import { runArms, runDispatch } from "./dispatch.ts";
 
 /** The depth a host-initiated run starts at: 0, the human plane (a manual run is not a cascade step). */
 const MANUAL_DEPTH = 0;

@@ -26,7 +26,7 @@
 //     `verbs/run-rule-now.ts` throws `rule_disabled` first).
 //   · DRAFT-REWRITING: a `transform_draft` rule never dispatches at all — it REGISTERS a
 //     `PromptTransform` into chat's turn pipeline (`engine/prompt-transforms.ts`) and the engine skips it
-//     by name, so `substrate/run-now.ts::dispatchRuleNow` returns `null` and `verbs/run-rule-now.ts` turns
+//     by name, so `engine/run-now.ts::dispatchRuleNow` returns `null` and `verbs/run-rule-now.ts` turns
 //     that into a typed `transform_not_runnable`. Only Run-now is refused: a draft rewriter is a perfectly
 //     healthy rule that simply has no out-of-turn meaning, so its enable switch, Test and Delete stay live.
 

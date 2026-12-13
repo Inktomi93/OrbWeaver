@@ -54,7 +54,6 @@ import { insertFireWithRuleStamp } from "../persistence/fires.ts";
 import { selectRuleRow } from "../persistence/rules.ts";
 import { notifyRuleTerminal } from "../substrate/rule-feed.ts";
 
-import { dispatchRuleNow, runStashedContinuation } from "../substrate/run-now.ts";
 import { automationChatLaneKey } from "../substrate/serial-lanes.ts";
 import { armToExecute } from "../substrate/suggestions.ts";
 
@@ -272,7 +271,7 @@ async function executeStashedArm(ctx: AutomationContext, pending: PendingSuggest
   // IS one (the stashed arm may have been the rule's last). It shares `stashed.frame`, mutated in place by
   // the confirmed arm's own execution above, so a continuation `set_variable` reading what the confirmed arm
   // just wrote sees it — the same env-sharing `runArms` already guarantees within one dispatch pass.
-  const continuationResult = armOutcome.ok && stashed.continuation.length > 0 ? await runStashedContinuation(ctx, stashed.continuation, stashed.frame) : null;
+  const continuationResult = armOutcome.ok && stashed.continuation.length > 0 ? await ctx.runStashedContinuation(stashed.continuation, stashed.frame) : null;
   const combined = combinedOutcome(armOutcome, continuationResult);
   if (combined.paused) {
     // D146-d, reached only through the CONTINUATION (the confirmed arm itself cannot pause — the invariant
@@ -365,7 +364,7 @@ export function createConfirmSuggestion(ctx: AutomationContext): AutomationServi
       return;
     }
     // The invitation class: no payload existed to stash, so the confirm is a FRESH host run (R7).
-    const outcome = await dispatchRuleNow(ctx, rule, claimed.chatId, principal.userId);
+    const outcome = await ctx.dispatchRuleNow(rule, claimed.chatId, principal.userId);
     if (outcome === null) {
       throw new SuggestionRefusedError("not_runnable", "this rule cannot be run on demand");
     }

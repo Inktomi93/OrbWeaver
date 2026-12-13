@@ -1,18 +1,39 @@
 // Chat owns conversion of inert assembly operands into its private query/accounting context.
 //
-// It also binds the subsystem ops a flat verb cannot import (`domain-substrate-mediates-subsystems`): the turn
-// gather in `assembly/` with its `memory/` reads, the `memory/backfill/` sweeps, and the memory view and strikes. Core-0 §4 wires a runtime
-// op at the composition root; `service.ts` injects `recallMemory` into the engine the same way.
+// It also builds the subsystem ops a verb cannot import (`domain-substrate-mediates-subsystems`). The `assembly/`
+// and `engine/` bundles below are typed off their implementations, so they ride the verbs' and the engine's deps
+// from `service.ts`, never `ChatContext`: a contract type read off an implementation closes a type cycle. The
+// context binds the turn gather in `assembly/` with its `memory/` reads, the `memory/backfill/` sweeps, and the
+// memory view and strikes. Core-0 §4 has verbs receive subsystems from the composition root.
 
 import type { CanonAdmission, CanonRetirement } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";
+import { assemblePrompt, assemblePromptWithSlices } from "./assembly/assemble.ts";
+import { buildAssemblyBudget } from "./assembly/budget.ts";
 import { gatherAssembleContext } from "./assembly/gather.ts";
+import { buildHistoryBudget, contextLimitOf, fitCeilingTokens, fitHistoryToWindow, historyRoomTokens, historyTurnTokens } from "./assembly/history-budget.ts";
+import { buildTurnMacroContext, freezeVolatileMacros, macroRefusalsOf, previewActionText, renderMacros, resolveNudgeText } from "./assembly/macros.ts";
+import type { ChatAssemblyOps } from "./assembly/ops.ts";
+import { namesWithParts, resolvedSequenceBreakers, speakerNamesFrom, speakerNamesOf } from "./assembly/sampler-names.ts";
+import { shape, toShapeCanon } from "./assembly/shape.ts";
+import { shapeContextForSpeaker, speakerCue, voiceContextForSpeaker } from "./assembly/speaker-card.ts";
+import { buildShapeTrace } from "./assembly/trace.ts";
+import { buildTurnUserMacros } from "./assembly/user-macros.ts";
+import { loadCharacterCardLore, loadInheritedWorldBooks } from "./assembly/world-info/pool.ts";
+import type { SmartArbitrationResult } from "./contract/arbitration.ts";
 import type { ChatBoundBackfillOps } from "./contract/bound-backfill.ts";
 import type { ChatContext } from "./contract/context.ts";
 import type { MemoryConfig, ResolveBackfillMemoryConfig } from "./contract/memory.ts";
 import type { ChatAssemblyContext } from "./contract/wiring.ts";
+import { runAutoMode } from "./engine/auto-mode.ts";
+import { characterLine } from "./engine/character-line.ts";
+import { rerankPick } from "./engine/rerank-pick.ts";
+import { driveRound } from "./engine/round.ts";
+import { humanPlayerNames, resolveMentions, resolveNameMentions, selectSpeakers } from "./engine/select-speakers.ts";
+import { smartArbitrate } from "./engine/smart-arbitrate.ts";
+import { resolveTurnIdentity } from "./engine/turn-identity.ts";
 import { backfillGroupCharacters, backfillMemory } from "./memory/backfill/backfill.ts";
 import { estimateMemoryBackfillCalls } from "./memory/backfill/estimate.ts";
 import { loadTranscriptNames } from "./memory/persistence/queries.ts";
@@ -20,6 +41,52 @@ import { restampStrikeSeqsStatement } from "./memory/persistence/strikes.ts";
 import { recallMemory } from "./memory/recall/recall.ts";
 import { buildMemoryView, forkMemoryStrikes, restampStrikesForHandoff, restoreMemoryStrike, writeMemoryStrike } from "./memory/strikes.ts";
 import { emptyMemoryScopePredicate, loadBackfillChatIds } from "./persistence/backfill-scope.ts";
+
+/** The `assembly/` entries `service.ts` hands to the verbs, the engine and the substrate passes that run assembly. */
+export const chatAssemblyOps: ChatAssemblyOps = {
+  resolveSequenceBreakers: resolvedSequenceBreakers,
+  turnSpeakerNames: speakerNamesOf,
+  speakerNamesBeforeAssembly: speakerNamesFrom,
+  allowedNameWords: namesWithParts,
+  buildPrompt: assemblePrompt,
+  macroRefusalsOf,
+  buildPromptWithSlices: assemblePromptWithSlices,
+  buildAssemblyBudget,
+  shapeTurn: shape,
+  toShapeCanon,
+  buildShapeTrace,
+  shapeContextForSpeaker,
+  voiceContextForSpeaker,
+  speakerCue,
+  buildTurnMacroContext,
+  freezeVolatileMacros,
+  renderMacros,
+  loadCharacterCardLore,
+  loadInheritedWorldBooks,
+  resolveNudgeText,
+  previewActionText,
+  buildTurnUserMacros,
+  fitHistory: fitHistoryToWindow,
+  historyTurnTokens,
+  historyRoomTokens,
+  buildHistoryBudget,
+  contextLimitOf,
+  fitCeiling: fitCeilingTokens,
+};
+
+/** The `engine/` arbitration, round, auto-mode and identity entries the turn verbs run, bound beside {@link chatAssemblyOps}. */
+export const chatTurnEngineOps = {
+  resolveTurnIdentity,
+  selectSpeakers,
+  resolveMentions,
+  resolveNameMentions,
+  humanPlayerNames,
+  smartArbitrate: (params: Parameters<typeof smartArbitrate>[0]): Promise<SmartArbitrationResult> => smartArbitrate(params, chatAssemblyOps.allowedNameWords),
+  characterLine,
+  rerankPick,
+  driveRound,
+  runAutoMode,
+};
 
 /**
  * Preserve each operation's mutable batch across the accounting seam.
@@ -52,6 +119,7 @@ export function createChatContext(input: ChatAssemblyContext): ChatContext {
         refused: admission.refused,
       };
     },
+    nameWords: chatAssemblyOps.allowedNameWords,
     gatherAssembleContext: (...args) => gatherAssembleContext({ ctx, memoryOps: { recallMemory, loadTranscriptNames } }, ...args),
     memoryStrikes: {
       view: (args) => buildMemoryView(ctx, args),

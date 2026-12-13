@@ -9,13 +9,13 @@
 import { NO_HISTORY_FLOOR } from "@orb/contracts/chat";
 import { isPortraitMode } from "@orb/contracts/imagery";
 import { DomainNotFoundError } from "@orb/kit/errors";
+import type { chatTurnEngineOps } from "../context.ts";
 import { CHAT_OP_CODES, ChatOperationError } from "../contract/errors.ts";
 import type { ImageryRoomAccess, ImageryRoomAccessDeps } from "../contract/imagery-access.ts";
-import { resolveTurnIdentityVia } from "../substrate/turn-access.ts";
 
 type ResolveRoomRunAs = ImageryRoomAccess["resolveRoomRunAs"];
 
-export function createImageryRoomAccess(deps: ImageryRoomAccessDeps): ImageryRoomAccess {
+export function createImageryRoomAccess(deps: ImageryRoomAccessDeps, turnEngine: Pick<typeof chatTurnEngineOps, "resolveTurnIdentity">): ImageryRoomAccess {
   // The member's refusals, in order: an unseated subject, then the host's switch. Returns the switch, which also
   // decides whether the member's picture may join a host character's gallery.
   const admitMemberAsk = async (chatId: Parameters<ResolveRoomRunAs>[1], ask: Parameters<ResolveRoomRunAs>[2]): Promise<boolean> => {
@@ -44,7 +44,7 @@ export function createImageryRoomAccess(deps: ImageryRoomAccessDeps): ImageryRoo
       if (hostUserId === null) {
         throw new DomainNotFoundError({ kind: "chat", id: chatId });
       }
-      const { runAsUserId } = resolveTurnIdentityVia({ principalUserId: caller.userId, hostUserId });
+      const { runAsUserId } = turnEngine.resolveTurnIdentity({ principalUserId: caller.userId, hostUserId });
       // The host reads its own library: a character it owns resolves, any other id misses at the owner-checked read.
       if (runAsUserId === caller.userId) {
         return { principal: caller, reuseFloorAt: null, mayJoinGallery: true };

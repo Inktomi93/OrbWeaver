@@ -104,7 +104,6 @@ export function createChatInferenceOps(deps: ChatInferenceDeps): ChatInferenceOp
     wordedIntent: deps.wordedIntent,
   });
   return {
-    resolveChat: (params) => resolveChatFor(params.funderUserId, params.signal),
     resolveConnection: ({ funderUserId, actor, signal }) => resolveChatFor(funderUserId, signal, actor),
     checkSendAvailability: async ({ funderUserId, signal }) =>
       deps.connection.availability({ task: "chat", principal: await deps.resolveHostPrincipal(funderUserId), signal, reach: "full" }),

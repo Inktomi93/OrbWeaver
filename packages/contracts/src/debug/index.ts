@@ -1,6 +1,8 @@
 // `@orb/contracts/debug` — the JSON the host-gated `/api/_debug/*` routes answer with. These are Hono routes with
 // no tRPC procedure, so the schema is the only place the shape is written down; the server builds against the
-// inferred types and its readers (the e2e harness) parse with the schemas.
+// inferred types and its readers (the e2e harness) parse with the schemas. The chat dump restates `@orb/db` row
+// columns, which contracts cannot import; `tests/server/foundation/observability/debug/inspect/chat-inspection-rows.test-d.ts`
+// holds each projection equal to its row columns.
 
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MESSAGE_ROLES } from "@orb/kit/message-role";
@@ -108,7 +110,7 @@ export const debugErrorsResponseSchema = z.strictObject({ errors: z.array(z.unkn
 export type DebugErrorsResponse = z.infer<typeof debugErrorsResponseSchema>;
 
 const inspectedParticipantSchema = z.strictObject({
-  id: z.string(),
+  id: typeIdSchema(ID_PREFIX.chatParticipant),
   kind: participantKindSchema,
   role: participantRoleSchema,
   userId: brandedId("UserId").nullable(),
@@ -126,8 +128,8 @@ const inspectedMessageSchema = z.strictObject({
   selectedVariantId: typeIdSchema(ID_PREFIX.messageVariant).nullable(),
   excludedFromPrompt: z.boolean(),
   content: z.string().nullable(),
-  model: z.string().nullable(),
-  provider: z.string().nullable(),
+  model: modelIdSchema.nullable(),
+  provider: providerIdSchema.nullable(),
 });
 
 /** The chat row as the debug dump projects it: the identity, lifecycle and fork columns a reader checks to answer

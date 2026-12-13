@@ -83,6 +83,7 @@ import type { AuditWiring } from "#foundation/observability";
 import type { ChatAccountingContext } from "./accounting-context.ts";
 import type { ActiveTurns } from "./active-turns.ts";
 import type { SpeakerArbiter, SpeakerReranker } from "./arbitration.ts";
+import type { BuildTurnUserMacrosOp, NameWordsOp } from "./assembly-macros.ts";
 import type { ApplyPromptTransformsOp, DelayOp, EmitDurableChatEventOp, EngineContext, RunChatTurnOp } from "./engine-context.ts";
 import type { ChatBehaviorInputs, ForeignInputs, ResolveForeignInputsOp } from "./foreign.ts";
 import type { GatherAssembleArgs, SendRegexSink } from "./gather.ts";
@@ -105,9 +106,6 @@ export type LoadParticipantViewsBatchOp = (chatIds: readonly ChatId[]) => Promis
 
 /** The invite preview for a chat the caller already cleared for preview (`verbs/invite-preview.ts`). */
 export type AssembleInvitePreviewOp = (chatId: ChatId) => Promise<InvitePreview>;
-
-/** Resolve the frozen room HOST's `chat` connection for a turn. A chat binds no connection (F20). */
-type ResolveChatConnectionOp = (params: { readonly funderUserId: ConsentingHostId; readonly signal: AbortSignal }) => Promise<Resolved<"chat">>;
 
 /** The live card for a roster member under the host's ownership. Null means gone/mid-delete — the caller
  *  treats null as skip, never an error. */
@@ -212,6 +210,8 @@ export interface ExtractQuietDeps {
    *  resolves `{{house_style}}` exactly as a turn would. REQUIRED, not optional: an unwired composition root
    *  would silently re-open the "the settings UI offers a macro that never substitutes" hole this closed. */
   readonly resolveUserMacroDefs: ResolveChatUserMacroDefs;
+  /** Assembly's user-macro registry build, so a mode template resolves macros under the turn's own shadow rule. */
+  readonly buildTurnUserMacros: BuildTurnUserMacrosOp;
 }
 
 /** A QUIET, non-canon generation through the chat's OWN resolved connection/model — NOT the summarizer rail
@@ -592,6 +592,9 @@ export type ChatTeachingRegistry = readonly TeachingContribution[];
 
 /** Ops `createChatContext` binds over the finished context; composition never supplies them. */
 export interface ChatContextBoundOps {
+  /** Assembly's name-word expansion (`assembly/sampler-names.ts`): each whole name and its words, for a server's word
+   *  list to leave alone. Bound here so `memory/` reaches it without importing `assembly/`. */
+  readonly nameWords: NameWordsOp;
   /** The turn's chat-internal gather (`assembly/gather.ts`), bound to this context and the `memory/` reads it
    *  needs, so a verb reaches the subsystem without importing it. */
   readonly gatherAssembleContext: (args: GatherAssembleArgs, foreign: ForeignInputs, out?: SendRegexSink) => Promise<AssembleContext>;
@@ -676,7 +679,6 @@ export interface ChatContext extends EngineContext, ChatAccountingContext, ChatC
    *  turn's own reads ride `ChatBehaviorInputs`). Called with the room's PRESENT HOST id — the host governs
    *  the posture, never the caller. Wired at compose over the settings read (chat never imports settings). */
   readonly readReactionDefaults: ReadReactionDefaultsOp;
-  readonly resolveChat: ResolveChatConnectionOp;
   readonly getCard: GetCardOp;
   /** Discovery's distillates for the owner's characters, keyed by id; an undistilled or foreign id is absent.
    *  Injected because `character_summaries` is discovery's table. */
