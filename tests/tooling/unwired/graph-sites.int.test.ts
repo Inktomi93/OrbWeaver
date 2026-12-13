@@ -6,7 +6,7 @@ import type { ChildProcess } from "node:child_process";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@orb/testkit/tooling";
+import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { configureFixtureGitIdentity, execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import type { TestOptions } from "vitest";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
@@ -16,7 +16,7 @@ import { readCodemodKeys } from "../../../tooling/src/unwired/graph/reconcile.ts
 import { coupledSitesGraph, sitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
 import type { PlannedSite, SitesAsk, SitesReport } from "../../../tooling/src/unwired/graph/site-plan.ts";
 import type { FileType, HitKind } from "../../../tooling/src/unwired/literal-hits.ts";
-import { GRAPH_SOURCE, graphTree } from "./_planted.ts";
+import { GRAPH_SOURCE, graphTree, LIB } from "./_planted.ts";
 
 const TIMEOUT = { timeout: 120_000 };
 // The CLI case spawns the tool, which loads its module graph before the run.
@@ -450,6 +450,35 @@ test("a trial run leaves no compiler process unreaped", TIMEOUT, async ({ plante
   }
   expect(children.length).toBeGreaterThan(0);
   expect(children.filter((child) => child.exitCode === null && child.signalCode === null).map(({ pid }) => pid)).toEqual([]);
+});
+
+// The plugin author worlds are one program each, and every target's literal search reads the same ones: a run opens
+// them once, however many targets it plans.
+const AUTHOR_TREE = {
+  ...SYMBOL_TREE,
+  "packages/showcase-plugins/plugins/main/main.ts": "export const authored = 1;\n",
+  "packages/showcase-plugins/tsconfig.author-main.json": plantedTsconfig({ lib: LIB, include: ["plugins/*/main.ts"] }),
+};
+
+async function childrenOf(run: () => Promise<unknown>): Promise<number> {
+  let spawned = 0;
+  const take = (message: unknown): void => {
+    spawned += spawnedChild(message) === undefined ? 0 : 1;
+  };
+  subscribe("child_process", take);
+  try {
+    await run();
+  } finally {
+    unsubscribe("child_process", take);
+  }
+  return spawned;
+}
+
+test("a run opens the plugin author worlds once, however many targets it plans", TIMEOUT, async ({ plantedTree }) => {
+  const one = await childrenOf(() => plan(plantedTree, AUTHOR_TREE, { symbols: [`${LOG}#getLog`] }, { git: true }));
+  const three = await childrenOf(() => plan(plantedTree, AUTHOR_TREE, { symbols: [`${LOG}#getLog`, `${USE}#top`], types: [`${LOG}#Logger`] }, { git: true }));
+  expect(one).toBeGreaterThan(0);
+  expect(three).toBe(one);
 });
 
 // The codemod CLI cuts a long diff short and keeps its hunk header, so a cut diff applies cleanly to an empty file and
