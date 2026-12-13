@@ -109,7 +109,7 @@ const IMPORT_CASES: readonly ImportCase[] = [
     rule: OWNER_RULE,
   },
   { name: "inert public contract", source: () => 'import type { DatabaseHandle } from "@orb/db/wiring"; export type Input = DatabaseHandle;', rule: null },
-  { name: "real stats owner", source: () => 'export { createStatsBatchWiring } from "#domain/stats";', rule: null },
+  { name: "real spend owner", source: () => 'export { createStatsBatchWiring } from "#domain/spend";', rule: null },
 ];
 
 interface PlantedCase extends ImportCase {

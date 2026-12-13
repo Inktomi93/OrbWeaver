@@ -1,4 +1,4 @@
-// @subject packages/server/src/domain/stats/substrate/rebuild-rollups.ts
+// @subject packages/server/src/domain/spend/substrate/rebuild-rollups.ts
 // @subject packages/server/src/domain/stats/persistence/rollups.ts
 import { createCharacterSchema } from "@orb/contracts/character";
 import { expect, test } from "@orb/testkit/node";

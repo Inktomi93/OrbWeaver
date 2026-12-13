@@ -229,7 +229,7 @@ Where it diverges from the rulings:
 - packages/server/src/infra/plugin-host/: the broker, the runtime pool and the README's runtime pin and memory measurements; buddy test runs take a bounded share under D347, D348 and D349.
 - packages/server/src/domain/plugin/: the install funnel, consent and activation, and plugin.list invalidation that makes an approved plugin appear live. The path from approval to a live plugin has not been traced end to end.
 - packages/server/src/domain/workloads/: the durable build job, admission and boot reclaim.
-- packages/server/src/domain/stats/write/ledger-spend.ts: the spend ledger a build charges.
+- packages/server/src/domain/spend/write/ledger-spend.ts: the spend ledger a build charges.
 - The memory subsystem (recall and strike) and the character domain, for the companion stage.
 - D60, D147, D188, D265, D347, D348 and D349, and the cascade-depth work for automation triggers.
 - D60 states the familiar's rules: the familiar's user only, opt-in, user-approved grants, no sign-in and the instance toggle.

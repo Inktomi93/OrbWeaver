@@ -2,10 +2,10 @@
 // the only character of a room, or a room whose characters sit nowhere else, takes the room's turns, words, tokens and
 // counts out of every owner grain, while the spend already paid stays shown and moves into the owner's spend ledger,
 // so a rebuild, a second rebuild and a restore of the same library onto itself all show the same totals.
-// @subject packages/server/src/domain/stats/persistence/retire-canon.ts
-// @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
-// @subject packages/server/src/domain/stats/persistence/spend-ledger-portability.ts
-// @subject packages/server/src/domain/stats/substrate/rebuild-rollups.ts
+// @subject packages/server/src/domain/spend/persistence/retire-canon.ts
+// @subject packages/server/src/domain/spend/persistence/rebuild-from-canon.ts
+// @subject packages/server/src/domain/spend/persistence/spend-ledger-portability.ts
+// @subject packages/server/src/domain/spend/substrate/rebuild-rollups.ts
 // @subject packages/server/src/domain/character/persistence/card.ts
 // @subject packages/server/src/domain/chat/verbs/chat-lifecycle.ts
 import type { CharacterDetail } from "@orb/contracts/character";

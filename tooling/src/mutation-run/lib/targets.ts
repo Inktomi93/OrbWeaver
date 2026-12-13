@@ -29,7 +29,7 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
   { file: "packages/client/src/data/invalidation.ts", reason: "which cached reads a bus event or mutation refreshes" },
   { file: "packages/server/src/domain/chat/engine/pipeline.ts", reason: "the per-turn pipeline: request, stream, history fit" },
   { file: "packages/inference/src/backends/openai-compat/chat.ts", reason: "one chat turn on the OpenAI-compatible wire" },
-  { file: "packages/server/src/domain/stats/persistence/rebuild-from-canon.ts", reason: "the stats rebuild from canon" },
+  { file: "packages/server/src/domain/spend/persistence/rebuild-from-canon.ts", reason: "the stats rebuild from canon" },
   { file: "packages/inference/src/resolve/resolve-task.ts", reason: "the resolver from task and principal to connection and model" },
   {
     file: "packages/inference/src/identity/model-key.ts",

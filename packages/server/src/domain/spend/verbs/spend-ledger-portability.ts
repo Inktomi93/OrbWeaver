@@ -7,12 +7,12 @@ import type { UserId } from "@orb/kit/ids";
 import { portableParseError } from "#primitives/serde/lib";
 import { buildSpendLedger, parseSpendLedger } from "#primitives/serde/spend-ledger";
 import type { SpendLedgerPortabilityService } from "../contract/portability.ts";
-import type { StatsContext } from "../contract/service.ts";
+import type { SpendLedgerContext } from "../contract/service.ts";
 import { readOwnedSpendLedger, writeImportedSpendLedger } from "../persistence/spend-ledger-portability.ts";
 
 const SPEND_LEDGER_FILE = "ledger.json";
 
-export function createSpendLedgerPortability(ctx: Pick<StatsContext, "db" | "idSource">): SpendLedgerPortabilityService {
+export function createSpendLedgerPortability(ctx: SpendLedgerContext): SpendLedgerPortabilityService {
   return {
     exportAll: async function* exportAll(ownerId: UserId): AsyncIterable<PortableFile> {
       const ledger = await readOwnedSpendLedger(ctx.db, ownerId);

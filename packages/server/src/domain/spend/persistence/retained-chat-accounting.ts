@@ -16,7 +16,15 @@ import {
   spendLedger,
 } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { immutableCollection, rowTuple, ROW_TUPLE_ALIAS as TUPLE_ALIAS } from "@orb/db/query";
+import {
+  chatOwnerIds,
+  immutableCollection,
+  ownerChatIds,
+  retainedCharacterSeatPredicate,
+  retainedChatOwners,
+  rowTuple,
+  ROW_TUPLE_ALIAS as TUPLE_ALIAS,
+} from "@orb/db/query";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { CharacterId, UserId } from "@orb/kit/ids";
@@ -25,7 +33,6 @@ import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import type { RetainedOwnersRead } from "../contract/retained-chat-accounting.ts";
 import { RETAINED_CHAT_OWNERS_ALIAS } from "../contract/retained-chat-accounting.ts";
 import { retainedRebaseProjection } from "../substrate/retained-chat-accounting.ts";
-import { chatOwnerIds, ownerChatIds, retainedCharacterSeatPredicate, retainedChatOwners } from "./owner-chat-scope.ts";
 import { BUCKET_COLUMNS, emptied, MODEL_COLUMNS } from "./rollup-grains.ts";
 
 /** Compose-built private accounting scope; caller has already admitted the retained source operation. */

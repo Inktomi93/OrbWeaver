@@ -5,7 +5,7 @@
 import type { BootDatabaseHandle } from "@orb/db/wiring";
 import type { IdSource } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
-import { reconcileOwnersMissingTimeline } from "#domain/stats";
+import { reconcileOwnersMissingTimeline } from "#domain/spend";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 

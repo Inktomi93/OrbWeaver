@@ -3,7 +3,7 @@
 // estimated cost as estimated spend and a measured one as reported. A live generation never produces an estimated one.
 // @subject packages/server/src/domain/imagery/persistence/portability-read.ts
 // @subject packages/server/src/domain/imagery/persistence/portability-write.ts
-// @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
+// @subject packages/server/src/domain/spend/persistence/rebuild-from-canon.ts
 // @subject packages/contracts/src/inference/usage.ts
 
 import type { TokenProvenance } from "@orb/contracts/chat";

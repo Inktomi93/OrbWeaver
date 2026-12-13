@@ -1,14 +1,37 @@
-// Retained stats scope derives through character seats, including departed seats, never funding or human visibility.
-// Native cohort reads and inverse SQL projections share one session-free distinct owner/room relation.
-// Husk exclusion matches the live claim and rebuild contract: an unstarted room contributes no retained economics.
+// retained-chat-scope — the ONE spelling of "which rooms count toward an owner's usage economics". Retained stats
+// scope derives through character seats, including departed seats, never funding or human visibility; an unstarted
+// room (a husk) contributes nothing, matching the live claim and the rebuild contract. Native cohort reads and
+// inverse SQL projections share one session-free distinct owner/room relation.
+//
+// WHY IT IS NOT INSIDE A DOMAIN. The spend ledger (`domain/spend`) folds, retires and rebuilds by this scope, and the
+// stats reads (`domain/stats`) answer by it; neither may import the other, and a re-spelled copy would let a rebuilt
+// rollup and a live read disagree about which rooms count. db/query is the shared home, as `chat-visibility.ts` is
+// for the member-visible chat scope.
 
-import { characters, chatParticipants, chats } from "@orb/db";
 import type { CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
+import type { SQLiteSelectQueryBuilderBase, SQLiteSelectQueryBuilderHKT, SubqueryWithSelection } from "drizzle-orm/sqlite-core";
 import { QueryBuilder } from "drizzle-orm/sqlite-core";
-import type { RetainedChatOwnersQuery } from "../contract/retained-chat-accounting.ts";
-import { RETAINED_CHAT_MEMBERSHIP_ALIAS } from "../contract/retained-chat-accounting.ts";
+import { characters, chatParticipants, chats } from "../schema/index.ts";
+
+export const RETAINED_CHAT_MEMBERSHIP_ALIAS = "retained_chat_membership";
+
+type RetainedOwnerSelection = Pick<SubqueryWithSelection<{ ownerId: typeof characters.ownerId }, typeof RETAINED_CHAT_MEMBERSHIP_ALIAS>, "ownerId">;
+export type RetainedChatOwnersQuery = Omit<
+  SQLiteSelectQueryBuilderBase<
+    SQLiteSelectQueryBuilderHKT,
+    typeof RETAINED_CHAT_MEMBERSHIP_ALIAS,
+    "sync",
+    void,
+    RetainedOwnerSelection,
+    "partial",
+    Record<typeof RETAINED_CHAT_MEMBERSHIP_ALIAS, "not-null">,
+    false,
+    "where"
+  >,
+  "where"
+>;
 
 const retainedChatMembership = new QueryBuilder()
   .selectDistinct({ chatId: chatParticipants.chatId, ownerId: characters.ownerId })

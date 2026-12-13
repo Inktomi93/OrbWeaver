@@ -35,7 +35,7 @@ import {
   statsCanonVersions,
 } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { batchMany, chunkInsertRows, isConstraintViolation } from "@orb/db/query";
+import { batchMany, chunkInsertRows, isConstraintViolation, ownerChatIds, retainedCharacterSeatPredicate } from "@orb/db/query";
 import type { IdSource, ModelId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { eq, sql } from "drizzle-orm";
@@ -52,7 +52,6 @@ import {
   foldSpend,
   ownerExtrema,
 } from "../substrate/rebuild-rollups.ts";
-import { ownerChatIds, retainedCharacterSeatPredicate } from "./owner-chat-scope.ts";
 
 /**
  * Rows per streaming page. The driver reads a page synchronously, so a page's query and its fold hold the event loop
@@ -130,7 +129,7 @@ async function untilCanonStable<T>(db: Db, ownerId: UserId, signal: AbortSignal,
   throw new StatsRebuildStarvedError();
 }
 
-// The owner's chats (membership, husk-excluding) is `persistence/owner-chat-scope.ts` — ONE home, shared with
+// The owner's chats (membership, husk-excluding) is `retained-chat-scope.ts` in `@orb/db/query` — ONE home, shared with
 // the on-read scans. It is reused by every per-owner scan below (the message stream, the daily
 // chats-created histogram, the library totals); `loadChatMeta`'s per-character aggregate needs its own join
 // shape (it GROUPs by participant) and carries the same arm inline.

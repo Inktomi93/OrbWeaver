@@ -27,7 +27,7 @@ import type { PresetAssemblyContext } from "#domain/preset";
 import { createExportPresets, createImportPresets } from "#domain/preset";
 import type { SettingsAssemblyContext } from "#domain/settings";
 import { createAdoptImportedDefaultPersona, createExportTheme, createExportUserSettings, createImportTheme, createImportUserSettings } from "#domain/settings";
-import type { SpendLedgerPortabilityService } from "#domain/stats";
+import type { SpendLedgerPortabilityService } from "#domain/spend";
 import type { TagAssemblyContext } from "#domain/tag";
 import { createImportedCardTag, createTagLibraryExport, createTagLibraryImport } from "#domain/tag";
 import type { WordListsService } from "#domain/word-lists";

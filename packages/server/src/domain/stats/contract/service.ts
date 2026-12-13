@@ -19,24 +19,23 @@ import type {
   MomentumBucket,
   OwnerStatsView,
   PersonaUsageRow,
+  RebuildStatsFromCanon,
   ReconcileStatsResult,
   StatsFreshness,
   WrappedSummary,
 } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
-import type { DatabaseHandle } from "@orb/db/wiring";
-import type { CharacterId, IdSource, UserId } from "@orb/kit/ids";
-import type { Clock } from "@orb/kit/time";
+import type { CharacterId, UserId } from "@orb/kit/ids";
 import type { ByModelOpts, EmbeddingCallsOpts, LeaderboardOpts, PersonaUsageOpts, TimeseriesOpts } from "./params.ts";
 
 /** Which of `names` another of the owner's characters also carries, lowercased: the character domain's one verdict. */
 export type ReadAmbiguousCharacterNames = (ownerId: UserId, names: readonly string[]) => Promise<readonly string[]>;
 
-/** The DI bundle every verb closes over: the db handle + the injected clock the rebuild stamps with. */
+/** The DI bundle every verb closes over: the db handle the reads run on and the spend ledger's rebuild. */
 export interface StatsContext {
   db: Db;
-  now: Clock;
-  readonly idSource: IdSource;
+  /** The spend ledger's rebuild from canon, which the `reconcile` verb runs caller-scoped. */
+  readonly rebuildFromCanon: RebuildStatsFromCanon<AbortSignal>;
   /** Injected so a character row here is labelled by the verdict `character.list` gives, never a second count. */
   readonly readAmbiguousCharacterNames: ReadAmbiguousCharacterNames;
 }
@@ -91,7 +90,6 @@ export interface StatsService {
 
 /** What the domain's `WorkloadContribution` factory needs from the composition root (`reconcile-stats`). */
 export interface StatsWorkloadDeps {
-  readonly db: DatabaseHandle;
-  readonly now: Clock;
-  readonly idSource: IdSource;
+  /** The spend ledger's rebuild from canon, which the workload runs for one owner or every owner. */
+  readonly rebuildFromCanon: RebuildStatsFromCanon<AbortSignal>;
 }

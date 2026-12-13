@@ -105,7 +105,7 @@ import { withRetrievalDegrade } from "#domain/search";
 import type { SessionsService } from "#domain/sessions";
 import { createTokenHasher, selectHandleById, selectHandlesByIds } from "#domain/sessions";
 import type { SettingsService } from "#domain/settings";
-import { createResolveRetainedChatAccountingScope, createResolveRetainedChatRebase, createStatsBatchWiring } from "#domain/stats";
+import { createResolveRetainedChatAccountingScope, createResolveRetainedChatRebase, createStatsBatchWiring } from "#domain/spend";
 import type { ResolvedToolSet, ToolUseService } from "#domain/tool-use";
 import { createCopyHandoffBooks, createCountHandoffBooks, createDetachHandoffBooks } from "#domain/world-info";
 import type { AuditWiring, Logger, TraceRing } from "#foundation/observability";

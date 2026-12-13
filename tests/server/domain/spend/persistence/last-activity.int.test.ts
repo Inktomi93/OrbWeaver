@@ -1,8 +1,8 @@
 // Only a turn is character activity: a new seat, a title or any other write to a room's row leaves last activity
 // where the last message put it, on the live write and on a rebuild from canon alike.
-// @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
-// @subject packages/server/src/domain/stats/substrate/rebuild-rollups.ts
-// @subject packages/server/src/domain/stats/persistence/retained-chat-accounting.ts
+// @subject packages/server/src/domain/spend/persistence/rebuild-from-canon.ts
+// @subject packages/server/src/domain/spend/substrate/rebuild-rollups.ts
+// @subject packages/server/src/domain/spend/persistence/retained-chat-accounting.ts
 // @subject packages/server/src/domain/chat/substrate/stats-delta.ts
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { CharacterId } from "@orb/kit/ids";

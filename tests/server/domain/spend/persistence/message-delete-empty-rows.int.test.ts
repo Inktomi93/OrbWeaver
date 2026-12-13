@@ -1,9 +1,9 @@
 // Deleting messages leaves no empty timeline bucket and no empty model row: a rebuild from canon writes a row only for a
 // grain something still lands on, so the live rollups drop a bucket or a model whose last turn was deleted and keep
 // one that still holds another turn.
-// @subject packages/server/src/domain/stats/persistence/retained-chat-accounting.ts
+// @subject packages/server/src/domain/spend/persistence/retained-chat-accounting.ts
 // @subject packages/server/src/domain/chat/substrate/stats-delta.ts
-// @subject packages/server/src/domain/stats/persistence/rebuild-from-canon.ts
+// @subject packages/server/src/domain/spend/persistence/rebuild-from-canon.ts
 import type { ActivityBucket, ModelStatRow } from "@orb/contracts/stats";
 import type { MessageId } from "@orb/kit/ids";
 import { CALENDAR_BUCKET_MS } from "@orb/kit/time";

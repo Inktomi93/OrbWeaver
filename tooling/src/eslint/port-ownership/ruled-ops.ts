@@ -10,7 +10,7 @@ export const JOINT_BATCH_RULINGS = [
       { owner: "sessions", op: "localUserInsertStatement" },
       { owner: "sessions", op: "revokeAllForUserStatement" },
       { owner: "sessions", op: "linkExternalIdStatement" },
-      { owner: "stats", op: "StatsBatchWiring" },
+      { owner: "spend", op: "StatsBatchWiring" },
       { owner: "chat", op: "emptyMemoryScope" },
       { owner: "rpg", op: "planGameBirth" },
       { owner: "rpg", op: "handoffHealStatements" },

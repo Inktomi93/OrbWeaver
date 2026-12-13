@@ -1,7 +1,7 @@
 // `@orb/contracts/stats` — the chat↔stats economics WIRE: `StatsDelta` (the per-canon-write increment
 // payload chat produces every turn) + `ApplyStatsDelta` (the injected-op signature stats' write
 // substrate fulfils). Lives here (not `domain/stats`) because a feature home would force an illegal
-// chat→stats sideways import; the apply IMPL lives in `packages/server/src/domain/stats/persistence/apply-delta.ts`.
+// chat→stats sideways import; the apply IMPL lives in `packages/server/src/domain/spend/persistence/apply-delta.ts`.
 
 import { DomainUnavailableError } from "@orb/kit/errors";
 import type { CharacterHandle, CharacterId, ChatId, ChatParticipantId, EmbeddingCallId, ModelId, PersonaId, UserId } from "@orb/kit/ids";
@@ -581,6 +581,10 @@ export interface ReconcileStatsResult {
   readonly owners: number;
   readonly characters: number;
 }
+
+/** Rebuild the rollups from canon: one owner's when `ownerId` is given, else every owner's. The spend ledger owns the
+ *  rebuild beside the fold it shares with canon retirement; the stats aggregator runs it. */
+export type RebuildStatsFromCanon<Signal> = (args: { readonly ownerId?: UserId; readonly signal: Signal }) => Promise<ReconcileStatsResult>;
 
 export interface ExtraStats {
   reasoningMs: number;

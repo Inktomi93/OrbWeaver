@@ -25,7 +25,7 @@ import { can } from "#domain/guards";
 import { createBulkImportPersonas } from "#domain/persona";
 import type { SessionsService } from "#domain/sessions";
 import { createResolveUserEnabled } from "#domain/sessions";
-import { createStatsBatchWiring } from "#domain/stats";
+import { createStatsBatchWiring } from "#domain/spend";
 import type { WorldInfoService } from "#domain/world-info";
 import { createBulkImportLorebook, createHasPrimaryBook, createLinkCarriedBooks, createWorldInfoService } from "#domain/world-info";
 import type { AuditWiring, Logger } from "#foundation/observability";

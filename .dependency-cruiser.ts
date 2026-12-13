@@ -489,7 +489,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/chat/contract/errors.ts": "CHAT_OP_CODES and ChatNotFoundError: the refusal codes and class chat suites assert",
   "packages/server/src/domain/chat/persistence/import-landing.ts":
     "LANDING_STAGE_ROWS and LANDING_STAGE_CHARS: the rows and text one import landing stage commits, which landing suites size a room of several stages by",
-  "packages/server/src/domain/stats/persistence/rebuild-from-canon.ts":
+  "packages/server/src/domain/spend/persistence/rebuild-from-canon.ts":
     "CHUNK: the rows one rebuild page reads, which the rebuild yield suite sizes a library of several pages by",
   "packages/server/src/domain/automation/contract/analysis.ts":
     "ANALYSIS_PROTECT_TAIL: the newest rows a durable-write analysis route stays behind, which the lore route suite sizes its smallest settled span by",
@@ -1249,7 +1249,7 @@ const SERVER_TEST_REACHES = {
     "domain/preset": "migrateProseSlotVocab: a cross-owner boot verb",
     "domain/sessions": "createListSeedAccountIds and createSettleSessionSecret: cross-owner boot verbs",
     "domain/settings": "ensureSeedThemes and healLegacyBackgroundPins: cross-owner boot verbs",
-    "domain/stats": "reconcileOwnersMissingTimeline: a cross-owner boot verb",
+    "domain/spend": "reconcileOwnersMissingTimeline: a cross-owner boot verb",
     "domain/workloads": "reclaimInFlightOnBoot: a cross-owner boot verb",
   },
   // A reader that skips a room an import is still landing is proven against a room of several landing stages, sized by

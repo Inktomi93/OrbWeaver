@@ -3,17 +3,17 @@
 // Timing lives on `message_variants`, not `messages`; a message's latency is its selected variant's.
 //
 // Every scan here is husk-excluded through the domain's one owner-chat definition
-// (`persistence/owner-chat-scope.ts`): `readByModel` merges these latencies onto `model_stats` ROLLUP rows,
+// (`retained-chat-scope.ts` in `@orb/db/query`): `readByModel` merges these latencies onto `model_stats` ROLLUP rows,
 // which the rebuild built from that same scope, so a latency computed over a wider population would print a
 // number for a room the generations column denies.
 
 import type { LatencyScope, LatencyStats } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
+import { ownerChatIds } from "@orb/db/query";
 import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { sql } from "drizzle-orm";
 import { percentiles } from "../substrate/percentiles.ts";
-import { ownerChatIds } from "./owner-chat-scope.ts";
 
 // The "(unknown)" provider sentinel — coalesced at every key site so a null-provider variant matches the
 // model_stats bucket.

@@ -193,7 +193,7 @@ export const chatReasoningPartSchema = z
  *  The column is closed onto {@link variantMetadataSchema}, so the type binds its writers to its readers and
  *  this constant is the key's one spelling: the live turn's writer
  *  (`domain/chat/engine/engine.ts`) and the live stats mirror (`domain/chat/substrate/stats-delta.ts`) both
- *  spell it from here. DECLARED LIMIT: the two SQL readers in `domain/stats/persistence/rebuild-from-canon.ts`
+ *  spell it from here. DECLARED LIMIT: the two SQL readers in `domain/spend/persistence/rebuild-from-canon.ts`
  *  address it as a JSON PATH inside a `sql` template, where an interpolated value would bind as a
  *  PARAMETER rather than a path literal — those two sites cite this constant in a comment instead. */
 export const VARIANT_METADATA_REASONING_MS_KEY = "reasoning_duration";

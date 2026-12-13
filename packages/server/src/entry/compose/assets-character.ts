@@ -48,7 +48,7 @@ import {
   createReadDefaultPresetId,
   createSeedBackgroundRewriter,
 } from "#domain/settings";
-import { createStatsBatchWiring } from "#domain/stats";
+import { createStatsBatchWiring } from "#domain/spend";
 import type { TagService } from "#domain/tag";
 import { createSeedCardTag } from "#domain/tag";
 import { createCopyCharacterBooks } from "#domain/world-info";

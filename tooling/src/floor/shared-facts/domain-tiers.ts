@@ -1,6 +1,6 @@
 // Every server domain's tier, lowest first, as `docs/plans/package-and-domain-layering/design.md` rules it. A row names a
 // path under `packages/server/src/domain/`: a bare folder, or a sub-path of a folder the plan splits before the split
-// lands (the stats ledger, chat's room turns); the longest matching row wins.
+// lands (chat's room turns); the longest matching row wins.
 //
 // - A rank is the tier, then the band inside it. A use edge is lawful only from a higher rank to a lower one: two
 //   domains of one rank never use each other. An implement edge (a domain fills a port another declares) is lawful at
@@ -31,7 +31,7 @@ export const DOMAIN_TIERS = [
     enforced: false,
     // The guards, the sessions reads and the spend ledger sit under the rest of the tier, which uses them; settings uses
     // the assets store, so it sits on top.
-    bands: [["guards", "sessions", "stats/write/"], ["credentials", "workloads", "notifications", "tool-use", "tag", "assets", "word-lists"], ["settings"]],
+    bands: [["guards", "sessions", "spend"], ["credentials", "workloads", "notifications", "tool-use", "tag", "assets", "word-lists"], ["settings"]],
   },
   {
     tier: "entities",

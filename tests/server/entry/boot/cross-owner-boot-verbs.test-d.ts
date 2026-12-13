@@ -16,7 +16,7 @@ import type { listEnabledAcrossOwners, readInstalledPluginSlugs } from "@orb/ser
 import type { migrateProseSlotVocab } from "@orb/server/domain/preset";
 import type { createListSeedAccountIds, createSettleSessionSecret } from "@orb/server/domain/sessions";
 import type { ensureSeedThemes, healLegacyBackgroundPins } from "@orb/server/domain/settings";
-import type { reconcileOwnersMissingTimeline } from "@orb/server/domain/stats";
+import type { reconcileOwnersMissingTimeline } from "@orb/server/domain/spend";
 import type { reclaimInFlightOnBoot } from "@orb/server/domain/workloads";
 import type { rehashProviderDefinitionsOnBoot } from "@orb/server/entry/boot";
 import { expectTypeOf, test } from "vitest";

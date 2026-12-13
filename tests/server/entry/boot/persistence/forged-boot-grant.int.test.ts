@@ -20,7 +20,7 @@ import { listEnabledAcrossOwners, readInstalledPluginSlugs } from "@orb/server/d
 import { migrateProseSlotVocab } from "@orb/server/domain/preset";
 import { createListSeedAccountIds, createSettleSessionSecret } from "@orb/server/domain/sessions";
 import { ensureSeedThemes, healLegacyBackgroundPins } from "@orb/server/domain/settings";
-import { reconcileOwnersMissingTimeline } from "@orb/server/domain/stats";
+import { reconcileOwnersMissingTimeline } from "@orb/server/domain/spend";
 import { reclaimInFlightOnBoot } from "@orb/server/domain/workloads";
 import { rehashProviderDefinitionsOnBoot } from "@orb/server/entry/boot";
 import { forged } from "@orb/testkit/iso";

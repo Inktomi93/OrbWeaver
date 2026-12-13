@@ -13,7 +13,7 @@ import { RETIRED_CANON_KIND } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import { characterStats, dailyStats, modelStats, ownerStats, spendLedger } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
-import { chunkBoundValues, isConstraintViolation } from "@orb/db/query";
+import { chunkBoundValues, isConstraintViolation, retainedCharacterSeatPredicate, retainedChatOwners } from "@orb/db/query";
 import type { CharacterId, ChatId, IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MODEL_PROVIDER_UNKNOWN, statsBucketStart } from "@orb/kit/stats-tally";
@@ -26,7 +26,6 @@ import { RETAINED_CHAT_OWNERS_ALIAS } from "../contract/retained-chat-accounting
 import { createOwnerAccums, foldCanonMessage, foldCanonSwipe, retiredSpendOf } from "../substrate/rebuild-rollups.ts";
 import { bumpStatsCanonVersion } from "./apply-delta.ts";
 import { retireCharacterCensus, shiftCharacterCensus } from "./character-census.ts";
-import { retainedCharacterSeatPredicate, retainedChatOwners } from "./owner-chat-scope.ts";
 import type { CanonSnapshot } from "./rebuild-from-canon.ts";
 import { canonUnchangedStatement, ownerCanonSnapshot, scanMessages, scanSwipes } from "./rebuild-from-canon.ts";
 import { settleRetainedChatRebase } from "./retained-chat-accounting.ts";
