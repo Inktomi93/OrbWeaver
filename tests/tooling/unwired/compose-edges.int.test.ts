@@ -27,6 +27,11 @@ const TREE = {
   ...offers("character", ["ReadCharacter"]),
   ...offers("regex", ["RunRegex"]),
   ...offers("word-lists", ["ReadWords"]),
+  ...offers("search", ["IndexCard"]),
+  // stats still sits in one folder, though the table splits its ledger into a base row
+  ...offers("stats", ["RecordSpend"]),
+  // an event emitter's type lives on a bus, which no domain declares
+  "packages/contracts/src/user-bus/index.ts": "export type EmitUserEvent = (userId: string) => void;",
   // preset declares a port of its own that character fills: an implement edge at the same rank
   [`${DOMAIN}/preset/contract/ports.ts`]: "export type CardPort = (id: string) => string;",
   [`${DOMAIN}/rpg/context.ts`]: [
@@ -36,16 +41,20 @@ const TREE = {
   [`${DOMAIN}/chat/context.ts`]: [
     'import type { SetPointer } from "../rpg/contract/ops.ts";',
     'import type { ReadWords } from "../word-lists/contract/ops.ts";',
-    "export interface ChatContext {\n  readonly setPointer: SetPointer;\n  readonly readWords: ReadWords;\n}",
+    'import type { RecordSpend } from "../stats/contract/ops.ts";',
+    'import type { EmitUserEvent } from "../../../../contracts/src/user-bus/index.ts";',
+    "export interface ChatContext {\n  readonly setPointer: SetPointer;\n  readonly readWords: ReadWords;\n  readonly recordSpend: RecordSpend;\n  readonly emitUserEvent: EmitUserEvent;\n  readonly roomId: string;\n}",
   ].join("\n"),
   [`${DOMAIN}/preset/context.ts`]: [
     'import type { CardPort } from "./contract/ports.ts";',
-    "export interface PresetContext {\n  readonly readCard: CardPort;\n}",
+    'import type { SetPointer } from "../rpg/contract/ops.ts";',
+    "export interface PresetContext {\n  readonly readCard: CardPort;\n  readonly setPointer: SetPointer;\n}",
   ].join("\n"),
   [`${DOMAIN}/character/context.ts`]: [
     'import type { ReadPreset } from "../preset/contract/ops.ts";',
     'import type { RunRegex } from "../regex/contract/ops.ts";',
-    "export interface CharacterContext {\n  readonly readPreset: ReadPreset;\n  readonly runRegex: RunRegex;\n}",
+    'import type { EmitUserEvent } from "../../../../contracts/src/user-bus/index.ts";',
+    "export interface CharacterContext {\n  readonly readPreset: ReadPreset;\n  readonly runRegex: RunRegex;\n  readonly emitUserEvent: EmitUserEvent;\n}",
   ].join("\n"),
   [`${DOMAIN}/regex/context.ts`]: [
     'import type { ReadCharacter } from "../character/contract/ops.ts";',
@@ -57,13 +66,21 @@ const TREE = {
     'import type { PresetContext } from "../../domain/preset/context.ts";',
     'import type { CharacterContext } from "../../domain/character/context.ts";',
     'import type { RegexContext } from "../../domain/regex/context.ts";',
-    ...["chat", "rpg", "preset", "character", "regex", "word-lists"].map(
+    ...["chat", "rpg", "preset", "character", "regex", "word-lists", "search", "stats"].map(
       (domain) => `import { ${domain.replace("-", "")}Service } from "${FROM_COMPOSE}/${domain}/service.ts";`,
     ),
     "export const rpg: RpgContext = { getMembership: chatService.getMembership };",
-    "export const chat: ChatContext = { setPointer: rpgService.setPointer, readWords: wordlistsService.readWords };",
-    "export const preset: PresetContext = { readCard: characterService.readCharacter };",
-    "export const character: CharacterContext = { readPreset: presetService.readPreset, runRegex: regexService.runRegex };",
+    "export const chat: ChatContext = {",
+    "  setPointer: rpgService.setPointer,",
+    "  readWords: wordlistsService.readWords,",
+    "  recordSpend: statsService.recordSpend,",
+    // a lower domain's bus answering a higher emitter is no event a higher domain listens to
+    "  emitUserEvent: regexService.runRegex,",
+    // a plain id from another domain's service is data handed through, no edge
+    "  roomId: rpgService.setPointer('room'),",
+    "};",
+    "export const preset: PresetContext = { readCard: characterService.readCharacter, setPointer: rpgService.setPointer };",
+    "export const character: CharacterContext = { readPreset: presetService.readPreset, runRegex: regexService.runRegex, emitUserEvent: searchService.indexCard };",
     "export const regex: RegexContext = { readCharacter: characterService.readCharacter };",
   ].join("\n"),
 };
@@ -72,13 +89,24 @@ test("each cross-domain op compose hands over is judged against the tier table a
   const root = await plantedTree(graphTree(TREE));
   const report = await shapesGraph({ root, ledger: [] }, () => undefined);
   expect(report.composeScope).toBe("whole merged program: 1 compose files");
-  expect(report.composeEdges.map(({ slot, provider, tiers, verdict }) => `${slot} <- ${provider} ${tiers} ${verdict}`).toSorted()).toEqual([
+  expect(
+    report.composeEdges
+      .map(({ slot, provider, tiers, verdict, awaits }) => `${slot} <- ${provider} ${tiers} ${verdict}${awaits.length > 0 ? ` ${awaits.join()}` : ""}`)
+      .toSorted(),
+  ).toEqual([
+    "character:emitUserEvent <- search entities/1 -> entities/1 event",
     // a lower band of the entities tier into a higher one, and back
     "character:readPreset <- preset entities/1 -> entities/1 refused-same-rank",
     "character:runRegex <- regex entities/0 -> entities/1 use",
+    "chat:emitUserEvent <- regex entities/0 -> rooms/0 refused-event",
     "chat:readWords <- word-lists word-lists (unplaced) -> rooms/0 unplaced",
-    "chat:setPointer <- rpg features/0 -> rooms/0 refused-upward",
+    // the ledger op would pass from the base row the table splits stats into
+    "chat:recordSpend <- stats aggregators/0 -> rooms/0 refused-until-split stats/write/",
+    // a feature's op would pass into chat's turn rows, never into its rooms remainder
+    "chat:setPointer <- rpg features/0 -> rooms/0 refused-until-split chat/assembly/,chat/memory/,chat/engine/,chat/verbs/compaction.ts,chat/verbs/memory-search.ts,chat/verbs/memory-strikes.ts,chat/verbs/turn.ts",
     "preset:readCard <- character entities/1 -> entities/1 implement",
+    // no split of preset or rpg makes a feature's op lawful in an entity
+    "preset:setPointer <- rpg features/0 -> entities/1 refused-upward",
     "regex:readCharacter <- character entities/1 -> entities/0 refused-upward",
     "rpg:getMembership <- chat rooms/0 -> features/0 use",
   ]);

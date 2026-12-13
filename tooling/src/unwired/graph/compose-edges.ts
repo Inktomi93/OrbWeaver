@@ -15,10 +15,12 @@ import {
   isObjectLiteralExpression,
   isPropertyAssignment,
   isShorthandPropertyAssignment,
+  isTypeAliasDeclaration,
 } from "@typescript/native/ast";
 import type { Symbol as NativeSymbol } from "@typescript/native/sync";
+import { SignatureKind } from "@typescript/native/sync";
 import type { DomainRank } from "../../floor/shared-facts/domain-tiers.ts";
-import { domainRankOf, ranksBelow } from "../../floor/shared-facts/domain-tiers.ts";
+import { DOMAIN_TIERS, domainRankOf, ranksBelow } from "../../floor/shared-facts/domain-tiers.ts";
 import type { NativeWorld } from "../native.ts";
 import { eachDescendant, lineOf } from "../native.ts";
 import { answer } from "./resolve.ts";
@@ -31,7 +33,7 @@ const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
 const CALL_LABEL = "call";
 
 /** An edge's verdict against DOMAIN_TIERS. */
-export const EDGE_VERDICTS = ["use", "implement", "refused-upward", "refused-same-rank", "unplaced"] as const;
+export const EDGE_VERDICTS = ["use", "implement", "event", "refused-event", "refused-upward", "refused-same-rank", "refused-until-split", "unplaced"] as const;
 export type EdgeVerdict = (typeof EDGE_VERDICTS)[number];
 
 /** One op a compose file hands from one domain to another. */
@@ -47,6 +49,8 @@ export interface ComposeEdge {
   /** `<provider tier>/<band> -> <consumer tier>/<band>`, or the unplaced side's folder. */
   readonly tiers: string;
   readonly verdict: EdgeVerdict;
+  /** For `refused-until-split`: the DOMAIN_TIERS sub-path rows the endpoint's folder awaits being split into. */
+  readonly awaits: readonly string[];
 }
 
 /** The census and its walk. */
@@ -149,18 +153,47 @@ function providerFiles(world: NativeWorld, candidates: readonly Candidate[]): re
   });
 }
 
-// The file declaring each value's slot type: the symbol of its contextual type, an alias's or a type literal's.
-function typeFiles(world: NativeWorld, candidates: readonly Candidate[]): readonly (string | null)[] {
+// Each value's slot type: the file declaring its symbol, an alias's or a type literal's; the alias's name; and whether a
+// value of it can be called, which makes it an op rather than data handed through.
+interface SlotType {
+  readonly file: string | null;
+  readonly alias: string | null;
+  readonly callable: boolean;
+}
+
+function slotTypes(world: NativeWorld, candidates: readonly Candidate[]): readonly SlotType[] {
   const types = world.contextualTypes(candidates.map(({ value }) => value));
   const symbols = world.batch(types.map((type) => (type === undefined ? answer<NativeSymbol | undefined>(undefined) : type.getSymbol.gen())));
-  return symbols.map((symbol) => filesOf(world, symbol)[0] ?? null);
+  const calls = world.batch(
+    types.map((type) => (type === undefined ? answer<readonly unknown[]>([]) : world.checker.getSignaturesOfType.gen(type, SignatureKind.Call))),
+  );
+  const declarations = world.batch(symbols.map((symbol) => symbol?.declarations[0]?.resolve.gen() ?? answer<Node | undefined>(undefined)));
+  return symbols.map((symbol, index) => {
+    const parent = declarations[index]?.parent;
+    return {
+      file: filesOf(world, symbol)[0] ?? null,
+      alias: parent !== undefined && isTypeAliasDeclaration(parent) ? parent.name.text : null,
+      callable: (calls[index]?.length ?? 0) > 0,
+    };
+  });
 }
 
 const rankLabel = (rank: DomainRank | null, domain: string): string => (rank === null ? `${domain} (unplaced)` : `${rank.tier}/${String(rank.band)}`);
 
-function verdictOf(provider: DomainRank | null, consumer: DomainRank | null, implement: boolean): EdgeVerdict {
+// An event emitter's type is an `Emit…` alias: the house names every bus's emit op so, in contracts and in domain contracts.
+const EVENT_EMITTER = /^Emit[A-Z]/u;
+
+// The consumer of an emitter is the domain that emits; the provider listens, or carries the bus that does.
+function verdictOf(
+  provider: DomainRank | null,
+  consumer: DomainRank | null,
+  { implement, event }: { readonly implement: boolean; readonly event: boolean },
+): EdgeVerdict {
   if (provider === null || consumer === null) {
     return "unplaced";
+  }
+  if (event) {
+    return ranksBelow(provider, consumer) ? "refused-event" : "event";
   }
   if (implement) {
     return "implement";
@@ -171,8 +204,72 @@ function verdictOf(provider: DomainRank | null, consumer: DomainRank | null, imp
   return ranksBelow(consumer, provider) ? "refused-upward" : "refused-same-rank";
 }
 
+// The sub-path rows DOMAIN_TIERS splits each folder into. An endpoint ranked by its bare folder while the table splits
+// that folder has not been split yet, so a refusal at it waits for the split rather than counting as upward debt.
+const SPLIT_ROWS: ReadonlyMap<string, readonly string[]> = Map.groupBy(
+  DOMAIN_TIERS.flatMap(({ bands }) => bands.flat()).filter((row) => row.includes("/")),
+  (row) => row.slice(0, row.indexOf("/")),
+);
+
+const LAWFUL: ReadonlySet<EdgeVerdict> = new Set<EdgeVerdict>(["use", "implement", "event"]);
+
+// The split rows that would make a refused edge lawful: an endpoint still ranked by its bare folder is tried at each row
+// the table splits that folder into, and a row counts when the edge passes from there.
+function awaitedSplits(from: DomainRank | null, to: DomainRank | null, kind: { readonly implement: boolean; readonly event: boolean }): readonly string[] {
+  const rowRank = (row: string): DomainRank | null => domainRankOf(`${DOMAIN_ROOT}${row}${row.endsWith("/") ? "index.ts" : ""}`);
+  const tried = (rank: DomainRank | null, judge: (rank: DomainRank | null) => EdgeVerdict): readonly string[] =>
+    rank === null || rank.row !== rank.folder ? [] : (SPLIT_ROWS.get(rank.folder) ?? []).filter((row) => LAWFUL.has(judge(rowRank(row))));
+  return [...tried(from, (rank) => verdictOf(rank, to, kind)), ...tried(to, (rank) => verdictOf(from, rank, kind))];
+}
+
 // A domain's rank at the file that speaks for it there, or at its folder when the file is a contracts area's.
 const rankAt = (file: string, domain: string): DomainRank | null => domainRankOf(file.startsWith(DOMAIN_ROOT) ? file : `${DOMAIN_ROOT}${domain}/index.ts`);
+
+// The edges one value makes: one per other domain its text names, judged at the two ranks.
+function edgesOf(
+  { label }: Candidate,
+  {
+    consumer,
+    consumerFile,
+    providerFiles: named,
+    type,
+    typeDomain,
+    domainNames,
+    at,
+  }: {
+    readonly consumer: string;
+    readonly consumerFile: string;
+    readonly providerFiles: readonly string[];
+    readonly type: SlotType;
+    readonly typeDomain: string | null;
+    readonly domainNames: ReadonlySet<string>;
+    readonly at: string;
+  },
+): readonly ComposeEdge[] {
+  const byDomain = new Map(
+    named.flatMap((file) => {
+      const domain = domainOfFile(file, domainNames);
+      return domain === null || domain === consumer ? [] : [[domain, file] as const];
+    }),
+  );
+  return [...byDomain].map(([provider, providerFile]): ComposeEdge => {
+    const from = rankAt(providerFile, provider);
+    const to = rankAt(consumerFile, consumer);
+    const kind = { implement: typeDomain === consumer, event: EVENT_EMITTER.test(type.alias ?? "") };
+    const verdict = verdictOf(from, to, kind);
+    const awaits = LAWFUL.has(verdict) ? [] : awaitedSplits(from, to, kind);
+    return {
+      at,
+      slot: `${consumer}:${label}`,
+      provider,
+      consumer,
+      typeDomain,
+      tiers: `${rankLabel(from, provider)} -> ${rankLabel(to, consumer)}`,
+      verdict: awaits.length > 0 ? "refused-until-split" : verdict,
+      awaits,
+    };
+  });
+}
 
 /** Census every cross-domain value the compose files hand over, over the session's merged program. */
 export function composeEdgesPass(world: NativeWorld): ComposeEdges {
@@ -181,34 +278,18 @@ export function composeEdgesPass(world: NativeWorld): ComposeEdges {
   const candidates = candidatesIn(sources);
   const slots = slotFiles(world, candidates);
   const providers = providerFiles(world, candidates);
-  const types = typeFiles(world, candidates);
-  const edges: ComposeEdge[] = [];
-  for (const [index, { value, label }] of candidates.entries()) {
+  const types = slotTypes(world, candidates);
+  const edges = candidates.flatMap((candidate, index): readonly ComposeEdge[] => {
     const consumerFile = (slots[index] ?? []).find((file) => domainOfFile(file, domainNames) !== null);
     const consumer = consumerFile === undefined ? null : domainOfFile(consumerFile, domainNames);
-    if (consumerFile === undefined || consumer === null) {
-      continue;
+    const type = types[index];
+    const typeDomain = domainOfFile(type?.file ?? null, domainNames);
+    // A plain id, string or wire shape handed through is no dependency: only an op or a domain's own type makes an edge.
+    if (consumerFile === undefined || consumer === null || type === undefined || (typeDomain === null && !type.callable)) {
+      return [];
     }
-    const typeDomain = domainOfFile(types[index] ?? null, domainNames);
-    const byDomain = new Map(
-      (providers[index] ?? []).flatMap((file) => {
-        const domain = domainOfFile(file, domainNames);
-        return domain === null || domain === consumer ? [] : [[domain, file] as const];
-      }),
-    );
-    for (const [provider, providerFile] of byDomain) {
-      const from = rankAt(providerFile, provider);
-      const to = rankAt(consumerFile, consumer);
-      edges.push({
-        at: `${world.siteOf(value).file}:${String(lineOf(value))}`,
-        slot: `${consumer}:${label}`,
-        provider,
-        consumer,
-        typeDomain,
-        tiers: `${rankLabel(from, provider)} -> ${rankLabel(to, consumer)}`,
-        verdict: verdictOf(from, to, typeDomain === consumer),
-      });
-    }
-  }
+    const at = `${world.siteOf(candidate.value).file}:${String(lineOf(candidate.value))}`;
+    return edgesOf(candidate, { consumer, consumerFile, providerFiles: providers[index] ?? [], type, typeDomain, domainNames, at });
+  });
   return { scope: `whole merged program: ${String(sources.length)} compose files`, edges };
 }
