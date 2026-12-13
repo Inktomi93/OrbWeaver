@@ -77,7 +77,8 @@ export async function requireHost(ctx: GuardCtx, principal: Principal, chatId: C
 
 /** The same nominee/resumption authority gates both admission and the actual transfer. A pending accept also needs the
  *  nominating host: the present host is the one who nominated, since only the host nominates and the swap clears the
- *  nomination, and a host who left, was disabled or was deleted stands as departed, so their offer lapses. */
+ *  nomination, and a host who left, was disabled or was deleted stands as departed, so their offer lapses. A host's
+ *  leave clears the nomination, so a room with no nomination and no present host refuses as a lapsed offer too. */
 export async function requireHandoffAcceptance(ctx: HandoffGuardCtx, principal: Principal, chatId: ChatId): Promise<HandoffAcceptance> {
   const { admission } = await requireParticipant(ctx, principal, chatId);
   const resumable = await loadHandoffResumption(ctx.db, chatId);
@@ -88,14 +89,22 @@ export async function requireHandoffAcceptance(ctx: HandoffGuardCtx, principal: 
     return { kind: "resume", resumption: resumable, admission };
   }
   const pending = await loadPendingHandoff(ctx.db, chatId);
+  const participants = await loadParticipants(ctx.db, chatId);
+  if (pending.kind === "none" && hostSeatOf(participants) === undefined) {
+    throw handoffLapsed(chatId);
+  }
   if (pending.kind === "none" || pending.nomineeUserId !== principal.userId) {
     throw new ChatOperationError(CHAT_OP_CODES.notTurnOwner, `chat ${chatId}: only the nominated member may accept the host handoff`);
   }
-  const consent = await hostConsentOf(ctx, await loadParticipants(ctx.db, chatId));
+  const consent = await hostConsentOf(ctx, participants);
   if (consent.kind !== "consents") {
-    throw new ChatOperationError(CHAT_OP_CODES.handoffHostGone, `chat ${chatId}: the host who nominated you is no longer hosting, so the handoff lapsed`);
+    throw handoffLapsed(chatId);
   }
   return { kind: "pending", offer: pending.offer, admission, outgoingHostUserId: consent.hostUserId };
+}
+
+function handoffLapsed(chatId: ChatId): ChatOperationError {
+  return new ChatOperationError(CHAT_OP_CODES.handoffHostGone, `chat ${chatId}: the host who nominated you is no longer hosting, so the handoff lapsed`);
 }
 
 /**

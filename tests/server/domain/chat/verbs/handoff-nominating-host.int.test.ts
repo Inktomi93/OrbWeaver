@@ -42,13 +42,13 @@ async function hostOf(root: ServerTestHarness, room: NominatedRoom): Promise<rea
   return participants.filter((seat) => seat.role === "host" && seat.leftSeq === null).map((seat) => seat.userId);
 }
 
-test("a host's self-leave clears their nomination, and the nominee's accept is refused", async () => {
+test("a host's self-leave clears their nomination, and the nominee's accept is refused as a lapsed offer", async () => {
   await using root = await createServerHarness(MULTI_HUMAN);
   const room = await nominatedRoom(root);
   await root.services.chat.selfLeave({ principal: room.host, chatId: room.chatId });
   expect((await root.services.chat.getChat({ principal: room.nominee, chatId: room.chatId })).pendingHostUserId).toBeNull();
   await expect(root.services.chat.acceptHostHandoff({ principal: room.nominee, chatId: room.chatId })).rejects.toMatchObject({
-    code: CHAT_OP_CODES.notTurnOwner,
+    code: CHAT_OP_CODES.handoffHostGone,
   });
   expect(await hostOf(root, room)).toEqual([]);
 });
@@ -62,6 +62,10 @@ test("a host's kick of their own seat is refused, so the host stays seated and t
   expect(await hostOf(root, room)).toEqual([room.host.userId]);
   await root.services.chat.acceptHostHandoff({ principal: room.nominee, chatId: room.chatId });
   expect(await hostOf(root, room)).toEqual([room.nominee.userId]);
+  // With a present host and no nomination, an accept is refused as not the nominee, not as a lapsed offer.
+  await expect(root.services.chat.acceptHostHandoff({ principal: room.host, chatId: room.chatId })).rejects.toMatchObject({
+    code: CHAT_OP_CODES.notTurnOwner,
+  });
 });
 
 test("a disabled host's nomination is refused, and the same nomination is accepted once the host is enabled again", async () => {
