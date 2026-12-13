@@ -29,7 +29,7 @@ Work in this order. Each step leaves the evidence the next one reads.
 2. Plan. Split the sites into mechanical and hand-judged, and write the plan file.
 3. Fixtures. Write the cases before the transform, near-miss no-ops included.
 4. Transform. Write the rule and the edits until the fixtures pass.
-5. Dry run. Reconcile the changed-file set against the census, read the diff, and trial the edits in a throwaway snapshot.
+5. Dry run. Reconcile the matched keys against the checker census and the `rg` count, read the diff, and trial the edits in a throwaway snapshot.
 6. Assert. Prove each site of a type change with the type checker.
 7. Apply. Run it, rerun it as a no-op, then format, typecheck, lint and test.
 8. Close. Turn on a lint rule at zero, and hand the hand-judged sites to a lane.
@@ -50,6 +50,7 @@ rg --count-matches '<regex>' --type ts <paths>
 - Explain every difference between the two counts. A comment, a string or a local function with the same name is a common cause.
 - When the shape depends on a binding or a type, run `pnpm unwired graph-sites` as the second method. It lists sites from the TypeScript 7.1 checker, keyed as the plan keys them. `reference/hiding-shapes.md` holds the command, the shapes a syntax census misses and the shapes the checker misses.
 - Reconcile the two censuses by site key, and explain each key on one side only.
+- The ast-grep census scopes the work. It is the engine the codemod runs on, so it cannot check the codemod's own matches. At the dry run, reconcile the codemod's matched keys against `graph-sites` and the `rg` count, never against the ast-grep census alone.
 - To count inside the engine, with the workflow's own selectors, add a census step: `forEachFile(selector, astGrep(rules, { byFile: true }))`. `reference/workflow.md` shows it under "Census step".
 - Keep the outputs. The dry run reconciles against them.
 
