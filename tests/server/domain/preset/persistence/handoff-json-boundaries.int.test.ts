@@ -1,9 +1,10 @@
 // @subject packages/server/src/domain/preset/persistence/handoff-copy-write.ts
 
+import { HOST_ROLES } from "@orb/contracts/identity";
 import { DEFAULT_PROMPT_CONFIG, PROMPT_CONFIG_SCHEMA_VERSION, promptConfigSchema } from "@orb/contracts/preset";
 import { chatParticipants, presets, rpgGames } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { handoffActors } from "../../chat/substrate/handoff.fixtures.ts";
 
 for (const corruption of ["future-version", "bad-sections"] as const) {
@@ -37,7 +38,7 @@ for (const corruption of ["future-version", "bad-sections"] as const) {
       await harness.db
         .select({ userId: chatParticipants.userId })
         .from(chatParticipants)
-        .where(and(eq(chatParticipants.chatId, actors.chat.id), eq(chatParticipants.role, "host"), isNull(chatParticipants.leftSeq))),
+        .where(and(eq(chatParticipants.chatId, actors.chat.id), inArray(chatParticipants.role, HOST_ROLES), isNull(chatParticipants.leftSeq))),
     ).toEqual([{ userId: actors.host.userId }]);
     expect(await harness.db.select({ gmPresetId: rpgGames.gmPresetId }).from(rpgGames).where(eq(rpgGames.chatId, actors.chat.id))).toEqual([
       { gmPresetId: source.id },

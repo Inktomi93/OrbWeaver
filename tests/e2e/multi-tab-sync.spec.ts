@@ -1,6 +1,6 @@
 // Passive two-tab smoke: a known room renamed in A must update B without reload.
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+
+import { characterHandleSchema } from "@orb/contracts/character";
 import { CHAT_LIST_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
 import { gotoChatsList, renameFirstChatViaRowKebab } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
@@ -8,7 +8,7 @@ import { WAIT_SHORT_MS, WAIT_SURFACE_MS, WAIT_UI_MS } from "./support/timeouts.t
 import { deleteChat, mintFreshCharacter, removeCharacter, startGroupChat, trpc } from "./support/trpc.ts";
 
 test("rename in tab A propagates live to tab B's list via the user-bus", { tag: "@smoke" }, async ({ page, context }) => {
-  const characterId = await mintFreshCharacter(castId<CharacterHandle>("e2e-passive-sync"), "Passive Sync", "A known sync greeting.");
+  const characterId = await mintFreshCharacter(characterHandleSchema.parse("e2e-passive-sync"), "Passive Sync", "A known sync greeting.");
   const title = "Smoke passive sync original";
   const { id: chatId } = await startGroupChat({ characterIds: [characterId], title });
   try {

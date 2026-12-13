@@ -7,6 +7,7 @@ import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { InstrumentArtifactMetadata } from "@orb/tooling/floor/artifacts/artifact-out";
 import { beginInstrumentRun, finishInstrumentRun, registerInstrumentArtifact } from "@orb/tooling/floor/artifacts/artifact-out";
+import { runIdSchema } from "@orb/tooling/floor/artifacts/run-retention";
 import type { BrowserDiagnostic } from "@orb/tooling/floor/browser/browser-diagnostics";
 import { summarizeOrbConsoleCompleteness } from "@orb/tooling/floor/browser/browser-diagnostics";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
@@ -232,7 +233,12 @@ async function openSlot(
   await writeFile(join(dir, ".inflight"), `${JSON.stringify({ startedAt: PLANTED_STARTED_AT })}\n`);
   return {
     dir,
-    completion: { slot: { instrument: "snap", runId, dir, relDir: join("reports", "runs", "snap", runId), racing }, root, exit: EXIT.clean, error: null },
+    completion: {
+      slot: { instrument: "snap", runId: runIdSchema.parse(runId), dir, relDir: join("reports", "runs", "snap", runId), racing },
+      root,
+      exit: EXIT.clean,
+      error: null,
+    },
   };
 }
 

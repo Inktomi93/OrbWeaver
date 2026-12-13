@@ -21,8 +21,8 @@ import type { PortableImportOutcome, PortableKind } from "@orb/contracts/portabi
 import { exportCharacterPath, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import { themeBackgroundSchema } from "@orb/contracts/theme";
 import { ASSET_SCHEME, assetIdsInContent } from "@orb/kit/content";
-import type { AssetId, CharacterHandle, CharacterId, ChatId, UserId } from "@orb/kit/ids";
-import { castId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import type { AssetId, CharacterId, ChatId, UserId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { slugifyHandle } from "@orb/kit/slug";
 import { buildChatBundleFile, CHAT_BUNDLE_EXT, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
 import { createSeededIds } from "@orb/testkit/iso";
@@ -48,7 +48,7 @@ const SOURCE_ID_CURSOR = 2 ** 29;
 const THIRD_BOX_ID_CURSOR = 2 ** 30;
 const PNG = "image/png";
 /** A handle the owner chose, which is not the slug of the character's name. */
-const CHOSEN_HANDLE = castId<CharacterHandle>("lantern-warden");
+const CHOSEN_HANDLE = characterHandleSchema.parse("lantern-warden");
 const CHARACTER_NAME = "Keeper";
 
 test("a chat restores with its character when the character's handle is not the slug of its name", { tags: ["slow"] }, async () => {
@@ -116,7 +116,7 @@ test("a carried handle that is not a minted slug restores under the name slug, a
   expect({ outcome, handles }).toEqual({ outcome: { ok: true, created: true }, handles: ["wanderer"] });
   await seedTranscript(target, {
     ownerId: target.ownerId,
-    characterHandles: [castId<CharacterHandle>("wanderer")],
+    characterHandles: [characterHandleSchema.parse("wanderer")],
     lines: [{ role: "user", content: "Where does the ring end?" }],
   });
   expect((await exportLibrary(target, ["character", "chat"])).byteLength).toBeGreaterThan(0);
@@ -182,7 +182,7 @@ test("a chat re-links to a character whose handle slugifyHandle minted, however 
   }
   const lines = [{ role: "user", content: "Who keeps the index?" }] as const;
   for (const handle of handles) {
-    await seedTranscript(root, { ownerId: root.ownerId, characterHandles: [castId<CharacterHandle>(handle)], lines });
+    await seedTranscript(root, { ownerId: root.ownerId, characterHandles: [characterHandleSchema.parse(handle)], lines });
   }
   const restored = await Promise.all(names.map(async (name) => (await charactersNamed(root, name))[0]));
 
@@ -240,10 +240,10 @@ test("a restored chat binds to the existing character its card deduped onto, und
     signal: new AbortController().signal,
     principal: owner,
     characterId: created.id,
-    input: { handle: castId<CharacterHandle>("gatekeeper") },
+    input: { handle: characterHandleSchema.parse("gatekeeper") },
   });
   const lines = [{ role: "user", content: "How many gates tonight?" }] as const;
-  await seedTranscript(source, { ownerId: source.ownerId, characterHandles: [castId<CharacterHandle>("gatekeeper")], lines });
+  await seedTranscript(source, { ownerId: source.ownerId, characterHandles: [characterHandleSchema.parse("gatekeeper")], lines });
   const bundle = await exportLibrary(source, ["character", "chat"]);
 
   await using target = await signedInBox();
@@ -301,7 +301,7 @@ test("a chat bundle naming a synthetic group character's handle never binds to t
     principal: owner,
     input: createCharacterSchema.parse({ handle: "host", name: "Host", description: "Hosts a room." }),
   });
-  await seedTranscript(root, { ownerId: root.ownerId, characterHandles: [castId<CharacterHandle>("host")], lines: [{ role: "user", content: "hello" }] });
+  await seedTranscript(root, { ownerId: root.ownerId, characterHandles: [characterHandleSchema.parse("host")], lines: [{ role: "user", content: "hello" }] });
   const [room] = (await (await root.internalCallerFor(root.ownerId)).chat.listChats({ characterId: hostCard.id })).items;
   if (room === undefined) {
     throw new Error("the transcript import landed no room");
@@ -357,7 +357,7 @@ test("a seat's card identity resolves only inside the importing account", { tags
     signal: new AbortController().signal,
     principal: await root.principalFor(root.ownerId),
     characterId: keeper.id,
-    input: { handle: castId<CharacterHandle>("keeper-elsewhere") },
+    input: { handle: characterHandleSchema.parse("keeper-elsewhere") },
   });
   const ownCopy = await chat.importFile(root.ownerId, { filename: `elsewhere/own${CHAT_BUNDLE_EXT}`, bytes: exported.bytes });
   expect({
@@ -735,7 +735,9 @@ test("a card's background travels in its export and re-links by content, never o
     const caller = await target.internalCallerFor(userId);
     const [restored] = (await caller.character.list({})).items.filter((item) => item.name === CHARACTER_NAME);
     const override = restored === undefined ? null : (await caller.character.get({ characterId: restored.id })).backgroundOverride;
-    return override === null ? null : { kind: override.kind, resolves: (await target.services.assets.assetCasRefById(castId(override.assetId)))?.hash ?? null };
+    return override === null
+      ? null
+      : { kind: override.kind, resolves: (await target.services.assets.assetCasRefById(typeIdSchema(ID_PREFIX.asset).parse(override.assetId)))?.hash ?? null };
   };
   // The member never signed in, so holds no plates; the owner's seeded copy of the plate must stay out of reach.
   const member = await target.actor();

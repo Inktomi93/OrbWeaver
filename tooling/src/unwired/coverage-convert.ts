@@ -13,9 +13,9 @@ import type { IstanbulMap } from "./coverage-merge.ts";
 import { isHarnessProcess, istanbulMapSchema } from "./coverage-merge.ts";
 
 // `NODE_V8_COVERAGE` writes one file per process, each with every script that process compiled.
-const nodeDumpSchema = z.object({ result: z.array(z.object({ url: z.string(), functions: z.array(functionCoverageSchema) })) });
+const nodeDumpSchema = z.object({ result: z.array(z.object({ url: z.string(), functions: z.array(functionCoverageSchema) }).strip()) }).strip();
 // The fields the converter needs; the original text it reads from the absolute source paths, not from sourcesContent.
-const sourceMapSchema = z.object({ version: z.number(), names: z.array(z.string()), sources: z.array(z.string()), mappings: z.string() });
+const sourceMapSchema = z.object({ version: z.number(), names: z.array(z.string()), sources: z.array(z.string()), mappings: z.string() }).strip();
 
 // The inline map `packages/client/vite.config.ts` writes under the command: the last line of each chunk.
 const INLINE_MAP = /\n\/\/# sourceMappingURL=data:application\/json;(?:charset=utf-8;)?base64,([A-Za-z0-9+/=]+)\s*$/u;
@@ -30,7 +30,7 @@ const readJsonFiles = (dir: string): readonly unknown[] =>
 // `.then((m) => __toESM(m.default, 1))`. Their source-map positions land on the import expression, so they match no
 // source function and a hit on one would read as unmatched.
 const SYNTHETIC_ARROW = /__vitePreload\(\s*(?=(?:async\s*)?\()|\.then\(\s*(?=\(\w+\)\s*=>\s*(?:\/\*[^*]*\*\/\s*)?__toESM\()/gu;
-const nodeStartSchema = z.object({ start: z.number() });
+const nodeStartSchema = z.object({ start: z.number() }).strip();
 
 /** Offsets where {@link SYNTHETIC_ARROW}'s arrows start in `code`. */
 function syntheticArrowStarts(code: string): ReadonlySet<number> {

@@ -16,13 +16,11 @@ import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Principal } from "@orb/contracts/identity";
-import { OWNER_HANDLES_KEY } from "@orb/contracts/identity";
+import { handleSchema, OWNER_HANDLES_KEY } from "@orb/contracts/identity";
 import type { LocalLightQueryWorker } from "@orb/contracts/inference";
 import { LOCAL_LIGHT_SEED_ROWS } from "@orb/contracts/inference";
 import { createBuddyDb, createDb, runMigrations } from "@orb/db";
 import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { buildCardEmbedText, DEFAULT_CHARACTER_CARDS } from "@orb/server/domain/character";
 import { createSessionsRolePolicy } from "@orb/server/domain/sessions";
 import { createHostPrincipalResolver } from "@orb/server/entry/auth";
@@ -49,8 +47,8 @@ const SEARCH_RETRY_MS = 100;
 const SEARCH_GIVE_UP_MS = 60_000;
 const KIB_PER_GIB = 1_048_576;
 const GIB_DIGITS = 3;
-const OWNER = castId<Handle>("measure-owner");
-const JOINER = castId<Handle>("measure-joiner");
+const OWNER = handleSchema.parse("measure-owner");
+const JOINER = handleSchema.parse("measure-joiner");
 
 function flag(name: string): string | undefined {
   const prefix = `--${name}=`;

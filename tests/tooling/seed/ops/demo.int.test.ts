@@ -5,6 +5,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { handleSchema } from "@orb/contracts/identity";
 import {
   assets,
   characterRegexScripts,
@@ -22,8 +23,6 @@ import {
 } from "@orb/db";
 import { assetUsedAs } from "@orb/db/query";
 import { NoConnectionError } from "@orb/inference";
-import type { Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { createHostPrincipalResolver } from "@orb/server/entry/auth";
 import { freshBuddyDb, freshDb } from "@orb/testkit/node/composed";
 import { expect, test } from "@orb/testkit/tooling";
@@ -88,7 +87,7 @@ test("seed:demo populates the marquee demo shapes against a fresh db", async () 
   // Two humans exist (owner + the seeded companion).
   const humans = await db.select({ id: users.id }).from(users).where(eq(users.kind, "human"));
   expect(humans.length).toBeGreaterThanOrEqual(2);
-  const companionId = await result.built.sessions.resolveHandle(castId<Handle>("companion"));
+  const companionId = await result.built.sessions.resolveHandle(handleSchema.parse("companion"));
   expect(companionId).not.toBeNull();
 
   // A solo chat AND a group chat.

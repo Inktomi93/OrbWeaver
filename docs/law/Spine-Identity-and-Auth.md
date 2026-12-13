@@ -55,7 +55,10 @@ Code comments cite the numbered invariants below as "invariant N":
    an equality, a `switch` discriminant or case label, a membership read (`includes`, `indexOf`, `has`, `get`), a
    keyed lookup and an `in` test whose operand the checker types as a `UserRole` or `ParticipantRole`, whatever the
    field, variable or constant is named, including an alias, a branded, optional or nullable form and the union
-   inferred from the role schema; `tests/tooling/eslint-role-comparison.test.ts` plants each shape. A role widened to
+   inferred from the role schema; `tests/tooling/eslint-role-comparison.test.ts` plants each shape. A drizzle
+   comparison on a role column takes its roles from `HOST_ROLES`, `OWNER_ROLES` or a list the kernel hands in, and
+   `orb/no-role-comparison` refuses a role literal, a role-typed value, an inline array of roles or a `const` bound to
+   one passed beside that column. A role widened to
    `string` is no longer a role to the checker; keep role values typed. `roster` in this doc names the code-level
    `chat_participants` membership (`packages/server/src/domain/chat/verbs/participants.ts`, `packages/server/src/domain/chat/substrate/participants-host.ts`,
    `participants-humans.ts`). It is not the user-facing Roster, which names the saved

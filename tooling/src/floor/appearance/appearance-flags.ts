@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { z } from "zod";
 import { isPlainObject } from "../browser/page-validate.ts";
 import type { AppearancePatch } from "./appearance.ts";
 import { mergeAppearancePatches } from "./appearance.ts";
@@ -19,9 +20,12 @@ export const FULL_MOTION_PATCH: AppearancePatch = { reducedMotion: "system" };
 const PRESETS_PATH = new URL("./appearance-presets.json", import.meta.url);
 const DEFAULTS_PRESET = "defaults";
 
-interface PresetFile {
-  readonly presets?: Record<string, { readonly why?: string; readonly appearance?: unknown }>;
-}
+// The catalogue is authored beside this reader, so every key is declared and a misspelt one refuses.
+const presetFileSchema = z.strictObject({
+  "$schema-note": z.string().optional(),
+  presets: z.record(z.string(), z.strictObject({ why: z.string().optional(), appearance: z.unknown().optional() })).optional(),
+});
+type PresetFile = z.infer<typeof presetFileSchema>;
 
 /** Refuse keys the shared schema strips and values its `.catch()` clauses would silently replace. A
  * probe arm is evidence about the requested value, so schema self-healing here would be a false receipt.
@@ -54,7 +58,7 @@ export function validateAppearancePatch(patch: AppearancePatch, source: string):
 function readPresetFile(): PresetFile | null {
   // null means the presets file is missing or unparseable; loadAppearancePreset turns null into an { error } that applyAppearanceFlag pushes onto the CLI errors (ARG ERROR, EXIT.misuse), so the first use refuses. Ends if loadAppearancePreset stops refusing on null.
   try {
-    return JSON.parse(readFileSync(PRESETS_PATH, "utf8")) as PresetFile;
+    return presetFileSchema.parse(JSON.parse(readFileSync(PRESETS_PATH, "utf8")));
   } catch {
     return null;
   }

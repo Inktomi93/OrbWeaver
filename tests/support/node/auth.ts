@@ -3,9 +3,8 @@
 
 import { readFile } from "node:fs/promises";
 import type { AuthMode, Principal, ViewerView } from "@orb/contracts/identity";
-import { AUTH_MODES, CSRF_HEADER, viewerViewSchema } from "@orb/contracts/identity";
+import { AUTH_MODES, CSRF_HEADER, externalIdSchema, viewerViewSchema } from "@orb/contracts/identity";
 import type { ExternalId, Handle, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import type { JWTPayload } from "jose";
 import type { TestAPI, TestFunction } from "vitest";
 import { z } from "zod";
@@ -28,7 +27,7 @@ export { beginOidcLogin, cookieHeader, finishOidcLogin, forwardHeaders, SignInRe
 const VIEWER_ROUTE = "/api/trpc/sessions.me";
 const SUBJECT_PREFIX = "subject";
 /** The SSO subject the owner row binds on its first SSO sign-in. */
-const OWNER_SUBJECT = castId<ExternalId>("auth-door-owner-subject");
+const OWNER_SUBJECT = externalIdSchema.parse("auth-door-owner-subject");
 // The local password every door-minted account carries.
 const SIGN_IN_PASSWORD = "auth-door-member-password";
 
@@ -101,7 +100,7 @@ export interface AuthSubject {
 
 /** Mint a member through the harness verbs, carrying both a local password and a bound SSO subject. */
 export async function mintMember(root: AuthModeRoot, spec: Omit<ActorSpec, "password" | "externalId"> = {}): Promise<AuthSubject> {
-  const subject = castId<ExternalId>(root.ids.next(SUBJECT_PREFIX));
+  const subject = externalIdSchema.parse(root.ids.next(SUBJECT_PREFIX));
   const row = await root.actor({ ...spec, password: SIGN_IN_PASSWORD, externalId: subject });
   return { userId: row.id, handle: row.handle, password: SIGN_IN_PASSWORD, subject };
 }

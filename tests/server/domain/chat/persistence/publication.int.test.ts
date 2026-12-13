@@ -3,14 +3,13 @@
 // The emitter's claim is a raw unexecuted statement by contract, so the durable append suite builds one here.
 
 import type { ChatLivePublish } from "@orb/contracts/chat";
-import type { ProviderId } from "@orb/contracts/inference";
-import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { chatEvents, chats } from "@orb/db";
 import { batchStmt } from "@orb/db/query";
 import { databaseHandle } from "@orb/db/wiring-driver";
 import { statementToken } from "@orb/db/wiring-owner";
 import type { ChatTurnId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { createChatBus, createChatPublication } from "@orb/server/domain/chat";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -79,7 +78,7 @@ test("a delta from a turn the bus never saw start, or a continue with no body to
     chatId,
     turnId: continued,
     api: null,
-    provider: castId<ProviderId>(CUSTOM_OPENAI_PROVIDER_ID),
+    provider: providerIdSchema.parse(CUSTOM_OPENAI_PROVIDER_ID),
     model: "a-model",
     speakerCharacterId: null,
   } as const;

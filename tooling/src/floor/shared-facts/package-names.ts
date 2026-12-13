@@ -1,5 +1,5 @@
-// The package a directory belongs to: the first manifest at or above it that names one. It loads no compiler, so the
-// TypeScript 7.1 graph and the TypeScript 6 lint rules name a library's package by the one walk (D357).
+// The package manifest facts the tools read: the package a directory belongs to, and a manifest's exports map. It loads
+// no compiler, so the TypeScript 7.1 graph and the TypeScript 6 lint rules name a library's package by the one walk (D357).
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -39,3 +39,10 @@ export function namedManifest(directory: string): NamedManifest | null {
 /** The name of the package a directory belongs to: the first manifest at or above it that names one. Both compilers name a
  *  library by this, the TypeScript 6 side from its file's directory and the 7.1 side from the program's package directory. */
 export const packageNameOf = (directory: string): string | null => namedManifest(directory)?.name ?? null;
+
+const ManifestExports = z.object({ exports: z.record(z.string(), z.unknown()).optional() }).strip();
+
+/** The `exports` map of the manifest at `path`, each target left for its reader to narrow; a manifest with none reads as empty. */
+export function manifestExports(path: string): Readonly<Record<string, unknown>> {
+  return ManifestExports.parse(JSON.parse(readFileSync(path, "utf8"))).exports ?? {};
+}

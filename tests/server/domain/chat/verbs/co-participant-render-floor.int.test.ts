@@ -12,12 +12,12 @@ import type { AssetKind, VariantKind } from "@orb/contracts/assets";
 import { BLOB_ROUTE, variantKindSchema } from "@orb/contracts/assets";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, handleSchema } from "@orb/contracts/identity";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import { contentSpanRaw } from "@orb/kit/content";
 import { HTTP_STATUS } from "@orb/kit/http-status";
-import type { AssetId, ChatId, Handle, MessageId, PersonaId, UserId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import type { AssetId, ChatId, MessageId, PersonaId, UserId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -104,7 +104,7 @@ async function openRoom(): Promise<Room & AsyncDisposable> {
 }
 
 async function admit(room: Room, handle: string, visibility: "full" | "from-join", chatId: ChatId = room.chatId): Promise<Member> {
-  const signedIn = await signedInMember(room.root, castId<Handle>(handle));
+  const signedIn = await signedInMember(room.root, handleSchema.parse(handle));
   const guest = await room.root.principalFor(signedIn.id);
   const invite = await seedChatInvite(room.root, { principal: room.host, chatId, input: { invitedHandle: guest.handle } });
   await seedInvitedChatParticipant(room.root, { principal: guest, inviteId: invite.inviteId });
@@ -216,7 +216,7 @@ test("a disabled owner's character, persona and attachment art stops serving to 
   const attachment = await store(room.root, room.host, "attachment");
   await say(room, room.host, "", [attachment.assetId]);
   const viewer = await admit(room, "floor-watcher", "full");
-  const outsiderLogin = await signedInMember(room.root, castId<Handle>("floor-outsider"));
+  const outsiderLogin = await signedInMember(room.root, handleSchema.parse("floor-outsider"));
   const outsider = { principal: await room.root.principalFor(outsiderLogin.id), cookie: outsiderLogin.cookie };
   const ownCharacter = await room.root.services.character.create({
     principal: outsider.principal,

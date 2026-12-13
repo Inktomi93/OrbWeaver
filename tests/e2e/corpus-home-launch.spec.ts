@@ -1,7 +1,7 @@
 // Home on the committed corpus: the first-run gate stays shut, and rooms launch from Characters and the temp-chat tile.
 
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { characterHandleSchema } from "@orb/contracts/character";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { SECTION_LABELS } from "@orb/testkit/ct";
 import type { Page, Response } from "@playwright/test";
 import { z } from "zod";
@@ -22,7 +22,7 @@ import { batchResultData, mintFreshCharacter, removeCharacter } from "./support/
 
 const startedChat = z.object({ chat: z.object({ id: typeIdSchema(ID_PREFIX.chat) }) });
 const UNSENT_LINE = "a line I have not sent yet";
-const PROBE_HANDLE = castId<CharacterHandle>("e2e-home-launch");
+const PROBE_HANDLE = characterHandleSchema.parse("e2e-home-launch");
 const PROBE_NAME = "Home Launch Probe";
 const PROBE_GREETING = "The night market hums.";
 

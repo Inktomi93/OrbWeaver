@@ -1,11 +1,10 @@
 // The login constant-time floor over the real login route: an unknown handle and an SSO-only row each run the
 // root's password verifier against its dummy hash, and that hash has the stored format a real row's password_hash column holds.
 // @subject packages/server/src/domain/sessions/verbs/authenticate.ts
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, externalIdSchema, handleSchema } from "@orb/contracts/identity";
 import { users } from "@orb/db";
 import { HTTP_STATUS } from "@orb/kit/http-status";
-import type { ExternalId, Handle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { Handle } from "@orb/kit/ids";
 import type { SessionsCryptoOps } from "@orb/server/domain/sessions";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -17,9 +16,9 @@ import { vi } from "vitest";
 type PasswordVerifier = ReturnType<SessionsCryptoOps["createPasswordHasher"]>;
 
 const LAN_PEER = "192.168.1.55";
-const MEMBER_HANDLE = castId<Handle>("floor-member");
-const SSO_HANDLE = castId<Handle>("floor-sso-member");
-const UNKNOWN_HANDLE = castId<Handle>("floor-nobody");
+const MEMBER_HANDLE = handleSchema.parse("floor-member");
+const SSO_HANDLE = handleSchema.parse("floor-sso-member");
+const UNKNOWN_HANDLE = handleSchema.parse("floor-nobody");
 const PASSWORD = "login-timing-floor-password";
 const WRONG_PASSWORD = "login-timing-floor-wrong-guess";
 const STORED_SEPARATOR = "$";
@@ -141,7 +140,7 @@ test("an SSO-only row runs the verifier against the live-format dummy hash", asy
   await using box = await observedLocalRoot();
   const liveFormat = await liveFormatOf(box);
   const provisioned = await box.root.app.sessions.provisionIdentity(
-    { externalId: castId<ExternalId>("floor-sso-subject"), externalIssuer: null, handle: SSO_HANDLE, groups: [], email: null },
+    { externalId: externalIdSchema.parse("floor-sso-subject"), externalIssuer: null, handle: SSO_HANDLE, groups: [], email: null },
     { ownerClaimProven: false },
   );
   expect(provisioned).toMatchObject({ outcome: "provisioned", enabled: true });

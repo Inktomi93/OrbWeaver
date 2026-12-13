@@ -13,6 +13,7 @@
 // over `--appearance-preset`.
 
 import { readFileSync } from "node:fs";
+import { z } from "zod";
 import type { NavMethod } from "./nav.ts";
 
 /** One expanded action: the exact `{method, target}` pair every probe's nav queue carries. Each CLI maps it
@@ -35,16 +36,19 @@ const PRESETS_PATH = new URL("./panel-presets.json", import.meta.url);
  *  preset that could navigate would silently move the surface the run claims to be measuring. */
 const PRESET_METHODS: readonly NavMethod[] = ["panel"];
 
-interface PresetFile {
-  readonly presets?: Record<string, { readonly why?: string; readonly nav?: unknown }>;
-}
+// The catalogue is authored beside this reader, so every key is declared and a misspelt one refuses.
+const presetFileSchema = z.strictObject({
+  "$schema-note": z.string().optional(),
+  presets: z.record(z.string(), z.strictObject({ why: z.string().optional(), nav: z.unknown().optional() })).optional(),
+});
+type PresetFile = z.infer<typeof presetFileSchema>;
 
 /** Null when the committed file is missing or unparseable — the caller turns that into an ARG ERROR naming
  *  the path, never a silent "no such preset" that blames the caller for a broken file. */
 function readPresetFile(): PresetFile | null {
   // an unreadable or invalid preset file answers null, and loadPanelPreset turns null into an { error } that applyPanelPresetFlag pushes onto the flag parser's errors, so no nav action is queued. Ends if a caller reads null without refusing.
   try {
-    return JSON.parse(readFileSync(PRESETS_PATH, "utf8")) as PresetFile;
+    return presetFileSchema.parse(JSON.parse(readFileSync(PRESETS_PATH, "utf8")));
   } catch {
     return null;
   }

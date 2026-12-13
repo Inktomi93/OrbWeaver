@@ -4,11 +4,9 @@
 // @subject packages/server/src/domain/export/verbs/portable-exports.ts
 // @subject packages/server/src/domain/export/verbs/export-chat-bundle.ts
 
-import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
+import { characterHandleSchema, createCharacterSchema, storedCharacterHandleSchema } from "@orb/contracts/character";
 import { PORTABILITY_ROUTES, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import { characters } from "@orb/db";
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { extractZip, restoreBundle, seedTranscript, signedInBox } from "@orb/testkit/node/composed";
@@ -28,10 +26,10 @@ test("a stored handle outside the alphabet still reads and copies, and its chats
     input: createCharacterSchema.parse({ handle: "wanderer", name: NAME, description: "A wanderer maps the outer rings." }),
   });
   const lines = [{ role: "user", content: "Where does the ring end?" }] as const;
-  await seedTranscript(source, { ownerId: source.ownerId, characterHandles: [castId<CharacterHandle>("wanderer")], lines });
+  await seedTranscript(source, { ownerId: source.ownerId, characterHandles: [characterHandleSchema.parse("wanderer")], lines });
   await source.db
     .update(characters)
-    .set({ handle: castId<CharacterHandle>(LEGACY_HANDLE) })
+    .set({ handle: storedCharacterHandleSchema.parse(LEGACY_HANDLE) })
     .where(eq(characters.id, created.id));
 
   const read = await source.services.character.get({ principal: owner, characterId: created.id });

@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { RunSlot } from "@orb/tooling/floor/artifacts/artifacts";
+import { runIdSchema } from "@orb/tooling/floor/artifacts/run-retention";
 import { scaledBudget } from "../../_load-budget.ts";
 
 // ── FINISHING IS NOT PUBLISHING ────────────────────────────────────────────────────────────────
@@ -227,7 +228,13 @@ function plantSlot(root: string, instrument: string, id: string, at?: Date): str
 }
 
 function plantedRunSlot(root: string, instrument: string, runId: string, at?: Date): RunSlot {
-  return { instrument, runId, dir: plantSlot(root, instrument, runId, at), relDir: join("reports", "runs", instrument, runId), racing: [] };
+  return {
+    instrument,
+    runId: runIdSchema.parse(runId),
+    dir: plantSlot(root, instrument, runId, at),
+    relDir: join("reports", "runs", instrument, runId),
+    racing: [],
+  };
 }
 
 const RETENTION_INSTRUMENT = "retainprobe";

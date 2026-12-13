@@ -7,10 +7,8 @@
 // @subject packages/server/src/domain/admin/verbs/set-enabled.ts
 // @subject packages/server/src/domain/admin/verbs/set-role.ts
 
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, authMeSchema } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, authMeSchema, externalIdSchema } from "@orb/contracts/identity";
 import { users } from "@orb/db";
-import type { ExternalId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { signInWithPassword } from "@orb/testkit/node/auth";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -31,7 +29,7 @@ test("a delegate cannot disable, bind or reset the owner, while the owner can ro
     code: ADMIN_OP_CODES.cannotModifyOwner,
   });
   await expect(
-    root.services.admin.linkSsoIdentity({ principal: admin, userId: owner.userId, externalId: castId<ExternalId>("delegate-controlled-subject") }),
+    root.services.admin.linkSsoIdentity({ principal: admin, userId: owner.userId, externalId: externalIdSchema.parse("delegate-controlled-subject") }),
   ).rejects.toMatchObject({ code: ADMIN_OP_CODES.cannotModifyOwner });
   await expect(root.services.admin.resetPassword({ principal: admin, userId: owner.userId, password: "delegate-controlled-password" })).rejects.toMatchObject({
     code: ADMIN_OP_CODES.cannotModifyOwner,

@@ -3,9 +3,9 @@
 // @subject packages/server/src/domain/assets/verbs/export-assets.ts
 // @subject packages/server/src/domain/assets/persistence/portable-refs.ts
 
+import { characterHandleSchema } from "@orb/contracts/character";
 import type { PortableFile } from "@orb/contracts/portability";
-import type { CharacterHandle } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { makeAssetBytes, seedChatInvite, seedCorpusConnections, seedInvitedChatParticipant } from "@orb/testkit/node/composed";
 import { failOnExportNote } from "@orb/testkit/node/helpers";
@@ -42,7 +42,7 @@ test("a co-member's quote exports nothing the sweep would reclaim, while the own
   const box = await openBox();
   const member = await box.root.principalFor((await box.root.actor()).id);
   await seedCorpusConnections(box.root, member);
-  const room = await openRoom(box, castId<CharacterHandle>("export-shared-room"));
+  const room = await openRoom(box, characterHandleSchema.parse("export-shared-room"));
   const invite = await seedChatInvite(box.root, { principal: box.principal, chatId: room, input: { invitedHandle: member.handle } });
   await seedInvitedChatParticipant(box.root, { principal: member, inviteId: invite.inviteId });
   const quoted = await witness(box);

@@ -15,11 +15,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import type { BuddyMergeChoice } from "@orb/contracts/buddy";
 import { BUDDY_PLUGIN_ITEM, BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
+import { characterHandleSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginCapability, PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import type { CharacterHandle, PluginId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import type { PluginId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -627,7 +628,7 @@ test("forking another user's install is NOT_FOUND for the owner, an admin, a roo
   const roomOf = async (opener: User, handle: string): Promise<Awaited<ReturnType<typeof root.services.chat.startChat>>["chat"]["id"]> => {
     const character = await root.services.character.create({
       principal: opener.principal,
-      input: { handle: castId<CharacterHandle>(handle), name: handle, description: `${handle} description` },
+      input: { handle: characterHandleSchema.parse(handle), name: handle, description: `${handle} description` },
     });
     return (await root.services.chat.startChat({ principal: opener.principal, characterIds: [character.id], opening: "none" })).chat.id;
   };

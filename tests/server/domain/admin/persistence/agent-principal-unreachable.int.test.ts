@@ -8,10 +8,10 @@
 // @subject packages/server/src/domain/admin/verbs/set-role.ts
 
 import type { Principal } from "@orb/contracts/identity";
+import { externalIdSchema } from "@orb/contracts/identity";
 import { users } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
-import type { ExternalId, UserId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import type { UserId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -27,7 +27,7 @@ const TARGET_VERBS: Readonly<
   setRole: (admin, principal, userId) => admin.setRole({ principal, userId, role: "admin" }),
   setEnabled: (admin, principal, userId) => admin.setEnabled({ principal, userId, enabled: false }),
   resetPassword: (admin, principal, userId) => admin.resetPassword({ principal, userId, password: "agent-takeover-password" }),
-  linkSsoIdentity: (admin, principal, userId) => admin.linkSsoIdentity({ principal, userId, externalId: castId<ExternalId>(`agent-takeover-${userId}`) }),
+  linkSsoIdentity: (admin, principal, userId) => admin.linkSsoIdentity({ principal, userId, externalId: externalIdSchema.parse(`agent-takeover-${userId}`) }),
 };
 
 test("neither the owner nor an admin lists or changes another user's agent principal, while both still manage that user", async () => {

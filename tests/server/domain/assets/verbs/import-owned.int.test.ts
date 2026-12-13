@@ -2,10 +2,10 @@
 
 import { ASSET_LIST_LIMIT_MAX, ASSET_UPLOAD_REFUSAL_CODES } from "@orb/contracts/assets";
 import type { Principal } from "@orb/contracts/identity";
-import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, FORWARD_AUTH_TRUSTED_PROXIES_KEY } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, externalIdSchema, FORWARD_AUTH_TRUSTED_PROXIES_KEY } from "@orb/contracts/identity";
 import { DomainNotFoundError } from "@orb/kit/errors";
-import type { ExternalId, UserId } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import type { UserId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { createImportAvatarStore, createImportOwnedAsset } from "@orb/server/domain/assets";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -24,7 +24,7 @@ test("foreign malformed bytes and absence share the same refusal before import; 
     physicalPeer: () => "127.0.0.1",
   });
   const { services } = harness;
-  const subject = castId<ExternalId>("native-asset-import-subject");
+  const subject = externalIdSchema.parse("native-asset-import-subject");
   const row = await harness.actor({ role: "admin", externalId: subject });
   const observe = vi.spyOn(services.assets, "listOwned");
   let own: Principal;
