@@ -12,7 +12,7 @@
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { ModelListing, ResolvedWarning } from "@orb/contracts/inference";
 import type { EndpointInspection, VerifyAuthResult } from "@orb/contracts/providers";
-import type { Branded } from "@orb/kit/ids";
+import type { Branded, SessionToken } from "@orb/kit/ids";
 import type { IsLiteral } from "@orb/kit/strings";
 
 declare const scrubbedTextBrand: unique symbol;
@@ -35,18 +35,25 @@ export type ScrubbedError = Error & { readonly [scrubbedErrorBrand]: true };
  * @remarks SECURITY: `any` (an abort reason, a worker's message data) distributes over every arm below and would pass as
  * its own part, and no lint rule reads a tagged template's holes. `unknown extends Part` holds only for the top types,
  * `any` and `unknown`, and refuses both before the arms run.
+ *
+ * A {@link SessionToken} is a credential, never a part: a log's redaction censors one top-level key name, not the value.
+ * Every other parsed brand is a part, `ModelId`, `ToolCallId`, `ProviderGenerationId` and `ResponsesItemId` included,
+ * although a reply can carry each: the brand proves the seam parsed the value, not that the app chose it. The type cannot
+ * tell the two apart, so a site that logs an id it parsed from a reply quotes it through the scrubber instead.
  */
 export type OwnPart<Part> = unknown extends Part
   ? never
   : Part extends ScrubbedText | number | bigint | boolean
     ? Part
-    : Part extends Branded<string>
-      ? Part
-      : Part extends string
-        ? IsLiteral<Part> extends true
-          ? Part
-          : never
-        : never;
+    : Part extends SessionToken
+      ? never
+      : Part extends Branded<string>
+        ? Part
+        : Part extends string
+          ? IsLiteral<Part> extends true
+            ? Part
+            : never
+          : never;
 
 /**
  * A sentence of the app's own words as {@link ScrubbedText}: `tsc` refuses a part that is a widened `string`, `undefined`

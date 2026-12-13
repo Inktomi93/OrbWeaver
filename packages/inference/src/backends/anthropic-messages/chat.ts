@@ -353,7 +353,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   // turn's `warning` events and the emitted turn records alike.
   warnings.push(...sdkWarnings(drain.warnings, secrets), ...cutCallWarnings(drain, composed.chosen, label, secrets));
   const finishedAt = deps.now();
-  const refusal = refusalEventOf(drain, connection.model, finishedAt);
+  const refusal = refusalEventOf(drain, connection.model, finishedAt, secrets);
   const { route } = connection;
   const billedAs = billedAsOf(drain.usage?.raw);
   // The request's `service_tier` (`auto`, `standard_only`) is a capacity policy that names no serving tier, so only the

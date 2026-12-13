@@ -62,7 +62,13 @@ export type SpanFn = <T>(name: string, fn: () => Promise<T> | T, attrs?: SpanAtt
 
 type SuperviseDetached = (name: string, attrs: SpanAttrs, operation: () => unknown) => void;
 
-export type AddSpanEvent = (name: string, attrs: Readonly<Record<string, string | number | boolean>>) => void;
+/** Annotates the active span. Each attribute takes an own value or scrubbed text, as a log field does: span events reach
+ *  the trace ring and the debug trace route, so a vendor's word or a key carrying an endpoint URL goes through the
+ *  scrubber first. */
+export type AddSpanEvent = <const Attrs extends Readonly<Record<string, string | number | boolean>>>(
+  name: string,
+  attrs: Attrs & (string extends keyof Attrs ? never : { readonly [Key in keyof Attrs]: OwnPart<Attrs[Key]> }),
+) => void;
 
 /** The plugin install a manifest provider row comes from. An admin row names its admin at the store write. */
 export interface PluginRowSource {
@@ -306,21 +312,47 @@ export interface CatalogDraft {
 /** A log line's fields as a sink receives them, already checked at the call by {@link OwnLogFields}. */
 export type LogFields = Readonly<Record<string, unknown>>;
 
-// One field's value: a value the scrubber built (a walked record, a typed failure, a warning), an absent value, an own
-// part, or a list or record of those at any depth. A widened `string` is `never` under any field name, so provider text
-// reaches a field only through the scrubber. An `Error` the scrubber did not rebuild is read as a record, and its
-// `message` string refuses it.
+// The values the scrubber built, each admitted whole: a walked record, a typed failure, a warning.
+type WholeLogValue = QuotedFields | FailureCause | ScrubbedWarning;
+
+// Whether some whole-admitted member is assignable back to `Value`, so `Value` adds no member of its own. An intersection
+// or a subclass extends its brand: `QuotedFields & { raw: string }` and an `Object.assign` onto a rebuilt error are
+// `WholeLogValue`s that carry a raw string beside the brand.
+type AddsNoMember<Value> = true extends (
+  WholeLogValue extends infer Member
+    ? Member extends unknown
+      ? [Member] extends [Value]
+        ? true
+        : never
+      : never
+    : never
+)
+  ? true
+  : false;
+
+// A record walked field by field. A value with no key the type can name (`{}`, `object`, a function) may hold anything
+// at run time, so it is refused.
+type OwnLogRecord<Value> = [keyof Value] extends [never] ? never : OwnLogFields<Value>;
+
+// One field's value: a value the scrubber built and nothing added to it, an absent value, an own part, or a list or record
+// of those at any depth. A widened `string` is `never` under any field name, so provider text reaches a field only
+// through the scrubber. An `Error` the scrubber did not rebuild, or a built value with members of its own, is read as a
+// record, and its methods and raw strings refuse it.
 // SECURITY: the walked record is admitted by its brand, never by its shape: `any` is assignable to every shape, so a
 // record holding an `any` at depth would pass a shape test whole.
 type OwnLogValue<Value> = unknown extends Value
   ? never
-  : Value extends QuotedFields | FailureCause | ScrubbedWarning | null | undefined
+  : Value extends null | undefined
     ? Value
-    : Value extends string | number | bigint | boolean
-      ? OwnPart<Value>
-      : Value extends object
-        ? OwnLogFields<Value>
-        : never;
+    : Value extends WholeLogValue
+      ? AddsNoMember<Value> extends true
+        ? Value
+        : OwnLogRecord<Value>
+      : Value extends string | number | bigint | boolean
+        ? OwnPart<Value>
+        : Value extends object
+          ? OwnLogRecord<Value>
+          : never;
 
 /**
  * Every field of `Fields` as a log line takes it, whatever its name: scrubbed text, a typed failure, or one of the app's
@@ -328,13 +360,22 @@ type OwnLogValue<Value> = unknown extends Value
  *
  * @remarks SECURITY: an operator log gets pasted into bug reports. Naming the fields that carry a server's words left every
  * other name open to provider text, so the rule reads values, never names. `any` fields are `never`. A record
- * {@link QuotedFields} names is taken whole by its brand: the scrubber walked every leaf of it.
+ * {@link QuotedFields} names is taken whole by its brand: the scrubber walked every leaf and key of it. Any other record
+ * keyed by `string` is refused, because its keys are runtime values no type judges.
+ *
+ * A TS-`private` field is outside `keyof`, so no type sees it while a log serializer prints it: a class instance whose
+ * public members are all own values passes with its private fields unread. A method refuses an instance, so the gap is a
+ * class with no methods; log such a value through {@link quotedFields}.
  */
 export type OwnLogFields<Fields> = unknown extends Fields
   ? never
   : Fields extends QuotedFields
-    ? Fields
-    : { readonly [Field in keyof Fields]: OwnLogValue<Fields[Field]> };
+    ? [QuotedFields] extends [Fields]
+      ? Fields
+      : never
+    : string extends keyof Fields
+      ? never
+      : { readonly [Field in keyof Fields]: OwnLogValue<Fields[Field]> };
 
 /** One log level: fields, then a message the code names or the scrubber minted. */
 type LogLine = <const Fields extends LogFields, const Message extends string>(
@@ -438,7 +479,7 @@ export interface InferenceDeps {
   readonly log: InferenceLog;
   readonly span: SpanFn;
   readonly superviseDetached: SuperviseDetached;
-  readonly addSpanEvent?: ((name: string, attrs?: SpanAttrs) => void) | undefined;
+  readonly addSpanEvent?: AddSpanEvent | undefined;
   readonly securityEvent?: ((kind: InferenceSecurityEvent, fields: Readonly<Record<string, unknown>>) => void) | undefined;
   readonly env: {
     readonly claudeExecutable?: string | undefined;

@@ -128,7 +128,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   // `serviceTier` is no placed option: it rides the user's own body, which this wire always merges.
   warnings.push(...servedTierWarnings(googleServedTierOf(drain.providerMetadata), connection.extras?.[GOOGLE_OPTION_KEY.serviceTier], connection, secrets));
   const finishedAt = deps.now();
-  const refusal = googleRefusalOf(drain, connection.model, finishedAt);
+  const refusal = googleRefusalOf(drain, connection.model, finishedAt, secrets);
   foldWitnesses({
     report: attempt.book.report(),
     answered: refusal !== null || hasOutcome(drain),

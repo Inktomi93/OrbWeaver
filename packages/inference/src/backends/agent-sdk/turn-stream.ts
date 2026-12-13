@@ -488,17 +488,20 @@ function handleRefusal(
   message: (Narrow<"system"> & { subtype: "model_refusal_fallback" }) | (Narrow<"system"> & { subtype: "model_refusal_no_fallback" }),
 ): void {
   const retried = message.subtype === "model_refusal_fallback";
+  const category =
+    message.api_refusal_category === undefined || message.api_refusal_category === null ? null : scrubbedText(message.api_refusal_category, acc.ctx.secrets);
+  const explanation = message.api_refusal_explanation ?? null;
+  const fallbackModel = retried ? message.fallback_model : null;
   acc.emit({
     kind: "refusal",
     at: acc.ctx.now(),
-    model: message.original_model,
-    category: message.api_refusal_category ?? null,
-    explanation: message.api_refusal_explanation ?? null,
+    model: scrubbedText(message.original_model, acc.ctx.secrets),
+    category,
+    explanation: explanation === null ? null : quotedText(explanation, acc.ctx.secrets),
     retried,
-    fallbackModel: retried ? message.fallback_model : null,
+    fallbackModel: fallbackModel === null ? null : scrubbedText(fallbackModel, acc.ctx.secrets),
   });
-  const category = message.api_refusal_category ?? null;
-  acc.log.refusal({ category: category === null ? null : scrubbedText(category, acc.ctx.secrets), retried });
+  acc.log.refusal({ category, retried });
 }
 
 function handleCompactBoundary(acc: TurnAccumulator, message: Narrow<"system"> & { subtype: "compact_boundary" }): void {
@@ -664,8 +667,9 @@ function detectModelDowngrade(acc: TurnAccumulator, message: Narrow<"result">): 
   const unexpected = billed.filter((m) => canonicalize(m) !== requestedCanon);
   if (unexpected.length > 0) {
     acc.meta.servedModel = billed.length === 1 ? (billed[0] ?? null) : null;
-    acc.log.drift({ requested: acc.ctx.model, billed: billed.map((model) => scrubbedText(model, acc.ctx.secrets)) });
-    acc.emit({ kind: "model_downgrade", at: acc.ctx.now(), requested: acc.ctx.model, billed });
+    const shown = billed.map((model) => scrubbedText(model, acc.ctx.secrets));
+    acc.log.drift({ requested: acc.ctx.model, billed: shown });
+    acc.emit({ kind: "model_downgrade", at: acc.ctx.now(), requested: acc.ctx.model, billed: shown });
   }
 }
 
@@ -701,8 +705,9 @@ function checkPermissionDenials(acc: TurnAccumulator, message: Narrow<"result">)
   if (toolNames.length === 0) {
     return;
   }
-  acc.emit({ kind: "permission_leak", at: acc.ctx.now(), toolNames });
-  acc.log.leak({ model: acc.ctx.model, toolNames: toolNames.map((name) => scrubbedText(name, acc.ctx.secrets)) });
+  const shown = toolNames.map((name) => scrubbedText(name, acc.ctx.secrets));
+  acc.emit({ kind: "permission_leak", at: acc.ctx.now(), toolNames: shown });
+  acc.log.leak({ model: acc.ctx.model, toolNames: shown });
 }
 
 function handleResult(acc: TurnAccumulator, message: Narrow<"result">): void {
