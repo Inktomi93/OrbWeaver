@@ -8,6 +8,7 @@ import type { IForbiddenRuleType } from "dependency-cruiser";
 import ts from "typescript";
 import config, { ADMISSIONS } from "../../.dependency-cruiser.ts";
 import { readMember } from "../../tooling/src/floor/instrument/member.ts";
+import { DOMAIN_PLACEMENT_RULE } from "../../tooling/src/floor/shared-facts/domain-tiers.ts";
 
 const FORBIDDEN: readonly IForbiddenRuleType[] = config.forbidden;
 
@@ -22,7 +23,13 @@ const BACKREFERENCE = /\$\d/u;
 // A `to` pattern that names a module specifier, not a tracked file: an npm package path, a Node builtin or a sandbox scheme.
 const MODULE_SPECIFIER = /node_modules|node:|^\^(?:codemod:|@jitl\/)/u;
 // Rules whose subject file does not exist yet; native-package-test-mirror.test.ts plants one to prove the rule judges it.
-const PLANTED_ONLY: ReadonlySet<string | undefined> = new Set(["tests-client-type-contracts-tier-doors", "tests-server-type-contracts-tier-doors"]);
+// The placement rule's subject is a domain folder no DOMAIN_TIERS row places, which the tree never holds at rest;
+// native-domain-tiers.test.ts plants one.
+const PLANTED_ONLY: ReadonlySet<string | undefined> = new Set([
+  "tests-client-type-contracts-tier-doors",
+  "tests-server-type-contracts-tier-doors",
+  DOMAIN_PLACEMENT_RULE,
+]);
 // The server ports tier does not exist yet; native-domain-tiers.test.ts plants it to prove the tier rules judge it. Only
 // a rule's `to` side is skipped: its `from` side names the tracked domain rows.
 const PLANTED_TIER = "^packages/server/src/ports/";

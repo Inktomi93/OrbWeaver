@@ -29,7 +29,7 @@ export const DOMAIN_TIERS = [
   {
     tier: "base",
     enforced: false,
-    bands: [["sessions", "credentials", "admin/guard.ts", "workloads", "notifications", "tool-use", "tag", "assets", "settings", "stats/write/"]],
+    bands: [["sessions", "credentials", "admin/guard.ts", "workloads", "notifications", "tool-use", "tag", "assets", "settings", "stats/write/", "word-lists"]],
   },
   {
     tier: "entities",
@@ -129,6 +129,9 @@ export const rowsInside = (outer: string): readonly string[] => DOMAIN_ROWS.flat
 
 /** Whether rank `a` sits strictly below rank `b`. */
 export const ranksBelow = (a: DomainRank, b: DomainRank): boolean => a.tierIndex < b.tierIndex || (a.tierIndex === b.tierIndex && a.band < b.band);
+
+/** The dependency-cruiser rule that refuses a domain folder no row places. */
+export const DOMAIN_PLACEMENT_RULE = "domain-tier-placement";
 
 /** Every domain folder a bare row places, in tier order, with its rank. The ports files are one per placed folder. */
 export const PLACED_FOLDERS: readonly DomainRank[] = DOMAIN_ROWS.filter(({ row }) => !row.includes("/"));

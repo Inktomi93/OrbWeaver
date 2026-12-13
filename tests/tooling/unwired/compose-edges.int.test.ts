@@ -26,7 +26,8 @@ const TREE = {
   ...offers("preset", ["ReadPreset"]),
   ...offers("character", ["ReadCharacter"]),
   ...offers("regex", ["RunRegex"]),
-  ...offers("word-lists", ["ReadWords"]),
+  // no DOMAIN_TIERS row places this folder
+  ...offers("glossary", ["ReadWords"]),
   ...offers("search", ["IndexCard"]),
   // stats still sits in one folder, though the table splits its ledger into a base row
   ...offers("stats", ["RecordSpend"]),
@@ -40,7 +41,7 @@ const TREE = {
   ].join("\n"),
   [`${DOMAIN}/chat/context.ts`]: [
     'import type { SetPointer } from "../rpg/contract/ops.ts";',
-    'import type { ReadWords } from "../word-lists/contract/ops.ts";',
+    'import type { ReadWords } from "../glossary/contract/ops.ts";',
     'import type { RecordSpend } from "../stats/contract/ops.ts";',
     'import type { EmitUserEvent } from "../../../../contracts/src/user-bus/index.ts";',
     "export interface ChatContext {\n  readonly setPointer: SetPointer;\n  readonly readWords: ReadWords;\n  readonly recordSpend: RecordSpend;\n  readonly emitUserEvent: EmitUserEvent;\n  readonly roomId: string;\n}",
@@ -66,13 +67,13 @@ const TREE = {
     'import type { PresetContext } from "../../domain/preset/context.ts";',
     'import type { CharacterContext } from "../../domain/character/context.ts";',
     'import type { RegexContext } from "../../domain/regex/context.ts";',
-    ...["chat", "rpg", "preset", "character", "regex", "word-lists", "search", "stats"].map(
+    ...["chat", "rpg", "preset", "character", "regex", "glossary", "search", "stats"].map(
       (domain) => `import { ${domain.replace("-", "")}Service } from "${FROM_COMPOSE}/${domain}/service.ts";`,
     ),
     "export const rpg: RpgContext = { getMembership: chatService.getMembership };",
     "export const chat: ChatContext = {",
     "  setPointer: rpgService.setPointer,",
-    "  readWords: wordlistsService.readWords,",
+    "  readWords: glossaryService.readWords,",
     "  recordSpend: statsService.recordSpend,",
     // a lower domain's bus answering a higher emitter is no event a higher domain listens to
     "  emitUserEvent: regexService.runRegex,",
@@ -99,7 +100,7 @@ test("each cross-domain op compose hands over is judged against the tier table a
     "character:readPreset <- preset entities/1 -> entities/1 refused-same-rank",
     "character:runRegex <- regex entities/0 -> entities/1 use",
     "chat:emitUserEvent <- regex entities/0 -> rooms/0 refused-event",
-    "chat:readWords <- word-lists word-lists (unplaced) -> rooms/0 unplaced",
+    "chat:readWords <- glossary glossary (unplaced) -> rooms/0 unplaced",
     // the ledger op would pass from the base row the table splits stats into
     "chat:recordSpend <- stats aggregators/0 -> rooms/0 refused-until-split stats/write/",
     // a feature's op would pass into chat's turn rows, never into its rooms remainder

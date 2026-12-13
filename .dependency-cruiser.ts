@@ -13,7 +13,15 @@ import uiPackage from "./packages/ui/package.json" with { type: "json" };
 import workbenchPackage from "./packages/workbench/package.json" with { type: "json" };
 import { CONFIRMED_ACTION_MINT_HOMES } from "./tooling/src/eslint/ui-feature-policy.ts";
 import { exactPathPattern } from "./tooling/src/floor/paths/exact-path-pattern.ts";
-import { ANY_TIER_ENFORCED, DOMAIN_ROWS, PLACED_FOLDERS, ranksBelow, rowsInside, tierEnforced } from "./tooling/src/floor/shared-facts/domain-tiers.ts";
+import {
+  ANY_TIER_ENFORCED,
+  DOMAIN_PLACEMENT_RULE,
+  DOMAIN_ROWS,
+  PLACED_FOLDERS,
+  ranksBelow,
+  rowsInside,
+  tierEnforced,
+} from "./tooling/src/floor/shared-facts/domain-tiers.ts";
 import { INFERENCE_AREAS, INFERENCE_TIERS } from "./tooling/src/floor/shared-facts/inference-tiers.ts";
 import { GROUPING_DIRS } from "./tooling/src/floor/shared-facts/module-shapes.ts";
 import { BROWSER_TEST_SUFFIXES, TEST_KIND_DEFINITIONS, TEST_KIND_SUFFIXES } from "./tooling/src/floor/testing/test-kinds.ts";
@@ -2772,7 +2780,7 @@ const DOMAIN_TIER_RULES = DOMAIN_ROWS.map((rank): IForbiddenRuleType => {
   };
 });
 const DOMAIN_PLACEMENT: IForbiddenRuleType = {
-  name: "domain-tier-placement",
+  name: DOMAIN_PLACEMENT_RULE,
   comment: "Every server domain folder has a DOMAIN_TIERS row: an unplaced folder has no rank to judge its server edges by.",
   severity: ANY_TIER_ENFORCED ? "error" : "warn",
   from: { path: `${SRV}domain/(?!(?:${PLACED_FOLDERS.map(({ folder }) => folder).join("|")})/)([^/]+)/` },

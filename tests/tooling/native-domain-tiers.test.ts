@@ -4,6 +4,7 @@
 // @subject tooling/src/floor/shared-facts/domain-tiers.ts
 import { expect, test } from "@orb/testkit/tooling";
 import dependencyCruiser from "../../.dependency-cruiser.ts";
+import { DOMAIN_PLACEMENT_RULE } from "../../tooling/src/floor/shared-facts/domain-tiers.ts";
 import { cruiseRules, unresolvable } from "./_native-cruise.ts";
 
 const TIER_RULE = "domain-tier-";
@@ -24,7 +25,7 @@ const CASES = [
   { name: "the base ledger uses its folder's aggregator ports", from: "stats/write/ledger.ts", port: "stats.ts", refused: false },
   { name: "a lower domain fills a higher port", from: "preset/verbs/probe.ts", port: "chat.needs.ts", refused: false },
   { name: "a higher domain fills a lower port", from: "plugin/verbs/probe.ts", port: "tag.needs.ts", refused: false },
-  { name: "a placed domain uses an unplaced one", from: "export/verbs/probe.ts", port: "word-lists.ts", refused: true },
+  { name: "a placed domain uses an unplaced one", from: "export/verbs/probe.ts", port: "glossary.ts", refused: true },
 ].map((row) => ({ ...row, entry: `${DOMAIN}/${row.from}` }));
 
 const depth = (entry: string): string => "../".repeat(entry.split("/").length - 4);
@@ -42,8 +43,8 @@ test("the domain tier rules judge each ports import by the importer's row", asyn
   });
   const violations = await cruiseRules(root, [...CASES.map(({ entry }) => entry), unplaced, placed], TIER_RULES);
   expect(unresolvable(violations)).toEqual([]);
-  const judged = new Set(violations.filter(({ rule }) => rule !== "domain-tier-placement").map(({ from }) => from));
+  const judged = new Set(violations.filter(({ rule }) => rule !== DOMAIN_PLACEMENT_RULE).map(({ from }) => from));
   expect(CASES.map(({ name, entry }) => ({ name, refused: judged.has(entry) }))).toEqual(CASES.map(({ name, refused }) => ({ name, refused })));
-  const unplacedFrom = violations.filter(({ rule }) => rule === "domain-tier-placement").map(({ from }) => from);
+  const unplacedFrom = violations.filter(({ rule }) => rule === DOMAIN_PLACEMENT_RULE).map(({ from }) => from);
   expect([...new Set(unplacedFrom)]).toEqual([unplaced]);
 });
