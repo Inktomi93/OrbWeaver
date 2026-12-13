@@ -2798,6 +2798,70 @@ const SCRIPT_INFERENCE_REACHES = {
   },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
 
+// A mint module and the only modules that may import a value from it, each with the reason; a type-only import is free.
+// One policy (`mintImporterRules`) turns each row into its rule, `mint-importers-<row>`. A row names a module, never a
+// symbol: a module that holds two mints admits the importers of both.
+interface MintRow {
+  readonly mint: string;
+  readonly importers: Readonly<Record<string, string>>;
+  // The test trees mint their own fixtures through it.
+  readonly tests: boolean;
+}
+
+export const MINT_IMPORTERS = {
+  "turn-route": {
+    mint: "packages/inference/src/contract/turn-route.ts",
+    importers: {
+      "packages/inference/src/roles/turn-ask.ts":
+        "mintTurnAsk: each send family's builder folds its raw ingredients and mints the one ask the send and every preview read",
+      "packages/inference/src/roles/turn-route.ts": "mintTurnRoute: the turn-route door is the one place a route is chosen for an ask",
+    },
+    tests: false,
+  },
+  words: {
+    mint: "packages/inference/src/contract/words.ts",
+    importers: {
+      "packages/inference/src/roles/words.ts": "WORD_EXPANSION: the word-list expansion mints every WordedIntent a chat turn sends",
+      "packages/inference/src/roles/side-gen.ts": "WORD_EXPANSION: a side generation states no word list, so it mints its intent with no drops",
+      "packages/inference/src/backends/openai-compat/phrase-ban.ts":
+        "reshapedIntent: a phrase-ban reshaping carries the expansion the turn already minted, never a new one",
+    },
+    tests: false,
+  },
+  "catalog-dial": {
+    mint: "packages/inference/src/contract/catalog-dial.ts",
+    importers: {
+      "packages/inference/src/catalog/mirror.ts": "mintCatalogDial: the mirror dials on its warm's own signal",
+      "packages/inference/src/catalog/listing.ts": "mintCatalogDial: a draft listing dials on the request's signal",
+      "packages/inference/src/backends/anthropic-messages/index.ts": "mintCatalogDial: the backend's list door dials on the request's signal",
+      "packages/inference/src/backends/google/index.ts": "mintCatalogDial: the backend's list door dials on the request's signal",
+      "packages/inference/src/roles/shared-catalog-reads.ts": "sharedCatalogDial: the shared reads dial on a cancel no caller holds and hand out no dial",
+      "packages/inference/src/roles/runtime-reads.ts": "sharedCatalogDial: the runtime's shared reads dial as the shared catalog reads do",
+    },
+    tests: true,
+  },
+  "model-table-ids": {
+    mint: "packages/inference/src/capability/sources/models/ids.ts",
+    importers: {
+      "packages/inference/src/capability/sources/rows.ts":
+        "idsWhere and idsOfKeys: the row index reads the vendor tables; a curated or measured row file that imported the mint could brand an id list it wrote itself",
+    },
+    tests: false,
+  },
+} as const satisfies Readonly<Record<string, MintRow>>;
+
+const exactPath = (path: string): string => `^${RegExp.escape(path)}$`;
+
+function mintImporterRules(rows: Readonly<Record<string, MintRow>>): IForbiddenRuleType[] {
+  return Object.entries(rows).map(([name, { mint, importers, tests }]) => ({
+    name: `mint-importers-${name}`,
+    comment: `${mint} is a mint: only the modules MINT_IMPORTERS lists for it import a value from it, so no other module builds what it mints.`,
+    severity: "error",
+    from: { pathNot: [exactPath(mint), ...Object.keys(importers).map(exactPath), ...(tests ? [TEST_TREES] : [])] },
+    to: { path: exactPath(mint), dependencyTypesNot: ["type-only", "type-import"] },
+  }));
+}
+
 const PROVIDERS_PUBLIC_SURFACE_COMMENT = "Deep imports bypass the public inference surface and can expose credential-bearing backend internals.";
 
 const EXECUTOR_BOUNDARIES = [
@@ -2834,14 +2898,7 @@ const EXECUTOR_BOUNDARIES = [
       pathNot: [`${INFERENCE}(${INFERENCE_TIERS.map(({ area }) => area).join("|")})/`, `${INFERENCE}index\\.ts$`],
     },
   },
-  {
-    name: "model-table-ids-minted-in-tables",
-    comment:
-      "A shipped row's `ids` takes only a ModelTableId, minted in capability/sources/models/ids.ts; a curated or measured row file that imported the mint could brand an id list it wrote itself.",
-    severity: "error",
-    from: { path: `${INFERENCE}capability/sources/(curated|measured)/` },
-    to: { path: `${INFERENCE}capability/sources/models/ids\\.ts$` },
-  },
+  ...mintImporterRules(MINT_IMPORTERS),
   {
     name: "inference-no-own-door",
     comment: "The package door re-exports every tier, so an inference module that imports it reaches the shell from any tier.",
@@ -2887,22 +2944,6 @@ const EXECUTOR_BOUNDARIES = [
       path: INFERENCE,
       pathNot: [`${INFERENCE}index\\.ts$`, ...TEST_CONSTANT_HOME_PATHS],
     },
-  },
-  {
-    name: "catalog-dial-mint-importers",
-    comment:
-      "A catalog dial is minted only where its cancel is the read's own: the mirror on a warm's signal, a draft listing and a backend's list door on the request's, and the shared reads' source. A warm's read dials through the dial it is handed, so roles/catalog-warms.ts and every reader import the type alone.",
-    severity: "error",
-    from: {
-      pathNot: [
-        `${INFERENCE}catalog/(mirror|listing)\\.ts$`,
-        `${INFERENCE}backends/(anthropic-messages|google)/index\\.ts$`,
-        `${INFERENCE}roles/(shared-catalog-reads|runtime-reads)\\.ts$`,
-        `${INFERENCE}contract/catalog-dial\\.ts$`,
-        TEST_TREES,
-      ],
-    },
-    to: { path: `${INFERENCE}contract/catalog-dial\\.ts$`, dependencyTypesNot: ["type-only", "type-import"] },
   },
   {
     name: "workbench-public-surface-only",

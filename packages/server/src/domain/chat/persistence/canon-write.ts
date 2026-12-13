@@ -37,6 +37,7 @@ import {
   variantRunFactsOf,
   variantWordCutsOf,
 } from "@orb/contracts/chat";
+import { sameStandingRoles } from "@orb/contracts/identity";
 import type { CostDetails, NormalizedFinishReason, ProviderGenerationId, ProviderId, ResponseCache, TokenDetails } from "@orb/contracts/inference";
 import { costUsageOf, reasoningMarkOf, unpricedReasonOf } from "@orb/contracts/inference";
 import type { IntentEffortLevel, UserIntent } from "@orb/contracts/preset";
@@ -759,7 +760,7 @@ export function prepareContinueRestore(
       and ${messageVariants.metadata} is ${snapshot.rawMetadata} and ${messageVariants.toolCalls} is ${snapshot.rawToolCalls}
       and exists (select 1 from ${chatParticipants}
         where ${chatParticipants.chatId} = ${chatId} and ${chatParticipants.userId} = ${userId}
-          and ${chatParticipants.leftSeq} is null and ${chatParticipants.role} = ${role})`;
+          and ${chatParticipants.leftSeq} is null and ${inArray(chatParticipants.role, sameStandingRoles(role))})`;
   return {
     selection,
     statements: [retainedChatFenceStatement(db, selection, now), setVariantContentStatement(db, snapshot.variantId, restored)],

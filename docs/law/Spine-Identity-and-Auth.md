@@ -59,7 +59,11 @@ Code comments cite the numbered invariants below as "invariant N":
    comparison on a role column takes its roles from `HOST_ROLES`, `OWNER_ROLES` or a list the kernel hands in, and
    `orb/no-role-comparison` refuses a role literal, a role-typed value, an inline array of roles or a `const` bound to
    one passed beside that column. In a raw `sql` template, `orb/no-role-comparison` refuses a role column compared
-   against a quoted role word or an interpolation fixed to one role; embed the `inArray` predicate instead. A role widened to
+   against a quoted role word or an interpolation the checker types by role words, a role a loader read included;
+   embed the `inArray` predicate over a list the identity contracts derive instead, such as `sameStandingRoles` for a
+   fence that holds a seat to the standing it was admitted with. A partial index takes its roles the same way. A table
+   CHECK written with `sql.raw` sits outside the rule, because no checker reads raw DDL text. `packages/db/src/schema/users.ts` spells `role = 'user'` in the
+   `users_agent_shape` CHECK, and a change to that CHECK is reviewed against `userRoleSatisfies`. A role widened to
    `string` is no longer a role to the checker; keep role values typed. `roster` in this doc names the code-level
    `chat_participants` membership (`packages/server/src/domain/chat/verbs/participants.ts`, `packages/server/src/domain/chat/substrate/participants-host.ts`,
    `participants-humans.ts`). It is not the user-facing Roster, which names the saved
@@ -266,8 +270,9 @@ and enabled, so a disabled host stands as a departed one. Its `consents` variant
 `tsc` refuses a raw `UserId` at those ops, as `tests/server/domain/chat/substrate/participants-humans.test-d.ts`
 shows, and `orb/no-unsafe-cast` refuses a second mint: a cast, a type or assertion predicate that adds the brand, an
 overload whose brand return its implementation does not declare, a zod `custom` schema named by the brand, and a
-predicate that names a type parameter over an untyped value. A generic `as T` cast over an untyped value stays outside
-the checker until [3082](../work/3082-orb-no-unsafe-cast-does-not-see-a.md) closes.
+predicate or cast that names a type parameter over an untyped value, through `as` or an angle-bracket cast. A cast
+of a typed value to a type parameter, such as `raw as T` with `raw: string`, stays outside the checker; `castId` in
+`packages/kit/src/ids/index.ts` has that shape.
 
 ## 2d. Who owns what — the map is derived, not written here
 

@@ -30,6 +30,9 @@ const PAGE_REALM = "runs in the page as a Playwright evaluate callback, where th
 // reads are checked, and a deeper re-spelling of the contract would be a second copy that drifts.
 const PAGE_SEAM = "a page read checked at the page→Node seam on its container and every field the Node side reads, then named as its contract";
 
+const SHAPE_KEEPING_WALK =
+  "a shape-keeping walk: every string leaf is replaced by a string and every array and plain object is rebuilt with the same members, so the caller's type holds for the copy";
+
 /** The casts that are the boundary itself: data that arrives untyped by construction, or a brand's own minting seam. */
 export const UNSAFE_CAST_HOMES = homeReasons({
   "packages/inference/src/backends/local-light/model-worker.ts": {
@@ -161,6 +164,7 @@ export const UNSAFE_CAST_HOMES = homeReasons({
       "a recipe table module imported by path at run time; the export the census named in that file is its Tailwind Variants recipe, and a module namespace carries no type",
   },
   "tooling/src/snap/lib/private-values.ts": {
+    "scrubJsonValue(value, scrubPrivateText)": SHAPE_KEEPING_WALK,
     scrubbed: `${MINT_RULING}: \`scrubPrivateText\` is the one mint of a \`DiskSafeText\`, over page text it replaced every revealed private value in, or the mask itself`,
   },
   "packages/kit/src/content/index.ts": {
@@ -177,6 +181,15 @@ export const UNSAFE_CAST_HOMES = homeReasons({
     'z.custom<UserRoleState>(isUserRoleState, { error: "expected captured global role data" })': `${MINT_RULING}: the codec admits a role state only through the registry predicate, the role state's whole validation`,
     'z\n  .custom<ParticipantRoleState>(isParticipantRoleState, { error: "expected captured participant role data" })': `${MINT_RULING}: the codec admits a role state only through the registry predicate, the role state's whole validation`,
   },
+  "packages/server/src/transport/trpc/bus-channel.ts": {
+    "args[0]":
+      "`on()` yields the untyped emit arguments of an emitter this module never hands out; its own `publish`, typed by the channel's `Event`, is the only emitter",
+  },
+  "tests/support/iso/forged.ts": {
+    value:
+      "the refusal-input helper names a deliberately invalid value as the type a refusal test hands the product, so the product's own parser is what refuses it",
+  },
+  "packages/server/src/domain/rpg/substrate/hidden-spans.ts": { "Object.fromEntries(entries)": SHAPE_KEEPING_WALK },
   "tooling/src/snap/ops/session.ts": {
     "{ cpuRate, network }": `${MINT_RULING}: \`appliedLoadEmulation\` is the one mint of an \`AppliedLoadEmulation\`, over the rate and network \`applyLoadEmulation\` just sent the pages, or the unemulated state`,
   },

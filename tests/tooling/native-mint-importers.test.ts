@@ -1,0 +1,45 @@
+// A mint module admits a value import only from the importers its MINT_IMPORTERS row lists, and a type import from
+// anyone: every row's rule refuses a planted value import from a module it does not list.
+import { expect, test } from "@orb/testkit/tooling";
+import { MINT_IMPORTERS } from "../../.dependency-cruiser.ts";
+import { cruiseRules, unresolvable } from "./_native-cruise.ts";
+
+// A sibling of each mint that no row lists, and a test beside it.
+const STRANGER = "packages/inference/src/roles/mint-stranger-probe.ts";
+const TEST = "tests/inference/mint-stranger-probe.test.ts";
+const MINTED = "export const minted = (): number => 1;\nexport interface Minted { readonly n: number }";
+
+const specifier = (from: string, to: string): string => {
+  const up = from
+    .split("/")
+    .slice(0, -1)
+    .map(() => "..");
+  return `${up.join("/")}/${to}`;
+};
+const valueImport = (from: string, mint: string): string => `import { minted } from "${specifier(from, mint)}";\nexport const value = minted;`;
+const typeImport = (from: string, mint: string): string => `import type { Minted } from "${specifier(from, mint)}";\nexport type Value = Minted;`;
+
+const ROWS = Object.entries(MINT_IMPORTERS).map(([name, row]) => ({ rule: `mint-importers-${name}`, ...row }));
+
+test.for(ROWS)("$rule refuses a value import from a module it does not list", async ({ rule, mint, importers, tests }, { plantedTree }) => {
+  const [owner] = Object.keys(importers);
+  if (owner === undefined) {
+    throw new Error(`${rule} lists no importer`);
+  }
+  const root = await plantedTree({
+    [mint]: MINTED,
+    [owner]: valueImport(owner, mint),
+    [STRANGER]: valueImport(STRANGER, mint),
+    [TEST]: valueImport(TEST, mint),
+  });
+  const violations = await cruiseRules(root, [owner, STRANGER, TEST], [rule]);
+  expect(unresolvable(violations)).toEqual([]);
+  expect(violations.map(({ from }) => from).toSorted()).toEqual(tests ? [STRANGER] : [STRANGER, TEST].toSorted());
+});
+
+test.for(ROWS)("$rule admits a type import from any module", async ({ rule, mint }, { plantedTree }) => {
+  const root = await plantedTree({ [mint]: MINTED, [STRANGER]: typeImport(STRANGER, mint) });
+  const violations = await cruiseRules(root, [STRANGER], [rule]);
+  expect(unresolvable(violations)).toEqual([]);
+  expect(violations).toEqual([]);
+});

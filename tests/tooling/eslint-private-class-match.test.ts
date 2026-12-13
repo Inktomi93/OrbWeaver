@@ -1,0 +1,100 @@
+// `orb/no-structural-match-on-private-class` refuses a structural matcher whose received value the checker types as an
+// instance of a class with `#private` members, where a failing match throws on the private member instead of showing
+// the mismatch. The repository config runs it on every typed test file.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { expect, test } from "@orb/testkit/tooling";
+import { ESLint, Linter } from "eslint";
+import ts from "typescript";
+import tseslint from "typescript-eslint";
+import { privateClassMatchRule } from "../../tooling/src/eslint/private-class-match.ts";
+import { levelOf, resolvedConfig } from "./_eslint-config.ts";
+
+const RULE = "orb/no-structural-match-on-private-class";
+const FILE = "tests/server/probe/route.test.ts";
+
+const PRELUDE = [
+  "interface Matchers {",
+  "  toEqual(expected: unknown): void;",
+  "  toStrictEqual(expected: unknown): void;",
+  "  toMatchObject(expected: object): void;",
+  "  toBe(expected: unknown): void;",
+  "  readonly not: Matchers;",
+  "  readonly resolves: Matchers;",
+  "}",
+  "declare const expect: { <T>(value: T): Matchers; soft<T>(value: T): Matchers };",
+  "class Route {",
+  "  readonly #facts: { readonly api: string };",
+  "  constructor(api: string) {",
+  "    this.#facts = { api };",
+  "  }",
+  "  get api(): string {",
+  "    return this.#facts.api;",
+  "  }",
+  "}",
+  "class PinnedRoute extends Route {}",
+  "class Box<T> {",
+  "  readonly #held: T;",
+  "  constructor(held: T) {",
+  "    this.#held = held;",
+  "  }",
+  "  get held(): T {",
+  "    return this.#held;",
+  "  }",
+  "}",
+  "class Plain {",
+  "  private readonly api = 'a';",
+  "  read(): string {",
+  "    return this.api;",
+  "  }",
+  "}",
+  "declare const route: Route;",
+].join("\n");
+
+function lint(root: string, source: string): readonly string[] {
+  const text = `${PRELUDE}\n${source}\nexport {};`;
+  mkdirSync(dirname(join(root, FILE)), { recursive: true });
+  writeFileSync(join(root, FILE), text);
+  const options: ts.CompilerOptions = { strict: true, target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, noEmit: true, types: [] };
+  const program = ts.createProgram({ rootNames: [join(root, FILE)], options });
+  const found = new Linter({ cwd: root }).verify(
+    text,
+    {
+      files: ["**/*.ts"],
+      plugins: { orb: { rules: { "no-structural-match-on-private-class": privateClassMatchRule } } },
+      languageOptions: { parser: tseslint.parser, parserOptions: { programs: [program], project: false, projectService: false } },
+      rules: { [RULE]: "error" },
+    },
+    { filename: join(root, FILE) },
+  );
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
+  return found.map(({ message }) => message);
+}
+
+test.for([
+  { name: "toEqual on an instance", source: "expect(route).toEqual({ api: 'a' });", refused: true },
+  { name: "toStrictEqual on an instance", source: "expect(route).toStrictEqual(route);", refused: true },
+  { name: "toMatchObject on a new instance", source: "expect(new Route('a')).toMatchObject({ api: 'a' });", refused: true },
+  { name: "a negated matcher", source: "expect(route).not.toEqual({ api: 'b' });", refused: true },
+  { name: "a soft expectation", source: "expect.soft(route).toEqual({ api: 'a' });", refused: true },
+  { name: "a resolved promise of an instance", source: "declare const later: Promise<Route>;\nexpect(later).resolves.toEqual({ api: 'a' });", refused: true },
+  { name: "a subclass instance", source: "declare const pinned: PinnedRoute;\nexpect(pinned).toMatchObject({ api: 'a' });", refused: true },
+  { name: "a generic class instance", source: "declare const box: Box<number>;\nexpect(box).toEqual({ held: 1 });", refused: true },
+  { name: "a nullable instance", source: "declare const maybe: Route | null;\nexpect(maybe).toEqual(null);", refused: true },
+  { name: "a list of instances", source: "declare const routes: readonly Route[];\nexpect(routes).toEqual([]);", refused: true },
+  { name: "a public read of the instance", source: "expect(route.api).toEqual('a');", refused: false },
+  { name: "an identity matcher on the instance", source: "expect(route).toBe(route);", refused: false },
+  { name: "a class with only TypeScript private members", source: "expect(new Plain()).toEqual(new Plain());", refused: false },
+  { name: "a plain object", source: "expect({ api: 'a' }).toEqual({ api: 'a' });", refused: false },
+])("the rule judges $name", ({ source, refused }, { scratch }) => {
+  expect(lint(scratch, source).map((message) => message.includes("`#private` fields"))).toEqual(refused ? [true] : []);
+});
+
+test("the repository config refuses the matcher in a typed test file", async () => {
+  const root = join(import.meta.dirname, "../..");
+  const { rules } = await resolvedConfig(
+    new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: root }),
+    join(root, "tests/server/probe/route.test.ts"),
+  );
+  expect(levelOf(rules[RULE])).toBe(2);
+});

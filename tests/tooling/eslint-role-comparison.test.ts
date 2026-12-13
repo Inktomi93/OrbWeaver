@@ -259,6 +259,9 @@ test.for([
   ["a const bound to a literal", "export const f = () => query`${chatParticipants.role} = ${HOST}`;", 1],
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
   ["a table alias", "export const f = () => query`${hostSeat.role}='host'`;", 1],
+  // A role a loader read is refused here as it is beside a drizzle comparison.
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
+  ["a role read earlier", "export const f = () => query`${chatParticipants.role} = ${seatRole}`;", 1],
   [
     "a gate inside a larger predicate",
     // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
@@ -274,8 +277,6 @@ test.for([
   ["a derived list embedded as a predicate", "export const f = () => query`exists (select 1 where ${inArray(chatParticipants.role, HOST_ROLES)})`;"],
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
   ["an imported role list", "export const f = () => query`${users.role} in ${OWNER_ROLES}`;"],
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
-  ["a role read earlier, the continue fence's shape", "export const f = () => query`${chatParticipants.role} = ${seatRole}`;"],
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
   ["a non-role column with a quoted role word", "export const f = () => query`${messages.role} = 'user'`;"],
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the rule reads.
