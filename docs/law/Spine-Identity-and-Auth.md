@@ -62,7 +62,7 @@ Code comments cite the numbered invariants below as "invariant N":
    judged as its list is. In a raw `sql` template, `orb/no-role-comparison` refuses a role column compared
    against a quoted role word or an interpolation the checker types by role words, a role a loader read included;
    embed the `inArray` predicate over a list the identity contracts derive instead, such as `sameStandingRoles` for a
-   fence that holds a seat to the standing it was admitted with. A partial index takes its roles the same way, as an
+   guard that holds a seat to the standing it was admitted with. A partial index takes its roles the same way, as an
    `or` of equalities: SQLite uses a partial index for a `role = 'host'` read only when its WHERE spells an equality, never an `in` list. A table
    CHECK written with `sql.raw` sits outside the rule, because no checker reads raw DDL text. `packages/db/src/schema/users.ts` spells `role = 'user'` in the
    `users_agent_shape` CHECK, and a change to that CHECK is reviewed against `userRoleSatisfies`. A role widened to

@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-09
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 3,1,1,1,2
@@ -21,7 +21,7 @@ Logic one package runs couples every other contracts consumer to it.
 
 ## Done when
 
-Each listed function sits in its consumer package or has a recorded keep reason, and the moved suites pass.
+Each listed function sits in its consumer package or has moved to its home under the 5179 ruling, and the moved suites pass.
 
 ## Evidence
 

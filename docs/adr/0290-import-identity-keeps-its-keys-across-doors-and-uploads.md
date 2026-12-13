@@ -1,8 +1,9 @@
 ---
 kind: adr
-status: active
-updated: 2026-11-14
+status: superseded
+updated: 2026-12-13
 supersedes: docs/adr/0286-import-identity-and-additive-doors.md
+superseded-by: docs/adr/0376-domain-codecs-own-import-identity.md
 ---
 
 # Import identity and additive doors, across split uploads and art attach
@@ -27,4 +28,4 @@ An export re-imports as the character, book, theme, preset or persona it came fr
 
 ## Alternatives rejected
 
-A parallel SillyTavern parser layer beside the serde spine: a second home for each shape. Keep the merge-in-place for backups and go additive only for profile imports: the preflight promise covers both doors, and two rules under one button are a lie. Dedup by file bytes: a re-saved file imports twice and an export never matches its import. Dedup by name: two different things merge. Disambiguate repeated entry titles at import: titles are SillyTavern's optional comment and the engine keys entries by id, so the uniqueness check protected nothing a user could see. Match an art-less persona against owned rows by everything but art: two personas that differ only in art both match, and transcripts attribute to whichever wins. Leave `import_hash` on the JSON identity after the art attach: the PNG would then miss its own row and mint an alt-art duplicate. Stamp a key on a character when it is written: the identity covers its book, scripts and art, which other domains edit, so the key goes stale and a backup taken after such an edit misses its row. Stamp the key at export: export becomes a writer, and `import_hash` then means two things.
+A parallel SillyTavern parser layer beside the serde spine: a second home for each shape. Keep the merge-in-place for backups and go additive only for profile imports: the preflight promise covers both doors, and two rules under one button are a lie. Dedup by file bytes: a re-saved file imports twice and an export never matches its import. Dedup by name: two different things merge. Disambiguate repeated entry titles at import: titles are SillyTavern's optional comment and the engine keys entries by id, so the uniqueness check protected nothing a user could see. Match an art-less persona against owned rows by everything but art: two personas that differ only in art both match, and transcripts attribute to whichever wins. Leave `import_hash` on the JSON identity after the art attach: the PNG would then miss its own row and mint an alt-art duplicate. Stamp a key on a character when it is written: the identity covers its book, scripts and art, which other domains edit, so the key goes stale and a backup taken after such an edit misses its row.

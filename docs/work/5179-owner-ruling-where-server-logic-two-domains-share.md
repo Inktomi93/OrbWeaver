@@ -1,7 +1,7 @@
 ---
 kind: decision
 status: open
-updated: 2026-12-09
+updated: 2026-12-13
 priority: P2
 challenge: B
 scores: 2,2,1,1,2
@@ -13,7 +13,7 @@ plan: package-and-domain-layering
 
 ## What
 
-Core-0 §2 says contracts is the wire, §4 and D367 put server inter-domain op types there, and nothing rules functions, so shared server logic lands in contracts by elimination (`packages/contracts/src/stats/index.ts`, `prose/index.ts`, `theme/materialize.ts`, `character/index.ts`). Rule one of: the owning domain implements it and injects it as an op; a server tier for shared domain logic; or contracts holds it, stated. Evidence: `reports/code-reviewer/2026-12-09-contracts-package-audit.md`, F2.
+Owner ruling (deja:53a51efa-f1a9-4ba1-b5f4-e18167c87fd4): every function lands in exactly one home. Logic two packages compute identically stays in contracts, or goes to `@orb/kit` when it names no domain. Server-only, domain-free logic goes to `packages/server/src/primitives/`. Server-only, domain-owned logic is implemented by its owning domain and injected as an op typed in the server ports tier (5183), wired at the composition root. Logic only one package uses moves to that package. No keep-reason exception: a function that seems to need one points at a misplaced neighbour. Applied to the named sites: the stats deltas are owned by stats and injected; `backgroundMaterializeMessage` is owned by settings and injected; the character handles are owned by character once card serde leaves primitives; the prose registry and `resolveProse` stay in contracts because the client computes them, and each server-only prose function takes its home by the rules above; the brand mints stay at their identity home under `MINT_IMPORTERS`; the capability reads inference also runs move to inference (5178). Evidence: `reports/code-reviewer/2026-12-09-contracts-package-audit.md`, F2.
 
 ## Why
 
@@ -21,7 +21,7 @@ No lawful home exists for logic two server domains share, so it goes to the most
 
 ## Done when
 
-Core-0 states the home, and the listed functions follow it.
+Core-0 §2 and §4 state the five homes, and every function the 5176 census reports sits in one of them.
 
 ## Evidence
 

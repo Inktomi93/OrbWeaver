@@ -237,7 +237,7 @@ On any conflict a decision here wins over every other doc. Cite one as a bare `D
 | D287 | [Custom rules use canonical autosave and recoverable creation](0287-custom-rules-use-canonical-autosave-and-recoverable-creation.md) | active |
 | D288 | [OpenRouter serves chat completions, Responses and Messages, and auto prefers the model's native api (amends D174)](0288-openrouter-claude-stays-on-chat-completions.md) | active |
 | D289 | [The owner claim URL is read from a secrets file, never the log](0289-owner-claim-url-is-read-from-a-secrets-file.md) | active |
-| D290 | [Import identity and additive doors, across split uploads and art attach](0290-import-identity-keeps-its-keys-across-doors-and-uploads.md) | active |
+| D290 | [Import identity and additive doors, across split uploads and art attach](0290-import-identity-keeps-its-keys-across-doors-and-uploads.md) | superseded by [0376-domain-codecs-own-import-identity.md](0376-domain-codecs-own-import-identity.md) |
 | D291 | [Plugin names the installable package and plugin page names a screen it contributes](0291-plugin-names-the-package-and-plugin-page-names-its-screen.md) | active |
 | D292 | [A local server that states its modalities is taken at its word](0292-local-server-stated-modalities.md) | active |
 | D293 | [Memory is off until each user turns it on, behind a cost confirm](0293-memory-is-off-until-each-user-turns-it-on.md) | active |
@@ -322,3 +322,4 @@ On any conflict a decision here wins over every other doc. Cite one as a bare `D
 | D373 | [A turn carries stored reasoning back by one resolution with named steps](0373-stored-reasoning-carry-steps.md) | active |
 | D374 | [A Custom endpoint is a server the user declares, in the same shape as a built-in row](0374-a-custom-endpoint-is-fully-user-declared.md) | active |
 | D375 | [A frame document's fault is contained, classified and shown as the frame's own error state](0375-frame-document-faults-are-contained.md) | active |
+| D376 | [Each domain owns its codec; import and export aggregate](0376-domain-codecs-own-import-identity.md) | active |
