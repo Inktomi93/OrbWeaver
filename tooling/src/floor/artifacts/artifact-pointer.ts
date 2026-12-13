@@ -21,7 +21,7 @@
 import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { isMissingEntryError } from "../host/errno.ts";
-import { instrumentRunsDir, PUBLISHED_MANIFEST, pointerRunId, readMarker, reportsPath, runDirs } from "./artifacts.ts";
+import { instrumentRunsDir, PUBLISHED_MANIFEST, pointerRunId, publishedManifestSchema, readMarker, reportsPath, runDirs } from "./artifacts.ts";
 import { pidAlive } from "./run-retention.ts";
 
 /** What a slot IS right now, derived from ./artifacts.ts's own two markers: `.inflight` present with a LIVE
@@ -107,8 +107,7 @@ function stampOf(runIdValue: string): string | null {
 function publishedCountOf(dir: string): number | null {
   // null (no manifest, or one that will not parse) is the UNKNOWN publish count, distinct from the 0 of a run that published nothing; spokeForInstrument counts unknown as a publisher and 0 as not. Ends if a caller needs the reason a manifest was unreadable.
   try {
-    const parsed = JSON.parse(readFileSync(join(dir, PUBLISHED_MANIFEST), "utf-8")) as readonly string[];
-    return parsed.length;
+    return publishedManifestSchema.parse(JSON.parse(readFileSync(join(dir, PUBLISHED_MANIFEST), "utf-8"))).length;
   } catch {
     return null; // no manifest (or an unreadable one): this slot's publishing intent is UNKNOWN, not zero
   }

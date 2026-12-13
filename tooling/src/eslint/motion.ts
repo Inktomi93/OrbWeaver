@@ -4,6 +4,7 @@ import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
+import { manifestExports } from "../floor/shared-facts/package-names.ts";
 import { accessedName, isStyleMember, staticTextValue, unwrapTsValue } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 
@@ -311,7 +312,7 @@ export function baseUiDoors(uiRoot: string): BaseUiDoors {
       dirs.add(entry.parentPath);
     }
   }
-  const { exports } = JSON.parse(readFileSync(join(uiRoot, "package.json"), "utf8")) as { exports: Record<string, unknown> };
+  const exports = manifestExports(join(uiRoot, "package.json"));
   const doors = new Map(
     Object.entries(exports).flatMap(([key, target]): [string, string][] =>
       typeof target === "string" && key.startsWith("./") && key.length > 2 ? [[`${UI_PACKAGE}/${key.slice(2)}`, dirname(resolve(uiRoot, target))]] : [],

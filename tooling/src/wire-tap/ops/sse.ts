@@ -19,8 +19,7 @@
 import process from "node:process";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { isSubscriptionErrorFrame } from "@orb/contracts/rpc";
-import type { ChatId, SocketId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { AppRouter } from "@orb/server/transport/trpc";
 import type { TRPCClient } from "@trpc/client";
 import { createTRPCClient, httpBatchLink, routerType } from "@trpc/client";
@@ -179,14 +178,18 @@ export async function sseOp(argv: readonly string[]): Promise<number> {
     // operator read the transcript as covering both (#971).
     throw new UsageError("usage: pnpm sse-tap <chatId>");
   }
+  const parsedChatId = typeIdSchema(ID_PREFIX.chat).safeParse(chatIdArg);
+  if (!parsedChatId.success) {
+    throw new UsageError(`usage: pnpm sse-tap <chatId> — "${chatIdArg}" is not a chat id`);
+  }
+  const chatId = parsedChatId.data;
   const env = readEnv();
   const client = buildClient(env);
 
   process.stdout.write(`tapping ${env.trpcUrl}  chatId=${chatIdArg}\n`);
   process.stdout.write("press Ctrl-C to exit\n\n");
 
-  const socketId = castId<SocketId>(globalThis.crypto.randomUUID());
-  const chatId = castId<ChatId>(chatIdArg);
+  const socketId = brandedId("SocketId").parse(globalThis.crypto.randomUUID());
   // ZERO HYGIENE (#409): the frame POPULATION this tap observed. A silent room is a legitimate outcome
   // here — unlike a budget probe, a tap has no apparatus-absence signal to key on (the withhold-not-
   // throw gate above means a non-member gets an OPEN, SILENT stream) — so an empty population stays a

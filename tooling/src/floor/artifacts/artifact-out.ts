@@ -11,6 +11,7 @@ import type { InstrumentCurrentScope } from "./artifact-scope.ts";
 import { instrumentCurrentScopeSchema } from "./artifact-scope.ts";
 import type { RunAlias, RunSlot } from "./artifacts.ts";
 import { openRunSlot, print, publishRunSlot, REPO_ROOT, reportsPath } from "./artifacts.ts";
+import { runIdSchema } from "./run-retention.ts";
 
 // ── THE RENDERED INSTRUMENTS' RUN ────────────────────────────────────────────────────────────
 // The run-slot machinery slots the VERDICT instruments (verify, structure, test, ct) and deliberately left the
@@ -93,14 +94,14 @@ const nullableLimitQuantitySchema = limitQuantitySchema.nullable();
  *  readers instead of only here. Two re-spellings at the other homes (bare `z.number()`/
  *  `z.string()`) diverged on sign and emptiness, and a "one home" claim that fixes only ONE axis
  *  does not close that. */
-export const artifactLimitEventSchema = z.object({
+export const artifactLimitEventSchema = z.strictObject({
   kind: z.string().min(1),
   path: z.string().min(1),
   original: nullableLimitQuantitySchema,
   retained: nullableLimitQuantitySchema,
   omitted: nullableLimitQuantitySchema,
 });
-export const artifactLimitReceiptSchema = z.object({
+export const artifactLimitReceiptSchema = z.strictObject({
   source: z.string().min(1),
   complete: z.boolean(),
   policy: z.record(z.string().min(1), limitQuantitySchema).nullable(),
@@ -130,7 +131,7 @@ export interface InstrumentArtifactDeclaration extends InstrumentArtifactMetadat
   readonly publishedPath: string | null;
 }
 
-export const instrumentArtifactDeclarationSchema = z.object({
+export const instrumentArtifactDeclarationSchema = z.strictObject({
   v: z.literal(1),
   kind: z.string().min(1),
   path: z.string().min(1).refine(isAbsolute, "artifact path must be absolute"),
@@ -200,7 +201,7 @@ export interface InstrumentRunCompletion {
  *  owns both. Two callers: the daemon's per-call adoption, and the session sweep settling a dead
  *  session's slot through `publishRunSlot(root, slot, [])`. */
 export function adoptRunSlot(root: string, instrument: string, slotDir: string): RunSlot {
-  return { instrument, runId: basename(slotDir), dir: slotDir, relDir: relative(root, slotDir), racing: [] };
+  return { instrument, runId: runIdSchema.parse(basename(slotDir)), dir: slotDir, relDir: relative(root, slotDir), racing: [] };
 }
 
 /** Open THIS process's instrument run. Every `artifactDir`/`artifactFile` call after it lands in the

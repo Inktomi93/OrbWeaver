@@ -16,6 +16,7 @@ import { spawnNiced } from "@orb/tooling/floor/process/proc";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { packPluginSdk } from "@orb/tooling/plugin-author-skills";
 import { build } from "vite";
+import { z } from "zod";
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const PACKAGES = [
@@ -33,15 +34,19 @@ const TOOLCHAIN_ENTRIES = { index: "src/index.ts", cli: "src/cli.ts" } as const;
 const RELATIVE_SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.[^"']*)["']/gu;
 const DECLARATION_ENTRY = "index.d.ts";
 
-interface PackageManifest {
-  readonly name: string;
-  readonly version: string;
-  readonly description: string;
-  readonly license: string;
-  readonly engines: Readonly<Record<string, string>>;
-  readonly dependencies: Readonly<Record<string, string>>;
-  readonly sideEffects: boolean;
-}
+// The fields the staged toolchain manifest copies from the authored one; the rest of the authored file stays behind.
+const packageManifestSchema = z
+  .object({
+    name: z.string(),
+    version: z.string(),
+    description: z.string(),
+    license: z.string(),
+    engines: z.record(z.string(), z.string()),
+    dependencies: z.record(z.string(), z.string()),
+    sideEffects: z.boolean(),
+  })
+  .strip();
+const packageVersionSchema = z.object({ version: z.string() }).strip();
 
 async function runPnpm(args: readonly string[], cwd: string): Promise<Awaited<ReturnType<typeof spawnNiced>>> {
   const invocation = pnpmInvocation({ ambient: inheritedProcessEnv(), platform: process.platform, nodePath: process.execPath, args });
@@ -163,15 +168,12 @@ async function emitDeclarations(source: string, root: string): Promise<ReadonlyM
 // The installed version of a dependency the workspace pins through the catalog, so the tarball names the
 // exact version the bundled contracts were built against.
 async function installedVersion(name: string): Promise<string> {
-  const manifest = JSON.parse(await readFile(join(REPO_ROOT, "packages", "contracts", "node_modules", name, "package.json"), "utf8")) as {
-    readonly version: string;
-  };
-  return manifest.version;
+  return packageVersionSchema.parse(JSON.parse(await readFile(join(REPO_ROOT, "packages", "contracts", "node_modules", name, "package.json"), "utf8"))).version;
 }
 
 async function stagedToolchain(root: string): Promise<string> {
   const source = join(REPO_ROOT, "packages", "plugin-toolchain");
-  const sourceManifest = JSON.parse(await readFile(join(source, "package.json"), "utf8")) as PackageManifest;
+  const sourceManifest = packageManifestSchema.parse(JSON.parse(await readFile(join(source, "package.json"), "utf8")));
   const built = [join(root, "bundle-a"), join(root, "bundle-b")] as const;
   const declared = Object.keys(sourceManifest.dependencies);
   await bundleToolchain(source, declared, built[0]);
@@ -238,7 +240,7 @@ const second = await mkdtemp(join(tmpdir(), "orb-plugin-author-release-b-"));
 const staging = await mkdtemp(join(tmpdir(), "orb-plugin-author-release-stage-"));
 try {
   const versions = await Promise.all(
-    PACKAGES.map(async ({ directory }) => (JSON.parse(await readFile(join(REPO_ROOT, directory, "package.json"), "utf8")) as PackageManifest).version),
+    PACKAGES.map(async ({ directory }) => packageVersionSchema.parse(JSON.parse(await readFile(join(REPO_ROOT, directory, "package.json"), "utf8"))).version),
   );
   const version = versions[0];
   if (version === undefined || versions.some((other) => other !== version)) {

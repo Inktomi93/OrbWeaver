@@ -230,7 +230,7 @@ function sampleTreePeak(): { readonly stop: () => number | null } {
 }
 
 // A suite's run record, written beside its output once the suite ends, so a later `--merge` reads it back.
-const suiteRunSchema = z.object({
+const suiteRunSchema = z.strictObject({
   suite: z.enum(COVERAGE_SUITES),
   command: z.string(),
   exitCode: z.number().nullable(),

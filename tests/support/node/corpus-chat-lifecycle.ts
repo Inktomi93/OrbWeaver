@@ -1,12 +1,12 @@
 // Only production operations create canon; transient snapshots are private observations at physical holds.
 
-import { createCharacterSchema } from "@orb/contracts/character";
+import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import { chatInjectionInputSchema } from "@orb/contracts/chat";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { chatImportClaims, chats, messageReactions } from "@orb/db";
 import { contentSpanRaw } from "@orb/kit/content";
 import type { CharacterHandle } from "@orb/kit/ids";
-import { castId, ID_PREFIX } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { ChatOperationError } from "@orb/server/domain/chat";
 import { eq } from "drizzle-orm";
@@ -138,7 +138,7 @@ async function lifecycleRoom(root: ServerTestHarness, handle: CharacterHandle): 
 
 async function importAndReact(root: ServerTestHarness, foreignUserId: ServerTestHarness["ownerId"]): Promise<ImportReactionCapture> {
   const principal = await root.principalFor(root.ownerId);
-  const source = await lifecycleRoom(root, castId<CharacterHandle>("corpus-lifecycle-import"));
+  const source = await lifecycleRoom(root, characterHandleSchema.parse("corpus-lifecycle-import"));
   const chatId = source.room.chat.id;
   const injection = chatInjectionInputSchema.parse({ position: "in_chat", depth: 0, role: "system", content: "Keep the lifecycle scene factual.", order: 2 });
   await root.services.chat.setChatInjection({ principal, chatId, ...injection });
@@ -207,7 +207,7 @@ async function importAndReact(root: ServerTestHarness, foreignUserId: ServerTest
 
 async function compactAndRefuse(root: ServerTestHarness): Promise<CompactRefusalCapture> {
   const principal = await root.principalFor(root.ownerId);
-  const compactRoom = await lifecycleRoom(root, castId<CharacterHandle>("corpus-lifecycle-compact"));
+  const compactRoom = await lifecycleRoom(root, characterHandleSchema.parse("corpus-lifecycle-compact"));
   await root.services.chat.commitMessage({
     principal,
     chatId: compactRoom.room.chat.id,
@@ -218,7 +218,7 @@ async function compactAndRefuse(root: ServerTestHarness): Promise<CompactRefusal
   const spend = await captureCompactionSpend(root.db, root.ownerId);
   const repeated = await root.services.chat.compact({ signal: new AbortController().signal, principal, chatId: compactRoom.room.chat.id });
   const repeatedSpend = await captureCompactionSpend(root.db, root.ownerId);
-  const refusedRoom = await lifecycleRoom(root, castId<CharacterHandle>("corpus-lifecycle-empty"));
+  const refusedRoom = await lifecycleRoom(root, characterHandleSchema.parse("corpus-lifecycle-empty"));
   let refusal: string | undefined;
   try {
     await root.services.chat.send({ principal, chatId: refusedRoom.room.chat.id, content: CORPUS_CHAT_EMPTY_CUE, timeZone: UTC_TIME_ZONE });
@@ -235,7 +235,7 @@ async function compactAndRefuse(root: ServerTestHarness): Promise<CompactRefusal
 
 async function heldTurn(root: ServerTestHarness, wire: ChatWire, memberUserId: ServerTestHarness["ownerId"], abort: boolean): Promise<HeldTurnCapture> {
   const principal = await root.principalFor(root.ownerId);
-  const source = await lifecycleRoom(root, castId<CharacterHandle>(abort ? "corpus-lifecycle-abort" : "corpus-lifecycle-held"));
+  const source = await lifecycleRoom(root, characterHandleSchema.parse(abort ? "corpus-lifecycle-abort" : "corpus-lifecycle-held"));
   const chatId = source.room.chat.id;
   const member = await root.principalFor(memberUserId);
   const invite = await seedChatInviteRows(root, { principal, chatId, input: { invitedHandle: member.handle } });
@@ -287,7 +287,7 @@ async function deferAndHandoff(
   const principal = await root.principalFor(root.ownerId);
   const member = await root.principalFor(memberUserId);
   const memberCaller = await root.internalCallerFor(member.userId);
-  const source = await lifecycleRoom(root, castId<CharacterHandle>("corpus-lifecycle-deferred"));
+  const source = await lifecycleRoom(root, characterHandleSchema.parse("corpus-lifecycle-deferred"));
   const chatId = source.room.chat.id;
   const invite = await seedChatInviteRows(root, { principal, chatId, input: { invitedHandle: member.handle } });
   const participant = await seedInvitedChatParticipantRows(root, { principal: member, inviteId: invite.id });

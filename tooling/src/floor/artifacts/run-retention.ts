@@ -17,6 +17,8 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { errorMessage } from "@orb/kit/error-message";
+import { brandedId } from "@orb/kit/ids";
+import { z } from "zod";
 import { warn } from "../cli/log.ts";
 
 /** Is this pid still running? `kill(pid, 0)` signals nothing and throws ESRCH when it is gone. Lives with
@@ -46,18 +48,20 @@ const PRUNE_LEDGER = ".pruned.jsonl";
  *  without limit on a checkout that has been running instruments for months. */
 const PRUNE_LEDGER_ROWS = 500;
 
+/** A run slot's id, `<checkout>-<pid>-<timestamp>`, and the name of its directory under the instrument. */
+export const runIdSchema = brandedId("RunId");
+export type RunId = z.infer<typeof runIdSchema>;
+
+// A ledger row, written and read only by this module. `prunedAt` is the ISO instant the ring removed the slot;
+// `ranAt` is the slot's last-modified instant, when the run itself was last writing.
+const prunedRunSchema = z.strictObject({ runId: runIdSchema, prunedAt: z.string(), ranAt: z.string() }).readonly();
+
 /** A run this checkout's ring deleted. The ONE answer to "the path a review cited is not there". */
-export interface PrunedRun {
-  readonly runId: string;
-  /** ISO instant the ring removed it. */
-  readonly prunedAt: string;
-  /** The slot's last-modified instant, ISO — when the run itself was last writing. */
-  readonly ranAt: string;
-}
+export type PrunedRun = z.infer<typeof prunedRunSchema>;
 
 /** A prunable slot: one this checkout may delete (nothing live, no pointer into it), with its mtime. */
 export interface RetentionCandidate {
-  readonly runId: string;
+  readonly runId: RunId;
   readonly at: number;
 }
 
@@ -77,7 +81,7 @@ type LedgerLine = { readonly row: PrunedRun } | { readonly error: string };
 /** One row, or why it is unreadable: a killed append leaves a torn line, and it must cost only itself. */
 function parseLedgerLine(line: string): LedgerLine {
   try {
-    return { row: JSON.parse(line) as PrunedRun };
+    return { row: prunedRunSchema.parse(JSON.parse(line)) };
   } catch (error) {
     return { error: errorMessage(error) };
   }

@@ -19,8 +19,7 @@
 // turn bumps its updatedAt, so the open room stays that chat throughout. The chat is deleted in `finally`
 // so it never becomes the newest row a later spec opens.
 
-import type { CharacterId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { present } from "@orb/testkit/iso";
 import type { Page } from "@playwright/test";
 import { messageRow, openNewestChat, sendHeldTurn, waitForStreamOpen } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
@@ -50,7 +49,7 @@ test("a real turn: ghost resolves, DOM == DB in order, bus order holds, local en
   // SELF-SEED a FRESH chat (greeting only) so the transcript is SHORT — the whole list renders (no
   // virtualization), making the DOM↔canon full-length parity below deterministic. Open it in the UI (it's
   // newest → the first Chats-list row).
-  const characterId = (await listCharacters())[0]?.id ?? castId<CharacterId>("");
+  const characterId = present((await listCharacters())[0]).id;
   expect(characterId).not.toBe("");
   const chatId = await startChat([characterId]);
   const tap = await tapStream(page);

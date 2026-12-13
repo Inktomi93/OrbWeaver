@@ -1,8 +1,7 @@
 // Unreadable asset references: stored shapes no current writer produces, planted straight into the JSON column.
 // @subject packages/server/src/domain/assets/persistence/asset-refs.ts
-import { createCharacterSchema } from "@orb/contracts/character";
+import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import type { CharacterHandle } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { plantForeignCardBackground, plantForeignRoomBackground, plantForeignSettingsBytes, plantForeignSettingsValue } from "@orb/testkit/node/composed";
 import type { GcBox, StoredRef } from "../gc-box.ts";
@@ -13,19 +12,19 @@ import { ageOnly, BOTH_STORES, openBox, openRoom, runScheduledGc, store, storesO
  *  Each plant answers the primary key of the row it broke: the refusal must name it for the owner to repair. */
 const UNREADABLE_REFERENCES = {
   "a room background of a source kind this build does not know": async (box: GcBox, ref: StoredRef): Promise<string> => {
-    const room = await openRoom(box, castId<CharacterHandle>("gc-unknown-room-kind"));
+    const room = await openRoom(box, characterHandleSchema.parse("gc-unknown-room-kind"));
     await plantForeignRoomBackground(box.root, room, { kind: "library", assetId: ref.assetId });
     return room;
   },
   "a room background that is not an object": async (box: GcBox, ref: StoredRef): Promise<string> => {
-    const room = await openRoom(box, castId<CharacterHandle>("gc-encoded-room-background"));
+    const room = await openRoom(box, characterHandleSchema.parse("gc-encoded-room-background"));
     await plantForeignRoomBackground(box.root, room, JSON.stringify({ kind: "asset", assetId: ref.assetId }));
     return room;
   },
   "a card background of a source kind this build does not know": async (box: GcBox, ref: StoredRef): Promise<string> =>
-    await plantCardBackground(box, castId<CharacterHandle>("gc-unknown-card-kind"), { kind: "library", assetId: ref.assetId }),
+    await plantCardBackground(box, characterHandleSchema.parse("gc-unknown-card-kind"), { kind: "library", assetId: ref.assetId }),
   "a card background override that is not an object": async (box: GcBox, ref: StoredRef): Promise<string> =>
-    await plantCardBackground(box, castId<CharacterHandle>("gc-encoded-card-background"), JSON.stringify({ kind: "asset", assetId: ref.assetId })),
+    await plantCardBackground(box, characterHandleSchema.parse("gc-encoded-card-background"), JSON.stringify({ kind: "asset", assetId: ref.assetId })),
   "a background-library entry whose assetId is not a string": async (box: GcBox, ref: StoredRef): Promise<string> =>
     await rewriteSettings(box, "$.appearance.backgroundLibrary", [{ entryId: "gc-entry", assetId: { id: ref.assetId } }]),
   "a background-library entry that is not an object": async (box: GcBox, ref: StoredRef): Promise<string> =>

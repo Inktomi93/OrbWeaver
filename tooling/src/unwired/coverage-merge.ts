@@ -9,23 +9,25 @@ import { GENERATED_HEAD_CHARS, isGeneratedFile } from "../floor/paths/generated-
 import type { SourcePoint, UnexecutedKind } from "./coverage-kinds.ts";
 import { branchKind, functionKind } from "./coverage-kinds.ts";
 
-const positionSchema = z.object({ line: z.number(), column: z.number().nullable() });
-const rangeSchema = z.object({ start: positionSchema, end: positionSchema });
+const positionSchema = z.object({ line: z.number(), column: z.number().nullable() }).strip();
+const rangeSchema = z.object({ start: positionSchema, end: positionSchema }).strip();
 
 /** One file of an istanbul coverage map, the shape `coverage-final.json` and ast-v8-to-istanbul both write. */
-const istanbulFileSchema = z.object({
-  path: z.string(),
-  // A function is keyed by its declared name's start: a transform moves the `function` keyword and the body (the React
-  // Compiler rewrites a component's body) but maps the name token exactly.
-  fnMap: z.record(z.string(), z.object({ name: z.string(), decl: rangeSchema, loc: rangeSchema })),
-  f: z.record(z.string(), z.number()),
-  // An `if` with no `else` reports its implicit arm with an empty location, so an arm's start is optional.
-  branchMap: z.record(
-    z.string(),
-    z.object({ type: z.string(), loc: rangeSchema, locations: z.array(z.object({ start: positionSchema.partial().optional() })) }),
-  ),
-  b: z.record(z.string(), z.array(z.number())),
-});
+const istanbulFileSchema = z
+  .object({
+    path: z.string(),
+    // A function is keyed by its declared name's start: a transform moves the `function` keyword and the body (the React
+    // Compiler rewrites a component's body) but maps the name token exactly.
+    fnMap: z.record(z.string(), z.object({ name: z.string(), decl: rangeSchema, loc: rangeSchema }).strip()),
+    f: z.record(z.string(), z.number()),
+    // An `if` with no `else` reports its implicit arm with an empty location, so an arm's start is optional.
+    branchMap: z.record(
+      z.string(),
+      z.object({ type: z.string(), loc: rangeSchema, locations: z.array(z.object({ start: positionSchema.partial().optional() }).strip()) }).strip(),
+    ),
+    b: z.record(z.string(), z.array(z.number())),
+  })
+  .strip();
 type IstanbulFile = z.infer<typeof istanbulFileSchema>;
 
 /** An istanbul coverage map: file entries keyed by absolute path. */

@@ -9,7 +9,7 @@ import { EXIT } from "../../floor/cli/exit-contract.ts";
 import { thrownOutcome } from "../../floor/cli/run-tool.ts";
 import { spawnNiced } from "../../floor/process/proc.ts";
 import type { CandidateSort, HotspotRow } from "../lib/candidates.ts";
-import { CANDIDATE_DEPTH, CANDIDATE_PATH, CANDIDATE_SORTS, compareCandidates, rankCandidates } from "../lib/candidates.ts";
+import { CANDIDATE_DEPTH, CANDIDATE_PATH, CANDIDATE_SORTS, compareCandidates, hotspotRowsSchema, rankCandidates } from "../lib/candidates.ts";
 import type { CheckedTarget, TargetOutcome } from "../lib/target-plan.ts";
 import { aggregateExit, checkTargets, formatTargetTable, parseTargetArgs, selectTargets, TARGET_REPORT_DIR, TARGET_TABLE_FILE } from "../lib/target-plan.ts";
 import type { TestCorpus } from "../lib/target-tests.ts";
@@ -106,7 +106,7 @@ async function hotspotRanking(sort: CandidateSort, root: string): Promise<readon
   if (code !== EXIT.clean || timedOut || json === undefined) {
     throw new Error(`${HOTSPOTS_SCRIPT} --sort ${sort} gave no ranking (exit ${String(code)}): ${stderr.trim()}`);
   }
-  return JSON.parse(json) as readonly HotspotRow[];
+  return hotspotRowsSchema.parse(JSON.parse(json));
 }
 
 async function printCandidates(root: string, corpus: TestCorpus): Promise<number> {

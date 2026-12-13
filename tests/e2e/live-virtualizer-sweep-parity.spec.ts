@@ -11,8 +11,7 @@
 // DOM genuinely does not contain every row. @live-gated (E2E_LIVE=1) and cost-bounded accordingly — this is
 // NOT the routine-battery default.
 
-import type { CharacterId } from "@orb/kit/ids";
-import { castId } from "@orb/kit/ids";
+import { present } from "@orb/testkit/iso";
 import { CHAT_LIST_NAME, CHAT_MESSAGE_INPUT_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
 import { gotoChatsList, waitForStreamOpen } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
@@ -29,7 +28,7 @@ test("collectVirtualRows sweeps a transcript longer than the viewport and matche
 }, async ({ page }) => {
   test.setTimeout(CASE_LIVE_LOOP_MS);
 
-  const characterId = (await listCharacters())[0]?.id ?? castId<CharacterId>("");
+  const characterId = present((await listCharacters())[0]).id;
   expect(characterId).not.toBe("");
   const chatId = await startChat([characterId]);
 
