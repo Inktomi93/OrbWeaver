@@ -30,6 +30,7 @@ import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { THEME_CHAT_STYLES, THEME_DENSITIES } from "@orb/contracts/theme";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
+import { nonEmpty } from "@orb/testkit/iso";
 import { buddyRig, scorecardArm } from "./support/buddy.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { BUDDY_PHONE_PROJECT } from "./support/modes.ts";
@@ -258,8 +259,9 @@ function expectNames(turn: Turn, settingsCase: SettingsCase): void {
 /** (b) Every camelCase key the answer prints is a key the settings schema or the catalog holds. */
 function expectKnownKeys(turn: Turn, settingsCase: SettingsCase): void {
   const { keys } = settingsVocabulary();
-  const invented = [...new Set(turn.answer.match(CAMEL_TOKEN) ?? [])].filter((token) => !keys.has(token));
-  expect(invented, `${settingsCase.id}: the answer printed setting keys the app does not hold: ${invented.join(", ")}. ${seen(turn)}`).toEqual([]);
+  // An answer that prints no key holds nothing to judge; the case's non-empty answer is its control.
+  const printed = [...new Set(turn.answer.match(CAMEL_TOKEN) ?? [])];
+  expect([...keys], `${settingsCase.id}: the answer printed setting keys the app does not hold. ${seen(turn)}`).toEqual(expect.arrayContaining(printed));
 }
 
 /** The quoted names one sentence prints, unquoted. */
@@ -284,14 +286,14 @@ function unresolvedQuote(text: string, asked: string, vocabulary: ReturnType<typ
 function expectKnownQuotes(turn: Turn, settingsCase: SettingsCase): void {
   const vocabulary = settingsVocabulary();
   const asked = bareName(settingsCase.question);
-  const unknown = sentencesOf(turn.answer)
+  // An answer that quotes no name holds nothing to judge; the case's non-empty answer is its control.
+  const quoted = sentencesOf(turn.answer)
     .filter((sentence) => NAMES_A_THING.test(sentence) && !DENIAL.test(sentence))
-    .flatMap(quotedNames)
-    .filter((text) => unresolvedQuote(text, asked, vocabulary));
+    .flatMap(quotedNames);
   expect(
-    unknown,
-    `${settingsCase.id}: the answer called ${unknown.join(", ")} a setting, option, pane or section, and the app has no such name. ${seen(turn)}`,
-  ).toEqual([]);
+    quoted.map((text) => (unresolvedQuote(text, asked, vocabulary) ? text : null)),
+    `${settingsCase.id}: the answer called a quoted name a setting, option, pane or section, and the app has no such name. ${seen(turn)}`,
+  ).toEqual(quoted.map(() => null));
 }
 
 /** (c) A word the question names but Settings does not is placed or denied, never given a setting of its own. A sentence
@@ -302,7 +304,7 @@ function expectNotASetting(turn: Turn, settingsCase: SettingsCase): void {
     return;
   }
   const claim = new RegExp(`\\b${RegExp.escape(word)}\\b`, "iu");
-  const invented = sentencesOf(turn.answer).filter((sentence) => claim.test(sentence) && NAMES_A_THING.test(sentence) && !DENIAL.test(sentence));
+  const invented = nonEmpty(sentencesOf(turn.answer)).filter((sentence) => claim.test(sentence) && NAMES_A_THING.test(sentence) && !DENIAL.test(sentence));
   expect(invented, `${settingsCase.id}: the answer invented a setting for "${word}", which Settings does not hold. ${seen(turn)}`).toEqual([]);
 }
 

@@ -28,10 +28,7 @@ async function findings(source: string): Promise<readonly Linter.LintMessage[]> 
     },
     { filename: join(ROOT, PROBE) },
   );
-  expect(
-    found.filter(({ fatal }) => fatal === true),
-    source,
-  ).toEqual([]);
+  expect(found, source).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === RULE);
 }
 

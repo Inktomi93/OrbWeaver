@@ -47,10 +47,7 @@ async function findings(source: string, probe: Probe): Promise<readonly Linter.L
     },
     { filename: fileName },
   );
-  expect(
-    found.filter(({ fatal }) => fatal === true),
-    source,
-  ).toEqual([]);
+  expect(found, source).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId, message }) => ruleId === TYPED_RULE || (ruleId === SYNTAX_RULE && message.includes(SIGNAL_FINDING)));
 }
 

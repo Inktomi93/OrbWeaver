@@ -63,7 +63,7 @@ async function findings(scratch: string, source: string, rule: string): Promise<
     },
     { filename: file },
   );
-  expect(messages.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(messages).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return messages.filter(({ ruleId }) => ruleId === rule);
 }
 
@@ -227,7 +227,7 @@ test.for(LINKS.flatMap((link) => LINKED_CASES.map((row) => ({ link, ...row }))))
   async ({ link, rule, pkg, source }, { plantedTree }) => {
     const root = await plantLinked(plantedTree, link, pkg, { [LINKED_PROBE]: source });
     const found = lintLinked(root, LINKED_PROBE, { [rule]: LINKED_RULES[rule] }, { options: { jsx: ts.JsxEmit.Preserve } });
-    expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+    expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
     expect(found.map(({ ruleId }) => ruleId)).toEqual(Array.from({ length: LINKED_FINDINGS[link] }, () => `orb/${rule}`));
   },
 );

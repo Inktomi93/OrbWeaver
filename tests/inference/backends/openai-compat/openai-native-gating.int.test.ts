@@ -32,7 +32,7 @@ import type { ChatEvent, ChatHistoryMessage, ChatTool, SentIntent } from "@orb/i
 import type { JsonObject, JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { makeChatId, openAiServer, transcriptConnection } from "@orb/testkit/node/helpers";
@@ -137,7 +137,7 @@ test("on its curated row gpt-5.1 withholds temperature and top-p by name when th
       .toSorted((a, b) => a.localeCompare(b));
   // The model reasons unless told not to, so an unset effort is a reasoning turn: the funnel drops both, before the SDK.
   const unset = await chatTurn(OPENAI, "gpt-5.1", { params: { temperature: 0.7, topP: 0.9 } });
-  expect(["temperature", "top_p"].filter((field) => field in unset.body)).toEqual([]);
+  expect(nonEmpty(["temperature", "top_p"]).filter((field) => field in unset.body)).toEqual([]);
   expect(ours(unset)).toEqual(["temperature", "topP"]);
   // Control: effort none is the turn that takes them.
   const off = await chatTurn(OPENAI, "gpt-5.1", { params: { temperature: 0.7, effort: "none" } });
@@ -149,7 +149,7 @@ test("the compatible route sends all four samplers to the same reasoning model, 
   for (const knob of SAMPLER_KNOBS) {
     expect(body[WIRE_FIELD[knob]], knob).toBe(ASKED[knob]);
   }
-  expect(warnings.filter((warning) => warning.code === WARNING_CODE.sdkUnsupportedSetting)).toEqual([]);
+  expect(nonEmpty(warnings).filter((warning) => warning.code === WARNING_CODE.sdkUnsupportedSetting)).toEqual([]);
 });
 
 // A schema OpenAI's grammar refuses in three places: a property-name constraint, a lookaround pattern, and the singleton
@@ -195,7 +195,7 @@ test("the native route rewrites a tool's schema for OpenAI's grammar and names w
 test("the compatible route sends the same tool schema untouched, so the rewrite is the native factory's", async () => {
   const { body, warnings } = await chatTurn(CUSTOM_OPENAI, "gpt-5.4", { tools: [TOOL] });
   expect(toolParameters(body)).toEqual(REFUSED_SCHEMA);
-  expect(warnings.filter((warning) => warning.code === WARNING_CODE.sdkCompatibility)).toEqual([]);
+  expect(warnings).not.toContainEqual(expect.objectContaining({ code: WARNING_CODE.sdkCompatibility }));
 });
 
 /** A structured request's schema as the caller states it: a constrained key and a lookaround pattern, the two constructs
@@ -249,7 +249,7 @@ const NO_FLEX_MODEL = "gpt-4o-mini";
 test("a row-stated service tier reaches the body ungated, because the SDK's tier gate reads an option this package never sets", async () => {
   const { body, warnings } = await chatTurn(OPENAI, NO_FLEX_MODEL, { extras: { ["service_tier"]: SERVICE_TIER } });
   expect(body["service_tier"]).toBe(SERVICE_TIER);
-  expect(warnings.filter((warning) => warning.message.includes("serviceTier"))).toEqual([]);
+  expect(nonEmpty(warnings).filter((warning) => warning.message.includes("serviceTier"))).toEqual([]);
 });
 
 // A capability that documents 24h retention, with the settings asking for it, so the retention reaches the SDK as the

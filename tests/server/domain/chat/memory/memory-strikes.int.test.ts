@@ -528,7 +528,7 @@ test("a member reads an unmatched strike with no strike id while the host reads 
   const anchor = "Arc storm";
   const asHost = await w.h.caller.chat.memoryView({ chatId });
   expect(asHost.unmatchedStrikes).toEqual([{ strikeId, scopedCharacterId: null, topicAnchor: anchor }]);
-  expect(asHost.items.filter((item) => item.strike !== null)).toEqual([]);
+  expect(nonEmpty(asHost.items).filter((item) => item.strike !== null)).toEqual([]);
   const asMember = await root.services.chat.memoryView({ principal: member, chatId });
   expect(asMember.unmatchedStrikes).toEqual([{ strikeId: null, scopedCharacterId: null, topicAnchor: anchor }]);
 });

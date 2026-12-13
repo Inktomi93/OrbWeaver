@@ -1,0 +1,15 @@
+[
+  {
+    "data": {
+      "rewritten": {
+        "OPENROUTER_PROVIDER_ID": 1,
+        "VLLM_PROVIDER_ID": 1
+      },
+      "sites": [
+        "input.ts#module#0",
+        "input.ts#module#1"
+      ]
+    },
+    "file": "input.ts"
+  }
+]

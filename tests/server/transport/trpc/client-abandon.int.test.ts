@@ -4,6 +4,7 @@
 // @subject packages/server/src/transport/trpc/error-mapping.ts
 
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
@@ -46,7 +47,7 @@ test("a query the client abandons mid-flight logs no unhandled error and reaches
     rejectHeld.reject(new Error(ABORT_TEXT));
     await Promise.allSettled([request]);
 
-    expect(records(root.observability.logLines).filter((record) => record.event === "trpc.unhandled")).toEqual([]);
+    expect(nonEmpty(records(root.observability.logLines)).filter((record) => record.event === "trpc.unhandled")).toEqual([]);
     expect(records(root.observability.logLines).filter((record) => record.event === "trpc.abandoned")).toEqual([expect.objectContaining({ level: "debug" })]);
     const debug = await root.http.request("/api/_debug/errors", { headers: CSRF });
     expect(debugErrorsSchema.parse(await debug.json()).errors).toEqual([]);
@@ -116,7 +117,7 @@ test("the same throw on a request whose client is still waiting logs trpc.unhand
     await response.arrayBuffer();
     expect(response.status).toBe(500);
     expect(records(root.observability.logLines).filter((record) => record.event === "trpc.unhandled")).toEqual([expect.objectContaining({ level: "error" })]);
-    expect(records(root.observability.logLines).filter((record) => record.event === "trpc.abandoned")).toEqual([]);
+    expect(nonEmpty(records(root.observability.logLines)).filter((record) => record.event === "trpc.abandoned")).toEqual([]);
   } finally {
     listTagsWithUsage.mockRestore();
   }

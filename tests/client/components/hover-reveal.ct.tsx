@@ -36,7 +36,7 @@ test("a hover reveal is gated by hover capability alone, never by pointer size",
   const carried = await Promise.all(Object.values(LABELS).map((label) => page.getByText(label, { exact: true }).evaluate((el) => [...el.classList])));
   const conditions = await page.evaluate(carriedMediaConditions, carried.flat());
   expect(conditions.length).toBeGreaterThan(0);
-  expect(conditions.filter((condition) => condition.includes("pointer"))).toEqual([]);
+  expect(nonEmpty(conditions).filter((condition) => condition.includes("pointer"))).toEqual([]);
   expect(nonEmpty(conditions).every((condition) => condition.includes("hover"))).toBe(true);
 });
 

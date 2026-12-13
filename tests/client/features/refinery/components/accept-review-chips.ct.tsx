@@ -10,7 +10,7 @@ import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { readSurfaceDesignAudit } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { ENLARGED_APPEARANCE_SETTINGS } from "@orb/testkit/iso";
+import { ENLARGED_APPEARANCE_SETTINGS, nonEmpty } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Tone } from "@orb/ui/tokens";
 import type { Locator, Page, PlaywrightTestArgs } from "@playwright/test";
@@ -214,7 +214,7 @@ for (const regime of REGIMES) {
       }
       const audited = await readSurfaceDesignAudit(page);
       expect(
-        audited.audit.findings.filter(({ rule, selector }) => rule === "nested-card" && selector.includes("compare-block")),
+        nonEmpty(audited.audit.findings).filter(({ rule, selector }) => rule === "nested-card" && selector.includes("compare-block")),
         "the design audit finds no card inside the result card",
       ).toEqual([]);
     });
@@ -234,7 +234,7 @@ for (const regime of REGIMES) {
       const addedAudit = await readSurfaceDesignAudit(page);
       for (const audited of [clearedAudit, addedAudit]) {
         expect(
-          audited.audit.findings.filter(({ rule, selector }) => rule === "nested-card" && selector.includes("compare-block")),
+          nonEmpty(audited.audit.findings).filter(({ rule, selector }) => rule === "nested-card" && selector.includes("compare-block")),
           "the design audit finds no card inside the result card",
         ).toEqual([]);
       }

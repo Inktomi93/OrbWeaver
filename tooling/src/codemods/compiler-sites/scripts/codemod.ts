@@ -5,9 +5,13 @@
 
 import { ensureImport } from "codemod/ast-edit";
 // Untyped nodes: a rule names its node kinds in JSON, and `ensureImport` takes an untyped node.
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode, TypesMap } from "codemod/ast-grep";
+import type { Codemod, Edit, GetSelector, SgNode, TypesMap } from "codemod/ast-grep";
 import { files } from "codemod/files";
 import { warn } from "codemod/runtime";
+import { deleteMembers } from "../../lib/members.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { optionalField, PlanError, planField, planList, planNumber, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
+import { namesInScope } from "../../lib/scope.ts";
 import { count, withCounts } from "../../tally.ts";
 
 const DEFAULT_LOG = "codemod-compiler-sites.txt";
@@ -72,62 +76,39 @@ interface Rule {
 }
 
 const IN_SCOPE = /\$IN_SCOPE\((?<names>[\w$|]+)\)/gu;
-const FUNCTION_KINDS: ReadonlySet<string> = new Set([
-  "function_declaration",
-  "function_expression",
-  "arrow_function",
-  "method_definition",
-  "generator_function_declaration",
-]);
-const BLOCK_KINDS: ReadonlySet<string> = new Set(["statement_block", "program"]);
+const readImport: PlanReader<NamedImport> = (value, at) => {
+  const record = planObject(value, at);
+  return { name: planField(record, at, "name", planString), from: planField(record, at, "from", planString) };
+};
 
-function stringList(value: unknown, field: string, id: string): readonly string[] {
-  if (!(Array.isArray(value) && value.every((entry) => typeof entry === "string"))) {
-    throw new Error(`rule ${id}: ${field} must be a list of strings`);
+const readAction: PlanReader<Action> = (value, at) => {
+  const action = ACTIONS.find((each) => each === value);
+  if (action === undefined) {
+    throw new PlanError(at, `one of ${ACTIONS.join(", ")}`);
   }
-  return value;
-}
+  return action;
+};
 
-function parseRule(entry: unknown, index: number): Rule {
-  if (entry === null || typeof entry !== "object") {
-    throw new Error(`rule ${index} is not an object`);
+const readRule: PlanReader<Rule> = (value, at) => {
+  const record = planObject(value, at);
+  const action = planField(record, at, "action", readAction);
+  const template = optionalField(record, at, "template", planString);
+  if (action !== "delete" && template === undefined) {
+    throw new PlanError(`${at}.template`, `a string for the ${action} action`);
   }
-  const raw = entry as Record<string, unknown>;
-  const id = typeof raw["id"] === "string" ? raw["id"] : `#${index}`;
-  const action = ACTIONS.find((each) => each === raw["action"]);
-  if (typeof raw["code"] !== "number" || action === undefined) {
-    throw new Error(`rule ${id}: code must be a number and action one of ${ACTIONS.join(", ")}`);
-  }
-  if (!(action === "delete" || typeof raw["template"] === "string")) {
-    throw new Error(`rule ${id}: ${action} needs a template`);
-  }
-  const imports = raw["imports"] === undefined ? [] : (raw["imports"] as unknown[]);
-  if (
-    !imports.every(
-      (each) => each !== null && typeof each === "object" && typeof (each as NamedImport).name === "string" && typeof (each as NamedImport).from === "string",
-    )
-  ) {
-    throw new Error(`rule ${id}: each import needs a name and a from`);
-  }
+  const message = optionalField(record, at, "message", planString);
+  const text = optionalField(record, at, "text", planString);
   return {
-    id,
-    code: raw["code"],
-    kinds: stringList(raw["kinds"], "kinds", id),
+    id: optionalField(record, at, "id", planString) ?? at,
+    code: planField(record, at, "code", planNumber),
+    kinds: planField(record, at, "kinds", planStrings),
     action,
-    ...(typeof raw["message"] === "string" ? { message: raw["message"] } : {}),
-    ...(typeof raw["text"] === "string" ? { text: raw["text"] } : {}),
-    ...(typeof raw["template"] === "string" ? { template: raw["template"] } : {}),
-    imports: imports as readonly NamedImport[],
+    ...(message === undefined ? {} : { message }),
+    ...(text === undefined ? {} : { text }),
+    ...(template === undefined ? {} : { template }),
+    imports: optionalField(record, at, "imports", planList(readImport)) ?? [],
   };
-}
-
-function readRules(path: string): readonly Rule[] {
-  const parsed: unknown = JSON.parse(files.read(path));
-  if (!Array.isArray(parsed)) {
-    throw new Error(`${path}: expected a list of rules`);
-  }
-  return parsed.map(parseRule);
-}
+};
 
 /** Every file with a diagnostic, relative to the target: the workflow visits only these. */
 export function filesNamed(log: string): readonly string[] {
@@ -150,35 +131,6 @@ function siteAt(rootNode: SgNode, diagnostic: Diagnostic, kinds: readonly string
   return holding.toSorted((a, b) => a.range().end.index - a.range().start.index - (b.range().end.index - b.range().start.index))[0] ?? null;
 }
 
-const PARAMETER_NAME: RuleConfig = { rule: { any: [{ kind: "identifier" }, { kind: "shorthand_property_identifier_pattern" }] } };
-
-/** The parameter names a function-like node binds. */
-function parameterNames(fn: SgNode): readonly string[] {
-  const parameters = fn.field("parameters") ?? fn.field("parameter");
-  return (parameters?.findAll(PARAMETER_NAME) ?? []).map((name) => name.text());
-}
-
-/** The names `block` itself declares before `node` starts; a declaration in a nested block is that block's own. */
-function declaredBefore(block: SgNode, node: SgNode): readonly string[] {
-  return block.findAll({ rule: { kind: "variable_declarator" } }).flatMap((declarator) => {
-    const name = declarator.field("name");
-    const home = declarator.ancestors().find((each) => BLOCK_KINDS.has(each.kind()));
-    return name?.kind() === "identifier" && name.range().end.index <= node.range().start.index && home?.id() === block.id() ? [name.text()] : [];
-  });
-}
-
-/** The names a scope around `node` declares before it: enclosing function parameters, and block declarations above. */
-function namesInScope(node: SgNode): ReadonlySet<string> {
-  return new Set(
-    node.ancestors().flatMap((ancestor) => [
-      ...(FUNCTION_KINDS.has(ancestor.kind()) ? parameterNames(ancestor) : []),
-      ...(BLOCK_KINDS.has(ancestor.kind()) ? declaredBefore(ancestor, node) : []),
-      // `for (const x of xs)` binds `x` for its body; the grammar spells in and of loops alike.
-      ...(ancestor.kind() === "for_in_statement" ? (ancestor.field("left")?.findAll(PARAMETER_NAME) ?? []).map((name) => name.text()) : []),
-    ]),
-  );
-}
-
 /** The template with its placeholders filled, or the reason it cannot be filled. */
 function expand(template: string, site: SgNode, groups: Readonly<Record<string, string | undefined>>): { readonly text: string } | { readonly skip: string } {
   const scope = template.includes("$IN_SCOPE(") ? namesInScope(site) : new Set<string>();
@@ -195,22 +147,6 @@ function expand(template: string, site: SgNode, groups: Readonly<Record<string, 
   return { text };
 }
 
-/**
- * Cut a node out of its parent's list with one of its commas. With a comma after it, the cut runs from the token before
- * it (a comment above stays) through that comma; the last member, with no comma after, takes the comma before it.
- */
-function deletion(site: SgNode): Edit {
-  const tokens = site.parent()?.children() ?? [];
-  const index = tokens.findIndex((token) => token.id() === site.id());
-  const after = tokens[index + 1];
-  const prior = tokens[index - 1];
-  if (after?.kind() === ",") {
-    return { startPos: prior?.range().end.index ?? site.range().start.index, endPos: after.range().end.index, insertedText: "" };
-  }
-  const previous = tokens.slice(0, index).findLast((token) => token.isNamed() && token.kind() !== "comment");
-  return { startPos: previous?.range().end.index ?? site.range().start.index, endPos: site.range().end.index, insertedText: "" };
-}
-
 /** Add `name: value` to an object literal, after its last member. */
 function addition(site: SgNode, property: string): Edit {
   const members = site.children().filter((child) => child.isNamed() && child.kind() !== "comment");
@@ -222,14 +158,12 @@ function addition(site: SgNode, property: string): Edit {
   return { startPos: at, endPos: at, insertedText: `, ${property}` };
 }
 
-interface Fix {
-  readonly edit: Edit;
-  readonly imports: readonly NamedImport[];
-}
+// A `delete` names its node: the deletions in one list are made together, so neighbours share their commas.
+type Fix = { readonly edit: Edit; readonly imports: readonly NamedImport[] } | { readonly remove: SgNode };
 
 function fixFor(rule: Rule, site: SgNode, groups: Readonly<Record<string, string | undefined>>): Fix | { readonly skip: string } {
   if (rule.action === "delete") {
-    return { edit: deletion(site), imports: [] };
+    return { remove: site };
   }
   const expanded = expand(rule.template ?? "", site, groups);
   if ("skip" in expanded) {
@@ -257,6 +191,7 @@ interface FileFixes {
   readonly rules: readonly Rule[];
   readonly rootNode: SgNode;
   readonly edits: Edit[];
+  readonly removed: SgNode[];
   /** Each import the file needs, keyed by module and name: the local name it got, and its edit when it is new. */
   readonly imports: Map<string, { readonly local: string; readonly edit: Edit | null }>;
   readonly done: Set<string>;
@@ -280,6 +215,7 @@ function handle(diagnostic: Diagnostic, fixes: FileFixes): void {
   // Two diagnostics on one site under one rule fix it once.
   const key = `${matched.rule.id}@${matched.site.range().start.index}`;
   if (fixes.done.has(key)) {
+    count("duplicate", matched.rule.id);
     return;
   }
   fixes.done.add(key);
@@ -291,6 +227,10 @@ function handle(diagnostic: Diagnostic, fixes: FileFixes): void {
     return;
   }
   count("rewritten", matched.rule.id);
+  if ("remove" in fix) {
+    fixes.removed.push(fix.remove);
+    return;
+  }
   let insertedText = fix.edit.insertedText;
   for (const each of fix.imports) {
     const importKey = `${each.from} ${each.name}`;
@@ -311,13 +251,14 @@ const codemod: Codemod<TypesMap> = withCounts((root, options) => {
   if (diagnostics.length === 0) {
     return Promise.resolve(null);
   }
-  const rules = readRules(options.params["rules"] ?? DEFAULT_RULES);
+  const rules = readPlan(options.params["rules"] ?? DEFAULT_RULES, planList(readRule));
   const rootNode = root.root();
-  const fixes: FileFixes = { file, rules, rootNode, edits: [], imports: new Map(), done: new Set() };
+  const fixes: FileFixes = { file, rules, rootNode, edits: [], removed: [], imports: new Map(), done: new Set() };
   for (const diagnostic of diagnostics) {
     handle(diagnostic, fixes);
   }
-  const edits = [...fixes.edits, ...[...fixes.imports.values()].flatMap(({ edit }) => (edit === null ? [] : [edit]))];
+  const imports = [...fixes.imports.values()].flatMap(({ edit }) => (edit === null ? [] : [edit]));
+  const edits = [...fixes.edits, ...deleteMembers(fixes.removed), ...imports];
   return Promise.resolve(edits.length === 0 ? null : rootNode.commitEdits(edits));
 });
 

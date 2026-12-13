@@ -5,6 +5,7 @@ import type { UserRole } from "@orb/contracts/identity";
 import { handleSchema, USER_ROLES } from "@orb/contracts/identity";
 import { DomainForbiddenError, DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import { ADMIN_OP_CODES } from "#server/domain/admin/contract/errors.ts";
 import { delegate, NEW_HANDLE, PASSWORD, test } from "./create-user.fixtures.ts";
@@ -40,7 +41,9 @@ test("a delegated admin cannot mint an admin and writes no account", async ({ ro
   await expect(root.services.admin.createUser({ principal: admin.principal, handle: NEW_HANDLE, password: PASSWORD, role: "admin" })).rejects.toThrow(
     DomainForbiddenError,
   );
-  expect((await root.services.admin.listUsers({ principal: await root.principalFor(root.ownerId) })).filter(({ handle }) => handle === NEW_HANDLE)).toEqual([]);
+  expect(
+    nonEmpty(await root.services.admin.listUsers({ principal: await root.principalFor(root.ownerId) })).filter(({ handle }) => handle === NEW_HANDLE),
+  ).toEqual([]);
 });
 
 test("a delegated admin cannot mint an owner — authority refuses before owner validation", async ({ root }) => {

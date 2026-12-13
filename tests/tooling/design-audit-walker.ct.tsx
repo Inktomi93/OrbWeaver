@@ -12,7 +12,7 @@
 // buttons must still measure as sub-targets.
 
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import type { Page } from "@playwright/test";
 import type { AuditEngine } from "../../tooling/src/ui-audit/contract/types.ts";
 import type { Finding, RawSamples } from "../../tooling/src/ui-audit/index.ts";
@@ -362,8 +362,9 @@ test("text over a 10%-alpha tint is measured against the COMPOSITE, not the tint
     "[data-testid=tinted-row-subtitle]",
   );
 
-  const onLine = findings.filter((f) => f.selector === "[data-testid=tinted-row-subtitle]");
-  expect(onLine, `light text over a near-black base reads ~11:1 — every color finding here is fiction: ${JSON.stringify(onLine)}`).toEqual([]);
+  expect(findings, "light text over a near-black base reads ~11:1 — every color finding here is fiction").not.toContainEqual(
+    expect.objectContaining({ selector: "[data-testid=tinted-row-subtitle]" }),
+  );
 });
 
 // ── The accent-border rule must SEE the colors this codebase can produce (issue #188) ─────────────
@@ -388,7 +389,9 @@ test("the rgb-authored twin fires identically, and a hairline neutral card stays
 
   expect(selectorsFor(findings, "side-tab")).toContain("[data-testid=accent-card-rgb]");
   expect(selectorsFor(findings, "border-accent-on-rounded")).toContain("[data-testid=accent-card-rgb]");
-  const neutral = findings.filter((f) => f.selector === "[data-testid=neutral-card]" && (f.rule === "side-tab" || f.rule === "border-accent-on-rounded"));
+  const neutral = nonEmpty(findings).filter(
+    (f) => f.selector === "[data-testid=neutral-card]" && (f.rule === "side-tab" || f.rule === "border-accent-on-rounded"),
+  );
   expect(neutral, "a hairline achromatic border on a radius is the sanctioned elevation recipe").toEqual([]);
 });
 
@@ -543,8 +546,9 @@ test("text over a translucent plate with a fixed art layer behind it gets NO css
   const findings = collectFindings(samples);
   expect(sampledSelectors(samples.texts), "the walker must reach the subject for its clean verdict to mean anything").toContain("[data-testid=plate-line]");
 
-  const onLine = findings.filter((f) => f.selector === "[data-testid=plate-line]");
-  expect(onLine, `the DOM walk cannot know what the wallpaper paints — every verdict here is fabricated: ${JSON.stringify(onLine)}`).toEqual([]);
+  expect(findings, "the DOM walk cannot know what the wallpaper paints — every verdict here is fabricated").not.toContainEqual(
+    expect.objectContaining({ selector: "[data-testid=plate-line]" }),
+  );
 });
 
 test("an opaque card with nothing painting over it is still judged — the refusal is not a mute", async ({ mount, page }) => {
@@ -571,9 +575,11 @@ test("a legible oklch gradient backdrop mints nothing — its stops are known, s
     "[data-testid=oklch-gradient-line]",
   );
 
-  const onLine = findings.filter((f) => f.selector === "[data-testid=oklch-gradient-line]" && (f.rule === "text-over-art" || f.rule === "contrast"));
-  expect(onLine, `near-white copy over a dark oklch ramp reads >13:1 against both stops — every finding here is fiction: ${JSON.stringify(onLine)}`).toEqual(
-    [],
+  expect(findings, "near-white copy over a dark oklch ramp reads >13:1 against both stops — every finding here is fiction").not.toContainEqual(
+    expect.objectContaining({ selector: "[data-testid=oklch-gradient-line]", rule: "text-over-art" }),
+  );
+  expect(findings, "near-white copy over a dark oklch ramp reads >13:1 against both stops — every finding here is fiction").not.toContainEqual(
+    expect.objectContaining({ selector: "[data-testid=oklch-gradient-line]", rule: "contrast" }),
   );
 });
 
@@ -596,8 +602,12 @@ test("the rgb-authored twin stays clean — the normalizer widened the parse, it
     "[data-testid=rgb-gradient-line]",
   );
 
-  const onLine = findings.filter((f) => f.selector === "[data-testid=rgb-gradient-line]" && (f.rule === "text-over-art" || f.rule === "contrast"));
-  expect(onLine, `the rgb ramp was never blind and its contrast is the same ~14:1 — got ${JSON.stringify(onLine)}`).toEqual([]);
+  expect(findings, "the rgb ramp was never blind and its contrast is the same ~14:1").not.toContainEqual(
+    expect.objectContaining({ selector: "[data-testid=rgb-gradient-line]", rule: "text-over-art" }),
+  );
+  expect(findings, "the rgb ramp was never blind and its contrast is the same ~14:1").not.toContainEqual(
+    expect.objectContaining({ selector: "[data-testid=rgb-gradient-line]", rule: "contrast" }),
+  );
 });
 
 // aria-hidden changes the accessibility tree, not rendered pixels (#253). Visual type-floor families still
@@ -631,11 +641,11 @@ test("the name/target census still skips aria-hidden — the split is per rule F
     "[data-testid=shown-legible-line]",
   );
   expect(
-    targets.map((t) => t.selector).filter((s) => s.includes("hidden-small-control")),
+    targets.map((t) => t.selector),
     "an aria-hidden button is not an offered target: the tap-target census is an ACCESSIBILITY question and must keep its skip",
-  ).toEqual([]);
+  ).not.toContainEqual(expect.stringContaining("hidden-small-control"));
   expect(
-    findings.filter((f) => f.selector === "[data-testid=shown-legible-line]"),
+    nonEmpty(findings).filter((f) => f.selector === "[data-testid=shown-legible-line]"),
     `the announced, legible control line must stay clean — a widened walk that flags it is a false-positive factory. got ${JSON.stringify(findings.map((f) => `${f.rule} ${f.selector}`))}`,
   ).toEqual([]);
 });
@@ -718,7 +728,7 @@ test("nested generic tabindex=-1 focus wrappers stay censused without becoming d
     "programmatic focus wrappers remain in the tabindex census",
   ).toEqual(focusSelectors.map((selector) => ({ selector, tabIndex: -1 })));
   expect(
-    findings.filter((finding) => finding.rule === "duplicate-action-door" && finding.value.includes('generic "programmatic focus target"')),
+    nonEmpty(findings).filter((finding) => finding.rule === "duplicate-action-door" && finding.value.includes('generic "programmatic focus target"')),
     "generic tabindex=-1 wrappers expose no user action and must not become duplicate doors",
   ).toEqual([]);
 });
@@ -1109,7 +1119,7 @@ test("the healthy twin produces no clipped-overflow finding — scroll panes, sr
     "the census reaches the defective sibling in the same story, so a clean healthy twin is judged by a working walk",
   ).toBe(true);
   expect(
-    samples.clippedOverflows.filter((entry) => entry.selector.includes("healthy") || entry.childSelector.includes("healthy")),
+    nonEmpty(samples.clippedOverflows).filter((entry) => entry.selector.includes("healthy") || entry.childSelector.includes("healthy")),
     `a wrapping footer cuts nothing, a scroller SANCTIONS content outside its box (including the control scrolled out of view), an sr-only stub paints no pixels, and a badge in the padding is inside the clip — census: ${JSON.stringify(samples.clippedOverflows)}`,
   ).toEqual([]);
 });
@@ -1168,11 +1178,11 @@ test("#816: the same row without the badges keeps its name and its hit test — 
   await mount<typeof WalkerCastRowStory>("tests/tooling/_ct-stories/WalkerCastRowStory", { badges: 0 });
   const findings = await findingsFor(page);
   expect(
-    findings.filter((f) => f.rule === "truncated-to-nothing"),
+    nonEmpty(findings).filter((f) => f.rule === "truncated-to-nothing"),
     "the name has room here — flagging it would make the rule un-passable",
   ).toEqual([]);
   expect(
-    findings.filter((f) => f.rule === "obscured-target"),
+    nonEmpty(findings).filter((f) => f.rule === "obscured-target"),
     "nothing is painted over anything",
   ).toEqual([]);
   const nameWidth = await page.evaluate(() => Math.round(document.querySelector('[data-testid="cast-name"]')?.getBoundingClientRect().width ?? 0));

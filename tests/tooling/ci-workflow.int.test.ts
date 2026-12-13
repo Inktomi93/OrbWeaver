@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
 import { z } from "zod";
@@ -62,7 +63,7 @@ test("setup has one cache owner and only saves successful misses from trusted tr
   const steps = setupSteps(repoRoot);
   const pnpm = steps.find((step) => step.uses?.startsWith("pnpm/action-setup@") === true);
   expect(pnpm?.with?.["cache"]).toBe(false);
-  expect(steps.filter((step) => step.uses?.startsWith("actions/cache@") === true)).toEqual([]);
+  expect(nonEmpty(steps).filter((step) => step.uses?.startsWith("actions/cache@") === true)).toEqual([]);
   const restores = steps.filter((step) => step.uses?.startsWith("actions/cache/restore@") === true);
   const saves = steps.filter((step) => step.uses?.startsWith("actions/cache/save@") === true);
   expect(restores.map((step) => step.id)).toEqual(["pnpm-cache", "browser-cache"]);

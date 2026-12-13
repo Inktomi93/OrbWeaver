@@ -5,7 +5,7 @@
 import { APICallError } from "@ai-sdk/provider";
 import type { ProviderError } from "@orb/inference";
 import { ownText, ProviderError as ProviderErrorClass } from "@orb/inference";
-import { createFrozenClock, errorChainMessages } from "@orb/testkit/iso";
+import { createFrozenClock, errorChainMessages, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { providerErrorFromHttp } from "#inference/backends/http/error-classify.ts";
 import { fetchJson } from "#inference/backends/http/fetch-json.ts";
@@ -97,7 +97,7 @@ test("a 2xx reply that opens with a long key keeps no fragment of it down the ch
   }
   expect(failure).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("not JSON") });
   const chain = errorChainMessages(failure);
-  expect(chain.filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
+  expect(nonEmpty(chain).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
 });
 
 test("a keyed transport failure keeps its error class and system code down the cause chain, and drops the key and every other field", async () => {

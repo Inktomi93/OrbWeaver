@@ -1,6 +1,7 @@
 // `pnpm unwired ports` plans each restating member: derive through the owner's door, a kit type for a concept,
 // a contracts move across domains, a hand note where a derive would close an import cycle.
 
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { PortTarget } from "../../../tooling/src/unwired/index.ts";
 import { distinctKey } from "../../../tooling/src/unwired/ledger.ts";
@@ -127,7 +128,7 @@ test("a spread of the owner's ops reports the port that restates one and not the
   const { targets } = portCensus(root, () => undefined);
   const members = targets.filter(({ form }) => form === "member").map(({ kind, file, members: names }) => ({ kind, file, members: names }));
   expect(members).toContainEqual({ kind: "move-to-contracts", file: `${SERVER}/domain/admin/contract/ops.ts`, members: ["revoke"] });
-  expect(members.filter(({ file }) => file === `${SERVER}/entry/http/routes.ts`)).toEqual([]);
+  expect(nonEmpty(members).filter(({ file }) => file === `${SERVER}/entry/http/routes.ts`)).toEqual([]);
 });
 
 const OVERRIDE_TREE = {

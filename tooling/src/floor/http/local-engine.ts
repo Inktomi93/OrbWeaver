@@ -3,7 +3,7 @@
 // orbweaver neither starts nor reserves the operator's engine. `snap --stage-connection local` and the e2e global
 // setup both resolve their connection through `resolveLocalEngineModel`, so the two cannot drift on which model, and a
 // live case asks the same endpoint whether its lane survived.
-import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { effectiveHttpPort } from "@orb/kit/http-endpoint";
 import { z } from "zod";
 import { budget } from "../host/load-budget.ts";
@@ -11,7 +11,7 @@ import type { OrbApi } from "./stage-trpc.ts";
 import { stageRefusalReason } from "./stage-trpc.ts";
 
 /** The provider id the engine's connection row is authored under, and its model list is read under. */
-export const LOCAL_ENGINE_PROVIDER = "vllm";
+export const LOCAL_ENGINE_PROVIDER = VLLM_PROVIDER_ID;
 
 type ConnectionDeclaration = NonNullable<Parameters<OrbApi["connection"]["create"]["mutate"]>[0]["declared"]>;
 

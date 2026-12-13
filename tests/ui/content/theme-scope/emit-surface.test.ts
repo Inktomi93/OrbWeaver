@@ -1,7 +1,7 @@
 // THEME_SCOPE_EMIT_VARS is a claim about the clamp: it lists exactly the custom properties a ThemeScope writes, each
 // one a served token or a generated tone variable, and it never splits a surface from its paired ink or edge.
 
-import { HEARTH_ACCENT } from "@orb/testkit/iso";
+import { HEARTH_ACCENT, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { TOKENS, TONE_HOST_VAR, TONE_MIX_KNOBS, TONE_ROLES, TONES, toneAwayVar, toneKnobVar, toneLiteralVar } from "@orb/ui/tokens";
 import type { ThemeScopeTokens } from "../../../../packages/ui/src/content/theme-scope/clamp.ts";
@@ -47,7 +47,7 @@ test("a scope with every field set writes exactly the emit roster", () => {
 
 test("every roster member is a variable the generated token surface names", () => {
   const generated = generatedVars();
-  expect(THEME_SCOPE_EMIT_VARS.filter((name) => !generated.has(name))).toEqual([]);
+  expect(nonEmpty(THEME_SCOPE_EMIT_VARS).filter((name) => !generated.has(name))).toEqual([]);
 });
 
 test("a served surface and its paired ink or edge are both re-derived by a carried scope, or neither is", () => {
@@ -56,6 +56,6 @@ test("a served surface and its paired ink or edge are both re-derived by a carri
     ["foreground", "border"].flatMap((suffix) => (colors.has(`${surface}-${suffix}`) ? [[surface, `${surface}-${suffix}`]] : [])),
   );
   expect(pairs.length).toBeGreaterThan(0);
-  const split = pairs.filter(([surface = "", paired = ""]) => ROSTER.has(surface) !== ROSTER.has(paired));
+  const split = nonEmpty(pairs).filter(([surface = "", paired = ""]) => ROSTER.has(surface) !== ROSTER.has(paired));
   expect(split).toEqual([]);
 });

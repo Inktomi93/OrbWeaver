@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
+import { isPlainObject } from "@orb/kit/guards";
 import { budgets } from "@orb/tooling/floor/host/load-budget";
 import { print, REPO_ROOT } from "../../floor/artifacts/artifacts.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
@@ -74,8 +75,9 @@ async function probeHealthz(port: number): Promise<{ healthy: boolean; harness: 
     if (!res.ok) {
       return { healthy: false, harness: null };
     }
-    const body = (await res.json()) as { harness?: unknown };
-    return { healthy: true, harness: typeof body.harness === "boolean" ? body.harness : null };
+    const body: unknown = await res.json();
+    const harness = isPlainObject(body) ? body["harness"] : undefined;
+    return { healthy: true, harness: typeof harness === "boolean" ? harness : null };
   } catch {
     return { healthy: false, harness: null };
   }
@@ -119,8 +121,9 @@ async function probeDebugPid(port: number): Promise<number | null> {
   if (!res.ok) {
     return null;
   }
-  const body = (await res.json()) as { pid?: unknown };
-  return typeof body.pid === "number" ? body.pid : null;
+  const body: unknown = await res.json();
+  const pid = isPlainObject(body) ? body["pid"] : undefined;
+  return typeof pid === "number" ? pid : null;
 }
 
 /** The socket table's owner of `port`, or null when it is free. An unreadable table, or a port bound by an owner

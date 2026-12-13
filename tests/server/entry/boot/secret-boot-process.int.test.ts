@@ -16,6 +16,7 @@ import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
 import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { DATA_LAYOUT_DIRS, DATABASE_URL_KEY, SECRET_FILE_NAMES } from "@orb/server/foundation/data-layout";
 import { APP_SECRET_ENV_KEYS } from "@orb/server/foundation/env/record";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { freeLoopbackPort } from "@orb/testkit/node/helpers";
 import { processEnvValue } from "@orb/tooling/floor/process/process-env";
@@ -151,7 +152,7 @@ test("a booted server starts its children without one app secret, provider crede
     .rest(z.unknown())
     .parse(await reported);
   expect(inherited).toContain(INHERITED_CONTROL);
-  expect(inherited.filter((key) => planted.includes(key))).toEqual([]);
+  expect(nonEmpty(inherited).filter((key) => planted.includes(key))).toEqual([]);
   expect(inherited).not.toContain(DATABASE_URL_KEY);
 });
 

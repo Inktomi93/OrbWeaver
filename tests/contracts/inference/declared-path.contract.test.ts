@@ -3,6 +3,7 @@
 // plain path and refuses every shape that names another host or leaves the path the row names.
 import { BUILTIN_PROVIDERS, endpointFeaturesSchema } from "@orb/contracts/inference";
 import type { ProviderDefFlatInput } from "@orb/testkit/iso";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const TAB = String.fromCodePoint(0x09);
@@ -65,7 +66,7 @@ test("every built-in row's own declared paths parse", () => {
     return [keyCheckPath, rerankPath, sleep?.isSleepingPath, sleep?.wakePath].filter((path) => path !== undefined);
   });
   expect(declared.length).toBeGreaterThan(0);
-  expect(declared.filter((path) => !endpointFeaturesSchema.safeParse({ rerankPath: path }).success)).toEqual([]);
+  expect(nonEmpty(declared).filter((path) => !endpointFeaturesSchema.safeParse({ rerankPath: path }).success)).toEqual([]);
   expect(BUILTIN_PROVIDERS.filter((row) => row.features !== undefined && !endpointFeaturesSchema.safeParse(row.features).success).map((row) => row.id)).toEqual(
     [],
   );

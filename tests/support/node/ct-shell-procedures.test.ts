@@ -3,6 +3,7 @@
 // These cases run no production code: a name the router no longer has fails `tsc` at each list's
 // `satisfies readonly TrpcProcedurePath[]`, not here.
 import { describe, expect, test } from "vitest";
+import { nonEmpty } from "../iso/non-empty.ts";
 import { ROOM_PROCEDURES, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES } from "./ct-shell-procedures.ts";
 
 const repeats = (names: readonly string[]): readonly string[] => names.filter((name, index) => names.indexOf(name) !== index);
@@ -18,6 +19,6 @@ describe("the shell's served procedure lists", () => {
   });
 
   test("the mount list repeats nothing the section list serves", () => {
-    expect(SHELL_MOUNT_PROCEDURES.filter((name) => (SECTION_PROCEDURES as readonly string[]).includes(name))).toEqual([]);
+    expect(nonEmpty(SHELL_MOUNT_PROCEDURES).filter((name) => (SECTION_PROCEDURES as readonly string[]).includes(name))).toEqual([]);
   });
 });

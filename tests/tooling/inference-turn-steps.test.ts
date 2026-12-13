@@ -5,6 +5,7 @@
 // answer for the rest of the path.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import ts from "typescript";
 import type { TaskPath, TaskStep, TurnRunner, TurnStep } from "../../tooling/src/eslint/inference-turn-steps.ts";
@@ -104,7 +105,7 @@ test.for(TASK_CELLS)("$path answers $step as its file bears out", ({ path, step,
   const { file, entries } = TASK_PATHS[path];
   const declared = topLevelDeclarations(parsed(file));
   expect(
-    entries.filter((entry) => !declared.has(entry)),
+    nonEmpty(entries).filter((entry) => !declared.has(entry)),
     `${path}'s entries are declared in ${file}`,
   ).toStrictEqual([]);
   const reached = reachedFrom(declared, entries);
@@ -312,7 +313,7 @@ test.for(Object.keys(TASK_PATHS) as TaskPath[])("%s is run by its wire's backend
       ),
   );
   const wired = new Set([...calledNames(file), ...exported]);
-  expect(TASK_PATHS[path].entries.filter((entry) => !wired.has(entry))).toStrictEqual([]);
+  expect(nonEmpty(TASK_PATHS[path].entries).filter((entry) => !wired.has(entry))).toStrictEqual([]);
 });
 
 // What is wrong with a cited site: it is not reached from the entries, or it calls none of the step's helpers.

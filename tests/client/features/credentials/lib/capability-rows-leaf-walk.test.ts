@@ -5,6 +5,7 @@
 // chain that sits under the fact it is filed under, never with a string.
 import type { CapabilityBlockName } from "@orb/contracts/inference";
 import { FACT_SPECS, leavesUnder, modelKindSchema, sameKeys } from "@orb/contracts/inference";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { CAPABILITY_ROWS } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
 
@@ -50,8 +51,8 @@ test.each(modelKindSchema.options)("the %s row table lists exactly the walked le
   const walked = everyWalk.filter((keys, index) => everyWalk.findIndex((other) => sameKeys(other, keys)) === index);
   const filed = filedUnder(CAPABILITY_ROWS[block]).map(({ fact }) => fact);
   expect(walked.length).toBeGreaterThan(0);
-  expect(filed.filter((fact) => !walked.some((keys) => sameKeys(keys, fact)))).toEqual([]);
-  expect(walked.filter((keys) => !filed.some((fact) => sameKeys(keys, fact)))).toEqual([]);
+  expect(nonEmpty(filed).filter((fact) => !walked.some((keys) => sameKeys(keys, fact)))).toEqual([]);
+  expect(nonEmpty(walked).filter((keys) => !filed.some((fact) => sameKeys(keys, fact)))).toEqual([]);
   expect(filed).toHaveLength(walked.length);
 });
 

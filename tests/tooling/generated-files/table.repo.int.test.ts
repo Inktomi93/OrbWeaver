@@ -2,6 +2,8 @@
 // every module the generator imports is an import of its row, plumbing or a declared validation-only import, and every
 // import glob reaches a module the generator imports, so a generator that gains or drops an input fails here until its
 // row follows. Every read and output glob names tracked files, and every freshness entry a tracked test or a script.
+
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { execGit } from "@orb/tooling/floor/git/git";
 import { cruise } from "dependency-cruiser";
@@ -36,18 +38,18 @@ test.for(GENERATED_FILES.map((row) => [row.name, row] as const))("%s: its import
   const closure = await importClosure(generatorEntry(repoRoot, row));
   expect(closure).toContain(generatorEntry(repoRoot, row));
   expect(unaccounted(closure, row)).toEqual([]);
-  expect(row.imports.filter((glob) => matching(closure, [glob]).length === 0)).toEqual([]);
+  expect(nonEmpty(row.imports).filter((glob) => matching(closure, [glob]).length === 0)).toEqual([]);
   // The control: without its imports, the row leaves its own generator unaccounted.
   expect(unaccounted(closure, { ...row, imports: [] })).toContain(generatorEntry(repoRoot, row));
 });
 
 test("every output and read glob names a tracked file, and every freshness entry a tracked test or a declared script", ({ repoRoot }) => {
   const tracked = execGit(repoRoot, ["ls-files", "-z"]).split("\0");
-  const outputless = GENERATED_FILES.flatMap((row) => row.outputs).filter((glob) => matching(tracked, [glob]).length === 0);
+  const outputless = nonEmpty(GENERATED_FILES.flatMap((row) => row.outputs)).filter((glob) => matching(tracked, [glob]).length === 0);
   expect(outputless).toEqual([]);
-  expect(GENERATED_FILES.flatMap((row) => row.reads).filter((glob) => matching(tracked, [glob]).length === 0)).toEqual([]);
+  expect(nonEmpty(GENERATED_FILES.flatMap((row) => row.reads)).filter((glob) => matching(tracked, [glob]).length === 0)).toEqual([]);
   // The hook stages outputs through git pathspecs, so git must read each output glob as the matcher does.
-  const disagreeing = GENERATED_FILES.flatMap((row) => row.outputs).filter((glob) => {
+  const disagreeing = nonEmpty(GENERATED_FILES.flatMap((row) => row.outputs)).filter((glob) => {
     const listed = execGit(repoRoot, ["ls-files", "-z", "--", ...pathspecs([glob])])
       .split("\0")
       .filter((path) => path !== "");

@@ -122,7 +122,7 @@ test("a listener re-arming the forced attribute is caught by the pass-final veri
   expect(Number(hoverRow(res.stdout, "not-restored"))).toBeGreaterThan(0);
   expect(row?.withheld["notRestored"]).toBeGreaterThan(0);
   // The read taken under the un-releasable state is withheld — no finding is published from it.
-  expect(report.findings.filter(({ rule }) => rule === "hover-contrast")).toHaveLength(0);
+  expect(report.findings).toEqual([]);
   // A withheld candidate makes the run a NO VERDICT, exactly as a stuck :hover always has.
   await expect(res).toExitWith(2);
 });

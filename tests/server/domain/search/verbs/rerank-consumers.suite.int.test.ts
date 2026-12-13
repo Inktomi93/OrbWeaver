@@ -355,7 +355,7 @@ test("a failed rerank call degrades the databank gather to vector order and warn
   expect(ARCS.filter((arc) => prompt.includes(tagOf("doc", arc)))).toEqual([ARCS[0]]);
   const events = (await h.root.services.chat.replayChatEvents({ principal: h.owner, chatId: h.chatId })).slice(eventsBefore);
   expect(events.filter(({ event }) => event.type === "warning" && event.code === "databank_rerank_unavailable")).toHaveLength(1);
-  expect(events.filter(({ event }) => event.type === "warning" && event.code === "memory_rerank_unavailable")).toEqual([]);
+  expect(nonEmpty(events).filter(({ event }) => event.type === "warning" && event.code === "memory_rerank_unavailable")).toEqual([]);
 });
 
 const OMNIBOX_TARGETS = ["digests", "corpus", "discover", "entities", "characters", "documents"] as const;

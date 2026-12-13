@@ -1,0 +1,11 @@
+[
+  {
+    "data": {
+      "refused": {
+        "nested": 1,
+        "shape": 3
+      }
+    },
+    "file": "a.ts"
+  }
+]

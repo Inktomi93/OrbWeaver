@@ -6,6 +6,7 @@ import { AUTH_MODE_KEY, OWNER_HANDLES_KEY } from "@orb/contracts/identity";
 import { ENV_NO_FILE_KEY, secretFileEnvName } from "@orb/kit/env-file";
 import { CREDENTIALS_KEY_ENV, SESSION_SECRET_ENV } from "@orb/server/foundation/data-layout";
 import { LOCAL_INITIAL_PASSWORD_ENV } from "@orb/server/foundation/env/record";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { ASSETS_DIR_KEY, DATABASE_URL_KEY } from "../../../../packages/server/src/foundation/data-layout/contract.ts";
 import { FIXTURE_PORTS } from "../../../../tooling/src/floor/host/ports.ts";
@@ -62,7 +63,7 @@ test("the recipe keeps the caller's ambient env and the fixture's own secrets, a
   expect(env["FIXTURE_PLAN_KEPT"]).toBe("kept");
   expect(env[CREDENTIALS_KEY_ENV]).toBe(fixtureIdentityEnv(FIXTURE_PORTS.server)[CREDENTIALS_KEY_ENV]);
   expect(env[SESSION_SECRET_ENV]).toBe(fixtureIdentityEnv(FIXTURE_PORTS.server)[SESSION_SECRET_ENV]);
-  expect(planted.filter((name) => Object.hasOwn(env, name))).toEqual([]);
+  expect(nonEmpty(planted).filter((name) => Object.hasOwn(env, name))).toEqual([]);
 });
 
 test("the identity half carries sign-in and seed keys only, so a snap stage keeps its own band and data root", () => {

@@ -14,7 +14,7 @@ import {
 } from "@orb/contracts/preset";
 import type { toChatRequest } from "@orb/inference";
 import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
-import { builtinAgentSdkRow, makeProviderRowInput } from "@orb/testkit/iso";
+import { builtinAgentSdkRow, makeProviderRowInput, nonEmpty } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import { physicalSdkScenario } from "@orb/testkit/node/composed";
@@ -129,7 +129,7 @@ export async function childCarriesItsOwnCredential(rootFor: RootFor, auth: Agent
   expect(env?.[spec.carries]).toBe(spec.secret);
   expect(env?.[spec.unset]).toBeUndefined();
   expect(env?.[ANTHROPIC_AUTH_TOKEN_ENV]).toBeUndefined();
-  expect(Object.entries(env ?? {}).filter(([, value]) => value === HOST_SECRET)).toEqual([]);
+  expect(nonEmpty(Object.entries(env ?? {})).filter(([, value]) => value === HOST_SECRET)).toEqual([]);
   expect(env?.[CLAUDE_CONFIG_DIR_ENV]).toBe(spec.runtimeDir(root, key.id));
 }
 
@@ -150,7 +150,7 @@ export async function apiKeyConnectionsKeepApartDirs(rootFor: RootFor): Promise<
   // carried, both keys spawned, and the two keys' directories are two.
   const spawned = edge.environments.map((env) => ({ key: env[ANTHROPIC_API_KEY_ENV], dir: env[CLAUDE_CONFIG_DIR_ENV] }));
   expect(new Set(spawned.map(({ key }) => key))).toEqual(new Set(dirOfKey.keys()));
-  expect(spawned.filter(({ key, dir }) => key === undefined || dirOfKey.get(key) !== dir)).toEqual([]);
+  expect(nonEmpty(spawned).filter(({ key, dir }) => key === undefined || dirOfKey.get(key) !== dir)).toEqual([]);
   expect(new Set(dirOfKey.values()).size).toBe(dirOfKey.size);
 }
 

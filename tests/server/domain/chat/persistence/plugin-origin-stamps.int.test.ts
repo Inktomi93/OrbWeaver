@@ -9,6 +9,7 @@ import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@
 import { messages, messageVariants } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makePluginBundle } from "@orb/testkit/node/composed";
 import { seedInstalledPluginRows, seedPluginGrantRows } from "@orb/testkit/node/rows";
@@ -67,8 +68,10 @@ test("a native command refuses foreign rooms before guest execution and cannot t
   const command = await enableWitness(h);
   await expect(h.root.services.plugin.invokeUiCommand({ ...command, chatId: foreignRoom.chat.id })).rejects.toBeInstanceOf(DomainNotFoundError);
   await expect(h.root.services.plugin.invokeUiCommand({ ...command, chatId: h.root.ids.typeId(ID_PREFIX.chat) })).rejects.toBeInstanceOf(DomainNotFoundError);
-  expect((await h.root.services.plugin.getLog({ caller: h.owner, pluginId: command.pluginId })).filter(({ message }) => message === ENTERED)).toEqual([]);
-  expect(h.requests.filter(({ method }) => method === "POST")).toEqual([]);
+  expect(await h.root.services.plugin.getLog({ caller: h.owner, pluginId: command.pluginId })).not.toContainEqual(
+    expect.objectContaining({ message: ENTERED }),
+  );
+  expect(nonEmpty(h.requests).filter(({ method }) => method === "POST")).toEqual([]);
   expect(await h.root.db.select().from(messages)).toEqual([]);
 
   await h.root.services.plugin.invokeUiCommand({ ...command, chatId: h.chatId });
@@ -116,6 +119,6 @@ test("a plugin request naming a non-roster speaker is refused before it claims t
 
   expect((await h.root.services.plugin.getLog({ caller: h.owner, pluginId: command.pluginId })).filter(({ message }) => message === ENTERED)).toHaveLength(1);
   expect((await h.root.services.chat.listMessages({ principal: h.owner, chatId: h.chatId })).messages).toEqual([]);
-  expect(h.requests.filter(({ method }) => method === "POST")).toEqual([]);
+  expect(nonEmpty(h.requests).filter(({ method }) => method === "POST")).toEqual([]);
   expect(await listed()).toBe(false);
 });

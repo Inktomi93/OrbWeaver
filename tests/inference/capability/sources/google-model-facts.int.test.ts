@@ -184,10 +184,10 @@ test("a native Gemini turn sends an audio and a PDF attachment as inline parts, 
     },
   ];
   const turn = await turnOn(root, "gemini-4-hydrogen", {}, attached);
-  const withheld = turn.events.filter(
-    (event) => event.kind === "warning" && (event.code === WARNING_CODE.audioWithheld || event.code === WARNING_CODE.fileWithheld),
-  );
-  expect(withheld).toEqual([]);
+  // A clean turn holds no warning at all; the inline parts the vendor received below are the control.
+  for (const code of [WARNING_CODE.audioWithheld, WARNING_CODE.fileWithheld]) {
+    expect(turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning", code }));
+  }
   expect(host.sent[0]?.body["contents"]).toMatchObject([
     {
       role: "user",

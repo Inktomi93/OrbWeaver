@@ -4,6 +4,7 @@
 
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import { chatLocks, messages, messageVariants, ownerStats } from "@orb/db";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { freshHeldDb } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
@@ -132,7 +133,7 @@ test("an actual competing public canon write forces one SQLite seq retry without
       tokensIn: 4,
       tokensOut: 2,
     });
-    expect(events.filter((event) => event.type === "turnAborted")).toEqual([]);
+    expect(nonEmpty(events).filter((event) => event.type === "turnAborted")).toEqual([]);
   } finally {
     boundary.release();
     await settled;

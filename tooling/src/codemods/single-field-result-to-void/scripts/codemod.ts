@@ -7,6 +7,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files as targetFiles } from "codemod/files";
 import { join } from "path";
+import { isRecord } from "../../lib/plan.ts";
 
 const DEFAULT_PLAN_FILE = "codemod-single-field-result.json";
 const NEWLINE = 0x0a;
@@ -38,13 +39,13 @@ function readPlan(targetDir: string, planFile: string): readonly Verb[] {
     throw new Error(`${planFile}: expected { "verbs": [...] }`);
   }
   return parsed.verbs.map((entry: unknown, index: number): Verb => {
-    const record = entry as Record<string, unknown> | null;
+    const record = isRecord(entry) ? entry : undefined;
     for (const key of STRING_FIELDS) {
-      if (record === null || typeof record[key] !== "string") {
+      if (record === undefined || typeof record[key] !== "string") {
         throw new Error(`${planFile}: verb ${index} needs ${key}`);
       }
     }
-    const text = (key: (typeof STRING_FIELDS)[number]): string => String((record as Record<string, unknown>)[key]);
+    const text = (key: (typeof STRING_FIELDS)[number]): string => String(record?.[key]);
     return {
       verb: text("verb"),
       field: text("field"),

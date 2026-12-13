@@ -12,9 +12,9 @@
 // The agent flavor is loginless, unprivileged and owned BY DDL (`users_agent_shape`). Its only writer is the
 // sessions domain's agent mint; the sessions sign-in reads and the admin reads select `kind = 'human'` only.
 
-import { USER_KINDS, USER_ROLES } from "@orb/contracts/identity";
+import { OWNER_ROLES, USER_KINDS, USER_ROLES } from "@orb/contracts/identity";
 import type { ExternalId, Handle, HandleKey, UserId } from "@orb/kit/ids";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { nulFreeText } from "../custom-types/index.ts";
@@ -81,7 +81,8 @@ export const users = sqliteTable(
     // are unconstrained. The single owner is the immutable bootstrap identity; `admin.setRole` already
     // refuses to grant/revoke owner, so the only writers are boot `seed-owner` + SSO `provisionIdentity`
     // (both under the single-owner OWNER_HANDLES default) — this index is the DDL floor beneath them.
-    uniqueIndex("users_single_owner_unique").on(table.role).where(sql`${table.role} = 'owner'`),
+    // The owner rows come from OWNER_ROLES. Params are inlined because an index WHERE cannot hold a bound parameter.
+    uniqueIndex("users_single_owner_unique").on(table.role).where(inArray(table.role, OWNER_ROLES).inlineParams()),
     // The agent-principal self-FK's CASCADE parent scan (D60: an owner hard-delete deletes their agent
     // rows) + "list my agents". SQLite auto-indexes no child FK, self-referential included
     // (FK-index test).

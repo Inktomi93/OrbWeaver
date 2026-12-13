@@ -5,6 +5,7 @@
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { PluginStatus } from "@orb/contracts/plugin";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, guestRunner, installGuest } from "@orb/testkit/node/composed";
 import { capturePluginRows } from "@orb/testkit/node/rows";
@@ -81,7 +82,7 @@ test("a stall after its command returned ends its Worker and strikes the plugin 
 function brokerKept(edge: ReturnType<typeof createPluginProcessEdge>): void {
   expect(edge.children).toHaveLength(1);
   expect(firstChild(edge)).toMatchObject({ exitCode: null, signalCode: null });
-  expect(edge.delivered.filter((value) => parsePluginIpcMessage(value)?.kind === BROKER_STOPPED)).toEqual([]);
+  expect(nonEmpty(edge.delivered).filter((value) => parsePluginIpcMessage(value)?.kind === BROKER_STOPPED)).toEqual([]);
 }
 
 test("a command whose answer is later than its backstop fails alone as its plugin's strike; the broker keeps its Worker and serves both plugins", {
@@ -108,7 +109,7 @@ test("a command whose answer is later than its backstop fails alone as its plugi
   await bystander.invoke("noop");
   await culprit.invoke("noop");
   // The broker had already answered, so it kept the Worker: no runtime was ended.
-  expect(edge.delivered.filter((value) => frameField(value, "kind") === "runtime-ended")).toEqual([]);
+  expect(nonEmpty(edge.delivered).filter((value) => frameField(value, "kind") === "runtime-ended")).toEqual([]);
   brokerKept(edge);
   expect(await crashesOf(root.db, root.ownerId, bystander.pluginId)).toBe(0);
 });

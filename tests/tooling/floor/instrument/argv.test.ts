@@ -4,6 +4,7 @@
 // against the running stack, not here — this file's home is tests/tooling/ per docs/law/Spine-Testing.md §2
 // (a test of a scripts/ tool).
 import { readFileSync } from "node:fs";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { parseGotoTarget, parseViewport, splitPageSuffix } from "@orb/tooling/floor/instrument/argv";
 
@@ -139,7 +140,7 @@ test("no rail section id contains a dot — the premise the dotted-target refusa
   // A planted positive control in the same invocation: the extractor really does see ids, so an empty
   // result below can never read as "nothing carries a dot".
   expect(ids).toContain("chats");
-  expect(ids.filter((id) => id.includes("."))).toEqual([]);
+  expect(nonEmpty(ids).filter((id) => id.includes("."))).toEqual([]);
 });
 
 test("parseGotoTarget decodes modal:<slot> to openModal", () => {

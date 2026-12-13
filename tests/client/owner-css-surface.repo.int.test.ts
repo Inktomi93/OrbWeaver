@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { APPEARANCE_CHANNEL_ROWS } from "@orb/kit/appearance-manifest";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { compile } from "tailwindcss";
 import type { SurfaceInput } from "../../packages/client/owner-css-surface.build.ts";
@@ -136,7 +137,7 @@ test("the surface lists every kind, each name once, and no private name", () => 
   );
   const keys = OWNER_CSS_SURFACE.map((hook) => `${hook.kind} ${hook.name}`);
   expect(new Set(keys).size).toBe(keys.length);
-  expect(OWNER_CSS_SURFACE.filter((hook) => hook.name.startsWith(PRIMITIVE_PREFIX) || hook.name.startsWith("--orb-"))).toEqual([]);
+  expect(nonEmpty(OWNER_CSS_SURFACE).filter((hook) => hook.name.startsWith(PRIMITIVE_PREFIX) || hook.name.startsWith("--orb-"))).toEqual([]);
 });
 
 test("every appearance attribute channel is a surface hook with its values, and every property channel a token", () => {
@@ -166,7 +167,7 @@ test("theme.css serves every manifest token variable and no ramp primitive", asy
   const appearanceProperties = new Set(APPEARANCE_CHANNEL_ROWS.filter((row) => row.kind === "property").map((row) => row.name));
   expect(OWNER_CSS_TOKEN_VARS.length).toBeGreaterThan(0);
   // The appearance properties are registered by appearance-channel.gen.css, not served by theme.css.
-  expect(OWNER_CSS_TOKEN_VARS.filter((cssVar) => !(declared.has(cssVar) || appearanceProperties.has(cssVar)))).toEqual([]);
-  expect([...declared].filter((cssVar) => cssVar.startsWith(PRIMITIVE_PREFIX))).toEqual([]);
-  expect(OWNER_CSS_THEME_SCOPE_VARS.filter((cssVar) => !declared.has(cssVar))).toEqual([]);
+  expect(nonEmpty(OWNER_CSS_TOKEN_VARS).filter((cssVar) => !(declared.has(cssVar) || appearanceProperties.has(cssVar)))).toEqual([]);
+  expect(nonEmpty([...declared]).filter((cssVar) => cssVar.startsWith(PRIMITIVE_PREFIX))).toEqual([]);
+  expect(nonEmpty(OWNER_CSS_THEME_SCOPE_VARS).filter((cssVar) => !declared.has(cssVar))).toEqual([]);
 });

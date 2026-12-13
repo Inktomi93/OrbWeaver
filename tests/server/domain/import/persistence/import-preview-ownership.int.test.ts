@@ -7,7 +7,7 @@
 
 import type { ImportPreviewKind } from "@orb/contracts/import";
 import { IMPORT_PREVIEW_KINDS, ST_SETTINGS_FILE } from "@orb/contracts/import";
-import { forEachNonEmpty } from "@orb/testkit/iso";
+import { forEachNonEmpty, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import {
   admit,
@@ -57,7 +57,7 @@ test.for(NAMESAKE_KINDS)("a %s item that shares a held item's name but not its c
   const preview = await dryRun(root, namesakeFolder(root));
 
   expect(preview.kinds[kind].items.map((item) => item.name)).toEqual(names.held[kind]);
-  expect(preview.kinds[kind].items.filter((item) => item.reuse === "library")).toEqual([]);
+  expect(nonEmpty(preview.kinds[kind].items).filter((item) => item.reuse === "library")).toEqual([]);
 });
 
 test("a transcript the owner holds under one character is not flagged under another character", async () => {

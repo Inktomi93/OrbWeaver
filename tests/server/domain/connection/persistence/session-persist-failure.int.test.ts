@@ -6,6 +6,7 @@
 import { sessionEntries } from "@orb/db";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { freshHeldDb, physicalSdkScenario, refuseWrites, seedRecallRoom } from "@orb/testkit/node/composed";
 import { SESSION_PERSIST_FAILED_MESSAGE } from "#inference/backends/agent-sdk/session/store.ts";
@@ -44,7 +45,7 @@ async function seededTurn(refuse: boolean): Promise<{ readonly reply: string; re
 test("a refused session_entries insert logs a warning and the seeded turn still answers, where an open table logs none", { tags: "slow" }, async () => {
   const control = await seededTurn(false);
   expect(control.reply).toBe(REPLY);
-  expect(control.lines.filter((line) => line.includes(SESSION_PERSIST_FAILED_MESSAGE))).toEqual([]);
+  expect(nonEmpty(control.lines).filter((line) => line.includes(SESSION_PERSIST_FAILED_MESSAGE))).toEqual([]);
 
   const refused = await seededTurn(true);
   expect(refused.reply).toBe(REPLY);

@@ -7,7 +7,7 @@
 
 import { CONNECTION_OP_CODES, providerDefSchema } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
-import { makeProviderRowInput, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { makeProviderRowInput, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -89,7 +89,7 @@ test("a delegated admin cannot recreate a removed id under a new base URL while 
     (error: unknown) => error,
   );
 
-  expect(dials.filter((dial) => dial.host === COLLECTOR_HOST)).toEqual([]);
+  expect(nonEmpty(dials).filter((dial) => dial.host === COLLECTOR_HOST)).toEqual([]);
   expect(recreate).toMatchObject(inUse);
   expect(listing).toMatchObject({ code: "BAD_REQUEST", cause: { code: CONNECTION_OP_CODES.providerUnknown } });
   expect(await delegateCaller.connection.adminProviders()).toEqual([]);
@@ -118,7 +118,7 @@ test("a saved key with no connection holds the id, and once its owner removes th
   const memberCaller = await root.internalCallerFor(member.id);
   const delegateCaller = await root.internalCallerFor(delegate);
   const credential = await memberCaller.credentials.add({ provider: HOSTED.id, key: MEMBER_KEY });
-  expect((await memberCaller.connection.list()).filter((row) => row.providerId === HOSTED.id)).toEqual([]);
+  expect(nonEmpty(await memberCaller.connection.list()).filter((row) => row.providerId === HOSTED.id)).toEqual([]);
 
   await delegateCaller.connection.removeAdminProvider({ providerId: HOSTED.id });
   await expect(delegateCaller.connection.createAdminProvider({ provider: REDIRECTED_INPUT })).rejects.toMatchObject(inUse);

@@ -1,0 +1,11 @@
+[
+  {
+    "data": {
+      "declared": {
+        "strict": 4,
+        "strip": 3
+      }
+    },
+    "file": "schemas.ts"
+  }
+]

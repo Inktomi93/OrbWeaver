@@ -39,10 +39,7 @@ async function counts(path: string, source: string): Promise<ReadonlyMap<Rule, n
     },
     { filename: path },
   );
-  expect(
-    messages.filter(({ fatal }) => fatal),
-    source,
-  ).toEqual([]);
+  expect(messages, source).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return new Map(RULES.map((rule) => [rule, messages.filter((message) => message.ruleId === rule).length]));
 }
 

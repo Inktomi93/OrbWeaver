@@ -7,9 +7,12 @@
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode, TransformData } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
 import type { FileChange } from "codemod/files";
-import { createFile, files } from "codemod/files";
+import { createFile } from "codemod/files";
 import { failStep, warn } from "codemod/runtime";
-import { symbols } from "codemod/semantic";
+import { importOf } from "../../lib/binding.ts";
+import { deleteMembers } from "../../lib/members.ts";
+import type { PlanReader } from "../../lib/plan.ts";
+import { isRecord, planField, planList, planNumber, planObject, planString, readPlan } from "../../lib/plan.ts";
 import { attach, count, withCounts } from "../../tally.ts";
 
 const DEFAULT_MAP_FILE = "codemod-class-prop-map.json";
@@ -45,7 +48,6 @@ const CODE_SEPARATOR = ": ";
 
 const JSX_ATTRIBUTE: RuleConfig<TSX> = { rule: { kind: "jsx_attribute" } };
 const STRING: RuleConfig<TSX> = { rule: { kind: "string" } };
-const SITE_KEYS = ["path", "source", "name", "attribute", "token", "prop", "value"] as const;
 const CLASS_JOINERS: ReadonlySet<string> = new Set(["cn", "cx", "clsx"]);
 const TRANSPARENT_PARENTS: ReadonlySet<string> = new Set(["jsx_expression", "parenthesized_expression", "arguments"]);
 const LOOKUP_PARENTS: ReadonlySet<string> = new Set(["subscript_expression", "member_expression", "object", "pair"]);
@@ -53,27 +55,23 @@ const CONDITIONAL_REFUSAL: Refusal = { code: "conditional", detail: "the class s
 
 export const getSelector: GetSelector<TSX> = () => JSX_ATTRIBUTE;
 
-function readSites(mapFile: string): readonly Site[] {
-  const parsed: unknown = JSON.parse(files.read(mapFile));
-  if (parsed === null || typeof parsed !== "object" || !Array.isArray((parsed as { sites?: unknown }).sites)) {
-    throw new Error(`${mapFile}: expected { sites: [...] }`);
-  }
-  return (parsed as { sites: unknown[] }).sites.map((entry) => {
-    if (entry === null || typeof entry !== "object") {
-      throw new Error(`${mapFile}: a site must be an object`);
-    }
-    const site = entry as Record<string, unknown>;
-    for (const key of SITE_KEYS) {
-      if (typeof site[key] !== "string") {
-        throw new Error(`${mapFile}: site.${key} must be a string`);
-      }
-    }
-    if (typeof site["line"] !== "number" || typeof site["column"] !== "number") {
-      throw new Error(`${mapFile}: site.line and site.column must be numbers`);
-    }
-    return site as unknown as Site;
-  });
-}
+const readSite: PlanReader<Site> = (value, at) => {
+  const record = planObject(value, at);
+  const text = (key: string): string => planField(record, at, key, planString);
+  return {
+    path: text("path"),
+    line: planField(record, at, "line", planNumber),
+    column: planField(record, at, "column", planNumber),
+    source: text("source"),
+    name: text("name"),
+    attribute: text("attribute"),
+    token: text("token"),
+    prop: text("prop"),
+    value: text("value"),
+  };
+};
+
+const readSites = (mapFile: string): readonly Site[] => readPlan(mapFile, (value, at) => planField(planObject(value, at), at, "sites", planList(readSite)));
 
 /** The skip folder sits beside the map, named by the rule `sidecarsOf` in `tooling/src/ui-facts/migration.ts` writes. */
 const skipFolder = (mapFile: string): string => `${mapFile.replace(/\.json$/u, "")}.skips`;
@@ -94,6 +92,8 @@ const sitesAt = (literal: SgNode<TSX>, sites: readonly Site[]): readonly Site[] 
 interface LiteralRewrite {
   /** The replacement edit, or none when the bare attribute value emptied and the attribute goes instead. */
   readonly edit: Edit | undefined;
+  /** The emptied argument to cut out of its call; the arguments of one call are cut together. */
+  readonly dropped?: SgNode<TSX>;
   readonly removesAttribute: boolean;
   readonly hit: readonly Site[];
   /** Why the literal cannot be taken out: the join around it would be left holding one argument the rewrite does not unwrap. */
@@ -142,16 +142,10 @@ function rewriteLiteral(literal: SgNode<TSX>, sites: readonly Site[], isBareValu
     }
     return { edit: call.replace(rest.text()), removesAttribute: false, hit };
   }
-  return { edit: siblings.length === 0 ? literal.replace("undefined") : dropArgument(literal, siblings), removesAttribute: false, hit };
-}
-
-/** Cut an emptied argument out of its call with one of its commas, so no `undefined` is left for a later reader to step over. */
-function dropArgument(literal: SgNode<TSX>, siblings: readonly SgNode<TSX>[]): Edit {
-  const index = siblings.findIndex((sibling) => sibling.id() === literal.id());
-  const range = literal.range();
-  const next = siblings[index + 1]?.range().start.index;
-  const previous = siblings[index - 1]?.range().end.index;
-  return { startPos: next === undefined ? (previous ?? range.start.index) : range.start.index, endPos: next ?? range.end.index, insertedText: "" };
+  // An emptied argument leaves its call with one of its commas, so no `undefined` is left for a later reader to step over.
+  return siblings.length === 0
+    ? { edit: literal.replace("undefined"), removesAttribute: false, hit }
+    : { edit: undefined, dropped: literal, removesAttribute: false, hit };
 }
 
 /** The prop each hit site adds; `undefined` when two hits want different values for one prop, a judgment site. */
@@ -220,76 +214,18 @@ function stepRefusal(node: SgNode<TSX>, sites: readonly Site[]): Refusal | null 
 /** A `{...x}` on the element can carry a `className` or the prop, and which one wins depends on where it sits. */
 const carriesSpread = (attribute: SgNode<TSX>): boolean => (attribute.parent()?.children() ?? []).some((child) => child.kind() === "jsx_expression");
 
-interface ImportBinding {
-  /** The exported name: `default` for a default import, `*` for a namespace import. */
-  readonly importedName: string;
-  /** The module specifier as this file writes it. */
-  readonly source: string;
-}
-
-const IMPORT_STATEMENT: RuleConfig<TSX> = { rule: { kind: "import_statement" } };
-
-/** The exported name one import statement binds to `localName`: a named, default or namespace import, or undefined. */
-function importedNameIn(statement: SgNode<TSX>, localName: string): string | undefined {
-  for (const specifier of statement.findAll({ rule: { kind: "import_specifier" } })) {
-    const name = specifier.field("name");
-    if (name !== null && (specifier.field("alias") ?? name).text() === localName) {
-      return name.text();
-    }
-  }
-  for (const child of statement.find({ rule: { kind: "import_clause" } })?.children() ?? []) {
-    if (child.kind() === "identifier" && child.text() === localName) {
-      return "default";
-    }
-    if (child.kind() === "namespace_import" && child.find({ rule: { kind: "identifier" } })?.text() === localName) {
-      return "*";
-    }
-  }
-  return undefined;
-}
-
-/** The specifier and exported name of the import statement in `root` that binds `localName`, or null. */
-function bindingInFile(root: SgNode<TSX>, localName: string): ImportBinding | null {
-  for (const statement of root.findAll(IMPORT_STATEMENT)) {
-    const source = statement
-      .field("source")
-      ?.find({ rule: { kind: "string_fragment" } })
-      ?.text();
-    const importedName = source === undefined ? undefined : importedNameIn(statement, localName);
-    if (source !== undefined && importedName !== undefined) {
-      return { importedName, source };
-    }
-  }
-  return null;
-}
-
-/**
- * The import a JSX tag names, or null when the name resolves to a local declaration, which shadows any import of the
- * same text. The semantic lookup finds the declaration; the file's own statement gives the specifier.
- */
-function importBindingOf(tag: SgNode<TSX>): ImportBinding | null {
-  const [definition] = symbols("tsx").definition.get(tag.key()) ?? [];
-  // `external` is an import whose module resolves: the node is the declaration in that module. For a module that does
-  // not resolve, codemod 2.2.1 reports an unaliased named or default import as `local`, so the node's place decides.
-  const imported =
-    definition !== undefined && (definition.kind === "external" || definition.node.ancestors().some((ancestor) => ancestor.kind() === "import_statement"));
-  if (!imported) {
-    return null;
-  }
-  return bindingInFile(tag.getRoot().root(), tag.text());
-}
-
 /** The detail of why an element is not the planned component, or null when its import proves it is. */
 function unproven(attribute: SgNode<TSX>, site: Site): string | null {
   const tag = attribute.parent()?.field("name");
   if (tag === null || tag === undefined || tag.kind() !== "identifier") {
     return "the element name is not a plain identifier";
   }
-  const binding = importBindingOf(tag);
+  // The tsx lookup: this transform runs on TSX files only.
+  const binding = importOf(tag, "tsx");
   if (binding === null) {
     return `${tag.text()} is not an import`;
   }
-  return binding.source === site.source && binding.importedName === site.name ? null : `${tag.text()} is ${binding.importedName} from ${binding.source}`;
+  return binding.from === site.source && binding.name === site.name ? null : `${tag.text()} is ${binding.name} from ${binding.from}`;
 }
 
 interface Outcome {
@@ -343,6 +279,7 @@ function rewriteAttribute(attribute: SgNode<TSX>, claimed: readonly Site[]): Out
   return {
     edits: [
       ...rewrites.flatMap((rewrite) => (rewrite.edit === undefined ? [] : [rewrite.edit])),
+      ...deleteMembers(rewrites.flatMap((rewrite) => (rewrite.dropped === undefined ? [] : [rewrite.dropped]))),
       { startPos: start, endPos: range.end.index, insertedText: removesAttribute ? added : ` ${added}` },
     ],
     moved: hit,
@@ -391,15 +328,12 @@ function recordSkips(skips: readonly Skip[]): void {
 }
 
 const isSkip = (value: unknown): value is Skip =>
-  typeof value === "object" &&
-  value !== null &&
-  ["path", "token", "reason"].every((key) => typeof (value as Record<string, unknown>)[key] === "string") &&
-  typeof (value as Record<string, unknown>)["line"] === "number";
+  isRecord(value) && ["path", "token", "reason"].every((key) => typeof value[key] === "string") && typeof value["line"] === "number";
 
 /** The skip sidecars of one run, one per source file it skipped a site in, from the data the transform reported per file. */
 export function skipSidecars(mapFile: string, outputs: readonly (TransformData | undefined)[]): readonly FileChange[] {
   return outputs.flatMap((data) => {
-    const skips = data !== null && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>)[SKIPS_KEY] : undefined;
+    const skips = isRecord(data) ? data[SKIPS_KEY] : undefined;
     if (!(Array.isArray(skips) && skips.every(isSkip)) || skips[0] === undefined) {
       return [];
     }
@@ -411,33 +345,24 @@ const IMPORT_SPECIFIER: RuleConfig<TSX> = { rule: { kind: "import_specifier" } }
 
 /** The edits that take a class joiner's import out once the rewrite leaves no call of it: the specifier, or the whole statement when it was the only name. */
 function deadJoinerImports(rootNode: SgNode<TSX>, edits: readonly Edit[]): readonly Edit[] {
-  const text = rootNode.text();
+  return deleteMembers(deadJoiners(rootNode, edits));
+}
+
+// The class joiner specifiers whose every call the rewrite removes.
+function deadJoiners(rootNode: SgNode<TSX>, edits: readonly Edit[]): readonly SgNode<TSX>[] {
   const removed = (node: SgNode<TSX>): boolean => {
     const { start, end } = node.range();
     return edits.some((edit) => edit.startPos <= start.index && end.index <= edit.endPos);
   };
   return rootNode.findAll(IMPORT_SPECIFIER).flatMap((specifier) => {
     const name = specifier.field("name")?.text() ?? "";
-    const statement = specifier.parent()?.parent()?.parent();
     const uses = rootNode
       .findAll({ rule: { kind: "identifier", regex: `^${name}$` } })
       .filter((use) => use.ancestors().every((above) => above.id() !== specifier.id()));
-    if (
-      !CLASS_JOINERS.has(name) ||
-      specifier.field("alias") !== null ||
-      statement === null ||
-      statement === undefined ||
-      uses.length === 0 ||
-      !uses.every(removed)
-    ) {
+    if (!CLASS_JOINERS.has(name) || specifier.field("alias") !== null || uses.length === 0 || !uses.every(removed)) {
       return [];
     }
-    const siblings = (specifier.parent()?.children() ?? []).filter((child) => child.kind() === "import_specifier");
-    if (siblings.length > 1) {
-      return [dropArgument(specifier, siblings)];
-    }
-    const { start, end } = statement.range();
-    return [{ startPos: start.index, endPos: text[end.index] === "\n" ? end.index + 1 : end.index, insertedText: "" }];
+    return [specifier];
   });
 }
 

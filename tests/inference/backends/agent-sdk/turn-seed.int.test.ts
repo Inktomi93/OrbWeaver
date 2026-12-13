@@ -214,7 +214,7 @@ test("an image in the last user row rides the prompt as an image block beside it
     request: { history: [{ role: "user", content: [{ type: "text", text: "what is this" }, file("image/png")] }] },
   });
   expect(run.edge.prompts.map(({ message }) => message)).toEqual([{ role: "user", content: [text("what is this"), PNG_BLOCK] }]);
-  expect(run.turn.events.filter((event) => event.kind === "warning")).toEqual([]);
+  expect(run.turn.events).not.toContainEqual(expect.objectContaining({ kind: "warning" }));
 });
 
 test("a seeded history holding an image resumes the one seeded session on every regenerate", { tags: "slow" }, async () => {

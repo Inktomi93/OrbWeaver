@@ -107,7 +107,7 @@ async function saveRoom(replaceString: string): Promise<SaveRoom> {
     .poll(async () => {
       root.timers.advance(SWEEP_STEP_MS);
       const jobs = (await caller.workloads.list()).filter((job) => sweeps.some((sweep) => sweep.id === job.id));
-      expect(jobs.filter((job) => job.status === "failed" || job.status === "cancelled")).toEqual([]);
+      expect(nonEmpty(jobs).filter((job) => job.status === "failed" || job.status === "cancelled")).toEqual([]);
       return jobs.length === sweeps.length && jobs.every((job) => job.status === "succeeded");
     })
     .toBe(true);

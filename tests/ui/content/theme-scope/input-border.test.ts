@@ -2,7 +2,7 @@
 // Each case reads the emitted variables back and judges the pixels they spell, never the solver's own return.
 import type { Oklch, SurfacePolarity } from "@orb/kit/theme-derivation";
 import { AA_NON_TEXT_RATIO, compositeSrgb, oklchToSrgb, RING_OVER_EDGE_MARGIN, rampDeltas, rampSurface, wcagContrastRatio } from "@orb/kit/theme-derivation";
-import { ACCEPTED_BASES, HEARTH_ACCENT, MID_GREY } from "@orb/testkit/iso";
+import { ACCEPTED_BASES, HEARTH_ACCENT, MID_GREY, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { TOKEN_POLARITY_ARMS, TOKENS } from "@orb/ui/tokens";
 import { clampThemeTokens } from "../../../../packages/ui/src/content/theme-scope/clamp.ts";
@@ -136,7 +136,7 @@ test(
 test(
   "every accepted carried base holds focus above rest, or reports that no ring on the accent's hue can",
   () => {
-    const bad = ACCEPTED_BASES.map((base) => serializeOpaqueOklch(base)).filter((background) => {
+    const bad = nonEmpty(ACCEPTED_BASES.map((base) => serializeOpaqueOklch(base))).filter((background) => {
       const { edgeOnCard, ringOnCard, reported } = judged(background, HEARTH_ACCENT);
       return !(reported || (ringOnCard ?? 0) > edgeOnCard);
     });
@@ -201,7 +201,7 @@ function bestRingOnCard(background: string): number {
 test(
   "a base reports only when no lightness of the accent's hue puts any ring above its edge on the card",
   () => {
-    const unprovenReports = ACCEPTED_BASES.map((base) => serializeOpaqueOklch(base)).filter((background) => {
+    const unprovenReports = nonEmpty(ACCEPTED_BASES.map((base) => serializeOpaqueOklch(base))).filter((background) => {
       const { edgeOnCard, reported } = judged(background, HEARTH_ACCENT);
       return reported && bestRingOnCard(background) > edgeOnCard;
     });
@@ -214,7 +214,7 @@ test(
   "a ring short of the margin is the best ring its hue offers",
   () => {
     const slack = 0.1;
-    const wasted = ACCEPTED_BASES.map((base) => serializeOpaqueOklch(base)).filter((background) => {
+    const wasted = nonEmpty(ACCEPTED_BASES.map((base) => serializeOpaqueOklch(base))).filter((background) => {
       const { edgeOnCard, ringOnCard, reported } = judged(background, HEARTH_ACCENT);
       return !reported && (ringOnCard ?? 0) < edgeOnCard + RING_OVER_EDGE_MARGIN && bestRingOnCard(background) > (ringOnCard ?? 0) + slack;
     });

@@ -6,7 +6,7 @@
 
 import { readFile } from "node:fs/promises";
 import { importNoteLine, ST_SETTINGS_FILE } from "@orb/contracts/import";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { admit, finishRun, harness, settings } from "./_st-tree-door.ts";
 
@@ -47,7 +47,7 @@ test("a world file with malformed entry fields lands and names each field the im
     created: true,
     contents: ["A forest.", "A marsh."],
   });
-  expect(MALFORMED_FIELDS.filter((field) => !names(landed.notes, field))).toEqual([]);
+  expect(nonEmpty(MALFORMED_FIELDS).filter((field) => !names(landed.notes, field))).toEqual([]);
 
   // The control: the same file well formed says nothing, so the names above are verdicts on the malformed fields.
   const clean = await caller.worldInfo.importFile({ fileText: worldFile(false), filename: "Clean.json" });
@@ -59,9 +59,9 @@ test("a profile folder's world file names each field the import left out in the 
 
   const malformed = await finishRun(root, await admit(root, { ...PROFILE, [`worlds/${BOOK_FILE}`]: worldFile(true) }));
   const report = await readFile(present(malformed.reportPath), "utf8");
-  expect(MALFORMED_FIELDS.filter((field) => !names(report.split("\n"), field))).toEqual([]);
+  expect(nonEmpty(MALFORMED_FIELDS).filter((field) => !names(report.split("\n"), field))).toEqual([]);
 
   const clean = await finishRun(root, await admit(root, { ...PROFILE, "worlds/Clean.json": worldFile(false) }));
   const cleanReport = await readFile(present(clean.reportPath), "utf8");
-  expect(MALFORMED_FIELDS.filter((field) => names(cleanReport.split("\n"), field))).toEqual([]);
+  expect(nonEmpty(MALFORMED_FIELDS).filter((field) => names(cleanReport.split("\n"), field))).toEqual([]);
 });

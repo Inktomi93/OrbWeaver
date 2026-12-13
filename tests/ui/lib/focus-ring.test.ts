@@ -60,8 +60,10 @@ async function compiled(classes: string): Promise<string> {
 
 for (const [name, classes] of FRAGMENTS) {
   test(`${name} reads its offset and outline width from tokens`, async () => {
-    const geometry = utilityDeclarations(await compiled(classes)).filter((declaration) => GEOMETRY.test(declaration));
-    expect(geometry.filter((declaration) => !declaration.includes("var(--"))).toEqual([]);
+    const declarations = utilityDeclarations(await compiled(classes));
+    // An inset or bare ring has no offset or outline, so the control is that the fragment compiled at all.
+    expect(declarations).not.toEqual([]);
+    expect(declarations.filter((declaration) => GEOMETRY.test(declaration))).not.toContainEqual(expect.not.stringContaining("var(--"));
   });
 }
 

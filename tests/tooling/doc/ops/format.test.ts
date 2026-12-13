@@ -11,6 +11,7 @@
 // the write path, the refusal, and the `dirty` verdict are all properties of it, not of the processor.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { formatDocs, formatTargets } from "../../../../tooling/src/doc/index.ts";
 
@@ -186,7 +187,7 @@ test("WIDENING: class 2 is admitted, and only the bytes this repo does not AUTHO
   expect(targets).toContain("tooling/src/ui-audit/ops/walker/RULE-AUTHORING.md");
   expect(targets).toContain(".claude/skills/orchestrator/SKILL.md");
   expect(targets).toContain(".claude/skills/snap-driving/reference/flags.md");
-  expect(targets.filter((path) => path.startsWith("tooling/src/snap/lib/devtools-frontend/"))).toStrictEqual([]);
+  expect(nonEmpty(targets).filter((path) => path.startsWith("tooling/src/snap/lib/devtools-frontend/"))).toStrictEqual([]);
 });
 
 test("CLASS 3: every root entry point is admitted, including the always-on AGENTS.md", () => {

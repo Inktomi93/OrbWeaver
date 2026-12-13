@@ -100,5 +100,5 @@ test("the fold's name contains the label and the caption it shows", async ({ cor
   await expect(fold).toBeVisible();
   const result = await accessibilityScan(page);
   const mismatched = result.violations.find(({ id }) => id === "label-content-name-mismatch")?.nodes ?? [];
-  expect(mismatched.filter(({ html }) => html.includes('data-slot="collapsible-trigger"'))).toEqual([]);
+  expect(mismatched).not.toContainEqual(expect.objectContaining({ html: expect.stringContaining('data-slot="collapsible-trigger"') }));
 });

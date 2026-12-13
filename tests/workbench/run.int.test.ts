@@ -322,7 +322,7 @@ test("js and node read the script from standard input when the file is a dash", 
 test.for(ABSENT_INTERPRETERS)("%s is refused with the JavaScript runtimes the workbench has", { tags: ["slow"] }, async (name) => {
   const result = finished(await run(`${name} -c 1`));
   expect(result.exitCode).toBe(COMMAND_NOT_FOUND_EXIT);
-  expect(HOST_COMMAND_NAMES.js.filter((runtime) => !result.stderr.includes(`\`${runtime}\``))).toEqual([]);
+  expect(nonEmpty(HOST_COMMAND_NAMES.js).filter((runtime) => !result.stderr.includes(`\`${runtime}\``))).toEqual([]);
 });
 
 // A substitution with no closing delimiter after its replacement: the short form, and the form a live build sent.
@@ -709,7 +709,7 @@ test("each refused host command prints its own reason and next step, names the g
   expect(new Set(printed).size).toBe(printed.length);
   // A missing grant names the grant. No refusal sends the model to the ask tool: the user's reply gives no grant.
   expect(printed[0]).toContain(HOST_COMMAND_ACTION.logs);
-  expect(printed.filter((line) => line.includes(BUDDY_ASK_TOOL))).toStrictEqual([]);
+  expect(nonEmpty(printed).filter((line) => line.includes(BUDDY_ASK_TOOL))).toStrictEqual([]);
 });
 
 test("a caller's port hears every refusal the host decides, with its code and the line the model read", {

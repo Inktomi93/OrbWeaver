@@ -43,10 +43,7 @@ async function findings(path: string, source: string, ruleId: string): Promise<r
     },
     { filename: join(ROOT, path) },
   );
-  expect(
-    messages.filter(({ fatal }) => fatal),
-    source,
-  ).toEqual([]);
+  expect(messages, source).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return messages.map(({ ruleId: id }) => id);
 }
 

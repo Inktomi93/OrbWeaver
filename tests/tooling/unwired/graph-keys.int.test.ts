@@ -4,6 +4,7 @@
 // function filling a function slot pairs its parameters, and a JSX attribute's value fills the prop it is handed to.
 import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { TRIAL_VERDICTS } from "../../../tooling/src/unwired/graph/trial.ts";
 import { MEMBER_BUCKETS, scanGraph, trialGraph } from "../../../tooling/src/unwired/index.ts";
@@ -136,7 +137,7 @@ test("a schema checked against a declared ZodType reads that type's members at d
   );
   const scan = await scanGraph(root, () => undefined);
   const untouched = bare(labelsIn(scan, "member-untouched", FILE));
-  expect(untouched.filter((label) => label.endsWith(".text"))).toEqual([]);
+  expect(nonEmpty(untouched).filter((label) => label.endsWith(".text"))).toEqual([]);
   expect(untouched.filter((label) => label.endsWith(".spare"))).toHaveLength(3);
   const trial = await trialGraph(root, { buckets: ["member-untouched"], limit: null }, () => undefined);
   expect(trial.trials.filter(({ label }) => label.startsWith(`${FILE}:`)).map(({ label, verdict }) => [label.slice(FILE.length + 1), verdict])).toEqual(

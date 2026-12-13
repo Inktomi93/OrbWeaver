@@ -48,7 +48,7 @@ async function lint(
     },
     { filename },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found;
 }
 
@@ -82,7 +82,7 @@ async function typedLint(root: string, rule: string, source: string, path: strin
     },
     { filename },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found;
 }
 

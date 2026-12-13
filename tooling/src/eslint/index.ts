@@ -62,6 +62,7 @@ import {
   noFilteredCaseTableRule,
   noHandTypedCssTokenRule,
   noSpreadCorpusCaptureRule,
+  noUnprovenFilterBindingRule,
   noUnseededTypeIdRule,
 } from "./test-derivation.ts";
 import { noSubjectDerivedExpectedRule } from "./test-expected.ts";
@@ -400,6 +401,7 @@ export function createOrbPlugin(options: {
       "no-bare-throw-assertion": noBareThrowAssertionRule,
       "no-unseeded-type-id": noUnseededTypeIdRule,
       "no-filtered-case-table": noFilteredCaseTableRule,
+      "no-unproven-filter-binding": noUnprovenFilterBindingRule,
       "no-subject-derived-expected": noSubjectDerivedExpectedRule,
       "no-spread-corpus-capture": noSpreadCorpusCaptureRule,
       "no-tail-recorder-read": noTailRecorderReadRule,

@@ -15,6 +15,7 @@ import {
 } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import { cachePolicyContextOf, generationOf, ownText, ProviderError, presetCarriageOf, structuredFitFor } from "@orb/inference";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import fc from "fast-check";
 import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.ts";
@@ -742,5 +743,5 @@ test("every turn over the product of routes and asks composes legally with each 
     ),
   );
   expect(walked.flatMap((checked) => checked.broken)).toEqual([]);
-  expect(OUTCOMES.filter((outcome) => !walked.some((checked) => checked.outcome === outcome))).toEqual([]);
+  expect(nonEmpty(OUTCOMES).filter((outcome) => !walked.some((checked) => checked.outcome === outcome))).toEqual([]);
 });

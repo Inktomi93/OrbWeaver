@@ -462,34 +462,58 @@ test("an edit to one primitive removes no row on another, however many doors com
 
 test("an arm that writes a part inside the component names no arm for a class on its root", ({ scratch }) => {
   const root = plantDir(scratch, "part-slot");
-  plant(root, { "components/uses.tsx": 'import { Row } from "@orb/ui/layout";\nexport const A = () => <Row className="sticky" />;' });
+  // The control is Flat: the same arm written on its root, so the census names the pin arm for its class.
+  plant(root, {
+    "components/uses.tsx": 'import { Flat, Row } from "@orb/ui/layout";\nexport const A = () => <><Row className="sticky" /><Flat className="sticky" /></>;',
+  });
   plantFile(
     root,
     "packages/ui/src/layout/variants.ts",
-    "export const rowVariants = tv({ slots: { root: '', label: '' }, variants: { pin: { top: { label: 'sticky top-0' }, flat: 'block-full' } } });",
+    [
+      "export const rowVariants = tv({ slots: { root: '', label: '' }, variants: { pin: { top: { label: 'sticky top-0' }, flat: 'block-full' } } });",
+      "export const flatVariants = tv({ variants: { pin: { top: 'sticky top-0', flat: 'block-full' } } });",
+    ].join("\n"),
   );
   plantFile(
     root,
     "packages/ui/src/layout/components.tsx",
-    "export function Row({ pin, className }) {\n  return <div className={rowVariants({ pin, className })} />;\n}",
+    [
+      "export function Row({ pin, className }) {\n  return <div className={rowVariants({ pin, className })} />;\n}",
+      "export function Flat({ pin, className }) {\n  return <div className={flatVariants({ pin, className })} />;\n}",
+    ].join("\n"),
   );
-  expect(census(root).hits.filter((hit) => hit.owner.includes("pin"))).toEqual([]);
+  const pinned = census(root).hits.filter((hit) => hit.detail === "sticky");
+  expect(pinned.map((hit) => [hit.element?.name, hit.owner])).toEqual([["Flat", "part of: flat.pin.top"]]);
 });
 
 test("an axis that writes only a part inside the component chooses nothing on its root", ({ scratch }) => {
   const root = plantDir(scratch, "slot-axis");
-  plant(root, { "components/uses.tsx": 'import { Row } from "@orb/ui/layout";\nexport const A = () => <Row className="text-center" />;' });
+  // The control is Flat: the same axis written on its root, so the census offers it a new arm for the class.
+  plant(root, {
+    "components/uses.tsx":
+      'import { Flat, Row } from "@orb/ui/layout";\nexport const A = () => <><Row className="text-center" /><Flat className="text-center" /></>;',
+  });
   plantFile(
     root,
     "packages/ui/src/layout/variants.ts",
-    "export const rowVariants = tv({ slots: { root: '', label: '' }, variants: { edge: { start: { label: 'text-start' }, end: { label: 'text-end' } } } });",
+    [
+      "export const rowVariants = tv({ slots: { root: '', label: '' }, variants: { edge: { start: { label: 'text-start' }, end: { label: 'text-end' } } } });",
+      "export const flatVariants = tv({ variants: { edge: { start: 'text-start', end: 'text-end' } } });",
+    ].join("\n"),
   );
   plantFile(
     root,
     "packages/ui/src/layout/components.tsx",
-    "export function Row({ edge, className }) {\n  return <div className={rowVariants({ edge, className })} />;\n}",
+    [
+      "export function Row({ edge, className }) {\n  return <div className={rowVariants({ edge, className })} />;\n}",
+      "export function Flat({ edge, className }) {\n  return <div className={flatVariants({ edge, className })} />;\n}",
+    ].join("\n"),
   );
-  expect(census(root).hits.filter((hit) => hit.detail === "text-center")).toEqual([]);
+  const centered = census(root).hits.filter((hit) => hit.detail === "text-center");
+  expect(centered.map((hit) => [hit.element?.name, hit.owner])).toEqual([
+    ["Row", "no axis: text-center on row"],
+    ["Flat", "new arm: flat.edge"],
+  ]);
 });
 
 test("a containing block is a coded keep, on a primitive with no arm that writes it and on one with an arm that does", ({ scratch }) => {
@@ -502,7 +526,7 @@ test("an arm worn whole is the arm's own row, never a part of it", ({ scratch })
   const root = plantDir(scratch, "part-whole");
   plantBoxes(root, SCROLL_DOOR, 'import { Box } from "@orb/ui/one";\nexport const B = () => <Box className="overflow-y-auto overscroll-contain sticky" />;');
   const hits = census(root).hits;
-  expect(hits.filter((hit) => hit.owner.startsWith("part of"))).toEqual([]);
+  expect(nonEmpty(hits).filter((hit) => hit.owner.startsWith("part of"))).toEqual([]);
   expect(hits.filter((hit) => hit.owner === "box.scroll").map((hit) => hit.line)).toEqual([2, 2, 2]);
 });
 
@@ -680,7 +704,7 @@ test("an arm of several families is a composition: it offers none of them as a c
     'import { Row } from "@orb/ui/layout";\nexport const A = () => <Row className="relative" />;\nexport const B = () => <Row className="p-row" />;',
   );
   const hits = census(root).hits;
-  expect(hits.filter((hit) => hit.detail === "relative" && hit.verdict !== "keep")).toEqual([]);
+  expect(nonEmpty(hits).filter((hit) => hit.detail === "relative" && hit.verdict !== "keep")).toEqual([]);
   expect(hits.filter((hit) => hit.detail === "p-row")).toMatchObject([{ verdict: "decide", owner: "new arm: row.inset" }]);
 });
 
@@ -707,13 +731,17 @@ test("a class held in a constant is judged on the element that wears it, and a p
 
 test("one constant worn by three elements is one class set, not a repeat", ({ scratch }) => {
   const root = plantDir(scratch, "constant-cluster");
+  const trio = 'className="flex-1 min-inline-0 truncate"';
   plant(root, {
     "components/uses.tsx": [
       'const MEDIA = "shrink-0 grow rounded-base overflow-hidden";',
       "export const A = () => <><img className={MEDIA} /><video className={MEDIA} /><audio className={MEDIA} /></>;",
     ].join("\n"),
+    // The control: another set written out three times is a repeat, so the census judged this tree's clusters.
+    "components/written.tsx": `export const B = () => <><span ${trio} /><span ${trio} /><span ${trio} /></>;`,
   });
-  expect(census(root).hits.filter((hit) => hit.category === "repeated-cluster")).toEqual([]);
+  const clusters = census(root).hits.filter((hit) => hit.category === "repeated-cluster");
+  expect(clusters.map(({ path }) => path)).toEqual(Array.from({ length: 3 }, () => `${FEATURE}/components/written.tsx`));
 });
 
 test("a side inset no arm writes stays a row, on a box or on a primitive that is no box", ({ scratch }) => {
@@ -814,7 +842,7 @@ test("a default arm, an arm key and a compared string are not class text", ({ sc
   );
   const classes = census(root).hits.filter((hit) => hit.category === "class-utility");
   // `border` and `border-2` are an arm key, a default, a condition and a comparison here, never a utility the file writes.
-  expect(classes.filter((hit) => hit.detail.startsWith("border"))).toEqual([]);
+  expect(nonEmpty(classes).filter((hit) => hit.detail.startsWith("border"))).toEqual([]);
   expect(classes.some((hit) => hit.detail === "p-row")).toBe(true);
 });
 

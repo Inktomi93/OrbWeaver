@@ -18,7 +18,7 @@ import { handleSchema } from "@orb/contracts/identity";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { CharacterHandle, CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { makePromptConfig } from "@orb/testkit/iso";
+import { makePromptConfig, nonEmpty } from "@orb/testkit/iso";
 import type { ActorClient } from "./support/actors.ts";
 import { addMemberToChat, configureCustomProvider, loginLocal, ownerActor } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";
@@ -403,7 +403,7 @@ test("D122 ANCHOR: a HOST-pinned MEMBER-OWNED persona resolves in the room plane
     expect(heldCard.description).toBe(`${MEMBER_PERSONA_NAME} is my brother`);
     const heldRows = personaRowLabels(await host.trpc.chat.previewAssembly.query({ chatId, timeZone: UTC_TIME_ZONE }));
     expect(heldRows[0]).toContain(HOST_PERSONA_NAME);
-    expect(heldRows.filter((label) => label.includes(MEMBER_PERSONA_NAME))).toEqual([]);
+    expect(nonEmpty(heldRows).filter((label) => label.includes(MEMBER_PERSONA_NAME))).toEqual([]);
   } finally {
     await host.trpc.character.remove.mutate({ characterId });
     await member.trpc.persona.remove.mutate({ personaId: persona.id });

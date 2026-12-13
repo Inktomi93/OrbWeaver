@@ -32,6 +32,7 @@ import {
 } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { CorpusPlayback } from "@orb/testkit/iso";
+import { nonEmpty } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { makePluginRow } from "@orb/testkit/node/helpers";
 import { TOKENS } from "@orb/ui/tokens";
@@ -331,7 +332,7 @@ test.describe("the phone topbar at 320, coarse pointer", () => {
         })),
     );
     expect(controls.length).toBeGreaterThan(0);
-    expect(controls.filter((control) => control.left < 0 || control.right > NARROWEST.width)).toEqual([]);
+    expect(nonEmpty(controls).filter((control) => control.left < 0 || control.right > NARROWEST.width)).toEqual([]);
     const widest = Math.max(...controls.map((control) => control.width));
     // The trail row drops the doors the push retired a frame after the push, so the lead's room is read once it settles.
     await expect
@@ -897,7 +898,7 @@ test.describe("an open named group room on a phone, coarse pointer", () => {
         }),
       );
       expect(controls.length).toBeGreaterThan(0);
-      expect(controls.filter((control) => control.width < floor || control.height < floor || control.right > width)).toEqual([]);
+      expect(nonEmpty(controls).filter((control) => control.width < floor || control.height < floor || control.right > width)).toEqual([]);
       // The title is a control exactly while the row cuts it, and then its hit area reaches the floor like the row's other controls.
       const titleControls = page.locator('.shell-topbar-identity[data-identity="narrow"] [data-slot="title-reveal"] button:visible');
       const cut = await title.evaluate((element) => element.scrollWidth > element.clientWidth);

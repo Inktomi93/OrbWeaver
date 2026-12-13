@@ -69,7 +69,7 @@ import { UnreadableJsonText } from "@orb/kit/json";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import type { SeededIds } from "@orb/testkit/iso";
-import { createSeededIds, FIXTURE_ID_CURSOR, finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
+import { createSeededIds, FIXTURE_ID_CURSOR, finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { AuthModeRoot } from "@orb/testkit/node/auth";
 import { createAuthModeRoot } from "@orb/testkit/node/auth";
@@ -941,7 +941,7 @@ test("a backup from an account that never hatched carries no buddy, and restores
   const buddyRows = await countsOf(hatchedHeld.db, other.root.ownerId);
 
   const exported = await readLibraryExport(bare.root);
-  expect([...exported.files.keys()].filter((path) => path.startsWith(PORTABLE_DIRECTORIES.buddy))).toEqual([]);
+  expect(nonEmpty([...exported.files.keys()]).filter((path) => path.startsWith(PORTABLE_DIRECTORIES.buddy))).toEqual([]);
   const bundle = await exportLibrary(bare.root);
 
   expect(await restoreBundle(other.root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
@@ -1121,13 +1121,13 @@ test("a SillyTavern profile export carries nothing of the buddy and does not nam
 
   const dryRun = await root.http.request(stProfileExportPath(true));
   expect(dryRun.status).toBe(200);
-  expect(stExportReportSchema.parse(await dryRun.json()).left.filter((left) => left.kind === "buddy")).toEqual([]);
+  expect(stExportReportSchema.parse(await dryRun.json()).left).not.toContainEqual(expect.objectContaining({ kind: "buddy" }));
   const zip = await root.http.request(stProfileExportPath(false));
   expect(zip.status).toBe(200);
   const staged = await extractZip(new Uint8Array(await zip.arrayBuffer()));
   try {
     expect(staged.entries.length).toBeGreaterThan(0);
-    expect(staged.entries.filter((entry) => /buddy|session-/u.test(entry.path))).toEqual([]);
+    expect(nonEmpty(staged.entries).filter((entry) => /buddy|session-/u.test(entry.path))).toEqual([]);
   } finally {
     await staged.dispose();
   }

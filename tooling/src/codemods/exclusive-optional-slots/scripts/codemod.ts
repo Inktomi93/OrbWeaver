@@ -1,39 +1,51 @@
-// Each reviewed group is one render mode. Keep the original property declaration in its own mode and
-// make the other mode's fields optional-never. Members outside the groups stay on the shared interface.
-// A field listed in two modes is allowed in both and forbidden in the rest. The alias keeps the
-// interface's export: a module-private interface becomes a module-private alias.
+// Splits a reviewed props interface into one arm per render mode, by a plan of row keys. Each mode keeps its fields'
+// original declarations and makes the other modes' fields optional-never; members outside the modes stay on the shared
+// base. A field listed in two modes is allowed in both and forbidden in the rest. The alias keeps the interface's
+// export: a module-private interface becomes a module-private alias.
+//
+// Plan, `codemod-exclusive-optional-slots.json` in the target: `{ "interfaces": [{ "row": "<path>:<Interface>",
+// "modes": [["a"], ["b", "c"]], "inactive"?: { "<field>": "<type>" } }] }`. An `inactive` field may accompany another
+// mode with that type instead of `never`: an off Boolean switch, the default ramp.
 import type { Codemod, Edit, GetSelector, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
+import { failStep } from "codemod/runtime";
+import { optionalField, planEntries, planField, planList, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
+import { rowKey, splitRowKey } from "../../lib/site-key.ts";
+import { keyText } from "../../lib/syntax.ts";
 import { count, withCounts } from "../../tally.ts";
 
-const GROUPS = new Map<string, readonly (readonly string[])[]>([
-  ["ToggleGroupProps", [['"aria-label"'], ['"aria-labelledby"']]],
-  ["FileDropzoneProps", [["subject"], ["instructions"]]],
-  ["EmptyStateProps", [["decoration"], ["icon"]]],
-  ["MediaGridProps", [["selection"], ["onActivate"]]],
-  ["SandboxFrameProps", [["heightPx"], ["fill"]]],
-  ["TrackBarProps", [["color"], ["accent"]]],
-  ["ListRowProps", [["stackActions", "stackActionsAt", "rowTint"], ["actionsFloat"]]],
-  ["CompareBlock", [["before", "after", "stateNote"], ["body"]]],
-  ["ModalTitleProps", [["truncate"], ["words"]]],
-  ["TitleRevealProps", [["action"], ["control", "frame"], ["fill", "frame"]]],
-  ["BackgroundLayerProps", [["image"], ["scrim"]]],
-  ["ReportArgs", [["preview"], ["held"]]],
-]);
-// An inactive Boolean switch or the default ramp can accompany the other mode.
-const INACTIVE = new Map<string, ReadonlyMap<string, string>>([
-  ["SandboxFrameProps", new Map([["fill", "false"]])],
-  ["TrackBarProps", new Map([["accent", '"ramp"']])],
-  [
-    "ListRowProps",
-    new Map([
-      ["actionsFloat", "false"],
-      ["stackActions", "false"],
-      ["rowTint", '"body"'],
-    ]),
-  ],
-]);
-const SELECTOR = { rule: { kind: "interface_declaration", has: { field: "name", regex: `^(${[...GROUPS.keys()].join("|")})$` } } } as const;
+const DEFAULT_PLAN = "codemod-exclusive-optional-slots.json";
+
+interface PlannedInterface {
+  readonly row: string;
+  readonly modes: readonly (readonly string[])[];
+  readonly inactive: ReadonlyMap<string, string>;
+}
+
+function readInterfaces(path: string): readonly PlannedInterface[] {
+  return readPlan(path, (value, at) =>
+    planField(
+      planObject(value, at),
+      at,
+      "interfaces",
+      planList((entry, where) => {
+        const record = planObject(entry, where);
+        return {
+          row: planField(record, where, "row", planString),
+          modes: planField(record, where, "modes", planList(planStrings)),
+          inactive: optionalField(record, where, "inactive", planEntries(planString)) ?? new Map<string, string>(),
+        };
+      }),
+    ),
+  );
+}
+
+/** The files a plan names, for the workflow to visit. */
+export function plannedFiles(path: string): readonly string[] {
+  return [...new Set(readInterfaces(path).flatMap(({ row }) => splitRowKey(row)?.path ?? []))];
+}
+
+const SELECTOR = { rule: { kind: "interface_declaration" } } as const;
 
 export const getSelector: GetSelector<TS> = () => SELECTOR;
 
@@ -62,14 +74,15 @@ function removal(start: SgNode<TS>, end: SgNode<TS>, bytes: Uint8Array): Edit {
 }
 
 function fieldOf(node: SgNode<TS>, inactive: ReadonlyMap<string, string> | undefined, bytes: Uint8Array): Field {
-  const name = node.field("name")?.text() ?? "";
+  const key = node.field("name");
+  const name = keyText(key) ?? "";
   const comment = node.prev();
   const doc = comment?.kind() === "comment" ? comment : null;
   const end = node.next();
   return {
     name,
     allowed: `${doc === null ? "" : `${doc.text()}\n${ARM_INDENT}`}${node.text()};`,
-    forbidden: `${node.children().some((child) => child.kind() === "readonly") ? "readonly " : ""}${name}?: ${inactive?.get(name) ?? "never"};`,
+    forbidden: `${node.children().some((child) => child.kind() === "readonly") ? "readonly " : ""}${key?.text() ?? name}?: ${inactive?.get(name) ?? "never"};`,
     removal: removal(doc ?? node, end?.kind() === ";" ? end : node, bytes),
   };
 }
@@ -88,27 +101,32 @@ function aliasOf(declaration: SgNode<TS>, name: string, groups: readonly (readon
   return `type ${name}${params?.text() ?? ""} = ${name}Base${args.length === 0 ? "" : `<${args.join(", ")}>`} & (\n${arms.join("\n")}\n);`;
 }
 
-const codemod: Codemod<TS> = withCounts((root, { matches }) => {
+const codemod: Codemod<TS> = withCounts((root, { matches, params }) => {
+  const file = root.relativeFilename();
+  const planned = new Map(readInterfaces(params["plan"] ?? DEFAULT_PLAN).map((entry) => [entry.row, entry]));
   const top = root.root();
   const edits: Edit[] = [];
   const bytes = new TextEncoder().encode(top.text());
+  const found = new Set<string>();
   for (const declaration of matches ?? top.findAll(SELECTOR)) {
     const parent = declaration.parent();
     const name = declaration.field("name");
-    const groups = name === null ? undefined : GROUPS.get(name.text());
-    if (parent === null || name === null || groups === undefined) {
+    const entry = planned.get(rowKey(file, declaration));
+    if (parent === null || name === null || entry === undefined) {
       continue;
     }
+    found.add(entry.row);
+    const groups = entry.modes;
     const exported = parent.kind() === "export_statement";
     const keys = new Set(groups.flat());
     const fields =
       declaration
         .field("body")
         ?.children()
-        .filter((member) => member.kind() === "property_signature" && keys.has(member.field("name")?.text() ?? ""))
-        .map((field) => fieldOf(field, INACTIVE.get(name.text()), bytes)) ?? [];
+        .filter((member) => member.kind() === "property_signature" && keys.has(keyText(member.field("name")) ?? ""))
+        .map((field) => fieldOf(field, entry.inactive, bytes)) ?? [];
     if (fields.length !== keys.size) {
-      throw new Error(`Missing reviewed field on ${name.text()}`);
+      failStep(`the plan and the tree disagree: ${entry.row} lacks a field its modes name`, { file });
     }
     if (exported) {
       edits.push({ startPos: parent.range().start.index, endPos: declaration.range().start.index, insertedText: "" });
@@ -120,6 +138,10 @@ const codemod: Codemod<TS> = withCounts((root, { matches }) => {
       insertedText: `\n\n${exported ? "export " : ""}${aliasOf(declaration, name.text(), groups, fields)}`,
     });
     count("exclusive prop interfaces", name.text());
+  }
+  const missing = [...planned.keys()].filter((row) => splitRowKey(row)?.path === file && !found.has(row));
+  if (missing.length > 0) {
+    failStep(`the plan and the tree disagree: ${missing.join(", ")} is no interface in ${file}`, { file });
   }
   return Promise.resolve(edits.length === 0 ? null : top.commitEdits(edits));
 });

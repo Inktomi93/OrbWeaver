@@ -1,0 +1,10 @@
+[
+  {
+    "callee": "getLog",
+    "declaredIn": "foundation/observability/logger.ts",
+    "from": "#foundation/observability",
+    "argument": 0,
+    "binders": ["ctx", "deps"],
+    "field": "logger"
+  }
+]

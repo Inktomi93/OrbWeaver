@@ -282,8 +282,9 @@ for (const missing of [false, true]) {
     // The tag selects every @smoke spec, so the count is whatever the listing itself holds.
     const listed = transcript.split("\n").filter((line) => /^\s+\[corpus-/u.test(line));
     expect(Number(/^Total: (\d+) tests? in \d+ files?$/mu.exec(transcript)?.[1]), transcript).toBe(listed.length);
-    const cells = missing ? [] : THEME_CHAT_STYLES.flatMap((style) => [`corpus-desktop-${style}`, `corpus-phone-${style}`]);
-    const unserved = cells.filter((cell) => !listed.some((line) => line.includes(`[${cell}]`) && line.includes(COMMITTED_CASE)));
-    expect(unserved, transcript).toEqual([]);
+    // Every cell serves the committed case, and an empty selection serves none of them.
+    const cells = THEME_CHAT_STYLES.flatMap((style) => [`corpus-desktop-${style}`, `corpus-phone-${style}`]);
+    const served = Object.fromEntries(cells.map((cell) => [cell, listed.some((line) => line.includes(`[${cell}]`) && line.includes(COMMITTED_CASE))]));
+    expect(served, transcript).toEqual(Object.fromEntries(cells.map((cell) => [cell, !missing])));
   });
 }

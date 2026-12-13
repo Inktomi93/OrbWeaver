@@ -33,10 +33,7 @@ async function findings(rule: string, source: string, path: string): Promise<rea
     },
     { filename: join(ROOT, path) },
   );
-  expect(
-    found.filter(({ fatal }) => fatal === true),
-    source,
-  ).toEqual([]);
+  expect(found, source).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === rule);
 }
 
@@ -504,7 +501,7 @@ async function ladderFindings(source: string, path: string, plantedTree: (files:
     },
     { filename: join(root, path) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === LADDER_RULE).length;
 }
 
@@ -567,7 +564,7 @@ async function effectFindings(source: string, path: string, plantedTree: (files:
     },
     { filename: join(root, path) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === EFFECT_RULE).length;
 }
 

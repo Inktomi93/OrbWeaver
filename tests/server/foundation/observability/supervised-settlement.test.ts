@@ -1,5 +1,6 @@
 import type { LogLevel } from "@orb/contracts/settings";
 import { createDetachedSupervision, createLogger, createObservabilityRings, span } from "@orb/server/foundation/observability";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 // The runner's silent floor emits no log bytes; these cases read the error report from a root logger at error.
@@ -87,5 +88,5 @@ test("settlement does not hide a failure of the canonical rejection report", asy
   const requestId = `report-rejection:${ids.uuid()}`;
   await expect(superviseSettled(requestId, REJECTION_SPAN, attrs, () => Promise.reject(new Error("operation failed")))).rejects.toBe(reportFailure);
   expect(rings.traces.get(requestId)?.status).toBe("error");
-  expect(rings.logs.recent(100).filter((line) => line.includes(`"requestId":"${requestId}"`))).toEqual([]);
+  expect(nonEmpty(rings.logs.recent(100)).filter((line) => line.includes(`"requestId":"${requestId}"`))).toEqual([]);
 });

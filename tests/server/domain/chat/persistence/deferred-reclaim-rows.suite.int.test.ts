@@ -9,7 +9,7 @@ import { DEFAULT_PROMPT_CONFIG, promptSectionIdSchema } from "@orb/contracts/pre
 import { characters, chatGenerationObservations, chatParticipants, messages, messageVariants, pendingTurns } from "@orb/db";
 import type { ChatId } from "@orb/kit/ids";
 import { parseIanaTimeZone, UTC_TIME_ZONE } from "@orb/kit/time";
-import { createFrozenClock } from "@orb/testkit/iso";
+import { createFrozenClock, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedChatInvite } from "@orb/testkit/node/composed";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -207,7 +207,9 @@ test("public host self-leave permanently drops the owed row and notifies its act
   expect(inbox.items.filter((item) => item.type === "deferred-turn-dropped").map((item) => item.payload)).toEqual([
     { type: "deferred-turn-dropped", recipientUserId: member.userId, chatId: h.chatId, reason: "chat-gone" },
   ]);
-  expect((await h.root.services.notifications.list({ principal: h.owner })).items.filter((item) => item.type === "deferred-turn-dropped")).toEqual([]);
+  expect((await h.root.services.notifications.list({ principal: h.owner })).items).not.toContainEqual(
+    expect.objectContaining({ type: "deferred-turn-dropped" }),
+  );
   expect(await speakerInputs(room.peer.requests, B_CHAT_MODEL)).toEqual([]);
 });
 
@@ -221,7 +223,7 @@ test("a physical provider fault requeues the identical frozen row without a perm
   await expect(h.root.services.chat.drainDeferredTurns({ all: true })).resolves.toEqual({ ran: 0, dropped: 0 });
   expect(await pending(room)).toEqual(frozen);
   expect(await assistants(room)).toEqual([]);
-  expect((await h.root.services.notifications.list({ principal: member })).items.filter((item) => item.type === "deferred-turn-dropped")).toEqual([]);
+  expect(nonEmpty((await h.root.services.notifications.list({ principal: member })).items).filter((item) => item.type === "deferred-turn-dropped")).toEqual([]);
   expect(await speakerInputs(room.peer.requests, B_CHAT_MODEL)).toHaveLength(1);
 });
 

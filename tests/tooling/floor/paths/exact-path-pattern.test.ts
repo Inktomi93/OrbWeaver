@@ -1,4 +1,6 @@
 // The pattern must match its listed paths and nothing near them: a shared prefix or tail written once may not widen it.
+
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { exactPathPattern } from "../../../../tooling/src/floor/paths/exact-path-pattern.ts";
 
@@ -35,8 +37,8 @@ const NEAR_MISSES = [
 
 test("the pattern matches exactly the listed paths", () => {
   const pattern = new RegExp(exactPathPattern(LISTED), "u");
-  expect(LISTED.filter((path) => !pattern.test(path))).toEqual([]);
-  expect(NEAR_MISSES.filter((path) => pattern.test(path))).toEqual([]);
+  expect(nonEmpty(LISTED).filter((path) => !pattern.test(path))).toEqual([]);
+  expect(nonEmpty(NEAR_MISSES).filter((path) => pattern.test(path))).toEqual([]);
 });
 
 test("directories and tails that repeat are written once", () => {

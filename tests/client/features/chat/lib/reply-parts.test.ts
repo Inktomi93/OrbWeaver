@@ -13,7 +13,7 @@ import { CARD_FRAME_CARRIED_AUTHORS_MAX, CARD_FRAME_HTML_MAX_CHARS } from "@orb/
 import type { FrameStyleSheet } from "@orb/kit/content";
 import type { CharacterId } from "@orb/kit/ids";
 import { ID_PREFIX, mintTypeId } from "@orb/kit/ids";
-import { createSeededIds } from "@orb/testkit/iso";
+import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ReplyPart } from "#client/features/chat/lib/reply-parts.ts";
 import {
@@ -237,7 +237,7 @@ test.each([
   const sheets = sides(parts).flatMap((run) => [...run.before, ...run.after]);
   // Positive control: the sheet is carried, as far as its close.
   expect(sheets.map((sheet) => sheet.css.slice(0, ".a{}".length))).toEqual([".a{}"]);
-  expect(sheets.filter((sheet) => HTML_STYLE_CLOSE_RE.test(sheet.css) || sheet.css.includes("<script"))).toEqual([]);
+  expect(nonEmpty(sheets).filter((sheet) => HTML_STYLE_CLOSE_RE.test(sheet.css) || sheet.css.includes("<script"))).toEqual([]);
 });
 
 // A no-break space is no HTML whitespace, so a close followed by one ends nothing: the element runs to the end of the

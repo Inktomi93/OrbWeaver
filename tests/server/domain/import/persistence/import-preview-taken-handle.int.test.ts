@@ -5,7 +5,7 @@
 // @subject packages/server/src/domain/import/verbs/import-character.ts
 
 import { ST_SETTINGS_FILE } from "@orb/contracts/import";
-import { present } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { sql } from "drizzle-orm";
@@ -36,7 +36,7 @@ test("a card that takes a held card's handle with other content previews as a wr
   await finishRun(root, await admit(root, other));
 
   expect(preview.kinds.characters.items.map((item) => item.name)).toEqual([NAMESAKE_NAME]);
-  expect(preview.kinds.characters.items.filter((item) => item.reuse === "library" || item.reuse === "upload")).toEqual([]);
+  expect(nonEmpty(preview.kinds.characters.items).filter((item) => item.reuse === "library" || item.reuse === "upload")).toEqual([]);
   expect(await handlesHeld(root)).toEqual(["card", "card-2"]);
 });
 

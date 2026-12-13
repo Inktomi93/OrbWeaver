@@ -5,6 +5,7 @@ import { SECTION_IDS } from "@orb/client/state";
 import { accessibilityScan, seedShellState } from "@orb/testkit/browser/spec";
 import { SECTION_PROCEDURES } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
+import { nonEmpty } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { CHAT_LIST_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
@@ -51,7 +52,7 @@ for (const section of SECTION_IDS) {
     await expect(titles).toHaveCount(1);
     await expect(titles).not.toHaveText(/^\s*$/u);
     const levels = await outline(page);
-    expect(levels.filter((level, index) => index > 0 && level > (levels[index - 1] ?? 0) + 1)).toEqual([]);
+    expect(nonEmpty(levels).filter((level, index) => index > 0 && level > (levels[index - 1] ?? 0) + 1)).toEqual([]);
     expect(await structureViolations(page)).toEqual([]);
   });
 }

@@ -567,7 +567,7 @@ test("a moving picture on a user row and on a prior reply both ride the wire as 
   for (const row of [user, reply]) {
     const parts = Array.isArray(row?.["content"]) ? row["content"] : [];
     expect(parts).toContainEqual({ type: "video_url", ["video_url"]: { url: motion } });
-    expect(parts.filter((part) => isPlainObject(part) && "image_url" in part)).toEqual([]);
+    expect(nonEmpty(parts).filter((part) => isPlainObject(part) && "image_url" in part)).toEqual([]);
   }
 });
 

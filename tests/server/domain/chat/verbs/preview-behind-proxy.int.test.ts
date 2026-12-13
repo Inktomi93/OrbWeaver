@@ -6,7 +6,7 @@
 // whatever the proxy reports.
 
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import {
@@ -128,7 +128,7 @@ test("opening a chat on a model the proxy has stopped fits its history on the es
 
   expect(answer).toMatchObject({ usedTokens: expect.any(Number) });
   expect(asked).toContain("/running");
-  expect(asked.filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
+  expect(nonEmpty(asked).filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
 });
 
 test("a turn on a model the proxy has stopped counts its history at the model's own server", async () => {

@@ -12,7 +12,7 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { ProviderError, ProviderExecutor, Resolved } from "@orb/inference";
-import { errorChainMessages, present } from "@orb/testkit/iso";
+import { errorChainMessages, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { resolvedFor } from "@orb/testkit/node/helpers";
@@ -92,7 +92,7 @@ test("an images reply that declares JSON and opens with a key is a final failure
   await using root = await createRuntimeRoot({ providerFetch: notJson });
   const { error } = await settledProviderError(async () => await generate(root, await literouterImage(root)));
   expect(error).toMatchObject({ kind: "unknown", retryable: false, apiErrorStatus: 200, message: expect.stringContaining("not JSON") });
-  expect(errorChainMessages(error).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
+  expect(nonEmpty(errorChainMessages(error)).filter((message) => message.includes(key.slice(0, 6)))).toEqual([]);
 });
 
 /** A reply body that sends `head`, then errors with `tear` when one is given, as a reset socket does, or ends. */

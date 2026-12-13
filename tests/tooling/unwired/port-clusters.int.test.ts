@@ -1,6 +1,8 @@
 // The census plans each concept once, from its real owner: a derived form is derived, a shape-only match goes to
 // review, a consumer plans only the ops it calls, a member typed by a contracts alias owns its chain, and every target
 // lands in the cluster of the concept it is about.
+
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { PortTarget } from "../../../tooling/src/unwired/index.ts";
 import { portCensus } from "../../../tooling/src/unwired/port-census.ts";
@@ -183,10 +185,10 @@ const at = (targets: readonly PortTarget[], file: string): readonly Seen[] => ta
 test("a derived form, a narrower owner and an alias typed by its owner restate nothing", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
   const { targets } = portCensus(root, () => undefined);
-  expect(at(targets, `${S}/domain/chat/contract/engine-context.ts`).filter(({ form }) => form !== "type")).toEqual([]);
+  expect(nonEmpty(at(targets, `${S}/domain/chat/contract/engine-context.ts`)).filter(({ form }) => form !== "type")).toEqual([]);
   expect(at(targets, `${S}/domain/embeddings/contract/service.ts`)).toEqual([]);
   expect(at(targets, `${S}/entry/compose/regex.ts`)).toEqual([]);
-  expect(targets.filter(({ kind, file }) => kind === "add-door-export" && file === `${S}/domain/export/index.ts`)).toEqual([]);
+  expect(nonEmpty(targets).filter(({ kind, file }) => kind === "add-door-export" && file === `${S}/domain/export/index.ts`)).toEqual([]);
 });
 
 test("a shape-only match goes to review and a flow-linked copy moves to contracts", { timeout: 120_000 }, async ({ plantedTree }) => {

@@ -11,7 +11,7 @@ import { streamConnectInputSchema } from "@orb/contracts/stream";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { CharacterId, ChatId, MessageId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { decodeStreamChunk, forged, present } from "@orb/testkit/iso";
+import { decodeStreamChunk, forged, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { signInWithPassword } from "@orb/testkit/node/auth";
 import type { ChatRoot, ServerTestHarness } from "@orb/testkit/node/composed";
@@ -287,7 +287,7 @@ test("a seat removed between the gate and the write loses the race: no stamp, no
     gate.release();
     expect(await attempt).toBe(TURN_ABORTED_OP_CODE);
   });
-  expect(events.filter((event) => event.type === "messageEdited")).toEqual([]);
+  expect(nonEmpty(events).filter((event) => event.type === "messageEdited")).toEqual([]);
   expect(await stampOf(h, firstReply)).toBe(ada);
   expect(await Promise.all([voiceRollup(h, ada), voiceRollup(h, bex)])).toEqual(rollups);
   await expect(h.caller.chat.reattributeMessages({ chatId: h.chatId, messageIds: [firstReply], characterId: bex })).toThrowTRPCError("NOT_FOUND");

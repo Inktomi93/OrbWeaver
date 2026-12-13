@@ -1,6 +1,7 @@
 // @subject packages/server/src/domain/chat/verbs/invites.ts
 // The host's invite list names who a targeted invite is for, and a share link names no one, through the real invite verbs.
 
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { freshCountedDb, seedChatInvite } from "@orb/testkit/node/composed";
 import { personaRoom } from "../persona-cache-physical.ts";
@@ -38,5 +39,5 @@ test("the invite list resolves every target's handle in one read, however many i
   }
   const userReads = counted.queries.statements().filter((statement) => statement.includes('from "users"'));
   expect(userReads, counted.queries.statements().join("\n")).toHaveLength(1);
-  expect(counted.queries.statements().filter((statement) => statement.includes("user_settings"))).toHaveLength(0);
+  expect(nonEmpty(counted.queries.statements()).filter((statement) => statement.includes("user_settings"))).toHaveLength(0);
 });

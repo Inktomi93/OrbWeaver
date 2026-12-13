@@ -6,6 +6,7 @@
 
 import { chatDigests, chatSegments, digestThemeAssignments } from "@orb/db";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { eq } from "drizzle-orm";
 import { vi } from "vitest";
@@ -60,7 +61,7 @@ test("a themes recompute cancelled once its replace has committed stamps every a
   expect(controller.signal.aborted).toBe(true);
   const assignments = await root.db.select({ at: digestThemeAssignments.msgMidAt }).from(digestThemeAssignments);
   expect(assignments.length).toBeGreaterThan(WIDENED);
-  expect(assignments.filter((row) => row.at === null)).toHaveLength(0);
+  expect(nonEmpty(assignments).filter((row) => row.at === null)).toHaveLength(0);
   // Control: the stamp pass ran past its first batch, so the cancel had a second batch to stop.
   expect(batch.mock.calls.length).toBeGreaterThan(2);
 });

@@ -5,6 +5,7 @@
 // WITNESSED instead of lost in silence: the turn completes with an `unmodelled_wire_field` warning naming the part's
 // keys and the route, and is refused only when it ended with no content.
 import { WARNING_CODE } from "@orb/contracts/inference";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { googleChatTurn, rejected } from "./chat-stream.fixtures.ts";
 
@@ -55,5 +56,5 @@ test("the same service with modelled parts folds the turn and witnesses nothing"
   const { turn, rejection } = await googleChatTurn([TEXT_FRAME, FINISH_FRAME]);
   expect(rejection).toBeUndefined();
   expect(turn?.reply).toBe("Half.");
-  expect(turn?.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField)).toEqual([]);
+  expect(present(turn).events).not.toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.unmodelledWireField }));
 });

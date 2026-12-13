@@ -5,6 +5,7 @@
 
 import { CUSTOM_OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "../roles/runtime.fixtures.ts";
 
@@ -94,5 +95,5 @@ test("behind a model proxy a draft dials nothing through for a model the proxy h
   expect(picked).toMatchObject({ proxy: true, modelNotLoaded: true });
   // The positive control: the readiness check ran, and nothing was sent down the pass-through.
   expect(requests).toContain("/running");
-  expect(requests.filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
+  expect(nonEmpty(requests).filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
 });

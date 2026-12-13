@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { REPO_ROOT } from "../../floor/artifacts/artifacts.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import { runNicedSync } from "../../floor/process/proc.ts";
@@ -20,7 +21,6 @@ const TOKEN_BYTES = 24;
 const TOKEN_FILE_MODE = 0o600;
 const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_MINUTE = 60;
-const MS_PER_SECOND = 1000;
 /** A log written on any OS; a file read is split on either line ending. */
 const LINE_BREAK_RE = /\r?\n/u;
 export const DEFAULT_LOG_LINES = 40;

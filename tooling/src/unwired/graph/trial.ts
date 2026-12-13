@@ -174,8 +174,8 @@ interface BlindRead {
 // What a new error's site does to the removed declaration. A key names it by a string the site holds; `emptied` is where
 // a holder the delete left with no member no longer fits; `cascade` is a use of a binding whose own initializer the
 // delete broke, so the binding lost the narrowing its declared type took from that initializer.
-const SITE_KINDS = ["write", "binding", "key", "emptied", "cascade", "read"] as const;
-type SiteKind = (typeof SITE_KINDS)[number];
+export const SITE_KINDS = ["write", "binding", "key", "emptied", "cascade", "read"] as const;
+export type SiteKind = (typeof SITE_KINDS)[number];
 
 // One error the removal added: `file:line` in the unedited tree, its TypeScript code, its site kind, whether the site
 // is product source and its text; a cascade's `cause` is the `file:line` of the write that broke the binding.
@@ -336,8 +336,8 @@ function importBindings(statement: Node): readonly Node[] {
   return [...own, ...(isNamespaceImport(bindings) ? [bindings.name] : bindings.elements.map(({ name }) => name))];
 }
 
-// The deepest node that starts at `pos`.
-function touching(source: SourceFile, pos: number): Node | undefined {
+/** The deepest node that starts at `pos`. */
+export function touching(source: SourceFile, pos: number): Node | undefined {
   let found: Node | undefined;
   const visit = (node: Node): void => {
     if (node.pos > pos || node.end <= pos) {
@@ -383,6 +383,16 @@ function writesLiteral(name: Node): boolean {
     return sameSpan(parent.name, name) && parent.initializer !== undefined && isObjectLiteralExpression(parent.initializer);
   }
   return (isPropertyAssignment(parent) || isShorthandPropertyAssignment(parent)) && sameSpan(parent.name, name) && isObjectLiteralExpression(parent.parent);
+}
+
+/** What a new error's site does when an edit, not a delete, added it: breaks an import or export binding, writes (an
+ *  excess property, or a site that only stores), names a key in a type, or reads. A delete's `emptied` and `cascade`
+ *  need the deleted member, which an edit has none of. */
+export function editedSiteKind(code: number, named: Node | undefined): SiteKind {
+  if (moduleSite(named) !== undefined) {
+    return "binding";
+  }
+  return WRITE_CODES.has(code) || (named !== undefined && storesOnly(named)) ? "write" : unstoredKind(named);
 }
 
 // What an error's site that no store reaches does: writes a literal property, names the member as a key, or reads it.

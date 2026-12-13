@@ -29,7 +29,7 @@ Work in this order. Each step leaves the evidence the next one reads.
 2. Plan. Split the sites into mechanical and hand-judged, and write the plan file.
 3. Fixtures. Write the cases before the transform, near-miss no-ops included.
 4. Transform. Write the rule and the edits until the fixtures pass.
-5. Dry run. Reconcile the changed-file set against the census, and read the diff.
+5. Dry run. Reconcile the changed-file set against the census, read the diff, and trial the edits in a throwaway snapshot.
 6. Assert. Prove each site of a type change with the type checker.
 7. Apply. Run it, rerun it as a no-op, then format, typecheck, lint and test.
 8. Close. Turn on a lint rule at zero, and hand the hand-judged sites to a lane.
@@ -48,7 +48,8 @@ rg --count-matches '<regex>' --type ts <paths>
 - ast-grep exits 1 on no match, and also on a wrong language or path. Prove a zero with the `rg` count.
 - `-l ts` skips `.tsx`, and `-l tsx` scans only `.tsx`. `rg --type ts` covers `.ts`, `.tsx`, `.mts` and `.cts`.
 - Explain every difference between the two counts. A comment, a string or a local function with the same name is a common cause.
-- When the shape depends on a binding or a type, add a `codemod/semantic` census as the second method. `reference/semantic.md` holds the rules.
+- When the shape depends on a binding or a type, run `pnpm unwired graph-sites` as the second method. It lists sites from the TypeScript 7.1 checker, keyed as the plan keys them. `reference/hiding-shapes.md` holds the command, the shapes a syntax census misses and the shapes the checker misses.
+- Reconcile the two censuses by site key, and explain each key on one side only.
 - To count inside the engine, with the workflow's own selectors, add a census step: `forEachFile(selector, astGrep(rules, { byFile: true }))`. `reference/workflow.md` shows it under "Census step".
 - Keep the outputs. The dry run reconciles against them.
 
@@ -56,8 +57,11 @@ rg --count-matches '<regex>' --type ts <paths>
 
 - Add the missing owner by hand first: the recipe value, token, primitive or helper. A codemod moves a site only to an owner that exists.
 - Treat a site as mechanical only when the owner writes exactly what it replaces. Send any other site to the hand-edit list.
-- Write the plan as a JSON file in the target directory, and read it with `files.read` from `codemod/files`. Keep it out of the commit.
-- Key each planned site by where it sits, never by its line: `<path>#<enclosing declaration names>#<ordinal>`, the ordinal counting the shape's matches in that scope. An edit above a site moves its line and leaves this key alone. `tooling/src/codemods/thread-parameter/scripts/codemod.ts` builds the key. Never key a site by its text alone.
+- Write the plan as a JSON file in the target directory, and read it with `readPlan` from `tooling/src/codemods/lib/plan.ts`. Keep it out of the commit.
+- Key each planned use site by where it sits, never by its line: `<path>#<enclosing names>#<ordinal>`, the ordinal counting the target's sites of the same reference kind in that scope. Key a planned declaration by its row key, `<path>:Home.member`. `SiteKeys` and `rowKey` in `tooling/src/codemods/lib/site-key.ts` build both, as `pnpm unwired graph-sites` does, and "The site key" in `reference/hiding-shapes.md` states the rule. Never key a stored plan by its line or its text alone.
+- Make `pnpm unwired graph-sites` the producer when the target is a symbol or a type. It emits site keys directly.
+- When a producer prints lines, give the codemod a keying mode. Its `positions` param names the producer's file. The transform keys its own matches with `keyPositions` from `tooling/src/codemods/lib/positions.ts` and rewrites nothing. The workflow writes the keyed plan with `keyedPlan` from `tooling/src/codemods/keyed-plan.ts`, and refuses the run when a position keys no match. `tooling/src/codemods/drop-proven-cast-id` shows the pattern.
+- A plan the same run produces from the same tree may keep lines, since nothing moves between the two steps. `tooling/src/codemods/compiler-sites` and `tooling/src/codemods/class-token-to-prop` do this.
 - List every excluded site under a skip key with its reason. `tooling/src/codemods/vars-to-infer-input/scripts/codemod.ts` refuses a plan that lists one type as both a site and a skip.
 - Build an index the whole target needs in an earlier step, and pass the part each file needs as params. Never read or parse other files from every file's run.
 
@@ -73,7 +77,7 @@ Each codemod is one directory under `tooling/src/codemods/`. Copy the closest ex
 | `tests/<case>/input.ts` and `expected.ts` | one case per shape |
 | `tests/<case>/input/` and `expected/` | a directory case: files the codemod creates or deletes, a plan file it reads from the target, or an import that must resolve to another file of the case |
 | `tests/<case>/data.json` | the data the case must report: `[{ "file": ..., "data": ... }]` |
-| `tests-crossfile/<case>/input/` and `expected/` | a case that edits files other than the one handed to the transform; the suite runs it through the package's `workflow run` |
+| `tests-crossfile/<case>/input/` and `expected/` | a case that edits files other than the one handed to the transform; the suite runs it through the package's `workflow run`, with each `name=value` string in the case's `params.json` as a `--param` |
 | `tests-refusals/<case>/input/` and `error.txt` | an input the codemod must refuse, with a fragment of the message |
 | `scripts/<second>.ts` with `tests-<second>/` | a second transform; its fixtures prove that script (`tooling/src/codemods/plugin-node-sources/scripts/node-schemas.ts`) |
 
@@ -95,6 +99,14 @@ Write these cases. A no-op case keeps `expected` equal to `input`.
 | an `import type` line, when the rewrite adds a value import | the value import lands (`tooling/src/codemods/trpc-error-code/scripts/codemod.ts` shows the check) |
 | a callback that runs in another realm | it stays unchanged (see "Gotchas") |
 | the shape inside a string or a comment | no match |
+| the target reached through a barrel re-export | the binding check follows the barrel |
+| a renaming import (`import { a as b }`) | the rule matches the local name |
+| a destructured module (`const { a } = await import(...)`) | the use of the destructured local is a site |
+| the target passed whole as a value (`wrap(a)`) | the rule edits it or skips it with a reason |
+| a same-named parameter (`(a: T) => a()`) | no match |
+| a call inside a class field arrow (`f = () => a()`) | the key names the class, not the field |
+| the value behind `as`, `satisfies` or `!` | the rule matches through the assertion |
+| a shorthand property (`{ a }`) | a rename expands it to `a: b` |
 
 Skip a row only when the shape cannot occur, and say why in the work item.
 
@@ -116,10 +128,17 @@ Fixtures are data: Biome, ESLint, dependency-cruiser and knip skip them.
 5. Build every edit from `node.replace()` or `node.range()`, and commit once with `root.root().commitEdits(edits)`. Return `null` when nothing matched.
 6. Skip matches inside another match with `not: { inside: ... }`. Overlapping edits throw, and a new syntax error fails the file.
 7. Match only the pre-change shape, so a rerun changes nothing.
-8. When a rule keys on a component or function name, prove the binding through `symbols(lang).definition`, never by its text. `reference/semantic.md` names the rule that reads the answer.
+8. When a rule keys on a component or function name, prove the binding with `bindsPlanned` or `importOf` from `tooling/src/codemods/lib/binding.ts`, never by its text. `reference/semantic.md` names the rule they read.
 9. Wrap the transform in `withCounts` from `tooling/src/codemods/tally.ts`, and call `count(metric, label)` for each edit and each skip reason. A run then reconciles against its plan.
 10. Report a skipped site with `warn` from `codemod/runtime`. Stop a run whose plan and tree disagree with `failStep`.
 11. Read other files with `files.read` and `files.exists` from `codemod/files`, with paths relative to the target. Write them as the next section says.
+
+A rule-shaped codemod, one that moves the shape a lint rule refuses, proves its bindings and declares its scope:
+
+- Prove each name it keys on (see step 8), and skip a site whose binding is another module's or a local's.
+- Visit only the files the rule lints, or the files a plan names. Take the rule's glob from `tooling/src/eslint/source-globs.ts`, the module `eslint.config.ts` mounts on, never a copy; name the rule or the policy that sets the scope in the workflow's header.
+- Never write an import a dependency-cruiser policy forbids; refuse the file instead.
+- Leave a deliberate site that only looks like the shape. Give each such false positive a fixture, red first.
 
 Gate the edits:
 
@@ -181,6 +200,14 @@ Run from the repository root.
 
 7. Time a no-op on the same target, through the same entry path. The codemod should sit near it, not at many times its cost.
 
+8. Trial the edits before you apply them. The trial reports each error the edits add, keyed to the planned site it sits on:
+
+   ```bash
+   pnpm unwired graph-sites --files=<dir> '<target>' --trial=<scratch>/dry.jsonl --trial-target=<dir> --out=<scratch>/trial.json
+   ```
+
+   Fix or skip every `trial-error` row before the apply. A `trial-refused` row means the diff no longer fits its file: rerun the dry run.
+
 ### 6. Assert mode
 
 A rewrite that changes a type proves the new type is not wider. A wider type compiles at every call site, so a green typecheck proves nothing. `tooling/src/codemods/vars-to-infer-input/scripts/codemod.ts` shows the shape.
@@ -203,9 +230,9 @@ After a type change, rewrite the sites the compiler names with `tooling/src/code
 1. Write the log from the target directory, so its paths are relative to it: `pnpm exec tsc -p <tsconfig> --noEmit --pretty false > codemod-compiler-sites.txt`.
 2. Write `codemod-compiler-sites.json`: a list of rules. Each rule names a diagnostic `code`, an optional `message` regex, the node `kinds` at the error position and an `action`.
 3. Pick the action: `replace` takes a `template` with `$NODE`; `delete` cuts a list member with its comma; `add-property` adds `name: value` to an object literal.
-4. Use `$<group>` for a named group of the message regex. Use `$IN_SCOPE(a|b)` for the first of those names in scope: a parameter, an earlier declaration in an enclosing block, or a loop binding.
+4. Use `$<group>` for a named group of the message regex. Use `$IN_SCOPE(a|b)` for the first of those names in scope, by `namesInScope` in `tooling/src/codemods/lib/scope.ts`: a parameter, a declaration above the site in an enclosing block, a hoisted function, a value import, the binding of an enclosing `for`, `for…of` or `for…in` loop, or a catch parameter.
 5. List the names a rule's text needs under `imports`. `ensureImport` adds each import once, and a taken name gets a fresh one.
-6. Dry-run the workflow. Rewritten, skipped and unhandled counts must add up to the log's diagnostics. A site no rule handles is reported and left alone.
+6. Dry-run the workflow. Rewritten, duplicate, skipped and unhandled counts must add up to the log's diagnostics; `duplicate` counts a second diagnostic on a site one rule already fixed. A site no rule handles is reported and left alone.
 7. After the apply, rerun `tsc` into a fresh log. The rerun reports what is left.
 
 ### 7. Apply
@@ -242,11 +269,26 @@ A migration that a census can list runs as one workflow: a `shell` plan step, on
 - Rerun the census. The owner's count reaches zero, or each remaining site is on the hand-edit list.
 - Hand the hand-judged sites to a lane. See "Hand-off".
 
+## Shared helpers
+
+`tooling/src/codemods/lib/` holds the syntax helpers codemods share. They run in the transform sandbox, read no other file, and take any `SgNode` through the `Syntax` interface. Use a helper instead of a copy; add one only when two codemods need it. Each module's fixtures are `lib/tests-<module>/`, run by `lib/scripts/<module>.ts`.
+
+| Module | Helpers |
+| - | - |
+| `binding.ts` | `bindsPlanned`, `importOf`, `importBinding`: whether a name is the planned declaration, and which import it reads |
+| `scope.ts` | `bindingNames`, `namesInScope`, `nearestBinder`, `scopesOf`: what each scope around a site binds |
+| `members.ts` | `deleteMember`, `mergeEdits`: delete a list member, its statement when it was the only one |
+| `syntax.ts` | `unwrap`, `outerOf`, `stringText`, `keyText`, `memberName`: see through wrappers and read keys |
+| `plan.ts` | `readPlan`, `planSites` and the `plan*` readers: one error shape for a bad plan |
+| `site-key.ts` | `SiteKeys`, `referenceKind`, `enclosingNames`, `rowKey`, `declarationAt`: plan keys |
+| `positions.ts` | `keyPositions`, `shapeKeys`, `parsePosition`, `parseLineOrdinal`: a keying run's producer positions to site keys |
+
 ## Run, test and debug
 
 | Task | Command |
 | - | - |
 | One codemod's fixtures | `pnpm codemod jssg test -l typescript tooling/src/codemods/<name>/scripts/codemod.ts tooling/src/codemods/<name>/tests` |
+| One lib module's fixtures | add `--compat off`: `lib/` has no `codemod.yaml` to name the engine |
 | One case | add `--filter <case>`; the fixture argument stays the parent `tests/` directory |
 | A case that resolves imports across its files | add `--semantic-workspace` |
 | Every codemod's fixtures, cross-file and refusal cases, and a workflow dry run per package | `pnpm test:tools tests/tooling/codemods/fixtures.suite.repo.int.test.ts` |
@@ -314,4 +356,5 @@ A codemod rarely covers every site. Hand the rest to a lane with two artifacts.
 - `reference/api.md`: modules, the transform contract, rules, nodes, edits, files, capabilities and runtime hooks.
 - `reference/workflow.md`: `workflow.ts`, steps, `forEachFile`, tasks, dry runs, resume, sharding and tests.
 - `reference/semantic.md`: `codemod/semantic`, the import rule, the TypeScript checker pin, probes and the judgment for typed codemods.
+- `reference/hiding-shapes.md`: the checker census (`pnpm unwired graph-sites`), the site key rule, and the shapes that hide a site from a syntax census.
 - `tests/tooling/codemods/fixtures.suite.repo.int.test.ts`: how the suite picks a language, runs cross-file and refusal cases, and dry-runs each workflow.

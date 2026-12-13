@@ -1,0 +1,105 @@
+// The site key has two builders: `pnpm unwired graph-sites` from the checker (`keySites` in
+// tooling/src/unwired/graph/site-plan.ts) and a codemod from syntax (`SiteKeys` in tooling/src/codemods/lib/site-key.ts).
+// A plan the census writes is only applied as planned when both key every call of one tree alike, so this runs both over
+// the same planted tree and compares the call keys whole.
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "@orb/testkit/tooling";
+import { sitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
+import type { SitesAsk } from "../../../tooling/src/unwired/graph/site-plan.ts";
+import { GRAPH_SOURCE, graphTree } from "../unwired/_planted.ts";
+
+const ROOT = join(import.meta.dirname, "../../..");
+const CODEMOD_BIN = join(ROOT, "node_modules/.bin/codemod");
+const THREAD_PARAMETER = join(ROOT, "tooling/src/codemods/thread-parameter");
+const PLAN = "codemod-thread-parameter.json";
+const LOG = `${GRAPH_SOURCE}/log.ts`;
+const NO_ASK: Omit<SitesAsk, "root"> = { symbols: [], types: [], files: null, inScope: [], check: null, trial: null };
+
+// One call in every scope shape the key rule names, two in some, and the shapes the binding proof reaches past a static import.
+const TREE = {
+  [LOG]: [
+    "export function getLog(): number {",
+    "  return 1;",
+    "}",
+    "export const own = (): number => getLog();",
+    "export function nested(): number {",
+    "  const getLog = (): number => 2;",
+    "  return getLog();",
+    "}",
+  ].join("\n"),
+  [`${GRAPH_SOURCE}/use.ts`]: [
+    'import { getLog } from "./log.ts";',
+    "export const top = getLog();",
+    "export function run(): number {",
+    "  getLog();",
+    "  return getLog();",
+    "}",
+    "export function* steps(): Generator<number> {",
+    "  yield getLog();",
+    "}",
+    "export class Worker {",
+    "  constructor() {",
+    "    getLog();",
+    "  }",
+    "  get level(): number {",
+    "    return getLog();",
+    "  }",
+    "  start(): number {",
+    "    const inner = function (): number {",
+    "      return getLog();",
+    "    };",
+    "    return inner();",
+    "  }",
+    "  field = (): number => getLog();",
+    "}",
+    "export const api = { handle: (): number => getLog(), method(): number { return getLog(); } };",
+    "export const lazy = function* (): Generator<number> {",
+    "  yield getLog();",
+    "};",
+  ].join("\n"),
+  [`${GRAPH_SOURCE}/dynamic.ts`]: ['const { getLog } = await import("./log.ts");', "export const later = (): number => getLog();"].join("\n"),
+  [`${GRAPH_SOURCE}/local.ts`]: ["function getLog(): string {", '  return "local";', "}", "export const local = getLog();"].join("\n"),
+};
+
+// A plan no call can satisfy: every call of getLog is refused, and each refusal names its key.
+const REFUSE_EVERY_CALL = [{ callee: "getLog", declaredIn: LOG, from: "./log.ts", argument: 9, binders: ["noBinderHasThisName"], field: "unused" }];
+
+const REFUSED = /\brefused (\S+) getLog:/u;
+
+function codemodCallKeys(root: string): readonly string[] {
+  writeFileSync(join(root, PLAN), JSON.stringify(REFUSE_EVERY_CALL));
+  const args = [
+    "--disable-analytics",
+    "workflow",
+    "run",
+    "-w",
+    THREAD_PARAMETER,
+    "-t",
+    root,
+    "--dry-run",
+    "--no-interactive",
+    "--allow-dirty",
+    "--format",
+    "jsonl",
+  ];
+  const run = spawnSync(CODEMOD_BIN, args, { cwd: ROOT, encoding: "utf8" });
+  expect(run.status, run.stderr).toBe(0);
+  return run.stdout
+    .split("\n")
+    .filter((line) => line.startsWith("{"))
+    .flatMap((line) => {
+      const event: unknown = JSON.parse(line);
+      const logged = typeof event === "object" && event !== null && "line" in event && typeof event.line === "string" ? event.line : "";
+      return REFUSED.exec(logged)?.[1] ?? [];
+    });
+}
+
+test("a codemod keys every call of a symbol as the census keys it", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(graphTree(TREE));
+  const report = await sitesGraph(root, { ...NO_ASK, root, symbols: [`${LOG}#getLog`] }, () => undefined);
+  const census = (report.targets[0]?.sites ?? []).filter(({ kind }) => kind === "call").map(({ key }) => key);
+  expect(census.length).toBeGreaterThan(10);
+  expect(codemodCallKeys(root).toSorted()).toEqual(census.toSorted());
+});

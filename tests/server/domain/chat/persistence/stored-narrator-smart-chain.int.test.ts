@@ -3,6 +3,7 @@
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import { SHIPPED_PROMPT_CACHE } from "@orb/contracts/inference";
 import { characters, chats, messages } from "@orb/db";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { and, eq, sql } from "drizzle-orm";
 import { textRoom } from "../scenario-physical.ts";
@@ -64,5 +65,5 @@ test.for(SCENES)("$title", async (scene) => {
   expect(h.requests.filter(({ method }) => method === "POST").map(({ url }) => new URL(url).pathname)).toEqual(
     Array.from({ length: scene.turns }, () => "/v1/chat/completions"),
   );
-  expect(events.filter(({ type }) => type === "warning")).toEqual([]);
+  expect(nonEmpty(events).filter(({ type }) => type === "warning")).toEqual([]);
 });

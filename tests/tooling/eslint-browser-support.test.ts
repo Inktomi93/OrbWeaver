@@ -163,7 +163,7 @@ async function findings(name: string, root = PROBE_DIR): Promise<readonly Linter
     },
     { filename: fileName },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === RULE);
 }
 
@@ -202,7 +202,7 @@ async function useFindings(file: string): Promise<readonly Linter.LintMessage[]>
     },
     { filename: file },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return found.filter(({ ruleId }) => ruleId === RULE || ruleId === ENTRY_RULE);
 }
 

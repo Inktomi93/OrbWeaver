@@ -52,5 +52,5 @@ test("a text index is not the portraits pass, so the families row does not read 
 
 test("the keywords door is the box owner's: a member's enqueue is refused at the transport", async ({ otherCaller }) => {
   await expect(enqueueReadinessPass("keywords", (run) => otherCaller.workloads.start(run))).rejects.toMatchObject({ code: "FORBIDDEN" });
-  expect((await otherCaller.workloads.list({})).filter((row) => row.kind === "compute-cooccurrence")).toEqual([]);
+  expect(await otherCaller.workloads.list({})).not.toContainEqual(expect.objectContaining({ kind: "compute-cooccurrence" }));
 });

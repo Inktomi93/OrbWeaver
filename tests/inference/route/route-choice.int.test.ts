@@ -15,6 +15,7 @@ import {
 import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import { generationOf } from "@orb/inference";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ComposedTurn, ComposeRefusal } from "#inference/contract/compose.ts";
 import { SCHEMA_REJECTED_DETAIL } from "#inference/contract/errors.ts";
@@ -205,7 +206,7 @@ test("every turn over the offered routes and request shapes rides the first rout
   // both boundaries of the choice.
   const walked = connections.flatMap((_, profile) => SHAPES.map((shape) => check(profile, shape)));
   expect(walked.flatMap((checked) => checked.broken)).toEqual([]);
-  expect(OUTCOMES.filter((outcome) => !walked.some((checked) => checked.outcome === outcome))).toEqual([]);
+  expect(nonEmpty(OUTCOMES).filter((outcome) => !walked.some((checked) => checked.outcome === outcome))).toEqual([]);
 });
 
 test("the refusal carries every route's structured violations for the client", async () => {

@@ -471,7 +471,7 @@ test.each(RESOLVED_ENCODERS)(
 const OPENROUTER_NARROWING_BUILD = "bda553a9c13743252fdbd3e4dc0e604904a1a0516caaf9a26e5568e003a68b29";
 
 test("a library the narrowing build minted for the built-in openrouter row is served", async () => {
-  const { resolved, space } = await productionGeneration("openrouter", "openai/text-embedding-3-small", {
+  const { resolved, space } = await productionGeneration(OPENROUTER_PROVIDER_ID, "openai/text-embedding-3-small", {
     embedding: { ...TEXT_ONLY, dims: 1536, input: ["text"] },
   });
   const stored = { connectionId: resolved.connectionId, via: "embed", space, fingerprint: OPENROUTER_NARROWING_BUILD } as const;

@@ -4,7 +4,7 @@ import { useInvalidation } from "@orb/client/data";
 import type { MessageView } from "@orb/contracts/chat";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { AppDataProviders, createClientRuntime } from "@orb/testkit/browser";
-import { createSeededIds, FIXTURE_ID_CURSOR } from "@orb/testkit/iso";
+import { createSeededIds, FIXTURE_ID_CURSOR, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makeMessageView, makeTagView } from "@orb/testkit/node/helpers";
 import { notifyManager, QueryObserver } from "@tanstack/react-query";
@@ -251,7 +251,7 @@ test("a delete carrier that beats a room's initial read is applied when the read
     expect(shown).toEqual(shown.map(() => [kept.id]));
     followUp.resolve(Response.json([{ result: { data: page([kept]) } }]));
     await vi.waitFor(() => expect(queryClient.getQueryState(options.queryKey)?.fetchStatus).toBe("idle"));
-    expect(shown.filter((messageIds) => messageIds.includes(deleted.id))).toEqual([]);
+    expect(nonEmpty(shown).filter((messageIds) => messageIds.includes(deleted.id))).toEqual([]);
     expect(queryClient.getQueryData(options.queryKey)?.messages).toEqual([kept]);
   } finally {
     unsubscribe();

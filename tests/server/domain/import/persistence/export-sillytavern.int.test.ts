@@ -153,7 +153,7 @@ test("each exported file has the shape the SillyTavern door its report names tak
   // The card's tag rides SillyTavern's tag map, keyed by the card file.
   const hero = present(stSettings.tags.find(({ name }) => name === "Hero"));
   expect(stSettings["tag_map"]["aria.png"]).toEqual([hero.id]);
-  expect(report.left.filter(({ reason }) => reason === "unreadable")).toEqual([]);
+  expect(nonEmpty(report.left).filter(({ reason }) => reason === "unreadable")).toEqual([]);
 });
 
 test("the dry run writes nothing and answers the report the zip carries", async () => {

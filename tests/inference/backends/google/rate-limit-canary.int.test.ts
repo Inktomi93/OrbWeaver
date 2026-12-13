@@ -54,7 +54,7 @@ test("a Gemini turn at 95% of a rate-limit axis raises the canary, and one at 10
   expect(warned.events).toContainEqual(expect.objectContaining({ kind: "rate_limit", status: "allowed_warning", rateLimitType: "requests" }));
   const calm = await turnWithRemaining(90);
   expect(calm.rateLimit).toMatchObject({ status: "allowed" });
-  expect(calm.events.filter((event) => event.kind === "rate_limit")).toEqual([]);
+  expect(calm.events).not.toContainEqual(expect.objectContaining({ kind: "rate_limit" }));
 });
 
 const RETRY_AFTER_SECONDS = 30;

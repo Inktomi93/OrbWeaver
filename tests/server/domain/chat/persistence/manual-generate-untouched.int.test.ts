@@ -5,6 +5,7 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import { messages } from "@orb/db";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { eq } from "drizzle-orm";
 import { textRoom } from "../scenario-physical.ts";
@@ -28,7 +29,7 @@ test("speakerless manual generation commits nothing and closes its accepted slot
     expect(await h.root.db.select().from(messages).where(eq(messages.chatId, h.chatId)).orderBy(messages.seq)).toEqual(before);
     expect(events.map(({ type }) => type)).not.toContain("turnStarted");
     expect(events.at(-1)).toMatchObject({ type: "turnCompleted", intent: "generate", messageId: null });
-    expect(h.requests.filter((request) => new URL(request.url).pathname.endsWith("/chat/completions"))).toEqual([]);
+    expect(nonEmpty(h.requests).filter((request) => new URL(request.url).pathname.endsWith("/chat/completions"))).toEqual([]);
   } finally {
     unsubscribe();
   }

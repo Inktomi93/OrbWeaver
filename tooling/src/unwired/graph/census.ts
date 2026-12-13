@@ -18,6 +18,7 @@
 import type { CallExpression, Node, NonNullExpression, TypeReferenceNode } from "@typescript/native/ast";
 import { formatSyntaxKind, isSourceFile, isStatement, SyntaxKind } from "@typescript/native/ast";
 import type { ReferencedSymbolEntry } from "@typescript/native/sync";
+import { readMember } from "../../floor/instrument/member.ts";
 import { tableCalls } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
 import { lineOf, sameNode } from "../native.ts";
@@ -99,7 +100,7 @@ interface Slot {
 const NO_SLOT: Slot = { name: UNKNOWN_SLOT, index: null };
 
 /** The slots of each node kind, found on first ask by reading every accessor the node class has and kept by kind. */
-class Slots {
+export class Slots {
   #accessors: readonly string[] | null = null;
   readonly #known = new Map<SyntaxKind, string[]>();
   #unknown = 0;
@@ -133,7 +134,7 @@ class Slots {
 
 function slotAmong(parent: Node, child: Node, names: readonly string[]): Slot | undefined {
   for (const name of names) {
-    const held: unknown = Reflect.get(parent, name);
+    const held: unknown = readMember(parent, name);
     if (isNode(held)) {
       if (sameNode(held, child)) {
         return { name, index: null };
@@ -175,7 +176,7 @@ function assertionRun(value: Node, slots: Slots): { readonly top: Node; readonly
 
 /** The context of a reference: its own kind, then each ancestor's kind and the slot the climb came up through, to the
  *  statement that holds it. */
-function contextOf(reference: Node, slots: Slots): Context {
+export function contextOf(reference: Node, slots: Slots): Context {
   const steps = [formatSyntaxKind(reference.kind)];
   let child = reference;
   while (true) {
@@ -195,6 +196,12 @@ function contextOf(reference: Node, slots: Slots): Context {
     child = parent;
   }
 }
+
+/** A context's shape: its leading steps, the reference and the ancestors that decide what it does. */
+export const contextShape = (steps: readonly string[]): string => steps.slice(0, SHAPE_STEPS).join(STEP_JOIN);
+
+/** A context's whole signature, to its statement. */
+export const contextSignature = (steps: readonly string[]): string => steps.join(STEP_JOIN);
 
 function statementOf(node: Node): Node {
   let at = node;
@@ -439,7 +446,7 @@ class Census {
 
   #count(site: CountedSite): void {
     const { context, found } = site;
-    const shape = context.steps.slice(0, SHAPE_STEPS).join(STEP_JOIN);
+    const shape = contextShape(context.steps);
     const tally = this.#shapes.get(shape) ?? newTally();
     this.#shapes.set(shape, tally);
     tally.sites += 1;
@@ -465,7 +472,7 @@ class Census {
     for (const role of expected) {
       tally.expected.set(role, (tally.expected.get(role) ?? 0) + 1);
     }
-    const signature = context.steps.join(STEP_JOIN);
+    const signature = contextSignature(context.steps);
     tally.variants.set(signature, (tally.variants.get(signature) ?? 0) + 1);
     const line = siteLine(file, node);
     if (product) {

@@ -87,7 +87,7 @@ async function linted(scratch: string, source: string, root = SERVER_ROOT): Prom
     },
     { filename: join(scratch, root, FILE) },
   );
-  expect(found.filter(({ fatal }) => fatal === true)).toEqual([]);
+  expect(found).not.toContainEqual(expect.objectContaining({ fatal: true }));
   return { text, found: found.filter(({ ruleId }) => ruleId === RULE) };
 }
 

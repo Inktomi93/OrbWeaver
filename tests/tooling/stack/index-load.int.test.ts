@@ -3,6 +3,7 @@
 // and not the server network adapter; a command loads on its first call.
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
 import { z } from "zod";
@@ -38,7 +39,7 @@ test("importing the stack index loads no command module and not the server netwo
   const { afterIndex, afterDrain } = loadedSchema.parse(JSON.parse(res.stdout));
 
   expect(afterIndex.some((url) => url.endsWith("/tooling/src/stack/lib/stack-plan.ts"))).toBe(true);
-  expect(afterIndex.filter((url) => url.includes(COMMAND_DIR) && !url.endsWith(STATIC_COMMAND))).toEqual([]);
-  expect(afterIndex.filter((url) => url.includes(SERVER_NETWORK_DIR))).toEqual([]);
+  expect(nonEmpty(afterIndex).filter((url) => url.includes(COMMAND_DIR) && !url.endsWith(STATIC_COMMAND))).toEqual([]);
+  expect(nonEmpty(afterIndex).filter((url) => url.includes(SERVER_NETWORK_DIR))).toEqual([]);
   expect(afterDrain.some((url) => url.includes(SERVER_NETWORK_DIR))).toBe(true);
 });
