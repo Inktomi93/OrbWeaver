@@ -54,9 +54,10 @@
 //   plain argument), or its values flow into the holder (redeclared-member). Both leave the deleted holder accepted
 //   where the read lives. Whether a value really flows is not known, so the verdict says the trial cannot decide, not
 //   that the member is read; a related type that only spells the same names is flagged too, an unrelated one is not.
-// - The control: TypeScript's reportsUnnecessary diagnostics, from the suggestion and the semantic lists (noUnusedLocals
-//   reports them as errors), against the graph's dead non-exported units and dead private class members. The graph
-//   judges no local, parameter or import, so TypeScript's findings on those list as graph-unjudged.
+// - The control, a whole-product pass run only when asked: TypeScript's reportsUnnecessary diagnostics, from the
+//   suggestion and the semantic lists (noUnusedLocals reports them as errors), against the graph's dead non-exported
+//   units and dead private class members. The graph judges no local, parameter or import, so TypeScript's findings on
+//   those list as graph-unjudged.
 
 import { relative } from "node:path";
 import type { Declaration, Node, SourceFile, VariableDeclaration } from "@typescript/native/ast";
@@ -101,7 +102,7 @@ import {
   ModifierFlags,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { Diagnostic, NodeHandle, ProjectId } from "@typescript/native/sync";
+import type { APIRequestGenerator, Diagnostic, NodeHandle, ProjectId } from "@typescript/native/sync";
 import { editorLineOf, readEditorText } from "../../floor/typescript/editor-lines.ts";
 import type { AddedError, Splice } from "../../floor/typescript/import-graph.ts";
 import { addedErrors, ImportGraph, spliced } from "../../floor/typescript/import-graph.ts";
@@ -110,7 +111,7 @@ import type { Verdict } from "../field-sort.ts";
 import type { LiteralEvidence, LiteralSearch } from "../literal-hits.ts";
 import { isLiteralName, ownSiteKey, rowsEvidence, searchedWord, searchLiterals } from "../literal-hits.ts";
 import type { NativeWorld } from "../native.ts";
-import { declarationKeys, hasFlag, nameAt, TRIAL_STEPS } from "../native.ts";
+import { aliasTarget, declarationKeys, hasFlag, nameAt, TRIAL_STEPS } from "../native.ts";
 import type { Analysis, Bucket, Finding } from "./analyse.ts";
 import { BUCKETS, MEMBER_BUCKETS } from "./analyse.ts";
 import type { Graph } from "./build.ts";
@@ -120,7 +121,7 @@ import { nodeAt } from "./declared.ts";
 import { judgeMembers, NO_RULINGS, verdictsByDecl } from "./judge.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
-import { Resolver } from "./resolve.ts";
+import { allOf, Resolver } from "./resolve.ts";
 import { READS, referenceRoles } from "./roles.ts";
 import type { GraphKey } from "./sites.ts";
 import { declarationNameOf, handedToColumn, isDeclKey } from "./sites.ts";
@@ -248,13 +249,25 @@ interface ControlRow {
   readonly graph: string;
 }
 
-/** The trials of every named bucket's findings, the unused-diagnostics control, and each phase's cost. */
+/** How many snapshots the trial made, and how many of them checked every file because an edited file reaches the whole
+ *  program (`everywhere`), with the file each such reach came through: a script file in the edit's import closure, a
+ *  global or augmentation the import graph cannot narrow, by repository path. */
+interface TrialReach {
+  readonly snapshots: number;
+  readonly everywhere: number;
+  readonly via: Readonly<Record<string, number>>;
+}
+
+/** The trials of every named bucket's findings, the unused-diagnostics control when asked, the snapshots' reach, and
+ *  each phase's cost. */
 export interface TrialReport {
   /** The tracked files the literal pass searched, or null for a root with no git index, where confirmed is the compile's
    *  word alone. */
   readonly literalFiles: number | null;
   readonly trials: readonly Trial[];
+  /** Empty unless the run asked for the control. */
   readonly control: readonly ControlRow[];
+  readonly reach: TrialReach;
   readonly phases: Readonly<Record<TrialPhase, PhaseCost>>;
 }
 
@@ -630,7 +643,7 @@ const unresolvedTrial = (
 function mergeEdits(all: readonly Edits[]): Edits {
   const byFile = new Map<string, Splice[]>();
   for (const [file, splices] of all.flatMap((edits) => [...edits])) {
-    byFile.set(file, [...(byFile.get(file) ?? []), ...splices]);
+    byFile.getOrInsert(file, []).push(...splices);
   }
   return new Map(
     [...byFile].map(([file, splices]) => {
@@ -662,9 +675,71 @@ const isTopLevel = (node: Node): boolean => isSourceFile(node.parent) || (isVari
 function grouped(pairs: readonly (readonly [DeclKey, DeclKey])[]): ReadonlyMap<DeclKey, readonly DeclKey[]> {
   const out = new Map<DeclKey, DeclKey[]>();
   for (const [from, to] of pairs) {
-    out.set(from, [...(out.get(from) ?? []), to]);
+    out.getOrInsert(from, []).push(to);
   }
   return out;
+}
+
+// One shared snapshot: its candidates and the files any of them can break, sorted.
+interface Pack {
+  readonly items: readonly Candidate[];
+  readonly checked: readonly string[];
+}
+
+// The index of the first entry of `sorted` (ascending by `start`) that starts after `at`.
+function firstStartingAfter(sorted: readonly { readonly start: number }[], at: number): number {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if ((sorted[middle]?.start ?? 0) <= at) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
+}
+
+// One candidate's find-references occurrence in a file, with the furthest end among it and every occurrence before it.
+interface OccurrenceSpan {
+  readonly start: number;
+  readonly end: number;
+  readonly owner: number;
+  readonly reach: number;
+}
+
+// Every candidate's occurrences, by repository-relative file and in start order.
+function occurrenceSpans(world: NativeWorld, items: readonly Candidate[]): ReadonlyMap<string, readonly OccurrenceSpan[]> {
+  const byFile = new Map<string, Omit<OccurrenceSpan, "reach">[]>();
+  for (const [owner, item] of items.entries()) {
+    for (const node of item.occurrences) {
+      const source = node.getSourceFile();
+      byFile.getOrInsert(world.fileOfSource(source), []).push({ start: node.getStart(source), end: node.end, owner });
+    }
+  }
+  return new Map(
+    [...byFile].map(([file, spans]) => {
+      const sorted: OccurrenceSpan[] = [];
+      for (const span of spans.toSorted((a, b) => a.start - b.start)) {
+        sorted.push({ ...span, reach: Math.max(sorted.at(-1)?.reach ?? 0, span.end) });
+      }
+      return [file, sorted];
+    }),
+  );
+}
+
+// The candidates whose occurrences hold a position: only one that starts at or before it can, and the walk back stops
+// where no earlier occurrence reaches past it.
+function holding(spans: readonly OccurrenceSpan[], pos: number): ReadonlySet<number> {
+  const owners = new Set<number>();
+  for (let at = firstStartingAfter(spans, pos) - 1; at >= 0 && (spans[at]?.reach ?? 0) > pos; at -= 1) {
+    const span = spans[at];
+    if (span !== undefined && pos < span.end) {
+      owners.add(span.owner);
+    }
+  }
+  return owners;
 }
 
 /** The trial session over one built graph and its world. */
@@ -678,6 +753,13 @@ class Trials {
   #snapshots = 0;
   readonly #phases: Phases;
   #seen: { readonly checked: number; readonly projects: readonly ProjectId[] }[] = [];
+  // The snapshots whose checked set was every file, each counted under the file its reach came through.
+  readonly #everywhere = new Map<string, number>();
+  // Each edited file's readers, repository-relative; a file whose edit reaches everywhere is held in #allFiles instead.
+  readonly #readers = new Map<string, readonly string[]>();
+  #allFiles: readonly string[] | null = null;
+  readonly #nodes = new Map<DeclKey, Node | undefined>();
+  readonly #touched = new WeakMap<SourceFile, Map<number, Node | undefined>>();
   #resolver: Resolver | null = null;
   // Each type member's zod twin keys (build.ts #settleTwins): the schema that writes the member's own wire copy.
   readonly #twinKeys = new Map<DeclKey, DeclKey[]>();
@@ -694,7 +776,7 @@ class Trials {
   constructor(graph: Graph, world: NativeWorld, { root, analysis }: { readonly root: string; readonly analysis: Analysis }, phases: Phases) {
     this.#graph = graph;
     for (const [schema, member] of graph.facts.twins) {
-      this.#twinKeys.set(member, [...(this.#twinKeys.get(member) ?? []), schema]);
+      this.#twinKeys.getOrInsert(member, []).push(schema);
     }
     this.#checked = grouped(graph.facts.checks);
     this.#checksOf = grouped(graph.facts.checks.map(([schema, member]) => [member, schema]));
@@ -703,14 +785,14 @@ class Trials {
     for (const [slot, values] of graph.facts.flows) {
       for (const value of findings.has(slot) ? values : []) {
         if (value !== slot && findings.has(value)) {
-          this.#findingSlots.set(value, [...(this.#findingSlots.get(value) ?? []), slot]);
+          this.#findingSlots.getOrInsert(value, []).push(slot);
         }
       }
     }
     this.#world = world;
     this.#root = root;
     this.#phases = phases;
-    this.#imports = ImportGraph.build(world.program, (requests) => world.batch(requests), world.files);
+    this.#imports = ImportGraph.build(world.program, (requests) => world.batch(requests), world.files, world.resolvedImports());
     this.#isTable = tableCalls(world);
     this.#names = libraryNames(world);
   }
@@ -786,35 +868,24 @@ class Trials {
    *  half is tried alone. One deleted candidate can mask another's error (the checker reports one excess property per
    *  object literal), so a candidate left without an error while others have some is tried again without them; a
    *  candidate is confirmed only by a trial that added no error at all. */
-  group(items: readonly Candidate[]): readonly Trial[] {
+  group(items: readonly Candidate[], checked?: readonly string[]): readonly Trial[] {
     if (items.length === 0) {
       return [];
     }
-    const outcome = this.#check(items);
+    const outcome = this.#check(items, checked);
     if (items.length > 1 && (outcome.syntax !== null || outcome.owners.includes(UNOWNED))) {
       const half = Math.ceil(items.length / 2);
       return [...this.group(items.slice(0, half)), ...this.group(items.slice(half))];
     }
     const written = this.#writtenMembers(outcome.added, outcome.owners);
     const deleted = items.map(({ key }) => ({ name: memberName(this.nodeOf(key)), emptied: this.#empties(key) }));
-    const owned = items.map((_, at) =>
-      this.#cascades(
-        outcome.added.flatMap((added, x) =>
-          outcome.owners[x] === at
-            ? [
-                {
-                  added,
-                  error: this.#error(
-                    added,
-                    written.some((member) => member.owner === at && member.holds(added)),
-                    deleted[at] ?? NO_MEMBER,
-                  ),
-                },
-              ]
-            : [],
-        ),
-        deleted[at] ?? NO_MEMBER,
-      ),
+    // Every candidate's errors and cascades settle in shared rounds, not a round trip per error or per candidate.
+    const owned = this.#world.batch(
+      items.map((_, at) => {
+        const mine = outcome.added.filter((_added, x) => outcome.owners[x] === at);
+        const inWrite = mine.map((added) => written.some((member) => member.owner === at && member.holds(added)));
+        return this.#ownErrors(mine, inWrite, deleted[at] ?? NO_MEMBER);
+      }),
     );
     const errorsOf = (at: number): readonly TrialError[] => owned[at] ?? [];
     const quiet = items.filter((_, at) => errorsOf(at).length === 0);
@@ -849,7 +920,10 @@ class Trials {
 
   // One snapshot with every candidate of a group deleted: the first syntax error of an edited file, else the errors it
   // added and which candidate owns each.
-  #check(items: readonly Candidate[]): {
+  #check(
+    items: readonly Candidate[],
+    packed: readonly string[] | undefined,
+  ): {
     readonly syntax: string | null;
     readonly added: readonly AddedError[];
     readonly owners: readonly number[];
@@ -857,7 +931,11 @@ class Trials {
   } {
     const edits = mergeEdits(items.map((item) => item.edits));
     const edited = [...edits.keys()];
-    const checked = this.#checkedFor(edited);
+    const checked = packed ?? this.#checkedFor(edited);
+    const via = edited.map((file) => this.#imports.everywhereVia(this.#absolute(file), false)).find((file) => file !== undefined);
+    if (via !== undefined) {
+      this.#everywhere.set(relative(this.#root, via), (this.#everywhere.get(relative(this.#root, via)) ?? 0) + 1);
+    }
     const base = this.#baseErrors(checked);
     const texts = Object.fromEntries(edited.map((file) => [this.#absolute(file), spliced(this.#world.source(file)?.text ?? "", edits.get(file) ?? [])]));
     this.#snapshots += 1;
@@ -891,8 +969,33 @@ class Trials {
 
   // The files a snapshot that edits these files checks: the edited ones and each file an edit of them can break.
   #checkedFor(edited: readonly string[]): readonly string[] {
-    const readers = edited.flatMap((file) => this.#imports.readers(this.#absolute(file), false).map((at) => relative(this.#root, at)));
+    const readers = edited.flatMap((file) => this.#readersOf(file));
     return [...new Set([...edited, ...readers])].filter((file) => this.#world.has(file)).sort();
+  }
+
+  // One edited file's readers, read once. An edit that reaches everywhere is read by every file, one list for all.
+  #readersOf(file: string): readonly string[] {
+    const absolute = this.#absolute(file);
+    if (this.#imports.everywhereVia(absolute, false) !== undefined) {
+      this.#allFiles ??= this.#world.files.map((source) => relative(this.#root, source.fileName));
+      return this.#allFiles;
+    }
+    return this.#readers.getOrInsertComputed(file, () => this.#imports.readers(absolute, false).map((at) => relative(this.#root, at)));
+  }
+
+  /** How many snapshots the trial made, and how many checked every file, by the file the reach came through. */
+  get reach(): TrialReach {
+    return {
+      snapshots: this.#snapshots,
+      everywhere: [...this.#everywhere.values()].reduce((sum, count) => sum + count, 0),
+      via: Object.fromEntries([...this.#everywhere].sort(([a], [b]) => a.localeCompare(b))),
+    };
+  }
+
+  // The deepest node that starts at `pos` in a source, read once per place: an error's site is asked by its owner, its
+  // write, its own placing and its cascade.
+  #touching(source: SourceFile, pos: number): Node | undefined {
+    return this.#touched.getOrInsertComputed(source, () => new Map()).getOrInsertComputed(pos, () => touching(source, pos));
   }
 
   // Each snapshot since the last call: its checked-file count and, past the one merged project, every project it built.
@@ -910,14 +1013,11 @@ class Trials {
   // Which candidate each added error belongs to: the one whose find-references occurrence holds the error's start,
   // else the one whose declaration the site resolves to in the base program.
   #owners(items: readonly Candidate[], added: readonly AddedError[]): readonly number[] {
+    const spans = occurrenceSpans(this.#world, items);
     const byReference = added.map(({ diagnostic, pos }) => {
-      const file = this.#relative(diagnostic);
-      const matches = items.flatMap((item, x) =>
-        item.occurrences.some((node) => this.#world.fileOfSource(node.getSourceFile()) === file && node.getStart(node.getSourceFile()) <= pos && pos < node.end)
-          ? [x]
-          : [],
-      );
-      return matches.length === 1 ? (matches[0] ?? UNOWNED) : UNOWNED;
+      const matches = holding(spans.get(this.#relative(diagnostic)) ?? [], pos);
+      const [only] = matches;
+      return matches.size === 1 ? (only ?? UNOWNED) : UNOWNED;
     });
     const rest = added.filter((_, at) => byReference[at] === UNOWNED);
     const bySymbol = rest.length === 0 ? [] : this.#symbolOwners(items, rest);
@@ -931,7 +1031,7 @@ class Trials {
     const world = this.#world;
     const sites = added.map(({ diagnostic, pos }) => {
       const source = world.source(this.#relative(diagnostic));
-      return source === undefined ? undefined : touching(source, pos);
+      return source === undefined ? undefined : this.#touching(source, pos);
     });
     const named = world.symbolsAt(sites.flatMap((site) => (site === undefined ? [] : [site])));
     this.#resolver ??= new Resolver(world);
@@ -954,12 +1054,19 @@ class Trials {
   /** The candidate's own span, its coupled copies' ({@link Trials.coupled}) and each export site that names it. */
   edits(key: DeclKey, node: Node, exportSites: readonly Node[]): Edits {
     const edits = new Map<string, Splice[]>();
+    // Each file's kept splices by start too: they never overlap, so a new one can overlap only its two neighbours there.
+    const ordered = new Map<string, Splice[]>();
     const add = (at: string, splice: Splice): void => {
-      const list = edits.get(at) ?? [];
-      if (!list.some(({ start, end }) => start < splice.end && splice.start < end)) {
+      const list = edits.getOrInsert(at, []);
+      const sorted = ordered.getOrInsert(at, []);
+      const after = firstStartingAfter(sorted, splice.start);
+      const before = sorted[after - 1];
+      const next = sorted[after];
+      const overlaps = (kept: Splice | undefined): boolean => kept !== undefined && kept.start < splice.end && splice.start < kept.end;
+      if (!(overlaps(before) || overlaps(next))) {
         list.push(splice);
+        sorted.splice(after, 0, splice);
       }
-      edits.set(at, list);
     };
     const { file } = declKeyParts(key);
     add(file, deletion(node.getSourceFile(), node));
@@ -985,7 +1092,7 @@ class Trials {
     return added.flatMap(({ diagnostic, pos }, x) => {
       const file = this.#relative(diagnostic);
       const source = WRITE_CODES.has(diagnostic.code) ? this.#world.source(file) : undefined;
-      let member = source === undefined ? undefined : touching(source, pos);
+      let member = source === undefined ? undefined : this.#touching(source, pos);
       while (member !== undefined && !isSourceFile(member) && !isObjectLiteralExpression(member.parent)) {
         member = member.parent;
       }
@@ -1005,21 +1112,33 @@ class Trials {
     return copies.length > 0 && [key, ...copies].every((member) => soleMember(this.nodeOf(member)));
   }
 
+  // One candidate's errors, each placed and then marked when it is a cascade of the candidate's writes.
+  *#ownErrors(added: readonly AddedError[], inWrite: readonly boolean[], member: DeletedMember): APIRequestGenerator<readonly TrialError[]> {
+    const errors = yield* allOf(added.map((error, at) => this.#error(error, inWrite[at] === true, member)));
+    return yield* this.#cascades(
+      added.flatMap((error, at) => {
+        const placed = errors[at];
+        return placed === undefined ? [] : [{ added: error, error: placed }];
+      }),
+      member,
+    );
+  }
+
   // A new error, placed at the reader when an import's own file reads the binding it breaks; `inWrite` says it sits in a
   // literal member that writes the deleted member; `member` is its name, and whether its delete empties its holder.
-  #error({ diagnostic, pos }: AddedError, inWrite: boolean, member: DeletedMember): TrialError {
+  *#error({ diagnostic, pos }: AddedError, inWrite: boolean, member: DeletedMember): APIRequestGenerator<TrialError> {
     const file = this.#relative(diagnostic);
     const base = { code: diagnostic.code, product: productReader(file), text: firstLine(diagnostic.text), cause: null };
     const at = `${file}:${String(this.#line(file, pos, diagnostic))}`;
     const source = this.#world.source(file);
-    const named = source === undefined ? undefined : touching(source, pos);
+    const named = source === undefined ? undefined : this.#touching(source, pos);
     const site = moduleSite(named);
     if (site === undefined) {
       const writes = inWrite || WRITE_CODES.has(diagnostic.code) || (named !== undefined && (storesOnly(named) || this.#columnCopy(named)));
       const kind = writes || spelledByLiteral(named, member.name) ? "write" : unstoredKind(named);
       return { ...base, at, kind: kind === "read" && member.emptied && member.name !== null && !spells(named, member.name) ? "emptied" : kind };
     }
-    const reader = source === undefined ? undefined : this.#bindingReader(source, site, pos);
+    const reader = source === undefined ? undefined : yield* this.#bindingReader(source, site, pos);
     return reader === undefined
       ? { ...base, at, kind: "binding" }
       : { ...base, at: `${file}:${String(this.#line(file, reader.getStart(source), diagnostic))}`, kind: "read" };
@@ -1028,11 +1147,11 @@ class Trials {
   // A candidate's errors with each read that is a write's cascade marked: the read's site uses, by the checker's symbol, a
   // binding whose literal initializer holds one of the candidate's writes, and names nothing that spells the member. The
   // failed write widened the binding to its declared type, which is the only reason that site no longer fits.
-  #cascades(errors: readonly { readonly added: AddedError; readonly error: TrialError }[], member: DeletedMember): readonly TrialError[] {
+  *#cascades(errors: readonly { readonly added: AddedError; readonly error: TrialError }[], member: DeletedMember): APIRequestGenerator<readonly TrialError[]> {
     const sourceOf = (added: AddedError): SourceFile | undefined => this.#world.source(this.#relative(added.diagnostic));
     const bound = errors.flatMap(({ added, error }) => {
       const source = error.kind === "write" ? sourceOf(added) : undefined;
-      const declaration = source === undefined ? undefined : boundBy(touching(source, added.pos));
+      const declaration = source === undefined ? undefined : boundBy(this.#touching(source, added.pos));
       return declaration === undefined || !isIdentifier(declaration.name) ? [] : [{ name: declaration.name, cause: error.at }];
     });
     if (bound.length === 0) {
@@ -1040,7 +1159,7 @@ class Trials {
     }
     const uses = errors.map(({ added, error }) => {
       const source = error.kind === "read" ? sourceOf(added) : undefined;
-      const site = source === undefined ? undefined : touching(source, added.pos);
+      const site = source === undefined ? undefined : this.#touching(source, added.pos);
       if (site === undefined || (member.name !== null && spellsUnder(site, member.name))) {
         return [];
       }
@@ -1048,7 +1167,9 @@ class Trials {
         name.getSourceFile().path === site.getSourceFile().path ? namesUnder(site, name.text).map((node) => ({ node, binding })) : [],
       );
     });
-    const symbols = this.#world.symbolsAt([...bound.map(({ name }) => name), ...uses.flat().map(({ node }) => node)]);
+    const { checker } = this.#world;
+    const found = yield* checker.getSymbolAtLocation.gen([...bound.map(({ name }) => name), ...uses.flat().map(({ node }) => node)]);
+    const symbols = yield* allOf(found.map((symbol) => aliasTarget(checker, symbol)));
     const keysOf = (at: number): readonly string[] => {
       const symbol = symbols[at];
       return symbol === undefined ? [] : declarationKeys(symbol);
@@ -1067,14 +1188,14 @@ class Trials {
 
   // The first use, in its own file, of an import binding the delete breaks: the one specifier the error sits on, else
   // every binding of its import. An export binds nothing in its file, so it has none.
-  #bindingReader(source: SourceFile, statement: Node, pos: number): Node | undefined {
-    let specifier: Node | undefined = touching(source, pos);
+  *#bindingReader(source: SourceFile, statement: Node, pos: number): APIRequestGenerator<Node | undefined> {
+    let specifier: Node | undefined = this.#touching(source, pos);
     while (specifier !== undefined && !isImportSpecifier(specifier) && specifier !== statement && !isSourceFile(specifier)) {
       specifier = specifier.parent;
     }
     const names = specifier !== undefined && isImportSpecifier(specifier) ? [specifier.name] : importBindings(statement);
-    const groups = this.#world.batch(names.map((name) => this.#world.referencedSymbolsOf(name)));
-    const nodes = this.#world.batch(
+    const groups = yield* allOf(names.map((name) => this.#world.referencedSymbolsOf(name)));
+    const nodes = yield* allOf(
       groups
         .flat()
         .flatMap(({ references }) => references)
@@ -1182,7 +1303,7 @@ class Trials {
    *  file groups share a snapshot only when neither edits a file the other checks: a delete that removes or rewrites
    *  text where another candidate's reader sits would hide that reader, so a shared snapshot decides each candidate
    *  exactly as its own file's snapshot would. */
-  pack(groups: readonly (readonly Candidate[])[]): readonly (readonly Candidate[])[] {
+  pack(groups: readonly (readonly Candidate[])[]): readonly Pack[] {
     const packs: { items: Candidate[]; edited: Set<string>; checked: Set<string> }[] = [];
     for (const items of groups) {
       const edited = [...mergeEdits(items.map((item) => item.edits)).keys()];
@@ -1205,21 +1326,21 @@ class Trials {
         }
       }
     }
-    return packs.map(({ items }) => items);
+    return packs.map(({ items, checked }) => ({ items, checked: [...checked].sort() }));
   }
 
   /** Trial every group, logging progress before and after each, and keeping each trial in the ledger as its group lands. */
   tryGroups(
-    groups: readonly (readonly Candidate[])[],
+    groups: readonly Pack[],
     run: { readonly total: number; readonly ledger: TrialLedger | undefined },
     log: (line: string) => void,
   ): ReadonlyMap<Finding, Trial> {
     const tried = new Map<Finding, Trial>();
     const started = performance.now();
     let done = 0;
-    for (const [at, items] of groups.entries()) {
+    for (const [at, { items, checked }] of groups.entries()) {
       log(`${TRIAL_GROUP} ${String(at + 1)}/${String(groups.length)} starting: ${String(items.length)} candidates, first ${items[0]?.finding.label ?? ""}`);
-      const outcome = this.group(items);
+      const outcome = this.group(items, checked);
       for (const [x, item] of items.entries()) {
         const trial = outcome[x];
         if (trial !== undefined) {
@@ -1325,9 +1446,11 @@ class Trials {
 
   /** The declaration a key names, in the world's parse. */
   nodeOf(key: DeclKey): Node | undefined {
-    const parts = declKeyParts(key);
-    const source = this.#world.source(parts.file);
-    return source === undefined ? undefined : nodeAt(source, parts);
+    return this.#nodes.getOrInsertComputed(key, () => {
+      const parts = declKeyParts(key);
+      const source = this.#world.source(parts.file);
+      return source === undefined ? undefined : nodeAt(source, parts);
+    });
   }
 }
 
@@ -1499,9 +1622,9 @@ const siteOf = (world: NativeWorld, node: Node): string =>
   `${world.fileOfSource(node.getSourceFile())}:${String(editorLineOf(node.getSourceFile(), node.getStart(node.getSourceFile())))}`;
 
 /** Run the delete trial over every finding of the named buckets, or an even sample of `limit` of them, then the
- *  unused-diagnostics control; `verdicts` keeps only the member findings the judge sorted to one of them (the sort needs a
- *  graph built with member sites); `ledger` keeps each trial as its group lands and supplies the ones an earlier run
- *  kept. */
+ *  unused-diagnostics control when `control` asks; `verdicts` keeps only the member findings the judge sorted to one of
+ *  them (the sort needs a graph built with member sites); `ledger` keeps each trial as its group lands and supplies the
+ *  ones an earlier run kept. */
 export function runTrials(
   graph: Graph,
   world: NativeWorld,
@@ -1514,6 +1637,8 @@ export function runTrials(
     readonly verdicts?: readonly Verdict[];
     /** Keeps each trial as its group lands, and supplies the ones an earlier run of the same tree kept, which are not tried again. */
     readonly ledger?: TrialLedger;
+    /** Run the unused-diagnostics control: a whole-product diagnostics pass that cross-checks the graph, never a verdict. */
+    readonly control?: boolean;
   },
   log: (line: string) => void,
 ): TrialReport {
@@ -1545,7 +1670,7 @@ export function runTrials(
       const kept = run.ledger?.recorded(pick.bucket, outcome.candidate.key);
       if (kept === undefined) {
         const { file } = declKeyParts(outcome.candidate.key);
-        groups.set(file, [...(groups.get(file) ?? []), outcome.candidate]);
+        groups.getOrInsert(file, []).push(outcome.candidate);
       } else {
         decided.set(pick.finding, kept);
         resumed += 1;
@@ -1561,5 +1686,11 @@ export function runTrials(
     return trial === undefined ? [] : [{ trial, references: found[at], bucket, key: finding.key }];
   });
   const literal = phases.time("literal", () => literalPass(run.root, trials, compiled));
-  return { literalFiles: literal.files, trials: literal.trials, control: trials.control(run.analysis), phases: phases.report() };
+  return {
+    literalFiles: literal.files,
+    trials: literal.trials,
+    control: run.control === true ? trials.control(run.analysis) : [],
+    reach: trials.reach,
+    phases: phases.report(),
+  };
 }

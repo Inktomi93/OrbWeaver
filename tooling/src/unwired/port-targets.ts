@@ -330,8 +330,8 @@ function isEdgeRule(rule: ForbiddenRule): rule is EdgeRule {
 // does not match `file`.
 function fromGroups(rule: EdgeRule, file: string): readonly string[] | null {
   const paths = patternsOf(rule.from.path);
-  const match = paths.length === 0 ? [file] : paths.map((pattern) => new RegExp(pattern).exec(file)).find((found) => found !== null);
-  if (match === undefined || patternsOf(rule.from.pathNot).some((pattern) => new RegExp(pattern).test(file))) {
+  const match = paths.length === 0 ? [file] : paths.map((pattern) => compiled(pattern).exec(file)).find((found) => found !== null);
+  if (match === undefined || patternsOf(rule.from.pathNot).some((pattern) => compiled(pattern).test(file))) {
     return null;
   }
   return [...match];
@@ -345,7 +345,7 @@ function barsEdge(rule: EdgeRule, from: string, to: string): boolean {
   if (groups === null) {
     return false;
   }
-  const matches = (pattern: string): boolean => new RegExp(pattern.replace(GROUP_REFERENCE, (_, index: string) => groups[Number(index)] ?? "")).test(to);
+  const matches = (pattern: string): boolean => compiled(pattern.replace(GROUP_REFERENCE, (_, index: string) => groups[Number(index)] ?? "")).test(to);
   const paths = patternsOf(rule.to.path);
   return (paths.length === 0 || paths.some(matches)) && !patternsOf(rule.to.pathNot).some(matches);
 }
@@ -353,8 +353,15 @@ function barsEdge(rule: EdgeRule, from: string, to: string): boolean {
 /** The forbidden rule in `.dependency-cruiser.ts` that refuses `from` a type-only import of `to` (both repository
  *  paths), or null. The census asks it of a declaration and its linked copy, and of each shared home. */
 export function importBarredBy(from: string, to: string): ForbiddenRule | null {
-  return FORBIDDEN.filter(isEdgeRule).find((rule) => barsEdge(rule, from, to)) ?? null;
+  return barred.getOrInsertComputed(`${from}\0${to}`, () => EDGE_RULES.find((rule) => barsEdge(rule, from, to)) ?? null);
 }
+
+// The rules and patterns are fixed for the run, and the census asks the same pairs of files again and again.
+const EDGE_RULES = FORBIDDEN.filter(isEdgeRule);
+const barred = new Map<string, ForbiddenRule | null>();
+const patterns = new Map<string, RegExp>();
+// A pattern carries no `g` or `y` flag, so one compiled instance tests any file.
+const compiled = (pattern: string): RegExp => patterns.getOrInsertComputed(pattern, () => new RegExp(pattern));
 
 // The homes AGENTS.md names for a shape more than one package needs: kit for a pure primitive, contracts for a shape
 // that crosses a boundary. Lowest tier first.

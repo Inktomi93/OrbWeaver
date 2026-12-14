@@ -24,19 +24,19 @@ import { takeRowTally } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
 import { constituents, hasFlag, slotProperties, symbolMemberName } from "../native.ts";
 import type { Destination } from "../open-sends.ts";
-import { isProduction } from "../worlds.ts";
+import { isProduction, isProductSource } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import type { GraphOptions } from "./options.ts";
 import type { GraphProfile } from "./profile.ts";
 import type { OriginWalk } from "./resolve.ts";
-import { answer, EXHAUSTED, Resolver } from "./resolve.ts";
+import { allOf, answer, EXHAUSTED, Resolver } from "./resolve.ts";
 import type { Role, RoleSet } from "./roles.ts";
 import { NO_ROLES, READS, withRoles } from "./roles.ts";
 import type { Roots } from "./roots.ts";
 import type { DeclInfo, GraphKey, LocalBinding } from "./sites.ts";
 import { isDeclKey, MEMBER_KINDS } from "./sites.ts";
-import { siteLine, WhyTracker } from "./why.ts";
+import { siteLine, textOrder, WhyTracker } from "./why.ts";
 
 /** What the code does to one member: the product's roles, every other world's, the product's first write and the first
  *  read outside the product, each `file:line`. */
@@ -70,9 +70,11 @@ const INSTRUMENT_SOURCE = "tooling/src/floor/instrument/";
 const SEED_SOURCE = "tooling/src/seed/";
 const SEED_JOIN = { file: "packages/server/src/entry/compose/services.ts", home: "ServicesResult", member: "settleBackground" } as const;
 
-/** Whether a read at a repository-relative file counts as the product's: the product's own, or snap's. */
-export const productReader = (file: string): boolean => isProduction(file) || file.startsWith(SNAP_SOURCE);
+/** Whether a read at a repository-relative file counts as the product's: the product's own, a showcase plugin's, or
+ *  snap's. */
+export const productReader = (file: string): boolean => isProductSource(file) || file.startsWith(SNAP_SOURCE);
 
+const EMPTY_ARGUMENTS: ReadonlyMap<string, readonly Expression[]> = new Map();
 // A file in a package outside its source tree, such as packages/client/owner-css-surface.ts.
 const PACKAGE_ROOT_FILE = /^packages\/[^/]+\/(?!src\/|node_modules\/)/u;
 
@@ -81,12 +83,16 @@ const PACKAGE_ROOT_FILE = /^packages\/[^/]+\/(?!src\/|node_modules\/)/u;
 // an `import type`, a type-only export or an `import("…")` type names: nothing loads it.
 function productRootModules(root: string, world: NativeWorld): ReadonlySet<string> {
   const found = new Set<string>();
+  const imports = world.resolvedImports();
   for (let importers = world.files.filter((source) => isProduction(world.fileOfSource(source))); importers.length > 0; ) {
-    const asks = importers.flatMap((source) =>
-      moduleSpecifiers(source).flatMap((specifier) => (loadsModule(specifier) ? [{ specifier, from: source.fileName }] : [])),
-    );
-    const resolved = world.batch(asks.map(({ specifier, from }) => world.program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)));
-    const fresh = [...new Set(resolved.flatMap((module) => (module?.resolvedFileName === undefined ? [] : [relative(root, module.resolvedFileName)])))].filter(
+    const resolved = importers.flatMap((source) => {
+      const targets = imports.get(source.fileName) ?? [];
+      return moduleSpecifiers(source).flatMap((specifier, at) => {
+        const target = targets[at];
+        return loadsModule(specifier) && target !== undefined ? [target] : [];
+      });
+    });
+    const fresh = [...new Set(resolved.map((file) => relative(root, file)))].filter(
       (file) => PACKAGE_ROOT_FILE.test(file) && !found.has(file) && world.has(file),
     );
     for (const file of fresh) {
@@ -374,6 +380,21 @@ const PRIMITIVE_FLAGS = [
 
 export const isPrimitive = (type: Type): boolean => PRIMITIVE_FLAGS.some((flag) => hasFlag(type.flags, flag));
 
+// Sites order by file path, then position, then role, so a key's kept sites and its first write or outside read name the
+// same place whatever order the build reached them in.
+const siteOrder = (a: { readonly file: string; readonly at: number; readonly role: Role }, b: typeof a): number =>
+  textOrder(a.file, b.file) || a.at - b.at || textOrder(a.role, b.role);
+
+// The earlier of two `file:line` places, by the same order.
+const earliestPlace = (held: string | null, place: string): string => {
+  if (held === null) {
+    return place;
+  }
+  const split = (text: string): readonly [string, number] => [text.slice(0, text.lastIndexOf(":")), Number(text.slice(text.lastIndexOf(":") + 1))];
+  const [[file, line], [heldFile, heldLine]] = [split(place), split(held)];
+  return (textOrder(file, heldFile) || line - heldLine) < 0 ? place : held;
+};
+
 const addEdge = <K extends GraphKey>(edges: Map<K, Set<K>>, from: K, to: K): void => {
   if (from === to) {
     return;
@@ -399,6 +420,12 @@ export class GraphState implements GraphFacts {
   readonly homeFreeRoles = new Map<DeclKey, MemberRoles | null>();
   readonly buildReads = new Map<DeclKey, Set<string>>();
   readonly roleSites = new Map<DeclKey, RoleSite[]>();
+  // Per program, the arguments its calls hand each parameter: an argument is a node of the program that walked it, which
+  // another program's checker cannot read.
+  readonly #parameterArguments = new Map<NativeWorld, Map<string, Expression[]>>();
+  // Per declaration, once: whether its sites are kept, and the declaring home that holds it.
+  readonly #keeps = new Map<DeclKey, boolean>();
+  readonly #homes = new Map<DeclKey, string | null>();
   readonly parameterHomes = new Set<DeclKey>();
   readonly memberKeyNames = new Map<DeclKey, string>();
   readonly copyOnlyWrites = new Set<DeclKey>();
@@ -534,6 +561,16 @@ export class GraphState implements GraphFacts {
     this.copyOnlyWrites.delete(key);
   }
 
+  /** What a role recorded in `file` depends on about the file, as one key: whether the file is the product's, whether its
+   *  reads count as the product's, whether it is an instrument or the seed, whether it is a test, and the declaring home
+   *  it sits in. Two files of one class record the same role kinds for one pair, so a walk keyed by it runs once per
+   *  class; the sites, why notes and earliest places stay the first file's (walking per file doubled the walk). */
+  fileClass(file: string): string {
+    const home = this.session.declaringHomes.findIndex((each) => file.startsWith(each));
+    const driven = file.startsWith(INSTRUMENT_SOURCE) || file.startsWith(SEED_SOURCE);
+    return [this.product(file), productReader(file), driven, testSource(file), home].map(Number).join("");
+  }
+
   #record(key: DeclKey, site: RoleSite): void {
     const { role, file, at } = site;
     this.#recordHome(key, site);
@@ -542,9 +579,9 @@ export class GraphState implements GraphFacts {
     }
     this.why?.note(key, role, file, at);
     if (this.keepsSites(key)) {
-      const sites = this.roleSites.get(key) ?? [];
-      sites.push(site);
-      this.roleSites.set(key, sites);
+      const sites = this.roleSites.getOrInsertComputed(key, () => []);
+      const after = sites.findLastIndex((kept) => siteOrder(kept, site) <= 0);
+      sites.splice(after + 1, 0, site);
     }
     if (role === "write" && this.product(file)) {
       this.#noteBuild(key, file, at);
@@ -555,8 +592,8 @@ export class GraphState implements GraphFacts {
   // A key a declaring home holds: a site in the same home declares it and adds nothing to its home-free roles; any other
   // site tallies there too.
   #recordHome(key: DeclKey, site: RoleSite): void {
-    const home = this.session.declaringHomes.find((each) => key.startsWith(each));
-    if (home === undefined) {
+    const home = this.#homes.getOrInsertComputed(key, () => this.session.declaringHomes.find((each) => key.startsWith(each)) ?? null);
+    if (home === null) {
       return;
     }
     const held = this.homeFreeRoles.get(key) ?? null;
@@ -574,21 +611,24 @@ export class GraphState implements GraphFacts {
     return info?.name === SEED_JOIN.member && info.file === SEED_JOIN.file && holder?.name === SEED_JOIN.home;
   }
 
-  // A role on the product's side or the other world's, keeping the product's first write and the first outside read.
+  #line(file: string, at: number): string {
+    return `${file}:${String(siteLine(this.world, file, at))}`;
+  }
+
+  // A role on the product's side or the other world's, keeping the product's earliest write and the earliest outside read.
   #tally(roles: MemberRoles, { role, file, at }: RoleSite, seedJoin: boolean): MemberRoles {
-    const line = (): string => `${file}:${String(siteLine(this.world, file, at))}`;
     // An instrument's read is the product's here and nowhere else: it makes no module a reach root, as a snap file does. A
     // seed read credits only the background join.
     const driven = file.startsWith(INSTRUMENT_SOURCE) || (seedJoin && file.startsWith(SEED_SOURCE));
     if (this.product(file) || (READS.has(role) && (productReader(file) || driven))) {
       roles.product = withRoles(roles.product, [role]);
-      if (role === "write" && roles.write === null) {
-        roles.write = line();
+      if (role === "write") {
+        roles.write = earliestPlace(roles.write, this.#line(file, at));
       }
     } else {
       roles.other = withRoles(roles.other, [role]);
-      if (READS.has(role) && roles.outsideRead === null) {
-        roles.outsideRead = line();
+      if (READS.has(role)) {
+        roles.outsideRead = earliestPlace(roles.outsideRead, this.#line(file, at));
       }
     }
     return roles;
@@ -633,6 +673,10 @@ export class GraphState implements GraphFacts {
   /** Whether the build keeps every role site of `key`: a declaration under a site prefix, or a production member when
    *  the session keeps member sites. */
   keepsSites(key: DeclKey): boolean {
+    return this.#keeps.getOrInsertComputed(key, () => this.#keepsSites(key));
+  }
+
+  #keepsSites(key: DeclKey): boolean {
     if (this.session.siteFiles.some((prefix) => key.startsWith(prefix))) {
       return true;
     }
@@ -660,28 +704,69 @@ export class GraphState implements GraphFacts {
     return this.resolver.declarations(symbols);
   }
 
+  /** Every argument the current program's product calls hand each parameter, by the parameter's declaration keys: the
+   *  parameter of the signature the call resolves to, so a call through a member a signature types reaches the function
+   *  it holds. */
+  get parameterArguments(): ReadonlyMap<string, readonly Expression[]> {
+    return this.#parameterArguments.get(this.#world) ?? EMPTY_ARGUMENTS;
+  }
+
+  /** Note an argument a call in the current program hands the parameter whose declaration keys are `parameter`. */
+  parameterArgument(parameter: string, node: Expression): void {
+    this.#parameterArguments
+      .getOrInsertComputed(this.#world, () => new Map())
+      .getOrInsertComputed(parameter, () => [])
+      .push(node);
+  }
+
+  /** {@link GraphState.declarations} inside a request generator. */
+  *declarationsOf(symbols: readonly (NativeSymbol | undefined)[]): APIRequestGenerator<DeclKey[][]> {
+    return yield* this.resolver.declarationsOf(symbols);
+  }
+
   /** Each type with undefined and null removed: an optional slot types as `T | undefined`, and a property lookup on
    *  that union finds nothing. */
   slotTypes(types: readonly (Type | undefined)[]): (Type | undefined)[] {
+    return this.#settled(this.slotTypesOf(types));
+  }
+
+  /** {@link GraphState.slotTypes} inside a request generator. */
+  *slotTypesOf(types: readonly (Type | undefined)[]): APIRequestGenerator<(Type | undefined)[]> {
     const { checker } = this.world;
-    return this.batch(types.map((type) => (type === undefined ? answer<Type | undefined>(undefined) : checker.getNonNullableType.gen(type))));
+    return yield* allOf(types.map((type) => (type === undefined ? answer<Type | undefined>(undefined) : checker.getNonNullableType.gen(type))));
   }
 
   contextualTypes(nodes: readonly Expression[]): (Type | undefined)[] {
+    return this.#settled(this.contextualTypesOf(nodes));
+  }
+
+  /** {@link GraphState.contextualTypes} inside a request generator. */
+  *contextualTypesOf(nodes: readonly Expression[]): APIRequestGenerator<(Type | undefined)[]> {
     const { checker } = this.world;
-    return this.slotTypes(this.batch(nodes.map((node) => checker.getContextualType.gen(node))));
+    return yield* this.slotTypesOf(yield* allOf(nodes.map((node) => checker.getContextualType.gen(node))));
   }
 
   /** The declarations each `(type, name)` reaches as a slot member. */
   slotMembers(asks: readonly { readonly type: Type; readonly name: string }[]): DeclKey[][] {
-    const hits = this.batch(asks.map(({ type, name }) => slotProperties(this.world.checker, type, name)));
-    const flat = this.declarations(hits.flat());
+    return this.#settled(this.slotMembersOf(asks));
+  }
+
+  /** {@link GraphState.slotMembers} inside a request generator. */
+  *slotMembersOf(asks: readonly { readonly type: Type; readonly name: string }[]): APIRequestGenerator<DeclKey[][]> {
+    const hits = yield* allOf(asks.map(({ type, name }) => slotProperties(this.world.checker, type, name)));
+    const flat = yield* this.declarationsOf(hits.flat());
     let at = 0;
     return hits.map((symbols) => {
       const keys = flat.slice(at, at + symbols.length).flat();
       at += symbols.length;
       return keys;
     });
+  }
+
+  // One generator settled as its own batch: the one body a sync method and its generator twin share.
+  #settled<T>(request: APIRequestGenerator<T>): T {
+    const [answered] = this.batch([request]);
+    return answered as T;
   }
 
   /** Every member a value's type has, through a union's arms. */
@@ -713,6 +798,12 @@ export class GraphState implements GraphFacts {
   /** The origin of each property name on each type, once per `(type, name)`: one walk per start type carries every
    *  name asked of it, since the names share the type's expansion. */
   origins(asks: readonly { readonly type: Type; readonly name: string }[]): OriginWalk[] {
+    const ask = (): OriginWalk[] => this.#settled(this.originsOf(asks));
+    return this.session.profile === null ? ask() : this.session.profile.time("origin", ask);
+  }
+
+  /** {@link GraphState.origins} inside a request generator. */
+  *originsOf(asks: readonly { readonly type: Type; readonly name: string }[]): APIRequestGenerator<OriginWalk[]> {
     const groups = new Map<number, { readonly type: Type; readonly names: Set<string> }>();
     for (const { type, name } of asks) {
       if (this.#origins.has(originKey(type, name))) {
@@ -723,8 +814,7 @@ export class GraphState implements GraphFacts {
       groups.set(type.id, group);
     }
     const pending = [...groups.values()].map(({ type, names }) => ({ type, names: [...names] }));
-    const ask = (): OriginWalk[][] => this.batch(pending.map(({ type, names }) => this.resolver.originsOf(type, names)));
-    const walks = this.session.profile === null ? ask() : this.session.profile.time("origin", ask);
+    const walks = yield* allOf(pending.map(({ type, names }) => this.resolver.originsOf(type, names)));
     for (const [at, { type, names }] of pending.entries()) {
       for (const [index, name] of names.entries()) {
         this.#origins.set(originKey(type, name), walks[at]?.[index] ?? EXHAUSTED);

@@ -287,6 +287,13 @@ function carriesInto(facts: GraphFacts): ReadonlyMap<string, ReadonlySet<string>
  *  ({@link memberKey}). A member is named as it is at run time, a computed key by the literal its key's type names,
  *  since a doc names the key a request carries, never the constant that spells it. */
 export function declaredMembers(facts: GraphFacts): readonly (PromiseField & { readonly decl: DeclKey })[] {
+  return declaredOf.getOrInsertComputed(facts, () => sortedMembers(facts));
+}
+
+// A built graph's facts never change, so its sorted member list is made once for the judge, its verdicts and the scan.
+const declaredOf = new WeakMap<GraphFacts, readonly (PromiseField & { readonly decl: DeclKey })[]>();
+
+function sortedMembers(facts: GraphFacts): readonly (PromiseField & { readonly decl: DeclKey })[] {
   return [...facts.decls]
     .flatMap(([decl, info]) => (isMember(info) ? [{ decl, info, pos: declKeyParts(decl).pos }] : []))
     .sort((a, b) => a.info.file.localeCompare(b.info.file) || a.pos - b.pos)
@@ -335,9 +342,17 @@ function wiredControl(
 
 const ZOD_SHAPE = "shape";
 
-// The schema a `.output(schema)` names on a procedure chain that a later `.mutation(...)` ends: the mutation's answer.
-function mutationOutputs(world: NativeWorld): readonly Node[] {
+// What one walk of the production files finds for the acknowledgements: the schema each `.output(schema)` names on a
+// procedure chain that a later `.mutation(...)` ends (the mutation's answer), and the one key of each one-key Drizzle
+// `.returning({ key: column })`.
+interface Acknowledging {
+  readonly outputs: readonly Node[];
+  readonly returning: readonly PropertyAssignment[];
+}
+
+function acknowledgingSites(world: NativeWorld): Acknowledging {
   const outputs: Node[] = [];
+  const returning: PropertyAssignment[] = [];
   const names = libraryNames(world);
   const trpcVerb = (name: Node, verb: string): boolean => isIdentifier(name) && name.text === verb && names.declaredBy(name, TRPC_SERVER);
   for (const file of world.files.filter((source) => isProduction(world.fileOfSource(source)))) {
@@ -352,19 +367,23 @@ function mutationOutputs(world: NativeWorld): readonly Node[] {
         }
         at = at.parent.parent;
       }
+      const key = soleReturningKey(node, names);
+      if (key !== undefined) {
+        returning.push(key);
+      }
       node.forEachChild(visit);
     };
     file.forEachChild(visit);
   }
-  return outputs;
+  return { outputs, returning };
 }
 
 // The declarations of the one key of each one-key mutation output schema, read off the schema's `shape`, with each
 // key's `satisfies` twin: a twinned key is judged at its type's member.
-function acknowledgements(world: NativeWorld, facts: GraphFacts): ReadonlySet<DeclKey> {
+function acknowledgements(world: NativeWorld, facts: GraphFacts, outputs: readonly Node[]): ReadonlySet<DeclKey> {
   const { checker } = world;
   const keys = world.batch(
-    mutationOutputs(world).map(function* (schema): APIRequestGenerator<NativeSymbol | undefined> {
+    outputs.map(function* (schema): APIRequestGenerator<NativeSymbol | undefined> {
       // zod declares `shape`: a library member, so no resolver lookup
       const shape = yield* checker.getPropertyOfType.gen(yield* checker.getTypeAtLocation.gen(schema), ZOD_SHAPE);
       const members = shape === undefined ? [] : yield* checker.getPropertiesOfType.gen(yield* checker.getTypeOfSymbol.gen(shape));
@@ -395,20 +414,9 @@ function soleReturningKey(node: Node, names: ReturnType<typeof libraryNames>): P
 
 // The one key of each one-key `.returning({ key: column })` a Drizzle write answers with, and every member its value
 // fills on the way out: a RETURNING needs a column, and its caller counts the rows the write answered with.
-function returningAcknowledgements(world: NativeWorld, facts: GraphFacts): ReadonlySet<DeclKey> {
-  const names = libraryNames(world);
+function returningAcknowledgements(world: NativeWorld, facts: GraphFacts, returning: readonly PropertyAssignment[]): ReadonlySet<DeclKey> {
   const resolver = new Resolver(world);
-  const own: DeclKey[] = [];
-  for (const file of world.files.filter((source) => isProduction(world.fileOfSource(source)))) {
-    const visit = (node: Node): void => {
-      const key = soleReturningKey(node, names);
-      if (key !== undefined) {
-        own.push(resolver.keyOf(key));
-      }
-      node.forEachChild(visit);
-    };
-    file.forEachChild(visit);
-  }
+  const own: DeclKey[] = returning.map((key) => resolver.keyOf(key));
   // the answer stays one key only while each type it fills declares that one member: a wider row it lands in, such as
   // a table's row or a view, is data its own readers judge
   const sole = (key: DeclKey): boolean => {
@@ -419,7 +427,7 @@ function returningAcknowledgements(world: NativeWorld, facts: GraphFacts): Reado
   const fills = new Map<DeclKey, DeclKey[]>();
   for (const [slot, values] of facts.flows) {
     for (const value of sole(slot) ? values : []) {
-      fills.set(value, [...(fills.get(value) ?? []), slot]);
+      fills.getOrInsert(value, []).push(slot);
     }
   }
   const out = new Set(own);
@@ -446,7 +454,7 @@ function siteFacts(facts: GraphFacts, decl: DeclKey): { readonly product: readon
 function sendSources(facts: GraphFacts): ReadonlyMap<DeclKey, readonly DeclKey[]> {
   const from = new Map<DeclKey, DeclKey[]>();
   const add = (to: DeclKey, source: DeclKey): void => {
-    from.set(to, [...(from.get(to) ?? []), source]);
+    from.getOrInsert(to, []).push(source);
   };
   for (const [slot, values] of facts.flows) {
     for (const value of values) {
@@ -580,7 +588,8 @@ export function judgeMembers(
     const searchedRow = literals.get(row.key);
     return { ...row, verdict: searchedRow?.verdict ?? row.verdict, literal: searchedRow?.literal ?? null };
   });
-  const acknowledging = new Set([...acknowledgements(world, facts), ...returningAcknowledgements(world, facts)]);
+  const sites = acknowledgingSites(world);
+  const acknowledging = new Set([...acknowledgements(world, facts, sites.outputs), ...returningAcknowledgements(world, facts, sites.returning)]);
   const acknowledgedKeys = new Set(judged.filter(({ decl, row }) => NEVER_READ.has(row.bucket) && acknowledging.has(decl)).map(({ row }) => row.key));
   const observedKeys = new Set(
     judged.filter(({ row, sends }) => !acknowledgedKeys.has(row.key) && NEVER_READ.has(row.bucket) && onlyObserved(sends)).map(({ row }) => row.key),

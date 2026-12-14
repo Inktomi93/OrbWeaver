@@ -38,6 +38,7 @@ export class FileLedger implements TrialLedger {
   readonly #kept = new Map<string, Trial>();
   readonly #landed: Trial[] = [];
   #failure: string | null = null;
+  #made = false;
 
   /** @throws When the sidecar holds a record from another commit. */
   constructor(root: string, path: string) {
@@ -85,7 +86,10 @@ export class FileLedger implements TrialLedger {
     if (this.#tree === null) {
       return;
     }
-    mkdirSync(dirname(this.#path), { recursive: true });
+    if (!this.#made) {
+      mkdirSync(dirname(this.#path), { recursive: true });
+      this.#made = true;
+    }
     appendFileSync(this.#path, `${JSON.stringify({ tree: this.#tree, ...record })}\n`);
   }
 }

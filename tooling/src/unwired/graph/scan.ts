@@ -19,12 +19,16 @@ import { Session as InspectorSession } from "node:inspector/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { errorMessage } from "@orb/kit/error-message";
+import { BRAND_WALK } from "../brand-flow/collect.ts";
+import type { BrandEdgeReport } from "../brand-flow/scan.ts";
+import { brandFlowOf } from "../brand-flow/scan.ts";
 import type { Verdict } from "../field-sort.ts";
 import type { WalkScope } from "../files-scope.ts";
 import { inScope } from "../files-scope.ts";
 import type { Ledger } from "../ledger.ts";
-import type { NativeWorld } from "../native.ts";
+import type { NativeWorld, WorldStats } from "../native.ts";
 import type { PluginSources } from "../plugin-surface.ts";
+import { readPluginSources } from "../plugin-surface.ts";
 import type { Analysis, Bucket, Finding, MemberBucket } from "./analyse.ts";
 import { analyse, BUCKETS } from "./analyse.ts";
 import type { Graph } from "./build.ts";
@@ -32,14 +36,14 @@ import { buildGraph, openGraphWorld } from "./build.ts";
 import type { CensusReport } from "./census.ts";
 import { censusPass } from "./census.ts";
 import type { CodesJudging, CodesReport } from "./codes.ts";
-import { codesPass } from "./codes.ts";
+import { CODES_WALK, codesOf } from "./codes.ts";
 import type { ColumnsOptions, ColumnsReport } from "./columns.ts";
 import { COLUMN_HOMES, columnsPass } from "./columns.ts";
 import { CompilerWatch } from "./compiler-watch.ts";
 import type { CssReport } from "./css.ts";
 import { cssPass } from "./css.ts";
 import type { DomReport } from "./dom.ts";
-import { attributeReads, domPass } from "./dom.ts";
+import { attributeReads, DOM_WALK, domPass } from "./dom.ts";
 import type { DumpStamp } from "./dump.ts";
 import { readDump, writeDump } from "./dump.ts";
 import type { FieldsReport } from "./fields.ts";
@@ -51,14 +55,14 @@ import { explainLost } from "./lost.ts";
 import type { MemberScanReport } from "./members.ts";
 import { memberScanOf } from "./members.ts";
 import type { OptionalInventory } from "./optional-pairs.ts";
-import { optionalPairsOf } from "./optional-pairs.ts";
+import { OPTIONAL_PAIRS_WALK, optionalPairsOf } from "./optional-pairs.ts";
 import type { Ablation, GraphLog, GraphOptions } from "./options.ts";
 import { FRESH_BUILD, profiling, tracing } from "./options.ts";
 import type { ParamsLists, ParamsReport } from "./params.ts";
 import { PARAMS_HOMES, paramsPass } from "./params.ts";
 import { readPprof } from "./pprof.ts";
 import type { ProceduresOptions, ProceduresReport } from "./procedures.ts";
-import { PROCEDURE_HOMES, proceduresOf } from "./procedures.ts";
+import { PROCEDURE_HOMES, PROCEDURES_WALK, proceduresOf } from "./procedures.ts";
 import type { BuildMeasures, CompilerProfile, GraphProfileReport, NodeHeapProfile, ProfilePhase } from "./profile.ts";
 import { GraphProfile, summarizeNodeHeap } from "./profile.ts";
 import type { Query, QueryAnswer } from "./query.ts";
@@ -68,7 +72,7 @@ import { nothingRemoved, removedKeysPass, removedKeysPlan } from "./removed-keys
 import type { CarrySink, CarryStep } from "./roles.ts";
 import { loadRoots } from "./roots.ts";
 import type { ShapesOptions, ShapesReport } from "./shapes.ts";
-import { shapesPass } from "./shapes.ts";
+import { SHAPES_WALK, shapesPass } from "./shapes.ts";
 import type { SitesAsk, SitesReport } from "./site-plan.ts";
 import { sitesPass, withProvenance } from "./site-plan.ts";
 import type { BuildSession } from "./state.ts";
@@ -76,9 +80,12 @@ import { productReader } from "./state.ts";
 import type { TrialBucket, TrialLedger, TrialReport } from "./trial.ts";
 import { runTrials } from "./trial.ts";
 import type { UnionsOptions, UnionsReport } from "./unions.ts";
-import { scanUnionsOnGraph } from "./unions.ts";
+import { scanUnionsOnGraph, UNIONS_WALK } from "./unions.ts";
+import { URLS_WALK } from "./urls.ts";
 import type { Verified } from "./verify.ts";
 import { evenSample, verifyFindings } from "./verify.ts";
+import type { AnyWalk, LensWalk } from "./walk.ts";
+import { walkVisitors } from "./walk.ts";
 import type { WhyEntry } from "./why.ts";
 import { carriedEntries } from "./why.ts";
 
@@ -115,7 +122,31 @@ export interface GraphSessionReport {
   readonly profile: GraphProfileReport | null;
   /** Under `--explain-lost`: the lost reads by where their key came from. */
   readonly lost: LostBreakdown | null;
+  /** What opening the world and building the graph cost it; nothing when the graph came from a dump. */
+  readonly buildStats: LensCost;
+  /** What the verb's own work cost the world after the build. */
+  readonly verbStats: LensCost;
 }
+
+/** A stretch of a world's work: its batches, and every request that crossed to the compiler, a call outside a batch
+ *  included. The request count is the compiler's own and reads zero unless the session profiles. */
+export interface LensCost extends WorldStats {
+  readonly requests: number;
+}
+
+const NO_COST: LensCost = { batches: 0, rounds: 0, sent: 0, memoHits: 0, ms: 0, requests: 0 };
+
+const costOf = (world: NativeWorld): LensCost => ({ ...world.stats, requests: world.timing().requestCount });
+
+// The world's cost between two readings of its counters.
+const costSince = (before: LensCost, after: LensCost): LensCost => ({
+  batches: after.batches - before.batches,
+  rounds: after.rounds - before.rounds,
+  sent: after.sent - before.sent,
+  memoHits: after.memoHits - before.memoHits,
+  ms: after.ms - before.ms,
+  requests: after.requests - before.requests,
+});
 
 /** A session's result and what it ran under. */
 export type WithSession<T> = T & { readonly session: GraphSessionReport };
@@ -128,10 +159,12 @@ interface SessionWork {
   readonly carried: CarrySink;
   readonly world: () => NativeWorld;
   readonly time: <R>(phase: ProfilePhase, work: () => R) => R;
+  /** What a walk the session's plan names kept from the one walk of the merged program's files. */
+  readonly walked: <C>(walk: LensWalk<C>) => C;
 }
 
 // What the work of a verb that reads only the merged program is handed: no graph is built for it.
-type WorldWork = Pick<SessionWork, "world" | "time">;
+type WorldWork = Pick<SessionWork, "world" | "time" | "walked">;
 
 // What a session without a build measured: no graph counted anything.
 const NO_MEASURES: BuildMeasures = { counts: new Map(), peaks: new Map(), dynamicAxes: [] };
@@ -158,6 +191,7 @@ class Session implements Disposable, AsyncDisposable {
   readonly #log: GraphLog;
   readonly #profile: GraphProfile | null;
   readonly #sites: SitePlan;
+  readonly #walks: readonly AnyWalk[];
   #world: NativeWorld | null = null;
   readonly #compilers: CompilerProfile[] = [];
   #nodeHeap: NodeHeapProfile | null = null;
@@ -167,11 +201,12 @@ class Session implements Disposable, AsyncDisposable {
   #inspector: InspectorSession | null = null;
   readonly #compilerWatch: CompilerWatch;
 
-  constructor(root: string, log: GraphLog, { options, ...sites }: SessionPlan) {
+  constructor(root: string, log: GraphLog, { options, walks = [], ...sites }: SessionPlan) {
     this.#root = root;
     this.#options = options;
     this.#log = log;
     this.#sites = sites;
+    this.#walks = walks;
     this.#profile = options.profile === null ? null : new GraphProfile();
     this.#compilerWatch = new CompilerWatch(
       () => this.#step(),
@@ -289,7 +324,11 @@ class Session implements Disposable, AsyncDisposable {
         : (step): void => {
             steps.push(step);
           };
-    const value = await this.#working(() => use({ graph, carried, world: () => this.world(), time: (phase, work) => this.time(phase, work) }));
+    const buildStats = this.#cost();
+    const value = await this.#working(() =>
+      use({ graph, carried, world: () => this.world(), time: (phase, work) => this.time(phase, work), walked: (walk) => walk.read(this) }),
+    );
+    const verbStats = costSince(buildStats, this.#cost());
     this.#stopCpu();
     const measures = {
       counts: graph.facts.counts,
@@ -307,6 +346,8 @@ class Session implements Disposable, AsyncDisposable {
       ],
       lost: options.explainLost ? explainLost(graph.facts) : null,
       profile: this.#profileReport(measures),
+      buildStats,
+      verbStats,
     };
     return { ...value, session: report };
   }
@@ -315,11 +356,29 @@ class Session implements Disposable, AsyncDisposable {
   async #runOnWorld<T>(use: (work: WorldWork) => T | Promise<T>): Promise<WithSession<T>> {
     const heap = await this.#startHeap();
     const world = this.world();
-    const value = await this.#working(() => use({ world: () => world, time: (phase, work) => this.time(phase, work) }));
+    this.#walkAlone(world);
+    const buildStats = costOf(world);
+    const value = await this.#working(() => use({ world: () => world, time: (phase, work) => this.time(phase, work), walked: (walk) => walk.read(this) }));
+    const verbStats = costSince(buildStats, costOf(world));
     await this.#saveHeap(heap, world);
     this.#stopCpu();
-    const report: GraphSessionReport = { ablated: [], files: null, from: null, dumped: null, why: [], lost: null, profile: this.#profileReport(NO_MEASURES) };
+    const report: GraphSessionReport = {
+      ablated: [],
+      files: null,
+      from: null,
+      dumped: null,
+      why: [],
+      lost: null,
+      profile: this.#profileReport(NO_MEASURES),
+      buildStats,
+      verbStats,
+    };
     return { ...value, session: report };
+  }
+
+  // The world's counters so far; a session whose graph came from a dump and never opened its world has spent nothing.
+  #cost(): LensCost {
+    return this.#world === null ? NO_COST : costOf(this.#world);
   }
 
   #profileReport(measures: BuildMeasures): GraphProfileReport | null {
@@ -332,8 +391,25 @@ class Session implements Disposable, AsyncDisposable {
     );
   }
 
+  // The plan's walks over the merged program's files, for a run that builds no graph for them to ride.
+  #walkAlone(world: NativeWorld): void {
+    if (this.#walks.length === 0) {
+      return;
+    }
+    const visitors = this.#walks.map((walk) => walk.begin(this, world));
+    this.time("walk", () =>
+      walkVisitors(
+        world.files.map((source) => ({ file: world.fileOfSource(source), source })),
+        visitors,
+      ),
+    );
+  }
+
   #read(path: string): GraphSource {
     const { graph, stamp } = readDump(path);
+    if (this.#walks.length > 0) {
+      this.#walkAlone(this.world());
+    }
     this.#log(`answers come from a dump built at ${stamp.builtAt} from ${stamp.head ?? "no git checkout"}`);
     return { graph, why: [], dumped: null, from: stamp };
   }
@@ -344,7 +420,15 @@ class Session implements Disposable, AsyncDisposable {
     const roots = this.#profile === null ? await loadRoots(this.#root) : await this.#profile.timeAsync("open", () => loadRoots(this.#root));
     const world = this.world();
     const { graph, why } = this.#within(BUILD_STEP, () =>
-      buildGraph(this.#root, world, roots, { options, log: this.#log, profile: this.#profile, ...this.#sites, attributes: attributeReads }),
+      buildGraph(this.#root, world, roots, {
+        options,
+        log: this.#log,
+        profile: this.#profile,
+        ...this.#sites,
+        // the build's data-* reads come from the DOM hook walk, which rides the build whether or not the dom lens is asked
+        attributes: () => attributeReads(DOM_WALK.read(this)),
+        visitors: [...new Set([...this.#walks, DOM_WALK])].map((walk) => walk.begin(this, world)),
+      }),
     );
     await this.#saveHeap(heap, world);
     const dumped = options.dump === null ? null : writeDump(options.dump, this.#root, graph, new Date());
@@ -417,9 +501,10 @@ class Session implements Disposable, AsyncDisposable {
 // homes whose own sites only declare.
 type SitePlan = Pick<BuildSession, "siteFiles" | "memberSites" | "declaringHomes">;
 
-// What a session builds under: its options and the role sites it keeps.
+// What a session builds under: its options, the role sites it keeps and the walks its lenses ride.
 interface SessionPlan extends SitePlan {
   readonly options: GraphOptions;
+  readonly walks?: readonly AnyWalk[];
 }
 
 // Only a verb that reads role sites keeps any, and only one that judges what a home declares names that home.
@@ -437,10 +522,10 @@ async function session<T>(root: string, log: GraphLog, plan: SessionPlan, use: (
 async function worldSession<T>(
   root: string,
   log: GraphLog,
-  profile: Pick<GraphOptions, "profile">,
+  { profile, walks = [] }: Pick<GraphOptions, "profile"> & { readonly walks?: readonly AnyWalk[] },
   use: (work: WorldWork) => T | Promise<T>,
 ): Promise<WithSession<T>> {
-  await using running = new Session(root, log, { options: { ...FRESH_BUILD, profile: profile.profile }, ...NO_SITES });
+  await using running = new Session(root, log, { options: { ...FRESH_BUILD, profile }, ...NO_SITES, walks });
   return await running.runOnWorld(use);
 }
 
@@ -488,7 +573,21 @@ const scanOf = (root: string, { graph, carried, time, world }: SessionWork, ruli
 };
 
 /** The usage lenses `all` runs over one build; each usage verb runs one of them alone. */
-export const LENSES = ["scan", "fields", "graph", "params", "unions", "shapes", "procedures", "columns", "codes", "css", "dom"] as const;
+export const LENSES = [
+  "scan",
+  "fields",
+  "graph",
+  "params",
+  "unions",
+  "shapes",
+  "procedures",
+  "columns",
+  "codes",
+  "css",
+  "dom",
+  "optional-pairs",
+  "brand-flow",
+] as const;
 export type LensName = (typeof LENSES)[number];
 
 /** What each lens computes. */
@@ -504,6 +603,8 @@ export interface LensReports {
   readonly codes: CodesReport;
   readonly css: CssReport;
   readonly dom: DomReport;
+  readonly "optional-pairs": OptionalInventory;
+  readonly "brand-flow": BrandEdgeReport;
 }
 
 /** What every lens is asked with: the tree, its review ledger and the progress log. */
@@ -513,6 +614,22 @@ export interface LensAsk {
   readonly log: GraphLog;
 }
 
+// What a lens computes with beyond the ask: the plugin sources of the tree's author worlds, read once on first need.
+interface LensContext extends LensAsk {
+  readonly plugins: () => PluginSources;
+}
+
+function contextOf(ask: LensAsk): LensContext {
+  let plugins: PluginSources | null = null;
+  return {
+    ...ask,
+    plugins: (): PluginSources => {
+      plugins ??= readPluginSources(ask.root);
+      return plugins;
+    },
+  };
+}
+
 // A lens's work over a built graph: the session's, and the analysed scan the member lenses share, made once.
 interface GraphLensWork extends SessionWork {
   readonly scanned: () => GraphScan;
@@ -520,8 +637,13 @@ interface GraphLensWork extends SessionWork {
 
 // A lens over a built graph, with the sites its build keeps; or one over the merged program alone.
 type Lens<T> =
-  | { readonly graph: true; readonly sites: SitePlan; readonly compute: (work: GraphLensWork, ask: LensAsk) => T | Promise<T> }
-  | { readonly graph: false; readonly compute: (work: WorldWork, ask: LensAsk) => T | Promise<T> };
+  | {
+      readonly graph: true;
+      readonly sites: SitePlan;
+      readonly walks?: readonly AnyWalk[];
+      readonly compute: (work: GraphLensWork, ask: LensContext) => T | Promise<T>;
+    }
+  | { readonly graph: false; readonly walks?: readonly AnyWalk[]; readonly compute: (work: WorldWork, ask: LensContext) => T | Promise<T> };
 
 const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
   scan: { graph: true, sites: MEMBER_SITES, compute: (work) => memberScanOf(work.world(), work.graph.facts, work.scanned().members) },
@@ -532,12 +654,22 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
     sites: { ...NO_SITES, siteFiles: PARAMS_HOMES },
     compute: ({ graph, world, time }, { root, ledger }) => time("analyse", () => paramsPass(graph, world(), { root, ledger })),
   },
-  unions: { graph: false, compute: ({ world, time }, ask) => time("analyse", () => scanUnionsOnGraph(world(), ask)) },
-  shapes: { graph: false, compute: ({ world, time }, { root, ledger }) => time("analyse", () => shapesPass(world(), { root, ledger })) },
+  unions: {
+    graph: false,
+    walks: [UNIONS_WALK],
+    compute: ({ world, time, walked }, ask) => time("analyse", () => scanUnionsOnGraph(world(), ask, walked(UNIONS_WALK))),
+  },
+  shapes: {
+    graph: false,
+    walks: [SHAPES_WALK],
+    compute: ({ world, time, walked }, { root, ledger }) => time("analyse", () => shapesPass(world(), { root, ledger }, walked(SHAPES_WALK))),
+  },
   procedures: {
     graph: true,
     sites: { ...NO_SITES, siteFiles: PROCEDURE_HOMES },
-    compute: ({ graph, world, time }, { root, ledger }) => time("analyse", () => proceduresOf(graph, world(), { root, ledger })),
+    walks: [PROCEDURES_WALK, URLS_WALK],
+    compute: ({ graph, world, time, walked }, { root, ledger }) =>
+      time("analyse", () => proceduresOf(graph, world(), { root, ledger, urls: walked(URLS_WALK) }, walked(PROCEDURES_WALK))),
   },
   columns: {
     graph: true,
@@ -545,12 +677,26 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
     compute: ({ graph, world, time }, { root, ledger }) => time("analyse", () => columnsPass(graph, world(), { root, ledger })),
   },
   codes: {
-    graph: true,
-    sites: NO_SITES,
-    compute: ({ graph, world, time }, { root, ledger, log }) => time("analyse", () => codesPass(graph, world(), { root, ledger }, log)),
+    graph: false,
+    walks: [CODES_WALK, UNIONS_WALK],
+    compute: ({ world, time, walked }, { root, ledger, log }) =>
+      time("analyse", () => codesOf(world(), { root, ledger, walked: { codes: walked(CODES_WALK), unions: walked(UNIONS_WALK) } }, log)),
   },
   css: { graph: true, sites: NO_SITES, compute: ({ graph, time }, { root }) => time("analyse", () => cssPass(root, graph)) },
-  dom: { graph: false, compute: ({ world, time }, { root }) => time("analyse", () => domPass(root, world())) },
+  dom: { graph: false, walks: [DOM_WALK], compute: ({ world, time, walked }) => time("analyse", () => domPass(world(), walked(DOM_WALK))) },
+  "optional-pairs": {
+    graph: true,
+    sites: MEMBER_SITES,
+    walks: [OPTIONAL_PAIRS_WALK],
+    compute: ({ graph, world, time, walked }, { plugins }) =>
+      time("analyse", () => optionalPairsOf(graph.facts, world(), { plugins: plugins(), syntax: walked(OPTIONAL_PAIRS_WALK) })),
+  },
+  "brand-flow": {
+    graph: false,
+    walks: [BRAND_WALK],
+    compute: ({ world, time, walked }, { root, log, plugins }) =>
+      time("analyse", () => brandFlowOf(root, world(), { plugins: plugins(), log, syntax: walked(BRAND_WALK) })),
+  },
 };
 
 // The session's work with the member scan made on first ask and kept, judged over `scope`.
@@ -568,10 +714,13 @@ const lensWork = (root: string, work: SessionWork, rulings: MemberRulings, scope
 // One lens over its own session: a build that keeps its sites, or the merged program alone.
 function lensSession<L extends LensName>(name: L, ask: LensAsk, options: GraphOptions): Promise<WithSession<LensReports[L]>> {
   const lens: Lens<LensReports[L]> = LENS[name];
+  const context = contextOf(ask);
   if (!lens.graph) {
-    return worldSession(ask.root, ask.log, options, (work) => lens.compute(work, ask));
+    return worldSession(ask.root, ask.log, { profile: options.profile, walks: lens.walks ?? [] }, (work) => lens.compute(work, context));
   }
-  return session(ask.root, ask.log, { options, ...lens.sites }, (work) => lens.compute(lensWork(ask.root, work, { ledger: ask.ledger }, options.files), ask));
+  return session(ask.root, ask.log, { options, ...lens.sites, walks: lens.walks ?? [] }, (work) =>
+    lens.compute(lensWork(ask.root, work, { ledger: ask.ledger }, options.files), context),
+  );
 }
 
 // The sites every asked lens keeps, together.
@@ -584,14 +733,22 @@ const sitesOf = (lenses: readonly Lens<unknown>[]): SitePlan => {
   };
 };
 
-/** Every asked lens's rows, and the milliseconds each took, from one build. */
+// The answers the lens phase keeps before it drops them between lenses: enough that the lenses share the common
+// asks, few enough that the kept responses stay a small share of the heap.
+const LENS_ANSWERS = 200_000;
+
+/** Every asked lens's rows, and the milliseconds and compiler batches each took, from one build. */
 export interface AllReport {
   readonly reports: { readonly [L in LensName]?: LensReports[L] };
   readonly lensTimes: Readonly<Partial<Record<LensName, number>>>;
+  /** What the build cost the world before any lens ran. */
+  readonly buildStats: LensCost;
+  /** What each lens cost the world, the first member lens carrying the member scan the others share. */
+  readonly lensStats: Readonly<Partial<Record<LensName, LensCost>>>;
 }
 
 // One lens over the shared session's state.
-async function runLens<L extends LensName>(name: L, shared: GraphLensWork, ask: LensAsk): Promise<LensReports[L]> {
+async function runLens<L extends LensName>(name: L, shared: GraphLensWork, ask: LensContext): Promise<LensReports[L]> {
   const lens: Lens<LensReports[L]> = LENS[name];
   return await (lens.graph ? lens.compute(shared, ask) : lens.compute(shared, ask));
 }
@@ -599,22 +756,31 @@ async function runLens<L extends LensName>(name: L, shared: GraphLensWork, ask: 
 /** Build the graph once with every asked lens's sites kept, then run each lens over that one session's state. */
 export function allGraph(ask: LensAsk, names: readonly LensName[], options: Pick<GraphOptions, "profile"> = FRESH_BUILD): Promise<WithSession<AllReport>> {
   const asked = LENSES.filter((name) => names.includes(name));
-  return session(ask.root, ask.log, { options: { ...FRESH_BUILD, profile: options.profile }, ...sitesOf(asked.map((name) => LENS[name])) }, async (work) => {
+  const lenses = asked.map((name): Lens<unknown> => LENS[name]);
+  const walks = [...new Set(lenses.flatMap((lens) => lens.walks ?? []))];
+  return session(ask.root, ask.log, { options: { ...FRESH_BUILD, profile: options.profile }, ...sitesOf(lenses), walks }, async (work) => {
     const shared = lensWork(ask.root, work, { ledger: ask.ledger }, null);
+    const context = contextOf(ask);
     const reports: { -readonly [L in LensName]?: LensReports[L] } = {};
     const lensTimes: Partial<Record<LensName, number>> = {};
-    // each lens's report goes in under its own name, timed apart
+    const lensStats: Partial<Record<LensName, LensCost>> = {};
+    const buildStats = costOf(work.world());
+    // each lens's report goes in under its own name, timed and counted apart
     const into = async <L extends LensName>(name: L): Promise<LensReports[L]> => {
       const started = performance.now();
-      const report = await runLens(name, shared, ask);
+      const before = costOf(work.world());
+      const report = await runLens(name, shared, context);
       reports[name] = report;
       lensTimes[name] = performance.now() - started;
+      lensStats[name] = costSince(before, costOf(work.world()));
+      // a later lens re-asks much of what an earlier one asked, so the answers stay until they outgrow their use
+      work.world().releaseAnswersPast(LENS_ANSWERS);
       return report;
     };
     for (const name of asked) {
       await into(name);
     }
-    return { reports, lensTimes };
+    return { reports, lensTimes, buildStats, lensStats };
   });
 }
 
@@ -633,14 +799,10 @@ export function fieldsGraph(root: string, rulings: MemberRulings, log: GraphLog)
   return lensSession("fields", { root, ledger: rulings.ledger, log }, FRESH_BUILD);
 }
 
-/** Build the graph, then read the optional fields production supplies at separate constructions (`pnpm brand-flow`). */
-export function optionalPairsGraph(
-  root: string,
-  log: GraphLog,
-  plugins: PluginSources,
-  options: GraphOptions = FRESH_BUILD,
-): Promise<WithSession<OptionalInventory>> {
-  return session(root, log, { options, ...MEMBER_SITES }, (work) => optionalPairsOf(work.graph.facts, work.world(), plugins));
+/** Build the graph, then read the optional fields production supplies at separate constructions (`pnpm brand-flow`); the
+ *  plugin author sources the tree's author worlds hold count as production. */
+export function optionalPairsGraph(root: string, log: GraphLog, options: GraphOptions = FRESH_BUILD): Promise<WithSession<OptionalInventory>> {
+  return lensSession("optional-pairs", { root, ledger: [], log }, options);
 }
 
 /** Build and analyse the graph, then report its judged rows of callable members as the member scan, split by `rulings`. */
@@ -707,11 +869,10 @@ export function domGraph(root: string, log: GraphLog, options: Pick<GraphOptions
   return lensSession("dom", { root, ledger: [], log }, { ...FRESH_BUILD, profile: options.profile });
 }
 
-/** Build and analyse the graph, then delete each finding of the named buckets in a throwaway snapshot and run the
- *  unused-diagnostics control (./trial.ts); `limit` takes an even sample of the findings instead of all of them,
- *  `verdicts` keeps only the member findings the judge sorted to one of them (the build then keeps member sites, which the
- *  sort reads) and `ledger` keeps each trial as it lands and
- *  skips the ones an earlier run kept. */
+/** Build and analyse the graph, then delete each finding of the named buckets in a throwaway snapshot, and with
+ *  `control` run the unused-diagnostics control (./trial.ts); `limit` takes an even sample of the findings instead of
+ *  all of them, `verdicts` keeps only the member findings the judge sorted to one of them (the build then keeps member
+ *  sites, which the sort reads) and `ledger` keeps each trial as it lands and skips the ones an earlier run kept. */
 export function trialGraph(
   root: string,
   ask: {
@@ -719,6 +880,8 @@ export function trialGraph(
     readonly limit: number | null;
     readonly verdicts?: readonly Verdict[];
     readonly ledger?: TrialLedger;
+    /** Run the unused-diagnostics control beside the trials. */
+    readonly control?: boolean;
   },
   log: GraphLog,
   options: GraphOptions = FRESH_BUILD,
@@ -735,6 +898,7 @@ export function trialGraph(
         buckets: ask.buckets,
         limit: ask.limit,
         verdicts,
+        control: ask.control === true,
         ...(ask.ledger === undefined ? {} : { ledger: ask.ledger }),
       },
       log,

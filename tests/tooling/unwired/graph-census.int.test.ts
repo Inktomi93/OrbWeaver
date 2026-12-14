@@ -223,8 +223,9 @@ test("a doc link beside a role at another node of its statement declares, and th
   expect(handledAt(report, destructured)).toEqual({ shape: destructured, sites: 1, classes: counted({ enclosing: 1 }), roles: [] });
 });
 
-// The merged program holds `packages/a/away.ts`, but knip's population does not, so the build never walks it.
-test("a reference in a file the build did not walk is unwalked, not a gap", TIMEOUT, async ({ plantedTree }) => {
+// The merged program holds the planted package's root file, but knip's population does not: the build walks it as a
+// reader only, so its reference is placed like any other.
+test("a reference in a merged file outside the judged population is placed, not a gap", TIMEOUT, async ({ plantedTree }) => {
   const home = `${GRAPH_SOURCE}/home/a.ts`;
   const root = await plantedTree(
     graphTree({
@@ -235,7 +236,7 @@ test("a reference in a file the build did not walk is unwalked, not a gap", TIME
   );
   const report = await censusGraph(root, { sample: null }, () => undefined);
   expect(report.gaps).toEqual([]);
-  expect(report.sites).toEqual(counted({ placed: 2, unwalked: 1 }));
+  expect(report.sites).toEqual(counted({ placed: 3 }));
 });
 
 // x, y and z are read and w is only written, so w sits in an unread bucket: a sample of one asks w and one read member.

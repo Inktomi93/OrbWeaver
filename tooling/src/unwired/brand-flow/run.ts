@@ -1,22 +1,26 @@
-// The `pnpm brand-flow` verb: scan every world and write the JSON and the readable report under reports/brand-flow/.
+// The `pnpm brand-flow` verb: the brand-flow and optional-pairs lenses over one reference graph session, written as the
+// JSON and the readable report under reports/brand-flow/. `pnpm unwired all` runs the same lenses and writes the same
+// files through {@link writeBrandFlow}.
 
 import { closeSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
-import { EXIT } from "../floor/cli/exit-contract.ts";
-import { UsageError } from "../floor/cli/run-tool.ts";
-import type { GraphProfileReport, OptionalInventory, ProfileKind } from "../unwired/index.ts";
-import { FRESH_BUILD, optionalPairsGraph, PROFILES, profileKinds, profileLines } from "../unwired/index.ts";
-import { BrandFlowProfile } from "./profile.ts";
+import { EXIT } from "../../floor/cli/exit-contract.ts";
+import { UsageError } from "../../floor/cli/run-tool.ts";
+import type { OptionalInventory } from "../graph/optional-pairs.ts";
+import type { ProfileKind } from "../graph/options.ts";
+import { FRESH_BUILD, PROFILES, profileKinds } from "../graph/options.ts";
+import { profileLines } from "../graph/profile.ts";
+import { allGraph } from "../graph/scan.ts";
 import { rank, renderReport } from "./report.ts";
-import type { BrandFlowReport } from "./scan.ts";
-import { scanBrandFlow } from "./scan.ts";
+import type { BrandEdgeReport, BrandFlowReport } from "./scan.ts";
 
-const USAGE = `usage: pnpm brand-flow [--root=<dir>] [--out=<dir>] [--world=<tsconfig>]... [--profile[=<${PROFILES.join("|")}>[,...]]]`;
-const DEFAULT_OUT = "reports/brand-flow";
+const USAGE = `usage: pnpm brand-flow [--root=<dir>] [--out=<dir>] [--profile[=<${PROFILES.join("|")}>[,...]]]`;
+/** Where `pnpm brand-flow` writes its reports, under the tree's root. */
+export const BRAND_FLOW_OUT = "reports/brand-flow";
 // Where the compiler and Node profiles of a profiled run are written, under the run's output directory.
 const PROFILE_DIR = "profile";
-const FLAG = /^--(root|out|world|profile)(?:=(.+))?$/u;
+const FLAG = /^--(root|out|profile)(?:=(.+))?$/u;
 // `--profile` alone measures wall time, as it does for the unwired graph verbs.
 const BARE_PROFILE = PROFILES[0];
 
@@ -25,7 +29,7 @@ const BRAND_FLOW_LIMITS: readonly string[] = [
   "A widen is a brand handed to a slot whose type carries no brand; the receiver is not followed. A widen at a boundary is fine only where the receiver re-brands the string or reads it as that id, and the scan tells neither apart from a receiver that drops the id's meaning, except a re-brand by castId or a compare that the re-narrow pass links back to the widen. Judge a boundary widen by its receiver.",
   "A missing row is an id-named declaration typed string matched to a brand by its name (heuristic); a name no brand claims is listed as a generic id, not a defect.",
   "An optional pair lists two fields seen at separate production constructions with no observed production co-set. A spread, a computed name, a later mutation or input constructed outside the program can supply both. A test co-set is positive evidence to review. Inherited and mapped slots are grouped by the contextual type at their construction; unresolved union arms remain uncertain. A mapped copy is listed only where a reader takes one field or the other; a union member a sibling arm forbids or widens, and a Drizzle table's insert row or set value, are not listed. The pairs come from the reference graph over the merged program (`pnpm unwired`), so a world walked apart from it has no constructions here.",
-  "Each world scans only the files it is home to; a file in no tsconfig world (a codemod fixture, a script outside every world) is not scanned.",
+  "The brand edges are read in the merged program, which types each world's files as their own world does, then in each brand-flow world the merge leaves out, over the files the merged program does not hold; a file in no tsconfig world (a codemod fixture, a script outside every world) is not scanned.",
   "A slot a library declares is the library layer; what the library does with the string is not followed.",
 ];
 
@@ -36,8 +40,6 @@ const log = (line: string): void => {
 interface BrandFlowArgs {
   readonly root: string;
   readonly out: string;
-  /** The worlds to scan; every world when absent. A narrowed run's report is not the tree's. */
-  readonly worlds: readonly string[] | undefined;
   readonly profile: readonly ProfileKind[] | null;
 }
 
@@ -53,23 +55,17 @@ function flagOf(arg: string): { readonly name: string; readonly given: string } 
 
 function parseArgs(argv: readonly string[]): BrandFlowArgs {
   const flags = new Map<string, string>();
-  const worlds: string[] = [];
   for (const arg of argv) {
     const { name, given } = flagOf(arg);
-    if (name !== "world" && flags.has(name)) {
+    if (flags.has(name)) {
       throw new UsageError(`${arg}: --${name} given twice\n${USAGE}`);
     }
-    if (name === "world") {
-      worlds.push(given);
-    } else {
-      flags.set(name, given);
-    }
+    flags.set(name, given);
   }
   const root = resolve(flags.get("root") ?? process.cwd());
   return {
     root,
-    out: resolve(root, flags.get("out") ?? DEFAULT_OUT),
-    worlds: worlds.length === 0 ? undefined : worlds,
+    out: resolve(root, flags.get("out") ?? BRAND_FLOW_OUT),
     profile: profileKinds(flags.get("profile") ?? null),
   };
 }
@@ -147,71 +143,43 @@ function writeReport(out: string, report: BrandFlowReport, ranked: ReturnType<ty
   return statSync(target).size;
 }
 
-// Where the optional-pairs graph session writes its profiles, under the run's profile directory.
-const OPTIONAL_PAIRS_PROFILE = "optional-pairs";
-
-const edgeCounts = (edges: Pick<BrandFlowReport, "worlds" | "scanned" | "mints" | "widens">): ReadonlyMap<string, number> =>
-  new Map([
-    ["worlds", edges.worlds.length],
-    ["files", edges.scanned.files],
-    ["mints", edges.mints.length],
-    ["widens", edges.widens.length],
-  ]);
-
-// The scan's profile, then the optional-pairs graph session's under its own heading, then the run's bound: the two run
-// one after the other, so no moment held more than the larger of their bounds.
-function logProfiles(scanned: GraphProfileReport, graph: GraphProfileReport | null): void {
-  for (const line of profileLines(scanned)) {
-    log(line);
-  }
-  if (graph === null) {
-    return;
-  }
-  log("profile session optional-pairs graph (the merged program):");
-  for (const line of profileLines(graph)) {
-    log(line);
-  }
-  const bounds = [scanned.memory.combinedBoundMb, graph.memory.combinedBoundMb];
-  const measured = bounds.every((bound) => bound !== null);
-  log(`profile run memory bound=${measured ? `${String(Math.max(...bounds.map(Number)))}MB` : `unmeasured on ${process.platform}`}`);
-}
-
-export async function runBrandFlow(argv: readonly string[]): Promise<number> {
-  const { root, out, worlds, profile: kinds } = parseArgs(argv);
-  const profileDir = join(out, PROFILE_DIR);
-  using profile = kinds === null ? null : await BrandFlowProfile.start(kinds, profileDir, root);
-  if (worlds !== undefined) {
-    log(`scan narrowed to ${worlds.join(", ")}: this report is not the tree's`);
-  }
-  const { plugins, ...edges } = scanBrandFlow({ root, log, profile, ...(worlds === undefined ? {} : { worlds }) });
-  // The scan's profile ends before the graph session starts its own: one Node heap sampler at a time, and the graph's
-  // compiler is measured by the session that opens it.
-  const scanned = profile === null ? null : await profile.finish(edgeCounts(edges));
-  const graph = await optionalPairsGraph(
-    root,
-    log,
-    plugins,
-    kinds === null ? FRESH_BUILD : { ...FRESH_BUILD, profile: { kinds, dir: join(profileDir, OPTIONAL_PAIRS_PROFILE) } },
-  );
-  if (scanned !== null) {
-    logProfiles(scanned, graph.session.profile);
-  }
-  const { optionalGroups, optionalAlternatives, optionalWitnesses, optionalWitnessSets } = graph;
-  const report: BrandFlowReport = { ...edges, optionalGroups, optionalAlternatives, optionalWitnesses, optionalWitnessSets };
+/** Write the brand-flow reports under `out` from the brand-flow and optional-pairs lenses of one session. */
+export function writeBrandFlow(out: string, edges: BrandEdgeReport, inventory: OptionalInventory, note: (line: string) => void): void {
+  const { plugins: _plugins, ...brand } = edges;
+  const { optionalGroups, optionalAlternatives, optionalWitnesses, optionalWitnessSets } = inventory;
+  const report: BrandFlowReport = { ...brand, optionalGroups, optionalAlternatives, optionalWitnesses, optionalWitnessSets };
   const ranked = rank(report);
   mkdirSync(out, { recursive: true });
   const summary = summaryOf(report);
   const summaryPath = join(out, "optional-summary.json");
   writeFileSync(summaryPath, JSON.stringify(summary, null, 1));
-  log(
+  note(
     `optional groups=${summary.groups} fields=${summary.fields} pairs=${summary.pairs} witnesses=${summary.witnesses} memberships=${summary.setMemberships}; ${summaryPath}`,
   );
   const bytes = writeReport(out, report, ranked);
-  log(`brand-flow.json bytes=${bytes}`);
+  note(`brand-flow.json bytes=${bytes}`);
   writeFileSync(join(out, "brand-flow.md"), `${renderReport(report, ranked)}\n## Limits\n\n${BRAND_FLOW_LIMITS.map((limit) => `- ${limit}`).join("\n")}\n`);
-  log(
+  note(
     `scanned=${report.scanned.files} mints=${report.mints.length} widens=${report.widens.length} renarrows=${report.renarrows.length} missing=${report.missing.length} crossBrand=${report.crossBrand.length} doubleCounted=${report.scanned.doubleCounted} written to ${out}`,
   );
-  log(["limits: what this scan cannot see", ...BRAND_FLOW_LIMITS.map((limit) => `- ${limit}`)].join("\n"));
+  note(["limits: what this scan cannot see", ...BRAND_FLOW_LIMITS.map((limit) => `- ${limit}`)].join("\n"));
+}
+
+/** The lenses `pnpm brand-flow` runs, which together make its reports. */
+export const BRAND_FLOW_LENSES = ["brand-flow", "optional-pairs"] as const;
+
+export async function runBrandFlow(argv: readonly string[]): Promise<number> {
+  const { root, out, profile: kinds } = parseArgs(argv);
+  const all = await allGraph({ root, ledger: [], log }, BRAND_FLOW_LENSES, kinds === null ? FRESH_BUILD : { profile: { kinds, dir: join(out, PROFILE_DIR) } });
+  const { "brand-flow": edges, "optional-pairs": inventory } = all.reports;
+  if (edges === undefined || inventory === undefined) {
+    throw new Error("the brand-flow session ran without its lenses");
+  }
+  if (all.session.profile !== null) {
+    for (const line of profileLines(all.session.profile)) {
+      log(line);
+    }
+  }
+  writeBrandFlow(out, edges, inventory, log);
   return EXIT.clean;
 }

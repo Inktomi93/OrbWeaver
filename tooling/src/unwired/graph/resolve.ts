@@ -226,6 +226,35 @@ export function* answer<T>(value: T): APIRequestGenerator<T> {
   return value;
 }
 
+// The NativeWorld batch helpers as request generators, so a walker asks them inside a batch of its callers. One list
+// is one array-form request; a list a caller builds per file or per site stays far under the wire's page.
+
+/** `NativeWorld.typesAt` inside a request generator. */
+export function* typesAtOf(world: NativeWorld, nodes: readonly Node[]): APIRequestGenerator<Type[]> {
+  return nodes.length === 0 ? [] : yield* world.checker.getTypeAtLocation.gen(nodes);
+}
+
+/** `NativeWorld.symbolsAt` inside a request generator: each node's symbol, an import alias followed. */
+export function* symbolsAtOf(world: NativeWorld, nodes: readonly Node[]): APIRequestGenerator<(NativeSymbol | undefined)[]> {
+  const found = nodes.length === 0 ? [] : yield* world.checker.getSymbolAtLocation.gen(nodes);
+  return yield* allOf(found.map((symbol) => aliasTarget(world.checker, symbol)));
+}
+
+/** `NativeWorld.shorthandValues` inside a request generator. */
+export function* shorthandValuesOf(world: NativeWorld, nodes: readonly Node[]): APIRequestGenerator<(NativeSymbol | undefined)[]> {
+  const { checker } = world;
+  return yield* allOf(
+    nodes.map(function* (node): APIRequestGenerator<NativeSymbol | undefined> {
+      return yield* aliasTarget(checker, yield* checker.getShorthandAssignmentValueSymbol.gen(node));
+    }),
+  );
+}
+
+/** Whether any of the declarations was loaded from the package `name`: one entry of `NativeWorld.fromPackage`. */
+export function* fromPackageOf(world: NativeWorld, handles: readonly NodeHandle[], name: string): APIRequestGenerator<boolean> {
+  return (yield* allOf(handles.map((handle) => world.packageOf(handle)))).includes(name);
+}
+
 /** A type node with its parentheses removed. */
 export const unparenType = (node: TypeNode): TypeNode => {
   let at = node;
@@ -534,6 +563,12 @@ export class Resolver {
    * instantiated member), the target it was instantiated from.
    */
   declarations(symbols: readonly (NativeSymbol | undefined)[]): DeclKey[][] {
+    const [keys = []] = this.#world.batch([this.declarationsOf(symbols)]);
+    return keys;
+  }
+
+  /** {@link Resolver.declarations} inside a request generator. */
+  *declarationsOf(symbols: readonly (NativeSymbol | undefined)[]): APIRequestGenerator<DeclKey[][]> {
     const handles = symbols.map((): NodeHandle[] => []);
     let pending = symbols.flatMap((symbol, at) => (symbol === undefined ? [] : [{ at, symbol, seen: new Set<number>() }]));
     const { checker } = this.#world;
@@ -548,13 +583,13 @@ export class Resolver {
       for (const { at, symbol } of pending) {
         handles[at]?.push(...symbol.declarations.filter((handle) => this.ours(handle)));
       }
-      const steps = this.#world.batch(pending.map(({ symbol }) => meaningStep(checker, symbol)));
+      const steps = yield* allOf(pending.map(({ symbol }) => meaningStep(checker, symbol)));
       pending = pending.flatMap(({ at, symbol, seen }, step) => {
         const next = steps[step];
         return next === undefined || next.id === symbol.id ? [] : [{ at, symbol: next, seen }];
       });
     }
-    this.handleKeys(handles.flat());
+    yield* allOf([...new Set(handles.flat())].map((handle) => this.handleKey(handle)));
     return handles.map((list) => [...new Set(list.flatMap((handle) => this.#cachedKey(handle)))]);
   }
 
@@ -880,7 +915,8 @@ export class Resolver {
   // table a row on the level is, and the tuple an alias on the level spells it in; and where each name's branch ended.
   *#levelHomes(level: readonly Type[], live: LiveNames, ownCount: boolean): APIRequestGenerator<LevelHomes> {
     const { checker } = this.#world;
-    const asks = level.flatMap((type, at) => [...live].flatMap(([name, on]) => (on.has(type.id) ? [{ type, at, name }] : [])));
+    const riders = ridersByType(live);
+    const asks = level.flatMap((type, at) => (riders.get(type.id) ?? []).map((name) => ({ type, at, name })));
     const props = yield* allOf(asks.map((ask) => propertyNamed(checker, ask.type, ask.name)));
     const homes: LevelHomes = { carries: level.map(() => new Set<string>()), found: new Map(), ended: new Map(), stops: new Map(), spelled: [] };
     for (const [x, ask] of asks.entries()) {
@@ -934,13 +970,14 @@ export class Resolver {
 
   // Expand each live type once: in full where a live name still rides it or it composes types, else its arguments.
   *#grow(level: readonly Type[], live: LiveNames, carries: readonly ReadonlySet<string>[], depth: number): APIRequestGenerator<readonly (readonly Type[])[]> {
+    const riders = ridersByType(live);
     return yield* allOf(
       level.map((type, at) => {
-        const riding = [...live].filter(([, on]) => on.has(type.id));
+        const riding = riders.get(type.id) ?? [];
         if (riding.length === 0) {
           return answer<readonly Type[]>([]);
         }
-        const full = depth === 0 || riding.some(([name]) => carries[at]?.has(name) === true) || composes(type);
+        const full = depth === 0 || riding.some((name) => carries[at]?.has(name) === true) || composes(type);
         return this.relatedTypes(type, full ? "full" : "args");
       }),
     );
@@ -1820,6 +1857,17 @@ function slotOf(key: Node): Slot {
     }
     at = at.parent;
   }
+}
+
+// The live names riding each type, in the names' order: a level asks per type, not per name and type.
+function ridersByType(live: LiveNames): ReadonlyMap<number, readonly string[]> {
+  const riders = new Map<number, string[]>();
+  for (const [name, on] of live) {
+    for (const id of on) {
+      riders.getOrInsertComputed(id, () => []).push(name);
+    }
+  }
+  return riders;
 }
 
 function rootOf(at: Node, parent: Node): SlotRoot | null {

@@ -33,6 +33,8 @@ import { all, SymbolFlags } from "@typescript/native/sync";
 import { GLOBAL_OBJECT_NAMES, GLOBAL_OBJECTS, REFLECT } from "../../floor/shared-facts/cast-stand-ins.ts";
 import type { NativeWorld } from "../native.ts";
 import { hasFlag, isPlatform, propertiesNamed, sameNode } from "../native.ts";
+import type { LensVisitor } from "./walk.ts";
+import { walkVisitors } from "./walk.ts";
 
 /** The package whose declarations make a call a validator, a builder a schema and a `satisfies` reference a twin. */
 export const ZOD_PACKAGE = "zod";
@@ -377,8 +379,14 @@ const settledNames = (declared: ReadonlyMap<string, readonly Library[]>, collect
   },
 });
 
-// Every name node of a world's files at a collected position, by how its declaration is found.
-function collectedNames(world: NativeWorld): { readonly bySymbol: readonly Node[]; readonly byContext: readonly (Node & { readonly text: string })[] } {
+/** Every name node of a world's files at a collected position, by how its declaration is found. */
+export interface CollectedNames {
+  readonly bySymbol: readonly Node[];
+  readonly byContext: readonly (Node & { readonly text: string })[];
+}
+
+/** The library-name positions of every file a walk hands it; syntax alone, so it runs before any name settles. */
+export function libraryNameVisitor(): LensVisitor<CollectedNames> {
   const bySymbol: Node[] = [];
   const byContext: (Node & { readonly text: string })[] = [];
   const visit = (node: Node): void => {
@@ -388,24 +396,34 @@ function collectedNames(world: NativeWorld): { readonly bySymbol: readonly Node[
     } else if (position === "contextual" && isIdentifier(node)) {
       byContext.push(node);
     }
-    node.forEachChild(visit);
   };
-  for (const source of world.files) {
-    source.forEachChild(visit);
-  }
-  return { bySymbol, byContext };
+  return { enter: () => visit, done: () => ({ bySymbol, byContext }) };
 }
 
 const SETTLED = new WeakMap<NativeWorld, LibraryNames>();
 
-/** The world's settled library names, collected and resolved on first ask.
+/** The world's settled library names, collected on a walk of its own and resolved on first ask, unless the build's
+ *  pre-pass settled them first.
  *  @remarks Settling runs batches, so ask it first outside any request generator; the graph build does before its walk. */
 export function libraryNames(world: NativeWorld): LibraryNames {
   const known = SETTLED.get(world);
   if (known !== undefined) {
     return known;
   }
-  const { bySymbol, byContext } = collectedNames(world);
+  const visitor = libraryNameVisitor();
+  walkVisitors(
+    world.files.map((source) => ({ file: world.fileOfSource(source), source })),
+    [visitor],
+  );
+  return settleLibraryNames(world, visitor.done());
+}
+
+/** Resolve the collected names of `world` to the libraries that declare them, once, and keep them for the world. */
+export function settleLibraryNames(world: NativeWorld, { bySymbol, byContext }: CollectedNames): LibraryNames {
+  const known = SETTLED.get(world);
+  if (known !== undefined) {
+    return known;
+  }
   const symbols = world.symbolsAt(bySymbol);
   const members = world.batch(byContext.map((key) => contextualMembers(world, key)));
   const names = [...bySymbol, ...byContext];

@@ -5,7 +5,8 @@
 import { join, relative } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { TEST_WORLDS, worldSpecs } from "@orb/tooling/floor/testing/test-worlds";
+import { TEST_WORLDS } from "@orb/tooling/floor/testing/test-world-names";
+import { worldSpecs } from "@orb/tooling/floor/testing/test-worlds";
 import { ESLint } from "eslint";
 import ts from "typescript";
 import { parse } from "yaml";

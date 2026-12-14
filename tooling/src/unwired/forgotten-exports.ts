@@ -115,7 +115,7 @@ export function forgottenDoorExports(world: LoadedWorld): readonly ForgottenExpo
   const { exported, all } = shapesOf(world);
   const byKey = new Map<string, Shape[]>();
   for (const shape of all) {
-    byKey.set(shape.key, [...(byKey.get(shape.key) ?? []), shape]);
+    byKey.getOrInsert(shape.key, []).push(shape);
   }
   const found: ForgottenExport[] = [];
   for (const shape of exported) {

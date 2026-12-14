@@ -327,3 +327,24 @@ test("a partial select's row ends its tie walk at no table, and a twin table's r
     cut: takeRowTally(world).counts.get(ROW_COUNTS.cut) ?? 0,
   }).toEqual({ tables: ["", "cards", "notes"], cut: 0 });
 });
+
+// A walk that ties a table passed through the row type on its way, so the row asked after it still ties to its table:
+// only a walk that tied nothing marks the types it met as reaching no table.
+test("a row type a finished tie walk passed through ties to its table when asked after", { timeout: 180_000 }, async ({ plantedTree }) => {
+  using world = NativeWorld.open(await realRowsTree(plantedTree), WORLD);
+  const file = world.files.find((planted) => world.siteOf(planted).file === REAL_FILE);
+  const receivers = new Map<string, Node>();
+  const visit = (node: Node): void => {
+    if (isPropertyAccessExpression(node) && ["tone", "title"].includes(node.name.text)) {
+      receivers.set(node.name.text, node.expression);
+    }
+    node.forEachChild(visit);
+  };
+  file?.forEachChild(visit);
+  // `tone` reads a `Partial<Note>`, whose walk reaches `Note`; `title` reads the `Note` itself, asked in a later round
+  const tablesAt = (name: string): string[] =>
+    world
+      .batch(world.typesAt([receivers.get(name)].filter((node) => node !== undefined)).map((type) => rowTablesOf(world, type)))
+      .map((tied) => tied.map(({ binding }) => binding).join(","));
+  expect([...tablesAt("tone"), ...tablesAt("title")]).toEqual(["notes", "notes"]);
+});

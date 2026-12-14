@@ -1,7 +1,7 @@
 // Closed vocabularies: string-typed kind, status and role fields, and the literal values the code gives or tests them
 // against. A value is observed when an object literal sets the field, an assignment writes it, a comparison tests it,
 // or a switch on it has a `case`. Nothing here judges a field closed; it reports the values so a person can.
-import type { Node, SourceFile } from "@typescript/native/ast";
+import type { Node } from "@typescript/native/ast";
 import {
   isBinaryExpression,
   isCaseClause,
@@ -17,8 +17,9 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
-import type { NativeWorld } from "../unwired/index.ts";
-import { isProduction, propertiesNamed } from "../unwired/index.ts";
+import type { NativeWorld } from "../native.ts";
+import { propertiesNamed } from "../native.ts";
+import { isProductSource } from "../worlds.ts";
 import type { DeclInfo } from "./decl.ts";
 import { declInfo, shortText, siteKey, symbolInfo, whereOf } from "./decl.ts";
 import { fieldDeclared } from "./declared.ts";
@@ -97,23 +98,24 @@ const isVocabDeclaration = (node: Node): boolean =>
   isIdentifier(node.name) &&
   VOCAB_NAME.test(node.name.text);
 
-function gatherVocab(files: readonly SourceFile[]): { readonly declarations: Node[]; readonly seen: Seen[] } {
-  const declarations: Node[] = [];
-  const seen: Seen[] = [];
-  const visit = (node: Node): void => {
+/** The vocabulary syntax of the files a walk hands its visit: string-field declarations and literal assignments,
+ *  comparisons and cases. */
+export interface VocabSyntax {
+  readonly declarations: Node[];
+  readonly seen: Seen[];
+}
+
+/** The visit that adds each node's vocabulary syntax to `out`. */
+export function vocabVisit(out: VocabSyntax): (node: Node) => void {
+  return (node) => {
     const observed = observedAt(node);
     if (observed !== undefined) {
-      seen.push(observed);
+      out.seen.push(observed);
     }
     if (isVocabDeclaration(node)) {
-      declarations.push(node);
+      out.declarations.push(node);
     }
-    node.forEachChild(visit);
   };
-  for (const file of files) {
-    file.forEachChild(visit);
-  }
-  return { declarations, seen };
 }
 
 // A type-position property is a string when its type says so; a schema field is one when built from `z.string()`.
@@ -130,17 +132,19 @@ function stringFields(world: NativeWorld, reader: TypeReader, declarations: read
 export function joinVocab(records: readonly VocabRecords[]): VocabField[] {
   const observed = new Map<string, VocabObservation[]>();
   for (const observation of records.flatMap((record) => record.observations)) {
-    observed.set(observation.field, [...(observed.get(observation.field) ?? []), observation]);
+    observed.getOrInsertComputed(observation.field, () => []).push(observation);
   }
   const fields = new Map(records.flatMap((record) => record.declarations).map((field) => [field.site, field]));
   const distinct = (values: Iterable<string>): string[] => [...new Set(values)].sort((a, b) => a.localeCompare(b));
   return [...fields.values()]
-    .filter((field) => isProduction(field.file))
+    .filter((field) => isProductSource(field.file))
     .map((field): VocabField => {
       const seen = observed.get(field.site) ?? [];
-      const production = distinct(seen.filter((site) => isProduction(site.file)).map((site) => site.value));
-      const testValues = distinct(seen.map((site) => site.value).filter((value) => !production.includes(value)));
-      const count = (how: VocabObservation["how"]): number => seen.filter((site) => site.how === how).length;
+      const production = distinct(seen.filter((site) => isProductSource(site.file)).map((site) => site.value));
+      const inProduction = new Set(production);
+      const testValues = distinct(seen.map((site) => site.value).filter((value) => !inProduction.has(value)));
+      const counts = Map.groupBy(seen, (site) => site.how);
+      const count = (how: VocabObservation["how"]): number => counts.get(how)?.length ?? 0;
       return { ...field, values: production, testValues, assigned: count("assigned"), compared: count("compared"), cased: count("case") };
     })
     .sort((a, b) => b.values.length - a.values.length || a.file.localeCompare(b.file) || a.line - b.line);
@@ -158,8 +162,7 @@ function* declarationOf(world: NativeWorld, { at, name }: Seen): APIRequestGener
 }
 
 /** The string-typed kind, status and role fields of a world's home files, and every literal seen against one. */
-export function collectVocab(world: NativeWorld, reader: TypeReader, files: readonly SourceFile[]): VocabRecords {
-  const { declarations, seen } = gatherVocab(files);
+export function collectVocab(world: NativeWorld, reader: TypeReader, { declarations, seen }: VocabSyntax): VocabRecords {
   const fields = stringFields(world, reader, declarations);
   const resolved = world.batch(seen.map((one) => declarationOf(world, one)));
   return {

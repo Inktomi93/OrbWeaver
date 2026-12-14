@@ -3,7 +3,8 @@
 import type { Node, SyntaxKind } from "@typescript/native/ast";
 import { isBindingElement, isVariableDeclaration } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
-import type { NativeWorld } from "../unwired/index.ts";
+import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
+import type { NativeWorld } from "../native.ts";
 import { nameOf, ownerOf } from "./syntax.ts";
 import type { Where } from "./types.ts";
 
@@ -21,18 +22,9 @@ function pkgOf(file: string): string {
   return top === "packages" && second !== undefined ? second : (top ?? "other");
 }
 
-const lineStarts = new WeakMap<object, readonly number[]>();
-
-function lineOf(node: Node): number {
-  const source = node.getSourceFile();
-  const starts = lineStarts.getOrInsertComputed(source, () => [0, ...[...source.text.matchAll(/\n/gu)].map((match) => match.index + 1)]);
-  const position = node.getStart(source);
-  return starts.findLastIndex((start) => start <= position) + 1;
-}
-
 export function whereOf(world: NativeWorld, node: Node): Where {
   const { file, position } = world.siteOf(node);
-  return { file, line: lineOf(node), pkg: pkgOf(file), position };
+  return { file, line: editorLineOf(node.getSourceFile(), position), pkg: pkgOf(file), position };
 }
 
 /** A node's text on one line, cut to a width a report row holds. */

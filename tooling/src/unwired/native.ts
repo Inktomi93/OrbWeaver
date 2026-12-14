@@ -49,6 +49,7 @@ import {
   isShorthandPropertyAssignment,
   isSourceFile,
   isStringLiteral,
+  isVariableDeclaration,
   SyntaxKind,
 } from "@typescript/native/ast";
 import type {
@@ -71,6 +72,7 @@ import { API, all, isRemoteNode, SymbolFlags } from "@typescript/native/sync";
 import { isLibrarySource, packageNameOf } from "../brand-names/index.ts";
 import { spawnedChild } from "../floor/process/proc.ts";
 import { editorLineOf } from "../floor/typescript/editor-lines.ts";
+import { moduleSpecifiers } from "../floor/typescript/import-graph.ts";
 import { workspacePackageRoots } from "../package-effects/index.ts";
 import type { Site } from "./classify.ts";
 import { bridgedConfigText, MERGED_CONFIG, mergedConfigText, WorldConfigs } from "./worlds.ts";
@@ -228,6 +230,12 @@ export function hasFlag(flags: number, flag: number): boolean {
   return (flags & flag) !== 0;
 }
 
+/** One reference to a function of ours: the name, and the call it is the callee of, when it is one. */
+export interface CallUsage {
+  readonly name: Node;
+  readonly call: Node | undefined;
+}
+
 /** A world's source files, and the root files its config names rather than reaches through imports. */
 export interface WorldFiles {
   readonly held: ReadonlySet<string>;
@@ -320,6 +328,10 @@ export class NativeWorld implements Disposable {
   readonly #fileOfPath: ReadonlyMap<string, string>;
   readonly #sourceOf: ReadonlyMap<string, SourceFile>;
   readonly #answers = new Map<string>();
+  // Each function's references, by the function's node: kept past releaseAnswers, since keys, held texts and the value
+  // tracer ask the callers of the same functions again and again.
+  readonly #usages = new Map<string, readonly CallUsage[]>();
+  #resolvedImports: ReadonlyMap<string, readonly (string | undefined)[]> | null = null;
   readonly #workspace: ReadonlySet<string>;
   readonly #stats = { batches: 0, rounds: 0, sent: 0, memoHits: 0, ms: 0 };
   // True while a batch settles: a generator that re-enters the world would read the outer round's answers around itself.
@@ -379,6 +391,28 @@ export class NativeWorld implements Disposable {
     const world = new NativeWorld(root, { config: program.config, text: program.textOf(worldConfigs) }, { api, worldConfigs }, declaration);
     opening.move();
     return world;
+  }
+
+  /** The file each module specifier of each program file resolves to, by the file's absolute name, in
+   *  `moduleSpecifiers` order; undefined where the program resolves none. Resolved once in one batch and kept for the
+   *  world's life, past {@link NativeWorld.releaseAnswers}, since a resolution never changes in one program. */
+  resolvedImports(): ReadonlyMap<string, readonly (string | undefined)[]> {
+    if (this.#resolvedImports !== null) {
+      return this.#resolvedImports;
+    }
+    const edges = this.files.flatMap((source) => moduleSpecifiers(source).map((specifier) => ({ from: source.fileName, specifier })));
+    const resolved = this.batch(edges.map(({ from, specifier }) => this.program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)));
+    const table = new Map<string, (string | undefined)[]>(this.files.map((source) => [source.fileName, []]));
+    for (const [at, { from }] of edges.entries()) {
+      table.get(from)?.push(resolved[at]?.resolvedFileName);
+    }
+    this.#resolvedImports = table;
+    return table;
+  }
+
+  /** The tree the world's program reads, as an absolute directory. */
+  get root(): string {
+    return this.#root;
   }
 
   get stats(): WorldStats {
@@ -518,6 +552,13 @@ export class NativeWorld implements Disposable {
     return results;
   }
 
+  /** Drop every remembered answer once there are more than `limit` of them. */
+  releaseAnswersPast(limit: number): void {
+    if (this.#answers.size > limit) {
+      this.releaseAnswers();
+    }
+  }
+
   /** Drop every remembered answer. A whole-program walk calls this as it moves on from a file: each answer holds the
    *  compiler's decoded response, and a walk's answers kept for the world's life outgrow the walk's own facts many times
    *  over. The facts a later file needs again live in the callers' id-keyed tables; a repeat ask crosses again. */
@@ -644,6 +685,14 @@ export class NativeWorld implements Disposable {
     }
   }
 
+  /** The program's parse of each repository-relative file it loads, in one batch: a declaration file the world's filter
+   *  leaves out of {@link NativeWorld.files} is still the program's. A file the program does not load is skipped. */
+  programSources(files: readonly string[]): SourceFile[] {
+    return this.batch(files.map((file) => this.program.getSourceFile.gen(resolve(this.#root, file)))).flatMap((source) =>
+      source === undefined ? [] : [source],
+    );
+  }
+
   /** Whether the world holds the repository-relative file. */
   has(file: string): boolean {
     return this.#sourceOf.has(file);
@@ -677,6 +726,29 @@ export class NativeWorld implements Disposable {
     const spelling = [...this.#sourceOf].filter(([, source]) => source.text.includes(member.name)).map(([file]) => resolve(this.#root, file));
     const found = yield* all(...spelling.map((file) => this.checker.getReferencesToSymbolInFile.gen(file, member)));
     return [{ definition, symbol: member, references: found.flat() }];
+  }
+
+  /** Every reference to a function of ours but its declaration's own name, each with the call it is the callee of. A
+   *  function a variable or a property holds is called through that holder. */
+  *callUsagesOf(fn: Node): APIRequestGenerator<readonly CallUsage[]> {
+    const key = nodeKey(fn);
+    const known = this.#usages.get(key);
+    if (known !== undefined) {
+      return known;
+    }
+    const target = (isArrowFunction(fn) || isFunctionExpression(fn)) && (isVariableDeclaration(fn.parent) || isPropertyAssignment(fn.parent)) ? fn.parent : fn;
+    const usages = yield* this.signatureUsage(target);
+    const names = yield* all(...usages.map((usage) => usage.name.resolve.gen()));
+    const called = usages.flatMap((usage, at) => (usage.call === undefined ? [] : [{ at, handle: usage.call }]));
+    const resolved = yield* all(...called.map(({ handle }) => handle.resolve.gen()));
+    const calls = new Map(called.map(({ at }, y) => [at, resolved[y]]));
+    // the declaration's own name is listed among its usages; it hands the function nothing
+    const found = names.flatMap((name, at) => {
+      const call = calls.get(at);
+      return name === undefined || (call === undefined && sameNode(name.parent, target)) ? [] : [{ name, call }];
+    });
+    this.#usages.set(key, found);
+    return found;
   }
 
   /** Every reference to the function a declaration names, each with the call that invokes it when one does. */
@@ -780,8 +852,6 @@ export function* slotProperties(checker: Checker, type: Type, name: string): API
 export function declarationKeys(symbol: NativeSymbol): readonly string[] {
   return symbol.declarations.map((handle) => `${handle.path}#${handle.index}`);
 }
-
-/** Whether every declaration of a symbol sits under a package path, as a library's own members do. */
 
 /** A name in a property position: an identifier or a plain string key. */
 export type PropertyName = Identifier | StringLiteral | NoSubstitutionTemplateLiteral;

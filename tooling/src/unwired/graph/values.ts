@@ -79,7 +79,11 @@ interface Frame {
 }
 
 const STEP_KEYS: Readonly<Record<Exclude<PathStep["kind"], "member">, string>> = { element: "[]", value: "<>" };
-const parameterKey = (fn: Node, index: number): string => `${nodeKey(fn)}#${String(index)}`;
+// A node's key, spelled once per node: a walk keys every frame of every step, and nodeKey climbs to the file each time.
+const NODE_KEYS = new WeakMap<Node, string>();
+const keyOfNode = (node: Node): string => NODE_KEYS.getOrInsertComputed(node, () => nodeKey(node));
+
+const parameterKey = (fn: Node, index: number): string => `${keyOfNode(fn)}#${String(index)}`;
 const pathKey = (path: Path): string => path.map((step) => (step.kind === "member" ? `.${step.name}` : STEP_KEYS[step.kind])).join("");
 
 // The type one path step reaches from a value's type: a member's, a list's element, a keyed collection's `get` result.
@@ -157,8 +161,6 @@ export const TRACE_COUNTS = {
  */
 export class ValueTracer {
   readonly #state: GraphState;
-  // Every argument our calls hand each parameter, by the parameter's declaration keys.
-  readonly #arguments = new Map<string, Expression[]>();
   // Per value node: its type, the declaration it names, whether it is a list. Per call: the function of ours it calls.
   readonly #types = new Map<string, Type>();
   readonly #named = new Map<string, Named | null>();
@@ -170,16 +172,6 @@ export class ValueTracer {
 
   constructor(state: GraphState) {
     this.#state = state;
-  }
-
-  /** Note an argument a call hands the parameter whose declaration keys are `parameter`. */
-  argument(parameter: string, node: Expression): void {
-    const list = this.#arguments.get(parameter);
-    if (list === undefined) {
-      this.#arguments.set(parameter, [node]);
-    } else {
-      list.push(node);
-    }
   }
 
   /** The types each request's value had where it still named a missing member, along the branches no bound cut. */
@@ -215,7 +207,7 @@ export class ValueTracer {
 
   // Whether a step is new to its walk and inside its budget; a step past the budget stops the walk.
   #admitted({ node, path, stack, run }: Item): boolean {
-    const key = `${nodeKey(node)}${pathKey(path)}|${stack.map(({ call }) => nodeKey(call)).join(">")}`;
+    const key = `${keyOfNode(node)}${pathKey(path)}|${stack.map(({ call }) => keyOfNode(call)).join(">")}`;
     if (run.halted || run.seen.has(key)) {
       return false;
     }
@@ -352,8 +344,8 @@ export class ValueTracer {
   // A parameter of ours takes the argument of its function's innermost call in the walk's context, and the walk goes on
   // in the caller's context; with no context it takes every call's argument.
   #argumentSteps(item: Item, fn: Node, index: number, keys: readonly string[]): readonly Item[] {
-    const own = nodeKey(fn);
-    const at = item.stack.findLastIndex(({ callee }) => nodeKey(callee) === own);
+    const own = keyOfNode(fn);
+    const at = item.stack.findLastIndex(({ callee }) => keyOfNode(callee) === own);
     const frame = item.stack[at];
     if (frame !== undefined) {
       const argument = frame.call.arguments?.[index];
@@ -363,7 +355,7 @@ export class ValueTracer {
       this.#state.count(TRACE_COUNTS.unbound);
       return [];
     }
-    const handed = [...new Set(keys)].flatMap((key) => this.#arguments.get(key) ?? []);
+    const handed = [...new Set(keys)].flatMap((key) => this.#state.parameterArguments.get(key) ?? []);
     this.#state.count(TRACE_COUNTS.fanOut, handed.length);
     return handed.map((argument) => ({ ...item, node: unwrap(argument) }));
   }

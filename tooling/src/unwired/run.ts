@@ -29,6 +29,7 @@ import { EXIT } from "../floor/cli/exit-contract.ts";
 import { describeThrown, UsageError } from "../floor/cli/run-tool.ts";
 import { execGit, runGit } from "../floor/git/git.ts";
 import { processEnvValue } from "../floor/process/process-env.ts";
+import { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, writeBrandFlow } from "./brand-flow/run.ts";
 import { COVERAGE_USAGE, runCoverage } from "./coverage.ts";
 import type { Verdict as SortVerdict } from "./field-sort.ts";
 import { VERDICTS as SORT_VERDICTS } from "./field-sort.ts";
@@ -112,7 +113,7 @@ const COVERAGE_VERB = "coverage";
 const POSITIVE_COUNT = /^[1-9]\d*$/u;
 /** The verb that deletes each finding in a throwaway snapshot. */
 const TRIAL_VERB = "graph-trial";
-const TRIAL_SYNOPSIS = `pnpm unwired ${TRIAL_VERB} --bucket=<${TRIAL_BUCKETS.join("|")}> [--bucket=<name>]... [--verdict=<${SORT_VERDICTS.join("|")}>]... [--limit=<n>] [--profile=<${PROFILES.join("|")}>[,...]] [--root=<dir>] [--out=<file>]`;
+const TRIAL_SYNOPSIS = `pnpm unwired ${TRIAL_VERB} --bucket=<${TRIAL_BUCKETS.join("|")}> [--bucket=<name>]... [--verdict=<${SORT_VERDICTS.join("|")}>]... [--limit=<n>] [--control] [--profile=<${PROFILES.join("|")}>[,...]] [--root=<dir>] [--out=<file>]`;
 const HITS_VERB = "hits";
 /** The verb that plans every site of a symbol or a type for a codemod. */
 const SITES_VERB = "graph-sites";
@@ -1534,11 +1535,10 @@ async function runGraphScan(args: GraphArgs, shared?: SharedRun): Promise<number
   const body = { ...graph, reviewed, deliberateRun: deliberateRun(args.root, graph.members.deliberate) };
   const path = write(args.root, args.out, body);
   const { members } = graph;
-  const open = new Set(reviewed.unwired);
   // A bucket lists only the rows no ruling names; the deliberate and judged rows follow it apart.
   const shown = (bucket: Bucket): readonly { readonly label: string; readonly note: string | null }[] => {
     if (!isMemberBucket(bucket)) {
-      return UNREVIEWED_BUCKETS.has(bucket) ? graph.analysis[bucket] : reviewed.unwired.filter((row) => row.kind === bucket && open.has(row));
+      return UNREVIEWED_BUCKETS.has(bucket) ? graph.analysis[bucket] : reviewed.unwired.filter((row) => row.kind === bucket);
     }
     const rows = bucket === "member-validated" ? members.validated : members.unwired.filter((row) => row.bucket === bucket);
     return rows.map(({ key, verdict, stored, note }) => ({ label: `${key}\t${verdict}${stored.length === 0 ? "" : `\tstored ${stored.join(",")}`}`, note }));
@@ -1687,6 +1687,8 @@ const TRIAL_USAGE = `usage: ${TRIAL_SYNOPSIS}`;
 // Beside the out file: each trial as its group lands, which a rerun of the same commit skips.
 const TRIAL_LEDGER_SUFFIX = ".trials.jsonl";
 const TRIAL_FLAG = /^--(root|out|bucket|verdict|limit|profile)=(.+)$/u;
+// A whole-product diagnostics pass that cross-checks the graph's dead units, off unless asked.
+const TRIAL_CONTROL_FLAG = "--control";
 
 interface TrialArgs {
   readonly root: string;
@@ -1698,6 +1700,7 @@ interface TrialArgs {
   readonly limit: number | null;
   /** The profiles asked for beside the wall timing every trial keeps; the compiler ones are written beside the report. */
   readonly profile: readonly ProfileKind[];
+  readonly control: boolean;
 }
 
 function trialLimit(limit: string | null): number | null {
@@ -1736,7 +1739,7 @@ function parseTrialArgs(argv: readonly string[]): TrialArgs {
   const buckets: TrialBucket[] = [];
   const verdicts: SortVerdict[] = [];
   const flags = new Map<string, string>();
-  for (const arg of argv) {
+  for (const arg of argv.filter((each) => each !== TRIAL_CONTROL_FLAG)) {
     takeTrialFlag(arg, { buckets, verdicts, flags });
   }
   if (buckets.length === 0) {
@@ -1750,6 +1753,7 @@ function parseTrialArgs(argv: readonly string[]): TrialArgs {
     verdicts,
     limit: trialLimit(flags.get("limit") ?? null),
     profile: profileKinds(flags.get(PROFILE_FLAG) ?? null) ?? [],
+    control: argv.includes(TRIAL_CONTROL_FLAG),
   };
 }
 
@@ -1768,7 +1772,7 @@ async function runGraphTrial(args: TrialArgs): Promise<number> {
   };
   let report: Awaited<ReturnType<typeof trialGraph>>;
   try {
-    report = await trialGraph(args.root, { buckets: args.buckets, verdicts: args.verdicts, limit: args.limit, ledger }, tracked, timed);
+    report = await trialGraph(args.root, { buckets: args.buckets, verdicts: args.verdicts, limit: args.limit, ledger, control: args.control }, tracked, timed);
   } catch (error) {
     // The trials that landed are kept with the failure, and a rerun of this commit skips them. They never met the literal
     // and blind passes, so the file names them `unsettled`: no count of a failed run's verdicts can pass for a result.
@@ -1825,7 +1829,9 @@ async function runGraphTrial(args: TrialArgs): Promise<number> {
       ? "literal search: no git index, so confirmed is the compile's word alone and no blind read is looked for"
       : `literal search scanned=${String(report.literalFiles)} tracked files`,
   );
-  log(`control ${sides.join(" ")} written to ${path}`);
+  const via = Object.entries(report.reach.via).map(([file, count]) => `${file}=${String(count)}`);
+  log(`snapshots=${String(report.reach.snapshots)} everywhere=${String(report.reach.everywhere)}${via.length === 0 ? "" : ` via ${via.join(" ")}`}`);
+  log(args.control ? `control ${sides.join(" ")} written to ${path}` : `written to ${path}; no control (--control runs it)`);
   return EXIT.clean;
 }
 
@@ -1852,6 +1858,10 @@ function parseAllArgs(argv: readonly string[]): { readonly root: string; readonl
   }
   const named = flags.get("lenses")?.split(",") ?? [...LENSES];
   const lenses = named.map((name) => oneOf("lenses", name, LENSES) ?? name).filter((name): name is LensName => LENSES.some((lens) => lens === name));
+  const paired = BRAND_FLOW_LENSES.filter((name) => lenses.includes(name));
+  if (paired.length === 1) {
+    throw new UsageError(`--lenses=${named.join(",")}: ${BRAND_FLOW_LENSES.join(" and ")} write one report together; ask both\n${ALL_USAGE}`);
+  }
   const root = resolve(flags.get("root") ?? process.cwd());
   const profile = flags.get("profile");
   const graph = parseGraphArgs("graph", [`--root=${root}`, ...(profile === undefined ? [] : [profile === "" ? "--profile" : `--profile=${profile}`])]);
@@ -1896,7 +1906,22 @@ function runLensVerb(name: LensName, root: string, graph: GraphArgs, shared: Sha
     case "procedures":
     case "columns":
       return runScan(parseArgs([name, `--root=${root}`]), name, shared);
+    case "brand-flow":
+      return Promise.resolve(writeBrandFlowLenses(root, shared));
+    case "optional-pairs":
+      // its rows are written with brand-flow's, into one report
+      return Promise.resolve(EXIT.clean);
   }
+}
+
+// The brand-flow reports from the shared run's two lenses, written as `pnpm brand-flow` writes them.
+function writeBrandFlowLenses(root: string, shared: SharedRun): number {
+  const { "brand-flow": edges, "optional-pairs": inventory } = shared.all.reports;
+  if (edges === undefined || inventory === undefined) {
+    throw new Error(`the shared run holds no ${BRAND_FLOW_LENSES.join(" and ")} reports`);
+  }
+  writeBrandFlow(join(root, BRAND_FLOW_OUT), edges, inventory, log);
+  return EXIT.clean;
 }
 
 // The verbs that read their own flags or run asynchronously: `hits` takes names, `coverage` runs the test suites with

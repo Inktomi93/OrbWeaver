@@ -2,11 +2,15 @@
 // `fields`, `params`, `unions` and `shapes` verbs what is dead inside live code, `codes` the error and refusal codes nothing
 // throws or no client branch names, `procedures` the tRPC procedures and HTTP routes no production code calls, `columns`
 // the Drizzle columns production never reads or writes, `ports` the port members that hand-restate another member,
-// `removed-keys` the removed contract keys a sender still writes, and `coverage` the production code no test run
-// executed. Never in CI, never a gate. The door loads no TypeScript 6 module, so the CLI imports it: the port census
+// `removed-keys` the removed contract keys a sender still writes, `coverage` the production code no test run
+// executed, and the brand-flow lens, run by `pnpm brand-flow`, where a branded id widens to a plain string. Never in CI, never a gate. The door loads no TypeScript 6 module, so the CLI imports it: the port census
 // and the lint rules' matcher load only inside the ports verb (D357).
 
 export type { Restatement } from "../eslint/index.ts";
+export type { RankedSite } from "./brand-flow/report.ts";
+export { rank, renderReport } from "./brand-flow/report.ts";
+export { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, runBrandFlow, writeBrandFlow } from "./brand-flow/run.ts";
+export type { BrandEdgeReport, BrandFlowReport } from "./brand-flow/scan.ts";
 export type { Analysis, Bucket, Finding, MemberBucket } from "./graph/analyse.ts";
 export { BUCKETS, MEMBER_BUCKETS } from "./graph/analyse.ts";
 export type { CensusReport, CensusShape, SiteClass } from "./graph/census.ts";
@@ -24,14 +28,12 @@ export type { OptionalInventory } from "./graph/optional-pairs.ts";
 export type { Ablation, GraphOptions, ProfileKind, Trace, WhyTarget } from "./graph/options.ts";
 export { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds } from "./graph/options.ts";
 export type { ParamsReport } from "./graph/params.ts";
-export { readPprof } from "./graph/pprof.ts";
 export type { ProceduresReport } from "./graph/procedures.ts";
-export type { CompilerProfile, GraphProfileReport } from "./graph/profile.ts";
-export { GraphProfile, PROFILE_PHASES, profileLines, summarizeNodeHeap } from "./graph/profile.ts";
+export { PROFILE_PHASES, profileLines } from "./graph/profile.ts";
 export type { Query, QueryAnswer } from "./graph/query.ts";
 export { QUERIES } from "./graph/query.ts";
 export type { RemovedKeysReport } from "./graph/removed-keys.ts";
-export type { AllReport, GraphScan, GraphSessionReport, GraphVerification, LensName, WithSession } from "./graph/scan.ts";
+export type { AllReport, GraphScan, GraphSessionReport, GraphVerification, LensCost, LensName, LensReports, WithSession } from "./graph/scan.ts";
 export {
   allGraph,
   censusGraph,
@@ -60,7 +62,6 @@ export type { Verdict, Verified } from "./graph/verify.ts";
 export { VERDICTS } from "./graph/verify.ts";
 export {
   COMPILER_CHANNEL,
-  COMPILER_ENDING_CHANNEL,
   compilerStartOf,
   constituents,
   DEFAULT_LIBRARY,

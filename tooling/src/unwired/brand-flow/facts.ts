@@ -4,9 +4,9 @@
 import { isLiteralTypeNode, isStringLiteral, isTypeAliasDeclaration, isTypeReferenceNode } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { TypeFlags } from "@typescript/native/sync";
-import { BRAND_MAKERS, brandOfLabel, brandOfPhantomKeys, isPhantomKey, TYPE_ID_BRANDS } from "../brand-names/index.ts";
-import type { NativeWorld } from "../unwired/index.ts";
-import { constituents, hasFlag } from "../unwired/index.ts";
+import { BRAND_MAKERS, brandOfLabel, brandOfPhantomKeys, isPhantomKey, TYPE_ID_BRANDS } from "../../brand-names/index.ts";
+import type { NativeWorld } from "../native.ts";
+import { constituents, hasFlag } from "../native.ts";
 
 /** The module whose `castId` constraint names the brand shape. */
 export const KIT_IDS = "packages/kit/src/ids/index.ts";
@@ -27,18 +27,19 @@ const hasAny = (flags: number, wanted: readonly number[]): boolean => wanted.som
 
 /** The constraint of `castId`'s type parameter in this world, or null when the world does not hold the ids module. */
 export function brandConstraint(world: NativeWorld): Type | null {
-  const source = world.files.find((file) => world.siteOf(file).file === KIT_IDS);
+  const source = world.source(KIT_IDS);
   if (source === undefined) {
     return null;
   }
   const { checker } = world;
-  const [module] = world.batch([checker.getSymbolOfSourceFile.gen(source.fileName)]);
-  const castId: NativeSymbol | undefined = module === undefined ? undefined : [...module.getExports().values()].find((symbol) => symbol.name === "castId");
-  if (castId === undefined) {
-    return null;
-  }
   const [constraint] = world.batch([
     (function* (): APIRequestGenerator<Type | undefined> {
+      const module = yield* checker.getSymbolOfSourceFile.gen(source.fileName);
+      const castId: NativeSymbol | undefined =
+        module === undefined ? undefined : (yield* module.getExports.gen()).values().find((symbol) => symbol.name === "castId");
+      if (castId === undefined) {
+        return undefined;
+      }
       const [signature] = yield* (yield* checker.getTypeOfSymbol.gen(castId)).getCallSignatures.gen();
       const [parameter] = signature === undefined ? [] : yield* signature.getTypeParameters.gen();
       return parameter === undefined ? undefined : yield* checker.getBaseConstraintOfType.gen(parameter);

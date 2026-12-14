@@ -1,14 +1,11 @@
 // The test worlds, each one typed program, and the reader of what a world's tsconfig names. The lint config, the
 // whole-tree lint parts and brand-flow read the list and the specs here, so a world's files are matched the same way by
-// each. The order is a ruling: a file two worlds name belongs to the earlier world. Every tsconfig read
+// each; the list itself lives in test-world-names.ts. Every tsconfig read
 // here goes through TypeScript 6's own parser, for the lint split and the ports census. The reference graph reads its
 // worlds on the TypeScript 7.1 API (tooling/src/unwired/worlds.ts WorldConfigs).
 import { join } from "node:path";
 import ts from "typescript";
 import { z } from "zod";
-
-/** The test worlds, the node world first. */
-export const TEST_WORLDS = ["tsconfig.node.json", "tsconfig.tests-dom.json", "tsconfig.tests-iso.json"] as const;
 
 /** One world's parsed tsconfig, as tsc resolves it through `extends`. `host` overrides how the parse reads the disk. */
 export function loadWorld(root: string, config: string, host: Partial<ts.ParseConfigHost> = {}): ts.ParsedCommandLine {

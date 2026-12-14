@@ -104,6 +104,20 @@ test("a file edited on disk after the program loaded is searched as the program 
   expect(hits.map(({ at, kind }) => `${at} ${kind}`)).toEqual([`${moved}:1 write`, `${moved}:2 read`]);
 });
 
+// The session compares a held file with the disk once per stat, so a file edited between two searches of one session is
+// compared again: the later search places its hit on the program's text, not on the edited disk's.
+test("a file edited between two searches of one session is searched as the program holds it", { timeout: TIMEOUT }, async ({ plantedTree }) => {
+  const file = "packages/a/src/edited.ts";
+  const root = await plantedTree(graphTree({ [file]: "export const bag = { zqBefore: 1, zqAfter: 2 };\nexport const read = bag.zqAfter;" }));
+  execFixtureGit(root, ["init", "-q"]);
+  execFixtureGit(root, ["add", "-A"]);
+  using world = openGraphWorld(root);
+  const placed = (name: string): readonly string[] => (searchLiterals(root, world, [name])?.hits.get(name) ?? []).map(({ at, kind }) => `${at} ${kind}`);
+  expect(placed("zqBefore")).toEqual([`${file}:1 write`]);
+  writeFileSync(join(root, file), "// a line the program never saw\n\nexport const bag = { zqBefore: 1, zqAfter: 2 };\nexport const read = bag.zqAfter;");
+  expect(placed("zqAfter")).toEqual([`${file}:1 write`, `${file}:2 read`]);
+});
+
 // A parsed file the program does not hold is parsed alone after git grep has read the disk, so its hits are found in the
 // parsed text itself: each lands on its word, after a byte-order mark and a line separator too.
 test("a hit in a parsed file the program does not hold lands on its word in the parsed text", { timeout: TIMEOUT }, async ({ plantedTree }) => {
@@ -221,15 +235,15 @@ test("only a hit in parsed product source or loaded data holds a row, and those 
   ]);
 });
 
-// Plugin author source is product source wherever its tsconfig puts it, the file the author program holds and no other: a
-// read in it holds a row, and the same read in a tool file the author program leaves out does not.
-test("a read in a plugin author file holds a row, wherever the author tsconfig puts it", { timeout: TIMEOUT }, async ({ plantedTree }) => {
+// A showcase bundle's source is product source: a read in it holds a row, and the same read in a tool file outside the
+// bundles does not.
+test("a read in a showcase bundle file holds a row, and one in a stray tool file does not", { timeout: TIMEOUT }, async ({ plantedTree }) => {
   const root = await plantedTree({
     ...graphTree({
-      "packages/showcase-plugins/plugins/other/main.ts": "export const picked = (o: { readonly zqAuthored: number }): number => o.zqAuthored;\n",
+      "packages/showcase-plugins/bundles/other/main.ts": "export const picked = (o: { readonly zqAuthored: number }): number => o.zqAuthored;\n",
       "packages/showcase-plugins/tools/stray.ts": "export const picked = (o: { readonly zqStray: number }): number => o.zqStray;\n",
     }),
-    "packages/showcase-plugins/tsconfig.author-main.json": plantedTsconfig({ lib: LIB, include: ["plugins/*/main.ts"] }),
+    "packages/showcase-plugins/tsconfig.author-main.json": plantedTsconfig({ lib: LIB, include: ["bundles/*/main.ts"] }),
   });
   execFixtureGit(root, ["init", "-q"]);
   execFixtureGit(root, ["add", "-A"]);
@@ -542,6 +556,32 @@ test("a name that is not one word is searched as its own text; only a name that 
     ["zqQuietRow", "dead", false],
   ]);
   expect([stage?.unsearchable, stage?.deadBefore, stage?.deadAfter]).toEqual([1, 3, 1]);
+});
+
+// Two dead names where one sits inside the other on a line, `zqtype` inside a `"content-zqtype"` key: each is found as a
+// search of it alone finds it, so the inner name's key write saves its row. A session answers a name it searched before
+// with the same hits, whatever names were searched beside it.
+test("a name inside another searched name on one line is still found, and a session repeats its answer", { timeout: TIMEOUT }, async ({ plantedTree }) => {
+  const root = await plantedTree(
+    graphTree({ [DECLARATION]: DECLARED, "packages/a/src/headers.ts": 'export const headers = { "content-zqtype": 1, "zqtype-content": 2 };' }),
+  );
+  execFixtureGit(root, ["init", "-q"]);
+  execFixtureGit(root, ["add", "-A"]);
+  using world = openGraphWorld(root);
+  const rows = ["content-zqtype", "zqtype", "zqtype-content"].map((member) => ({ member, verdict: "dead" as const, known: [], neverWritten: false }));
+  const { rows: staged } = literalStage(root, world, rows, CONTROL);
+  expect(staged.map(({ member, verdict, literal }) => [member, verdict, literal?.hits.map(({ at, kind }) => `${at} ${kind}`)])).toEqual([
+    ["content-zqtype", "ask", ["packages/a/src/headers.ts:1 write"]],
+    ["zqtype", "ask", ["packages/a/src/headers.ts:1 write", "packages/a/src/headers.ts:1 write"]],
+    ["zqtype-content", "ask", ["packages/a/src/headers.ts:1 write"]],
+  ]);
+  const placed = (search: ReturnType<typeof searchLiterals>): readonly (number | null)[] => (search?.hits.get("zqtype") ?? []).map(({ offset }) => offset);
+  const again = placed(searchLiterals(root, world, ["zqtype"]));
+  using alone = openGraphWorld(root);
+  expect([again, placed(searchLiterals(root, alone, ["zqtype"]))]).toEqual([
+    [34, 47],
+    [34, 47],
+  ]);
 });
 
 const INPUT = "packages/a/src/input.ts";

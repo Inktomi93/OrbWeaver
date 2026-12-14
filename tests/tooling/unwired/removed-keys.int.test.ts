@@ -474,10 +474,40 @@ test("a receiver file the merged program does not load is searched as text and l
 }) => {
   const report = await check(
     await deletionBranch(plantedTree, {
-      "tests/e2e/fixture.json": '{ "guidedPick": "g" }\n',
+      "tests/e2e/fixture.json": '{ "guidedPick": "g" }\n{ "pageLimit": 1, "guidedPicks": 2 }\n',
       "tests/e2e/notes.md": "// guidedPick is gone\n",
     }),
   );
+  // one search for every key: each line is listed under the keys it spells as a whole word, and only those
   expect(entry(report, "guidedPick")?.unresolved.map(({ at, reason }) => `${at} ${reason}`)).toEqual([`tests/e2e/fixture.json:1 ${OUTSIDE_PROGRAM}`]);
+  expect(entry(report, "pageLimit")?.unresolved.map(({ at, reason }) => `${at} ${reason}`)).toEqual([`tests/e2e/fixture.json:2 ${OUTSIDE_PROGRAM}`]);
   expect(report.failed).toBe(false);
+});
+
+// Eight copies of a placed sender, a loose sender bound to a variable and a same-named field of another shape: the check
+// settles every candidate's placement and every loose value's destination in shared rounds, so its rounds do not grow
+// with the copies. A walker that asks once per candidate multiplies them and fails the bound. Lower it when the check
+// gets cheaper; never raise it to pass.
+const SENDER_COPIES = 8;
+const REMOVED_KEYS_ROUNDS = 15;
+
+test("the check's own compiler rounds do not grow with its receiver sites", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const senders = Object.fromEntries(
+    Array.from({ length: SENDER_COPIES }, (_, at) => [
+      `packages/client/src/send${String(at)}.ts`,
+      [
+        'import type { SendInput } from "../../contracts/src/chat/send.ts";',
+        'import type { ListInput } from "../../contracts/src/list.ts";',
+        'import { trpc } from "./trpc.ts";',
+        "export const placed = { chatId: 'c', guidedPick: 'g' } as SendInput;",
+        "const intent = { guidedPick: 'g' };",
+        "export const sent = (): Promise<void> => trpc.chat.send.mutate({ chatId: 'c', intent });",
+        "export const other: ListInput = { guidedPick: 'g' };",
+      ].join("\n"),
+    ]),
+  );
+  const report = await removedKeysGraph({ root: await deletionBranch(plantedTree, senders), base: "main", head: "HEAD" }, () => undefined);
+  expect(entry(report, "guidedPick")?.senders).toHaveLength(SENDER_COPIES);
+  expect(entry(report, "guidedPick")?.loose).toHaveLength(SENDER_COPIES);
+  expect(report.session?.verbStats.rounds, JSON.stringify(report.session?.verbStats)).toBeLessThanOrEqual(REMOVED_KEYS_ROUNDS);
 });

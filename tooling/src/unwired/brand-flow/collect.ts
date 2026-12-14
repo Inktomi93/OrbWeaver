@@ -1,6 +1,6 @@
 // The checker half of the brand-flow scan: one world, its home files, every question batched. A record is `measured`
 // when a type settled it and `heuristic` when a name or a text shape did.
-import type { Expression, IndexedAccessTypeNode, Node, TypeReferenceNode } from "@typescript/native/ast";
+import type { Expression, IndexedAccessTypeNode, Node, SourceFile, TypeReferenceNode } from "@typescript/native/ast";
 import {
   isArrayTypeNode,
   isBinaryExpression,
@@ -20,19 +20,22 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
-import { sharesBrand } from "../brand-names/index.ts";
-import type { NativeWorld } from "../unwired/index.ts";
-import { propertiesNamed } from "../unwired/index.ts";
+import { sharesBrand } from "../../brand-names/index.ts";
+import type { LensVisitor } from "../graph/walk.ts";
+import { LensWalk } from "../graph/walk.ts";
+import type { NativeWorld } from "../native.ts";
+import { eachDescendant, propertiesNamed } from "../native.ts";
 import type { DeclInfo } from "./decl.ts";
 import { declInfo, shortText, siteKey, symbolInfo, variableOf, whereOf } from "./decl.ts";
 import type { TypeFacts } from "./facts.ts";
 import { brandConstraint, brandDeclarations, KIT_IDS, TypeReader, takesAnyString } from "./facts.ts";
+import type { StateIndex } from "./slots.ts";
 import { layerOf, slotOf, stateIndex } from "./slots.ts";
 import type { Gathered } from "./syntax.ts";
-import { calleeName, enclosingFunction, gather, insideCallTo, ownerOf, PARSE_MINTS, peel, rootNames } from "./syntax.ts";
+import { calleeName, emptyGathered, enclosingFunction, gatherVisit, insideCallTo, ownerOf, PARSE_MINTS, peel, rootNames } from "./syntax.ts";
 import type { MintClass, MintSite, MintVia, Provenance, RawShape, Slot, VocabObservation, Where, WidenSite } from "./types.ts";
-import type { VocabDeclaration } from "./vocab.ts";
-import { collectVocab } from "./vocab.ts";
+import type { VocabDeclaration, VocabSyntax } from "./vocab.ts";
+import { collectVocab, vocabVisit } from "./vocab.ts";
 
 /** A comparison with a brand on one side, kept until the widen edges of every world are known. */
 export interface CompareCandidate extends Where {
@@ -273,8 +276,7 @@ interface WidenProbe {
 }
 
 // The handed values that hold a brand: the value itself, or the elements of a collection.
-function brandedProbes(world: NativeWorld, reader: TypeReader, handed: Gathered["handed"]): WidenProbe[] {
-  const types = world.typesAt(handed.map(({ value }) => value));
+function brandedProbes(world: NativeWorld, reader: TypeReader, handed: Gathered["handed"], types: readonly Type[]): WidenProbe[] {
   const own = reader.read(types);
   const held = elementFacts(world, reader, types, (at) => (own[at] as TypeFacts).brands.length === 0);
   return handed.flatMap((one, at): WidenProbe[] => {
@@ -300,15 +302,20 @@ function collectCastWidens(world: NativeWorld, reader: TypeReader, found: Gather
   });
 }
 
-function collectWidens(world: NativeWorld, reader: TypeReader, found: Gathered): WidenSite[] {
-  const probes = brandedProbes(world, reader, found.handed);
+// What the widen and plain-feed passes both read: each handed value's type and the state setters.
+interface HandedFacts {
+  readonly types: readonly Type[];
+  readonly states: StateIndex;
+}
+
+function collectWidens(world: NativeWorld, reader: TypeReader, found: Gathered, { types, states }: HandedFacts): WidenSite[] {
+  const probes = brandedProbes(world, reader, found.handed, types);
   const contexts = world.contextualTypes(probes.map(({ handed }) => handed.value as Expression));
   const slotted = probes.flatMap((probe, at) => (contexts[at] === undefined ? [] : [{ probe, context: contexts[at] }]));
   const slotTypes = slotted.map(({ context }) => context);
   const direct = reader.read(slotTypes);
   const held = elementFacts(world, reader, slotTypes, (at) => slotted[at]?.probe.element === true);
   const widening = slotted.filter(({ probe }, at) => (probe.element ? (held[at] ?? []).some(takesAnyString) : takesAnyString(direct[at] as TypeFacts)));
-  const states = stateIndex(world, found.states);
   const slots = world.batch(widening.map(({ probe }) => slotOf(world, probe.handed, states)));
   const edges = widening.map(({ probe }, at): WidenSite => {
     const slot = slots[at] as Slot;
@@ -343,8 +350,8 @@ function libraryRead(value: Node): Node | undefined {
 
 /** The unbranded values handed to declarations a library's own value also reaches: each library read, and each of the
  *  program's own values, literals included, handed under the same slot name, so a declaration fed both is no handle. */
-function collectPlainFeeds(world: NativeWorld, reader: TypeReader, found: Gathered): PlainFeed[] {
-  const facts = reader.read(world.typesAt(found.handed.map(({ value }) => value)));
+function collectPlainFeeds(world: NativeWorld, reader: TypeReader, found: Gathered, { types, states }: HandedFacts): PlainFeed[] {
+  const facts = reader.read(types);
   const plain = [...found.handed.filter((_, at) => (facts[at] as TypeFacts).brands.length === 0), ...found.literals];
   const asked = plain.flatMap((handed) => {
     const read = libraryRead(handed.value);
@@ -367,7 +374,6 @@ function collectPlainFeeds(world: NativeWorld, reader: TypeReader, found: Gather
   const words = new Set([...library].flatMap((handed) => slotWord(handed) ?? []));
   const own = plain.filter((handed) => !library.has(handed) && words.has(slotWord(handed) ?? ""));
   const fed = [...library, ...own];
-  const states = stateIndex(world, found.states);
   const slots = world.batch(fed.map((handed) => slotOf(world, handed, states)));
   return fed.flatMap((handed, at): PlainFeed[] => {
     const { declSite, declFile } = slots[at] as Slot;
@@ -509,29 +515,63 @@ function collectDeclarations(
   return { plain, branded };
 }
 
-/** One world's records, over the files it is home to. */
-export function collectWorld(world: NativeWorld, home: ReadonlySet<string>): WorldRecords {
-  const files = world.files.filter((file) => home.has(world.siteOf(file).file));
+/** Everything a brand scan reads from syntax alone, gathered on one walk. */
+export interface BrandSyntax {
+  readonly found: Gathered;
+  readonly vocab: VocabSyntax;
+}
+
+const emptySyntax = (): BrandSyntax => ({ found: emptyGathered(), vocab: { declarations: [], seen: [] } });
+
+// The visit that adds each node's brand syntax to `syntax`.
+function brandVisit(syntax: BrandSyntax): (node: Node) => void {
+  const gathered = gatherVisit(syntax.found);
+  const vocab = vocabVisit(syntax.vocab);
+  return (node) => {
+    gathered(node);
+    vocab(node);
+  };
+}
+
+/** The brand syntax of every merged-program file, kept on the one walk the build or the lenses share. */
+export const BRAND_WALK = new LensWalk((): LensVisitor<BrandSyntax> => {
+  const syntax = emptySyntax();
+  const visit = brandVisit(syntax);
+  return { enter: () => visit, done: () => syntax };
+});
+
+/** One world's brand records over the files it is home to, then `declarations`. `walked` is the brand syntax a shared
+ *  walk already kept for every file of the world; the declarations are walked here and added to it. */
+export function collectWorld(
+  world: NativeWorld,
+  home: ReadonlySet<string>,
+  declarations: readonly SourceFile[] = [],
+  walked: BrandSyntax | null = null,
+): WorldRecords {
+  const files = [...world.files.filter((file) => home.has(world.fileOfSource(file))), ...declarations];
+  const syntax = walked ?? emptySyntax();
+  eachDescendant(walked === null ? files : declarations, brandVisit(syntax));
   const constraint = brandConstraint(world);
   const base = { config: world.config, files: files.length };
   const reader = new TypeReader(world, constraint, constraint === null ? new Set() : brandDeclarations(world));
-  const vocab = collectVocab(world, reader, files);
+  const vocab = collectVocab(world, reader, syntax.vocab);
   const vocabulary = { vocabDeclarations: vocab.declarations, vocabObservations: vocab.observations };
   if (constraint === null) {
     return { ...base, ...vocabulary, brandless: true, mints: [], widens: [], compares: [], declarations: [], branded: [], plainFeeds: [], seen: [] };
   }
-  const found = gather(files);
+  const { found } = syntax;
   const declared = collectDeclarations(world, reader, found.declarations);
+  const handed: HandedFacts = { types: world.typesAt(found.handed.map(({ value }) => value)), states: stateIndex(world, found.states) };
   return {
     ...base,
     ...vocabulary,
     brandless: false,
     mints: collectMints(world, reader, found),
-    widens: collectWidens(world, reader, found),
+    widens: collectWidens(world, reader, found, handed),
     compares: collectComparisons(world, reader, found.comparisons),
     declarations: declared.plain,
     branded: declared.branded,
-    plainFeeds: collectPlainFeeds(world, reader, found),
+    plainFeeds: collectPlainFeeds(world, reader, found, handed),
     seen: [...reader.seen],
   };
 }

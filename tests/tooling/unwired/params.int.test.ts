@@ -1,9 +1,9 @@
 // `pnpm unwired params` reports optional parameters and props no production call supplies, and parameters every call
 // passes the same literal. A callable whose value escapes, a single caller and a spread argument are controls.
-import { expect, test } from "@orb/testkit/tooling";
+import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { paramsGraph } from "../../../tooling/src/unwired/index.ts";
 import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
-import { graphTree, JSX_NAMESPACE, JUDGED_WORK, judgedExpected, judgedOutcome, plantJudged } from "./_planted.ts";
+import { graphTree, JSX_NAMESPACE, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, plantedKnip, plantJudged, WORLD } from "./_planted.ts";
 
 const scanParams = (root: string, ledger: Ledger = []): ReturnType<typeof paramsGraph> => paramsGraph({ root, ledger }, () => undefined);
 
@@ -490,5 +490,50 @@ test("a constant's prop that reads a same-named member of another type supplies 
   expect(report.unwired.map(({ home, member, kind }) => `${home}(${member}) ${kind}`).toSorted()).toEqual([
     "useSearch(options.boost) unsupplied-prop",
     "useSearch(options.limit) unsupplied-prop",
+  ]);
+});
+
+// A call reaches its callable from every place the merged program holds, judged or only read: a judged test file and
+// a scratch file outside every knip project count as test calls, a showcase-style bundle the project globs leave out
+// as a product call. An aliased import, a re-export and an aliased JSX tag call the callable; a
+// callback handed by value and a `.call` hand it on. `counted` is the twin every reach leaves reported.
+const REACH_WORKSPACE = "packages/a";
+const REACH_TREE = {
+  ...graphTree(
+    {
+      "packages/a/src/jsx.d.ts": JSX_NAMESPACE,
+      "packages/a/src/calls.ts": [
+        "export function viaBundle(flag?: boolean): string { return String(flag); }",
+        "export function viaAlias(flag?: boolean): string { return String(flag); }",
+        "export function viaReexport(flag?: boolean): string { return String(flag); }",
+        "export function viaCallback(flag?: boolean): string { return String(flag); }",
+        "export function viaCall(flag?: boolean): string { return String(flag); }",
+        "export function counted(flag?: boolean): string { return String(flag); }",
+      ].join("\n"),
+      "packages/a/src/comp.tsx": 'export function Comp(props: { tone?: string }): JSX.Element { return <b>{props.tone ?? ""}</b>; }',
+      "packages/a/src/door.ts": 'export { viaReexport as reexported } from "./calls.ts";',
+      "packages/a/src/use.tsx": [
+        'import { viaAlias as aliased, viaBundle, viaCallback, viaCall, counted } from "./calls.ts";',
+        'import { reexported } from "./door.ts";',
+        'import { Comp as Shown } from "./comp.tsx";',
+        "export const used = [viaBundle(), aliased(true), aliased(), reexported(true), reexported(), [true].map(viaCallback), viaCall.call(undefined, true), counted()];",
+        'export const shown = [<Shown tone="x" />, <Shown />];',
+      ].join("\n"),
+      "packages/a/src/bundle/main.ts": ['import { viaBundle } from "../calls.ts";', "export const bundled = viaBundle(true);"].join("\n"),
+      "packages/a/test/calls.test.ts": ['import { counted } from "../src/calls.ts";', "export const tested = counted(true);"].join("\n"),
+      "packages/a/scratch/try.ts": ['import { counted } from "../src/calls.ts";', "export const tried = counted(true);"].join("\n"),
+    },
+    { jsx: true },
+  ),
+  [WORLD]: plantedTsconfig({ lib: LIB, include: ["src", "test", "scratch"], jsx: "preserve" }),
+  "knip.ts": plantedKnip({
+    workspaces: { [REACH_WORKSPACE]: { entry: ["src/*.{ts,tsx}!"], project: ["src/**/*.{ts,tsx}!", "test/**/*.ts", "!src/bundle/**"] } },
+  }),
+};
+
+test("a call reaches its callable from files the build judges and files it only reads", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const report = await scanParams(await plantedTree(REACH_TREE));
+  expect(report.unwired.map(({ kind, home, member, tests }) => `${kind} ${home}(${member}) tests=${String(tests)}`)).toEqual([
+    "unsupplied counted(flag) tests=2",
   ]);
 });

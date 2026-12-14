@@ -542,7 +542,15 @@ function looseDestinations(world: NativeWorld, values: readonly Node[]): readonl
   const symbols = world.symbolsAt(bound.flatMap((name) => (name === null ? [] : [name])));
   let next = 0;
   const keys = bound.map((name) => (name === null ? [] : (symbols[next++]?.declarations ?? []).flatMap((handle) => `${handle.path}#${handle.index}`)));
-  const uses = bound.map((name) => (name === null ? [] : identifiersNamed(name.getSourceFile(), name.text).filter((use) => use !== name)));
+  const identifiers = new Map<SourceFile, ReadonlyMap<string, readonly Node[]>>();
+  const uses = bound.map((name) => {
+    if (name === null) {
+      return [];
+    }
+    const source = name.getSourceFile();
+    const byText = identifiers.getOrInsertComputed(source, () => identifiersByText(source));
+    return (byText.get(name.text) ?? []).filter((use) => use !== name);
+  });
   const plain = uses.flat().filter((use) => !isShorthandPropertyAssignment(use.parent));
   const shorthand = uses.flat().filter((use) => isShorthandPropertyAssignment(use.parent));
   const plainKeys = new Map(world.symbolsAt(plain).map((symbol, at) => [plain[at], symbol === undefined ? [] : declarationKeys(symbol)] as const));
@@ -565,11 +573,12 @@ function looseDestinations(world: NativeWorld, values: readonly Node[]): readonl
   });
 }
 
-function identifiersNamed(source: SourceFile, text: string): readonly Node[] {
-  const found: Node[] = [];
+// Every identifier of a file by its text, in tree order: one walk serves every bound name the file holds.
+function identifiersByText(source: SourceFile): ReadonlyMap<string, readonly Node[]> {
+  const found = new Map<string, Node[]>();
   const visit = (node: Node): void => {
-    if (isIdentifier(node) && node.text === text) {
-      found.push(node);
+    if (isIdentifier(node)) {
+      found.getOrInsert(node.text, []).push(node);
     }
     node.forEachChild(visit);
   };
@@ -604,7 +613,13 @@ function verdicts<Candidate extends Node>(
   homesOf: (node: Candidate) => readonly Home[],
 ): readonly Verdict[] {
   const resolutions = new Resolver(world).keys(candidates.map((node) => ({ node })));
-  const sites = candidates.map((node, at) => ({ node, span: homeSpans(world, homesOf(node)), resolution: resolutions[at] ?? null }));
+  // Every candidate spelling one key shares its homes, so each home file is walked once per key, not once per candidate.
+  const spansOf = new Map<readonly Home[], ReturnType<typeof homeSpans>>();
+  const sites = candidates.map((node, at) => {
+    const homes = homesOf(node);
+    const span = spansOf.getOrInsertComputed(homes, () => homeSpans(world, homes));
+    return { node, span, resolution: resolutions[at] ?? null };
+  });
   const placed = world.batch(
     sites.map(function* (site): APIRequestGenerator<{ readonly site: (typeof sites)[number]; readonly placed: boolean }> {
       return { site, placed: yield* placedOn(world, site.resolution, site.span) };
@@ -639,11 +654,15 @@ function verdictOf(resolution: KeyResolution | null, placed: boolean, loose: str
   return { kind: "unresolved", reason: resolution.reason };
 }
 
+// Each receiver file's lines, split once however many hits it holds.
+const LINES = new WeakMap<SourceFile, readonly string[]>();
+
 function hitOf(world: NativeWorld, node: Node, receiver: Receiver): Hit {
   const source = node.getSourceFile();
   const line = editorLineOf(source, node.getStart(source));
   const site = world.siteOf(node);
-  return { receiver, at: `${site.file}:${String(line)}`, text: (source.text.split("\n")[line - 1] ?? "").trim() };
+  const lines = LINES.getOrInsertComputed(source, () => source.text.split("\n"));
+  return { receiver, at: `${site.file}:${String(line)}`, text: (lines[line - 1] ?? "").trim() };
 }
 
 interface Tally {
@@ -730,14 +749,34 @@ export function removedKeysPlan({ root, base, head }: RemovedKeysOptions): Remov
 const emptyTallies = (plan: RemovedKeysPlan): ReadonlyMap<string, Tally> =>
   new Map([...plan.removed].map(([key, homes]) => [key, { homes, senders: [], loose: [], unresolved: [], other: 0 }]));
 
+// git grep's word constituents: `-w` takes a match only where no neighbour is one, and tries the next match otherwise.
+const GREP_WORD_CHAR = /[A-Za-z0-9_]/u;
+// Keys asked of one git grep, far under the argument list's limit.
+const KEYS_PER_GREP = 512;
+
+// Whether a line spells `key` as git grep's `-w -F` matches it.
+function spellsWord(text: string, key: string): boolean {
+  for (let at = text.indexOf(key); at !== -1; at = text.indexOf(key, at + 1)) {
+    if (!(GREP_WORD_CHAR.test(text.charAt(at - 1)) || GREP_WORD_CHAR.test(text.charAt(at + key.length)))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // A receiver file the merged program does not load (a JSON fixture, a script outside every world) is searched as text
-// and listed.
+// and listed: one git grep per receiver for every key, each line then given to each key it spells.
 function outsideProgram(plan: RemovedKeysPlan, held: ReadonlySet<string>, tallies: ReadonlyMap<string, Tally>): void {
-  for (const [key, tally] of tallies) {
-    for (const receiver of RECEIVERS) {
-      for (const { file, line, text } of gitGrep(plan.root, plan.head, ["-w", "-F", key], RECEIVER_PATHS[receiver])) {
-        if (!(held.has(file) || COMMENT_LINE.test(text))) {
-          tally.unresolved.push({ receiver, at: `${file}:${String(line)}`, text: text.trim(), reason: OUTSIDE_PROGRAM });
+  const keys = [...tallies.keys()];
+  for (const receiver of RECEIVERS) {
+    for (let start = 0; start < keys.length; start += KEYS_PER_GREP) {
+      const asked = keys.slice(start, start + KEYS_PER_GREP);
+      const lines = gitGrep(plan.root, plan.head, ["-w", "-F", ...asked.flatMap((key) => ["-e", key])], RECEIVER_PATHS[receiver]).filter(
+        ({ file, text }) => !(held.has(file) || COMMENT_LINE.test(text)),
+      );
+      for (const key of asked) {
+        for (const { file, line, text } of lines.filter((each) => spellsWord(each.text, key))) {
+          tallies.get(key)?.unresolved.push({ receiver, at: `${file}:${String(line)}`, text: text.trim(), reason: OUTSIDE_PROGRAM });
         }
       }
     }

@@ -15,6 +15,9 @@ import { READS } from "./roles.ts";
 import type { DeclInfo } from "./sites.ts";
 import { isDeclKey } from "./sites.ts";
 
+/** Two texts by UTF-16 code unit, the one order recorded sites sort in: a locale's collation would vary by machine. */
+export const textOrder = (a: string, b: string): number => Number(a > b) - Number(a < b);
+
 /** The line a recorded site names: the node's full start, past its leading trivia, so a comment above the node is not its line. */
 export function siteLine(world: NativeWorld, file: string, at: number): number {
   const source = world.source(file);
@@ -181,9 +184,13 @@ export class WhyTracker {
     );
   }
 
-  /** Each target's roles, judged against the walked declarations, in the order the build recorded them. */
+  /** Each target's roles, judged against the walked declarations, by site: the order the build reached them in depends on
+   *  how its files were chunked. */
   entries(decls: ReadonlyMap<DeclKey, DeclInfo>): readonly WhyEntry[] {
-    return this.#events.flatMap((event) =>
+    const events = this.#events.toSorted(
+      (a, b) => textOrder(a.key, b.key) || textOrder(a.file, b.file) || a.line - b.line || textOrder(a.role, b.role) || textOrder(a.via, b.via),
+    );
+    return events.flatMap((event) =>
       targetsOf(this.#targets, decls, event.key).map((named) => ({
         ...named,
         role: event.role,

@@ -30,12 +30,10 @@ import type { CallExpression, Node, TypeNode } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
   isArrayTypeNode,
-  isArrowFunction,
   isBindingElement,
   isCallExpression,
   isConditionalExpression,
   isExpression,
-  isFunctionExpression,
   isIdentifier,
   isInterfaceDeclaration,
   isIntersectionTypeNode,
@@ -491,16 +489,9 @@ export class Keys {
   // The argument each call of a function passes at `index`, or null when a reference is not a call or a call passes none.
   #callerArguments(fn: Node, index: number): readonly Node[] | null {
     const state = this.#state;
-    const declaration = (isArrowFunction(fn) || isFunctionExpression(fn)) && isVariableDeclaration(fn.parent) ? fn.parent : fn;
-    const [usages = []] = state.batch([state.world.signatureUsage(declaration)]);
-    const names = state.batch(usages.map((usage) => usage.name.resolve.gen()));
-    const calls = state.batch(usages.map((usage) => (usage.call === undefined ? answer(undefined) : usage.call.resolve.gen())));
+    const [usages = []] = state.batch([state.world.callUsagesOf(fn)]);
     const handed: Node[] = [];
-    for (const [y, call] of calls.entries()) {
-      // the declaration's own name is listed among its usages; it hands the function nothing
-      if (call === undefined && sameNode(names[y]?.parent, declaration)) {
-        continue;
-      }
+    for (const { call } of usages) {
       const argument = argumentAt(call, index);
       if (argument === undefined) {
         return null;
@@ -735,10 +726,8 @@ export class Keys {
   }
 
   #callerKeys(fn: Node, index: number, path: readonly string[]): CallerKeys {
-    const state = this.#state;
-    const declaration = (isArrowFunction(fn) || isFunctionExpression(fn)) && isVariableDeclaration(fn.parent) ? fn.parent : fn;
-    const [usages = []] = state.batch([state.world.signatureUsage(declaration)]);
-    const calls = state.batch(usages.map((usage) => (usage.call === undefined ? answer(undefined) : usage.call.resolve.gen())));
+    const [usages = []] = this.#state.batch([this.#state.world.callUsagesOf(fn)]);
+    const calls = usages.map(({ call }) => call);
     if (calls.length === 0 || calls.some((call) => call === undefined)) {
       return [WIDE];
     }

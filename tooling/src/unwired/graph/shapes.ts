@@ -8,7 +8,15 @@
 //   engine can disagree with it.
 // - Only product source (worlds.ts `isProduction`) declares a home. Shapes judges declarations, never uses, so nothing
 //   is credited.
-import type { ExportSpecifier, Identifier, InterfaceDeclaration, Node, TypeAliasDeclaration, TypeReferenceNode } from "@typescript/native/ast";
+import type {
+  ExportSpecifier,
+  FunctionTypeNode,
+  Identifier,
+  InterfaceDeclaration,
+  Node,
+  TypeAliasDeclaration,
+  TypeReferenceNode,
+} from "@typescript/native/ast";
 import {
   isExportSpecifier,
   isFunctionTypeNode,
@@ -31,7 +39,7 @@ import type { Site } from "../classify.ts";
 import type { DeliberateMark, Ledger, LedgerSplit, RowSide } from "../ledger.ts";
 import { distinctPairs, splitRows } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
-import { aliasTarget, declarationKeys, eachDescendant, hasFlag, lineOf, resolvedSymbol } from "../native.ts";
+import { aliasTarget, declarationKeys, hasFlag, lineOf, resolvedSymbol } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { ScopeCensus } from "./back-edges.ts";
 import { backEdgesPass } from "./back-edges.ts";
@@ -42,6 +50,8 @@ import { functionsPass } from "./functions.ts";
 import { DRIZZLE_PACKAGE, ZOD_PACKAGE } from "./library-names.ts";
 import type { PortsCensus } from "./ports.ts";
 import { portsPass } from "./ports.ts";
+import type { LensVisitor } from "./walk.ts";
+import { LensWalk, walkVisitors } from "./walk.ts";
 
 const SHAPE_KINDS = ["restated", "synonym", "reexport-chain", "renamed-reexport"] as const;
 /** `restated`: two named object types in different files with the same members, each assignable to the other.
@@ -214,15 +224,66 @@ interface Declared {
   readonly form: Form;
 }
 
-const productionSources = (world: NativeWorld): readonly Node[] => world.files.filter((source) => isProduction(world.siteOf(source).file));
+// A contracts op: a function type alias, with its file.
+interface Op {
+  readonly file: string;
+  readonly node: TypeAliasDeclaration & { readonly type: FunctionTypeNode };
+}
 
-function declared(world: NativeWorld): readonly Declared[] {
-  const named: Named[] = [];
-  eachDescendant(productionSources(world), (node) => {
-    if ((isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)) && node.typeParameters === undefined) {
-      named.push(node);
+/** What the shapes scan keeps from the walk of the product files, in walk order. */
+export interface ShapeNodes {
+  /** Named types without type parameters. */
+  readonly named: readonly Named[];
+  readonly specifiers: readonly ExportSpecifier[];
+  readonly ops: readonly Op[];
+  /** A server domain's type references by a bare name, which may read an op. */
+  readonly domainReads: readonly { readonly name: Identifier; readonly domain: string }[];
+}
+
+function shapesVisitor(): LensVisitor<ShapeNodes> {
+  const into = { named: [] as Named[], specifiers: [] as ExportSpecifier[], ops: [] as Op[], domainReads: [] as ShapeNodes["domainReads"][number][] };
+  // `contracts` is the file when it holds contracts ops, else null
+  const keepNamed = (node: InterfaceDeclaration | TypeAliasDeclaration, contracts: string | null): void => {
+    if (node.typeParameters === undefined) {
+      into.named.push(node);
     }
-  });
+    if (contracts !== null && isTypeAliasDeclaration(node) && isFunctionTypeNode(node.type)) {
+      into.ops.push({ file: contracts, node: node as Op["node"] });
+    }
+  };
+  const visit = (file: string): ((node: Node) => void) => {
+    const domain = DOMAIN_FILE.exec(file)?.[1];
+    const contracts = file.startsWith(CONTRACTS_FILE);
+    return (node) => {
+      if (isTypeAliasDeclaration(node) || isInterfaceDeclaration(node)) {
+        keepNamed(node, contracts ? file : null);
+      } else if (isExportSpecifier(node)) {
+        into.specifiers.push(node);
+      } else if (domain !== undefined && isTypeReferenceNode(node) && isIdentifier(node.typeName)) {
+        into.domainReads.push({ name: node.typeName, domain });
+      }
+    };
+  };
+  return {
+    enter: (file) => (isProduction(file) ? visit(file) : null),
+    done: () => into,
+  };
+}
+
+/** The shapes scan's one walk of the product files. */
+export const SHAPES_WALK = new LensWalk(shapesVisitor);
+
+// The walk run on its own over the world's files, for a scan whose session rode no walk.
+function walkedAlone(world: NativeWorld): ShapeNodes {
+  const visitor = shapesVisitor();
+  walkVisitors(
+    world.files.map((source) => ({ file: world.fileOfSource(source), source })),
+    [visitor],
+  );
+  return visitor.done();
+}
+
+function declared(world: NativeWorld, { named }: ShapeNodes): readonly Declared[] {
   const asked = named.flatMap(operatorNames);
   const answers = world.batch(asked.map((typeName) => isInferring(world, typeName)));
   const inferring = new Set(asked.filter((_, at) => answers[at] === true));
@@ -233,8 +294,12 @@ function declared(world: NativeWorld): readonly Declared[] {
 // which types a module the tree does not author, an untyped library's, even where our own .d.ts declares it. A relative
 // name augments one of our own files, so its members stay ours.
 function* authored(world: NativeWorld, handle: NodeHandle): APIRequestGenerator<boolean> {
-  if (world.fileOf(handle) === null) {
+  const file = world.fileOf(handle);
+  if (file === null) {
     return false;
+  }
+  if (!declaresModules(world, file)) {
+    return true;
   }
   const declaration = yield* handle.resolve.gen();
   for (let at = declaration?.parent; at !== undefined && !isSourceFile(at); at = at.parent) {
@@ -244,6 +309,18 @@ function* authored(world: NativeWorld, handle: NodeHandle): APIRequestGenerator<
   }
   return true;
 }
+
+// Whether a file declares a module by name at its top level, `declare module "name"`: only there can a member sit inside one.
+const DECLARES_MODULES = new Map<string, boolean>();
+
+const declaresModules = (world: NativeWorld, file: string): boolean =>
+  DECLARES_MODULES.getOrInsertComputed(
+    file,
+    () =>
+      world
+        .source(file)
+        ?.statements.some((statement) => isModuleDeclaration(statement) && isStringLiteral(statement.name) && !statement.name.text.startsWith(".")) ?? true,
+  );
 
 // The property itself when one of its declarations is the tree's own.
 function* ownProperty(world: NativeWorld, property: NativeSymbol): APIRequestGenerator<NativeSymbol | null> {
@@ -313,9 +390,13 @@ const nameOf = (node: Named): string => node.name.text;
 // A declaration's text after its own name, so a twin of the same name in another file is not read as naming it.
 const bodyOf = (node: Named): string => node.getText().slice(node.name.end - node.getStart(node.getSourceFile()));
 const sideKey = (side: Declared): string => `${side.site.file}:${nameOf(side.node)}`;
+// The words a declaration's body spells, read once per declaration: a name is one when no word character touches it.
+const BODY_WORDS = new WeakMap<Named, ReadonlySet<string>>();
+const WORD = /\w+/gu;
+const bodyWords = (node: Named): ReadonlySet<string> => BODY_WORDS.getOrInsertComputed(node, () => new Set(bodyOf(node).match(WORD) ?? []));
+
 // One declaration naming the other derives from it, not a second home.
-const linked = (a: Declared, b: Declared): boolean =>
-  new RegExp(`\\b${nameOf(b.node)}\\b`, "u").test(bodyOf(a.node)) || new RegExp(`\\b${nameOf(a.node)}\\b`, "u").test(bodyOf(b.node));
+const linked = (a: Declared, b: Declared): boolean => bodyWords(a.node).has(nameOf(b.node)) || bodyWords(b.node).has(nameOf(a.node));
 
 function restated(world: NativeWorld, types: readonly Declared[]): readonly Pair[] {
   const homes = types.filter((type) => type.form === "literal" || type.form === "inferred");
@@ -325,7 +406,7 @@ function restated(world: NativeWorld, types: readonly Declared[]): readonly Pair
     const home = homes[index];
     if (shape !== null && home !== undefined) {
       const key = shape.names.join(",");
-      groups.set(key, [...(groups.get(key) ?? []), { declared: home, shape }]);
+      groups.getOrInsertComputed(key, () => []).push({ declared: home, shape });
     }
   }
   const candidates = [...groups.entries()].flatMap(([key, group]) =>
@@ -436,13 +517,7 @@ function* hopsOf(world: NativeWorld, specifier: ExportSpecifier): APIRequestGene
   return { hops, target: symbol?.name ?? "" };
 }
 
-function reexports(world: NativeWorld): readonly UnwiredShape[] {
-  const specifiers: ExportSpecifier[] = [];
-  eachDescendant(productionSources(world), (node) => {
-    if (isExportSpecifier(node)) {
-      specifiers.push(node);
-    }
-  });
+function reexports(world: NativeWorld, { specifiers }: ShapeNodes): readonly UnwiredShape[] {
   const walked = world.batch(specifiers.map((specifier) => hopsOf(world, specifier)));
   return specifiers.flatMap((specifier, index): UnwiredShape[] => {
     const walk = walked[index];
@@ -492,34 +567,15 @@ function baseIdentifier(entry: Node): readonly Identifier[] {
   return name === undefined ? [] : [name];
 }
 
-function opParams(world: NativeWorld, types: readonly Declared[]): ReadonlySet<string> {
-  const sources = productionSources(world);
-  const ops = new Map<string, readonly Identifier[]>();
-  eachDescendant(sources, (node) => {
-    if (!(isTypeAliasDeclaration(node) && isFunctionTypeNode(node.type))) {
-      return;
-    }
-    const file = world.siteOf(node.name).file;
-    if (file.startsWith(CONTRACTS_FILE)) {
-      const named = node.type.parameters.flatMap(({ type }) =>
-        type !== undefined && isTypeReferenceNode(type) && isIdentifier(type.typeName) ? [type.typeName] : [],
-      );
-      ops.set(`${file}:${node.name.text}`, named);
-    }
-  });
-  const opNames = new Set([...ops.keys()].map((key) => key.slice(key.lastIndexOf(":") + 1)));
-  const readers: { readonly name: Identifier; readonly domain: string }[] = [];
-  eachDescendant(
-    sources.filter((source) => DOMAIN_FILE.test(world.siteOf(source).file)),
-    (node) => {
-      if (isTypeReferenceNode(node) && isIdentifier(node.typeName) && opNames.has(node.typeName.text)) {
-        const domain = DOMAIN_FILE.exec(world.siteOf(node).file)?.[1];
-        if (domain !== undefined) {
-          readers.push({ name: node.typeName, domain });
-        }
-      }
-    },
+function opParams(world: NativeWorld, types: readonly Declared[], nodes: ShapeNodes): ReadonlySet<string> {
+  const ops = new Map<string, readonly Identifier[]>(
+    nodes.ops.map(({ file, node }) => [
+      `${file}:${node.name.text}`,
+      node.type.parameters.flatMap(({ type }) => (type !== undefined && isTypeReferenceNode(type) && isIdentifier(type.typeName) ? [type.typeName] : [])),
+    ]),
   );
+  const opNames = new Set(nodes.ops.map(({ node }) => node.name.text));
+  const readers = nodes.domainReads.filter(({ name }) => opNames.has(name.text));
   const symbols = world.symbolsAt(readers.map(({ name }) => name));
   const domainsOf = new Map<string, Set<string>>();
   for (const [at, reader] of readers.entries()) {
@@ -598,11 +654,12 @@ function bucket(
 
 /** Second homes, synonyms, re-export chains, the contracts function census and the compose-edge census over the session's
  *  merged program. */
-export function shapesPass(world: NativeWorld, options: ShapesOptions): ShapesReport {
-  const types = declared(world);
+export function shapesPass(world: NativeWorld, options: ShapesOptions, walked: ShapeNodes | null = null): ShapesReport {
+  const nodes = walked ?? walkedAlone(world);
+  const types = declared(world, nodes);
   const pairs = restated(world, types);
-  const credited = opParams(world, types);
-  const findings = [...pairs.map((pair) => restatement(pair, credited)), ...synonyms(world, types), ...reexports(world)];
+  const credited = opParams(world, types, nodes);
+  const findings = [...pairs.map((pair) => restatement(pair, credited)), ...synonyms(world, types), ...reexports(world, nodes)];
   const sides = new Map(pairs.map((pair) => [pair.key, sidesOf(pair)] as const));
   const census = functionsPass(world);
   const edges = composeEdgesPass(world);
