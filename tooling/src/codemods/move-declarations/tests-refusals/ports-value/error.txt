@@ -1,0 +1,1 @@
+ports-value: packages/server/src/ports/chat.ts would hold the value chatSlugLimit; Core-0 §3: ports/ holds op and port TYPES passed between domains, one file per domain in DOMAIN_TIERS order (D367)
