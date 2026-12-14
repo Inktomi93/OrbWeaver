@@ -134,7 +134,7 @@ test("the spend ledger travels only in the whole-library bundle, and a restore a
   expect(ledgerFile((await readLibraryExport(source)).files.keys())).toBe(true);
   const bundle = await exportLibrary(source);
   // Restored onto the library that wrote it, every carried entry is already held, so the spend is unchanged on the live
-  // rollups and on a rebuild, and the bundle's character and chat land on the rows they came from (D290).
+  // rollups and on a rebuild, and the bundle's character and chat land on the rows they came from (D376).
   const sourceLedger = async (): Promise<readonly string[]> =>
     (await source.db.select().from(spendLedger).where(eq(spendLedger.ownerId, source.ownerId))).map((row) => row.id).toSorted();
   const libraryRows = async (): Promise<{ readonly characters: number; readonly chats: number }> => ({

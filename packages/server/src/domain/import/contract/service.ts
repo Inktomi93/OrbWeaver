@@ -123,7 +123,7 @@ export interface ImportProfileDeps {
    *  restore, and the outcome names the loss. */
   readonly importMemoryStrikes?: ImportMemoryStrikesOp;
   readonly findOwnedAssetIdsByHash?: FindOwnedAssetIdsByHashOp;
-  /** A chat bundle's lookup for a room the app wrote, which carries no stored key (D290): when the bundle's own key
+  /** A chat bundle's lookup for a room the app wrote, which carries no stored key (D376): when the bundle's own key
    *  is not held under its primary (`heldChatHashes`), it compares with the current export of each candidate room
    *  (`exportCurrentChats`). Required: an unwired lookup would twin every room the app wrote on a restore. */
   readonly heldChatHashes: FindImportedChatHashes;
@@ -162,7 +162,7 @@ export interface ImportContext {
   readonly admitsImportedArt: AdmitsImportedArt;
   /** The owned character's current name, which a held card is named by; null when the row is gone. */
   readonly characterName: CharacterName;
-  /** The lookup's last step: the current card of the owned row a carried handle names (D290). Required, so every
+  /** The lookup's last step: the current card of the owned row a carried handle names (D376). Required, so every
    *  door that imports a card finds a row the app wrote. */
   readonly exportCurrentCard: ExportCurrentCard;
   readonly attachCardTag: AttachImportedCardTag;

@@ -14,7 +14,7 @@
 // single-file door. What IS owned here: the family's file/section locations and the folder's preset NAME rule.
 //
 // Preset names are QUALIFIED (`Marinara's Spaghetti Recipe (OpenAI)`) because the preset import verb is
-// additive (D290: an equal preset is reused, a different same-named one lands under a numbered name). ST ships a
+// additive (D376: an equal preset is reused, a different same-named one lands under a numbered name). ST ships a
 // preset literally called `Default.json`; qualifying the name keeps SillyTavern's apart from an owner's own
 // preset of that name instead of numbering it "Default 2".
 

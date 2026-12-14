@@ -16,7 +16,7 @@
 // it. Rows imported before the content identity landed carry the whole-file hash, so the lookup tries that
 // after the content keys. A row the app wrote carries no stored key, so the lookup's last step compares the card
 // with the current export of the owned row its carried handle names; a row edited since then does not match,
-// and the card lands beside it (`findImportedCharacter`, D290).
+// and the card lands beside it (`findImportedCharacter`, D376).
 
 import type { AttachedBookRef } from "@orb/contracts/character";
 import { deriveCharacterHandle, pluginImportedFrom } from "@orb/contracts/character";

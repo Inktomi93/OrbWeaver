@@ -67,10 +67,10 @@ const TREE = {
     // the rpg domain and server infra read it: infra ranks below the domain and cannot reach its door
     "export const cacheHp = (hp: number): number => hp;",
     // a primitives module nested in a directory with no door: the module is the directory that holds the door
-    "export const serdeHp = (hp: number): number => hp;",
+    "export const nestedHp = (hp: number): number => hp;",
   ].join("\n"),
   [`${RPG}/index.ts`]:
-    'export { absHp, buildNotes, buildPrompt, cacheHp, serdeHp, keyPart, capHp, clampHp, floorHp, HP_LIMIT, healSheet, linkedHp, noteHp, promptHp, repairSheet, sheetKey, sheetLabel, sheetRoute, START_HP, truncHp, typedHp, unreadHelper, viewSheet } from "./engine.ts";',
+    'export { absHp, buildNotes, buildPrompt, cacheHp, nestedHp, keyPart, capHp, clampHp, floorHp, HP_LIMIT, healSheet, linkedHp, noteHp, promptHp, repairSheet, sheetKey, sheetLabel, sheetRoute, START_HP, truncHp, typedHp, unreadHelper, viewSheet } from "./engine.ts";',
   [`${TEXT}/trim.ts`]: [
     // two packages and no domain's vocabulary, in an area kit does not admit: shared wire logic stays
     "export const squeeze = (value: string): string => value.trim();",
@@ -113,9 +113,12 @@ const TREE = {
   "packages/contracts/src/chat/stamp.ts": "export const stampOf = (id: string): string => id;",
   // an engine no kit module reads, whose kit module a ruling named
   "packages/contracts/src/import/index.ts": "export const commonWrapper = (paths: readonly string[]): string => paths.join();",
-  // read by two serde modules: no domain names its area, so the shared serde lib holds it (D376)
+  // read by the codecs of two domains: no domain names its area, so the shared serde lib holds it (D376)
   "packages/contracts/src/versioned/index.ts": "export const liftForward = (version: number): number => version + 1;",
-  // read by two serde modules in rpg's vocabulary: rpg's codec, which 5414 founds
+  // read by the codecs of two domains in world-info's vocabulary, which ranks below both: world-info's codec (D376)
+  "packages/contracts/src/world-info/codec.ts": "export const entryFields = (count: number): number => count;",
+  [`${DOMAIN}/world-info/index.ts`]: "export const worldInfoDomain = 1;",
+  // read by the codecs of two domains in rpg's vocabulary, which ranks above them: a codec cannot use it, so a ruling
   [`${RPG}/codec.ts`]: "export const rpgFields = (count: number): number => count;",
   // the session area is the sessions domain's vocabulary, though their names differ
   "packages/contracts/src/session/view.ts": "export const sessionView = (id: string): string => id;",
@@ -137,7 +140,7 @@ const TREE = {
         "buildNotes",
         "buildPrompt",
         "cacheHp",
-        "serdeHp",
+        "nestedHp",
         "healSheet",
         "HP_LIMIT",
         "linkedHp",
@@ -157,7 +160,7 @@ const TREE = {
     }),
     'import type { ChatRoom } from "../../../../../contracts/src/chat/room.ts";',
     "declare const room: ChatRoom;",
-    "export const played = [repairSheet({ hp: 1 }), healSheet({ hp: 1 }), viewSheet({ hp: 1 }), sheetLabel({ hp: 1 }), sheetKey({ hp: 1 }), buildPrompt(), HP_LIMIT, START_HP, typedHp(1), lower(squeeze('A')), pair({ hp: 1 }, room), spendOf(room), linkedHp(1), buildNotes(), cacheHp(1), serdeHp(1), sharedCap(1), handleOf('h'), roomLabel(room), markLabel('n')];",
+    "export const played = [repairSheet({ hp: 1 }), healSheet({ hp: 1 }), viewSheet({ hp: 1 }), sheetLabel({ hp: 1 }), sheetKey({ hp: 1 }), buildPrompt(), HP_LIMIT, START_HP, typedHp(1), lower(squeeze('A')), pair({ hp: 1 }, room), spendOf(room), linkedHp(1), buildNotes(), cacheHp(1), nestedHp(1), sharedCap(1), handleOf('h'), roomLabel(room), markLabel('n')];",
   ].join("\n"),
   [`${DOMAIN}/chat/verbs/send.ts`]: [
     reads(FROM_DOMAIN, {
@@ -176,13 +179,14 @@ const TREE = {
     "export const routed = [sheetKey({ hp: 4 }), sheetRoute({ hp: 4 }), sessionView('s')];",
   ].join("\n"),
   "packages/server/src/infra/cache/sheet.ts": [reads(FROM_MODULE, { "rpg/index.ts": ["cacheHp"] }), "export const cached = cacheHp(5);"].join("\n"),
-  "packages/server/src/primitives/serde/chat/index.ts": [
-    reads(FROM_DOMAIN, { "rpg/index.ts": ["serdeHp"], "versioned/index.ts": ["liftForward"], "rpg/codec.ts": ["rpgFields"] }),
-    "export const chatSerde = [serdeHp(6), liftForward(1), rpgFields(1)];",
+  "packages/server/src/primitives/wire/st/index.ts": [reads(FROM_DOMAIN, { "rpg/index.ts": ["nestedHp"] }), "export const stWire = nestedHp(6);"].join("\n"),
+  [`${DOMAIN}/chat/codec/index.ts`]: [
+    reads(FROM_DOMAIN, { "versioned/index.ts": ["liftForward"], "rpg/codec.ts": ["rpgFields"], "world-info/codec.ts": ["entryFields"] }),
+    "export const chatCodec = [liftForward(1), rpgFields(1), entryFields(1)];",
   ].join("\n"),
-  "packages/server/src/primitives/serde/card/index.ts": [
-    reads(FROM_DOMAIN, { "versioned/index.ts": ["liftForward"], "rpg/codec.ts": ["rpgFields"] }),
-    "export const cardSerde = [liftForward(2), rpgFields(2)];",
+  [`${DOMAIN}/character/codec/index.ts`]: [
+    reads(FROM_DOMAIN, { "versioned/index.ts": ["liftForward"], "rpg/codec.ts": ["rpgFields"], "world-info/codec.ts": ["entryFields"] }),
+    "export const cardCodec = [liftForward(2), rpgFields(2), entryFields(2)];",
   ].join("\n"),
   "packages/server/src/entry/boot/stamp.ts": [
     reads(FROM_MODULE, { "chat/stamp.ts": ["stampOf"], "chat/label.ts": ["LABEL_HEADER"], "import/index.ts": ["commonWrapper"] }),
@@ -248,22 +252,23 @@ test("each contracts function gets its home from its whole-program consumers, an
     "function commonWrapper client,server||entry|| kit:",
     "function contractCap inference|||| package:inference",
     "function dbOnly db|||| package:db",
+    "function entryFields server|character,chat|||world-info owner-injected:world-info",
     "function featureOnly client|||| package:client",
     "function floorHp |||engine.ts:viewSheet|rpg contracts:",
     "function handleOf client,server|rpg||| kit:",
     "function healSheet server|rpg|||rpg package:rpg",
     "function keyPart server|rpg|||rpg package:rpg",
-    "function liftForward server||primitives|| primitives:",
+    "function liftForward server|character,chat||| primitives:",
     "function linkedHp server|rpg|||rpg package:rpg",
     "function lower server|chat,rpg||| primitives:",
     "function markLabel client,server|rpg|||chat contracts:",
+    "function nestedHp server|rpg|primitives||rpg package:rpg",
     "function noteHp server|rpg|||rpg package:rpg",
     "function pair server|chat,rpg|||chat,rpg needs-ruling:chat,rpg",
     "function promptHp server|rpg|||rpg package:rpg",
     "function repairSheet server|rpg|||rpg package:rpg",
     "function roomLabel client,server|rpg|||chat contracts:",
-    "function rpgFields server||primitives||rpg package:rpg",
-    "function serdeHp server|rpg|primitives||rpg package:rpg",
+    "function rpgFields server|character,chat|||rpg owner-injected:rpg",
     "function sessionView server||transport||sessions package:sessions",
     "function sharedCap inference,server|rpg||| kit:",
     "function sheetKey server|rpg|transport||rpg package:rpg",
@@ -290,8 +295,8 @@ test("each contracts function gets its home from its whole-program consumers, an
       .toSorted(),
   ).toEqual([
     "pair: needs-ruling",
-    // D376: rpg's vocabulary two serde modules read waits for rpg's codec folder
-    "rpgFields: placement-rule:codec packages/server/src/domain/rpg/codec/codec.ts",
+    // D376: a codec uses only a lower domain's codec, and rpg ranks above chat and character
+    "rpgFields: needs-ruling packages/server/src/domain/rpg/codec/codec.ts",
     "sharedCap: needs-ruling a new kit module named for its job",
     "sheetLabel: ports-tier",
     "spendOf: ports-tier",
@@ -321,10 +326,10 @@ test("each contracts function gets its home from its whole-program consumers, an
     "packages/contracts/src/rpg/engine.ts:healSheet -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:keyPart -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:linkedHp -> packages/server/src/domain/rpg/substrate/engine.ts",
+    "packages/contracts/src/rpg/engine.ts:nestedHp -> packages/server/src/primitives/wire/st/engine.ts",
     "packages/contracts/src/rpg/engine.ts:noteHp -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:promptHp -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:repairSheet -> packages/server/src/domain/rpg/substrate/engine.ts",
-    "packages/contracts/src/rpg/engine.ts:serdeHp -> packages/server/src/primitives/serde/chat/engine.ts",
     "packages/contracts/src/rpg/engine.ts:sheetKey -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:sheetRoute -> packages/server/src/domain/rpg/substrate/engine.ts",
     "packages/contracts/src/rpg/engine.ts:truncHp -> packages/server/src/domain/rpg/substrate/engine.ts",
@@ -335,7 +340,8 @@ test("each contracts function gets its home from its whole-program consumers, an
     "packages/contracts/src/text/trim.ts:dbOnly -> packages/db/src/query/trim.ts",
     "packages/contracts/src/text/trim.ts:featureOnly -> packages/client/src/features/rpg/lib/trim.ts",
     "packages/contracts/src/text/trim.ts:lower -> packages/server/src/primitives/text/index.ts",
-    // two serde modules read it and no domain names its area: the shared serde lib (D376)
+    // two domains' codecs read it and no domain names its area: the shared serde lib (D376)
     "packages/contracts/src/versioned/index.ts:liftForward -> packages/server/src/primitives/serde/lib/versioned.ts",
+    "packages/contracts/src/world-info/codec.ts:entryFields -> packages/server/src/domain/world-info/codec/codec.ts",
   ]);
 });

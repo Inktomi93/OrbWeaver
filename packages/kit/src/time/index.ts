@@ -117,7 +117,7 @@ export function isoToMs(value: string): number | null {
 
 /** The IANA zone name of the host process — the ONE sanctioned ambient-zone read (this module is the
  *  one home for raw `Intl`): the viewer's zone a displayed time renders in. Never an input to an identity;
- *  a zone-less SillyTavern date is read as UTC by rule (D290). Falls back to `"UTC"` on an ICU build that
+ *  a zone-less SillyTavern date is read as UTC by rule (D376). Falls back to `"UTC"` on an ICU build that
  *  reports none. */
 export function hostTimeZone(): string {
   // This time seam owns zone resolution and memoized formatter construction; remove when time formatting moves off Intl or out of this module.

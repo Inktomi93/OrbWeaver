@@ -1,6 +1,6 @@
 // A card the library already holds, dropped on the backup import, is named held on its row's icon, and a new card's icon says
 // nothing of the kind. The section is the production backup-import body; the card goes to a real server's card import route, so the
-// held card is the owner's own export, unchanged (D290). Only the route's transport is the page's own.
+// held card is the owner's own export, unchanged (D376). Only the route's transport is the page's own.
 // @subject packages/client/src/features/workloads/components/import-report-summary.tsx
 import { testId } from "@orb/client/lib";
 import { CHARA_CARD_V2_SPEC, createCharacterSchema } from "@orb/contracts/character";

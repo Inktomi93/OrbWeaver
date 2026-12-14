@@ -12,9 +12,13 @@
 //   founds one. A server primitives row goes to the one primitives module its
 //   readers share, or to a new primitives module named after its contracts area, whose door file it becomes. Readers in
 //   several modules need a ruling between them.
+// - A row only entity codecs of several domains read follows D376: the serde lib when no domain's vocabulary names it,
+//   else the codec of the one domain that names it when that domain ranks below every reader, which reaches it through
+//   that codec's door; a ruling otherwise.
 // - A kit row goes through a kit module's door file, since every reader enters kit from another package: the one kit
 //   module its text reads. With none or several, and for logic that reads contracts values but no contracts type, a
 //   ruling picks, and {@link KIT_RULINGS} holds the module each ruling gave.
+import { domainRankOf, ranksBelow } from "../../floor/shared-facts/domain-tiers.ts";
 import { INFERENCE_TIERS } from "../../floor/shared-facts/inference-tiers.ts";
 import { placementOf, tierRank } from "../../floor/shared-facts/placement.ts";
 
@@ -58,9 +62,9 @@ const DOOR_FILE = "index.ts";
 const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
 const SERVER_PACKAGE = "server";
 const PRIMITIVES_AREA = "primitives";
-const SERDE = "serde/";
 const SERDE_LIB = "serde/lib/";
 const CODEC = "codec";
+const CODEC_READER = /^packages\/server\/src\/domain\/([^/]+)\/codec\//u;
 /** The option that keeps a declaration where it is. */
 export const STAY_IN_CONTRACTS = "stay in contracts";
 /** The option that founds a kit module for an engine, its name the engine's job. */
@@ -82,8 +86,6 @@ export const KIT_RULINGS: ReadonlyMap<string, string> = new Map([
 export interface Destination {
   readonly to: string | null;
   readonly options: readonly string[];
-  /** The folder rule its one option waits on, which a later item lands. */
-  readonly awaits?: string;
 }
 
 /** What the rules read beyond the row: the server domains, the production files of the program, the row's form and the
@@ -124,8 +126,8 @@ const modulesUnder = (root: string, files: readonly string[]): readonly string[]
     ...new Set(files.flatMap((file) => (file.startsWith(root) && file.slice(root.length).includes("/") ? [file.slice(root.length).split("/")[0] ?? ""] : []))),
   ].toSorted();
 
-// The module a file under `root` sits in: the shallowest directory holding a door, since a grouping directory such as
-// `primitives/serde/` has none and each directory under it is a module; its first directory when none holds one.
+// The module a file under `root` sits in: the shallowest directory holding a door, since a grouping directory has none
+// and each directory under it is a module; its first directory when none holds one.
 function moduleOf(root: string, file: string, held: ReadonlySet<string>): string | null {
   const dirs = file.slice(root.length).split("/").slice(0, -1);
   for (let depth = 1; depth <= dirs.length; depth += 1) {
@@ -140,35 +142,43 @@ function moduleOf(root: string, file: string, held: ReadonlySet<string>): string
 interface ModuleAsk {
   readonly files: readonly string[];
   readonly held: ReadonlySet<string>;
-  readonly vocabulary: readonly string[];
   /** Where the module lands, when not under `root` itself. */
   readonly into?: string;
   /** Whether readers in no module of `root` found a new module named after the contracts area. */
   readonly founds?: boolean;
 }
 
-// D376: `primitives/serde` keeps only its domain-free `lib/`, and an entity codec lives in `domain/<d>/codec/`, so what
-// several serde modules read goes to `lib/` when no domain owns its vocabulary, and to its domain's codec once 5414
-// founds that folder.
-function sharedCodec(file: string, vocabulary: readonly string[]): Destination {
+// The domains whose entity codecs read a row, when every reader is a codec of two or more domains; null otherwise.
+function codecReaders(files: readonly string[]): readonly string[] | null {
+  const domains = files.map((file) => CODEC_READER.exec(file)?.[1]);
+  const named = [...new Set(domains.flatMap((domain) => domain ?? []))];
+  return domains.every((domain) => domain !== undefined) && named.length > 1 ? named.toSorted() : null;
+}
+
+// D376: what several codecs read goes to the serde lib when no domain's vocabulary names it, and to the codec of the one
+// domain that names it when every reader ranks above that domain, so each uses it through the codec door.
+function sharedCodec(file: string, vocabulary: readonly string[], readers: readonly string[]): Destination {
   const [owner] = vocabulary;
   if (owner === undefined) {
     return planned(`${SERVER_ROOT}${PRIMITIVES_AREA}/${SERDE_LIB}${fileBase(file)}`);
   }
   const codecs = vocabulary.map((domain) => `${DOMAIN_ROOT}${domain}/${CODEC}/${fileBase(file)}`);
-  return vocabulary.length === 1 ? { to: null, options: codecs, awaits: CODEC } : ruling(codecs);
+  const ownerRank = domainRankOf(`${DOMAIN_ROOT}${owner}/${CODEC}/${DOOR_FILE}`);
+  const downward = readers.every((reader) => {
+    const readerRank = domainRankOf(`${DOMAIN_ROOT}${reader}/${CODEC}/${DOOR_FILE}`);
+    return reader === owner || (ownerRank !== null && readerRank !== null && ranksBelow(ownerRank, readerRank));
+  });
+  const [home] = codecs;
+  return home !== undefined && codecs.length === 1 && downward ? planned(home) : ruling(codecs);
 }
 
 // The one module under `root` the readers sit in, as the same-named module under `into`; a new module when asked and
-// no reader sits in one; the shared codec home when they sit in several serde modules; a ruling otherwise.
-function oneModule(root: string, file: string, { files, held, vocabulary, into = root, founds = false }: ModuleAsk): Destination {
+// no reader sits in one; a ruling otherwise.
+function oneModule(root: string, file: string, { files, held, into = root, founds = false }: ModuleAsk): Destination {
   const modules = [...new Set(files.flatMap((each) => (each.startsWith(root) ? (moduleOf(root, each, held) ?? []) : [])))].toSorted();
   const [only] = modules;
   if (modules.length === 1 && only !== undefined) {
     return planned(`${into}${only}/${fileBase(file)}`);
-  }
-  if (modules.length > 1 && into === `${SERVER_ROOT}${PRIMITIVES_AREA}/` && modules.every((each) => each.startsWith(SERDE))) {
-    return sharedCodec(file, vocabulary);
   }
   if (modules.length === 0) {
     return founds ? planned(`${into}${areaOf(file)}/${DOOR_FILE}`) : ruling([`${into}${areaOf(file)}/${fileBase(file)}`, STAY_IN_CONTRACTS]);
@@ -216,7 +226,6 @@ function packageDestination(file: string, { target, files }: Placed, consumers: 
       : oneModule(`${SERVER_ROOT}${below}/`, file, {
           files,
           held: facts.productionFiles,
-          vocabulary: facts.vocabulary,
           into: `${SERVER_ROOT}${PRIMITIVES_AREA}/`,
           founds: true,
         });
@@ -238,7 +247,7 @@ function dbDestination(file: string, files: readonly string[], facts: Destinatio
   const schemaFiles = [...new Set(files.filter((each) => each.startsWith(SCHEMA_ROOT)))].toSorted();
   const [only] = schemaFiles;
   if (schemaFiles.length === 0) {
-    return oneModule(DB_ROOT, file, { files, held: facts.productionFiles, vocabulary: facts.vocabulary });
+    return oneModule(DB_ROOT, file, { files, held: facts.productionFiles });
   }
   return schemaFiles.length === 1 && only !== undefined && modulesUnder(DB_ROOT, files).length === 1 ? planned(only) : ruling(schemaFiles);
 }
@@ -248,18 +257,25 @@ export function destinationOf(file: string, placed: Placed, consumers: Consumers
   switch (placed.home) {
     case "package":
       return packageDestination(file, placed, consumers, facts);
-    case "primitives":
+    case "primitives": {
+      const codecs = codecReaders(placed.files);
+      if (codecs !== null) {
+        return sharedCodec(file, [], codecs);
+      }
       return oneModule(`${SERVER_ROOT}${PRIMITIVES_AREA}/`, file, {
         files: placed.files,
         held: facts.productionFiles,
-        vocabulary: facts.vocabulary,
         founds: true,
       });
+    }
+    case "owner-injected": {
+      const codecs = codecReaders(placed.files);
+      return codecs === null ? UNPLANNED : sharedCodec(file, facts.vocabulary, codecs);
+    }
     case "kit":
       return kitDestination(facts);
     case "needs-ruling":
     case "contracts":
-    case "owner-injected":
     case "unread":
       return UNPLANNED;
   }

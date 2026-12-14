@@ -1,4 +1,4 @@
-// A SillyTavern date lands as one instant on every host (D290): a zone-less form is read as UTC, by rule, a form that
+// A SillyTavern date lands as one instant on every host (D376): a zone-less form is read as UTC, by rule, a form that
 // carries its zone is read as written, and an epoch number is an instant. The chat import identity hashes these
 // instants, so a transcript is the same chat whatever zone the importing host runs in. The storage read is the
 // subject: the case reads the instant each form landed as from its row.

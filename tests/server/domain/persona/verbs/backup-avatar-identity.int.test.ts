@@ -1,7 +1,7 @@
 // @subject packages/server/src/domain/persona/verbs/import.ts
 // @subject packages/server/src/domain/persona/verbs/export.ts
 // A persona backup names its avatar by content hash. The import resolves that hash only against the importing
-// account's own picture assets, so an owner's own file finds the persona it came from (D290), and an account that
+// account's own picture assets, so an owner's own file finds the persona it came from (D376), and an account that
 // holds no copy of the bytes gets the persona without art, which the same file then finds again.
 import { createPersonaSchema } from "@orb/contracts/persona";
 import { expect, test } from "@orb/testkit/node";

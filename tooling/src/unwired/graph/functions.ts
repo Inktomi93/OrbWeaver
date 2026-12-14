@@ -534,10 +534,7 @@ function settle(declared: readonly Declared[], census: Census): ReadonlyMap<stri
 }
 
 // What a leaving declaration with no planned file waits on: a destination with options waits on a ruling.
-function blockerFor({ home, target }: Placed, consumers: Consumers, { options, awaits }: Destination, domainNames: ReadonlySet<string>): BlockedBy {
-  if (awaits !== undefined) {
-    return `placement-rule:${awaits}`;
-  }
+function blockerFor({ home, target }: Placed, consumers: Consumers, { options }: Destination, domainNames: ReadonlySet<string>): BlockedBy {
   if (options.length > 0) {
     return "needs-ruling";
   }

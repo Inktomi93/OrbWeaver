@@ -204,7 +204,7 @@ test("library ingests land in the installer's own library, stamped with the call
   }
   const card = jsonValueSchema.parse(JSON.parse(new TextDecoder().decode(exported.bytes)));
   // The owner's unchanged card is already in the library: the ingest reuses that row and stamps nothing, because a
-  // stamp there would be an import updating an owned row (D290).
+  // stamp there would be an import updating an owned row (D376).
   const reused = z.object({ characterId: typeIdSchema(ID_PREFIX.character) }).parse(reported(await run("ingestCharacter", { card })));
   expect(reused.characterId).toBe(source);
   expect((await o.root.services.character.get({ principal: o.owner, characterId: source })).importedFrom).toBeNull();
@@ -239,7 +239,7 @@ test("a non-owner installer's character ingest runs under that installer's own p
     throw new Error("the stranger's own character did not export");
   }
   const card = jsonValueSchema.parse(JSON.parse(new TextDecoder().decode(exported.bytes)));
-  // The source moves on after its export, so the card is an older one and the ingest writes it beside the source (D290).
+  // The source moves on after its export, so the card is an older one and the ingest writes it beside the source (D376).
   await o.root.services.character.update({
     signal: new AbortController().signal,
     principal: o.stranger,

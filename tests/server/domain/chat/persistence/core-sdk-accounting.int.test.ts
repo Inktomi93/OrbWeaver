@@ -197,7 +197,7 @@ test("an agent-sdk reply's reasoning count is stored, exported and re-imported m
   if (!parsed.ok) {
     throw new Error("the room produced no readable chat bundle");
   }
-  // A backup restored onto the library that wrote it adds no room (D290), so the room goes first and the import lands a new one.
+  // A backup restored onto the library that wrote it adds no room (D376), so the room goes first and the import lands a new one.
   await h.root.services.chat.delete({ principal: h.owner, chatId: h.chatId });
   const descriptor = present(h.root.app.portability.find((entity) => entity.kind === "chat"));
   const restored = await descriptor.importFile(h.owner.userId, {

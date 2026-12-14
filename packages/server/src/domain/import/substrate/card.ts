@@ -176,7 +176,7 @@ function sameCard(incoming: CardIdentityHashes, current: CardIdentityHashes): bo
 }
 
 /** The owner's character an equal card already landed as, in ONE lookup order for every door. The stored keys come
- *  first; only when they all miss does `current` export the one row the card's carried handle names (D290). */
+ *  first; only when they all miss does `current` export the one row the card's carried handle names (D376). */
 export async function findImportedCharacter<Row = CharacterId>(
   find: FindCharacterByHash<Row>,
   hashes: CardIdentityHashes,

@@ -607,8 +607,6 @@ const TEST_CONSTANT_HOMES = {
     "SCOPE_INSTRUCTIONS: the per-scope retrieval and rerank instructions the image search suite reads the request prefix against",
   "packages/server/src/domain/search/persistence/nearest.ts":
     "nearestCharacters: the D20 owner predicate, reached with no generation because every door passes one and a generation already hashes its owner",
-  "packages/server/src/domain/settings/codec/st-appearance.ts":
-    "stAppearancePatch and ST_POWER_USER_KEY: the pure ST power_user mapping and the settings.json key it reads",
   "packages/server/src/domain/assets/substrate/portable-asset-file.ts":
     "buildPortableAssetFilename and hashAssetBytes: the bundle filename codec the restore suite names a forged asset file with",
   "packages/server/src/entry/boot/disclaimer.ts": "BOOT_DISCLAIMER_TOPICS: the topic order the disclaimer block follows",
@@ -661,8 +659,6 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/settings/verbs/upstream-probes.ts": "UPSTREAM_ANSWER_TTL_MS: the probe answer lifetime",
   "packages/server/src/domain/world-info/codec/lore-entry.ts":
     "UNTITLED_LORE_ENTRY_TITLE: the title an entry with no comment, name or key reads as, which the card codec suite asserts",
-  "packages/server/src/domain/chat/codec/st-chat.ts":
-    "CHAT_SLICE_BUDGET: the text one turn of the loop translates, which the translation yield suite floors its turns by",
   "packages/server/src/domain/buddy/codec/index.ts":
     "BUDDY_BACKUP_MEMORIES_MAX, BUDDY_BACKUP_ENTRIES_MAX, BUDDY_BACKUP_SNAPSHOTS_MAX, BUDDY_BACKUP_BLOBS_MAX, buildBuddyPart and parseBuddyPart: the buddy part's caps and stamp bound, which the serde suite drives at a chosen restore time; the restore door reads the clock and writes every row of a part at a cap",
   "packages/server/src/infra/plugin-host/budgets.ts":

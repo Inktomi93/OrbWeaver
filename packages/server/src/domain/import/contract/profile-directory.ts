@@ -130,7 +130,7 @@ export interface ProfileDirImportDeps {
   readonly bulkImportChats: BulkImportChatsOp;
   readonly bulkImportPersonas: BulkImportPersonas;
   readonly enqueueImportIndex: (args: { readonly ownerId: UserId }) => Promise<void>;
-  /** The chat-bundle lookup's ops (D290); the run's import context carries them like every other context. */
+  /** The chat-bundle lookup's ops (D376); the run's import context carries them like every other context. */
   readonly heldChatHashes: ImportProfileDeps["heldChatHashes"];
   readonly exportCurrentChats: ImportProfileDeps["exportCurrentChats"];
   readonly ownedChatTitle: ImportProfileDeps["ownedChatTitle"];

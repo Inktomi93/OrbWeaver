@@ -176,7 +176,7 @@ function landCard(
 
 /** A character is reused by the rule the write itself runs (`reusedCardRow`): an equal card landed, in the library
  *  or earlier in this upload. A taken handle is not a match: different content under it lands beside the owned
- *  character with a suffixed handle (D290). A card matched by its text alone reuses a row only by giving it its art:
+ *  character with a suffixed handle (D376). A card matched by its text alone reuses a row only by giving it its art:
  *  when the row has none and no earlier card of this upload took it. The row is then keyed by that card's art, so a
  *  later card equal to it is a repeat and a card under other art lands beside it. Its chats are held only under the
  *  equal card's own row. */

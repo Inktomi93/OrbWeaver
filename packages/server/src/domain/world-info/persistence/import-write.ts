@@ -3,7 +3,7 @@
 // world_books + world_entries + the primary character_books attach.
 //
 // AN EXISTING PRIMARY IS REPLACED IN PLACE (header update + full entry delete+reinsert), keeping the same
-// worldBookId + attach. The header takes the card's book name under the D290 free-name rule: another owned
+// worldBookId + attach. The header takes the card's book name under the D376 free-name rule: another owned
 // book holding that name numbers it, and the replaced row's own name never counts as taken. THAT IS THE RESTORE DOOR'S SEMANTIC, NOT THE RE-UPLOAD'S (owner ruling):
 // re-uploading a card file the owner already imported must NOT revert their edits to the book it
 // carried, so the card-import verb asks `createHasPrimaryBook` first and skips this op when the seat is
@@ -16,7 +16,7 @@
 // `findDuplicateBook`, the regex `planCardLift` shape). A match LINKS this character to the existing
 // world_books row (a fresh primary character_books attach); no book is duplicated. Only a genuinely new
 // book mints a fresh row + entries, under the next free name when the owner already holds a different book
-// under its name (the standalone path's rule, D290). This is the FALLBACK channel — the reference channel (`linkCarriedBooks`)
+// under its name (the standalone path's rule, D376). This is the FALLBACK channel — the reference channel (`linkCarriedBooks`)
 // resolves first and, when it links, the caller skips the embedded book entirely. One db.batch per
 // book; db.transaction() is banned (the :memory: trap).
 //

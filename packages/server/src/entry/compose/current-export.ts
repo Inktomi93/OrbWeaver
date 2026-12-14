@@ -1,5 +1,5 @@
 // The current reads an import takes of the importing owner's rows. The two current-export reads are the lookup's last
-// step (D290): a card or room the app wrote carries no stored import key, so a restore compares the incoming file with
+// step (D376): a card or room the app wrote carries no stored import key, so a restore compares the incoming file with
 // what the library would export now. The room title read names a held room by what the owner calls it now. Each reads
 // only the importing owner's rows: the character resolves by handle under that owner and the exporter and the room read
 // re-prove ownership on the id, so a handle or id naming nothing or another account's row answers null, never an error.
