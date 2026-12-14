@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { LensName } from "../../../tooling/src/unwired/index.ts";
-import { buildRequests, lensCosts, passCounts, passesTree, passRounds, requestsOverBound, scaledLensTree } from "./_lens-cost.ts";
+import { buildRequests, domRounds, hookedLensTree, lensCosts, passCounts, passesTree, passRounds, requestsOverBound, scaledLensTree } from "./_lens-cost.ts";
 import { GRAPH_SOURCE, graphTree, libraryModule } from "./_planted.ts";
 
 const COPIES = 8;
@@ -103,4 +103,13 @@ test("the keys walk over a clique of wrappers handing each other a key list grow
   const large = await keysAt(8);
   expect(small).toBeGreaterThan(0);
   expect(large).toBeLessThan(small * 16);
+});
+
+// The dom scan asks every held name, test id and filter of the tree in one batch each, and the held walk asks through
+// that batch, so a tree of many hooked copies takes the rounds of one hook chain.
+test("the dom scan's held-name asks take the rounds of the deepest chain, not of the files", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
+  const few = await domRounds(await plantedTree(hookedLensTree(FEW)), join(scratch, "few"));
+  const many = await domRounds(await plantedTree(hookedLensTree(MANY)), join(scratch, "many"));
+  expect(few).toBeGreaterThan(0);
+  expect(many).toBe(few);
 });

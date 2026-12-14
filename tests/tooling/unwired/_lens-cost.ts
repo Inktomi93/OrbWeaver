@@ -5,7 +5,7 @@
 import { plantedTsconfig } from "@orb/testkit/tooling";
 import { WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
 import type { AllReport, LensName } from "../../../tooling/src/unwired/index.ts";
-import { allGraph, LENSES } from "../../../tooling/src/unwired/index.ts";
+import { allGraph, domGraph, LENSES } from "../../../tooling/src/unwired/index.ts";
 import { graphTree, hono, LIB, REACT_TYPES, tailwindcss, tailwindVariants, WORLD, ZOD_MODULE } from "./_planted.ts";
 
 const DRIZZLE = [
@@ -304,4 +304,21 @@ export function passesTree(copies: number): Readonly<Record<string, string>> {
     ...ZOD_MODULE,
     ...Object.fromEntries(products.map((product) => [`${product}src/passes.ts`, PASSES])),
   };
+}
+
+// The dom scan's end line: its rounds among its fields.
+const DOM_SCAN_LINE = new RegExp(`^${WATCH} scan dom end .*\\brounds=(\\d+)\\b`, "v");
+
+/** The rounds the dom scan asks over the tree at `root`, read off its watch line. */
+export async function domRounds(root: string, profileDir: string): Promise<number> {
+  let rounds: number | undefined;
+  const log = (line: string): void => {
+    const [, count] = DOM_SCAN_LINE.exec(line) ?? [];
+    rounds = count === undefined ? rounds : Number(count);
+  };
+  await domGraph(root, log, { profile: { kinds: ["wall"], dir: profileDir } });
+  if (rounds === undefined) {
+    throw new Error("the dom scan logged no end line");
+  }
+  return rounds;
 }

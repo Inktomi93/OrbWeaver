@@ -43,7 +43,6 @@ import {
   isLiteralTypeNode,
   isMethodDeclaration,
   isMethodSignatureDeclaration,
-  isNoSubstitutionTemplateLiteral,
   isObjectBindingPattern,
   isObjectLiteralExpression,
   isParameterDeclaration,
@@ -70,7 +69,7 @@ import type { Site } from "../classify.ts";
 import { siteKey } from "../classify.ts";
 import { rowTables, rowTablesOf } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
-import { constituents, declarationKeys, hasFlag, sameNode } from "../native.ts";
+import { constituents, declarationKeys, hasFlag, nameAt, sameNode } from "../native.ts";
 import type { PluginSources } from "../plugin-surface.ts";
 import { isPluginProduction } from "../plugin-surface.ts";
 import { isProduction as isAppSource } from "../worlds.ts";
@@ -216,28 +215,10 @@ interface Construction {
   readonly uncertain: boolean;
 }
 
-// The name a write site starts: the deepest node holding `position` whose own text starts there, or a string literal
-// whose span starts inside its quote. The rule of native.ts `nameAt`, with a node's full span tested before its start:
-// `getStart` scans leading trivia, and asking it of every sibling on the path, per write site, rescans every doc comment.
-function writtenNameAt(source: SourceFile, position: number): Node | undefined {
-  let found: Node | undefined;
-  const visit = (node: Node): void => {
-    if (node.pos <= position && position < node.end && position >= node.getStart(source)) {
-      found = node;
-      node.forEachChild(visit);
-    }
-  };
-  source.forEachChild(visit);
-  const start = found?.getStart(source);
-  return start === position || (found !== undefined && (isStringLiteral(found) || isNoSubstitutionTemplateLiteral(found)) && start === position - 1)
-    ? found
-    : undefined;
-}
-
 // The object a write's key sits in, followed out through the spreads that carry it into an enclosing object.
 function construction(world: NativeWorld, site: Site): Construction | undefined {
   const source = world.source(site.file);
-  const start = source === undefined ? undefined : writtenNameAt(source, site.position)?.parent.parent;
+  const start = source === undefined ? undefined : nameAt(source, site.position)?.parent.parent;
   if (source === undefined || !isContainer(start)) {
     return;
   }
