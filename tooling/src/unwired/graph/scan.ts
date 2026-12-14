@@ -19,6 +19,7 @@ import { Session as InspectorSession } from "node:inspector/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { errorMessage } from "@orb/kit/error-message";
+import { BRAND_WALK } from "../../brand-flow/collect.ts";
 import type { BrandEdgeReport } from "../../brand-flow/scan.ts";
 import { brandFlowOf } from "../../brand-flow/scan.ts";
 import type { Verdict } from "../field-sort.ts";
@@ -54,7 +55,7 @@ import { explainLost } from "./lost.ts";
 import type { MemberScanReport } from "./members.ts";
 import { memberScanOf } from "./members.ts";
 import type { OptionalInventory } from "./optional-pairs.ts";
-import { optionalPairsOf } from "./optional-pairs.ts";
+import { OPTIONAL_PAIRS_WALK, optionalPairsOf } from "./optional-pairs.ts";
 import type { Ablation, GraphLog, GraphOptions } from "./options.ts";
 import { FRESH_BUILD, profiling, tracing } from "./options.ts";
 import type { ParamsLists, ParamsReport } from "./params.ts";
@@ -71,7 +72,7 @@ import { nothingRemoved, removedKeysPass, removedKeysPlan } from "./removed-keys
 import type { CarrySink, CarryStep } from "./roles.ts";
 import { loadRoots } from "./roots.ts";
 import type { ShapesOptions, ShapesReport } from "./shapes.ts";
-import { shapesPass } from "./shapes.ts";
+import { SHAPES_WALK, shapesPass } from "./shapes.ts";
 import type { SitesAsk, SitesReport } from "./site-plan.ts";
 import { sitesPass, withProvenance } from "./site-plan.ts";
 import type { BuildSession } from "./state.ts";
@@ -657,7 +658,11 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
     walks: [UNIONS_WALK],
     compute: ({ world, time, walked }, ask) => time("analyse", () => scanUnionsOnGraph(world(), ask, walked(UNIONS_WALK))),
   },
-  shapes: { graph: false, compute: ({ world, time }, { root, ledger }) => time("analyse", () => shapesPass(world(), { root, ledger })) },
+  shapes: {
+    graph: false,
+    walks: [SHAPES_WALK],
+    compute: ({ world, time, walked }, { root, ledger }) => time("analyse", () => shapesPass(world(), { root, ledger }, walked(SHAPES_WALK))),
+  },
   procedures: {
     graph: true,
     sites: { ...NO_SITES, siteFiles: PROCEDURE_HOMES },
@@ -678,9 +683,16 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
   "optional-pairs": {
     graph: true,
     sites: MEMBER_SITES,
-    compute: ({ graph, world, time }, { plugins }) => time("analyse", () => optionalPairsOf(graph.facts, world(), plugins())),
+    walks: [OPTIONAL_PAIRS_WALK],
+    compute: ({ graph, world, time, walked }, { plugins }) =>
+      time("analyse", () => optionalPairsOf(graph.facts, world(), { plugins: plugins(), syntax: walked(OPTIONAL_PAIRS_WALK) })),
   },
-  "brand-flow": { graph: false, compute: ({ world, time }, { root, log, plugins }) => time("analyse", () => brandFlowOf(root, world(), plugins(), log)) },
+  "brand-flow": {
+    graph: false,
+    walks: [BRAND_WALK],
+    compute: ({ world, time, walked }, { root, log, plugins }) =>
+      time("analyse", () => brandFlowOf(root, world(), { plugins: plugins(), log, syntax: walked(BRAND_WALK) })),
+  },
 };
 
 // The session's work with the member scan made on first ask and kept, judged over `scope`.
@@ -716,6 +728,10 @@ const sitesOf = (lenses: readonly Lens<unknown>[]): SitePlan => {
     declaringHomes: [...new Set(plans.flatMap(({ declaringHomes }) => declaringHomes))],
   };
 };
+
+// The answers the lens phase keeps before it drops them between lenses: enough that the lenses share the common
+// asks, few enough that the kept responses stay a small share of the heap.
+const LENS_ANSWERS = 200_000;
 
 /** Every asked lens's rows, and the milliseconds and compiler batches each took, from one build. */
 export interface AllReport {
@@ -753,6 +769,8 @@ export function allGraph(ask: LensAsk, names: readonly LensName[], options: Pick
       reports[name] = report;
       lensTimes[name] = performance.now() - started;
       lensStats[name] = costSince(before, costOf(work.world()));
+      // a later lens re-asks much of what an earlier one asked, so the answers stay until they outgrow their use
+      work.world().releaseAnswersPast(LENS_ANSWERS);
       return report;
     };
     for (const name of asked) {

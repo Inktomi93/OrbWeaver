@@ -87,7 +87,7 @@ import type { Spellings } from "./member-links.ts";
 import { MemberLinks, spellingsVisitor } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
 import { rawSqlWrites } from "./raw-sql.ts";
-import { addAll, allOf, answer, keyText, unwrap } from "./resolve.ts";
+import { addAll, allOf, answer, keyText, symbolsAtOf, unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
@@ -157,6 +157,14 @@ function throughDoor(node: Node, doors: ReadonlySet<number>): boolean {
 }
 
 // A declaration a published or trusted file exports, kept by that file's ruling.
+// A file's name sites resolved: the symbol at each, and the declarations it reaches.
+interface ResolvedNames {
+  readonly symbols: readonly (NativeSymbol | undefined)[];
+  readonly resolved: readonly DeclKey[][];
+}
+
+const NO_NAMES: ResolvedNames = { symbols: [], resolved: [] };
+
 interface KeptExport {
   readonly decl: DeclKey;
   readonly kind: RootKind;
@@ -485,7 +493,11 @@ class Builder {
         pass(sites);
       }
     };
-    each((sites) => this.#names(sites));
+    // the chunk's name symbols and their declarations settle together: one round for all its files, not one per file
+    const named = state.batch(chunk.map((sites) => this.#resolvedNames(sites)));
+    chunk.forEach((sites, at) => {
+      this.#names(sites, named[at] ?? NO_NAMES);
+    });
     each((sites) => this.#stores(sites));
     each((sites) => rawSqlWrites(state, sites.file));
     each((sites) => fileSlotWrites(state, this.#variants, sites));
@@ -579,10 +591,8 @@ class Builder {
   }
 
   // Each name resolves to its declarations: an edge from the declaration it sits in, and the roles its syntax gives.
-  #names(sites: FileSites): void {
+  #names(sites: FileSites, { symbols, resolved }: ResolvedNames): void {
     const state = this.#state;
-    const symbols = state.world.symbolsAt(sites.names.map(({ node }) => node));
-    const resolved = state.declarations(symbols);
     for (const [at, site] of sites.names.entries()) {
       this.#use(site, resolved[at] ?? [], sites.file);
     }
@@ -608,6 +618,14 @@ class Builder {
     );
     const slots = state.slotTypes(state.batch(classValues.map(({ node }) => state.world.checker.getContextualType.gen(node))));
     this.#pendingValues.push(...classValues.map(({ decls }, at) => ({ slot: slots[at], decls })));
+  }
+
+  *#resolvedNames(sites: FileSites): APIRequestGenerator<ResolvedNames> {
+    const symbols = yield* symbolsAtOf(
+      this.#state.world,
+      sites.names.map(({ node }) => node),
+    );
+    return { symbols, resolved: yield* this.#state.declarationsOf(symbols) };
   }
 
   // Who reads each of the file's bindings: a name that is not the binding's own and does more than write, in a type

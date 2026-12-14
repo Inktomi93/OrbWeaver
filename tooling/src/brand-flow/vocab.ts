@@ -1,7 +1,7 @@
 // Closed vocabularies: string-typed kind, status and role fields, and the literal values the code gives or tests them
 // against. A value is observed when an object literal sets the field, an assignment writes it, a comparison tests it,
 // or a switch on it has a `case`. Nothing here judges a field closed; it reports the values so a person can.
-import type { Node, SourceFile } from "@typescript/native/ast";
+import type { Node } from "@typescript/native/ast";
 import {
   isBinaryExpression,
   isCaseClause,
@@ -98,23 +98,24 @@ const isVocabDeclaration = (node: Node): boolean =>
   isIdentifier(node.name) &&
   VOCAB_NAME.test(node.name.text);
 
-function gatherVocab(files: readonly SourceFile[]): { readonly declarations: Node[]; readonly seen: Seen[] } {
-  const declarations: Node[] = [];
-  const seen: Seen[] = [];
-  const visit = (node: Node): void => {
+/** The vocabulary syntax of the files a walk hands its visit: string-field declarations and literal assignments,
+ *  comparisons and cases. */
+export interface VocabSyntax {
+  readonly declarations: Node[];
+  readonly seen: Seen[];
+}
+
+/** The visit that adds each node's vocabulary syntax to `out`. */
+export function vocabVisit(out: VocabSyntax): (node: Node) => void {
+  return (node) => {
     const observed = observedAt(node);
     if (observed !== undefined) {
-      seen.push(observed);
+      out.seen.push(observed);
     }
     if (isVocabDeclaration(node)) {
-      declarations.push(node);
+      out.declarations.push(node);
     }
-    node.forEachChild(visit);
   };
-  for (const file of files) {
-    file.forEachChild(visit);
-  }
-  return { declarations, seen };
 }
 
 // A type-position property is a string when its type says so; a schema field is one when built from `z.string()`.
@@ -159,8 +160,7 @@ function* declarationOf(world: NativeWorld, { at, name }: Seen): APIRequestGener
 }
 
 /** The string-typed kind, status and role fields of a world's home files, and every literal seen against one. */
-export function collectVocab(world: NativeWorld, reader: TypeReader, files: readonly SourceFile[]): VocabRecords {
-  const { declarations, seen } = gatherVocab(files);
+export function collectVocab(world: NativeWorld, reader: TypeReader, { declarations, seen }: VocabSyntax): VocabRecords {
   const fields = stringFields(world, reader, declarations);
   const resolved = world.batch(seen.map((one) => declarationOf(world, one)));
   return {
