@@ -72,7 +72,7 @@ import { nothingRemoved, removedKeysPass, removedKeysPlan } from "./removed-keys
 import type { CarrySink, CarryStep } from "./roles.ts";
 import { loadRoots } from "./roots.ts";
 import type { ShapesOptions, ShapesReport } from "./shapes.ts";
-import { shapesPass } from "./shapes.ts";
+import { SHAPES_WALK, shapesPass } from "./shapes.ts";
 import type { SitesAsk, SitesReport } from "./site-plan.ts";
 import { sitesPass, withProvenance } from "./site-plan.ts";
 import type { BuildSession } from "./state.ts";
@@ -658,7 +658,11 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
     walks: [UNIONS_WALK],
     compute: ({ world, time, walked }, ask) => time("analyse", () => scanUnionsOnGraph(world(), ask, walked(UNIONS_WALK))),
   },
-  shapes: { graph: false, compute: ({ world, time }, { root, ledger }) => time("analyse", () => shapesPass(world(), { root, ledger })) },
+  shapes: {
+    graph: false,
+    walks: [SHAPES_WALK],
+    compute: ({ world, time, walked }, { root, ledger }) => time("analyse", () => shapesPass(world(), { root, ledger }, walked(SHAPES_WALK))),
+  },
   procedures: {
     graph: true,
     sites: { ...NO_SITES, siteFiles: PROCEDURE_HOMES },
