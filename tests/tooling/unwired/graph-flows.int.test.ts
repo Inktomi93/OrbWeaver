@@ -1251,3 +1251,31 @@ test("a recursive alias's flow walk stops where it re-enters the alias", { timeo
     "member-untouched Nest.inner",
   ]);
 });
+
+// A recursive alias may swap its arguments as it recurses, so a member pair only its second level makes is a pair the
+// first level never made: the walk keys a re-entry by the alias and its arguments' declarations, so it goes on until a
+// level repeats one above it, and the swapped pair still flows.
+test("a pair only a recursive alias's deeper level makes still flows", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await lensRun(
+    "graph",
+    await plantedTree(
+      graphTree(
+        source([
+          "export interface One { readonly one: string }",
+          "export interface Two { readonly two: string }",
+          "export interface SlotOne { readonly one: string }",
+          "export interface SlotTwo { readonly two: string }",
+          "export type Swap<A, B> = readonly (Swap<B, A> | A)[];",
+          "export declare function swapOf<A, B>(a: A, b: B): Swap<A, B>;",
+          "export const readTwo = (slot: SlotTwo): string => slot.two;",
+          "export const take = (swap: Swap<SlotOne, SlotTwo>): number => swap.length;",
+          'export const one: One = { one: "a" };',
+          'export const two: Two = { two: "b" };',
+          "export const taken = take(swapOf(one, two));",
+        ]),
+      ),
+    ),
+  );
+  // Two.two reaches SlotTwo.two, which readTwo reads, only through Swap<Two, One>; nothing reads SlotOne.one
+  expect(bucketsIn(scan)).toEqual(["member-write-only One.one", "member-write-only SlotOne.one"]);
+});
