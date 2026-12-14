@@ -6,6 +6,7 @@ import type { DeclaredCapability, EndpointFeatures, OwnServerFeature, ProviderId
 import {
   CUSTOM_OPENAI_PROVIDER_ID,
   DEFAULT_ATTACHMENT_QUALITY,
+  DEFAULT_SLEEPING_KEY,
   declaredCapabilitySchema,
   EFFORT_SPELLING,
   inlineSpeaker,
@@ -29,7 +30,15 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import { openAiServer, recordRequest, transcriptConnection, vllmTokenizeResponse, warningCodes } from "@orb/testkit/node/helpers";
+import {
+  openAiResponsesServer,
+  openAiServer,
+  recordRequest,
+  SLEEP_PROBE_SUFFIX,
+  transcriptConnection,
+  vllmTokenizeResponse,
+  warningCodes,
+} from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
 import { buildWirePlan } from "#inference/backends/language-model/prompt.ts";
@@ -57,13 +66,19 @@ interface Sent {
   readonly receipts: readonly string[];
 }
 
+const RESPONSES_PATH = "/responses";
+
 /** What vLLM's `/tokenize` answers for a text: the toy tokenizer's pieces and ids, unless a case scripts its own ids. */
 type Tokenizer = (text: string) => readonly number[];
 
-/** The provider edge: vLLM's `/tokenize` answers from the toy tokenizer, every other request is the scripted chat. */
+/** The provider edge: vLLM's `/tokenize` answers from the toy tokenizer and its sleep check says awake; every other
+ *  request is the scripted turn. */
 function vllmEdge(chat: { readonly execute: typeof fetch }, tokenized: string[], tokenizer?: Tokenizer): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
+    if (request.url.endsWith(SLEEP_PROBE_SUFFIX)) {
+      return Response.json({ [DEFAULT_SLEEPING_KEY]: false });
+    }
     if (request.url.endsWith("/tokenize")) {
       const prompt = z.string().parse((await recordRequest(request)).body["prompt"]);
       tokenized.push(prompt);
@@ -92,8 +107,18 @@ async function send(
   } = {},
 ): Promise<Sent> {
   const recorded: RecordedRequest[] = [];
-  using server = openAiServer(recorded, () => ({}));
-  await using root = await createRuntimeRoot({ providerFetch: vllmEdge(server, options.tokenized ?? [], options.tokenizer), logLevel: "debug" });
+  // The scripted server speaks the api the row dials: the Responses stream, or the chat stream.
+  using servers = new DisposableStack();
+  await using root = await createRuntimeRoot({
+    providerFetch: vllmEdge(
+      row.api === "responses"
+        ? servers.use(openAiResponsesServer(recorded, () => ({ kind: "text", text: "ok" })))
+        : servers.use(openAiServer(recorded, () => ({}))),
+      options.tokenized ?? [],
+      options.tokenizer,
+    ),
+    logLevel: "debug",
+  });
   const connection = await wireConnection(root, {
     api: "chat-completions",
     ...row,
@@ -1268,6 +1293,17 @@ test("an antislop connection sends every banned phrase whole at the top level, w
   expect(tokenized).toEqual([]);
   expect(droppedPhraseWarnings(sent.events)).toEqual([]);
   expect(droppedKnobs(sent.events)).toEqual([]);
+});
+
+test("an antislop connection whose Responses route carries a sampler body sends the room's names beside the slop list there too", async () => {
+  const names = ["Mary Jane Watson", "Nate"];
+  const sent = await send(
+    { providerId: VLLM, api: "responses", declaredFeatures: { antislop: true, samplerCarriage: "body" } },
+    { params: { slopList: "flashnext", slopStrength: 2 }, slopAllowNames: names },
+  );
+  expect(new URL(sent.url).pathname.endsWith(RESPONSES_PATH)).toBe(true);
+  expect(sent.body["slop_list"]).toBe("flashnext");
+  expect(sent.body["slop_allow"]).toEqual(names);
 });
 
 test("a connection that is no antislop proxy sends none of the preset's slop fields, and the turn names both knobs as not applied", async () => {

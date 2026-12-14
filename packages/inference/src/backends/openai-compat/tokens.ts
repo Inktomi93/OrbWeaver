@@ -221,10 +221,10 @@ export function createTokenLexicon(deps: TokenizeSend & { readonly snapshotStore
 
 const NO_TOKENIZE_ENDPOINT = "this endpoint's row names no tokenize endpoint";
 
-/** A logit bias with its word keys made sendable on this connection: kept where the server's own `logit_bias`
- *  takes words, turned into each word's token ids where the server only takes ids, and dropped with a warning
- *  where the row names no tokenize endpoint or the word could not be tokenized. Id keys pass through. */
-export async function resolveWordBias(args: {
+// A logit bias with its word keys made sendable on this connection: kept where the server's own `logit_bias` takes
+// words, turned into each word's token ids where the server only takes ids, and dropped with a warning where the row
+// names no tokenize endpoint or the word could not be tokenized. Id keys pass through.
+async function resolveWordBias(args: {
   readonly sampling: ResolvedSampling;
   readonly connection: Resolved;
   readonly lexicon: TokenLexicon;
@@ -336,10 +336,10 @@ function dropCause(verdicts: PhraseVerdicts): KnobDropCause {
   return [...verdicts.values()].some((verdict) => verdict.cause === "sequence") ? "sequence" : "tokenizer";
 }
 
-/** The banned phrases a row's spelling honours as a phrase. A `logit-bias-ban` row keeps one-token phrases and a
- *  `vllm-bad-words` row the phrases vLLM also bans mid-sentence; every other phrase drops with one warning per reason,
- *  naming the phrases and, when some still rode, counting both sides. A `list` row and an antislop proxy send them whole. */
-export async function resolveBannedPhrases(args: {
+// The banned phrases a row's spelling honours as a phrase. A `logit-bias-ban` row keeps one-token phrases and a
+// `vllm-bad-words` row the phrases vLLM also bans mid-sentence; every other phrase drops with one warning per reason,
+// naming the phrases and, when some still rode, counting both sides. A `list` row and an antislop proxy send them whole.
+async function resolveBannedPhrases(args: {
   readonly sampling: ResolvedSampling;
   readonly connection: Resolved;
   readonly lexicon: TokenLexicon;
@@ -412,4 +412,17 @@ export async function untokenizedWords(
   }
   const answers = await tokenizedAll(lexicon, target, { items: wordKeys, wordOf: (word) => word, signal });
   return new Set(answers.flatMap(({ item, tokens }) => (tokens.ok ? [] : [item])));
+}
+
+/** A turn's word-keyed logit bias and banned phrases, resolved once per turn on any openai-compatible api, from the cache
+ *  where held (one tokenize call per new word). */
+export async function resolveTurnWords(args: {
+  readonly sampling: ResolvedSampling;
+  readonly connection: Resolved;
+  readonly lexicon: TokenLexicon;
+  readonly warnings: ScrubbedWarning[];
+  readonly signal: AbortSignal;
+}): Promise<ResolvedSampling> {
+  const biased = await resolveWordBias(args);
+  return await resolveBannedPhrases({ ...args, sampling: biased });
 }
