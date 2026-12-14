@@ -46,21 +46,21 @@ import {
   isSpreadAssignment,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
+import type { APIRequestGenerator, Symbol as NativeSymbol, Signature, Type } from "@typescript/native/sync";
 import { CheckFlags, TypeFlags } from "@typescript/native/sync";
 import { eachDescendant, hasFlag, propertyNamed, sameNode, slotProperties } from "../native.ts";
 import { PLUGIN_CONTRACT } from "../plugin-surface.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { declaredNameOf } from "./declared.ts";
-import { libraryNames, ZOD_PACKAGE } from "./library-names.ts";
-import { answer, keyText, unwrap } from "./resolve.ts";
+import { libraryNames, VARIANTS_PACKAGE, ZOD_PACKAGE } from "./library-names.ts";
+import { allOf, answer, fromPackageOf, keyText, shorthandValuesOf, symbolsAtOf, typesAtOf, unwrap } from "./resolve.ts";
 import type { ComputedKeyProperty, FileSites, LiteralProperty } from "./sites.ts";
 import { declarationNameOf, isZodShapeKey, PAGE_CURSOR } from "./sites.ts";
 import type { GraphState } from "./state.ts";
 import { computedKeyNames, literalValues } from "./state.ts";
 import type { AxisValue, Variants } from "./variants.ts";
-import { variantsDeclarations, writtenLiterals } from "./variants.ts";
+import { writtenLiterals } from "./variants.ts";
 
 /** One write into a slot: the slot type, the member name, the value written and where. */
 interface SlotWrite {
@@ -87,12 +87,20 @@ const isLiteralWrite = (value: Node | undefined): boolean => writtenLiterals(val
 
 /** The slot writes of one file: its object literals' keys and its JSX attributes, each through its contextual type. */
 export function fileSlotWrites(state: GraphState, variants: Variants, sites: FileSites): void {
-  const properties = [...sites.literalProperties, ...computedKeyProperties(state, sites.computedKeys)];
+  state.batch([fileSlotWritesOf(state, variants, sites)]);
+}
+
+/** {@link fileSlotWrites} as a request generator, so a caller settles many files' writes in one batch. */
+export function* fileSlotWritesOf(state: GraphState, variants: Variants, sites: FileSites): APIRequestGenerator<void> {
+  const properties = [...sites.literalProperties, ...(yield* computedKeyProperties(state, sites.computedKeys))];
   const literals = [...new Map(properties.map(({ literal }) => [spanKey(literal), literal])).values()];
-  const contextual = state.contextualTypes(literals);
+  const contextual = yield* state.contextualTypesOf(literals);
   const slots = new Map(literals.map((literal, at) => [spanKey(literal), contextual[at]]));
-  const validated = validatedSlots(state, literals);
-  for (const [key, type] of [...coInferredSlots(state, literals), ...[...validated.values()].map((entry) => [spanKey(entry.literal), entry.type] as const)]) {
+  const validated = yield* validatedSlots(state, literals);
+  for (const [key, type] of [
+    ...(yield* coInferredSlots(state, literals)),
+    ...[...validated.values()].map((entry) => [spanKey(entry.literal), entry.type] as const),
+  ]) {
     slots.set(key, type);
   }
   // `--ablate=literal-keys` drops every object literal key's write: through its contextual type, through the spreads
@@ -106,20 +114,20 @@ export function fileSlotWrites(state: GraphState, variants: Variants, sites: Fil
       const type = schema ? undefined : slots.get(spanKey(literal));
       return type === undefined ? [] : [{ type, name, value, at, jsx: false }];
     });
-    slotWrites(state, variants, sites, [
+    yield* slotWrites(state, variants, sites, [
       ...writes,
-      ...spreadWrites(state, { file: sites.file, properties }, slots),
-      ...validatedSpreadWrites(state, validated),
-      ...pagedWrites(state, sites),
+      ...(yield* spreadWrites(state, { file: sites.file, properties }, slots)),
+      ...(yield* validatedSpreadWrites(state, validated)),
+      ...(yield* pagedWrites(state, sites)),
     ]);
     ownKeyWrites(state, { file: sites.file, properties }, slots);
   }
-  bagSelections(state, variants, sites);
-  mergedSpreads(state, sites);
+  yield* bagSelections(state, variants, sites);
+  yield* mergedSpreads(state, sites);
   const lists = [...new Map(sites.jsxAttributes.map(({ attributes }) => [spanKey(attributes), attributes])).values()];
-  const listSlots = state.contextualTypes(lists);
+  const listSlots = yield* state.contextualTypesOf(lists);
   const listType = new Map(lists.map((list, at) => [spanKey(list), listSlots[at]]));
-  slotWrites(
+  yield* slotWrites(
     state,
     variants,
     sites,
@@ -134,21 +142,30 @@ export function fileSlotWrites(state: GraphState, variants: Variants, sites: Fil
 // call's slot is its parameter's constraint, `{ readonly signal: string }`) fills the member each spread source's type
 // declares, since the literal is that source's value with the key overridden. A key the slot declares is the slot's. A
 // zod shape key is schema input, never a write, here as through the slot.
-function spreadWrites(state: GraphState, { file, properties }: LiteralKeys, slots: ReadonlyMap<string, Type | undefined>): readonly SlotWrite[] {
+function* spreadWrites(
+  state: GraphState,
+  { file, properties }: LiteralKeys,
+  slots: ReadonlyMap<string, Type | undefined>,
+): APIRequestGenerator<readonly SlotWrite[]> {
   const candidates = properties.flatMap(({ literal, name, at, value, schema }) => {
     const type = schema ? undefined : slots.get(spanKey(literal));
     const spreads = literal.properties.filter(isSpreadAssignment);
     return type !== undefined && spreads.length > 0 && hasFlag(type.flags, TypeFlags.Object) ? [{ type, name, at, value, literal, spreads }] : [];
   });
-  const own = state.batch(candidates.map(({ type, name }) => slotProperties(state.world.checker, type, name)));
+  const own = yield* allOf(candidates.map(({ type, name }) => slotProperties(state.world.checker, type, name)));
   // A slot the checker inferred from the literal itself names the literal's own key, which declares no member.
-  const declared = own.map((symbols) => state.declarations(symbols).flat());
+  const declared = (yield* allOf(own.map((symbols) => state.declarationsOf(symbols)))).map((keys) => keys.flat());
   const sources = candidates.flatMap((candidate, at) =>
     (declared[at] ?? []).every((key) => insideLiteral(key, file, candidate.literal))
       ? candidate.spreads.map((spread) => ({ candidate, source: spread.expression }))
       : [],
   );
-  const types = state.slotTypes(state.world.typesAt(sources.map(({ source }) => source)));
+  const types = yield* state.slotTypesOf(
+    yield* typesAtOf(
+      state.world,
+      sources.map(({ source }) => source),
+    ),
+  );
   return sources.flatMap(({ candidate: { name, at, value } }, x) => {
     const type = types[x];
     return type === undefined ? [] : [{ type, name, value, at, jsx: false }];
@@ -162,8 +179,8 @@ function insideLiteral(key: DeclKey, file: string, literal: ObjectLiteralExpress
 }
 
 // A paged query writes its input slot's cursor, which TanStack Query fills from `getNextPageParam` (sites.ts `pagedQueries`).
-function pagedWrites(state: GraphState, sites: FileSites): readonly SlotWrite[] {
-  const inputs = state.contextualTypes(sites.pagedQueries.map(({ input }) => input));
+function* pagedWrites(state: GraphState, sites: FileSites): APIRequestGenerator<readonly SlotWrite[]> {
+  const inputs = yield* state.contextualTypesOf(sites.pagedQueries.map(({ input }) => input));
   return sites.pagedQueries.flatMap(({ at }, x) => {
     const type = inputs[x];
     return type === undefined ? [] : [{ type, name: PAGE_CURSOR, value: undefined, at, jsx: false }];
@@ -185,12 +202,12 @@ function ownKeyWrites(state: GraphState, { file, properties }: LiteralKeys, slot
 // A literal that spreads two values, `{ ...base, ...overrides }`: each member a later spread's type declares under a name
 // an earlier spread's type also has is merged over the earlier value, so a value that leaves it unset reads the earlier
 // one (state.ts `mergedOver`).
-function mergedSpreads(state: GraphState, sites: FileSites): void {
+function* mergedSpreads(state: GraphState, sites: FileSites): APIRequestGenerator<void> {
   const spreads = sites.flowSites.flatMap((site) => (site.slot === "holder" && isSpreadAssignment(site.value.parent) ? [site] : []));
   const byLiteral = [...Map.groupBy(spreads, ({ holder }) => spanKey(holder)).values()].filter((list) => list.length > 1);
   const values = byLiteral.flat().map(({ value }) => value);
-  const types = state.slotTypes(state.world.typesAt(values));
-  const members = state.batch(types.map((type) => (type === undefined ? answer<readonly NativeSymbol[]>([]) : state.membersOf(type))));
+  const types = yield* state.slotTypesOf(yield* typesAtOf(state.world, values));
+  const members = yield* allOf(types.map((type) => (type === undefined ? answer<readonly NativeSymbol[]>([]) : state.membersOf(type))));
   const later: NativeSymbol[] = [];
   let at = 0;
   for (const list of byLiteral) {
@@ -204,62 +221,70 @@ function mergedSpreads(state: GraphState, sites: FileSites): void {
     }
     at += list.length;
   }
-  for (const key of state.declarations(later).flat()) {
+  for (const key of (yield* state.declarationsOf(later)).flat()) {
     state.mergedOver.add(key);
   }
 }
 
 // A computed key names the member its key's type names: each literal the type can be (`[KEY]` over `"a" | "b"` fills
 // both), or the member a unique symbol declares. A wide key names no one member, so it writes none.
-function computedKeyProperties(state: GraphState, computed: readonly ComputedKeyProperty[]): readonly LiteralProperty[] {
-  const keyTypes = state.world.typesAt(computed.map(({ key }) => key));
-  const names = state.batch(keyTypes.map((type) => computedKeyNames(type)));
+function* computedKeyProperties(state: GraphState, computed: readonly ComputedKeyProperty[]): APIRequestGenerator<readonly LiteralProperty[]> {
+  const keyTypes = yield* typesAtOf(
+    state.world,
+    computed.map(({ key }) => key),
+  );
+  const names = yield* allOf(keyTypes.map((type) => computedKeyNames(type)));
   return computed.flatMap(({ literal, property, at, value, schema }, x) => (names[x] ?? []).map((name) => ({ literal, property, at, value, schema, name })));
+}
+
+// Whether a resolved signature's declaration is tailwind-variants' own (variants.ts `variantsDeclarations`).
+function* variantsDeclaration(state: GraphState, signature: Signature | undefined): APIRequestGenerator<boolean> {
+  return signature?.declaration === undefined ? false : yield* fromPackageOf(state.world, [signature.declaration], VARIANTS_PACKAGE);
 }
 
 // `recipe(bag)`: a recipe handed a whole value selects, on each axis the value's type names, every literal that member's
 // type can be, as a typed value. The slot is the recipe's props, a key-built mapping the origin walk follows to the axes.
-function bagSelections(state: GraphState, variants: Variants, sites: FileSites): void {
+function* bagSelections(state: GraphState, variants: Variants, sites: FileSites): APIRequestGenerator<void> {
   const { checker } = state.world;
-  const signatures = state.batch(sites.bagCalls.map(({ call }) => checker.getResolvedSignature.gen(call)));
-  const confirmed = variantsDeclarations(state, signatures);
+  const signatures = yield* allOf(sites.bagCalls.map(({ call }) => checker.getResolvedSignature.gen(call)));
+  const confirmed = yield* allOf(signatures.map((signature) => variantsDeclaration(state, signature)));
   const recipes = sites.bagCalls.filter((_, at) => confirmed[at] === true);
-  const slots = state.contextualTypes(recipes.map(({ bag }) => bag));
-  const bags = state.world.typedAt(recipes, ({ bag }) => bag);
-  const members = state.batch(bags.map(({ type }) => checker.getPropertiesOfType.gen(type)));
+  const slots = yield* state.contextualTypesOf(recipes.map(({ bag }) => bag));
+  const bags = yield* typesAtOf(
+    state.world,
+    recipes.map(({ bag }) => bag),
+  );
+  const members = yield* allOf(bags.map((type) => checker.getPropertiesOfType.gen(type)));
   const asks = bags.flatMap((_, x) => {
     const slot = slots[x];
     return slot === undefined ? [] : (members[x] ?? []).map((member) => ({ type: slot, name: member.name, member }));
   });
-  const walks = state.origins(asks);
+  const walks = yield* state.originsOf(asks);
   const fills = asks.flatMap(({ member }, y) => (walks[y]?.decls ?? []).filter((decl) => variants.mayBeAxis(decl)).map((decl) => ({ decl, member })));
-  const types = state.batch(fills.map(({ member }) => checker.getTypeOfSymbol.gen(member)));
-  const literals = state.batch(types.map((type) => literalValues(type)));
+  const types = yield* allOf(fills.map(({ member }) => checker.getTypeOfSymbol.gen(member)));
+  const literals = yield* allOf(types.map((type) => literalValues(type)));
   for (const [y, { decl }] of fills.entries()) {
     variants.defer(decl, { typed: literals[y] ?? null });
   }
 }
 
-function slotWrites(state: GraphState, variants: Variants, sites: FileSites, writes: readonly SlotWrite[]): void {
+function* slotWrites(state: GraphState, variants: Variants, sites: FileSites, writes: readonly SlotWrite[]): APIRequestGenerator<void> {
   if (writes.length === 0) {
     return;
   }
-  const hits = state.batch(writes.map(({ type, name }) => slotProperties(state.world.checker, type, name)));
-  const { resolved, keyed } = slotHits(state, sites, writes, hits);
+  const hits = yield* allOf(writes.map(({ type, name }) => slotProperties(state.world.checker, type, name)));
+  const { resolved, keyed } = yield* slotHits(state, sites, writes, hits);
   // the origin walk recovers a member a mapping left with no declaration; only a product write can decide a bucket
   const bare = sites.product
     ? writes.flatMap((_, x) => (resolved[x]?.size === 0 && !keyed.has(x) && (hits[x] ?? []).some((symbol) => symbol.declarations.length === 0) ? [x] : []))
     : [];
-  const walks = state.origins(bare.flatMap((x) => (writes[x] === undefined ? [] : [{ type: writes[x].type, name: writes[x].name }])));
-  const keyFree = keyFreeSlots(
-    state,
-    bare.map((x) => writes[x]?.type),
-  );
+  const walks = yield* state.originsOf(bare.flatMap((x) => (writes[x] === undefined ? [] : [{ type: writes[x].type, name: writes[x].name }])));
+  const keyFree = yield* keyFreeSlots(bare.map((x) => writes[x]?.type));
   const asks = bare.flatMap((x, y) => {
     const member = keyFree[y] === true ? hits[x]?.find((symbol) => symbol.declarations.length === 0) : undefined;
     return member === undefined ? [] : (walks[y]?.decls ?? []).map((key) => ({ y, key, member }));
   });
-  const unfit = unfitSources(state, asks);
+  const unfit = yield* unfitSources(state, asks);
   const tables = new Set(asks.flatMap(({ y, key }, z) => (unfit[z] === true ? [`${y}:${key}`] : [])));
   for (const [y, x] of bare.entries()) {
     for (const key of walks[y]?.decls ?? []) {
@@ -270,15 +295,15 @@ function slotWrites(state: GraphState, variants: Variants, sites: FileSites, wri
       }
     }
   }
-  recordWrites(state, variants, sites, { writes, resolved });
+  yield* recordWrites(state, variants, sites, { writes, resolved });
 }
 
 // Whether each slot is a mapping whose template never names its key, as `{ readonly [N in BlockName]: Spec }` over
 // `BlockName = keyof Blocks`: each member holds the template's value whatever its key. A template that names the key
 // (`Row[K]`, `VariantProps`' `keyof V[K]`) carries the member's data, and the write fills it.
-function keyFreeSlots(state: GraphState, slots: readonly (Type | undefined)[]): boolean[] {
-  const symbols = state.batch(slots.map((slot) => (slot?.isMappedType() === true ? slot.getSymbol.gen() : answer(undefined))));
-  const nodes = state.batch(symbols.map((symbol) => (symbol?.declarations[0] === undefined ? answer(undefined) : symbol.declarations[0].resolve.gen())));
+function* keyFreeSlots(slots: readonly (Type | undefined)[]): APIRequestGenerator<boolean[]> {
+  const symbols = yield* allOf(slots.map((slot) => (slot?.isMappedType() === true ? slot.getSymbol.gen() : answer(undefined))));
+  const nodes = yield* allOf(symbols.map((symbol) => (symbol?.declarations[0] === undefined ? answer(undefined) : symbol.declarations[0].resolve.gen())));
   return nodes.map(
     (node) => node !== undefined && isMappedTypeNode(node) && node.type !== undefined && !namesIdentifier(node.type, node.typeParameter.name.text),
   );
@@ -287,15 +312,18 @@ function keyFreeSlots(state: GraphState, slots: readonly (Type | undefined)[]): 
 // For each origin member of a key-free slot, whether its type does not fit the slot member's: such a write keys a table
 // by the member and holds none of its data. A source that fits (`{ [K in HeldName]: string }` over string members) may
 // carry the member's value on, as the direct `keyof` path judges it (`transformingMapped`).
-function unfitSources(state: GraphState, asks: readonly { readonly key: DeclKey; readonly member: NativeSymbol }[]): boolean[] {
+function* unfitSources(state: GraphState, asks: readonly { readonly key: DeclKey; readonly member: NativeSymbol }[]): APIRequestGenerator<boolean[]> {
   const { checker } = state.world;
-  const targets = state.batch(asks.map(({ member }) => checker.getTypeOfSymbol.gen(member)));
+  const targets = yield* allOf(asks.map(({ member }) => checker.getTypeOfSymbol.gen(member)));
   const located = asks.flatMap(({ key }, z) => {
     const node = declaredNameOf(state.world, key);
     return node === undefined ? [] : [{ z, node }];
   });
-  const sources = state.world.typesAt(located.map(({ node }) => node));
-  const fits = state.batch(
+  const sources = yield* typesAtOf(
+    state.world,
+    located.map(({ node }) => node),
+  );
+  const fits = yield* allOf(
     located.map(({ z }, w) => {
       const target = targets[z];
       const source = sources[w];
@@ -320,15 +348,15 @@ function namesIdentifier(node: Node, name: string): boolean {
 
 // Each write's slot members: a member a transforming mapped type keys is a key use, recorded here; any other is the
 // write's target.
-function slotHits(
+function* slotHits(
   state: GraphState,
   sites: FileSites,
   writes: readonly SlotWrite[],
   hits: readonly (readonly NativeSymbol[])[],
-): { readonly resolved: readonly Set<DeclKey>[]; readonly keyed: ReadonlySet<number> } {
+): APIRequestGenerator<{ readonly resolved: readonly Set<DeclKey>[]; readonly keyed: ReadonlySet<number> }> {
   const flat = hits.flatMap((symbols, x) => symbols.map((symbol) => ({ symbol, x })));
-  const decls = state.declarations(flat.map(({ symbol }) => symbol));
-  const keyOnly = transformingMapped(
+  const decls = yield* state.declarationsOf(flat.map(({ symbol }) => symbol));
+  const keyOnly = yield* transformingMapped(
     state,
     flat.map(({ symbol }) => symbol),
   );
@@ -347,23 +375,26 @@ function slotHits(
   return { resolved, keyed };
 }
 
-function recordWrites(
+function* recordWrites(
   state: GraphState,
   variants: Variants,
   sites: FileSites,
   found: { readonly writes: readonly SlotWrite[]; readonly resolved: readonly Set<DeclKey>[] },
-): void {
+): APIRequestGenerator<void> {
   const { writes, resolved } = found;
   const axisAt = new Set(writes.flatMap((write, x) => (write.jsx || [...(resolved[x] ?? [])].some((key) => variants.mayBeAxis(key)) ? [x] : [])));
-  const forwards = forwardedWrites(state, variants, { writes, resolved, axisAt });
+  const forwards = yield* forwardedWrites(state, variants, { writes, resolved, axisAt });
   // a write inside a table's own options (its variants, defaults and compound conditions) is the table, not a consumer
   const inTable = (at: number): boolean => sites.tvSpans.some(([start, end]) => at >= start && at < end);
   const typed = [...axisAt].filter((x) => {
     const value = writes[x]?.value;
     return !(forwards.has(x) || inTable(writes[x]?.at ?? 0)) && value !== undefined && !isLiteralWrite(value);
   });
-  const types = state.world.typesAt(typed.flatMap((x) => (writes[x]?.value === undefined ? [] : [writes[x].value])));
-  const literals = state.batch(types.map((type) => literalValues(type)));
+  const types = yield* typesAtOf(
+    state.world,
+    typed.flatMap((x) => (writes[x]?.value === undefined ? [] : [writes[x].value])),
+  );
+  const literals = yield* allOf(types.map((type) => literalValues(type)));
   const typedAt = new Map(typed.map((x, y) => [x, literals[y] ?? null]));
   for (const [x, write] of writes.entries()) {
     for (const key of resolved[x] ?? []) {
@@ -401,11 +432,11 @@ function takeValue(
 // carries ButtonProps.variant's values onward, through every wrapper that forwards it again), the binding's default
 // (`{ face = "mono" }`), which a caller that leaves the prop out gets, and, for a prop the plugin contract declares, every
 // literal the value's type can be: a guest writes it outside the tree.
-function forwardedWrites(
+function* forwardedWrites(
   state: GraphState,
   variants: Variants,
   found: { readonly writes: readonly Pick<SlotWrite, "value">[]; readonly resolved: readonly Set<DeclKey>[]; readonly axisAt: ReadonlySet<number> },
-): ReadonlySet<number> {
+): APIRequestGenerator<ReadonlySet<number>> {
   const named = [...found.axisAt].flatMap((x): { readonly x: number; readonly value: Node; readonly head: Node }[] => {
     const value = unwrap(found.writes[x]?.value);
     if (value !== undefined && isIdentifier(value)) {
@@ -413,7 +444,7 @@ function forwardedWrites(
     }
     return value !== undefined && isPropertyAccessExpression(value) && isIdentifier(value.expression) ? [{ x, value, head: value.expression }] : [];
   });
-  const symbols = valueSymbols(
+  const symbols = yield* valueSymbols(
     state,
     named.map(({ head }) => head),
   );
@@ -422,14 +453,14 @@ function forwardedWrites(
       .filter((handle) => handle.kind === SyntaxKind.BindingElement || handle.kind === SyntaxKind.Parameter)
       .map((handle) => ({ x, handle, bare: value === head })),
   );
-  const nodes = state.batch(asks.map(({ handle }) => handle.resolve.gen()));
+  const nodes = yield* allOf(asks.map(({ handle }) => handle.resolve.gen()));
   const bound = new Set(asks.flatMap(({ x }, z) => (boundByParameter(nodes[z]) ? [x] : [])));
   const defaults = asks.flatMap(({ x, bare }, z) => {
     const initializer = bare ? defaultOf(nodes[z]) : undefined;
     return initializer === undefined ? [] : [{ x, initializer }];
   });
   const forwarded = named.filter(({ x }) => bound.has(x));
-  const sources = forwardSources(
+  const sources = yield* forwardSources(
     state,
     forwarded.map(({ value }) => value),
   );
@@ -450,7 +481,7 @@ function forwardedWrites(
       variants.defer(target, initializer);
     }
   }
-  guestWrites(state, variants, { forwarded, sources, resolved: found.resolved });
+  yield* guestWrites(state, variants, { forwarded, sources, resolved: found.resolved });
   return forwards;
 }
 
@@ -461,7 +492,7 @@ function defaultOf(node: Node | undefined): Node | undefined {
 
 // A forward from a member of the plugin contract takes every literal the forwarded value's type can be: guests write
 // the member outside the tree, so no write of ours names its values.
-function guestWrites(
+function* guestWrites(
   state: GraphState,
   variants: Variants,
   {
@@ -473,10 +504,13 @@ function guestWrites(
     readonly sources: readonly (readonly DeclKey[])[];
     readonly resolved: readonly Set<DeclKey>[];
   },
-): void {
+): APIRequestGenerator<void> {
   const guest = forwarded.filter((_, y) => (sources[y] ?? []).some((source) => declKeyParts(source).file.startsWith(PLUGIN_CONTRACT)));
-  const types = state.world.typesAt(guest.map(({ value }) => value));
-  const literals = state.batch(types.map((type) => literalValues(type)));
+  const types = yield* typesAtOf(
+    state.world,
+    guest.map(({ value }) => value),
+  );
+  const literals = yield* allOf(types.map((type) => literalValues(type)));
   for (const [y, { x }] of guest.entries()) {
     for (const target of resolved[x] ?? []) {
       variants.defer(target, { typed: literals[y] ?? null });
@@ -492,23 +526,33 @@ export function settleOpaqueWrites(state: GraphState, variants: Variants): void 
   for (let due = variants.opaqueFeeding(); due.length > 0; due = variants.opaqueFeeding()) {
     const writes = due.map(({ value }) => ({ value }));
     const resolved = due.map(({ key }) => new Set([key]));
-    const forwards = forwardedWrites(state, variants, { writes, resolved, axisAt: new Set(due.keys()) });
-    const typed = due.filter((_, x) => !forwards.has(x));
-    const types = state.world.typesAt(typed.map(({ value }) => value));
-    const literals = state.batch(types.map((type) => literalValues(type)));
-    for (const [y, { key }] of typed.entries()) {
-      variants.use(key, { typed: literals[y] ?? null });
-    }
+    state.batch([
+      (function* (): APIRequestGenerator<void> {
+        const forwards = yield* forwardedWrites(state, variants, { writes, resolved, axisAt: new Set(due.keys()) });
+        const typed = due.filter((_, x) => !forwards.has(x));
+        const types = yield* typesAtOf(
+          state.world,
+          typed.map(({ value }) => value),
+        );
+        const literals = yield* allOf(types.map((type) => literalValues(type)));
+        for (const [y, { key }] of typed.entries()) {
+          variants.use(key, { typed: literals[y] ?? null });
+        }
+      })(),
+    ]);
   }
 }
 
 // The value symbol each name reads: a shorthand's name is the property, so its value is the binding of the same name.
-function valueSymbols(state: GraphState, heads: readonly Node[]): (NativeSymbol | undefined)[] {
-  const symbols = state.world.symbolsAt(heads);
+function* valueSymbols(state: GraphState, heads: readonly Node[]): APIRequestGenerator<(NativeSymbol | undefined)[]> {
+  const symbols = yield* symbolsAtOf(state.world, heads);
   const shorthand = heads.flatMap((head, at) =>
     isShorthandPropertyAssignment(head.parent) && sameNode(head.parent.name, head) ? [{ at, node: head.parent }] : [],
   );
-  const values = state.world.shorthandValues(shorthand.map(({ node }) => node));
+  const values = yield* shorthandValuesOf(
+    state.world,
+    shorthand.map(({ node }) => node),
+  );
   for (const [y, { at }] of shorthand.entries()) {
     if (values[y] !== undefined) {
       symbols[at] = values[y];
@@ -529,14 +573,19 @@ function boundByParameter(node: Node | undefined): boolean {
 // The member each forwarded value came from: a destructured props binding names its pattern's property; `props.x`
 // names x of the parameter's type; `scale.square` (a carried bag's member) names member `square` of the bag's type,
 // recovered by the origin walk when the bag is mapped (`Pick<VariantProps<…>, "square">`).
-function forwardSources(state: GraphState, values: readonly Node[]): DeclKey[][] {
+function* forwardSources(state: GraphState, values: readonly Node[]): APIRequestGenerator<DeclKey[][]> {
   const out = values.map((): DeclKey[] => []);
   const carried = values.flatMap((value, x) => (isPropertyAccessExpression(value) ? [{ x, value }] : []));
-  const bags = state.slotTypes(state.world.typesAt(carried.map(({ value }) => value.expression)));
+  const bags = yield* state.slotTypesOf(
+    yield* typesAtOf(
+      state.world,
+      carried.map(({ value }) => value.expression),
+    ),
+  );
   const carriedAsks = carried.flatMap(({ x, value }, y) => (bags[y] === undefined ? [] : [{ x, type: bags[y], name: value.name.text }]));
-  const members = state.slotMembers(carriedAsks);
+  const members = yield* state.slotMembersOf(carriedAsks);
   const lost = carriedAsks.filter((_, y) => (members[y] ?? []).length === 0);
-  const walks = state.origins(lost);
+  const walks = yield* state.originsOf(lost);
   for (const [y, ask] of carriedAsks.entries()) {
     out[ask.x]?.push(...(members[y] ?? []));
   }
@@ -544,13 +593,13 @@ function forwardSources(state: GraphState, values: readonly Node[]): DeclKey[][]
     out[ask.x]?.push(...(walks[y]?.decls ?? []));
   }
   const heads = values.map((value) => (isPropertyAccessExpression(value) ? value.expression : value));
-  const symbols = valueSymbols(state, heads);
+  const symbols = yield* valueSymbols(state, heads);
   const asks = values.flatMap((value, x) =>
     (out[x]?.length ?? 0) > 0
       ? []
       : (symbols[x]?.declarations ?? []).map((handle) => ({ x, handle, name: isPropertyAccessExpression(value) ? value.name.text : "" })),
   );
-  const nodes = state.batch(asks.map(({ handle }) => handle.resolve.gen()));
+  const nodes = yield* allOf(asks.map(({ handle }) => handle.resolve.gen()));
   const binds = asks.flatMap(({ x, name }, y) => {
     const node = nodes[y];
     if (node !== undefined && isBindingElement(node) && isObjectBindingPattern(node.parent)) {
@@ -559,35 +608,36 @@ function forwardSources(state: GraphState, values: readonly Node[]): DeclKey[][]
     }
     return node !== undefined && isParameterDeclaration(node) && name !== "" ? [{ x, pattern: node.name, prop: name }] : [];
   });
-  const typed = state.world.typedAt(binds, ({ pattern }) => pattern);
-  const found = state.slotMembers(typed.map(({ item: { prop }, type }) => ({ type, name: prop })));
-  for (const [
-    y,
-    {
-      item: { x },
-    },
-  ] of typed.entries()) {
+  const types = yield* typesAtOf(
+    state.world,
+    binds.map(({ pattern }) => pattern),
+  );
+  const found = yield* state.slotMembersOf(types.flatMap((type, y) => (binds[y] === undefined ? [] : [{ type, name: binds[y].prop }])));
+  for (const [y, { x }] of binds.entries()) {
     out[x]?.push(...(found[y] ?? []));
   }
   return out;
 }
 
 // For each symbol, whether it is a mapped member whose type its source member's type does not fit, a zod shape key aside.
-function transformingMapped(state: GraphState, symbols: readonly NativeSymbol[]): boolean[] {
+function* transformingMapped(state: GraphState, symbols: readonly NativeSymbol[]): APIRequestGenerator<boolean[]> {
   const { checker } = state.world;
   const out = symbols.map(() => false);
   const mapped = symbols.flatMap((symbol, y) => {
     const [source] = symbol.declarations;
     return hasFlag(symbol.checkFlags, CheckFlags.Mapped) && source !== undefined ? [{ y, symbol, source }] : [];
   });
-  const mappedTypes = state.batch(mapped.map(({ symbol }) => checker.getTypeOfSymbol.gen(symbol)));
-  const sources = state.batch(mapped.map(({ source }) => source.resolve.gen()));
+  const mappedTypes = yield* allOf(mapped.map(({ symbol }) => checker.getTypeOfSymbol.gen(symbol)));
+  const sources = yield* allOf(mapped.map(({ source }) => source.resolve.gen()));
   const located = mapped.flatMap((entry, z) => {
     const node = sources[z];
     return node === undefined || isZodShapeKey(node, libraryNames(state.world)) ? [] : [{ ...entry, z, node: declarationNameOf(node) ?? node }];
   });
-  const sourceTypes = state.world.typesAt(located.map(({ node }) => node));
-  const fits = state.batch(
+  const sourceTypes = yield* typesAtOf(
+    state.world,
+    located.map(({ node }) => node),
+  );
+  const fits = yield* allOf(
     located.map(({ z }, w) => {
       const target = mappedTypes[z];
       const source = sourceTypes[w];
@@ -602,7 +652,7 @@ function transformingMapped(state: GraphState, symbols: readonly NativeSymbol[])
 
 // A literal handed to a generic parameter, keyed by its span, with the first parameter type of a sibling function
 // argument that takes the same parameter as its real slot.
-function coInferredSlots(state: GraphState, literals: readonly ObjectLiteralExpression[]): ReadonlyMap<string, Type> {
+function* coInferredSlots(state: GraphState, literals: readonly ObjectLiteralExpression[]): APIRequestGenerator<ReadonlyMap<string, Type>> {
   const { checker } = state.world;
   const out = new Map<string, Type>();
   const calls = literals.flatMap((literal) => {
@@ -611,10 +661,10 @@ function coInferredSlots(state: GraphState, literals: readonly ObjectLiteralExpr
       ? [{ literal, call, index: call.arguments.findIndex((argument) => sameNode(argument, literal)) }]
       : [];
   });
-  const signatures = state.batch(calls.map(({ call }) => checker.getResolvedSignature.gen(call)));
-  const targets = state.batch(signatures.map((signature) => signature.getTarget.gen()));
-  const parameters = state.batch(targets.map((target) => (target === undefined ? answer<readonly NativeSymbol[]>([]) : target.getParameters.gen())));
-  const declared = state.batch(
+  const signatures = yield* allOf(calls.map(({ call }) => checker.getResolvedSignature.gen(call)));
+  const targets = yield* allOf(signatures.map((signature) => signature.getTarget.gen()));
+  const parameters = yield* allOf(targets.map((target) => (target === undefined ? answer<readonly NativeSymbol[]>([]) : target.getParameters.gen())));
+  const declared = yield* allOf(
     calls.map(({ index }, x) => {
       const parameter = parameters[x]?.[index];
       return parameter === undefined ? answer<Type | undefined>(undefined) : checker.getTypeOfSymbol.gen(parameter);
@@ -625,9 +675,12 @@ function coInferredSlots(state: GraphState, literals: readonly ObjectLiteralExpr
       ? call.arguments.filter((argument) => !sameNode(argument, literal)).map((sibling) => ({ key: spanKey(literal), sibling }))
       : [],
   );
-  const siblingTypes = state.world.typesAt(siblings.map(({ sibling }) => sibling));
-  const firsts = state.batch(siblingTypes.map((type) => firstParameterType(state, type)));
-  const slots = state.slotTypes(firsts);
+  const siblingTypes = yield* typesAtOf(
+    state.world,
+    siblings.map(({ sibling }) => sibling),
+  );
+  const firsts = yield* allOf(siblingTypes.map((type) => firstParameterType(state, type)));
+  const slots = yield* state.slotTypesOf(firsts);
   for (const [y, { key }] of siblings.entries()) {
     const slot = slots[y];
     if (slot !== undefined && !out.has(key)) {
@@ -644,7 +697,7 @@ type Validated = ReadonlyMap<string, { readonly literal: ObjectLiteralExpression
 // the literal is what parse takes, so its keys fill the input keys even where a transform reshapes the output. A
 // literal nested in it as a key's value or a list element fills that key's input type, or its element type. The call
 // must resolve to zod's own declaration; a `parse` of another receiver takes the literal as nothing of ours.
-function validatedSlots(state: GraphState, literals: readonly ObjectLiteralExpression[]): Validated {
+function* validatedSlots(state: GraphState, literals: readonly ObjectLiteralExpression[]): APIRequestGenerator<Validated> {
   const calls = literals.flatMap((literal) => {
     const call = literal.parent;
     return isCallExpression(call) &&
@@ -654,15 +707,18 @@ function validatedSlots(state: GraphState, literals: readonly ObjectLiteralExpre
       ? [{ literal, callee: call.expression }]
       : [];
   });
-  const symbols = state.world.symbolsAt(calls.map(({ callee }) => callee.name));
-  const zod = state.world.fromPackage(
-    symbols.map((symbol) => symbol?.declarations ?? []),
-    ZOD_PACKAGE,
+  const symbols = yield* symbolsAtOf(
+    state.world,
+    calls.map(({ callee }) => callee.name),
   );
+  const zod = yield* allOf(symbols.map((symbol) => fromPackageOf(state.world, symbol?.declarations ?? [], ZOD_PACKAGE)));
   const validated = calls.filter((_, at) => zod[at] === true);
-  const schemas = state.world.typesAt(validated.map(({ callee }) => callee.expression));
-  const inputs = state.batch(schemas.map((schema) => schemaInput(state, schema)));
-  const nested = state.batch(
+  const schemas = yield* typesAtOf(
+    state.world,
+    validated.map(({ callee }) => callee.expression),
+  );
+  const inputs = yield* allOf(schemas.map((schema) => schemaInput(state, schema)));
+  const nested = yield* allOf(
     validated.map(({ literal }, at) => {
       const input = inputs[at];
       return input === undefined ? answer([]) : nestedInputs(state, literal, input);
@@ -716,11 +772,14 @@ function* keyInput(
 
 // A value spread into a validated literal (`schema.parse({ ...base, a })`) is part of what parse takes: each member
 // it holds writes the input key of its name, at the spread.
-function validatedSpreadWrites(state: GraphState, validated: Validated): readonly SlotWrite[] {
+function* validatedSpreadWrites(state: GraphState, validated: Validated): APIRequestGenerator<readonly SlotWrite[]> {
   const spreads = [...validated.values()].flatMap(({ literal, type }) => literal.properties.filter(isSpreadAssignment).map((spread) => ({ spread, type })));
-  const values = state.world.typesAt(spreads.map(({ spread }) => spread.expression));
-  const members = state.batch(values.map((value) => state.membersOf(value)));
-  const named = state.batch(spreads.map(({ type }) => state.membersOf(type)));
+  const values = yield* typesAtOf(
+    state.world,
+    spreads.map(({ spread }) => spread.expression),
+  );
+  const members = yield* allOf(values.map((value) => state.membersOf(value)));
+  const named = yield* allOf(spreads.map(({ type }) => state.membersOf(type)));
   return spreads.flatMap(({ spread, type }, x) => {
     const names = new Set((named[x] ?? []).map(({ name }) => name));
     return (members[x] ?? []).filter(({ name }) => names.has(name)).map(({ name }) => ({ type, name, value: undefined, at: spread.pos, jsx: false }));
