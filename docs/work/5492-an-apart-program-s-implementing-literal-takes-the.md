@@ -6,7 +6,7 @@ priority: P2
 challenge: B
 scores: 1,2,2,1,1
 area: tooling
-plan: unwired-code
+plan: unwired-tool
 ---
 
 # An apart program's implementing literal takes the merged program's call arguments for its interface method

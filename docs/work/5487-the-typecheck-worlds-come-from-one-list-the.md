@@ -6,7 +6,7 @@ priority: P2
 challenge: B
 scores: 2,1,2,1,2
 area: tooling
-plan: unwired-code
+plan: unwired-tool
 ---
 
 # The typecheck worlds come from one list, the root tsconfig references

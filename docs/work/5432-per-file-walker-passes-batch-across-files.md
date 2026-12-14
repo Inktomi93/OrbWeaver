@@ -7,7 +7,7 @@ challenge: C
 scores: 1,1,1,1,1
 area: tooling
 lane: wt/agent-a3320e80833efcaef
-plan: unwired-code
+plan: unwired-tool
 ---
 
 # Per-file walker passes batch across files

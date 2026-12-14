@@ -7,7 +7,7 @@ challenge: A
 scores: 2,2,2,1,2
 area: tooling
 lane: wt/agent-a5c59b312143b0ec1
-plan: unwired-code
+plan: unwired-tool
 ---
 
 # The ports census runs on the shared TypeScript 7 build, and the unwired tool loads no TypeScript 6

@@ -7,7 +7,7 @@ challenge: A
 scores: 3,2,2,2,2
 area: tooling
 lane: wt/agent-a3320e80833efcaef
-plan: unwired-code
+plan: unwired-tool
 ---
 
 # The unwired shared build asks the compiler in bulk, pass by pass across the tree

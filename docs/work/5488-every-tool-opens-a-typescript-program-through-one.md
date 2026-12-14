@@ -6,7 +6,7 @@ priority: P3
 challenge: B
 scores: 2,1,1,1,1
 area: tooling
-plan: unwired-code
+plan: unwired-tool
 ---
 
 # Every tool opens a TypeScript program through one opener per compiler
