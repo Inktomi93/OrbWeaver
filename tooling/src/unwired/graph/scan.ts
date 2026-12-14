@@ -90,7 +90,7 @@ import { evenSample, verifyFindings } from "./verify.ts";
 import type { AnyWalk, LensWalk } from "./walk.ts";
 import { walkVisitors } from "./walk.ts";
 import type { ScanRecord } from "./watch.ts";
-import { RunWatch } from "./watch.ts";
+import { MEMORY_AT_FAILURE, memoryText, RunWatch } from "./watch.ts";
 import type { WhyEntry } from "./why.ts";
 import { carriedEntries } from "./why.ts";
 
@@ -338,6 +338,8 @@ class Session implements Disposable, AsyncDisposable {
   // A run that failed keeps what the compiler profiles can still say: the heap as it stands now, and the CPU samples so
   // far. A compiler that already died has nothing to save, and that is logged, never thrown over the run's own error.
   #saveProfilesAtFailure(): void {
+    // the split between heap and off-heap memory, for a failure the heap profile alone cannot explain
+    this.#log(`${MEMORY_AT_FAILURE}${memoryText()}`);
     const { profile } = this.#options;
     if (profile === null || this.#world === null) {
       return;

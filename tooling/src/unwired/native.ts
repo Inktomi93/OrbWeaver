@@ -221,6 +221,14 @@ export interface TreeWalk<N, S> {
   readonly enter: (node: N, parent: S) => S | typeof SKIP;
   /** Gets a walked node's own state once its children are done. */
   readonly leave?: (node: N, own: S) => void;
+  /** Names a node for a {@link WalkOverflow}: its file, kind and position. */
+  readonly place?: (node: N) => string;
+}
+
+/** A stack overflow inside a walk's callbacks, naming the node the walk was at; the overflow itself is the cause. An
+ *  overflow of a walk nested inside another's callback names the inner walk's node, the nearest to the recursion. */
+export class WalkOverflow extends RangeError {
+  override name = "WalkOverflow";
 }
 
 /**
@@ -228,26 +236,37 @@ export interface TreeWalk<N, S> {
  * function body can nest deeper than Node's call stack (a long `a + b + …` chain nests one level per term), so no walk
  * over a tree recurses.
  */
-export function walkTree<N, S>(roots: readonly N[], { top, children, enter, leave }: TreeWalk<N, S>): void {
+export function walkTree<N, S>(roots: readonly N[], { top, children, enter, leave, place }: TreeWalk<N, S>): void {
   type Frame = { readonly node: N; readonly parent: S } | { readonly left: N; readonly own: S };
   const stack: Frame[] = roots.toReversed().map((node) => ({ node, parent: top }));
-  for (let frame = stack.pop(); frame !== undefined; frame = stack.pop()) {
-    if ("left" in frame) {
-      leave?.(frame.left, frame.own);
-      continue;
+  let at: N | undefined;
+  // one try around the whole walk: a callback that recurses past the call stack is named by the node it was given
+  try {
+    for (let frame = stack.pop(); frame !== undefined; frame = stack.pop()) {
+      if ("left" in frame) {
+        at = frame.left;
+        leave?.(frame.left, frame.own);
+        continue;
+      }
+      at = frame.node;
+      const own = enter(frame.node, frame.parent);
+      if (own === SKIP) {
+        continue;
+      }
+      if (leave !== undefined) {
+        stack.push({ left: frame.node, own });
+      }
+      stack.push(
+        ...children(frame.node)
+          .toReversed()
+          .map((node) => ({ node, parent: own })),
+      );
     }
-    const own = enter(frame.node, frame.parent);
-    if (own === SKIP) {
-      continue;
+  } catch (error) {
+    if (error instanceof RangeError && !(error instanceof WalkOverflow) && place !== undefined && at !== undefined) {
+      throw new WalkOverflow(`a walk overflowed the call stack at ${place(at)}`, { cause: error });
     }
-    if (leave !== undefined) {
-      stack.push({ left: frame.node, own });
-    }
-    stack.push(
-      ...children(frame.node)
-        .toReversed()
-        .map((node) => ({ node, parent: own })),
-    );
+    throw error;
   }
 }
 
@@ -263,7 +282,7 @@ export function childrenOf(node: Node | undefined): readonly Node[] {
 
 /** {@link walkTree} over the program's tree with no state: `enter` answers whether to walk a node's children. */
 export function walkNodes(roots: readonly Node[], enter: (node: Node) => boolean): void {
-  walkTree(roots, { top: null, children: childrenOf, enter: (node) => (enter(node) ? null : SKIP) });
+  walkTree(roots, { top: null, children: childrenOf, enter: (node) => (enter(node) ? null : SKIP), place: nodePlace });
 }
 
 /** The deepest node of the program's tree whose text, trivia aside, holds `position`. */

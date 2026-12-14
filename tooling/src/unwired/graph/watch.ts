@@ -9,6 +9,11 @@
 // run's history. A part and the summary are written beside their path and renamed over it, so a kill mid-write leaves
 // the one before.
 //
+// Off-heap memory (Node's `external`, which counts every ArrayBuffer and Buffer too) stays outside the heap limit, so a
+// run that grows it dies without a heap snapshot: the watch names it beside rss and heap, and warns once it is most of
+// rss. The collector's share of each beat comes from a GCProfiler, which records inside a synchronous stretch where a
+// perf_hooks observer would deliver nothing until the stretch ends.
+//
 // Only SIGUSR2 has a listener: it writes the profiles so far and a diagnostic report when the event loop next turns. A
 // SIGTERM or SIGINT listener would wait for that turn, up to a whole synchronous phase, and could lose the signal; with
 // none, a kill ends the run at once, and `--trace-sigint` prints the interrupted stack.
@@ -26,6 +31,12 @@ import type { GraphLog } from "./options.ts";
 
 /** The word every line of the watch starts with, so a reader can tell them from the run's own lines. */
 export const WATCH = "watch";
+
+/** What a failed session's line of Node's memory then opens with: rss, heap and the off-heap split ({@link memoryText}). */
+export const MEMORY_AT_FAILURE = "node memory at failure: ";
+
+/** The heartbeat field that names the passes open now, outermost first. */
+export const OPEN_PASSES = "pass";
 
 /** The compiler's totals over one span: its requests, server time and bytes, and the syntax nodes it handed over. */
 export interface CompilerSpan {
@@ -85,12 +96,25 @@ const CPU_TOP = 30;
 const USR2 = "SIGUSR2";
 const WRITING = ".writing";
 
+/** The share of rss off-heap memory passes before the watch warns. */
+export const OFF_HEAP_WARN_SHARE = 0.5;
+/** How many heartbeat intervals one beat's span passes before the watch calls it a stall. */
+export const STALL_INTERVALS = 3;
+/** The word a watch line opens with after {@link WATCH} when off-heap memory passed {@link OFF_HEAP_WARN_SHARE} of rss. */
+export const OFF_HEAP_WARNING = "off-heap";
+/** The word a watch line opens with after {@link WATCH} when a beat's span passed {@link STALL_INTERVALS} intervals. */
+export const STALL_WARNING = "stall";
+
 const megabytes = (bytes: number): string => `${String(Math.round(bytes / MB))}MB`;
 const seconds = (ms: number): string => `${(ms / SECOND).toFixed(1)}s`;
+// the profiler reports each pass's cost in microseconds
+const MICROS = 1000;
 
-function memory(): string {
+/** Node's memory now as a line's fields: rss, heap used against its limit, and the off-heap `external` with its
+ *  ArrayBuffer part. */
+export function memoryText({ rss, external, arrayBuffers }: NodeJS.MemoryUsage = process.memoryUsage()): string {
   const heap = getHeapStatistics();
-  return `rss=${megabytes(process.memoryUsage.rss())} heap=${megabytes(heap.used_heap_size)}/${megabytes(heap.heap_size_limit)}`;
+  return `rss=${megabytes(rss)} heap=${megabytes(heap.used_heap_size)}/${megabytes(heap.heap_size_limit)} external=${megabytes(external)} array-buffers=${megabytes(arrayBuffers)}`;
 }
 
 function compilerSpan(after: TimingAccumulators, before: TimingAccumulators): CompilerSpan {
@@ -154,6 +178,9 @@ export class RunWatch implements Disposable {
   #cpuSamples = 0;
   readonly #cpuOwn = new Map<string, number>();
   readonly #gc: GCProfiler | null = null;
+  // the collector's passes since the last beat
+  readonly #beatGc = new GCProfiler();
+  #offHeapWarned = false;
   readonly #timer: NodeJS.Timeout;
   readonly #onUsr2 = (): void => this.#signalled();
 
@@ -165,6 +192,7 @@ export class RunWatch implements Disposable {
     this.#due = this.#lastBeat + this.#every;
     this.#timer = setInterval(() => this.tick(), this.#every).unref();
     process.on(USR2, this.#onUsr2);
+    this.#beatGc.start();
     if (plan.cpuDir !== null) {
       mkdirSync(plan.cpuDir, { recursive: true });
       this.#cpu = startCpuProfile();
@@ -173,6 +201,18 @@ export class RunWatch implements Disposable {
       this.#gc = new GCProfiler();
       this.#gc.start();
     }
+  }
+
+  // The memory fields of a line, and the one off-heap warning the first time external passes its share of rss.
+  #memory(): string {
+    const usage = process.memoryUsage();
+    if (!this.#offHeapWarned && usage.external > OFF_HEAP_WARN_SHARE * usage.rss) {
+      this.#offHeapWarned = true;
+      this.#log(
+        `${WATCH} ${OFF_HEAP_WARNING} external=${megabytes(usage.external)} is past ${String(OFF_HEAP_WARN_SHARE * PERCENT)}% of rss=${megabytes(usage.rss)}: buffers outside the heap limit, which no heap snapshot shows`,
+      );
+    }
+    return memoryText(usage);
   }
 
   /** The world the session works on: its rounds drive the heartbeat, and its counters fill the lines. */
@@ -193,14 +233,14 @@ export class RunWatch implements Disposable {
     const mark = this.#mark(name);
     this.#phases.push(mark);
     if (shown) {
-      this.#log(`${WATCH} phase ${name} start ${memory()}`);
+      this.#log(`${WATCH} phase ${name} start ${this.#memory()}`);
     }
     try {
       return work();
     } finally {
       this.#phases.pop();
       if (shown) {
-        this.#log(`${WATCH} phase ${name} end ${seconds(performance.now() - mark.began)} ${memory()}${this.#compilerSince(mark, true)}`);
+        this.#log(`${WATCH} phase ${name} end ${seconds(performance.now() - mark.began)} ${this.#memory()}${this.#compilerSince(mark, true)}`);
       }
     }
   }
@@ -209,7 +249,7 @@ export class RunWatch implements Disposable {
   async scan<T>(name: string, work: () => Promise<T>): Promise<T> {
     const mark = this.#mark(name);
     this.#scans.push(mark);
-    this.#log(`${WATCH} scan ${name} start ${memory()}`);
+    this.#log(`${WATCH} scan ${name} start ${this.#memory()}`);
     try {
       return await work();
     } finally {
@@ -218,7 +258,7 @@ export class RunWatch implements Disposable {
       this.#records.push(record);
       const steps = Object.entries(record.steps).map(([gauge, rise]) => ` ${gauge}=${String(rise)}`);
       this.#log(
-        `${WATCH} scan ${name} end ${seconds(record.ms)} ${memory()} rounds=${String(record.rounds)} sent=${String(record.sent)}${steps.join("")}${this.#compilerSince(mark, false)}`,
+        `${WATCH} scan ${name} end ${seconds(record.ms)} ${this.#memory()} rounds=${String(record.rounds)} sent=${String(record.sent)}${steps.join("")}${this.#compilerSince(mark, false)}`,
       );
     }
   }
@@ -241,8 +281,9 @@ export class RunWatch implements Disposable {
     this.#lastBeat = now;
     const parts = [
       `heartbeat phase=${this.#phases.at(-1)?.name ?? "none"} scan=${this.#scans.at(-1)?.name ?? "none"} span=${seconds(span)}`,
-      memory(),
+      this.#memory(),
       `event-loop=${String(Math.round(loop.utilization * PERCENT))}%`,
+      `gc=${String(Math.round((PERCENT * this.#gcSinceBeat()) / Math.max(span, 1)))}%`,
     ];
     if (world !== null) {
       const { rounds, sent, memoHits } = world.stats;
@@ -257,6 +298,19 @@ export class RunWatch implements Disposable {
     // the part is on disk before the line says the beat happened
     this.#cpuPart();
     this.#log(`${WATCH} ${parts.join(" ")}`);
+    if (span > STALL_INTERVALS * this.#every) {
+      const passes = world?.activity.get(OPEN_PASSES)?.() ?? "none";
+      this.#log(
+        `${WATCH} ${STALL_WARNING} span=${seconds(span)} is past ${String(STALL_INTERVALS)}x the ${seconds(this.#every)} heartbeat in phase=${this.#phases.at(-1)?.name ?? "none"} scan=${this.#scans.at(-1)?.name ?? "none"} ${OPEN_PASSES}=${passes}`,
+      );
+    }
+  }
+
+  // Milliseconds the collector spent since the last beat, the profiler restarted for the next.
+  #gcSinceBeat(): number {
+    const spent = this.#beatGc.stop().statistics.reduce((sum, { cost }) => sum + cost, 0);
+    this.#beatGc.start();
+    return spent / MICROS;
   }
 
   // The CPU profile so far: folded into the summary, written over the newest part, and a fresh profile started after it.
@@ -294,7 +348,7 @@ export class RunWatch implements Disposable {
   }
 
   #signalled(): void {
-    this.#log(`${WATCH} ${USR2}: ${this.#phases.at(-1)?.name ?? "no phase"} in ${this.#scans.at(-1)?.name ?? "no scan"}, ${memory()}`);
+    this.#log(`${WATCH} ${USR2}: ${this.#phases.at(-1)?.name ?? "no phase"} in ${this.#scans.at(-1)?.name ?? "no scan"}, ${this.#memory()}`);
     this.#cpuPart();
     const compiler = this.#plan.compilerCpu();
     if (compiler !== null) {
@@ -368,13 +422,13 @@ export class RunWatch implements Disposable {
       passes[gcType] = (passes[gcType] ?? 0) + 1;
       cost += spent;
     }
-    // the profiler reports each pass's cost in microseconds
-    return { path, passes, ms: cost / SECOND };
+    return { path, passes, ms: cost / MICROS };
   }
 
   [Symbol.dispose](): void {
     clearInterval(this.#timer);
     process.off(USR2, this.#onUsr2);
+    this.#beatGc.stop();
     this.#cpu?.[Symbol.dispose]();
     if (this.#finished === null) {
       this.#gc?.stop();

@@ -10,7 +10,7 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import type { MemoryPeaks, NodeHeapProfile } from "../../../tooling/src/unwired/graph/profile.ts";
-import { WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
+import { MEMORY_AT_FAILURE, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
 import type { Ablation, GraphOptions, GraphScan, WithSession } from "../../../tooling/src/unwired/index.ts";
 import {
   ABLATIONS,
@@ -374,6 +374,10 @@ test("a run that throws still saves its heap profile", { timeout: 120_000 }, asy
   const saved = lines.find((line) => line.startsWith(SAVED_AT_FAILURE));
   expect(saved).toBeDefined();
   expect(existsSync(saved?.slice(SAVED_AT_FAILURE.length) ?? "")).toBe(true);
+  // Node's memory split is logged before the profile is written, so a profile that never lands still leaves it
+  const memory = lines.findIndex((line) => line.startsWith(MEMORY_AT_FAILURE));
+  expect(lines[memory]).toMatch(/ external=\d+MB array-buffers=\d+MB$/u);
+  expect(memory).toBeLessThan(lines.indexOf(saved ?? ""));
 });
 
 // The compiler's process dies after the trial's first group: the run's own error is a dead channel, and disposing the

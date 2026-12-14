@@ -4,6 +4,7 @@ import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { Node } from "@typescript/native/ast";
+import { SyntaxKind } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { API, all } from "@typescript/native/sync";
 import { vi } from "vitest";
@@ -17,6 +18,8 @@ import {
   Flight,
   homeFiles,
   NativeWorld,
+  WalkOverflow,
+  walkNodes,
 } from "../../../tooling/src/unwired/native.ts";
 import { LIB, WORLD } from "./_planted.ts";
 
@@ -210,6 +213,31 @@ test("a batch whose abandoned generator fails to clean up throws its own error a
   })();
   expect(caught).toBe(thrown);
   expect(logged).toEqual([expect.stringContaining("the held compiler is gone")]);
+});
+
+// A walk's callback that recurses past the call stack is named by the node the walk gave it: its file, kind and
+// position, with the overflow as the cause.
+test("a walk whose callback overflows the call stack names the node it was at", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(SPREADS);
+  using world = NativeWorld.open(root, WORLD);
+  const [file] = world.files;
+  if (file === undefined) {
+    throw new Error("the planted world holds no file");
+  }
+  const deeper = (): number => deeper() + 1;
+  const thrown = ((): unknown => {
+    try {
+      walkNodes([file], (node) => node.kind !== SyntaxKind.VariableStatement || deeper() > 0);
+      return null;
+    } catch (error) {
+      return error;
+    }
+  })();
+  expect(thrown).toBeInstanceOf(WalkOverflow);
+  expect(thrown instanceof Error ? thrown.message : null).toMatch(
+    new RegExp(`${file.fileName} pos=\\d+ end=\\d+ ${SyntaxKind[SyntaxKind.VariableStatement]} `, "u"),
+  );
+  expect(thrown instanceof Error ? thrown.cause : null).toBeInstanceOf(RangeError);
 });
 
 // The walk's most repeated asks keep their answers in the world's own tables: a repeat in a later batch is a table read

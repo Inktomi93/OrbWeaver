@@ -11,8 +11,8 @@ import type { APIRequestGenerator } from "@typescript/native/sync";
 import { vi } from "vitest";
 import { ASK_KINDS } from "../../../tooling/src/unwired/graph/dom.ts";
 import { HEARTBEAT_MS } from "../../../tooling/src/unwired/graph/options.ts";
-import { OPEN_PASSES, PassSpans } from "../../../tooling/src/unwired/graph/pass-watch.ts";
-import { RunWatch, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
+import { PassSpans } from "../../../tooling/src/unwired/graph/pass-watch.ts";
+import { OFF_HEAP_WARNING, OPEN_PASSES, RunWatch, STALL_INTERVALS, STALL_WARNING, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
 import { domGraph, runUnwired } from "../../../tooling/src/unwired/index.ts";
 import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
 import { cycledLensTree, HOOK_LEVELS, hookedLensTree } from "./_lens-cost.ts";
@@ -110,6 +110,63 @@ test("a batch that only hits the world's memo still beats, from its step count, 
     return { rounds: world.stats.rounds - rounds, beat: lines.some((line) => line.startsWith(`${WATCH} heartbeat phase=${phase}`)) };
   };
   expect({ merged: beats(merged, "walk"), beside: beats(beside, "apart") }).toEqual({ merged: { rounds: 0, beat: true }, beside: { rounds: 0, beat: true } });
+});
+
+// Off-heap memory past half of rss gets one warning line, the first time a watch line sees it: a buffer is outside the
+// heap limit and every heap snapshot.
+const OFF_HEAP_PAD = 64 * 1024 * 1024;
+
+test("a watch line names off-heap memory and warns once when it passes half of rss", { timeout: 120_000 }, ({ scratch }) => {
+  const lines: string[] = [];
+  using watch = new RunWatch((line) => lines.push(line), {
+    cpuDir: null,
+    gcDir: null,
+    reportDir: scratch,
+    heartbeatMs: HEARTBEAT_MS,
+    compilerCpu: NO_COMPILER,
+  });
+  const held: Buffer[] = [];
+  watch.phase("hold", () => held.push(Buffer.alloc(process.memoryUsage().rss + OFF_HEAP_PAD)), 0);
+  watch.phase("again", () => held.length, 0);
+  const warnings = lines.filter((line) => line.startsWith(`${WATCH} ${OFF_HEAP_WARNING} `));
+  expect(warnings).toHaveLength(1);
+  // the buffer, not memory the worker held before, passed the share
+  expect(lines.indexOf(warnings[0] ?? "")).toBeGreaterThan(lines.findIndex((line) => line.startsWith(`${WATCH} phase hold start`)));
+  expect(nonEmpty(lines.filter((line) => line.startsWith(`${WATCH} phase`))).every((line) => / external=\d+MB array-buffers=\d+MB/u.test(line))).toBe(true);
+});
+
+// A beat whose span passes STALL_INTERVALS heartbeats names the phase it stalled in, and every beat says how much of
+// its span went to the collector, which a synchronous stretch would hide from a perf_hooks observer.
+const STALL_BEAT_MS = 50;
+const STALLED_MS = 400;
+const CHURNED = 4_000_000;
+
+test("a beat names the collector's share of its span and warns of a stall past three heartbeats", { timeout: 120_000 }, ({ scratch }) => {
+  const lines: string[] = [];
+  using watch = new RunWatch((line) => lines.push(line), {
+    cpuDir: null,
+    gcDir: null,
+    reportDir: scratch,
+    heartbeatMs: STALL_BEAT_MS,
+    compilerCpu: NO_COMPILER,
+  });
+  watch.phase(
+    "stuck",
+    () => {
+      let kept: { readonly at: number }[] = [];
+      for (let at = 0; at < CHURNED; at += 1) {
+        kept = kept.length > 1000 ? [] : [...kept.slice(-1), { at }];
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, STALLED_MS);
+      watch.tick();
+      return kept.length;
+    },
+    0,
+  );
+  const beat = lines.find((line) => line.startsWith(`${WATCH} heartbeat phase=stuck`)) ?? "";
+  expect(Number(/ gc=(\d+)%/u.exec(beat)?.[1] ?? Number.NaN)).toBeGreaterThan(0);
+  expect(lines.filter((line) => line.startsWith(`${WATCH} ${STALL_WARNING} `))).toEqual([expect.stringContaining(" phase=stuck ")]);
+  expect(STALLED_MS).toBeGreaterThan(STALL_INTERVALS * STALL_BEAT_MS);
 });
 
 // A run killed mid-walk shows what it was doing: each beat names the passes open now, and each outermost pass logs its
