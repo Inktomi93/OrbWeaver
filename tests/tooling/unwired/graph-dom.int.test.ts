@@ -980,6 +980,30 @@ test("a test id's answer does not depend on the asks before it, within an ask or
   const after = await dom(plantedTree, ORDER("k.a"));
   const alone = await dom(plantedTree, ORDER('"data-other"'));
   expect(after.buckets["dom-value-unread"]).toEqual(alone.buckets["dom-value-unread"]);
-  // the control: the asks reach the ids at all
-  expect(alone.buckets["dom-value-unread"]).toContain(`data-testid=id-a ${GRAPH_SOURCE}/ord.tsx:7`);
+  expect(alone.buckets["dom-value-unread"]).toEqual([
+    `data-testid=id-a ${GRAPH_SOURCE}/ord.tsx:7`,
+    `data-testid=id-xa ${GRAPH_SOURCE}/ord.tsx:7`,
+    `data-testid=id-xa-s ${GRAPH_SOURCE}/ord.tsx:7`,
+  ]);
+});
+
+// `pick` is reached through two call sites, the second while the first's parameter is open at a shorter position: a
+// second call site is no recursion, so it is walked and its value held. The control: `deep` re-enters itself through one
+// call site, and its walk still ends.
+test("a function reached again through another call site is walked, and real recursion still ends", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/sites.tsx`]: [
+      "function pick(v: any): any { return v; }",
+      'const TABLE = { a: "id-one", x: { a: "id-two" } };',
+      "const inner = pick(TABLE).x;",
+      "export const Row = () => <div data-testid={pick(inner).a} />;",
+      'export function deep(n: number): string { return n > 0 ? deep(n - 1) : "id-deep"; }',
+      "export const Deep = () => <div data-testid={deep(3)} />;",
+    ].join("\n"),
+  });
+  expect(report.buckets["dom-value-unread"]).toEqual([
+    `data-testid=id-deep ${GRAPH_SOURCE}/sites.tsx:6`,
+    `data-testid=id-one ${GRAPH_SOURCE}/sites.tsx:4`,
+    `data-testid=id-two ${GRAPH_SOURCE}/sites.tsx:4`,
+  ]);
 });

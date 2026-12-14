@@ -86,8 +86,9 @@ const VALUE: Step = { kind: "value" };
 const ENTRY_VALUE: Step = { kind: "index", at: 1 };
 // One ask's walk. A node's answer depends on the node and the position asked inside its value, never on the route to
 // it, so each (node, position) is answered once and reused. A node asked again while its answer is open, at the same
-// position or one that only grew in front of it, is a cycle. Each ask owns its walk: the asks of one batch run
-// interleaved, so an open node of one ask is no cycle of another.
+// position or one that only grew in front of it, and entered through the same call, is a cycle. A node reached again
+// through another call site is no recursion: the second call can hand it other values, so it is walked. Each ask owns
+// its walk: the asks of one batch run interleaved, so an open node of one ask is no cycle of another.
 //
 // An answer is final (HeldTexts.#final, shared by every ask) when a fresh walk from its node would give it again: when
 // every cycle its walk cut was cut at a frame the answer's own walk opened, never at one an outer frame of the ask held
@@ -104,6 +105,8 @@ interface Walk {
   readonly frames: Frame[];
   // The nodes whose answers are computed and not yet closed into a kept answer's cycle, in the order they opened.
   readonly stack: string[];
+  // The open call expressions, innermost last: the call a frame opened under is the one it was entered through.
+  readonly calls: string[];
   // The partial answers, each with the frame it leaned on: null when that frame has closed.
   readonly partial: Map<string, Frame | null>;
   readonly cost: AskCost;
@@ -114,6 +117,8 @@ interface Frame {
   readonly depth: number;
   // Where this frame's node sits on its walk's stack: the stack above it is its cycle once it closes as a root.
   readonly stackAt: number;
+  // The innermost open call this frame was entered through; null outside every call.
+  readonly via: string | null;
   // The shallowest open frame a cut below this one leaned on.
   low: number;
 }
@@ -133,6 +138,7 @@ const newWalk = (): Walk => ({
   open: new Map(),
   frames: [],
   stack: [],
+  calls: [],
   partial: new Map(),
   cost: { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0 },
 });
@@ -517,16 +523,21 @@ export class HeldTexts {
       return known;
     }
     const open = walk.open.get(at) ?? [];
-    const cut = open.filter((earlier) => endsWith(path, earlier.path));
+    const via = walk.calls.at(-1) ?? null;
+    const cut = open.filter((earlier) => earlier.via === via && endsWith(path, earlier.path));
     if (cut.length > 0) {
       walk.cost.cuts += 1;
       leanOn(walk, Math.max(...cut.map(({ depth }) => depth)));
       return [];
     }
-    const frame: Frame = { path, depth: walk.frames.length, low: walk.frames.length, stackAt: walk.stack.length };
+    const frame: Frame = { path, depth: walk.frames.length, low: walk.frames.length, stackAt: walk.stack.length, via };
+    const call = isCallExpression(node);
     walk.open.set(at, [...open, frame]);
     walk.frames.push(frame);
     walk.stack.push(at);
+    if (call) {
+      walk.calls.push(at);
+    }
     this.#steps += 1;
     walk.cost.steps += 1;
     try {
@@ -541,6 +552,9 @@ export class HeldTexts {
       }
       return answer;
     } finally {
+      if (call) {
+        walk.calls.pop();
+      }
       walk.frames.pop();
       walk.open.set(at, open);
       leanOn(walk, frame.low);
