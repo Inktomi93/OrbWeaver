@@ -307,12 +307,14 @@ function endsWith(path: Path, tail: Path): boolean {
 
 const stepKey = (steps: Path): string => JSON.stringify(steps);
 
-// The most distinct positions one node is searched at, across every ask of a scan. A member path that grows through
-// several call sites in turn reaches positions without end: each growth folds only into a frame entered through its own
-// call, so the prefix in front of a repeat keeps growing, and the positions within any size are exponential in it. Past
-// this many a node answers wide (the walk cannot say what it holds, and wide claims nothing), so a scan's held walk
-// costs at most this many searches per node. Which positions came first depends on the ask order, so only a node past
-// the bound can answer differently in another order; each such node is listed ({@link HeldTexts.boundedAt}).
+// The most distinct grown positions, those holding a repeat, one node is searched at across every ask of a scan. A member
+// path that grows through several call sites in turn reaches grown positions without end: each growth folds only into a
+// frame entered through its own call, so the prefix in front of a repeat keeps growing, and the positions within any size
+// are exponential in it. Past this many a node answers wide at a grown position (the walk cannot say what it holds, and
+// wide claims nothing), so growth costs at most this many searches per node. A position with no repeat is one a route
+// spells, one per asking site at most, so a helper many sites ask at their own member is never bounded. Which grown
+// positions came first depends on the ask order, so only a node past the bound can answer differently in another order;
+// each such node is listed ({@link HeldTexts.boundedAt}).
 const POSITIONS_PER_NODE = 256;
 
 // The most texts one answer holds, and the longest text a template spells. A set a template builds texts in settles by
@@ -500,7 +502,7 @@ export class HeldTexts {
   readonly #final = new Map<string, Texts>();
   #steps = 0;
   #asks = 0;
-  // How many positions each node was searched at across every ask, and how many answers a bound widened.
+  // How many grown positions each node was searched at across every ask, and how many answers a bound widened.
   readonly #positions = new Map<string, number>();
   #bounded = 0;
   // Each node a bound answered wide or open at, so a row the bound widened can be traced to it.
@@ -861,14 +863,16 @@ export class HeldTexts {
       // the search's value of a member is never read: its set's rounds compute every member afresh
       return [];
     }
-    const searched = this.#positions.get(at) ?? 0;
-    if (searched >= POSITIONS_PER_NODE) {
-      // settled wide for every ask, so a settling round reads it as the search answered it
-      this.#bound(node);
-      this.#final.set(key, null);
-      return null;
+    if (target.some(({ kind }) => kind === "repeat")) {
+      const searched = this.#positions.get(at) ?? 0;
+      if (searched >= POSITIONS_PER_NODE) {
+        // settled wide for every ask, so a settling round reads it as the search answered it
+        this.#bound(node);
+        this.#final.set(key, null);
+        return null;
+      }
+      this.#positions.set(at, searched + 1);
     }
-    this.#positions.set(at, searched + 1);
     return yield* nested(this.#search(node, target, key, walk));
   }
 

@@ -21,7 +21,8 @@ const BOUNDS: Readonly<Record<LensName, number>> = {
   columns: 0,
   codes: 6,
   css: 0,
-  dom: 0,
+  // the selector-sink pass names the member of each call that hands text: two rounds, the same at one copy and at eight
+  dom: 2,
   "optional-pairs": 7,
   "brand-flow": 23,
 };

@@ -17,9 +17,12 @@
 //   site of the string's world (SCRIPT_CALL, SCRIPT_DATASET). A snap or ui-audit page script that substitutes a data-*
 //   name, bare or through `JSON.stringify`, holds it only to use it in the page, so the substitution reads it. A page
 //   script is a template whose text reaches the script argument of a driver's in-page call (IN_PAGE), or the script
-//   parameter of a DevTools session's script command (CDP_SCRIPTS), in those worlds:
-//   that argument, or a value that flows into it through names, parameters, returns and joins. Any other template
-//   there runs in Node, and its substitutions are asked nothing.
+//   parameter of a DevTools session's script command (CDP_SCRIPTS), in those worlds; any other template there runs in
+//   Node, and its substitutions are asked nothing.
+// - A template is asked for the names it selects only when its text reaches a sink that takes selector or CSS text
+//   (SELECTOR_MEMBERS, SELECTOR_PROPERTIES, a playwright-core `selector` parameter, a page script, a `.css` file write,
+//   CSS_READERS), never by how its text looks: a bracketed field path in a server error is no selector. One reach
+//   carries every route a value takes to a sink (`reachedValues`).
 // - A read by name of a house attribute model (ATTRIBUTE_MODELS) is an attribute read: snap's DOM snapshot and
 //   ui-facts' parsed JSX element hold an element's attributes by name. The member's declaring file decides, so a
 //   look-alike record is no model. A `MutationObserver`'s `attributeFilter` list, and a name compared with a mutation
@@ -54,8 +57,10 @@ import type {
   ElementAccessExpression,
   Expression,
   JsxAttribute,
+  NewExpression,
   Node,
   NoSubstitutionTemplateLiteral,
+  ObjectLiteralExpression,
   PropertyAccessExpression,
   PropertyAssignment,
   ShorthandPropertyAssignment,
@@ -64,6 +69,7 @@ import type {
 } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
+  isArrowFunction,
   isAsExpression,
   isBinaryExpression,
   isBindingElement,
@@ -72,34 +78,43 @@ import {
   isConditionalExpression,
   isElementAccessExpression,
   isExportDeclaration,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isGetAccessorDeclaration,
   isIdentifier,
   isImportDeclaration,
   isInterfaceDeclaration,
   isJsxAttribute,
   isJsxExpression,
+  isMethodSignatureDeclaration,
+  isNewExpression,
   isNonNullExpression,
   isNoSubstitutionTemplateLiteral,
+  isNumericLiteral,
   isObjectLiteralExpression,
   isParameterDeclaration,
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
+  isPropertyDeclaration,
   isSatisfiesExpression,
   isShorthandPropertyAssignment,
+  isSpreadElement,
   isStringLiteral,
+  isTaggedTemplateExpression,
   isTemplateExpression,
   isTypeAliasDeclaration,
   isTypeNode,
   isVariableDeclaration,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { APIRequestGenerator } from "@typescript/native/sync";
+import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
 import { kebab } from "../../floor/shared-facts/kebab.ts";
 import { SEALED_NAME } from "../../floor/shared-facts/sealed-names.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import type { FunctionLike, NativeWorld } from "../native.ts";
-import { isFunctionLike, nodeKey, platformMember, resolvedSymbol, returnsOf, sameNode } from "../native.ts";
+import type { FunctionLike, NativeWorld, PlatformMember } from "../native.ts";
+import { aliasTarget, isFunctionLike, nodeKey, platformMember, resolvedSymbol, returnsOf, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import { OWNER_CSS_SURFACE, STRING } from "./css.ts";
 import type { AskCost, Text, Texts } from "./held.ts";
@@ -140,10 +155,50 @@ const UI_AUDIT_SOURCE = "tooling/src/ui-audit/";
 const SELECTOR_FIRST: ReadonlySet<string> = new Set(["$eval", "$$eval"]);
 /** A DevTools protocol session: its `send` of a script command runs the parameter the command names in the page. */
 const CDP = { session: "CDPSession", send: "send" } as const;
+const ASSIGNMENTS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.EqualsToken,
+  SyntaxKind.PlusEqualsToken,
+  SyntaxKind.BarBarEqualsToken,
+  SyntaxKind.QuestionQuestionEqualsToken,
+]);
 const CDP_SCRIPTS: ReadonlyMap<string, string> = new Map([
   ["Runtime.evaluate", "expression"],
   ["Runtime.callFunctionOn", "functionDeclaration"],
 ]);
+// The sinks that take selector or CSS text: a template whose text reaches one is read for the names it selects (the
+// selector reach in `Hooks.#selectorSinks`). Each is named by its declaration, never by how a call spells it.
+/** The DOM library's members that take selector or CSS text, by declaring interface, with the argument that does. */
+const SELECTOR_MEMBERS: ReadonlyMap<string, number> = new Map([
+  ["ParentNode.querySelector", 0],
+  ["ParentNode.querySelectorAll", 0],
+  ["Element.closest", 0],
+  ["Element.matches", 0],
+  ["Element.webkitMatchesSelector", 0],
+  ["CSSStyleSheet.insertRule", 0],
+  ["CSSStyleSheet.replace", 0],
+  ["CSSStyleSheet.replaceSync", 0],
+  ["CSSGroupingRule.insertRule", 0],
+]);
+/** The DOM library's properties whose assigned text is CSS or a document: a style's text, a frame's `srcdoc`. */
+const SELECTOR_PROPERTIES: ReadonlySet<string> = new Set(["CSSStyleDeclaration.cssText", "HTMLIFrameElement.srcdoc"]);
+/** Node's file writes, by module: the content is CSS when the path reaches a `.css` name. */
+const FILE_WRITES: ReadonlySet<string> = new Set(["fs.writeFileSync", "fs.writeFile", "fs/promises.writeFile"]);
+const CSS_FILE = ".css";
+/** The parameter name playwright-core's declarations give every argument it reads as a selector. */
+const PLAYWRIGHT_SELECTOR = "selector";
+/** The house functions that read CSS or selector text, by their declaring file: the owner-CSS validator the theme
+ *  verbs run, the owner-CSS hook scan and rewrite, the dead-CSS selector parse, and the frame documents. A frame
+ *  document (the card frame's and the plugin frame's, built by one function, and the sandbox frame's floor that calls
+ *  it) carries its markup and CSS, and sets the keys of its `attributes` member as attributes on its root, where the
+ *  card's or plugin's own CSS, outside the program, reads them. */
+const CSS_READERS: readonly { readonly file: string; readonly name: string; readonly argument: number; readonly attributes?: string }[] = [
+  { file: "packages/kit/src/css-validate/index.ts", name: "validateThemeCss", argument: 0 },
+  { file: "packages/client/src/owner-css/scan.ts", name: "scanHooks", argument: 0 },
+  { file: "packages/client/src/owner-css/rewrite.ts", name: "rewriteRenamedHooks", argument: 0 },
+  { file: "packages/kit/src/dead-css/index.ts", name: "classTokensInSelector", argument: 0 },
+  { file: "packages/kit/src/card-frame/index.ts", name: "buildCardFrameDocument", argument: 0, attributes: "rootAttributes" },
+  { file: "packages/ui/src/content/sandbox-frame/srcdoc.ts", name: "buildSrcDoc", argument: 0, attributes: "rootAttributes" },
+];
 // A page script spells a held name into its source as a JSON string literal.
 const STRINGIFY = { holder: "JSON", method: "stringify" } as const;
 const TEST_ID_USES: ReadonlySet<World> = new Set<World>([...USES, "tests"]);
@@ -387,6 +442,7 @@ class Hooks {
   readonly #names: LibraryNames;
   readonly #sites: Site[] = [];
   readonly #selectorTemplates: { readonly node: Expression; readonly world: World; readonly at: string }[] = [];
+  readonly #selectorKeys = new Set<string>();
   /** Reads of a house attribute model by name, kept once the member's declaration proves it is the model's. */
   readonly #modelReads: { readonly member: PropertyAccessExpression; readonly name: Expression; readonly at: string; readonly world: World }[] = [];
   /** The lists a `MutationObserver` filter names: each is an attribute the observer reads. */
@@ -394,10 +450,13 @@ class Hooks {
   readonly #testIdLookups: { readonly node: Expression; readonly world: World }[] = [];
   /** A page script's substitutions: the names it holds to use in the page. */
   readonly #scriptNames: { readonly node: Expression; readonly world: World }[] = [];
+  /** Calls and assignments that may hand selector or CSS text to a sink, kept until the checker names their member. */
+  readonly #sinkCandidates: { readonly node: CallExpression | BinaryExpression; readonly world: World }[] = [];
   /** The script argument of each driver call that runs it in the page, in a world whose page scripts read. */
   readonly #pageScripts: { readonly node: Expression; readonly world: World }[] = [];
-  /** A script command's `send`, kept until the checker proves its method is the driver's DevTools session's. */
-  readonly #cdpScripts: { readonly method: Node; readonly node: Expression; readonly world: World }[] = [];
+  /** A `send` with a command and its parameters, kept until the checker proves its method is the driver's DevTools
+   *  session's and its command a script command. */
+  readonly #cdpScripts: { readonly method: Node; readonly command: Expression; readonly params: Expression; readonly world: World }[] = [];
   /** Calls spelled like an attribute method, a test id lookup or a model lookup, kept until the checker proves the
    *  declaration their method resolves to: the DOM's own, a test runner's, or a platform collection's. */
   readonly #calls: PendingCall[] = [];
@@ -499,9 +558,6 @@ class Hooks {
       }
       this.#stringText({ text: part, open }, world, at);
     }
-    if (parts.some((part) => part.includes("[") || part.includes(DATA))) {
-      this.#selectorTemplates.push({ node, world, at });
-    }
   }
 
   #access(node: Node, file: string, world: World): void {
@@ -580,6 +636,7 @@ class Hooks {
   // watches that name change.
   #operand(node: PropertyAssignment | ShorthandPropertyAssignment | BinaryExpression, file: string, world: World): void {
     if (isBinaryExpression(node)) {
+      this.#sinkCandidate(node, world);
       const named = isRecordName(node.left, this.#names) ? node.right : node.left;
       if (EQUALITY.has(node.operatorToken.kind) && (isRecordName(node.left, this.#names) || isRecordName(node.right, this.#names))) {
         this.#sites.push({ at: atOf(file, node), world, key: false, name: named, dataset: false, write: false, read: true, value: null });
@@ -603,6 +660,7 @@ class Hooks {
     if (this.#pageScript(node, world)) {
       return;
     }
+    this.#sinkCandidate(node, world);
     if (method === TEST_ID_LOOKUP) {
       this.#calls.push({
         method: methodName,
@@ -635,14 +693,26 @@ class Hooks {
     }
   }
 
-  // A driver call that runs a script in the page, kept with its script argument.
+  // A call handing text, or a property assignment, that may reach a selector or CSS sink: the checker names its member
+  // before the asks run.
+  #sinkCandidate(node: CallExpression | BinaryExpression, world: World): void {
+    const hands = isCallExpression(node)
+      ? node.arguments.some(holdsText)
+      : node.operatorToken.kind === SyntaxKind.EqualsToken && isPropertyAccessExpression(node.left) && holdsText(node.right);
+    if (hands) {
+      this.#sinkCandidates.push({ node, world });
+    }
+  }
+
+  // A driver call that runs a script in the page, kept with its script argument. A page is a sink only when its method
+  // is playwright-core's: a page typed by its shape (snap's text-size reader) is not one, and no template sits behind
+  // the one such call, so nothing it runs is lost.
   #pageScript({ expression: callee, arguments: [first, second] }: CallExpression, world: World): boolean {
     if (!(PAGE_SCRIPTS.has(world) && isPropertyAccessExpression(callee))) {
       return false;
     }
-    const parameter = callee.name.text === CDP.send && first !== undefined && isStringLiteral(first) ? CDP_SCRIPTS.get(first.text) : undefined;
-    if (parameter !== undefined && second !== undefined) {
-      this.#cdpScripts.push({ method: callee.name, node: namedValue(second, parameter), world });
+    if (callee.name.text === CDP.send && first !== undefined && second !== undefined) {
+      this.#cdpScripts.push({ method: callee.name, command: first, params: second, world });
       return true;
     }
     if (!(IN_PAGE.has(callee.name.text) && this.#names.declaredBy(callee.name, PLAYWRIGHT_CORE))) {
@@ -758,6 +828,7 @@ class Hooks {
     this.#provenCalls();
     this.#modelSites();
     this.#scriptSubstitutions();
+    this.#selectorSinks();
     const asks: Expression[] = [
       ...this.#selectorTemplates.map(({ node }) => node),
       ...this.#testIdLookups.map(({ node }) => node),
@@ -863,24 +934,65 @@ class Hooks {
   // Each substitution of a template whose text a page script reaches, read by the world whose driver runs the script.
   #scriptSubstitutions(): void {
     const world = this.#world;
-    const sessions = world.batch(this.#cdpScripts.map(({ method }) => cdpSend(world, method)));
-    const scripts = [...this.#pageScripts, ...this.#cdpScripts.filter((_, at) => sessions[at] === true)];
+    const parameters = world.batch(this.#cdpScripts.map(({ method, command }) => cdpScript(world, method, command)));
+    const scripts = [
+      ...this.#pageScripts.map(({ node, world: reader }) => ({ node, path: [], world: reader })),
+      ...this.#cdpScripts.flatMap(({ params, world: reader }, at) => {
+        const parameter = parameters[at] ?? null;
+        return parameter === null ? [] : [{ node: params, path: [parameter], world: reader }];
+      }),
+    ];
     const byWorld = Map.groupBy(scripts, (script) => script.world);
     const worlds = [...byWorld.keys()];
-    const reached = world.batch(
-      worlds.map((reader) =>
-        scriptTemplates(
-          world,
-          (byWorld.get(reader) ?? []).map(({ node }) => node),
-        ),
-      ),
-    );
+    const reached = world.batch(worlds.map((reader) => reachedValues(world, byWorld.get(reader) ?? [])));
     for (const [at, reader] of worlds.entries()) {
-      for (const template of reached[at] ?? []) {
+      for (const template of reached[at]?.templates ?? []) {
+        this.#selectorTemplate(template, reader);
         for (const { expression } of template.templateSpans) {
           this.#scriptNames.push({ node: unstringified(expression), world: reader });
         }
       }
+    }
+  }
+
+  // Each template whose text reaches a selector or CSS sink, asked for the names it selects by the sink's world.
+  #selectorSinks(): void {
+    const world = this.#world;
+    const handed = world.batch(this.#sinkCandidates.map(({ node }) => (isCallExpression(node) ? sinkArguments(world, node) : assignedSink(world, node))));
+    const byWorld = Map.groupBy(
+      this.#sinkCandidates.flatMap(({ world: reader }, at) => (handed[at] ?? []).map((argument) => ({ ...argument, world: reader }))),
+      ({ world: reader, keys }) => `${reader}|${String(keys)}`,
+    );
+    const groups = [...byWorld.values()].flatMap((group) => (group[0] === undefined ? [] : [{ world: group[0].world, keys: group[0].keys, from: group }]));
+    const reached = world.batch(groups.map(({ from }) => reachedValues(world, from)));
+    for (const [at, { world: reader, keys }] of groups.entries()) {
+      for (const template of keys ? [] : (reached[at]?.templates ?? [])) {
+        this.#selectorTemplate(template, reader);
+      }
+      for (const object of keys ? (reached[at]?.objects ?? []) : []) {
+        this.#handedNames(object, reader);
+      }
+    }
+  }
+
+  // An object whose keys a frame document sets on its root: each data-* key is read there.
+  #handedNames(object: ObjectLiteralExpression, world: World): void {
+    const at = atOf(this.#world.fileOfSource(object.getSourceFile()), object);
+    for (const property of object.properties) {
+      const name = isPropertyAssignment(property) || isShorthandPropertyAssignment(property) ? property.name : undefined;
+      if (name !== undefined && isComputedPropertyName(name)) {
+        this.#sites.push({ at, world, key: true, name: name.expression, dataset: false, write: false, read: true, value: null });
+      } else if (name !== undefined && (isIdentifier(name) || isStringLiteral(name)) && name.text.startsWith(DATA)) {
+        this.read(name.text, undefined, world);
+      }
+    }
+  }
+
+  #selectorTemplate(node: TemplateExpression, world: World): void {
+    const key = `${nodeKey(node)}|${world}`;
+    if (!this.#selectorKeys.has(key)) {
+      this.#selectorKeys.add(key);
+      this.#selectorTemplates.push({ node, world, at: atOf(this.#world.fileOfSource(node.getSourceFile()), node) });
     }
   }
 
@@ -1140,87 +1252,279 @@ function spelledOut({ text, open, parts }: Text): readonly string[] | null {
   return spelled;
 }
 
-// The templates whose text the values `from` can take hold: a template itself and those its spans hold, a name's
-// initializer, what each caller hands a parameter, a call's returns, a library method's receiver (`parts.join("")`),
-// and the branches, operands, elements and property values a value is built from. A function holds no text.
-function* scriptTemplates(world: NativeWorld, from: readonly Expression[]): APIRequestGenerator<readonly TemplateExpression[]> {
+// A value the page-script reach asks for, at a property path inside it: `job.script` is `job` at `script`.
+interface Reached {
+  readonly node: Node;
+  readonly path: readonly string[];
+}
+
+// The templates whose text the values `from` can take hold. One rule carries every route: a value is what its syntax
+// builds it from (branches, operands, elements, spreads, a tagged template), what its name's declarations hold (an
+// initializer, a field, a getter's returns, a parameter's default and what each caller hands it, every later assignment
+// and every argument a method call on it takes), and a call's returns, or for a library method with no body its
+// receiver and arguments. A member read is its declaration's value and its object's value at that member, so a
+// parameter's `job.script` reads back to the caller's `{ script }`, shorthand included. A function holds no text.
+function* reachedValues(world: NativeWorld, from: readonly Reached[]): APIRequestGenerator<ReachedValues> {
   const seen = new Set<string>();
   const templates: TemplateExpression[] = [];
-  const queue: Node[] = [...from];
-  for (let node = queue.pop(); node !== undefined; node = queue.pop()) {
-    const key = nodeKey(node);
-    if (seen.has(key)) {
+  const literals: string[] = [];
+  const objects: ObjectLiteralExpression[] = [];
+  const queue: Reached[] = [...from];
+  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+    const key = `${nodeKey(next.node)}|${next.path.join(".")}`;
+    if (seen.has(key) || next.path.length > REACH_PATH) {
       continue;
     }
     seen.add(key);
-    if (isTemplateExpression(node)) {
-      templates.push(node);
+    if (next.path.length === 0 && isTemplateExpression(next.node)) {
+      templates.push(next.node);
     }
-    queue.push(...builtFrom(node));
-    if (isCallExpression(node)) {
-      queue.push(...(yield* scriptReturns(world, node)));
-    } else if (isIdentifier(node) || isPropertyAccessExpression(node)) {
-      queue.push(...(yield* scriptDeclared(world, isPropertyAccessExpression(node) ? node.name : node)));
+    if (next.path.length === 0 && (isStringLiteral(next.node) || isNoSubstitutionTemplateLiteral(next.node))) {
+      literals.push(next.node.text);
     }
+    if (next.path.length === 0 && isObjectLiteralExpression(next.node)) {
+      objects.push(next.node);
+    }
+    queue.push(...builtFrom(next), ...(yield* heldBy(world, next)));
   }
-  return templates;
+  return { templates, literals, objects };
 }
 
+// The deepest member path the reach carries. A script's text sits a member or two inside the object a sink is handed
+// (`job.script`, `{ params: { expression } }`); a walk that steps into its own member (`node = node.parent`) would
+// grow the path without end.
+const REACH_PATH = 4;
+
+// What the reach found: the templates, and the plain strings, a value's text is built from.
+interface ReachedValues {
+  readonly templates: readonly TemplateExpression[];
+  readonly literals: readonly string[];
+  readonly objects: readonly ObjectLiteralExpression[];
+}
+
+// An argument that can hold text a held ask reads: not a plain literal, whose text the string pass reads, nor a
+// function.
+const holdsText = (node: Expression): boolean =>
+  !(isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node) || isNumericLiteral(node) || isArrowFunction(node) || isFunctionExpression(node));
+
+// The arguments a call hands a selector or CSS sink: a DOM member's (SELECTOR_MEMBERS), a CSS file's content
+// (FILE_WRITES), a playwright-core parameter it declares a selector, or a house CSS reader's (CSS_READERS).
+function* sinkArguments(world: NativeWorld, call: CallExpression): APIRequestGenerator<readonly SinkArgument[]> {
+  const callee = call.expression;
+  const symbol = yield* resolvedSymbol(world, isPropertyAccessExpression(callee) ? callee.name : callee);
+  const member = yield* platformMember(world, symbol);
+  return member === null ? yield* declaredSinks(world, symbol, call) : yield* platformSinks(world, member, call);
+}
+
+// The arguments a call of a platform member hands a sink: a DOM member's selector or CSS, or a `.css` file's content.
+function* platformSinks(world: NativeWorld, member: PlatformMember, call: CallExpression): APIRequestGenerator<readonly SinkArgument[]> {
+  const key = `${member.container ?? member.module ?? ""}.${member.name}`;
+  const index = SELECTOR_MEMBERS.get(key);
+  if (index !== undefined) {
+    return texts(call.arguments.slice(index, index + 1));
+  }
+  const [path, content] = call.arguments;
+  if (!FILE_WRITES.has(key) || path === undefined || content === undefined) {
+    return [];
+  }
+  const { literals } = yield* reachedValues(world, [{ node: path, path: [] }]);
+  return literals.some((text) => text.endsWith(CSS_FILE)) ? texts([content]) : [];
+}
+
+// The arguments a call of a library or house function hands a sink: a playwright-core selector parameter, or a house
+// CSS reader's text and, for a frame document, its root attributes.
+function* declaredSinks(world: NativeWorld, symbol: NativeSymbol | undefined, call: CallExpression): APIRequestGenerator<readonly SinkArgument[]> {
+  const found: SinkArgument[] = [];
+  for (const handle of symbol?.declarations ?? []) {
+    const declaration = yield* handle.resolve.gen();
+    if (declaration === undefined) {
+      continue;
+    }
+    if ((yield* world.packageOf(handle)) === PLAYWRIGHT_CORE && (isMethodSignatureDeclaration(declaration) || isFunctionDeclaration(declaration))) {
+      found.push(
+        ...texts(
+          declaration.parameters.flatMap((parameter, index) =>
+            nameTextOf(parameter.name) === PLAYWRIGHT_SELECTOR ? call.arguments.slice(index, index + 1) : [],
+          ),
+        ),
+      );
+    }
+    found.push(
+      ...readerSinks(
+        CSS_READERS.find(({ file, name }) => file === world.fileOf(handle) && name === symbol?.name),
+        call,
+      ),
+    );
+  }
+  return found;
+}
+
+// What a call hands a house CSS reader: its text, and for a frame document the object whose keys it sets on its root.
+function readerSinks(reader: (typeof CSS_READERS)[number] | undefined, call: CallExpression): readonly SinkArgument[] {
+  const argument = reader === undefined ? undefined : call.arguments[reader.argument];
+  if (argument === undefined) {
+    return [];
+  }
+  return [{ node: argument, path: [], keys: false }, ...(reader?.attributes === undefined ? [] : [{ node: argument, path: [reader.attributes], keys: true }])];
+}
+
+// A value a sink reads, at a member of it: its text, or with `keys` the names of the object it is.
+interface SinkArgument extends Reached {
+  readonly keys: boolean;
+}
+
+const texts = (nodes: readonly Expression[]): readonly SinkArgument[] => nodes.map((node) => ({ node, path: [], keys: false }));
+
+// The text an assignment hands a DOM property that takes CSS or a document (SELECTOR_PROPERTIES).
+function* assignedSink(world: NativeWorld, assignment: BinaryExpression): APIRequestGenerator<readonly SinkArgument[]> {
+  const target = assignment.left;
+  if (!isPropertyAccessExpression(target)) {
+    return [];
+  }
+  const member = yield* platformMember(world, yield* resolvedSymbol(world, target.name));
+  return member !== null && SELECTOR_PROPERTIES.has(`${member.container ?? ""}.${member.name}`) ? texts([assignment.right]) : [];
+}
+
+const nameTextOf = (name: Node): string | null => (isIdentifier(name) ? name.text : null);
+
 // The values a value is built from in its own syntax.
-function builtFrom(node: Node): readonly Node[] {
-  if (isParenthesizedExpression(node) || isAsExpression(node) || isSatisfiesExpression(node) || isNonNullExpression(node)) {
-    return [node.expression];
+function builtFrom({ node, path }: Reached): readonly Reached[] {
+  const at = (nodes: readonly Node[]): readonly Reached[] => nodes.map((value) => ({ node: value, path }));
+  if (isParenthesizedExpression(node) || isAsExpression(node) || isSatisfiesExpression(node) || isNonNullExpression(node) || isSpreadElement(node)) {
+    return at([node.expression]);
   }
   if (isConditionalExpression(node)) {
-    return [node.whenTrue, node.whenFalse];
+    return at([node.whenTrue, node.whenFalse]);
   }
   if (isBinaryExpression(node)) {
-    return [node.left, node.right];
+    return at([node.left, node.right]);
   }
   if (isTemplateExpression(node)) {
-    return node.templateSpans.map(({ expression }) => expression);
+    return path.length === 0 ? node.templateSpans.map(({ expression }) => ({ node: expression, path })) : [];
+  }
+  if (isTaggedTemplateExpression(node)) {
+    return at([node.template]);
   }
   if (isArrayLiteralExpression(node)) {
-    return node.elements;
+    return at(node.elements);
   }
   if (isObjectLiteralExpression(node)) {
-    return node.properties.flatMap((property) => (isPropertyAssignment(property) ? [property.initializer] : []));
+    return objectValues(node, path);
   }
   return [];
 }
 
-// A call's returns, or the receiver of a method whose declaration has no body: a library's string or list method.
-function* scriptReturns(world: NativeWorld, call: CallExpression): APIRequestGenerator<readonly Node[]> {
+// An object literal's values: at its member when the path names one, else every member's.
+function objectValues(node: ObjectLiteralExpression, [name, ...rest]: readonly string[]): readonly Reached[] {
+  return node.properties.flatMap((property): Reached[] => {
+    if (!(isPropertyAssignment(property) || isShorthandPropertyAssignment(property) || isGetAccessorDeclaration(property))) {
+      return [];
+    }
+    const named = property.name;
+    if (name !== undefined && !((isIdentifier(named) || isStringLiteral(named)) && named.text === name)) {
+      return [];
+    }
+    const path = name === undefined ? [] : rest;
+    return [{ node: isPropertyAssignment(property) ? property.initializer : property, path }];
+  });
+}
+
+// What the checker resolves a value to: a call's returns, a name's or a member's declarations, a shorthand's value.
+function* heldBy(world: NativeWorld, { node, path }: Reached): APIRequestGenerator<readonly Reached[]> {
+  if (isCallExpression(node) || isNewExpression(node)) {
+    return yield* scriptReturns(world, node, path);
+  }
+  if (isIdentifier(node)) {
+    return yield* declaredValues(world, yield* resolvedSymbol(world, node), path);
+  }
+  if (isPropertyAccessExpression(node)) {
+    return [...(yield* declaredValues(world, yield* resolvedSymbol(world, node.name), path)), { node: node.expression, path: [node.name.text, ...path] }];
+  }
+  if (isElementAccessExpression(node) && isStringLiteral(node.argumentExpression)) {
+    return [{ node: node.expression, path: [node.argumentExpression.text, ...path] }];
+  }
+  if (isShorthandPropertyAssignment(node)) {
+    return yield* declaredValues(world, yield* aliasTarget(world.checker, yield* world.checker.getShorthandAssignmentValueSymbol.gen(node)), path);
+  }
+  if (isGetAccessorDeclaration(node)) {
+    return returnsOf(node).map((value) => ({ node: value, path }));
+  }
+  return [];
+}
+
+// A call's returns, or the receiver and arguments of a method with no body: a library's string or list method, or a
+// platform constructor such as `String` or `Function`.
+function* scriptReturns(world: NativeWorld, call: CallExpression | NewExpression, path: readonly string[]): APIRequestGenerator<readonly Reached[]> {
   const callee = call.expression;
   const symbol = yield* resolvedSymbol(world, isPropertyAccessExpression(callee) ? callee.name : callee);
-  const found: Node[] = [];
+  const found: Reached[] = [];
   for (const handle of symbol?.declarations ?? []) {
     const declaration = world.fileOf(handle) === null ? undefined : yield* handle.resolve.gen();
-    const fn = declaration !== undefined && isVariableDeclaration(declaration) ? declaration.initializer : declaration;
-    if (fn !== undefined && isFunctionLike(fn) && fn.body !== undefined) {
-      found.push(...returnsOf(fn));
-    } else if (isPropertyAccessExpression(callee)) {
-      found.push(callee.expression);
+    found.push(...returnedOrHanded(declaration, call).map((value) => ({ node: value, path })));
+  }
+  return found;
+}
+
+// A declaration's returns when it has a body, else the receiver and arguments the call hands it.
+function returnedOrHanded(declaration: Node | undefined, call: CallExpression | NewExpression): readonly Node[] {
+  const fn = declaration !== undefined && isVariableDeclaration(declaration) ? declaration.initializer : declaration;
+  if (fn !== undefined && isFunctionLike(fn) && fn.body !== undefined) {
+    return returnsOf(fn);
+  }
+  const callee = call.expression;
+  return [...(isPropertyAccessExpression(callee) ? [callee.expression] : []), ...(call.arguments ?? [])];
+}
+
+// What a symbol's declarations hold: an initializer, a field's or a getter's value, a parameter's default and what each
+// caller hands it, and what a variable is assigned or handed by a method call on it after its declaration.
+function* declaredValues(world: NativeWorld, symbol: NativeSymbol | undefined, path: readonly string[]): APIRequestGenerator<readonly Reached[]> {
+  const found: Reached[] = [];
+  for (const handle of symbol?.declarations ?? []) {
+    const declaration = world.fileOf(handle) === null ? undefined : yield* handle.resolve.gen();
+    if (declaration === undefined) {
+      continue;
+    }
+    found.push(...ownValues(declaration).map((value) => ({ node: value, path })));
+    if (isVariableDeclaration(declaration)) {
+      found.push(...(yield* laterValues(world, declaration.name)).map((value) => ({ node: value, path })));
+    }
+    if (isParameterDeclaration(declaration) && isFunctionLike(declaration.parent)) {
+      found.push(...(yield* handedTo(world, declaration.parent, declaration)).map((value) => ({ node: value, path })));
     }
   }
   return found;
 }
 
-// What a name's declarations hold: a variable's or a property's initializer, a parameter's default and what each
-// caller hands it.
-function* scriptDeclared(world: NativeWorld, name: Node): APIRequestGenerator<readonly Node[]> {
-  const symbol = yield* resolvedSymbol(world, name);
-  const found: Node[] = [];
-  for (const handle of symbol?.declarations ?? []) {
-    const declaration = world.fileOf(handle) === null ? undefined : yield* handle.resolve.gen();
-    if (declaration !== undefined && (isVariableDeclaration(declaration) || isPropertyAssignment(declaration) || isParameterDeclaration(declaration))) {
-      found.push(...(declaration.initializer === undefined ? [] : [declaration.initializer]));
-    }
-    if (declaration !== undefined && isParameterDeclaration(declaration) && isFunctionLike(declaration.parent)) {
-      found.push(...(yield* handedTo(world, declaration.parent, declaration)));
-    }
+// What a declaration holds by its own syntax: a getter or a shorthand as itself, else its initializer.
+function ownValues(declaration: Node): readonly Node[] {
+  if (isGetAccessorDeclaration(declaration) || isShorthandPropertyAssignment(declaration)) {
+    return [declaration];
   }
-  return found;
+  const initialized =
+    isVariableDeclaration(declaration) || isPropertyAssignment(declaration) || isPropertyDeclaration(declaration) || isParameterDeclaration(declaration);
+  return initialized && declaration.initializer !== undefined ? [declaration.initializer] : [];
+}
+
+// What a variable takes after its declaration: the right side of each assignment to it (`=`, `+=`), and the arguments
+// of each method call on it (`lines.push(tpl)`).
+function* laterValues(world: NativeWorld, name: Node): APIRequestGenerator<readonly Node[]> {
+  const groups = yield* world.referencedSymbolsOf(name);
+  const references = yield* all(
+    ...groups.flatMap(({ references: handles }) => handles.filter((handle) => world.fileOf(handle) !== null).map((handle) => handle.resolve.gen())),
+  );
+  return references.flatMap((reference): readonly Node[] => {
+    const parent = reference?.parent;
+    if (reference === undefined || parent === undefined) {
+      return [];
+    }
+    if (isBinaryExpression(parent) && sameNode(parent.left, reference) && ASSIGNMENTS.has(parent.operatorToken.kind)) {
+      return [parent.right];
+    }
+    const call = parent.parent;
+    return isPropertyAccessExpression(parent) && sameNode(parent.expression, reference) && isCallExpression(call) && sameNode(call.expression, parent)
+      ? call.arguments
+      : [];
+  });
 }
 
 // What each caller of `fn` hands `parameter`.
@@ -1235,27 +1539,24 @@ function* handedTo(world: NativeWorld, fn: FunctionLike, parameter: Node): APIRe
   });
 }
 
-// An object literal's value under `name`; any other value whole, for the reach to read every value it holds.
-function namedValue(node: Expression, name: string): Expression {
-  const property = isObjectLiteralExpression(node)
-    ? node.properties.find(
-        (candidate) => isPropertyAssignment(candidate) && (isIdentifier(candidate.name) || isStringLiteral(candidate.name)) && candidate.name.text === name,
-      )
-    : undefined;
-  return property !== undefined && isPropertyAssignment(property) ? property.initializer : node;
-}
-
-// Whether every declaration of a `send` is a member of playwright-core's DevTools session, never a send of its own.
-function* cdpSend(world: NativeWorld, method: Node): APIRequestGenerator<boolean> {
+// The script parameter a `send` names, when every declaration of the `send` is a member of playwright-core's DevTools
+// session and its command, a literal or a constant's literal type, is a script command; else null.
+function* cdpScript(world: NativeWorld, method: Node, command: Expression): APIRequestGenerator<string | null> {
   const symbol = yield* resolvedSymbol(world, method);
   const handles = symbol?.declarations ?? [];
   const declarations = yield* all(...handles.map((handle) => handle.resolve.gen()));
   const packages = yield* all(...handles.map((handle) => world.packageOf(handle)));
-  return (
+  const session =
     handles.length > 0 &&
     packages.every((name) => name === PLAYWRIGHT_CORE) &&
-    declarations.every((declaration) => declaration !== undefined && isInterfaceDeclaration(declaration.parent) && declaration.parent.name.text === CDP.session)
-  );
+    declarations.every(
+      (declaration) => declaration !== undefined && isInterfaceDeclaration(declaration.parent) && declaration.parent.name.text === CDP.session,
+    );
+  if (!session) {
+    return null;
+  }
+  const [text] = isStringLiteral(command) ? [command.text] : ((yield* literalValues(yield* world.checker.getTypeAtLocation.gen(command))) ?? []);
+  return text === undefined ? null : (CDP_SCRIPTS.get(text) ?? null);
 }
 
 // `JSON.stringify(name)` holds what `name` holds, quoted.
