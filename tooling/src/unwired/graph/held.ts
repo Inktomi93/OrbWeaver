@@ -20,7 +20,6 @@ import type { CallExpression, Expression, Node, NodeArray, PropertyAccessExpress
 import {
   isArrayBindingPattern,
   isArrayLiteralExpression,
-  isArrowFunction,
   isAsExpression,
   isBinaryExpression,
   isBindingElement,
@@ -29,7 +28,6 @@ import {
   isElementAccessExpression,
   isEnumMember,
   isForOfStatement,
-  isFunctionExpression,
   isIdentifier,
   isNewExpression,
   isNonNullExpression,
@@ -519,16 +517,8 @@ export class HeldTexts {
   }
 
   *#arguments(fn: FunctionLike, index: number, path: Path, walk: Walk): APIRequestGenerator<readonly Texts[]> {
-    // A function held by a variable or a property is called through that holder.
-    const target = (isArrowFunction(fn) || isFunctionExpression(fn)) && (isVariableDeclaration(fn.parent) || isPropertyAssignment(fn.parent)) ? fn.parent : fn;
     const found: Texts[] = [];
-    for (const usage of yield* this.#world.signatureUsage(target)) {
-      const name = yield* usage.name.resolve.gen();
-      const caller = usage.call === undefined ? undefined : yield* usage.call.resolve.gen();
-      // The declaration's own name is listed among its usages; it hands the function nothing.
-      if (name === undefined || (caller === undefined && sameNode(name.parent, target))) {
-        continue;
-      }
+    for (const { name, call: caller } of yield* this.#world.callUsagesOf(fn)) {
       const argument = handedAt({ name, caller }, fn, index, libraryNames(this.#world));
       found.push(argument === undefined ? null : yield* this.#at(argument, path, walk));
     }

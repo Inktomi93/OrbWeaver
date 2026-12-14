@@ -420,6 +420,9 @@ export class GraphState implements GraphFacts {
   readonly homeFreeRoles = new Map<DeclKey, MemberRoles | null>();
   readonly buildReads = new Map<DeclKey, Set<string>>();
   readonly roleSites = new Map<DeclKey, RoleSite[]>();
+  /** Every argument our product calls hand each parameter, by the parameter's declaration keys: the parameter of the
+   *  signature the call resolves to, so a call through a member a signature types reaches the function it holds. */
+  readonly parameterArguments = new Map<string, Expression[]>();
   // Per declaration, once: whether its sites are kept, and the declaring home that holds it.
   readonly #keeps = new Map<DeclKey, boolean>();
   readonly #homes = new Map<DeclKey, string | null>();
@@ -698,6 +701,11 @@ export class GraphState implements GraphFacts {
 
   declarations(symbols: readonly (NativeSymbol | undefined)[]): DeclKey[][] {
     return this.resolver.declarations(symbols);
+  }
+
+  /** Note an argument a call hands the parameter whose declaration keys are `parameter`. */
+  parameterArgument(parameter: string, node: Expression): void {
+    this.parameterArguments.getOrInsertComputed(parameter, () => []).push(node);
   }
 
   /** {@link GraphState.declarations} inside a request generator. */

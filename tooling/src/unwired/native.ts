@@ -49,6 +49,7 @@ import {
   isShorthandPropertyAssignment,
   isSourceFile,
   isStringLiteral,
+  isVariableDeclaration,
   SyntaxKind,
 } from "@typescript/native/ast";
 import type {
@@ -230,6 +231,12 @@ export function hasFlag(flags: number, flag: number): boolean {
 }
 
 /** A world's source files, and the root files its config names rather than reaches through imports. */
+/** One reference to a function of ours: the name, and the call it is the callee of, when it is one. */
+export interface CallUsage {
+  readonly name: Node;
+  readonly call: Node | undefined;
+}
+
 export interface WorldFiles {
   readonly held: ReadonlySet<string>;
   readonly roots: ReadonlySet<string>;
@@ -321,6 +328,9 @@ export class NativeWorld implements Disposable {
   readonly #fileOfPath: ReadonlyMap<string, string>;
   readonly #sourceOf: ReadonlyMap<string, SourceFile>;
   readonly #answers = new Map<string>();
+  // Each function's references, by the function's node: kept past releaseAnswers, since keys, held texts and the value
+  // tracer ask the callers of the same functions again and again.
+  readonly #usages = new Map<string, readonly CallUsage[]>();
   #resolvedImports: ReadonlyMap<string, readonly (string | undefined)[]> | null = null;
   readonly #workspace: ReadonlySet<string>;
   readonly #stats = { batches: 0, rounds: 0, sent: 0, memoHits: 0, ms: 0 };
@@ -716,6 +726,29 @@ export class NativeWorld implements Disposable {
     const spelling = [...this.#sourceOf].filter(([, source]) => source.text.includes(member.name)).map(([file]) => resolve(this.#root, file));
     const found = yield* all(...spelling.map((file) => this.checker.getReferencesToSymbolInFile.gen(file, member)));
     return [{ definition, symbol: member, references: found.flat() }];
+  }
+
+  /** Every reference to a function of ours but its declaration's own name, each with the call it is the callee of. A
+   *  function a variable or a property holds is called through that holder. */
+  *callUsagesOf(fn: Node): APIRequestGenerator<readonly CallUsage[]> {
+    const key = nodeKey(fn);
+    const known = this.#usages.get(key);
+    if (known !== undefined) {
+      return known;
+    }
+    const target = (isArrowFunction(fn) || isFunctionExpression(fn)) && (isVariableDeclaration(fn.parent) || isPropertyAssignment(fn.parent)) ? fn.parent : fn;
+    const usages = yield* this.signatureUsage(target);
+    const names = yield* all(...usages.map((usage) => usage.name.resolve.gen()));
+    const called = usages.flatMap((usage, at) => (usage.call === undefined ? [] : [{ at, handle: usage.call }]));
+    const resolved = yield* all(...called.map(({ handle }) => handle.resolve.gen()));
+    const calls = new Map(called.map(({ at }, y) => [at, resolved[y]]));
+    // the declaration's own name is listed among its usages; it hands the function nothing
+    const found = names.flatMap((name, at) => {
+      const call = calls.get(at);
+      return name === undefined || (call === undefined && sameNode(name.parent, target)) ? [] : [{ name, call }];
+    });
+    this.#usages.set(key, found);
+    return found;
   }
 
   /** Every reference to the function a declaration names, each with the call that invokes it when one does. */

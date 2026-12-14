@@ -2215,7 +2215,7 @@ export class Flows {
       const value = values[at];
       const entry = entries[at];
       if (parameter !== undefined && entry !== undefined) {
-        this.#values.argument(parameter, entry.node);
+        state.parameterArgument(parameter, entry.node);
       }
       if (parameter !== undefined && value !== undefined) {
         this.#arguments.push({ parameter, value });

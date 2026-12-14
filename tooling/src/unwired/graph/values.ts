@@ -157,8 +157,6 @@ export const TRACE_COUNTS = {
  */
 export class ValueTracer {
   readonly #state: GraphState;
-  // Every argument our calls hand each parameter, by the parameter's declaration keys.
-  readonly #arguments = new Map<string, Expression[]>();
   // Per value node: its type, the declaration it names, whether it is a list. Per call: the function of ours it calls.
   readonly #types = new Map<string, Type>();
   readonly #named = new Map<string, Named | null>();
@@ -170,16 +168,6 @@ export class ValueTracer {
 
   constructor(state: GraphState) {
     this.#state = state;
-  }
-
-  /** Note an argument a call hands the parameter whose declaration keys are `parameter`. */
-  argument(parameter: string, node: Expression): void {
-    const list = this.#arguments.get(parameter);
-    if (list === undefined) {
-      this.#arguments.set(parameter, [node]);
-    } else {
-      list.push(node);
-    }
   }
 
   /** The types each request's value had where it still named a missing member, along the branches no bound cut. */
@@ -363,7 +351,7 @@ export class ValueTracer {
       this.#state.count(TRACE_COUNTS.unbound);
       return [];
     }
-    const handed = [...new Set(keys)].flatMap((key) => this.#arguments.get(key) ?? []);
+    const handed = [...new Set(keys)].flatMap((key) => this.#state.parameterArguments.get(key) ?? []);
     this.#state.count(TRACE_COUNTS.fanOut, handed.length);
     return handed.map((argument) => ({ ...item, node: unwrap(argument) }));
   }
