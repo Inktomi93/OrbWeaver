@@ -40,7 +40,7 @@ import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { isMandatoryReasoningRejection } from "./reasoning.ts";
 import { spelledReplyRefusal, turnFailureClassifier } from "./server-refusals.ts";
 import { servicePricedStandard } from "./service-tier.ts";
-import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
+import { resolveTurnWords } from "./tokens.ts";
 
 interface StreamOnceArgs {
   readonly turn: HostedTurn;
@@ -206,10 +206,7 @@ export async function runOpenAiCompatChatTurn(req: ChatRequestOnApi<"chat-comple
   });
   const turn = openHostedTurn({ req, deps, label, classify, cachePolicy: composed.cache, secrets });
 
-  // A word-keyed logit bias and the banned phrases resolve once per turn, from the cache where held (one tokenize
-  // call per new word).
-  const biased = await resolveWordBias({ sampling: knobs.sampling, connection, lexicon: deps.tokens, warnings, signal: req.signal });
-  const sampling = await resolveBannedPhrases({ sampling: biased, connection, lexicon: deps.tokens, warnings, signal: req.signal });
+  const sampling = await resolveTurnWords({ sampling: knobs.sampling, connection, lexicon: deps.tokens, warnings, signal: req.signal });
   const turnKnobs: TurnKnobs = {
     automaticCache,
     knobs,

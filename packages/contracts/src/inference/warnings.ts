@@ -104,6 +104,9 @@ export const WARNING_CODE = {
   // A metered provider's connection declared a feature meant for the user's own server (`OWN_SERVER_FEATURES`):
   // the turn sent the stock body without it. Carries `features`, the ones it dropped.
   ownServerFeaturesIgnored: "own_server_features_ignored",
+  // The model id carries a router serving tag the router's tag table does not say serves the base model, so no model
+  // table fact reached it: the turn runs on the route's own facts. Carries `key`, the tag.
+  servingTagUnknown: "serving_tag_unknown",
   // ── the SDK's OWN drops ──────────────────────────────────────────────────────────────────────────────
   // These three carry what the Vercel provider strips AFTER our funnel runs, a SECOND gate the capability
   // fold does not model: the funnel can resolve `temperature` from a measured range and the
@@ -214,7 +217,7 @@ const LEAF_CODES = [WARNING_CODE.declaredOverridesMeasured] as const;
 
 const DETAIL_CODES = {
   knob: [WARNING_CODE.samplingKnobDropped, WARNING_CODE.samplingKnobClamped, WARNING_CODE.samplingKnobConflict, ...KNOB_ONLY_CODES],
-  key: [WARNING_CODE.customParametersIgnored, WARNING_CODE.toolCallCutByOutputCap],
+  key: [WARNING_CODE.customParametersIgnored, WARNING_CODE.toolCallCutByOutputCap, WARNING_CODE.servingTagUnknown],
   route: [WARNING_CODE.unmodelledWireField, WARNING_CODE.requestFieldDropped, WARNING_CODE.serviceTierPricedStandard],
   field: [WARNING_CODE.imageFeatureDropped, WARNING_CODE.requestFieldDropped],
   leaf: LEAF_CODES,
@@ -246,6 +249,7 @@ type UnmodelledField = typeof WARNING_CODE.unmodelledWireField;
 type RequestFieldDropped = typeof WARNING_CODE.requestFieldDropped;
 type ContextWindowClamped = typeof WARNING_CODE.contextWindowClamped;
 type ServiceTierPricedStandard = typeof WARNING_CODE.serviceTierPricedStandard;
+type ServingTagUnknown = typeof WARNING_CODE.servingTagUnknown;
 // The codes that carry several details: the knob drop (`knob`, `partial`, `cause` and `wordListId`), the image feature drop
 // (`field` and `value`), the unmodelled wire field (`key` and `route`), the dropped request field (`field` and
 // `route`), the standard-priced tier (`value` and `route`), the clamped window (`askedWindow` and `appliedWindow`) and the
@@ -273,7 +277,7 @@ type ImageFeatureDroppedWarning = {
 type DetailedWarning =
   | {
       [Field in SingleDetail]: WarningShape<
-        Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | KnobClamped | KnobConflict | ImageFeatureDropped | RequestFieldDropped>,
+        Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | KnobClamped | KnobConflict | ImageFeatureDropped | RequestFieldDropped | ServingTagUnknown>,
         Field
       >;
     }[SingleDetail]
@@ -285,7 +289,9 @@ type DetailedWarning =
   | OwnServerFeaturesIgnoredWarning
   | WarningShape<UnmodelledField, "key" | "route">
   | WarningShape<RequestFieldDropped, "field" | "route">
-  | WarningShape<ServiceTierPricedStandard, "value" | "route">;
+  | WarningShape<ServiceTierPricedStandard, "value" | "route">
+  // Its own arm, so a reader can set the code apart from the other `key` codes.
+  | WarningShape<ServingTagUnknown, "key">;
 
 /** A resolver emits only the structured detail its code describes. Wire readers preserve already-stored fields. */
 export type ResolvedWarning = DetailedWarning | WarningShape<Exclude<WarningCode, DetailedCode>, never>;

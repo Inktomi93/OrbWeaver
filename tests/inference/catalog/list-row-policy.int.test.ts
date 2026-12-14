@@ -125,6 +125,29 @@ test("a Google row with a wrong-typed optional field keeps its model, and a limi
   expect(warnings).toEqual([expect.stringContaining("models/gemini-odd: inputTokenLimit")]);
 });
 
+test("a Google output cap above its own window states nothing and is named on the warn line, as every list reader's is", async () => {
+  const warnings: string[] = [];
+  const entries = await fetchGoogleModels(
+    googleDial(
+      googleHost([
+        {
+          models: [
+            { name: "models/gemini-over", supportedGenerationMethods: GENERATE, inputTokenLimit: 32_768, outputTokenLimit: 65_536 },
+            { name: "models/gemini-fits", supportedGenerationMethods: GENERATE, inputTokenLimit: 1_048_576, outputTokenLimit: 65_536 },
+          ],
+        },
+      ]),
+      (message) => warnings.push(message),
+    ),
+    GOOGLE,
+  );
+  expect(entries.map((entry) => [entry.id, entry.contextLength, entry.maxCompletionTokens])).toEqual([
+    ["gemini-over", 32_768, null],
+    ["gemini-fits", 1_048_576, 65_536],
+  ]);
+  expect(warnings).toEqual([expect.stringContaining("models/gemini-over: outputTokenLimit")]);
+});
+
 test("a Google model list carries the row's own headers beside its key, on every page", async () => {
   const seen: Headers[] = [];
   const pages = [

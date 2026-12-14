@@ -78,6 +78,9 @@ const REASONING = [
   "codex-max",
   "unstated",
 ] as const;
+// Which samplers the model takes: none at any effort (temperature only at its default), temperature and top-p only
+// with reasoning off, or the set a family row states for it.
+const SAMPLERS = ["refused", "reasoning-off-only", "stated-by-family"] as const;
 // The window and output-cap row the model's family takes.
 const WINDOW = ["gpt-5-long", "gpt-5", "pro-long", "pro-5.2", "pro-5", "o-series", "gpt-4.1", "gpt-4o", "chat-latest", "unstated"] as const;
 // The embedding model's row, for an embedding model.
@@ -89,7 +92,8 @@ const INPUT = ["text-image", "text", "unstated"] as const;
 export interface OpenAiModelFacts {
   /** Also served as `<key>-healthcare`: the same model under the healthcare terms, with the same facts. */
   readonly healthcare: boolean;
-  /** An o-series id served on Responses only; the GPT-5 pro and codex lines and the healthcare ids are a family row. */
+  /** Served on Responses only: the o-series and GPT-5 `-pro` ids and the codex ids. A healthcare id is Responses only
+   *  under its own spelling ({@link OPENAI_SPELLING}). */
   readonly responsesOnly: boolean;
   readonly embedding: (typeof EMBEDDING)[number];
   readonly implicitCache: (typeof IMPLICIT_CACHE)[number];
@@ -108,8 +112,9 @@ export interface OpenAiModelFacts {
   readonly toolsResponsesOnly: boolean;
   /** Calls tools on Chat only with reasoning off. */
   readonly chatToolsNeedReasoningOff: boolean;
-  /** Takes the sampling knobs and logprobs only with reasoning off. */
-  readonly reasoningOffOnly: boolean;
+  /** The samplers the model takes on every route: none at any effort, temperature and top-p only with reasoning off,
+   *  or the set its family row states. */
+  readonly samplers: (typeof SAMPLERS)[number];
   readonly takesSeed: boolean;
   readonly window: (typeof WINDOW)[number];
   readonly input: (typeof INPUT)[number];
@@ -132,7 +137,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "stated-by-family",
     takesSeed: false,
     window: "gpt-4o",
     input: "text-image",
@@ -152,7 +157,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "stated-by-family",
     takesSeed: false,
     window: "gpt-4o",
     input: "text-image",
@@ -172,7 +177,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "stated-by-family",
     takesSeed: false,
     window: "gpt-4.1",
     input: "text-image",
@@ -192,7 +197,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "stated-by-family",
     takesSeed: false,
     window: "gpt-4.1",
     input: "text-image",
@@ -212,7 +217,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "stated-by-family",
     takesSeed: false,
     window: "gpt-4.1",
     input: "text-image",
@@ -232,7 +237,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: true,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "gpt-5",
     input: "text-image",
@@ -252,7 +257,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: true,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "gpt-5",
     input: "text-image",
@@ -272,7 +277,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: true,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "gpt-5",
     input: "text-image",
@@ -280,7 +285,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5-pro": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
@@ -292,7 +297,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "pro-5",
     input: "unstated",
@@ -300,7 +305,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5-codex": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
@@ -312,7 +317,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "unstated",
     input: "unstated",
@@ -332,7 +337,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: true,
+    samplers: "reasoning-off-only",
     takesSeed: false,
     window: "gpt-5",
     input: "text-image",
@@ -352,7 +357,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "stated-by-family",
     takesSeed: false,
     window: "unstated",
     input: "unstated",
@@ -360,7 +365,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.1-codex": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
@@ -372,7 +377,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "unstated",
     input: "unstated",
@@ -380,7 +385,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.1-codex-mini": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
@@ -392,7 +397,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "unstated",
     input: "unstated",
@@ -400,7 +405,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.1-codex-max": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
@@ -412,7 +417,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "unstated",
     input: "unstated",
@@ -432,7 +437,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: true,
+    samplers: "reasoning-off-only",
     takesSeed: false,
     window: "gpt-5",
     input: "text-image",
@@ -440,7 +445,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.2-pro": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
@@ -452,7 +457,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "pro-5.2",
     input: "unstated",
@@ -460,7 +465,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.2-codex": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
@@ -472,7 +477,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "unstated",
     input: "unstated",
@@ -480,7 +485,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.3-codex": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
@@ -492,7 +497,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "gpt-5",
     input: "unstated",
@@ -512,7 +517,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: true,
-    reasoningOffOnly: true,
+    samplers: "reasoning-off-only",
     takesSeed: false,
     window: "gpt-5-long",
     input: "text-image",
@@ -532,7 +537,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: true,
-    reasoningOffOnly: true,
+    samplers: "reasoning-off-only",
     takesSeed: false,
     window: "gpt-5",
     input: "text-image",
@@ -552,7 +557,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: true,
-    reasoningOffOnly: true,
+    samplers: "reasoning-off-only",
     takesSeed: false,
     window: "gpt-5",
     input: "text-image",
@@ -560,7 +565,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.4-pro": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
@@ -572,7 +577,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "pro-long",
     input: "unstated",
@@ -592,7 +597,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: true,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: true,
-    reasoningOffOnly: true,
+    samplers: "reasoning-off-only",
     takesSeed: false,
     window: "gpt-5-long",
     input: "text-image",
@@ -600,7 +605,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.5-pro": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
@@ -612,7 +617,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "pro-long",
     input: "unstated",
@@ -632,7 +637,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: true,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: true,
-    reasoningOffOnly: true,
+    samplers: "reasoning-off-only",
     takesSeed: false,
     window: "gpt-5-long",
     input: "text-image",
@@ -652,7 +657,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: true,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: true,
-    reasoningOffOnly: true,
+    samplers: "reasoning-off-only",
     takesSeed: false,
     window: "gpt-5-long",
     input: "text-image",
@@ -672,7 +677,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: true,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: true,
-    reasoningOffOnly: true,
+    samplers: "reasoning-off-only",
     takesSeed: false,
     window: "gpt-5-long",
     input: "text-image",
@@ -692,7 +697,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: true,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "gpt-5-long",
     input: "text-image",
@@ -712,7 +717,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: true,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: true,
-    reasoningOffOnly: true,
+    samplers: "reasoning-off-only",
     takesSeed: true,
     window: "gpt-5-long",
     input: "text-image",
@@ -732,7 +737,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: true,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: true,
-    reasoningOffOnly: true,
+    samplers: "reasoning-off-only",
     takesSeed: true,
     window: "gpt-5-long",
     input: "text-image",
@@ -752,7 +757,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: true,
     toolsResponsesOnly: true,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "gpt-5-long",
     input: "text-image",
@@ -772,7 +777,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: true,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: true,
-    reasoningOffOnly: true,
+    samplers: "reasoning-off-only",
     takesSeed: false,
     window: "gpt-5-long",
     input: "text-image",
@@ -792,7 +797,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: true,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "gpt-5-long",
     input: "text-image",
@@ -812,7 +817,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: true,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "gpt-5-long",
     input: "text-image",
@@ -832,7 +837,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "stated-by-family",
     takesSeed: false,
     window: "chat-latest",
     input: "unstated",
@@ -852,7 +857,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "o-series",
     input: "text-image",
@@ -872,7 +877,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "o-series",
     input: "text-image",
@@ -892,7 +897,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "o-series",
     input: "text",
@@ -912,7 +917,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "unstated",
     input: "unstated",
@@ -932,7 +937,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "o-series",
     input: "text-image",
@@ -952,7 +957,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "stated-by-family",
     takesSeed: false,
     window: "unstated",
     input: "unstated",
@@ -972,7 +977,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "stated-by-family",
     takesSeed: false,
     window: "unstated",
     input: "unstated",
@@ -992,7 +997,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "stated-by-family",
     takesSeed: false,
     window: "unstated",
     input: "unstated",
@@ -1012,7 +1017,7 @@ const OPENAI_MODELS = {
     defaultEffortMedium: false,
     toolsResponsesOnly: false,
     chatToolsNeedReasoningOff: false,
-    reasoningOffOnly: false,
+    samplers: "refused",
     takesSeed: false,
     window: "unstated",
     input: "unstated",
@@ -1021,22 +1026,34 @@ const OPENAI_MODELS = {
 } as const satisfies Record<OpenAiModelKey, OpenAiModelFacts>;
 
 /** How a row spells OpenAI's ids: OpenAI's own, OpenRouter's `openai/` ones, or both, and whether it reads the healthcare ids. */
+// Which ids a spelling yields for a model the vendor also serves under the healthcare terms: the model's own id, that
+// id and its `-healthcare` variant, or the variant alone.
+const HEALTHCARE_SPELLINGS = ["without", "with", "only"] as const;
+
 export interface OpenAiSpelling {
   readonly prefixes: IdPrefixes;
-  readonly healthcare: boolean;
+  readonly healthcare: (typeof HEALTHCARE_SPELLINGS)[number];
 }
 
 export const OPENAI_SPELLING = {
-  direct: { prefixes: [""], healthcare: false },
-  routed: { prefixes: ["openai/"], healthcare: false },
-  either: { prefixes: ["", "openai/"], healthcare: false },
-  eitherWithHealthcare: { prefixes: ["", "openai/"], healthcare: true },
+  direct: { prefixes: [""], healthcare: "without" },
+  routed: { prefixes: ["openai/"], healthcare: "without" },
+  either: { prefixes: ["", "openai/"], healthcare: "without" },
+  eitherWithHealthcare: { prefixes: ["", "openai/"], healthcare: "with" },
+  healthcareDirect: { prefixes: [""], healthcare: "only" },
 } as const satisfies Record<string, OpenAiSpelling>;
+
+// The names each healthcare spelling yields for a key, given whether the vendor serves it under the healthcare terms.
+const HEALTHCARE_NAMES: Readonly<Record<OpenAiSpelling["healthcare"], (key: string, served: boolean) => readonly string[]>> = {
+  without: (key) => [key],
+  with: (key, served) => (served ? [key, `${key}-healthcare`] : [key]),
+  only: (key, served) => (served ? [`${key}-healthcare`] : []),
+};
 
 /** The OpenAI ids whose facts `keep` accepts, in `spelling`. */
 export function openAiIds(keep: (facts: OpenAiModelFacts) => boolean, spelling: OpenAiSpelling): ModelTableId[] {
   return idsWhere({ keys: OPENAI_MODEL_KEYS, facts: OPENAI_MODELS }, keep, spelling.prefixes, (key, { healthcare }) =>
-    spelling.healthcare && healthcare ? [key, `${key}-healthcare`] : [key],
+    HEALTHCARE_NAMES[spelling.healthcare](key, healthcare),
   );
 }
 

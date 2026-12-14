@@ -64,7 +64,7 @@ import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
 import { spelledReplyRefusal, turnFailureClassifier } from "./server-refusals.ts";
 import { servicePricedStandard } from "./service-tier.ts";
-import { resolveWordBias } from "./tokens.ts";
+import { resolveTurnWords } from "./tokens.ts";
 
 // What the Responses option builder reads: the composed knobs, the samplers the planned options carry, the structured
 // plan, and the composed reasoning word (`plan/reasoning.ts`).
@@ -226,8 +226,8 @@ export async function runOpenAiCompatResponsesTurn(req: ChatRequestOnApi<"respon
   // (`@ai-sdk/openai` `convertToOpenAIResponsesInput`, assistant arm), so a prior reply's media cannot ride back.
   warnings.push(...priorReplyMediaWithheld(plan, RESPONSES_ASSISTANT_TEXT_ONLY));
 
-  const sampling = await resolveWordBias({ sampling: knobs.sampling, connection, lexicon: deps.tokens, warnings, signal: req.signal });
-  const spelled = spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled }, warnings);
+  const sampling = await resolveTurnWords({ sampling: knobs.sampling, connection, lexicon: deps.tokens, warnings, signal: req.signal });
+  const spelled = spellSampling(composed.sampling, { sampling, thinking: composed.reasoning.resolved.enabled, slopAllowNames: req.slopAllowNames }, warnings);
   const turnKnobs: ResponsesTurn = {
     knobs,
     sampling: spelled.options,

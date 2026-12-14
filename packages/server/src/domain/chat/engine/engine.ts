@@ -2700,7 +2700,12 @@ export function createTurnEngine<const Context extends EngineContext>(ctx: Engin
 }
 
 /** Runner warnings that stay on the wire-outcome record and the log and raise no room notice. */
-const RECORD_ONLY_WARNING_CODES = [WARNING_CODE.declaredOverridesMeasured, WARNING_CODE.unmodelledWireField, WARNING_CODE.requestFieldDropped] as const;
+const RECORD_ONLY_WARNING_CODES = [
+  WARNING_CODE.declaredOverridesMeasured,
+  WARNING_CODE.unmodelledWireField,
+  WARNING_CODE.requestFieldDropped,
+  WARNING_CODE.servingTagUnknown,
+] as const;
 type RecordOnlyWarningCode = (typeof RECORD_ONLY_WARNING_CODES)[number];
 type NoticeWarning = Exclude<ResolvedWarning, { readonly code: RecordOnlyWarningCode }>;
 

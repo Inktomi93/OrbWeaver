@@ -648,9 +648,11 @@ export const BUILTIN_PROVIDER_ROWS = [
           thinkingOff: THINKING_OFF_SPELLING.reasoningEffort,
           nativeChat: "ollama",
           structuredMode: "gbnf",
-          // `openai.go` ChatCompletionRequest has no `parallel_tool_calls` field and `/api/chat` has none either, so the
-          // switch reaches no model (`OLLAMA_TOOL_CHOICE` in packages/inference/src/catalog/readers/ollama.ts); stated here
-          // so it holds before the server's model-info read has answered.
+          // `openai.go` ChatCompletionRequest has no `tool_choice` or `parallel_tool_calls` field and `/api/chat` has
+          // neither, so no forced form and no switch reaches the model (`OLLAMA_TOOL_CHOICE` in
+          // packages/inference/src/catalog/readers/ollama.ts); stated here so it holds before the server's model-info read
+          // has answered.
+          toolChoiceForms: [],
           parallelToolControl: "none",
           // The `/api/chat` `options` spelling (api/types.go `Options`).
           samplerKeys: { repetitionPenalty: "repeat_penalty" },
@@ -663,8 +665,8 @@ export const BUILTIN_PROVIDER_ROWS = [
         dialect: DIALECT.openaiCompatible,
         apis: ["responses"],
         serves: TEXT_TASKS,
-        // The responses request carries no `parallel_tool_calls` either (see the chat route above).
-        features: { thinkingOff: THINKING_OFF_SPELLING.reasoningEffort, structuredMode: "gbnf", parallelToolControl: "none" },
+        // `openai/responses.go` ResponsesRequest carries no `tool_choice` or `parallel_tool_calls` either.
+        features: { thinkingOff: THINKING_OFF_SPELLING.reasoningEffort, structuredMode: "gbnf", toolChoiceForms: [], parallelToolControl: "none" },
       },
       {
         // `anthropic/anthropic.go` `FromMessagesRequest` reads `thinking` and `top_k`; its `output_config` holds only

@@ -6,7 +6,7 @@
 
 import { WIRE } from "@orb/contracts/inference";
 import { ANTHROPIC_SPELLING, anthropicIds } from "../models/anthropic.ts";
-import { PROBABILITY } from "../ranges.ts";
+import { ANTHROPIC_TEMPERATURE, ANTHROPIC_TOP_K, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 const PROBE = "docs/law/anthropic-api-surface.md, sampler probe";
@@ -20,10 +20,9 @@ export const measuredAnthropicRows = [
     },
     generation: {
       sampling: {
-        temperature: { min: 0, max: 1 },
+        temperature: ANTHROPIC_TEMPERATURE,
         topP: PROBABILITY,
-        // The API refused no top_k value: 0 and 100000 both answered 200, so the span is the measured one.
-        topK: { min: 0, max: 100_000 },
+        topK: ANTHROPIC_TOP_K,
         stop: true,
       },
     },

@@ -182,6 +182,25 @@ test("OpenRouter: Claude 4.6 refuses top-p beside temperature on every route, so
   expect(givenUpWith({ temperature: 0.7, effort: "none" })).toEqual(routes.map(() => ""));
 });
 
+test("OpenRouter with no model list loaded: a Claude 4.6 temperature rides every route, so the native Messages route carries the turn", async () => {
+  await using root = await createRuntimeRoot();
+  const claude = await resolvedOn(root, OPENROUTER, "anthropic/claude-sonnet-4.6");
+  const routes = nonEmpty(claude.routes ?? []);
+  const temperature: SentIntent = { temperature: 0.7, effort: "none" };
+  const givenUp = routes.map((route) => {
+    const composed = composedTurnOf({
+      connection: transcriptConnection(onRoute(claude, route)),
+      signal: new AbortController().signal,
+      params: statedSentOnConnection(temperature, claude),
+      systemPrompt: { static: "You are a fixture.", dynamic: "" },
+      history: [USER_LINE],
+    });
+    return { api: route.api, givenUp: composed.ok ? givenUpSignature(composed) : composed };
+  });
+  expect(givenUp).toEqual(routes.map((route) => ({ api: route.api, givenUp: "" })));
+  expect(routed(claude, temperature).connection.api).toBe("anthropic-messages");
+});
+
 /** The levels a route's composed turn sends for a stated effort the model clamps. */
 function clampedLevels(connection: Resolved<"chat">, route: NonNullable<Resolved<"chat">["routes"]>[number], params: SentIntent): unknown[] {
   const composed = composedTurnOf({

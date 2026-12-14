@@ -9,7 +9,7 @@ import { curatedOutputModalities } from "#capability";
 import type { ScrubbedListing } from "#contract";
 import { ownText } from "#contract";
 import type { LimitField } from "#src/catalog/rows.ts";
-import { refusedLimits, reportRefusedLimits, STATED_FLAG, STATED_LIMIT, STATED_NUMBER, STATED_TEXT } from "#src/catalog/rows.ts";
+import { overWindowCaps, refusedLimits, reportRefusedLimits, STATED_FLAG, STATED_LIMIT, STATED_NUMBER, STATED_TEXT, statedLimits } from "#src/catalog/rows.ts";
 import type { ModelsDial } from "#src/contract/diagnostics.ts";
 import { ProviderError } from "#src/contract/errors.ts";
 import { googleModelId } from "#src/contract/google-model.ts";
@@ -53,14 +53,16 @@ function catalogEntry(row: GoogleModelRow, provider: ProviderId): ModelCatalogEn
     return [];
   }
   const id = googleModelId(row.name);
+  // The list's input limit is the model's one window for input and output together.
+  const limits = statedLimits(row.inputTokenLimit, row.outputTokenLimit);
   const output = kind === "generation" ? curatedOutputModalities({ model: id, route: { provider, wire: WIRE.googleGenerativeAi } }) : undefined;
   return [
     {
-      ...bareCatalogEntry({ id, name: row.displayName, contextLength: row.inputTokenLimit ?? null }),
+      ...bareCatalogEntry({ id, name: row.displayName, contextLength: limits.window }),
       kind,
       ...(output === undefined ? {} : { outputModalities: [...output] }),
       google: { thinking: row.thinking, maxTemperature: row.maxTemperature, topP: row.topP, topK: row.topK },
-      maxCompletionTokens: row.outputTokenLimit ?? null,
+      maxCompletionTokens: limits.output ?? null,
     },
   ];
 }
@@ -88,7 +90,7 @@ export async function fetchGoogleModels(dial: ModelsDial, provider: ProviderId):
   });
   const { rows, skipped } = decodeRows(listed, modelRowSchema);
   reportSkipped(dial, dial.label, listed.length, skipped);
-  reportRefusedLimits(dial, dial.label, refusedLimits(listed, [WINDOW_FIELD, OUTPUT_FIELD]));
+  reportRefusedLimits(dial, dial.label, [...refusedLimits(listed, [WINDOW_FIELD, OUTPUT_FIELD]), ...overWindowCaps(listed, WINDOW_FIELD, OUTPUT_FIELD)]);
   return rows.flatMap((row) => catalogEntry(row, provider));
 }
 

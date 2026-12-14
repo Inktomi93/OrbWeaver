@@ -9,8 +9,8 @@ import { GOOGLE_SPELLING, googleIds, googleIdsOf } from "../models/google.ts";
 import { OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
-// The Gemini 4 line after `gemini-`, a family that takes an unlisted generation; the current text ids before it are the
-// table's `implicitCacheText` models.
+// The Gemini 4 line after `gemini-`, a family root that takes an unlisted generation: its rows state for an id the table
+// does not name what the table states for the ids it does.
 const GEMINI_4_LINE = "4-(?!live)[a-z]+";
 
 interface FlatPrice {
@@ -634,7 +634,7 @@ export const googleRows = [
     { model: `^${GOOGLE_GEMMA_IDS}$` },
   ),
   {
-    match: { model: "^(google/|models/)?gemini-3(?!.*-image)" },
+    match: { ids: googleIds(({ samplerSet }) => samplerSet === "gemini-3", GOOGLE_SPELLING.any) },
     generation: {
       sampling: {
         temperature: OPENAI_TEMPERATURE,
@@ -662,7 +662,7 @@ export const googleRows = [
     },
   }),
   {
-    match: { model: "^(models/)?gemini-3(?!.*-image)", wire: WIRE.googleGenerativeAi },
+    match: { ids: googleIds(({ samplerSet }) => samplerSet === "gemini-3", GOOGLE_SPELLING.native), wire: WIRE.googleGenerativeAi },
     generation: { sampling: { temperature: OPENAI_TEMPERATURE, topP: PROBABILITY, topK: { min: 1, max: 64 }, seed: true, stop: true } },
     evidence: {
       dated: "2026-12-06",

@@ -171,8 +171,13 @@ const VLLM_XARGS_SAMPLING = {
   adaptiveDecay: LLAMA_ADAPTIVE_DECAY,
 } as const;
 
-// The generating routes besides chat completions whose vLLM request carries the envelope.
-const ENVELOPE_APIS = ["responses", "anthropic-messages"] as const;
+// What vLLM's `AnthropicMessagesRequest` maps onto its chat request: `stop_sequences`, `temperature`, `top_p`, `top_k`.
+const VLLM_MESSAGES_SAMPLING = {
+  temperature: OPENAI_TEMPERATURE,
+  topP: VLLM_TOP_P,
+  topK: TOP_K,
+  stop: true,
+} as const;
 
 // The OpenAI chat-completions request's sampling parameters: the set an unknown OpenAI-compatible server is offered.
 const OPENAI_STANDARD_SAMPLING = {
@@ -198,6 +203,15 @@ const VLLM_SAMPLING = {
   stop: true,
   logitBias: true,
 } as const;
+
+// vLLM's `/responses` body: the chat set and `ignore_eos`, but no `bad_words`.
+const VLLM_RESPONSES_SAMPLING = { ...VLLM_SAMPLING, banEos: true } as const;
+
+// The generating routes besides chat completions whose vLLM request carries the envelope, each with its own samplers.
+const ENVELOPE_ROUTE_SAMPLING = [
+  ["responses", VLLM_RESPONSES_SAMPLING],
+  ["anthropic-messages", VLLM_MESSAGES_SAMPLING],
+] as const;
 
 export const localServerRows = [
   {
@@ -391,7 +405,7 @@ export const localServerRows = [
   {
     // vLLM's `/responses` body takes the chat set and `ignore_eos`, but no `bad_words`; what rides is the route's carriage.
     match: { model: ANY_MODEL, provider: VLLM_PROVIDER_ID, api: "responses" },
-    generation: { sampling: { ...VLLM_SAMPLING, banEos: true }, samplerSpellings: VLLM_SPELLINGS },
+    generation: { sampling: VLLM_RESPONSES_SAMPLING, samplerSpellings: VLLM_SPELLINGS },
     evidence: {
       dated: "2026-12-05",
       cite: `vllm main entrypoints/openai/responses/protocol.py ResponsesRequest (temperature, top_p, top_k, min_p, repetition_penalty, presence/frequency_penalty, seed, stop, logit_bias, ignore_eos; no bad_words), read 2026-12-05; ${VLLM_SPELLINGS_CITE}`,
@@ -429,12 +443,20 @@ export const localServerRows = [
       cite: "vllm v0.33.0 chat_completion/protocol.py vllm_xargs reaches SamplingParams.extra_args, read by a deployment's logits processors; key names and spans follow llama.cpp tools/server/server-schema.cpp",
     },
   },
+  {
+    match: { model: ANY_MODEL, provider: VLLM_PROVIDER_ID, api: "anthropic-messages" },
+    generation: { sampling: VLLM_MESSAGES_SAMPLING },
+    evidence: {
+      dated: "2026-12-13",
+      cite: "vllm main entrypoints/anthropic/protocol.py AnthropicMessagesRequest (stop_sequences, temperature, top_k, top_p); entrypoints/anthropic/serving.py maps those four onto its ChatCompletionRequest, read 2026-12-13",
+    },
+  },
   // The same envelope on vLLM's other generating routes: `ResponsesRequest` and `AnthropicMessagesRequest` both carry
-  // `vllm_xargs` into `SamplingParams.extra_args`, so the extended samplers ride it there too. These rows state only the
-  // samplers the envelope adds; each route's own row states what its body takes natively.
-  ...ENVELOPE_APIS.map((api) => ({
+  // `vllm_xargs` into `SamplingParams.extra_args`, so the extended samplers ride it there too. `sampling` is one stated
+  // set, so each row restates its route's own samplers beside the ones the envelope adds.
+  ...ENVELOPE_ROUTE_SAMPLING.map(([api, own]) => ({
     match: { model: ANY_MODEL, api, samplerEnvelope: "vllm-xargs" } as const,
-    generation: { sampling: VLLM_XARGS_SAMPLING },
+    generation: { sampling: { ...own, ...VLLM_XARGS_SAMPLING } },
     evidence: {
       dated: "2026-12-06",
       cite: "vllm main entrypoints/openai/responses/protocol.py ResponsesRequest and entrypoints/anthropic/protocol.py AnthropicMessagesRequest carry vllm_xargs into SamplingParams.extra_args",
