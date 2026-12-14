@@ -134,6 +134,20 @@ test("with no OpenRouter list loaded, OpenRouter's Messages route takes each Cla
   }
 });
 
+test("a Claude point release no table names offers no sampler on any Messages route, since Claude 4.7 and later refuse them", async () => {
+  await using root = await anthropicListedRoot([]);
+  // A later point release of a current generation, which no row lists and no list here names.
+  const direct = await directOf(root, "claude-opus-5-6");
+  const routed = (await routesOf(root, OPENROUTER, "anthropic/claude-opus-5.6")).get("anthropic-messages");
+  expect({ direct: takenOf(direct), routed: routed === undefined ? "no Messages route" : takenOf(routed) }).toEqual({ direct: [], routed: [] });
+  // The control: a model the table says takes the samplers carries them on both wires.
+  const known = (await routesOf(root, OPENROUTER, "anthropic/claude-opus-4.6")).get("anthropic-messages");
+  expect({ direct: takenOf(await directOf(root, "claude-opus-4-6")), routed: known === undefined ? "no Messages route" : takenOf(known) }).toEqual({
+    direct: SAMPLED,
+    routed: SAMPLED,
+  });
+});
+
 test("GPT-5, which refuses every sampler at every effort, takes none on any OpenRouter route either", async () => {
   // OpenRouter's row for a model that relays the samplers lists them, whatever the model refuses upstream.
   const router = routerHost([{ row: { id: "openai/gpt-5", ["supported_parameters"]: RELAYED, ["context_length"]: 400_000 }, endpoints: [] }]);

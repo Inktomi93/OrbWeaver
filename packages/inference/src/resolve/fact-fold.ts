@@ -190,8 +190,6 @@ function withWireRequirement(base: RequirementVerdict, task: Task, wire: Wire, f
   return missing.length === 0 ? base : { ok: false, missing: [...(base.ok ? [] : base.missing), ...missing] };
 }
 
-// A list-gated route (`features.listGated`) carries a model only where the server's list marks it served on the
-// route's api; an unread list marks nothing, so a cold catalog never sends a turn the server would translate.
 // A tag the router's table does not say serves the base model reaches no model table fact, so the turn says so.
 function servingTagWarnings(factsModel: ModelId, route: RouteKey): readonly ScrubbedWarning[] {
   const serving = servingOf(factsModel, route.provider);
@@ -207,6 +205,8 @@ function servingTagWarnings(factsModel: ModelId, route: RouteKey): readonly Scru
   ];
 }
 
+// A list-gated route (`features.listGated`) carries a model only where the server's list marks it served on the
+// route's api; an unread list marks nothing, so a cold catalog never sends a turn the server would translate.
 function listServes(features: EndpointFeatures, api: ChatApi | null, entry: EndpointModel | undefined): boolean {
   return features.listGated !== true || (api !== null && entry?.servedApis?.includes(api) === true);
 }

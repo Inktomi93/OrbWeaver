@@ -1,6 +1,6 @@
 // Google's Gemini models, keyed by model key, with each fact a curated or measured row's id set reads. A row reads its
-// ids from this table through `googleIds`; a family pattern row (`gemini-3`, the Gemini 4 line, the media families)
-// stays in the row file.
+// ids from this table through `googleIds`; a family pattern row (the Gemini 4 line, the media families) stays in the row
+// file.
 
 import type { IdPrefixes, ModelTableId } from "./ids.ts";
 import { idsOfKeys, idsWhere } from "./ids.ts";
@@ -77,15 +77,15 @@ const PREFILL = ["any-route", "native-and-router", "native", "router", "refused"
 
 /** What one Gemini model states, each fact one row reads. */
 export interface GoogleModelFacts {
-  /** A current text model or an id that serves one, which takes Google's implicit cache on every route; the Gemini 4
-   *  line and Gemma 4 take it through a family row. */
+  /** A current text model or an id that serves one, which takes Google's implicit cache on every route; Gemma 4 and an
+   *  unlisted Gemini 4 id take it through a family row. */
   readonly implicitCacheText: boolean;
   /** The Gemini API no longer serves it. */
   readonly retired: boolean;
   /** `@ai-sdk/google`'s model table marks its penalties Vertex-only, so the SDK sends neither on the Gemini API; Gemini
    *  2.5 is a family row. */
   readonly vertexOnlyPenalties: boolean;
-  /** Ignores temperature, top-p and top-k on every route. */
+  /** Ignores temperature, top-p and top-k on every route; an unlisted Gemini 4 id takes it through a family row. */
   readonly ignoresSamplers: boolean;
   /** The sampler set every route states for the model before a route's own row narrows it: Gemini 3's, or the family's. */
   readonly samplerSet: (typeof SAMPLER_SETS)[number];

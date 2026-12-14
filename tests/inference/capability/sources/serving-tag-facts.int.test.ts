@@ -6,13 +6,14 @@
 // @subject packages/inference/src/capability/sources/rows.ts
 
 import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
-import { LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { resolvedFor } from "@orb/testkit/node/helpers";
 import { createRuntimeRoot, RUNTIME_KEY } from "../../roles/runtime.fixtures.ts";
 
 const OPENROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 const LITEROUTER: ProviderId = providerIdSchema.parse(LITEROUTER_PROVIDER_ID);
+const NANOGPT: ProviderId = providerIdSchema.parse(NANOGPT_PROVIDER_ID);
 
 interface Folded {
   readonly generation: GenerationCapability;
@@ -57,32 +58,33 @@ test("a LiteRouter pay-as-you-go id reads the base model's own facts", async () 
   expect(tagged.unknownTags).toEqual([]);
 });
 
-test("an OpenRouter thinking variant reads the base model's facts with thinking on and no effort to pick", async () => {
-  const [tagged, base] = await Promise.all([foldedOn(OPENROUTER, "anthropic/claude-sonnet-4.5:thinking"), foldedOn(OPENROUTER, "anthropic/claude-sonnet-4.5")]);
+test("a NanoGPT thinking id reads the base model's facts and thinks without being asked", async () => {
+  const [tagged, base] = await Promise.all([foldedOn(NANOGPT, "anthropic/claude-sonnet-4.5:thinking"), foldedOn(NANOGPT, "anthropic/claude-sonnet-4.5")]);
   expect(claudeRefusals(tagged.generation)).toEqual(claudeRefusals(base.generation));
   expect(claudeRefusals(base.generation)).toEqual({ exclusive: [["temperature", "topP"]], offOnly: [] });
-  const { enabled, mandatory, effortLevels } = tagged.generation.reasoning;
-  expect({ enabled, mandatory, effortLevels }).toEqual({ enabled: true, mandatory: true, effortLevels: [] });
-  // The control: the base model lets a turn pick its effort and turn thinking off.
-  expect({ mandatory: base.generation.reasoning.mandatory, levels: (base.generation.reasoning.effortLevels ?? []).length > 0 }).toEqual({
-    mandatory: undefined,
-    levels: true,
-  });
+  // The control: the base model thinks only when a turn asks.
+  expect([tagged.generation.reasoning.defaultEnabled, base.generation.reasoning.defaultEnabled]).toEqual([true, false]);
 });
 
-test("a LiteRouter free id runs at the free variant's five-thousand-token budget", async () => {
-  const [free, payg] = await Promise.all([foldedOn(LITEROUTER, "claude-haiku-4.5:free"), foldedOn(LITEROUTER, "claude-haiku-4.5:payg")]);
-  expect(free.generation.context.window).toBe(5000);
-  // The control: the native-window variant of the same model is not capped.
-  expect(payg.generation.context.window).toBeGreaterThan(5000);
+test("a LiteRouter budget variant runs at its budget, never past the model's native window", async () => {
+  const tags = ["free", "free:32k-context", "metered:32k-context", "256k-context", "payg"];
+  const windows = await Promise.all(tags.map(async (tag) => (await foldedOn(LITEROUTER, `claude-haiku-4.5:${tag}`)).generation.context.window));
+  // The 256k budget is wider than the model's 200k window, which the native-window `payg` variant shows.
+  expect(Object.fromEntries(tags.map((tag, at) => [tag, windows[at]]))).toEqual({
+    free: 5000,
+    ["free:32k-context"]: 32_000,
+    ["metered:32k-context"]: 32_000,
+    ["256k-context"]: 200_000,
+    payg: 200_000,
+  });
 });
 
 test("a tag the router's table does not say serves the base model reads none of its facts, and the resolve names the tag", async () => {
-  const tagged = await foldedOn(OPENROUTER, "anthropic/claude-sonnet-4.5:extended");
-  expect({ refusals: claudeRefusals(tagged.generation), tags: tagged.unknownTags }).toEqual({
-    refusals: { exclusive: [], offOnly: [] },
-    tags: ["extended"],
-  });
+  // OpenRouter's own catalog variants, whose change from the base model no source states.
+  for (const tag of ["extended", "thinking"]) {
+    const tagged = await foldedOn(OPENROUTER, `anthropic/claude-sonnet-4.5:${tag}`);
+    expect({ refusals: claudeRefusals(tagged.generation), tags: tagged.unknownTags }).toEqual({ refusals: { exclusive: [], offOnly: [] }, tags: [tag] });
+  }
 });
 
 test("Claude Opus 4.1 and Sonnet 4.5 refuse temperature with top-p on OpenRouter as the retired direct models did", async () => {

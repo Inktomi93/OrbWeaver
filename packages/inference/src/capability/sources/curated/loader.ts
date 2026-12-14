@@ -53,7 +53,8 @@ const CURATED: readonly CompiledRow[] = [
 /** Every curated row that matches, in composition order, then the row a router's overlay tag states over them. Empty ⇒
  *  nothing curated for this model. */
 export function curatedRows(query: RowQuery): readonly CapabilityOverride[] {
-  return [...matchingRows(CURATED, query), ...overlayRows(modelKeyOf(query.model), query.route.provider)];
+  const rows = matchingRows(CURATED, query);
+  return [...rows, ...overlayRows(modelKeyOf(query.model), query.route.provider, rows)];
 }
 
 /** The curated KIND for a model id, when any matching row states one (the `kindOf` fallback). The LAST row

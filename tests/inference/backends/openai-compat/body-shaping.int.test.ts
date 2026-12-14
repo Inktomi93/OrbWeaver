@@ -1306,6 +1306,26 @@ test("an antislop connection whose Responses route carries a sampler body sends 
   expect(sent.body["slop_allow"]).toEqual(names);
 });
 
+// A Responses route takes the phrase ban only where its connection declares both the ban and a sampler body, as the stock
+// vLLM body has no `bad_words`. There the phrases go through the same check as on chat, never out unchecked.
+test("a Responses route that bans phrases by vLLM's rule checks them as chat does, and drops what it cannot check by name", async () => {
+  const sent = await send(
+    {
+      providerId: VLLM,
+      api: "responses",
+      capability: generationCapability({ sampling: { bannedStrings: true } }),
+      declaredFeatures: { samplerCarriage: "body", bannedStringsSpelling: "vllm-bad-words" },
+    },
+    { params: { bannedStrings: ["her spine", "waving"] } },
+  );
+  expect(new URL(sent.url).pathname.endsWith(RESPONSES_PATH)).toBe(true);
+  expect({ banned: sent.body["banned_strings"], bad: sent.body["bad_words"], causes: droppedPhraseCauses(sent.events) }).toEqual({
+    banned: undefined,
+    bad: undefined,
+    causes: ["tokenizer"],
+  });
+});
+
 test("a connection that is no antislop proxy sends none of the preset's slop fields, and the turn names both knobs as not applied", async () => {
   const stock = await send({ providerId: VLLM }, { params: { slopList: "flashnext", slopStrength: 2 }, slopAllowNames: ["Nate"] });
   for (const key of SLOP_FIELDS) {

@@ -25,14 +25,31 @@ type ServingTag =
   | { readonly kind: "overlay"; readonly row: Omit<CapabilityOverrideInput, "match"> }
   | { readonly kind: "unknown"; readonly cite: string };
 
-/** The input budget, in tokens, each LiteRouter context variant serves, bounded by the model's native window. */
-export const LITEROUTER_CONTEXT_BUDGETS = {
+const LITEROUTER_BUDGETS = {
   "32k-context": 32_000,
   "64k-context": 64_000,
   "128k-context": 128_000,
   "256k-context": 256_000,
+} as const;
+
+// The law names a budget beside `:metered` and beside `:free` without spelling the pair; the pair is spelled as the
+// stated `metered:full-context` is, the two tags joined by a colon.
+function budgetsAfter(prefix: string): Readonly<Record<string, number>> {
+  return Object.fromEntries(Object.entries(LITEROUTER_BUDGETS).map(([tag, window]) => [`${prefix}${TAG_SEPARATOR}${tag}`, window]));
+}
+
+/** The window each LiteRouter variant serves: the model's native window, or an input budget in tokens that the native
+ *  window still bounds. The plain and `metered` variants run the account's chat-memory setting, which no read states, so
+ *  they are absent, as is any variant this table does not name. */
+export const LITEROUTER_VARIANT_WINDOWS: Readonly<Record<string, number | "native">> = {
+  "full-context": "native",
+  "metered:full-context": "native",
+  payg: "native",
+  ...LITEROUTER_BUDGETS,
+  ...budgetsAfter("metered"),
   free: 5000,
-} satisfies Readonly<Record<string, number>>;
+  ...budgetsAfter("free"),
+};
 
 const OPENROUTER_VARIANTS = "docs/law/openrouter-api-surface.md, Model variants";
 const LITEROUTER_VARIANTS = "docs/law/literouter-api-surface.md, Model ids and variants";
@@ -43,7 +60,7 @@ const OPENROUTER_OWN_ROW: ServingTag = {
   kind: "unknown",
   cite: `${OPENROUTER_VARIANTS}: a catalog variant with a row of its own, whose change from the base no source states`,
 };
-const LITEROUTER_SAME: ServingTag = { kind: "same-model", cite: `${LITEROUTER_VARIANTS}: the native window, billed differently` };
+const LITEROUTER_NATIVE: ServingTag = { kind: "same-model", cite: `${LITEROUTER_VARIANTS}: the native window, billed differently` };
 const NANOGPT_ROUTING: ServingTag = { kind: "same-model", cite: `${NANOGPT_SUFFIXES}: provider routing preference` };
 const NANOGPT_UNSTATED: ServingTag = { kind: "unknown", cite: `${NANOGPT_SUFFIXES}: changes the turn in a way no capability fact states` };
 
@@ -77,26 +94,16 @@ const SERVING_TAGS = {
     floor: OPENROUTER_ROUTING,
     exacto: OPENROUTER_ROUTING,
     online: OPENROUTER_ROUTING,
-    thinking: {
-      kind: "overlay",
-      row: {
-        generation: { reasoning: { enabled: true, defaultEnabled: true, mandatory: true, effortLevels: [] } },
-        evidence: {
-          dated: "2026-12-13",
-          cite: `${OPENROUTER_VARIANTS}: a catalog variant of the base model; docs/law/model-matrix-open-families-2.md, Thinking: a \`:thinking\` id thinks with no levels`,
-        },
-      },
-    },
+    thinking: OPENROUTER_OWN_ROW,
     free: OPENROUTER_OWN_ROW,
     extended: OPENROUTER_OWN_ROW,
     batch: OPENROUTER_OWN_ROW,
   },
   [LITEROUTER_PROVIDER_ID]: {
-    payg: LITEROUTER_SAME,
     metered: { kind: "same-model", cite: `${LITEROUTER_VARIANTS}: the base id's window, billed per 5,000 tokens` },
-    "full-context": LITEROUTER_SAME,
-    "metered:full-context": LITEROUTER_SAME,
-    ...Object.fromEntries(Object.entries(LITEROUTER_CONTEXT_BUDGETS).map(([tag, window]) => [tag, liteRouterBudget(window)])),
+    ...Object.fromEntries(
+      Object.entries(LITEROUTER_VARIANT_WINDOWS).map(([tag, window]) => [tag, window === "native" ? LITEROUTER_NATIVE : liteRouterBudget(window)]),
+    ),
   },
   [NANOGPT_PROVIDER_ID]: {
     ...Object.fromEntries(
@@ -152,9 +159,18 @@ export function servedBase(serving: Serving | undefined): ModelId | undefined {
   return serving?.kind === "same-model" || serving?.kind === "overlay" ? serving.base : undefined;
 }
 
-/** The row an overlay tag states over the base model's curated rows, or none. */
-export function overlayRows(key: ModelId, provider: ProviderId): readonly CapabilityOverride[] {
+/** The row an overlay tag states over `base`, the base model's matched rows, or none. A window the overlay states never
+ *  exceeds the window those rows state: a budget variant serves at most the model's native window. */
+export function overlayRows(key: ModelId, provider: ProviderId, base: readonly CapabilityOverride[]): readonly CapabilityOverride[] {
   const serving = servingOf(key, provider);
   const row = serving?.kind === "overlay" ? readOwnKey(OVERLAYS, `${provider}${TAG_SEPARATOR}${serving.tag}`) : undefined;
-  return row === undefined ? [] : [row];
+  if (row === undefined) {
+    return [];
+  }
+  const budget = row.generation?.context?.window;
+  const native = base.findLast((stated) => stated.generation?.context?.window !== undefined)?.generation?.context?.window;
+  if (budget === undefined || native === undefined || budget <= native) {
+    return [row];
+  }
+  return [{ ...row, generation: { ...row.generation, context: { ...row.generation?.context, window: native } } }];
 }

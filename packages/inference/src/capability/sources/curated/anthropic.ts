@@ -319,12 +319,13 @@ export const anthropicRows = [
       cite: "platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk (fetched 2026-10-04): temperature 0 to 1, top_p and stop supported; presence_penalty, frequency_penalty, seed and logit_bias ignored; no top_k. the hosted-families probe sweep, OpenRouter anthropic (2026-10-03): min_p, repetition_penalty and top_a dropped upstream on every Claude id, top_k dropped on 4.6 and later",
     },
   },
-  // What the Messages surface takes, on any route that speaks it, so a router's Messages route with no model list
-  // loaded still carries a sampler. The id rows below restate each model's own set and refusals, the direct wire's
-  // measured rows outrank it, and a router's advertised list replaces it within those id rows.
+  // What the Messages surface takes, for each model the table says takes the full sampler set, on any route that speaks
+  // it: a router's Messages route with no model list loaded still carries a sampler. An id the table lacks stays on the
+  // family's empty set, because Claude 4.7 and later answer a non-default sampler with a 400. The direct wire's measured
+  // rows outrank it, and a router's advertised list replaces it within the id rows.
   {
     match: {
-      model: CLAUDE_FAMILY,
+      ids: anthropicIds(({ samplers }) => samplers === "full-measured" || samplers === "full-stated", ANTHROPIC_SPELLING.any),
       wire: WIRE.anthropicMessages,
     },
     generation: {
