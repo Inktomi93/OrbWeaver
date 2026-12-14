@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
-updated: 2026-12-13
+status: doing
+updated: 2026-12-14
 priority: P2
 challenge: B
 scores: 3,1,1,1,2
 area: contracts
+lane: wt/agent-a0f8798cfe95573db
 plan: package-and-domain-layering
 ---
 
