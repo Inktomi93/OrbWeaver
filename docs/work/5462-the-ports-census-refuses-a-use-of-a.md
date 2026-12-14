@@ -13,7 +13,7 @@ plan: package-and-domain-layering
 
 ## What
 
-Teach the compose edge census (`tooling/src/unwired/graph/compose-edges.ts`) and the ports census (`tooling/src/unwired/graph/ports.ts`) to refuse a use edge whose type sits in a needs file of a domain ranked at or above the consumer, while a fill edge at any rank and a downward use by a higher domain stay lawful.
+Teach the compose edge census (`tooling/src/unwired/scans/shapes/compose-edges.ts`) and the ports census (`tooling/src/unwired/scans/shapes/ports.ts`) to refuse a use edge whose type sits in a needs file of a domain ranked at or above the consumer, while a fill edge at any rank and a downward use by a higher domain stay lawful.
 
 ## Why
 
