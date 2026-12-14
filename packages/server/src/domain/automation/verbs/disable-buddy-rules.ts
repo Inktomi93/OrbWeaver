@@ -12,6 +12,7 @@ export function createDisableBuddyRules(ctx: AutomationContext): AutomationServi
     const disabled = await disableBuddyRuleRows(ctx.db, principal.userId, ctx.now());
     for (const rule of disabled) {
       ctx.suggestions.voidRule(rule.id);
+      ctx.lifetimes.endRule(rule.id);
     }
     await ctx.enabled.refresh();
     await ctx.transforms.refresh();

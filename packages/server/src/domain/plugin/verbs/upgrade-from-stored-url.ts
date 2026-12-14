@@ -24,7 +24,7 @@ import { getById } from "../persistence/plugins.ts";
 import { hashPluginBundle } from "../substrate/manifest.ts";
 
 export function createUpgradeFromStoredUrl(ctx: PluginContext, deps: { readonly upgrade: PluginService["upgrade"] }): PluginService["upgradeFromStoredUrl"] {
-  return async ({ caller, pluginId, expectedBundleHash }: UpgradeFromStoredUrlParams) => {
+  return async ({ caller, pluginId, expectedBundleHash, signal }: UpgradeFromStoredUrlParams) => {
     const existing = await getById(ctx.db, caller.userId, pluginId);
     if (existing === undefined) {
       throw new PluginNotFoundError(pluginId);
@@ -32,7 +32,7 @@ export function createUpgradeFromStoredUrl(ctx: PluginContext, deps: { readonly 
     if (existing.origin !== "url" || existing.sourceUrl === null) {
       throw new PluginNoSourceUrlError(pluginId);
     }
-    const bundle = await ctx.fetchBundle(existing.sourceUrl);
+    const bundle = await ctx.fetchBundle(existing.sourceUrl, signal);
     if (hashPluginBundle(bundle) !== expectedBundleHash) {
       throw new PluginBundlePreviewStaleError();
     }

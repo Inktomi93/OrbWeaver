@@ -254,9 +254,7 @@ export type ReasoningChannel = (typeof REASONING_CHANNELS)[number];
  *  rest, `top_k` included; `options` = the call options alone; `options-with-top-k` = the call options with `top_k`;
  *  `options-temperature-top-p` = `temperature` and `top_p` alone, all a Responses route's SDK sends;
  *  `options-with-top-k-without-penalties` = the call options with `top_k` and without the penalties and the seed, all a
- *  Messages route's SDK sends; `options-with-top-k-without-penalties-exclusive-top-p` = the same set with `top_p`
- *  withheld beside a stated `temperature`, the Messages API's own one-of rule, which the SDK enforces on a Claude id;
- *  `options-with-body-penalties` = `temperature` and `top_p` as options, and `top_k`, both penalties and `stop` in the body, for a Responses route whose server takes them where the SDK drops them; `none` = no
+ *  Messages route's SDK sends; `options-with-body-penalties` = `temperature` and `top_p` as options, and `top_k`, both penalties and `stop` in the body, for a Responses route whose server takes them where the SDK drops them; `none` = no
  *  sampler rides.
  *  A sampler a route carries nowhere is dropped with a warning. The sampler envelope rides on every carriage that
  *  states one. */
@@ -266,7 +264,6 @@ export const SAMPLER_CARRIAGES = [
   "options-with-top-k",
   "options-temperature-top-p",
   "options-with-top-k-without-penalties",
-  "options-with-top-k-without-penalties-exclusive-top-p",
   "options-with-body-penalties",
   "none",
 ] as const;
@@ -916,16 +913,16 @@ const OPENAI_SHAPED_DEFAULTS = {
 
 /** The Messages API's own rules, which hold for the vendor and are the fallback for any server speaking it: manual
  *  thinking refuses a forced tool choice, a prefill refuses JSON outputs and thinking
- *  (https://platform.claude.com/docs/en/build-with-claude/thinking, "Response prefill and forced tool use"), and
- *  `temperature` and `top_p` are one or the other. A server on the protocol that does not enforce them states `false`,
- *  or for the sampler pair the plain `options-with-top-k-without-penalties` carriage. */
+ *  (https://platform.claude.com/docs/en/build-with-claude/thinking, "Response prefill and forced tool use"). A server
+ *  on the protocol that does not enforce them states `false`. Which samplers a model refuses together is the model's
+ *  fact (`generation.exclusiveSamplers`), never the protocol's. */
 const ANTHROPIC_SHAPED_DEFAULTS = {
   ...OPENAI_SHAPED_DEFAULTS,
   prefill: "native",
   prefillWithTools: "honored",
   structuredMode: "anthropic-format",
   reasoningChannel: "anthropic-thinking",
-  samplerCarriage: "options-with-top-k-without-penalties-exclusive-top-p",
+  samplerCarriage: "options-with-top-k-without-penalties",
   parallelToolControl: "field",
   providerItemReplay: "verbatim",
   forcedToolRefusedByManualThinking: true,

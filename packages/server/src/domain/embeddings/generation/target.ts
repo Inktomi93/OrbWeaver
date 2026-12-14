@@ -48,7 +48,7 @@ export function createEmbeddingGenerationOps(ctx: GenerationOpsCtx): EmbeddingGe
     // Inside binding settlement's owner queue: landing the proven generation does not acquire that queue again or
     // probe twice.
     landProvenTarget: (ownerId, target, proven) => resolveTargetGenerationAttempt({ ctx, ownerId, ...target, proven, attempt: 0 }),
-    probeWidth: (connection, via, dims) => probeWidth(ctx, connection, via, dims),
+    probeWidth: (connection, via, dims, signal) => probeWidth(ctx, { connection, via, dims, signal }),
     pendingTargetMove: async ({ ownerId, task, via, previewConnection, signal }): Promise<PendingTargetMove> => {
       const connection =
         previewConnection === undefined
@@ -74,13 +74,12 @@ const WIDTH_PROBE_TEXT = nonBlankLiteral("width check");
 // Prove the new space's width within the runtime's route-specific bound before publishing or purging a generation.
 async function probeWidth(
   ctx: Pick<GenerationOpsCtx, "scheduleTimeout">,
-  connection: EmbeddingConnectionSnapshot,
-  via: EmbeddingTask,
-  dims: number,
+  probe: { readonly connection: EmbeddingConnectionSnapshot; readonly via: EmbeddingTask; readonly dims: number; readonly signal: AbortSignal },
 ): Promise<void> {
+  const { connection, via, dims } = probe;
   const bound = new AbortController();
   const cancelTimer = ctx.scheduleTimeout(() => bound.abort(), connection.execution.widthProbeTimeoutMs);
-  const opts = { signal: bound.signal };
+  const opts = { signal: AbortSignal.any([probe.signal, bound.signal]) };
   const result = await (via === "embed"
     ? connection.embedSole(WIDTH_PROBE_TEXT, opts)
     : connection.imageEmbedSole({ kind: "text", input: WIDTH_PROBE_TEXT }, opts)
@@ -183,7 +182,8 @@ async function resolveTargetGenerationAttempt({ ctx, ownerId, task, via, proven,
     // The owner's writes are serialized, so this resolve lands what the proof probed. Anything else (an endpoint's
     // facts re-read in between) is probed here: no purge happens on an unprobed width.
     if (proven !== id) {
-      await probeWidth(ctx, connection, via, dims);
+      // The binding queue's own lifetime: no caller's cancel may leave the target half-moved.
+      await probeWidth(ctx, { connection, via, dims, signal: new AbortController().signal });
     }
     // The switch emptied the old index; whoever moved it owes the owner the sweep that refills it, whatever the
     // caller was (a write, a sweep, a sync after a re-point).

@@ -16,6 +16,7 @@ export function createSetRuleEnabled(ctx: AutomationContext): AutomationService[
       // S4 — withdrawing consent VOIDS this rule's pending asks. Leaving them would offer a host a card
       // whose confirm the re-check now refuses; the honest surface is no card at all.
       ctx.suggestions.voidRule(ruleId);
+      ctx.lifetimes.endRule(ruleId);
     }
     // `refresh`, not `reload`: the flip above is durable, so an index failure must not reject an
     // operation that SUCCEEDED — it latches stale (reads fail OPEN) and the watcher rebuilds on the next event.

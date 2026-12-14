@@ -36,11 +36,11 @@ import { hashPluginBundle, isVersionNewer, parseBundle } from "../substrate/mani
 
 export function createCheckForUpdates(ctx: PluginContext): PluginService["checkForUpdates"] {
   /** The URL arm — re-fetch the remembered source through the egress guard and read its version + identity. */
-  async function checkUrl(id: PluginId, sourceUrl: string, version: string): Promise<PluginUpdateCheck> {
+  async function checkUrl(id: PluginId, sourceUrl: string, version: string, signal: AbortSignal): Promise<PluginUpdateCheck> {
     let remoteVersion: string;
     let bundleHash: ReturnType<typeof hashPluginBundle>;
     try {
-      const bytes = await ctx.fetchBundle(sourceUrl);
+      const bytes = await ctx.fetchBundle(sourceUrl, signal);
       remoteVersion = parseBundle(bytes).manifest.version;
       bundleHash = hashPluginBundle(bytes);
     } catch {
@@ -75,7 +75,7 @@ export function createCheckForUpdates(ctx: PluginContext): PluginService["checkF
       : { pluginId: id, status: "up-to-date" };
   }
 
-  return async ({ caller }: CheckForUpdatesParams): Promise<readonly PluginUpdateCheck[]> => {
+  return async ({ caller, signal }: CheckForUpdatesParams): Promise<readonly PluginUpdateCheck[]> => {
     const owned = await listOwned(ctx.db, caller.userId);
     const checks = await Promise.all(
       // `sourceUrl` FIRST, mirroring `toPluginView`'s `updateSource`: a row's checkable source and the source the
@@ -87,7 +87,7 @@ export function createCheckForUpdates(ctx: PluginContext): PluginService["checkF
           return [checkGit(row.id, row.sourceUrl, row.sourceCommit)];
         }
         if (row.sourceUrl !== null) {
-          return [checkUrl(row.id, row.sourceUrl, row.version)];
+          return [checkUrl(row.id, row.sourceUrl, row.version, signal)];
         }
         return ctx.showcase.slugs.has(row.slug) ? [checkShowcase(row.id, row.slug, row.version)] : [];
       }),

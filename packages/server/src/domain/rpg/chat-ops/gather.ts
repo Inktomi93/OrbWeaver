@@ -66,7 +66,7 @@ async function buildFoldedTurnSafely(
 /** Does the player message this turn answers carry a dice stamp? A swipe, a generate or a drained send has no pending
  *  text, so it reads the stored message. A turn that does not answer that message is never told, so a stale die
  *  cannot steer a later round. A stamp is authored text, not proof of a server roll; the flag only says one is there. */
-async function playerRolledDice(ctx: RpgContext, args: GatherTurnContextArgs): Promise<boolean> {
+async function playerRolledDice(ctx: RpgContext, args: GatherTurnContextArgs<AbortSignal>): Promise<boolean> {
   if (!args.respondsToLatestUserTurn) {
     return false;
   }
@@ -80,7 +80,7 @@ async function playerRolledDice(ctx: RpgContext, args: GatherTurnContextArgs): P
  * keeps chat's contract and this impl one shape: a new chat-resolved input (prose was the third) lands as one
  * field, not a fourth positional nobody at the call site can read.
  */
-export async function gatherTurnContext(ctx: RpgContext, args: GatherTurnContextArgs): Promise<RpgGatherResult | null> {
+export async function gatherTurnContext(ctx: RpgContext, args: GatherTurnContextArgs<AbortSignal>): Promise<RpgGatherResult | null> {
   const { chatId, steerIdentity, regenSlotMessageId } = args;
   // PROSE-1 — the model-facing teach/heading OVERRIDES, resolved CHAT-SIDE off the turn's PRESET
   // (`promptConfig.prose`, authored in the Templates tab) and threaded in exactly like `steerIdentity`: rpg
@@ -105,7 +105,12 @@ export async function gatherTurnContext(ctx: RpgContext, args: GatherTurnContext
   // ONE connection resolve, TWO verdicts (§4.6 + the D112 fold guard): can the model write this game's state at
   // all, and — if it can — does mounting tools on THIS wire cost the narrative?
   // The turn speaks as its own voice persona, the name chat binds `{{user}}` to on it.
-  const { trackersReadOnly, foldGuarded } = await ctx.resolveStateDelivery(chatId, args.funderUserId, { kind: "turn", personaName: args.steerIdentity?.user });
+  const { trackersReadOnly, foldGuarded } = await ctx.resolveStateDelivery(
+    chatId,
+    args.funderUserId,
+    { kind: "turn", personaName: args.steerIdentity?.user },
+    args.signal,
+  );
   // THE TURN'S READ BASE (VER-1b — the READ twin of VER-1a's write base). A FRESH turn reads the resolution
   // HEAD. A REGEN (swipe/reroll) reads the state as of BEFORE its target slot, because on a regen the head IS
   // the abandoned variant's snapshot — still selected/committed while the replacement generates. Reading it

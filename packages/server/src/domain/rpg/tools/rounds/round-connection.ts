@@ -77,12 +77,10 @@ export async function roomWindowed(deps: RpgRoundsDeps, chatId: ChatId, conn: Re
  *  (`resolveTurnIdentity`), and the state round rides that turn's connection, so this is the connection a
  *  delivery verdict describes. `null` on a `no-connection` / requirement refusal; anything else (a DB fault)
  *  RETHROWS. */
-export async function resolveFunderChat(deps: RpgRoundsDeps, funderUserId: ConsentingHostId): Promise<Resolved<"chat"> | null> {
+export async function resolveFunderChat(deps: RpgRoundsDeps, funderUserId: ConsentingHostId, signal: AbortSignal): Promise<Resolved<"chat"> | null> {
   const funder = await deps.resolveHostPrincipal(funderUserId);
   try {
-    // The delivery and fit verdicts read under no request signal yet, so nothing above can cancel this resolve; it
-    // keeps its own deadline.
-    return (await deps.connection.resolve({ task: "chat", principal: funder, signal: new AbortController().signal, reach: "full" })).resolved;
+    return (await deps.connection.resolve({ task: "chat", principal: funder, signal, reach: "full" })).resolved;
   } catch (err) {
     if (isResolveRefusal(err)) {
       return null;

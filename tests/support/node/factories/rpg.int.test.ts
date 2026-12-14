@@ -53,7 +53,7 @@ test("a genuine folded RPG turn retains its actual quiet tool call on the return
   const caller = await root.internalCallerFor(root.ownerId);
   const chatId = await seedRecallRoom(caller, { maxContextTokens: 32_000, maxOutputTokens: 64 });
   const game = await seedRpgGameRows(root, { principal: owner, chatId, mode: "lite" });
-  expect((await root.services.rpg.getGame({ principal: owner, chatId })).effectiveDelivery.path).toBe("folded");
+  expect((await root.services.rpg.getGame({ signal: new AbortController().signal, principal: owner, chatId })).effectiveDelivery.path).toBe("folded");
   const outcome = await root.services.chat.send({
     principal: owner,
     chatId,

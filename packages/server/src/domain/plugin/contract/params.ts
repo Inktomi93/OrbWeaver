@@ -70,6 +70,7 @@ export interface UpgradeFromStoredGitParams {
  *  authed, but it touches no owned row. */
 export interface PreviewFromUrlParams {
   readonly url: string;
+  readonly signal: AbortSignal;
 }
 
 /** `installFromUrl` — fetch a bundle at a caller-supplied URL through the egress guard, then run it through the
@@ -83,6 +84,7 @@ export interface InstallFromUrlParams {
   /** SHA-256 returned beside the manifest the owner reviewed. */
   readonly expectedBundleHash: PluginBundleHash;
   readonly grant: readonly PluginCapability[];
+  readonly signal: AbortSignal;
 }
 
 /** `checkForUpdates` — the auto update-check (U8 2b). BATCH + SELF-scoped: no id, like
@@ -91,6 +93,7 @@ export interface InstallFromUrlParams {
  *  the bundled manifest. A hand upload with no source is absent, never a dishonest "unreachable". */
 export interface CheckForUpdatesParams {
   readonly caller: Principal;
+  readonly signal: AbortSignal;
 }
 
 /** `upgradeFromStoredUrl` — the TRUE one-click upgrade (U8 2b): re-fetch from the URL the
@@ -104,6 +107,7 @@ export interface UpgradeFromStoredUrlParams {
   readonly pluginId: PluginId;
   /** SHA-256 returned by the update check that offered this exact bundle. */
   readonly expectedBundleHash: PluginBundleHash;
+  readonly signal: AbortSignal;
 }
 
 /** `previewStoredUpgrade` — fetch the next version from the row's STORED source (a bundle URL, or a Git
@@ -112,6 +116,7 @@ export interface UpgradeFromStoredUrlParams {
 export interface PreviewStoredUpgradeParams {
   readonly caller: Principal;
   readonly pluginId: PluginId;
+  readonly signal: AbortSignal;
 }
 
 /** `upgradeFromShowcase` — the same one-click upgrade for a SEEDED showcase install. The byte source is

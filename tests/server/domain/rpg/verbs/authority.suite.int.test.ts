@@ -88,8 +88,8 @@ const GATES: Readonly<Record<keyof RpgService, Gate>> = {
     call: (g, who) => g.rpg.populateFromCharacter({ signal: new AbortController().signal, principal: who, chatId: g.chatId, actorRef: NPC }),
     hostRefusedWith: RPG_OP_CODES.actorHasNoCard,
   },
-  getGame: { gate: "member", call: (g, who) => g.rpg.getGame({ principal: who, chatId: g.chatId }) },
-  getTrackerView: { gate: "member", call: (g, who) => g.rpg.getTrackerView({ principal: who, chatId: g.chatId }) },
+  getGame: { gate: "member", call: (g, who) => g.rpg.getGame({ signal: new AbortController().signal, principal: who, chatId: g.chatId }) },
+  getTrackerView: { gate: "member", call: (g, who) => g.rpg.getTrackerView({ signal: new AbortController().signal, principal: who, chatId: g.chatId }) },
   listJournal: { gate: "member", call: (g, who) => g.rpg.listJournal({ principal: who, chatId: g.chatId }) },
   countJournal: { gate: "member", call: (g, who) => g.rpg.countJournal({ principal: who, chatId: g.chatId }) },
   listTurnToolCalls: { gate: "member", call: (g, who) => g.rpg.listTurnToolCalls({ principal: who, chatId: g.chatId }) },
@@ -129,7 +129,7 @@ test("a refused member write leaves every plane untouched and promotion mints no
   await expect(g.rpg.promoteActor({ principal: g.member, chatId: g.chatId, targetRef: NPC })).rejects.toThrow(DomainForbiddenError);
   await expect(g.rpg.updateConfig({ principal: g.member, chatId: g.chatId, patch: { steeringNote: "must-not-land" } })).rejects.toThrow(DomainForbiddenError);
 
-  expect((await g.rpg.getTrackerView({ principal: g.host, chatId: g.chatId })).quests).toEqual([]);
+  expect((await g.rpg.getTrackerView({ signal: new AbortController().signal, principal: g.host, chatId: g.chatId })).quests).toEqual([]);
   expect(await g.rpg.listJournal({ principal: g.host, chatId: g.chatId })).toEqual([]);
   expect(await g.rpg.listCheckpoints({ principal: g.host, chatId: g.chatId })).toEqual([]);
   expect(await seats()).toBe(before.seats);
@@ -139,7 +139,7 @@ test("a refused member write leaves every plane untouched and promotion mints no
   await g.rpg.upsertQuest({ principal: g.host, chatId: g.chatId, name: "Q" });
   await g.rpg.addJournalEntry({ principal: g.host, chatId: g.chatId, type: "note", title: "t", content: "c" });
   await g.rpg.createCheckpoint({ principal: g.host, chatId: g.chatId, label: "L" });
-  expect((await g.rpg.getTrackerView({ principal: g.host, chatId: g.chatId })).quests).toHaveLength(1);
+  expect((await g.rpg.getTrackerView({ signal: new AbortController().signal, principal: g.host, chatId: g.chatId })).quests).toHaveLength(1);
   expect(await g.rpg.listJournal({ principal: g.host, chatId: g.chatId })).toHaveLength(1);
   expect(await g.rpg.listCheckpoints({ principal: g.host, chatId: g.chatId })).toHaveLength(1);
 });
@@ -158,9 +158,9 @@ test("game birth and the dangling-pointer heal are host-gated before any game ex
   await expect(g.rpg.createGame({ principal: g.ghost, chatId: g.chatId, mode: "lite" })).rejects.toThrow(DomainNotFoundError);
   await expect(g.rpg.detachDanglingPointer({ principal: g.member, chatId: g.chatId })).rejects.toThrow(DomainForbiddenError);
   await expect(g.rpg.detachDanglingPointer({ principal: g.ghost, chatId: g.chatId })).rejects.toThrow(DomainNotFoundError);
-  await expect(g.rpg.getGame({ principal: g.host, chatId: g.chatId })).rejects.toThrow(DomainNotFoundError);
+  await expect(g.rpg.getGame({ signal: new AbortController().signal, principal: g.host, chatId: g.chatId })).rejects.toThrow(DomainNotFoundError);
   await expect(g.rpg.createGame({ principal: g.host, chatId: g.chatId, mode: "lite" })).resolves.toBeUndefined();
-  await expect(g.rpg.getGame({ principal: g.member, chatId: g.chatId })).resolves.toBeDefined();
+  await expect(g.rpg.getGame({ signal: new AbortController().signal, principal: g.member, chatId: g.chatId })).resolves.toBeDefined();
 });
 
 test("a member writes only their own sheet row, and the tracker exceptions stay a host-only field", async ({ harness }) => {
@@ -181,7 +181,7 @@ test("a member writes only their own sheet row, and the tracker exceptions stay 
     DomainForbiddenError,
   );
   const view = async (): Promise<readonly string[] | undefined> =>
-    (await g.rpg.getTrackerView({ principal: g.host, chatId: g.chatId })).actors.find(
+    (await g.rpg.getTrackerView({ signal: new AbortController().signal, principal: g.host, chatId: g.chatId })).actors.find(
       (a) => a.actorRef.kind === "user" && a.actorRef.userId === g.member.userId,
     )?.sheet.trackerGrants;
   expect(await view()).toEqual([]);

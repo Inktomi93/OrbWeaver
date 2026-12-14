@@ -104,7 +104,9 @@ test("a real folded game recovers its prose once, keeps the first pass's state a
   expect(outcome.messages).toMatchObject([{ role: "assistant", content: "The keeper reaches the observatory." }]);
   expect(outcome.messages[0]?.toolCalls ?? []).toEqual([]);
   await h.root.settleBackground();
-  expect(await h.root.services.rpg.getTrackerView({ principal: h.owner, chatId: h.chatId })).toMatchObject({ ambient: { location: "The observatory" } });
+  expect(await h.root.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId })).toMatchObject({
+    ambient: { location: "The observatory" },
+  });
   expect(calls).toBe(2);
   const logs = h.root.observability.logLines(100).filter((line) => line.includes(h.chatId));
   expect(logs.some((line) => line.includes('"event":"chat.generation.recovering"'))).toBe(true);
@@ -211,7 +213,7 @@ test.for(EMPTY_RPG_ROWS)("a real folded game refuses $label without a recovery l
   await h.root.settleBackground();
   expect(requests).toBe(row.expectedCalls);
   expect(await readRoomCanon(h.root, h.owner, h.chatId)).toEqual([]);
-  expect((await h.root.services.rpg.getTrackerView({ principal: h.owner, chatId: h.chatId })).ambient).toBeNull();
+  expect((await h.root.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId })).ambient).toBeNull();
   const logs = h.root.observability.logLines(100).filter((line) => line.includes(h.chatId));
   expect(logs.some((line) => line.includes('"event":"chat.generation.empty"'))).toBe(true);
   expect(logs.some((line) => line.includes('"event":"chat.generation.recovering"'))).toBe(row.calls);

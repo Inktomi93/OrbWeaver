@@ -388,7 +388,7 @@ export interface ChatRpgOps extends RpgTurnOps {
    *  as of before that slot, so a reroll is never told the abandoned variant's beats (VER-1b; without it the
    *  reminder describes the very prose the model is being asked to rewrite). Absent for a fresh turn AND for
    *  `continue` — a continuation's context INCLUDES the slot, so its state genuinely is the head. */
-  readonly gatherTurnContext: GatherTurnContextOp<ChatRpgGatherResult>;
+  readonly gatherTurnContext: GatherTurnContextOp<ChatRpgGatherResult, AbortSignal>;
   /** SEND path, after the user row commits — fires the snapshot COMMIT (+ consumes queued dice rolls). */
   readonly onUserCommit: RpgUserCommitOp;
   /** CANCEL `principalUserId`'s in-flight rpg STATE ROUNDS on this chat; returns how many were signalled. Called by

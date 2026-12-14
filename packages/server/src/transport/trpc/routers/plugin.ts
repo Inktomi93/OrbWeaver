@@ -147,13 +147,19 @@ export const pluginRouter = t.router({
   previewFromUrl: authedProcedure
     .input(z.strictObject({ url: bundleUrlSchema }))
     .output(strictTwin(pluginUrlPreviewSchema))
-    .mutation(({ ctx, input }) => ctx.services.plugin.previewFromUrl({ url: input.url })),
+    .mutation(({ ctx, input, signal }) => ctx.services.plugin.previewFromUrl({ url: input.url, signal: procedureSignal(signal) })),
 
   installFromUrl: authedProcedure
     .input(z.strictObject({ url: bundleUrlSchema, expectedBundleHash: pluginBundleHashSchema, grant: grantSchema }))
     .output(strictTwin(pluginViewSchema))
-    .mutation(({ ctx, input }) =>
-      ctx.services.plugin.installFromUrl({ caller: ctx.auth, url: input.url, expectedBundleHash: input.expectedBundleHash, grant: input.grant }),
+    .mutation(({ ctx, input, signal }) =>
+      ctx.services.plugin.installFromUrl({
+        caller: ctx.auth,
+        url: input.url,
+        expectedBundleHash: input.expectedBundleHash,
+        grant: input.grant,
+        signal: procedureSignal(signal),
+      }),
     ),
 
   // Git preview and install perform guarded server egress, then reuse the same bundle funnel and consent.
@@ -187,18 +193,25 @@ export const pluginRouter = t.router({
   //    the version and widened reach the owner reads before choosing to apply.
   checkForUpdates: authedProcedure
     .output(z.array(pluginUpdateCheckSchema).readonly())
-    .mutation(({ ctx }) => ctx.services.plugin.checkForUpdates({ caller: ctx.auth })),
+    .mutation(({ ctx, signal }) => ctx.services.plugin.checkForUpdates({ caller: ctx.auth, signal: procedureSignal(signal) })),
 
   previewStoredUpgrade: authedProcedure
     .input(pluginIdInputSchema)
     .output(strictTwin(pluginStoredUpgradePreviewSchema))
-    .mutation(({ ctx, input }) => ctx.services.plugin.previewStoredUpgrade({ caller: ctx.auth, pluginId: input.pluginId })),
+    .mutation(({ ctx, input, signal }) =>
+      ctx.services.plugin.previewStoredUpgrade({ caller: ctx.auth, pluginId: input.pluginId, signal: procedureSignal(signal) }),
+    ),
 
   upgradeFromStoredUrl: authedProcedure
     .input(z.strictObject({ pluginId: pluginIdSchema, expectedBundleHash: pluginBundleHashSchema }))
     .output(strictTwin(pluginViewSchema))
-    .mutation(({ ctx, input }) =>
-      ctx.services.plugin.upgradeFromStoredUrl({ caller: ctx.auth, pluginId: input.pluginId, expectedBundleHash: input.expectedBundleHash }),
+    .mutation(({ ctx, input, signal }) =>
+      ctx.services.plugin.upgradeFromStoredUrl({
+        caller: ctx.auth,
+        pluginId: input.pluginId,
+        expectedBundleHash: input.expectedBundleHash,
+        signal: procedureSignal(signal),
+      }),
     ),
 
   upgradeFromStoredGit: authedProcedure

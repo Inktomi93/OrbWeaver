@@ -22,8 +22,8 @@ import type { PluginContext, PluginService } from "../contract/service.ts";
 import { hashPluginBundle } from "../substrate/manifest.ts";
 
 export function createInstallFromUrl(ctx: PluginContext, deps: { readonly install: PluginService["install"] }): PluginService["installFromUrl"] {
-  return async ({ caller, url, expectedBundleHash, grant }: InstallFromUrlParams) => {
-    const bundle = await ctx.fetchBundle(url);
+  return async ({ caller, url, expectedBundleHash, grant, signal }: InstallFromUrlParams) => {
+    const bundle = await ctx.fetchBundle(url, signal);
     if (hashPluginBundle(bundle) !== expectedBundleHash) {
       throw new PluginBundlePreviewStaleError();
     }

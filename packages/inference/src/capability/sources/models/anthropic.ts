@@ -2,6 +2,7 @@
 // from this table through `anthropicIds`; a family pattern row (`claude-opus-5`, a generation and its point releases)
 // stays in the row file.
 
+import type { SamplerKnob } from "@orb/contracts/inference";
 import type { IdPrefixes, ModelTableId } from "./ids.ts";
 import { idsOfKeys, idsWhere } from "./ids.ts";
 
@@ -32,8 +33,20 @@ export type AnthropicModelKey = (typeof ANTHROPIC_MODEL_KEYS)[number];
 // with 200 and ignores its instruction more often than not (its trailing rows fold to user text). An unmeasured point
 // release stays on the fail-closed family cell, and haiku-4.5 400s any system row.
 const SYSTEM_ROW = ["obeys", "accepts", "unmeasured"] as const;
-// The direct wire's sampler set: the measured 4.x set, the measured stop list alone, the docs' stop list alone, or none.
-const SAMPLERS = ["full-measured", "stop-measured", "stop-stated", "unstated"] as const;
+// The model's sampler set: the measured 4.x set, the measured stop list alone, or the docs' stop list alone.
+const SAMPLERS = ["full-measured", "stop-measured", "stop-stated"] as const;
+
+/** The sampler pairs a model refuses together, by name: the field a model's entry states and the pairs its row sends. */
+export const EXCLUSIVE_SAMPLER_SETS = {
+  "temperature-or-top-p": [["temperature", "topP"]],
+  none: [],
+} satisfies Record<string, [SamplerKnob, SamplerKnob][]>;
+
+/** The samplers a model refuses on a turn that thinks, by name. */
+export const OFF_ONLY_SAMPLER_SETS = {
+  "temperature-and-top-k": ["temperature", "topK"],
+  none: [],
+} as const satisfies Record<string, readonly SamplerKnob[]>;
 
 /** What one Anthropic model states, each fact one row reads. */
 export interface AnthropicModelFacts {
@@ -41,6 +54,10 @@ export interface AnthropicModelFacts {
   /** Writes progress updates under the thinking display beta. */
   readonly displayUpdates: boolean;
   readonly samplers: (typeof SAMPLERS)[number];
+  /** The pairs the model refuses together on every route that serves it. */
+  readonly exclusiveSamplers: keyof typeof EXCLUSIVE_SAMPLER_SETS;
+  /** The samplers the model refuses beside thinking on every route that serves it. */
+  readonly offOnlySamplers: keyof typeof OFF_ONLY_SAMPLER_SETS;
   /** OpenRouter's upstream drops a history `system` row for this model. */
   readonly openRouterDropsHistorySystemRows: boolean;
   /** A limited-access id the probe key cannot reach, stated from the docs alone. */
@@ -51,6 +68,8 @@ const ANTHROPIC_MODELS = {
   "claude-haiku-4.5": {
     systemRow: "unmeasured",
     displayUpdates: false,
+    exclusiveSamplers: "temperature-or-top-p",
+    offOnlySamplers: "temperature-and-top-k",
     samplers: "full-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
@@ -58,6 +77,8 @@ const ANTHROPIC_MODELS = {
   "claude-haiku-5.5": {
     systemRow: "accepts",
     displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
     samplers: "stop-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
@@ -65,15 +86,35 @@ const ANTHROPIC_MODELS = {
   "claude-sonnet-4.6": {
     systemRow: "unmeasured",
     displayUpdates: false,
+    exclusiveSamplers: "temperature-or-top-p",
+    offOnlySamplers: "temperature-and-top-k",
     samplers: "full-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
   },
-  "claude-sonnet-5": { systemRow: "accepts", displayUpdates: false, samplers: "stop-measured", openRouterDropsHistorySystemRows: false, limitedPreview: false },
-  "claude-sonnet-5.5": { systemRow: "obeys", displayUpdates: false, samplers: "stop-measured", openRouterDropsHistorySystemRows: false, limitedPreview: false },
+  "claude-sonnet-5": {
+    systemRow: "accepts",
+    displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
+    samplers: "stop-measured",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+  },
+  "claude-sonnet-5.5": {
+    systemRow: "obeys",
+    displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
+    samplers: "stop-measured",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+  },
   "claude-opus-4.5": {
     systemRow: "unmeasured",
     displayUpdates: false,
+    exclusiveSamplers: "temperature-or-top-p",
+    offOnlySamplers: "temperature-and-top-k",
     samplers: "full-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
@@ -81,6 +122,8 @@ const ANTHROPIC_MODELS = {
   "claude-opus-4.6": {
     systemRow: "unmeasured",
     displayUpdates: false,
+    exclusiveSamplers: "temperature-or-top-p",
+    offOnlySamplers: "temperature-and-top-k",
     samplers: "full-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
@@ -88,19 +131,71 @@ const ANTHROPIC_MODELS = {
   "claude-opus-4.7": {
     systemRow: "unmeasured",
     displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
     samplers: "stop-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
   },
-  "claude-opus-4.8": { systemRow: "obeys", displayUpdates: false, samplers: "stop-measured", openRouterDropsHistorySystemRows: false, limitedPreview: false },
-  "claude-opus-5": { systemRow: "obeys", displayUpdates: false, samplers: "stop-measured", openRouterDropsHistorySystemRows: true, limitedPreview: false },
-  "claude-opus-5.5": { systemRow: "obeys", displayUpdates: true, samplers: "stop-measured", openRouterDropsHistorySystemRows: false, limitedPreview: false },
-  "claude-fable-5": { systemRow: "obeys", displayUpdates: true, samplers: "stop-measured", openRouterDropsHistorySystemRows: false, limitedPreview: false },
-  "claude-fable-5.1": { systemRow: "obeys", displayUpdates: true, samplers: "stop-measured", openRouterDropsHistorySystemRows: false, limitedPreview: false },
-  "claude-fable-5.2": { systemRow: "obeys", displayUpdates: true, samplers: "stop-measured", openRouterDropsHistorySystemRows: false, limitedPreview: false },
+  "claude-opus-4.8": {
+    systemRow: "obeys",
+    displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
+    samplers: "stop-measured",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+  },
+  "claude-opus-5": {
+    systemRow: "obeys",
+    displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
+    samplers: "stop-measured",
+    openRouterDropsHistorySystemRows: true,
+    limitedPreview: false,
+  },
+  "claude-opus-5.5": {
+    systemRow: "obeys",
+    displayUpdates: true,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
+    samplers: "stop-measured",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+  },
+  "claude-fable-5": {
+    systemRow: "obeys",
+    displayUpdates: true,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
+    samplers: "stop-measured",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+  },
+  "claude-fable-5.1": {
+    systemRow: "obeys",
+    displayUpdates: true,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
+    samplers: "stop-measured",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+  },
+  "claude-fable-5.2": {
+    systemRow: "obeys",
+    displayUpdates: true,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
+    samplers: "stop-measured",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+  },
   "claude-mythos-5": {
     systemRow: "unmeasured",
     displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
     samplers: "stop-stated",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
@@ -108,6 +203,8 @@ const ANTHROPIC_MODELS = {
   "claude-mythos-5.1": {
     systemRow: "unmeasured",
     displayUpdates: true,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
     samplers: "stop-stated",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
@@ -115,6 +212,8 @@ const ANTHROPIC_MODELS = {
   "claude-mythos-5.2": {
     systemRow: "unmeasured",
     displayUpdates: true,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
     samplers: "stop-stated",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
@@ -122,7 +221,9 @@ const ANTHROPIC_MODELS = {
   "claude-mythos-preview": {
     systemRow: "unmeasured",
     displayUpdates: false,
-    samplers: "unstated",
+    exclusiveSamplers: "none",
+    offOnlySamplers: "none",
+    samplers: "stop-stated",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: true,
   },

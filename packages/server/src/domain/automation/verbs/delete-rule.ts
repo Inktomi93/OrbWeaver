@@ -12,6 +12,7 @@ export function createDeleteRule(ctx: AutomationContext): AutomationService["del
   return async ({ principal, ruleId }: DeleteRuleParams): Promise<void> => {
     const rule = await requireRuleAuthority(ctx, principal, ruleId);
     await deleteRuleRow(ctx.db, ruleId);
+    ctx.lifetimes.endRule(ruleId);
     // S4 — the rule is gone, so its pending asks are unanswerable (the confirm's own re-check would refuse
     // them); drop them with it. The in-RAM store has no FK to cascade for it.
     ctx.suggestions.voidRule(ruleId);

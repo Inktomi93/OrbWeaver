@@ -8,16 +8,7 @@
 // posture, so it takes this same resolution, mandatory clamp included.
 
 import type { AdjustedKnob } from "@orb/contracts/chat";
-import type {
-  GenerationCapability,
-  GenerationRead,
-  Range,
-  SamplerKnob,
-  SamplerStage,
-  SamplingCapability,
-  SamplingRangeKnob,
-  Verbosity,
-} from "@orb/contracts/inference";
+import type { GenerationCapability, GenerationRead, Range, SamplerKnob, SamplerStage, SamplingRangeKnob, Verbosity } from "@orb/contracts/inference";
 import { completeSamplerOrder, outputCeilingOf, SAMPLER_KNOB_STAGES, SAMPLER_MEANINGS, SAMPLING_RANGE_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ScrubbedWarning } from "#contract";
@@ -154,7 +145,7 @@ function trimToCeiling(values: readonly string[] | undefined, ceiling: number | 
 
 // The exclusive-pair rule: for each declared pair, when both resolved, keep the first-listed and drop the other with
 // `sampling_knob_conflict`. Runs after gating so a knob the model never exposed is not "in conflict" with anything.
-function dropExclusive(sampling: ResolvedSampling, pairs: SamplingCapability["exclusive"], warnings: ScrubbedWarning[]): ResolvedSampling {
+function dropExclusive(sampling: ResolvedSampling, pairs: GenerationCapability["exclusiveSamplers"], warnings: ScrubbedWarning[]): ResolvedSampling {
   if (pairs === undefined || pairs.length === 0) {
     return sampling;
   }
@@ -217,7 +208,7 @@ function resolveSampling(params: UserIntent, capability: GenerationCapability, w
     ...resolveSlop(params, s, warnings),
     ...(samplerOrder !== undefined ? { samplerOrder } : {}),
   };
-  return dropExclusive(gated, s.exclusive, warnings);
+  return dropExclusive(gated, capability.exclusiveSamplers, warnings);
 }
 
 // The server's own default order, when a set knob acts only where its stage runs and the preset stores no

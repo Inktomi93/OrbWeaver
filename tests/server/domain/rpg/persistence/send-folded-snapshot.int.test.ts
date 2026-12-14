@@ -32,7 +32,9 @@ test("public SEND folds actual terminal bytes into durable RPG state without exp
   expect(await h.root.db.select().from(rpgSnapshots).where(eq(rpgSnapshots.variantId, assistant.selectedVariantId))).toMatchObject([
     { messageId: assistant.id, location: "The ford" },
   ]);
-  expect((await h.root.services.rpg.getTrackerView({ principal: h.owner, chatId: h.chatId })).ambient).toMatchObject({ location: "The ford" });
+  expect((await h.root.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId })).ambient).toMatchObject({
+    location: "The ford",
+  });
   expect(h.root.app.rpgTrace?.recent({ chatId: h.chatId }).map(({ event }) => event)).toContainEqual(
     expect.objectContaining({ phase: "flush", path: "folded", fallbackReason: null }),
   );

@@ -255,7 +255,10 @@ async function executeStashedArm(ctx: AutomationContext, pending: PendingSuggest
     // no-op: a confirm class with no payload is a broken invariant, not a user outcome.
     throw new SuggestionRefusedError(AUTOMATION_SUGGESTION_REFUSAL_CODE.noStashedArm, "this suggestion carries nothing to execute");
   }
-  const armOutcome = await ctx.runArm(armToExecute(stashed.action), stashed.frame, stashed.continuation);
+  // The confirmed act runs under its own lifetime: the fire that stashed it ended long ago.
+  using lifetime = ctx.lifetimes.open({ ruleId: rule.id, chatId: stashed.frame.chatId });
+  const frame = { ...stashed.frame, signal: lifetime.signal };
+  const armOutcome = await ctx.runArm(armToExecute(stashed.action), frame, stashed.continuation);
   if (!armOutcome.ok && armOutcome.kind === "paused") {
     // UNREACHABLE BY THE ARM VOCABULARY: only `run_tool` can pause (D146-d) and `run_tool` is deliberately not
     // suggestible, so nothing that can pause can ever have been stashed. Spelled as a loud invariant rather
@@ -267,10 +270,10 @@ async function executeStashedArm(ctx: AutomationContext, pending: PendingSuggest
   }
   // The CONTINUATION runs only when the confirmed arm itself succeeded (order is semantics — an error aborts
   // whatever was behind it, exactly as `runArms` aborts on an in-flight arm's own error) and only when there
-  // IS one (the stashed arm may have been the rule's last). It shares `stashed.frame`, mutated in place by
+  // IS one (the stashed arm may have been the rule's last). It shares the stashed frame's `env`, mutated in place by
   // the confirmed arm's own execution above, so a continuation `set_variable` reading what the confirmed arm
   // just wrote sees it — the same env-sharing `runArms` already guarantees within one dispatch pass.
-  const continuationResult = armOutcome.ok && stashed.continuation.length > 0 ? await ctx.runStashedContinuation(stashed.continuation, stashed.frame) : null;
+  const continuationResult = armOutcome.ok && stashed.continuation.length > 0 ? await ctx.runStashedContinuation(stashed.continuation, frame) : null;
   const combined = combinedOutcome(armOutcome, continuationResult);
   if (combined.paused) {
     // D146-d, reached only through the CONTINUATION (the confirmed arm itself cannot pause — the invariant

@@ -184,6 +184,7 @@ export type GenerationValues = LevelValues<
   | "inferenceGeo"
   | "nativeApi"
   | "unsentSamplers"
+  | "exclusiveSamplers"
   | "tools"
   | "image"
   | "contextCompression"

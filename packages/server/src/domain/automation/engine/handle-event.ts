@@ -252,6 +252,10 @@ async function handleDomainEvent(ctx: AutomationContext, event: DomainEvent): Pr
 export function createHandleEvent(ctx: AutomationContext): AutomationService["handleEvent"] {
   return (event: BusEvent): Promise<void> => {
     const chatId: ChatId | null = "chatId" in event ? event.chatId : null;
+    if (event.type === "chatDeleted") {
+      // Ahead of the lane on purpose: the fire this ends holds the chat's lane, so a queued end would wait it out.
+      ctx.lifetimes.endChat(event.chatId);
+    }
     if (chatId !== null) {
       return ctx.serialLanes.run(automationChatLaneKey(chatId), async (): Promise<void> => {
         try {

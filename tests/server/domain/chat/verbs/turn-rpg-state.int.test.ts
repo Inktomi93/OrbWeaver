@@ -24,18 +24,18 @@ test("a real RPG swipe reads state before its target slot while the next SEND re
   if (target === undefined) {
     throw new Error("the actual swipe has no assistant target");
   }
-  expect((await h.root.services.rpg.getTrackerView(params)).ambient?.location).toBe(locations[1]);
+  expect((await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.location).toBe(locations[1]);
   const swiped = await h.root.services.chat.swipe({ ...params, messageId: target.id });
   expect(swiped.aborted).toBe(false);
   expect(swiped.messages).toMatchObject([{ id: target.id, selectedVariantIdx: 1 }]);
   await h.root.settleBackground();
   expect(wire[2]).toContain(locations[0]);
   expect(wire[2]).not.toContain(locations[1]);
-  expect((await h.root.services.rpg.getTrackerView(params)).ambient?.location).toBe(locations[2]);
+  expect((await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.location).toBe(locations[2]);
   expect((await h.root.services.chat.send({ ...params, content: "Third beat." })).aborted).toBe(false);
   await h.root.settleBackground();
   expect(wire).toHaveLength(4);
   expect(wire[3]).toContain(locations[2]);
   expect(wire[3]).not.toContain(locations[1]);
-  expect((await h.root.services.rpg.getTrackerView(params)).ambient?.location).toBe(locations[3]);
+  expect((await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.location).toBe(locations[3]);
 });

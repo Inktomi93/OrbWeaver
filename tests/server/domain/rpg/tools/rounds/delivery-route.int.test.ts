@@ -75,13 +75,13 @@ async function gameRoom(harness: ServerTestHarness): Promise<{ readonly host: Pr
 test("a room whose first route carries no tools has a tool writer when its tool turns go to a route that does", async ({ harness }) => {
   const { host, chatId } = await gameRoom(harness);
   await bindSplitRow(harness, host, true);
-  expect((await harness.services.rpg.getTrackerView({ principal: host, chatId })).trackersReadOnly).toBe(false);
+  expect((await harness.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: host, chatId })).trackersReadOnly).toBe(false);
 });
 
 test("a room whose every route withholds tools keeps its trackers read-only", async ({ harness }) => {
   const { host, chatId } = await gameRoom(harness);
   await bindSplitRow(harness, host, false);
-  expect((await harness.services.rpg.getTrackerView({ principal: host, chatId })).trackersReadOnly).toBe(true);
+  expect((await harness.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: host, chatId })).trackersReadOnly).toBe(true);
 });
 
 const CHAT_ROUTE = { wire: "openai-compat", api: "chat-completions", path: null } as const;
@@ -136,13 +136,17 @@ const EFFORT_MOVES_THE_FOLD: Pick<DeclaredCapability, "generation" | "routes"> =
 // room still reads Live.
 test("a folded game's fold is judged with the params its character turn sends", async () => {
   await using stated = await gameRoomOn({ effort: "high" }, EFFORT_MOVES_THE_FOLD, "folded");
-  expect((await stated.root.services.rpg.getGame({ principal: stated.owner, chatId: stated.chatId })).effectiveDelivery).toMatchObject({
+  expect(
+    (await stated.root.services.rpg.getGame({ signal: new AbortController().signal, principal: stated.owner, chatId: stated.chatId })).effectiveDelivery,
+  ).toMatchObject({
     path: "tool-round",
     fallbackReason: "local-engine-fold-guard",
   });
   // Control: the same room with no effort stated stays on chat completions, where the fold rides.
   await using unstated = await gameRoomOn({}, EFFORT_MOVES_THE_FOLD, "folded");
-  expect((await unstated.root.services.rpg.getGame({ principal: unstated.owner, chatId: unstated.chatId })).effectiveDelivery).toMatchObject({
+  expect(
+    (await unstated.root.services.rpg.getGame({ signal: new AbortController().signal, principal: unstated.owner, chatId: unstated.chatId })).effectiveDelivery,
+  ).toMatchObject({
     path: "folded",
   });
 });
@@ -188,13 +192,17 @@ async function slopRoom(personaName?: string): Promise<ChatRoot> {
 // turns fold on chat completions is told its fold stands down.
 test("a folded game's fold is judged with the names its character turn states", async () => {
   await using unnamed = await slopRoom();
-  expect((await unnamed.root.services.rpg.getGame({ principal: unnamed.owner, chatId: unnamed.chatId })).effectiveDelivery).toMatchObject({
+  expect(
+    (await unnamed.root.services.rpg.getGame({ signal: new AbortController().signal, principal: unnamed.owner, chatId: unnamed.chatId })).effectiveDelivery,
+  ).toMatchObject({
     path: "folded",
   });
   // The persona bears the slop list's one phrase, so the list leaves it alone, no bias rides, and the turn goes to
   // Responses, where the fold would silence the prose.
   await using named = await slopRoom(SLOP_NAME);
-  expect((await named.root.services.rpg.getGame({ principal: named.owner, chatId: named.chatId })).effectiveDelivery).toMatchObject({
+  expect(
+    (await named.root.services.rpg.getGame({ signal: new AbortController().signal, principal: named.owner, chatId: named.chatId })).effectiveDelivery,
+  ).toMatchObject({
     path: "tool-round",
     fallbackReason: "local-engine-fold-guard",
   });
@@ -215,7 +223,7 @@ test("a cheap game's state round is priced against the window of the route the r
     },
     "cheap",
   );
-  expect((await h.root.services.rpg.getGame({ principal: h.owner, chatId: h.chatId })).effectiveDelivery).toMatchObject({
+  expect((await h.root.services.rpg.getGame({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId })).effectiveDelivery).toMatchObject({
     path: "tool-round",
     stateRoundOverflow: null,
   });
@@ -228,7 +236,9 @@ test("a cheap game's state round is priced against the window of the route the r
     },
     "cheap",
   );
-  expect((await small.root.services.rpg.getGame({ principal: small.owner, chatId: small.chatId })).effectiveDelivery).toMatchObject({
+  expect(
+    (await small.root.services.rpg.getGame({ signal: new AbortController().signal, principal: small.owner, chatId: small.chatId })).effectiveDelivery,
+  ).toMatchObject({
     path: "tool-round",
     stateRoundOverflow: { windowTokens: SMALL_WINDOW },
   });
@@ -260,13 +270,13 @@ const NO_WRITER: Pick<DeclaredCapability, "generation" | "routes"> = {
 test("a game's structured writer is read on the route a structured write is sent on", async () => {
   await using h = await gameRoomOn({}, STRUCTURED_ON_RESPONSES, "cheap");
   await h.root.services.rpg.updateConfig({ principal: h.owner, chatId: h.chatId, patch: { stateCaptureVehicle: "structured" } });
-  const game = await h.root.services.rpg.getGame({ principal: h.owner, chatId: h.chatId });
+  const game = await h.root.services.rpg.getGame({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId });
   expect(game.canPopulate).toBe(true);
   expect(game.effectiveDelivery.structuredUnavailable).toBe(false);
   // Control: no route carries one, so the room cannot populate and is told its knob goes unhonoured.
   await using none = await gameRoomOn({}, NO_WRITER, "cheap");
   await none.root.services.rpg.updateConfig({ principal: none.owner, chatId: none.chatId, patch: { stateCaptureVehicle: "structured" } });
-  const unwritten = await none.root.services.rpg.getGame({ principal: none.owner, chatId: none.chatId });
+  const unwritten = await none.root.services.rpg.getGame({ signal: new AbortController().signal, principal: none.owner, chatId: none.chatId });
   expect(unwritten.canPopulate).toBe(false);
 });
 
@@ -372,7 +382,7 @@ const ONE_STRICT_TOOL_FIRST: Pick<DeclaredCapability, "generation" | "routes"> =
 // against chat completions' small window and tells the room it overflows, while the round goes out on Responses.
 test("a forced state round is asked with the tools it sends, so its preview prices the route those tools go out on", async () => {
   await using h = await resyncRoomOn(ONE_STRICT_TOOL_FIRST, "tools");
-  expect((await h.root.services.rpg.getGame({ principal: h.owner, chatId: h.chatId })).effectiveDelivery).toMatchObject({
+  expect((await h.root.services.rpg.getGame({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId })).effectiveDelivery).toMatchObject({
     path: "tool-round",
     stateRoundOverflow: null,
   });
@@ -425,7 +435,7 @@ const EFFORT_MOVES_THE_ROUND: Pick<DeclaredCapability, "generation" | "routes"> 
 // sends the round on Responses.
 test("a state round's preview and its send read one ask, which the round's effort moves to the route that takes it", async () => {
   await using h = await resyncRoomOn(EFFORT_MOVES_THE_ROUND, "tools", { effort: "high" });
-  expect((await h.root.services.rpg.getGame({ principal: h.owner, chatId: h.chatId })).effectiveDelivery).toMatchObject({
+  expect((await h.root.services.rpg.getGame({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId })).effectiveDelivery).toMatchObject({
     path: "tool-round",
     stateRoundOverflow: null,
   });
@@ -433,7 +443,9 @@ test("a state round's preview and its send read one ask, which the round's effor
   expect(h.sent).toEqual([{ path: "/responses", body: expect.objectContaining({ ["tool_choice"]: "required" }) }]);
   // Control: a round with no effort ties the routes and is priced against chat completions' window, which it overflows.
   await using unstated = await resyncRoomOn(EFFORT_MOVES_THE_ROUND, "tools");
-  expect((await unstated.root.services.rpg.getGame({ principal: unstated.owner, chatId: unstated.chatId })).effectiveDelivery).toMatchObject({
+  expect(
+    (await unstated.root.services.rpg.getGame({ signal: new AbortController().signal, principal: unstated.owner, chatId: unstated.chatId })).effectiveDelivery,
+  ).toMatchObject({
     path: "tool-round",
     stateRoundOverflow: { windowTokens: SMALL_WINDOW },
   });

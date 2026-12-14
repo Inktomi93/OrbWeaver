@@ -4,6 +4,7 @@ import type {
   EmbeddingCapability,
   GenerationCapability,
   RerankCapability,
+  SAMPLING_SET_FIELDS,
   SamplerKnob,
   SamplingCapability,
 } from "@orb/contracts/inference";
@@ -19,5 +20,9 @@ test("the public capability parser preserves each kind's exact output", () => {
 });
 
 test("an exclusion pair is typed in the sampler-knob union on both members", () => {
-  expectTypeOf<NonNullable<SamplingCapability["exclusive"]>[number]>().toEqualTypeOf<[SamplerKnob, SamplerKnob]>();
+  expectTypeOf<NonNullable<GenerationCapability["exclusiveSamplers"]>[number]>().toEqualTypeOf<[SamplerKnob, SamplerKnob]>();
+});
+
+test("the stated sampler set holds only knobs and the fields a request carries beside them", () => {
+  expectTypeOf<Exclude<keyof SamplingCapability, SamplerKnob | (typeof SAMPLING_SET_FIELDS)[number]>>().toEqualTypeOf<never>();
 });

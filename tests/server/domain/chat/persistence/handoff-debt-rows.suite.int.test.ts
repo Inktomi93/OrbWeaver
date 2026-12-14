@@ -462,7 +462,9 @@ test("a completed public user commit retains its real RPG snapshot tail until ha
       committed: 1,
     });
     expect(await hostSeats(h, recipient)).toMatchObject([{ userId: recipient.userId }]);
-    expect((await h.root.services.rpg.getTrackerView({ principal: recipient, chatId: h.chatId })).ambient).toMatchObject({ location });
+    expect((await h.root.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: recipient, chatId: h.chatId })).ambient).toMatchObject({
+      location,
+    });
   } finally {
     gate.release();
     await joined;

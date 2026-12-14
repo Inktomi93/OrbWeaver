@@ -47,6 +47,23 @@ const matchRouteFields = {
   origin: z.enum(PROVIDER_ORIGINS).optional(),
 };
 
+// Each route field of a match, keyed by itself: total, so a new route field fails `tsc` until it is named here.
+const ROUTE_MATCH_KEYS = {
+  provider: "provider",
+  wire: "wire",
+  api: "api",
+  path: "path",
+  nativeChat: "nativeChat",
+  samplerEnvelope: "samplerEnvelope",
+  origin: "origin",
+} as const satisfies { readonly [Key in keyof typeof matchRouteFields]: Key };
+
+/** Whether a row's match names the model alone and no route: what such a row states is a fact of the model, the same
+ *  on every route that serves it, so a route's own list cannot widen it. */
+export function matchesModelAlone(match: CapabilityOverride["match"]): boolean {
+  return match !== undefined && Object.values(ROUTE_MATCH_KEYS).every((key) => match[key] === undefined);
+}
+
 const capabilityMatchSchema = z.union(
   [
     z.object({ ...matchRouteFields, model: z.string().min(1), ids: z.never().optional() }).strip(),

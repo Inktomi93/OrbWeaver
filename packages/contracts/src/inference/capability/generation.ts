@@ -251,11 +251,8 @@ export const samplerOrderSchema = z
   .min(1)
   .refine((stages) => new Set(stages).size === stages.length, { error: "a sampler stage appears once" }) satisfies z.ZodType<SamplerStage[]>;
 
-// The sampling knobs a model exposes, each a `Range` or a boolean. `exclusive` names knob PAIRS the model
-//  rejects together (current Claude models refuse `temperature` + `top_p` in one request): the funnel keeps
-//  the first-listed and drops the other with `sampling_knob_conflict`. Both members are `SamplerKnob`, so a
-//  row that misspells one fails the parse (and `tsc` on shipped rows) instead of switching the rule off.
-//  `samplerOrder` is the stages the server can order, in the server's own default order.
+// The sampling knobs a model exposes, each a `Range` or a boolean. `samplerOrder` is the stages the server can order,
+//  in the server's own default order.
 const samplingFlagShape = {
   seed: z.boolean().optional(),
   logitBias: z.boolean().optional(),
@@ -265,19 +262,30 @@ const samplingFlagShape = {
   banEos: z.boolean().optional(),
 } satisfies Record<(typeof SAMPLING_FLAG_KNOBS)[number], z.ZodOptional<z.ZodBoolean>>;
 
+/** The stated sampler set's fields beside its knobs. The set replaces whole at every tier, so it holds only what a request
+ *  carries: a knob, the stage order and the antislop fields. A restriction on other knobs (a pair the model refuses
+ *  together, a sampler it refuses while thinking) is a leaf of its own, where a tier that restates the set cannot erase
+ *  it. `mirostatSkips` is the one restriction kept here: it is a local server's fact, and no tier above the curated rows
+ *  restates a local server's set (no endpoint reader states one, and the connection editor offers no sampler edit). */
+export const SAMPLING_SET_FIELDS = ["samplerOrder", "slopList", "slopStrength", "mirostatSkips"] as const;
+type SamplingSetField = (typeof SAMPLING_SET_FIELDS)[number];
+
+const samplingSetFieldShape = {
+  samplerOrder: samplerOrderSchema.optional(),
+  /** The server is an antislop proxy that takes the preset's slop list by name, and how hard it pushes the list's
+   *  words down. A route fact: `markRouteFacts` stamps both from the connection's `antislop` switch. */
+  slopList: z.boolean().optional(),
+  slopStrength: z.boolean().optional(),
+  /** The knobs this server's Mirostat branch does not run: while `mirostatMode` is on, Mirostat replaces them. They
+   *  still ride, so the editor and the readout mark them rather than drop them. Absent ⇒ unstated. */
+  mirostatSkips: z.array(z.enum(SAMPLER_KNOBS)).optional(),
+} satisfies Record<SamplingSetField, z.ZodOptional>;
+
 export const samplingCapabilitySchema = z
   .object({
     ...samplingRangeShape,
     ...samplingFlagShape,
-    samplerOrder: samplerOrderSchema.optional(),
-    /** The server is an antislop proxy that takes the preset's slop list by name, and how hard it pushes the list's
-     *  words down. A route fact: `markRouteFacts` stamps both from the connection's `antislop` switch. */
-    slopList: z.boolean().optional(),
-    slopStrength: z.boolean().optional(),
-    exclusive: z.array(z.tuple([z.enum(SAMPLER_KNOBS), z.enum(SAMPLER_KNOBS)])).optional(),
-    /** The knobs this server's Mirostat branch does not run: while `mirostatMode` is on, Mirostat replaces them. They
-     *  still ride, so the editor and the readout mark them rather than drop them. Absent ⇒ unstated. */
-    mirostatSkips: z.array(z.enum(SAMPLER_KNOBS)).optional(),
+    ...samplingSetFieldShape,
   })
   .strip();
 export type SamplingCapability = z.infer<typeof samplingCapabilitySchema>;
@@ -671,6 +679,12 @@ export const generationCapabilitySchema = z
      *  there names each in `sampling_knob_dropped`. Absent ⇒ the route sends every sampler its carriage names. Kept outside
      *  `sampling` for the same reason as `maxStopSequences`: a tier that restates the sampler set would erase it. */
     unsentSamplers: z.array(z.enum(SAMPLER_KNOBS)).optional(),
+    /** Knob PAIRS the model refuses together (Claude 4.5 and 4.6 refuse `temperature` beside `top_p`): the funnel keeps
+     *  the first-listed and drops the other with `sampling_knob_conflict`, which route choice counts as given up. A fact
+     *  of the model, so every route that serves it states the same pairs. Both members are `SamplerKnob`, so a row that
+     *  misspells one fails the parse (and `tsc` on shipped rows) instead of switching the rule off. Kept outside
+     *  `sampling` for the same reason as `maxStopSequences`: a tier that restates the sampler set would erase it. */
+    exclusiveSamplers: z.array(z.tuple([z.enum(SAMPLER_KNOBS), z.enum(SAMPLER_KNOBS)])).optional(),
     /** What a chat turn may CARRY, from {@link GENERATION_INPUT_MODALITIES}: each non-text member gates the chat
      *  attachment of its kind. */
     input: z.array(generationInputModalitySchema),

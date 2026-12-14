@@ -41,7 +41,7 @@ import { parseCompleteInteger } from "@orb/kit/macro";
 import { readOwnKey, writeOwnKey } from "@orb/kit/objects";
 import type { RunAnalysisAction } from "../contract/analysis.ts";
 import { GlobalVariableInvalidError } from "../contract/errors.ts";
-import type { ArmDispatch, ArmExecutorDeps, ArmOutcome, DispatchFrame } from "../contract/ops.ts";
+import type { ArmDispatch, ArmExecutorDeps, ArmOutcome, DispatchFrame, StashedArm } from "../contract/ops.ts";
 import { resolveNotificationRecipients } from "../persistence/notification-recipients.ts";
 import { deleteGlobalVariable, selectGlobalVariable, upsertGlobalVariable } from "../persistence/queries.ts";
 import { renderArmTemplate } from "../substrate/macro-render.ts";
@@ -52,6 +52,11 @@ import { applyRuleLoreWrite } from "./lore-write.ts";
 const DEFAULT_INC_DEC_OPERAND = 1;
 
 const OK: ArmOutcome = { ok: true };
+
+// A stash outlives its fire, so it keeps no signal: the confirm runs under a lifetime of its own.
+function withoutSignal({ signal: _fired, ...frame }: DispatchFrame): StashedArm["frame"] {
+  return frame;
+}
 function armError(detail: string): ArmOutcome {
   return { ok: false, kind: "arm_error", detail };
 }
@@ -342,6 +347,7 @@ async function runGenerateImage(
     ...(subjectCharacterId !== undefined ? { subjectCharacterId } : {}),
     useAvatarReference: action.useAvatarReference,
     reuse: action.reuse,
+    signal: frame.signal,
     // ONE /imagine path: honour `quiet`. `false` (the default) ⇒ the op POSTS the generated image into
     // the chat as a message; `true` ⇒ generate silently (gallery-only). The arm passes the flag; compose owns
     // the single posting seam (imagery has no posting concept).
@@ -445,6 +451,7 @@ async function runSetChatBackground(
     systemPrompt: resolveProseText("automation.autobg.system", prose),
     prompt,
     posture: "autobg",
+    signal: frame.signal,
   });
   const picked = quiet.text.trim().toLowerCase();
   // Match the model's free-text pick back to a real choice (case/space-insensitive). A miss (an off-list or
@@ -464,6 +471,7 @@ async function runSetChatBackground(
       chatId,
       background: chosen.background,
       automationDepth: frame.origin.automationDepth,
+      signal: frame.signal,
     });
   } catch (err) {
     return armError(`set_chat_background refused: ${err instanceof Error ? err.message : String(err)}`);
@@ -508,6 +516,7 @@ async function runRunTool(deps: ArmExecutorDeps, action: Extract<AutomationActio
     argsJson: rendered.text,
     // `origin` holds the child depth; the invocation itself sits at the event's depth.
     automationDepth: frame.origin.automationDepth - 1,
+    signal: frame.signal,
   });
   if (!outcome.ok) {
     return outcome.reason === "unavailable" ? PAUSED_ARM : armError(`run_tool '${action.name}' failed: ${outcome.error}`);
@@ -569,7 +578,7 @@ function stashConfirmFirstArm(
     source,
     actorUserId: frame.authorUserId,
     expiresAt,
-    payload: { via: "arm", stashed: { action, frame, continuation } },
+    payload: { via: "arm", stashed: { action, frame: withoutSignal(frame), continuation } },
   });
   deps.notify({ type: "suggestionRaised", chatId, source, suggestionId: id, kind: "confirm", summary, expiresAt });
   // `suggested` is what keeps the fire log honest: the rule's remaining arms still run, but its TERMINAL

@@ -90,7 +90,7 @@ async function recoverHistoricalPointer(root: ServerTestHarness, chatId: Recursi
     throw new Error("native historical RPG chat intake returned no imported identity");
   }
   const before = await caller.chat.getChat({ chatId: importedChatId });
-  const missingGame = await captureRefusal(root.services.rpg.getGame({ principal, chatId: importedChatId }));
+  const missingGame = await captureRefusal(root.services.rpg.getGame({ signal: new AbortController().signal, principal, chatId: importedChatId }));
   await caller.rpg.detachDanglingPointer({ chatId: importedChatId });
   const healed = await caller.chat.getChat({ chatId: importedChatId });
   await caller.rpg.detachDanglingPointer({ chatId: importedChatId });

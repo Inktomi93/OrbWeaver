@@ -170,7 +170,7 @@ async function playTurn(room: AnthropicRpgRoom): Promise<{ readonly bodies: read
   const flushed = (room.root.app.rpgTrace?.recent({ chatId: room.chatId }) ?? []).map(({ event }) => event).filter((event) => "outcome" in event);
   return {
     bodies: entries,
-    view: JSON.stringify(await room.root.services.rpg.getTrackerView(params)),
+    view: JSON.stringify(await room.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })),
     failed: flushed.some((event) => "outcome" in event && event.outcome === "failed"),
   };
 }
@@ -244,7 +244,7 @@ async function gritTurn(
     retry,
   });
   const turn = await playTurn(room);
-  const view = await room.root.services.rpg.getTrackerView({ principal: room.owner, chatId: room.chatId });
+  const view = await room.root.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: room.owner, chatId: room.chatId });
   const user = view.actors.find((actor) => actor.actorRef.kind === "user");
   const toolEvents = (room.root.app.rpgTrace?.recent({ chatId: room.chatId }) ?? []).map(({ event }) => event).filter((event) => event.phase === "tool");
   return {
@@ -270,7 +270,7 @@ test("a delta on an unread meter starts at its ceiling and is not clamped: 100 p
   await using room = await anthropicRpgRoom([prose("You catch your breath."), partyCall(restore)], { mode: "cheap", split: false, tracker: "grit" });
   const turn = await playTurn(room);
   expect(turn.failed).toBe(false);
-  const view = await room.root.services.rpg.getTrackerView({ principal: room.owner, chatId: room.chatId });
+  const view = await room.root.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: room.owner, chatId: room.chatId });
   expect(view.trackerDefs).toEqual([expect.objectContaining({ key: GRIT, max: 100 })]);
   const user = view.actors.find((actor) => actor.actorRef.kind === "user");
   // The reading passed the def's ceiling, and the carrier's own ceiling override stayed unset: no raised max.

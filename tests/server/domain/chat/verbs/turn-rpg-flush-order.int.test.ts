@@ -62,7 +62,9 @@ test("the actual post-commit RPG flush enters its physical game read before publ
     );
     state.release();
     await h.root.settleBackground();
-    expect((await h.root.services.rpg.getTrackerView({ principal: h.owner, chatId: h.chatId })).ambient).toMatchObject({ location: "Registered observatory" });
+    expect((await h.root.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId })).ambient).toMatchObject({
+      location: "Registered observatory",
+    });
   } finally {
     state.release();
     await h.root.settleBackground();
