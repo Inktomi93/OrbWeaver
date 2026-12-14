@@ -23,10 +23,12 @@ import {
   REINDEX_CONFIRM_COPY,
   refusedEditText,
   reindexWaitingText,
+  sectionBackName,
 } from "@orb/client/lib";
 import type { ChatApi, Task } from "@orb/contracts/inference";
-import { CONNECTION_API_AUTO, modelIdSchema } from "@orb/contracts/inference";
+import { CONNECTION_API_AUTO, CUSTOM_OPENAI_PROVIDER_ID, EMBEDDING_FLOOR, modelIdSchema } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
+import { groupThousands } from "@orb/kit/strings";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import type { TrpcRoutes } from "@orb/testkit/ct";
@@ -580,6 +582,77 @@ test("a refused pick's line names the pick, stands beside the next pick's confir
   await expect(landed).toBeChecked();
   // A later pick landed on the same field, so the line about the refused one is gone.
   await expect(refusedLine).toHaveCount(0);
+});
+
+test("the switch's refused edit is said under the switch, not at the head of the editor", async ({ mount, page }) => {
+  await using stack = new AsyncDisposableStack();
+  // The paused embedder's model moves to one whose key the provider refuses, so switching background work back on is refused.
+  const embedder = await embedderRoot(stack, CORPUS_ALTERNATE_EMBED_MODEL);
+  await pauseThen(embedder, changeModelWhilePaused);
+  const backgroundSwitch = await mountEditor({ mount, page }, embedder);
+  await flip(backgroundSwitch);
+  // The preview cannot tell what the embedder makes, so the confirm asks; the write's own check is what refuses.
+  const confirm = rebuildConfirm(page);
+  await confirm.getByRole("button", { name: REINDEX_CONFIRM_COPY.confirmLabel, exact: true }).click();
+  const refusal = page.locator(`[role="alert"][data-refusal="${EMBED_REFUSAL_SLOTS.auth}"]`);
+  await expect(refusal).toHaveCount(1);
+  await expect(confirm).toHaveCount(0);
+  const purpose = page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.purpose)}`, "u") });
+  const advanced = page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.advanced)}`, "u") });
+  const [line, control, tierTop, nextTier] = await Promise.all([
+    refusal.boundingBox(),
+    backgroundSwitch.boundingBox(),
+    purpose.boundingBox(),
+    advanced.boundingBox(),
+  ]);
+  if (line === null || control === null || tierTop === null || nextTier === null) {
+    throw new Error("The switch, its refusal and the tiers around them must be drawn");
+  }
+  // Inside the Purpose tier, below the switch it names.
+  expect(line.y).toBeGreaterThan(tierTop.y);
+  expect(line.y).toBeGreaterThanOrEqual(control.y + control.height);
+  expect(line.y).toBeLessThan(nextTier.y);
+  expect((await embedder.caller.connection.get({ connectionId: embedder.connectionId })).allowBackground).toBe(false);
+});
+
+const WIDE_VECTOR = 1536;
+
+test("the width row and its refusal group a wide width the same way", async ({ mount, page }) => {
+  await using stack = new AsyncDisposableStack();
+  const embedder = await embedderRoot(stack);
+  // An embedder nothing binds states a wide width; its row is read without any probe.
+  const wide = await embedder.caller.connection.create({
+    label: "Wide embedder",
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: THIRD_EMBED_MODEL,
+    allowBackground: true,
+    declared: { kind: "embedding", embedding: { dims: WIDE_VECTOR, mrl: false }, server: { detectServer: false } },
+  });
+  // Control: grouping changes how each of these widths reads.
+  for (const width of [WIDE_VECTOR, EMBEDDING_FLOOR.dims]) {
+    expect(groupThousands(width)).not.toBe(String(width));
+  }
+  await mountEditor({ mount, page }, embedder);
+  const advanced = page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.advanced)}`, "u") });
+  await advanced.focus();
+  await advanced.press("Enter");
+  // Without the bound embedder's stated width it falls back to one it does not make, so the reset is refused under the row.
+  const row = page.locator(`[data-fact="${WIDTH_ROW}"]`);
+  const reset = row.getByRole("button", { name: factResetName(VECTOR_WIDTH_FACT_NAME), exact: true });
+  await reset.focus();
+  await reset.press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: FACT_RESET_VERB, exact: true }).click();
+  await expect(row.locator(`[role="alert"][data-refusal="${EMBED_REFUSAL_SLOTS.width}"]`)).toContainText(groupThousands(EMBEDDING_FLOOR.dims));
+
+  const back = page.getByRole("button", { name: sectionBackName(CONNECTIONS_GROUP_LABEL), exact: true });
+  await back.focus();
+  await back.press("Enter");
+  await openEditor(page, { ...embedder, connectionId: wide.id });
+  await advanced.focus();
+  await advanced.press("Enter");
+  await expect(row).toContainText(groupThousands(WIDE_VECTOR));
 });
 
 test("a refused pick puts only the model field back: a name being typed keeps its text and its focus", async ({ mount, page }) => {

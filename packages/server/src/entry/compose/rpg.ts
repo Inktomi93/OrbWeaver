@@ -24,6 +24,7 @@ import {
   buildFoldedTurnBuilder,
   buildFoldTurnToolCalls,
   buildPromoteToCharacter,
+  buildResolveFoldWithheld,
   buildResolveStateDelivery,
   buildResolveStateParams,
   buildResolveStateRoundFit,
@@ -135,6 +136,7 @@ export function buildRpg(deps: RpgComposeDeps): RpgComposeResult {
     resolveStateDelivery: buildResolveStateDelivery(rounds),
     resolveStateParams: buildResolveStateParams(rounds),
     resolveStateRoundFit: buildResolveStateRoundFit(rounds),
+    resolveFoldWithheld: buildResolveFoldWithheld(rounds),
     runToolRound: buildRunToolRound(rounds),
     // R1 (`folded` mode) — the two halves of the ONE-CALL exchange: the gather's tool mount + the flush's fold.
     // Neither makes a model call; the character turn already paid for both.

@@ -15,7 +15,7 @@ import type {
   RpgTrackerDef,
 } from "@orb/contracts/rpg";
 import { RPG_NO_CHANGES_TOOL, RPG_STRUCTURED_ROUND_SHAPES, rpgExtractionSchema } from "@orb/contracts/rpg";
-import type { ForcedToolRoundInput, Resolved, StructuredRoundSend, WordFreeIntent } from "@orb/inference";
+import type { ForcedToolRoundInput, Resolved, StructuredRoundSend, TurnRoute, WordFreeIntent } from "@orb/inference";
 import {
   GenerationObservationPersistenceError,
   planStructuredFor,
@@ -121,14 +121,13 @@ async function runInventoryAudit(args: {
   readonly deps: RpgRoundsDeps;
   readonly round: ForcedToolRoundInput;
   readonly prose: ProseOverrides;
-  readonly tools: ForcedToolRoundInput["tools"];
   readonly turnId: ChatTurnId;
 }): Promise<InventoryAudit> {
   const { chatId } = args.round;
   const { connection } = args.round.route;
   try {
     const audit = await args.deps.executor.runChatTurn(
-      toForcedToolRoundRequest({ ...args.round, systemPrompt: resolveProseText("rpg.extract.plane.inventory", args.prose), tools: args.tools }),
+      toForcedToolRoundRequest({ ...args.round, systemPrompt: resolveProseText("rpg.extract.plane.inventory", args.prose) }),
     );
     logToolRoundUsage({ logger: args.deps.logger, chatId, api: connection.api, pass: "inventory-audit", result: audit });
     const calls = audit.toolCalls ?? [];
@@ -155,9 +154,11 @@ async function runInventoryAudit(args: {
  *  calls the primary round made stay applied beside a cut audit's `failure`, which the caller carries onto the round's delta. */
 export async function withInventoryAudit(args: {
   readonly deps: RpgRoundsDeps;
+  /** The primary round; the audit sends a subset of its tools, on the route asked with that subset. */
   readonly round: ForcedToolRoundInput;
+  /** The connection and the round params the primary round's route was asked with. */
+  readonly asked: { readonly conn: Resolved<"chat">; readonly params: WordFreeIntent };
   readonly prose: ProseOverrides;
-  readonly wireTools: ForcedToolRoundInput["tools"];
   readonly turnId: ChatTurnId;
   readonly baseState: RpgSnapshotState;
   readonly transcript: readonly RpgTurnTranscriptMessage[];
@@ -166,8 +167,14 @@ export async function withInventoryAudit(args: {
   if (!needsInventoryAudit(args.baseState, args.transcript, args.calls)) {
     return { calls: args.calls, failure: null };
   }
-  const tools = args.wireTools.filter((tool) => tool.name === UPDATE_INVENTORY_TOOL_NAME || tool.name === RPG_NO_CHANGES_TOOL);
-  const audit = await runInventoryAudit({ deps: args.deps, round: args.round, prose: args.prose, tools, turnId: args.turnId });
+  const tools = args.round.route.tools.filter((tool) => tool.name === UPDATE_INVENTORY_TOOL_NAME || tool.name === RPG_NO_CHANGES_TOOL);
+  // The subset asks its own route, so the route weighs the list the audit sends; one that carries no forced round skips
+  // the audit and keeps the primary round's calls.
+  const route = toolRoundRoute(args.asked.conn, args.asked.params, tools);
+  if (!route.forcedRound) {
+    return { calls: args.calls, failure: null };
+  }
+  const audit = await runInventoryAudit({ deps: args.deps, round: { ...args.round, route }, prose: args.prose, turnId: args.turnId });
   return { calls: [...args.calls, ...audit.calls], failure: audit.failure };
 }
 
@@ -237,13 +244,15 @@ const STRUCTURED_FRAMES: Readonly<Record<RpgStructuredRoundShape, ProseSlotId>> 
  *  structured round never projects either schema. The shape is the first candidate the plan fits, in
  *  `RPG_STRUCTURED_ROUND_SHAPES` order. Each shape is built from its own tools (`buildStructuredRoundTools`), and the
  *  tool round's own list is the `union` set. A shape's plan and its request read one send, so the round goes out on the
- *  route its shape was planned on. */
+ *  route its shape was planned on. `route` is the tool round's, asked with the tools it sends, so whether its `required`
+ *  goes out as asked is answered for that list. */
 export function structuredShapes(
-  conn: Resolved<"chat">,
+  route: TurnRoute,
   refs: ExtractionRefs,
   tools: StructuredRoundTools,
   params: WordFreeIntent,
 ): { readonly sends: (shape: RpgStructuredRoundShape) => StructuredRoundSend; readonly plans: StateRoundPlans } {
+  const conn = route.connection;
   const built = new Map<RpgStructuredRoundShape, StructuredRoundSend>();
   const sends = (shape: RpgStructuredRoundShape): StructuredRoundSend => {
     const found = built.get(shape);
@@ -262,11 +271,11 @@ export function structuredShapes(
   // first route, so the shape chosen is one its send carries.
   const fits = (shape: RpgStructuredRoundShape): boolean => {
     const send = sends(shape);
-    const route = turnRouteOf(send.ask);
-    return route.structured.length > 0 && planStructuredFor(route.connection, { formats: [send.format], withheld: STATE_ROUND_WITHHELD }).ok;
+    const sent = turnRouteOf(send.ask);
+    return sent.structured.length > 0 && planStructuredFor(sent.connection, { formats: [send.format], withheld: STATE_ROUND_WITHHELD }).ok;
   };
   const structuredShape = (): RpgStructuredRoundShape | null => RPG_STRUCTURED_ROUND_SHAPES.find(fits) ?? null;
-  return { sends, plans: { toolRoundForced: toolRoundRoute(conn, params, tools.union).choiceForced, structuredShape } };
+  return { sends, plans: { toolRoundForced: route.choiceForced, structuredShape } };
 }
 
 /** Build the structured round in `shape`. The system prompt is `lead` (the tool round's own header, plane teaching

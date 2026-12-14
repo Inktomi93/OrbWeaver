@@ -51,6 +51,8 @@ import { connectionRolePickerName } from "./shared-control-names.ts";
 import { useEmbedderRebuild } from "./use-embedder-rebuild.ts";
 
 const UNSET_VALUE = "";
+/** The picker, as the control a refused pick's line belongs to: a later pick that lands clears it. */
+const PICKER_SITE = "role-picker";
 
 // The pane is as wide as the settings body; a sentence capped at the prose measure never runs across it.
 
@@ -250,7 +252,9 @@ export function ConnectionRoleSlot({
                   // an embedder refusal reaches `setEmbedRefusal` and renders as the row's embedder alert (EmbedRefusalLine); any
                   // other failure reaches `setBindingFailure` and renders as the row's failure line (BindingFailureLine). The
                   // hook declares that line, so its errorToast stays silent while this row is mounted.
+                  // A pick that lands makes a refused earlier pick's line untrue, so the line goes.
                   void bound
+                    .then((): void => reindex.landed(PICKER_SITE))
                     .catch(
                       rollBackOnRefusal({
                         role: row.label,
@@ -271,6 +275,7 @@ export function ConnectionRoleSlot({
                       { kind: "bind", task: row.task, connectionId: picked },
                       {
                         names: [roleMoveName(row.label, embedder ?? unsetText)],
+                        site: PICKER_SITE,
                         // The picked option takes no focus once its list closes, so focus goes back to the picker.
                         returnFocus: (): boolean => {
                           const picker = pickerRef.current;

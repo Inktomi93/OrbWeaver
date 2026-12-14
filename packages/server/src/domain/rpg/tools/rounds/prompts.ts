@@ -6,7 +6,7 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { ExtractionRefs, RpgActorRef, RpgGameConfig, RpgSheet, RpgSnapshotState, RpgStateRoundTool, RpgTrackerCarrier } from "@orb/contracts/rpg";
 import { actorRefKey, rpgGameConfigSchema } from "@orb/contracts/rpg";
-import type { TurnRoute } from "@orb/inference";
+import type { ToolListing, TurnRoute } from "@orb/inference";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import type { PromptInputs, RpgRoundsDeps } from "#src/domain/rpg/contract/rounds.ts";
 import { findGameByChat } from "#src/domain/rpg/persistence/games.ts";
@@ -167,7 +167,7 @@ export function toolRoundUserPrompt(userPrompt: string, prose: ProseOverrides): 
 
 /** Price and send the same tool examples where the route the round is sent on takes them. Folded turns and resync use
  *  the plain tool list. */
-export function cheapRoundTools(route: TurnRoute, tools: RpgStateRoundTool[]): RpgStateRoundTool[] {
+export function cheapRoundTools(route: TurnRoute<"chat", ToolListing, ToolListing>, tools: RpgStateRoundTool[]): RpgStateRoundTool[] {
   return route.connection.features.toolInputExamples ? withStateToolExamples(tools) : tools;
 }
 

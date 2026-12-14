@@ -114,6 +114,8 @@ export interface ResultContext {
   readonly route: RouteKey;
   /** The connection the turn ran on: an encrypted reasoning item is stamped with it, since only its key can read it back. */
   readonly connectionId: UserConnectionId;
+  /** Whether the plan put tools on the wire: the result's tool channel is `[]` or the calls when it did, `null` when not. */
+  readonly toolsRode: boolean;
   /** The `providerMetadata` key THIS wire's SDK files vendor bags under. A compatible SDK resolves it from the
    *  caller's `providerOptions` key, never from the registry id, so reading it back under the id misses every
    *  hyphenated row. Each runner passes the same derivation it wrote `providerOptions` with. */

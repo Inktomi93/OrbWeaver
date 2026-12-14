@@ -10,13 +10,13 @@ import type { StructuredVehicle } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { foldGenerationParams, materializeMaxOutput } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatTool } from "../contract/chat.ts";
+import type { ChatTool, ChatToolDefinition } from "../contract/chat.ts";
 import { SIDE_GEN_POSTURE } from "../contract/chat-posture.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { statedOnConnection, statedSentOnConnection, withPresetWindow } from "../contract/resolved.ts";
 import type { WordedIntentOp } from "../contract/runtime.ts";
 import type { SideGenTask } from "../contract/side-gen.ts";
-import type { StructuredRoundSend, TurnAsk, TurnStructured } from "../contract/turn-route.ts";
+import type { StructuredRoundSend, ToolListing, TurnAsk, TurnStructured } from "../contract/turn-route.ts";
 import { mintTurnAsk } from "../contract/turn-route.ts";
 import type { SentIntent, WordedIntent, WordFreeIntent } from "../contract/words.ts";
 
@@ -26,8 +26,12 @@ export type BreakerRender = (breakers: readonly string[]) => readonly string[];
 /** The breakers of a question asked before any turn assembles, which has no macro context to render them against. */
 export const BREAKERS_AS_WRITTEN: BreakerRender = (breakers) => breakers;
 
-/** What a chat turn's params and needs are made of. Every field is the send's own: a preview states each one. */
-export interface ChatTurnIngredients {
+/** The tool list of a send that carries none. */
+export const NO_TOOLS: readonly [] = [];
+
+/** What a chat turn's params and needs are made of. Every field is the send's own: a preview states each one. The
+ *  executed tools are definitions, which the Agent SDK mounts by their shapes. */
+export interface ChatTurnIngredients<E extends ToolListing = readonly ChatToolDefinition[], M extends ToolListing = readonly ChatTool[]> {
   /** The preset's params, as the room resolves them. */
   readonly preset: UserIntent;
   /** The stops the host joins onto the preset's: its custom stopping strings, and an impersonation's foreign labels. */
@@ -35,10 +39,10 @@ export interface ChatTurnIngredients {
   readonly breakers: BreakerRender;
   /** The names the send states, which a slop list leaves alone (D358); `null` only where no room stands behind it. */
   readonly names: readonly string[] | null;
-  /** The turn offers tools it executes. */
-  readonly tools: boolean;
-  /** The turn offers terminal declarations (D112). */
-  readonly terminal: boolean;
+  /** The tools the turn executes, as it sends them; `null` asks whether any ride. */
+  readonly tools: E;
+  /** The terminal declarations the turn mounts (D112), as it sends them; `null` asks whether any ride. */
+  readonly terminal: M;
   /** A Continue, or an authored tail prefill: the turn ends on an assistant row the model continues. */
   readonly continues: boolean;
   readonly structured: ResponseFormat | null;
@@ -46,8 +50,8 @@ export interface ChatTurnIngredients {
 
 /** A chat turn's question, beside the params it runs under before its word lists expand: the value the fit, the shape,
  *  the carry and the reply row's recorded params read. */
-export interface ChatTurnAsk {
-  readonly ask: TurnAsk;
+export interface ChatTurnAsk<E extends ToolListing = readonly ChatToolDefinition[], M extends ToolListing = readonly ChatTool[]> {
+  readonly ask: TurnAsk<"chat", SentIntent, E, M>;
   readonly intent: UserIntent;
 }
 
@@ -65,7 +69,11 @@ function literalBreakers(intent: UserIntent, render: BreakerRender): UserIntent 
 /** A chat turn's question: the preset with the host's stops joined on, a value no offered route's model takes removed
  *  (D68), the output length materialized, the breakers literal, the word lists expanded once beside the turn's names, and
  *  the connection windowed by the preset's Max context, which a route whose request sets the window sends. */
-export async function chatTurnAsk(words: WordedIntentOp, connection: Resolved<"chat">, turn: ChatTurnIngredients): Promise<ChatTurnAsk> {
+export async function chatTurnAsk<E extends ToolListing, M extends ToolListing>(
+  words: WordedIntentOp,
+  connection: Resolved<"chat">,
+  turn: ChatTurnIngredients<E, M>,
+): Promise<ChatTurnAsk<E, M>> {
   const intent = literalBreakers(materializeMaxOutput(statedOnConnection(foldGenerationParams(turn.preset, turn.stops), connection)), turn.breakers);
   const params = await words(connection, intent, turn.names);
   const ask = mintTurnAsk(withPresetWindow(connection, intent.maxContextTokens), {
@@ -86,16 +94,23 @@ export async function quietTurnAsk(
   words: WordedIntentOp,
   connection: Resolved<"chat">,
   quiet: { readonly intent: UserIntent; readonly maxContextTokens: number | undefined },
-): Promise<ChatTurnAsk> {
+): Promise<ChatTurnAsk<readonly [], readonly []>> {
   const intent = statedOnConnection(quiet.intent, connection);
   const params = await words(connection, intent, null);
-  return { intent, ask: mintTurnAsk(withPresetWindow(connection, quiet.maxContextTokens), { params, tools: false, terminal: false, continues: false }) };
+  return {
+    intent,
+    ask: mintTurnAsk(withPresetWindow(connection, quiet.maxContextTokens), { params, tools: NO_TOOLS, terminal: NO_TOOLS, continues: false }),
+  };
 }
 
-/** The same chat turn with the fold's terminal declarations mounted and no tools of its own: whether its route writes
- *  prose beside the fold's calls (D112). */
-export function foldedTurnAsk(turn: TurnAsk): TurnAsk {
-  return mintTurnAsk(turn.connection, { params: turn.params, tools: false, terminal: true, continues: false });
+/** The fold's gate: the same chat turn with the fold's terminal declarations mounted and no tools of its own, asked
+ *  whether its route writes prose beside the fold's calls (D112) and whether it takes the list as written. `null` asks
+ *  before the fold's list exists. The gate never sends: the turn asks with the list it mounts. */
+export function foldedTurnAsk<M extends ToolListing>(
+  turn: TurnAsk<"chat", SentIntent, ToolListing, ToolListing>,
+  terminal: M,
+): TurnAsk<"chat", SentIntent, readonly [], M> {
+  return mintTurnAsk(turn.connection, { params: turn.params, tools: NO_TOOLS, terminal, continues: false });
 }
 
 /** What a summarize or structured item asks: its params, the names it states and the payload it asks for. */
@@ -113,56 +128,52 @@ export async function sideGenAsk<T extends SideGenTask>(
   words: WordedIntentOp,
   connection: Resolved<T>,
   item: SideGenIngredients,
-): Promise<TurnAsk<T, WordedIntent>> {
+): Promise<TurnAsk<T, WordedIntent, readonly [], readonly []>> {
   const params = await words(connection, item.intent, item.names);
   return mintTurnAsk(connection, {
     params,
-    tools: false,
-    terminal: false,
+    tools: NO_TOOLS,
+    terminal: NO_TOOLS,
     continues: false,
     ...(item.structured === null ? {} : { structured: item.structured }),
   });
 }
 
 /** What a familiar's turn sends beside its preset: the reply cap and the carry rung the familiar decided. */
-export interface BuddyTurnIngredients {
+export interface BuddyTurnIngredients<E extends ToolListing> {
   /** The familiar's preset with its word lists expanded once. */
   readonly intent: WordedIntent;
   readonly maxOutputTokens: number;
   readonly carryReasoning: CarryReasoning;
-  /** The turn offers the familiar's tools. */
-  readonly tools: boolean;
+  /** The familiar's tools the turn sends; `null` asks whether any ride. */
+  readonly tools: E;
 }
 
 /** A familiar turn's question: the preset with a value no offered route's model takes removed (D68), under the cap and
  *  carry rung the send carries, so the door weighs the params the request sends. */
-export function buddyTurnAsk(connection: Resolved<"buddy">, turn: BuddyTurnIngredients): TurnAsk<"buddy"> {
+export function buddyTurnAsk<E extends ToolListing>(
+  connection: Resolved<"buddy">,
+  turn: BuddyTurnIngredients<E>,
+): TurnAsk<"buddy", SentIntent, E, readonly []> {
   const params: SentIntent = { ...statedSentOnConnection(turn.intent, connection), maxOutputTokens: turn.maxOutputTokens, carryReasoning: turn.carryReasoning };
-  return mintTurnAsk(connection, { params, tools: turn.tools, terminal: false, continues: false });
+  return mintTurnAsk(connection, { params, tools: turn.tools, terminal: NO_TOOLS, continues: false });
 }
 
 /** A familiar's structured item (a compaction, a memory extraction): its posture's params and the payload it asks for. */
 export function buddyItemAsk(
   connection: Resolved<"buddy">,
   item: { readonly params: WordFreeIntent; readonly format: ResponseFormat },
-): TurnAsk<"buddy", WordFreeIntent> {
-  return mintTurnAsk(connection, { params: item.params, tools: false, terminal: false, continues: false, structured: { format: item.format } });
+): TurnAsk<"buddy", WordFreeIntent, readonly [], readonly []> {
+  return mintTurnAsk(connection, { params: item.params, tools: NO_TOOLS, terminal: NO_TOOLS, continues: false, structured: { format: item.format } });
 }
 
-/** A forced tool round on a chat connection: the round's own params, and its tools where the caller holds them, so a
- *  strict-tool ceiling they break answers the forced choice (`null`: asked before the tools are built). */
-export function forcedRoundAsk(
+/** A forced tool round on a chat connection: the round's own params and the tools it sends, so a strict-tool ceiling
+ *  they break answers the route and the forced choice (`null`: a gate asked before the tools are built). */
+export function forcedRoundAsk<E extends ToolListing>(
   connection: Resolved<"chat">,
-  round: { readonly params: WordFreeIntent; readonly tools: readonly ChatTool[] | null },
-): TurnAsk<"chat", WordFreeIntent> {
-  return mintTurnAsk(connection, {
-    params: round.params,
-    tools: true,
-    forced: true,
-    terminal: false,
-    continues: false,
-    ...(round.tools === null ? {} : { toolDefinitions: round.tools }),
-  });
+  round: { readonly params: WordFreeIntent; readonly tools: E },
+): TurnAsk<"chat", WordFreeIntent, E, readonly []> {
+  return mintTurnAsk(connection, { params: round.params, tools: round.tools, forced: true, terminal: NO_TOOLS, continues: false });
 }
 
 /** A structured round on a chat connection, sent as a side generation: the round's own params, its format (`null`: asked
@@ -170,12 +181,12 @@ export function forcedRoundAsk(
 export function structuredRoundAsk(
   connection: Resolved<"chat">,
   round: { readonly params: WordFreeIntent; readonly format: ResponseFormat | null; readonly withheld: readonly StructuredVehicle[] },
-): TurnAsk<"chat", WordFreeIntent> {
+): TurnAsk<"chat", WordFreeIntent, readonly [], readonly []> {
   return mintTurnAsk(connection, {
     params: round.params,
     posture: SIDE_GEN_POSTURE,
-    tools: false,
-    terminal: false,
+    tools: NO_TOOLS,
+    terminal: NO_TOOLS,
     continues: false,
     structured: { ...(round.format === null ? {} : { format: round.format }), withheld: round.withheld },
   });

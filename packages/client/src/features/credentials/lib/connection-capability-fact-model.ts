@@ -265,7 +265,7 @@ const EMBEDDING_ROWS: CapabilityRowTable<"embedding"> = {
       keys: VECTOR_WIDTH_FACT_KEYS,
       name: VECTOR_WIDTH_FACT_NAME,
       edit: numberEdit(embeddingCapabilitySchema.shape.dims),
-      format: (value): string => `${String(value)} numbers`,
+      format: (value): string => `${grouped(value)} numbers`,
     },
   ],
   mrl: [{ keys: ["embedding", "mrl"], name: "truncatable", edit: { kind: "boolean" } }],

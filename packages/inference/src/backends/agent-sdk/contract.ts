@@ -191,8 +191,10 @@ export interface TurnStreamContext {
   /** True when the request carried a `responseFormat` (`outputFormat: json_schema` mounted): the reply is the
    *  `structured_output` frame's payload, which the runner folds against its plan. */
   readonly expectsStructured: boolean;
-  /** True when the request's TERMINAL tools actually MOUNTED (D112). */
-  readonly captureTerminalTools?: boolean | undefined;
+  /** True when the request carried TERMINAL tools (D112), which then mounted: a tool that would not lift fails the turn
+   *  before the spawn. False leaves the result's tool channel `null`: the registry tools this backend runs itself never
+   *  reach it. */
+  readonly captureTerminalTools: boolean;
   /** What the spawned runtime was told for effort (`ChatResult.appliedEffort`): `none` when thinking was disabled,
    *  the SDK effort word when one was set, `null` when neither (the runtime's own default — unrecorded). */
   readonly appliedEffort: IntentEffortLevel | null;

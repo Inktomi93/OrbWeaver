@@ -99,6 +99,8 @@ function previewAdjustmentText(warning: ChatSettingsAdjustedWarning): string {
       return `This connection can't continue a reply, so ${CHAT_CONTINUE_REPLY_NAME} sends the text as a finished message and the model writes a new reply.`;
     case WARNING_CODE.toolChoiceDowngraded:
       return "This model can't be made to call a tool, so the tools are offered and it chooses whether to use one.";
+    case WARNING_CODE.toolsWithheldByRoute:
+      return "This connection can't take these tools as they are written, so the turn ran without them.";
     case WARNING_CODE.carryReasoningDowngraded:
       return "This connection can't protect a reply from an earlier edit, so the model keeps its thinking only within a reply's tool calls.";
     case WARNING_CODE.rowReattachSkipped:
@@ -397,6 +399,11 @@ export function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning, rea
       return {
         description: "This model can't be made to call a tool, so the tools were offered and it chose whether to use one.",
         title: "A required tool call became optional",
+      };
+    case WARNING_CODE.toolsWithheldByRoute:
+      return {
+        description: "This connection can't take these tools as they are written, for example more strict tools than it allows, so the turn ran without them.",
+        title: "The tools weren't sent",
       };
     case WARNING_CODE.carryReasoningDowngraded:
       return {

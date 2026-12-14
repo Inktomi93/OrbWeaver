@@ -43,7 +43,7 @@
 // later in the same batch.
 
 import type { BuddyBuildOutcome, BuddyCompactionTrigger, BuddyEvent, BuddyLimitStop, BuddyStepRecord } from "@orb/contracts/buddy";
-import { BUDDY_ASK_TOOL, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK, BuddyStepRef, GenerationCapability, ModelDeltaSink } from "@orb/contracts/inference";
 import { contextLimitSource, reasoningReplayOf } from "@orb/contracts/inference";
@@ -57,6 +57,7 @@ import {
   effectiveKnobReadings,
   generationOf,
   generationReadOf,
+  NO_TOOLS,
   ProviderError,
   replayableReasoningParts,
   resolveCarryReasoning,
@@ -73,7 +74,15 @@ import { estimateTokens } from "@orb/kit/tokens";
 import type { WorkbenchCheckRun } from "@orb/workbench";
 import { getLog, traceStructuredRetry } from "#foundation/observability";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
-import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddySendFit, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
+import type {
+  BuddyContextView,
+  BuddyLoopEntry,
+  BuddyLoopEntryWrite,
+  BuddySendFit,
+  BuddyStepUsage,
+  BuddyTranscriptEntry,
+  BuddyTurnInput,
+} from "../contract/loop.ts";
 import {
   BUDDY_FAILED_CHECKS_MAX,
   BUDDY_ROUNDS_MAX,
@@ -111,7 +120,7 @@ import { selectProposalAnswers, selectSession } from "../persistence/workspace.t
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { ceilingDueIn, companionVoice, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
-import { addUsage, loopConnection, loopTurnRoute, NO_USAGE, usageOf } from "../substrate/connection.ts";
+import { addUsage, familiarTools, familiarTurnInput, loopConnection, loopTurnRoute, NO_USAGE, usageOf } from "../substrate/connection.ts";
 import {
   compactionCopy,
   promptRoomOf,
@@ -233,7 +242,7 @@ const COMPACTION_PARAMS = postureIntent(SIDE_GEN_POSTURES.buddy_compaction);
 interface TurnContent {
   readonly params: SentIntent;
   readonly history: ChatTurnInput["history"];
-  readonly tools: ChatTurnInput["tools"];
+  readonly tools: BuddyTurnInput["tools"];
   /** The depth this copy's history pins its prompt-cache breakpoint at; absent on a compaction turn, whose copy
    *  is rewritten (`compactionCopy`) and owns no stable prefix. */
   readonly cacheBreakpointDepth?: number | undefined;
@@ -242,7 +251,7 @@ interface TurnContent {
   readonly buddyStep?: BuddyStepRef | undefined;
 }
 
-function turnInput(turn: CompactTurn, content: TurnContent): ChatTurnInput {
+function turnInput(turn: CompactTurn, content: TurnContent): BuddyTurnInput {
   return {
     connection: turn.resolved,
     params: content.params,
@@ -432,12 +441,9 @@ interface StepTools {
 
 type ToolEntryWrite = Extract<BuddyLoopEntryWrite, { kind: "tool" }>;
 
-// The familiar's tools, each asking for strict input. The connection's `strictJson` decides whether the ask rides
-// (`structured/plan.ts`): a row with no strict mode drops it, so that request goes out as before, and a call's null
-// at an optional the strict grammar made required arrives absent.
-function strictTools(ctx: BuddyContext): BuddyToolOffer {
-  const offer = ctx.agentTools(BUDDY_TOOL_NAMES);
-  return { ...offer, definitions: offer.definitions.map((definition) => ({ ...definition, strict: true })) };
+// A restatement step offers no tools; every other step sends the definitions its route was asked with, where they ride.
+function stepDefinitions(restatement: boolean, sent: StepSend["tools"]): BuddyToolOffer["definitions"] | undefined {
+  return restatement || sent.length === 0 ? undefined : sent;
 }
 
 /** The estimated fixed part of every step's request: the system prompt, the build's preamble and the tool
@@ -466,25 +472,25 @@ async function limitStop(turn: LoopTurn, owned: OwnedSession, record: readonly B
 
 /** A step's send, sized on the route it goes out on: the route and the session's context there, the generation intent
  *  with its reply cap sized for that context, and the prompt room the request may hold beside that cap. */
-interface StepSend extends BuddySendFit {
+interface StepSend extends BuddySendFit<BuddyToolOffer["definitions"]> {
   readonly params: SentIntent;
   readonly room: number;
 }
 
 // The step's send when it offers tools or not. Both facts decide the route, so a tool-less step is sized on the route
 // the selector sends a tool-less turn on, never on the tool route's window.
-async function stepFitOf(turn: LoopTurn, owned: OwnedSession, tools: boolean): Promise<StepSend> {
+async function stepFitOf(turn: LoopTurn, owned: OwnedSession, tools: BuddyToolOffer["definitions"]): Promise<StepSend> {
   const { agentUserId } = owned.owner;
   const ask = familiarTurnAsk(turn.resolved, turn.intent, smallestSessionOf(turn.resolved, await contextTokensOf(turn.ctx.db, agentUserId)), tools);
-  const { route, view } = await sendFitOf(turn.ctx.db, agentUserId, ask);
+  const fit = await sendFitOf(turn.ctx.db, agentUserId, ask);
   const { params } = ask;
-  return { route, view, params, room: promptRoomOf(view.size, generationReadOf(route), params.maxOutputTokens) };
+  return { ...fit, params, room: promptRoomOf(fit.view.size, generationReadOf(fit.route), params.maxOutputTokens) };
 }
 
 // The step the record is about to send: the restatement after a compaction offers no tools, so it is sized on the route
 // a tool-less turn goes out on, and every other step keeps the tool route's fit.
 async function sentFitOf(turn: LoopTurn, owned: OwnedSession, entries: readonly BuddyLoopEntry[], toolFit: StepSend): Promise<StepSend> {
-  return restates(entries) ? await stepFitOf(turn, owned, false) : toolFit;
+  return restates(entries) ? await stepFitOf(turn, owned, NO_TOOLS) : toolFit;
 }
 
 /** The next send the compaction point weighs: the size the loop runs in, the room a send is refused past, and the step
@@ -559,7 +565,7 @@ async function storeStep(
     readonly backendCalls: readonly ToolEntryWrite[];
     /** The exact neutral turn the runner was handed, so the record's readout is resolved from the same projection the
      *  backend receives instead of from a second argument set. */
-    readonly request: ChatTurnInput;
+    readonly request: BuddyTurnInput;
   },
 ): Promise<void> {
   const { step, route, view, params, generation, definitions, copy, result, usage, backendCalls, request: input } = written;
@@ -567,7 +573,7 @@ async function storeStep(
   // The turn the runner sends, resolved through the ONE projection in front of every backend: `toChatRequest` is what
   // `runChatTurn` applies, so the record reads the same `params`, `posture` and route the backend does. A field that
   // projection starts carrying reaches both sides or neither; it cannot leave the record behind.
-  const request = toChatRequest(input);
+  const request = toChatRequest(familiarTurnInput(input));
   const read = generationReadOf(route);
   const resolved = resolveChat(request.params, read, { posture: request.posture, route });
   turn.ctx.recordTrace({
@@ -628,17 +634,17 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   // the restatement after a compaction offers no tools and goes where the selector sends a tool-less turn, which can be
   // a route with a smaller window. The compaction point is weighed for the tool step the record is about to send, and
   // the send is sized once the record is read, since a compaction just made is what makes the step a restatement.
-  const toolFit = await stepFitOf(turn, owned, true);
+  const toolFit = await stepFitOf(turn, owned, offer.definitions);
   const refusedCompaction = await compactFirst(turn, owned, offer, { size: toolFit.view.size, room: toolFit.room, step });
   if (refusedCompaction !== undefined) {
     return refusedCompaction;
   }
   const entries = await selectLoopEntries(ctx.buddyDb, scope);
-  const { route, view, params, room } = await sentFitOf(turn, owned, entries, toolFit);
+  const fit = await sentFitOf(turn, owned, entries, toolFit);
+  const { route, view, params, room } = fit;
   const generation = generationOf(route);
   const copy = sendCopy(entries, view.size, resolveCarryReasoning(params, generation, []), reasoningReplayOf(generation));
-  // A restatement step offers no tools; every other step sends their definitions beside the prompt.
-  const definitions = copy.restatement ? undefined : offer.definitions;
+  const definitions = stepDefinitions(copy.restatement, fit.tools);
   // The step's fixed part: the system prompt, the build's preamble and the tool definitions. Trimming can drop older
   // entries but never any of this, so a tool result is admitted against the room LEFT after it.
   const prefix = stepPrefix(turn.smallWindow, turn.preamble, definitions);
@@ -695,12 +701,12 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
     }
     return gated.last?.reason ?? null;
   };
-  const tools: ChatTurnInput["tools"] =
+  const tools: BuddyTurnInput["tools"] =
     definitions === undefined
       ? undefined
       : {
+          sent: fit,
           offer: {
-            definitions,
             // One step is one chat turn, so it carries the turn's own round budget — never the build's step cap.
             turnLimit: BUDDY_ROUNDS_MAX,
             // One at a time: the round's records and the ask slot assume the order the model wrote (D370).
@@ -1244,7 +1250,7 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
     preamble: build.preamble,
     emitStream: run.emitStream,
   };
-  const offer = strictTools(ctx);
+  const offer = familiarTools(ctx);
   const record = async (): Promise<readonly BuddyLoopEntry[]> => (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq);
   // The report a step makes once its entries are stored: the Den's progress event re-reads the transcript, so a report
   // sent after the write is what the user watches land.
@@ -1377,7 +1383,7 @@ export function createLoopVerbs(
       const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
       // The next step sends what the latest build's steps sent: its preamble and the offered tools beside the record.
       const preamble = (await selectLatestSessionBuild(ctx.buddyDb, scope))?.preamble ?? "";
-      const prefix = stepPrefix(view.smallWindow, preamble, strictTools(ctx).definitions);
+      const prefix = stepPrefix(view.smallWindow, preamble, familiarTools(ctx).definitions);
       return { ...view, fill: sendingTokens(await selectLoopEntries(ctx.buddyDb, scope), prefix) };
     },
     setContextSize: async ({ principal, tokens }: SetBuddyContextSizeParams): Promise<void> => {

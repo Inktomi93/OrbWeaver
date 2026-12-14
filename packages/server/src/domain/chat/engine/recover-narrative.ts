@@ -147,6 +147,7 @@ export async function resolveTurnNarrative(args: {
     economics: recoveredEconomics(first, recovery, recovery),
     terminalToolCalls: first.terminalToolCalls,
     terminalToolsCollided: first.terminalToolsCollided,
+    terminalToolsWithheld: first.terminalToolsWithheld,
   };
 }
 

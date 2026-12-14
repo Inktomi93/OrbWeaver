@@ -45,6 +45,7 @@ async function citedResult(parts: readonly StreamPart[]): Promise<ChatResult> {
   const context: ResultContext = {
     model: testModelId("openrouter/test-model"),
     providerMetadataKey: "openrouter",
+    toolsRode: false,
     wire: WIRE.openaiCompat,
     route: {
       provider: testProviderId(OPENROUTER_PROVIDER_ID),

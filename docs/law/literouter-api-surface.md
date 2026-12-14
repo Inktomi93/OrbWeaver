@@ -39,6 +39,7 @@ The docs are short: a field, shape or code they do not name is unconfirmed, not 
 - Probe outranks both `400` rows above: every route answered every model probed with `200`. A model the list marks `converted` or leaves out answers through a translation. A Claude id translated onto Messages returns no thinking block and a house message id.
 - Each model's detail page states endpoint compatibility. An unknown result means it has not been confirmed. Docs \[/endpoints]
 - Probe: each list row's `endpoints` object states `chat_completions`, `messages`, `responses` and `generate_content` as `supported`, `converted` or `unknown`. Only `supported` serves the model natively, so the product sends a model on Messages, Responses or Gemini only where the list says `supported`.
+- Probe: the list marks Messages `supported` for Claude ids only (`lr-list-messages-claude-only`), so the Messages route keeps the protocol's one-or-the-other rule for `temperature` and `top_p`.
 - Probe: Messages and Gemini take `x-api-key` or `x-goog-api-key` as well as a bearer key. All three routes stream: Messages as Anthropic events, Responses as `response.*` events, Gemini as `streamGenerateContent?alt=sse`.
 - The Messages route serves Claude Code with `ANTHROPIC_BASE_URL=https://api.literouter.com`. Docs \[/claude-code], model pages
 - `image.literouter.com` also answers as a Stable Diffusion WebUI for SillyTavern. Docs \[/image-generation]
@@ -265,4 +266,5 @@ Each line is one live call with an operator key on an ultimate-tier account; val
 {"id":"lr-resp-gpt4omini-stream","request":"POST /v1/responses","model":"gpt-4o-mini:payg","stream":true,"status":200,"events":["response.created","response.output_text.delta","response.completed"]}
 {"id":"lr-gem-flashlite-stream","request":"POST /v1beta/models/gemini-3.1-flash-lite:payg:streamGenerateContent?alt=sse","header":"x-goog-api-key","status":200,"frames":"candidates"}
 {"id":"lr-kimi27-reasoning-cap","request":"POST /chat/completions","model":"kimi-k2.7-code:full-context","max_tokens":16,"status":502,"error":"[LiteRouter] All providers failed. Attempts: 5x. Provider response: The output token limit was exhausted by model reasoning before an answer was produced. Increase max_t"}
+{"id":"lr-list-messages-claude-only","dated":"2026-12-13","request":"GET /v1/models","note":"rows whose endpoints.messages.status is supported","supported":329,"supported_without_claude_in_id":0}
 ```

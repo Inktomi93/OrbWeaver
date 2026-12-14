@@ -23,12 +23,13 @@ import type { StructuredVehicle } from "@orb/contracts/inference";
 import type {
   RpgEffectiveDelivery,
   RpgExtractionMode,
+  RpgFoldFallbackReason,
   RpgStateCaptureVehicle,
   RpgStateRoundOverflow,
   RpgStructuredRoundShape,
   RpgToolCall,
 } from "@orb/contracts/rpg";
-import type { ChatTool, Resolved, TurnAsk, TurnRoute, WordFreeIntent } from "@orb/inference";
+import type { ChatTool, Resolved, SentIntent, ToolListing, TurnAsk, TurnRoute, WordFreeIntent } from "@orb/inference";
 import { foldedTurnAsk, forcedRoundAsk, structuredRoundAsk, turnRouteOf } from "@orb/inference";
 import type { RpgStateParams, StateRoundPlans } from "../contract/params.ts";
 import { isUsableToolCall } from "./extraction.ts";
@@ -45,11 +46,13 @@ const HAS_WRITE_PATH: Readonly<Record<RpgExtractionMode, (conn: Resolved<"chat">
  *  gate and its plan both withhold it, so a row the gate admits is a row the plan can serve. */
 export const STATE_ROUND_WITHHELD: readonly StructuredVehicle[] = ["offered-tool"];
 
-/** The route a forced state-tool round with the round's own params is sent on. Its `forcedRound` gates the round, and
- *  the round is built on it. A caller that holds the round's tools passes them, so the route's `choiceForced` is
- *  answered for that set: a strict-tool ceiling it breaks refuses the forced choice. */
-export function toolRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent, toolDefinitions?: readonly ChatTool[]): TurnRoute {
-  return turnRouteOf(forcedRoundAsk(conn, { params: roundParams, tools: toolDefinitions ?? null }));
+/** The route a forced state-tool round with the round's own params is sent on, asked with the tools the round sends: a
+ *  strict-tool ceiling they break stands the round down or refuses its forced choice, and the round is built on it.
+ *  Asked without tools, it is the gate's question, whether a forced round rides at all, and builds no round. */
+export function toolRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent): TurnRoute<"chat", null, readonly []>;
+export function toolRoundRoute<E extends readonly ChatTool[]>(conn: Resolved<"chat">, roundParams: WordFreeIntent, tools: E): TurnRoute<"chat", E, readonly []>;
+export function toolRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent, tools: ToolListing = null): TurnRoute<"chat", ToolListing, readonly []> {
+  return turnRouteOf(forcedRoundAsk(conn, { params: roundParams, tools }));
 }
 
 /** The route a structured state write is sent on, asked before its schema exists: a side generation with the round's
@@ -68,8 +71,15 @@ function hasToolWriter(conn: Resolved<"chat"> | null, roundParams: WordFreeInten
 
 /** Does the route a folded character turn is sent on silence the model's prose once tools ride (D112)? There the fold
  *  would trade the narrative for the state calls, so the fold stands down. `turn` is the character turn's own ask. */
-export function silencesProseOnFold(turn: TurnAsk): boolean {
-  return !turnRouteOf(foldedTurnAsk(turn)).coEmitsProse;
+export function silencesProseOnFold(turn: TurnAsk<"chat", SentIntent, ToolListing, ToolListing>): boolean {
+  return !turnRouteOf(foldedTurnAsk(turn, null)).coEmitsProse;
+}
+
+/** Does the route a folded character turn is sent on refuse the fold's state tools as written (a strict-tool ceiling)?
+ *  There the turn's door stands the fold down with a notice and every beat takes the post-commit round. `terminal` is
+ *  the list the gather mounts. */
+export function withholdsFold(turn: TurnAsk<"chat", SentIntent, ToolListing, ToolListing>, terminal: readonly ChatTool[]): boolean {
+  return turnRouteOf(foldedTurnAsk(turn, terminal)).terminalWithheld !== null;
 }
 
 /** Derive `trackersReadOnly` (= manual-steering: no model write path) from the resolved mode + connection. A `null`
@@ -86,6 +96,9 @@ export function deriveTrackersReadOnly(mode: RpgExtractionMode, conn: Resolved<"
  *  decision gates on exactly this `foldGuarded` bit (D112 as amended). So the panel states what the room does,
  *  never a guess at what the model will do.
  *
+ *  `terminal-tools-withheld` is the same kind of fact: the route a folded turn is sent on refuses the fold's state
+ *  tools as written, asked with the list the gather mounts ({@link withholdsFold}), as the turn's own door asks.
+ *
  *  What it deliberately does NOT claim: `no-terminal-channel`. That arm is only knowable AFTER a turn hands back
  *  a `null` channel (an unbuildable mount / a hook miss) and nothing persists it, so it stays a log-only fact —
  *  a room in that state reads `folded` here and its WARN line is the trail. Surfacing a maybe here would trade
@@ -95,6 +108,7 @@ export function deriveEffectiveDelivery(
   verdicts: {
     readonly trackersReadOnly: boolean;
     readonly foldGuarded: boolean;
+    readonly foldWithheld: boolean;
     readonly structuredUnavailable: boolean;
     readonly stateRoundOverflow: RpgStateRoundOverflow | null;
   },
@@ -104,17 +118,22 @@ export function deriveEffectiveDelivery(
     // "one beat behind" is true of a game nothing writes; the read-only pill is the honest label there.
     return { path: "none", fallbackReason: null, structuredUnavailable: false, stateRoundOverflow: null };
   }
-  if (mode === "folded" && !verdicts.foldGuarded) {
+  if (mode === "folded" && !verdicts.foldGuarded && !verdicts.foldWithheld) {
     return { path: "folded", fallbackReason: null, structuredUnavailable: false, stateRoundOverflow: null };
   }
   // A post-commit round runs: the fold guard, an unhonoured `structured` knob and a window too small for the round
   // are independent facts, all shown.
   return {
     path: "tool-round",
-    fallbackReason: mode === "folded" ? "local-engine-fold-guard" : null,
+    fallbackReason: mode === "folded" ? foldFallbackOf(verdicts.foldGuarded) : null,
     structuredUnavailable: verdicts.structuredUnavailable,
     stateRoundOverflow: verdicts.stateRoundOverflow,
   };
+}
+
+// Why a folded room rounds: the guard withholds the mount before a turn; otherwise the route refused the fold's list.
+function foldFallbackOf(foldGuarded: boolean): RpgFoldFallbackReason {
+  return foldGuarded ? "local-engine-fold-guard" : "terminal-tools-withheld";
 }
 
 /** Does the game's state-capture knob ask for a structured round this wire cannot give (no structured output)? The

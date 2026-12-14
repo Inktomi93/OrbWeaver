@@ -85,7 +85,7 @@ import { composeProse, isPresetProseSlotId, resolveProseText } from "@orb/contra
 import { isRpgEngaged } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
 import type { ChatTurnAsk, Resolved, TurnAsk, TurnRoute, TurnSystemRows } from "@orb/inference";
-import { BREAKERS_AS_WRITTEN, chatTurnAsk, generationReadOf, resolveCarryReasoning, turnAttachmentVerdict, turnRouteOf } from "@orb/inference";
+import { BREAKERS_AS_WRITTEN, chatTurnAsk, generationReadOf, NO_TOOLS, resolveCarryReasoning, turnAttachmentVerdict, turnRouteOf } from "@orb/inference";
 import { projectBodyForPreview } from "@orb/kit/content";
 import type { CharacterId, ChatId, ConsentingHostId, MessageId, ModelId, PersonaId, PresetId, UserId } from "@orb/kit/ids";
 import { isAssistantPrefill } from "@orb/kit/injection";
@@ -178,7 +178,8 @@ import { createPromptHistoryMemos } from "../substrate/prompt-history-memo.ts";
 import { drawsOnDisplay, regexAllowOf, resolveHostTierRegexEntries, resolveRegexTiers } from "../substrate/regex-tier.ts";
 import { createSingleFlight } from "../substrate/single-flight.ts";
 import { collectTeaching, resolveTeachingKnobs } from "../substrate/teaching.ts";
-import { hostStopSequences, kindOffersTools, turnInChatInjections } from "../substrate/turn-intent.ts";
+import type { TurnToolLists } from "../substrate/turn-intent.ts";
+import { hostStopSequences, turnInChatInjections, turnToolLists } from "../substrate/turn-intent.ts";
 import { eventViewMessageId, withViewPosition } from "../substrate/view-position.ts";
 import { resolveViewerOwnedCharacterIds } from "../substrate/viewer-gallery.ts";
 import { buildWireHistory, convertsToEmptyWireRow, replayToolMessageIds, shapeConvertFit } from "../substrate/wire-history.ts";
@@ -272,10 +273,7 @@ interface PreviewRoute {
 
 /** The tools the next turn offers, from the same gather the turn runs: the teaching collection's executed names over
  *  the wired tool ops, and the rpg gather's terminal declarations. */
-interface PreviewTurnTools {
-  readonly tools: boolean;
-  readonly terminal: boolean;
-}
+type PreviewTurnTools = Pick<TurnToolLists, "definitions" | "terminal">;
 
 /** The kind of turn a preview answers for: the room's next send. */
 const PREVIEWED_TURN_KIND = "send" satisfies TurnKind;
@@ -538,7 +536,7 @@ async function nextTurnAsk(
     stops: hostStopSequences(inputs.foreign.chatBehavior),
     breakers: (breakers) => ctx.assembly.resolveSequenceBreakers(breakers, turn.assembleContext, turn.render),
     names: ctx.assembly.turnSpeakerNames(turn.assembleContext),
-    tools: turn.tools.tools,
+    tools: turn.tools.definitions,
     terminal: turn.tools.terminal,
     continues: turn.inChatInjections.some((injection) => isAssistantPrefill(injection.role, injection.depth)),
     structured: null,
@@ -737,10 +735,13 @@ async function previewGatherFields(
     },
     cardKeepLastX: rpg?.cardKeepLastX,
     // The turn offers the same two sets (`verbs/turn.ts`: `attachedToolNames`, `terminalTools`).
-    turnTools: {
-      tools: kindOffersTools(PREVIEWED_TURN_KIND, teaching.toolNames.length > 0 && ctx.tools !== null),
-      terminal: (rpg?.terminalTools?.length ?? 0) > 0,
-    },
+    turnTools: turnToolLists({
+      kind: PREVIEWED_TURN_KIND,
+      tools: ctx.tools,
+      runAsUserId: args.hostUserId,
+      names: teaching.toolNames,
+      terminal: rpg?.terminalTools ?? [],
+    }),
   };
 }
 
@@ -2120,8 +2121,8 @@ function createNextTurnAsk(ctx: ReadContext, deps: ReadDeps): ResolveNextTurnAsk
       stops: hostStopSequences(foreign.chatBehavior),
       breakers: BREAKERS_AS_WRITTEN,
       names: await namesOf(chatId, voice),
-      tools: false,
-      terminal: false,
+      tools: NO_TOOLS,
+      terminal: NO_TOOLS,
       continues: false,
       structured: null,
     });

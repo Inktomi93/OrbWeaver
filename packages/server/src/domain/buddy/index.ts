@@ -22,6 +22,7 @@ export type { BuddyExpertOps, BuddyHostedRule, BuddyProposalOps, BuddyService } 
 export { BUDDY_ACTIVITIES } from "./contract/service.ts";
 export type { BuddySession } from "./contract/workspace.ts";
 export { createBuddyService } from "./service.ts";
+export { familiarTurnInput } from "./substrate/connection.ts";
 // The build trace subsystem: the bounded ring an operator reads, and the automation dispatch's join from a fire
 // back to the hatch whose own sheet write raised it.
 export { createRecordHatchFire, readBuddyTrace, readHatchTrace, recordBuddyTrace } from "./trace/index.ts";

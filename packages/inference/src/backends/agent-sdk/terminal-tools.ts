@@ -13,6 +13,7 @@ import { JsonSchemaLiftError, liftJsonSchema } from "@orb/kit/json-schema";
 import type { ZodRawShape } from "zod";
 import { NO_PROVIDER_SECRETS, quotedText } from "#backends/http";
 import type { ChatTool, ScrubbedText, ToolCallInput } from "#contract";
+import { ownText, ProviderError } from "#contract";
 import { withExamplesInDescription } from "#src/plan/structured.ts";
 import type { AgentSdkLog } from "./contract.ts";
 import { mcpToolPrefix, TERMINAL_MCP_NAMESPACE } from "./translate.ts";
@@ -69,8 +70,19 @@ function terminalStopHook(input: HookInput): Promise<HookJSONOutput> {
   });
 }
 
-/** The SDK options the terminal channel contributes: its own MCP mount + the stop hook. `null` ⇒ do not mount
- *  (nothing requested, or a schema would not lift). Deliberately NOT added to `allowedTools`. */
+/** A terminal tool the lifter refuses. Terminal tools come only from the host's own state tools, projected from zod, so a
+ *  refusal is a defect in that projection, never a turn outcome: mounting nothing would leave the turn without its tool
+ *  channel, which every reader takes as tools that never rode. */
+export class TerminalToolUnliftableError extends ProviderError {
+  constructor(toolName: ScrubbedText, construct: ScrubbedText, path: ScrubbedText) {
+    super({ kind: "invalid", retryable: false, message: ownText`agent-sdk: terminal tool ${toolName} would not lift (${construct} at ${path})` });
+    this.name = "TerminalToolUnliftableError";
+  }
+}
+
+/** The SDK options the terminal channel contributes: its own MCP mount + the stop hook. `null` ⇒ nothing requested.
+ *  Deliberately NOT added to `allowedTools`.
+ *  @throws {@link TerminalToolUnliftableError} when a requested tool would not lift. */
 export function terminalToolOptions(tools: readonly ChatTool[], turnId: InferenceTurnId, log: AgentSdkLog): Pick<Options, "mcpServers" | "hooks"> | null {
   if (tools.length === 0) {
     return null;
@@ -80,9 +92,9 @@ export function terminalToolOptions(tools: readonly ChatTool[], turnId: Inferenc
   const toolNames = tools.map((t) => quoted(t.name));
   const shapes = liftShapes(tools);
   if ("unliftable" in shapes) {
-    const { tool: unlifted, construct, path } = shapes.unliftable;
-    log.terminalTools({ turnId, mounted: false, toolNames, unliftable: { tool: quoted(unlifted), construct: quoted(construct), path: quoted(path) } });
-    return null;
+    const unliftable = { tool: quoted(shapes.unliftable.tool), construct: quoted(shapes.unliftable.construct), path: quoted(shapes.unliftable.path) };
+    log.terminalTools({ turnId, mounted: false, toolNames, unliftable });
+    throw new TerminalToolUnliftableError(unliftable.tool, unliftable.construct, unliftable.path);
   }
   log.terminalTools({ turnId, mounted: true, toolNames });
   const server: McpSdkServerConfigWithInstance = createSdkMcpServer({

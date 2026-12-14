@@ -15,7 +15,7 @@
 import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { RolePresetParams, UserIntent } from "@orb/contracts/preset";
 import { foldGenerationParams } from "@orb/contracts/preset";
-import type { Resolved, TurnAsk, WordedIntent, WordFreeIntent } from "@orb/inference";
+import type { Resolved, SentIntent, ToolListing, TurnAsk, WordedIntent, WordFreeIntent } from "@orb/inference";
 import { buddyTurnAsk, resolveSideGenSampling, statedOnConnection } from "@orb/inference";
 import { BUDDY_CARRY, buddyOutputCap } from "../contract/loop.ts";
 
@@ -28,7 +28,12 @@ export function presetFold(preset: RolePresetParams | undefined): UserIntent {
 
 /** A familiar turn's question to its route door: its preset under the reply cap and carry rung the request sends.
  *  `smallestSession` is the smallest session any of the connection's offered routes gives (`smallestSessionOf`). */
-export function familiarTurnAsk(connection: Resolved<typeof BUDDY_TASK>, intent: WordedIntent, smallestSession: number, tools: boolean): TurnAsk<"buddy"> {
+export function familiarTurnAsk<E extends ToolListing>(
+  connection: Resolved<typeof BUDDY_TASK>,
+  intent: WordedIntent,
+  smallestSession: number,
+  tools: E,
+): TurnAsk<"buddy", SentIntent, E, readonly []> {
   const stated = statedOnConnection(intent, connection).maxOutputTokens;
   return buddyTurnAsk(connection, { intent, maxOutputTokens: buddyOutputCap(stated, smallestSession), carryReasoning: BUDDY_CARRY, tools });
 }

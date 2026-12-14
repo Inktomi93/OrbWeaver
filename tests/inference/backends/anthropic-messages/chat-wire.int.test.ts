@@ -247,7 +247,7 @@ test("a reply the output cap cuts inside an offered tool call keeps its prose as
   const cut = await drive({ model: "claude-sonnet-5-5", reply: (model) => cutCallReply(model, textBlock(0, "Checking.")), tools: [WEATHER] });
   expect(cut.turn.finishReason).toBe("length");
   expect(cut.turn.reply).toBe("Checking.");
-  expect(cut.turn.toolCalls).toBeUndefined();
+  expect(cut.turn.toolCalls).toEqual([]);
   expect(cut.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.toolCallCutByOutputCap)).toMatchObject([
     { key: "get_weather", message: expect.stringContaining("toolu_cut") },
   ]);
@@ -1142,7 +1142,7 @@ test("a web search the provider ran stays out of the calls we run, and the next 
       ...messageEnd({ stopReason: "end_turn" }),
     ],
   });
-  expect(first.turn.toolCalls).toBeUndefined();
+  expect(first.turn.toolCalls).toBeNull();
   expect(first.turn.reply).toBe("18C and clear.");
   const items = present(first.turn.providerItems);
   expect(items).toMatchObject([

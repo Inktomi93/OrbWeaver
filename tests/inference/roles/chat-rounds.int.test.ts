@@ -37,7 +37,7 @@ function chunk(delta: Record<string, unknown>, finish: string | null): SseEvent 
 test("a forced tool round rides a route whose tools travel in an array, and is refused by name where they do not", async () => {
   await using root = await createRuntimeRoot();
   const carrying = await wireConnection(root, { task: "chat", providerId: OPENAI_PROVIDER_ID, model: "tool-model", capability: generationCapability() });
-  const carried = turnRouteOf(forcedRoundAsk(carrying, { params: {}, tools: null }));
+  const carried = turnRouteOf(forcedRoundAsk(carrying, { params: {}, tools: [LOOKUP] }));
   expect(carried.forcedRound).toBe(true);
   expect(carriesOfferedTools(carrying)).toBe(true);
   const request = toForcedToolRoundRequest({
@@ -45,12 +45,12 @@ test("a forced tool round rides a route whose tools travel in an array, and is r
     chatId: root.idSource.typeId("chat"),
     systemPrompt: "You use tools.",
     history: [{ role: "user", content: [{ type: "text", text: "Look up the moon." }] }],
-    tools: [LOOKUP],
     signal: new AbortController().signal,
   });
   expect(request).toMatchObject({
     connection: { api: "chat-completions" },
     toolChoice: { type: "required" },
+    tools: [LOOKUP],
     systemPrompt: { static: "You use tools.", dynamic: "" },
   });
 
@@ -61,7 +61,7 @@ test("a forced tool round rides a route whose tools travel in an array, and is r
     capability: generationCapability(),
     declaredFeatures: { toolCarriage: "none" },
   });
-  const uncarried = turnRouteOf(forcedRoundAsk(none, { params: {}, tools: null }));
+  const uncarried = turnRouteOf(forcedRoundAsk(none, { params: {}, tools: [LOOKUP] }));
   expect(uncarried.forcedRound).toBe(false);
   expect(carriesOfferedTools(none)).toBe(false);
   expect(() =>
@@ -70,7 +70,6 @@ test("a forced tool round rides a route whose tools travel in an array, and is r
       chatId: root.idSource.typeId("chat"),
       systemPrompt: "",
       history: [],
-      tools: [LOOKUP],
       signal: new AbortController().signal,
     }),
   ).toThrow(expect.objectContaining({ kind: "invalid", retryable: false, message: `connection ${none.connectionId} cannot carry a forced tool round` }));

@@ -111,8 +111,8 @@ export type RpgExtractionMode = (typeof RPG_EXTRACTION_MODES)[number];
 /** WHY a `folded` game did not fold (D112 (3)) — the TOTAL cause vocabulary, homed here (contracts) because
  *  BOTH ends read it: the flush derives it per turn for `rpg.extraction.path`, and `RpgGameView` carries it to
  *  the panel so the freshness surface can say WHY it is rounding instead of claiming "Live".
- *    • `no-terminal-channel`     — the wire cannot carry terminal tools at all (an unliftable mount, a
- *      tools-incapable model): the channel came back `null`. Only a COMPLETED turn knows this.
+ *    • `no-terminal-channel`     — the wire cannot carry terminal tools at all (a tools-incapable model): the
+ *      channel came back `null`. Only a COMPLETED turn knows this.
  *    • `local-engine-fold-guard` — the wire CAN carry them but goes mute when they ride
  *      (`coEmitsProseWithTools` false — the local vLLM fact), so the mount is withheld ON PURPOSE,
  *      pre-commit, off the room connection's capability. Knowable BEFORE a turn runs.
@@ -121,8 +121,16 @@ export type RpgExtractionMode = (typeof RPG_EXTRACTION_MODES)[number];
  *    • `terminal-declaration-collided` — a declared terminal tool re-spelled a REGISTRY tool's name.
  *      The registry owns the name, so the whole terminal channel was withheld for that turn: nothing about
  *      the wire or the model was wrong, and reporting `no-terminal-channel` for it pointed the reader at the
- *      connection instead of at the contributor that re-spelled a name. The server log names the collisions. */
-export const RPG_FOLD_FALLBACK_REASONS = ["no-terminal-channel", "local-engine-fold-guard", "no-terminal-calls", "terminal-declaration-collided"] as const;
+ *      connection instead of at the contributor that re-spelled a name. The server log names the collisions.
+ *    • `terminal-tools-withheld` — the wire carries tools, but no route takes the state tools as written (more strict
+ *      tools than it allows), so the turn ran without them and its warnings name the route's refusal. */
+export const RPG_FOLD_FALLBACK_REASONS = [
+  "no-terminal-channel",
+  "local-engine-fold-guard",
+  "no-terminal-calls",
+  "terminal-declaration-collided",
+  "terminal-tools-withheld",
+] as const;
 export type RpgFoldFallbackReason = (typeof RPG_FOLD_FALLBACK_REASONS)[number];
 
 /** The VEHICLE that produces a turn's state delta — the delivery axis as it actually LANDS, distinct from the

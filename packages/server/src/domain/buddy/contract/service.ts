@@ -55,16 +55,7 @@ import type { PurgeOwnerWorkloadsOp, StartWorkloadOp, WorkloadRef } from "@orb/c
 import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
-import type {
-  ChatResult,
-  ChatToolDefinition,
-  ChatTurnInput,
-  OwnSpanAttrs,
-  Resolved,
-  RoleClientsWithSignal,
-  ToolCallInput,
-  WordedIntentOp,
-} from "@orb/inference";
+import type { ChatResult, ChatToolDefinition, OwnSpanAttrs, Resolved, RoleClientsWithSignal, ToolCallInput, WordedIntentOp } from "@orb/inference";
 import type { AdmittedFunder, AssetId, BuddyBranchId, BuddySnapshotId, IdSource, PluginId, UserConnectionId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
@@ -84,7 +75,7 @@ import type {
   WrittenBuddyDraft,
 } from "./fork.ts";
 import type { BuddyHistoryPage, BuddySnapshotFileDiff } from "./history.ts";
-import type { BuddyContextView, BuddyTranscriptEntry } from "./loop.ts";
+import type { BuddyContextView, BuddyTranscriptEntry, BuddyTurnInput } from "./loop.ts";
 import type { BuddyBudgetView, BuddySessionFile } from "./pane.ts";
 import type {
   ApplyBuddyDraftsParams,
@@ -264,7 +255,7 @@ export interface BuddyContext {
    *  @throws the runtime's `NoConnectionError` when the role has no model. */
   readonly resolveBuddyConnection: (funder: AdmittedFunder, signal: AbortSignal) => Promise<Resolved<typeof BUDDY_TASK>>;
   /** One loop step through the provider executor, which funds it as the buddy role (background spend). */
-  readonly runChatTurn: (input: ChatTurnInput) => Promise<ChatResult>;
+  readonly runChatTurn: (input: BuddyTurnInput) => Promise<ChatResult>;
   /** A familiar turn's word lists expanded once: the value its route is asked with and its request sends. */
   readonly wordedIntent: WordedIntentOp;
   /** The workspace loop's tools, resolved through the workspace area of the tool-use registry's agent partition (D366). */

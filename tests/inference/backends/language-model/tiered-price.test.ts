@@ -56,6 +56,7 @@ async function costOf(
   const context: ResultContext = {
     model: testModelId("vendor/priced-model"),
     providerMetadataKey: "openrouter",
+    toolsRode: false,
     wire: WIRE.openaiCompat,
     route: {
       provider: testProviderId(OPENROUTER_PROVIDER_ID),

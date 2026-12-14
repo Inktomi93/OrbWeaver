@@ -96,6 +96,8 @@ export interface ConnectionContext {
   readonly heldWordLists: (ownerId: UserId, names: readonly string[]) => Promise<ReadonlySet<string>>;
   /** The params the owner's Chat-role turn sends outside any one room. Bound to the preset domain. */
   readonly resolveChatRolePresetParams: ResolveChatRolePresetParams;
+  /** The owner's own stop strings, which every turn they host joins onto the preset's. Bound to the settings domain. */
+  readonly resolveHostStops: (userId: UserId) => Promise<readonly string[]>;
   readonly audit: (entry: AuditEntry, at: number) => Promise<void>;
   /** The provider the caller's credential row was saved for, or undefined when it is not theirs. Bound to the credentials
    *  domain (only it reads its table). */

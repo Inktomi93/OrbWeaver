@@ -827,7 +827,10 @@ export interface ChatResult {
    *  offsets into {@link reply} — the fold adds the block's own arrival point, so a reader never has to know
    *  which wire produced an entry. Absent when the turn cited nothing. */
   readonly sources?: readonly ChatSource[] | undefined;
-  readonly toolCalls?: readonly ToolCallInput[] | undefined;
+  /** The turn's tool channel: the calls the model made, `[]` when tools rode and it called none, and `null` when no
+   *  tools rode (none were offered, the route withdrew them, or the backend could not mount them). Required, so a
+   *  backend that forgets the channel fails `tsc` instead of reading as "called none". */
+  readonly toolCalls: readonly ToolCallInput[] | null;
   readonly reasoning: string;
   /** The model's thinking as REPLAYABLE parts, in stream order, each carrying the wire's own opaque
    *  provenance (Anthropic signature / redacted payload, OpenRouter `reasoning_details`). Distinct from

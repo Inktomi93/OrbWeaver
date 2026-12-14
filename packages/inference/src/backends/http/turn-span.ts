@@ -53,7 +53,7 @@ export function emitTurnSpanEvents(args: {
     // provenance so an `other` can be debugged without a second read.
     finishReason: turn.finishReason,
     ...(turn.stopReason === null ? {} : { stopReason: scrubbedText(turn.stopReason, args.secrets) }),
-    ...(turn.toolCalls === undefined ? {} : { toolCalls: turn.toolCalls.length }),
+    ...(turn.toolCalls === null ? {} : { toolCalls: turn.toolCalls.length }),
     // The vendor's own model-mix identity for this generation — absent, never `""`, when the wire reported none,
     // so a missing attribute means "no fingerprint" and not "the field arrived empty".
     ...(systemFingerprint === null ? {} : { systemFingerprint: scrubbedText(systemFingerprint, args.secrets) }),

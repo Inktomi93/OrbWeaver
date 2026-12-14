@@ -196,6 +196,9 @@ function foldFallbackReason(
   if (turn.turnConnection.terminalToolsCollided.length > 0) {
     return "terminal-declaration-collided";
   }
+  if (turn.turnConnection.terminalToolsWithheld) {
+    return "terminal-tools-withheld";
+  }
   return silencesProseOnFold(params.turn) ? "local-engine-fold-guard" : "no-terminal-channel";
 }
 

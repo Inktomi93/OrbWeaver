@@ -52,3 +52,42 @@ test("an entry the first route cannot take reads as the route its turn is sent o
   await bindChatRow(caller, false);
   expect((await caller.wordLists.status({ entries: [ENTRY] })).entries).toEqual([{ phrase: ENTRY.phrase, route: "unused", reason: "not-taken" }]);
 });
+
+/** The stop string the owner sets for every turn they host. */
+const HOST_STOP = "<|end|>";
+
+// A Chat row whose Responses route, listed first, takes a stop list and no word bias, and whose chat completions route
+// takes word bias and no stop list. A turn that sends both keeps one knob on either route, so the routes tie on the first.
+async function bindStopRow(caller: Caller): Promise<void> {
+  const route = (api: "chat-completions" | "responses") => ({ wire: "openai-compat", api, path: null }) as const;
+  const sampling = { temperature: { min: 0, max: 2 } };
+  const row = await caller.connection.create({
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    declared: {
+      kind: "generation",
+      server: { detectServer: false },
+      generation: { input: ["text"], context: { window: 32_000 }, sampling: { ...sampling, logitBias: true, stop: false } },
+      ownRoutes: [
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
+        { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
+      ],
+      routes: [{ route: route("responses"), capability: { generation: { sampling: { ...sampling, logitBias: false, stop: true } } } }],
+    },
+  });
+  await caller.connection.setBinding({ task: "chat", connectionId: row.id });
+}
+
+// The pane reads the turn the owner hosts, which joins their own stop strings onto the preset's. Red on a read that
+// sends no stops: the entry's bias alone sends it to chat completions, while every turn the owner hosts carries the stop
+// and goes out on Responses, which takes no bias.
+test("an entry reads on the route the owner's own stops send their turn to", async ({ harness }) => {
+  const caller = await harness.internalCallerFor(harness.ownerId);
+  await bindStopRow(caller);
+  // Control: with no stop set, the bias sends the turn to chat completions, which spells it for no token.
+  expect((await caller.wordLists.status({ entries: [ENTRY] })).entries).toEqual([{ phrase: ENTRY.phrase, route: "unused", reason: "not-tokenized" }]);
+  await caller.settings.updateUserSettingsSection({ section: "chat", patch: { customStoppingStrings: [HOST_STOP] } });
+  expect((await caller.wordLists.status({ entries: [ENTRY] })).entries).toEqual([{ phrase: ENTRY.phrase, route: "unused", reason: "not-taken" }]);
+});

@@ -66,6 +66,8 @@ type ListFocusIntent =
 
 // Whichever add verb is showing carries the leaf's control id, so an add-connection landing focuses it.
 const ADD_CONNECTION_CONTROL_ID = configSettingControlId("connections", ADD_CONNECTION_SETTING);
+/** The row's use-for-everything action, as the control a refused sweep's line belongs to. */
+const SWEEP_SITE = "use-for-everything";
 
 export function ConnectionsListSection({ anchorId }: { readonly anchorId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 6, narrow: 7 });
@@ -321,12 +323,16 @@ function ConnectionRow({
                 stacked={true}
                 disabled={applyEverywhere.isPending}
                 onClick={(): void => {
+                  // A sweep that lands makes a refused earlier sweep's line untrue, so the line goes.
                   const write = (): void => {
-                    applyEverywhere.mutate({ connectionId: connection.id });
+                    applyEverywhere.mutate({ connectionId: connection.id }, { onSuccess: (): void => reindex.landed(SWEEP_SITE) });
                   };
                   if (sweepRebindsEmbedder(connection)) {
                     reindex
-                      .judge({ kind: "everywhere", connectionId: connection.id }, { names: [roleMoveName(joinRoleLabels(sweepRoles), connection.label)] })
+                      .judge(
+                        { kind: "everywhere", connectionId: connection.id },
+                        { names: [roleMoveName(joinRoleLabels(sweepRoles), connection.label)], site: SWEEP_SITE },
+                      )
                       .then((verdict): void => {
                         if (verdict.kind === "write") {
                           write();

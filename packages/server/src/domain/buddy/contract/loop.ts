@@ -8,7 +8,7 @@ import type { GlobalAction } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import type { SpendLedgerKind } from "@orb/contracts/stats";
-import type { Resolved, ToolCallInput } from "@orb/inference";
+import type { ChatTool, ChatToolDefinition, ChatToolOffer, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
 import { estimateTokens, windowReplyCeiling } from "@orb/kit/tokens";
 import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
 import { HOST_COMMANDS } from "@orb/workbench";
@@ -244,10 +244,23 @@ export function storedToolResult(
 
 /** What one send is sized on: the route the selector sends it on, and the session's context there. A send's window,
  *  reply cap and replay facts are that route's, never the tool route's. */
-export interface BuddySendFit {
+export interface BuddySendFit<E extends readonly ChatTool[] = readonly ChatTool[]> {
   readonly route: Resolved<typeof BUDDY_TASK>;
   readonly view: Omit<BuddyContextView, "fill">;
+  /** The tools the send carries, the list its route was asked with. A familiar's step needs its tools, so a list the
+   *  route refuses as written is sent anyway and fails the step as uncomposable, which the user fixes on the connection. */
+  readonly tools: E;
 }
+
+/** The tools a familiar's turn carries: the execute path, beside the send fit whose route was asked with the list. */
+export interface BuddyTurnTools {
+  readonly sent: BuddySendFit<readonly ChatToolDefinition[]>;
+  readonly offer: Omit<ChatToolOffer, "definitions">;
+}
+
+/** A familiar's model call. Its tool definitions are its send fit's, so a call cannot carry a tool its route never
+ *  weighed. */
+export type BuddyTurnInput = Omit<ChatTurnInput, "tools"> & { readonly tools?: BuddyTurnTools | undefined };
 
 /** What the pane reads: the user's size against the model's window, and the current fill. */
 export interface BuddyContextView {

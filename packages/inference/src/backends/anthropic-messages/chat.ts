@@ -382,6 +382,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     wire: connection.wire,
     route,
     connectionId: connection.connectionId,
+    toolsRode: structured.tools !== undefined,
     providerMetadataKey: PROVIDER_OPTIONS_KEY.anthropic,
     generation,
     maxOutputTokens: knobs.maxOutputTokens,

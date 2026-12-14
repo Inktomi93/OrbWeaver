@@ -148,7 +148,8 @@ export interface InferenceRuntime {
      *  behind a proxy: a word it cannot tokenize for that reason reads as not tokenized. */
     readonly wordStatus: (
       resolved: ResolveOutcome<"chat">["resolved"],
-      intent: UserIntent,
+      /** The Chat-role preset's params, and the owner's own stop strings, which every turn they host joins onto them. */
+      turn: { readonly intent: UserIntent; readonly stops: readonly string[] },
       entries: readonly WordEntry[],
       signal: AbortSignal,
     ) => Promise<{ readonly antislop: boolean; readonly entries: readonly WordStatus[] }>;

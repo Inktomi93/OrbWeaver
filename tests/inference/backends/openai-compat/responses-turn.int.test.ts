@@ -410,6 +410,22 @@ test("a tool round sends the tool and returns the call with the vendor's own cal
   expect(JSON.stringify(sent.turn.toolCalls?.[0]?.arguments)).toContain("Oslo");
 });
 
+// The tool channel: a turn whose tools rode and drew no call reports none called, and a turn that offered none reports
+// no channel, so a consumer waiting on a call can tell a quiet model from tools that never reached it.
+test("a prose reply states an empty tool channel when tools rode and no channel when none were offered", async () => {
+  const tool: ChatTool = {
+    type: "function",
+    name: "get_weather",
+    description: "Weather for a city.",
+    inputSchema: present(toolInputOf({ type: "object", properties: { city: { type: "string" } }, required: ["city"] })),
+  };
+  const offered = await send({}, { tools: [tool] });
+  expect(toolsArray.parse(offered.body["tools"])).toHaveLength(1);
+  expect(offered.turn.toolCalls).toEqual([]);
+  const plain = await send();
+  expect(plain.turn.toolCalls).toBeNull();
+});
+
 test("the row's raw-reasoning dialect folds onto reasoning deltas; another spelling refuses the raw frames by name", async () => {
   // The vendor form the SDK's chunk union never models; the tape is shared with the vLLM row's own case below.
   const frames = RAW_REASONING_FRAMES;
@@ -1057,7 +1073,7 @@ test("a web search result carrying a member that is no JSON value is kept withou
     { fetch: () => Promise.resolve(new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } })) },
   );
   expect(turn.reply).toBe("18C.");
-  expect(turn.toolCalls).toBeUndefined();
+  expect(turn.toolCalls).toBeNull();
   const result = turn.providerItems?.find((item) => item.type === "tool-result");
   expect(result).toMatchObject({ toolCallId: "ws_1", result: { action: { type: "search", queries: ["paris weather"] } } });
   expect(JSON.stringify(result)).not.toContain('"query"');

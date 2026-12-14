@@ -20,7 +20,10 @@ export function createGetGame(ctx: RpgContext): Pick<RpgService, "getGame"> {
       funderUserId,
       NEXT_TURN_PREVIEW,
     );
-    const verdicts = { trackersReadOnly, foldGuarded, structuredUnavailable, stateRoundOverflow: null };
+    // The fold verdict builds the fold's list, so it is asked only where a fold would ride.
+    const foldAsked = game.config.extractionMode === "folded" && !trackersReadOnly && !foldGuarded && funderUserId !== null;
+    const foldWithheld = foldAsked && (await ctx.resolveFoldWithheld(params.chatId, funderUserId, await currentSnapshotState(ctx, game)));
+    const verdicts = { trackersReadOnly, foldGuarded, foldWithheld, structuredUnavailable, stateRoundOverflow: null };
     // Price the round only when one runs (a read-only or folding room sends no post-commit request), and only for
     // the funder: the fix is their own connection's setting, which no other member can reach.
     const roundRuns = deriveEffectiveDelivery(game.config.extractionMode, verdicts).path === "tool-round";

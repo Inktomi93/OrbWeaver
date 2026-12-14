@@ -176,6 +176,23 @@ test("a NanoGPT tool call streamed in argument pieces comes back as one call wit
   ]);
 });
 
+// The tool channel on chat completions: tools that rode and drew prose report none called; a turn offering none
+// reports no channel.
+test("a prose reply states an empty tool channel when tools rode and no channel when none were offered", async () => {
+  const usage = { ["prompt_tokens"]: TOKENS_IN, ["completion_tokens"]: TOKENS_OUT, ["total_tokens"]: TOKENS_IN + TOKENS_OUT };
+  const prose = (): Response => eventResponse([chunk({ role: "assistant", content: "Paris is sunny." }, null), chunk({}, "stop", usage)]);
+  const recorded: RecordedRequest[] = [];
+  using server = scriptedResponses([prose, prose], recorded);
+  await using root = await createRuntimeRoot({ providerFetch: server.execute });
+  const connection = await wireConnection(root, { task: "chat", providerId: NANOGPT_PROVIDER_ID, model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
+  const ask = { connection: transcriptConnection(connection), params: {}, systemPrompt: { static: "You are a fixture.", dynamic: "" }, history: [USER_LINE] };
+  const offered = await root.app.runtime.executor.runChatTurn({ ...ask, signal: new AbortController().signal, tools: [LOOKUP_TOOL] });
+  expect(recorded[0]?.body["tools"]).toMatchObject([{ type: "function", function: { name: LOOKUP_TOOL.name } }]);
+  expect(offered.toolCalls).toEqual([]);
+  const plain = await root.app.runtime.executor.runChatTurn({ ...ask, signal: new AbortController().signal });
+  expect(plain.toolCalls).toBeNull();
+});
+
 // NanoGPT's Error Handling page, verbatim: a mid-stream failure is a chunk with `finish_reason: "error"` and an
 // `error` object, then `[DONE]`; "treat it as a failed request".
 const MID_STREAM_ERROR = {

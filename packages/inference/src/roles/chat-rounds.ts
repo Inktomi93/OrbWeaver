@@ -7,7 +7,7 @@ import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type { ChatId } from "@orb/kit/ids";
 import { ownText } from "#contract";
 import type { ProviderExecutor } from "../contract/backend.ts";
-import type { ChatRequest, ChatTurnTask, TranscriptChatRequest } from "../contract/chat.ts";
+import type { ChatRequest, ChatTool, ChatTurnTask, TranscriptChatRequest } from "../contract/chat.ts";
 import { holdsTranscript } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
@@ -38,7 +38,7 @@ export function carriesOfferedTools(connection: Pick<Resolved, "features" | "cap
 function forcedRoundRequest(
   connection: TranscriptChatRequest["connection"],
   input: Omit<ForcedToolRoundInput, "chatId" | "route"> & { readonly chatId?: ChatId | undefined },
-  params: SentIntent,
+  asked: { readonly params: SentIntent; readonly tools: readonly ChatTool[] },
 ): TranscriptChatRequest {
   // One entry per input field, so a field added to the round's input fails `tsc` here until the request carries it.
   const copied: { readonly [K in Exclude<keyof ForcedToolRoundInput, "route">]: TranscriptChatRequest[K] } = {
@@ -46,11 +46,11 @@ function forcedRoundRequest(
     chatId: input.chatId,
     systemPrompt: { static: input.systemPrompt, dynamic: "" },
     history: input.history,
-    tools: input.tools,
     signal: input.signal,
   };
-  // The round sends the params its route was asked with; a value no offered route's model takes never reaches it (D68).
-  return { ...copied, connection, params: statedSentOnConnection(params, connection), toolChoice: FORCED_TOOL_CHOICE };
+  // The round sends the params and the tools its route was asked with; a value no offered route's model takes never
+  // reaches it (D68).
+  return { ...copied, connection, params: statedSentOnConnection(asked.params, connection), tools: asked.tools, toolChoice: FORCED_TOOL_CHOICE };
 }
 
 /** Project a forced tool round onto the request arm of the route it is sent on. A route the round does not ride on is
@@ -66,7 +66,7 @@ export function toForcedToolRoundRequest(input: ForcedToolRoundInput): ChatReque
       message: ownText`connection ${connection.connectionId} cannot carry a forced tool round`,
     });
   }
-  return forcedRoundRequest(forced, input, input.route.params);
+  return forcedRoundRequest(forced, input, input.route);
 }
 
 /** Run a structured-output call as one side-generation chat turn on the connection's own api, and return the model's

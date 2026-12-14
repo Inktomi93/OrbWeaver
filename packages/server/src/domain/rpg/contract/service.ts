@@ -716,6 +716,10 @@ export interface RpgContext {
    *  which owns the round's prompt builders; `null` when it fits or the connection does not resolve. Kept off
    *  `resolveStateDelivery` because the gather calls that one every turn and this prices a whole request. */
   readonly resolveStateRoundFit: (chatId: ChatId, funderUserId: ConsentingHostId, baseState: RpgSnapshotState) => Promise<RpgStateRoundOverflow | null>;
+  /** Does the route a folded turn is sent on refuse the fold's state tools as written, over `baseState`? Wired at
+   *  compose; kept off `resolveStateDelivery` because building the fold's list reads the game's refs, which the gather
+   *  pays only when it mounts. */
+  readonly resolveFoldWithheld: (chatId: ChatId, funderUserId: ConsentingHostId, baseState: RpgSnapshotState) => Promise<boolean>;
   readonly runToolRound: RpgRunToolRound;
   /** R1 (`folded` mode) — the character turn's TERMINAL tool mount (the gather calls it) and the fold of the
    *  calls it comes back with (the flush calls it). Together they replace the post-commit round with ZERO

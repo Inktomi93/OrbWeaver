@@ -413,7 +413,8 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): FinishedCh
     tokenDetails: ctx.tokenDetails ?? null,
   };
   const raw = drain.finish.raw ?? drain.finish.unified;
-  const toolCalls = drain.toolCalls.length > 0 ? drain.toolCalls : undefined;
+  // A call that arrived is reported even when the plan put no tools on the wire: dropping it would hide what the model did.
+  const toolCalls = ctx.toolsRode || drain.toolCalls.length > 0 ? drain.toolCalls : null;
   // The vendor's bag under the key this wire's SDK writes it to (`ctx.providerMetadataKey`, the same derivation the runner
   // wrote `providerOptions` with). A registry id is not that key for a hyphenated provider, so keying the bag by id leaves
   // it unread. The union is keyed on `ctx.providerMetadataKey` alone: a fallback to a fixed `openrouter` key would file
@@ -427,7 +428,7 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): FinishedCh
     // The cited sources, absent when the turn cited none — the `textSignatures`/`reasoningParts` discipline:
     // an unreported fact stays absent, never an empty array.
     ...(drain.sources.length === 0 ? {} : { sources: drain.sources }),
-    ...(toolCalls !== undefined ? { toolCalls } : {}),
+    toolCalls,
     reasoning: drain.reasoning,
     ...(drain.reasoningParts.length > 0 ? { reasoningParts: drain.reasoningParts.map((part) => withReasoningOrigin(part, reasoningOrigin)) } : {}),
     ...(drain.providerItems.length > 0 ? { providerItems: drain.providerItems.map((item) => ({ ...item, origin })) } : {}),
@@ -437,7 +438,7 @@ export function toChatResult(drain: StreamDrain, ctx: ResultContext): FinishedCh
     stopReason: raw,
     terminalReason: null,
     // Surfaced calls ARE the finish signal on every wire (a tool-calling turn may terminate `stop`).
-    finishReason: toolCalls !== undefined ? "tool" : finishReasonOfV4(drain.finish),
+    finishReason: drain.toolCalls.length > 0 ? "tool" : finishReasonOfV4(drain.finish),
     ttftMs: ctx.firstDeltaAt !== undefined ? ctx.firstDeltaAt - ctx.startedAt : null,
     durationApiMs: ctx.now - ctx.startedAt,
     apiErrorStatus: null,

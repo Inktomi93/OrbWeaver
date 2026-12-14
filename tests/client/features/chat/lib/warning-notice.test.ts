@@ -240,6 +240,7 @@ const PREVIEWED: Readonly<Record<Extract<(typeof PROVIDER_ADJUSTMENT_KINDS)[numb
   [WARNING_CODE.tailPrefillSuppressedByTools]: { code: WARNING_CODE.tailPrefillSuppressedByTools, message: "x" },
   [WARNING_CODE.prefillContinuationLost]: { code: WARNING_CODE.prefillContinuationLost, message: "x" },
   [WARNING_CODE.toolChoiceDowngraded]: { code: WARNING_CODE.toolChoiceDowngraded, message: "x" },
+  [WARNING_CODE.toolsWithheldByRoute]: { code: WARNING_CODE.toolsWithheldByRoute, message: "x" },
   [WARNING_CODE.carryReasoningDowngraded]: { code: WARNING_CODE.carryReasoningDowngraded, message: "x" },
   [WARNING_CODE.cacheControlAdjusted]: { code: WARNING_CODE.cacheControlAdjusted, message: "x" },
   [WARNING_CODE.pinnedRouteFellBack]: { code: WARNING_CODE.pinnedRouteFellBack, message: "x" },

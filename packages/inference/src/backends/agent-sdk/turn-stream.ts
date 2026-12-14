@@ -313,7 +313,7 @@ class TurnAccumulator {
   // The turn as the runtime answered it. A structured turn's reply is its `structured_output` payload, never the prose
   // beside it; the runner folds that payload against the plan as every wire folds its reply.
   snapshot(): ChatResult {
-    const toolCalls = this.ctx.captureTerminalTools === true ? this.terminalToolCalls : undefined;
+    const toolCalls = this.ctx.captureTerminalTools ? this.terminalToolCalls : null;
     // The subscription's own facts, narrowed to the closed per-wire sidecar the variant stores
     // (`packages/inference/src/backends/wire/provider-metadata.ts`). `apiKeySource` stays OUT of the record on purpose:
     // it is a turn-LOG canary (sub vs key) with no meaning on a stored generation.
@@ -332,13 +332,13 @@ class TurnAccumulator {
     });
     return {
       reply: this.ctx.expectsStructured && this.structuredOutput !== undefined ? JSON.stringify(this.structuredOutput) : this.reply.trim(),
-      ...(toolCalls !== undefined ? { toolCalls } : {}),
+      toolCalls,
       reasoning: this.reasoning,
       reasoningRedacted: this.redactedThinkingBlocks > 0,
       stopReason: this.stopReason,
       terminalReason: this.terminalReason,
       // Surfaced calls are the finish signal on every wire (`language-model/result.ts`), whatever word the runtime stopped on.
-      finishReason: toolCalls !== undefined && toolCalls.length > 0 ? "tool" : agentSdkFinishReasonOf(this.stopReason ?? this.terminalReason),
+      finishReason: toolCalls !== null && toolCalls.length > 0 ? "tool" : agentSdkFinishReasonOf(this.stopReason ?? this.terminalReason),
       ttftMs: this.ttftMs,
       durationApiMs: this.durationApiMs,
       apiErrorStatus: this.apiErrorStatus,
@@ -427,7 +427,7 @@ function handleAssistant(acc: TurnAccumulator, message: Narrow<"assistant">): vo
 }
 
 function captureTerminalCall(acc: TurnAccumulator, block: { readonly id: string; readonly name: string; readonly input: unknown }): void {
-  if (acc.ctx.captureTerminalTools !== true) {
+  if (!acc.ctx.captureTerminalTools) {
     return;
   }
   const call = toTerminalCall(block);
