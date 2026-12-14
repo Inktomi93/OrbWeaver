@@ -1,0 +1,5 @@
+{
+  "moves": {
+    "tests/stale/old.test.ts": "tests/stale/new.test.ts"
+  }
+}

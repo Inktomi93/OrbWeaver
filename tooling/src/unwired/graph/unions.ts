@@ -1,4 +1,4 @@
-// `pnpm unwired unions` on the reference graph's session: members of `as const` string tuples that no production literal
+// `pnpm unwired all --lenses=unions` on the reference graph's session: members of `as const` string tuples that no production literal
 // builds into a slot of their type, with the `case` branches, equality checks and `Record` keys that test or key them. A
 // tuple production enumerates (maps, spreads, indexes, hands on) can build any member, so it is listed and never judged.
 //

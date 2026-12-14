@@ -3,8 +3,8 @@
 // domain's own type that restates one of them is the second copy the Decision forbids, and an op one domain alone reads
 // has no credit: each stays reported, the controls this case holds.
 import { expect, test } from "@orb/testkit/tooling";
-import { shapesGraph } from "../../../tooling/src/unwired/index.ts";
-import { graphTree } from "./_planted.ts";
+
+import { graphTree, lensReport } from "./_planted.ts";
 
 const CONTRACTS = "packages/contracts/src";
 const DOMAIN = "packages/server/src/domain";
@@ -71,7 +71,7 @@ test("two ops' coinciding params are deliberate; a domain's restatement and a on
       ].join("\n"),
     }),
   );
-  const report = await shapesGraph({ root, ledger: [] }, () => undefined);
+  const report = await lensReport("shapes", root);
   expect(report.deliberate.map(PAIR).toSorted()).toEqual([
     "restated ListRulesParams~OtherParams",
     "restated ScopedParams~Scoped2Params",

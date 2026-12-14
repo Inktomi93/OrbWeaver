@@ -150,6 +150,9 @@ packages/server/src/
 │   └── jobs/             in-server background workers (workload poll loop)
 ├── domain/           BUSINESS LOGIC — one folder per feature, IDENTICAL template (§4)
 │   └── <feature>/
+├── ports/            op and port TYPES passed between domains, one file per domain in DOMAIN_TIERS order (D367)
+│   ├── <domain>.ts       the ops a domain provides; only a higher-ranked domain imports it
+│   └── <domain>.needs.ts the ports a domain declares for others to fill; any rank implements it
 ├── infra/            external adapters (I/O) — auth / storage / crypto / network / media
 ├── foundation/       read DOWN into by all; never reaches up — env · config · observability
 └── primitives/       server-only PURE primitives (zero I/O, zero domain, no state, no env)
@@ -216,7 +219,7 @@ cross-feature op in its `contract`; the runtime op is wired at the composition r
 - Implement: a domain fills a port that another domain declares, either a lower domain's port, as regex fills chat's `ResolveRegexSources`, or a higher consumer's port, as plugin's reads and the workload contribution registry.
 - Codec: a domain imports a lower domain's pure codec door, `domain/<domain>/codec/index.ts`, directly and nothing deeper (D376); the generated `domain-codec-door-<row>` dependency-cruiser rules refuse a codec import at the same or a higher rank.
 
-An event, never an op, tells a higher domain that something happened in a lower one. A consumer receives named ops, never another domain's service or row types. An op or port type that two server domains read keeps its home in `@orb/contracts` beside the op (D367). A server ports tier that replaces that home is not yet built: `docs/work/5183-cross-domain-op-and-port-types-live-in.md`. The codec edge's tier check is built; the use and implement tier checks are not yet built: `docs/plans/package-and-domain-layering/design.md`.
+An event, never an op, tells a higher domain that something happened in a lower one. A consumer receives named ops, never another domain's service or row types. An op or port type that two server domains read lives in the server ports tier with its params, `ports/<domain>.ts` for a use and `ports/<domain>.needs.ts` for an implement (§3, D367); `@orb/contracts` keeps only the wire. The generated `domain-tier-<tier>-<row>` dependency-cruiser rules refuse a use-port import at the same or a higher rank, as errors for each tier `tooling/src/floor/shared-facts/domain-tiers.ts` marks enforced.
 
 **Feature-root files are locked** to `index.ts` / `service.ts` / `context.ts` / `guard.ts` /
 `teaching-contribution.ts` / `workload-contributions.ts` — the three root slots any domain may carry

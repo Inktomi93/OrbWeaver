@@ -1,0 +1,8 @@
+{
+  "moves": [
+    {
+      "row": "packages/contracts/src/prose/slot.ts:resolveFrom",
+      "to": "packages/server/src/primitives/prose/slot.ts"
+    }
+  ]
+}

@@ -35,6 +35,9 @@ export interface Home {
 /** A settled home and the production files outside contracts that read it, through any leaving caller. */
 export interface Placed extends Home {
   readonly files: readonly string[];
+  /** The server area below the domain door a one-domain row lands in ({@link belowDoor}), which is where it reads what
+   *  it calls from; absent when it lands where its home names. */
+  readonly lands?: string;
 }
 
 /** Who reads a declaration once its contracts callers settle. */

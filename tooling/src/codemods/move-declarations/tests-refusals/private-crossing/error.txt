@@ -1,1 +1,1 @@
-private-crossing: packages/server/src/domain/gallery/persistence/gallery.ts would import OwnedAssetRow, private to
+private-crossing: packages/server/src/infra/gallery/persistence/gallery.ts would import OwnedAssetRow, private to
