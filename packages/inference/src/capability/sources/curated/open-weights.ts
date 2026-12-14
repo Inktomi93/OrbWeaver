@@ -1,5 +1,5 @@
 // Curated capability rows — open-weight families a user serves on vLLM or another OpenAI-compatible server. Re-parsed at
-// load through `capabilityOverrideSchema`, the schema plugin and admin rows use. File order is composition order.
+// load through `capabilityOverrideSchema`, the schema the curated and measured row modules and the serving-tag overlays parse through. File order is composition order.
 //
 // vLLM calls tools only when started with `--enable-auto-tool-choice` and the family's `--tool-call-parser`, and no
 // production route states either: `/v1/models` carries no tool field, and `/server_info` answers only under

@@ -1,4 +1,4 @@
-// @subject packages/server/src/entry/http/app.ts
+// @subject packages/server/src/entry/compose/http-app.ts
 import type { AuthMode } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, AUTH_MODES } from "@orb/contracts/identity";
 import { IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";

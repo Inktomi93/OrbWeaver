@@ -39,6 +39,7 @@ packages/server/src/entry/
 │   ├── services.ts           constructs every domain service with its Context; the injection graph —
 │   │                         incl. `roleClientsFor(funderUserId)`, the runtime's PER-CALL fold over
 │   │                         connection_bindings (Tier-3b §"The composition seam"; no boot-time binding)
+│   ├── http-app.ts           builds the Hono app over the composed graph (`createHttpApp`)
 │   ├── chat.ts               the chat domain's slice of the graph
 │   ├── workload-contributions.ts  spreads every domain's WorkloadContribution factory into ONE exhaustive
 │   │                         registry (D117; D4 superseded)
@@ -47,6 +48,8 @@ packages/server/src/entry/
 │   ├── room-reach.ts         cross-feature event-emit wiring (the entity→room reach table: a DomainEvent →
 │   │                         a live-only roomEntityChanged per reached room)
 │   └── portability.ts        import/export composition wiring
+├── contract/                 the shapes compose, boot and http share: `ServicesDeps`/`ServicesResult`, the
+│                             sessions crypto, the id minter, the owner claim URL
 ├── http/                     non-tRPC registrars (compose domain + infra + auth)
 │   ├── blob.ts               GET /blob/… (+ ?w=&f=webp variant transform via the infra/image op)
 │   ├── upload.ts             multipart asset + card-file import routes (delegates to import/run-profile-import — D3)
@@ -64,6 +67,8 @@ packages/server/src/entry/
 ```
 
 Inventory lists are illustrative — the tree on disk is the truth.
+
+The folders form one order: compose builds boot and http, and all three read `contract/`. `http/` and `contract/` never read a root file. Policy `server-entry-no-folder-cycle` and policy `server-entry-edge-below-root` refuse a back edge.
 
 ## Runtime dependencies
 

@@ -21,7 +21,7 @@ import { createCaptionImage, createImageProviderOps, createImageryInstructions, 
 import { createSpendBatchWiring } from "#domain/spend";
 import type { ToolUseService } from "#domain/tool-use";
 import type { ScopedEgress } from "#infra/network";
-import { minter } from "./minter.ts";
+import { minter } from "../contract/minter.ts";
 
 // The chat room reads and the settings read are their owners' own members, picked so a call through them resolves there.
 export interface ImageryComposeDeps

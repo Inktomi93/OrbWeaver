@@ -70,9 +70,9 @@ import type { WorldInfoExportAssemblyContext } from "#domain/world-info";
 import type { Logger } from "#foundation/observability";
 import { createOperatorImportPort, createStagedImportPort, extractZip, readStagedManifest, stageDirectory, writeImportReportFile } from "#infra/storage";
 import type { LiveBuses } from "#transport/trpc";
+import { minter } from "../contract/minter.ts";
 import { runProfileDirImport } from "../import/index.ts";
 import { createChatOwnerReads } from "./chat-owner-reads.ts";
-import { minter } from "./minter.ts";
 import type { PortabilityDeps } from "./portability.ts";
 import { buildPortabilityRegistry } from "./portability.ts";
 

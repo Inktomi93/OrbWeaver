@@ -101,6 +101,7 @@ import type { ChatService } from "#domain/chat";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import { hasCsrfHeader } from "#infra/auth";
+import type { TurnEndedFeed } from "../contract/services.ts";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 import { CARD_FRAME_CEILINGS, createFrameHandleStore, FRAME_HANDLE_SHAPE, FRAME_HANDLE_TTL_MS } from "./frame-handle-store.ts";
 import type { OwnPolicyRegistrar, OwnPolicyReply } from "./security-headers.ts";
@@ -122,7 +123,7 @@ export interface CardFrameDeps {
    *  switch, exactly as lowering the author's step does. A rejection reads as no. */
   readonly viewerRunsCardScripts: (viewer: Principal) => Promise<boolean>;
   /** Hears each turn that ends in a room, completed or aborted; returns the unsubscribe. */
-  readonly onTurnEnded: (listener: (chatId: ChatId) => void) => () => void;
+  readonly onTurnEnded: TurnEndedFeed;
   readonly now: Clock;
   readonly logger: Logger;
   /** Registers the served document's route, writes its policy and steps the app policy aside for its path. */

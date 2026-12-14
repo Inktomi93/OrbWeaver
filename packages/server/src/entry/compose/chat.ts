@@ -5,29 +5,14 @@
 // offline, so no request Principal exists). Two bridges: role-irrelevant ops use the cheap synthetic
 // `hostPrincipal`; role-sensitive ops (owner-gates) use the injected `resolveHostPrincipal`.
 
-import type {
-  ClaimChatOp,
-  DetachRpgPointer,
-  GetMembership,
-  GetPendingUserText,
-  LoadHostChatBookEntries,
-  PermitsRoomHost,
-  RequestTurnOp,
-  ResolveCanonWindow,
-  ResolveNextTurnAskOp,
-  ResolveRegexSources,
-  ResolveRpgCardCorpus,
-  ResolveRpgParticipants,
-  SetRpgPointer,
-} from "@orb/contracts/chat";
+import type { LoadHostChatBookEntries, RequestTurnOp, ResolveRegexSources } from "@orb/contracts/chat";
 import { SIGNUP_INVITES_MINTABLE } from "@orb/contracts/chat";
 import type { AuthMode, Can, Principal } from "@orb/contracts/identity";
 import { handleSchema } from "@orb/contracts/identity";
 import type { ResolvePersonasForParticipants } from "@orb/contracts/persona";
-import type { UserIntent } from "@orb/contracts/preset";
 import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import type { DatabaseHandle } from "@orb/db/wiring";
-import type { ChatSendAsk, ProviderExecutor, Resolved, WordedIntentOp } from "@orb/inference";
+import type { ProviderExecutor, WordedIntentOp } from "@orb/inference";
 import type { IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
@@ -40,21 +25,17 @@ import { createTurnGlobalVariableOps } from "#domain/automation";
 import type { CharacterService } from "#domain/character";
 import { createCharacterRoomProjections, createCopyHandoffCards, createLoadSeatCards } from "#domain/character";
 import type {
-  BeginGenerationObservation,
   ChatAssemblyContext,
   ChatInferenceDeps,
-  ChatRoomInputs,
   ChatService,
   ChatServiceDeps,
   ChatWorkloadDeps,
   EmitDurableChatEventOp,
   ImageRefAssets,
   MemoryRecallRecorder,
-  PostNarratorMessage,
   PresenceReadOp,
   PromptCacheMinDepthOp,
   PromptTransformRegistry,
-  ResolveChatPresetParamsOp,
   SignupInviteDeps,
   SignupInviteOps,
 } from "#domain/chat";
@@ -102,7 +83,6 @@ import type { PluginMacroRegistry } from "#domain/plugin";
 import type { PresetService } from "#domain/preset";
 import { createLoadOptionalPreset } from "#domain/preset";
 import { createCopyHandoffRegexScripts, createCountHandoffRegexScripts, createDetachHandoffRegexScripts } from "#domain/regex";
-import type { RpgAssemblyContext } from "#domain/rpg";
 import type { SearchService } from "#domain/search";
 import { withRetrievalDegrade } from "#domain/search";
 import type { SessionsService } from "#domain/sessions";
@@ -119,9 +99,10 @@ import { createRegexTest, openRegexPass, REGEX_TEXT_PASS_BUDGET_MS, regexHistory
 import { captureUserRole } from "#primitives/role-data";
 import type { LiveBuses } from "#transport/trpc";
 import { mintPrincipal } from "../auth/principal-mint.ts";
+import { minter } from "../contract/minter.ts";
+import type { ChatRpgOps } from "../contract/services.ts";
 import { createChatOwnerReads } from "./chat-owner-reads.ts";
 import { createReactToolDefinition } from "./chat-tools.ts";
-import { minter } from "./minter.ts";
 
 export const createSignupMinterCheck = createAdminSignupMinterCheck;
 const createTurnPersonaResolver = domainCreateTurnPersonaResolver;
@@ -252,57 +233,7 @@ export interface ChatComposeResult extends AsyncDisposable {
   readonly emitBusEvent: EmitDurableChatEventOp;
   /** The generic chat ops domain/rpg receives by injection — built over chat's own
    *  ctx here (chat never learns rpg). Wired onto `RpgContext.chat` at the rpg compose block. */
-  readonly rpgChatOps: {
-    readonly beginGenerationObservation: BeginGenerationObservation;
-    readonly getMembership: GetMembership;
-    /** The host gate the campaign import asks before it writes a game onto a claimed room. */
-    readonly permitsRoomHost: PermitsRoomHost;
-    readonly postNarratorMessage: PostNarratorMessage;
-    readonly getPendingUserText: GetPendingUserText;
-    /** The opaque pointer write — `createGame`, the `updateConfig` engaged toggle and the game fork call it. */
-    readonly setRpgPointer: SetRpgPointer;
-    /** The host's heal of a pointer whose game is gone; it claims the room with the host's admission. */
-    readonly detachRpgPointer: DetachRpgPointer;
-    /** The husk→real transition (R0), the chat service's own instance: every rpg host write claims its room. */
-    readonly claimChat: ClaimChatOp;
-    /** The roster projection — the tracker view's roster ∪ sheets source. */
-    readonly resolveRpgParticipants: ResolveRpgParticipants;
-    /** The room's next turn's ask, by the turn's own rule: the one door a pre-turn read of that turn's route asks
-     *  through. */
-    readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, ChatSendAsk>;
-    /** The chat's PRESENT host userId (role='host', D19) when that host consents (present and enabled) — the
-     *  human whose connection a member's game read judges. Resolved by ROLE, never join order (a handoff swaps
-     *  roles in place — the first-joined human is NOT the host). `null` = a hostless room or a disabled host, so a
-     *  member's read never resolves a disabled account's connection. */
-    readonly resolveConsentingHostUserId: RpgAssemblyContext["resolveRoomFunder"];
-    /** The DEEP canon-window read (crunchy-cluster §1.3) — the `resyncFromStory` host verb's story feed, sharing
-     *  the engine's transcript projection (chat owns canon reads; rpg reads no chat table). */
-    readonly resolveCanonWindow: ResolveCanonWindow;
-    /** The BORN-STATE corpus read (the host `populateFromCharacter` round): one roster character's card prose
-     *  + the room's opening line (chat owns the card + canon reads; rpg reads no table). */
-    readonly resolveCardCorpus: ResolveRpgCardCorpus;
-    /** The chat's ACTIVE-preset user macros (WAVE MU) — the same resolution the picks pane reads, so the GM
-     *  console's shadow gloss names the exact defs a game macro would shadow (chat owns preset resolution for
-     *  a chat; rpg re-deriving it would be a second home for the rule). */
-    readonly resolvePromptUserMacros: RpgAssemblyContext["resolvePresetUserMacros"];
-    /** The id of the preset `resolvePromptUserMacros` read, for imagery's macro source attribution. */
-    readonly resolvePromptPresetId: ChatRoomInputs["resolvePromptPresetId"];
-    /** The chat's GM-PRESET prose overrides (PROSE-1 S4) — what the two rpg HOST DOORS (`resyncFromStory`,
-     *  `populateFromCharacter`) resolve their extraction prose through. Chat owns preset resolution AND the
-     *  GM-voice redirect; rpg reads no preset table, and re-deriving either here would be a second home for
-     *  both rules.
-     *
-     *  TWO ARMS, TWO INVOCATION CLASSES — that difference is why this is not a duplicate of the turn path and
-     *  must not be "unified" with it. A post-commit state ROUND rides the CAPTURED view its own turn already
-     *  resolved (`RpgTurnContext.prose`): it runs AFTER that turn's prompt was assembled, so a second
-     *  resolution moment there could disagree with the very prompt it is extracting from — a divergence by
-     *  construction, ruled out. A VERB DOOR has no first resolution to diverge from; the consenting human
-     *  clicked a button and this IS the moment, exactly as `resolvePromptUserMacros` is for the picks pane. */
-    readonly resolveChatPresetProse: ChatRoomInputs["resolveChatPresetProse"];
-    /** The same ladder's generation params, the one home of the room's Max context: a send on the room's chat
-     *  connection outside the turn applies it with `withPresetWindow`, so it runs the window the turn sends. */
-    readonly resolveChatPresetParams: (...args: Parameters<ResolveChatPresetParamsOp>) => Promise<UserIntent>;
-  };
+  readonly rpgChatOps: ChatRpgOps;
   /** The D50 PromptTransform registrar — surfaced so automation's rule lifecycle
    *  + the plugin host `register`/`unregister` their `transform_draft` transforms onto the same list the
    *  turn pipeline applies. Zero registrants today (byte-identical no-op). */

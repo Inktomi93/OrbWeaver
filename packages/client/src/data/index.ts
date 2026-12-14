@@ -26,7 +26,6 @@ export {
 } from "./auth-config.ts";
 export type { ChatBusDeps } from "./bus/apply-chat-bus-event.ts";
 export { markTurnStopping, recoverTurnAfterStopFailure, releaseGhostHandover, useChatBusDeps } from "./bus/chat-bus-writes.ts";
-export { RECOVERY_RETRY_BACKOFF_MS } from "./bus/recovery-retry.ts";
 export { useBusRoom } from "./bus/use-bus-room.ts";
 export { useChatBus } from "./bus/use-chat-bus.ts";
 export { useOrbSocket } from "./bus/use-orb-socket.ts";
@@ -74,6 +73,7 @@ export { PICKER_FIRST_OPEN_BOX, PICKER_FIRST_OPEN_BOX_WITH_DOOR, skeletonLengthF
 export { SkeletonRows } from "./skeleton-rows.tsx";
 export { fetchStExportPreview } from "./st-export-preview.ts";
 export { completeReauth } from "./stale-session.ts";
+export { RECOVERY_RETRY_BACKOFF_MS } from "./stream/recovery-retry.ts";
 export { requireQueryBoundary, useSuspenseInfiniteQuery, useSuspenseQueries, useSuspenseQuery } from "./suspense-reads.ts";
 export type { Trpc, TrpcClient, TrpcReadError } from "./trpc.ts";
 export {

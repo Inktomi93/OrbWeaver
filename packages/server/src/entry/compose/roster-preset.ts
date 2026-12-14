@@ -20,7 +20,7 @@ import { createPersonaOwned } from "#domain/persona";
 import type { RosterPresetAssemblyContext, RosterPresetService } from "#domain/roster-preset";
 import { createRosterPresetService } from "#domain/roster-preset";
 import type { AuditWiring } from "#foundation/observability";
-import { minter } from "./minter.ts";
+import { minter } from "../contract/minter.ts";
 
 interface RosterPresetComposeInput {
   readonly idSource: IdSource;

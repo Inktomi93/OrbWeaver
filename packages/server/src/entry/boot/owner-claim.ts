@@ -10,7 +10,7 @@ import type { Logger, TraceRing } from "#foundation/observability";
 import { createDetachedSupervision } from "#foundation/observability";
 import type { OwnerClaimCode } from "#infra/auth";
 import { removeSecretFile, writeSecretFile } from "#infra/crypto";
-import { ownerClaimLoginUrl } from "../http/index.ts";
+import { ownerClaimLoginUrl } from "../contract/owner-claim-url.ts";
 
 /** What {@link announceOwnerClaim} reads, where it writes the URL, and where it prints the read command. */
 export interface OwnerClaimAnnouncement {

@@ -77,6 +77,7 @@ import type { RateLimiter } from "#src/transport/rate-limit.ts";
 import { createRateLimiter } from "#src/transport/rate-limit.ts";
 import type { LiveBuses, SocketRegistry } from "#transport/trpc";
 import { CSRF_EXEMPT_ROUTES, readSessionCookie } from "../auth/index.ts";
+import { configuredCallback, OIDC_LOGIN_ROUTE, OWNER_CLAIM_PARAM } from "../contract/owner-claim-url.ts";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 
 const PKCE_METHOD = "S256";
@@ -124,15 +125,12 @@ const LOGIN_BODY_MAX_BYTES = LOGIN_BODY_KIB * BYTES_PER_KIB;
 const SIGNUP_BODY_MAX_BYTES = SIGNUP_BODY_KIB * BYTES_PER_KIB;
 // A compact JWT fits comfortably; the cap bounds unauthenticated form parsing before signature validation.
 const OIDC_BACKCHANNEL_BODY_MAX_BYTES = OIDC_BACKCHANNEL_BODY_KIB * BYTES_PER_KIB;
-const OIDC_LOGIN_ROUTE = "/api/auth/oidc/login";
 const OIDC_CALLBACK_ROUTE = "/api/auth/oidc/callback";
 // D259 — the signed-out pending join: the surface the callback lands on, and its two same-origin routes.
 const OIDC_PENDING_JOIN_SURFACE = "/login?pendingJoin=1";
 const OIDC_PENDING_PREVIEW_ROUTE = "/api/auth/oidc/pending/preview";
 const OIDC_PENDING_CONFIRM_ROUTE = "/api/auth/oidc/pending/confirm";
 const INVITE_PARAM = "invite";
-// The owner claim: the login URL in the owner claim file carries the boot claim code under this name.
-const OWNER_CLAIM_PARAM = "ownerClaim";
 // A real invite token is 43 base64url chars. A longer param is carried as no invite, never hashed or stored.
 const INVITE_PARAM_MAX_CHARS = 128;
 const HANDLE_FIELD = "handle";
@@ -1066,31 +1064,6 @@ function requestHost(headers: Headers): string | null {
   const forwarded = headers.get("x-forwarded-host")?.split(",")[0]?.trim();
   const host = forwarded !== undefined && forwarded !== "" ? forwarded : headers.get("host");
   return host === null || host.length === 0 ? null : host;
-}
-
-const WEB_PROTOCOLS: readonly string[] = ["https:", "http:"];
-
-/**
- * The configured public callback: the first http(s) `OIDC_REDIRECT_URIS` entry. Its origin is where an off-allowlist
- * login is sent and where the boot claim URL points.
- *
- * SECURITY: configuration alone. No request value (Host, X-Forwarded-Host, the URL) reaches it, so a login started
- * from any origin is sent only to an origin the operator wrote down. Do not derive it from the request.
- */
-function configuredCallback(allowlist: readonly string[]): string | undefined {
-  return allowlist.find((uri) => URL.canParse(uri) && WEB_PROTOCOLS.includes(new URL(uri).protocol));
-}
-
-/** The owner claim URL the boot writes to the owner claim file: the OIDC login route on the configured origin, carrying `code`. Null
- *  when no http(s) callback URL is configured. */
-export function ownerClaimLoginUrl(allowlist: readonly string[], code: string): string | null {
-  const callback = configuredCallback(allowlist);
-  if (callback === undefined) {
-    return null;
-  }
-  const url = new URL(OIDC_LOGIN_ROUTE, callback);
-  url.searchParams.set(OWNER_CLAIM_PARAM, code);
-  return url.href;
 }
 
 /**

@@ -1,5 +1,5 @@
 // The curated capability rows — DATA (`*.ts` row modules in ONE schema, `capabilityOverrideSchema`, checked
-// at `tsc` through `satisfies` and parsed once at module load through the same zod a plugin row goes through).
+// at `tsc` through `satisfies` and parsed once at module load through `capabilityOverrideSchema`, the schema the curated and measured row modules and the serving-tag overlays parse through).
 // The compiler + matcher are shared with the measured tier (`../rows.ts` — the one place a row's `match.model`
 // regex is compiled). A row matches by model regex or id list, optionally narrowed
 // by provider / wire / api, because a live cell can be a function of (id × wire-shape), not of id alone. ALL matching

@@ -70,7 +70,7 @@ import type { WorkloadProgressBus, WorkloadService, WorkloadServiceContext } fro
 import { createWorkloadService } from "#domain/workloads";
 import type { AuditWiring, DebugRoutesOptions, DetachedSupervision, Logger, TraceRing } from "#foundation/observability";
 import type { LiveBuses } from "#transport/trpc";
-import { minter } from "./minter.ts";
+import { minter } from "../contract/minter.ts";
 import { createDeleteReachCapture, createRoomEntityFan } from "./room-reach.ts";
 import { createVisibleRoomsReader } from "./visible-rooms.ts";
 
