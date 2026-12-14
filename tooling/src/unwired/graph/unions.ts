@@ -62,8 +62,7 @@ import type { GraphLog } from "./options.ts";
 import { Resolver, unparenType, unwrap } from "./resolve.ts";
 import type { LiteralRole, ValueUse } from "./roles.ts";
 import { literalRole, valueUse } from "./roles.ts";
-import type { LensVisitor } from "./sites.ts";
-import { declarationNameOf, LensWalk, walkVisitors } from "./sites.ts";
+import { declarationNameOf } from "./sites.ts";
 import { productReader } from "./state.ts";
 import type { Origins, Spelled } from "./union-slots.ts";
 import {
@@ -81,6 +80,8 @@ import {
   switchPassThroughs,
   valueSlotOrigins,
 } from "./union-slots.ts";
+import type { LensVisitor } from "./walk.ts";
+import { LensWalk, walkVisitors } from "./walk.ts";
 
 const UNION_KINDS = ["unbuilt", "parsed"] as const;
 /** `unbuilt`: no production literal builds the member into a slot of its union. `parsed`: no production literal
