@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-12-14
 priority: P1
 challenge: B
 scores: 2,1,2,1,2
 area: tooling
+lane: wt/agent-a0f8798cfe95573db
 plan: package-and-domain-layering
 ---
 
