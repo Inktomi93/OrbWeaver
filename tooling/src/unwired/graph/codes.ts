@@ -1058,13 +1058,24 @@ function walkedAlone(world: NativeWorld, files: readonly string[]): CodeNodes {
 /** The nodes the codes scan reads: its own walk's, and the unions walk's its vocabulary tuples come from. */
 export interface CodesWalked {
   readonly codes: CodeNodes;
-  readonly unions: UnionNodes;
+  /** Null when the session rode no unions walk: the scan reads the unions on its own. */
+  readonly unions: UnionNodes | null;
 }
 
-/** The codes of the closed code vocabularies in packages/contracts, read off a built graph and its world. */
+/** {@link codesOf} over a built graph's files, for a session that rode no codes walk. */
 export function codesPass(graph: Graph, world: NativeWorld, judging: CodesJudging & { readonly walked?: CodesWalked }, log: GraphLog): CodesReport {
+  return codesOf(world, { ...judging, walked: judging.walked ?? { codes: walkedAlone(world, graph.files), unions: null } }, log);
+}
+
+/** The codes of the closed code vocabularies in packages/contracts, read off the session's merged program. */
+export function codesOf(world: NativeWorld, judging: CodesJudging & { readonly walked?: CodesWalked }, log: GraphLog): CodesReport {
   const run = new CodesRun(world);
-  const nodes = judging.walked?.codes ?? walkedAlone(world, graph.files);
+  const nodes =
+    judging.walked?.codes ??
+    walkedAlone(
+      world,
+      world.files.map((source) => world.fileOfSource(source)),
+    );
   // the unions lens's reading of this world when it ran first, else a reading of its own
   const reading = readUnionsOnGraph(world, log, judging.walked?.unions ?? null);
   const vocabularies = [...reading.tuples.filter((tuple) => inContracts(tuple.site.file)).map(tupleVocabulary), ...nodes.vocabularies];
