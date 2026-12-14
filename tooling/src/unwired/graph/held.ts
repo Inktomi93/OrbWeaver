@@ -71,14 +71,14 @@ type Part = string | readonly Text[];
 export type Texts = readonly Text[] | null;
 
 // One step into a value: any element of a list, one index of a tuple, one property, the value of a Map's entries, the
-// value of any property of an object, or `steps` taken any number of times, none included.
+// value of any property of an object, or any of `choices` taken any number of times in any order, none included.
 type Step =
   | { readonly kind: "element" }
   | { readonly kind: "index"; readonly at: number }
   | { readonly kind: "property"; readonly name: string }
   | { readonly kind: "map-value" }
   | { readonly kind: "value" }
-  | { readonly kind: "repeat"; readonly steps: Path };
+  | { readonly kind: "repeat"; readonly choices: readonly Path[] };
 type Path = readonly Step[];
 
 const ELEMENT: Step = { kind: "element" };
@@ -94,9 +94,14 @@ const ENTRY_VALUE: Step = { kind: "index", at: 1 };
 // without being computed again.
 //
 // A walk that returns to a node at a position that only grew in front of an open frame's, by steps X and entered
-// through the same call, is asked at X taken one or more times, then the frame's position: a list walked by `next`
-// holds the name at every depth. A position holds two or more X before their repeat as one, so the grown walk meets
-// its own position again and settles as a cycle; a structure X steps into ends where its literals end.
+// through the same call, is asked at X, then X taken any number of times, then the frame's position: a list walked by
+// `next` holds the name at every depth. X is the route back to the node, read off the position exactly as the route
+// built it, so no position is folded and a redirected position is never grown again: either would pass off part of a
+// route, or a set the repeat already holds, as a route. A growth over a position that is a run of its repeat's choices,
+// then that repeat, joins the repeat as one more choice, so such a position holds one repeat: a tree walked by `l` and
+// `r` in any order is asked at `(l|r)*`, and every growth comes back to finitely many positions. A route reads no step of
+// the position behind it, so any order of the choices is a route the walk can take; a structure they step into ends
+// where its literals end.
 //
 // The search visits the same expressions whatever the values: a template asks every span, a Map's `get` asks the callee
 // too, and a member read asks its object whatever its declarations hold, so a round reads only answers the search met. Each ask owns its walk: the asks of one batch run
@@ -271,8 +276,19 @@ function endsWith(path: Path, tail: Path): boolean {
   return offset >= 0 && tail.every((step, index) => JSON.stringify(step) === JSON.stringify(path[offset + index]));
 }
 
+const stepKey = (steps: Path): string => JSON.stringify(steps);
+
+// A repeat over `choices`, each held once, in one order, so equal sets give one key.
+function repeatOf(choices: readonly Path[]): Step {
+  return {
+    kind: "repeat",
+    choices: [...new Map(choices.map((choice) => [stepKey(choice), choice])).entries()].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([, choice]) => choice),
+  };
+}
+
 // The position a walk asks for `path` at node `at` when it grew in front of an open frame's there, entered through the
-// same call, by steps that hold no repeat: those steps one or more times, then the frame's position. Null otherwise.
+// same call, by steps that hold no repeat: those steps, then a repeat of them, then the frame's position. When the frame's
+// position is its own choices then a repeat of them, the steps join that repeat instead. Null otherwise.
 function grownPath(walk: Walk, at: string, path: Path): Path | null {
   const via = walk.calls.at(-1) ?? null;
   const [earlier] = (walk.open.get(at) ?? [])
@@ -282,22 +298,31 @@ function grownPath(walk: Walk, at: string, path: Path): Path | null {
     return null;
   }
   const steps = path.slice(0, path.length - earlier.path.length);
-  return steps.some(({ kind }) => kind === "repeat") ? null : [...steps, { kind: "repeat", steps }, ...earlier.path];
+  if (steps.some(({ kind }) => kind === "repeat")) {
+    return null;
+  }
+  const held = earlier.path.findIndex(({ kind }) => kind === "repeat");
+  const repeat = earlier.path[held];
+  // steps in front of the repeat that are no run of its choices came from elsewhere, so the growth repeats on its own
+  if (repeat?.kind !== "repeat" || !isRun(earlier.path.slice(0, held), repeat.choices)) {
+    return [...steps, repeatOf([steps]), ...earlier.path];
+  }
+  return [...steps, repeatOf([...repeat.choices, steps]), ...earlier.path.slice(held + 1)];
 }
 
-// `path` with the copies of a repeat's steps just before it held as one: X X X* is within X X*.
-function oneBeforeRepeat(path: Path): Path {
-  const at = path.findIndex(({ kind }) => kind === "repeat");
-  const repeat = path[at];
-  if (repeat?.kind !== "repeat" || repeat.steps.length === 0) {
-    return path;
+// Whether `steps` is a run of `choices`, each taken whole, in any order.
+function isRun(steps: Path, choices: readonly Path[]): boolean {
+  const reached = new Set([0]);
+  for (let at = 0; at < steps.length; at += 1) {
+    if (reached.has(at)) {
+      for (const choice of choices) {
+        if (choice.length > 0 && stepKey(steps.slice(at, at + choice.length)) === stepKey(choice)) {
+          reached.add(at + choice.length);
+        }
+      }
+    }
   }
-  const width = repeat.steps.length;
-  let from = at;
-  while (from >= width && endsWith(path.slice(0, from), repeat.steps)) {
-    from -= width;
-  }
-  return at - from > width ? [...path.slice(0, from), ...repeat.steps, ...path.slice(at)] : path;
+  return reached.has(steps.length);
 }
 
 // The head every name of an open template starts with: its fixed text up to the first span that holds a list, then a
@@ -443,7 +468,11 @@ export class HeldTexts {
   *#inValue(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
     const [first, ...rest] = path;
     if (first?.kind === "repeat") {
-      return union([yield* this.#at(node, rest, walk), yield* this.#at(node, [...first.steps, ...path], walk)]);
+      const found = [yield* this.#at(node, rest, walk)];
+      for (const choice of first.choices) {
+        found.push(yield* this.#at(node, [...choice, ...path], walk));
+      }
+      return union(found);
     }
     if (isArrayLiteralExpression(node)) {
       return yield* this.#inList(node.elements, path, walk);
@@ -582,18 +611,19 @@ export class HeldTexts {
   // call's returns. Each (node, position) is computed once per settling round, and settled once for every ask (Walk).
   *#follow(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
     const at = nodeKey(node);
-    const asked = oneBeforeRepeat(path);
-    const key = `${at}|${JSON.stringify(asked)}`;
+    const asked = `${at}|${JSON.stringify(path)}`;
     if (walk.settling !== null) {
-      const grownTo = walk.settling.member.grown.get(key);
-      return grownTo === undefined ? this.#settled(walk.settling.round, key) : yield* this.#follow(node, grownTo, walk);
+      const grownTo = walk.settling.member.grown.get(asked);
+      return this.#settled(walk.settling.round, grownTo === undefined ? asked : `${at}|${JSON.stringify(grownTo)}`);
     }
-    const grown = grownPath(walk, at, asked);
+    // a grown position is asked as it is: it is no route's position, so no growth is read off it again
+    const grown = grownPath(walk, at, path);
     if (grown !== null) {
       walk.cost.cuts += 1;
-      walk.frames.at(-1)?.grown.set(key, grown);
-      return yield* this.#follow(node, grown, walk);
+      walk.frames.at(-1)?.grown.set(asked, grown);
     }
+    const target = grown ?? path;
+    const key = grown === null ? asked : `${at}|${JSON.stringify(grown)}`;
     walk.frames.at(-1)?.reads.add(key);
     const kept = this.#final.get(key);
     if (kept !== undefined) {
@@ -607,7 +637,7 @@ export class HeldTexts {
       // the search's value of a member is never read: its set's rounds compute every member afresh
       return [];
     }
-    return yield* this.#search(node, asked, key, walk);
+    return yield* this.#search(node, target, key, walk);
   }
 
   // A member's value from the round before, else a settled answer.

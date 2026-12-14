@@ -287,6 +287,10 @@ const SETTLE_TREE = {
     "export type PeekOp = (id: string) => string;",
     // the control: tag, below regex, reads regex's op too, which no need of tag's can make lawful: held
     "export type LowOp = (id: string) => string;",
+    // regex's op reads its params, and world-info, at regex's rank, reads them too: world-info's need would make regex's
+    // file import its own rank, so they are held, beside the op that goes to regex's file
+    "export interface PeekParams {\n  readonly id: string;\n}",
+    "export type PeekTwo = (params: PeekParams) => string;",
     // chat's op and chat's need read it, two files at one rank, neither importing the other: held for a ruling
     "export interface Seat {\n  readonly id: string;\n}",
     "export type SeatOp = (seat: Seat, shared: Shared) => string;",
@@ -312,18 +316,18 @@ const SETTLE_TREE = {
   ].join("\n"),
   "packages/server/src/infra/frame.ts": `import type { HostFrame } from "../../../contracts/src/ops/settle.ts";\nexport const frameOf = (frame: HostFrame): string => frame.id;`,
   "packages/server/src/transport/ref.ts": `import type { WireRef } from "../../../contracts/src/ops/settle.ts";\nexport const refOf = (ref: WireRef): string => ref.id;`,
-  [`${DOMAIN}/regex/service.ts`]: service("regex", { ruleOp: "RuleOp", peekOp: "PeekOp", lowOp: "LowOp" }, "ops/settle.ts"),
+  [`${DOMAIN}/regex/service.ts`]: service("regex", { ruleOp: "RuleOp", peekOp: "PeekOp", lowOp: "LowOp", peekTwo: "PeekTwo" }, "ops/settle.ts"),
   [`${DOMAIN}/tag/low.ts`]: `import type { LowOp } from "${FROM_DOMAIN}/ops/settle.ts";\nexport const lowWith = (low: LowOp): string => low("id");`,
-  [`${DOMAIN}/world-info/peek.ts`]: `import type { PeekOp } from "${FROM_DOMAIN}/ops/settle.ts";\nexport const peekWith = (peek: PeekOp): string => peek("id");`,
+  [`${DOMAIN}/world-info/peek.ts`]: `import type { PeekOp, PeekParams } from "${FROM_DOMAIN}/ops/settle.ts";\nexport const peekWith = (peek: PeekOp, params: PeekParams): string => peek(params.id);`,
   [`${DOMAIN}/chat/service.ts`]: service("chat", { seatOp: "SeatOp" }, "ops/settle.ts"),
   [`${DOMAIN}/regex/needs.ts`]: [
     `import type { HostNeed } from "${FROM_DOMAIN}/chat/needs.ts";`,
     'export const regexHost: { readonly hostNeed: HostNeed } = { hostNeed: () => "" };',
   ].join("\n"),
   [`${DOMAIN}/chat/context.ts`]: [
-    `import type { LowOp, PeekOp, RuleOp } from "${FROM_DOMAIN}/ops/settle.ts";`,
+    `import type { LowOp, PeekOp, PeekTwo, RuleOp } from "${FROM_DOMAIN}/ops/settle.ts";`,
     `import type { HostNeed } from "${FROM_DOMAIN}/chat/needs.ts";`,
-    "export interface ChatContext {\n  readonly ruleOp: RuleOp;\n  readonly peekOp: PeekOp;\n  readonly lowOp: LowOp;\n  readonly hostNeed: HostNeed;\n}",
+    "export interface ChatContext {\n  readonly ruleOp: RuleOp;\n  readonly peekOp: PeekOp;\n  readonly lowOp: LowOp;\n  readonly peekTwo: PeekTwo;\n  readonly hostNeed: HostNeed;\n}",
   ].join("\n"),
   [`${DOMAIN}/rpg/context.ts`]: context("RpgContext", { seatOp: "SeatOp" }, "ops/settle.ts"),
   [`${COMPOSE}/root.ts`]: [
@@ -332,7 +336,7 @@ const SETTLE_TREE = {
     'import { chatService } from "../../domain/chat/service.ts";',
     'import { regexService } from "../../domain/regex/service.ts";',
     'import { regexHost } from "../../domain/regex/needs.ts";',
-    "export const chat: ChatContext = { ruleOp: regexService.ruleOp, peekOp: regexService.peekOp, lowOp: regexService.lowOp, hostNeed: regexHost.hostNeed };",
+    "export const chat: ChatContext = { ruleOp: regexService.ruleOp, peekOp: regexService.peekOp, lowOp: regexService.lowOp, peekTwo: regexService.peekTwo, hostNeed: regexHost.hostNeed };",
     "export const rpg: RpgContext = { seatOp: chatService.seatOp };",
   ].join("\n"),
 };
@@ -350,6 +354,8 @@ test("no placement makes a ports file import its own rank or above, a same-rank 
     "HostNeed packages/server/src/ports/chat.needs.ts",
     "LowOp low-reader tag",
     "PeekOp packages/server/src/ports/world-info.needs.ts",
+    "PeekParams low-reader world-info",
+    "PeekTwo packages/server/src/ports/regex.ts",
     "RuleOp packages/server/src/ports/regex.ts",
     "Seat needs-ruling packages/server/src/ports/chat.needs.ts | packages/server/src/ports/chat.ts",
     "SeatOp packages/server/src/ports/chat.ts",
