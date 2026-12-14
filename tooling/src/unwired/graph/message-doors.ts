@@ -43,7 +43,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
 import type { FunctionLike } from "../native.ts";
-import { declarationHome, isFunctionLike, NODE_TYPES, resolvedSymbol, returnsOf } from "../native.ts";
+import { declarationHome, isFunctionLike, NODE_TYPES, resolvedSymbol, returnsOf, walkNodes } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, Listener } from "../open-sends.ts";
 import { joinChases, pathText, receivedChase, sentChase } from "../open-sends.ts";
 import type { DeclKey } from "./decl-key.ts";
@@ -254,7 +254,7 @@ export class MessageDoors implements DoorCrossings {
   }
 
   /** A file's door sites, from its resolved name sites. */
-  file(sites: FileSites, symbols: readonly (NativeSymbol | undefined)[], resolved: readonly (readonly DeclKey[])[]): void {
+  *fileOf(sites: FileSites, symbols: readonly (NativeSymbol | undefined)[], resolved: readonly (readonly DeclKey[])[]): APIRequestGenerator<void> {
     for (const { target } of sites.urlModules) {
       const loads = this.#loads.get(sites.file) ?? new Set<string>();
       loads.add(target);
@@ -267,13 +267,12 @@ export class MessageDoors implements DoorCrossings {
     if (asked.length === 0) {
       return;
     }
-    const members = this.#state.batch(asked.map(({ node, symbol }) => this.#siteMember(node, symbol)));
+    const members = yield* allOf(asked.map(({ node, symbol }) => this.#siteMember(node, symbol)));
     const doors = asked.flatMap(({ node }, at) => {
       const member = members[at];
       return member === null || member === undefined ? [] : [{ member, node }];
     });
-    const state = this.#state;
-    state.batch(doors.map((site) => this.#site(site, sites)));
+    yield* allOf(doors.map((site) => this.#site(site, sites)));
   }
 
   // The door member a name site is: its symbol's, or for a member the declaring container takes from an interface it
@@ -518,14 +517,14 @@ export class MessageDoors implements DoorCrossings {
   *#references(fn: FunctionLike, symbol: NativeSymbol): APIRequestGenerator<readonly Node[]> {
     const { checker } = this.#state.world;
     const candidates: Node[] = [];
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       if (isIdentifier(node) && node.text === symbol.name) {
         candidates.push(node);
       }
-      node.forEachChild(visit);
+      return true;
     };
     if (fn.body !== undefined) {
-      visit(fn.body);
+      walkNodes([fn.body], visit);
     }
     const symbols = yield* allOf(candidates.map((node) => checker.getSymbolAtLocation.gen(node)));
     return candidates.filter((_, at) => symbols[at]?.id === symbol.id);
@@ -607,46 +606,64 @@ export class MessageDoors implements DoorCrossings {
   *#assignedTo(file: Node, symbol: NativeSymbol): APIRequestGenerator<readonly Node[]> {
     const { checker } = this.#state.world;
     const assignments: { readonly target: Node; readonly value: Node }[] = [];
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken) {
         const target = namePart(unwrapExpression(node.left));
         if (isIdentifier(target) && target.text === symbol.name) {
           assignments.push({ target, value: node.right });
         }
       }
-      node.forEachChild(visit);
+      return true;
     };
-    visit(file);
+    walkNodes([file], visit);
     const symbols = yield* allOf(assignments.map(({ target }) => checker.getSymbolAtLocation.gen(target)));
     return assignments.filter((_, at) => symbols[at]?.id === symbol.id).map(({ value }) => value);
   }
 
   /** Pair every send with the receivers its link names: a pair flows into the receiver's view, an unpaired send
    *  escapes, and an unpaired receiver is reported. */
+  /** Put the sends and receives in walk order, each file's by position. Call once every file's {@link MessageDoors.fileOf}
+   *  has settled: one batch settles them all, so they land in answer order, and a pairing must not depend on it. */
+  orderSites(): void {
+    const { world } = this.#state;
+    const rank = new Map(world.files.map((source, at) => [world.fileOfSource(source), at]));
+    const byPlace = (a: { readonly file: string; readonly at: number }, b: { readonly file: string; readonly at: number }): number =>
+      (rank.get(a.file) ?? 0) - (rank.get(b.file) ?? 0) || a.at - b.at;
+    this.#sends.sort(byPlace);
+    this.#receives.sort(byPlace);
+  }
+
   settle(flows: Flows): void {
     const paired = new Set<Receive>();
     const pairs = new Map<string, FlowPair[]>();
     const state = this.#state;
+    const asks: APIRequestGenerator<void>[] = [];
     for (const send of this.#sends) {
       const receivers = this.#receivers(send);
       for (const receive of receivers) {
         paired.add(receive);
-        const into = pairs.get(receive.file) ?? [];
-        into.push(...receive.views.map((slot) => ({ slot, value: send.value, site: receive.at })));
-        pairs.set(receive.file, into);
-        state.roleAll(state.slotMembers(receive.names.map((name) => ({ type: send.value, name }))).flat(), "read", receive.file, receive.at);
+        pairs.getOrInsert(receive.file, []).push(...receive.views.map((slot) => ({ slot, value: send.value, site: receive.at })));
+        asks.push(this.#namedReadsOf(send, receive));
       }
       // a send no receiver types goes on as an opaque hand-off does; a by-name read above still reads its member
       if (!receivers.some((receive) => receive.views.length > 0)) {
-        flows.escape(send.value, false, { file: send.file, at: send.at }, MESSAGE_SEND);
+        asks.push(flows.escapeOf(send.value, false, { file: send.file, at: send.at }, MESSAGE_SEND));
       }
     }
-    for (const [file, filePairs] of pairs) {
-      flows.link(filePairs, file);
-    }
+    // every send's reads and escapes settle in one batch, then every receiving file's pairs link in one batch
+    state.batch(asks);
+    flows.readyLinks();
+    state.batch([...pairs].map(([file, filePairs]) => flows.linkFileOf(filePairs, file)));
     for (const receive of this.#receives.filter((entry) => !paired.has(entry))) {
       this.unpaired.push({ file: receive.file, line: receive.line, door: receive.door });
     }
+  }
+
+  // The members a receiver reads off a send by name.
+  *#namedReadsOf(send: Send, receive: Receive): APIRequestGenerator<void> {
+    const state = this.#state;
+    const members = yield* state.slotMembersOf(receive.names.map((name) => ({ type: send.value, name })));
+    state.roleAll(members.flat(), "read", receive.file, receive.at);
   }
 
   // Whether a send's link reaches a receiver's: down from a loader to a module it loads, up from a module to a loader.

@@ -5,6 +5,7 @@ import { isLiteralTypeNode, isStringLiteral, isTypeAliasDeclaration, isTypeRefer
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { TypeFlags } from "@typescript/native/sync";
 import { BRAND_MAKERS, brandOfLabel, brandOfPhantomKeys, isPhantomKey, TYPE_ID_BRANDS } from "../../brand-names/index.ts";
+import { allOf, symbolsAtOf } from "../graph/resolve.ts";
 import type { NativeWorld } from "../native.ts";
 import { constituents, hasFlag } from "../native.ts";
 
@@ -26,13 +27,13 @@ const LITERAL: readonly number[] = [TypeFlags.StringLiteral, TypeFlags.TemplateL
 const hasAny = (flags: number, wanted: readonly number[]): boolean => wanted.some((flag) => hasFlag(flags, flag));
 
 /** The constraint of `castId`'s type parameter in this world, or null when the world does not hold the ids module. */
-export function brandConstraint(world: NativeWorld): Type | null {
+export function* brandConstraint(world: NativeWorld): APIRequestGenerator<Type | null> {
   const source = world.source(KIT_IDS);
   if (source === undefined) {
     return null;
   }
   const { checker } = world;
-  const [constraint] = world.batch([
+  const [constraint] = yield* allOf([
     (function* (): APIRequestGenerator<Type | undefined> {
       const module = yield* checker.getSymbolOfSourceFile.gen(source.fileName);
       const castId: NativeSymbol | undefined =
@@ -51,7 +52,7 @@ export function brandConstraint(world: NativeWorld): Type | null {
 /** The brands a world declares: each alias declared as a kit brand maker with a literal label, named by that label, the
  *  maker resolved by the checker to the kit ids module so a local generic of the same name declares nothing; and every
  *  `ID_PREFIX` entity. */
-export function brandDeclarations(world: NativeWorld): ReadonlySet<string> {
+export function* brandDeclarations(world: NativeWorld): APIRequestGenerator<ReadonlySet<string>> {
   const made = world.files.flatMap((file) =>
     file.statements.flatMap((statement) => {
       if (!(isTypeAliasDeclaration(statement) && isTypeReferenceNode(statement.type) && BRAND_MAKERS.has(statement.type.typeName.getText()))) {
@@ -63,7 +64,10 @@ export function brandDeclarations(world: NativeWorld): ReadonlySet<string> {
         : [];
     }),
   );
-  const makers = world.symbolsAt(made.map(({ maker }) => maker));
+  const makers = yield* symbolsAtOf(
+    world,
+    made.map(({ maker }) => maker),
+  );
   const declared = new Set(TYPE_ID_BRANDS);
   for (const [at, { label }] of made.entries()) {
     const site = makers[at]?.declarations[0];
@@ -102,9 +106,9 @@ export class TypeReader {
   }
 
   /** The facts of each type, in order. */
-  read(types: readonly Type[]): TypeFacts[] {
+  *readOf(types: readonly Type[]): APIRequestGenerator<TypeFacts[]> {
     const fresh = [...new Map(types.filter((type) => !this.#facts.has(type.id)).map((type) => [type.id, type])).values()];
-    const answers = this.#world.batch(fresh.map((type) => this.#factsOf(type)));
+    const answers = yield* allOf(fresh.map((type) => this.#factsOf(type)));
     for (const [at, type] of fresh.entries()) {
       this.#facts.set(type.id, answers[at] as TypeFacts);
     }

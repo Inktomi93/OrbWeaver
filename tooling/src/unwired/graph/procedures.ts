@@ -41,18 +41,18 @@ import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { DeliberateMark, Ledger, LedgerSplit, ScanLedger } from "../ledger.ts";
 import { rowEntries, splitScan } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
-import { declarationKeys, isPropertyName, lineOf, sameNode } from "../native.ts";
+import { childrenOf, declarationKeys, isPropertyName, lineOf, sameNode, walkNodes } from "../native.ts";
 import { browserFiles, isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
 import { declKeyOf } from "./coupled.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { TRPC_KEY_VERBS, TRPC_QUERY } from "./library-names.ts";
-import { unwrap } from "./resolve.ts";
+import { allOf, symbolsAtOf, unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RoleSite } from "./state.ts";
 import { productReader, SNAP_SOURCE } from "./state.ts";
 import type { CallerPath, Pattern, Request, RouteMethod, UrlNodes } from "./urls.ts";
-import { ANY_METHOD, asMethod, callerPath, fold, HONO_APP, honoMember, literalsOf, merged, requestsFrom, requestsOf } from "./urls.ts";
+import { ANY_METHOD, asMethod, callerPath, fold, HONO_APP, honoMember, literalsOf, merged, requestsFrom, requestsIn } from "./urls.ts";
 import type { LensVisitor } from "./walk.ts";
 import { LensWalk, walkVisitors } from "./walk.ts";
 
@@ -272,8 +272,8 @@ function* procedureType(world: NativeWorld, value: Expression): APIRequestGenera
 }
 
 // Every procedure in the router files, with the path its routers mount it under.
-function procedureInventory(world: NativeWorld, { members, variables }: ProcedureNodes): readonly ProcedureRecord[] {
-  const types = world.batch(members.map(({ value }) => procedureType(world, value)));
+function* procedureInventory(world: NativeWorld, { members, variables }: ProcedureNodes): APIRequestGenerator<readonly ProcedureRecord[]> {
+  const types = yield* allOf(members.map(({ value }) => procedureType(world, value)));
   const procedures = members.flatMap(({ member }, at) => {
     const type = types[at];
     return type === null || type === undefined ? [] : [{ member, type }];
@@ -282,7 +282,10 @@ function procedureInventory(world: NativeWorld, { members, variables }: Procedur
     const mount = types[at] === null ? mountOf(member) : null;
     return mount === null ? [] : [mount];
   });
-  const mountedSymbols = world.symbolsAt(routerNames.map((member) => unwrap(member.initializer)));
+  const mountedSymbols = yield* symbolsAtOf(
+    world,
+    routerNames.map((member) => unwrap(member.initializer)),
+  );
   // A router variable's declaration key to the record property that mounts it.
   const mounts = new Map<string, PropertyAssignment>();
   for (const [mount, symbol] of routerNames.map((member, at) => [member, mountedSymbols[at]] as const)) {
@@ -291,7 +294,7 @@ function procedureInventory(world: NativeWorld, { members, variables }: Procedur
     }
   }
   const variableKeys = new Map(
-    world.symbolsAt(variables).map((symbol, at) => [variables[at]?.parent, symbol === undefined ? [] : declarationKeys(symbol)] as const),
+    (yield* symbolsAtOf(world, variables)).map((symbol, at) => [variables[at]?.parent, symbol === undefined ? [] : declarationKeys(symbol)] as const),
   );
   // A record's mount path; `seen` holds the records already on it, so a mount cycle ends the path there.
   const pathOf = (record: Node, seen: ReadonlySet<string>): string => {
@@ -345,8 +348,8 @@ function* methodsOf(world: NativeWorld, fixed: RouteMethod | null, first: Expres
 
 // Every Hono route the production files register, one per path its registration can take: a call of a member hono's app
 // class declares, wherever the registrar sits. A member access names its member, so only a verb's name can be one.
-function routeInventory(world: NativeWorld, calls: readonly CallExpression[]): readonly RouteRecord[] {
-  const found = world.batch(
+function* routeInventory(world: NativeWorld, calls: readonly CallExpression[]): APIRequestGenerator<readonly RouteRecord[]> {
+  const found = yield* allOf(
     calls.map(function* (call): APIRequestGenerator<readonly RouteRecord[]> {
       const member = yield* honoMember(world, call);
       if (member === null || member.container !== HONO_APP || !Object.hasOwn(HONO_VERBS, member.name)) {
@@ -393,13 +396,13 @@ const NAMES_AT = new WeakMap<SourceFile, ReadonlyMap<number, Node>>();
 function nameAt(source: SourceFile, at: number): Node | undefined {
   const names = NAMES_AT.getOrInsertComputed(source, () => {
     const found = new Map<number, Node>();
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       if (node.pos < node.end && isPropertyName(node)) {
         found.set(node.pos, node);
       }
-      node.forEachChild(visit);
+      return true;
     };
-    source.forEachChild(visit);
+    walkNodes(childrenOf(source), visit);
     return found;
   });
   return names.get(at);
@@ -436,11 +439,11 @@ function productName(world: NativeWorld, file: string, at: number): Node | undef
 }
 
 // Each procedure's caller sites: a test's, a product call, or a product site that only builds a key.
-function tallyProcedures(
+function* tallyProcedures(
   world: NativeWorld,
   sites: ReadonlyMap<DeclKey, readonly RoleSite[]>,
   procedures: readonly ProcedureRecord[],
-): ReadonlyMap<ProcedureRecord, Tally> {
+): APIRequestGenerator<ReadonlyMap<ProcedureRecord, Tally>> {
   const tallies = new Map(procedures.map((procedure) => [procedure, emptyTally()] as const));
   const product: { readonly tally: Tally; readonly site: string; readonly name: Node }[] = [];
   for (const [procedure, tally] of tallies) {
@@ -454,7 +457,7 @@ function tallyProcedures(
       }
     }
   }
-  const keyed = world.batch(product.map(({ name }) => buildsKey(world, name)));
+  const keyed = yield* allOf(product.map(({ name }) => buildsKey(world, name)));
   for (const [at, { tally, site }] of product.entries()) {
     (keyed[at] === true ? tally.keys : tally.production).add(site);
   }
@@ -657,27 +660,27 @@ function proceduresVisitor(): LensVisitor<ProcedureNodes> {
 export const PROCEDURES_WALK = new LensWalk(proceduresVisitor);
 
 /** Every tRPC procedure and HTTP route of a built graph with no production caller. */
-export function proceduresOf(
+export function* proceduresOf(
   graph: Graph,
   world: NativeWorld,
   options: ProceduresOptions & { readonly urls?: UrlNodes },
   walked: ProcedureNodes | null = null,
-): ProceduresReport {
+): APIRequestGenerator<ProceduresReport> {
   const sources = graph.files.flatMap((file) => world.source(file) ?? []);
   // a shared walk enters every program file; the scan reads the graph's files alone, as its own walk does
   const graphFiles = new Set(graph.files);
   const inGraph = (node: Node): boolean => graphFiles.has(world.fileOfSource(node.getSourceFile()));
   const nodes = walked === null ? walkedAlone(world, sources) : graphNodes(walked, inGraph);
-  const procedures = procedureInventory(world, nodes);
-  const routes = routeInventory(world, nodes.verbCalls);
+  const procedures = yield* procedureInventory(world, nodes);
+  const routes = yield* routeInventory(world, nodes.verbCalls);
   const outside = new Map(outsideCallers(options.ledger).map((row) => [row.key, { row, at: [] as string[], calls: 0 }] as const));
   const browser = browserFiles(world.worldConfigs);
   const sends = (file: string): boolean => browser.has(file) || file.startsWith(SNAP_SOURCE) || !productReader(file);
   const { urls } = options;
   const requests =
     urls === undefined
-      ? requestsOf(world, sources, sends)
-      : requestsFrom(
+      ? yield* requestsIn(world, sources, sends)
+      : yield* requestsFrom(
           world,
           {
             functions: urls.functions.filter(({ fn }) => inGraph(fn)),
@@ -687,7 +690,7 @@ export function proceduresOf(
           sends,
         );
   const { credits, unplaced } = routeCredits(routes, requests);
-  const findings = [...judgeProcedures(tallyProcedures(world, graph.facts.roleSites, procedures), outside), ...judgeRoutes(routes, credits, outside)];
+  const findings = [...judgeProcedures(yield* tallyProcedures(world, graph.facts.roleSites, procedures), outside), ...judgeRoutes(routes, credits, outside)];
   const sorted = findings.toSorted((x, y) => x.file.localeCompare(y.file) || x.line - y.line || x.member.localeCompare(y.member));
   const { unwired, deliberate, judged, rejudge } = splitScan(sorted, "procedures", options);
   const rows = [...outside.values()];

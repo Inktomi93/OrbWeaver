@@ -198,6 +198,31 @@ test("a value published on the dev bridge is read through every member it holds"
   expect(judged("member-write-only")).toEqual([["Plain.p", expect.stringContaining(OUTSIDE_NOTES.read)]]);
 });
 
+// A computed key at the end of a script's chain reads every member below it, through what a member's call returns.
+// `Door` is declared on the global and never published, so only the scripts read it; `Door.unread` is the control no
+// script names.
+const DOOR = [
+  "export interface Leaf { readonly used: number; readonly spare: number }",
+  "export interface Far { readonly farSpare: number }",
+  "export interface Mid { readonly leaf: Leaf; readonly load: () => Promise<Far>; readonly extra: string }",
+  "export interface Door { readonly other: Mid; readonly unread: string }",
+  "declare global {",
+  "  var __chainDoor: Door | undefined;",
+  "}",
+];
+
+test("a computed key in a script's template after a global's chain reads every member below it", { timeout: 120_000 }, async ({ plantedTree }) => {
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the scan reads.
+  const template = "export const script = `globalThis.__chainDoor.other.${key}`;";
+  const scan = await graphScan(plantedTree, source([...DOOR, "declare const key: string;", template]));
+  expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Door.unread"]);
+});
+
+test("a computed key at a script chain's end reads what its members' calls return", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, source([...DOOR, 'export const script = "window.__chainDoor.other[k]";']));
+  expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Door.unread"]);
+});
+
 // A `typeof a.x` query names the member by key, as `T["x"]` does: a touch, never a read. `A.y` is the control nothing
 // names, and `B.x` shares `A.x`'s name with no query.
 test("a member a typeof query names is touched; a member of the same name on another type is not", { timeout: 120_000 }, async ({ plantedTree }) => {

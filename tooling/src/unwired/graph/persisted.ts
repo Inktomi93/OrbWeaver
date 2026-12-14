@@ -18,11 +18,12 @@ import { all } from "@typescript/native/sync";
 import { insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
 import { schemaTables } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
-import { propertyNamed } from "../native.ts";
+import { childrenOf, propertyNamed, walkNodes } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { libraryNames } from "./library-names.ts";
-import { Resolver } from "./resolve.ts";
+import type { Resolver } from "./resolve.ts";
+import { allOf } from "./resolve.ts";
 
 // Drizzle's column metadata member and the two facts read off it.
 const COLUMN_META = "_";
@@ -53,9 +54,9 @@ function* jsonData(world: NativeWorld, column: NativeSymbol): APIRequestGenerato
   return json && data !== undefined ? yield* checker.getTypeOfSymbol.gen(data) : undefined;
 }
 
-function jsonColumns(world: NativeWorld): readonly JsonColumn[] {
+function* jsonColumns(world: NativeWorld): APIRequestGenerator<readonly JsonColumn[]> {
   const { checker } = world;
-  const found = world.batch(
+  const found = yield* allOf(
     schemaTables(world).map(function* ({ binding, definition, columns }): APIRequestGenerator<readonly JsonColumn[]> {
       const table = yield* checker.getTypeAtLocation.gen(definition);
       const symbols = yield* all(...columns.map((name) => propertyNamed(checker, table, name.text)));
@@ -84,22 +85,22 @@ function* storedRows(world: NativeWorld, value: Type): APIRequestGenerator<reado
 
 // The value each production Drizzle store writes to a JSON column, with that column: the type of the stored row's member
 // of the column's name, whatever spelling built the row.
-function storedValues(world: NativeWorld, columns: readonly JsonColumn[]): readonly { readonly label: string; readonly value: Type }[] {
+function* storedValues(world: NativeWorld, columns: readonly JsonColumn[]): APIRequestGenerator<readonly { readonly label: string; readonly value: Type }[]> {
   const names = libraryNames(world);
   const stores: { readonly table: Node; readonly value: Node }[] = [];
   for (const file of world.files.filter((source) => isProduction(world.fileOfSource(source)))) {
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       // only a call can be a store; testing first spares the two empty lists every other node would allocate
       if (isCallExpression(node)) {
         stores.push(...storeWritesAt(node, names), ...insertSelectWritesAt(node, names));
       }
-      node.forEachChild(visit);
+      return true;
     };
-    file.forEachChild(visit);
+    walkNodes(childrenOf(file), visit);
   }
   const byTable = Map.groupBy(columns, ({ table }) => table);
   const { checker } = world;
-  const found = world.batch(
+  const found = yield* allOf(
     stores.map(function* ({ table, value }): APIRequestGenerator<readonly { readonly label: string; readonly value: Type }[]> {
       const json = byTable.get((yield* checker.getTypeAtLocation.gen(table)).id) ?? [];
       if (json.length === 0) {
@@ -141,12 +142,12 @@ interface Step {
 }
 
 // Every type reachable from `roots`, stepped once in batched rounds however many columns reach it, by type id.
-function stepsFrom(world: NativeWorld, roots: readonly Type[]): ReadonlyMap<number, Step> {
+function* stepsFrom(world: NativeWorld, roots: readonly Type[]): APIRequestGenerator<ReadonlyMap<number, Step>> {
   const steps = new Map<number, Step>();
   let frontier = roots;
   while (frontier.length > 0) {
     const fresh = [...new Map(frontier.filter(({ id }) => !steps.has(id)).map((type) => [type.id, type])).values()];
-    const stepped = world.batch(fresh.map((type) => stepOf(world, type)));
+    const stepped = yield* allOf(fresh.map((type) => stepOf(world, type)));
     for (const [at, type] of fresh.entries()) {
       const { members = [], next = [] } = stepped[at] ?? {};
       steps.set(type.id, { members, next: next.map(({ id }) => id) });
@@ -173,10 +174,10 @@ function reachedMembers(steps: ReadonlyMap<number, Step>, root: Type): ReadonlyM
 }
 
 /** Each member declaration a JSON column persists, with the `table.column` labels of the columns that persist it. */
-export function persistedMembers(world: NativeWorld): ReadonlyMap<DeclKey, readonly string[]> {
-  const columns = jsonColumns(world);
-  const roots = [...columns.map(({ label, data }) => ({ label, value: data })), ...storedValues(world, columns)];
-  const steps = stepsFrom(
+export function* persistedMembers(world: NativeWorld, resolver: Resolver): APIRequestGenerator<ReadonlyMap<DeclKey, readonly string[]>> {
+  const columns = yield* jsonColumns(world);
+  const roots = [...columns.map(({ label, data }) => ({ label, value: data })), ...(yield* storedValues(world, columns))];
+  const steps = yield* stepsFrom(
     world,
     roots.map(({ value }) => value),
   );
@@ -189,7 +190,7 @@ export function persistedMembers(world: NativeWorld): ReadonlyMap<DeclKey, reado
     }
   }
   const ids = [...symbols.keys()];
-  const decls = new Resolver(world).declarations([...symbols.values()]);
+  const decls = yield* resolver.declarationsOf([...symbols.values()]);
   const persisted = new Map<DeclKey, Set<string>>();
   for (const [at, id] of ids.entries()) {
     for (const decl of decls[at] ?? []) {

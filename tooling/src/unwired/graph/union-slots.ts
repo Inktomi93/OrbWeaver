@@ -152,7 +152,7 @@ import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, NodeHandle, 
 import { all, SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import type { Site } from "../classify.ts";
 import type { NativeWorld } from "../native.ts";
-import { constituents, hasFlag, nodeKey, propertyNamed, resolvedSymbol, sameNode } from "../native.ts";
+import { childrenOf, constituents, hasFlag, nodeKey, propertyNamed, resolvedSymbol, sameNode, walkNodes, walkTree } from "../native.ts";
 import { meaningOf, unparenType, unwrapExpression } from "./resolve.ts";
 import type { LiteralRole } from "./roles.ts";
 import { productReader } from "./state.ts";
@@ -233,14 +233,14 @@ function descendTo(world: NativeWorld, site: Site): Node | undefined {
     return undefined;
   }
   let found: Node | undefined;
-  const visit = (node: Node): void => {
+  walkNodes(childrenOf(source), (node) => {
     // a node's own start is at or past its full start, so a span that misses the site is skipped before the trivia scan
-    if (site.position >= node.pos && site.position < node.end && site.position >= node.getStart(source) && site.position < node.getEnd()) {
+    const holds = site.position >= node.pos && site.position < node.end && site.position >= node.getStart(source) && site.position < node.getEnd();
+    if (holds) {
       found = node;
-      node.forEachChild(visit);
     }
-  };
-  source.forEachChild(visit);
+    return holds;
+  });
   const start = found?.getStart(source);
   const quoted = found !== undefined && (isStringLiteral(found) || isNoSubstitutionTemplateLiteral(found)) && start === site.position - 1;
   return start === site.position || quoted ? found : undefined;
@@ -1679,19 +1679,18 @@ const spellingNodes = (root: Node): SpellingNodes =>
 // `also` sees every node the walk enters; an `as const` assertion's type is skipped, and it holds no access or reference.
 function referencedNames(root: Node, also: (node: Node) => void = () => undefined): readonly Identifier[] {
   const found: Identifier[] = [];
-  const visit = (node: Node): void => {
-    also(node);
-    if (isIdentifier(node) && !introducesName(node.parent, node)) {
-      found.push(node);
-    }
+  walkTree([root], {
+    top: null,
     // `as const` names no declaration
-    if (isAsExpression(node) && isConstType(node.type)) {
-      visit(node.expression);
-      return;
-    }
-    node.forEachChild(visit);
-  };
-  visit(root);
+    children: (node) => (isAsExpression(node) && isConstType(node.type) ? [node.expression] : childrenOf(node)),
+    enter: (node) => {
+      also(node);
+      if (isIdentifier(node) && !introducesName(node.parent, node)) {
+        found.push(node);
+      }
+      return null;
+    },
+  });
   return found;
 }
 
@@ -1889,7 +1888,7 @@ function* scopedAccesses(world: NativeWorld, accesses: readonly IndexedAccessTyp
         ? (yield* declaredSites(world, indexType.typeName)).flatMap((site) => bindings.get(siteKey(site))?.index ?? [])
         : [];
     const properties = (yield* keyNames(world, indexType)) ?? selected;
-    if (properties.length > 0 && !isUnder(access, foundKeys)) {
+    if (properties.length > 0 && !isUnder(access, foundKeys, access.getSourceFile())) {
       found.push(...properties.map((property) => ({ node: access.objectType, property, index: indexType })));
       foundKeys.add(nodeKey(access.objectType));
     }
@@ -1912,8 +1911,9 @@ function* containerArguments(world: NativeWorld, references: readonly TypeRefere
   return skipped;
 }
 
-// Whether the node or an ancestor has a key in `ancestors`; the keys are nodeKey's, spelled with the file read once.
-const isUnder = (node: Node, ancestors: ReadonlySet<string>): boolean => {
+// Whether the node or an ancestor up to `root` has a key in `ancestors`; the keys are nodeKey's, spelled with the file
+// read once. Every key sits under the spelling's root, so the walk stops there.
+const isUnder = (node: Node, ancestors: ReadonlySet<string>, root: Node): boolean => {
   if (ancestors.size === 0) {
     return false;
   }
@@ -1921,6 +1921,9 @@ const isUnder = (node: Node, ancestors: ReadonlySet<string>): boolean => {
   for (let at = node; !isSourceFile(at); at = at.parent) {
     if (ancestors.has(`${file}:${String(at.pos)}:${String(at.end)}:${String(at.kind)}`)) {
       return true;
+    }
+    if (sameNode(at, root)) {
+      return false;
     }
   }
   return false;
@@ -1936,7 +1939,7 @@ function* readSpelling(world: NativeWorld, spelling: Spelling, reading: Reading)
   const scoped = (yield* scopedAccesses(world, nodes.accesses, bindings)).map((access) => ({ ...access, bindings, positions }));
   const objects = new Set(scoped.flatMap(({ node, index }) => [nodeKey(node), nodeKey(index)]));
   const contained = reading === "slot" && !isNested(positions) ? yield* containerArguments(world, nodes.references) : new Set<string>();
-  for (const name of nodes.names.filter((candidate) => !(isUnder(candidate, objects) || isUnder(candidate, contained)))) {
+  for (const name of nodes.names.filter((candidate) => !(isUnder(candidate, objects, root) || isUnder(candidate, contained, root)))) {
     const reached = yield* expansionsOf(world, name);
     if (reading === "slot" && reached === null) {
       return null;
@@ -2048,16 +2051,16 @@ function* propertyStep(world: NativeWorld, scoped: ScopedTo, known?: readonly Si
 // Every string literal type a spelling writes, by site key; a `T["p"]` access is read scoped, so its literals are not
 // the spelling's own.
 function collectLiteralTypes(root: Node, into: Map<string, string>): void {
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isIndexedAccessTypeNode(node) && literalKeys(node.indexType) !== null) {
-      return;
+      return false;
     }
     if (isLiteralTypeNode(node) && isStringLiteral(node.literal)) {
       into.set(nodeKey(node.literal), node.literal.text);
     }
-    node.forEachChild(visit);
+    return true;
   };
-  visit(root);
+  walkNodes([root], visit);
 }
 
 // What a reach scoped to `property` leads to; a type the property cannot be found in is read whole, for its tuples only.
@@ -2526,19 +2529,19 @@ const isNamePath = (node: Expression): boolean => isIdentifier(node) || (isPrope
 // Reads in `body` spelled `text` that hand the whole value on, not the object of a deeper access.
 function sameValueReads(body: readonly Statement[], text: string): readonly Node[] {
   const found: Node[] = [];
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if ((isIdentifier(node) || isPropertyAccessExpression(node)) && isNamePath(node) && node.getText() === text) {
       const { parent } = node;
       const deeper = (isPropertyAccessExpression(parent) || isElementAccessExpression(parent)) && sameNode(parent.expression, node);
       if (!deeper) {
         found.push(isPropertyAccessExpression(node) ? node.name : node);
       }
-      return;
+      return false;
     }
-    node.forEachChild(visit);
+    return true;
   };
   for (const statement of body) {
-    visit(statement);
+    walkNodes([statement], visit);
   }
   return found;
 }

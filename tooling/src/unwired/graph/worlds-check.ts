@@ -37,7 +37,7 @@ import {
 import type { API, APIRequestGenerator, Checker, Diagnostic, Symbol as NativeSymbol, Program, Type } from "@typescript/native/sync";
 import { all, DiagnosticCategory, isRemoteNode, SymbolFlags, TypeFormatFlags } from "@typescript/native/sync";
 import { editorLineOf, readEditorText } from "../../floor/typescript/editor-lines.ts";
-import { hasFlag, lineOf, NativeWorld, startAPI } from "../native.ts";
+import { childrenOf, hasFlag, lineOf, NativeWorld, startAPI, walkNodes } from "../native.ts";
 import { MERGED_CONFIG, mergedOptionsConfigText, mergedWorlds, WorldConfigs } from "../worlds.ts";
 import { CompilerWatch } from "./compiler-watch.ts";
 
@@ -292,13 +292,13 @@ function shapesOf(root: string, world: NativeWorld, files: readonly string[]): R
       if (source === undefined) {
         continue;
       }
-      const visit = (node: Node): void => {
+      const visit = (node: Node): boolean => {
         if ((isInterfaceDeclaration(node) || isTypeAliasDeclaration(node) || isClassDeclaration(node)) && node.name !== undefined) {
           declared.push({ key: `${file}:${String(lineOf(node.name))} ${node.name.text}`, name: node.name });
         }
-        node.forEachChild(visit);
+        return true;
       };
-      source.forEachChild(visit);
+      walkNodes(childrenOf(source), visit);
     }
     const answers = world.batch(declared.map(({ name }) => membersOf(root, world, name)));
     for (const [at, { key }] of declared.entries()) {
@@ -423,13 +423,13 @@ function statementImports(world: NativeWorld, asks: readonly { readonly node: No
     const source = node.getSourceFile();
     const bindings = bindingsOf.getOrInsertComputed(source, () => importBindings(source));
     const identifiers: Identifier[] = [];
-    const visit = (child: Node): void => {
+    const visit = (child: Node): boolean => {
       if (isIdentifier(child) && bindings.has(child.text)) {
         identifiers.push(child);
       }
-      child.forEachChild(visit);
+      return true;
     };
-    visit(statementOf(node));
+    walkNodes([statementOf(node)], visit);
     return { source, bindings, identifiers };
   });
   const symbols = world.batch(names.flatMap(({ identifiers }) => identifiers.map((identifier) => world.checker.getSymbolAtLocation.gen(identifier))));

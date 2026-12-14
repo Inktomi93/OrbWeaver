@@ -23,6 +23,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
+import { walkNodes } from "../native.ts";
 import { ROUTE_METHODS } from "./library-names.ts";
 import { allOf, answer, symbolsAtOf, typesAtOf } from "./resolve.ts";
 import { keyLiterals } from "./sites.ts";
@@ -72,16 +73,11 @@ export class RouteParams {
     this.#state = state;
   }
 
-  /** Pair each hono route a file registers with its handlers' parameter reads. */
-  file(calls: readonly CallExpression[], file: string): void {
-    this.#state.batch([this.fileOf(calls, file)]);
-  }
-
-  /** {@link RouteParams.file} as a request generator, so a caller settles many files' routes in one batch. */
-  *fileOf(calls: readonly CallExpression[], file: string): APIRequestGenerator<void> {
+  /** Pair each hono route a file registers with its handlers' parameter reads: the parameters no handler reads, for
+   *  the caller to record in its file order. */
+  *fileOf(calls: readonly CallExpression[], file: string): APIRequestGenerator<readonly UnreadParam[]> {
     const routes = yield* this.#hono(calls, HONO_APP);
-    const unread = yield* allOf(routes.map((route) => this.#route(route, file)));
-    this.#state.unreadRouteParams.push(...unread.flat());
+    return (yield* allOf(routes.map((route) => this.#route(route, file)))).flat();
   }
 
   // The calls of a member hono's class `container` declares, with the member's name.
@@ -152,13 +148,13 @@ export class RouteParams {
       return "whole";
     }
     const calls: CallExpression[] = [];
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       if (isCallExpression(node)) {
         calls.push(node);
       }
-      node.forEachChild(visit);
+      return true;
     };
-    visit(fn.body);
+    walkNodes([fn.body], visit);
     const state = this.#state;
     // the context goes to code this pass does not follow, which may read any parameter
     const handed = calls.flatMap((call) => call.arguments.filter(isIdentifier));

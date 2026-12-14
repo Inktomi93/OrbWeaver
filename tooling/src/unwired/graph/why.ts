@@ -185,7 +185,7 @@ export class WhyTracker {
   }
 
   /** Each target's roles, judged against the walked declarations, by site: the order the build reached them in depends on
-   *  how its files were chunked. */
+   *  the order its batched passes settled in. */
   entries(decls: ReadonlyMap<DeclKey, DeclInfo>): readonly WhyEntry[] {
     const events = this.#events.toSorted(
       (a, b) => textOrder(a.key, b.key) || textOrder(a.file, b.file) || a.line - b.line || textOrder(a.role, b.role) || textOrder(a.via, b.via),

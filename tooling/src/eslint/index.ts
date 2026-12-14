@@ -41,6 +41,7 @@ import { PRINCIPAL_RULES } from "./principal.ts";
 import { privateClassMatchRule } from "./private-class-match.ts";
 import { queryStateLadderRule } from "./query-state-ladder.ts";
 import { rawIdRule } from "./raw-id.ts";
+import { recursiveTreeWalkRule } from "./recursive-tree-walk.ts";
 import { noPlatformThrowRule, refusalCodeLiteralRule } from "./refusal-code.ts";
 import { requiredSignalRule } from "./required-signal.ts";
 import { roleComparisonRule } from "./role-comparison.ts";
@@ -388,6 +389,7 @@ export function createOrbPlugin(options: {
       "closed-model-ids": closedModelIdsRule,
       "model-id-branch": modelIdBranchRule,
       "no-hand-cause-walk": noHandCauseWalkRule,
+      "no-recursive-tree-walk": recursiveTreeWalkRule,
       "unbracketed-host-judgement": unbracketedHostJudgementRule,
       "dialog-failure-via-owner": dialogFailureViaOwnerRule,
       "no-raw-id": rawIdRule,

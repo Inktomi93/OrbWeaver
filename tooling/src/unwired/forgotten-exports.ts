@@ -7,8 +7,32 @@ import type { ForeignTypes } from "../eslint/index.ts";
 import { derivedMembers, foreignTypes, isHandTyped, librarySources, placementOf } from "../eslint/index.ts";
 import type { LoadedWorld } from "./doors.ts";
 import { doorsOf, exportNameOf } from "./doors.ts";
+import { walkTree } from "./native.ts";
 import { lineOf } from "./port-targets.ts";
 import { isProduction } from "./worlds.ts";
+
+// A node's children in `ts.forEachChild`'s order.
+function tsChildren(node: ts.Node): readonly ts.Node[] {
+  const out: ts.Node[] = [];
+  // block body: a truthy callback result stops forEachChild
+  ts.forEachChild(node, (child) => {
+    out.push(child);
+  });
+  return out;
+}
+
+/** Each node of a TypeScript compiler tree from `root`, the root included and parents first, on {@link walkTree}'s
+ *  explicit stack: a body can nest deeper than the call stack. */
+export function eachTsNode(root: ts.Node, visit: (node: ts.Node) => void): void {
+  walkTree([root], {
+    top: null,
+    children: tsChildren,
+    enter: (node) => {
+      visit(node);
+      return null;
+    },
+  });
+}
 
 export interface ForgottenExport {
   readonly file: string;
@@ -101,9 +125,8 @@ function shapesOf(world: LoadedWorld): { readonly exported: readonly Declared[];
       if (declared !== null && isExported(declared.declaration)) {
         exported.push(declared);
       }
-      ts.forEachChild(node, visit);
     };
-    visit(source);
+    eachTsNode(source, visit);
   }
   return { exported, all };
 }

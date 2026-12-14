@@ -3,9 +3,10 @@
 // tests/tooling/unwired/all-lenses.int.test.ts proves each lens's rows over this tree; lens-cost.int.test.ts bounds
 // each lens's batches over it.
 import { plantedTsconfig } from "@orb/testkit/tooling";
+import { WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
 import type { AllReport, LensName } from "../../../tooling/src/unwired/index.ts";
-import { allGraph, LENSES } from "../../../tooling/src/unwired/index.ts";
-import { graphTree, LIB, tailwindcss, WORLD } from "./_planted.ts";
+import { allGraph, domGraph, LENSES } from "../../../tooling/src/unwired/index.ts";
+import { graphTree, hono, LIB, NODE_TYPES, REACT_TYPES, tailwindcss, tailwindVariants, WORLD, ZOD_MODULE } from "./_planted.ts";
 
 const DRIZZLE = [
   "export interface Column { primaryKey(): Column }",
@@ -184,17 +185,196 @@ export const cycledLensTree = (): Readonly<Record<string, string>> => ({ ...hook
 
 /** Each lens's compiler cost over the tree at `root`, every lens on one shared build in the `all` order. The session
  *  profiles wall time into `profileDir`, which turns on the compiler's own request count. */
-export async function lensCosts(root: string, profileDir: string): Promise<Pick<AllReport, "buildStats" | "lensStats">> {
-  const { buildStats, lensStats } = await allGraph({ root, ledger: [], log: () => undefined }, LENSES, { profile: { kinds: ["wall"], dir: profileDir } });
-  return { buildStats, lensStats };
+export async function lensCosts(root: string, profileDir: string): Promise<Pick<AllReport, "buildStats" | "lensStats" | "lensesStats">> {
+  const { buildStats, lensStats, lensesStats } = await allGraph({ root, ledger: [], log: () => undefined }, LENSES, {
+    profile: { kinds: ["wall"], dir: profileDir },
+  });
+  return { buildStats, lensStats, lensesStats };
 }
 
-/** Each named lens that sent the compiler more requests than its bound, with its count. A request is one round trip, a
- *  batch's page or a call outside any batch, so a walker that asks once per node grows it with the tree. */
-export function requestsOverBound(costs: Pick<AllReport, "lensStats">, bounds: Readonly<Partial<Record<LensName, number>>>): readonly string[] {
+// A walk pass's watch line: its name, then its `field=count` fields.
+const PASS_LINE = new RegExp(`^${WATCH} pass (\\S+) (.*)$`, "v");
+
+/** A walk pass's counts: the rounds it took and the asks the batch runner served from its memo. */
+export interface PassCounts {
+  readonly rounds: number;
+  readonly memoHits: number;
+}
+
+/** The counts of each walk pass of the graph build over the tree at `root`, by pass name, read off the build's watch
+ *  lines. */
+export async function passCounts(root: string, profileDir: string): Promise<ReadonlyMap<string, PassCounts>> {
+  const passes = new Map<string, PassCounts>();
+  const log = (line: string): void => {
+    const [, name, fields] = PASS_LINE.exec(line) ?? [];
+    if (name === undefined || fields === undefined) {
+      return;
+    }
+    const counts = new Map(fields.split(" ").map((field) => [field.slice(0, field.indexOf("=")), Number(field.slice(field.indexOf("=") + 1))]));
+    passes.set(name, { rounds: counts.get("rounds") ?? 0, memoHits: counts.get("memo-hits") ?? 0 });
+  };
+  await allGraph({ root, ledger: [], log }, ["graph"], { profile: { kinds: ["wall"], dir: profileDir } });
+  return passes;
+}
+
+/** The rounds each walk pass of the graph build asked over the tree at `root`, by pass name. */
+export async function passRounds(root: string, profileDir: string): Promise<ReadonlyMap<string, number>> {
+  return new Map([...(await passCounts(root, profileDir))].map(([name, { rounds }]) => [name, rounds]));
+}
+
+/** The compiler requests the graph build alone sends over the tree at `root`, profiled into `profileDir`. */
+export async function buildRequests(root: string, profileDir: string): Promise<number> {
+  const { buildStats } = await allGraph({ root, ledger: [], log: () => undefined }, ["graph"], { profile: { kinds: ["wall"], dir: profileDir } });
+  return buildStats.requests;
+}
+
+/** What one lens may ask over a tree: its requests, and the steps it asks in. */
+export interface LensBound {
+  readonly requests: number;
+  readonly steps: number;
+}
+
+/** Each named lens that asked more than its bound, with its counts. A request is one round trip, a batch's page or a
+ *  call outside any batch, and a step one round the lens asked in, so a walker that asks once per node grows both with
+ *  the tree. */
+export function requestsOverBound(costs: Pick<AllReport, "lensStats">, bounds: Readonly<Partial<Record<LensName, LensBound>>>): readonly string[] {
   return LENSES.flatMap((name) => {
     const bound = bounds[name];
-    const requests = costs.lensStats[name]?.requests;
-    return bound === undefined || (requests !== undefined && requests <= bound) ? [] : [`${name}: ${String(requests)} requests, bound ${String(bound)}`];
+    const cost = costs.lensStats[name];
+    if (bound === undefined || (cost !== undefined && cost.requests <= bound.requests && cost.rounds <= bound.steps)) {
+      return [];
+    }
+    return [`${name}: ${String(cost?.requests)} requests in ${String(cost?.rounds)} steps, bound ${String(bound.requests)} in ${String(bound.steps)}`];
   });
+}
+
+// One site for each walk pass that asks the compiler: a door read of a global, a route parameter, a whole module handed
+// on, a type predicate, a raw SQL write, a variant table, a zod twin and parse, an override, a hook tuple, a doc link, a
+// shorthand, a destructuring, a literal filling a typed slot, a tagged declaration, a string union spelled inline, a class
+// handed to a typed slot, a qualified doc link, a lookup keyed by a parameter, and a worker's messages each way.
+const PASSES = [
+  'import { Hono } from "hono";',
+  'import { useState } from "react";',
+  'import { tv } from "tailwind-variants";',
+  'import { z } from "zod";',
+  'import * as ids from "./ids-use.ts";',
+  "export interface Door { readonly opened: number }",
+  "declare global { var __passDoor: Door | undefined }",
+  "export const opened = globalThis.__passDoor?.opened;",
+  "export const app = new Hono();",
+  'app.get("/rows/:rowId", (c) => c.text(c.req.param("rowId")));',
+  "export const handed = { ids };",
+  "export interface Base { readonly label: string }",
+  "export interface Shape extends Base { readonly label: string; readonly size: number }",
+  "export type Mixed = { readonly label: string } & Base;",
+  'export const isShape = (value: unknown): value is Shape => typeof value === "object" && value !== null && "size" in value;',
+  'const tag = (parts: TemplateStringsArray): string => parts.join("");',
+  "export const statement = tag`UPDATE tags SET kind = 'k'`;",
+  'const button = tv({ variants: { size: { sm: "s", md: "m" } } });',
+  'export const small = button({ size: "sm" });',
+  "export interface Input { readonly title: string }",
+  "export const inputSchema = z.strictObject({ title: z.string() }) satisfies z.ZodType<Input>;",
+  "export const parsed = (raw: unknown): Input => inputSchema.parse(raw);",
+  "export const useCount = (): number => { const [count, setCount] = useState(0); setCount(count + 1); return count; };",
+  "/** Builds a {@link Shape}. */",
+  'export const label = "l";',
+  "export const labelled = { label };",
+  'const shape: Shape = { label: "a", size: 1 };',
+  "export const { size } = shape;",
+  "/** @deprecated read `size` */",
+  "export const width = shape.size;",
+  'export const pick = (mode: "near" | "far" | "gone"): number => (mode === "near" ? 1 : 2);',
+  'export const near = pick("near");',
+  "export const checked = (raw: unknown): number => (isShape(raw) ? raw.size : 0);",
+  "export const whole = ids;",
+  'export interface Sized { readonly measure: Shape["size"] }',
+  "export function twice(value: number): number { return value * 2; }",
+  "export interface Runner { run(): number }",
+  "export const runner: Runner = { run() { return twice(1); } };",
+  "export interface Extra { readonly extra: boolean }",
+  'export type Trio = Pick<Shape & Extra, "label" | "size" | "extra">;',
+  'export class Animal { speak(): string { return "a"; } }',
+  "export interface Speaker { speak(): string }",
+  "export const pet: Speaker = new Animal();",
+  "export interface Maker { readonly made: new () => Speaker }",
+  "export const maker: Maker = { made: Animal };",
+  "/** Reads {@link Mixed.label} and {@link Sized.measure.toFixed}. */",
+  "export const sized = 1;",
+  "const byKey = <K extends keyof Shape>(row: Shape, key: K): Shape[K] => row[key];",
+  'export const keyedSize = byKey(shape, "size");',
+].join("\n");
+
+// A worker the product starts and the module it loads: a message each way, which the message doors pair.
+const NODE_REFERENCE = '/// <reference types="node" />';
+const WORKER_PARENT = [
+  NODE_REFERENCE,
+  'import { Worker } from "worker_threads";',
+  "export interface Sent { readonly wanted: number; readonly spare: number }",
+  'const worker = new Worker(new URL("./passes-child.ts", import.meta.url));',
+  "const sent: Sent = { wanted: 1, spare: 2 };",
+  "worker.postMessage(sent);",
+  'worker.on("message", (value: { readonly reply: number }) => { void value.reply; });',
+].join("\n");
+const WORKER_CHILD = [
+  NODE_REFERENCE,
+  'import { parentPort } from "worker_threads";',
+  'parentPort?.on("message", (value: { readonly wanted: number }) => { void value.wanted; });',
+  "parentPort?.postMessage({ reply: 1, extra: 2 });",
+].join("\n");
+
+/** {@link scaledLensTree} with a file in the product package and each copy that gives every walk pass a site to ask
+ *  about, and the libraries those sites name. */
+export function passesTree(copies: number): Readonly<Record<string, string>> {
+  const products = [PRODUCT, ...Array.from({ length: copies }, (_, at) => `packages/copy${String(at)}/`)];
+  return {
+    ...scaledLensTree(copies),
+    ...hono(),
+    ...REACT_TYPES,
+    ...tailwindVariants(),
+    ...ZOD_MODULE,
+    ...Object.fromEntries(products.map((product) => [`${product}src/passes.ts`, PASSES])),
+    ...NODE_TYPES,
+    ...Object.fromEntries(products.map((product) => [`${product}src/passes-parent.ts`, WORKER_PARENT])),
+    ...Object.fromEntries(products.map((product) => [`${product}src/passes-child.ts`, WORKER_CHILD])),
+  };
+}
+
+// The fixpoint's asks of one copy, distinct from every other copy's: a global door of its own read through a member
+// chain in script text, and a list assigned into a member something pushes onto, so the element links back.
+const settledFile = (copy: number): string => {
+  const door = `__copyDoor${String(copy)}`;
+  return [
+    `export interface Opened${String(copy)} { readonly opened: number }`,
+    `export interface Door${String(copy)} { readonly inner: Opened${String(copy)} }`,
+    `declare global { var ${door}: Door${String(copy)} | undefined }`,
+    `export const script = "globalThis.${door}.inner.opened";`,
+    `export interface Context${String(copy)} { writes?: { readonly key: string }[] }`,
+    `export const setVar = (ctx: Context${String(copy)}): void => { ctx.writes?.push({ key: "k" }); };`,
+    `export interface Plane${String(copy)} { readonly writes: { readonly key: string }[] }`,
+    `export const render = (plane: Plane${String(copy)}): void => { const opts: Context${String(copy)} = {}; opts.writes = plane.writes; setVar(opts); };`,
+  ].join("\n");
+};
+
+/** {@link scaledLensTree} with a file in the product package and each copy whose fixpoint asks no other copy shares:
+ *  a fixpoint step that settles one copy's asks at a time grows its rounds with the copies. */
+export function settledTree(copies: number): Readonly<Record<string, string>> {
+  const products = [PRODUCT, ...Array.from({ length: copies }, (_, at) => `packages/copy${String(at)}/`)];
+  return { ...scaledLensTree(copies), ...Object.fromEntries(products.map((product, at) => [`${product}src/settled.ts`, settledFile(at)])) };
+}
+
+// The dom scan's end line: the scan's own rounds, its first `rounds=` field; a held gauge after it carries its own.
+const DOM_SCAN_LINE = new RegExp(`^${WATCH} scan dom end .*? rounds=(\\d+)\\b`, "v");
+
+/** The rounds the dom scan asks over the tree at `root`, read off its watch line. */
+export async function domRounds(root: string, profileDir: string): Promise<number> {
+  let rounds: number | undefined;
+  const log = (line: string): void => {
+    const [, count] = DOM_SCAN_LINE.exec(line) ?? [];
+    rounds = count === undefined ? rounds : Number(count);
+  };
+  await domGraph(root, log, { profile: { kinds: ["wall"], dir: profileDir } });
+  if (rounds === undefined) {
+    throw new Error("the dom scan logged no end line");
+  }
+  return rounds;
 }

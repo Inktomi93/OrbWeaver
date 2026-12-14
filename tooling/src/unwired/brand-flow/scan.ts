@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { SourceFile } from "@typescript/native/ast";
+import type { APIRequestGenerator } from "@typescript/native/sync";
 import type { BrandVerdict, Inflow } from "../../brand-names/index.ts";
 import { BrandTable, sharesBrand, siteBrand } from "../../brand-names/index.ts";
 import { TEST_WORLDS } from "../../floor/testing/test-world-names.ts";
@@ -309,25 +310,19 @@ function doubleCounted(keys: readonly string[]): number {
 /** The brand edges of `root` over the session's merged program `world`: its own files and the published SDK declarations
  *  it loads, then each brand-flow world the merge leaves out, opened one at a time over the files the merge does not
  *  hold. `plugins` are the plugin sources the optional inventory counts as production. */
-export function brandFlowOf(
-  root: string,
-  world: NativeWorld,
-  { plugins, log, syntax }: { readonly plugins: PluginSources; readonly log: (line: string) => void; readonly syntax: BrandSyntax },
-): BrandEdgeReport {
+export function* brandFlowOf(root: string, world: NativeWorld, { plugins, log, syntax, declarations }: BrandFlowAsk): APIRequestGenerator<BrandEdgeReport> {
   const sdk = publishedSdkSources(root);
   const merged = new Set(mergedWorlds(world.worldConfigs));
-  const declarations = world.programSources([...sdk].filter((file) => !world.has(file)));
   const worlds: WorldRecords[] = [];
   const homes = new Map<string, ReadonlySet<string>>();
-  const walk = (on: NativeWorld, home: ReadonlySet<string>, kept: readonly SourceFile[] = [], walked: BrandSyntax | null = null): void => {
-    const records = collectWorld(on, home, kept, walked);
+  const kept = (on: NativeWorld, home: ReadonlySet<string>, records: WorldRecords): void => {
     log(`${on.config}: files=${records.files} mints=${records.mints.length} widens=${records.widens.length} declarations=${records.declarations.length}`);
     worlds.push(records);
     homes.set(on.config, home);
   };
   const mergedHome = new Set([...world.files, ...declarations].map((source) => world.siteOf(source).file));
   // the merged program's syntax came from the shared walk, which handed the brand visitor every file of the program
-  walk(world, mergedHome, declarations, syntax);
+  kept(world, mergedHome, yield* collectWorld(world, mergedHome, declarations, syntax));
   const covered = new Set(mergedHome);
   for (const config of brandFlowWorlds(root).filter((each) => !merged.has(each))) {
     using apart = NativeWorld.open(root, config, sdk);
@@ -335,9 +330,27 @@ export function brandFlowOf(
     for (const file of home) {
       covered.add(file);
     }
-    walk(apart, home);
+    // an apart world asks its own compiler, so its walk settles in a batch of its own beside the merged world's round
+    const [records] = apart.batch([collectWorld(apart, home)]);
+    if (records !== undefined) {
+      kept(apart, home, records);
+    }
   }
   return joinWorlds({ worlds, homes, plugins });
+}
+
+/** What {@link brandFlowOf} reads beside the world: the published SDK declarations come from
+ *  {@link brandFlowDeclarations}, read before the batch the scan runs in. */
+export interface BrandFlowAsk {
+  readonly plugins: PluginSources;
+  readonly log: (line: string) => void;
+  readonly syntax: BrandSyntax;
+  readonly declarations: readonly SourceFile[];
+}
+
+/** The published SDK declaration files the merged program does not hold, loaded into it. */
+export function brandFlowDeclarations(root: string, world: NativeWorld): readonly SourceFile[] {
+  return world.programSources([...publishedSdkSources(root)].filter((file) => !world.has(file)));
 }
 
 // Every world's records joined into the report: the name table, the inflow each declaration receives, and the rows

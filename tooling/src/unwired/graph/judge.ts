@@ -44,6 +44,7 @@ import {
   skipTrivia,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
+import { all } from "@typescript/native/sync";
 import type { SendDestination } from "../boundaries.ts";
 import { OBSERVABILITY_SINKS } from "../boundaries.ts";
 import type { FieldPromise, PromiseField, SortEvidence, Verdict } from "../field-sort.ts";
@@ -52,8 +53,9 @@ import type { WalkScope } from "../files-scope.ts";
 import type { DeliberateMark, Ledger, LedgerSplit } from "../ledger.ts";
 import { isCoverEntry, splitRows } from "../ledger.ts";
 import type { LiteralEvidence, LiteralStage } from "../literal-hits.ts";
-import { literalStage, ownSiteKey, searchedWord } from "../literal-hits.ts";
+import { literalStageOf, ownSiteKey, searchedWord } from "../literal-hits.ts";
 import type { NativeWorld } from "../native.ts";
+import { childrenOf, walkNodes } from "../native.ts";
 import type { PluginSources } from "../plugin-surface.ts";
 import { isProduction, programsApart } from "../worlds.ts";
 import type { Analysis, Finding, MemberBucket } from "./analyse.ts";
@@ -64,7 +66,7 @@ import { declKeyParts } from "./decl-key.ts";
 import { declaredNameOf, nodeAt } from "./declared.ts";
 import { DRIZZLE_PACKAGE, DRIZZLE_RETURNING, libraryNames, TRPC_MUTATION, TRPC_OUTPUT, TRPC_SERVER } from "./library-names.ts";
 import { persistedMembers } from "./persisted.ts";
-import { Resolver, unwrap } from "./resolve.ts";
+import { allOf, Resolver, unwrap } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import { READS } from "./roles.ts";
 import type { DeclInfo } from "./sites.ts";
@@ -213,13 +215,15 @@ class Sources implements Disposable {
     return name;
   }
 
-  // The word each name node is searched by, each asked of the program its node came from.
-  words(names: readonly Node[]): readonly (string | null)[] {
+  // The word each name node is searched by, each asked of the program its node came from: the judge's own program in
+  // the batch the judge runs in, a program apart in a batch of its own.
+  *words(names: readonly Node[]): APIRequestGenerator<readonly (string | null)[]> {
     const worldOf = (name: Node): NativeWorld => this.#named.get(name) ?? this.#world;
     const words = new Map<Node, string | null>();
     for (const world of new Set(names.map(worldOf))) {
       const own = names.filter((name) => worldOf(name) === world);
-      const found = world.batch(own.map((name) => searchedWord(world, name)));
+      const asked = own.map((name) => searchedWord(world, name));
+      const found = world === this.#world ? yield* allOf(asked) : world.batch(asked);
       for (const [at, name] of own.entries()) {
         words.set(name, found[at] ?? null);
       }
@@ -355,7 +359,7 @@ function acknowledgingSites(world: NativeWorld): Acknowledging {
   const names = libraryNames(world);
   const trpcVerb = (name: Node, verb: string): boolean => isIdentifier(name) && name.text === verb && names.declaredBy(name, TRPC_SERVER);
   for (const file of world.files.filter((source) => isProduction(world.fileOfSource(source)))) {
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       const [schema] =
         isCallExpression(node) && isPropertyAccessExpression(node.expression) && trpcVerb(node.expression.name, TRPC_OUTPUT) ? node.arguments : [];
       let at: Node = node;
@@ -370,18 +374,22 @@ function acknowledgingSites(world: NativeWorld): Acknowledging {
       if (key !== undefined) {
         returning.push(key);
       }
-      node.forEachChild(visit);
+      return true;
     };
-    file.forEachChild(visit);
+    walkNodes(childrenOf(file), visit);
   }
   return { outputs, returning };
 }
 
 // The declarations of the one key of each one-key mutation output schema, read off the schema's `shape`, with each
 // key's `satisfies` twin: a twinned key is judged at its type's member.
-function acknowledgements(world: NativeWorld, facts: GraphFacts, outputs: readonly Node[]): ReadonlySet<DeclKey> {
+function* acknowledgements(
+  { world, resolver }: { readonly world: NativeWorld; readonly resolver: Resolver },
+  facts: GraphFacts,
+  outputs: readonly Node[],
+): APIRequestGenerator<ReadonlySet<DeclKey>> {
   const { checker } = world;
-  const keys = world.batch(
+  const keys = yield* allOf(
     outputs.map(function* (schema): APIRequestGenerator<NativeSymbol | undefined> {
       // zod declares `shape`: a library member, so no resolver lookup
       const shape = yield* checker.getPropertyOfType.gen(yield* checker.getTypeAtLocation.gen(schema), ZOD_SHAPE);
@@ -389,7 +397,7 @@ function acknowledgements(world: NativeWorld, facts: GraphFacts, outputs: readon
       return members.length === 1 ? members[0] : undefined;
     }),
   );
-  const own = new Set(new Resolver(world).declarations(keys).flat());
+  const own = new Set((yield* resolver.declarationsOf(keys)).flat());
   for (const [a, b] of facts.twins) {
     if (own.has(a)) {
       own.add(b);
@@ -413,8 +421,11 @@ function soleReturningKey(node: Node, names: ReturnType<typeof libraryNames>): P
 
 // The one key of each one-key `.returning({ key: column })` a Drizzle write answers with, and every member its value
 // fills on the way out: a RETURNING needs a column, and its caller counts the rows the write answered with.
-function returningAcknowledgements(world: NativeWorld, facts: GraphFacts, returning: readonly PropertyAssignment[]): ReadonlySet<DeclKey> {
-  const resolver = new Resolver(world);
+function returningAcknowledgements(
+  { world, resolver }: { readonly world: NativeWorld; readonly resolver: Resolver },
+  facts: GraphFacts,
+  returning: readonly PropertyAssignment[],
+): ReadonlySet<DeclKey> {
   const own: DeclKey[] = returning.map((key) => resolver.keyOf(key));
   // the answer stays one key only while each type it fills declares that one member: a wider row it lands in, such as
   // a table's row or a view, is data its own readers judge
@@ -437,6 +448,12 @@ function returningAcknowledgements(world: NativeWorld, facts: GraphFacts, return
     }
   }
   return out;
+}
+
+// Every member declaration an acknowledgement reads: a one-key mutation output's key, or a one-key RETURNING's.
+function* acknowledged(asking: { readonly world: NativeWorld; readonly resolver: Resolver }, facts: GraphFacts): APIRequestGenerator<ReadonlySet<DeclKey>> {
+  const sites = acknowledgingSites(asking.world);
+  return new Set([...(yield* acknowledgements(asking, facts, sites.outputs)), ...returningAcknowledgements(asking, facts, sites.returning)]);
 }
 
 // What a row's declaration's role sites give the report: the product's sites, and how many sites outside it use the data.
@@ -493,28 +510,34 @@ const sampleOf = (sites: readonly RoleSite[], sources: Sources): readonly string
     .slice(0, SAMPLE)
     .map(({ file, at }) => sources.located(file, at));
 
+/** What the member judge reads: the tree, its graph and analysis, the program, and the prefixes the run reports. */
+export interface MemberJudging {
+  readonly root: string;
+  readonly graph: Graph;
+  readonly analysis: Analysis;
+  readonly world: NativeWorld;
+  readonly scope?: WalkScope;
+  /** The run's one read of the plugin sources, when a run made one. */
+  readonly plugins?: () => PluginSources;
+}
+
 /** Judge the member buckets of `analysis`: split them by `rulings` (reading which items are open from `root`'s
  *  docs/work), sort each row, name where it is sent, and search every dead row's name over the tree. `scope` is the
  *  prefixes the run reports, null for the whole tree: a stale verdict is named only under them. */
-export function judgeMembers(
-  {
-    root,
-    graph,
-    analysis,
-    world,
-    scope = null,
-    plugins,
-  }: {
-    readonly root: string;
-    readonly graph: Graph;
-    readonly analysis: Analysis;
-    readonly world: NativeWorld;
-    readonly scope?: WalkScope;
-    /** The run's one read of the plugin sources, when a run made one. */
-    readonly plugins?: () => PluginSources;
-  },
+export function judgeMembers(judging: MemberJudging, rulings: MemberRulings): JudgedMembers {
+  const [judged] = judging.world.batch([judgeMembersOf({ ...judging, resolver: new Resolver(judging.world) }, rulings)]);
+  if (judged === undefined) {
+    throw new Error("member judge: the batch settled no judgement");
+  }
+  return judged;
+}
+
+/** {@link judgeMembers} inside a request generator, resolving through `resolver`, which the caller builds before its
+ *  batch. */
+export function* judgeMembersOf(
+  { root, graph, analysis, world, scope = null, plugins, resolver }: MemberJudging & { readonly resolver: Resolver },
   rulings: MemberRulings,
-): JudgedMembers {
+): APIRequestGenerator<JudgedMembers> {
   const { facts } = graph;
   using sources = new Sources(world);
   const members = declaredMembers(facts);
@@ -564,8 +587,12 @@ export function judgeMembers(
   const providerKeys = new Set(providerReceived.map(({ key }) => key));
   const received = [...sdkReceived, ...providerReceived];
   const judged = facted.filter(({ row }) => !providerKeys.has(row.key));
-  const words = sources.words(judged.map(({ name }) => name));
-  const persisted = persistedMembers(world);
+  // the three reads stand apart, so they share rounds
+  const [words, persisted, acknowledging] = yield* all(
+    sources.words(judged.map(({ name }) => name)),
+    persistedMembers(world, resolver),
+    acknowledged({ world, resolver }, facts),
+  );
   const sorted = judged.map(({ decl, info, row, name, promise, product, sends, tests }, at): Sorted => {
     // two walks can send one value from one site to one destination
     const sent = [...new Set(sends.flatMap((site) => sendLine(site, sources)))];
@@ -592,14 +619,12 @@ export function judgeMembers(
   const staged =
     control === undefined
       ? { rows: searched.map((row) => ({ ...row, literal: null })), stage: null }
-      : literalStage({ root, world, ...(plugins === undefined ? {} : { readPlugins: plugins }) }, searched, control);
+      : yield* literalStageOf({ root, world, ...(plugins === undefined ? {} : { readPlugins: plugins }) }, { rows: searched, control }, resolver);
   const literals = new Map(searched.map((row, at) => [row.key, staged.rows[at]] as const));
   const rows = sorted.map(({ known: _known, neverWritten: _neverWritten, word: _word, ...row }): MemberRow => {
     const searchedRow = literals.get(row.key);
     return { ...row, verdict: searchedRow?.verdict ?? row.verdict, literal: searchedRow?.literal ?? null };
   });
-  const sites = acknowledgingSites(world);
-  const acknowledging = new Set([...acknowledgements(world, facts, sites.outputs), ...returningAcknowledgements(world, facts, sites.returning)]);
   const acknowledgedKeys = new Set(judged.filter(({ decl, row }) => NEVER_READ.has(row.bucket) && acknowledging.has(decl)).map(({ row }) => row.key));
   const observedKeys = new Set(
     judged.filter(({ row, sends }) => !acknowledgedKeys.has(row.key) && NEVER_READ.has(row.bucket) && onlyObserved(sends)).map(({ row }) => row.key),
