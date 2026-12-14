@@ -786,6 +786,8 @@ function siteMark(site: number, scope: LinkScope): string {
   }
   return scope.narrowSites.has(site) ? NARROWED_MARK : "";
 }
+// One file's claims in a per-file claim map, made on its first claim.
+const claimsOf = (claims: Map<string, Set<number>>, file: string): Set<number> => claims.getOrInsertComputed(file, () => new Set());
 const NO_TALLY = { add: (): void => undefined, counts: new Map<string, number>() } as const;
 
 export class Flows {
@@ -795,10 +797,14 @@ export class Flows {
   readonly #deep = new Map<string, readonly DeclKey[]>();
   // The pairs walked, each once per file that hands it on: every file records its own roles and sites for a pair, so
   // what a file's link records never depends on which file the walk met first. A repeat walk asks only what the answer
-  // memo already holds.
-  readonly #done = new Set<string>();
+  // memo already holds. Each file keeps its claims as ids of keys held once for every file (#claimIds): a member pair's
+  // key spells its declarations' paths, and a copy of it per file was most of the link's heap.
+  readonly #claimIds = new Map<string, number>();
+  readonly #done = new Map<string, Set<number>>();
   // The member pairs a walk went below, by their declarations: another instantiation of one pair adds no new member.
-  readonly #doneMembers = new Set<string>();
+  readonly #doneMembers = new Map<string, Set<number>>();
+  // The check facts the link recorded, by their first member.
+  readonly #checked = new Map<DeclKey, Set<DeclKey>>();
   readonly #walkTrace: { record: number } | null;
   #reach: ProviderReach | undefined;
   // The value types handed into each string-indexed slot type, by `file|type id`: a literal key read through that type in
@@ -2377,10 +2383,11 @@ export class Flows {
     ];
     // each file claims its own pairs, so every file that hands a pair on keeps its own sites for it, whichever file
     // reached the pair first
+    const done = claimsOf(this.#done, file);
     const claimed = new Map(
       expanded.flatMap((pair) => {
-        const claim = `${this.#pairKey(pair, scope)}@${file}`;
-        return this.#isFresh(pair, claim) ? [[claim, pair] as const] : [];
+        const claim = this.#claimId(this.#pairKey(pair, scope));
+        return this.#isFresh(pair, claim, done) ? [[claim, pair] as const] : [];
       }),
     );
     const repeats = expanded.length - claimed.size;
@@ -2389,7 +2396,7 @@ export class Flows {
     this.#gauges.fresh += claimed.size;
     this.#gauges.repeat += repeats;
     for (const claim of claimed.keys()) {
-      this.#done.add(claim);
+      done.add(claim);
     }
     return yield* this.#memberPairsOf([...claimed.values()], scope);
   }
@@ -2454,8 +2461,8 @@ export class Flows {
     const checked = scope.checkSites.has(site);
     if (scope.narrowSites.has(site)) {
       // a narrowed member is the parameter's own: its reads are the parameter's, and it requires nothing of the caller
-      for (const slot of slots) {
-        this.#state.checks.push(...values.filter((value) => value !== slot).map((value) => [slot, value] as const));
+      for (const [slot, value] of slots.flatMap((each) => values.filter((other) => other !== each).map((other) => [each, other] as const))) {
+        this.#check(slot, value);
       }
       return;
     }
@@ -2465,12 +2472,21 @@ export class Flows {
           this.#state.flow(slot, value);
         }
         if (slot !== value && checked) {
-          this.#state.checks.push([value, slot]);
+          this.#check(value, slot);
         }
       }
     }
     if (slots.length === 0) {
       this.#state.roleAll(values, "read", file, site);
+    }
+  }
+
+  // A check fact once, however many files replay the member pair that makes it: a check carries no site.
+  #check(checked: DeclKey, against: DeclKey): void {
+    const seen = this.#checked.getOrInsertComputed(checked, () => new Set());
+    if (!seen.has(against)) {
+      seen.add(against);
+      this.#state.checks.push([checked, against]);
     }
   }
 
@@ -2618,9 +2634,20 @@ export class Flows {
     return out;
   }
 
-  #isFresh(pair: FlowPair, claim: string): boolean {
+  #isFresh(pair: FlowPair, claim: number, done: ReadonlySet<number>): boolean {
     const { slot, value } = pair;
-    return slot.id !== value.id && !isPrimitive(slot) && !isPrimitive(value) && !this.#done.has(claim);
+    return slot.id !== value.id && !isPrimitive(slot) && !isPrimitive(value) && !done.has(claim);
+  }
+
+  // A claim key's id, the same for every file that claims it.
+  #claimId(key: string): number {
+    const known = this.#claimIds.get(key);
+    if (known !== undefined) {
+      return known;
+    }
+    const id = this.#claimIds.size;
+    this.#claimIds.set(key, id);
+    return id;
   }
 
   // A slot with a string index signature takes the value's members it does not name as entries. An index signature whose
@@ -2773,15 +2800,16 @@ export class Flows {
     for (const { pair, slotDecls, valueDecls } of matched) {
       this.#memberFlow(slotDecls, valueDecls, scope, pair.site);
     }
+    const doneMembers = claimsOf(this.#doneMembers, file);
     const deeper = matched.flatMap(({ pair, member, slotDecls, deeper: below }) => {
       if (below === null) {
         return [];
       }
-      const key = `${below.key}${siteMark(pair.site, scope)}@${file}`;
-      if (this.#doneMembers.has(key)) {
+      const key = this.#claimId(`${below.key}${siteMark(pair.site, scope)}`);
+      if (doneMembers.has(key)) {
         return [];
       }
-      this.#doneMembers.add(key);
+      doneMembers.add(key);
       const path = memberPath(pair, member.name);
       return below.pair === null ? [] : [{ ...below.pair, site: pair.site, holder: slotDecls, ...(path === undefined ? {} : { path }) }];
     });

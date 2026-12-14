@@ -90,11 +90,14 @@ export class CompilerWatch implements Disposable {
    *  turn of its loop, and a synchronous run gives it none, so each closed compiler stays a defunct child until then. A
    *  compiler still running after {@link EXIT_WAIT_MS} was never closed, and is logged. */
   async reaped(log: (line: string) => void): Promise<void> {
-    const open = this.#started.filter(({ start }) => endOf(start.process) === null);
+    // a compiler's guard is stopped as its world closes it, and is reaped the same way
+    const open = this.#started
+      .flatMap(({ start }) => [start.process, ...(start.guard === undefined ? [] : [start.guard])])
+      .filter((child) => endOf(child) === null);
     if (open.length > 0) {
       const waited = new AbortController();
       await Promise.race([
-        Promise.all(open.map(({ start }) => once(start.process, "exit"))),
+        Promise.all(open.map((child) => once(child, "exit"))),
         delay(EXIT_WAIT_MS, undefined, { signal: waited.signal }).catch(() => undefined),
       ]);
       waited.abort();

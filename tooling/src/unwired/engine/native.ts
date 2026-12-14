@@ -78,7 +78,8 @@ import type {
 } from "@typescript/native/sync";
 import { API, all, isRemoteNode, SymbolFlags } from "@typescript/native/sync";
 import { isLibrarySource, packageNameOf } from "../../brand-names/index.ts";
-import { spawnedChild } from "../../floor/process/proc.ts";
+import type { ParentGuard } from "../../floor/process/proc.ts";
+import { killWithParent, spawnedChild } from "../../floor/process/proc.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import { moduleSpecifiers } from "../../floor/typescript/import-graph.ts";
 import { workspacePackageRoots } from "../../package-effects/index.ts";
@@ -98,10 +99,12 @@ const chunked = <T>(items: readonly T[]): readonly (readonly T[])[] =>
 /** The diagnostics channel every compiler process a world starts is published on, as a {@link CompilerStart}. */
 export const COMPILER_CHANNEL = "orbweaver:unwired:compiler";
 
-/** One compiler process a world started, and the config its program serves. */
+/** One compiler process a world started, the config its program serves, and the guard that kills it if this process
+ *  dies first (proc.ts killWithParent). */
 export interface CompilerStart {
   readonly process: ChildProcess;
   readonly config: string;
+  readonly guard?: ChildProcess;
 }
 
 /** The channel each compiler process is published on again, as a {@link CompilerEnding}, just before its API closes it. A
@@ -127,9 +130,11 @@ const CHILD_PROCESS_CHANNEL = "child_process";
 /** A message read off {@link COMPILER_CHANNEL} as the compiler start it is. */
 export function compilerStartOf(message: unknown): CompilerStart | undefined {
   const child = spawnedChild(message);
-  return child !== undefined && typeof message === "object" && message !== null && "config" in message && typeof message.config === "string"
-    ? { process: child, config: message.config }
-    : undefined;
+  if (!(child !== undefined && typeof message === "object" && message !== null && "config" in message && typeof message.config === "string")) {
+    return undefined;
+  }
+  const guard = "guard" in message ? spawnedChild({ process: message.guard }) : undefined;
+  return guard === undefined ? { process: child, config: message.config } : { process: child, config: message.config, guard };
 }
 
 /** A message read off {@link COMPILER_ENDING_CHANNEL} as the compiler ending it is. */
@@ -144,10 +149,12 @@ export function compilerEndingOf(message: unknown): CompilerEnding | undefined {
 // NativeWorld both close through dispose.
 class MeasuredAPI extends API {
   readonly #starts: readonly CompilerStart[];
+  readonly #guards: readonly ParentGuard[];
 
-  constructor(options: ConstructorParameters<typeof API>[0], starts: readonly CompilerStart[]) {
+  constructor(options: ConstructorParameters<typeof API>[0], starts: readonly CompilerStart[], guards: readonly ParentGuard[]) {
     super(options);
     this.#starts = starts;
+    this.#guards = guards;
   }
 
   // One stateless request: a dead compiler's channel refuses it, whatever the error says.
@@ -166,6 +173,9 @@ class MeasuredAPI extends API {
       compilerEndings.publish({ ...start, answering } satisfies CompilerEnding);
     }
     super[Symbol.dispose]();
+    for (const guard of this.#guards) {
+      guard[Symbol.dispose]();
+    }
   }
 }
 
@@ -175,6 +185,8 @@ class MeasuredAPI extends API {
 export function startAPI(options: ConstructorParameters<typeof API>[0], config: string): API {
   const spawned: ChildProcess[] = [];
   const starts: CompilerStart[] = [];
+  // each compiler dies with this process, as no exit handler runs on a fatal abort (proc.ts killWithParent)
+  const guards: ParentGuard[] = [];
   const take = (message: unknown): void => {
     const child = spawnedChild(message);
     if (child !== undefined) {
@@ -183,11 +195,12 @@ export function startAPI(options: ConstructorParameters<typeof API>[0], config: 
   };
   subscribe(CHILD_PROCESS_CHANNEL, take);
   try {
-    return new MeasuredAPI(options, starts);
+    return new MeasuredAPI(options, starts, guards);
   } finally {
     unsubscribe(CHILD_PROCESS_CHANNEL, take);
-    for (const child of spawned) {
-      const start = { process: child, config } satisfies CompilerStart;
+    for (const { child, guard } of spawned.map((each) => ({ child: each, guard: killWithParent(each) }))) {
+      const start = (guard === null ? { process: child, config } : { process: child, config, guard: guard.process }) satisfies CompilerStart;
+      guards.push(...(guard === null ? [] : [guard]));
       starts.push(start);
       compilerStarts.publish(start);
     }

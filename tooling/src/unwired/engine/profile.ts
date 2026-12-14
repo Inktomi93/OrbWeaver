@@ -422,7 +422,12 @@ export function compilerProfileLines(profile: Pick<GraphProfileReport, "compiler
     }
   }
   if (profile.nodeHeap !== null) {
-    lines.push(...summaryLines(`node heap ${profile.nodeHeap.path}`, profile.nodeHeap.summary));
+    lines.push(...nodeHeapLines(profile.nodeHeap));
   }
   return lines;
+}
+
+/** The lines of Node's heap profile: its live bytes by allocating function, the top ones shown. */
+export function nodeHeapLines({ path, summary }: NodeHeapProfile): readonly string[] {
+  return summaryLines(`node heap ${path}`, summary);
 }

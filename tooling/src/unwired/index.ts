@@ -58,7 +58,17 @@ export type { GraphSessionReport, LensCost, WithSession } from "./engine/session
 export { productReader, SNAP_SOURCE } from "./engine/state.ts";
 export { requestsIn } from "./engine/urls.ts";
 export { DEPTH_CAP, HOP_BUDGET, TRACE_COUNTS } from "./engine/values.ts";
-export { armHeapSnapshot, MEMORY_AT_FAILURE, OFF_HEAP_WARNING, OPEN_PASSES, RunWatch, STALL_INTERVALS, STALL_WARNING, WATCH } from "./engine/watch.ts";
+export {
+  armHeapSnapshot,
+  HEAP_HIGH_WARNING,
+  MEMORY_AT_FAILURE,
+  OFF_HEAP_WARNING,
+  OPEN_PASSES,
+  RunWatch,
+  STALL_INTERVALS,
+  STALL_WARNING,
+  WATCH,
+} from "./engine/watch.ts";
 export { isProduction, MERGED_CONFIG, packageWorlds, SHOWCASE_BUNDLES, WORLDS_APART } from "./engine/worlds.ts";
 export type { ConsumerReport, CoverRun } from "./ledger/covers.ts";
 export { excusedNothing, staleCovers } from "./ledger/covers.ts";

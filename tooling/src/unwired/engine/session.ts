@@ -6,10 +6,8 @@
 // compiler had ended on its own, never closed by its world, the session logs its exit code or signal, when the run
 // failed and the step it was in, so a compiler death is never only a dead pipe.
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { Session as InspectorSession } from "node:inspector/promises";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import process from "node:process";
 import { errorMessage } from "@orb/kit/error-message";
 import type { Graph } from "./build.ts";
 import { buildGraph, openGraphWorld } from "./build.ts";
@@ -24,13 +22,13 @@ import type { Ablation, AskOrder, GraphLog, GraphOptions } from "./options.ts";
 import { FRESH_BUILD, profiling } from "./options.ts";
 import { readPprof } from "./pprof.ts";
 import type { BuildMeasures, CompilerProfile, GraphProfileReport, NodeHeapProfile, ProfilePhase } from "./profile.ts";
-import { GraphProfile, summarizeNodeHeap } from "./profile.ts";
+import { GraphProfile, nodeHeapLines, summarizeNodeHeap } from "./profile.ts";
 import type { CarrySink, CarryStep } from "./roles.ts";
 import { loadRoots } from "./roots.ts";
 import { productReader } from "./state.ts";
 import type { AnyWalk, LensWalk } from "./walk.ts";
 import { walkVisitors } from "./walk.ts";
-import type { ScanRecord } from "./watch.ts";
+import type { NodeHeapPart, ScanRecord } from "./watch.ts";
 import { armHeapSnapshot, MEMORY_AT_FAILURE, memoryText, RunWatch } from "./watch.ts";
 import type { WhyEntry } from "./why.ts";
 import { carriedEntries } from "./why.ts";
@@ -108,8 +106,6 @@ interface GraphSource {
 
 const HEAP_SAMPLES = "inuse_space";
 const CPU_SAMPLES = "cpu";
-// V8's default sampling interval: one sample per 32 KiB allocated on average.
-const NODE_HEAP_INTERVAL = 32_768;
 // The steps outside a profile phase: the build's own work, and what the verb does with the graph after it.
 const BUILD_STEP = "build";
 // Where a run's diagnostic report goes when it profiles nothing.
@@ -125,11 +121,9 @@ class Session implements Disposable, AsyncDisposable {
   readonly #walks: readonly AnyWalk[];
   #world: NativeWorld | null = null;
   readonly #compilers: CompilerProfile[] = [];
-  #nodeHeap: NodeHeapProfile | null = null;
   #cpuStopped = false;
   readonly #steps: string[] = [];
   #failedIn: string | null = null;
-  #inspector: InspectorSession | null = null;
   readonly #compilerWatch: CompilerWatch;
   readonly #watch: RunWatch;
   // How many phases and steps enclose the one running: the watch logs the outer ones.
@@ -143,13 +137,14 @@ class Session implements Disposable, AsyncDisposable {
     this.#walks = walks;
     this.#profile = options.profile === null ? null : new GraphProfile();
     // Writing a snapshot of a heap near its limit takes about that heap again in memory, so a run near a 17 GB limit
-    // nearly took the box down: only a run that asked for the heap profile pays it.
-    if (profiling(options, "heap")) {
+    // nearly took the box down: only a run that asked for the snapshot pays it.
+    if (profiling(options, "snapshot")) {
       armHeapSnapshot();
     }
     const dir = options.profile?.dir ?? null;
     this.#watch = new RunWatch(log, {
       cpuDir: profiling(options, "cpu") ? dir : null,
+      heap: dir !== null && profiling(options, "heap") ? { dir, lines: (part): readonly string[] => nodeHeapLines(this.#nodeHeapOf(part)) } : null,
       gcDir: profiling(options, "gc") ? dir : null,
       reportDir: dir ?? join(root, REPORT_DIR),
       heartbeatMs: options.heartbeatMs,
@@ -278,6 +273,10 @@ class Session implements Disposable, AsyncDisposable {
   #saveProfilesAtFailure(): void {
     // the split between heap and off-heap memory, for a failure the heap profile alone cannot explain
     this.#log(`${MEMORY_AT_FAILURE}${memoryText()}`);
+    const nodeHeap = this.#watch.heapPart();
+    if (nodeHeap !== null) {
+      this.#log(`node heap profile saved at failure: ${nodeHeap.path}`);
+    }
     const { profile } = this.#options;
     if (profile === null || this.#world === null) {
       return;
@@ -353,7 +352,6 @@ class Session implements Disposable, AsyncDisposable {
 
   // The heap profiles cover the work itself here, since no build runs before it.
   async #runOnWorld<T>(use: (work: WorldWork) => T | Promise<T>): Promise<WithSession<T>> {
-    const heap = await this.#startHeap();
     const world = await this.scan(BUILD_STEP, () => {
       const opened = this.world();
       this.#walkAlone(opened);
@@ -369,7 +367,7 @@ class Session implements Disposable, AsyncDisposable {
       }),
     );
     const verbStats = costSince(buildStats, costOf(world));
-    await this.#saveHeap(heap, world);
+    this.#saveHeap(world);
     this.#stopCpu();
     const report: GraphSessionReport = {
       ablated: [],
@@ -393,11 +391,11 @@ class Session implements Disposable, AsyncDisposable {
 
   #profileReport(measures: BuildMeasures): GraphProfileReport | null {
     const world = this.#world;
-    const { cpu, gc } = this.#watch.finish();
+    const { cpu, heap, gc } = this.#watch.finish();
     return (
       this.#profile?.report(measures, world === null ? null : { stats: world.stats, timing: world.timing() }, {
         compilers: this.#compilers,
-        nodeHeap: this.#nodeHeap,
+        nodeHeap: heap === null ? null : this.#nodeHeapOf(heap),
         nodeCpu: cpu,
         gc,
       }) ?? null
@@ -429,7 +427,6 @@ class Session implements Disposable, AsyncDisposable {
 
   async #build(hooks: BuildHooks): Promise<GraphSource> {
     const options = this.#options;
-    const heap = await this.#startHeap();
     const roots = this.#profile === null ? await loadRoots(this.#root) : await this.#profile.timeAsync("open", () => loadRoots(this.#root));
     const world = this.world();
     const { graph, why } = this.#within(BUILD_STEP, () =>
@@ -444,44 +441,25 @@ class Session implements Disposable, AsyncDisposable {
         visitors: [...new Set([...this.#walks, hooks.walk])].map((walk) => walk.begin(this, world)),
       }),
     );
-    await this.#saveHeap(heap, world);
+    this.#saveHeap(world);
     const dumped = options.dump === null ? null : writeDump(options.dump, this.#root, graph, { at: new Date(), sites: this.#sites });
     return { graph, why, dumped, from: null };
   }
 
-  // Starts Node's heap sampling when the run profiles the heap, and names the folder its profiles go to.
-  async #startHeap(): Promise<string | null> {
-    const options = this.#options;
-    const heap = options.profile !== null && profiling(options, "heap") ? options.profile.dir : null;
-    if (heap !== null) {
-      this.#inspector = new InspectorSession();
-      this.#inspector.connect();
-      await this.#inspector.post("HeapProfiler.startSampling", { samplingInterval: NODE_HEAP_INTERVAL });
-    }
-    return heap;
+  // Node's heap profile as a summary of its allocation sites, paths under the root.
+  #nodeHeapOf({ path, profile }: NodeHeapPart): NodeHeapProfile {
+    return { path, summary: summarizeNodeHeap(profile, this.#root) };
   }
 
-  async #saveHeap(heap: string | null, world: NativeWorld): Promise<void> {
-    if (heap === null) {
+  // The compiler's heap profile, when the run profiles the heap.
+  #saveHeap(world: NativeWorld): void {
+    const { profile } = this.#options;
+    if (profile === null || !profiling(this.#options, "heap")) {
       return;
     }
-    mkdirSync(heap, { recursive: true });
-    const path = String(world.debug.saveHeapProfile(heap));
+    mkdirSync(profile.dir, { recursive: true });
+    const path = String(world.debug.saveHeapProfile(profile.dir));
     this.#compilers.push({ kind: "heap", path, summary: readPprof(path, HEAP_SAMPLES) });
-    this.#nodeHeap = await this.#saveNodeHeap(heap);
-  }
-
-  // Node's live heap by allocating function, saved as a .heapprofile DevTools opens.
-  async #saveNodeHeap(dir: string): Promise<NodeHeapProfile | null> {
-    if (this.#inspector === null) {
-      return null;
-    }
-    const { profile } = await this.#inspector.post("HeapProfiler.stopSampling");
-    this.#inspector.disconnect();
-    this.#inspector = null;
-    const path = join(dir, `node-heap-${String(process.pid)}-${String(Math.round(performance.now()))}.heapprofile`);
-    writeFileSync(path, JSON.stringify(profile));
-    return { path, summary: summarizeNodeHeap(profile, this.#root) };
   }
 
   // The compiler's CPU profile so far, for a SIGUSR2: stopped and kept like the final one, then started again, so the
@@ -517,7 +495,6 @@ class Session implements Disposable, AsyncDisposable {
   [Symbol.dispose](): void {
     this.#watch[Symbol.dispose]();
     this.#compilerWatch[Symbol.dispose]();
-    this.#inspector?.disconnect();
     try {
       this.#world?.[Symbol.dispose]();
     } catch (error) {
