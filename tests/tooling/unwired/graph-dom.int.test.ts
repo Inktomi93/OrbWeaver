@@ -883,3 +883,55 @@ test("graph-dom refuses the flags that shape a build before any world loads, sin
   expect(passed.stderr).toContain("a dump does not carry");
   expect(passed.stderr).not.toContain("builds no graph");
 });
+
+// A write read from its type still reaches the literals its own branches spell: a value equal to a test id, or a
+// data-* string held as a value, is no unresolved mention, so it hides no dead row. A branch beside a wide one still
+// reaches its literal, though the type allows any value. A value held in a constant reaches no literal of its own
+// branches; its type names it exactly, which counts the same.
+test("a typed write's own value literals are reached and hide no dead row", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [SHEET]: ['[data-state="open"] { color: red; }', "[data-panel] { color: red; }"].join("\n"),
+    [`${GRAPH_SOURCE}/rows.tsx`]: 'export const Rows = () => <div data-testid="open" />;',
+    [`${GRAPH_SOURCE}/state.tsx`]: [
+      'const HELD = "data-held-value";',
+      "export const S = ({ on, name }: { on: boolean; name: string }) => (",
+      '  <div data-state={on ? "open" : "shut"} data-target={on ? "data-panel" : "data-none"} data-kept={HELD} data-mixed={on ? "data-wide" : name} />',
+      ");",
+    ].join("\n"),
+  });
+  expect(placed(report.unresolved)).toEqual([]);
+  expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=open ${GRAPH_SOURCE}/rows.tsx:1`]);
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-panel]`]);
+});
+
+// `g` calls itself with a longer name. The site-name ask on `k` runs first and leaves `k`'s answer partial, since its
+// cycle runs through `x`, which the ask opened from outside; the later test-id ask on `x` must still hold both names.
+const RECURSIVE = (name: string, written: string): Record<string, string> => ({
+  [`${GRAPH_SOURCE}/cyc.tsx`]: [
+    'import type { El } from "./el.ts";',
+    "export function g(el: El, x: string): unknown {",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the pass reads.
+    "  const k = `${x}-pre`;",
+    "  g(el, k);",
+    `  el.setAttribute(${name}, "");`,
+    `  return <div data-testid={${written}} />;`,
+    "}",
+    "declare const el0: El;",
+    'g(el0, "seed");',
+  ].join("\n"),
+});
+
+test("an answer one ask left partial is never another ask's answer", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, RECURSIVE("k", "x"));
+  expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=seed ${GRAPH_SOURCE}/cyc.tsx:6`, `data-testid=seed-pre ${GRAPH_SOURCE}/cyc.tsx:6`]);
+});
+
+// The site-name ask on `x` keeps `x`'s answer for later asks. The test-id ask on `k` opens `k`, which `x`'s cycle runs
+// through, so it walks `x` afresh and cuts where a first ask would: `k` holds `seed-pre` alone, whichever ask ran first.
+test("an ask inside a kept answer's cycle walks it afresh, so its answer does not depend on ask order", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, RECURSIVE("x", "k"));
+  expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=seed-pre ${GRAPH_SOURCE}/cyc.tsx:6`]);
+  // the control: with no earlier ask the same answer
+  const alone = await dom(plantedTree, RECURSIVE('"data-other"', "k"));
+  expect(alone.buckets["dom-value-unread"]).toEqual([`data-testid=seed-pre ${GRAPH_SOURCE}/cyc.tsx:6`]);
+});

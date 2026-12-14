@@ -32,7 +32,9 @@
 // - A write's value is read from its type alone, once per write and never followed: a literal or a literal union is
 //   exactly its members, and a wide type is any value. A sheet's value selector is judged against those, so a value
 //   that arrives as data is never called dead. A `data-testid` write's value is followed as a name is, since each test
-//   id is judged one by one against the lookups that name it, and a held one joins the literal ones.
+//   id is judged one by one against the lookups that name it, and a held one joins the literal ones. The literals a
+//   typed value's own branches spell, and any string equal to a value some write's type allows, are that write's
+//   values, never unresolved mentions that would hide a dead row.
 // - A name a sealed library stamps is the library's (SEALED_NAME). A selector name an installed direct dependency's
 //   own code writes is that library's hook (streamdown's `data-streamdown`): a whole string, a whole class token or a
 //   `dataset` member in its JS, never a name inside a longer word. A
@@ -372,6 +374,8 @@ class Hooks {
   readonly #calls: PendingCall[] = [];
   /** Every whole data-* string in a value position, and every string equal to a plain test id candidate. */
   readonly #whole: { readonly node: StringLiteral | NoSubstitutionTemplateLiteral; readonly at: string; readonly world: World }[] = [];
+  // The exact values some write's type allows: a whole string equal to one is that write's value, never a mention.
+  readonly #typedValues = new Set<string>();
 
   readonly #held: HeldTexts;
 
@@ -712,13 +716,10 @@ class Hooks {
     const held = values.filter(({ testId }) => testId).map(({ value }) => value);
     const typed = values.filter(({ testId }) => !testId).map(({ value }) => value);
     const heldValues = world.batch(held.map((node) => this.#held.texts(node)));
-    const typedValues = world.batch(typed.map((node) => typedTexts(world, node)));
     for (const [at, node] of held.entries()) {
       textsOf.set(node, heldValues[at] ?? null);
     }
-    for (const [at, node] of typed.entries()) {
-      textsOf.set(node, typedValues[at] ?? null);
-    }
+    this.#readTyped(typed, textsOf);
     this.#followed = asks.length + held.length;
     if (world.timed) {
       this.#measures = this.#measured(new Set(held));
@@ -739,6 +740,20 @@ class Hooks {
       this.#site(site, textsOf);
     }
     this.#unreached();
+  }
+
+  // Each typed write's values from its type, the literals its own branches spell marked reached.
+  #readTyped(typed: readonly Expression[], textsOf: Map<Expression, Texts>): void {
+    const world = this.#world;
+    const values = world.batch(typed.map((node) => typedTexts(world, node)));
+    for (const [at, node] of typed.entries()) {
+      const texts = values[at] ?? null;
+      textsOf.set(node, texts);
+      this.#held.reachBranches(node);
+      for (const { text } of texts ?? []) {
+        this.#typedValues.add(text);
+      }
+    }
   }
 
   // What each kind of ask cost; `heldValues` are the test ids a write holds, followed as names are.
@@ -932,7 +947,7 @@ class Hooks {
   #unreached(): void {
     const testIdReads = this.valueReads.get(TEST_ID);
     for (const { node, at, world } of this.#whole) {
-      if (this.#held.reached(node)) {
+      if (this.#held.reached(node) || this.#typedValues.has(node.text)) {
         continue;
       }
       if (DATA_NAME.test(node.text)) {

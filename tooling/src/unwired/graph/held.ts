@@ -92,12 +92,16 @@ const ENTRY_VALUE: Step = { kind: "index", at: 1 };
 // An answer is kept for later asks too (HeldTexts.#final) when a fresh walk from its node would give it again: when
 // every cycle its walk cut was cut at a frame the answer's own walk opened, never at one an outer frame of the ask held
 // open (a frame's `low`, as in Tarjan's strongly connected components). An answer that leaned on an outer open frame, or
-// on such an answer, is partial: kept for its own ask alone.
+// on such an answer, is partial: kept for its own ask alone. A kept answer carries the nodes of its cycle, and an ask
+// that holds one of them open walks it afresh: served whole, it would unroll the ask's cycle one level past where the
+// ask's own walk cuts, so the ask's answer would depend on which asks ran before it.
 interface Walk {
   readonly answers: Map<string, Texts>;
   readonly open: Map<string, readonly Frame[]>;
   // The open frames, outermost first.
   readonly frames: Frame[];
+  // The nodes whose answers are computed and not yet closed into a kept answer's cycle, in the order they opened.
+  readonly stack: string[];
   // The partial answers, each with the frame it leaned on: null when that frame has closed.
   readonly partial: Map<string, Frame | null>;
   readonly cost: AskCost;
@@ -106,6 +110,8 @@ interface Walk {
 interface Frame {
   readonly path: Path;
   readonly depth: number;
+  // Where this frame's node sits on its walk's stack: the stack above it is its cycle once it closes as a root.
+  readonly stackAt: number;
   // The shallowest open frame a cut below this one leaned on.
   low: number;
 }
@@ -124,6 +130,7 @@ const newWalk = (): Walk => ({
   answers: new Map(),
   open: new Map(),
   frames: [],
+  stack: [],
   partial: new Map(),
   cost: { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0 },
 });
@@ -260,8 +267,8 @@ function union(parts: readonly Texts[]): Texts {
 export class HeldTexts {
   readonly #world: NativeWorld;
   readonly #reached = new Set<string>();
-  // The answers a fresh walk from their node gives again, shared by every ask (Walk).
-  readonly #final = new Map<string, Texts>();
+  // The answers a fresh walk from their node gives again, shared by every ask, each with the nodes of its cycle (Walk).
+  readonly #final = new Map<string, { readonly answer: Texts; readonly cycle: readonly string[] }>();
   #steps = 0;
   #asks = 0;
   // Under measurement: each ask's cost by the node asked.
@@ -293,6 +300,25 @@ export class HeldTexts {
   /** Whether an ask reached this literal. */
   reached(node: Node): boolean {
     return this.#reached.has(nodeKey(node));
+  }
+
+  /** Mark the string literals `node`'s own branches spell as reached, following no name: a value read from its type
+   *  still names the literals it spells. */
+  reachBranches(node: Node): void {
+    if (isParenthesizedExpression(node) || isAsExpression(node) || isSatisfiesExpression(node) || isNonNullExpression(node)) {
+      this.reachBranches(node.expression);
+    } else if (isConditionalExpression(node)) {
+      this.reachBranches(node.whenTrue);
+      this.reachBranches(node.whenFalse);
+    } else if (
+      isBinaryExpression(node) &&
+      (node.operatorToken.kind === SyntaxKind.QuestionQuestionToken || node.operatorToken.kind === SyntaxKind.BarBarToken)
+    ) {
+      this.reachBranches(node.left);
+      this.reachBranches(node.right);
+    } else if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
+      this.#reached.add(nodeKey(node));
+    }
   }
 
   /** The texts `node` can take. */
@@ -482,9 +508,10 @@ export class HeldTexts {
       leanOn(walk, Math.max(...cut.map(({ depth }) => depth)));
       return [];
     }
-    const frame: Frame = { path, depth: walk.frames.length, low: walk.frames.length };
+    const frame: Frame = { path, depth: walk.frames.length, low: walk.frames.length, stackAt: walk.stack.length };
     walk.open.set(at, [...open, frame]);
     walk.frames.push(frame);
+    walk.stack.push(at);
     this.#steps += 1;
     walk.cost.steps += 1;
     try {
@@ -492,7 +519,7 @@ export class HeldTexts {
       walk.answers.set(key, answer);
       if (frame.low >= frame.depth) {
         walk.cost.final += 1;
-        this.#final.set(key, answer);
+        this.#final.set(key, { answer, cycle: walk.stack.splice(frame.stackAt) });
       } else {
         walk.cost.partial += 1;
         walk.partial.set(key, walk.frames[frame.low] ?? null);
@@ -510,10 +537,11 @@ export class HeldTexts {
     const known = walk.answers.get(key);
     if (known === undefined) {
       const kept = this.#final.get(key);
-      if (kept !== undefined) {
-        walk.cost.memoHits += 1;
+      if (kept === undefined || kept.cycle.some((node) => (walk.open.get(node)?.length ?? 0) > 0)) {
+        return undefined;
       }
-      return kept;
+      walk.cost.memoHits += 1;
+      return kept.answer;
     }
     const leaned = walk.partial.get(key);
     if (leaned !== undefined) {
