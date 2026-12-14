@@ -317,6 +317,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   let egressLifetime: ScopedEgress | undefined;
   let jobsLifetime: ServiceJobs | undefined;
   let stopAutomationWatcher: (() => void) | undefined;
+  // How long a close waits on detached work: the drain deadline, unless the shutdown that closes passes its own.
+  let detachedWaitMs = SHUTDOWN_DRAIN_MS;
   construction.defer(async () => {
     // These closes cut work that ignores the cancel signal: chat marks each live turn cut by the shutdown, so a reply
     // keeps its streamed text (D332), and local-light rejects a pending model load. They run before the settle below.
@@ -329,7 +331,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     ]);
     // Detached work, such as a sign-in's queued seeds, runs on the plugin lifecycle, so it settles before that closes.
     // The wait has the HTTP drain's deadline; work still running past it ignored cancellation and is left behind.
-    const abandoned = await background.settleWithin(timers.timeoutUnref, SHUTDOWN_DRAIN_MS);
+    const abandoned = await background.settleWithin(timers.timeoutUnref, detachedWaitMs);
     if (abandoned.length > 0) {
       deps.logger.warn({ abandoned }, SHUTDOWN_ABANDONED_WORK);
     }
@@ -1733,6 +1735,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     forwardJwtVerifier,
     [Symbol.asyncDispose]: () => lifetime.disposeAsync(),
     settleBackground: background.settle,
+    closeWithin: (waitMs: number): Promise<void> => {
+      detachedWaitMs = waitMs;
+      return lifetime.disposeAsync();
+    },
     supervise: background.supervise,
     newOpaqueId,
     services,

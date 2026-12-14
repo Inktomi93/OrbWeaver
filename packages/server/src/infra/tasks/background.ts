@@ -34,6 +34,8 @@ export function createBackgroundWork(log: Logger, traces: TraceRing | null): Bac
     } finally {
       stop();
     }
+    // The shutdown's wait is over: work supervised from here on is refused, so nothing can hold the final settle.
+    closed = true;
     const abandoned = [...pending.values()];
     pending.clear();
     return abandoned;

@@ -8,7 +8,8 @@ export interface BackgroundWork extends AsyncDisposable {
   readonly track: (settled: Promise<void>) => void;
   readonly settle: () => Promise<void>;
   /** Settles like {@link BackgroundWork.settle} until `ms` passes, then stops waiting on what is still pending and
-   *  returns its names: that work ignored cancellation, so the lifetime no longer waits on it. */
+   *  returns its names: that work ignored cancellation, so the lifetime no longer waits on it. The lifetime refuses
+   *  new work once this returns. */
   readonly settleWithin: (schedule: ScheduleOp, ms: number) => Promise<readonly string[]>;
   readonly supervise: DetachedSupervision["superviseDetached"];
 }
