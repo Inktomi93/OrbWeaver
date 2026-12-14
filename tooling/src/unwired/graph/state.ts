@@ -643,6 +643,16 @@ export class GraphState implements GraphFacts {
     }
   }
 
+  /** {@link GraphState.roleNamed} inside a request generator.
+   *  @remarks The sync form keeps its own body: the why recorder names the first frame outside this file, and a
+   *  settled generator's first outside frame is the batch runner, not the pass that asked. */
+  *roleNamedOf(asks: readonly { readonly type: Type; readonly name: string; readonly at: number }[], role: Role, file: string): APIRequestGenerator<void> {
+    const members = yield* this.slotMembersOf(asks);
+    for (const [y, { at }] of asks.entries()) {
+      this.roleAll(members[y] ?? [], role, file, at);
+    }
+  }
+
   /** Each key is a member of a platform object's stand-in. */
   hostSupply(keys: Iterable<DeclKey>): void {
     for (const key of keys) {
@@ -782,9 +792,15 @@ export class GraphState implements GraphFacts {
 
   /** The declarations of every member each type has, once per type for the build. */
   memberDeclarations(types: readonly Type[]): readonly (readonly DeclKey[])[] {
+    return this.#settled(this.memberDeclarationsOf(types));
+  }
+
+  /** {@link GraphState.memberDeclarations} inside a request generator. Two generators that ask one type together each
+   *  walk it, and both keep the same answer. */
+  *memberDeclarationsOf(types: readonly Type[]): APIRequestGenerator<readonly (readonly DeclKey[])[]> {
     const fresh = [...new Map(types.filter((type) => !this.#members.has(type.id)).map((type) => [type.id, type])).values()];
-    const lists = this.batch(fresh.map((type) => this.membersOf(type)));
-    const keys = this.declarations(lists.flat());
+    const lists = yield* allOf(fresh.map((type) => this.membersOf(type)));
+    const keys = yield* this.declarationsOf(lists.flat());
     let at = 0;
     for (const [index, type] of fresh.entries()) {
       const count = lists[index]?.length ?? 0;

@@ -497,6 +497,12 @@ class Builder {
       });
       world.releaseAnswers();
     };
+    // A pass as one request generator per file, every file in one batch. Its writes may run inside the generator: each
+    // must give the same facts whichever file's generator resumes first (a set add, a count, a kept-least choice).
+    const batched = (name: string, pass: (sites: FileSites) => APIRequestGenerator<void>): void => {
+      spans.pass(name, () => state.batch(all.map(pass)));
+      world.releaseAnswers();
+    };
     // every file's name symbols and their declarations settle together: one round per hop for the whole tree
     const named = spans.pass("resolvedNames", () => state.batch(all.map((sites) => this.#resolvedNames(sites))));
     world.releaseAnswers();
@@ -522,7 +528,7 @@ class Builder {
     each("links.file", (sites) => this.#links.file(sites.file));
     each("parses", (sites) => this.#parses(sites));
     each("literalInputKeys", (sites) => this.#literalInputKeys(sites));
-    each("parameterHomes", (sites) => this.#parameterHomes(sites));
+    batched("parameterHomes", (sites) => this.#parameterHomesOf(sites));
     each("memberKeyNames", (sites) => this.#memberKeyNames(sites));
     each("hookTuples", (sites) => this.#hookTuples(sites));
     each("docs", (sites) => this.#docs(sites));
@@ -857,10 +863,14 @@ class Builder {
   // A module used whole: every value export it has is used. A type export is only ever named on its own
   // (`schema.Row`), so it stays judged by its own uses.
   #wholeModule(uses: readonly { readonly symbol: NativeSymbol; readonly from: GraphKey; readonly type: boolean }[]): void {
+    this.#state.batch([this.#wholeModuleOf(uses)]);
+  }
+
+  *#wholeModuleOf(uses: readonly { readonly symbol: NativeSymbol; readonly from: GraphKey; readonly type: boolean }[]): APIRequestGenerator<void> {
     const state = this.#state;
-    const exports = state.batch(uses.map(({ symbol }) => state.world.checker.getExportsOfModule.gen(symbol)));
+    const exports = yield* allOf(uses.map(({ symbol }) => state.world.checker.getExportsOfModule.gen(symbol)));
     const flat = uses.flatMap((use, x) => (exports[x] ?? []).map((symbol) => ({ symbol, use })));
-    const decls = state.declarations(flat.map(({ symbol }) => symbol));
+    const decls = yield* state.declarationsOf(flat.map(({ symbol }) => symbol));
     for (const [y, { use }] of flat.entries()) {
       for (const decl of (decls[y] ?? []).filter((key) => !TYPE_DECLARATIONS.has(kindOf(key) ?? SyntaxKind.Unknown))) {
         state.edge(use.type ? "typ" : "run", use.from, decl);
@@ -1226,9 +1236,9 @@ class Builder {
   }
 
   // The types a production parameter is annotated with: a caller may leave their optional members unset.
-  #parameterHomes(sites: FileSites): void {
+  *#parameterHomesOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
-    for (const keys of state.declarations(state.world.symbolsAt(sites.parameterTypes))) {
+    for (const keys of yield* state.declarationsOf(yield* symbolsAtOf(state.world, sites.parameterTypes))) {
       for (const key of keys) {
         state.parameterHomes.add(key);
       }
