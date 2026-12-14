@@ -79,7 +79,7 @@ import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
 import type { ValueSelector } from "./selectors.ts";
-import { DATA, valueSelectors } from "./selectors.ts";
+import { DATA, stringSelectorVisitor, valueSelectors } from "./selectors.ts";
 import type { ClassFacts, FileSites, FileVisitor, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
 import { collectSites, moduleKey, nodeVisits } from "./sites.ts";
 import { fileSlotWrites, schemaInput, settleOpaqueWrites } from "./slots.ts";
@@ -227,14 +227,15 @@ export function buildGraph(
     using apartWorld = NativeWorld.open(root, config);
     state.includeProductModules(apartWorld);
   }
-  const merged = new Builder(state).build(judgedFiles(state), visitors);
+  const strings = stringSelectorVisitor();
+  const merged = new Builder(state).build(judgedFiles(state), [...visitors, strings]);
   const apart = (): readonly WorldGraph[] => configsApart.map((config) => buildApart(state, config, new Set(merged.files)));
   const parts = session.profile === null ? apart() : session.profile.time("apart", apart);
   state.enter(world);
   const all = [merged, ...parts];
   const graph: Graph = {
     ...merged,
-    variantSelectors: valueSelectors(root, world),
+    variantSelectors: valueSelectors(root, strings.done()),
     readAttributes:
       session.profile === null
         ? readAttributes(() => session.attributes(root, world), state)

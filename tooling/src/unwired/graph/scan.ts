@@ -42,7 +42,7 @@ import { CompilerWatch } from "./compiler-watch.ts";
 import type { CssReport } from "./css.ts";
 import { cssPass } from "./css.ts";
 import type { DomReport } from "./dom.ts";
-import { attributeReads, domPass } from "./dom.ts";
+import { attributeReads, DOM_WALK, domPass } from "./dom.ts";
 import type { DumpStamp } from "./dump.ts";
 import { readDump, writeDump } from "./dump.ts";
 import type { FieldsReport } from "./fields.ts";
@@ -394,7 +394,7 @@ class Session implements Disposable, AsyncDisposable {
     if (this.#walks.length === 0) {
       return;
     }
-    const visitors = this.#walks.map((walk) => walk.begin(this));
+    const visitors = this.#walks.map((walk) => walk.begin(this, world));
     this.time("walk", () =>
       walkVisitors(
         world.files.map((source) => ({ file: world.fileOfSource(source), source })),
@@ -423,8 +423,9 @@ class Session implements Disposable, AsyncDisposable {
         log: this.#log,
         profile: this.#profile,
         ...this.#sites,
-        attributes: attributeReads,
-        visitors: this.#walks.map((walk) => walk.begin(this)),
+        // the build's data-* reads come from the DOM hook walk, which rides the build whether or not the dom lens is asked
+        attributes: () => attributeReads(DOM_WALK.read(this)),
+        visitors: [...new Set([...this.#walks, DOM_WALK])].map((walk) => walk.begin(this, world)),
       }),
     );
     await this.#saveHeap(heap, world);
@@ -669,7 +670,7 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
     compute: ({ graph, world, time }, { root, ledger, log }) => time("analyse", () => codesPass(graph, world(), { root, ledger }, log)),
   },
   css: { graph: true, sites: NO_SITES, compute: ({ graph, time }, { root }) => time("analyse", () => cssPass(root, graph)) },
-  dom: { graph: false, compute: ({ world, time }, { root }) => time("analyse", () => domPass(root, world())) },
+  dom: { graph: false, walks: [DOM_WALK], compute: ({ world, time, walked }) => time("analyse", () => domPass(world(), walked(DOM_WALK))) },
   "optional-pairs": {
     graph: true,
     sites: MEMBER_SITES,
