@@ -1,7 +1,7 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-13
+updated: 2026-12-14
 priority: P3
 challenge: B
 scores: 2,0,2,1,1
@@ -13,7 +13,7 @@ plan: stored-data-integrity
 
 ## What
 
-The chat-bundle serde in packages/server/src/primitives/serde carries tokenProvenance but not terminalReason, so an exported chat re-imports a stopped reply as a finished one.
+The chat-bundle codec in `packages/server/src/domain/chat/codec/bundle.ts` carries tokenProvenance but not terminalReason, so an exported chat re-imports a stopped reply as a finished one.
 
 ## Why
 

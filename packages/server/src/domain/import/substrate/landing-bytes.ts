@@ -2,7 +2,7 @@
 // ownership read build them here, so the read asks about exactly what the write would land.
 
 import type { PresetImportFile } from "@orb/contracts/preset";
-import { buildThemeBackup } from "#primitives/serde/theme";
+import { buildThemeBackup } from "#domain/settings/codec";
 import type { CollectedPreset, CollectedTheme } from "../contract/collection.ts";
 
 const ENCODER = new TextEncoder();

@@ -1,11 +1,9 @@
-// The ONE orb-native chat-bundle serde core (R6) — both directions in one home, defined through the R3 spine
+// The ONE orb-native chat-bundle serde core — both directions in one home, defined through the serde spine
 // (`#primitives/serde/lib`), so build + parse can never drift and the envelope/version-gate/emit exist exactly once.
 //
-// WHY IT EXISTS, beside the ST jsonl serde that is NOT going away: the bundle's chat arm was the ST
-// interchange, which carries messages + `note_prompt` + `main_chat` and nothing else. Every chat-anchored
-// plane born after the portability spec froze — rpg campaigns, `chat_injections`, room overrides, the
-// `chat_tags` overlay, the per-chat variable/macro picks — was therefore unportable BY CONSTRUCTION, and a
-// full-account backup silently dropped whole planes the owner authors daily (F9). This file is the fidelity
+// WHY IT EXISTS beside the ST jsonl serde: the ST interchange carries messages + `note_prompt` + `main_chat` and
+// nothing else, so every other chat-anchored plane — rpg campaigns, `chat_injections`, room overrides, the
+// `chat_tags` overlay, the per-chat variable/macro picks — is unportable through it. This file is the fidelity
 // arm. The jsonl serde stays the ST INTERCHANGE (foreign import, the single-chat share door); this one is
 // what an ACCOUNT BACKUP carries.
 //
@@ -70,7 +68,7 @@ import type { MessageKind } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
 import { z } from "zod";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
-import { rpgCheckpointTriggerSchema, rpgGameModeSchema, rpgGameStatusSchema } from "./enums.ts";
+import { rpgCheckpointTriggerSchema, rpgGameModeSchema, rpgGameStatusSchema } from "./bundle-enums.ts";
 
 const CHAT_BUNDLE_SCHEMA_VERSION = 1;
 
@@ -104,8 +102,7 @@ export interface PortableChatMessage {
   readonly variants: readonly PortableChatVariant[];
 }
 
-/** One `chat_injections` row — the per-chat prose plane that replaced the room-override author's-note twin
- *  (owner ruling) and that the ST arm can only carry ONE of, one-way. */
+/** One `chat_injections` row — the per-chat prose plane, of which the ST arm can only carry ONE, one-way. */
 export type PortableChatInjection = Readonly<Omit<z.output<typeof wireInjectionSchema>, "order">> & {
   readonly order: Exclude<z.output<typeof wireInjectionSchema>["order"], undefined>;
 };
@@ -206,8 +203,8 @@ export interface PortableChat {
   readonly compactedAtSeq: number | null;
   /** The room-behavior blob VERBATIM (group config / room overrides / rpg pointer …). Its
    *  shape is validated at the chat column's OWN `parseChatMetadata` read seam on the way in — one
-   *  validation home, no second spelling here (and `server/primitives` sits BELOW `domain`, so that parser is not
-   *  reachable from this file by construction). */
+   *  validation home, no second spelling here (and policy `domain-codec-pure` keeps a codec from reaching its domain's
+   *  other files, so that parser is not reachable from this file). */
   readonly metadata: Record<string, unknown> | null;
   readonly variableValues: Record<string, string> | null;
   readonly userMacroValues: z.infer<typeof userMacroValuesSchema> | null;
@@ -287,7 +284,7 @@ const wireInjectionSchema = z
   .strip();
 
 // The record's own contract type carries no zod schema (it is produced, never parsed, in live code), so the
-// wire shape is declared HERE — the serde owns its wire shapes (`server/primitives` type-home-exempt, the chat-jsonl
+// wire shape is declared HERE — the codec owns its wire shapes (the chat-jsonl
 // precedent) — and `satisfies` pins it to the contract so a field change fails tsc here rather than silently
 // dropping data from a restore.
 const wireRecordedToolCallSchema = z
@@ -739,4 +736,3 @@ export function buildChatBundleFile(chat: PortableChat): Uint8Array {
 export function parseChatBundleFile(bytes: Uint8Array): PortableParse<PortableChat> {
   return chatBundleSerde.parse(bytes);
 }
-export { rpgCheckpointTriggerSchema, rpgGameModeSchema, rpgGameStatusSchema } from "./enums.ts";

@@ -1,8 +1,8 @@
 // SillyTavern's `power_user` ergonomics and the viewer's appearance carry each other both ways: a profile's keys land on the
 // appearance they name, the export writes the appearance back as those keys, and the import of that export reads back
 // the same appearance. A setting or a theme token SillyTavern has no place for is named by the export, never dropped.
-// @subject packages/server/src/primitives/serde/st-appearance/index.ts
-// @subject packages/server/src/primitives/serde/theme/st.ts
+// @subject packages/server/src/domain/settings/codec/st-appearance.ts
+// @subject packages/server/src/domain/settings/codec/theme-st.ts
 
 import { ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, ST_SETTINGS_FILE, stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
 import { HTTP_STATUS } from "@orb/kit/http-status";

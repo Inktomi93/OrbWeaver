@@ -16,7 +16,7 @@ export interface ProfileImportDeps {
   readonly character: ImportCharacterPort;
   readonly assets: ImportAssetPort;
   readonly tag: ImportTagPort;
-  /** The lookup's last step, so a card exported from this library finds the row the app wrote (D290). */
+  /** The lookup's last step, so a card exported from this library finds the row the app wrote (D376). */
   readonly exportCurrentCard: ExportCurrentCard;
   /** When composed, embedded card lorebooks import to world_books/character_books. */
   readonly worldInfo?: ImportWorldInfoPort;

@@ -4,7 +4,7 @@
 // past it is refused. The export's `fitBuddyPart` clips to the same caps, keeping the newest rows, so the part it
 // writes is one its own restore accepts.
 // Red: a stamp schema with no upper bound, an array with no cap, or a clip that keeps the oldest rows.
-// @subject packages/server/src/primitives/serde/buddy/index.ts
+// @subject packages/server/src/domain/buddy/codec/index.ts
 
 import {
   BUDDY_BUILD_OUTCOMES,
@@ -24,7 +24,7 @@ import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import type { PortableBuddyAgent, PortableBuddyCompanion, PortableBuddySession } from "#server/primitives/serde/buddy/index.ts";
+import type { PortableBuddyAgent, PortableBuddyCompanion, PortableBuddySession } from "#server/domain/buddy/codec/index.ts";
 import {
   BUDDY_BACKUP_BLOBS_MAX,
   BUDDY_BACKUP_BUILDS_MAX,
@@ -39,7 +39,7 @@ import {
   buildBuddyPart,
   fitBuddyPart,
   parseBuddyPart,
-} from "#server/primitives/serde/buddy/index.ts";
+} from "#server/domain/buddy/codec/index.ts";
 
 const MALFORMED: PortableParseFailure = "malformed";
 const RESTORED_AT = FROZEN_AT_MS;

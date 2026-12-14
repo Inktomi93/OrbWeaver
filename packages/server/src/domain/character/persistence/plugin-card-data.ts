@@ -23,7 +23,7 @@
 //      stamp `updatedAt`, and this file holds no bus/emit op at all — so a card-state write can NEVER re-index
 //      the character or invalidate a canon view (D148 clause d, the opposite of `create`/`update`). Inertness of
 //      the stored value (a nested `depth_prompt` staying inert data, never a promoted column) is the serde tier's
-//      wall (`primitives/serde/card`), unchanged by this write — the value lands in the residual bag verbatim.
+//      wall (`domain/character/codec`), unchanged by this write — the value lands in the residual bag verbatim.
 
 import type { PluginCardDataHit, PluginCardDataLookup, PluginCardDataRead, PluginCardDataTarget, PluginCardDataWrite } from "@orb/contracts/character";
 import { PLUGIN_CARD_DATA_FIND_MAX, pluginCardStateKey } from "@orb/contracts/plugin";

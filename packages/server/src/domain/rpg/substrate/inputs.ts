@@ -23,7 +23,7 @@ import {
 } from "@orb/contracts/rpg";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
-import { rpgGameModeSchema } from "#primitives/serde/chat-bundle";
+import { rpgGameModeSchema } from "#domain/chat/codec";
 
 /** `createGame` — host-gated birth. `mode` rides the mode enum (`"full"` is wire-valid; the verb throws the
  *  typed PHASE refusal). `ruleset` is the game's born vocabulary (omit ⇒ `freeform`, the birth default); the

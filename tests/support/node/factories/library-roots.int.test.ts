@@ -10,7 +10,7 @@ import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { assets, characters, personas, presets } from "@orb/db";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { cardTokenSize } from "@orb/server/domain/character";
-import { cardContentHash } from "@orb/server/primitives/serde/card";
+import { cardContentHash } from "@orb/server/domain/character/codec";
 import { eq } from "drizzle-orm";
 import { createFrozenClock } from "../../iso/clock.ts";
 import { makePromptConfig } from "../../iso/preset-config.ts";

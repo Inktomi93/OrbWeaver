@@ -1,7 +1,7 @@
 // A settings backup with leaves the schema rejects imports every other leaf as the file carries it. A rejected leaf keeps
 // the value the account already holds, a rejected list element is left out while the rest of the list lands, and the
 // import names each one by its path and what took its place.
-// @subject packages/server/src/primitives/serde/user-settings/index.ts
+// @subject packages/server/src/domain/settings/codec/user-settings.ts
 // @subject packages/contracts/src/versioned-config/index.ts
 // @subject packages/server/src/domain/settings/verbs/import-user-settings.ts
 import type { SettingNote } from "@orb/contracts/portability";

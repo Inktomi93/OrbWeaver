@@ -9,7 +9,7 @@
 import type { CharacterCard, CharacterImportProvenance, CreateCharacterParams } from "@orb/contracts/character";
 import { characterHandleSchema } from "@orb/contracts/character";
 import type { ThemeBackground } from "@orb/contracts/theme";
-import { cardContentHash } from "#primitives/serde/card";
+import { cardContentHash } from "#domain/character/codec";
 import { CHARACTER_HANDLE_RESERVED, CharacterNotFoundError, CharacterOperationError } from "../contract/errors.ts";
 import type { CharacterContext, CharacterService } from "../contract/service.ts";
 import { insertCharacter } from "../persistence/card.ts";

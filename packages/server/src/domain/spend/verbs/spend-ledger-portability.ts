@@ -4,8 +4,8 @@
 import type { PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
 import { SPEND_LEDGER_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { UserId } from "@orb/kit/ids";
+import { buildSpendLedger, parseSpendLedger } from "#domain/spend/codec";
 import { portableParseError } from "#primitives/serde/lib";
-import { buildSpendLedger, parseSpendLedger } from "#primitives/serde/spend-ledger";
 import type { SpendLedgerPortabilityService } from "../contract/portability.ts";
 import type { SpendLedgerContext } from "../contract/service.ts";
 import { readOwnedSpendLedger, writeImportedSpendLedger } from "../persistence/spend-ledger-portability.ts";

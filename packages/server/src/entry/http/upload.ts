@@ -74,7 +74,7 @@ export interface UploadDeps {
   readonly assets: UploadAssetsPort & ImportAssetPort;
   readonly character: ImportCharacterPort;
   readonly tag: ImportTagPort;
-  /** So a card exported from this library finds the row the app wrote instead of landing a twin (D290). */
+  /** So a card exported from this library finds the row the app wrote instead of landing a twin (D376). */
   readonly exportCurrentCard: ExportCurrentCard;
   /** So an imported card's `character_book` actually lands (without it embedded books are dropped). */
   readonly worldInfo: ImportWorldInfoPort;

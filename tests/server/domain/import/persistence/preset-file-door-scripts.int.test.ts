@@ -1,5 +1,5 @@
 // @subject packages/server/src/domain/preset/verbs/import-file.ts
-// @subject packages/server/src/primitives/serde/preset/index.ts
+// @subject packages/server/src/domain/preset/codec/index.ts
 // A SillyTavern preset picked on the Presets page lands with its own regex scripts attached, through the same parse
 // the profile folder uses. The preview states what the run does before it runs, a re-import adds nothing, and the
 // folder door reading the same file finds the preset and its scripts already in the library.

@@ -1,8 +1,8 @@
 // A world book keeps each entry's SillyTavern prompt slot through an import here and the SillyTavern export: the exported
 // file places every entry where SillyTavern placed the original, read through a port of SillyTavern's own placement.
 // An Author's Note or example-message slot imports into its seat; the import report names only the entries whose slot has no seat here.
-// @subject packages/server/src/primitives/serde/world-info/index.ts
-// @subject packages/server/src/primitives/serde/card/index.ts
+// @subject packages/server/src/domain/world-info/codec/book.ts
+// @subject packages/server/src/domain/character/codec/index.ts
 // @subject packages/kit/src/world-info/index.ts
 // @subject packages/server/src/domain/import/substrate/report.ts
 

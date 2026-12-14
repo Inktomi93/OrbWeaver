@@ -1,7 +1,7 @@
 // A card with malformed fields still imports through the Characters dialog: each malformed field drops to its default
 // and is named in the card's notes, and every other field, the embedded book included, lands. The character it lands
 // as still exports, and a later card under the same carried handle still imports.
-// @subject packages/server/src/primitives/serde/card/index.ts
+// @subject packages/server/src/domain/character/codec/index.ts
 // @subject packages/server/src/domain/import/substrate/card.ts
 
 import type { CharacterCardV3 } from "@orb/contracts/character";

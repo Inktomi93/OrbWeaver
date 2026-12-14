@@ -12,10 +12,10 @@ import { validateThemeCss } from "@orb/kit/css-validate";
 import type { UserId } from "@orb/kit/ids";
 import { UnreadableJsonText } from "@orb/kit/json";
 import { nextFreeName } from "@orb/kit/strings";
+import type { CanonicalTheme } from "#domain/settings/codec";
+import { parseThemeFile, themeContentKey } from "#domain/settings/codec";
 import { mapYielding } from "#primitives/abort";
 import { portableParseError } from "#primitives/serde/lib";
-import type { CanonicalTheme } from "#primitives/serde/theme";
-import { parseThemeFile, themeContentKey } from "#primitives/serde/theme";
 import type { SettingsAssemblyContext, SettingsContext } from "../contract/service.ts";
 import { insertThemes, listOwnedThemes } from "../persistence/theme-queries.ts";
 

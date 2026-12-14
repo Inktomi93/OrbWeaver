@@ -21,8 +21,8 @@ import {
 } from "@orb/db";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import type { ChatService } from "@orb/server/domain/chat";
+import { buildChatBundleFile, CHAT_BUNDLE_EXT } from "@orb/server/domain/chat/codec";
 import { sha256Hex } from "@orb/server/primitives/content-hash";
-import { buildChatBundleFile, CHAT_BUNDLE_EXT } from "@orb/server/primitives/serde/chat-bundle";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { FROZEN_AT_MS } from "../../../iso/clock.ts";
 import type { ServerProducerRoot } from "../../server.ts";

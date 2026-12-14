@@ -51,7 +51,7 @@ function failureMessage(failure: ChatImportResult["failed"][number]): string {
 }
 
 /** Derive the toast from the real per-file outcome (the `importNotice` sibling the card import uses). A file that
- *  lands as `created: false` is a room the library already held (D290), and the toast says so rather than "imported". */
+ *  lands as `created: false` is a room the library already held (D376), and the toast says so rather than "imported". */
 function importNotice({ imported, failed }: ChatImportResult): ImportNotice {
   const [firstFailure] = failed;
   if (imported.length === 0) {

@@ -26,7 +26,7 @@ import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemoryId, Buddy
 import type { JsonValue } from "@orb/kit/json";
 import { UnreadableJsonText } from "@orb/kit/json";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import type { PortableBuddyAgent, PortableBuddySession } from "#primitives/serde/buddy";
+import type { PortableBuddyAgent, PortableBuddySession } from "#domain/buddy/codec";
 import { selectMemories } from "./memories.ts";
 import { trimReactions } from "./reactions.ts";
 import type { WorkspaceAddition, WorkspaceOwner } from "./workspace.ts";

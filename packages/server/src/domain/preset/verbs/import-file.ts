@@ -17,8 +17,8 @@ import { regexScriptCardContentKey } from "@orb/contracts/regex";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
+import { parseStPresetJson, readPresetFileScripts } from "#domain/preset/codec";
 import { NEVER_ABORTED, soleResult } from "#primitives/abort";
-import { parseStPresetJson, readPresetFileScripts } from "#primitives/serde/preset";
 import type { ImportPresetFileParams } from "../contract/params.ts";
 import type { PresetService } from "../contract/service.ts";
 

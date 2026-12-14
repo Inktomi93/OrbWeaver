@@ -1388,7 +1388,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     character,
   });
   const { worldInfo, importWorldInfo, bulkImportChats, bulkImportPersonas, resolveOwnerPrincipal } = worldInfoCompose;
-  // The import lookup's last step for a card or room the app wrote (D290), shared by every import door.
+  // The import lookup's last step for a card or room the app wrote (D376), shared by every import door.
   const exportCurrentCard = createExportCurrentCard({ character, exportService, resolveOwnerPrincipal });
   const exportCurrentChats = createExportCurrentChats({ character, exportService, resolveOwnerPrincipal });
   const ownedChatTitle = createOwnedChatTitle({ chat, resolveOwnerPrincipal });

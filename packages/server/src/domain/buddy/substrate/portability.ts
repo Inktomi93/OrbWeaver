@@ -9,7 +9,7 @@
 
 import type { BuddySnapshotId } from "@orb/kit/ids";
 import { workspaceFilesRefusal } from "@orb/workbench";
-import type { PortableBuddyAgent, PortableBuddySession } from "#primitives/serde/buddy";
+import type { PortableBuddyAgent, PortableBuddySession } from "#domain/buddy/codec";
 import type { BuddySnapshotNode } from "../contract/workspace.ts";
 import { blobHash } from "./workspace.ts";
 

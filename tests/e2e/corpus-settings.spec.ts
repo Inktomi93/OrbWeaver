@@ -125,7 +125,7 @@ async function assertNativeRestore(
       failed += workload.result.failed;
     }
     // The backup is restored onto the library that wrote it, less the removed witness: every other file is already
-    // held (D290), so the witness is the one file that writes. Skipped means an unsupported or unattempted file.
+    // held (D376), so the witness is the one file that writes. Skipped means an unsupported or unattempted file.
     expect(failed).toBe(0);
     expect(skipped).toBe(0);
     expect(imported).toBe(REMOVED_WITNESS_FILES);

@@ -96,7 +96,7 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason: "the session record's append and its backward walk for the newest unanswered ask",
   },
   {
-    file: "packages/server/src/primitives/serde/buddy/index.ts",
+    file: "packages/server/src/domain/buddy/codec/index.ts",
     reason: "the backup part's schema, its caps and its export clip",
   },
   {

@@ -1,6 +1,6 @@
 // A standalone SillyTavern world file whose entry spells a field wrong still imports, and the import names each field it
 // left out the way a card import does: by its path in the file, through the Books door and in a profile folder's report.
-// @subject packages/server/src/primitives/serde/world-info/index.ts
+// @subject packages/server/src/domain/world-info/codec/book.ts
 // @subject packages/server/src/domain/world-info/verbs/import.ts
 // @subject packages/server/src/domain/import/loader/profile-directory.ts
 

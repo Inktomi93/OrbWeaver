@@ -5,7 +5,7 @@
 // @subject packages/server/src/domain/import/verbs/import-presets.ts
 // @subject packages/server/src/domain/import/verbs/import-character.ts
 // @subject packages/server/src/domain/regex/persistence/portability-write.ts
-// @subject packages/server/src/primitives/serde/preset/index.ts
+// @subject packages/server/src/domain/preset/codec/index.ts
 
 import { readFile } from "node:fs/promises";
 import type { ImportPreviewItem } from "@orb/contracts/import";

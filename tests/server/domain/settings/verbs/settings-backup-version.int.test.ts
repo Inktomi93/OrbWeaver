@@ -1,7 +1,7 @@
 // A settings backup carries the settings version its payload was written at, and an import reads the payload at that
 // version, so a choice whose meaning a lift changed comes back as the user left it. A backup from before the stamp has
 // no version and reads as the last version before it, so the cleanup lift runs on it.
-// @subject packages/server/src/primitives/serde/user-settings/index.ts
+// @subject packages/server/src/domain/settings/codec/user-settings.ts
 // @subject packages/server/src/domain/settings/verbs/import-user-settings.ts
 import { USER_SETTINGS_SCHEMA_KIND } from "@orb/contracts/portability";
 import { USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";

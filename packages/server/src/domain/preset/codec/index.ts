@@ -1,6 +1,6 @@
 // The one parse of a SillyTavern chat-completion preset: an already-JSON-parsed preset in, the orb-native
 // `orb.preset` file out, with the preset's own regex scripts and every field that found no seat. Both preset
-// doors call it, the profile folder's collector and the Presets page's single file (D290). Pure: never throws, so
+// doors call it, the profile folder's collector and the Presets page's single file (D376). Pure: never throws, so
 // one bad preset is one refused preset.
 //
 // The ST to PromptConfig mapping is `tryImportStChatCompletionPreset` (@orb/contracts/preset); this module adds the
@@ -14,7 +14,7 @@ import type { PresetFile } from "@orb/contracts/preset";
 import { buildPresetFile, ST_PRESET_SCRIPT_LIST_FIELD, tryImportStChatCompletionPreset } from "@orb/contracts/preset";
 import type { RegexScriptCard, RegexScriptRefusal } from "@orb/contracts/regex";
 import { isPlainObject } from "@orb/kit/guards";
-import { readStScriptList } from "#primitives/serde/regex";
+import { readStScriptList } from "#domain/regex/codec";
 
 /** The preset's extension-field object, read here rather than by the shared mapper. */
 const ST_PRESET_EXTENSIONS_KEY = "extensions";

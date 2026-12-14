@@ -47,7 +47,7 @@ test("native chat import captures returned claims, injections and owned attachme
   if (file === null || descriptor === undefined) {
     throw new Error("the real native chat export/import graph produced no file or descriptor");
   }
-  // The source room moves on after its export, so the file is an older room and lands beside it (D290).
+  // The source room moves on after its export, so the file is an older room and lands beside it (D376).
   await caller.chat.commitMessage({ chatId, timeZone: UTC_TIME_ZONE, content: "A line after the export." });
   const imported = await seedImportedChatRows(root, [root.ownerId, file]);
   expect(imported.outcome).toMatchObject({ ok: true, created: true });

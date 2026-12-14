@@ -1,6 +1,6 @@
 // A settings backup whose payload cannot be read is a failed file in the bundle import's result, and it leaves the
 // owner's settings as they were; a readable backup in the same bundle shape imports.
-// @subject packages/server/src/primitives/serde/user-settings/index.ts
+// @subject packages/server/src/domain/settings/codec/user-settings.ts
 // @subject packages/server/src/domain/settings/verbs/import-user-settings.ts
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { importStartedSchema } from "@orb/contracts/import";

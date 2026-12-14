@@ -186,8 +186,8 @@ Legacy paths below are relative to the external reference source named in [Spine
 | `server/infra/plugin-host/membrane.test.ts` | Unreviewed | No maintained home; | - |
 | `server/infra/plugin-host/process-permission.test.ts` | Accounted for | `tests/server/infra/plugin-host/worker-permission-drop.int.test.ts` runs the real broker under its production flags and observes its main thread and its guest Worker: the read denials (a data-dir key, the workspace data dir, the workspace root, `.env`, `/proc/<pid>/environ` on Linux), the allowed code read, the `node:sqlite` removal, and the spawn and network denials, each beside its positive; the Worker's permission drop; and the snippet the broker still serves. Dropped as inapplicable: the reference's grant of its own preload file, since the observer is a `data:` import. | - |
 | `server/infra/relay/pin.test.ts` | Unreviewed | No maintained home; | - |
-| `server/primitives/serde/card/index.test.ts` | Accounted for | `tests/server/primitives/serde/card/card-serde.contract.test.ts`; `tests/server/domain/import/loader/import-bundle.int.test.ts` | - |
-| `server/primitives/serde/chat-bundle/index.test.ts` | Accounted for | `tests/server/primitives/serde/chat-bundle/chat-bundle-serde.contract.test.ts`; `tests/server/domain/rpg/persistence/portable-json-boundaries.int.test.ts` | - |
+| `server/primitives/serde/card/index.test.ts` | Accounted for | `tests/server/domain/character/codec/card-codec.contract.test.ts`; `tests/server/domain/import/loader/import-bundle.int.test.ts` | - |
+| `server/primitives/serde/chat-bundle/index.test.ts` | Accounted for | `tests/server/domain/chat/codec/chat-bundle-codec.contract.test.ts`; `tests/server/domain/rpg/persistence/portable-json-boundaries.int.test.ts` | - |
 | `server/transport/cross-tenant-sweep.suite.int.test.ts` | Unreviewed | No maintained home; | - |
 | `showcase-plugins/index.test.ts` | Unreviewed | No maintained home; | - |
 | `ui/art/web-weave/web-weave-glow.ct.tsx` | Unreviewed | No maintained home; | - |

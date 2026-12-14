@@ -3,7 +3,7 @@
 // runs nowhere. Every door stores such a script switched off and names it, and a door's preview says what its run
 // stores.
 // @subject packages/contracts/src/regex/schemas.ts
-// @subject packages/server/src/primitives/serde/regex/index.ts
+// @subject packages/server/src/domain/regex/codec/index.ts
 // @subject packages/server/src/domain/import/loader/collect.ts
 
 import { readFile } from "node:fs/promises";

@@ -7,8 +7,8 @@ import type { PortableParse, PortableParseFailure } from "@orb/contracts/portabi
 import { CHAT_BUNDLE_SCHEMA_KIND, DATABANK_SCHEMA_KIND } from "@orb/contracts/portability";
 import { rpgSheetSchema } from "@orb/contracts/rpg";
 import { isPlainObject } from "@orb/kit/guards";
-import type { PortableChat, PortableChatMessage, PortableRpgGame } from "@orb/server/primitives/serde/chat-bundle";
-import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import type { PortableChat, PortableChatMessage, PortableRpgGame } from "@orb/server/domain/chat/codec";
+import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/domain/chat/codec";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { makePortableChat, makePortableGame, makePortableMessage, makePortableTurnSnapshot } from "@orb/testkit/node/helpers";

@@ -1,6 +1,6 @@
-// The one standalone world-info-book serde core: the portable `worlds/*.json` grammar with both directions
-// in one home, raw SillyTavern detection beside the native envelope, and the book content identity.
-// The embedded-in-card book path is #primitives/serde/card and stays independent; both share the entry mapper.
+// The standalone world-info book codec: the portable `worlds/*.json` grammar with both directions in one home, raw
+// SillyTavern detection beside the native envelope, and the book content identity. A card's embedded book is the
+// character codec's; both run their entries through the lore entry mapper (`./lore-entry.ts`).
 
 import type { ImportFieldNote } from "@orb/contracts/import";
 import type { PortableParse } from "@orb/contracts/portability";
@@ -12,8 +12,8 @@ import type { WorldBookId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { isDelimitedKeyPattern } from "@orb/kit/world-info";
 import { z } from "zod";
-import { exportBookEntry, loreEntryIdentity, loreEntryMetadata, noteUnreadable, readLoreEntry } from "#primitives/serde/card";
-import { decodePortableObject, defineJsonRowsSerde } from "#primitives/serde/lib";
+import { decodePortableObject, defineJsonRowsSerde, noteUnreadable } from "#primitives/serde/lib";
+import { exportBookEntry, loreEntryIdentity, loreEntryMetadata, readLoreEntry } from "./lore-entry.ts";
 
 const SCHEMA_VERSION = 1;
 

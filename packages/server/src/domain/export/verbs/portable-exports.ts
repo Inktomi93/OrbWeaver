@@ -1,7 +1,7 @@
 import { portableCharacterHandle } from "@orb/contracts/character";
 import type { PortableEntity, PortableFile } from "@orb/contracts/portability";
 import type { CharacterId, UserId } from "@orb/kit/ids";
-import { CHAT_BUNDLE_EXT } from "#primitives/serde/chat-bundle";
+import { CHAT_BUNDLE_EXT } from "#domain/chat/codec";
 import type { SeatCardIdentity } from "../contract/params.ts";
 import type { PortableExportDeps, PortableExports } from "../contract/portable.ts";
 

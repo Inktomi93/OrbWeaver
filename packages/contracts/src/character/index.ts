@@ -1140,7 +1140,7 @@ export interface GetCharacterParams extends CharacterActorParams {
 
 /** What a caller writing from an OLD basis declares it merged against — the card state the
  *  write is conditional on. `contentHash` covers the card's IDENTITY; every member beside it is a field a
- *  stale-basis caller may WRITE that the hash deliberately does not witness (`#primitives/serde/card`
+ *  stale-basis caller may WRITE that the hash deliberately does not witness (`#domain/character/codec`
  *  `semanticFields` excludes the re-attribution fields on purpose, and `creatorNotes` is both excluded and
  *  refinable). A field in the second group with no member here is a silent overwrite waiting to happen, so
  *  the producer builds this object under a compile-forced mapped type. */

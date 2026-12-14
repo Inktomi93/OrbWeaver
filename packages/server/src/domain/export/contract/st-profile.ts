@@ -3,7 +3,7 @@
 import type { StExportFile } from "@orb/contracts/import";
 import type { PortableExportNotes, PortableFile, PortableKind } from "@orb/contracts/portability";
 import type { CharacterId, ChatId, DocumentId } from "@orb/kit/ids";
-import type { StAttachedFile } from "#primitives/serde/databank";
+import type { StAttachedFile } from "#domain/chat/codec";
 import type { ExportedText, HostChatRef, StCardRef, StDocumentRef } from "./results.ts";
 
 /** The kinds the plan reads as backup streams: each file is metadata or a small text, read one at a time. Cards,

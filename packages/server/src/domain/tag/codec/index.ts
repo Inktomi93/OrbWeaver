@@ -2,7 +2,7 @@
 // zero I/O, zero db, zero id-resolution — it maps a `TagLibrary` (a per-owner set of tag rows, id-less and
 // owner-less) to/from the orb-native .json interchange bytes. orb-native only: SillyTavern has no
 // standalone tag-library concept (its tags ride embedded in character cards; that path is
-// primitives/serde/card's concern).
+// the character codec's concern).
 //
 // Round-trip drift guard: buildTagLibrary(parseTagLibrary(buildTagLibrary(x))) deep-equals
 // buildTagLibrary(x).

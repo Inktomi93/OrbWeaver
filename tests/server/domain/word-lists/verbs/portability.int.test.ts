@@ -1,5 +1,5 @@
 // @subject packages/server/src/domain/word-lists/verbs/portability.ts
-// @subject packages/server/src/primitives/serde/word-list/index.ts
+// @subject packages/server/src/domain/word-lists/codec/index.ts
 // The Word lists library's portable file (D358): the backup bundle carries every list and restores it onto another box;
 // a list equal to one the owner holds is reused; a file whose name the owner uses for other content lands beside it under
 // a free name and never changes the held list. The single-list export door writes the same file, which the one import

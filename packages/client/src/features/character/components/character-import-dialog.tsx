@@ -36,7 +36,7 @@ interface ImportNotice {
 }
 
 /** Derive the toast from the REAL per-file outcome (never from the uploaded filenames) of a batch that landed a card. A
- *  `created: false` card is one the library already held (D290), and the toast says so rather than "imported". */
+ *  `created: false` card is one the library already held (D376), and the toast says so rather than "imported". */
 function outcomeNotice({ imported, failed }: CardImportResult): ImportNotice {
   const landed = imported.filter((card) => card.created).length;
   const held = imported.filter((card) => !card.created);

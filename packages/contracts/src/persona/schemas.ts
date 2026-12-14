@@ -108,7 +108,7 @@ export type UpdatePersonaInput = z.infer<typeof updatePersonaSchema>;
 
 // The export/import round-trip shape: `createPersonaSchema` minus `avatarAssetId` (a row id means nothing on
 // another box), plus the avatar's content hash, so a restore relinks the owner's copy of the same bytes and the
-// persona re-imports under the identity it was stored with (D290). Optional: a backup written before the hash, or
+// persona re-imports under the identity it was stored with (D376). Optional: a backup written before the hash, or
 // of a persona without art, has none. Strip mode on purpose: it reads an uploaded backup file, whose envelope keys
 // and fields from another build are dropped rather than refusing the whole import.
 export const personaBackupSchema = createPersonaSchema

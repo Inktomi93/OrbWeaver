@@ -1,4 +1,4 @@
-// @subject packages/server/src/primitives/serde/chat/index.ts
+// @subject packages/server/src/domain/chat/codec/st-chat.ts
 import { createCharacterSchema } from "@orb/contracts/character";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";

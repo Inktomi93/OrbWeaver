@@ -82,7 +82,7 @@ export const characters = sqliteTable(
     // identity of its own export, so restoring that export onto a box that seeded the same card dedups.
     importHash: nulFreeText("import_hash"),
     // The art-less identity a row that landed from a JSON card keeps once its PNG gives it art and `importHash`
-    // re-keys to the with-art identity, so the JSON still finds it (D290). Null on every other row.
+    // re-keys to the with-art identity, so the JSON still finds it (D376). Null on every other row.
     importTextHash: nulFreeText("import_text_hash"),
     // The semantic-fields hash (always present — computed at create/edit).
     contentHash: nulFreeText("content_hash").notNull(),

@@ -124,7 +124,7 @@ export function PresetImportDialog({ open, onOpenChange, onPreview, onImport, bu
     <FormDialog
       closeButton={true}
       // The outcome, not the mechanism: what a user needs before committing is what happens to their library.
-      // An import never edits an owned preset (D290). The summary below repeats no part of this line.
+      // An import never edits an owned preset (D376). The summary below repeats no part of this line.
       description={PRESET_IMPORT_DESCRIPTION}
       onOpenChange={(next): void => {
         if (!next) {

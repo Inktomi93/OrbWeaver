@@ -1,4 +1,4 @@
-// verbs: exportList, exportFiles and importFile — the library's portable file (`#primitives/serde/word-list`). The
+// verbs: exportList, exportFiles and importFile — the library's portable file (`#domain/word-lists/codec`). The
 // single-list door and the backup bundle write one projection, so a shared list and a restored one cannot differ.
 //
 // - An import never updates or deletes an owned list. A file equal to an owned list (same name, effect and phrases)
@@ -13,7 +13,7 @@ import { WORD_LIST_ENTRIES_MAX } from "@orb/contracts/word-lists";
 import type { UserId } from "@orb/kit/ids";
 import { slugifyHandle } from "@orb/kit/slug";
 import { nextFreeName, stripNameSuffix } from "@orb/kit/strings";
-import { buildWordList, parseWordList } from "#primitives/serde/word-list";
+import { buildWordList, parseWordList } from "#domain/word-lists/codec";
 import type { WordListsContext, WordListsService } from "../contract/service.ts";
 import { WORD_LIST_AUDIT_ENTITY } from "../contract/service.ts";
 import { insertRow, listOwnedRows, loadOwnedView, viewOf } from "../persistence/queries.ts";

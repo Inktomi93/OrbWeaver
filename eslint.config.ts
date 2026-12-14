@@ -2533,7 +2533,7 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     { files: ["packages/server/src/domain/*/contract/service.ts"], rules: { "orb/types-in-contract": "error" } },
     {
       files: ["packages/server/src/**/*.{ts,tsx}"],
-      ignores: homes("packages/server/src/primitives/serde/card/index.ts"),
+      ignores: homes("packages/server/src/domain/character/codec/index.ts"),
       rules: { "orb/serde-core-definition-uniqueness": "error" },
     },
     { files: DB_SCHEMA_SOURCES, rules: { "orb/db-enum-from-tuple": "error" } },

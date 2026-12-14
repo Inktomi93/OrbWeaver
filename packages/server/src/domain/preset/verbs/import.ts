@@ -27,9 +27,9 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { PresetId, UserId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { nextFreeName } from "@orb/kit/strings";
+import { readPresetFileScripts } from "#domain/preset/codec";
 import { getLog } from "#foundation/observability";
 import { mapYielding } from "#primitives/abort";
-import { readPresetFileScripts } from "#primitives/serde/preset";
 import type { PresetContext } from "../contract/service.ts";
 import { insertPreset, listOwned } from "../persistence/queries.ts";
 

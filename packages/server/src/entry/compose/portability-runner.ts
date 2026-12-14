@@ -108,7 +108,7 @@ export interface PortabilityRunnerComposeDeps {
   readonly maxDatabankUploadBytes: ProfileDirImportDeps["maxDocumentBytes"];
   readonly persona: PersonaService;
   readonly exportService: ExportService;
-  /** The import lookup's last step for a card or room the app wrote (D290). */
+  /** The import lookup's last step for a card or room the app wrote (D376). */
   readonly exportCurrentCard: ExportCurrentCard;
   readonly exportCurrentChats: ExportCurrentChats;
   readonly ownedChatTitle: OwnedChatTitle;

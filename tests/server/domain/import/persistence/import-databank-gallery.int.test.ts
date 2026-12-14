@@ -7,7 +7,7 @@
 // @subject packages/server/src/domain/import/loader/profile-directory.ts
 // @subject packages/server/src/domain/databank/verbs/import-attached.ts
 // @subject packages/server/src/domain/gallery/verbs/import-gallery-image.ts
-// @subject packages/server/src/primitives/serde/databank/index.ts
+// @subject packages/server/src/domain/databank/codec/index.ts
 
 import { readFile } from "node:fs/promises";
 import { ST_SETTINGS_FILE } from "@orb/contracts/import";
