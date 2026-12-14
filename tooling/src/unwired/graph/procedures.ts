@@ -232,7 +232,6 @@ interface RouteRecord {
   readonly at: number;
 }
 
-/** The 1-based line of a node in the world's parse of its file. */
 // Whether a symbol is declared, every declaration of it, in a package the program loaded as a library.
 function* fromPackage(world: NativeWorld, symbol: NativeSymbol | undefined, owns: (name: string) => boolean): APIRequestGenerator<boolean> {
   if (symbol === undefined || symbol.declarations.length === 0) {

@@ -108,7 +108,6 @@ export const blockerOf = (blocked: BlockedBy): (typeof BLOCKERS)[number] => {
   return kind;
 };
 
-/** The census and the keyed plan `move-declarations` reads. */
 /** One exported contracts type and who reads it, which the ports census places (./ports.ts). */
 export interface ContractsType {
   /** The mover's row key, `<file>:<name>`. */
@@ -128,6 +127,7 @@ export interface ContractsType {
   readonly owner: string | null;
 }
 
+/** The census and the keyed plan `move-declarations` reads. */
 export interface FunctionsCensus {
   /** The walk the usage came from. */
   readonly scope: string;

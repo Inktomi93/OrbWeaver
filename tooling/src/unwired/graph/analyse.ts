@@ -181,7 +181,7 @@ function unionPlacement(
   return sites > 1 ? { bucket: "union-repeated-no-home", note: "" } : null;
 }
 
-const readsIn = (roles: ReadonlySet<Role>): boolean => [...READS].some((read) => roles.has(read));
+const readsIn = (roles: ReadonlySet<Role>): boolean => READS.values().some((read) => roles.has(read));
 
 const isAmbient = (file: string): boolean => file.endsWith(".d.ts") && !file.startsWith(PUBLISHED_SDK);
 
@@ -248,8 +248,7 @@ export function keptByRuling(graph: Graph): ReadonlyMap<GraphKey, string> {
   return why;
 }
 
-/** Analyse a built graph into its buckets. */
-/** Analyse a built graph; each role the carry gives a member goes to `onCarry`. */
+/** Analyse a built graph into its buckets; each role the carry gives a member goes to `onCarry`. */
 export function analyse(graph: Graph, onCarry: CarrySink = ignoreCarry): Analysis {
   return new Analyser(graph, onCarry).run();
 }
@@ -260,6 +259,7 @@ class Analyser {
   readonly #out = new Map<Bucket, Finding[]>(BUCKETS.map((bucket) => [bucket, []]));
   readonly #publishedRows: Finding[] = [];
   readonly #onCarry: CarrySink;
+  #docSources: ReadonlyMap<GraphKey, readonly GraphKey[]> | null = null;
 
   constructor(graph: Graph, onCarry: CarrySink) {
     this.#graph = graph;
@@ -441,6 +441,8 @@ class Analyser {
     const outside = this.#graph.files.filter((file) => !productReader(file));
     const selfTests = new Set(outside.filter(isTestkitSelfTest).map(moduleKey));
     const selfTest = reach(selfTests, [...run, typ]);
+    // built on the first self-only finding, then shared by every one
+    let back: ReadonlyMap<GraphKey, readonly GraphKey[]> | null = null;
     return {
       live: reach(product, run, rooted),
       liveKept: reach(kept, run, rooted),
@@ -456,7 +458,10 @@ class Analyser {
       tooling: reach(outside.filter((file) => !(testSource(file) || inTestkit(file))).map(moduleKey), [...run, typ]),
       selfTest,
       besidesTestkit: reach(outside.filter((file) => !inTestkit(file)).map(moduleKey), [...run, typ]),
-      selfTestsOf: (key): readonly string[] => reachingStarts(key, { starts: selfTests, within: selfTest, maps: [...run, typ] }),
+      selfTestsOf: (key): readonly string[] => {
+        back ??= backEdges([...run, typ], selfTest);
+        return reachingStarts(key, { starts: selfTests, back });
+      },
     };
   }
 
@@ -496,12 +501,11 @@ class Analyser {
   // A delete must fix every doc that points at what it removes.
   #docLinksTo(key: GraphKey): string | null {
     const state = this.#state;
-    const from = [...state.doc]
-      .filter(([, targets]) => targets.has(key))
-      .map(([source]) => {
-        const info = isDeclKey(source) ? state.decls.get(source) : undefined;
-        return info === undefined ? source : `${info.file}:${info.name}`;
-      });
+    this.#docSources ??= docSources(state.doc);
+    const from = (this.#docSources.get(key) ?? []).map((source) => {
+      const info = isDeclKey(source) ? state.decls.get(source) : undefined;
+      return info === undefined ? source : `${info.file}:${info.name}`;
+    });
     return from.length === 0 ? null : `doc links from ${from.join(", ")}`;
   }
 
@@ -788,12 +792,11 @@ function backEdges(maps: readonly ReadonlyEdges[], within: ReadonlySet<GraphKey>
   return back;
 }
 
-// The starts some path inside `within` reaches `key` from, by file, sorted: a walk back along the maps.
+// The starts some path reaches `key` from along the back edges, by file, sorted.
 function reachingStarts(
   key: GraphKey,
-  { starts, within, maps }: { readonly starts: ReadonlySet<GraphKey>; readonly within: ReadonlySet<GraphKey>; readonly maps: readonly ReadonlyEdges[] },
+  { starts, back }: { readonly starts: ReadonlySet<GraphKey>; readonly back: ReadonlyMap<GraphKey, readonly GraphKey[]> },
 ): readonly string[] {
-  const back = backEdges(maps, within);
   const seen = new Set<GraphKey>([key]);
   const queue: GraphKey[] = [key];
   for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
@@ -1006,7 +1009,7 @@ export function settleRoles(
   const queue = [...roles.keys()];
   for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
     const current = roles.get(key);
-    if (current === undefined) {
+    if (current === undefined || !linksFrom(links, key)) {
       continue;
     }
     const carried = {
@@ -1028,6 +1031,9 @@ export function settleRoles(
   }
   return roles;
 }
+
+// Whether a role carries anywhere from `key`: a member with no link carries nothing, so its carried sets are not built.
+const linksFrom = (links: ReturnType<typeof roleLinks>, key: DeclKey): boolean => links.readTo.has(key) || links.plainReadTo.has(key) || links.writeTo.has(key);
 
 // One carry edge: the member a role goes to and the link it goes along.
 interface RoleLink {
@@ -1119,4 +1125,15 @@ function carry(
   target.outsideRead ??= add.other.some((role) => READS.has(role)) ? add.outsideRead : null;
   roles.set(key, target);
   return target.product !== product || target.other !== other;
+}
+
+// Each doc link target with the sources that link it, in the doc map's order.
+function docSources(doc: ReadonlyEdges): ReadonlyMap<GraphKey, readonly GraphKey[]> {
+  const sources = new Map<GraphKey, GraphKey[]>();
+  for (const [source, targets] of doc) {
+    for (const target of targets) {
+      sources.getOrInsertComputed(target, () => []).push(source);
+    }
+  }
+  return sources;
 }
