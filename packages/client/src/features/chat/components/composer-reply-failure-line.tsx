@@ -15,7 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useUpdateConnection } from "#components";
-import { roomRosterOptions, seedPresetId, useInvalidation, useTRPC } from "#data";
+import { chatCapabilityOptions, roomRosterOptions, seedPresetId, useInvalidation, useTRPC } from "#data";
 import { timeLib } from "#lib";
 import { openConfigTo } from "#state";
 import { Track } from "../lib/chat-track.tsx";
@@ -42,7 +42,7 @@ export interface ComposerReplyFailureLineProps {
  *  chat connection it patches is read only when the switch is offered. */
 function SwitchToAuto({ onRetry, retryable }: { readonly onRetry: () => void; readonly retryable: boolean }): ReactElement | null {
   const trpc = useTRPC();
-  const hostChat = useQuery(trpc.connection.resolveChatCapability.queryOptions());
+  const hostChat = useQuery(chatCapabilityOptions(trpc));
   const updateConnection = useUpdateConnection({ trpc, invalidation: useInvalidation() });
   const [switched, setSwitched] = useState(false);
   const retryButton = useRef<HTMLButtonElement>(null);

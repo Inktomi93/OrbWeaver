@@ -8,7 +8,7 @@ import type { ModelCallBound, ModelCallCount } from "@orb/contracts/workloads";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { modelDisplayName } from "@orb/kit/model-name";
 import { useQuery } from "@tanstack/react-query";
-import { useTRPC } from "#data";
+import { connectionBindingsOptions, useTRPC } from "#data";
 import { connectionHost, connectionSummary, roleReadout, roleStatus, utilityReadsImages } from "#lib";
 
 /** What a surface can truthfully say about a role's model: `unknown` while the read is pending or failed. */
@@ -25,7 +25,7 @@ type UtilityModelState = RoleModelState<{ readonly readsImages: boolean }>;
  *  caller that needs a fact of it. */
 function useRoleModel(task: RoutableTask): RoleModelState<{ readonly capability: Capability }> {
   const trpc = useTRPC();
-  const bindings = useQuery(trpc.connection.listBindings.queryOptions());
+  const bindings = useQuery(connectionBindingsOptions(trpc));
   const connections = useQuery(trpc.connection.list.queryOptions());
   const views = bindings.data;
   if (views === undefined) {

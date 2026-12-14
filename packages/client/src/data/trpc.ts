@@ -13,7 +13,7 @@ import type { AppRouter } from "@orb/server";
 import type { DataTag, QueryClient, UnusedSkipTokenOptions } from "@tanstack/react-query";
 import type { HTTPLinkOptions, TRPCClient, TRPCClientErrorLike } from "@trpc/client";
 import { createTRPCClient, httpBatchLink, httpLink, httpSubscriptionLink, loggerLink, routerType, splitLink } from "@trpc/client";
-import type { inferOutput, TRPCOptionsProxy, TRPCQueryKey, TRPCQueryOptionsResult } from "@trpc/tanstack-react-query";
+import type { inferInput, inferOutput, TRPCOptionsProxy, TRPCQueryKey, TRPCQueryOptionsResult } from "@trpc/tanstack-react-query";
 import { createTRPCContext, createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { formatTrpcOp, IS_DEV, refusalOfAnswer } from "#lib";
 import { PostEventSource } from "./bus/post-event-source.ts";
@@ -171,9 +171,15 @@ export const RIDES_ALONE = { trpc: { context: { skipBatch: true } } } as const;
 
 type RoomRoster = inferOutput<Trpc["chat"]["getChat"]>;
 type RoomTail = inferOutput<Trpc["chat"]["listMessages"]>;
+type Bindings = inferOutput<Trpc["connection"]["listBindings"]>;
+type BindingsInput = inferInput<Trpc["connection"]["listBindings"]>;
+type CorpusSearch = inferOutput<Trpc["search"]["search"]>;
+type CorpusSearchInput = inferInput<Trpc["search"]["search"]>;
+type ChatCapability = inferOutput<Trpc["connection"]["resolveChatCapability"]>;
+type ChatCapabilityInput = inferInput<Trpc["connection"]["resolveChatCapability"]>;
 
-/** What a room read's `queryOptions` returns, spelled once because `useExplicitReturnType` needs it on each helper. */
-type RoomReadOptions<TData> = UnusedSkipTokenOptions<TData, TrpcReadError, TData, TRPCQueryKey> &
+/** What a read's `queryOptions` returns, spelled once because `useExplicitReturnType` needs it on each helper. */
+type AloneReadOptions<TData> = UnusedSkipTokenOptions<TData, TrpcReadError, TData, TRPCQueryKey> &
   TRPCQueryOptionsResult & { readonly queryKey: DataTag<TRPCQueryKey, TData, TrpcReadError> };
 
 /**
@@ -183,7 +189,7 @@ type RoomReadOptions<TData> = UnusedSkipTokenOptions<TData, TrpcReadError, TData
  * It rides alone, never batched, whichever reader starts the fetch: the room draws its composer from this read,
  * and a batch would hold it until the room's transcript read answers.
  */
-export function roomRosterOptions(trpc: Trpc, input: { readonly chatId: ChatId }): RoomReadOptions<RoomRoster> {
+export function roomRosterOptions(trpc: Trpc, input: { readonly chatId: ChatId }): AloneReadOptions<RoomRoster> {
   return trpc.chat.getChat.queryOptions(input, RIDES_ALONE);
 }
 
@@ -195,8 +201,46 @@ export function roomRosterOptions(trpc: Trpc, input: { readonly chatId: ChatId }
  * mounts beside it sends the chat engine's endpoint probe, which can leave in the same tick and which a batch
  * would make the rows wait for.
  */
-export function roomTailOptions(trpc: Trpc, input: { readonly chatId: ChatId }): RoomReadOptions<RoomTail> {
+export function roomTailOptions(trpc: Trpc, input: { readonly chatId: ChatId }): AloneReadOptions<RoomTail> {
   return trpc.chat.listMessages.queryOptions(input, RIDES_ALONE);
+}
+
+/**
+ * The role bindings read (`connection.listBindings`), the one spelling every reader of that key uses; `input` names an
+ * actor, and none reads the user's own bindings.
+ *
+ * @remarks
+ * It rides alone, whichever reader starts the fetch: the server resolves each role to answer it, and a resolve warms
+ * the row's provider facts, which dials a cold or down endpoint. The Connections group's other sections draw from
+ * reads that leave in the same tick, and a batch would make them wait for that dial.
+ */
+export function connectionBindingsOptions(trpc: Trpc, input?: BindingsInput): AloneReadOptions<Bindings> {
+  return trpc.connection.listBindings.queryOptions(input, RIDES_ALONE);
+}
+
+/**
+ * The corpus search read (`search.search`), the one spelling every reader of that key uses.
+ *
+ * @remarks
+ * It rides alone, whichever reader starts the fetch: a semantic query dials the embedder, and the Corpus panes beside
+ * the results (a moment's transcript, a dossier, the finder) draw from reads that can leave in the same tick, which a
+ * batch would make wait for that dial.
+ */
+export function corpusSearchOptions(trpc: Trpc, input: CorpusSearchInput): AloneReadOptions<CorpusSearch> {
+  return trpc.search.search.queryOptions(input, RIDES_ALONE);
+}
+
+/**
+ * The chat capability read (`connection.resolveChatCapability`), the one spelling every reader of that key uses; `input`
+ * names a target, and none reads the chat role.
+ *
+ * @remarks
+ * It rides alone, whichever reader starts the fetch: the resolve warms the bound row's provider facts, which dials a cold
+ * or down endpoint. The preset editor, its readout and the room draw from reads that leave in the same tick, such as the
+ * connection list and the effective preset, and a batch would make them wait for that dial.
+ */
+export function chatCapabilityOptions(trpc: Trpc, input?: ChatCapabilityInput): AloneReadOptions<ChatCapability> {
+  return trpc.connection.resolveChatCapability.queryOptions(input, RIDES_ALONE);
 }
 
 /**

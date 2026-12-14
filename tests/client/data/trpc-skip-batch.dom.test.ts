@@ -2,7 +2,7 @@
 // HTTP response is controlled: it answers a request the way the server mount does, one response written after every call
 // in the request has settled.
 
-import { roomRosterOptions, roomTailOptions } from "@orb/client/data";
+import { chatCapabilityOptions, connectionBindingsOptions, corpusSearchOptions, roomRosterOptions, roomTailOptions } from "@orb/client/data";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { ID_PREFIX, mintTypeId } from "@orb/kit/ids";
 import { createClientRuntime } from "@orb/testkit/browser";
@@ -186,6 +186,196 @@ test("control: the same read left to the batch is held until the slow read answe
     server.release();
     expect(await fast).toEqual(roster);
     expect(await slow).toEqual(transcript);
+  } finally {
+    server.release();
+    runtime.queryClient.clear();
+  }
+});
+
+/** The Connections group's slow read is the role bindings, whose server resolve dials each role's endpoint; the keys
+ *  section draws from the credentials list, which leaves in the same tick. */
+function bindingsScene(): {
+  readonly runtime: ReturnType<typeof createClientRuntime>;
+  readonly bindingsPath: string;
+  readonly keysPath: string;
+  readonly server: HeldServer;
+} {
+  const runtime = createClientRuntime(CLIENT_URL);
+  const proxy = runtime.trpcProxy;
+  const bindingsPath = proxy.connection.listBindings.queryKey()[0].join(".");
+  const keysPath = proxy.credentials.list.queryKey()[0].join(".");
+  const answers = new Map<string, unknown>([
+    [bindingsPath, []],
+    [keysPath, []],
+  ]);
+  return { runtime, bindingsPath, keysPath, server: serveWithHeldProcedure(bindingsPath, answers) };
+}
+
+test("the role bindings ride alone, so the keys read beside them settles while their endpoint dial is still held", async () => {
+  const { runtime, bindingsPath, keysPath, server } = bindingsScene();
+  const proxy = runtime.trpcProxy;
+  try {
+    let bindingsSettled = false;
+    const bindings = runtime.queryClient.query(connectionBindingsOptions(proxy)).then((rows) => {
+      bindingsSettled = true;
+      return rows;
+    });
+    const keys = runtime.queryClient.query(proxy.credentials.list.queryOptions());
+    await server.reached(bindingsPath, keysPath);
+    const alone = server.arrivals.find((arrival) => arrival.paths.includes(bindingsPath));
+    expect(alone).toEqual({ paths: [bindingsPath], method: "POST", csrf: "1", batched: false });
+    expect(await keys).toEqual([]);
+    expect(bindingsSettled).toBe(false);
+    server.release();
+    expect(await bindings).toEqual([]);
+  } finally {
+    server.release();
+    runtime.queryClient.clear();
+  }
+});
+
+test("control: the role bindings left to the batch hold the keys read until their dial answers", async () => {
+  const { runtime, bindingsPath, keysPath, server } = bindingsScene();
+  const proxy = runtime.trpcProxy;
+  try {
+    let keysSettled = false;
+    const bindings = runtime.queryClient.query(proxy.connection.listBindings.queryOptions());
+    const keys = runtime.queryClient.query(proxy.credentials.list.queryOptions()).then((rows) => {
+      keysSettled = true;
+      return rows;
+    });
+    await server.reached(bindingsPath, keysPath);
+    expect(server.arrivals.map((arrival) => arrival.paths)).toEqual([[bindingsPath, keysPath]]);
+    expect(keysSettled).toBe(false);
+    server.release();
+    await Promise.all([bindings, keys]);
+  } finally {
+    server.release();
+    runtime.queryClient.clear();
+  }
+});
+
+const SEARCH_INPUT = { query: "harbour at dusk", topN: 20, over: "discover", scope: { kind: "owner" } } satisfies Parameters<typeof corpusSearchOptions>[1];
+
+/** The Corpus search read dials the embedder; the finder draws from its facet read, which can leave in the same tick. */
+function searchScene(): {
+  readonly runtime: ReturnType<typeof createClientRuntime>;
+  readonly searchPath: string;
+  readonly facetsPath: string;
+  readonly server: HeldServer;
+} {
+  const runtime = createClientRuntime(CLIENT_URL);
+  const proxy = runtime.trpcProxy;
+  const searchPath = proxy.search.search.queryKey(SEARCH_INPUT)[0].join(".");
+  const facetsPath = proxy.discovery.characterFacets.queryKey()[0].join(".");
+  const answers = new Map<string, unknown>([
+    [searchPath, { hits: [] }],
+    [facetsPath, { genres: [] }],
+  ]);
+  return { runtime, searchPath, facetsPath, server: serveWithHeldProcedure(searchPath, answers) };
+}
+
+test("the corpus search rides alone, so the finder's facets settle while the embedder dial is still held", async () => {
+  const { runtime, searchPath, facetsPath, server } = searchScene();
+  const proxy = runtime.trpcProxy;
+  try {
+    let searchSettled = false;
+    const search = runtime.queryClient.query(corpusSearchOptions(proxy, SEARCH_INPUT)).then((found) => {
+      searchSettled = true;
+      return found;
+    });
+    const facets = runtime.queryClient.query(proxy.discovery.characterFacets.queryOptions());
+    await server.reached(searchPath, facetsPath);
+    const alone = server.arrivals.find((arrival) => arrival.paths.includes(searchPath));
+    expect(alone).toEqual({ paths: [searchPath], method: "POST", csrf: "1", batched: false });
+    expect(await facets).toEqual({ genres: [] });
+    expect(searchSettled).toBe(false);
+    server.release();
+    expect(await search).toEqual({ hits: [] });
+  } finally {
+    server.release();
+    runtime.queryClient.clear();
+  }
+});
+
+test("control: the corpus search left to the batch holds the facets until the embedder answers", async () => {
+  const { runtime, searchPath, facetsPath, server } = searchScene();
+  const proxy = runtime.trpcProxy;
+  try {
+    let facetsSettled = false;
+    const search = runtime.queryClient.query(proxy.search.search.queryOptions(SEARCH_INPUT));
+    const facets = runtime.queryClient.query(proxy.discovery.characterFacets.queryOptions()).then((found) => {
+      facetsSettled = true;
+      return found;
+    });
+    await server.reached(searchPath, facetsPath);
+    expect(server.arrivals.map((arrival) => arrival.paths)).toEqual([[searchPath, facetsPath]]);
+    expect(facetsSettled).toBe(false);
+    server.release();
+    await Promise.all([search, facets]);
+  } finally {
+    server.release();
+    runtime.queryClient.clear();
+  }
+});
+
+/** The preset editor's slow read is the chat capability, whose resolve dials the bound endpoint; the editor also draws
+ *  from the connection list, which leaves in the same tick. */
+function capabilityScene(): {
+  readonly runtime: ReturnType<typeof createClientRuntime>;
+  readonly capabilityPath: string;
+  readonly listPath: string;
+  readonly server: HeldServer;
+} {
+  const runtime = createClientRuntime(CLIENT_URL);
+  const proxy = runtime.trpcProxy;
+  const capabilityPath = proxy.connection.resolveChatCapability.queryKey()[0].join(".");
+  const listPath = proxy.connection.list.queryKey()[0].join(".");
+  const answers = new Map<string, unknown>([
+    [capabilityPath, { connectionId: null }],
+    [listPath, []],
+  ]);
+  return { runtime, capabilityPath, listPath, server: serveWithHeldProcedure(capabilityPath, answers) };
+}
+
+test("the chat capability rides alone, so the connection list beside it settles while its endpoint dial is still held", async () => {
+  const { runtime, capabilityPath, listPath, server } = capabilityScene();
+  const proxy = runtime.trpcProxy;
+  try {
+    let capabilitySettled = false;
+    const capability = runtime.queryClient.query(chatCapabilityOptions(proxy)).then((read) => {
+      capabilitySettled = true;
+      return read;
+    });
+    const list = runtime.queryClient.query(proxy.connection.list.queryOptions());
+    await server.reached(capabilityPath, listPath);
+    const alone = server.arrivals.find((arrival) => arrival.paths.includes(capabilityPath));
+    expect(alone).toEqual({ paths: [capabilityPath], method: "POST", csrf: "1", batched: false });
+    expect(await list).toEqual([]);
+    expect(capabilitySettled).toBe(false);
+    server.release();
+    expect(await capability).toEqual({ connectionId: null });
+  } finally {
+    server.release();
+    runtime.queryClient.clear();
+  }
+});
+
+test("control: the chat capability left to the batch holds the connection list until its dial answers", async () => {
+  const { runtime, capabilityPath, listPath, server } = capabilityScene();
+  const proxy = runtime.trpcProxy;
+  try {
+    let listSettled = false;
+    const capability = runtime.queryClient.query(proxy.connection.resolveChatCapability.queryOptions());
+    const list = runtime.queryClient.query(proxy.connection.list.queryOptions()).then((rows) => {
+      listSettled = true;
+      return rows;
+    });
+    await server.reached(capabilityPath, listPath);
+    expect(server.arrivals.map((arrival) => arrival.paths)).toEqual([[capabilityPath, listPath]]);
+    expect(listSettled).toBe(false);
+    server.release();
+    await Promise.all([capability, list]);
   } finally {
     server.release();
     runtime.queryClient.clear();
