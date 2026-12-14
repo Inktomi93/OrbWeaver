@@ -1,0 +1,1 @@
+the report's control is out-of-scope, so it has no verdict

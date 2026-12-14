@@ -1,0 +1,246 @@
+{
+  "keyRule": "<path from the repository root>#<enclosing names, outermost first, joined by '.', or 'module'>#<reference kind>#<0-based ordinal among sites of that kind in that enclosing path, in source order>",
+  "kinds": [
+    "literal",
+    "doc",
+    "import",
+    "export",
+    "declaration",
+    "jsx",
+    "type",
+    "call",
+    "new",
+    "value"
+  ],
+  "scope": null,
+  "targets": [
+    {
+      "asked": "src/rows.ts#seedUserCredential",
+      "mode": "symbol",
+      "declared": "src/rows.ts:1",
+      "rowKey": "src/rows.ts:seedUserCredential",
+      "scanned": 2,
+      "sites": [
+        {
+          "key": "src/corpus.ts#module#import#0",
+          "path": "src/corpus.ts",
+          "line": 1,
+          "column": 15,
+          "kind": "import",
+          "context": "Identifier < ImportSpecifier.propertyName < NamedImports.elements < ImportClause.namedBindings",
+          "signature": "Identifier < ImportSpecifier.propertyName < NamedImports.elements < ImportClause.namedBindings < ImportDeclaration.importClause",
+          "hides": [
+            "alias"
+          ],
+          "rowKey": "src/corpus.ts:seedUserCredential",
+          "group": "own",
+          "declaredIn": "ours"
+        },
+        {
+          "key": "src/corpus.ts#module#import#1",
+          "path": "src/corpus.ts",
+          "line": 1,
+          "column": 37,
+          "kind": "import",
+          "context": "Identifier < ImportSpecifier.name < NamedImports.elements < ImportClause.namedBindings",
+          "signature": "Identifier < ImportSpecifier.name < NamedImports.elements < ImportClause.namedBindings < ImportDeclaration.importClause",
+          "hides": [
+            "alias"
+          ],
+          "rowKey": "src/corpus.ts:produceCredential",
+          "group": "produceCredential",
+          "declaredIn": "ours"
+        },
+        {
+          "key": "src/corpus.ts#module#import#2",
+          "path": "src/corpus.ts",
+          "line": 2,
+          "column": 10,
+          "kind": "import",
+          "context": "Identifier < ImportSpecifier.name < NamedImports.elements < ImportClause.namedBindings",
+          "signature": "Identifier < ImportSpecifier.name < NamedImports.elements < ImportClause.namedBindings < ImportDeclaration.importClause",
+          "hides": [],
+          "rowKey": "src/corpus.ts:seedUserCredential",
+          "group": "own",
+          "declaredIn": "ours"
+        },
+        {
+          "key": "src/corpus.ts#module#type#0",
+          "path": "src/corpus.ts",
+          "line": 4,
+          "column": 52,
+          "kind": "type",
+          "context": "Identifier < TypeQuery.exprName < TypeReference.typeArguments[0] < TypeReference.typeArguments[0]",
+          "signature": "Identifier < TypeQuery.exprName < TypeReference.typeArguments[0] < TypeReference.typeArguments[0] < TypeAliasDeclaration.type",
+          "hides": [
+            "alias"
+          ],
+          "group": "produceCredential",
+          "declaredIn": "ours"
+        },
+        {
+          "key": "src/corpus.ts#direct#call#0",
+          "path": "src/corpus.ts",
+          "line": 7,
+          "column": 16,
+          "kind": "call",
+          "context": "Identifier < CallExpression.expression < AwaitExpression.expression < ReturnStatement.expression",
+          "signature": "Identifier < CallExpression.expression < AwaitExpression.expression < ReturnStatement.expression",
+          "hides": [],
+          "group": "own",
+          "declaredIn": "ours"
+        },
+        {
+          "key": "src/corpus.ts#late#declaration#0",
+          "path": "src/corpus.ts",
+          "line": 11,
+          "column": 11,
+          "kind": "declaration",
+          "context": "Identifier < BindingElement.name < ObjectBindingPattern.elements < VariableDeclaration.name",
+          "signature": "Identifier < BindingElement.name < ObjectBindingPattern.elements < VariableDeclaration.name < VariableDeclarationList.declarations < VariableStatement.declarationList",
+          "hides": [
+            "destructure"
+          ],
+          "rowKey": "src/corpus.ts:late.{ seedUserCredential }.seedUserCredential",
+          "group": "own",
+          "declaredIn": "ours"
+        },
+        {
+          "key": "src/corpus.ts#late#call#0",
+          "path": "src/corpus.ts",
+          "line": 12,
+          "column": 16,
+          "kind": "call",
+          "context": "Identifier < CallExpression.expression < AwaitExpression.expression < ReturnStatement.expression",
+          "signature": "Identifier < CallExpression.expression < AwaitExpression.expression < ReturnStatement.expression",
+          "hides": [
+            "rebound"
+          ],
+          "group": "seedUserCredential",
+          "declaredIn": "ours"
+        },
+        {
+          "key": "src/rows.ts#seedUserCredential#declaration#0",
+          "path": "src/rows.ts",
+          "line": 1,
+          "column": 23,
+          "kind": "declaration",
+          "context": "Identifier < FunctionDeclaration.name",
+          "signature": "Identifier < FunctionDeclaration.name",
+          "hides": [],
+          "rowKey": "src/rows.ts:seedUserCredential",
+          "group": "own",
+          "declaredIn": "ours"
+        }
+      ],
+      "kinds": {
+        "import": 3,
+        "declaration": 2,
+        "type": 1,
+        "call": 2
+      },
+      "census": [
+        {
+          "context": "Identifier < CallExpression.expression < AwaitExpression.expression < ReturnStatement.expression",
+          "sites": 2,
+          "kinds": {
+            "call": 2
+          },
+          "hides": {
+            "rebound": 1
+          },
+          "samples": [
+            "src/corpus.ts:7",
+            "src/corpus.ts:12"
+          ]
+        },
+        {
+          "context": "Identifier < ImportSpecifier.name < NamedImports.elements < ImportClause.namedBindings",
+          "sites": 2,
+          "kinds": {
+            "import": 2
+          },
+          "hides": {
+            "alias": 1
+          },
+          "samples": [
+            "src/corpus.ts:1",
+            "src/corpus.ts:2"
+          ]
+        },
+        {
+          "context": "Identifier < BindingElement.name < ObjectBindingPattern.elements < VariableDeclaration.name",
+          "sites": 1,
+          "kinds": {
+            "declaration": 1
+          },
+          "hides": {
+            "destructure": 1
+          },
+          "samples": [
+            "src/corpus.ts:11"
+          ]
+        },
+        {
+          "context": "Identifier < FunctionDeclaration.name",
+          "sites": 1,
+          "kinds": {
+            "declaration": 1
+          },
+          "hides": {},
+          "samples": [
+            "src/rows.ts:1"
+          ]
+        },
+        {
+          "context": "Identifier < ImportSpecifier.propertyName < NamedImports.elements < ImportClause.namedBindings",
+          "sites": 1,
+          "kinds": {
+            "import": 1
+          },
+          "hides": {
+            "alias": 1
+          },
+          "samples": [
+            "src/corpus.ts:1"
+          ]
+        },
+        {
+          "context": "Identifier < TypeQuery.exprName < TypeReference.typeArguments[0] < TypeReference.typeArguments[0]",
+          "sites": 1,
+          "kinds": {
+            "type": 1
+          },
+          "hides": {
+            "alias": 1
+          },
+          "samples": [
+            "src/corpus.ts:4"
+          ]
+        }
+      ],
+      "unplaced": {
+        "outside-scope": 0,
+        "outside-program": 0,
+        "unresolved-node": 0
+      },
+      "stringKeys": "not-a-member",
+      "textOnly": null,
+      "control": "declaration-found"
+    }
+  ],
+  "worldsApart": [],
+  "check": null,
+  "trial": null,
+  "coupledLeftOut": null,
+  "reconcile": null,
+  "blame": null,
+  "limits": [
+    "Symbol mode sees what find-references links to the declaration, the locals it is bound into, and for a member, each string the checker ties to it and each element access keyed by a constant spelling it: a key under a keyof constraint and a name read from data are no site.",
+    "The string-key pass needs a git checkout (stringKeys: no-git) and follows a constant to its element accesses only, never through a second binding.",
+    "Type mode asks the type of every identifier, call and string literal in scope: a value held only inside an expression that is neither (a parenthesized or asserted value, an element access) shows only at its names.",
+    "Type mode matches a type by identity: a structurally equal type the checker builds apart, or a narrowed arm of the target, is not a site.",
+    "The merged program reads no world apart (worldsApart) and no file outside every world: their sites are not planned.",
+    "A row key covers a declaration, import or export site; a union option on the path carries no tag, and a procedure or route is keyed by its file and name, never by its path."
+  ]
+}

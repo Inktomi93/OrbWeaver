@@ -9,6 +9,10 @@
   },
   {
     "data": {},
+    "file": "packages/client/src/features/chat/index.ts"
+  },
+  {
+    "data": {},
     "file": "packages/client/src/features/chat/lib/names.ts"
   },
   {

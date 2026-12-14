@@ -4,108 +4,107 @@
 //
 // A specifier is a static, re-export or dynamic import, or the module name a Vitest mock call takes. An alias
 // specifier resolves through the `imports` map of the nearest `package.json`, as Node resolves it, so the package's own
-// `#src/` and `#<module>` aliases and the root `#<package>/` aliases all follow a move. A comment cite is a rooted path
-// or a `./` or `../` path; a bare file name survives a move unchanged.
+// `#src/` and `#<module>` aliases and the root `#<package>/` aliases all follow a move. A comment's cites follow the
+// move as `./cites.ts` reads them, and so does a string literal that holds a moved file's rooted path.
 
-import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
+import type { Codemod, Edit, GetSelector, Rule, RuleConfig, SgNode } from "codemod/ast-grep";
+import { parse } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files } from "codemod/files";
 import { join } from "path";
-import { planEntries, planField, planObject, planString, readPlan } from "../../lib/plan.ts";
+import type { DoorOpens } from "../../../floor/shared-facts/import-specifier.ts";
+import { dirOf, importSpecifier, NO_DOOR, packageOf, relativePath } from "../../../floor/shared-facts/import-specifier.ts";
+import { exportsName } from "../../lib/exports.ts";
+import { parsePlan, planEntries, planField, planObject, planString, readPlan } from "../../lib/plan.ts";
 import { planImports } from "../../lib/specifier.ts";
+import { recite, resolvePath, respellPath } from "./cites.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own.
 const DEFAULT_PLAN_FILE = "codemod-module-moves.json";
-// `#src/<path>` names a file inside the importer's own package source (Core-0 §1, principle 2).
-const SRC_ALIAS = "#src/";
-const PACKAGE_SRC = /^(packages\/[^/]+\/src)\//u;
 const PACKAGE_MANIFEST = "package.json";
 // The Vitest calls whose first argument names a module.
 const MOCK_CALLS = "^(?:mock|doMock|unmock|doUnmock|importActual|importMock)$";
-// A path cite in comment text: a rooted path and a relative one, each bounded by characters no path holds. A trailing
-// full stop ends the sentence, not the path. A quoted path is an example and cites nothing (`.claude/rules/comments.md`).
-const PATH_CHAR = String.raw`[\w@./-]`;
-const CITE_START = String.raw`(?<![\w@./*"'-])`;
-const RELATIVE_CITE = new RegExp(String.raw`${CITE_START}\.\.?/${PATH_CHAR}*[\w@-]`, "gu");
 
-const MODULE_SPECIFIER: RuleConfig<TS> = {
-  rule: {
-    any: [
-      {
-        kind: "string",
-        any: [
-          { inside: { kind: "import_statement" } },
-          { inside: { kind: "export_statement" } },
-          { inside: { kind: "arguments", inside: { kind: "call_expression", has: { field: "function", kind: "import" } } } },
-          {
-            inside: {
-              kind: "arguments",
-              inside: {
-                kind: "call_expression",
-                has: {
-                  field: "function",
-                  kind: "member_expression",
-                  all: [
-                    { has: { field: "object", kind: "identifier", regex: "^vi$" } },
-                    { has: { field: "property", kind: "property_identifier", regex: MOCK_CALLS } },
-                  ],
-                },
-              },
-            },
+// A string that names a module: a static, re-export or dynamic import, or a Vitest mock call's module.
+const SPECIFIER_STRING: Rule<TS> = {
+  kind: "string",
+  any: [
+    { inside: { kind: "import_statement" } },
+    { inside: { kind: "export_statement" } },
+    { inside: { kind: "arguments", inside: { kind: "call_expression", has: { field: "function", kind: "import" } } } },
+    {
+      inside: {
+        kind: "arguments",
+        inside: {
+          kind: "call_expression",
+          has: {
+            field: "function",
+            kind: "member_expression",
+            all: [
+              { has: { field: "object", kind: "identifier", regex: "^vi$" } },
+              { has: { field: "property", kind: "property_identifier", regex: MOCK_CALLS } },
+            ],
           },
-        ],
+        },
       },
-      { kind: "comment" },
-    ],
-  },
+    },
+  ],
 };
 
-/** Every static, dynamic or mocked module specifier and every comment; the plan decides which ones change. */
+const MODULE_SPECIFIER: RuleConfig<TS> = { rule: { any: [SPECIFIER_STRING, { kind: "string" }, { kind: "comment" }] } };
+const SPECIFIER: RuleConfig<TS> = { rule: SPECIFIER_STRING };
+
+/** Every string and every comment; the plan decides which ones change. */
 export const getSelector: GetSelector<TS> = () => MODULE_SPECIFIER;
 
-const readMoves = (path: string): ReadonlyMap<string, string> =>
+/** The planned moves, old path to new, from the plan file at `path`. */
+export const readMoves = (path: string): ReadonlyMap<string, string> =>
   readPlan(path, (value, at) => planField(planObject(value, at), at, "moves", planEntries(planString)));
 
-function dirOf(path: string): string {
-  const slash = path.lastIndexOf("/");
-  return slash === -1 ? "" : path.slice(0, slash);
-}
-
-// POSIX join and normalize over target-relative paths; a climb above the target root keeps its `..` segments.
-function resolvePath(dir: string, relative: string): string {
-  const parts: string[] = [];
-  for (const segment of [...dir.split("/"), ...relative.split("/")]) {
-    if (segment === "" || segment === ".") {
-      continue;
-    }
-    if (segment === ".." && parts.length > 0 && parts.at(-1) !== "..") {
-      parts.pop();
-    } else {
-      parts.push(segment);
-    }
+// A file's module spelling from `moved` when no alias carries it: inside one package's source, the import policy's form
+// through the package's `imports` map; anywhere else, the relative path.
+function spellRelative(context: MoveContext, next: string, opens: DoorOpens): string {
+  const pkg = packageOf(next);
+  if (pkg === undefined || packageOf(context.moved) !== pkg) {
+    return relativePath(dirOf(context.moved), next);
   }
-  return parts.join("/");
+  const aliases = scopeOf(context.moved, context.scopes)?.entries.map(({ key }) => key) ?? [];
+  return importSpecifier(context.moved, next, aliases, opens);
 }
 
-function relativeSpecifier(fromDir: string, to: string): string {
-  const from = fromDir === "" ? [] : fromDir.split("/");
-  const target = to.split("/");
-  let shared = 0;
-  while (shared < from.length && shared < target.length - 1 && from[shared] === target[shared]) {
-    shared += 1;
+// The names an import or re-export statement takes from its module; empty for one that takes the module whole or for
+// its effect, which only the file itself can stand for.
+function takenNames(statement: SgNode<TS> | null): readonly string[] {
+  const kind = statement?.kind();
+  if (statement === null || (kind !== "import_statement" && kind !== "export_statement")) {
+    return [];
   }
-  const climb = from.slice(shared).map(() => "..");
-  const path = [...climb, ...target.slice(shared)].join("/");
-  return climb.length === 0 ? `./${path}` : path;
+  const clause = statement.find({ rule: { kind: kind === "import_statement" ? "named_imports" : "export_clause" } });
+  const whole = statement.find({ rule: { any: [{ kind: "namespace_import" }, { kind: "namespace_export" }] } });
+  const bare = kind === "import_statement" && statement.find({ rule: { kind: "import_clause", has: { kind: "identifier" } } }) !== null;
+  if (clause === null || whole !== null || bare) {
+    return [];
+  }
+  const specifiers = clause.findAll({ rule: { kind: kind === "import_statement" ? "import_specifier" : "export_specifier" } });
+  return specifiers.flatMap((specifier) => specifier.field("name")?.text() ?? []);
 }
 
-// A file's module spelling relative to `moved`. Inside one package's source a relative import climbs at most one
-// directory (`package-parent-climb`); a deeper target is spelled through the package's own alias instead.
-function spellRelative(moved: string, next: string): string {
-  const spelled = relativeSpecifier(dirOf(moved), next);
-  const movedSrc = PACKAGE_SRC.exec(moved)?.[1];
-  const deepInSrc = spelled.startsWith("../../") && movedSrc !== undefined && next.startsWith(`${movedSrc}/`);
-  return deepInSrc ? `${SRC_ALIAS}${next.slice(movedSrc.length + 1)}` : spelled;
+// The front doors that carry every name the specifier's statement takes once the moves land: a door's file is read
+// where it sits before the moves, and only its own export lines count.
+function doorsTaking(node: SgNode<TS>, plan: ReadonlyMap<string, string>): DoorOpens {
+  const names = takenNames(node.parent());
+  if (names.length === 0) {
+    return NO_DOOR;
+  }
+  const before = new Map([...plan].map(([from, to]) => [to, from]));
+  return (door) => {
+    const file = before.get(door) ?? (plan.has(door) ? null : door);
+    if (file === null || !files.exists(file)) {
+      return false;
+    }
+    const top = parse<TS>("typescript", files.read(file)).root();
+    return names.every((name) => exportsName(top, name, ({ exported }) => exported === name));
+  };
 }
 
 /** One `imports` entry: the alias pattern and the target-relative path pattern it maps to, each split at its `*`. */
@@ -216,11 +215,12 @@ interface MoveContext {
   readonly importer: string;
   readonly moved: string;
   readonly scopes: Map<string, Scope | null>;
+  readonly partials: ReadonlyMap<string, string>;
 }
 
 // An alias specifier keeps its alias while the scope the moved importer lands in can spell the target; otherwise it
 // becomes relative. A bare package name resolves through no alias and stays.
-function respellAlias(specifier: string, context: MoveContext): string | null {
+function respellAlias(specifier: string, context: MoveContext, opens: DoorOpens): string | null {
   const scope = scopeOf(context.importer, context.scopes);
   if (scope === null) {
     return null;
@@ -232,19 +232,19 @@ function respellAlias(specifier: string, context: MoveContext): string | null {
   const next = context.plan.get(resolved.path) ?? resolved.path;
   const movedScope = scopeOf(context.moved, context.scopes);
   if (movedScope === null) {
-    return spellRelative(context.moved, next);
+    return spellRelative(context, next, opens);
   }
   if (next === resolved.path && movedScope.dir === scope.dir) {
     return null;
   }
-  return aliasFor(movedScope, next, resolved.entry) ?? spellRelative(context.moved, next);
+  return aliasFor(movedScope, next, resolved.entry) ?? spellRelative(context, next, opens);
 }
 
 // The new spelling of one specifier, or null when neither the importer nor the file it names moves.
-function respell(specifier: string, context: MoveContext): string | null {
+function respell(specifier: string, context: MoveContext, opens: DoorOpens): string | null {
   const { plan, importer, moved } = context;
   if (!specifier.startsWith(".")) {
-    const final = respellAlias(specifier, context);
+    const final = respellAlias(specifier, context, opens);
     return final === specifier ? null : final;
   }
   const target = resolvePath(dirOf(importer), specifier);
@@ -252,45 +252,27 @@ function respell(specifier: string, context: MoveContext): string | null {
   if (next === target && moved === importer) {
     return null;
   }
-  const final = spellRelative(moved, next);
+  const final = spellRelative(context, next, opens);
   return final === specifier ? null : final;
-}
-
-function escapeRegExp(text: string): string {
-  return text.replaceAll(/[.*+?^${}()|[\]\\/]/gu, String.raw`\$&`);
-}
-
-// A comment with each cite of a moved file, and each relative cite from a moved file, spelled for the post-move tree.
-function recite(text: string, context: MoveContext): string {
-  const { plan, importer, moved } = context;
-  const relative = text.replaceAll(RELATIVE_CITE, (cite) => {
-    const target = resolvePath(dirOf(importer), cite);
-    const next = plan.get(target) ?? target;
-    return next === target && moved === importer ? cite : relativeSpecifier(dirOf(moved), next);
-  });
-  // A rooted cite never follows a path character, so a relative cite above cannot contain one.
-  let rooted = relative;
-  for (const [from, to] of plan) {
-    rooted = rooted.replaceAll(new RegExp(String.raw`${CITE_START}${escapeRegExp(from)}(?![\w@/-]|\.[\w@-])`, "gu"), to);
-  }
-  return rooted;
 }
 
 function editOf(node: SgNode<TS>, context: MoveContext): Edit | null {
   const text = node.text();
   if (node.kind() === "comment") {
-    const next = recite(text, context);
+    const next = recite(text, { plan: context.plan, file: context.importer, moved: context.moved, partials: context.partials });
     return next === text ? null : node.replace(next);
   }
   const quote = text[0] ?? '"';
-  const next = respell(text.slice(1, -1), context);
-  return next === null ? null : node.replace(`${quote}${next}${quote}`);
+  const content = text.slice(1, -1);
+  const next = node.matches(SPECIFIER) ? respell(content, context, doorsTaking(node, context.plan)) : respellPath(content, context.plan);
+  return next === null || next === content ? null : node.replace(`${quote}${next}${quote}`);
 }
 
 const codemod: Codemod<TS> = (root, options) => {
   const plan = readMoves(options.params["plan"] ?? DEFAULT_PLAN_FILE);
   const importer = root.relativeFilename();
-  const context: MoveContext = { plan, importer, moved: plan.get(importer) ?? importer, scopes: new Map() };
+  const partials = parsePlan(options.params["partials"] ?? "{}", planEntries(planString));
+  const context: MoveContext = { plan, importer, moved: plan.get(importer) ?? importer, scopes: new Map(), partials };
   const rootNode = root.root();
   const nodes = options.matches ?? rootNode.findAll(MODULE_SPECIFIER);
   const edits = nodes.flatMap((node) => editOf(node, context) ?? []);

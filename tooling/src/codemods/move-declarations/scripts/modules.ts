@@ -2,6 +2,9 @@
 // `#src/` and `#<module>` aliases, the root `#<package>/` aliases, and an `@orb/<package>` door through the package's
 // `exports` map. A specifier that names none of these is a library and keeps its spelling.
 //
+// The tooling package is the exception: its modules and its tests import each other by relative specifier with the
+// file's extension, as Node resolves its source directly, so a tooling file is never reached through a door or alias.
+//
 // Another package is entered only through a door its `exports` map declares, and the door must export the name: a door
 // that does not is refused here, before any file is written, never left for the typecheck.
 
@@ -9,18 +12,22 @@ import type { SgNode } from "codemod/ast-grep";
 import { parse } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
 import { files } from "codemod/files";
+import type { DoorOpens } from "../../../floor/shared-facts/import-specifier.ts";
+import { importSpecifier, NO_DOOR, packageOf, planTarget } from "../../../floor/shared-facts/import-specifier.ts";
+import type { PackageDoor } from "../../../floor/shared-facts/package-doors.ts";
+import { doorsOpeningOn, packageDoors } from "../../../floor/shared-facts/package-doors.ts";
 import { SUBJECT_LINE } from "../../../floor/shared-facts/subject-line.ts";
+import { exportsName as exportsNameIn } from "../../lib/exports.ts";
 import { isRecord, parsePlan } from "../../lib/plan.ts";
-import { packageOf, planImports, planSpecifier, planTarget } from "../../lib/specifier.ts";
+import { planImports, planSpecifier } from "../../lib/specifier.ts";
 import { stringText } from "../../lib/syntax.ts";
 import { readSource } from "./source.ts";
 
 const WORKSPACE_SCOPE = "@orb/";
+const TOOLING_SOURCE = "tooling/src/";
 const PACKAGES = "packages/";
 const ROOT_MANIFEST = "package.json";
 const MODULE_FILES = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"] as const;
-// The conditions a door's target object is read through, in the order Node's resolver takes them here.
-const CONDITIONS = ["default", "import", "types"] as const;
 
 const manifests = new Map<string, unknown>();
 
@@ -35,34 +42,14 @@ function existing(path: string): string | null {
   return MODULE_FILES.map((suffix) => `${path}${suffix}`).find((candidate) => /\.tsx?$/u.test(candidate) && files.exists(candidate)) ?? null;
 }
 
-// A door's target: a path, or the first condition that holds one.
-function doorTarget(value: unknown): string | null {
-  if (typeof value === "string") {
-    return value;
-  }
-  if (!isRecord(value)) {
-    return null;
-  }
-  for (const condition of CONDITIONS) {
-    const found = doorTarget(value[condition]);
-    if (found !== null) {
-      return found;
-    }
-  }
-  return null;
+// A package's `exports` map, empty when its manifest has none.
+function exportsOf(pkg: string): Readonly<Record<string, unknown>> {
+  const read = manifest(`${PACKAGES}${pkg}/${ROOT_MANIFEST}`);
+  return isRecord(read) && isRecord(read["exports"]) ? read["exports"] : {};
 }
 
 /** Each door of a package: its `exports` key and the repository file it opens on. */
-export function doorsOf(pkg: string): ReadonlyMap<string, string> {
-  const read = manifest(`${PACKAGES}${pkg}/${ROOT_MANIFEST}`);
-  const exports = isRecord(read) && isRecord(read["exports"]) ? read["exports"] : {};
-  return new Map(
-    Object.entries(exports).flatMap(([key, value]) => {
-      const target = doorTarget(value);
-      return target === null ? [] : [[key, `${PACKAGES}${pkg}/${target.replace(/^\.\//u, "")}`] as const];
-    }),
-  );
-}
+export const doorsOf = (pkg: string): ReadonlyMap<string, string> => new Map(packageDoors(pkg, exportsOf(pkg)).map(({ key, file }) => [key, file]));
 
 // `#<package>/x` through the root manifest's `imports` map, for a file outside every package.
 function rootAlias(specifier: string): string | null {
@@ -96,8 +83,6 @@ export function resolveModule(importer: string, specifier: string): string | nul
   return aliased === null ? null : existing(aliased);
 }
 
-const dirOf = (path: string): string => path.slice(0, path.lastIndexOf("/"));
-
 // The repository file a module statement's `from` names, or null for none or a library.
 function sourceTarget(door: string, statement: SgNode<TSX>): string | null {
   const source = statement.field("source");
@@ -130,18 +115,11 @@ export function exportsName(door: string, name: string, target: string): boolean
   }
   const top = parse<TSX>("tsx", files.read(door)).root();
   const imported = importsFrom(top, door, target);
-  return top.findAll({ rule: { kind: "export_statement" } }).some((statement) => {
-    const source = statement.field("source");
-    const fromTarget = sourceTarget(door, statement) === target;
-    const specifiers = statement.findAll({ rule: { kind: "export_specifier" } });
-    if (specifiers.length === 0) {
-      return fromTarget && statement.field("declaration") === null;
+  return exportsNameIn(top, name, ({ statement, source, local }) => {
+    if (source === null) {
+      return local !== null && imported.get(local) === name;
     }
-    return specifiers.some((specifier) => {
-      const local = specifier.field("name")?.text() ?? "";
-      const exported = specifier.field("alias")?.text() ?? local;
-      return exported === name && (source === null ? imported.get(local) === name : fromTarget && local === name);
-    });
+    return sourceTarget(door, statement) === target && (local === null || local === name);
   });
 }
 
@@ -172,8 +150,10 @@ function reexported(module: string, statement: SgNode<TSX>, name: string, seen: 
   }
   const local = specifiers
     .find((specifier) => (specifier.field("alias")?.text() ?? specifier.field("name")?.text()) === name)
-    ?.field("name")
-    .text();
+    // the specifier's first named child is its `name` field; the two type views disagree on whether that field is nullable
+    ?.children()
+    .find((child) => child.isNamed())
+    ?.text();
   return local === undefined ? null : declaringFile(from, local, seen);
 }
 
@@ -214,25 +194,8 @@ export interface DoorSpelling {
   readonly reexport: DoorExport | null;
 }
 
-// A directory module the import policy names by `#<dir>` that has no door of its own groups modules one level down, as
-// `primitives/serde/` does: the shallowest directory between it and `target` that holds a door is the module.
-function nestedDoor(specifier: string, target: string): { readonly specifier: string; readonly door: string } | null {
-  const pkg = packageOf(target);
-  if (pkg === undefined || !specifier.startsWith("#") || specifier.startsWith("#src/")) {
-    return null;
-  }
-  const source = `${PACKAGES}${pkg}/src/`;
-  const dirs = target.slice(source.length).split("/").slice(0, -1);
-  const from = specifier.slice(1).split("/").length + 1;
-  for (let depth = from; depth <= dirs.length; depth += 1) {
-    const dir = dirs.slice(0, depth).join("/");
-    const door = existing(`${source}${dir}/index`);
-    if (door !== null) {
-      return { specifier: `#${dir}`, door };
-    }
-  }
-  return null;
-}
+// A front door that exists carries the moved name once the move writes: the move plans the re-export a door lacks.
+const doorExists: DoorOpens = (door) => files.exists(door);
 
 /** Whether `specifier` names `importer`'s own package by its workspace name: a door a package never imports itself through. */
 export function namesOwnPackage(importer: string, specifier: string): boolean {
@@ -249,45 +212,51 @@ export function namesOwnPackage(importer: string, specifier: string): boolean {
  * @throws Error naming the reason when no door opens on `target`, or its own package's specifier names no file.
  */
 export function spellThroughDoor(importer: string, target: string, name: string): DoorSpelling {
+  return target.startsWith(TOOLING_SOURCE)
+    ? { specifier: importSpecifier(importer, target, [], NO_DOOR), reexport: null }
+    : spellPackageDoor(importer, target, name);
+}
+
+function spellPackageDoor(importer: string, target: string, name: string): DoorSpelling {
   const pkg = packageOf(target);
   if (pkg === undefined) {
     throw new Error(`${target} sits outside every package's src`);
   }
   if (packageOf(importer) === pkg) {
-    const planned = planSpecifier(importer, target, packageManifest);
+    const specifier = planSpecifier(importer, target, packageManifest, doorExists);
     // the target itself may be a file this run creates, which no existence check finds
-    const named = planTarget(importer, planned) === target ? target : resolveModule(importer, planned);
-    const { specifier, door } = named === null ? (nestedDoor(planned, target) ?? { specifier: planned, door: null }) : { specifier: planned, door: named };
+    const door = planTarget(importer, specifier) === target ? target : resolveModule(importer, specifier);
     if (door === null) {
-      throw new Error(`${planned} from ${importer} names no module file: ${target} sits in a directory with no door`);
+      throw new Error(`${specifier} from ${importer} names no module file`);
     }
     return {
       specifier,
-      reexport: door === target || exportsName(door, name, target) ? null : { door, name, from: planSpecifier(door, target, packageManifest) },
+      reexport: door === target || exportsName(door, name, target) ? null : { door, name, from: planSpecifier(door, target, packageManifest, doorExists) },
     };
   }
-  const doors = [...doorsOf(pkg)].filter(([, opens]) => opens === target || (opens.endsWith("/index.ts") && target.startsWith(`${dirOf(opens)}/`)));
-  const [door] = doors.toSorted(([, a], [, b]) => b.length - a.length);
+  const [door]: readonly (PackageDoor | undefined)[] = doorsOpeningOn(pkg, exportsOf(pkg), target);
   if (door === undefined) {
     throw new Error(`no door of packages/${pkg} opens on ${target}`);
   }
-  const [key, file] = door;
-  const specifier = key === "." ? `${WORKSPACE_SCOPE}${pkg}` : `${WORKSPACE_SCOPE}${pkg}/${key.slice(2)}`;
-  return { specifier, reexport: exportsName(file, name, target) ? null : { door: file, name, from: planSpecifier(file, target, packageManifest) } };
+  const { specifier, file } = door;
+  return { specifier, reexport: exportsName(file, name, target) ? null : { door: file, name, from: planSpecifier(file, target, packageManifest, doorExists) } };
 }
 
 /**
  * The specifier an importer outside every package, a test, writes for `target`: the package door that opens on it, which
- * declares the name itself, else the root manifest's alias. A test never gains a door export; its reach is the
+ * declares the name itself, else the root manifest's alias; a tooling file by its relative path. A test never gains a door export; its reach is the
  * dependency policy's to grant.
  *
  * @throws Error when neither a door nor a root alias covers `target`.
  */
-export function spellForTest(target: string): string {
+export function spellForTest(test: string, target: string): string {
+  if (target.startsWith(TOOLING_SOURCE)) {
+    return importSpecifier(test, target, [], NO_DOOR);
+  }
   const pkg = packageOf(target);
-  const door = pkg === undefined ? undefined : [...doorsOf(pkg)].find(([, opens]) => opens === target)?.[0];
+  const door = pkg === undefined ? undefined : packageDoors(pkg, exportsOf(pkg)).find((each) => each.file === target);
   if (door !== undefined) {
-    return door === "." ? `${WORKSPACE_SCOPE}${pkg ?? ""}` : `${WORKSPACE_SCOPE}${pkg ?? ""}/${door.slice(2)}`;
+    return door.specifier;
   }
   const aliases = parsePlan(JSON.stringify(manifest(ROOT_MANIFEST) ?? {}), planImports);
   for (const [key, value] of aliases) {

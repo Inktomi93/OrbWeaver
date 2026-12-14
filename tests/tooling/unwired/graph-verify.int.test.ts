@@ -1,5 +1,5 @@
 // verify asks find-references about a member bucket's findings: only a product read of the finding's own symbol refutes
-// it, so a literal's write, though find-references lists it, leaves the finding confirmed, and so does a narrowed read
+// it, so a literal's write, though find-references lists it, leaves the finding no-read-found, and so does a narrowed read
 // of a union's sibling arm, which find-references joins to every arm.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +21,7 @@ test("a write find-references lists confirms a write-only finding; it is no read
     }),
   );
   const { verification } = await verifyGraph(root, { bucket: "member-write-only", sample: null }, () => undefined);
-  expect(verification.entries.map(({ label, verdict, refs }) => [label, verdict, refs])).toEqual([[`${FILE}:A.a`, "confirmed", 1]]);
+  expect(verification.entries.map(({ label, verdict, refs }) => [label, verdict, refs])).toEqual([[`${FILE}:A.a`, "no-read-found", 1]]);
 });
 
 test("a read of a narrowed sibling arm's same-named member is no read of the flagged arm", { timeout: 120_000 }, async ({ plantedTree }) => {
@@ -35,11 +35,11 @@ test("a read of a narrowed sibling arm's same-named member is no read of the fla
     }),
   );
   const { verification } = await verifyGraph(root, { bucket: "member-write-only", sample: null }, () => undefined);
-  expect(verification.entries.map(({ label, verdict }) => [label, verdict])).toEqual([[`${FILE}:Part.summary`, "confirmed"]]);
+  expect(verification.entries.map(({ label, verdict }) => [label, verdict])).toEqual([[`${FILE}:Part.summary`, "no-read-found"]]);
 });
 
 // A run from a dump verifies against the tree it opens now. Snap's read refutes a finding the same as a product read
-// (state.ts holds the ruling), and another tool's read leaves its finding confirmed; the chain trace names each read's
+// (state.ts holds the ruling), and another tool's read leaves its finding no-read-found; the chain trace names each read's
 // syntax up to its file.
 test("a snap read refutes a write-only finding, another tool's read does not, and the chain trace shows each read", { timeout: 120_000 }, async ({
   plantedTree,
@@ -69,14 +69,14 @@ test("a snap read refutes a write-only finding, another tool's read does not, an
   const check = { bucket: "member-write-only", sample: null } as const;
   const before = await verifyGraph(root, check, () => undefined, { ...FRESH_BUILD, dump });
   expect(before.verification.entries.map(({ label, verdict }) => [label, verdict])).toEqual([
-    [`${FILE}:Shown.seen`, "confirmed"],
-    [`${FILE}:Shown.other`, "confirmed"],
+    [`${FILE}:Shown.seen`, "no-read-found"],
+    [`${FILE}:Shown.other`, "no-read-found"],
   ]);
   writeFileSync(join(root, snapProbe), `import { shown } from "../../../${FILE}";\nexport const seen = shown.seen;`);
   writeFileSync(join(root, auditProbe), `import { shown } from "../../../${FILE}";\nexport const other = shown.other;`);
   const after = await verifyGraph(root, check, () => undefined, { ...FRESH_BUILD, from: dump, traces: [{ kind: "verify-chain" }] });
   expect(after.verification.entries.map(({ label, verdict, reads, chains }) => [label, verdict, reads, chains])).toEqual([
     [`${FILE}:Shown.seen`, "refuted", [`${snapProbe}:2`], [Chain]],
-    [`${FILE}:Shown.other`, "confirmed", [], []],
+    [`${FILE}:Shown.other`, "no-read-found", [], []],
   ]);
 });

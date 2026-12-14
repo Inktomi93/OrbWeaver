@@ -6,6 +6,7 @@
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files } from "codemod/files";
+import { dirOf, relativePath } from "../../../floor/shared-facts/import-specifier.ts";
 
 import { SCOPE } from "./scope.ts";
 
@@ -17,18 +18,6 @@ const PAGE_SIDE_CALLEE = /\.(?:evaluate|evaluateAll|evaluateHandle|waitForFuncti
 const REFLECT_GET: RuleConfig<TS> = { rule: { pattern: "Reflect.get($TARGET, $KEY)" } };
 
 export const getSelector: GetSelector<TS> = () => REFLECT_GET;
-
-function specifierFor(fromFile: string, helper: string): string {
-  const fromParts = fromFile.split("/").slice(0, -1);
-  const helperParts = helper.split("/");
-  let shared = 0;
-  while (shared < fromParts.length && shared < helperParts.length - 1 && fromParts[shared] === helperParts[shared]) {
-    shared++;
-  }
-  const up = fromParts.length - shared;
-  const prefix = up === 0 ? "./" : "../".repeat(up);
-  return `${prefix}${helperParts.slice(shared).join("/")}`;
-}
 
 /** A function handed to page.evaluate is serialized into the browser, so it cannot call an imported helper. */
 function insidePageCallback(call: SgNode<TS>): boolean {
@@ -68,7 +57,7 @@ const codemod: Codemod<TS> = (root, options) => {
   }
   const imports = rootNode.findAll({ rule: { kind: "import_statement" } });
   const last = imports.at(-1);
-  const statement = `import { ${HELPER_NAME} } from "${specifierFor(relative, helper)}";`;
+  const statement = `import { ${HELPER_NAME} } from "${relativePath(dirOf(relative), helper)}";`;
   if (last === undefined) {
     edits.push({ startPos: 0, endPos: 0, insertedText: `${statement}\n` });
   } else {

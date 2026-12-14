@@ -18,7 +18,7 @@ import {
   rulingKeysOf,
 } from "../../eslint/index.ts";
 import type { Door, ImportGraph, LoadedWorld } from "./doors.ts";
-import { areaOf, doorsOf, exportNameOf, exportsOtherAs, lowerHome, relativeSpecifier } from "./doors.ts";
+import { areaOf, doorsCarrying, doorsOf, exportNameOf, exportsOtherAs, lowerHome, specifierIn } from "./doors.ts";
 import type { Indexed, Pair, PlannedTarget, PortTarget, TargetExport, TargetImport, TargetKind } from "./targets.ts";
 import { conceptOf, crossDomainKind, crossDomainNote, legOf, lineOf, placementOfKey } from "./targets.ts";
 
@@ -125,8 +125,35 @@ function importThrough(
   if (exportsOtherAs(context.world, door.file, name, symbol)) {
     return plain("hand", `${door.specifier} already exports another ${name}`);
   }
+  const from = specifierIn(context.world.root, door.file, ownerFile, doorsCarrying(context.world, symbol, name));
+  if (from instanceof Error) {
+    return plain("hand", from.message);
+  }
   const own: TargetExport[] = exportNameOf(context.world, ownerFile, symbol) === null ? [{ file: ownerFile, name, from: null }] : [];
-  return { alias: name, exports: [...own, { file: door.file, name, from: relativeSpecifier(door.file, ownerFile) }] };
+  return { alias: name, exports: [...own, { file: door.file, name, from }] };
+}
+
+interface Within {
+  readonly importer: string;
+  readonly ownerFile: string;
+  readonly symbol: ts.Symbol;
+  readonly name: string;
+}
+
+// The import a file writes for an owner in its own area, by the import policy, and the export the owner must gain.
+function importWithin(
+  context: PlanContext,
+  { importer, ownerFile, symbol, name }: Within,
+): Plan | { readonly imports: readonly TargetImport[]; readonly exports: readonly TargetExport[] } {
+  if (context.graph.reaches(ownerFile, importer)) {
+    return plain("move-down", `${ownerFile} already imports ${importer}: name the shape in ${lowerHome(importer, ownerFile)} and derive both`);
+  }
+  const from = specifierIn(context.world.root, importer, ownerFile, doorsCarrying(context.world, symbol, name));
+  if (from instanceof Error) {
+    return plain("hand", from.message);
+  }
+  const own: TargetExport[] = exportNameOf(context.world, ownerFile, symbol) === null ? [{ file: ownerFile, name, from: null }] : [];
+  return { imports: [{ name, from }], exports: own };
 }
 
 // The port member, where its rewrite lands (the member, or the alias it is typed by), and whether only its parameters derive.
@@ -173,11 +200,8 @@ function planDerive(context: PlanContext, { port, site, paramsOnly }: Restating,
     return plain("hand", `${name} already names another type in ${importer}`);
   }
   if (areaOf(importer) === areaOf(ownerFile)) {
-    if (context.graph.reaches(ownerFile, importer)) {
-      return plain("move-down", `${ownerFile} already imports ${importer}: name the shape in ${lowerHome(importer, ownerFile)} and derive both`);
-    }
-    const own: TargetExport[] = exportNameOf(context.world, ownerFile, symbol) === null ? [{ file: ownerFile, name, from: null }] : [];
-    return derived(name, [{ name, from: relativeSpecifier(importer, ownerFile) }], own);
+    const within = importWithin(context, { importer, ownerFile, symbol, name });
+    return "kind" in within ? within : derived(name, within.imports, within.exports);
   }
   const [door] = doorsOf(root, ownerFile);
   if (door === undefined) {

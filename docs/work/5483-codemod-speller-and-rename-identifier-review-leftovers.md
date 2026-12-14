@@ -1,12 +1,11 @@
 ---
 kind: tooling
-status: blocked
+status: open
 updated: 2026-12-14
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: tooling
-blocked: on 5472
 plan: unwired-code
 ---
 

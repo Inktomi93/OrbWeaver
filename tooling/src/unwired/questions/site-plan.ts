@@ -82,6 +82,18 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, NodeHandle, ReferencedSymbolEntry, Type } from "@typescript/native/sync";
 import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
+import type { ReferenceKind } from "../../floor/shared-facts/site-keys.ts";
+import {
+  KEY_JOIN,
+  NAME_JOIN,
+  OWN_GROUP,
+  REFERENCE_KINDS,
+  ROW_JOIN,
+  rowKeyOf,
+  SiteOrdinals,
+  scopeNames,
+  TARGET_JOIN,
+} from "../../floor/shared-facts/site-keys.ts";
 import { editorColumnOf, editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { CoupledDecl } from "../engine/coupled.ts";
 import { COUPLED_LEFT_OUT, coupledOf } from "../engine/coupled.ts";
@@ -106,15 +118,6 @@ import type { BlameOptions, Provenance, Sweep } from "./provenance.ts";
 import { FileTexts, originsOf, windowOf } from "./provenance.ts";
 import type { Reconcile, ReconcileAsk } from "./reconcile.ts";
 import { reconcileOf } from "./reconcile.ts";
-/**
- * What a site does, read from its syntax alone, first match wins. `literal`: a string literal. `doc`: inside a doc
- * comment. `import`: an import specifier, clause or `import =`. `export`: an export specifier, `export =` or
- * `export default`. `declaration`: the name a declaration declares. `jsx`: a JSX tag name. `type`: inside a type node,
- * `typeof x` and a heritage clause entry included. `call`: the callee of a call or a tagged template, through one
- * property access. `new`: the class a `new` builds. `value`: every other read or write.
- */
-export const REFERENCE_KINDS = ["literal", "doc", "import", "export", "declaration", "jsx", "type", "call", "new", "value"] as const;
-export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 
 /**
  * How a site hides from a syntax census of the target's name. `alias`: found through another symbol's group, or a
@@ -283,12 +286,6 @@ const SITE_LIMITS: readonly string[] = [
   "A row key covers a declaration, import or export site; a union option on the path carries no tag, and a procedure or route is keyed by its file and name, never by its path.",
 ];
 
-const MODULE_SCOPE = "module";
-const KEY_JOIN = "#";
-const NAME_JOIN = ".";
-const TARGET_JOIN = "#";
-const ROW_JOIN = ":";
-const OWN_GROUP = "own";
 const SHOWN_SAMPLES = 3;
 const TYPESCRIPT_FILE = /\.[cm]?tsx?$/u;
 const NO_EXTENSION = "(none)";
@@ -334,7 +331,7 @@ export function enclosingNames(node: Node): string {
       names.push(declared);
     }
   }
-  return names.length === 0 ? MODULE_SCOPE : names.toReversed().join(NAME_JOIN);
+  return scopeNames(names.toReversed());
 }
 
 const DECLARING = new Set<SyntaxKind>([
@@ -474,11 +471,11 @@ function declarationPath(node: Node): string {
 }
 
 // The row key a site names: its declaration's `file:Home.member`, or an import or export specifier's `file:name`.
-function rowKeyOf(node: Node, kind: ReferenceKind, file: string): string | undefined {
+function siteRowKey(node: Node, kind: ReferenceKind, file: string): string | undefined {
   if (kind === "declaration") {
-    return `${file}${ROW_JOIN}${declarationPath(node.parent)}`;
+    return rowKeyOf(file, declarationPath(node.parent));
   }
-  return kind === "import" || kind === "export" ? `${file}${ROW_JOIN}${node.getText()}` : undefined;
+  return kind === "import" || kind === "export" ? rowKeyOf(file, node.getText()) : undefined;
 }
 
 // One site found, before its key: its node, file and what found it.
@@ -519,19 +516,15 @@ function keySites(
     sorted.map(({ node }) => node),
     names,
   );
-  const ordinals = new Map<string, number>();
+  const ordinals = new SiteOrdinals();
   const places: PlannedPlace[] = [];
   const sites = sorted.map(({ node, file, group, declaredIn, match, rebound }, at): PlannedSite => {
     const source = node.getSourceFile();
     const start = node.getStart(source);
     const kind = referenceKind(node);
-    const scope = `${file}${KEY_JOIN}${enclosingNames(node)}`;
-    const counted = `${scope}${KEY_JOIN}${kind}`;
-    const ordinal = ordinals.get(counted) ?? 0;
-    ordinals.set(counted, ordinal + 1);
     const context = contextOf(node, slots);
-    const rowKey = rowKeyOf(node, kind, file);
-    const key = `${counted}${KEY_JOIN}${String(ordinal)}`;
+    const rowKey = siteRowKey(node, kind, file);
+    const key = ordinals.keyOf(file, enclosingNames(node), kind);
     places.push({ key, file, start, end: node.end, statement: { start: context.statement.pos, end: context.statement.end } });
     return {
       key,
@@ -965,7 +958,7 @@ function symbolPlan(
     asked,
     mode: "symbol",
     declared: lineLabel(file, source, name),
-    rowKey: `${file}${ROW_JOIN}${declarationPath(name.parent)}`,
+    rowKey: rowKeyOf(file, declarationPath(name.parent)),
     scanned: scannedIn(world, scope).length,
     sites,
     kinds: tally(
@@ -992,12 +985,7 @@ const coupledPart = (world: NativeWorld, facts: GraphFacts | null, name: Node): 
   facts === null
     ? {}
     : {
-        coupled: coupledOf(
-          world,
-          facts,
-          name.parent,
-          (declaration) => `${world.fileOfSource(declaration.getSourceFile())}${ROW_JOIN}${declarationPath(declaration)}`,
-        ),
+        coupled: coupledOf(world, facts, name.parent, (declaration) => rowKeyOf(world.fileOfSource(declaration.getSourceFile()), declarationPath(declaration))),
       };
 
 // How `type` holds the target: itself, or a union holding every arm of it.
@@ -1071,7 +1059,7 @@ function typePlan(world: NativeWorld, { asked, scope, names: inScopeNames, facts
     asked,
     mode: "type",
     declared: lineLabel(file, source, name),
-    rowKey: `${file}${ROW_JOIN}${declarationPath(name.parent)}`,
+    rowKey: rowKeyOf(file, declarationPath(name.parent)),
     scanned: files.length,
     sites,
     kinds: tally(
