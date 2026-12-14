@@ -466,33 +466,45 @@ function tally(usages: readonly Usage[]): Calls {
   return { production, tests, escapes: escaped };
 }
 
-// Each callable's calls: the name sites the build gave a role on one of the callable's declarations
-// (GraphFacts.roleSites, kept for {@link PARAMS_HOMES}), each kept once and only where the name resolves to one of those
-// declarations. The check drops the role sites that are no reference: an implementing member's own name, a literal's key.
+// Each callable's calls: the names that resolve to one of its own declarations, each kept once. The candidates are the
+// role sites the build kept for the declarations (GraphFacts.roleSites, kept for {@link PARAMS_HOMES}), and every name
+// in a merged-program file the build does not judge (a showcase bundle, a package config), which it never walks.
+// Resolving each candidate drops the role sites that are no reference: an implementing member's own name, a literal's key.
 function callsOf(world: NativeWorld, graph: Graph, resolver: Resolver, written: readonly Pick<Written, "decls">[]): readonly Calls[] {
-  const present = written.flatMap(({ decls }, x) => {
-    const seen = new Set<string>();
-    return decls
-      .flatMap((key) => graph.facts.roleSites.get(key) ?? [])
-      .flatMap(({ file, at }) => {
-        const site = `${file}:${String(at)}`;
-        const source = world.source(file);
-        const name = source === undefined || seen.has(site) ? undefined : namesAt(source).get(at);
-        seen.add(site);
-        return name === undefined ? [] : [{ name, x }];
-      });
-  });
+  const judged = new Set(graph.files);
+  const candidates = new Set([
+    ...written.flatMap(({ decls }) =>
+      decls
+        .flatMap((key) => graph.facts.roleSites.get(key) ?? [])
+        .flatMap(({ file, at }) => {
+          const source = world.source(file);
+          const name = source === undefined ? undefined : namesAt(source).get(at);
+          return name === undefined ? [] : [name];
+        }),
+    ),
+    ...world.files.filter((source) => !(source.isDeclarationFile || judged.has(world.fileOfSource(source)))).flatMap((source) => [...namesAt(source).values()]),
+  ]);
+  const names = [...candidates];
   // A shorthand key's name resolves to the literal's own member; the value it hands on is the binding it names.
-  const shorthand = present.flatMap(({ name }) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? [name.parent] : []));
+  const shorthand = names.flatMap((name) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? [name.parent] : []));
   const values = world.shorthandValues(shorthand);
-  const symbols = world.symbolsAt(present.map(({ name }) => name));
+  const symbols = world.symbolsAt(names);
   let next = 0;
   const owners = resolver.declarations(
-    present.map(({ name }, y) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? values[next++] : symbols[y])),
+    names.map((name, y) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? values[next++] : symbols[y])),
   );
+  const callablesOf = new Map<DeclKey, number[]>();
+  for (const [x, { decls }] of written.entries()) {
+    for (const key of new Set(decls)) {
+      callablesOf.getOrInsertComputed(key, () => []).push(x);
+    }
+  }
   const usages = written.map((): Usage<CallSyntax>[] => []);
-  for (const [y, { name, x }] of present.entries()) {
-    if ((owners[y] ?? []).some((owner) => written[x]?.decls.includes(owner) === true)) {
+  for (const [y, name] of names.entries()) {
+    // a declaration's own name, as a class method implementing an interface member, is no use of it
+    const own = resolver.keyOf(name.parent);
+    const used = (owners[y] ?? []).filter((owner) => owner !== own);
+    for (const x of new Set(used.flatMap((owner) => callablesOf.get(owner) ?? []))) {
       usages[x]?.push(usageOf(world, name, invokingCall(name)));
     }
   }
