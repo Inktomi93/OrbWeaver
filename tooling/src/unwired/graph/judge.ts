@@ -419,7 +419,7 @@ function returningAcknowledgements(world: NativeWorld, facts: GraphFacts): Reado
   const fills = new Map<DeclKey, DeclKey[]>();
   for (const [slot, values] of facts.flows) {
     for (const value of sole(slot) ? values : []) {
-      fills.set(value, [...(fills.get(value) ?? []), slot]);
+      fills.getOrInsert(value, []).push(slot);
     }
   }
   const out = new Set(own);
@@ -446,7 +446,7 @@ function siteFacts(facts: GraphFacts, decl: DeclKey): { readonly product: readon
 function sendSources(facts: GraphFacts): ReadonlyMap<DeclKey, readonly DeclKey[]> {
   const from = new Map<DeclKey, DeclKey[]>();
   const add = (to: DeclKey, source: DeclKey): void => {
-    from.set(to, [...(from.get(to) ?? []), source]);
+    from.getOrInsert(to, []).push(source);
   };
   for (const [slot, values] of facts.flows) {
     for (const value of values) {

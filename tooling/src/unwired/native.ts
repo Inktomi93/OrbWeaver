@@ -644,6 +644,14 @@ export class NativeWorld implements Disposable {
     }
   }
 
+  /** The program's parse of each repository-relative file it loads, in one batch: a declaration file the world's filter
+   *  leaves out of {@link NativeWorld.files} is still the program's. A file the program does not load is skipped. */
+  programSources(files: readonly string[]): SourceFile[] {
+    return this.batch(files.map((file) => this.program.getSourceFile.gen(resolve(this.#root, file)))).flatMap((source) =>
+      source === undefined ? [] : [source],
+    );
+  }
+
   /** Whether the world holds the repository-relative file. */
   has(file: string): boolean {
     return this.#sourceOf.has(file);

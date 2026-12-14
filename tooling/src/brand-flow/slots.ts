@@ -12,8 +12,8 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, NodeHandle } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
-import type { NativeWorld } from "../unwired/index.ts";
-import { propertiesNamed } from "../unwired/index.ts";
+import type { NativeWorld } from "../unwired/native.ts";
+import { propertiesNamed } from "../unwired/native.ts";
 import type { DeclInfo } from "./decl.ts";
 import { calleeInfo, declInfo, NO_DECL, siteKey, symbolInfo } from "./decl.ts";
 import { declaredAs } from "./declared.ts";

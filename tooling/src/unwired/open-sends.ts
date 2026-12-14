@@ -111,6 +111,7 @@ import type { ListResult } from "./list-methods.ts";
 import { ELEMENT_PARAMETERS, methodCallOf, RESULTS } from "./list-methods.ts";
 import type { FunctionLike, NativeWorld, PlatformMember } from "./native.ts";
 import {
+  aliasTarget,
   callsPlatform,
   declarationHome,
   hasFlag,
@@ -1718,7 +1719,7 @@ function backendCalls(world: NativeWorld, files: ReadonlySet<string>): Calls {
     // a call through a typed member, `TRANSPORTS[k].language(call)`, resolves to the member's signature
     if (declaration !== undefined && (functionOf(declaration) !== null || isNamedSignature(declaration))) {
       const key = nodeKey(declaration);
-      callers.set(key, [...(callers.get(key) ?? []), call]);
+      callers.getOrInsert(key, []).push(call);
     }
   }
   const reading = world.batch(functions.map((fn) => readsResponse(world, fn)));
@@ -1753,8 +1754,7 @@ function requestReach(world: NativeWorld, home: ReadonlySet<string>): ReadonlySe
     for (const node of pending) {
       markReached({ world, readers: calls.readers, reached, names }, node);
     }
-    const declared = world.batch(names.map((name) => declarationOf(world, name, files)));
-    pending = declared.flatMap((declaration) => (declaration === undefined ? [] : feeding(world, declaration, calls)));
+    pending = world.batch(names.map((name) => fedFrom(world, name, { files, calls }))).flat();
   }
   return reached;
 }
@@ -1800,9 +1800,19 @@ function markReached(marking: Marking, node: Node): void {
   });
 }
 
+// The expressions that feed the declaration a name reads its value from.
+function* fedFrom(
+  world: NativeWorld,
+  name: Node,
+  { files, calls }: { readonly files: ReadonlySet<string>; readonly calls: Calls },
+): APIRequestGenerator<readonly Node[]> {
+  const declaration = yield* declarationOf(world, name, files);
+  return declaration === undefined ? [] : yield* feeding(world, declaration, calls);
+}
+
 // The values written into a binding's keys after it is made, `out[key] = value` or `out.key = value`, in its scope:
 // each write whose holder the checker resolves to the binding, so a nested function's own `out` is another binding.
-function keyedWrites(world: NativeWorld, declaration: Node & { readonly name: Node }): readonly Node[] {
+function* keyedWrites(world: NativeWorld, declaration: Node & { readonly name: Node }): APIRequestGenerator<readonly Node[]> {
   const { name } = declaration;
   if (!isIdentifier(name)) {
     return [];
@@ -1821,7 +1831,8 @@ function keyedWrites(world: NativeWorld, declaration: Node & { readonly name: No
     node.forEachChild(visit);
   };
   scope.forEachChild(visit);
-  const [own, ...held] = world.symbolsAt([name, ...writes.map(({ holder }) => holder)]);
+  const found = yield* world.checker.getSymbolAtLocation.gen([name, ...writes.map(({ holder }) => holder)]);
+  const [own, ...held] = yield* all(...found.map((symbol) => aliasTarget(world.checker, symbol)));
   return own === undefined ? [] : writes.filter((_, at) => held[at]?.id === own.id).map(({ value }) => value);
 }
 
@@ -1845,25 +1856,25 @@ function* heldMembers(world: NativeWorld, fn: Node): APIRequestGenerator<readonl
 }
 
 // The expressions that give a declaration its value.
-function feeding(world: NativeWorld, declaration: Node, calls: Calls): readonly Node[] {
+function* feeding(world: NativeWorld, declaration: Node, calls: Calls): APIRequestGenerator<readonly Node[]> {
   const fn = functionOf(declaration);
   if (fn !== null) {
     return calls.readers.has(nodeKey(fn)) ? [] : returnsOf(fn);
   }
   if (isVariableDeclaration(declaration)) {
-    return [...(declaration.initializer === undefined ? [] : [declaration.initializer]), ...keyedWrites(world, declaration)];
+    return [...(declaration.initializer === undefined ? [] : [declaration.initializer]), ...(yield* keyedWrites(world, declaration))];
   }
   if (isBindingElement(declaration)) {
     let holder: Node = declaration.parent;
     while (!(isVariableDeclaration(holder) || isParameterDeclaration(holder)) && holder.kind !== SyntaxKind.SourceFile) {
       holder = holder.parent;
     }
-    return feeding(world, holder, calls);
+    return yield* feeding(world, holder, calls);
   }
   if (isParameterDeclaration(declaration) && isFunctionLike(declaration.parent)) {
     const owner = declaration.parent;
     const index = owner.parameters.indexOf(declaration);
-    const keys = [callableKey(owner), ...(world.batch([heldMembers(world, owner)])[0] ?? [])];
+    const keys = [callableKey(owner), ...(yield* heldMembers(world, owner))];
     return keys
       .flatMap((key) => calls.callers.get(key) ?? [])
       .flatMap((call) => {

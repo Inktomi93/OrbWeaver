@@ -339,7 +339,7 @@ function* rowsOf(world: NativeWorld): APIRequestGenerator<Rows> {
   for (const [at, table] of tables.entries()) {
     for (const anchor of members[at] ?? []) {
       if (anchor !== undefined) {
-        anchors.set(anchor.id, [...(anchors.get(anchor.id) ?? []), table]);
+        anchors.getOrInsert(anchor.id, []).push(table);
       }
     }
   }

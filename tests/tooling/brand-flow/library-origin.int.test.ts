@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { scanBrandFlow } from "../../../tooling/src/brand-flow/index.ts";
 import { rawIdRule } from "../../../tooling/src/eslint/raw-id.ts";
 import { plantLinkedPackages } from "../_library-link.ts";
-import { LIB, WORLD } from "../unwired/_planted.ts";
+import { graphTree, LIB, WORLD } from "../unwired/_planted.ts";
+import { brandEdges } from "./_lens.ts";
 
 const USE = "packages/a/src/use.ts";
 const RULE = "orb/no-raw-id";
@@ -81,7 +81,8 @@ const LINKED = [
 
 const lineOf = (needle: string): number => SOURCE.split("\n").findIndex((line) => line.includes(needle)) + 1;
 
-const plantWorkspace = (plantedTree: (files: Record<string, string>) => Promise<string>): Promise<string> => plantLinkedPackages(plantedTree, LINKED, TREE);
+const plantWorkspace = (plantedTree: (files: Record<string, string>) => Promise<string>): Promise<string> =>
+  plantLinkedPackages(plantedTree, LINKED, graphTree(TREE));
 
 test("the raw-id rule reads a workspace package's value as the tree's own and a dependency's as its handle", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantWorkspace(plantedTree);
@@ -104,7 +105,7 @@ test("the brand-flow scan reads a workspace package's value as the tree's own an
   plantedTree,
 }) => {
   const root = await plantWorkspace(plantedTree);
-  const report = scanBrandFlow({ root, worlds: [WORLD], log: () => undefined });
+  const report = await brandEdges(root);
   const missing = report.missing.filter(({ file, name }) => file === USE && name === "messageId");
   expect(missing.map(({ owner, brand, match }) => ({ owner, brand, match }))).toEqual([{ owner: "FromWorkspace", brand: "MessageId", match: "exact" }]);
   expect(report.brandAnswers.disagreements.filter(({ file }) => file === USE).map(({ line, typed }) => ({ line, typed }))).toEqual([
