@@ -26,4 +26,4 @@ A cost case where many sinks share one held chain walks the chain once and is re
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+The real-tree run on 9a96d1abb4 (which carries the ValueReach fix) built cleanly but spun in the dom scan's held-names phase until it was interrupted after about half an hour. Over that time `held steps` climbed steadily while `held asks` stayed at one page, compiler rounds stayed flat and compiler wait sat at zero, so the walk was pure Node work over answers it already held, with steps per ask still rising. The interrupt stack runs `#paged` (one page of asks through `batch`) to `texts` to `drive` to `resume` to `#search` in `tooling/src/unwired/engine/held.ts`. Each `texts` ask starts a fresh `Walk` through `#ask`. Only finished answers carry across asks through `#keep`; a node met inside an open strongly connected set is answered as partial and searched again by the next ask that reaches it. Next: a growth test with many asks over one shared cycle of held names, red on the current code, then share the open search across the page's asks. The run log is the claude-b job file `main-all5/all.log`.
