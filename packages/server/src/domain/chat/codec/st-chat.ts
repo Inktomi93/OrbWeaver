@@ -14,8 +14,8 @@
 //     assistant line and tokensIn on a user/system line (`tokenColumns`), and un-routes on build.
 //   • swipe arrays build only when >1 variant, matching the parser's real-swipe gate.
 //   • a variant's `metadata` is ONE canonical shape on both paths — ST's FLAT `extra`, with the swipe entry's
-//     non-sidecar residue merged under it (`variantMetadata`). The nested `swipe_info[i]` shape this used to
-//     store made the column's `$.reasoning_duration` readers resolve NULL on every swiped row.
+//     non-sidecar residue merged under it (`variantMetadata`). A nested `swipe_info[i]` shape would make the
+//     column's `$.reasoning_duration` readers resolve NULL on every swiped row.
 //   • main_chat/note_prompt round-trip the branch parent filename + author's note, omitted when null; the
 //     note's PLACEMENT knobs (note_depth/position/role/interval) and `chat_metadata.variables` round-trip
 //     beside them, each omitted when the chat records none. The knobs stay in ST's NUMERIC vocabulary here —
@@ -572,12 +572,12 @@ const ST_NARRATOR_TYPE = "narrator";
 /** The row's DECLARED PURPOSE off the line (D129). ONLY the narrator marker is recognised — a plain ST
  *  transcript declares no purpose, and the explicit answer for it is `DEFAULT_MESSAGE_KIND` (`standard`).
  *
- *  DELIBERATELY NOT MAPPED: `is_system: true` → `comment`. The design's §R4 proposes it, and it is a real
- *  candidate (ST's `is_system` is a visibility filter, which is close to our OOC-comment semantic), but
+ *  DELIBERATELY NOT MAPPED: `is_system: true` → `comment`. ST's `is_system` is a visibility filter,
+ *  which is close to our OOC-comment semantic, but
  *  `is_system` already decides the ROLE here (`roleOf`) and feeds `classifyChat`'s `all_empty_msgs` bucket —
  *  re-pointing it at the purpose axis moves an imported row's wire role, not just its label, and that is a
- *  behavior change the `comment` writer's own lane should own (there is no `comment` writer yet, D41).
- *  Until then an ST system row keeps landing exactly as it does today.
+ *  behavior change that belongs with a `comment` writer, and none exists (D41). An ST system row lands as a
+ *  standard row.
  *
  *  ROLE-GATED, and that gate is a real belt rather than defensive noise: the db CHECK `messages_kind_shape`
  *  enforces `kind='narrator' ⇒ role='assistant'` (D129(C)), and this parses a FOREIGN file — a hand-edited or
@@ -649,8 +649,7 @@ function variantMetadata(swipeEntry: unknown): VariantMetadata | null {
     ...(parsedResidue?.success === true ? { importResidue: parsedResidue.data } : {}),
   };
   // NULL, not `{}`, when the entry recorded nothing (the `reasoning_parts` / live-turn posture): an empty blob
-  // would make the column's "has a sidecar" question a lie. This is also what keeps the message-level caller
-  // below byte-identical to its old `asObj(parsed.extra)` on a line that carries no `extra` at all.
+  // would make the column's "has a sidecar" question a lie.
   return Object.keys(out).length === 0 ? null : out;
 }
 
@@ -909,9 +908,8 @@ function assertNeverMessageKind(kind: never): never {
   throw new Error(`buildChatJsonl: unhandled MessageKind ${JSON.stringify(kind)}`);
 }
 
-/** The `extra` blob for one built line. Split out of {@link buildChatJsonl} purely for legibility — the line
- *  builder accreted three independently-optional fragments (reasoning, the D129 kind marker, the role-routed
- *  token count) and crossed the cognitive-complexity bar once group fidelity landed beside them. */
+/** The `extra` blob for one built line: three independently-optional fragments (reasoning, the D129 kind marker,
+ *  the role-routed token count), kept out of {@link buildChatJsonl} for its cognitive-complexity budget. */
 function buildExtra(m: ParsedChatMessage): Record<string, unknown> {
   return {
     model: m.model,
@@ -932,8 +930,8 @@ function buildExtra(m: ParsedChatMessage): Record<string, unknown> {
     // clean and re-imports as null.
     ...(m.reasoning !== null ? { reasoning: m.reasoning } : {}),
     // The row's DECLARED purpose (D129), in ST's own `extra.type` vocabulary. Emitted ONLY for a narrator
-    // row, so every standard row's line stays BYTE-IDENTICAL to what this serde built before the kind axis
-    // existed (which is what keeps the round-trip drift guard and the ST golden corpus honest). `comment`
+    // row, so every standard row's line stays BYTE-IDENTICAL to a plain ST line (which is what keeps the
+    // round-trip drift guard and the ST golden corpus honest). `comment`
     // has no ST spelling and no writer yet — when it gains one it declares its wire form HERE, in the one
     // place both directions live, rather than as a second marker somewhere else.
     ...extraTypeFor(m.kind),
@@ -971,8 +969,7 @@ function buildMessageLine(m: ParsedChatMessage, chatCreateDate: number | null): 
     is_user: m.role === "user",
     is_system: m.role === "system",
     // The per-turn speaker IDENTITY (ST's own group-fidelity field). Emitted ONLY when the row carries one,
-    // so a solo transcript's line stays byte-identical to what this serde built before the field existed —
-    // which is also what keeps the round-trip drift guard honest (parse reads back exactly what build wrote).
+    // so a solo transcript's line stays byte-identical to a plain ST line, which is also what keeps the round-trip drift guard honest (parse reads back exactly what build wrote).
     ...(m.originalAvatar !== undefined && m.originalAvatar !== null ? { original_avatar: m.originalAvatar } : {}),
     mes: m.content,
     send_date: formatStDate(m.sendDate ?? chatCreateDate),
@@ -988,7 +985,7 @@ function buildMessageLine(m: ParsedChatMessage, chatCreateDate: number | null): 
 
 /** The author's-note placement fragment for the built header — the inverse of {@link parseNotePlacement}, in
  *  ST's own numeric vocabulary. Each knob is emitted ONLY when the chat records it, so a chat that carried
- *  none stays byte-identical to what this serde built before the knobs were parsed. */
+ *  none builds a header without placement keys. */
 function notePlacementFields(placement: ParsedNotePlacement | null): Record<string, number> {
   if (placement === null) {
     return {};

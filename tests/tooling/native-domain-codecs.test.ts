@@ -31,6 +31,12 @@ const CASES = [
   },
   { name: "a codec reaches its own domain's service", entry: "domain/tag/codec/probe.ts", to: "../service.ts", refused: true },
   { name: "an entity folder under the serde spine", entry: "primitives/serde/entity/index.ts", to: "../lib/index.ts", refused: true },
+  {
+    name: "a domain imports a serde entity module that imports nothing",
+    entry: "domain/tag/verbs/probe.ts",
+    to: "../../../primitives/serde/leaf/index.ts",
+    refused: true,
+  },
   { name: "a codec folder nested in a domain subsystem", entry: "domain/chat/memory/codec/probe.ts", to: "../../../tag/codec/index.ts", refused: true },
 ].map((row) => ({ ...row, entry: `${SRC}/${row.entry}` }));
 

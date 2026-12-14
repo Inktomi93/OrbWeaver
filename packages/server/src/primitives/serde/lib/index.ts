@@ -28,7 +28,7 @@ import type { PortableEnvelope, PortableParse, PortableParseFailure } from "@orb
 import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 
-export type { FieldHeal, FieldRead } from "./field-read.ts";
+export type { FieldHeal } from "./field-read.ts";
 export { MALFORMED_FIELD, noteUnreadable, readFields, readsAs, readValue } from "./field-read.ts";
 
 const ENC = new TextEncoder();

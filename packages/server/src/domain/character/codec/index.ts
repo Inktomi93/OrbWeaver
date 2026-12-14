@@ -17,11 +17,10 @@
 // round-trips it (V2→V2, V3→V3). V3-native content is now DECOMPOSED into typed columns: `nickname`/`source`/
 // `creation_date`/`modification_date` are first-class card fields (read here, emitted by buildCardV3).
 // `creator_notes_multilingual` has NO typed column: it rides the `residualData` passthrough verbatim and only
-// FEEDS `creator_notes` when that is empty (it was promoted out of residual and never folded, so a
-// map-only card imported with its notes destroyed; the `en`-first pick is a display fallback, not a locale
-// policy). `assets` remains on the `residualData` passthrough (preserved verbatim,
-// non-lossy) pending its own lane; `group_only_greetings` folds into the `greetings` array (`groupOnly:true`
-// entries — V3 promotion Phase B), re-split on export. V3 `data.assets[]` is PARSED + PRESERVED only:
+// FEEDS `creator_notes` when that is empty, so a map-only card keeps its notes (the `en`-first pick is a display
+// fallback, not a locale policy). `assets` stays on the `residualData` passthrough (preserved verbatim,
+// non-lossy); `group_only_greetings` folds into the `greetings` array (`groupOnly:true` entries), re-split on
+// export. V3 `data.assets[]` is PARSED + PRESERVED only:
 // resolving an asset URI is outside this parser. URI fetches must use the network egress guard because a
 // card is untrusted. This reader stays pure parse-and-validate, zero I/O.
 
@@ -493,9 +492,8 @@ export function readCardJson(raw: JsonValue, fallbackName: string): CardRead {
   return { card, data, book, notes };
 }
 
-// cardContentHash — the one home; character imports it from here, no private copy.
-// stableStringify — the deterministic key-sorted serialize this hash relies on — moved to
-// `@orb/kit/stable-stringify` (shared with the forms layer's draft-baseline hash).
+// cardContentHash is the one home of a card's content identity; the hash relies on the deterministic key-sorted
+// serialize in `@orb/kit/stable-stringify`, which the forms layer's draft-baseline hash shares.
 
 /** The semantic content subset that IDENTIFIES a card. EXCLUDED (deliberate — re-attributing/re-deriving a
  *  card must NOT change its identity): creator, creatorNotes, cardVersion, extensions, refinery,

@@ -1,11 +1,9 @@
-// The ONE orb-native chat-bundle serde core (R6) — both directions in one home, defined through the R3 spine
+// The ONE orb-native chat-bundle serde core — both directions in one home, defined through the serde spine
 // (`#primitives/serde/lib`), so build + parse can never drift and the envelope/version-gate/emit exist exactly once.
 //
-// WHY IT EXISTS, beside the ST jsonl serde that is NOT going away: the bundle's chat arm was the ST
-// interchange, which carries messages + `note_prompt` + `main_chat` and nothing else. Every chat-anchored
-// plane born after the portability spec froze — rpg campaigns, `chat_injections`, room overrides, the
-// `chat_tags` overlay, the per-chat variable/macro picks — was therefore unportable BY CONSTRUCTION, and a
-// full-account backup silently dropped whole planes the owner authors daily (F9). This file is the fidelity
+// WHY IT EXISTS beside the ST jsonl serde: the ST interchange carries messages + `note_prompt` + `main_chat` and
+// nothing else, so every other chat-anchored plane — rpg campaigns, `chat_injections`, room overrides, the
+// `chat_tags` overlay, the per-chat variable/macro picks — is unportable through it. This file is the fidelity
 // arm. The jsonl serde stays the ST INTERCHANGE (foreign import, the single-chat share door); this one is
 // what an ACCOUNT BACKUP carries.
 //
@@ -104,8 +102,7 @@ export interface PortableChatMessage {
   readonly variants: readonly PortableChatVariant[];
 }
 
-/** One `chat_injections` row — the per-chat prose plane that replaced the room-override author's-note twin
- *  (owner ruling) and that the ST arm can only carry ONE of, one-way. */
+/** One `chat_injections` row — the per-chat prose plane, of which the ST arm can only carry ONE, one-way. */
 export type PortableChatInjection = Readonly<Omit<z.output<typeof wireInjectionSchema>, "order">> & {
   readonly order: Exclude<z.output<typeof wireInjectionSchema>["order"], undefined>;
 };
