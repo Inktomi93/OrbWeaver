@@ -4,6 +4,7 @@
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 
 import type { LensReports } from "../../../tooling/src/unwired/index.ts";
+import { allGraph } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, lensReport, libraryModule, ZOD_MODULE } from "./_planted.ts";
 
 type Inventory = LensReports["optional-pairs"];
@@ -210,4 +211,77 @@ test("an author program's constructions count as production writes", { timeout: 
   const { [author]: _authorWorld, ...unauthored } = tree;
   const control = await plantedTree({ ...unauthored, "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }] }) });
   expect(readPairs(await lensReport("optional-pairs", control))).toEqual([["ByFile", "file", "url"]]);
+});
+
+// A literal syntax shows has no contextual type is never asked about; one that looks alike but sits where a type reaches
+// it still writes into its context. `loose` is handed to a typed parameter only as a binding, so its own literal has no
+// context and writes no `path`; the call argument, the `satisfies` default export and the asserted literal do.
+test("a literal no type reaches writes into no context, and a typed position still writes", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(
+    graphTree({
+      [`${GRAPH_SOURCE}/inputs.ts`]: [
+        "interface Ancestor { readonly path?: string }",
+        "export interface Target extends Ancestor { readonly address?: string; readonly label?: string; readonly note?: string }",
+        "export function take(target: Target): string { return target.path ?? target.address ?? target.label ?? target.note ?? ''; }",
+        'const loose = { path: "p", nested: [{ path: "q" }] };',
+        "export const fromLoose = take(loose);",
+        'export const fromArgument = take({ address: "a" });',
+        'export const fromPath = take({ path: "arg" });',
+        'export const asserted = { note: "n" } as Target;',
+        '({ path: "statement" });',
+      ].join("\n"),
+      [`${GRAPH_SOURCE}/default.ts`]: ['import type { Target } from "./inputs.ts";', 'export default { label: "l" } satisfies Target;'].join("\n"),
+      [`${GRAPH_SOURCE}/plain.ts`]: 'export default { path: "d" };',
+    }),
+  );
+  const inventory = await lensReport("optional-pairs", root);
+  const written = (id: number): readonly string[] =>
+    (inventory.optionalWitnessSets[id] ?? []).flatMap((at) => {
+      const witness = inventory.optionalWitnesses[at];
+      return witness === undefined || typeof witness === "string" ? [] : [`${witness.file}:${String(witness.position)}`];
+    });
+  const Inputs = `${GRAPH_SOURCE}/inputs.ts`;
+  const Default = `${GRAPH_SOURCE}/default.ts`;
+  const groups = inventory.optionalGroups.map(({ id, fields }) => [id, fields.map(({ name, writes }) => [name, written(writes)])]);
+  // the inherited `path` is written in the context only by the call argument: never by `loose`, its nested element, the
+  // statement or the plain default export
+  expect(groups).toEqual([
+    [
+      `declaration:${Inputs}:46`,
+      [
+        ["address", [`${Inputs}:415`]],
+        ["label", [`${Default}:58`]],
+        ["note", [`${Inputs}:505`]],
+      ],
+    ],
+    [
+      `context:${Default}:60`,
+      [
+        ["address", [`${Inputs}:415`]],
+        ["path", [`${Inputs}:463`]],
+        ["note", [`${Inputs}:505`]],
+        ["label", [`${Default}:58`]],
+      ],
+    ],
+  ]);
+});
+
+// Object literals no type reaches cost the compiler nothing: the lens sends as many requests over many as over few. The
+// typed literal beside them is the control that the lens asks at all.
+test("literals no type reaches add no compiler requests", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const sent = async (count: number): Promise<number> => {
+    const loose = Array.from({ length: count }, (_, at) => `export const loose${String(at)} = { value: ${String(at)}, inner: [{ value: ${String(at)} }] };`);
+    const root = await plantedTree(
+      graphTree({
+        [`${GRAPH_SOURCE}/many.ts`]: ["interface Typed { readonly a?: string; readonly b?: string }", 'export const typed: Typed = { a: "a" };', ...loose].join(
+          "\n",
+        ),
+      }),
+    );
+    const { lensStats } = await allGraph({ root, ledger: [], log: () => undefined }, ["optional-pairs"]);
+    return lensStats["optional-pairs"]?.sent ?? 0;
+  };
+  const few = await sent(2);
+  expect(few).toBeGreaterThan(0);
+  expect(await sent(40)).toBe(few);
 });
