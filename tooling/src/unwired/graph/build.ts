@@ -116,6 +116,7 @@ const ANY_RECEIVER: LostSlot = "any-receiver";
 const ANY_TYPE = "any";
 
 const CODE_FILE = /\.(?:m|c)?[jt]sx?$/u;
+const DECLARATION_FILE = /\.d\.[cm]?ts$/u;
 // The hooks that hand back a `[value, setter]` tuple, confirmed against React's own declarations.
 const STATE_HOOKS: ReadonlySet<string> = new Set(["useState", "useReducer", "useOptimistic", "useActionState"]);
 const TYPE_DECLARATIONS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.InterfaceDeclaration, SyntaxKind.TypeAliasDeclaration]);
@@ -423,9 +424,11 @@ class Builder {
     const state = this.#state;
     const { world, session } = state;
     const sink = this.#sink();
+    // A merged file outside the judged population (a showcase bundle, a drizzle config) still calls and reads what it
+    // names, so it is walked for its uses; it declares nothing and pins nothing, so none of its own members is a row.
+    const readerSink: WalkSink = { ...sink, declare: (): void => undefined, pin: (): void => undefined };
     const judged = new Set(files);
-    // with no visitor riding the walk, only the judged files are walked
-    const order = visitors.length === 0 ? files : world.files.map((source) => world.fileOfSource(source));
+    const order = world.files.map((source) => world.fileOfSource(source));
     let walked = 0;
     for (let start = 0; start < order.length; start += WALK_CHUNK) {
       const chunk = order.slice(start, start + WALK_CHUNK);
@@ -436,13 +439,16 @@ class Builder {
         if (source === undefined) {
           return [];
         }
-        if (!judged.has(file)) {
-          if (visit !== null) {
-            eachDescendant([source], visit);
-          }
-          return [];
+        if (judged.has(file)) {
+          return [collectSites(source, file, sink, { product: state.product(file), visit })];
         }
-        return [collectSites(source, file, sink, { product: state.product(file), visit })];
+        if (!DECLARATION_FILE.test(file)) {
+          return [collectSites(source, file, readerSink, { product: false, visit })];
+        }
+        if (visit !== null) {
+          eachDescendant([source], visit);
+        }
+        return [];
       });
       this.#chunk(sites);
       this.#fileReaders.clear();
