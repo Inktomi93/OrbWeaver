@@ -12,6 +12,7 @@ import { files } from "codemod/files";
 import { isRecord, parsePlan } from "../../lib/plan.ts";
 import { packageOf, planImports, planSpecifier, planTarget } from "../../lib/specifier.ts";
 import { stringText } from "../../lib/syntax.ts";
+import { readSource } from "./source.ts";
 
 const WORKSPACE_SCOPE = "@orb/";
 const PACKAGES = "packages/";
@@ -143,6 +144,46 @@ export function exportsName(door: string, name: string, target: string): boolean
   });
 }
 
+// Where the export line `statement` of `module` takes `name` from, followed to its declaring file: an `export *` line
+// may hold it, a named line only when it exports `name`.
+function reexported(module: string, statement: SgNode<TSX>, name: string, seen: ReadonlySet<string>): { readonly file: string; readonly name: string } | null {
+  const from = sourceTarget(module, statement);
+  if (from === null) {
+    return null;
+  }
+  const specifiers = statement.findAll({ rule: { kind: "export_specifier" } });
+  if (specifiers.length === 0) {
+    return declaringFile(from, name, seen);
+  }
+  const local = specifiers
+    .find((specifier) => (specifier.field("alias")?.text() ?? specifier.field("name")?.text()) === name)
+    ?.field("name")
+    .text();
+  return local === undefined ? null : declaringFile(from, local, seen);
+}
+
+/**
+ * The file that declares `name` as the module `module` exports it, and the name it declares it under: the module itself,
+ * else followed through its named re-exports and its `export *` lines. Null when no file the re-exports reach declares it.
+ */
+export function declaringFile(module: string, name: string, seen: ReadonlySet<string> = new Set()): { readonly file: string; readonly name: string } | null {
+  if (seen.has(module) || !files.exists(module)) {
+    return null;
+  }
+  const top = parse<TSX>("tsx", files.read(module)).root();
+  if (readSource(top).statements.some(({ declared }) => declared.includes(name))) {
+    return { file: module, name };
+  }
+  const visited = new Set([...seen, module]);
+  for (const statement of top.findAll({ rule: { kind: "export_statement" } })) {
+    const found = reexported(module, statement, name, visited);
+    if (found !== null) {
+      return found;
+    }
+  }
+  return null;
+}
+
 /** A re-export a door barrel must gain so a moved declaration's import can name it there. */
 export interface DoorExport {
   /** The door barrel. */
@@ -176,6 +217,13 @@ function nestedDoor(specifier: string, target: string): { readonly specifier: st
     }
   }
   return null;
+}
+
+/** Whether `specifier` names `importer`'s own package by its workspace name: a door a package never imports itself through. */
+export function namesOwnPackage(importer: string, specifier: string): boolean {
+  const pkg = packageOf(importer);
+  const own = `${WORKSPACE_SCOPE}${pkg ?? ""}`;
+  return pkg !== undefined && (specifier === own || specifier.startsWith(`${own}/`));
 }
 
 /**

@@ -32,7 +32,7 @@ import { PlanError, planField, planList, planObject, planText, readPlan } from "
 import { splitRowKey } from "../../lib/site-key.ts";
 import { packageOf, planTarget } from "../../lib/specifier.ts";
 import type { DoorExport } from "./modules.ts";
-import { resolveModule, spellForTest, spellThroughDoor } from "./modules.ts";
+import { declaringFile, namesOwnPackage, resolveModule, spellForTest, spellThroughDoor } from "./modules.ts";
 import type { Departure, NeededImport, SourceRefusal } from "./source.ts";
 
 /** One planned move. */
@@ -295,8 +295,10 @@ function neededLine(
 ): ImportLine | null {
   const from = resolveModule(group.file, needed.specifier);
   const moved = from === null ? undefined : plan.movedTo.get(`${from}:${needed.imported}`);
-  const target = moved?.to ?? from;
-  const imported = moved?.name ?? needed.imported;
+  // a name reached through a door of the destination's own package is imported from the file that declares it
+  const own = moved === undefined && from !== null && namesOwnPackage(group.to, needed.specifier) ? declaringFile(from, needed.imported) : null;
+  const target = moved?.to ?? own?.file ?? from;
+  const imported = moved?.name ?? own?.name ?? needed.imported;
   if (target === group.to) {
     return null;
   }
@@ -305,8 +307,15 @@ function neededLine(
     plan.refusals.push(edge);
   }
   // a package or alias specifier that still names the same file from the destination stays as written: respelling it
-  // through a door would widen that door with a name it never offered
-  const kept = target !== null && target === from && !needed.specifier.startsWith(".") && resolveModule(group.to, needed.specifier) === target;
+  // through a door would widen that door with a name it never offered. A door of the destination's own package is the
+  // exception: a package imports its own files by its own policy, never through its doors
+  const kept =
+    target !== null &&
+    target === from &&
+    own === null &&
+    !needed.specifier.startsWith(".") &&
+    !namesOwnPackage(group.to, needed.specifier) &&
+    resolveModule(group.to, needed.specifier) === target;
   const specifier = target === null || kept ? needed.specifier : spell(target, imported, needed.typeOnly);
   return specifier === null ? null : { ...needed, imported, specifier };
 }
