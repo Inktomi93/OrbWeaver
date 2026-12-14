@@ -118,7 +118,31 @@ export interface GraphSessionReport {
   readonly profile: GraphProfileReport | null;
   /** Under `--explain-lost`: the lost reads by where their key came from. */
   readonly lost: LostBreakdown | null;
+  /** What opening the world and building the graph cost it; nothing when the graph came from a dump. */
+  readonly buildStats: LensCost;
+  /** What the verb's own work cost the world after the build. */
+  readonly verbStats: LensCost;
 }
+
+/** A stretch of a world's work: its batches, and every request that crossed to the compiler, a call outside a batch
+ *  included. The request count is the compiler's own and reads zero unless the session profiles. */
+export interface LensCost extends WorldStats {
+  readonly requests: number;
+}
+
+const NO_COST: LensCost = { batches: 0, rounds: 0, sent: 0, memoHits: 0, ms: 0, requests: 0 };
+
+const costOf = (world: NativeWorld): LensCost => ({ ...world.stats, requests: world.timing().requestCount });
+
+// The world's cost between two readings of its counters.
+const costSince = (before: LensCost, after: LensCost): LensCost => ({
+  batches: after.batches - before.batches,
+  rounds: after.rounds - before.rounds,
+  sent: after.sent - before.sent,
+  memoHits: after.memoHits - before.memoHits,
+  ms: after.ms - before.ms,
+  requests: after.requests - before.requests,
+});
 
 /** A session's result and what it ran under. */
 export type WithSession<T> = T & { readonly session: GraphSessionReport };
@@ -292,7 +316,9 @@ class Session implements Disposable, AsyncDisposable {
         : (step): void => {
             steps.push(step);
           };
+    const buildStats = this.#cost();
     const value = await this.#working(() => use({ graph, carried, world: () => this.world(), time: (phase, work) => this.time(phase, work) }));
+    const verbStats = costSince(buildStats, this.#cost());
     this.#stopCpu();
     const measures = {
       counts: graph.facts.counts,
@@ -310,6 +336,8 @@ class Session implements Disposable, AsyncDisposable {
       ],
       lost: options.explainLost ? explainLost(graph.facts) : null,
       profile: this.#profileReport(measures),
+      buildStats,
+      verbStats,
     };
     return { ...value, session: report };
   }
@@ -318,11 +346,28 @@ class Session implements Disposable, AsyncDisposable {
   async #runOnWorld<T>(use: (work: WorldWork) => T | Promise<T>): Promise<WithSession<T>> {
     const heap = await this.#startHeap();
     const world = this.world();
+    const buildStats = costOf(world);
     const value = await this.#working(() => use({ world: () => world, time: (phase, work) => this.time(phase, work) }));
+    const verbStats = costSince(buildStats, costOf(world));
     await this.#saveHeap(heap, world);
     this.#stopCpu();
-    const report: GraphSessionReport = { ablated: [], files: null, from: null, dumped: null, why: [], lost: null, profile: this.#profileReport(NO_MEASURES) };
+    const report: GraphSessionReport = {
+      ablated: [],
+      files: null,
+      from: null,
+      dumped: null,
+      why: [],
+      lost: null,
+      profile: this.#profileReport(NO_MEASURES),
+      buildStats,
+      verbStats,
+    };
     return { ...value, session: report };
+  }
+
+  // The world's counters so far; a session whose graph came from a dump and never opened its world has spent nothing.
+  #cost(): LensCost {
+    return this.#world === null ? NO_COST : costOf(this.#world);
   }
 
   #profileReport(measures: BuildMeasures): GraphProfileReport | null {
@@ -637,24 +682,6 @@ export interface AllReport {
   /** What each lens cost the world, the first member lens carrying the member scan the others share. */
   readonly lensStats: Readonly<Partial<Record<LensName, LensCost>>>;
 }
-
-/** A stretch of a world's work: its batches, and every request that crossed to the compiler, a call outside a batch
- *  included. The request count is the compiler's own and reads zero unless the session profiles. */
-export interface LensCost extends WorldStats {
-  readonly requests: number;
-}
-
-const costOf = (world: NativeWorld): LensCost => ({ ...world.stats, requests: world.timing().requestCount });
-
-// The world's cost between two readings of its counters.
-const costSince = (before: LensCost, after: LensCost): LensCost => ({
-  batches: after.batches - before.batches,
-  rounds: after.rounds - before.rounds,
-  sent: after.sent - before.sent,
-  memoHits: after.memoHits - before.memoHits,
-  ms: after.ms - before.ms,
-  requests: after.requests - before.requests,
-});
 
 // One lens over the shared session's state.
 async function runLens<L extends LensName>(name: L, shared: GraphLensWork, ask: LensContext): Promise<LensReports[L]> {
