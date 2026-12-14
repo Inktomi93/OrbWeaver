@@ -10,7 +10,7 @@ import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { PromptInputs, RpgRoundsAssemblyDeps } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgRunToolRound, RpgStateDelta } from "#src/domain/rpg/contract/service.ts";
 import { recordToolCalls } from "#src/domain/rpg/substrate/extraction.ts";
-import { buildRunExtraction } from "./extraction.ts";
+import { EXTRACTION_VEHICLE, runExtractionRequest } from "./extraction.ts";
 import { buildExtractionUserPrompt, resolveExtractionRefs } from "./prompts.ts";
 import { stateRoundIntent, withGenerationObservation } from "./round-connection.ts";
 import {
@@ -23,8 +23,18 @@ import {
   truncatedRoundFailure,
   warnIfStructuredUnavailable,
 } from "./round-log.ts";
+import type { StateRoundRequest } from "./state-round-request.ts";
 import { stateRoundRequest } from "./state-round-request.ts";
-import { foldRoundCalls, runStructuredStateRound, withInventoryAudit } from "./structured.ts";
+import { foldRoundCalls, runStructuredStateRound, STRUCTURED_ROUND_VEHICLE, withInventoryAudit } from "./structured.ts";
+
+const TOOL_ROUND_VEHICLE = "cheap tool round";
+
+// The name each vehicle's log lines carry.
+const ROUND_VEHICLE = {
+  extraction: EXTRACTION_VEHICLE,
+  structured: STRUCTURED_ROUND_VEHICLE,
+  tools: TOOL_ROUND_VEHICLE,
+} as const satisfies Record<StateRoundRequest["vehicle"], string>;
 
 function failedToolRoundDelta(
   err: unknown,
@@ -35,7 +45,7 @@ function failedToolRoundDelta(
   }
   const { chatId, conn, signal, logger } = round;
   if (isCancelled(signal)) {
-    logCancelled({ logger, chatId, model: conn.model, api: conn.api, vehicle: "cheap tool round", preflight: false });
+    logCancelled({ logger, chatId, model: conn.model, api: conn.api, vehicle: TOOL_ROUND_VEHICLE, preflight: false });
     return { statePatch: {}, journal: [] };
   }
   logger.warn({ event: "rpg.toolround.failed", chatId, model: conn.model, api: conn.api, err }, "rpg cheap tool round failed");
@@ -57,20 +67,23 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
     const empty = { statePatch: {}, journal: [] };
     const params = await stateRoundIntent(deps, chatId);
     const { connection } = turnConnection;
-    // CANCELLED BEFORE THE CALL — no ref resolve, no model call, no spend (the structured arm's posture).
-    if (isCancelled(signal)) {
-      logCancelled({ logger: deps.logger, chatId, model: connection.model, api: connection.api, vehicle: "cheap tool round", preflight: true });
-      return empty;
-    }
-    const { refs, playerDisplayName, config } = await resolveExtractionRefs(deps, chatId, baseState, reconcile);
+    const resolved = await resolveExtractionRefs(deps, chatId, baseState, reconcile);
+    const { refs, playerDisplayName, config } = resolved;
     // The turn's CAPTURED prose view — see `buildRunExtraction`'s note (no live re-resolve post-commit).
     const prose = turnConnection.prose;
     const inputs: PromptInputs = { config, refs, playerDisplayName, reconcile, prose };
     const userPrompt = buildExtractionUserPrompt(turnConnection.transcript, baseState, config, prose);
     const request = stateRoundRequest(connection, inputs, userPrompt, { caller: "turn", params });
-    // No forced round on the round's route: the shared-plane proof lets it ride the SAME structured extraction.
+    // CANCELLED BEFORE THE CALL — no model call, no spend. The check follows the vehicle choice, so its log names the
+    // vehicle the round would have run.
+    if (isCancelled(signal)) {
+      logCancelled({ logger: deps.logger, chatId, model: connection.model, api: connection.api, vehicle: ROUND_VEHICLE[request.vehicle], preflight: true });
+      return empty;
+    }
+    // No forced round on the round's route: the shared-plane proof lets it ride the SAME structured extraction, sent
+    // as the request and refs built above.
     if (request.vehicle === "extraction") {
-      return buildRunExtraction(deps)(input);
+      return await runExtractionRequest(deps, input, resolved, request);
     }
     if (request.vehicle === "structured") {
       return await runStructuredStateRound(deps, { input, refs, round: request.round, userPrompt, priorCalls: [] });
@@ -105,7 +118,7 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
     } catch (err) {
       return failedToolRoundDelta(err, { chatId, conn, signal, logger: deps.logger });
     }
-    deps.trace?.({ phase: "tool", chatId, turnId, vehicle: "cheap tool round", calls: recordToolCalls(calls) });
+    deps.trace?.({ phase: "tool", chatId, turnId, vehicle: TOOL_ROUND_VEHICLE, calls: recordToolCalls(calls) });
     const fallback = request.retry(calls);
     if (fallback !== null) {
       logStructuredFallback({
@@ -136,7 +149,7 @@ export function buildRunToolRound(inputDeps: RpgRoundsAssemblyDeps): RpgRunToolR
       refs,
       calls: audited.calls,
       trackerDefs: input.trackerDefs,
-      vehicle: "cheap tool round",
+      vehicle: TOOL_ROUND_VEHICLE,
     });
     return audited.failure === null ? delta : { ...delta, failure: auditFailure(audited.failure) };
   };

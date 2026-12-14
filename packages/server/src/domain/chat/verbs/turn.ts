@@ -181,8 +181,8 @@ interface TurnDeps {
   readonly emit: EmitDurableChatEventOp;
   readonly prng: RandomSource;
   readonly delay: DelayOp;
-  /** The service binds the background signal: a turn resolves its connection before its Stop handle exists. */
-  readonly resolveConnection: (args: Omit<Parameters<ChatServiceDeps["resolveConnection"]>[0], "signal">) => ReturnType<ChatServiceDeps["resolveConnection"]>;
+  /** A turn resolves under its registered Stop signal, so a Stop ends a held resolve. */
+  readonly resolveConnection: ChatServiceDeps["resolveConnection"];
   /** The foreign half of the assemble ctx (preset/persona/settings), resolved at the composition root. The
    *  chat-internal half is gathered by `gatherAssembleContext`. */
   readonly resolveForeignInputs: ResolveForeignInputsOp;
@@ -781,6 +781,8 @@ async function buildTurnContext(
     /** The zone the turn's time macros read (the file header's clock ruling). A REQUIRED key, so every turn
      *  states its clock; `undefined` reads UTC. */
     readonly timeZone: IanaTimeZone | undefined;
+    /** The turn's registered Stop signal, which ends the gather's retrieval. */
+    readonly signal: AbortSignal;
   } & (
     | {
         readonly pendingUserText?: string | undefined;
@@ -891,9 +893,7 @@ async function buildTurnContext(
     {
       chatId: args.chatId,
       retrieval: "strict",
-      // The gather runs before the turn registers the Stop handle that cancels it, so only shutdown can end its
-      // retrieval.
-      signal: ctx.backgroundSignal,
+      signal: args.signal,
       runAsUserId: args.runAsUserId,
       model: args.model,
       characterIds: args.characterIds,
@@ -1821,6 +1821,8 @@ async function commitUserTurn(
   deps: TurnDeps,
   args: Readonly<Pick<SendParams, "principal" | "chatId" | "content" | "attachmentAssetIds" | "attachmentNames">> & {
     readonly timeZone: SendParams["timeZone"];
+    /** The send's Stop signal for its resolve and gather; a commit with no turn passes the background signal. */
+    readonly signal: AbortSignal;
   },
 ): Promise<CommittedUserTurn> {
   const { principal, chatId, content } = args;
@@ -1837,7 +1839,7 @@ async function commitUserTurn(
     principalUserId: principal.userId,
     hostUserId: room.hostUserId,
   });
-  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId });
+  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId, signal: args.signal });
   const group = membership.chat.metadata.group ?? DEFAULT_GROUP_CONFIG;
 
   // Built with the pending user text in the WI haystack before the user row commits; the engine reloads
@@ -1869,6 +1871,7 @@ async function commitUserTurn(
       candidateCharForHostRow: joinedCandidateName(room.speakerCandidates),
       chatMetadata: membership.chat.metadata,
       timeZone: args.timeZone,
+      signal: args.signal,
     },
     sendOut,
   );
@@ -1925,14 +1928,16 @@ async function holdsForOthers(ctx: ChatContext, chatId: ChatId, presentHumanUser
  *  Member-gated; AI turns run as the host. A wait-for-everyone room may hold the round (see the file header). */
 function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): ChatService["send"] {
   return async ({ principal, chatId, content, attachmentAssetIds, attachmentNames, timeZone }: SendParams): Promise<TurnOutcome> => {
-    const { membership, room, identity, connection, group, userView, built, claim } = await commitUserTurn(ctx, deps, {
-      principal,
-      chatId,
-      content,
-      attachmentAssetIds,
-      attachmentNames,
-      timeZone,
-    });
+    // Registered before the connection resolve and the context gather, so a Stop ends them as well as the round. The
+    // turn's trigger is its principal (`resolveTurnIdentity`). SCOPE-OWNED (`using`): released at every exit.
+    using handle = deps.activeTurns.register(chatId, principal.userId);
+    const committed = await unlessStopped(handle.signal, () =>
+      commitUserTurn(ctx, deps, { principal, chatId, content, attachmentAssetIds, attachmentNames, timeZone, signal: handle.signal }),
+    );
+    if (committed === null) {
+      return stoppedOutcome(handle.signal);
+    }
+    const { membership, room, identity, connection, group, userView, built, claim } = committed;
     // Only what this body still reads on its own — the shared prep block comes off `built` itself now.
     const { chatBehavior, respondsToLatestUserTurn, macroRegistry, userMacroDraws } = built;
 
@@ -1960,10 +1965,6 @@ function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): C
       return stripMessagesForViewer({ messages: [userView], aborted: false }, membership, await reasoningHostOnlyFor(ctx, chatId, membership));
     }
 
-    // Registered before base so the abort signal threads into every round turn + the auto-mode chain. SCOPE-OWNED
-    // (`using`): the registration is released at every exit of this verb — return, throw, or abort — which is
-    // what the hand-written `finally` did, plus the base-construction window it did not cover.
-    using handle = deps.activeTurns.register(chatId, identity.triggeredBy);
     const base: RoundBase = {
       claim,
       ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
@@ -2006,6 +2007,7 @@ function createSend(ctx: ChatContext, deps: TurnDeps, auto: AutoBehaviorDeps): C
  *  but strip uniformly). A real user beat: the rpg user-commit locks in the prior assistant's snapshot. */
 function createCommitMessage(ctx: ChatContext, deps: TurnDeps): ChatService["commitMessage"] {
   return async ({ principal, chatId, content, attachmentAssetIds, attachmentNames, timeZone }: CommitMessageParams): Promise<TurnOutcome> => {
+    // No turn runs, so no Stop handle exists: only shutdown ends this commit's resolve and gather.
     const { membership, userView } = await commitUserTurn(ctx, deps, {
       principal,
       chatId,
@@ -2013,6 +2015,7 @@ function createCommitMessage(ctx: ChatContext, deps: TurnDeps): ChatService["com
       attachmentAssetIds,
       attachmentNames,
       timeZone,
+      signal: ctx.backgroundSignal,
     });
     return stripMessagesForViewer({ messages: [userView], aborted: false }, membership, await reasoningHostOnlyFor(ctx, chatId, membership));
   };
@@ -2052,11 +2055,13 @@ function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService
     // — open the client's slot NOW, before the connection resolve + the multi-second context build. Ordered
     // AFTER the NOT_FOUND throw above so a bad character id never opens a slot at all.
     const turnId = ctx.newChatTurnId();
-    const { connection, built } = await withAcceptedSlot(
+    using handle = deps.activeTurns.register(chatId, identity.triggeredBy);
+    const accepted = await withAcceptedSlot(
       deps,
       { chatId, turnId, kind: "force", speakerCharacterId: characterId, targetMessageId: null },
+      handle.signal,
       async () => {
-        const resolved = await deps.resolveConnection({ funderUserId: identity.funderUserId });
+        const resolved = await deps.resolveConnection({ funderUserId: identity.funderUserId, signal: handle.signal });
         return {
           connection: resolved,
           built: await buildTurnContext(ctx, deps, {
@@ -2078,12 +2083,16 @@ function createForceCharacterTurn(ctx: ChatContext, deps: TurnDeps): ChatService
             candidateCharForHostRow: joinedCandidateName(room.speakerCandidates),
             chatMetadata: membership.chat.metadata,
             timeZone,
+            signal: handle.signal,
           }),
         };
       },
     );
+    if (accepted === null) {
+      return stoppedOutcome(handle.signal);
+    }
+    const { connection, built } = accepted;
     const group = asPerSpeaker(membership.chat.metadata.group ?? DEFAULT_GROUP_CONFIG);
-    using handle = deps.activeTurns.register(chatId, identity.triggeredBy);
     const base: RoundBase = {
       claim,
       ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
@@ -2209,6 +2218,8 @@ async function resolveTurnBase(
     readonly admitRoom?: ((room: Room) => void) | undefined;
     /** The caller's membership gate's proof, which the claim spends. */
     readonly admission: RoomAdmission;
+    /** The turn's registered Stop signal, which ends the resolve and the gather. */
+    readonly signal: AbortSignal;
   },
 ): Promise<TurnBase> {
   const { principal, chatId } = args;
@@ -2223,7 +2234,7 @@ async function resolveTurnBase(
     principalUserId: principal.userId,
     hostUserId: room.hostUserId,
   });
-  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId });
+  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId, signal: args.signal });
   const {
     assembleContext,
     memoryConfig,
@@ -2261,6 +2272,7 @@ async function resolveTurnBase(
     candidateCharForHostRow: joinedCandidateName(room.speakerCandidates),
     chatMetadata: args.chatMetadata,
     timeZone: args.timeZone,
+    signal: args.signal,
   });
   return {
     claim,
@@ -2285,21 +2297,14 @@ async function resolveTurnBase(
 /** A turn prep whose verb has emitted `turnAccepted`. */
 type AcceptedPrep = Omit<TurnPrep, "signal"> & { readonly acceptedTurnId: ChatTurnId };
 
-/** Runs one engine turn under an active-turns registration, threading the abort signal into the engine and
- *  releasing the handle at scope exit (`using`). The outcome is §3.6-projected for the CALLER: a non-host member who
- *  ran the turn (swipe/continue/impersonate/generate) never receives the assistant reply's hidden spans in the
- *  return payload — the ONE tail all four verbs share, so the strip can't be forgotten per-verb.
+/** Runs one engine turn on the verb's active-turns registration, which the verb registered before its resolve so a
+ *  Stop reaches the whole turn. The caller owns `handle`. The outcome is §3.6-projected for the CALLER: a non-host
+ *  member who ran the turn (swipe/continue/generate) never receives the assistant reply's hidden spans in the return
+ *  payload — the ONE tail the auxiliary verbs share, so the strip can't be forgotten per-verb.
  *
- *  EVERY caller of this helper has already ACCEPTED its turn ({@link withAcceptedSlot}), so the prep's type
- *  requires `acceptedTurnId` — a fourth auxiliary verb cannot forget it and leave the engine's pre-start
- *  refusals (lock contention / consent / budget / a missing target) stranding an open client slot. */
-async function runRegistered(ctx: ChatContext, deps: TurnDeps, viewer: { readonly role: ParticipantRoleState }, prep: AcceptedPrep): Promise<TurnOutcome> {
-  using handle = deps.activeTurns.register(prep.claim.chatId, prep.triggeredBy);
-  return await runOnHandle(ctx, deps, handle, { viewer, prep });
-}
-
-/** {@link runRegistered}'s engine half, for a verb that registered EARLIER because pre-engine work must be
- *  abortable too (generate's speaker arbitration can wait on the smart side-LLM). The caller owns `handle`. */
+ *  EVERY caller has already ACCEPTED its turn ({@link withAcceptedSlot}), so the prep's type requires
+ *  `acceptedTurnId` — another auxiliary verb cannot forget it and leave the engine's pre-start refusals (lock
+ *  contention / consent / budget / a missing target) stranding an open client slot. */
 async function runOnHandle(
   ctx: ChatContext,
   deps: TurnDeps,
@@ -2357,13 +2362,13 @@ function speakerShapeFor(room: Room, characterId: CharacterId | null): TurnPrep[
 // path the engine's close is the ONLY thing that resolves the slot.
 
 /** Opens the client's turn slot at the verb's ACCEPTANCE instant and guarantees the PRE-ENGINE half of its
- *  total resolution: `resolve` runs inside, and any throw closes the slot with `turnAborted` before it
- *  propagates. Everything from `engine.runTurn` onward is closed by the ENGINE (see the block above).
+ *  total resolution: `resolve` runs inside under the turn's registered `signal`. A Stop that ends it closes the slot
+ *  with `turnAborted` under the registry's reason and returns `null`; any other throw closes it with `reason:"error"`
+ *  before it propagates. Everything from `engine.runTurn` onward is closed by the ENGINE (see the block above).
  *
- *  `reason:"error"` — a failed resolve is a fault, never the user's Stop (which reaches the turn through the
- *  registered signal, not here). `automationDepth: 0` — every verb that accepts through here is human-plane by
- *  construction (swipe / continueTurn / generate / forceCharacterTurn all take a `principal`; the automation
- *  seam is `requestTurn`, which accepts through `runAiRound`). */
+ *  `automationDepth: 0` — every verb that accepts through here is human-plane by construction (swipe / continueTurn /
+ *  generate / forceCharacterTurn all take a `principal`; the automation seam is `requestTurn`, which accepts through
+ *  `runAiRound`). */
 async function withAcceptedSlot<T>(
   deps: TurnDeps,
   slot: {
@@ -2376,8 +2381,9 @@ async function withAcceptedSlot<T>(
     /** The GHOST SLOT: the message this turn rerolls/extends. Null for a fresh reply (`generate`). */
     readonly targetMessageId: MessageId | null;
   },
+  signal: AbortSignal,
   resolve: () => Promise<T>,
-): Promise<T> {
+): Promise<T | null> {
   await deps.emit({
     type: "turnAccepted",
     chatId: slot.chatId,
@@ -2386,7 +2392,30 @@ async function withAcceptedSlot<T>(
     speakerCharacterId: slot.speakerCharacterId,
     targetMessageId: slot.targetMessageId,
   });
-  return await closeSlotOnThrow(deps, slot, resolve);
+  const resolved = await closeSlotOnThrow(deps, slot, () => unlessStopped(signal, resolve));
+  if (resolved === null) {
+    const reason = registryAbortReason(signal);
+    await deps.emit({ type: "turnAborted", chatId: slot.chatId, turnId: slot.turnId, intent: KIND_TO_INTENT[slot.kind], reason, automationDepth: 0 });
+  }
+  return resolved;
+}
+
+/** Runs a turn's pre-engine work (the connection resolve, the context gather) under its registered Stop `signal`.
+ *  A throw after a Stop ends the work as `null`; any other throw propagates. */
+async function unlessStopped<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T | null> {
+  try {
+    return await work();
+  } catch (err) {
+    if (signal.aborted) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/** A turn its owner stopped before the engine ran: nothing was written by the turn, under the registry's reason. */
+function stoppedOutcome(signal: AbortSignal): TurnOutcome {
+  return { messages: [], aborted: true, abortReason: registryAbortReason(signal) };
 }
 
 /** The pre-engine GUARD half of {@link withAcceptedSlot}: a throw from `work` closes the already-accepted slot
@@ -2437,9 +2466,14 @@ function createSwipe(ctx: ChatContext, deps: TurnDeps): AcceptedSwipe {
     // ACCEPTED: the target is real and the caller is a member, so this swipe IS happening — open the client's
     // ghost slot on `messageId` NOW, before the multi-second `resolveTurnBase`. Ordered AFTER the NOT_FOUND
     // throw above so a bad slot id never opens a slot at all.
-    const built = await withAcceptedSlot(deps, { chatId, turnId, kind: "swipe", speakerCharacterId: target.characterId, targetMessageId: messageId }, () =>
+    // Registered before the resolve, so a Stop reaches the connection resolve and the gather as well as the engine.
+    using handle = deps.activeTurns.register(chatId, principal.userId);
+    const signal = handle.signal;
+    const slot = { chatId, turnId, kind: "swipe", speakerCharacterId: target.characterId, targetMessageId: messageId } as const;
+    const built = await withAcceptedSlot(deps, slot, signal, () =>
       resolveTurnBase(ctx, deps, {
         admission: membership.admission,
+        signal,
         principal,
         chatId,
         kind: "swipe",
@@ -2459,19 +2493,25 @@ function createSwipe(ctx: ChatContext, deps: TurnDeps): AcceptedSwipe {
         ...(target.macroDraws !== null ? { frozenUserMacroDraws: target.macroDraws } : {}),
       }),
     );
+    if (built === null) {
+      return stoppedOutcome(signal);
+    }
     const { room, identity, connection, macroRegistry, userMacroDraws } = built;
     const shape = speakerShapeFor(room, target.characterId);
-    return await runRegistered(ctx, deps, membership, {
-      claim: built.claim,
-      acceptedTurnId: turnId,
-      ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
-      kind: "swipe",
-      respondsToLatestUserTurn,
-      ...prepMacroFields(macroRegistry, userMacroDraws),
-      speakerCharacterId: target.characterId,
-      // A rewrite revises the reply it replaces, so the model reads that reply; a plain reroll must not see it.
-      persist: { mode: "append-variant", targetMessageId: messageId, readsTarget: guided?.action === "rewrite" },
-      ...(shape !== undefined ? { shape } : {}),
+    return await runOnHandle(ctx, deps, handle, {
+      viewer: membership,
+      prep: {
+        claim: built.claim,
+        acceptedTurnId: turnId,
+        ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
+        kind: "swipe",
+        respondsToLatestUserTurn,
+        ...prepMacroFields(macroRegistry, userMacroDraws),
+        speakerCharacterId: target.characterId,
+        // A rewrite revises the reply it replaces, so the model reads that reply; a plain reroll must not see it.
+        persist: { mode: "append-variant", targetMessageId: messageId, readsTarget: guided?.action === "rewrite" },
+        ...(shape !== undefined ? { shape } : {}),
+      },
     });
   };
 }
@@ -2490,9 +2530,13 @@ function createContinueTurn(ctx: ChatContext, deps: TurnDeps): AcceptedContinue 
     }
     // ACCEPTED (same instant as swipe's): the target is real, so the client's ghost slot for `messageId` opens
     // before `resolveTurnBase`, not after. A bad slot id threw above and never opened one.
-    const built = await withAcceptedSlot(deps, { chatId, turnId, kind: "continue", speakerCharacterId: target.characterId, targetMessageId: messageId }, () =>
+    using handle = deps.activeTurns.register(chatId, principal.userId);
+    const signal = handle.signal;
+    const slot = { chatId, turnId, kind: "continue", speakerCharacterId: target.characterId, targetMessageId: messageId } as const;
+    const built = await withAcceptedSlot(deps, slot, signal, () =>
       resolveTurnBase(ctx, deps, {
         admission: membership.admission,
+        signal,
         principal,
         chatId,
         kind: "continue",
@@ -2505,28 +2549,34 @@ function createContinueTurn(ctx: ChatContext, deps: TurnDeps): AcceptedContinue 
         ...(target.macroDraws !== null ? { frozenUserMacroDraws: target.macroDraws } : {}),
       }),
     );
+    if (built === null) {
+      return stoppedOutcome(signal);
+    }
     const { room, identity, connection, assembleContext, macroRegistry, userMacroDraws } = built;
     const shape = speakerShapeFor(room, target.characterId);
-    return await runRegistered(ctx, deps, membership, {
-      claim: built.claim,
-      acceptedTurnId: turnId,
-      ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
-      kind: "continue",
-      ...prepMacroFields(macroRegistry, userMacroDraws),
-      speakerCharacterId: target.characterId,
-      // RENDERED (macro path parity): continue carries no `{{person}}` today; the registry render is a safe no-op
-      // that substitutes any `{{user}}/{{char}}` an edited/ST-imported continue nudge holds.
-      appendUserTurn: nudgeOf(deps.assembly.resolveNudgeText, assembleContext, "continueNudge", {
-        random: deps.prng,
-        ...(macroRegistry !== null ? { registry: macroRegistry } : {}),
-      }),
-      // The continue nudge is the FALLBACK spelling of "keep going" for a wire that cannot continue the
-      // model's own trailing row. On a wire that CAN (`turns.assistantPrefill`), the pipeline drops it and
-      // delivers the partial assistant row itself — the model extends the actual sentence instead of being
-      // asked, as a user, to write a new message that resumes it.
-      appendUserTurnIsContinuationFallback: true,
-      persist: { mode: "continue", targetMessageId: messageId },
-      ...(shape !== undefined ? { shape } : {}),
+    return await runOnHandle(ctx, deps, handle, {
+      viewer: membership,
+      prep: {
+        claim: built.claim,
+        acceptedTurnId: turnId,
+        ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: membership.chat.metadata.toolRecurseLimit }),
+        kind: "continue",
+        ...prepMacroFields(macroRegistry, userMacroDraws),
+        speakerCharacterId: target.characterId,
+        // RENDERED (macro path parity): continue carries no `{{person}}` today; the registry render is a safe no-op
+        // that substitutes any `{{user}}/{{char}}` an edited/ST-imported continue nudge holds.
+        appendUserTurn: nudgeOf(deps.assembly.resolveNudgeText, assembleContext, "continueNudge", {
+          random: deps.prng,
+          ...(macroRegistry !== null ? { registry: macroRegistry } : {}),
+        }),
+        // The continue nudge is the FALLBACK spelling of "keep going" for a wire that cannot continue the
+        // model's own trailing row. On a wire that CAN (`turns.assistantPrefill`), the pipeline drops it and
+        // delivers the partial assistant row itself — the model extends the actual sentence instead of being
+        // asked, as a user, to write a new message that resumes it.
+        appendUserTurnIsContinuationFallback: true,
+        persist: { mode: "continue", targetMessageId: messageId },
+        ...(shape !== undefined ? { shape } : {}),
+      },
     });
   };
 }
@@ -2635,6 +2685,30 @@ function createDeltaBridge(): DeltaBridge {
 function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService["impersonateStream"] {
   return async function* ({ principal, chatId, guided, signal, timeZone }: ImpersonateStreamParams): AsyncGenerator<ImpersonateStreamDelta> {
     const membership = await requireParticipant(ctx, principal, chatId);
+    // Registered BEFORE the resolve and released at every exit (`using`), so the room's Stop control can reach this
+    // draft for its whole life, its connection resolve and gather included; the caller's signal folds into the same
+    // controller (see the header).
+    using handle = deps.activeTurns.register(chatId, principal.userId);
+    const cancellation = new AbortController();
+    using unfolding = new DisposableStack();
+    unfolding.defer(foldCancellation(cancellation, [handle.signal, signal]));
+    const base = await unlessStopped(cancellation.signal, () =>
+      resolveTurnBase(ctx, deps, {
+        admission: membership.admission,
+        signal: cancellation.signal,
+        principal,
+        chatId,
+        kind: "impersonate",
+        anchorPersonaId: membership.chat.anchorPersonaId,
+        chatMetadata: membership.chat.metadata,
+        trigger: humanTrigger(principal.userId, membership.activePersonaId),
+        guided,
+        timeZone,
+      }),
+    );
+    if (base === null) {
+      return;
+    }
     const {
       claim,
       room,
@@ -2648,27 +2722,11 @@ function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService[
       macroRegistry,
       userMacroDraws,
       cardKeepLastX,
-    } = await resolveTurnBase(ctx, deps, {
-      admission: membership.admission,
-      principal,
-      chatId,
-      kind: "impersonate",
-      anchorPersonaId: membership.chat.anchorPersonaId,
-      chatMetadata: membership.chat.metadata,
-      trigger: humanTrigger(principal.userId, membership.activePersonaId),
-      guided,
-      timeZone,
-    });
+    } = base;
     // The non-persisting generation: same assemble ctx + impersonateNudge + steer a real turn builds, run
     // through the engine's generate-only path (no lock, no canon write, no bus emit). Each text delta is pushed
     // onto the bridge and yielded to the transport AS IT ARRIVES (progressive composer fill). The engine pays
     // the consent + GPU-budget belts.
-    //
-    // Registered BEFORE the run starts and released at every exit (`using`), so the room's Stop control can
-    // reach this draft for its whole life; the caller's signal folds into the same controller (see the header).
-    using handle = deps.activeTurns.register(chatId, identity.triggeredBy);
-    const cancellation = new AbortController();
-    const unfold = foldCancellation(cancellation, [handle.signal, signal]);
     const bridge = createDeltaBridge();
     const run = deps.engine
       .generateText(
@@ -2726,7 +2784,6 @@ function createImpersonateStream(ctx: ChatContext, deps: TurnDeps): ChatService[
       }
       drained = true;
     } finally {
-      unfold();
       if (!drained) {
         // The consumer walked away mid-draft (a `break`, a closed subscription, a thrown yield). Cancel the
         // generation it abandoned — nothing else will.
@@ -2783,11 +2840,12 @@ function requirePresentGenerateSpeaker(room: Room, chatId: ChatId, speakerCharac
  *  natural / in order / round-robin / smart with its visible natural fallback, mute respected), capped to the
  *  ONE reply a generate commits. Unlike a `send` it carries no human message, so it has no name mentions and
  *  bans the last speaker the way an AI-triggered round does ({@link banLastFor}). `null` speaker ⇒ the policy
- *  schedules nobody (`manual`, or every seat muted). */
+ *  schedules nobody (`manual`, or every seat muted). A speaker the member named is the pick, with no arbitration. */
 async function arbitrateGenerateSpeaker(
   ctx: ChatContext,
   deps: TurnDeps,
   args: {
+    readonly named: CharacterId | null;
     readonly chatId: ChatId;
     readonly room: Room;
     readonly assembled: AssembleContext;
@@ -2796,6 +2854,9 @@ async function arbitrateGenerateSpeaker(
     readonly signal: AbortSignal;
   },
 ): Promise<{ readonly speaker: CharacterId | null; readonly aborted: boolean }> {
+  if (args.named !== null) {
+    return { speaker: args.named, aborted: false };
+  }
   const facts = await canonFacts(ctx, args.chatId);
   const arbitration = await arbitrate(ctx, deps, {
     chatId: args.chatId,
@@ -2819,6 +2880,7 @@ async function arbitrateGenerateSpeaker(
 function createGenerate(ctx: ChatContext, deps: TurnDeps): ChatService["generate"] {
   return async ({ principal, chatId, speakerCharacterId, guided, afterAssistant, timeZone }: GenerateParams): Promise<TurnOutcome> => {
     const membership = await requireParticipant(ctx, principal, chatId);
+    const named = speakerCharacterId ?? null;
     const slot = { chatId, turnId: ctx.newChatTurnId(), kind: "generate", speakerCharacterId: null, targetMessageId: null } as const;
     // A reply generated onto a user line answers it, so a dice stamp there is the roll this reply is told about.
     const respondsToLatestUserTurn = await loadTailIsUserMessage(ctx.db, chatId);
@@ -2827,9 +2889,13 @@ function createGenerate(ctx: ChatContext, deps: TurnDeps): ChatService["generate
     // UNVALIDATED here, and an unvalidated foreign CharacterId must never ride the bus (see the refusal below);
     // `turnStarted` carries the validated speaker. The speaker resolve lives INSIDE the accepted region so its
     // NOT_FOUND closes the slot it opened.
-    const base = await withAcceptedSlot(deps, slot, () =>
+    // Registered before the resolve, so the user's Stop reaches the connection resolve, the gather and a smart side-LLM
+    // pick, not only the engine.
+    using handle = deps.activeTurns.register(chatId, principal.userId);
+    const base = await withAcceptedSlot(deps, slot, handle.signal, () =>
       resolveTurnBase(ctx, deps, {
         admission: membership.admission,
+        signal: handle.signal,
         principal,
         chatId,
         kind: "generate",
@@ -2839,27 +2905,24 @@ function createGenerate(ctx: ChatContext, deps: TurnDeps): ChatService["generate
         respondsToLatestUserTurn,
         guided,
         timeZone,
-        ...(speakerCharacterId === undefined || speakerCharacterId === null
-          ? {}
-          : { admitRoom: (loaded: Room): void => requirePresentGenerateSpeaker(loaded, chatId, speakerCharacterId) }),
+        ...(named === null ? {} : { admitRoom: (loaded: Room): void => requirePresentGenerateSpeaker(loaded, chatId, named) }),
       }),
     );
+    if (base === null) {
+      return stoppedOutcome(handle.signal);
+    }
     const { room, identity, connection, assembleContext, macroRegistry, userMacroDraws } = base;
-    // Registered BEFORE the arbitration, so the user's Stop reaches a smart side-LLM pick, not only the engine.
-    using handle = deps.activeTurns.register(chatId, identity.triggeredBy);
-    const pick =
-      speakerCharacterId === undefined || speakerCharacterId === null
-        ? await closeSlotOnThrow(deps, slot, () =>
-            arbitrateGenerateSpeaker(ctx, deps, {
-              chatId,
-              room,
-              assembled: assembleContext,
-              group: membership.chat.metadata.group ?? DEFAULT_GROUP_CONFIG,
-              funderUserId: identity.funderUserId,
-              signal: handle.signal,
-            }),
-          )
-        : { speaker: speakerCharacterId, aborted: false };
+    const pick = await closeSlotOnThrow(deps, slot, () =>
+      arbitrateGenerateSpeaker(ctx, deps, {
+        named,
+        chatId,
+        room,
+        assembled: assembleContext,
+        group: membership.chat.metadata.group ?? DEFAULT_GROUP_CONFIG,
+        funderUserId: identity.funderUserId,
+        signal: handle.signal,
+      }),
+    );
     // The two speakerless exits close the accepted slot exactly as a send round's do (`runAiRound`).
     if (pick.aborted) {
       const reason = registryAbortReason(handle.signal);
@@ -3030,35 +3093,43 @@ async function runDeferredRound(
     throw new ChatHostWithoutConsentError(row.chatId);
   }
   const claim = await deps.claimChat(host.admission);
-  const connection = await deps.resolveConnection({ funderUserId: identity.funderUserId });
   const group = chat.metadata.group ?? DEFAULT_GROUP_CONFIG;
-  const built = await buildTurnContext(ctx, deps, {
-    chatId: row.chatId,
-    runAsUserId: identity.runAsUserId,
-    funderUserId: identity.funderUserId,
-    model: connection.model,
-    kind: "send",
-    characterIds: room.characterIds,
+  const prepared = await unlessStopped(handle.signal, async () => {
+    const resolved = await deps.resolveConnection({ funderUserId: identity.funderUserId, signal: handle.signal });
+    const assembled = await buildTurnContext(ctx, deps, {
+      chatId: row.chatId,
+      runAsUserId: identity.runAsUserId,
+      funderUserId: identity.funderUserId,
+      model: resolved.model,
+      kind: "send",
+      characterIds: room.characterIds,
 
-    mutedSpeakerKeys: room.mutedSpeakerKeys,
-    personaIds: room.personaIds,
-    presentHumanUserIds: room.presentHumanUserIds,
-    humanSeats: room.humanSeats,
-    anchorPersonaId: chat.anchorPersonaId,
-    // No live triggering human at drain — {{user}} binds to the chat anchor, not a presence-order human.
-    trigger: { kind: "none" },
-    // A deferred drain answers a human send, so it is a cascade root.
-    automationDepth: 0,
-    // A deferred drain is the FIRST AI response to the offline-host's committed user send (D58) —
-    // it directly responds to that user message, so its queued d20 still feeds (the die wasn't lost to the defer).
-    respondsToLatestUserTurn: answeredUserText !== null,
-    ...(answeredUserText !== null ? { answeredUserText } : {}),
-    // The Ruling-B host `{{char}}` (joined candidate names / solo single) for the rpg steeringNote render (chat owns it).
-    candidateCharForHostRow: joinedCandidateName(room.speakerCandidates),
-    chatMetadata: chat.metadata,
-    // The zone the sender reported when the turn deferred; a row without one reads the no-viewer clock.
-    timeZone: row.timeZone ?? UTC_TIME_ZONE,
+      mutedSpeakerKeys: room.mutedSpeakerKeys,
+      personaIds: room.personaIds,
+      presentHumanUserIds: room.presentHumanUserIds,
+      humanSeats: room.humanSeats,
+      anchorPersonaId: chat.anchorPersonaId,
+      // No live triggering human at drain — {{user}} binds to the chat anchor, not a presence-order human.
+      trigger: { kind: "none" },
+      // A deferred drain answers a human send, so it is a cascade root.
+      automationDepth: 0,
+      // A deferred drain is the FIRST AI response to the offline-host's committed user send (D58) —
+      // it directly responds to that user message, so its queued d20 still feeds (the die wasn't lost to the defer).
+      respondsToLatestUserTurn: answeredUserText !== null,
+      ...(answeredUserText !== null ? { answeredUserText } : {}),
+      // The Ruling-B host `{{char}}` (joined candidate names / solo single) for the rpg steeringNote render (chat owns it).
+      candidateCharForHostRow: joinedCandidateName(room.speakerCandidates),
+      chatMetadata: chat.metadata,
+      // The zone the sender reported when the turn deferred; a row without one reads the no-viewer clock.
+      timeZone: row.timeZone ?? UTC_TIME_ZONE,
+      signal: handle.signal,
+    });
+    return { connection: resolved, built: assembled };
   });
+  if (prepared === null) {
+    return stoppedOutcome(handle.signal);
+  }
+  const { connection, built } = prepared;
   // Persistence carries the initiator plus the frozen host. Reconstitute the triple once and pass it whole.
   const base: RoundBase = {
     claim,
@@ -3327,7 +3398,7 @@ interface RequestTurnResolved {
 
 /** requestTurn WALLS 1+2 + room/host/connection resolution. Throws the coded refusal on any wall breach; else
  *  returns the resolved substrate. Split out so the round-driver closure stays under the complexity bar. */
-async function resolveRequestTurn(ctx: ChatContext, deps: TurnDeps, params: RequestTurnParams): Promise<RequestTurnResolved> {
+async function resolveRequestTurn(ctx: ChatContext, deps: TurnDeps, params: RequestTurnParams, signal: AbortSignal): Promise<RequestTurnResolved> {
   const admission = await requireRequestTurn(ctx, params);
   const { chatId, triggeredBy, speakerCharacterId } = params;
   const chat = await loadChatRow(ctx.db, chatId);
@@ -3349,6 +3420,7 @@ async function resolveRequestTurn(ctx: ChatContext, deps: TurnDeps, params: Requ
   const connection = await deps.resolveConnection({
     funderUserId: identity.funderUserId,
     ...(params.actor !== undefined ? { actor: params.actor } : {}),
+    signal,
   });
   return { claim, chat, room, connection, identity };
 }
@@ -3373,40 +3445,59 @@ async function requireRequestTurn(ctx: ChatContext, params: RequestTurnParams): 
   return mintRoomAdmission(chatId);
 }
 
+/** {@link resolveRequestTurn} and the turn's context build, both under the turn's registered Stop `signal`. */
+async function prepareRequestTurn(
+  ctx: ChatContext,
+  deps: TurnDeps,
+  params: RequestTurnParams,
+  signal: AbortSignal,
+): Promise<RequestTurnResolved & { readonly built: BuiltTurnContext }> {
+  const resolved = await resolveRequestTurn(ctx, deps, params, signal);
+  const { chat, room, connection, identity } = resolved;
+  const { chatId, automationDepth, guided, timeZone } = params;
+  const built = await buildTurnContext(ctx, deps, {
+    chatId,
+    runAsUserId: identity.runAsUserId,
+    funderUserId: identity.funderUserId,
+    model: connection.model,
+    kind: "auto",
+    characterIds: room.characterIds,
+
+    mutedSpeakerKeys: room.mutedSpeakerKeys,
+    personaIds: room.personaIds,
+    presentHumanUserIds: room.presentHumanUserIds,
+    humanSeats: room.humanSeats,
+    anchorPersonaId: chat.anchorPersonaId,
+    // No live triggering human — {{user}} binds to the chat anchor, not a presence-order human.
+    trigger: { kind: "none" },
+    automationDepth,
+    ...(guided !== undefined ? { guided } : {}),
+    // The Ruling-B host `{{char}}` (joined candidate names / solo single) for the rpg steeringNote render (chat owns it).
+    candidateCharForHostRow: joinedCandidateName(room.speakerCandidates),
+    chatMetadata: chat.metadata,
+    timeZone,
+    signal,
+  });
+  return { ...resolved, built };
+}
+
 export function createRequestTurn(ctx: ChatContext, deps: TurnDeps): RequestTurnOp {
   return async (params: RequestTurnParams): Promise<TurnOutcome> => {
-    const { chatId, initiator, automationDepth, speakerCharacterId, guided, timeZone } = params;
+    const { chatId, initiator, automationDepth, speakerCharacterId } = params;
     using custody = deps.admission.tryEnter(chatId);
     if (custody === null) {
       await refuseClosedAdmission(deps.admission, chatId, () => requireRequestTurn(ctx, params));
     }
-    const { claim, chat, room, connection, identity } = await resolveRequestTurn(ctx, deps, params);
+    // Registered before the resolve, so a Stop by the triggering human reaches the connection resolve and the gather.
+    using handle = deps.activeTurns.register(chatId, params.triggeredBy);
+    const prepared = await unlessStopped(handle.signal, () => prepareRequestTurn(ctx, deps, params, handle.signal));
+    if (prepared === null) {
+      return stoppedOutcome(handle.signal);
+    }
+    const { claim, chat, room, connection, identity, built } = prepared;
     // A forced speaker coerces the round to per-speaker so a narrator room still voices the named character.
     const baseGroup = chat.metadata.group ?? DEFAULT_GROUP_CONFIG;
     const group = speakerCharacterId !== undefined ? asPerSpeaker(baseGroup) : baseGroup;
-    const built = await buildTurnContext(ctx, deps, {
-      chatId,
-      runAsUserId: identity.runAsUserId,
-      funderUserId: identity.funderUserId,
-      model: connection.model,
-      kind: "auto",
-      characterIds: room.characterIds,
-
-      mutedSpeakerKeys: room.mutedSpeakerKeys,
-      personaIds: room.personaIds,
-      presentHumanUserIds: room.presentHumanUserIds,
-      humanSeats: room.humanSeats,
-      anchorPersonaId: chat.anchorPersonaId,
-      // No live triggering human — {{user}} binds to the chat anchor, not a presence-order human.
-      trigger: { kind: "none" },
-      automationDepth,
-      ...(guided !== undefined ? { guided } : {}),
-      // The Ruling-B host `{{char}}` (joined candidate names / solo single) for the rpg steeringNote render (chat owns it).
-      candidateCharForHostRow: joinedCandidateName(room.speakerCandidates),
-      chatMetadata: chat.metadata,
-      timeZone,
-    });
-    using handle = deps.activeTurns.register(chatId, identity.triggeredBy);
     const base: RoundBase = {
       claim,
       ...sharedTurnPrepFields({ built, identity, connection, toolRecurseLimit: chat.metadata.toolRecurseLimit }),
