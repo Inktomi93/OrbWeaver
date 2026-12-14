@@ -167,6 +167,17 @@ export {
 export { kebab } from "../floor/shared-facts/kebab.ts";
 export { packageNameOf } from "../floor/shared-facts/package-names.ts";
 export { placementOf, tierRank } from "../floor/shared-facts/placement.ts";
+export {
+  describeForeignTypes,
+  type ForeignTypes,
+  isContractFile,
+  isSplitSignature,
+  mergeForeignTypes,
+  passesDbHandle,
+  RELATION,
+  runtimeTypes,
+} from "../floor/shared-facts/port-restatement.ts";
+export { JOINT_BATCH_RULINGS, jointBatchRulingOf } from "../floor/shared-facts/ruled-ops.ts";
 export { SEALED_NAME } from "../floor/shared-facts/sealed-names.ts";
 export type { LibCluster } from "./class-clusters.ts";
 export { libClusters } from "./class-clusters.ts";
@@ -175,16 +186,7 @@ export { authorClassIgnores } from "./css-classes.ts";
 export { inlineUnionPairs } from "./inline-union.ts";
 export { type LibrarySources, librarySources } from "./library-source.ts";
 export { baseUiDoors } from "./motion.ts";
-export {
-  aliased,
-  describeForeignTypes,
-  type ForeignTypes,
-  foreignTypes,
-  isSplitSignature,
-  mergeForeignTypes,
-  passesDbHandle,
-  runtimeTypes,
-} from "./port-ownership/foreign-types.ts";
+export { aliased, foreignTypes } from "./port-ownership/foreign-types.ts";
 export {
   aliasChain,
   aliasOf,
@@ -195,12 +197,10 @@ export {
   flowsAt,
   homeFileOf,
   homeSourceOf,
-  isContractFile,
   isHandTyped,
   memberLabel,
   type PortMember,
   placementOfSource,
-  RELATION,
   type Restatement,
   rankOfSource,
   restatementOf,
@@ -209,7 +209,6 @@ export {
   rulingKeysOf,
   type TypeFlow,
 } from "./port-ownership/restated-port.ts";
-export { JOINT_BATCH_RULINGS, jointBatchRulingOf } from "./port-ownership/ruled-ops.ts";
 export { lazy, productionModules } from "./production-modules.ts";
 export type { SharedConstant } from "./shared-constants.ts";
 export { sharedConstants } from "./shared-constants.ts";

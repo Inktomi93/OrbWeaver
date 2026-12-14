@@ -343,7 +343,7 @@ class Analyser {
   }
 
   // An ESLint registry site exempts nothing when its file declares no such name, or when its op's owner is no server
-  // domain or no server declaration carries the op (tooling/src/eslint/port-ownership/ruled-ops.ts jointBatchRulingOf).
+  // domain or no server declaration carries the op (tooling/src/floor/shared-facts/ruled-ops.ts jointBatchRulingOf).
   #registries(): void {
     const state = this.#state;
     const declared = new Set([...state.decls.values()].map(({ file, name }) => `${file}#${name}`));

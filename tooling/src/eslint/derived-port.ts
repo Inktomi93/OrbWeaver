@@ -2,12 +2,12 @@ import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import ts from "typescript";
 import { placementOf } from "../floor/shared-facts/placement.ts";
+import { passesDbHandle, RELATION, runtimeTypes } from "../floor/shared-facts/port-restatement.ts";
 import { requireTypeServices } from "./checker.ts";
 import { librarySources } from "./library-source.ts";
-import { passesDbHandle, runtimeTypes } from "./port-ownership/foreign-types.ts";
 import { procedureRestatements } from "./port-ownership/procedure-bound.ts";
 import type { Restatement } from "./port-ownership/restated-port.ts";
-import { memberLabel, RELATION, restatementsAt } from "./port-ownership/restated-port.ts";
+import { memberLabel, restatementsAt } from "./port-ownership/restated-port.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { CONTRACT_FILE, declaredHere } from "./trpc-output.ts";
 
@@ -16,7 +16,7 @@ const MESSAGES = {
   handRestated:
     '{{restating}} hand-restates {{owner}}: derive it from the owner (`Owner["member"]`, or `Pick<Owner, …>` for a whole port) so the reference stays linked.',
   crossDomainDbHandle:
-    "{{restating}} passes a db handle ({{handles}}) across domains from {{owner}} with no ledger row ruling the joint batch: rule it (tooling/src/eslint/port-ownership/ruled-ops.ts follows the ledger) or redesign it into an op that returns data.",
+    "{{restating}} passes a db handle ({{handles}}) across domains from {{owner}} with no ledger row ruling the joint batch: rule it (tooling/src/floor/shared-facts/ruled-ops.ts follows the ledger) or redesign it into an op that returns data.",
   crossDomainData:
     "{{restating}} restates {{owner}} across domains with domain data ({{types}}): move that data to the server ports tier (D367), or to packages/contracts when another package reads it; the runtime types stay with their owners and the signature stays in this domain's contract.",
   crossDomainShape:
