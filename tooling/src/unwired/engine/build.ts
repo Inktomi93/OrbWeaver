@@ -828,6 +828,9 @@ class Builder {
   #use(site: NameSite, decls: readonly DeclKey[], file: string): void {
     for (const decl of decls) {
       this.#state.edge(site.inType ? "typ" : "run", site.from, decl);
+      if (site.loads) {
+        this.#state.edge("run", moduleKey(file), decl);
+      }
       for (const role of site.roles) {
         this.#state.role(decl, role, file, site.node.pos);
       }

@@ -10,9 +10,10 @@
 //   under tests/ is never such a closure: the product's dispatch into a test's fake reaches the fake, yet the reach
 //   of the product and of a ruling never steps into a file under tests/, so the fake's module and what it alone calls
 //   stay the test's.
-// - A module outside production runs its top-level initializers when it loads, so the unit `export const x = unit()`
-//   calls in the testkit is the testkit's. A production module's unread effect reports as `unused-effect` with its
-//   callee dead, and a pin outside production keeps nothing.
+// - A module runs what its top-level declarations evaluate when it loads, so what an unread effect calls there is reached
+//   with the module (sites.ts `evaluatedOnLoad`), and a helper only a function body inside it calls is not. Outside
+//   production the unit itself is the module's too, so the unit `export const x = unit()` calls in the testkit is the
+//   testkit's. A production module's unread effect reports as `unused-effect`, and a pin outside production keeps nothing.
 // - A testkit self-test is a consumer root, yet a unit only self-tests reach, with no test, tool or script outside the
 //   testkit reaching it, is `testkit-self-only` and names those self-tests: it exists to keep the testkit's tests alive.
 // - Test reads only annotate otherwise: what tests, tooling and scripts do to a member never moves it out of a product bucket.
