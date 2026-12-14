@@ -87,7 +87,7 @@ packages/
 | `default-content`, `showcase-plugins` | Shipped content and example plugins. | Product logic. |
 | `plugin-sdk`, `plugin-toolchain`, `workbench` | Plugin author types, the author-time build, and the buddy's sandboxed build runtime. | Product logic. |
 
-The line for `contracts` is drawn by consumer, not by form: a function stays only when two or more packages must compute it identically. The census that holds the line is not yet built (`docs/work/5176-a-census-holds-the-contracts-line-a-function.md`).
+The line for `contracts` is drawn by consumer, not by form: a shape stays only when two different packages read it, and a function stays only when two or more packages must compute it identically. Two server domains are one package, so a type only they share lives in the server `ports/` tier (§3, D367). The census that holds the line is not yet built (`docs/work/5176-a-census-holds-the-contracts-line-a-function.md`).
 
 **Inside `contracts`, modules form an ordered cake** (owner ruling). Lowest first:
 
