@@ -370,11 +370,12 @@ const settledNames = (declared: ReadonlyMap<string, readonly Library[]>, collect
   declaredBy: (name, libraries): boolean => {
     const asked = typeof libraries === "string" ? [libraries] : libraries;
     const text = isIdentifier(name) ? name.text : null;
-    const listed = text !== null && collected.has(spanKey(name)) && asked.some((library) => LIBRARY_NAMES[library].has(text));
+    const span = spanKey(name);
+    const listed = text !== null && collected.has(span) && asked.some((library) => LIBRARY_NAMES[library].has(text));
     if (!listed) {
       throw new Error(`library-names: ${text ?? "a non-identifier"} is no name the pre-pass collects for ${asked.join(", ")}`);
     }
-    const found = declared.get(spanKey(name)) ?? [];
+    const found = declared.get(span) ?? [];
     return asked.some((library) => found.includes(library));
   },
 });

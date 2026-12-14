@@ -1,9 +1,9 @@
-// The compose-edge census in `pnpm unwired shapes` (tooling/src/unwired/graph/compose-edges.ts header): each op a
+// The compose-edge census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/graph/compose-edges.ts header): each op a
 // compose file hands one server domain from another, judged against DOMAIN_TIERS by who declares the op's type. Each
 // planted slot is the control for one verdict, at the tier level and at the band level inside the entities tier.
 import { expect, test } from "@orb/testkit/tooling";
-import { shapesGraph } from "../../../tooling/src/unwired/index.ts";
-import { graphTree } from "./_planted.ts";
+
+import { graphTree, lensReport } from "./_planted.ts";
 
 const DOMAIN = "packages/server/src/domain";
 const COMPOSE = "packages/server/src/entry/compose";
@@ -88,7 +88,7 @@ const TREE = {
 
 test("each cross-domain op compose hands over is judged against the tier table at tier and band depth", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree(TREE));
-  const report = await shapesGraph({ root, ledger: [] }, () => undefined);
+  const report = await lensReport("shapes", root);
   expect(report.composeScope).toBe("whole merged program: 1 compose files");
   expect(
     report.composeEdges

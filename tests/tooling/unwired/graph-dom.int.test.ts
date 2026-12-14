@@ -144,6 +144,20 @@ test("a selector value no write can hold is reported; a value a wide prop writes
   expect(report.buckets["css-attr-value-unwritten"]).toEqual([`${SHEET}:[data-state=gone]`]);
 });
 
+// A write's value is judged by its type alone, read once per write with no follow: a literal union is exactly its
+// members, and a value outside it is dead however the prop is fed.
+test("a selector value outside a literal-union prop's members is reported", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [SHEET]: '[data-chip-hue="calm"] { color: red; } [data-chip-hue="cold"] { color: red; }',
+    [`${GRAPH_SOURCE}/chip.tsx`]: [
+      'type Hue = "calm" | "warm";',
+      "export const Chip = ({ hue }: { hue: Hue }) => <div data-chip-hue={hue} />;",
+      'export const chip = <Chip hue="warm" />;',
+    ].join("\n"),
+  });
+  expect(report.buckets["css-attr-value-unwritten"]).toEqual([`${SHEET}:[data-chip-hue=cold]`]);
+});
+
 test("a written data-* attribute no product or snap read reaches is reported, a test or other tooling read annotated", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, {
     [SHEET]: "[data-styled] { color: red; }",
@@ -209,6 +223,9 @@ test(
   async ({ plantedTree }) => {
     const report = await dom(plantedTree, {
       [`${GRAPH_SOURCE}/ids.ts`]: 'export const IDS = { found: "found" };',
+      // a test id a constant holds is judged one by one, as a literal one is
+      [`${GRAPH_SOURCE}/held-ids.tsx`]:
+        'const ORPHAN = "held-lonely";\nconst FOUND = "held-found";\nexport const Held = () => [<div data-testid={ORPHAN} />, <div data-testid={FOUND} />];',
       [`${GRAPH_SOURCE}/rows.tsx`]:
         'export const Rows = () => [<div data-testid="lonely" />, <div data-testid="found" />, <div data-testid="selected" />, <div data-testid="snapped" />, <div data-testid="driven" />, <div data-testid="twin" />];',
       "tests/a/rows.test.ts": [
@@ -219,13 +236,18 @@ test(
         // A lookup of our own spelled like the runner's names no test id.
         "declare const own: { getByTestId(id: string): unknown };",
         'own.getByTestId("twin");',
+        'page.getByTestId("held-found");',
         "page.locator('[data-testid=\"selected\"]');",
       ].join("\n"),
       "tooling/src/snap/ids.ts": [`import type { Page } from "${RUNNER}";`, "declare const page: Page;", 'page.getByTestId("driven");'].join("\n"),
       "tooling/src/snap.ts": [`import type { Page } from "${RUNNER}";`, "declare const page: Page;", 'page.getByTestId("snapped");'].join("\n"),
     });
     const at = `${GRAPH_SOURCE}/rows.tsx:1`;
-    expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=lonely ${at}`, `data-testid=snapped ${at} read by tooling`]);
+    expect(report.buckets["dom-value-unread"]).toEqual([
+      `data-testid=held-lonely ${GRAPH_SOURCE}/held-ids.tsx:3`,
+      `data-testid=lonely ${at}`,
+      `data-testid=snapped ${at} read by tooling`,
+    ]);
     // The look-alike lookup reads nothing: its argument is only a string equal to a test id, listed unresolved.
     expect(placed(report.unresolved)).toEqual([{ text: "twin", at: "tests/a/rows.test.ts:6", world: "tests" }]);
   },
@@ -323,7 +345,8 @@ test("a name is followed through a destructured tuple and a list method's callba
     ].join("\n"),
   });
   expect(report.buckets["css-attr-unwritten"]).toEqual([]);
-  expect(report.buckets["css-attr-value-unwritten"]).toEqual([`${SHEET}:[data-tuple-name=off]`]);
+  // the value is read by its type alone, and the tuple's type holds any string
+  expect(report.buckets["css-attr-value-unwritten"]).toEqual([]);
   expect(placed(report.unresolved)).toEqual([]);
 });
 
@@ -859,4 +882,151 @@ test("graph-dom refuses the flags that shape a build before any world loads, sin
   const passed = await runCli("unwired", ["graph-dom", `--root=${scratch}`, "--profile=wall", `--from=${join(scratch, "graph.dump")}`]);
   expect(passed.stderr).toContain("a dump does not carry");
   expect(passed.stderr).not.toContain("builds no graph");
+});
+
+// A write read from its type still reaches the literals its own branches spell: a value equal to a test id, or a
+// data-* string held as a value, is no unresolved mention, so it hides no dead row. A branch beside a wide one still
+// reaches its literal, though the type allows any value. A value held in a constant reaches no literal of its own
+// branches; its type names it exactly, which counts the same.
+test("a typed write's own value literals are reached and hide no dead row", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [SHEET]: ['[data-state="open"] { color: red; }', "[data-panel] { color: red; }"].join("\n"),
+    [`${GRAPH_SOURCE}/rows.tsx`]: 'export const Rows = () => <div data-testid="open" />;',
+    [`${GRAPH_SOURCE}/state.tsx`]: [
+      'const HELD = "data-held-value";',
+      "export const S = ({ on, name }: { on: boolean; name: string }) => (",
+      '  <div data-state={on ? "open" : "shut"} data-target={on ? "data-panel" : "data-none"} data-kept={HELD} data-mixed={on ? "data-wide" : name} />',
+      ");",
+    ].join("\n"),
+  });
+  expect(placed(report.unresolved)).toEqual([]);
+  expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=open ${GRAPH_SOURCE}/rows.tsx:1`]);
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-panel]`]);
+});
+
+// `g` calls itself with a longer name. The site-name ask on `k` runs first and leaves `k`'s answer partial, since its
+// cycle runs through `x`, which the ask opened from outside; the later test-id ask on `x` must still hold both names.
+const RECURSIVE = (name: string, written: string): Record<string, string> => ({
+  [`${GRAPH_SOURCE}/cyc.tsx`]: [
+    'import type { El } from "./el.ts";',
+    "export function g(el: El, x: string): unknown {",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the pass reads.
+    "  const k = `${x}-pre`;",
+    "  g(el, k);",
+    `  el.setAttribute(${name}, "");`,
+    `  return <div data-testid={${written}} />;`,
+    "}",
+    "declare const el0: El;",
+    'g(el0, "seed");',
+  ].join("\n"),
+});
+
+test("an answer one ask left partial is never another ask's answer", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, RECURSIVE("k", "x"));
+  expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=seed ${GRAPH_SOURCE}/cyc.tsx:6`, `data-testid=seed-pre ${GRAPH_SOURCE}/cyc.tsx:6`]);
+});
+
+// The site-name ask on `x` keeps `x`'s answer for later asks. The test-id ask on `k` opens `k`, which `x`'s cycle runs
+// through, so it walks `x` afresh and cuts where a first ask would: `k` holds `seed-pre` alone, whichever ask ran first.
+test("an ask inside a kept answer's cycle walks it afresh, so its answer does not depend on ask order", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, RECURSIVE("x", "k"));
+  expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=seed-pre ${GRAPH_SOURCE}/cyc.tsx:6`]);
+  // the control: with no earlier ask the same answer
+  const alone = await dom(plantedTree, RECURSIVE('"data-other"', "k"));
+  expect(alone.buckets["dom-value-unread"]).toEqual([`data-testid=seed-pre ${GRAPH_SOURCE}/cyc.tsx:6`]);
+});
+
+// A typed write reaches only the literals its own value spells: an equal string elsewhere that no site reaches is still
+// a mention, listed unresolved, and still hides the row it may name. Every logical operand form is the value's own.
+test("a typed write's values reach no equal string elsewhere, and every logical operand is its own", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [SHEET]: ["[data-panel] { color: red; }", "[data-wide] { color: red; }"].join("\n"),
+    [`${GRAPH_SOURCE}/rows.tsx`]: 'export const Rows = () => <div data-testid="open" />;',
+    [`${GRAPH_SOURCE}/later.ts`]: 'export const LATER = "open";\nexport const NAMES = { panel: "data-panel" };',
+    [`${GRAPH_SOURCE}/state.tsx`]: [
+      "export const S = ({ on, n, name }: { on: boolean; n: number; name: string }) => (",
+      '  <div data-state={on ? "open" : "shut"} data-target={on ? "data-panel" : "data-none"} data-mixed={(n && "data-wide") || name} />',
+      ");",
+    ].join("\n"),
+  });
+  expect(placed(report.unresolved).map(({ text, at }) => `${text} ${at}`)).toEqual([
+    `open ${GRAPH_SOURCE}/later.ts:1`,
+    `data-panel ${GRAPH_SOURCE}/later.ts:2`,
+  ]);
+  // the unresolved mentions hide the rows they may name; `[data-wide]` is reached by its write and stays dead
+  expect(report.buckets["dom-value-unread"]).toEqual([]);
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-wide]`]);
+});
+
+// A site-name ask on `k.a` runs before the test-id ask; the test-id ask reaches `v` through `pick(k)` with `v` already
+// open, as it does when it walks alone. An answer this ask settled and one an earlier ask kept are reused by one rule,
+// so the test ids are the same whichever asks ran first.
+const ORDER = (site: string): Record<string, string> => ({
+  [`${GRAPH_SOURCE}/ord.tsx`]: [
+    'import type { El } from "./el.ts";',
+    // untyped, so the value is followed through the call, never read from its type
+    "function pick(v: any): any { return v; }",
+    'const OBJ = { a: "id-a", x: { a: "id-xa" } };',
+    "export function f(el: El, on: boolean): unknown {",
+    "  const k = pick(OBJ).x;",
+    `  el.setAttribute(${site}, "");`,
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the pass reads.
+    "  return <div data-testid={on ? `${k.a}-s` : pick(k).a} />;",
+    "}",
+  ].join("\n"),
+});
+
+test("a test id's answer does not depend on the asks before it, within an ask or across asks", TIMEOUT, async ({ plantedTree }) => {
+  const after = await dom(plantedTree, ORDER("k.a"));
+  const alone = await dom(plantedTree, ORDER('"data-other"'));
+  expect(after.buckets["dom-value-unread"]).toEqual(alone.buckets["dom-value-unread"]);
+  expect(alone.buckets["dom-value-unread"]).toEqual([
+    `data-testid=id-a ${GRAPH_SOURCE}/ord.tsx:7`,
+    `data-testid=id-xa ${GRAPH_SOURCE}/ord.tsx:7`,
+    `data-testid=id-xa-s ${GRAPH_SOURCE}/ord.tsx:7`,
+  ]);
+});
+
+// `pick` is reached through two call sites, the second while the first's parameter is open at a shorter position: a
+// second call site is no recursion, so it is walked and its value held. The control: `deep` re-enters itself through one
+// call site, and its walk still ends.
+test("a function reached again through another call site is walked, and real recursion still ends", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/sites.tsx`]: [
+      "function pick(v: any): any { return v; }",
+      'const TABLE = { a: "id-one", x: { a: "id-two" } };',
+      "const inner = pick(TABLE).x;",
+      "export const Row = () => <div data-testid={pick(inner).a} />;",
+      'export function deep(n: number): string { return n > 0 ? deep(n - 1) : "id-deep"; }',
+      "export const Deep = () => <div data-testid={deep(3)} />;",
+    ].join("\n"),
+  });
+  expect(report.buckets["dom-value-unread"]).toEqual([
+    `data-testid=id-deep ${GRAPH_SOURCE}/sites.tsx:6`,
+    `data-testid=id-one ${GRAPH_SOURCE}/sites.tsx:4`,
+    `data-testid=id-two ${GRAPH_SOURCE}/sites.tsx:4`,
+  ]);
+});
+
+// `b`'s initializer is first reached through `g(k, on)`'s argument while `k`'s frame is open, so its answer is cut
+// against that frame. The template reaches the same node after the frame closed: a cut answer of a context that is gone
+// is walked afresh, so the branch order of `pick` decides nothing.
+test("a partial answer whose cut context closed is walked afresh, in either branch order", TIMEOUT, async ({ plantedTree }) => {
+  const shared = (value: string): string =>
+    [
+      "export function g(x: string, on: boolean): unknown {",
+      "  const b = x;",
+      '  const k = b || "kay";',
+      "  g(k, on);",
+      `  const pick = (): string => ${value};`,
+      "  return <div data-testid={pick()} />;",
+      "}",
+      'g("seed", true);',
+    ].join("\n");
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+  const template = "`${b}-s`";
+  const first = await dom(plantedTree, { [`${GRAPH_SOURCE}/shared.tsx`]: shared(`on ? x : ${template}`) });
+  const second = await dom(plantedTree, { [`${GRAPH_SOURCE}/shared.tsx`]: shared(`on ? ${template} : x`) });
+  expect(first.buckets["dom-value-unread"]).toEqual(second.buckets["dom-value-unread"]);
+  expect(second.buckets["dom-value-unread"]).toEqual([`data-testid=kay ${GRAPH_SOURCE}/shared.tsx:6`, `data-testid=seed ${GRAPH_SOURCE}/shared.tsx:6`]);
 });

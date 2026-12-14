@@ -8,11 +8,11 @@
 //   the destination by `move-import-names`.
 // - An importer in another module of the same package is spelled through that module's front door, which gains the
 //   re-export. Another package's importer is refused when its door lacks the name: that door is the package's API.
-// - A move is refused when the destination is another domain's internals for an importer or a needed import, when a
-//   needed import climbs `DOMAIN_TIERS` into a ports file of the same or a higher rank or into a higher package or
-//   server tier, when a server importer at or
-//   below the domain tier would reach a domain, when the destination already binds a moving name, when an importer
-//   would import its own importer back, or when a dynamic import names it.
+// - A move is refused when the destination is another domain's internals for an importer or a needed import, when an
+//   importer or a needed import would climb to a higher package or server tier, when a needed import climbs
+//   `DOMAIN_TIERS` into a ports file of the same or a higher rank, when a server importer at or below the domain tier
+//   would reach a domain, when the destination already binds a moving name or a name its arriving imports bind, when an
+//   importer would import its own importer back, or when a dynamic import names it.
 // - A planned name the source still reads is imported back from the destination, spelled as any importer of that
 //   package spells it. It is refused as `kept-reader` when the source may not import the destination, or when the
 //   destination imports the source, since the two would import each other.
@@ -198,7 +198,7 @@ interface GroupPlan {
   /** Per source file in this run, the import locals its own departure drops: such an import needs no repoint. */
   readonly dropping: ReadonlyMap<string, ReadonlySet<string>>;
   /** Where each name leaving in this run goes, by `<source file>:<name>`. */
-  readonly movedTo: ReadonlyMap<string, string>;
+  readonly movedTo: ReadonlyMap<string, { readonly to: string; readonly name: string }>;
 }
 
 const domainOf = (path: string): string | null => domainFolderOf(path);
@@ -209,7 +209,8 @@ function edgeRefusal(to: string, target: string): { readonly outcome: JoinRefusa
   const destination = domainRankOf(to);
   if (ports !== undefined && destination !== null) {
     const provider = domainRankOf(`packages/server/src/domain/${ports}/index.ts`);
-    if (provider !== null && !ranksBelow(provider, destination)) {
+    // a domain uses its own ports file and a lower domain's, as the domain-tier rules in .dependency-cruiser.ts allow
+    if (provider !== null && provider.folder !== destination.folder && !ranksBelow(provider, destination)) {
       return {
         outcome: "upward-edge",
         detail: `${to} (${destination.tier}) would use ${target} (${provider.tier}), which DOMAIN_TIERS does not rank below it`,
@@ -229,7 +230,7 @@ function edgeRefusal(to: string, target: string): { readonly outcome: JoinRefusa
 }
 
 // One import the moved text needs, spelled from the destination; null when it lands beside it or cannot be spelled. A
-// name that leaves in this run is imported from where it lands.
+// name that leaves in this run is imported from where it lands, under its own name, whichever module exposed it.
 function neededLine(
   group: SurveyedGroup,
   needed: NeededImport,
@@ -237,7 +238,9 @@ function neededLine(
   spell: (target: string, name: string, typeOnly: boolean) => string | null,
 ): ImportLine | null {
   const from = resolveModule(group.file, needed.specifier);
-  const target = from === null ? null : (plan.movedTo.get(`${from}:${needed.imported}`) ?? from);
+  const moved = from === null ? undefined : plan.movedTo.get(`${from}:${needed.imported}`);
+  const target = moved?.to ?? from;
+  const imported = moved?.name ?? needed.imported;
   if (target === group.to) {
     return null;
   }
@@ -248,8 +251,39 @@ function neededLine(
   // a package or alias specifier that still names the same file from the destination stays as written: respelling it
   // through a door would widen that door with a name it never offered
   const kept = target !== null && target === from && !needed.specifier.startsWith(".") && resolveModule(group.to, needed.specifier) === target;
-  const specifier = target === null || kept ? needed.specifier : spell(target, needed.imported, needed.typeOnly);
-  return specifier === null ? null : { ...needed, specifier };
+  const specifier = target === null || kept ? needed.specifier : spell(target, imported, needed.typeOnly);
+  return specifier === null ? null : { ...needed, imported, specifier };
+}
+
+// The lines the destination imports the source's kept helpers with. A kept helper the source already exports may gain a
+// door re-export. One it keeps private is imported only where no door must gain it: a door export would publish what
+// the source kept private. Each is an import of the source, so it takes the edge checks a needed import does.
+function keptLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | "doorExports">): readonly ImportLine[] {
+  const keptEdge = group.departure.kept.length === 0 ? null : edgeRefusal(group.to, group.file);
+  if (keptEdge !== null) {
+    plan.refusals.push(keptEdge);
+    return [];
+  }
+  const lines: ImportLine[] = [];
+  for (const { name, typeOnly, exported } of group.departure.kept) {
+    try {
+      const { specifier, reexport } = spellThroughDoor(group.to, group.file, name);
+      if (reexport !== null && exported) {
+        plan.doorExports.push({ ...reexport, typeOnly });
+      }
+      if (reexport === null || exported) {
+        lines.push({ specifier, imported: name, local: name, typeOnly });
+      } else {
+        plan.refusals.push({
+          outcome: "private-crossing",
+          detail: `${group.to} would import ${name}, private to ${group.file}, through ${reexport.door}`,
+        });
+      }
+    } catch (error) {
+      plan.refusals.push({ outcome: "unspellable-import", detail: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return lines;
 }
 
 function neededLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | "doorExports" | "movedTo">): readonly ImportLine[] {
@@ -272,26 +306,7 @@ function neededLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | 
       lines.push(line);
     }
   }
-  // A kept helper the source already exports may gain a door re-export. One it keeps private is imported only where no
-  // door must gain it: a door export would publish what the source kept private.
-  for (const { name, typeOnly, exported } of group.departure.kept) {
-    try {
-      const { specifier, reexport } = spellThroughDoor(group.to, group.file, name);
-      if (reexport !== null && exported) {
-        plan.doorExports.push({ ...reexport, typeOnly });
-      }
-      if (reexport === null || exported) {
-        lines.push({ specifier, imported: name, local: name, typeOnly });
-      } else {
-        plan.refusals.push({
-          outcome: "private-crossing",
-          detail: `${group.to} would import ${name}, private to ${group.file}, through ${reexport.door}`,
-        });
-      }
-    } catch (error) {
-      plan.refusals.push({ outcome: "unspellable-import", detail: error instanceof Error ? error.message : String(error) });
-    }
-  }
+  lines.push(...keptLines(group, plan));
   return lines;
 }
 
@@ -432,6 +447,11 @@ function importerPlan(
     });
     return [];
   }
+  const edge = edgeRefusal(statement.file, group.to);
+  if (edge !== null) {
+    refusals.push(edge);
+    return [];
+  }
   try {
     // The testkit is a package of its own with no imports map: it reads another package only through a door that
     // already serves the name, and no door gains one for it (Spine-Testing §2).
@@ -475,7 +495,9 @@ export type DeclaredAt = (path: string) => ReadonlySet<string> | null;
 // Every refusal a group earns past its survey: the plan's own, an import loop, and a name the destination already binds.
 function groupRefusals(group: SurveyedGroup, plan: GroupPlan, declaredAt: DeclaredAt): readonly { readonly outcome: JoinRefusal; readonly detail: string }[] {
   const declared = declaredAt(group.to);
-  const taken = [...(declared ?? [])].filter((name) => group.departure.names.includes(name));
+  // a moving name, or a name an arriving import binds, that the destination already declares would be bound twice
+  const arriving = new Set([...group.departure.names, ...plan.importLines.map(({ local }) => local)]);
+  const taken = [...(declared ?? [])].filter((name) => arriving.has(name));
   const founds = declared === null && SCHEMA_MODULE.test(group.to);
   return [
     ...plan.refusals,
@@ -552,7 +574,14 @@ export function joinGroups(groups: readonly SurveyedGroup[], scanned: readonly S
   const outcomes: RowOutcome[] = [];
   const building: Building = { orders: {}, moves: new Map(), keys: {}, suites: {} };
   const dropping = new Map<string, Set<string>>();
-  const movedTo = new Map(groups.flatMap(({ file, to, departure }) => departure.names.map((name) => [`${file}:${name}`, to] as const)));
+  // each module that exposes a leaving name, the source and every re-export of it, maps it to where it lands
+  const movedTo = new Map(
+    groups.flatMap(({ file, to, departure }) =>
+      [...exposures(file, departure.names, scanned)].flatMap(([name, modules]) =>
+        [...modules].map(([module, as]) => [`${module}:${as}`, { to, name }] as const),
+      ),
+    ),
+  );
   for (const { file, departure } of groups) {
     dropping.set(file, new Set([...(dropping.get(file) ?? []), ...departure.droppedImports]));
   }

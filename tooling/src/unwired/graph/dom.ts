@@ -25,10 +25,16 @@
 //   names a property, never a value a site could take.
 // - A write whose name a wide part leaves open is listed unresolved; it writes every name its head starts once the head
 //   holds a name part past the bare `data-` namespace, and none otherwise.
-// - A name or value held away from its site is followed through the checker by ./held.ts: declarations, callers,
-//   call returns, destructured places and the list methods that carry an element. A whole data-* string no site
-//   reaches, and a site whose name no hop resolves, is listed as unresolved with its reason; a mention in a world
-//   whose reads count keeps its name out of every bucket.
+// - A name held away from its site is followed through the checker by ./held.ts: declarations, callers, call returns,
+//   destructured places and the list methods that carry an element. A whole data-* string no site reaches, and a site
+//   whose name no hop resolves, is listed as unresolved with its reason; a mention in a world whose reads count keeps
+//   its name out of every bucket.
+// - A write's value is read from its type alone, once per write and never followed: a literal or a literal union is
+//   exactly its members, and a wide type is any value. A sheet's value selector is judged against those, so a value
+//   that arrives as data is never called dead. A `data-testid` write's value is followed as a name is, since each test
+//   id is judged one by one against the lookups that name it, and a held one joins the literal ones. The literals a
+//   typed value itself spells (its branches, its logical operands, a name's initializer) are that write's values,
+//   never unresolved mentions that would hide a dead row; an equal string elsewhere is still a mention.
 // - A name a sealed library stamps is the library's (SEALED_NAME). A selector name an installed direct dependency's
 //   own code writes is that library's hook (streamdown's `data-streamdown`): a whole string, a whole class token or a
 //   `dataset` member in its JS, never a name inside a longer word. A
@@ -91,7 +97,7 @@ import type { LibraryNames } from "./library-names.ts";
 import { ATTRIBUTE_FILTER, DATASET, libraryNames, PLATFORM, PLAYWRIGHT, PLAYWRIGHT_CORE, RECORD_NAME } from "./library-names.ts";
 import { holds, meets, nameCount, selects } from "./patterns.ts";
 import { BARE_VARIANT_READ, DATA, NOT_SOURCE, SELECTOR_READ, SHEETS, VARIANT_READ } from "./selectors.ts";
-import { productReader, testSource } from "./state.ts";
+import { literalValues, productReader, testSource } from "./state.ts";
 import type { LensVisitor } from "./walk.ts";
 import { LensWalk } from "./walk.ts";
 
@@ -213,20 +219,20 @@ interface Site {
   readonly value: readonly string[] | Expression | null;
 }
 
-/** The kinds of held-name ask: a selector template, a test-id lookup, a script's name, a site's name, and a write's
- *  value, needed when its name can be one whose value is judged. */
-export const ASK_KINDS = ["selector-template", "test-id-lookup", "script-name", "site-name", "site-value-needed", "site-value-unneeded"] as const;
+/** The kinds of held-name ask: a selector template, a test-id lookup, a script's name, a site's name, and the value a
+ *  `data-testid` write holds. */
+export const ASK_KINDS = ["selector-template", "test-id-lookup", "script-name", "site-name", "test-id-value"] as const;
 export type AskKind = (typeof ASK_KINDS)[number];
 
 /** What the held-name asks cost under a measured world: by kind, the spread of steps per ask, the cuts, the answers the
- *  low-link test keeps or discards, the steps a memo across asks would answer, and the costliest asks. */
+ *  low-link test keeps for every ask or for one, the answers an ask read from an earlier one, and the costliest asks. */
 export interface HeldMeasures {
   readonly byKind: Readonly<Record<AskKind, { readonly asks: number; readonly steps: number }>>;
   readonly spread: { readonly p50: number; readonly p90: number; readonly p99: number; readonly max: number };
   readonly cuts: number;
   readonly final: number;
   readonly partial: number;
-  readonly reusable: number;
+  readonly memoHits: number;
   readonly finalAnswers: number;
   readonly top: readonly {
     readonly kind: AskKind;
@@ -235,10 +241,11 @@ export interface HeldMeasures {
     readonly cuts: number;
     readonly final: number;
     readonly partial: number;
+    readonly memoHits: number;
   }[];
 }
 
-const NO_COST: AskCost = { steps: 0, cuts: 0, final: 0, partial: 0, reusable: 0 };
+const NO_COST: AskCost = { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0 };
 const TOP_ASKS = 40;
 const HALF = 0.5;
 const P90 = 0.9;
@@ -292,7 +299,7 @@ function settleHooks(root: string, hooks: Hooks): CollectedHooks {
   for (const file of globSync(HTML, { cwd: root, exclude: NOT_SOURCE })) {
     hooks.readHtml(file, readFileSync(join(root, file), "utf8"));
   }
-  hooks.resolve(new Set([...selectors.attributes].flatMap(([name, { values }]) => (values.size > 0 ? [name] : []))));
+  hooks.resolve();
   for (const name of selectors.reads) {
     hooks.read(name, undefined, "product");
   }
@@ -689,9 +696,9 @@ class Hooks {
     }
   }
 
-  /** Follow every held name and value through the checker, then list what no site reaches. `valueNames` are the names a
-   *  sheet selects by value: a write's value is judged only for those and for the test id. */
-  resolve(valueNames: ReadonlySet<string>): void {
+  /** Follow every held name, and every test id a write holds, through the checker; read every other write's value from
+   *  its type; then list what no site reaches. */
+  resolve(): void {
     const world = this.#world;
     this.#provenCalls();
     this.#modelSites();
@@ -699,13 +706,21 @@ class Hooks {
       ...this.#selectorTemplates.map(({ node }) => node),
       ...this.#testIdLookups.map(({ node }) => node),
       ...this.#scriptNames.map(({ node }) => node),
-      ...this.#sites.flatMap((site) => [...(typeof site.name === "string" ? [] : [site.name]), ...(isExpression(site.value) ? [site.value] : [])]),
+      ...this.#sites.flatMap((site) => (typeof site.name === "string" ? [] : [site.name])),
     ];
     const answers = world.batch(asks.map((node) => this.#held.texts(node)));
-    const textsOf: Answers = new Map(asks.map((node, at) => [node, answers[at] ?? null]));
-    this.#followed = asks.length;
+    const textsOf = new Map<Expression, Texts>(asks.map((node, at) => [node, answers[at] ?? null]));
+    const values = this.#sites.flatMap((site) => (isExpression(site.value) ? [{ value: site.value, testId: site.write && namesTestId(site, textsOf) }] : []));
+    const held = values.filter(({ testId }) => testId).map(({ value }) => value);
+    const typed = values.filter(({ testId }) => !testId).map(({ value }) => value);
+    const heldValues = world.batch(held.map((node) => this.#held.texts(node)));
+    for (const [at, node] of held.entries()) {
+      textsOf.set(node, heldValues[at] ?? null);
+    }
+    this.#readTyped(typed, textsOf);
+    this.#followed = asks.length + held.length;
     if (world.timed) {
-      this.#measures = this.#measured(textsOf, valueNames);
+      this.#measures = this.#measured(new Set(held));
     }
     for (const { node, world: reader, at } of this.#selectorTemplates) {
       for (const text of textsOf.get(node) ?? []) {
@@ -725,29 +740,25 @@ class Hooks {
     this.#unreached();
   }
 
-  // What each kind of ask cost. A write's value counts as needed when its name can be one a sheet selects by value or
-  // the test id: a name the follow left wide or open can be either.
-  #measured(textsOf: Answers, valueNames: ReadonlySet<string>): HeldMeasures {
-    const needs = (site: Site): boolean => {
-      const names = typeof site.name === "string" ? [{ text: site.name, open: false }] : textsOf.get(site.name);
-      return (
-        names === null ||
-        names === undefined ||
-        names.some(({ text, open, parts }) => {
-          const name = site.dataset ? `${DATA}${kebab(text)}` : text;
-          return open || parts !== undefined || name === TEST_ID || valueNames.has(name);
-        })
-      );
-    };
+  // Each typed write's values from its type, the literals its own value spells marked reached.
+  #readTyped(typed: readonly Expression[], textsOf: Map<Expression, Texts>): void {
+    const world = this.#world;
+    const values = world.batch(typed.map((node) => typedTexts(world, node)));
+    world.batch(typed.map((node) => this.#held.reachValue(node)));
+    for (const [at, node] of typed.entries()) {
+      textsOf.set(node, values[at] ?? null);
+    }
+  }
+
+  // What each kind of ask cost; `heldValues` are the test ids a write holds, followed as names are.
+  #measured(heldValues: ReadonlySet<Expression>): HeldMeasures {
     const kinds: { readonly kind: AskKind; readonly node: Expression; readonly at: string }[] = [
       ...this.#selectorTemplates.map(({ node, at }) => ({ kind: "selector-template" as const, node, at })),
       ...this.#testIdLookups.map(({ node }) => ({ kind: "test-id-lookup" as const, node, at: this.#place(node) })),
       ...this.#scriptNames.map(({ node }) => ({ kind: "script-name" as const, node, at: this.#place(node) })),
       ...this.#sites.flatMap((site) => [
         ...(typeof site.name === "string" ? [] : [{ kind: "site-name" as const, node: site.name, at: site.at }]),
-        ...(isExpression(site.value)
-          ? [{ kind: needs(site) ? ("site-value-needed" as const) : ("site-value-unneeded" as const), node: site.value, at: site.at }]
-          : []),
+        ...(isExpression(site.value) && heldValues.has(site.value) ? [{ kind: "test-id-value" as const, node: site.value, at: site.at }] : []),
       ]),
     ];
     const costed = kinds.map((ask) => ({ ...ask, cost: this.#held.costOf(ask.node) ?? NO_COST }));
@@ -765,12 +776,12 @@ class Hooks {
       cuts: total("cuts"),
       final: total("final"),
       partial: total("partial"),
-      reusable: total("reusable"),
+      memoHits: total("memoHits"),
       finalAnswers: this.#held.finalAnswers,
       top: costed
         .toSorted((a, b) => b.cost.steps - a.cost.steps)
         .slice(0, TOP_ASKS)
-        .map(({ kind, at, cost }) => ({ kind, at, steps: cost.steps, cuts: cost.cuts, final: cost.final, partial: cost.partial })),
+        .map(({ kind, at, cost }) => ({ kind, at, ...cost })),
     };
   }
 
@@ -852,7 +863,20 @@ class Hooks {
     for (const name of names) {
       this.#siteName(site, name, values);
     }
+    this.#heldTestIds(site, values, textsOf);
     this.#openWrite(site, names);
+  }
+
+  // The plain test ids a write holds join the literal ones, each judged against the lookups that name it.
+  #heldTestIds(site: Site, values: readonly string[], textsOf: Answers): void {
+    if (!(site.write && namesTestId(site, textsOf))) {
+      return;
+    }
+    for (const value of values) {
+      if (value !== ANY && TEST_ID_VALUE.test(value) && !this.testIds.has(value)) {
+        this.testIds.set(value, site.at);
+      }
+    }
   }
 
   // A write whose name a wide part leaves open is listed: the pass cannot say which names it writes.
@@ -990,6 +1014,18 @@ const isRecordName = (node: Expression, names: LibraryNames): boolean =>
   isPropertyAccessExpression(node) && node.name.text === RECORD_NAME && names.declaredBy(node.name, PLATFORM);
 
 const isModelMember = (node: Expression): node is PropertyAccessExpression => isPropertyAccessExpression(node) && MODEL_MEMBERS.has(node.name.text);
+
+// Whether a site's name can be the test id: its fixed name, or a closed name the follow resolved it to.
+function namesTestId(site: Site, textsOf: Answers): boolean {
+  const names = typeof site.name === "string" ? [{ text: site.name, open: false }] : (textsOf.get(site.name) ?? []);
+  return names.some(({ text, open, parts }) => !open && parts === undefined && (site.dataset ? `${DATA}${kebab(text)}` : text) === TEST_ID);
+}
+
+// The texts a value's type allows: each member of a literal or a literal union, or null for a wide type.
+function* typedTexts(world: NativeWorld, node: Expression): APIRequestGenerator<Texts> {
+  const typed = yield* literalValues(yield* world.checker.getTypeAtLocation.gen(node));
+  return typed === null ? null : typed.map((text) => ({ text, open: false }));
+}
 
 // What a write site's value can be: its fixed values, else what the checker holds, any value when that is wide.
 function writtenValues(value: Site["value"], textsOf: Answers): readonly string[] {

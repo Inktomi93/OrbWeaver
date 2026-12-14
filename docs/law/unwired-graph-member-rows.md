@@ -10,7 +10,7 @@ The graph's rulings: for each class of member row a reader could judge either wa
 
 ## Member row classes
 
-The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `members` family's row key, so one review ledger serves both. The key scheme, the verdicts and the rejudge rule are in docs/law/unwired-fields-scan.md, "Row keys and the review ledger". A `--files` build walks only its comma-listed prefixes and misses readers outside them, so it names only the verdicts to judge again under one of them. `pnpm unwired fields` reports those rows (tooling/src/unwired/graph/fields.ts).
+The graph's member rows (tooling/src/unwired/graph/judge.ts) carry the `members` family's row key, so one review ledger serves both. The key scheme, the verdicts and the rejudge rule are in docs/law/unwired-fields-scan.md, "Row keys and the review ledger". A `--files` build walks only its comma-listed prefixes and misses readers outside them, so it names only the verdicts to judge again under one of them. `pnpm unwired all --lenses=fields` reports those rows (tooling/src/unwired/graph/fields.ts).
 
 | Class | Graph | Ruling |
 | - | - | - |

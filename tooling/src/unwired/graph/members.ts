@@ -1,4 +1,4 @@
-// `pnpm unwired scan`, the member scan: the graph's member rows (./judge.ts) whose member is callable, in the member
+// `pnpm unwired all --lenses=scan`, the member scan: the graph's member rows (./judge.ts) whose member is callable, in the member
 // scan's words. A callable is a method, or a property or accessor whose non-nullable type has a call signature, of any
 // member home the graph judges: an interface, a type literal, a class or a nested literal.
 //
