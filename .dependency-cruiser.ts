@@ -2260,7 +2260,7 @@ const CLIENT_BOUNDARIES = [
     comment: "The data layer's folders form a chain; a folder cycle names no owner for the shared half.",
     severity: "error",
     scope: "folder",
-    from: { path: "^packages/client/src/data" },
+    from: { path: "^packages/client/src/data/" },
     to: { circular: true },
   },
   {
@@ -2481,7 +2481,7 @@ const SERVER_AUTHORITY = [
     comment: "Compose builds boot and http, and all three read the contract folder; a folder cycle names no owner for the shared half.",
     severity: "error",
     scope: "folder",
-    from: { path: "^packages/server/src/entry" },
+    from: { path: "^packages/server/src/entry/" },
     to: { circular: true },
   },
   {

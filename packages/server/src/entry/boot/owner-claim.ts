@@ -39,7 +39,7 @@ export async function announceOwnerClaim(step: OwnerClaimAnnouncement): Promise<
     return;
   }
   const code = step.ownerClaim.issue();
-  const ownerClaimUrl = ownerClaimLoginUrl(step.redirectAllowlist, code) ?? `/api/auth/oidc/login?ownerClaim=${code}`;
+  const ownerClaimUrl = ownerClaimLoginUrl(step.redirectAllowlist, code);
   await writeSecretFile(step.claimUrlFile, `${ownerClaimUrl}\n`);
   const ownerClaimFile = resolve(step.claimUrlFile);
   step.log.warn(

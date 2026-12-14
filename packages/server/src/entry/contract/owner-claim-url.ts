@@ -17,14 +17,10 @@ export function configuredCallback(allowlist: readonly string[]): string | undef
   return allowlist.find((uri) => URL.canParse(uri) && WEB_PROTOCOLS.includes(new URL(uri).protocol));
 }
 
-/** The owner claim URL the boot writes to the owner claim file: the OIDC login route on the configured origin, carrying `code`. Null
- *  when no http(s) callback URL is configured. */
-export function ownerClaimLoginUrl(allowlist: readonly string[], code: string): string | null {
+/** The owner claim URL the boot writes to the owner claim file: the OIDC login route carrying `code`, on the configured origin,
+ *  or origin-relative when no http(s) callback URL is configured. */
+export function ownerClaimLoginUrl(allowlist: readonly string[], code: string): string {
+  const query = new URLSearchParams({ [OWNER_CLAIM_PARAM]: code });
   const callback = configuredCallback(allowlist);
-  if (callback === undefined) {
-    return null;
-  }
-  const url = new URL(OIDC_LOGIN_ROUTE, callback);
-  url.searchParams.set(OWNER_CLAIM_PARAM, code);
-  return url.href;
+  return callback === undefined ? `${OIDC_LOGIN_ROUTE}?${query}` : new URL(`${OIDC_LOGIN_ROUTE}?${query}`, callback).href;
 }
