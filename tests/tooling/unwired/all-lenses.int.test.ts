@@ -109,3 +109,15 @@ test("a shipped build script's read is credited whatever sites the build keeps",
   const trial = await trialGraph(root, { buckets: ["member-write-only"], limit: null }, log);
   expect(trial.trials.map(({ label }) => label)).toEqual([`${BUILT}:Built.spare`]);
 });
+
+// Lenses that read the merged program alone run in a session that builds no graph: its build costs the world only the
+// open and the walk, where a graph lens's build asks the compiler for every reference.
+test("`all` builds no graph when no asked lens reads one", { timeout: 300_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(LENS_TREE);
+  const ask = { root, ledger: [], log: (): undefined => undefined };
+  const alone = await allGraph(ask, ["shapes", "unions"]);
+  const built = await allGraph(ask, ["shapes", "unions", "columns"]);
+  expect(alone.session.buildStats.batches).toBeLessThan(built.session.buildStats.batches);
+  // the control: the world-only session still ran both lenses
+  expect(Object.keys(alone.reports).toSorted()).toEqual(["shapes", "unions"]);
+});

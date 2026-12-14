@@ -935,3 +935,51 @@ test("an ask inside a kept answer's cycle walks it afresh, so its answer does no
   const alone = await dom(plantedTree, RECURSIVE('"data-other"', "k"));
   expect(alone.buckets["dom-value-unread"]).toEqual([`data-testid=seed-pre ${GRAPH_SOURCE}/cyc.tsx:6`]);
 });
+
+// A typed write reaches only the literals its own value spells: an equal string elsewhere that no site reaches is still
+// a mention, listed unresolved, and still hides the row it may name. Every logical operand form is the value's own.
+test("a typed write's values reach no equal string elsewhere, and every logical operand is its own", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [SHEET]: ["[data-panel] { color: red; }", "[data-wide] { color: red; }"].join("\n"),
+    [`${GRAPH_SOURCE}/rows.tsx`]: 'export const Rows = () => <div data-testid="open" />;',
+    [`${GRAPH_SOURCE}/later.ts`]: 'export const LATER = "open";\nexport const NAMES = { panel: "data-panel" };',
+    [`${GRAPH_SOURCE}/state.tsx`]: [
+      "export const S = ({ on, n, name }: { on: boolean; n: number; name: string }) => (",
+      '  <div data-state={on ? "open" : "shut"} data-target={on ? "data-panel" : "data-none"} data-mixed={(n && "data-wide") || name} />',
+      ");",
+    ].join("\n"),
+  });
+  expect(placed(report.unresolved).map(({ text, at }) => `${text} ${at}`)).toEqual([
+    `open ${GRAPH_SOURCE}/later.ts:1`,
+    `data-panel ${GRAPH_SOURCE}/later.ts:2`,
+  ]);
+  // the unresolved mentions hide the rows they may name; `[data-wide]` is reached by its write and stays dead
+  expect(report.buckets["dom-value-unread"]).toEqual([]);
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-wide]`]);
+});
+
+// A site-name ask on `k.a` runs before the test-id ask; the test-id ask reaches `v` through `pick(k)` with `v` already
+// open, as it does when it walks alone. An answer this ask settled and one an earlier ask kept are reused by one rule,
+// so the test ids are the same whichever asks ran first.
+const ORDER = (site: string): Record<string, string> => ({
+  [`${GRAPH_SOURCE}/ord.tsx`]: [
+    'import type { El } from "./el.ts";',
+    // untyped, so the value is followed through the call, never read from its type
+    "function pick(v: any): any { return v; }",
+    'const OBJ = { a: "id-a", x: { a: "id-xa" } };',
+    "export function f(el: El, on: boolean): unknown {",
+    "  const k = pick(OBJ).x;",
+    `  el.setAttribute(${site}, "");`,
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is template source the pass reads.
+    "  return <div data-testid={on ? `${k.a}-s` : pick(k).a} />;",
+    "}",
+  ].join("\n"),
+});
+
+test("a test id's answer does not depend on the asks before it, within an ask or across asks", TIMEOUT, async ({ plantedTree }) => {
+  const after = await dom(plantedTree, ORDER("k.a"));
+  const alone = await dom(plantedTree, ORDER('"data-other"'));
+  expect(after.buckets["dom-value-unread"]).toEqual(alone.buckets["dom-value-unread"]);
+  // the control: the asks reach the ids at all
+  expect(alone.buckets["dom-value-unread"]).toContain(`data-testid=id-a ${GRAPH_SOURCE}/ord.tsx:7`);
+});

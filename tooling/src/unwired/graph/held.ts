@@ -89,13 +89,15 @@ const ENTRY_VALUE: Step = { kind: "index", at: 1 };
 // position or one that only grew in front of it, is a cycle. Each ask owns its walk: the asks of one batch run
 // interleaved, so an open node of one ask is no cycle of another.
 //
-// An answer is kept for later asks too (HeldTexts.#final) when a fresh walk from its node would give it again: when
+// An answer is final (HeldTexts.#final, shared by every ask) when a fresh walk from its node would give it again: when
 // every cycle its walk cut was cut at a frame the answer's own walk opened, never at one an outer frame of the ask held
 // open (a frame's `low`, as in Tarjan's strongly connected components). An answer that leaned on an outer open frame, or
-// on such an answer, is partial: kept for its own ask alone. A kept answer carries the nodes of its cycle, and an ask
-// that holds one of them open walks it afresh: served whole, it would unroll the ask's cycle one level past where the
-// ask's own walk cuts, so the ask's answer would depend on which asks ran before it.
+// on such an answer, is partial: kept for its own ask alone. A final answer carries the nodes of its cycle, and a walk
+// that holds one of them open walks it afresh, whether this ask or an earlier one settled it: served whole, it would
+// unroll the walk's cycle one level past where the walk cuts, so an answer would depend on the order of the asks and of
+// the branches inside one.
 interface Walk {
+  // The partial answers this ask settled.
   readonly answers: Map<string, Texts>;
   readonly open: Map<string, readonly Frame[]>;
   // The open frames, outermost first.
@@ -145,6 +147,8 @@ function leanOn(walk: Walk, depth: number): void {
 }
 
 const GET = "get";
+// The operators whose either operand may be the value: `&&`'s left when falsy, `||` and `??`'s right as the fallback.
+const LOGICAL: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.AmpersandAmpersandToken, SyntaxKind.BarBarToken, SyntaxKind.QuestionQuestionToken]);
 const UNDEFINED = "undefined";
 const NO_TEXT: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.NullKeyword, SyntaxKind.TrueKeyword, SyntaxKind.FalseKeyword]);
 /** The `Object` statics that list an object's property values: `entries` as the second of each pair. */
@@ -302,22 +306,33 @@ export class HeldTexts {
     return this.#reached.has(nodeKey(node));
   }
 
-  /** Mark the string literals `node`'s own branches spell as reached, following no name: a value read from its type
-   *  still names the literals it spells. */
-  reachBranches(node: Node): void {
+  /** Mark the string literals `node`'s own value spells as reached: its branches and logical operands, and a name's
+   *  initializer one hop away, following nothing further. A value read from its type still names the literals it
+   *  spells, and only those. */
+  *reachValue(node: Node, hops = 1): APIRequestGenerator<void> {
     if (isParenthesizedExpression(node) || isAsExpression(node) || isSatisfiesExpression(node) || isNonNullExpression(node)) {
-      this.reachBranches(node.expression);
+      yield* this.reachValue(node.expression, hops);
     } else if (isConditionalExpression(node)) {
-      this.reachBranches(node.whenTrue);
-      this.reachBranches(node.whenFalse);
-    } else if (
-      isBinaryExpression(node) &&
-      (node.operatorToken.kind === SyntaxKind.QuestionQuestionToken || node.operatorToken.kind === SyntaxKind.BarBarToken)
-    ) {
-      this.reachBranches(node.left);
-      this.reachBranches(node.right);
+      yield* this.reachValue(node.whenTrue, hops);
+      yield* this.reachValue(node.whenFalse, hops);
+    } else if (isBinaryExpression(node) && LOGICAL.has(node.operatorToken.kind)) {
+      yield* this.reachValue(node.left, hops);
+      yield* this.reachValue(node.right, hops);
     } else if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
       this.#reached.add(nodeKey(node));
+    } else if (isIdentifier(node) && hops > 0) {
+      yield* this.#reachInitializers(node, hops - 1);
+    }
+  }
+
+  // The literals the initializers of a name's variable declarations spell.
+  *#reachInitializers(name: Node, hops: number): APIRequestGenerator<void> {
+    const symbol = yield* resolvedSymbol(this.#world, name);
+    for (const handle of symbol?.declarations ?? []) {
+      const declaration = this.#world.fileOf(handle) === null ? undefined : yield* handle.resolve.gen();
+      if (declaration !== undefined && isVariableDeclaration(declaration) && declaration.initializer !== undefined) {
+        yield* this.reachValue(declaration.initializer, hops);
+      }
     }
   }
 
@@ -516,12 +531,12 @@ export class HeldTexts {
     walk.cost.steps += 1;
     try {
       const answer = yield* this.#reach(node, path, walk);
-      walk.answers.set(key, answer);
       if (frame.low >= frame.depth) {
         walk.cost.final += 1;
         this.#final.set(key, { answer, cycle: walk.stack.splice(frame.stackAt) });
       } else {
         walk.cost.partial += 1;
+        walk.answers.set(key, answer);
         walk.partial.set(key, walk.frames[frame.low] ?? null);
       }
       return answer;
@@ -532,22 +547,21 @@ export class HeldTexts {
     }
   }
 
-  // An answer this ask or an earlier one settled: one this ask kept for itself leans its reader on the frame it leaned on.
+  // A settled answer: a final one no open frame's node shares a cycle with, else a partial one this ask kept while the
+  // frame it leaned on is still open, which leans its reader on that frame. A partial answer whose frame closed was cut
+  // against a context that is gone, so it is walked afresh in the present one.
   #known(walk: Walk, key: string): Texts | undefined {
-    const known = walk.answers.get(key);
-    if (known === undefined) {
-      const kept = this.#final.get(key);
-      if (kept === undefined || kept.cycle.some((node) => (walk.open.get(node)?.length ?? 0) > 0)) {
-        return undefined;
-      }
+    const kept = this.#final.get(key);
+    if (kept !== undefined && !kept.cycle.some((node) => (walk.open.get(node)?.length ?? 0) > 0)) {
       walk.cost.memoHits += 1;
       return kept.answer;
     }
     const leaned = walk.partial.get(key);
-    if (leaned !== undefined) {
-      leanOn(walk, leaned !== null && walk.frames[leaned.depth] === leaned ? leaned.depth : -1);
+    if (leaned === undefined || leaned === null || walk.frames[leaned.depth] !== leaned) {
+      return undefined;
     }
-    return known;
+    leanOn(walk, leaned.depth);
+    return walk.answers.get(key);
   }
 
   *#reach(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
