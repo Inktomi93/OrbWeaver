@@ -8,9 +8,9 @@ import type { ChatId } from "@orb/kit/ids";
 import { InlineAction } from "@orb/ui/inline-action";
 import { Container } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { roomRosterOptions, useTRPC } from "#data";
+import { chatCapabilityOptions, roomRosterOptions, useTRPC } from "#data";
 import { openConfigTo } from "#state";
 import { useCreditConnections } from "../hooks/use-credit-connections.ts";
 import type { SendGate } from "../hooks/use-send-availability.ts";
@@ -37,7 +37,7 @@ export function ComposerNextTurnLine({ chatId, availability, id }: ComposerNextT
   // `null` is the tRPC no-data wire shape (a CT stub yields it): an unknown viewer, never a host.
   const viewerIsHost = chat.data?.viewerIsHost ?? undefined;
   const readsChatRole = nextTurnReadsChatRole(viewerIsHost, availability.cause);
-  const resolve = useQuery(trpc.connection.resolveChatCapability.queryOptions(readsChatRole ? undefined : skipToken));
+  const resolve = useQuery({ ...chatCapabilityOptions(trpc), enabled: readsChatRole });
   const connections = useCreditConnections();
   // Naming the connection and model, or checking it, is attribution the chat page does not carry.
   const refusal = nextTurnLine({

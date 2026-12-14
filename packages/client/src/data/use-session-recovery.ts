@@ -29,11 +29,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sessionDocument, setBootReadPending } from "#lib";
 import { bindDurableLocalToUser, durableLocalReadyFor, openModal, selectChat, useActiveChatId } from "#state";
-import { roomRegistry } from "./bus/room-registry.ts";
 import { createInvalidation } from "./invalidation.ts";
 import { startSessionFreshness } from "./session-freshness.ts";
 import { takeSessionResume } from "./session-resume.ts";
 import { beginSessionRecovery, bindSessionRecovery, probeSessionContinuity } from "./stale-session.ts";
+import { roomRegistry } from "./stream/room-registry.ts";
 import { useTRPC } from "./trpc.ts";
 
 /** The boot-read key this hook owns (`lib/boot-reads.ts`): readiness waits for the workspace to mount. */

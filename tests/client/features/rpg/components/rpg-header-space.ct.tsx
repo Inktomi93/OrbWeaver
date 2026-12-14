@@ -1,7 +1,7 @@
-import { CHAT_PLUGINS_TAB_LABEL, contextToggleLabel } from "@orb/client/lib";
+import { CHAT_PLUGINS_TAB_LABEL, contextToggleLabel, DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { rpgTrackerDefSchema } from "@orb/contracts/rpg";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { ChatId } from "@orb/kit/ids";
 import { resolvedLength, seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, ROOM_PROCEDURES, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

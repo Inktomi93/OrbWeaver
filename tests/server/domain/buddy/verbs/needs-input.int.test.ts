@@ -12,7 +12,7 @@
 // one recommended at most; they ride the call's arguments, never the notice, and a malformed list is refused by name.
 
 import { spawn } from "node:child_process";
-import { BUDDY_ASK_TOOL, BUDDY_EVENT_DEFS, BUDDY_MOOD_HOLD_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_EVENT_DEFS } from "@orb/contracts/buddy";
 import type { ToolCallId } from "@orb/contracts/chat";
 import { mintToolCallId } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
@@ -40,6 +40,7 @@ import type { BuddyLoopEntryWrite } from "#server/domain/buddy/contract/loop.ts"
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
 import { beginBuild, selectBuild } from "#server/domain/buddy/persistence/builds.ts";
 import { appendLoopEntries, sessionAsks, sessionWaits } from "#server/domain/buddy/persistence/loop.ts";
+import { BUDDY_MOOD_HOLD_MS, BUDDY_REACTION_FORMAT_NAME } from "#server/domain/buddy/substrate/index.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued, startBuild } from "./build-run.ts";
 

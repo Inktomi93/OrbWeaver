@@ -1,5 +1,5 @@
 // Signed-header verification uses the production graph's network owner, never an ambient transport.
-// @subject packages/server/src/entry/http/app.ts
+// @subject packages/server/src/entry/compose/http-app.ts
 // @subject packages/server/src/infra/auth/jwks.ts
 
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, authMeSchema, handleSchema } from "@orb/contracts/identity";

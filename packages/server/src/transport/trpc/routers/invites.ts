@@ -27,7 +27,6 @@
 // its issues, and `typeIdSchema` emits a fixed message rather than the id library's echo of the value).
 
 import {
-  acceptInviteSchema,
   createInviteResultSchema,
   createInviteSchema,
   handoffOfferSchema,
@@ -37,10 +36,10 @@ import {
   previewInviteSchema,
   redeemInviteSchema,
 } from "@orb/contracts/chat";
-
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
+import { acceptInviteSchema } from "#domain/chat";
 import { redeemInviteResultSchema } from "../role-output.ts";
 import { multiHumanProcedure, t } from "../trpc.ts";
 

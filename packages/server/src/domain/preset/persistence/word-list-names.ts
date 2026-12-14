@@ -10,12 +10,13 @@
 
 import type { PromptConfig } from "@orb/contracts/preset";
 import { PROMPT_CONFIG_SCHEMA_VERSION, promptConfigConfig } from "@orb/contracts/preset";
-import type { PresetsNamingWordListOp, WordListUse } from "@orb/contracts/word-lists";
+import type { WordListUse } from "@orb/contracts/word-lists";
 import { presets } from "@orb/db";
 import type { DatabaseHandle, StatementToken } from "@orb/db/wiring";
 import { databaseForOwner, statementToken } from "@orb/db/wiring-owner";
 import type { PresetId, UserId } from "@orb/kit/ids";
 import { and, eq } from "drizzle-orm";
+import type { PresetsNamingWordListOp } from "#src/ports/word-lists.needs.ts";
 import { listOwned } from "./queries.ts";
 
 interface ReadPreset {

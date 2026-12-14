@@ -3,9 +3,8 @@
 // numeric usage without touching the numbers, or fills an entirely NULL pair atomically. A later measured
 // writer changes the predicate and wins.
 
-import type { CompareAndSetImportedTokenUsage, ImportedTokenUsageCandidate, ListImportedTokenUsageCandidates } from "@orb/contracts/chat";
+import type { ImportedTokenUsageCandidate, ListImportedTokenUsageCandidates } from "@orb/contracts/chat";
 import { HOST_ROLES } from "@orb/contracts/identity";
-import type { BumpStatsCanonVersion } from "@orb/contracts/stats";
 import { chatParticipants, chats, messages, messageVariants } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchLed } from "@orb/db/query";
@@ -15,6 +14,7 @@ import type { UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, asc, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
+import type { BumpStatsCanonVersion, CompareAndSetImportedTokenUsage } from "#src/ports/spend.ts";
 
 const MAX_PAGE = 1000;
 

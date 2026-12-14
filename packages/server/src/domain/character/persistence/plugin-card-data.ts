@@ -26,13 +26,14 @@
 //      wall (`domain/character/codec`), unchanged by this write — the value lands in the residual bag verbatim.
 
 import type { PluginCardDataHit, PluginCardDataLookup, PluginCardDataRead, PluginCardDataTarget, PluginCardDataWrite } from "@orb/contracts/character";
-import { PLUGIN_CARD_DATA_FIND_MAX, pluginCardStateKey } from "@orb/contracts/plugin";
 import { characters } from "@orb/db";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { CharacterId } from "@orb/kit/ids";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import { PLUGIN_CARD_DATA_FIND_MAX } from "#primitives/plugin-host";
+import { pluginCardStateKey } from "../substrate/registrations.ts";
 
 const cardStateSchema = z.record(z.string(), z.unknown());
 

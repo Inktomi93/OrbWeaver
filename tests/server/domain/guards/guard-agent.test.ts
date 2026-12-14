@@ -1,10 +1,11 @@
 // @subject packages/server/src/domain/guards/guard.ts
 // D60 wall two: `canAgent` decides every agent action. Each of the three switches refuses with its own reason, even
 // for an action the agent holds, and an action outside the grants is refused once every switch is on.
-import type { AgentAction, AgentRefusal, AgentStanding } from "@orb/contracts/identity";
+import type { AgentAction, AgentRefusal } from "@orb/contracts/identity";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
 import { canAgent } from "@orb/server/domain/guards";
 import { expect, test } from "@orb/testkit/node";
+import type { AgentStanding } from "#server/ports/guards.ts";
 
 const ALL_ON: AgentStanding = { agentEnabled: true, ownerEnabled: true, instanceEnabled: true, grants: new Set(AGENT_ACTIONS) };
 

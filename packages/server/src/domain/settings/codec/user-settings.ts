@@ -27,13 +27,17 @@
 // gate. A file written before the stamp says version 1 and carries no settings version; its payload is read as the last
 // settings version before the stamp.
 
+import type { ProseOverride } from "@orb/contracts";
+import { proseOverrideFromLegacy } from "@orb/contracts";
+import { EXTRACTION_MODES, IMAGERY_CAPTION_SLOT_IDS, IMAGERY_TEMPLATE_SLOT_IDS, MULTIMODAL_MODES } from "@orb/contracts/imagery";
 import type { ImportFieldNote } from "@orb/contracts/import";
 import { importNoteLine } from "@orb/contracts/import";
 import type { PortableParse, SettingNote } from "@orb/contracts/portability";
 import { USER_SETTINGS_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { UserSettings, UserSettingsSection } from "@orb/contracts/settings";
-import { USER_SETTINGS_SCHEMA_VERSION, userSettingsConfig } from "@orb/contracts/settings";
+import { AUTO_CONTINUE_ROUNDS_OFF, DEFAULT_USER_SETTINGS, SMOOTH_STREAM_OFF, USER_SETTINGS_SCHEMA_VERSION, userSettingsSchema } from "@orb/contracts/settings";
 import type { VersionedLeafFallback } from "@orb/contracts/versioned-config";
+import { defineVersionedConfig } from "@orb/contracts/versioned-config";
 import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
@@ -106,6 +110,227 @@ const REJECTED_LEAF: Record<VersionedLeafFallback, string> = {
   default: "the file's value for this setting is not valid, so it was skipped and the setting uses its default",
   "left-out": "this entry in the file's list is not valid, so it was left out and the rest of the list was imported",
 };
+
+/** The v10→v11 `chat` section: the empty-Enter pair folds into one switch (both on keeps it on; any off turns it
+ *  off, the conservative reading of a user who disabled half of it), auto-continue's switch folds into its round count
+ *  (0 is off), the smooth-stream switch folds into its rate (0 is off), and `autoSwipe.maxRetries` goes: nothing ever
+ *  wrote it. A non-object section passes through for the schema to judge. */
+function liftChatCleanup(chat: unknown): unknown {
+  if (!isPlainObject(chat)) {
+    return chat;
+  }
+  const { continueOnSend, generateOnEmptySend, autoContinue, smoothStream, autoSwipe, ...rest } = chat;
+  const lifted: Record<string, unknown> = { ...rest };
+  if (continueOnSend !== undefined || generateOnEmptySend !== undefined) {
+    lifted["emptyEnterReplies"] = continueOnSend !== false && generateOnEmptySend !== false;
+  }
+  if (autoContinue !== true) {
+    lifted["autoContinueRounds"] = AUTO_CONTINUE_ROUNDS_OFF;
+  } else if (rest["autoContinueRounds"] === undefined) {
+    lifted["autoContinueRounds"] = LEGACY_AUTO_CONTINUE_ROUNDS;
+  }
+  if (smoothStream === false) {
+    lifted["smoothStreamCps"] = SMOOTH_STREAM_OFF;
+  }
+  if (isPlainObject(autoSwipe)) {
+    const { maxRetries: _maxRetries, ...swipe } = autoSwipe;
+    lifted["autoSwipe"] = swipe;
+  } else if (autoSwipe !== undefined) {
+    lifted["autoSwipe"] = autoSwipe;
+  }
+  return lifted;
+}
+
+/** The v10→v11 `appearance` section: knobs that became derived leave (speaker name size from message size,
+ *  paragraph spacing from line height, the scrim from the contrast floor, the prose halo from the background, the
+ *  glass radius from its token); the `glow` look keeps its depth as `ramp`; and an app-side "reduce transparency"
+ *  that was forced on becomes glass off, because the glass control is now the one transparency choice. */
+function liftAppearanceCleanup(appearance: unknown): unknown {
+  if (!isPlainObject(appearance)) {
+    return appearance;
+  }
+  const {
+    readingNameScale: _nameScale,
+    readingParagraphSpacing: _paragraphSpacing,
+    backgroundDim: _dim,
+    shadowEffects: _shadow,
+    blurStrength: _blurStrength,
+    reducedTransparency,
+    ...rest
+  } = appearance;
+  const lifted: Record<string, unknown> = { ...rest };
+  if (lifted["elevation"] === "glow") {
+    lifted["elevation"] = "ramp";
+  }
+  if (reducedTransparency === "on") {
+    lifted["blurSurfaces"] = [];
+  }
+  if (reducedTransparency === "off") {
+    lifted["followSystemTransparency"] = false;
+  }
+  return lifted;
+}
+
+/** The v10→v11 image-prompt move: each `imagery.templates.<mode>` and `imagery.captions.<mode>` string becomes the
+ *  `prose` override of its slot, stamped at the first slot version as the legacy adapter stamped it, so its stale
+ *  signal reads exactly as before. An override the `prose` blob already holds for the slot wins. */
+function liftImageryIntoProse(imagery: unknown, prose: unknown): unknown {
+  const group = isPlainObject(imagery) ? imagery : {};
+  const moved = {
+    ...legacyImageryOverrides(group["templates"], EXTRACTION_MODES, IMAGERY_TEMPLATE_SLOT_IDS),
+    ...legacyImageryOverrides(group["captions"], MULTIMODAL_MODES, IMAGERY_CAPTION_SLOT_IDS),
+  };
+  if (Object.keys(moved).length === 0) {
+    return prose;
+  }
+  return isPlainObject(prose) ? { ...moved, ...prose } : moved;
+}
+
+/** One stored imagery group's string overrides, re-keyed by their prose slot ids. */
+function legacyImageryOverrides<Mode extends string>(
+  group: unknown,
+  modes: readonly Mode[],
+  slotIds: Readonly<Record<Mode, string>>,
+): Record<string, ProseOverride> {
+  const moved: Record<string, ProseOverride> = {};
+  for (const mode of modes) {
+    const text = isPlainObject(group) ? group[mode] : undefined;
+    const override = typeof text === "string" ? proseOverrideFromLegacy(text) : undefined;
+    if (override !== undefined) {
+      moved[slotIds[mode]] = override;
+    }
+  }
+  return moved;
+}
+
+// The v10 round count an enabled auto-continue ran when no count was stored.
+const LEGACY_AUTO_CONTINUE_ROUNDS = 1;
+
+/** v10→v11 (see the lift table): `groupDefaults` and `library` leave, `imagery` moves into `prose`, and the chat and
+ *  appearance sections fold their merged pairs. Every section is rebuilt minus its retired keys, never replaced. */
+function liftSettingsCleanup(c: Record<string, unknown>): Record<string, unknown> {
+  const { groupDefaults: _groupDefaults, library: _library, imagery, prose, chat, appearance, ...rest } = c;
+  const lifted: Record<string, unknown> = { ...rest };
+  const movedProse = liftImageryIntoProse(imagery, prose);
+  if (movedProse !== undefined) {
+    lifted["prose"] = movedProse;
+  }
+  if (chat !== undefined) {
+    lifted["chat"] = liftChatCleanup(chat);
+  }
+  if (appearance !== undefined) {
+    lifted["appearance"] = liftAppearanceCleanup(appearance);
+  }
+  return lifted;
+}
+
+const USER_SETTINGS_LIFTS: Record<number, (config: Record<string, unknown>) => Record<string, unknown>> = {
+  1: (c) => {
+    const chat: Record<string, unknown> = {};
+    if (c["defaultApi"] !== undefined && c["defaultApi"] !== null) {
+      chat["api"] = c["defaultApi"];
+    }
+    if (c["defaultSource"] !== undefined && c["defaultSource"] !== null) {
+      chat["source"] = c["defaultSource"];
+    }
+    if (c["defaultModel"] !== undefined && c["defaultModel"] !== null) {
+      chat["model"] = c["defaultModel"];
+    }
+    return {
+      schemaVersion: USER_SETTINGS_SCHEMA_VERSION,
+      seeds: { defaultPersonaId: c["defaultPersonaId"] ?? null },
+      worldInfo: {
+        ...(c["wiScanDepth"] !== undefined ? { scanDepth: c["wiScanDepth"] } : {}),
+        ...(c["wiTokenBudget"] !== undefined ? { tokenBudget: c["wiTokenBudget"] } : {}),
+      },
+      memory: { enabled: c["memoryEnabled"] ?? false },
+      regexScripts: c["regexScripts"] ?? [],
+      workloads: c["workloadDefaults"] ?? {},
+      profile: c["profile"] ?? {},
+    };
+  },
+  // v2→v3: the owner-global regex library moved from the top-level `regexScripts` array into its own
+  // `regex: { scripts }` object section, so the section-update machinery can address it. Preserve every
+  // other namespace untouched; carry any stored scripts across; drop the retired top-level key.
+  2: (c) => {
+    const { regexScripts, ...rest } = c;
+    return { ...rest, regex: { scripts: Array.isArray(regexScripts) ? regexScripts : [] } };
+  },
+  // v3→v4: mint a stable per-ROW `entryId` on every `appearance.backgroundLibrary` entry — a
+  // content-addressed `assetId` is shared by byte-identical uploads, so keying rows on it collided. The
+  // backfill is DETERMINISTIC (`${assetId}:${index}`, not a random uuid) so it is stable across the repeated
+  // reads that re-run this lift until the first v4 write stamps the storedVersion column — a random mint would
+  // hand a different key out on every read. Idempotent: an entry already carrying an `entryId` keeps it.
+  3: (c) => {
+    const appearance = c["appearance"];
+    if (!isPlainObject(appearance)) {
+      return c;
+    }
+    const library = appearance["backgroundLibrary"];
+    if (!Array.isArray(library)) {
+      return c;
+    }
+    const backgroundLibrary = library.map((entry: unknown, index: number) => {
+      if (!isPlainObject(entry)) {
+        return entry;
+      }
+      const existing = entry["entryId"];
+      if (typeof existing === "string" && existing.length > 0) {
+        return entry;
+      }
+      const entryPrefix = typeof entry["assetId"] === "string" ? entry["assetId"] : "bg";
+      return { ...entry, entryId: `${entryPrefix}:${index}` };
+    });
+    return { ...c, appearance: { ...appearance, backgroundLibrary } };
+  },
+  // v4→v5: the `databank` section (chunk/retrieval/slotTokenBudget) is purely ADDITIVE — an old blob has no
+  // databank key, which reads back as the `.prefault({})` grounded defaults.
+  // Nothing to move; carry every namespace through untouched (the section's absence IS its default).
+  4: (c) => ({ ...c }),
+  // v5→v6: the `imagery` section (per-mode prompt-template/caption overrides) is purely ADDITIVE —
+  // an old blob has no imagery key, which reads back as `.prefault({})` (every override absent ⇒ the shipped
+  // `@orb/contracts/imagery` catalog default, byte-identical). Carry every namespace through untouched.
+  5: (c) => ({ ...c }),
+  // v6→v7: the `prose` section (the app-tier prose-slot overrides) is purely ADDITIVE. An old
+  // blob has no prose key, which reads back as `.prefault({})` ⇒ every slot resolves to its shipped default,
+  // byte-identical to a blob that never carried the section. Carry every namespace through untouched (the v4→v5/v5→v6 shape).
+  6: (c) => ({ ...c }),
+  // v7→v8: the `regex` section is DELETED (D121-E). The owner-global script library is not an
+  // embedded blob — it is `regex_scripts` rows attached through `global_regex_scripts`. A LIFT-TO-DROP and
+  // not a silent strip, because the section tuple (`USER_SETTINGS_SECTIONS`) is the section-patch door: a
+  // stored `regex` key would otherwise survive as an unaddressable orphan in the blob. NO-LEGACY — the
+  // scripts are NOT migrated (the owner re-enters them by hand).
+  7: (c) => {
+    const { regex: _retiredLibrary, ...rest } = c;
+    return rest;
+  },
+  // v8→v9 (§13): `routing.roleDefaults` LEAVES the blob — per-task picks are
+  // `connection_bindings` rows now; the old leaves are dropped, never lifted (pre-launch).
+  8: (c) => {
+    const { routing: _dropped, ...rest } = c;
+    return rest;
+  },
+  // v9→v10: `seeds.summarizePreset` is additive; an absent field reads back as task defaults.
+  9: (c) => ({ ...c }),
+  // v10→v11: the settings cleanup. Dead and duplicate knobs leave the blob and merged pairs fold into their one key,
+  // so the stored blob is rewritten clean at the next write instead of carrying keys no reader or editor addresses.
+  10: liftSettingsCleanup,
+  // v11→v12: the `buddy` section is purely ADDITIVE. An old blob has no buddy key, which reads back as `.prefault({})`,
+  // the default idle timer. Carry every namespace through untouched.
+  11: (c) => ({ ...c }),
+};
+
+export const userSettingsConfig = defineVersionedConfig<UserSettings>({
+  schema: userSettingsSchema,
+  version: USER_SETTINGS_SCHEMA_VERSION,
+  lifts: USER_SETTINGS_LIFTS,
+  default: DEFAULT_USER_SETTINGS,
+});
+
+/** `storedVersion` (the column) BEATS the in-blob probe, preventing lifts from re-running on every read. */
+export function parseUserSettings(raw: unknown, storedVersion?: number): UserSettings {
+  return userSettingsConfig.parse(raw, storedVersion);
+}
 
 /** The fence, applied at the wire boundary: only the allowlisted namespaces the file actually carried
  *  survive; any non-allowlisted key (a crafted `routing`/`credential`) is never read. */

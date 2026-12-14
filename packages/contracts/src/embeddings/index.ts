@@ -8,7 +8,7 @@ import { assetIdSchema } from "../assets/index.ts";
 import type { EmbeddingTask } from "./accounting.ts";
 
 export * from "./accounting.ts";
-export type { CardTextStoreInput, StoreGenerationReceipt, StoreResult } from "./card-store.ts";
+export type { StoreGenerationReceipt } from "./card-store.ts";
 
 /** The two complementary lenses through which an avatar image is embedded, both in the one 1024-dim
  *  space. `image-raw` = pure visual signal, no caption/text influence. `image-captioned` = image bytes
@@ -183,28 +183,6 @@ export const imageCaptionMetaSchema = imageBreakdownSchema.omit({ caption: true 
 /** Canonical reader fields; parsing still preserves unknown stored keys without exposing them as application fields. */
 export type ImageCaptionMeta = z.infer<z.ZodObject<typeof imageCaptionMetaSchema.shape>>;
 
-/** The primary vector tables the embeddings domain owns — the single registry all callers derive from.
- *  `document_chunks` is the 5th table, so the model-change purge and hub-score seams cover it uniformly. */
-const VECTOR_TABLES = ["character_embeddings", "image_embeddings", "chat_digests", "chat_segments", "document_chunks"] as const;
-export type VectorTable = (typeof VECTOR_TABLES)[number];
-
-/** One row's CSLS hub score to persist, keyed by the vector row id and its model. */
-export interface HubScoreUpdate {
-  readonly id: string;
-  readonly model: string;
-  readonly hubScore: number;
-}
-
-/** `writeHubScores` input — the only non-`store` UPDATE surface (the chunk-reclaim DELETEs are the
- *  other non-`store` writes), and the only path that touches `hub_score`. `discovery` computes, this stores. */
-export interface WriteHubScoresParams {
-  readonly table: VectorTable;
-  readonly updates: readonly HubScoreUpdate[];
-}
-
-/** The discovery → embeddings seam: takes pre-computed scores. */
-export type WriteHubScoresOp = (params: WriteHubScoresParams) => Promise<void>;
-
 // ── The `index` workload's terminal result: a workload's result shape is domain↔domain wire, authored by
 //    the OWNING domain — embeddings owns the ONE vector write path. ──
 
@@ -215,14 +193,6 @@ export interface EmbedPassResult {
   readonly skipped: number;
   readonly failedAssets?: readonly AssetId[] | undefined;
 }
-
-export const embedPassResultSchema = z.strictObject({
-  embedded: z.number(),
-  skipped: z.number(),
-  failedAssets: z.array(assetIdSchema).readonly().optional(),
-}) satisfies z.ZodType<EmbedPassResult>;
-
-export type { EmbeddingConnectionFacts } from "./connection.ts";
 export type { CountDocumentChunksParams, DocumentChunkStoreInput, OwnerChunkCountsParams, PruneDocumentChunksParams } from "./document-vectors.ts";
 export type {
   BeginDocumentVectorSweepOp,
@@ -231,22 +201,19 @@ export type {
   DocumentVectorSweepReceipt,
   EmbeddingsPruneBlocksOp,
   GenerationReceipt,
-  ListCharacterIds,
-  ListImageAssetIds,
   MemoryEmbedSpace,
-  PreviewTargetMoveOp,
   PruneDocumentChunksOp,
   PruneDocumentChunksResult,
   PruneMemoryBlocksParams,
   PurgeDocumentVectorsOp,
   PurgeMemoryVectorsOp,
-  ResolveEmbeddingConnectionOp,
   ResolveMemoryEmbedSpaceOp,
-  SyncTargetGenerationsOp,
-  UnmovedTargetKind,
   WidthProbe,
 } from "./owner-ops.ts";
 export { INITIAL_TARGET_EPOCH } from "./owner-ops.ts";
 
-/** A stored image asset whose file is not a readable image. */
-export const ASSET_FILE_CORRUPT_OP_CODE = "asset_file_corrupt" as const;
+export const embedPassResultSchema = z.strictObject({
+  embedded: z.number(),
+  skipped: z.number(),
+  failedAssets: z.array(assetIdSchema).readonly().optional(),
+}) satisfies z.ZodType<EmbedPassResult>;

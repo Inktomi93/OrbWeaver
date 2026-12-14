@@ -1,7 +1,7 @@
 // The magic check is off on purpose: a staged card is the import's own PNG, already proven against the hash the import
 // recorded, and the card kind is not embeddable, so no `asset.created` is raised.
 
-import type { StoreStagedCard } from "@orb/contracts/assets";
+import type { StoreStagedCard } from "#src/ports/assets.ts";
 import type { AssetsContext } from "../contract/service.ts";
 import { storeBlob } from "../persistence/queries.ts";
 

@@ -348,8 +348,8 @@ export function withoutRetiredTasks(raw: unknown): unknown {
     ...(Array.isArray(routes) ? { routes: routes.map(withoutRetiredRouteServes) } : {}),
   };
 }
+/** The AUTHORING shape (`z.input`) the built-in row module `satisfies`. */
+export type ProviderDefInput = z.input<typeof providerDefSchema>;
 
 /** The read-back parse of a stored provider row, which may predate a task's retirement. */
 export const storedProviderDefSchema = z.preprocess(withoutRetiredTasks, providerDefSchema);
-/** The AUTHORING shape (`z.input`) the built-in row module `satisfies`. */
-export type ProviderDefInput = z.input<typeof providerDefSchema>;

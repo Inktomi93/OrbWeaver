@@ -19,7 +19,7 @@ import { ownFunderOf } from "@orb/contracts/identity";
 import { portableImageryCallSchema } from "@orb/contracts/imagery";
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { PortableImportOutcome, PortableKind } from "@orb/contracts/portability";
-import { exportCharacterPath, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
+import { PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import { themeBackgroundSchema } from "@orb/contracts/theme";
 import { ASSET_SCHEME, assetIdsInContent } from "@orb/kit/content";
 import type { AssetId, CharacterId, ChatId, UserId } from "@orb/kit/ids";
@@ -42,6 +42,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { z } from "zod";
+import { exportCharacterPath } from "#contracts/portability/routes.ts";
 
 /** Asset ids restore verbatim, so the exporting box mints from its own band. */
 const SOURCE_ID_CURSOR = 2 ** 29;

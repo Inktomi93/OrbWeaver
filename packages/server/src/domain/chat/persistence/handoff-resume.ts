@@ -2,7 +2,6 @@
 // host-handoff tail. The authority swap writes this row; the accepted host can resume actor re-key + event
 // delivery after the nomination has already cleared. JSON is parsed here, never cast.
 
-import { handoffCardPairsSchema } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
 import { chatHandoffResumptions } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -10,6 +9,7 @@ import { batchStmt } from "@orb/db/query";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import { and, eq } from "drizzle-orm";
 import type { HandoffResumption } from "../contract/context.ts";
+import { handoffCardPairsSchema } from "../substrate/handoff-context.ts";
 
 /** Marker insert, unexecuted so it commits with the role swap. A pre-existing marker is never overwritten. */
 export function insertHandoffResumptionStatement(db: Db, args: HandoffResumption): BatchStmt {

@@ -1,7 +1,7 @@
 // Roster display resolves one page's owned decorations and distinct public identities, not one card per seat.
 
-import type { ParticipantData } from "@orb/contracts/chat";
 import type { AssetId, CharacterId, ChatId, Handle, PersonaId, UserId } from "@orb/kit/ids";
+import type { ParticipantData } from "#src/ports/chat.ts";
 import type { ChatContext, LoadParticipantViewsBatchOp, LoadParticipantViewsOp } from "../contract/context.ts";
 import { loadParticipantsBatch } from "../persistence/participants-read.ts";
 import { classifyParticipant } from "../substrate/participant-actor.ts";

@@ -13,7 +13,6 @@ import type { PersonaCollisionChoices } from "@orb/contracts/import";
 import {
   CARD_REFUSAL_CODES,
   cardImportResultSchema,
-  encodePersonaCollisionChoices,
   importStartedSchema,
   PERSONA_COLLISION_FIELD,
   ST_SETTINGS_FILE,
@@ -29,6 +28,7 @@ import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makeAssetBytes, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
+import { encodePersonaCollisionChoices } from "#contracts/import/persona-collision.ts";
 import { CSRF_HEADERS } from "./_body-limit-inputs.ts";
 
 const DIALOG_ROUTE = PORTABILITY_ROUTES.importCards;

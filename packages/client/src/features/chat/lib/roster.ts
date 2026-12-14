@@ -9,7 +9,10 @@
 // ?? null`), read live at message-list-surface.tsx (`chatDetail.viewerActivePersonaId`). Re-deriving it
 // client-side from the roster array was residue from before that field shipped.
 
-import type { ParticipantView } from "@orb/contracts/chat";
+import type { CarriedAppearance, CarriedBackground, ParticipantView } from "@orb/contracts/chat";
+import { carriedAppearanceFromParticipants, resolveCarriedBackgroundForAppearance, soleCarriedCharacter } from "@orb/contracts/chat";
+import type { CardEmbeddableTheme, ThemeBackground } from "@orb/contracts/theme";
+import { cardEmbeddableSubset } from "@orb/contracts/theme";
 import { buildParticipantsById } from "#lib";
 
 // Omit, not a same-key intersection — a known TS assignability footgun that gets harder to prove as
@@ -108,4 +111,22 @@ export function membersTabJustified(participants: readonly ParticipantView[], mu
   const peopleJustifies = multiHumanCapable && (isHost || humans >= PEOPLE_TAB_FLOOR);
   // The HOST arm is unconditional: they can always add a character, which is the tab's own empty state.
   return isHost || peopleJustifies || charactersSectionVisible(participants);
+}
+
+/** THE room-THEME takeover (D294, UI-Theming-and-Content §12.1), ONE home for both chat phases: in a true-solo room the sole
+ *  character's authored theme wins at the chat root; any other composition keeps the viewer's own theme
+ *  (`undefined`). What rides is the CARD-EMBEDDABLE subset only — a card supplies the room's LOOK, never
+ *  the viewer's ergonomics. */
+export function resolveCarriedTheme(appearance: CarriedAppearance): CardEmbeddableTheme | undefined {
+  const override = soleCarriedCharacter(appearance)?.themeOverride;
+  return override === null || override === undefined ? undefined : cardEmbeddableSubset(override);
+}
+
+/** The COMMITTED-roster front door onto {@link resolveCarriedBackgroundForAppearance} (the chat-set arm's only
+ *  caller shape — a chat background exists only once the chat does). */
+export function resolveCarriedBackground(
+  participants: readonly ParticipantView[] | undefined,
+  chatBackground: ThemeBackground | null | undefined,
+): CarriedBackground | undefined {
+  return resolveCarriedBackgroundForAppearance(carriedAppearanceFromParticipants(participants), chatBackground);
 }

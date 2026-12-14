@@ -10,7 +10,6 @@
 // primary key's own intent — `DESC` under a newest-first `createdAt`, and `ASC` inside a `priority` band so
 // a newly created entry appends to the END of its band instead of jumping the queue.
 
-import type { HostChatBookEntry } from "@orb/contracts/chat";
 import type { BookAttachmentTargets, BookAttachmentView, BookUsage, BookView, BookWithUsage, EntryView, WorldBookRole } from "@orb/contracts/world-info";
 import { entryMetadataSchema } from "@orb/contracts/world-info";
 import type { Db } from "@orb/db";
@@ -20,6 +19,7 @@ import type { CharacterId, ChatId, PersonaId, UserId, WorldBookId, WorldEntryId 
 import { UnreadableJsonText } from "@orb/kit/json";
 import { and, asc, count, desc, eq, exists, inArray, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+import type { HostChatBookEntry } from "#src/ports/chat.needs.ts";
 
 const LIMIT_ONE = 1;
 

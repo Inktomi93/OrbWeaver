@@ -36,17 +36,16 @@ import {
   embeddingCapabilitySchema,
   FACT_SPECS,
   generationCapabilitySchema,
-  isLeafKeys,
   leavesUnder,
   rerankCapabilitySchema,
   sameKeys,
-  specAt,
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ValueAt } from "@orb/kit/objects";
 import { ownText } from "#contract";
 import type { LeafPick } from "../contract/capability.ts";
 import { assertNever } from "../contract/errors.ts";
+import { isLeafKeys, specAt } from "./facts.ts";
 
 type ValueOutcome = Extract<AttemptOutcome, "stated" | "estimated">;
 

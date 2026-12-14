@@ -1,9 +1,9 @@
-import type { AssetCasRefByIdOp, LoadAssetBytesOp } from "@orb/contracts/assets";
 import type { ResolveUserEnabled } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import type { AssetId, ChatId, UserId } from "@orb/kit/ids";
 import type { ImageAdapter } from "#infra/image";
 import type { PrepareVideo } from "#infra/media";
+import type { AssetCasRefByIdOp, LoadAssetBytesOp } from "#src/ports/assets.ts";
 export interface ImageRefAssets {
   readonly frameCount: ImageAdapter["frameCount"];
   readonly prepareVideo: PrepareVideo;

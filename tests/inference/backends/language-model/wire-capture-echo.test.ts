@@ -8,13 +8,14 @@
 import type { WireCapture } from "@orb/contracts/debug";
 import { wireCaptureSchema } from "@orb/contracts/debug";
 import type { EchoSpelling } from "@orb/contracts/inference";
-import { ECHO_SPELLINGS, WIRE } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import type { InferenceDeps } from "@orb/inference";
 import { ownText } from "@orb/inference";
 import { createFrozenClock, present, testModelId, testProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { wrapFetch } from "#inference/backends/language-model/fetch.ts";
 import { resolvedScrubSet } from "#inference/contract/sanitize.ts";
+import { ECHO_SPELLINGS } from "#inference/plan/features.ts";
 
 // The clock a cut rate limit's `retry-after` is read against.
 const CLOCK = createFrozenClock();

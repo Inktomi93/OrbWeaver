@@ -23,7 +23,6 @@
 
 // Strip mode: these schemas also read model output, which can carry keys this release does not declare.
 import type { ChatParticipantId, MessageVariantId } from "@orb/kit/ids";
-import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 
 /** THE REACTION EMOJI VOCABULARY — a closed tuple, and the picker's own content in this order.
@@ -40,13 +39,6 @@ import { z } from "zod";
 export const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "😡", "🔥", "🎉", "👀", "🤔"] as const;
 export type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
 export const reactionEmojiSchema = z.enum(REACTION_EMOJIS) satisfies z.ZodType<ReactionEmoji>;
-
-/** How deep a scrollback the pill row can answer for, in reacted MESSAGE SLOTS. The room-scoped read is one
- *  bounded window the client indexes by `variantId` (the `rpg.listTurnToolCalls` shape, and windowed by SLOT
- *  for the same reason: rows are per-VARIANT, so a reroll-heavy slot would otherwise spend the budget on
- *  swipes nobody can look at while an older SELECTED variant still on screen went dark). Homed here so the
- *  wire ceiling, the domain's clamp and the client's ask are one number. */
-export const CHAT_REACTION_SLOT_WINDOW = 200;
 
 /** ONE emoji's chip on one variant — the Discord grouping, computed at read.
  *
@@ -94,11 +86,6 @@ export interface ChatReactionsView {
  *  the ToolDefinition, the attach contribution and every test spell it from here. */
 export const CHAT_REACT_TOOL_NAME = "react";
 
-/** The stored segment snippet's cap (chars, over the span's TRIMMED text — kit `segmentSnippet`). Long
- *  enough to fingerprint a line against a same-speaker insert; short enough that a row is never a second
- *  copy of the message. */
-export const REACTION_SEGMENT_SNIPPET_MAX = 120;
-
 /** The wire bound for a speaker/character NAME argument on the reaction surfaces (the `toggleReaction`
  *  segment claim, the `react` tool's `character`/`toSpeaker`) — the `<speaker>` tag grammar's own cap
  *  (`SPEAKER_TAG_PAIR` tolerates up to 200 chars between the tags), so a name the span parser could have
@@ -124,27 +111,3 @@ type ReactToolValue = Omit<Extract<ReactAsCharacterResult, { readonly ok: true }
 export type ReactToolOutcome =
   | { readonly ok: true; readonly value: ReactToolValue }
   | { readonly ok: false; readonly error: Extract<ReactAsCharacterResult, { readonly ok: false }>["reason"] };
-
-/** The prompt-attribution loop's bounds (owner-tunable in shape; the tunable SURFACE is a recorded flip —
- *  these constants are the one built home).
- *  `MAX_PER_MESSAGE` = most-recent K reactions attributed per message (a brigaded message cannot blow the
- *  prompt budget); `CONTENT_CAP` = bodies past it skip re-segmentation (whole-message note only);
- *  `SLOT_WINDOW` = how many newest reacted slots the loop reads at all (recency is the loop's whole value —
- *  the model acknowledges what just happened). */
-export const REACTION_ATTRIBUTION_MAX_PER_MESSAGE = 8;
-export const REACTION_ATTRIBUTION_CONTENT_CAP = 32_000;
-export const REACTION_ATTRIBUTION_SLOT_WINDOW = 10;
-
-const messageReactionGroupSchema = z.strictObject({
-  variantId: typeIdSchema(ID_PREFIX.messageVariant),
-  segmentIndex: z.number().nullable(),
-  segmentSpeaker: z.string().nullable(),
-  segmentSnippet: z.string().nullable(),
-  emoji: reactionEmojiSchema,
-  reactorParticipantIds: z.array(typeIdSchema(ID_PREFIX.chatParticipant)).readonly(),
-}) satisfies z.ZodType<MessageReactionGroup>;
-
-export const chatReactionsViewSchema = z.strictObject({
-  reactionsEnabled: z.boolean(),
-  groups: z.array(messageReactionGroupSchema).readonly(),
-}) satisfies z.ZodType<ChatReactionsView>;

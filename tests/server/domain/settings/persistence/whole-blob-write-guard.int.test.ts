@@ -7,8 +7,8 @@
 // @subject packages/server/src/entry/http/export.ts
 // @subject packages/db/src/custom-types/index.ts
 import type { PortableExportNote } from "@orb/contracts/portability";
-import { PORTABLE_BACKUP_FORMAT, PORTABLE_EXPORT_CARRY, PORTABLE_USER_SETTINGS_ITEM } from "@orb/contracts/portability";
-import { APP_SETTINGS_SCHEMA_VERSION, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
+import { PORTABLE_BACKUP_FORMAT, PORTABLE_EXPORT_CARRY } from "@orb/contracts/portability";
+import { USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import type { VersionedParseFailure } from "@orb/contracts/versioned-config";
 import { VERSIONED_PARSE_FAILURES } from "@orb/contracts/versioned-config";
 import { settings, userSettings } from "@orb/db";
@@ -17,6 +17,7 @@ import { plantForeignSettingsBytes, readLibraryExport, signedInBox } from "@orb/
 import type { SQL } from "drizzle-orm";
 import { eq, sql } from "drizzle-orm";
 import { APP_SETTINGS_KEY } from "#server/domain/settings/contract/keys.ts";
+import { APP_SETTINGS_SCHEMA_VERSION, PORTABLE_USER_SETTINGS_ITEM } from "#server/domain/settings/substrate/index.ts";
 import { STORED_CONFIG_UNREADABLE } from "#server/primitives/stored-config/index.ts";
 
 // Text a truncated write leaves behind: no JSON parser reads it.

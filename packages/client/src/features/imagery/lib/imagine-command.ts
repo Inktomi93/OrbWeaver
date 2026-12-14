@@ -7,7 +7,7 @@
 // before any generation, so `/imagine you` never blind-spends.
 
 import type { PromptTemplateMode } from "@orb/contracts/imagery";
-import { MODE_TRIGGERS } from "@orb/contracts/imagery";
+import { MODE_TRIGGERS } from "./imagery.ts";
 
 /** The mode + seed prompt a `/imagine` invocation resolves to. */
 export interface ImagineArgs {

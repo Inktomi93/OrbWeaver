@@ -1,5 +1,4 @@
-import { testId } from "@orb/client/lib";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_APPEARANCE_SETTINGS, testId } from "@orb/client/lib";
 import { OPERATOR_TREE_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
 import { routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

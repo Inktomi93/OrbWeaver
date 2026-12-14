@@ -3,7 +3,6 @@
 // lower(name)) functional unique index surfaces a race as a constraint violation, classified into a
 // DomainConflictError.
 
-import { TAG_REFUSAL_CODE } from "@orb/contracts/tag";
 import { tags } from "@orb/db";
 import { isConstraintViolation } from "@orb/db/query";
 import { DomainConflictError, DomainOperationError } from "@orb/kit/errors";
@@ -11,6 +10,7 @@ import { normalizeTagName } from "@orb/kit/tag";
 import type { CreateTagParams } from "../contract/params.ts";
 import type { TagContext, TagService } from "../contract/service.ts";
 import { toTagView } from "../persistence/queries.ts";
+import { TAG_REFUSAL_CODE } from "../substrate/index.ts";
 
 export function createCreate(ctx: TagContext): TagService["createTag"] {
   return async (params: CreateTagParams) => {

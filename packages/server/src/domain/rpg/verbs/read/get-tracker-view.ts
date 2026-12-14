@@ -15,13 +15,13 @@
 // per-turn archive — there is no pre-floor row in it to withhold. `listJournal` is the rpg read that keeps
 // per-turn rows, and that is where the D16 floor lands.
 
-import { NEXT_TURN_PREVIEW } from "@orb/contracts/chat";
 import type { RpgTrackerView } from "@orb/contracts/rpg";
 import type { buildTrackerView } from "#src/domain/rpg/chat-ops/tracker-view.ts";
 import type { ReadGameVerdictParams } from "#src/domain/rpg/contract/params.ts";
 import type { RpgContext, RpgService } from "#src/domain/rpg/contract/service.ts";
 import { resolveMember } from "#src/domain/rpg/guard.ts";
 import { stripHiddenForViewer } from "#src/domain/rpg/substrate/hidden-spans.ts";
+import { NEXT_TURN_PREVIEW } from "#src/domain/rpg/substrate/rpg-ops.ts";
 
 /** The `chat-ops/` projection arrives from the composition root: a verb never imports a named subsystem
  *  (`domain-substrate-mediates-subsystems`, at any depth under `verbs/`). */

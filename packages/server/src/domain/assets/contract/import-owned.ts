@@ -1,6 +1,5 @@
-import type { ReadOwnedAssetBytes } from "@orb/contracts/assets";
-import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { AssetId, PluginId, SandboxWireId, UserId } from "@orb/kit/ids";
+import type { ReadOwnedAssetBytes, ResolveHostPrincipalOp } from "#src/ports/assets.ts";
 
 export interface OwnedAssetImportDeps<T> {
   readonly resolvePrincipal: ResolveHostPrincipalOp;

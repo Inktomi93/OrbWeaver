@@ -103,7 +103,7 @@ export interface CompiledRow {
   readonly model: RegExp | null;
   /** The row's id list, each id folded to its model key and lower case, so an id list matches every spelling a
    *  case-blind regex row does. A folded key is a lookup, not a served name. */
-  readonly ids: ReadonlySet<string> | null;
+  readonly ids: ReadonlySet<LookupText<ModelId>> | null;
 }
 
 /** What a resolver asks the row tiers with: the model (folded by the matcher) and the route it resolved on, or only

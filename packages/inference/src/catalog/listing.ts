@@ -12,16 +12,7 @@
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type { CatalogRefreshOutcome, CatalogSource, ModelCatalogEntry, ModelKind, ProviderDef, ProviderId } from "@orb/contracts/inference";
-import {
-  catalogSourceOf,
-  catalogWire,
-  DIALECT,
-  leadingRouteKey,
-  providerDialect,
-  serverFeaturesOf,
-  serverTypeRowOf,
-  TOOLS_PARAMETER,
-} from "@orb/contracts/inference";
+import { catalogWire, DIALECT, leadingRouteKey, providerDialect, serverFeaturesOf, serverTypeRowOf, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { authHeaders, deadlineSignal, fetchJson, judgesTheKey, keyCheckUrl, resolvedScrubSet, SERVER_READ_TIMEOUT_MS } from "#backends/http";
 import type { ListingDoor } from "#backends/wire";
 import {
@@ -38,7 +29,7 @@ import { curatedIdsFor, curatedKind, curatedRows } from "#capability";
 import type { ScrubbedListing, ScrubbedText } from "#contract";
 import { ownText } from "#contract";
 import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
-import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
+import { agentSdkCatalogEntries } from "../backends/agent-sdk/index.ts";
 import type { CatalogListingDeps, DetectArgs } from "../contract/catalog.ts";
 import { mintCatalogDial } from "../contract/catalog-dial.ts";
 import type { ProviderScrubSet } from "../contract/errors.ts";
@@ -46,6 +37,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { CatalogDraft, EndpointModel, MirrorWarm } from "../contract/runtime.ts";
 import { detectServer, ProxyModelNotLoaded, proxyUpstreamBase, proxyUpstreamUrl, rowDetectsServer, whileLoaded } from "./detect.ts";
 import { fetchEndpointModels } from "./endpoint.ts";
+import { catalogSourceOf } from "./providers.ts";
 import { listAnthropicModels, listGoogleModels } from "./readers/index.ts";
 
 /** A provider's curated rows: the whole of what the in-process runtime can run for it, named and described as
@@ -190,9 +182,11 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     const credential = await credentialFor(draft, provider, draft.secret.credentialId);
     // The daemon's listing is a joined warm: this caller's abort stops its wait, and ends the warm when no one else waits.
     const warmed = await deps.listAgentSdk({ ownerId: draft.principal.userId, credential, provider }, draft.signal);
-    return warmed.ok
-      ? listingOf(warmed.value.map(agentSdkCatalogEntry), doorOf(provider, NO_PROVIDER_SECRETS))
-      : { listed: false, reason: quotedText(warmed.reason, NO_PROVIDER_SECRETS) };
+    if (!warmed.ok) {
+      return { listed: false, reason: quotedText(warmed.reason, NO_PROVIDER_SECRETS) };
+    }
+    const door = doorOf(provider, NO_PROVIDER_SECRETS);
+    return listingOf(agentSdkCatalogEntries(warmed.value, door), door);
   };
 
   // A wire whose backend lists under a saved credential, and whose own reader takes a key typed before anything is saved.

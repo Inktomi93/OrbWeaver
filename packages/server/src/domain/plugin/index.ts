@@ -66,6 +66,7 @@ export { createDistributedPluginApplier } from "./seeder/distributed.ts";
 export { createExamplePluginSeeder } from "./seeder/showcase.ts";
 export { createPluginService } from "./service.ts";
 export { buildConfirmedActRunner } from "./substrate/confirmed-act.ts";
+export { PLUGIN_FRAME_DOC_PREFIX, PLUGIN_FRAME_MINT_BODY_MAX_BYTES } from "./substrate/frame.ts";
 // The pack tool uses the install validator so authored bundles satisfy the same entry, size and manifest checks.
 // PluginBundle stays substrate-owned; external callers consume the validated manifest.
 export { parseBundle } from "./substrate/manifest.ts";
@@ -83,8 +84,10 @@ export {
 export { createShowcaseVersionReader } from "./substrate/showcase-version.ts";
 export { createSnippetGate } from "./substrate/snippet-gate.ts";
 export { createPluginSurfaceStateStore, createSurfaceStatePublisher } from "./substrate/surface-state.ts";
+export { PLUGIN_COMMAND_ARGS_MAX } from "./substrate/ui.ts";
 export { createUiHostCallGate } from "./substrate/ui-host-call-gate.ts";
 export { createPluginUiOutbox } from "./substrate/ui-outbox.ts";
+export { pluginBundleReviewSchema } from "./substrate/view.ts";
 export { pluginToolWireNameRenames, pluginToolWireNameRenamesRefused } from "./substrate/wire-name-renames.ts";
 export { buildPluginQuietLlm } from "./verbs/quiet-llm.ts";
 export { createPluginRegistrarOps } from "./verbs/registrar-ops.ts";

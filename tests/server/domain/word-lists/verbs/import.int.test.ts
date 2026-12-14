@@ -4,9 +4,10 @@
 // merge keeps what the list held and replace does not, and every row a phrase list cannot hold is counted by why. Text
 // that is not the format it names is refused, and the list it named is unchanged.
 import type { WordImportFormat, WordImportSkip } from "@orb/contracts/word-lists";
-import { WORD_EFFECT_BAN, WORD_EFFECT_DEFAULT, WORD_IMPORT_FORMATS, WORD_LIST_REFUSAL_CODE, WORD_PHRASE_MAX } from "@orb/contracts/word-lists";
+import { WORD_EFFECT_BAN, WORD_EFFECT_DEFAULT, WORD_IMPORT_FORMATS, WORD_PHRASE_MAX } from "@orb/contracts/word-lists";
 import { expect, test } from "@orb/testkit/node";
 import { principal } from "@orb/testkit/node/helpers";
+import { WORD_LIST_REFUSAL_CODE } from "#server/domain/word-lists/contract/errors.ts";
 
 const LONG = "x".repeat(WORD_PHRASE_MAX + 1);
 

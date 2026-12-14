@@ -70,8 +70,3 @@ const providerAvailabilityObjectSchema = z.strictObject({
 export interface ProviderAvailability extends z.infer<typeof providerAvailabilityObjectSchema> {}
 
 export const providerAvailabilitySchema: z.ZodType<ProviderAvailability> = providerAvailabilityObjectSchema;
-
-export const sendAvailabilitySchema = z.discriminatedUnion("available", [
-  z.strictObject({ available: z.literal(true) }),
-  z.strictObject({ available: z.literal(false), cause: unavailableCauseSchema }),
-]) satisfies z.ZodType<SendAvailability>;

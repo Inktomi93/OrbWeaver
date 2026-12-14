@@ -40,7 +40,6 @@
 // A frame whose plugin holds no proxyable grant still gets the one-word refusal for every call, from the server.
 
 import type { PluginFrameCall, PluginSurfaceAnchor } from "@orb/contracts/plugin";
-import { PLUGIN_FRAME_CALL_REFUSED, PLUGIN_FRAME_CALLS_IN_FLIGHT_MAX, parsePluginFrameCall, pluginFrameResultMessage } from "@orb/contracts/plugin";
 import type { ChatId, PluginId } from "@orb/kit/ids";
 import { SandboxFrame, useSandboxTheme } from "@orb/ui/sandbox-frame";
 import type { ReactElement } from "react";
@@ -48,6 +47,7 @@ import { useRef } from "react";
 import { FrameFaultNotice } from "#components";
 import { usePluginFrameMint } from "#data";
 import { usePluginHostCall } from "../hooks/use-plugin-host-call.ts";
+import { PLUGIN_FRAME_CALL_REFUSED, PLUGIN_FRAME_CALLS_IN_FLIGHT_MAX, parsePluginFrameCall, pluginFrameResultMessage } from "../lib/frame.ts";
 import { pluginSurfaceName } from "../lib/plugin-panel-copy.ts";
 import type { PluginShellPresentation } from "./plugin-surface-shell.tsx";
 import { PluginSurfaceShell } from "./plugin-surface-shell.tsx";

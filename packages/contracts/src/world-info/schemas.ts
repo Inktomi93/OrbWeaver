@@ -355,8 +355,6 @@ export type WiBusEvent =
 
 export const worldBookIdInputSchema = z.strictObject({ bookId: typeIdSchema(ID_PREFIX.worldBook) });
 
-export const worldEntryIdInputSchema = z.strictObject({ entryId: typeIdSchema(ID_PREFIX.worldEntry) });
-
 export const worldInfoCharacterInputSchema = z.strictObject({ characterId: typeIdSchema(ID_PREFIX.character) });
 
 export const worldInfoPersonaInputSchema = z.strictObject({ personaId: typeIdSchema(ID_PREFIX.persona) });

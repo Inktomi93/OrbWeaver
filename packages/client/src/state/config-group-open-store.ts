@@ -7,8 +7,8 @@
 // retired/older ids are harmless dead entries dropped on the next toggle.
 
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
-import { isConfigGroupId } from "@orb/contracts/settings-catalog";
 import { isPlainObject } from "@orb/kit/guards";
+import { isConfigGroupId } from "#lib";
 import { createPersistedStore } from "./create-persisted-store.ts";
 
 interface ConfigGroupOpenState {

@@ -18,7 +18,8 @@
 //
 // getLogBySlug answers `null` for a slug the caller holds no plugin under, whoever else holds one.
 
-import type { PluginInstance, PluginLogView, PluginTrialOutcome, PluginTrialRegistrations } from "@orb/contracts/plugin";
+import type { PluginInstance, PluginLogView, PluginTrialRegistrations } from "@orb/contracts/plugin";
+import type { PluginTrialOutcome } from "#src/ports/plugin.needs.ts";
 import type { GetLogBySlugParams, TrialRunParams } from "../contract/params.ts";
 import type { PluginContext, PluginService } from "../contract/service.ts";
 import { getByOwnerSlug } from "../persistence/plugins.ts";

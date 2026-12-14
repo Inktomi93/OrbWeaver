@@ -10,7 +10,6 @@
 
 import { blobUrl } from "@orb/contracts/assets";
 import type { AppearanceSettings, BackgroundLibraryEntry } from "@orb/contracts/settings";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { pickKeys } from "@orb/kit/objects";
 import { Button } from "@orb/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
@@ -25,7 +24,7 @@ import { ConfigTeachScope, QueryBoundary, SettingRow, SettingRowGroup } from "#c
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { AutosaveSession } from "#forms/editor";
 import { createAutosaveEntityForm, SectionSaveStatus } from "#forms/editor";
-import { appearanceDependenciesSet } from "#lib";
+import { appearanceDependenciesSet, DEFAULT_APPEARANCE_SETTINGS } from "#lib";
 import { useUpdateBackground } from "../hooks/use-appearance-mutations.ts";
 import { ADD_BACKGROUND_NAME, BACKGROUND_UNPICKED_REASON, OWNED_BACKGROUND_NAME } from "../lib/app-shell-names.ts";
 import { BACKGROUND_BLUR_LABEL, BACKGROUND_FIT_LABEL, BACKGROUND_IMAGE_NAME } from "../lib/appearance-background-labels.ts";

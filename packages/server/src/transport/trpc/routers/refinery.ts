@@ -8,12 +8,8 @@
 import {
   applyAsCopyResultSchema,
   applyFieldsResultSchema,
-  iterateResultSchema,
-  preflightResultSchema,
   REFINERY_SCHEMA_DESCRIPTION_MAX,
   refinableFieldSchema,
-  refineryForgeArmSchema,
-  refineryGuidanceSchema,
   refineryRewriteFieldSchema,
   refineryRewriteSheetSchema,
   refineryRunViewSchema,
@@ -24,14 +20,20 @@ import {
   refinerySessionSummarySchema,
   refinerySessionViewSchema,
   refineryStageConfigPatchSchema,
-  refineryStageSchema,
   refineryTestResultSchema,
-  schemaForgeResultSchema,
 } from "@orb/contracts/refinery";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { boundedJsonObjectSchema } from "@orb/kit/json";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
+import {
+  iterateResultSchema,
+  preflightResultSchema,
+  refineryForgeArmSchema,
+  refineryGuidanceSchema,
+  refineryStageSchema,
+  schemaForgeResultSchema,
+} from "#domain/refinery";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const acceptedFieldSchema = z.strictObject({

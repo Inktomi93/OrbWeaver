@@ -24,9 +24,9 @@
 // `chat_regex_scripts` statements come back UNEXECUTED for the caller's batch (the `CopyHandoffBooks` seam,
 // verbatim).
 
-import type { CopyHandoffRegexScriptsArgs } from "@orb/contracts/regex";
 import type { StatementToken } from "@orb/db/wiring";
 import type { ChatId, UserId } from "@orb/kit/ids";
+import type { CopyHandoffRegexScriptsArgs } from "#src/ports/regex.ts";
 
 /** The UNEXECUTED `chat_regex_scripts` delete the handoff swap commits (D64): every script attached to
  *  `chatId` that `hostUserId`, the incoming host, does not own leaves the room. It runs after the copy

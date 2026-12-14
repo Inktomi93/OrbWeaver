@@ -29,17 +29,15 @@ import { CHAT_PROSE_SLOTS } from "#chat";
 import { DISCOVERY_PROSE_SLOTS } from "#discovery";
 import { IMAGERY_PROSE_SLOTS } from "#imagery";
 import { PRESET_GREETING_TRANSFORM_PROSE_SLOTS, PRESET_PROSE_SLOTS, PRESET_REWRITE_TOGGLE_PROSE_SLOTS } from "#preset";
-import type { ProseHome, ProseOverride, ProseOverrides, ProseResolution, ProseSlotDef, ProseSlotId } from "#prose-slot";
-import { hasProseToken, isProseSlotId, PROSE_SLOT_IDS, proseOverBy, proseOverrideFromLegacy, resolveProseFrom, spliceProseTokens } from "#prose-slot";
+import type { ProseOverrides, ProseResolution, ProseSlotDef, ProseSlotId } from "#prose-slot";
+import { PROSE_SLOT_IDS, resolveProseFrom, spliceProseTokens } from "#prose-slot";
 import { REFINERY_PROSE_SLOTS } from "#refinery";
 import { RPG_PROSE_SLOTS } from "#rpg";
 
-export type { ProseHome, ProseOverride, ProseOverrides, ProseResolution, ProseSlotDef, ProseSlotId } from "#prose-slot";
+export type { ProseOverride, ProseOverrides, ProseResolution, ProseSlotDef, ProseSlotId } from "#prose-slot";
 export {
   isProseSlotId,
-  PROSE_COUNTER_AT,
   PROSE_MAX_CHARS,
-  proseOverBy,
   proseOverridesSchema,
   proseOverridesViewSchema,
 } from "#prose-slot";
@@ -58,12 +56,6 @@ export const PROSE_SLOTS: Record<ProseSlotId, ProseSlotDef> = {
   ...RPG_PROSE_SLOTS,
 };
 
-/** The slots a host edits in the Prose settings section — every `home:"user"` slot, each stored in
- *  `UserSettings.prose`, the image-prompt instructions included. DERIVED from the registry, never hand-listed: a
- *  new user-home slot table row reaches the editor the same commit it lands, so a slot can never be authored but
- *  unreachable from the client. */
-export const USER_PROSE_SLOT_IDS: readonly ProseSlotId[] = PROSE_SLOT_IDS.filter((id) => PROSE_SLOTS[id].home === "user");
-
 /** The preset-home slots whose override is the `promptConfig.guidedActions.*.prompt` / `formatStrings.*`
  *  field (adapted, never re-homed). They are edited in the preset Templates tab through those fields, so
  *  the `promptConfig.prose` blob must not offer them a second door. */
@@ -79,30 +71,6 @@ const PRESET_PROSE_SLOT_IDS: readonly ProseSlotId[] = PROSE_SLOT_IDS.filter(
 const PRESET_PROSE_SLOT_ID_SET: ReadonlySet<ProseSlotId> = new Set(PRESET_PROSE_SLOT_IDS);
 export function isPresetProseSlotId(id: string): id is ProseSlotId {
   return PRESET_PROSE_SLOT_ID_SET.has(id as ProseSlotId);
-}
-
-/** Merge the per-home override blobs into the ONE home-agnostic bag `resolveProse` reads.
- *
- *  Each source is FILTERED TO THE SLOTS THAT ACTUALLY HOME THERE, which is what makes this a merge and not a
- *  cascade (D132 clause D): a key can only survive from its own storage, so two homes carrying the same id cannot
- *  produce a precedence question — the wrong one is dropped, never "loses". That also means a stale key left
- *  in a blob by a re-home is inert rather than quietly authoritative from the storage it no longer belongs to.
- *
- *  Absent/`{}` sources contribute nothing, so a caller that threads none of them gets the shipped defaults
- *  byte-for-byte — the default-identity discipline, unchanged. */
-export function composeProse(sources: Readonly<Partial<Record<ProseHome, ProseOverrides | undefined>>>): ProseOverrides {
-  const out: Record<string, ProseOverride | undefined> = {};
-  for (const [home, overrides] of Object.entries(sources)) {
-    if (overrides === undefined) {
-      continue;
-    }
-    for (const [id, override] of Object.entries(overrides)) {
-      if (override !== undefined && isProseSlotId(id) && PROSE_SLOTS[id].home === home) {
-        out[id] = override;
-      }
-    }
-  }
-  return out;
 }
 
 /** Host edit BEATS shipped default, two rungs, no cascade (D132 clause A) — the REGISTRY-KEYED door onto the
@@ -173,43 +141,4 @@ export interface ProseFooterState {
    * until the author trims it themselves.
    */
   readonly over: number;
-}
-
-/** `value` is the LIVE field text; `stored` is the persisted override (for the version the edit was authored
- *  against). A field the host has emptied reads as Default whatever is still stored — the next save clears it,
- *  and the placeholder already shows what will take over. */
-export function proseFooterState(id: ProseSlotId, value: string, stored: ProseOverride | undefined): ProseFooterState {
-  const slot = PROSE_SLOTS[id];
-  const trimmed = value.trim();
-  const isDefault = trimmed.length === 0;
-  return {
-    isDefault,
-    stale: !isDefault && stored !== undefined && stored.text === trimmed && stored.baseVersion < slot.version,
-    // A required macro/token is only meaningful against text the host actually wrote — the shipped default
-    // carries them all by construction. `{{name}}`-shaped entries are recognised by `hasProseToken` (the
-    // SAME whitespace-tolerant, case-insensitive splice `spliceProseTokens` fills) — a raw `.includes` here
-    // would report `{{ note }}`/`{{Note}}` as missing when the splice fills them fine (the borrowed-recognizer
-    // bug, see `hasProseToken`'s header). Bare literal tokens (no braces) stay a plain substring check.
-    missing: isDefault ? [] : [...slot.requiredMacros, ...slot.requiredTokens].filter((token) => !tokenPresent(trimmed, token)),
-    // NOT gated on `isDefault`: an empty field is under the cap by construction, so the guard would be
-    // decoration — and `proseOverBy` already measures the trimmed bytes that actually get stored.
-    over: proseOverBy(value),
-  };
-}
-
-const BRACED_TOKEN = /^\{\{(.+)\}\}$/;
-
-/** Is `token` present in `text`? `{{name}}`-shaped tokens defer to `hasProseToken` (the splice's own
- *  recognizer); everything else is a plain substring check (JSON/XML-shaped `requiredTokens` carry no
- *  macro semantics to tolerate whitespace in). */
-function tokenPresent(text: string, token: string): boolean {
-  const braced = BRACED_TOKEN.exec(token);
-  const name = braced?.[1];
-  return name !== undefined ? hasProseToken(text, name) : text.includes(token);
-}
-
-/** Build a one-key override record from a legacy bare-string field, for the adapted slots. */
-export function legacyProseOverrides(id: ProseSlotId, text: string | undefined): ProseOverrides {
-  const override = proseOverrideFromLegacy(text);
-  return override === undefined ? {} : { [id]: override };
 }

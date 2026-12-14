@@ -16,6 +16,7 @@ export { createPromptTransformIndex } from "./engine/prompt-transforms.ts";
 export { migratePluginToolWireNames } from "./persistence/migrate-plugin-tool-wire-names.ts";
 export { createRuleOwnedBy } from "./persistence/rule-owned.ts";
 export { createAutomationService } from "./service.ts";
+export { AUTOMATION_FIRES_LIST_MAX_LIMIT, buddyFireViewSchema } from "./substrate/index.ts";
 // B10 — the saved-cast capture belt: roster-preset's compose seam injects this so a cast stores only
 // bags the catalogue itself validated (chat-scope only, full descriptor resolution). One home for the
 // knob law; the caller never re-derives it.

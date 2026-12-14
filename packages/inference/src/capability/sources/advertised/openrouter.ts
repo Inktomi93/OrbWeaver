@@ -17,17 +17,10 @@
 // so the list narrows a curated statement and never widens one. No upstream pin is read, so a route that pins one still folds every upstream.
 
 import type { AttemptCite, ModelCatalogEntry, ReasoningCapability, RerankCapability, SamplingCapability, ToolChoiceForm } from "@orb/contracts/inference";
-import {
-  generationInputOf,
-  LOGPROB_DEPTH_MAX,
-  LOGPROBS_PARAMETER,
-  PARALLEL_TOOL_CALLS_FIELD,
-  parseModalities,
-  refusedToolCells,
-  STRUCTURED_OUTPUTS_PARAMETER,
-  TOOL_CHOICE_PARAMETER,
-  TOOLS_PARAMETER,
-} from "@orb/contracts/inference";
+import { generationInputOf, LOGPROB_DEPTH_MAX, PARALLEL_TOOL_CALLS_FIELD, TOOLS_PARAMETER } from "@orb/contracts/inference";
+import { LOGPROBS_PARAMETER, STRUCTURED_OUTPUTS_PARAMETER, TOOL_CHOICE_PARAMETER } from "#src/capability/catalog.ts";
+import { refusedToolCells } from "#src/capability/features.ts";
+import { parseModalities } from "#src/capability/modalities.ts";
 import type { AdvertisedStatement, GenerationPatch, Stated } from "#src/contract/capability.ts";
 import { LEAF_PICKS } from "#src/contract/capability.ts";
 import { effortLevelsOf, isModelEffortLevel, listedKnobs, MIN_OUTPUT_TOKENS, samplingFromOr, schemaShapes } from "./shared.ts";

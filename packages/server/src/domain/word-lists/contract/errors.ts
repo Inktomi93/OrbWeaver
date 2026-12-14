@@ -1,7 +1,5 @@
 // Typed word-lists errors. A list that is missing and one that is another owner's are one answer: every read is
 // owner-scoped in its WHERE, so neither error is a foreign-existence oracle.
-
-import { WORD_LIST_REFUSAL_CODE } from "@orb/contracts/word-lists";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
 import type { WordListId } from "@orb/kit/ids";
 
@@ -19,6 +17,13 @@ export class WordListNameConflictError extends DomainConflictError {
     this.name = this.constructor.name;
   }
 }
+
+/** Why a word-list write was refused: the list would pass its cap, phrases moved to their own list, or an unreadable file. */
+export const WORD_LIST_REFUSAL_CODE = {
+  importUnreadable: "word_import_unreadable",
+  moveToSelf: "word_list_move_to_self",
+  tooLarge: "word_list_too_large",
+} as const;
 
 /** A write that would leave a list past `WORD_LIST_ENTRIES_MAX` phrases. */
 export class WordListTooLargeError extends DomainOperationError {

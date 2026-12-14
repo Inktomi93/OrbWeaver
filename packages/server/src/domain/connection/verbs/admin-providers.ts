@@ -18,21 +18,14 @@
 //   user's connection or key still names, whichever admin removed the old row (Tier-3b-Providers §11.12, D17).
 
 import type { AdminProviderPatch, AdminProviderView, ProviderDef, ProviderDefInput, ProviderId, ProviderRoute } from "@orb/contracts/inference";
-import {
-  builtinProvider,
-  CONNECTION_LABEL_SEPARATOR,
-  CONNECTION_OP_CODES,
-  isPluginProviderId,
-  providerDefSchema,
-  routeAnswers,
-  sameRouteMatch,
-} from "@orb/contracts/inference";
+import { builtinProvider, CONNECTION_LABEL_SEPARATOR, CONNECTION_OP_CODES, isPluginProviderId, providerDefSchema } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import { showsLookalikeOf } from "@orb/kit/handle-key";
 import type { UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { anyConnectionNamesProvider, fetchAdminProviderRow, listAdminProviderRows } from "../persistence/provider-rows.ts";
+import { routeAnswers, sameRouteMatch } from "../substrate/admin-provider.ts";
 import { requireAdmittedUrl } from "../substrate/admission.ts";
 
 type AdminProviderVerbs = Pick<ConnectionService, "listAdminProviders" | "createAdminProvider" | "updateAdminProvider" | "removeAdminProvider">;

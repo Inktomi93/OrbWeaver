@@ -5,7 +5,7 @@
 // first, capped at the newest drawings; each drawing keeps the place it was drawn in, so none renumbers when the oldest
 // drops off or an earlier drawing is deleted; and a switched-off instance lists nothing.
 
-import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
+import { BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
 import { assets, buddyDrawnSheets } from "@orb/db";
 import type { AssetId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -14,6 +14,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makeAssetBytes, seedAsset } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
+import { BUDDY_DRAWN_PETS_MAX } from "#server/domain/buddy/substrate/index.ts";
 
 const DRAW_GAP_MS = 1000;
 

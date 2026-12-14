@@ -4,8 +4,8 @@
 
 import { everyMember, isPlainObject } from "@orb/kit/guards";
 import { isObjectRootSchema, ROOT_COMBINATORS } from "@orb/kit/json-schema";
-import type { StructuredVehicle, WireSchemaLimits, WireSchemaMode } from "./wire-subset.ts";
-import { DEF_MAP_KEYWORDS, LONG_ENUM_VALUES, NAME_MAP_KEYWORDS, OBJECT_TYPE, requiredNamesOf, scrubWireSchema, WIRE_SUBSETS } from "./wire-subset.ts";
+import type { StructuredVehicle, scrubWireSchema, WireSchemaLimits, WireSchemaMode } from "./wire-subset.ts";
+import { DEF_MAP_KEYWORDS, LONG_ENUM_VALUES, NAME_MAP_KEYWORDS, OBJECT_TYPE, requiredNamesOf } from "./wire-subset.ts";
 
 // A grammar ceiling's kind, in the order {@link countWireSchemas} reports them.
 const WIRE_SCHEMA_CEILINGS = [
@@ -52,19 +52,7 @@ const NO_VEHICLE_CAUSES = [
   "tools-unsupported",
   "tools-with-reasoning",
 ] as const;
-type NoVehicleCause = (typeof NO_VEHICLE_CAUSES)[number];
-
-const NO_VEHICLE_REASON: Readonly<Record<NoVehicleCause, string>> = {
-  "tools-unsupported": "this model's selected API route does not support tool calls",
-  "tools-with-reasoning": "tool calls on this API route require reasoning effort none; choose none or a route that supports tools with reasoning",
-  unsupported: "this model takes neither structured output nor tool calls",
-  "assistant-prefill":
-    "structured output cannot be used on a turn that ends with a prefilled assistant message, and this model has no tool calls to carry it instead",
-  "tools-without-native":
-    "this model has no native structured output, and a turn that offers its own tools cannot also carry the structured answer as a tool call",
-  "tools-with-prefill":
-    "structured output cannot be used on a turn that ends with a prefilled assistant message, and a turn that offers its own tools cannot carry the structured answer as a tool call instead",
-};
+export type NoVehicleCause = (typeof NO_VEHICLE_CAUSES)[number];
 
 interface NoVehicleViolation extends ViolationOrigin {
   readonly kind: "no-vehicle";
@@ -80,31 +68,6 @@ interface VendorRefusedViolation extends ViolationOrigin {
 /** One reason a structured request cannot go out as asked. */
 export type WireSchemaViolation = CeilingViolation | RefusedKeywordViolation | PathViolation | NoVehicleViolation | VendorRefusedViolation;
 
-/** One violation as an operator-facing phrase. */
-export function describeWireSchemaViolation(violation: WireSchemaViolation): string {
-  switch (violation.kind) {
-    case "refused-keyword":
-      return `${violation.keyword} at ${violation.path === "" ? "the root" : violation.path} is not expressible under ${violation.mode}`;
-    case "root-not-object":
-      return `the root is not an object, which ${violation.mode} requires`;
-    case "ambiguous-null":
-      return `${violation.path} is both optional and nullable, so absent and null would collide under ${violation.mode}`;
-    case "no-vehicle":
-      return NO_VEHICLE_REASON[violation.cause];
-    case "vendor-refused":
-      return `the provider refused the schema (${violation.rule})`;
-    case "optional-props":
-    case "union-props":
-    case "strict-tools":
-    case "object-props":
-    case "depth":
-    case "enum-values":
-    case "name-chars":
-    case "long-enum-chars":
-      return `${violation.kind} ${violation.count} over the limit of ${violation.limit} (${violation.mode})`;
-  }
-}
-
 export interface WireSchemaCheck {
   readonly violations: readonly WireSchemaViolation[];
   /** Each schema as the mode puts it on the wire, in input order. */
@@ -116,17 +79,6 @@ export interface WireSchemaCheck {
 export interface StructuredSchemaTarget {
   readonly mode: WireSchemaMode;
   readonly limits: WireSchemaLimits | undefined;
-}
-
-/** The mode a check uses with no connection in hand: the hosted grammar, which names what a hosted wire strips and
- *  refuses nothing, so a schema that passes it can still be refused by one vendor's own mode. */
-export const HOSTED_COMMON_MODE = "hosted-common" satisfies WireSchemaMode;
-
-/** The ceilings that bind a model: the named mode's documented defaults with the capability's own overrides merged
- *  over them field by field. `undefined` when neither states one. */
-export function effectiveStructuredLimits(limitsFrom: WireSchemaMode | undefined, overrides: WireSchemaLimits | undefined): WireSchemaLimits | undefined {
-  const base = limitsFrom === undefined ? undefined : WIRE_SUBSETS[limitsFrom].limits;
-  return base === undefined && overrides === undefined ? undefined : { ...base, ...overrides };
 }
 
 interface SchemaWeight {
@@ -297,19 +249,4 @@ export function scrubViolations(scrub: ReturnType<typeof scrubWireSchema>, mode:
     ...scrub.ambiguousPaths.map((path): WireSchemaViolation => ({ kind: "ambiguous-null", mode, path })),
     ...(needsObjectRoot ? objectRootViolations(scrub.schema, mode) : []),
   ];
-}
-
-/** Does one request's grammar-compiled schemas, scrubbed for `mode`, carry only what the mode expresses and fit
- *  `limits`? The planner's check, and the one a preflight runs over a connection's target. */
-export function checkWireSchema(schemas: readonly Record<string, unknown>[], mode: WireSchemaMode, limits: WireSchemaLimits | undefined): WireSchemaCheck {
-  const reshapes = WIRE_SUBSETS[mode].requireAllAsNullable;
-  const scrubs = schemas.map((schema) => scrubWireSchema(schema, mode));
-  const violations = [
-    ...scrubs.flatMap((scrub) => scrubViolations(scrub, mode, reshapes)),
-    ...countWireSchemas(
-      scrubs.map((scrub) => scrub.schema),
-      { mode, limits, strictTools: 0 },
-    ),
-  ];
-  return { violations, wire: scrubs.map((scrub) => scrub.schema) };
 }

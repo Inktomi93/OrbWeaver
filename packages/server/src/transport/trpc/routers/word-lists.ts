@@ -3,23 +3,25 @@
 
 import { portableTextFileSchema } from "@orb/contracts/portability";
 import {
-  createWordListInputSchema,
   importWordsInputSchema,
   importWordsPreviewSchema,
   importWordsResultSchema,
+  wordListSummarySchema,
+  wordListUsageSchema,
+  wordListViewSchema,
+  wordStatusResultSchema,
+} from "@orb/contracts/word-lists";
+import { strictTwin } from "@orb/kit/zod-schema";
+import { z } from "zod";
+import {
+  createWordListInputSchema,
   moveWordsInputSchema,
   removeWordsInputSchema,
   renameWordListInputSchema,
   updateWordListInputSchema,
   wordListIdInputSchema,
-  wordListSummarySchema,
-  wordListUsageSchema,
-  wordListViewSchema,
   wordStatusInputSchema,
-  wordStatusResultSchema,
-} from "@orb/contracts/word-lists";
-import { strictTwin } from "@orb/kit/zod-schema";
-import { z } from "zod";
+} from "#domain/word-lists";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 export const wordListsRouter = t.router({

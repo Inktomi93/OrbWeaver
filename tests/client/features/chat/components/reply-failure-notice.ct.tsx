@@ -8,7 +8,6 @@
 
 import {
   ADJUSTED_KNOB_NAMES,
-  CONNECTION_FIXABLE_FAILURE_REASONS,
   EMPTY_GENERATION_CAUSE,
   EMPTY_GENERATION_OP_CODE,
   PROMPT_TRANSFORM_ABORTED_OP_CODE,
@@ -16,10 +15,9 @@ import {
   PROVIDER_FAILURE_REASON_PREFIX,
   promptTransformRefusalSentence,
   RATE_LIMIT_RESETS_AT_DETAIL_KEY,
-  UNCOMPOSABLE_FAILURE_REASON,
 } from "@orb/contracts/chat";
-import type { ChatApi, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
-import { CHAT_APIS, CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS, OPENAI_PROVIDER_ID, SAMPLER_KNOBS, SERVER_TYPE_ROWS } from "@orb/contracts/inference";
+import type { ChatApi, GenerationCapability, ReasoningChannel, SamplerKnob } from "@orb/contracts/inference";
+import { CHAT_APIS, CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS, DIALECT, SAMPLER_KNOBS, SERVER_TYPE_ROWS, WIRE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { ChatId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -48,6 +46,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import type { Page } from "@playwright/test";
+import { CONNECTION_FIXABLE_FAILURE_REASONS } from "#client/features/chat/lib/bus.ts";
 import { CHAT_MESSAGE_INPUT_NAME, CHAT_SEND_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
 import { COMPOSER_GENERATE_REPLY_NAME, guidedControlName } from "#client/features/chat/lib/composer-menu-names.ts";
 import { VARIANT_GENERATE_NAME } from "#client/features/chat/lib/message-action-names.ts";
@@ -63,6 +62,7 @@ import {
 import { STOP_SENDING_TOOLS_NAME, samplerRefusedLine, stopSendingSamplerName, TOOLS_REFUSED_LINE } from "#client/features/chat/lib/server-fact-copy.ts";
 import { OPEN_PARAMS_NAME } from "#client/features/chat/lib/warning-notice.ts";
 import { CHAT_API_LABELS } from "#client/lib/provider-labels.ts";
+import { UNCOMPOSABLE_FAILURE_REASON } from "#contracts/chat/bus.ts";
 import type { ChatRoomShellStory } from "./_chat-room-shell-stories.tsx";
 
 const STORY = "tests/client/features/chat/components/_chat-room-shell-stories/ChatRoomShellStory";
@@ -544,49 +544,44 @@ test("a swipe that ends on the output limit says so on the composer line, where 
   await expect(page.locator(TOAST)).toHaveCount(0);
 });
 
-// A turn no route composes, refused by the server before it dials. The room offers its characters the reaction tool, and
-// the host's chat connection is OpenAI's gpt-6-sol pinned to Chat Completions, which carries tool calls only with
-// thinking off while the model thinks by default; its Responses route carries both. The single-route control is the
-// user's own server stating that its tools need thinking off, which leaves no protocol to switch to.
-const PINNED_API = "chat-completions" satisfies ChatApi;
-const AUTO_API = "responses" satisfies ChatApi;
+// A turn no route composes, refused by the server before it dials. The host's chat connection is the user's own server,
+// whose model thinks by default, pinned to Responses on a route that states the OpenRouter reasoning block, a channel the
+// Responses body has no field for; its Chat Completions route carries the thinking as an effort word. The single-route
+// control offers only that Responses route, which leaves no protocol to switch to.
+const PINNED_API = "responses" satisfies ChatApi;
+const AUTO_API = "chat-completions" satisfies ChatApi;
+const MISFIT_CHANNEL = "openrouter-block" satisfies ReasoningChannel;
 const WIDTHS = [
   { label: "phone", viewport: { width: 390, height: 844 }, touch: true },
   { label: "desktop", viewport: { width: 1280, height: 900 }, touch: false },
 ] as const;
 
-/** Bind the host's chat to a connection the reaction tool and the model's thinking collide on, and offer that tool. */
+/** Bind the host's chat to its own server pinned to a route whose reasoning channel the pinned protocol cannot carry;
+ *  `pinned` keeps the Chat Completions route beside it, else the misfit route is the server's only one. */
 async function uncomposableChat(root: Harness, pinned: boolean): Promise<UserConnectionId> {
   const host = await root.internalCallerFor(root.ownerId);
-  const connection = pinned
-    ? await host.connection.create({
-        providerId: OPENAI_PROVIDER_ID,
-        credentialId: null,
-        baseUrl: null,
-        model: "gpt-6-sol",
-        api: PINNED_API,
-        label: "Pinned",
-        declared: { kind: "generation", server: { detectServer: false } },
-      })
-    : await host.connection.create({
-        providerId: CUSTOM_OPENAI_PROVIDER_ID,
-        credentialId: null,
-        baseUrl: CORPUS_PROVIDER_ENDPOINT,
-        model: CORPUS_TEXT_MODEL,
-        label: "Own server",
-        declared: {
-          kind: "generation",
-          server: { detectServer: false },
-          generation: {
-            input: ["text"],
-            context: { window: 32_000 },
-            reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
-            tools: { parallel: true, requiresReasoningOff: true },
-          },
-        },
-      });
+  const misfit = { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: [PINNED_API] } as const;
+  const carrier = { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: [AUTO_API] } as const;
+  const connection = await host.connection.create({
+    providerId: CUSTOM_OPENAI_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    api: PINNED_API,
+    label: pinned ? "Pinned" : "Own server",
+    declared: {
+      kind: "generation",
+      server: { detectServer: false },
+      generation: {
+        input: ["text"],
+        context: { window: 32_000 },
+        reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"], defaultEffort: "medium" },
+      },
+      ownRoutes: pinned ? [carrier, misfit] : [misfit],
+      routes: [{ route: { wire: WIRE.openaiCompat, api: PINNED_API, path: null }, features: { reasoningChannel: MISFIT_CHANNEL } }],
+    },
+  });
   await host.connection.setBinding({ task: "chat", connectionId: connection.id });
-  await host.settings.updateUserSettingsSection({ section: "chat", patch: { charactersCanReact: true } });
   return connection.id;
 }
 

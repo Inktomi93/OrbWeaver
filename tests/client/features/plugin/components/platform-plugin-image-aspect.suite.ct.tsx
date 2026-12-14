@@ -1,10 +1,11 @@
 // Installed declarations exercise the real image renderer and owner-scoped CAS resolver. Only the
 // broken-media case replaces the blob HTTP response; omitted aspect remains an intrinsic-size control.
 import { spawn } from "node:child_process";
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { blobUrl } from "@orb/contracts/assets";
 import type { PluginImageNode, PluginSurfaceNode } from "@orb/contracts/plugin";
 import { PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { AssetId } from "@orb/kit/ids";
 import { settledBox } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";

@@ -10,32 +10,23 @@ import {
   BUDDY_OWN_SHEET_ROWS,
   BUDDY_SESSION_NAME_MAX,
   BUDDY_SNAPSHOT_KINDS,
-  buddyCompanionViewSchema,
   buddyDrawnPetSchema,
-  buddyExampleSchema,
   buddyFeedInputSchema,
-  buddyGreetingSchema,
   buddyHatchFormSchema,
   buddyHatchLockSchema,
-  buddyHatchMirrorRowSchema,
   buddyHatchPackResultSchema,
   buddyHatchRowDrawSchema,
   buddyHatchRunViewSchema,
   buddyHatchTraceInputSchema,
   buddyHatchTraceReadSchema,
-  buddyLimitSchema,
-  buddyMemoryViewSchema,
   buddyPetSchema,
-  buddyRuleProposalViewSchema,
-  buddySettingsSectionSchema,
   buddyTraceInputSchema,
-  buddyTraceReadSchema,
 } from "@orb/contracts/buddy";
 import { tokenProvenanceSchema, toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
-import { connectionDraftCheckSchema, modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
+import { modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
 import type { PluginBudgetUse, PluginOwnerBudgets } from "@orb/contracts/plugin";
-import { pluginBundleReviewSchema, pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
+import { pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
 import { pageDirectionShape } from "@orb/contracts/rpc";
 import { appSettingsSchema } from "@orb/contracts/settings";
 import { buddyBuildWorkloadParams, workloadRefSchema } from "@orb/contracts/workloads";
@@ -66,7 +57,18 @@ import {
   BUDDY_HOST_COMMANDS,
   BUDDY_MERGE_FROM,
   BUDDY_SNAPSHOT_AUTHORS,
+  buddyCompanionViewSchema,
+  buddyExampleSchema,
+  buddyGreetingSchema,
+  buddyHatchMirrorRowSchema,
+  buddyLimitSchema,
+  buddyMemoryViewSchema,
+  buddyRuleProposalViewSchema,
+  buddySettingsSectionSchema,
+  buddyTraceReadSchema,
 } from "#domain/buddy";
+import { connectionDraftCheckSchema } from "#domain/connection";
+import { pluginBundleReviewSchema } from "#domain/plugin";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);

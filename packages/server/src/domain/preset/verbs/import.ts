@@ -19,9 +19,8 @@
 import type { ImportAnswer } from "@orb/contracts/import";
 import { clipImportText, importNoteLine } from "@orb/contracts/import";
 import type { ImportPresets, PresetImportFile, PresetImportOutcome } from "@orb/contracts/preset";
-import { OWNED_PRESET_KIND, parsePresetFile, presetContentKey } from "@orb/contracts/preset";
-import type { RegexScriptCard, RegexScriptRefusal } from "@orb/contracts/regex";
-import { regexScriptCardContentKey } from "@orb/contracts/regex";
+import { OWNED_PRESET_KIND, parsePresetFile } from "@orb/contracts/preset";
+import type { RegexScriptCard } from "@orb/contracts/regex";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { PresetId, UserId } from "@orb/kit/ids";
@@ -30,8 +29,11 @@ import { nextFreeName } from "@orb/kit/strings";
 import { readPresetFileScripts } from "#domain/preset/codec";
 import { getLog } from "#foundation/observability";
 import { mapYielding } from "#primitives/abort";
+import type { RegexScriptRefusal } from "#src/ports/regex.ts";
 import type { PresetContext } from "../contract/service.ts";
 import { insertPreset, listOwned } from "../persistence/queries.ts";
+import { presetContentKey } from "../substrate/index.ts";
+import { regexScriptCardContentKey } from "../substrate/schemas.ts";
 
 const PRESET_IMPORT = "preset.import";
 const PRESET_ENTITY = "preset";

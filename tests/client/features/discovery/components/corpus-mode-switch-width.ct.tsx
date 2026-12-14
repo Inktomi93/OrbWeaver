@@ -1,7 +1,7 @@
 // On a phone the Corpus mode switch that heads Content (the Insights landing, where the list is off screen) starts and ends on the
 // Content pane's own inline edges, the ones the dashboard under it keeps; it takes no inset of its own.
-import { CORPUS_MODE_LABELS, testId } from "@orb/client/lib";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { CORPUS_MODE_LABELS, DEFAULT_APPEARANCE_SETTINGS, testId } from "@orb/client/lib";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

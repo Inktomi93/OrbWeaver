@@ -2,11 +2,7 @@
 // runtime's `ConnectionStore` and `BindingStore` ports carry them, and the tables in `packages/db/src/schema/connection.ts`
 // mirror them. Secrets never ride here: a row references its credential by id; the runtime resolves the secret through
 // its own port at call time.
-
-// Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-import type { ModelId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { nextFreeLabel } from "@orb/kit/strings";
 import { z } from "zod";
 import { chatApiSchema } from "./apis.ts";
 import { declaredCapabilitySchema } from "./capability/override.ts";
@@ -15,8 +11,6 @@ import { BINDING_ACTOR_KINDS } from "./connection-ref.ts";
 import { modelIdSchema } from "./model-schema.ts";
 import { promptCacheSettingsSchema } from "./prompt-cache.ts";
 import { providerIdSchema } from "./provider-id.ts";
-import type { ProviderDef } from "./provider-schema.ts";
-import { CONNECTION_LABEL_SEPARATOR, providerConnectionName } from "./providers.ts";
 import { routableTaskSchema } from "./tasks.ts";
 
 /** A custom endpoint's request and response transforms that hold for every route of its server: a closed object, one
@@ -55,18 +49,6 @@ export type ConnectionApi = z.infer<typeof connectionApiSchema>;
 export const MODEL_CHECKS = ["listed", "unlisted", "unchecked"] as const;
 export type ModelCheck = (typeof MODEL_CHECKS)[number];
 export const modelCheckSchema = z.enum(MODEL_CHECKS) satisfies z.ZodType<ModelCheck>;
-
-/** The label a new connection is filed under: the typed one, else `<provider label> · <model>`, suffixed ` (2)`,
- *  ` (3)`… until it collides with none of the owner's `taken` labels. */
-export function mintConnectionLabel(
-  provider: Pick<ProviderDef, "id" | "label" | "baseUrl">,
-  model: ModelId,
-  taken: readonly string[],
-  explicit: string | undefined,
-): string {
-  const typed = explicit?.trim() ?? "";
-  return nextFreeLabel(typed === "" ? `${providerConnectionName(provider)}${CONNECTION_LABEL_SEPARATOR}${model}` : typed, taken);
-}
 
 export const userConnectionSchema = z
   .object({

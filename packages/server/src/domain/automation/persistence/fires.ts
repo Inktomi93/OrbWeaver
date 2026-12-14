@@ -5,7 +5,7 @@
 // filters it before projection. `detail` is any JSON object (`FireView["detail"]`).
 
 import type { AutomationFireOutcome, BuddyFireView, FireView, RuleOrigin } from "@orb/contracts/automation";
-import { AUTOMATION_CHAT_MAX_FIRES_PER_HOUR, AUTOMATION_OWNER_BUDGET_DEFAULTS, automationActionsSchema } from "@orb/contracts/automation";
+import { AUTOMATION_CHAT_MAX_FIRES_PER_HOUR, AUTOMATION_OWNER_BUDGET_DEFAULTS } from "@orb/contracts/automation";
 import type { Db } from "@orb/db";
 import { automationFires, automationRules } from "@orb/db";
 import type { AwaitableBatchStmt } from "@orb/db/query";
@@ -13,6 +13,7 @@ import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { AutomationFireId, AutomationRuleId, ChatId, UserId } from "@orb/kit/ids";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { automationActionsSchema } from "../substrate/index.ts";
 import { stampRuleFiredAfterReservationStatement } from "./rules.ts";
 
 const DEFAULT_FIRE_LIMIT = 50;

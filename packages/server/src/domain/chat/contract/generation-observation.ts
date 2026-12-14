@@ -1,6 +1,6 @@
-import type { BeginGenerationObservationOp, GenerationObservationParent, MessageView, RoomClaim } from "@orb/contracts/chat";
+import type { MessageView, RoomClaim } from "@orb/contracts/chat";
 import type { GenerationUsageLeg } from "@orb/contracts/inference";
-import type { ApplyStatsDelta, StatsDelta } from "@orb/contracts/stats";
+import type { StatsDelta } from "@orb/contracts/stats";
 import type { Db, messages, messageVariants } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { DbAssemblyInput } from "@orb/db/wiring";
@@ -8,6 +8,8 @@ import type { GenerationObservationCallback } from "@orb/inference";
 import type { ChatId, MessageId, MessageVariantId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { SQL } from "drizzle-orm";
+import type { BeginGenerationObservationOp, GenerationObservationParent } from "#src/ports/chat.needs.ts";
+import type { ApplyStatsDelta } from "#src/ports/spend.ts";
 import type { ChatStatsBatchWiring } from "./stats-batch.ts";
 
 export interface GenerationObservationContext {

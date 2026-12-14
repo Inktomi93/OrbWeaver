@@ -6,11 +6,11 @@
 // @subject packages/server/src/domain/import/workload-contributions.ts
 
 import { ST_SETTINGS_FILE } from "@orb/contracts/import";
-import { STATS_REBUILD_ATTEMPTS } from "@orb/contracts/stats";
 import type { WorkloadId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { HeldDb, ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshHeldDb, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
+import { STATS_REBUILD_ATTEMPTS } from "#server/domain/stats/substrate/index.ts";
 import { admit, CHAT, cardPng, harness, settings } from "./_st-tree-door.ts";
 
 // The rebuild's replace batch opens with this guard: it rewrites the owner's canon version only while the snapshot

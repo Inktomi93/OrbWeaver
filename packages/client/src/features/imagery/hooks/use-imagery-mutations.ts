@@ -8,11 +8,11 @@
 // THE WIRE (`trpc.imagery.*` / `trpc.chat.*`) — the sanctioned §12 channel, never a `#features` import.
 
 import { MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
-import { imageRefusalCausesOf } from "@orb/contracts/inference";
 import type { inferInput, inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
 import { createEntityMutation } from "#data";
 import { trpcErrorDetailString, trpcErrorReason } from "#lib";
+import { imageRefusalCausesOf } from "../lib/image-refusal.ts";
 import { imageRefusalToast } from "../lib/image-refusal-copy.ts";
 import { GENERATE_FAILED_TOAST, IMAGINE_SUBJECTS_WITHHELD_TOAST } from "../lib/imagine-names.ts";
 

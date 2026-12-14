@@ -44,7 +44,7 @@
 // no route failed. See the `upsertLoreEntry` applier.
 
 import type { SuggestionCardDetail } from "@orb/contracts/automation";
-import { ANALYSIS_GUIDANCE_MAX, ANALYSIS_REWRITE_MAX, ANALYSIS_SCORE_MAX } from "@orb/contracts/automation";
+import { ANALYSIS_GUIDANCE_MAX, ANALYSIS_SCORE_MAX } from "@orb/contracts/automation";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
@@ -70,6 +70,7 @@ import {
   ANALYSIS_FRESH_WINDOW_MESSAGES,
   ANALYSIS_MESSAGE_CHAR_CAP,
   ANALYSIS_PROTECT_TAIL,
+  ANALYSIS_REWRITE_MAX,
   ANALYSIS_SETTLED_SLICE_MAX,
   buildAnalysisPayloadSchema,
   isSettledThrough,

@@ -1,4 +1,3 @@
-import { identityKey } from "@orb/contracts/chat";
 import type { ChatId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Row, Stack } from "@orb/ui/layout";
@@ -32,6 +31,7 @@ import {
 import type { HistoryFailure, HistoryFetchView } from "../lib/history-failures.ts";
 import { dismissHistoryFailure, noHistoryFailures, observeHistoryFetch, pressAsked, pressLost, shownHistoryFailure } from "../lib/history-failures.ts";
 import type { TranscriptEdges } from "../lib/move-neighbours.ts";
+import { identityKey } from "../lib/producers.ts";
 import {
   CHAT_HISTORY_BEGINNING,
   CHAT_HISTORY_PAGER_HINT,

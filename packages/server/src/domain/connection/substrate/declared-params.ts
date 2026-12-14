@@ -15,13 +15,13 @@ import {
   bodyKeyNameIssue,
   CONNECTION_OP_CODES,
   declaredCapabilityWriteSchema,
-  hostedServerParamsText,
   MAX_PARAM_KEY_LENGTH,
-  paramKeyOwner,
   SAMPLER_KNOBS,
   samplerKeyOwner,
 } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
+import { paramKeyOwner } from "./modelled-knobs.ts";
+import { hostedServerParamsText } from "./override.ts";
 
 /** How a refusal names each owner but a knob, which it names by the knob's own label. */
 const OWNER_TEXT: Readonly<Record<Exclude<BodyKeyOwner["kind"], "knob">, string>> = {

@@ -164,7 +164,7 @@ export const PRESET_PROSE_SLOTS = {
 // it is excluded from the `promptConfig.prose` editable set). These have no legacy field — their storage
 // IS `promptConfig.prose` — so they must land in `PRESET_PROSE_SLOT_IDS`, which is what opens their
 // Templates-tab door the same commit they land (each has a `TEMPLATE_DEFS` row; two-sided coverage is
-// asserted in `tests/contracts/prose/preset-storage.contract.test.ts`).
+// asserted in `tests/server/domain/chat/substrate/preset-storage.contract.test.ts`).
 //
 // `macros: "none"` for the whole cohort: a fragment is joined into the steer that becomes
 // `{{input}}` inside the guided template, and `{{input}}` is ZWSP-neutralized — so a `{{user}}` written into
@@ -369,16 +369,6 @@ export const PRESET_GREETING_TRANSFORM_PROSE_SLOTS = {
     fires: 'The greeting studio with "They/them" picked — joined into the greeting steer.',
   },
 } as const satisfies Readonly<Record<ProseSlotIdUnder<"preset.greetingTransform">, ProseSlotDef>>;
-
-/** `formatStrings` key → slot id. The ONE map every `formatStrings` reader funnels through (`turn.ts`'s
- *  nudges, the assembler's `wiFormat`), so no reader can re-spell an id or re-spell a fallback. */
-export const PRESET_FORMAT_SLOT_IDS = {
-  continueNudge: "preset.format.continueNudge",
-  impersonateNudge: "preset.format.impersonateNudge",
-  responseNudge: "preset.format.responseNudge",
-  wiFormat: "preset.format.wiFormat",
-  newChatMarker: "preset.format.newChatMarker",
-} as const satisfies Record<string, ProseSlotId>;
 
 /** The compaction-steering slot id. A single slot (not a keyed family like guided/format), so a plain const
  *  rather than a map — but it is a legacy-ADAPTED preset slot for the same reason they are: the

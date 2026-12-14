@@ -9,7 +9,7 @@
 // voice. No line the familiar said before is ever sent to a model.
 
 import type { BuddyEvent, BuddyMood, BuddyPet, BuddyReactionSource, BuddyStats } from "@orb/contracts/buddy";
-import { BUDDY_EVENT_DEFS, BUDDY_REACTION_FORMAT_NAME, BUDDY_REACTION_LINE_MAX, buddyPackLines } from "@orb/contracts/buddy";
+import { BUDDY_EVENT_DEFS, BUDDY_REACTION_LINE_MAX } from "@orb/contracts/buddy";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { ProviderError, StructuredOutputError } from "@orb/inference";
@@ -20,6 +20,7 @@ import type { BuddyContext } from "../contract/service.ts";
 import { dominantStat } from "./companion.ts";
 import type { BuddyConnection } from "./connection.ts";
 import { usageOf } from "./connection.ts";
+import { BUDDY_REACTION_FORMAT_NAME, buddyPackLines } from "./index.ts";
 import { postureIntent } from "./preset-intent.ts";
 import { AWAY_STORIES, HELD_LINES, REACTION_LINES } from "./reaction-pools.ts";
 import { runSideTurn } from "./side-turn.ts";

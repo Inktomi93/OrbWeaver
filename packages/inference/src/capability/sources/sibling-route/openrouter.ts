@@ -11,9 +11,10 @@
 // or dashed spelling of the same generation) is estimated.
 
 import type { AttemptCite, ModelCatalogEntry } from "@orb/contracts/inference";
-import { generationInputOf, parseModalities } from "@orb/contracts/inference";
+import { generationInputOf } from "@orb/contracts/inference";
 import type { LookupText, ModelId } from "@orb/kit/ids";
 import { findSiblingModel } from "#identity";
+import { parseModalities } from "#src/capability/modalities.ts";
 import type { GenerationPatch, SiblingStatement } from "#src/contract/capability.ts";
 
 /** Where every sibling-route statement can be checked: the OpenRouter models API the persisted snapshot is read from. */

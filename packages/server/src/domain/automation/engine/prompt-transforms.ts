@@ -12,7 +12,6 @@
 // registered so a removed/disabled rule's transform is deregistered without touching the plugin host's rows.
 
 import type { AutomationCelEnv } from "@orb/contracts/automation";
-import { automationActionsSchema } from "@orb/contracts/automation";
 import type { PromptTransform } from "@orb/contracts/chat";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
@@ -22,6 +21,7 @@ import type { PromptTransformIndex, PromptTransformIndexDeps, RuleRow } from "..
 import { holdsChatHostAuthority } from "../guard.ts";
 import { loadEnabledTurnStartedRules, recordRuleError } from "../persistence/rules.ts";
 import { evaluatePredicate, ruleClock } from "../substrate/dry-run.ts";
+import { automationActionsSchema } from "../substrate/index.ts";
 import { renderArmTemplate } from "../substrate/macro-render.ts";
 import { buildCelEnv } from "./cel-env.ts";
 

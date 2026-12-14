@@ -13,14 +13,7 @@
 
 import type { AssetKind } from "@orb/contracts/assets";
 import type { GlobalSettingList, GlobalSettingView, UserSettings, UserSettingsView } from "@orb/contracts/settings";
-import {
-  appSettingsConfig,
-  GLOBAL_SETTING_VALUE_PREVIEW_CHARS,
-  GLOBAL_SETTINGS_LIST_LIMIT,
-  parseUserSettings,
-  USER_SETTINGS_SCHEMA_VERSION,
-  userSettingsConfig,
-} from "@orb/contracts/settings";
+import { GLOBAL_SETTING_VALUE_PREVIEW_CHARS, GLOBAL_SETTINGS_LIST_LIMIT, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import { BACKGROUND_UNAVAILABLE_OP_CODE } from "@orb/contracts/theme";
 import type { Db } from "@orb/db";
 import { assets, settings, userSettings } from "@orb/db";
@@ -35,7 +28,9 @@ import { jsonValueSchema } from "@orb/kit/json";
 import type { SQL } from "drizzle-orm";
 import { and, count, eq, exists, inArray, sql } from "drizzle-orm";
 import { requireIntactStoredConfig, STORED_CONFIG_REFUSALS } from "#primitives/stored-config";
+import { parseUserSettings, userSettingsConfig } from "../codec/user-settings.ts";
 import { APP_SETTINGS_KEY } from "../contract/keys.ts";
+import { appSettingsConfig } from "../substrate/index.ts";
 
 /** Read this user's typed/defaulted UserSettings. A never-touched account returns parsed defaults with no
  *  write (updatedAt: 0). A config write materializes the row through guarded insertion.

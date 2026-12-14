@@ -14,7 +14,6 @@
 // constraint that keeps `PortableEntity.exportAll` signal-free in `@orb/contracts/portability`.
 
 import type {
-  ActiveWorkloadRow,
   ModelCallCount,
   PriorStageCount,
   ReportProgress,
@@ -28,6 +27,7 @@ import type {
 } from "@orb/contracts/workloads";
 import type { AdmittedFunder, UserId } from "@orb/kit/ids";
 import type { z } from "zod";
+import type { ActiveWorkloadRow } from "#src/ports/workloads.ts";
 
 /**
  * ONE domain-contributed job. The params/result TYPES are authored in the OWNING domain's contracts module

@@ -7,13 +7,9 @@
 // caller passes in (chat passes the {@link ChatMembership} it loaded — the guards never read chat's db).
 // Authorization is re-evaluated per call; the decision is never cached back onto the Principal.
 
-import type { IsAdmin, IsOwner, RequireAdmin, RequireOwner } from "@orb/contracts/admin";
 import type {
   AgentAction,
-  AgentStanding,
   AgentVerdict,
-  Can,
-  CanAgent,
   ChatAction,
   ChatMembership,
   GlobalAction,
@@ -25,6 +21,7 @@ import type {
 import { isHostRole, userRoleSatisfies } from "@orb/contracts/identity";
 import { DomainForbiddenError } from "@orb/kit/errors";
 import { participantRoleValue, userRoleValue } from "#primitives/role-data/decode";
+import type { AgentStanding, Can, CanAgent, IsAdmin, IsOwner, RequireAdmin, RequireOwner } from "#src/ports/guards.ts";
 
 /** Target validity for the immutable bootstrap owner, not a caller-privilege decision. */
 export function isBootstrapOwnerRole(role: UserRoleState): boolean {

@@ -29,10 +29,11 @@
 // An account receives a card once; the seed ledger keeps a card the user deleted from coming back.
 
 import type { CreateCharacterInput } from "@orb/contracts/character";
-import { AUTHORED_CARD_CREATOR, characterHandleSchema } from "@orb/contracts/character";
+import { characterHandleSchema } from "@orb/contracts/character";
 import { INTERNAL_SEED_TAG_NAMES } from "@orb/contracts/tag";
 import type { CharacterHandle } from "@orb/kit/ids";
 import type { SeedCard } from "../contract/seeder.ts";
+import { AUTHORED_CARD_CREATOR } from "../substrate/index.ts";
 
 export const WELCOME_ASSISTANT_HANDLE = characterHandleSchema.parse("charlotte");
 

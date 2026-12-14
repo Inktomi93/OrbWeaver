@@ -1,5 +1,3 @@
-import type { FilterOwnedAssetIdsOp, ResolveAssetHashOp } from "@orb/contracts/assets";
-import type { LoadGlobalVariablesOp } from "@orb/contracts/automation";
 import type { CharacterCard, FindSyntheticGroupCharacterOp, MintSyntheticGroupCharacterOp } from "@orb/contracts/character";
 import type {
   AssembleContext,
@@ -16,26 +14,17 @@ import type {
   HistoryFloorSeq,
   InvitePreview,
   LiveOnlyChatBusEvent,
-  LoadHostChatBookEntries,
-  MemoryDigestInput,
   MemoryItemKey,
   MemoryView,
-  ParticipantData,
   PlanGameBirthOp,
   ReadChatUserMacrosOp,
   RegisterPromptTransformOp,
-  ResolveCharacterTagsOp,
   ResolveChatProseOp,
   ResolveGmSeatHolderKindOp,
   ResolvePresetOverrideOp,
   ResolveReasoningHostOnlyOp,
-  ResolveRegexSources,
-  ResolveSeatDecoOp,
-  ResolveSeatDecosOp,
   RpgGatherWithTools,
   RpgUserCommitOp,
-  StoreSegmentParams,
-  TeachingContribution,
   TurnInitiator,
   TurnRetrievalEvents,
   UnregisterPromptTransformOp,
@@ -43,17 +32,13 @@ import type {
 import type { DatabankPassage } from "@orb/contracts/databank";
 import type { ResolveCharacterDistillatesOp } from "@orb/contracts/discovery";
 import type { EmbeddingsPruneBlocksOp, MemoryEmbedSpace, ResolveMemoryEmbedSpaceOp } from "@orb/contracts/embeddings";
-import type { Can, Principal, ResolveHandleOp, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { Principal, ResolveHandleOp, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GeneratePicturePrompt, ImageAspectRatio, ImageryWarning, SizePresetName } from "@orb/contracts/imagery";
 import type { BindingActor, SendAvailability } from "@orb/contracts/inference";
 import type { NotificationEvent, PresenceView } from "@orb/contracts/notifications";
-import type { ResolveConnectedPersonaOp, ResolveCurrentPersonaOp, ResolveDefaultPersonaOp, ResolveUserPublicsOp } from "@orb/contracts/persona";
-import type { PluginMacroDefs, PluginMacroNames } from "@orb/contracts/plugin";
-import type { ChoiceBlockSpec, ResolveUtilityPresetParams, RolePresetParams, UserIntent } from "@orb/contracts/preset";
-import type { CopyHandoffRegexScriptsArgs, CountHandoffRegexScripts } from "@orb/contracts/regex";
-import type { CancelStateRoundsOp } from "@orb/contracts/rpg";
-import type { MemoryQueryOptions, ResolveCorpusSourceState, ScoredBlock } from "@orb/contracts/search";
-import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
+import type { ResolveConnectedPersonaOp } from "@orb/contracts/persona";
+import type { ChoiceBlockSpec, RolePresetParams, UserIntent } from "@orb/contracts/preset";
+import type { MemoryQueryOptions, ScoredBlock } from "@orb/contracts/search";
 import type { CopyHandoffBooksArgs, CountHandoffBooks } from "@orb/contracts/world-info";
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -82,6 +67,28 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, IanaTimeZone } from "@orb/kit/time";
 import type { TestKeyRegex } from "@orb/kit/world-info";
 import type { AuditWiring } from "#foundation/observability";
+import type { FilterOwnedAssetIdsOp, ResolveAssetHashOp } from "#src/ports/assets.ts";
+import type { LoadGlobalVariablesOp } from "#src/ports/automation.needs.ts";
+import type {
+  LoadHostChatBookEntries,
+  MemoryDigestInput,
+  ResolveCharacterTagsOp,
+  ResolveRegexSources,
+  ResolveSeatDecoOp,
+  ResolveSeatDecosOp,
+  StoreSegmentParams,
+  TeachingContribution,
+} from "#src/ports/chat.needs.ts";
+import type { ParticipantData } from "#src/ports/chat.ts";
+import type { Can } from "#src/ports/guards.ts";
+import type { ResolveCurrentPersonaOp, ResolveDefaultPersonaOp } from "#src/ports/persona.ts";
+import type { PluginMacroDefs, PluginMacroNames } from "#src/ports/plugin.needs.ts";
+import type { ResolveUtilityPresetParams } from "#src/ports/preset.needs.ts";
+import type { CopyHandoffRegexScriptsArgs, CountHandoffRegexScripts } from "#src/ports/regex.ts";
+import type { CancelStateRoundsOp } from "#src/ports/rpg.needs.ts";
+import type { ResolveCorpusSourceState } from "#src/ports/search.ts";
+import type { ResolveUserPublicsOp } from "#src/ports/sessions.ts";
+import type { MaterializeBackgroundOp } from "#src/ports/settings.needs.ts";
 import type { ChatAccountingContext } from "./accounting-context.ts";
 import type { ActiveTurns } from "./active-turns.ts";
 import type { SpeakerArbiter, SpeakerReranker } from "./arbitration.ts";

@@ -19,11 +19,11 @@ import {
   NOTIFICATION_KIND_GROUP,
   notificationDeliveryKey,
   notificationLeafId,
-  notificationSectionId,
 } from "@orb/contracts/settings-catalog";
 import type { SelectOption } from "@orb/ui/select/items";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
+import { notificationSectionId } from "./notifications.ts";
 
 export function deliveryKindLabel(type: NotificationType): string {
   return NOTIFICATION_KIND_COPY[type].label;

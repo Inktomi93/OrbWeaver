@@ -18,12 +18,12 @@
 // down in a finally — never `listChats()[0]` on the shared DB.
 
 import { characterHandleSchema } from "@orb/contracts/character";
-import { GROUP_OUTPUT_LABELS } from "@orb/contracts/chat";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import type { Page } from "@playwright/test";
 import { CHAT_CONTEXT_TAB_LABELS } from "#client/features/chat/lib/chat-context-tab-labels.ts";
 import { CHAT_STOP_NAME, CHAT_STOPPING_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
 import { CHAT_ADD_CHARACTER_NAME, CHAT_ADD_CHARACTER_PLACEHOLDER, memberRemoveName } from "#client/features/chat/lib/members-names.ts";
+import { GROUP_OUTPUT_LABELS } from "#client/features/chat/lib/metadata.ts";
 import {
   assistantRows,
   characterChipNames,

@@ -1,8 +1,8 @@
-import { WORKLOAD_RUN_ACCOUNT_REFUSAL_SENTENCES } from "@orb/contracts/workloads";
 import type { inferInput } from "@trpc/tanstack-react-query";
 import type { SectionPatchVars, Trpc } from "#data";
 import { createEntityMutation } from "#data";
 import { trpcErrorReason } from "#lib";
+import { WORKLOAD_RUN_ACCOUNT_REFUSAL_SENTENCES } from "../lib/admission.ts";
 
 // The Workloads pane's mutations, one createEntityMutation per verb. None are busDriven: the workload
 // verbs emit on the workloads progress bus (the `workloads` ROOM on the tab's one socket), not either mapped invalidation

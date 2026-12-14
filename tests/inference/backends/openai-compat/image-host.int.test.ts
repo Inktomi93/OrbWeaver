@@ -3,20 +3,14 @@
 // A built-in row whose service answers images on another host than chat names that host beside the row, and the image
 // call goes there with the row's key. The host comes only from the built-in row's id, so a Custom connection on the
 // same chat base URL, or a plugin row under the same name, keeps its own base URL.
-import {
-  builtinImageBaseUrl,
-  CUSTOM_OPENAI_PROVIDER_ID,
-  GENERATION_FLOOR,
-  LITEROUTER_PROVIDER_ID,
-  OPENROUTER_PROVIDER_ID,
-  WARNING_CODE,
-} from "@orb/contracts/inference";
+import { CUSTOM_OPENAI_PROVIDER_ID, GENERATION_FLOOR, LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { ProviderError, ProviderExecutor, Resolved } from "@orb/inference";
 import { errorChainMessages, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { resolvedFor } from "@orb/testkit/node/helpers";
 import { z } from "zod";
+import { builtinImageBaseUrl } from "#inference/plan/providers.ts";
 import { settledProviderError } from "../../conformance/runtime.fixtures.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";
 

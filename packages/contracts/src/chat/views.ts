@@ -3,22 +3,15 @@
 import type { CharacterId, ChatInjectionId, MessageVariantId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { MacroSourceRef, UserMacroInputDef } from "@orb/kit/macro";
-import { MACRO_SOURCE_KINDS } from "@orb/kit/macro";
 import type { ParticipantRole } from "@orb/kit/message-author";
 import { z } from "zod";
 import type { ChoiceBlockSpec, TemplateDefId, UserMacroValues } from "#preset";
-import { choiceBlockSchema, guidedActionKindSchema, promptConfigSchema, userMacroSchema, userMacroValuesSchema } from "#preset";
-import { proseSlotIdSchema } from "#prose-slot";
 import type { AssembledPrompt, AssembleTrace, AssemblyBudgetPreview, ChatInjection } from "./assemble.ts";
-import { assembledPromptSchema, assembleTraceSchema, assemblyBudgetPreviewSchema, chatInjectionSchema } from "./assemble.ts";
 import type { TurnAbortReason } from "./bus.ts";
-import { TURN_ABORT_REASONS } from "./bus.ts";
 import type { ChatDetail } from "./detail.ts";
-import { chatDetailSchema } from "./detail.ts";
 import type { ChatListCursor } from "./listing.ts";
 import { chatListCursorSchema } from "./listing.ts";
 import type { MessageView } from "./messages.ts";
-import { messageViewSchema } from "./messages.ts";
 import { participantRoleSchema } from "./roster.ts";
 import type { ChatRowFields } from "./row.ts";
 import { chatRowShape } from "./row.ts";
@@ -129,7 +122,7 @@ export interface AssemblyPreview {
 /** One ACTION template resolved against a bound chat (`previewActionTemplates`). NON-exported:
  *  its ONE consumer is {@link ActionTemplatesPreview}, which carries it across the wire (the `matrix.ts`
  *  idiom — a second exported name for the same row would be dead surface). */
-interface ActionTemplatePreview {
+export interface ActionTemplatePreview {
   /** The `TEMPLATE_DEFS` row this resolution belongs to — the readout keys its rows off the SAME registry
    *  the Actions list renders from, so a new template needs no new field here. */
   readonly id: TemplateDefId;
@@ -169,7 +162,7 @@ export type ChatVariables = Record<string, string>;
  *  schema is pinned assignable to it), so the pane renders each control off the ONE input vocabulary.
  *  NON-exported (the `matrix.ts` idiom): its ONE consumer is {@link UserMacroPicksView}, which carries it
  *  across the wire — a second exported name for the same row would be dead surface (knip RED). */
-interface UserMacroPickDef {
+export interface UserMacroPickDef {
   readonly name: string;
   readonly description: string;
   readonly inputs: readonly UserMacroInputDef[];
@@ -272,53 +265,4 @@ export const chatListPageSchema = z.strictObject({
   totalCount: z.number(),
   viewerLastTurnAt: z.number().nullable(),
 }) satisfies z.ZodType<ChatListPage>;
-export const chatLineageViewSchema = z.strictObject({
-  chain: z.array(chatSummarySchema).readonly(),
-}) satisfies z.ZodType<ChatLineageView>;
-export const messageVariantSummarySchema = z.strictObject({
-  variantId: typeIdSchema(ID_PREFIX.messageVariant),
-  idx: z.number(),
-}) satisfies z.ZodType<MessageVariantSummary>;
-export const assemblyPreviewSchema: z.ZodType<AssemblyPreview> = z.strictObject({
-  prompt: assembledPromptSchema,
-  trace: assembleTraceSchema,
-  budget: assemblyBudgetPreviewSchema,
-});
-const templateDefIdSchema = z.union([
-  guidedActionKindSchema,
-  promptConfigSchema.shape.formatStrings.unwrap().keyof(),
-  proseSlotIdSchema,
-]) satisfies z.ZodType<TemplateDefId>;
-const actionTemplatePreviewSchema = z.strictObject({ id: templateDefIdSchema, resolved: z.string() }) satisfies z.ZodType<ActionTemplatePreview>;
-export const actionTemplatesPreviewSchema: z.ZodType<ActionTemplatesPreview> = z.strictObject({
-  identity: z.strictObject({ user: z.string() }),
-  templates: z.array(actionTemplatePreviewSchema).readonly(),
-});
-export const chatInjectionViewSchema = chatInjectionSchema.extend({ id: typeIdSchema(ID_PREFIX.chatInjection) }) satisfies z.ZodType<ChatInjectionView>;
-export const chatVariablesSchema = z.record(z.string(), z.string()) satisfies z.ZodType<ChatVariables>;
-const macroInputSchema = userMacroSchema.shape.inputs.unwrap().element;
-const macroInputViewSchema = macroInputSchema
-  .strict()
-  .extend({ options: z.array(macroInputSchema.shape.options.unwrap().element.strict()).readonly() }) satisfies z.ZodType<UserMacroInputDef>;
-const userMacroPickDefSchema = z.strictObject({
-  name: z.string(),
-  description: z.string(),
-  inputs: z.array(macroInputViewSchema).readonly(),
-  source: z.enum(MACRO_SOURCE_KINDS),
-}) satisfies z.ZodType<UserMacroPickDef>;
-export const userMacroPicksViewSchema = z.strictObject({
-  macros: z.array(userMacroPickDefSchema).readonly(),
-  values: userMacroValuesSchema,
-}) satisfies z.ZodType<UserMacroPicksView>;
-export const variablePicksViewSchema = z.strictObject({
-  variables: z.array(choiceBlockSchema.strict().extend({ options: z.array(choiceBlockSchema.shape.options.element.strict()) })).readonly(),
-  values: chatVariablesSchema,
-}) satisfies z.ZodType<VariablePicksView>;
-export const turnOutcomeSchema = z.strictObject({
-  messages: z.array(messageViewSchema).readonly(),
-  aborted: z.boolean(),
-  abortReason: z.enum(TURN_ABORT_REASONS).optional(),
-}) satisfies z.ZodType<TurnOutcome>;
-export const startChatResultSchema = z.strictObject({ chat: chatDetailSchema, opening: turnOutcomeSchema.nullable() }) satisfies z.ZodType<StartChatResult>;
-export const forkResultSchema = z.strictObject({ chat: chatDetailSchema }) satisfies z.ZodType<ForkResult>;
 export const reapResultSchema = z.strictObject({ reaped: z.number() }) satisfies z.ZodType<ReapResult>;

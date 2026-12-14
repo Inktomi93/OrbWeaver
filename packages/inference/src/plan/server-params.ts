@@ -6,10 +6,10 @@
 // has no declaration here and is never sent.
 
 import type { DeclaredParam, DeclaredParamValue, Task } from "@orb/contracts/inference";
-import { declaredParamValueOf } from "@orb/contracts/inference";
 import type { JsonObject } from "@orb/kit/json";
 import type { ChatRequest } from "../contract/chat.ts";
 import type { OfferedRoute, OfferedRoutes, Resolved, UnpinnedRoutes } from "../contract/resolved.ts";
+import { declaredParamValueOf } from "./override.ts";
 
 /** The body fields `params` send under `values`, by body key. */
 function serverParamBodyOf(params: readonly DeclaredParam[], values: Readonly<Record<string, DeclaredParamValue>> | undefined): JsonObject {

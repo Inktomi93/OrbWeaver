@@ -5,11 +5,9 @@
 import {
   connectedCharacterViewSchema,
   createPersonaSchema,
-  disconnectResultSchema,
   personaCharacterInputSchema,
   personaDetailSchema,
   personaIdInputSchema,
-  removePersonaResultSchema,
   updatePersonaSchema,
 } from "@orb/contracts/persona";
 import { portableTextFileSchema } from "@orb/contracts/portability";
@@ -18,6 +16,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { disconnectResultSchema, removePersonaResultSchema } from "#domain/persona";
 import { refuseExportNote } from "#primitives/stored-config";
 import { authedProcedure, t } from "../trpc.ts";
 

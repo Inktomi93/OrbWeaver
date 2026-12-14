@@ -3,11 +3,11 @@
 
 import { EventEmitter, on } from "node:events";
 import type { WorkloadEvent } from "@orb/contracts/workloads";
-import { WORKLOAD_REFUSAL_CODE } from "@orb/contracts/workloads";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { WorkloadId } from "@orb/kit/ids";
 import { createReplayBuffer } from "@orb/kit/replay-buffer";
 import type { WorkloadProgressBus } from "../contract/progress-bus.ts";
+import { WORKLOAD_REFUSAL_CODE } from "../substrate/admission.ts";
 
 const MAX_LISTENERS = 256;
 const REPLAY_TTL_MS = 60_000;

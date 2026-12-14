@@ -1,7 +1,6 @@
-import { sectionBackName } from "@orb/client/lib";
-import { rulePresetKnobBagToInputs } from "@orb/contracts/automation";
+import { DEFAULT_APPEARANCE_SETTINGS, sectionBackName } from "@orb/client/lib";
 import { createRosterPresetSchema } from "@orb/contracts/roster-preset";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { StreamFrame } from "@orb/contracts/stream";
 import { readSurfaceDesignAudit } from "@orb/testkit/browser/spec";
 import type { ServedHold, TrpcRecorder } from "@orb/testkit/ct";
@@ -9,6 +8,7 @@ import { holdServed, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusP
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
+import { rulePresetKnobBagToInputs } from "#client/features/roster-preset/lib/presets.ts";
 import { ROSTER_DESCRIPTION_FIELD_NAME, ROSTER_GROUP_LABEL, ROSTER_NAME_FIELD_NAME } from "#client/features/roster-preset/lib/roster-names.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { RosterMemberSaveStory } from "./_member-save-stories.tsx";

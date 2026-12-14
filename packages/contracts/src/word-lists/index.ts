@@ -2,8 +2,6 @@
 // boost through push down to ban. A preset attaches lists by name, keeps a few inline extras, and points its slop list at
 // a library list (the `wordLists`, `wordExtras` and `slopList` params of `packages/contracts/src/preset/index.ts`).
 // Users enter words only; inference routes each entry to the connection's own mechanism, and the status read names it.
-
-import type { UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { normalizePhrase } from "@orb/kit/phrase-ban";
 import { z } from "zod";
@@ -20,9 +18,6 @@ export const WORD_LIST_NAME_MAX = 80;
 export const WORD_LIST_DESCRIPTION_MAX = 2000;
 export const WORD_PHRASE_MAX = 200;
 export const WORD_LIST_ENTRIES_MAX = 10_000;
-/** The inline extras the editor adds beside a preset's attached lists; a long list belongs in the library. A preset lifted
- *  from the retired per-preset knobs keeps every entry it had, past this. */
-export const WORD_EXTRAS_MAX = 1000;
 /** The lists one preset attaches. */
 export const WORD_LISTS_ATTACHED_MAX = 32;
 /** The phrases one status read answers for: a visible page, never a whole list. */
@@ -43,18 +38,6 @@ export type WordCut = z.infer<typeof wordCutSchema>;
 /** How many cuts a reply took, per reason: the part of {@link WordCut} every room member may read. */
 export const wordCutCountsSchema = z.strictObject({ ban: z.int().nonnegative(), push: z.int().nonnegative() } satisfies Record<WordCutReason, z.ZodInt>);
 export type WordCutCounts = z.infer<typeof wordCutCountsSchema>;
-
-/** The counts of `cuts`, or `undefined` when the reply took none, so a reply with no cuts carries nothing. */
-export function wordCutCountsOf(cuts: readonly WordCut[] | undefined): WordCutCounts | undefined {
-  if (cuts === undefined || cuts.length === 0) {
-    return undefined;
-  }
-  const counts: Record<WordCutReason, number> = { ban: 0, push: 0 };
-  for (const cut of cuts) {
-    counts[cut.reason] += 1;
-  }
-  return counts;
-}
 
 /** The import text one call takes, in characters. */
 export const WORD_IMPORT_TEXT_MAX = 2_000_000;
@@ -109,33 +92,6 @@ export type WordListView = z.infer<typeof wordListViewSchema>;
 export const wordListSummarySchema = wordListViewSchema.omit({ entries: true }).extend({ entryCount: z.int().nonnegative() });
 export type WordListSummary = z.infer<typeof wordListSummarySchema>;
 
-export const createWordListInputSchema = z.strictObject({
-  name: wordListNameSchema,
-  description: wordListDescriptionSchema.nullable().optional(),
-  effect: wordEffectSchema.default(WORD_EFFECT_DEFAULT),
-  entries: z.array(wordPhraseSchema).max(WORD_LIST_ENTRIES_MAX).default([]),
-});
-
-/** Change a list's description or effect, or add phrases. A rename is its own verb, since it changes what every preset
- *  naming the list gets. */
-export const updateWordListInputSchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.wordList),
-  /** `null` clears it; absent leaves it. */
-  description: wordListDescriptionSchema.nullable().optional(),
-  effect: wordEffectSchema.optional(),
-  /** Phrases to add, after the list's own; a phrase the list already holds is skipped. */
-  add: z.array(wordPhraseSchema).max(WORD_LIST_ENTRIES_MAX).optional(),
-});
-
-/** A rename that also renames the list in every preset naming it, in one write, so those presets keep using it. */
-export const renameWordListInputSchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.wordList),
-  name: wordListNameSchema,
-  renamePresets: z.boolean(),
-});
-
-export const wordListIdInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.wordList) });
-
 // How a preset names a list: attached among its word lists, or as its slop list.
 const WORD_LIST_USES = ["attached", "slop"] as const;
 export type WordListUse = (typeof WORD_LIST_USES)[number];
@@ -151,22 +107,6 @@ export type WordListPresetUse = z.infer<typeof wordListPresetUseSchema>;
 /** The usage read: the owner's presets that name one list, oldest first. A rename or delete changes what each one gets. */
 export const wordListUsageSchema = z.strictObject({ presets: z.array(wordListPresetUseSchema) });
 export type WordListUsage = z.infer<typeof wordListUsageSchema>;
-
-/** The owner's presets that name the list `listName`, oldest first. */
-export type PresetsNamingWordListOp = (ownerId: UserId, listName: string) => Promise<readonly WordListPresetUse[]>;
-
-/** Bulk edit: remove the named phrases from a list. */
-export const removeWordsInputSchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.wordList),
-  phrases: z.array(wordPhraseSchema).min(1).max(WORD_LIST_ENTRIES_MAX),
-});
-
-/** Bulk edit: move the named phrases from one list to another. A phrase the target already holds is only removed. */
-export const moveWordsInputSchema = z.strictObject({
-  from: typeIdSchema(ID_PREFIX.wordList),
-  to: typeIdSchema(ID_PREFIX.wordList),
-  phrases: z.array(wordPhraseSchema).min(1).max(WORD_LIST_ENTRIES_MAX),
-});
 
 /** The formats the one import path reads. `text` = one phrase per line, `#` starting a comment line; `json` = an array
  *  of phrases, or a list as this app exports it; `antislop` = an antislop proxy list file, rows of text, weight and
@@ -234,8 +174,6 @@ export type WordRoute = (typeof WORD_ROUTES)[number];
 const WORD_STATUS_REASONS = ["metered", "not-taken", "no-ban", "no-bias", "one-token-only", "spaced-form", "not-tokenized"] as const;
 export type WordStatusReason = (typeof WORD_STATUS_REASONS)[number];
 
-export const wordStatusInputSchema = z.strictObject({ entries: z.array(wordEntrySchema).max(WORD_STATUS_PHRASES_MAX) });
-
 // One entry's route on the Chat connection; `reason` is set where the route is `unused`.
 const wordStatusSchema = z.strictObject({ phrase: z.string(), route: z.enum(WORD_ROUTES), reason: z.enum(WORD_STATUS_REASONS).nullable() });
 export type WordStatus = z.infer<typeof wordStatusSchema>;
@@ -251,10 +189,3 @@ export const wordStatusResultSchema = z.strictObject({
   entries: z.array(wordStatusSchema),
 });
 export type WordStatusResult = z.infer<typeof wordStatusResultSchema>;
-
-/** Why a word-list write was refused: the list would pass its cap, phrases moved to their own list, or an unreadable file. */
-export const WORD_LIST_REFUSAL_CODE = {
-  importUnreadable: "word_import_unreadable",
-  moveToSelf: "word_list_move_to_self",
-  tooLarge: "word_list_too_large",
-} as const;

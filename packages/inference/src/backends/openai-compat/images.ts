@@ -9,7 +9,6 @@
 
 import type { ImageModelV4File } from "@ai-sdk/provider";
 import type { ImageGenerationUsage, ResponseCache } from "@orb/contracts/inference";
-import { builtinImageBaseUrl } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
@@ -33,6 +32,7 @@ import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { BASE64, CONTENT_FILTER_FINISH, imageUrlPart, PNG_MEDIA_TYPE, parseDataUrl } from "#src/contract/wire-vocabulary.ts";
 import type { ImagePlan, ImageReplyAccounting, OpenAiCompatImagePlan } from "#src/plan/media.ts";
 import { imageReplyAccounting, imageReplyOf, OPENAI_COMPAT_IMAGES, requireImagePlan, toImageUrl } from "#src/plan/media.ts";
+import { builtinImageBaseUrl } from "#src/plan/providers.ts";
 import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import type { ImagesDeps, ModelCall } from "./contract.ts";
 import { imageModelFor, languageModelFor, routerHeadersOf, taskPostFetch } from "./model.ts";

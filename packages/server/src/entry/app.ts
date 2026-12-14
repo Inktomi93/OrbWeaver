@@ -6,7 +6,6 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { PortabilityRegistry } from "@orb/contracts/portability";
-import type { ImportCardScripts } from "@orb/contracts/regex";
 import { TRPC_BATCH_MAX_ITEMS } from "@orb/contracts/rpc";
 import { viewerRunsCardScripts } from "@orb/contracts/settings";
 import { TRPC_BODY_LIMIT_HEADER, TRPC_BODY_MAX_BYTES } from "@orb/contracts/uploads";
@@ -42,6 +41,7 @@ import { allowedHostsReader, createHostNotAllowedNotice, createPublicHttpMintNot
 import type { PhysicalPeerRead } from "#infra/network";
 import { clientIp, createPhysicalPeerMiddleware, ipAllowlistMiddleware, parseAllowlist, peerIp } from "#infra/network";
 import type { LiveBuses } from "#transport/trpc";
+import type { ImportCardScripts } from "../ports/regex.ts";
 import type { ContextForRequest, Services, SocketRegistry } from "../transport/trpc/index.ts";
 import { appRouter } from "../transport/trpc/index.ts";
 import type { AuthSeam } from "./auth/index.ts";

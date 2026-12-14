@@ -41,7 +41,7 @@ import {
   handleSchema,
   OWNER_HANDLES_KEY,
 } from "@orb/contracts/identity";
-import { stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
+import { stExportReportSchema } from "@orb/contracts/import";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
@@ -96,6 +96,7 @@ import {
 import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { stProfileExportPath } from "#contracts/import/st-export.ts";
 import { BUDDY_BACKUP_CLOCK_SKEW_MS } from "#server/domain/buddy/codec/index.ts";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { builtResult, runBuild } from "../verbs/build-run.ts";

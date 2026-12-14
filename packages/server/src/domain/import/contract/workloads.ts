@@ -1,11 +1,12 @@
 // Import orchestration runs in the owner; composition supplies the foreign operations and external edges.
 
 import type { FileHandle } from "node:fs/promises";
-import type { CompareAndSetImportedTokenUsage, ImportWindow, ListImportedTokenUsageCandidates } from "@orb/contracts/chat";
+import type { ImportWindow, ListImportedTokenUsageCandidates } from "@orb/contracts/chat";
 import type { ImportFsPort, ImportKindCounts, ImportPreview, PersonaCollisionChoices } from "@orb/contracts/import";
 import type { BundleImportWorkloadResult, ImportTokenUsageBackfillResult, ReportProgress } from "@orb/contracts/workloads";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
+import type { CompareAndSetImportedTokenUsage } from "#src/ports/spend.ts";
 
 export interface ImportTokenUsageBackfillDeps {
   readonly listTokenUsageCandidates: ListImportedTokenUsageCandidates;

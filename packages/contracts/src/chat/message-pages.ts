@@ -9,7 +9,7 @@ import type { ChatIdentity } from "./producers.ts";
 import { chatIdentitySchema } from "./producers.ts";
 
 /** Each canon page carries identity coverage for its own historical speaker stamps. */
-interface MessagesPage {
+export interface MessagesPage {
   readonly messages: readonly MessageView[];
   readonly identities: readonly ChatIdentity[];
 }
@@ -41,10 +41,16 @@ export type MessageWindow =
       readonly hasAfter: false;
     };
 
-const messagesPageSchema = z.strictObject({
+export const messagesPageSchema = z.strictObject({
   messages: z.array(messageViewSchema).readonly(),
   identities: z.array(chatIdentitySchema).readonly(),
 }) satisfies z.ZodType<MessagesPage>;
+
+export const historyPageSchema = messagesPageSchema.extend({
+  previousCursor: messageWindowCursorSchema.nullable(),
+  nextCursor: messageWindowCursorSchema.nullable(),
+}) satisfies z.ZodType<HistoryPage>;
+
 export const messageWindowSchema = z.discriminatedUnion("outcome", [
   messagesPageSchema.extend({
     outcome: z.literal(["resolved", "moved"]),
@@ -65,8 +71,3 @@ export const messageWindowSchema = z.discriminatedUnion("outcome", [
     hasAfter: z.literal(false),
   }),
 ]) satisfies z.ZodType<MessageWindow>;
-
-export const historyPageSchema = messagesPageSchema.extend({
-  previousCursor: messageWindowCursorSchema.nullable(),
-  nextCursor: messageWindowCursorSchema.nullable(),
-}) satisfies z.ZodType<HistoryPage>;

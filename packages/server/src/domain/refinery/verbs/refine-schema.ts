@@ -7,8 +7,9 @@
 // the leaf language — is readable material without needing an inverse transpile.
 
 import { ownFunderOf } from "@orb/contracts/identity";
-import { REFINERY_FORGE_ARM_DEFAULT, refineryGuidanceSchema } from "@orb/contracts/refinery";
+import { REFINERY_FORGE_ARM_DEFAULT } from "@orb/contracts/refinery";
 import type { RefineryContext, RefineryService } from "../contract/service.ts";
+import { refineryGuidanceSchema } from "../substrate/index.ts";
 import { resolveForgeCall, runForgeTurn } from "../substrate/schema-forge.ts";
 
 export function createRefineSchema(ctx: RefineryContext): RefineryService["refineSchema"] {

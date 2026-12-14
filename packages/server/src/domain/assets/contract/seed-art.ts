@@ -1,7 +1,8 @@
 // Shipped readers are injected; this consumer derives the bytes/mime it actually passes to the asset store.
 
-import type { ImageryGalleryAdd, SeedCharacterGallery, StoreParams, StoreSeedCharacterAvatar, StoreSeedPersonaAvatar } from "@orb/contracts/assets";
 import type { CharacterHandle } from "@orb/kit/ids";
+import type { ImageryGalleryAdd } from "#src/ports/assets.needs.ts";
+import type { SeedCharacterGallery, StoreParams, StoreSeedCharacterAvatar, StoreSeedPersonaAvatar } from "#src/ports/assets.ts";
 import type { AssetsService } from "./service.ts";
 
 export interface SeedArtDeps {

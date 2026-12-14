@@ -7,9 +7,9 @@
 // room raises no frame for a muted kind and the resume cursor must agree with it.
 
 import type { NotificationType } from "@orb/contracts/notifications";
-import { mutedNotificationTypes } from "@orb/contracts/notifications";
 import type { UserId } from "@orb/kit/ids";
 import type { NotificationsContext } from "../contract/service.ts";
+import { mutedNotificationTypes } from "./index.ts";
 
 const LISTED_WHILE_OPEN = ["invite", "handoff-nominated"] as const satisfies readonly NotificationType[];
 

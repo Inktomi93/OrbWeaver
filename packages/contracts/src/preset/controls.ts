@@ -1,7 +1,7 @@
 // The preset control registry: one entry per preset setting, keyed by its `UserIntent` field (the `advanced` group's
 // fields flattened), each stating its kind and its scope. Every list a reader needs derives from it: the capability
 // knobs and `statesKnob`, the knobs a dropped-setting warning may name, and the fields a background task's preset
-// carries. A new intent field fails `tsc` in `statedOnRoutes` (`./index.ts`) until it has an entry, and a sampler knob
+// carries. A new intent field fails `tsc` in `statedOnRoutes` (`packages/inference/src/contract/resolved.ts`) until it has an entry, and a sampler knob
 // fails here until its entry is a sampler.
 //
 // A control is keyed to the capability fact that gates it, never to a provider: a custom connection states its facts
@@ -10,7 +10,7 @@
 //
 // This file imports neither `./index.ts` nor the `#inference` barrel, not even for a type: `../inference/warnings.ts`
 // reads the adjusted list derived from this table, and `./index.ts` reads `../inference/warnings.ts`, so either import
-// closes an import cycle. The registry is typed by its own keys, and `./index.ts` checks them against `UserIntent` both
+// closes an import cycle. The registry is typed by its own keys, and `statedOnRoutes` checks them against `UserIntent` both
 // ways: an intent field with no entry fails `tsc` in `statedOnRoutes`, and so does an entry for a field the intent does
 // not have. The axis tuple is read as a type only, so no runtime edge leaves this file but the capability reads.
 
@@ -39,7 +39,7 @@ interface KindRule {
 
 /** What each kind of control means to the derived lists. Every list reads its kind's rule from here, so a new kind
  *  fails `tsc` until it states both. */
-const KIND_RULES = {
+export const KIND_RULES = {
   sampler: { gatesCapability: true, dropReport: "always" },
   intent: { gatesCapability: true, dropReport: "per-entry" },
   ours: { gatesCapability: false, dropReport: "never" },
@@ -255,9 +255,9 @@ export type PresetControlFieldWhere<Shape> = {
 }[PresetControlField];
 
 // The Reasoning switch: a capability knob with no field of its own, stored as `effort: "none"`.
-const REASONING_SWITCH = "reasoning";
+export const REASONING_SWITCH = "reasoning";
 
-type CapabilityField = PresetControlFieldWhere<{ readonly kind: ControlKindWhere<{ readonly gatesCapability: true }> }>;
+export type CapabilityField = PresetControlFieldWhere<{ readonly kind: ControlKindWhere<{ readonly gatesCapability: true }> }>;
 
 /** Every preset control a capability can rule out: each sampler and intent control, and the Reasoning switch. */
 export type CapabilityKnob = CapabilityField | typeof REASONING_SWITCH;
@@ -282,7 +282,7 @@ function isRolePresetField(field: PresetControlField): field is RolePresetField 
 /** The fields a background task's preset carries. */
 export const ROLE_PRESET_FIELDS: readonly RolePresetField[] = PRESET_CONTROL_FIELDS.filter(isRolePresetField);
 
-function isSamplerKnob(knob: CapabilityField): knob is SamplerKnob {
+export function isSamplerKnob(knob: CapabilityField): knob is SamplerKnob {
   return SAMPLER_KNOBS.some((sampler) => sampler === knob);
 }
 
@@ -303,18 +303,6 @@ export function statesKnob(capability: GenerationCapability, knob: CapabilityKno
 /** Does a stored value of this field apply on the model? An app setting always does. */
 export function controlApplies(capability: GenerationCapability, field: PresetControlField): boolean {
   return !isCapabilityField(field) || statesKnob(capability, field);
-}
-
-/** What carries this control on a route: a sampler rides the sampling axis, the Reasoning switch the reasoning axis, and
- *  every other model control names its own carrier in the registry. */
-export function carrierOf(knob: CapabilityKnob): ControlCarrier {
-  if (knob === REASONING_SWITCH) {
-    return "reasoning";
-  }
-  if (isSamplerKnob(knob)) {
-    return "sampling";
-  }
-  return PRESET_CONTROLS[knob].carriedBy;
 }
 
 /** Is this control a sampler, whose carriage on a route is the sampling plan's for that knob? */

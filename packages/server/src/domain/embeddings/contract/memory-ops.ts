@@ -1,6 +1,6 @@
-import type { MemoryDigestInput, StoreSegmentParams } from "@orb/contracts/chat";
 import type { EmbeddingsPruneBlocksOp, MemoryEmbedSpace, ResolveMemoryEmbedSpaceOp } from "@orb/contracts/embeddings";
 import type { ChatId, ConsentingHostId } from "@orb/kit/ids";
+import type { MemoryDigestInput, StoreSegmentParams } from "#src/ports/chat.needs.ts";
 import type { EmbeddingsService } from "./service.ts";
 
 export interface MemoryEmbeddingDeps {

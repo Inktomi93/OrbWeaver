@@ -29,7 +29,7 @@ import type { RegexScriptRow } from "../regex/index.ts";
 import { regexScriptViewSchema } from "../regex/index.ts";
 
 /** The `character:` tier-key prefix — the ONE spelling, read by the mint and the parser below. */
-const CHARACTER_TIER_PREFIX = "character:";
+export const CHARACTER_TIER_PREFIX = "character:";
 
 /**
  * WHICH TIER a row (or a lever, or an allow flag) belongs to. Four arms, and the run ORDER is exactly this
@@ -40,16 +40,6 @@ export type RegexTierKey = "global" | "preset" | `character:${CharacterId}` | "c
 
 /** The three FIXED tier keys, in run order. The character keys are per-seat and therefore not enumerable. */
 const FIXED_REGEX_TIER_KEYS = ["global", "preset", "chat"] as const satisfies readonly RegexTierKey[];
-
-/** Mint one seated character's tier key. The ONE place the prefix is written. */
-export function characterRegexTierKey(characterId: CharacterId): RegexTierKey {
-  return `${CHARACTER_TIER_PREFIX}${characterId}`;
-}
-
-/** The character id inside a character tier key, or `null` for one of the three fixed keys. The ONE reader. */
-export function parseCharacterRegexTierKey(key: RegexTierKey): CharacterId | null {
-  return key.startsWith(CHARACTER_TIER_PREFIX) ? typeIdSchema(ID_PREFIX.character).parse(key.slice(CHARACTER_TIER_PREFIX.length)) : null;
-}
 
 const tierCharacterIdSchema = typeIdSchema(ID_PREFIX.character);
 
@@ -73,23 +63,6 @@ export const regexTierKeySchema = z.custom<RegexTierKey>((value): boolean => {
  * host switches a tier back on, and never has to distinguish that from a room that was never touched.
  */
 export type RegexTierAllow = Partial<Record<RegexTierKey, boolean>>;
-
-/** The stored blob. `z.partialRecord` over the validated key: an unaddressable key fails the sub-blob, which the
- *  chat-metadata parser heals to absent (every tier runs) rather than nuking its siblings. */
-export const regexTierAllowSchema: z.ZodType<RegexTierAllow> = z.partialRecord(regexTierKeySchema, z.boolean());
-
-/** THE PRECEDENCE, one home: a tier runs unless the room explicitly switched it off. Read by the server
- *  resolver, by the lever strip's switch state, and by the in-force count in the section's kicker — three
- *  readers that must never spell `?? true` differently. */
-export function isRegexTierAllowed(allow: RegexTierAllow | undefined, key: RegexTierKey): boolean {
-  return allow?.[key] !== false;
-}
-
-/** THE MASTER's precedence — same absent-⇒-on rule for `ChatMetadata.regexEnabled`. Its own function because
- *  the master is a different key with the same default, and a shared `?? true` would read as an accident. */
-export function isRegexEnabledInChat(regexEnabled: boolean | undefined): boolean {
-  return regexEnabled !== false;
-}
 
 /**
  * ONE seated character's attached scripts. The character slice is per SEAT rather than one flat list because
@@ -162,20 +135,6 @@ export interface HostTierRegexAllow {
   /** `ChatMetadata.regexTiers` verbatim. Absent, or a key absent, ⇒ that tier runs. */
   readonly tiers: RegexTierAllow | undefined;
 }
-export const hostTierRegexAllowSchema = z
-  .strictObject({ enabled: z.boolean().optional(), tiers: regexTierAllowSchema.optional() })
-  .transform((view) => ({ enabled: view.enabled, tiers: view.tiers })) satisfies z.ZodType<HostTierRegexAllow>;
-const regexTierRowViewSchema = z.strictObject({
-  script: regexScriptViewSchema,
-  runsAt: z.number().nullable(),
-  attachedElsewhere: z.boolean(),
-}) satisfies z.ZodType<RegexTierRowView>;
-const regexTierGroupViewSchema = z.strictObject({
-  scope: regexTierKeySchema,
-  allowed: z.boolean(),
-  label: z.string().optional(),
-  rows: z.array(regexTierRowViewSchema).readonly(),
-}) satisfies z.ZodType<RegexTierGroupView>;
 /** Where a display-pass script comes from when it is not one of the room's tiers: the viewer's own library. */
 export const REGEX_VIEWER_SOURCE = "viewer";
 
@@ -188,16 +147,10 @@ export interface RegexDisplayEntry {
   readonly from: RegexDisplaySource;
 }
 
-/** The display read's input: the room the transcript is in, or null for a surface outside any room. */
-export const regexDisplayInputSchema = z.strictObject({ chatId: typeIdSchema(ID_PREFIX.chat).nullable() });
-
 export const regexDisplayEntrySchema = z.strictObject({
   script: regexScriptViewSchema,
   from: z.union([regexTierKeySchema, z.literal(REGEX_VIEWER_SOURCE)]),
 }) satisfies z.ZodType<RegexDisplayEntry>;
 
-export const effectiveRegexViewSchema = z.strictObject({
-  enabled: z.boolean(),
-  tiers: z.array(regexTierGroupViewSchema).readonly(),
-  effectiveCount: z.number().int().nonnegative(),
-}) satisfies z.ZodType<EffectiveRegexView>;
+/** The display read's input: the room the transcript is in, or null for a surface outside any room. */
+export const regexDisplayInputSchema = z.strictObject({ chatId: typeIdSchema(ID_PREFIX.chat).nullable() });

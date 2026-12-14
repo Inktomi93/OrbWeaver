@@ -4,7 +4,7 @@
 // runs made (verbs/hatch-run.ts), newest first.
 
 import type { BuddyDrawnPet } from "@orb/contracts/buddy";
-import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
+import { BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
 import { DomainOperationError } from "@orb/kit/errors";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { ListBuddySessionsParams, SetBuddyPetParams } from "../contract/params.ts";
@@ -12,6 +12,7 @@ import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import { writePet } from "../persistence/companion.ts";
 import { selectDrawnSheets } from "../persistence/hatch.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
+import { BUDDY_DRAWN_PETS_MAX } from "../substrate/index.ts";
 import { requirePetSheet } from "../substrate/pet-sheet.ts";
 
 export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "setPet" | "drawnPets"> {

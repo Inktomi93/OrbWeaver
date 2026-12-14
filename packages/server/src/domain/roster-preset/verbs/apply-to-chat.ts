@@ -36,7 +36,6 @@
 // and a sans-rules cast performs ZERO automation ops.
 
 import type { RulePresetId, RulePresetView, RuleView } from "@orb/contracts/automation";
-import { rulePresetKnobBagsEqual } from "@orb/contracts/automation";
 import type { Principal } from "@orb/contracts/identity";
 import type { RosterPresetRuleSkip } from "@orb/contracts/roster-preset";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -46,6 +45,7 @@ import { RosterPresetNotFoundError } from "../contract/errors.ts";
 import type { ApplyRosterPresetParams } from "../contract/params.ts";
 import type { CastRuleWrite, RosterPresetContext, RosterPresetService } from "../contract/service.ts";
 import { loadCastRuleRows, loadMemberRows, loadOwnedPresetRow } from "../persistence/queries.ts";
+import { rulePresetKnobBagsEqual } from "../substrate/presets.ts";
 
 /** One cast rule's apply outcome — the three result arms, decided by {@link applyOneCastRule}. */
 type CastRuleOutcome = { readonly kind: "minted" } | { readonly kind: "alreadyPresent" } | { readonly kind: "skipped"; readonly reason: string };

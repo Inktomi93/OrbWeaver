@@ -12,7 +12,7 @@ import { Row, Stack } from "@orb/ui/layout";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
-import { useTRPC } from "#data";
+import { connectionCatalogOptions, useTRPC } from "#data";
 import { surfaceDeferredFailure } from "#lib";
 import { modelIdExample } from "../lib/add-connection-form-model.ts";
 import { editorPickerModels } from "../lib/connection-editor-model.ts";
@@ -104,7 +104,7 @@ export function ModelField({
   const trpc = useTRPC();
   // NON-suspense on purpose: a catalog read DIALS the provider (or the user's own box), and a failed dial is
   // the typed-id arm, not an error boundary for the whole editor.
-  const catalog = useQuery({ ...trpc.connection.catalogModels.queryOptions({ connectionId }), retry: false });
+  const catalog = useQuery({ ...connectionCatalogOptions(trpc, { connectionId }), retry: false });
   const recheck = (): void => {
     catalog.refetch().catch(surfaceDeferredFailure); // the query's own error state carries the failure
   };

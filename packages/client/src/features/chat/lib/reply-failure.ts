@@ -6,13 +6,13 @@
 
 import { RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
 import type { ServerFactFix, UncomposableTurn } from "@orb/contracts/inference";
-import { serverFactOf } from "@orb/contracts/inference";
 import type { RefusalReason } from "@orb/contracts/refusal";
 import type { ChatId } from "@orb/kit/ids";
 import { useSyncExternalStore } from "react";
 import { isSilencedTurnAbort, trpcErrorDetailNumber, trpcErrorDetailString, trpcErrorMessage, trpcErrorReason, turnRoomStateCopy } from "#lib";
 import { uncomposableOf } from "./provider-failure-reason.ts";
 import { REPLY_FAILED_LEAD } from "./send-failure-copy.ts";
+import { serverFactOf } from "./server-fact.ts";
 
 /** The surface that states a failed turn, which every turn action names so its toast stands down for it. */
 export const REPLY_FAILURE_LINE = "the composer's reply-failure line";

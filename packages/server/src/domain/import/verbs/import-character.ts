@@ -20,7 +20,7 @@
 
 import type { AttachedBookRef } from "@orb/contracts/character";
 import { deriveCharacterHandle, pluginImportedFrom } from "@orb/contracts/character";
-import { CARD_REFUSAL_CODE, clipImportText } from "@orb/contracts/import";
+import { clipImportText } from "@orb/contracts/import";
 import type { RegexScriptCard } from "@orb/contracts/regex";
 import type { BulkImportLorebookInput } from "@orb/contracts/world-info";
 import type { CharacterHandle, CharacterId, RegexScriptId } from "@orb/kit/ids";
@@ -41,6 +41,7 @@ import {
   parsedCardTextHash,
   reusedCardRow,
 } from "../substrate/card.ts";
+import { CARD_REFUSAL_CODE } from "../substrate/card-result.ts";
 
 const PNG_MIME = "image/png";
 const DEFAULT_FALLBACK_NAME = "Imported Character";

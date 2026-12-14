@@ -48,7 +48,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useRef } from "react";
 import { ContentPane, ContentPaneBody, EditorPage, QueryBoundary, StoredConfigUnreadableNotice } from "#components";
-import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
+import { chatCapabilityOptions, QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { SaveUnwritableContext } from "#forms";
 import type { AppFormInstance, AutosaveSession } from "#forms/editor";
 import { createAutosaveEntityForm } from "#forms/editor";
@@ -168,7 +168,7 @@ function PresetEditor({ presetId, onRevealSection }: PresetEditorSurfaceProps): 
   // vLLM default). Refetches on a settings change (the routing knobs feed the resolution). A value with a
   // default: an unlanded or failed read leaves `capability` undefined, and the deck's own boundary over the
   // model-fed clusters reads the same key and shows its pending or failure state (`CapabilityGate`).
-  const capabilityQuery = useQuery(trpc.connection.resolveChatCapability.queryOptions());
+  const capabilityQuery = useQuery(chatCapabilityOptions(trpc));
   // The read carries the resolved `(api, source, model)` alongside the descriptor (the Connections pane names
   // the fallback from it); this panel gates on the descriptor only.
   const read = chatReadOf(capabilityQuery.data);

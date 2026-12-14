@@ -1,11 +1,12 @@
 // Each activation keeps its own installer ceiling and disposable registration handles.
 
 import type { InvocationChat, PluginHandlerRef } from "@orb/contracts/plugin";
-import { PLUGIN_CASCADE_DEPTH_MAX, PLUGIN_READ_CONTENT_MAX_CHARS, pluginToolWireName, pluginTransformId } from "@orb/contracts/plugin";
+import { PLUGIN_CASCADE_DEPTH_MAX, PLUGIN_READ_CONTENT_MAX_CHARS, pluginToolWireName } from "@orb/contracts/plugin";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { createDetachedSupervision, spanText } from "#foundation/observability";
 import type { PluginRegistrarDeps, PluginRegistrarOps } from "../contract/registrar-ops.ts";
 import { buildPluginPromptTransform, capFactContent } from "../substrate/registrar.ts";
+import { pluginTransformId } from "../substrate/registrations.ts";
 
 const PLUGIN_TRANSFORM_ORDER_BASE = 1000;
 /** Bind registration identity, host gating and supervised event delivery to the process registries. */

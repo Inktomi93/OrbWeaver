@@ -11,13 +11,10 @@
 // (`import-landing.ts`). Rule: concurrent creation in `docs/law/Tier-1-DB.md`.
 
 import type {
-  BulkImportChatInput,
-  BulkImportChatsOp,
   BulkImportChatsResult,
   BulkImportRefusedRow,
   BulkImportVariantInput,
   ChatMetadata,
-  FindImportedChatHashes,
   ImportedChatIdentity,
   ImportedChatRemap,
   TurnInitiator,
@@ -37,6 +34,7 @@ import type { AssetId, CharacterId, ChatId, MessageId, MessageVariantId, ModelId
 import type { MessageKind } from "@orb/kit/message-author";
 import { and, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { yieldToLoop } from "#primitives/abort";
+import type { BulkImportChatInput, BulkImportChatsOp, FindImportedChatHashes } from "#src/ports/chat.ts";
 import { CHAT_OP_CODES, ChatOperationError } from "../contract/errors.ts";
 import type { ChatImportAssemblyContext, ChatImportContext } from "../contract/import.ts";
 import { parseChatMetadata } from "../contract/metadata.ts";

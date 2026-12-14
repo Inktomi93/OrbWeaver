@@ -15,16 +15,20 @@ import type { PortableParse } from "@orb/contracts/portability";
 import { REGEX_SCRIPT_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { PortableRegexScript, RegexScriptCard, RegexScriptLimitBreak, StScriptList } from "@orb/contracts/regex";
 import {
+  liftedCardScriptSchema,
+  MAX_REPLACE_LENGTH,
+  normalizeCardScriptWire,
   portableRegexScriptSchema,
+  readsRetiredDisplay,
   regexScriptCardSchema,
-  regexScriptLimitBreak,
-  stGlobalRegexScriptCardSchema,
-  stPlacementsWithoutTarget,
+  ST_REGEX_TARGET_BY_NUMBER,
   stRegexScriptFields,
   stScriptPatternCompiles,
+  stSpelling,
 } from "@orb/contracts/regex";
 import { isPlainObject } from "@orb/kit/guards";
-import { regexBehaviorReachesText } from "@orb/kit/regex";
+import { findPatternLimitBreak, regexBehaviorReachesText } from "@orb/kit/regex";
+import { z } from "zod";
 import { decodePortableObject, defineJsonObjectSerde } from "#primitives/serde/lib";
 
 const REGEX_SCRIPT_SCHEMA_VERSION = 1;
@@ -40,6 +44,32 @@ function quotedName(raw: unknown): string {
  *  none) and why, in words that follow "not imported: ". */
 export interface StScriptRefusal extends ImportFieldNote {
   readonly name: string;
+}
+
+/** The numbered SillyTavern placements a card-wire script holds that have no target here, in its own order; empty
+ *  for a script in this app's own spelling. Every import door names them. */
+export function stPlacementsWithoutTarget(candidate: unknown, list: StScriptList): readonly number[] {
+  if (!isPlainObject(candidate)) {
+    return [];
+  }
+  const placement = stSpelling(candidate).placement ?? [];
+  return placement.filter((member) => !readsRetiredDisplay(list, member) && ST_REGEX_TARGET_BY_NUMBER[member] === undefined);
+}
+
+/** A card-wire script from SillyTavern's global list, read the way its loader rewrites that list. */
+export const stGlobalRegexScriptCardSchema = z.preprocess((raw) => normalizeCardScriptWire(raw, "global"), liftedCardScriptSchema);
+
+/** The guard a candidate script breaks, read before the card schema parses it, so an import names the limit instead
+ *  of reporting a malformed script. Null when no guard is broken. */
+export function regexScriptLimitBreak(candidate: unknown): RegexScriptLimitBreak | null {
+  if (!isPlainObject(candidate)) {
+    return null;
+  }
+  const { findRegex, replaceString } = candidate;
+  if (typeof replaceString === "string" && replaceString.length > MAX_REPLACE_LENGTH) {
+    return { limit: "replace-length", max: MAX_REPLACE_LENGTH, actual: replaceString.length };
+  }
+  return typeof findRegex === "string" ? findPatternLimitBreak(findRegex) : null;
 }
 
 // Why a SillyTavern script did not parse. A script over a stored-length cap is named with the cap it broke, so the

@@ -18,9 +18,9 @@ const MESSAGES = {
   crossDomainDbHandle:
     "{{restating}} passes a db handle ({{handles}}) across domains from {{owner}} with no ledger row ruling the joint batch: rule it (tooling/src/eslint/port-ownership/ruled-ops.ts follows the ledger) or redesign it into an op that returns data.",
   crossDomainData:
-    "{{restating}} restates {{owner}} across domains with domain data ({{types}}): move that data to packages/contracts; the runtime types stay with their owners and the signature stays in this domain's contract.",
+    "{{restating}} restates {{owner}} across domains with domain data ({{types}}): move that data to the server ports tier (D367), or to packages/contracts when another package reads it; the runtime types stay with their owners and the signature stays in this domain's contract.",
   crossDomainShape:
-    "{{restating}} restates {{owner}} across domains, and no domain imports another: move the shape to packages/contracts and derive both members from it.",
+    "{{restating}} restates {{owner}} across domains, and no domain imports another: move the shape to the server ports tier (D367), or to packages/contracts when another package reads it, and derive both members from it.",
   restatedFields:
     "{{local}} restates fields of a contract type that flows straight into it ({{fields}}): derive it from the contract type (`Pick<Contract, …>`) so the reference stays linked.",
   restatedProcedure:

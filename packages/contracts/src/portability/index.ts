@@ -5,7 +5,6 @@
 
 import type { UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 
 import { VERSIONED_LEAF_FALLBACKS, versionedParseFailureSchema } from "#versioned-config";
@@ -29,7 +28,7 @@ export {
   WORD_LIST_SCHEMA_KIND,
   WORLD_INFO_SCHEMA_KIND,
 } from "./envelope.ts";
-export { exportCharacterPath, exportChatPath, PORTABILITY_ROUTES } from "./routes.ts";
+export { PORTABILITY_ROUTES } from "./routes.ts";
 
 /** The closed set of portable entity kinds. New entity = one member here + the union widens everywhere.
  *  Declaration order is the design's list; import order is a separate concern (below). */
@@ -245,9 +244,6 @@ const portableExportNoteSchema = z.strictObject({
 
 export type PortableExportNote = z.infer<typeof portableExportNoteSchema>;
 
-/** How a note names the owner's settings, which carry no name of their own. */
-export const PORTABLE_USER_SETTINGS_ITEM = "your settings";
-
 /** Where an export reports a row it could not carry as stored. The library zip writes every note to
  *  {@link PORTABLE_EXPORT_REPORT_FILE}; a single-item door refuses on the first. */
 export type PortableExportNotes = (note: PortableExportNote) => void;
@@ -270,7 +266,7 @@ export const PORTABLE_BACKUP_FORMAT_FILE = "orbweaver-backup.json";
 /** The format version this build writes, and the newest one it restores. */
 export const PORTABLE_BACKUP_FORMAT_VERSION = 1;
 
-const BACKUP_FORMAT_NAME = "orbweaver-library";
+export const BACKUP_FORMAT_NAME = "orbweaver-library";
 
 /** The body of {@link PORTABLE_BACKUP_FORMAT_FILE}. */
 export const portableBackupFormatSchema = z.strictObject({ format: z.literal(BACKUP_FORMAT_NAME), version: z.int().positive() });
@@ -280,26 +276,8 @@ export type PortableBackupFormat = z.infer<typeof portableBackupFormatSchema>;
 /** The format file this build writes. */
 export const PORTABLE_BACKUP_FORMAT: PortableBackupFormat = { format: BACKUP_FORMAT_NAME, version: PORTABLE_BACKUP_FORMAT_VERSION };
 
-// Only the two keys every version keeps: a later version may add keys, and its number is read before any shape it owns.
-const backupFormatHeadSchema = z.object({ format: z.literal(BACKUP_FORMAT_NAME), version: z.int().positive() }).strip();
-
 /** What a backup's format file says about restoring it on this build. */
 export type BackupFormatVerdict = { readonly kind: "restorable" } | { readonly kind: "newer"; readonly version: number } | { readonly kind: "unreadable" };
-
-/** Judge the text of a {@link PORTABLE_BACKUP_FORMAT_FILE}. The version is compared before the body is held to a
- *  shape, so a newer build's file is named newer whatever keys it adds; only a version this build writes is parsed
- *  strictly. */
-export function backupFormatVerdict(text: string): BackupFormatVerdict {
-  const value = parseJsonText(text);
-  const head = backupFormatHeadSchema.safeParse(value);
-  if (!head.success) {
-    return { kind: "unreadable" };
-  }
-  if (head.data.version > PORTABLE_BACKUP_FORMAT_VERSION) {
-    return { kind: "newer", version: head.data.version };
-  }
-  return portableBackupFormatSchema.safeParse(value).success ? { kind: "restorable" } : { kind: "unreadable" };
-}
 
 // A server-side descriptor, composed from each domain's export + import verbs and its serde. The
 // delivery core iterates a list of these — the only seam between the entity-agnostic core and per-entity logic.
@@ -348,3 +326,4 @@ export const portableImportOutcomeSchema = z.discriminatedUnion("ok", [
 export type PortableSettingsRestoreOutcome =
   | (Extract<PortableImportOutcome, { readonly ok: true }> & { readonly settingNotes?: readonly SettingNote[] })
   | Extract<PortableImportOutcome, { readonly ok: false }>;
+export { exportCharacterPath } from "./routes.ts";

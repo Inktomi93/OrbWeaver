@@ -48,7 +48,7 @@ const PLANNED_BODY_KEY = {
 
 /** The chat body keys the planner writes from the preset, the turn or the route: the output cap, tools and their
  *  choice, the structured format, reasoning, logprobs, word bias and the sampler order. */
-const PLANNED_BODY_KEYS = [
+export const PLANNED_BODY_KEYS = [
   ...OUTPUT_CAP_FIELDS,
   ...REASONING_BUDGET_FIELDS,
   ...Object.values(PLANNED_BODY_KEY),
@@ -116,7 +116,7 @@ function renamedKnobOf(name: string, declared: DeclaredCapability | null | undef
   return undefined;
 }
 
-function ownerOf(key: string, declared: DeclaredCapability | null | undefined, except: SamplerKnob | undefined): BodyKeyOwner | undefined {
+export function ownerOf(key: string, declared: DeclaredCapability | null | undefined, except: SamplerKnob | undefined): BodyKeyOwner | undefined {
   const name = bodyKeyName(key);
   if (isBeltOwnedBodyKey(key)) {
     return { kind: "wire" };
@@ -126,11 +126,6 @@ function ownerOf(key: string, declared: DeclaredCapability | null | undefined, e
   }
   const knob = renamedKnobOf(name, declared, except) ?? modelledKnobOf(key);
   return knob === undefined || knob === except ? undefined : { kind: "knob", knob };
-}
-
-/** Who already holds `key`, which a parameter `declared` states would send: `undefined` where it is free. */
-export function paramKeyOwner(key: string, declared: DeclaredCapability | null | undefined): BodyKeyOwner | undefined {
-  return ownerOf(key, declared, undefined);
 }
 
 /** Who other than `knob` already holds `key`, a name `knob` would be sent as on the connection `declared` states. */

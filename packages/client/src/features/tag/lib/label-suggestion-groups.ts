@@ -2,8 +2,8 @@
 // names merged into one group.
 
 import type { TagSuggestionView } from "@orb/contracts/tag";
-import { isInternalSeedTagName } from "@orb/contracts/tag";
 import { tagMatchKey } from "@orb/kit/tag";
+import { isInternalSeedTagName } from "./tag.ts";
 
 export interface SuggestionGroup {
   /** Normalized name shared by every row in the group. */

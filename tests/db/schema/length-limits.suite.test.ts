@@ -5,13 +5,13 @@
 // drizzle schema; the writers of each are named here, because a production export only a test reads fails `pnpm knip:prod`.
 import { automationRuleEditableSchema, globalVariableKeySchema } from "@orb/contracts/automation";
 import { BUDDY_REACTION_LINE_MAX, buddyHatchFormSchema, buddyHatchLockSchema } from "@orb/contracts/buddy";
-import { pluginKvKeySchema, pluginKvValueSchema, pluginUiHostArgsSchemas } from "@orb/contracts/plugin";
 // biome-ignore lint/performance/noNamespaceImport: the census denominator is every schema export, including tables a named import would omit.
 import * as schema from "@orb/db/schema";
 import { expect, test } from "@orb/testkit/node";
 import { is, sql } from "drizzle-orm";
 import { check, getTableConfig, SQLiteSyncDialect, SQLiteTable, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
+import { pluginKvKeySchema, pluginKvValueSchema, pluginUiHostArgsSchemas } from "#contracts/plugin/ui-host.ts";
 
 const LENGTH_UNITS = ["chars", "bytes"] as const;
 type LengthUnit = (typeof LENGTH_UNITS)[number];

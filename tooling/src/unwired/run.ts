@@ -381,7 +381,7 @@ const SCANS: Readonly<Record<ScanLens, Scan>> = {
   unions: scan({ out: "reports/unwired/unions.json", family: "unions" }, ({ shared }) => sharedReport(shared, "unions")),
   shapes: scan({ out: "reports/unwired/shapes.json", family: "shapes" }, ({ shared }) => sharedReport(shared, "shapes"), {
     counts: (report) =>
-      `\nfunctions: ${report.functionsScope}, blocked ${blockerCounts(report.functions)}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}\nports: ${portCounts(report.ports)}, D367 op-params credits ${String(report.opParamsCredits)}\nback edges:\n  ${backEdgeCounts(report.backEdges)}`,
+      `\nfunctions: ${report.functionsScope}, blocked ${blockerCounts(report.functions)}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}\nports: ${portCounts(report.ports)}\nback edges:\n  ${backEdgeCounts(report.backEdges)}`,
     sidecars: (report) => ({
       [FUNCTION_PLAN_OUT]: report.functionPlan,
       [PORT_PLAN_OUT]: report.portPlan,

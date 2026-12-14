@@ -9,8 +9,8 @@
 // Shares the `getUserSettings` cache with the chat appearance hooks (a plain non-suspense query: a preview
 // must paint before the settings read resolves — an unresolved read falls back to the contract default, ON).
 
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { useQuery } from "@tanstack/react-query";
+import { DEFAULT_APPEARANCE_SETTINGS } from "#lib";
 import { useTRPC } from "./trpc.ts";
 
 /** ST quote-color parity for non-row prose: tint `"…"` runs with the scope's `--color-dialogue`. Default ON. */

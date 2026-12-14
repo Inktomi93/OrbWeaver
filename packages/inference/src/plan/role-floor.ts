@@ -21,17 +21,9 @@
 // assistant opening ("First turn from `assistant`"). A caller-built history that opens on the model goes out as built.
 
 import type { RoleHandling, SystemRowFacts } from "@orb/contracts/inference";
-import {
-  inlineSpeaker,
-  joinRoleText,
-  roleLevelFor,
-  SYSTEM_ROW_PLACEMENT,
-  sameRoleRuns,
-  systemRowFolds,
-  turnsLevelFor,
-  WARNING_CODE,
-} from "@orb/contracts/inference";
+import { joinRoleText, roleLevelFor, SYSTEM_ROW_PLACEMENT, sameRoleRuns, systemRowFolds, turnsLevelFor, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
+import { inlineSpeaker } from "@orb/kit/speaker-label";
 import type { ScrubbedWarning } from "#contract";
 import type { FlooredHistory } from "#src/contract/role-floor.ts";
 import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";

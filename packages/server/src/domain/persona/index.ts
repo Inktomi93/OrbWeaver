@@ -16,6 +16,7 @@ export { createPersonaOwned } from "./persistence/ownership-ops.ts";
 export { createLoadPersonaAvatars } from "./persistence/room-avatars.ts";
 export { createDefaultPersonaSeeder } from "./seeder/default.ts";
 export { createPersonaService } from "./service.ts";
+export { disconnectResultSchema, removePersonaResultSchema } from "./substrate/schemas.ts";
 export { createFindSeededDefault } from "./verbs/find-seeded-default.ts";
 // D259 — the other PRINCIPAL-LESS op: the sign-up joiner's persona statement, which chat's signup batch runs.
 export { createJoinerPersonaStatement } from "./verbs/joiner-persona-statement.ts";

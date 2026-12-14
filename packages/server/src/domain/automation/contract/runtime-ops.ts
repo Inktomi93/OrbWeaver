@@ -1,12 +1,13 @@
 import type { RequestTurnOp, ToolCallId, ToolCallRecord, TurnInitiator } from "@orb/contracts/chat";
-import type { Principal, ResolveHostPrincipalOp } from "@orb/contracts/identity";
+import type { Principal } from "@orb/contracts/identity";
 import type { GeneratePicture, ImageryWarning } from "@orb/contracts/imagery";
 import type { BindingActor } from "@orb/contracts/inference";
-import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { GetUserSettingsOp } from "@orb/contracts/settings";
-import type { IsToolDrivableByOp, ListDrivableToolNamesOp, ResolveToolsOp } from "@orb/contracts/tool-use";
 import type { ChatToolDefinition, RoleClientsWithSignal, ToolCallInput } from "@orb/inference";
 import type { AdmittedFunder, AssetId, ChatId } from "@orb/kit/ids";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
+import type { ResolveUtilityPresetParams } from "#src/ports/preset.needs.ts";
+import type { IsToolDrivableByOp, ListDrivableToolNamesOp, ResolveToolsOp } from "#src/ports/tool-use.ts";
 import type { AutomationOps, ListRuleTools } from "./ops.ts";
 
 export interface AutomationRuntimeDeps<TSet> {

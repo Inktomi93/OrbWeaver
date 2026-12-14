@@ -13,7 +13,7 @@ import { assetIdSchema } from "@orb/contracts/assets";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { CSRF_HEADER, ownFunderOf } from "@orb/contracts/identity";
 import type { ProfileZipRefusal } from "@orb/contracts/import";
-import { IMPORT_BACKUP_NEWER, IMPORT_BACKUP_UNREADABLE, importStartedSchema, profileZipRefusalSchema, TREE_FILE_FIELD } from "@orb/contracts/import";
+import { IMPORT_BACKUP_NEWER, IMPORT_BACKUP_UNREADABLE, importStartedSchema, TREE_FILE_FIELD } from "@orb/contracts/import";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import type { PortableKind } from "@orb/contracts/portability";
@@ -44,6 +44,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { unzipSync, zipSync } from "fflate";
 import { buildLibraryExportHref, EXPORTABLE_KINDS } from "#client/features/workloads/lib/portability-model.ts";
+import { profileZipRefusalSchema } from "#contracts/import/profile-zip.ts";
 
 // fflate's zipSync reads its DOS date from local time and refuses the epoch, so archives carry a mid-year UTC stamp.
 const ZIP_MTIME = new Date("2025-07-01T12:00:00Z");

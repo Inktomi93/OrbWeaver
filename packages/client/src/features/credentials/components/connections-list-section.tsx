@@ -41,7 +41,7 @@ import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { QueryBoundary, RowActionsMenu, useFirstBootRows, useReindexConfirm } from "#components";
 import type { Invalidation, Trpc } from "#data";
-import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQueries, useTRPC } from "#data";
+import { connectionBindingsOptions, QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQueries, useTRPC } from "#data";
 import { connectionSummary, DIALOG_VERBS, REVOKED_KEY_COPY, roleMoveName, surfaceDeferredFailure, timeLib } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { clearConnectionEditorRequest, configSettingControlId, useRequestedConnectionEditor } from "#state";
@@ -91,7 +91,7 @@ function ConnectionsBody({ anchorId }: { readonly anchorId: string }): ReactElem
   const [{ data: connections }, { data: bindings }, { data: credentials }, { data: available }] = useSuspenseQueries({
     queries: [
       trpc.connection.list.queryOptions(),
-      trpc.connection.listBindings.queryOptions(),
+      connectionBindingsOptions(trpc),
       trpc.credentials.list.queryOptions(),
       trpc.connection.providersAvailable.queryOptions(),
     ],

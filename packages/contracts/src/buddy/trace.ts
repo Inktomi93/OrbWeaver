@@ -27,8 +27,6 @@ import { wireCaptureSchema } from "../debug/index.ts";
 import { buddyStepRefSchema, LIMIT_SOURCES, modelIdSchema } from "../inference/index.ts";
 import { EFFECTIVE_KNOBS, effectiveKnobReadingSchema } from "../preset/index.ts";
 
-/** How many records one build read returns unless the caller asks for another count. */
-export const BUDDY_TRACE_READ_DEFAULT = 500;
 /** The most one read returns; the ring holds more than one build's worth. */
 const BUDDY_TRACE_READ_MAX = 1000;
 
@@ -43,7 +41,7 @@ const buddyReasoningAskSchema = z.enum(BUDDY_REASONING_ASKS) satisfies z.ZodType
 
 /** Why the loop compacted a session: the fill passed the compaction point before a step, or a provider refused the
  *  prompt as past the model's window. A manual compaction names no build, so it records no trace row. */
-const BUDDY_COMPACTION_TRIGGERS = ["pre-turn", "overflow-recovery"] as const;
+export const BUDDY_COMPACTION_TRIGGERS = ["pre-turn", "overflow-recovery"] as const;
 export type BuddyCompactionTrigger = (typeof BUDDY_COMPACTION_TRIGGERS)[number];
 const buddyCompactionTriggerSchema = z.enum(BUDDY_COMPACTION_TRIGGERS) satisfies z.ZodType<BuddyCompactionTrigger>;
 
@@ -68,7 +66,7 @@ const buddyStepContextSchema = z.strictObject({
 
 /** One loop step: the tools it offered, the calls the model made, and the size of its answer. Metadata only — the
  *  reply's text lives on the record the build stores, and its literal bytes only on a reply-tapped capture. */
-const buddyStepRecordSchema = z.strictObject({
+export const buddyStepRecordSchema = z.strictObject({
   kind: z.literal("step"),
   at: z.int(),
   step: buddyStepRefSchema,
@@ -97,7 +95,7 @@ const buddyStepRecordSchema = z.strictObject({
 
 /** One workbench run a step started: its exit code and the session log id `logs <id>` reads the full output by. A
  *  run that stopped before it finished has no log; its frame record names the stop. */
-const buddyCommandRecordSchema = z.strictObject({
+export const buddyCommandRecordSchema = z.strictObject({
   kind: z.literal("command"),
   at: z.int(),
   step: buddyStepRefSchema,
@@ -108,7 +106,7 @@ const buddyCommandRecordSchema = z.strictObject({
 /** One refusal, by its code: a host command the workbench refused (`agent:not-granted`, `not-loaded`,
  *  `host-fault`, `malformed:<part>`) or the closing write a workspace cap refused. `command` is null for the closing
  *  write, which no command asked for. */
-const buddyRefusalRecordSchema = z.strictObject({
+export const buddyRefusalRecordSchema = z.strictObject({
   kind: z.literal("refusal"),
   at: z.int(),
   step: buddyStepRefSchema,
@@ -120,7 +118,7 @@ const buddyRefusalRecordSchema = z.strictObject({
 
 /** One plugin-guest call a build step reached and the sandbox refused: the call, the sandbox's own failure name, and
  *  the line the model read. A script's own throw is not here — it names no capability and blames no sandbox. */
-const buddyGuestRecordSchema = z.strictObject({
+export const buddyGuestRecordSchema = z.strictObject({
   kind: z.literal("guest"),
   at: z.int(),
   step: buddyStepRefSchema,
@@ -136,7 +134,7 @@ const buddyGuestRecordSchema = z.strictObject({
  *  `heap`, `cancelled`, `unprotected`) or a protocol break (`broken-framing`, `malformed-message`,
  *  `message-after-finish`, `exited`, …). A finished run's script exit is its command row's; this names the child's own
  *  ending, which a stopped run has no command row for. */
-const buddyFrameRecordSchema = z.strictObject({
+export const buddyFrameRecordSchema = z.strictObject({
   kind: z.literal("frame"),
   at: z.int(),
   step: buddyStepRefSchema,
@@ -151,7 +149,7 @@ const buddyFrameRecordSchema = z.strictObject({
  *  are the record's own estimated size on each side of the cut — the loop's estimator, the quantity its compaction
  *  point weighs, never a provider's count; the neighbouring steps' `tokensIn` are those. `tokensIn`/`tokensOut` are
  *  the compaction turn's own reported usage. */
-const buddyCompactionRecordSchema = z.strictObject({
+export const buddyCompactionRecordSchema = z.strictObject({
   kind: z.literal("compaction"),
   at: z.int(),
   step: buddyStepRefSchema,
@@ -167,7 +165,7 @@ const buddyCompactionRecordSchema = z.strictObject({
  *  its `asset.created`, and the terminal the dispatch reached. The asset id IS the join to the hatch run — a packed
  *  sheet, a drawn row or a canonical image, each stored by the hatch verb that owns it. No `step`: a hatch is not a
  *  build, and every step-keyed arm of this union stays absent. */
-const buddyHatchFireRecordSchema = z.strictObject({
+export const buddyHatchFireRecordSchema = z.strictObject({
   kind: z.literal("hatch-fire"),
   at: z.int(),
   /** The hatch-written asset whose creation raised the fact. */
@@ -184,7 +182,7 @@ const buddyHatchFireRecordSchema = z.strictObject({
   outcome: z.enum(AUTOMATION_FIRE_OUTCOMES),
 });
 
-const buddyTraceRecordSchema = z.discriminatedUnion("kind", [
+export const buddyTraceRecordSchema = z.discriminatedUnion("kind", [
   buddyStepRecordSchema,
   buddyCompactionRecordSchema,
   buddyCommandRecordSchema,
@@ -204,13 +202,9 @@ export type BuddyHatchFireRecord = z.infer<typeof buddyHatchFireRecordSchema>;
 /** Every record a build read joins: the step-keyed arms, never the hatch arm (whose record names no build). */
 export type BuddyBuildTraceRecord = Exclude<BuddyTraceRecord, BuddyHatchFireRecord>;
 
-/** What a fire caused by a hatch hands the trace writer: the owner and the timestamp are the buddy's to supply from
- *  the asset and the root clock, so no caller states either. */
-export type BuddyHatchFire = Omit<BuddyHatchFireRecord, "kind" | "at" | "ownerUserId">;
-
 /** The reply half of one step, projected from the wire-capture outcome row. `null` on a step whose outcome the ring
  *  no longer holds (a restart, a capped ring), which is an absence and not a turn that produced nothing. */
-const buddyStepOutcomeSchema = z.strictObject({
+export const buddyStepOutcomeSchema = z.strictObject({
   at: z.int(),
   model: modelIdSchema.nullable(),
   /** Engine lifecycle: a returned but refused generation is still `completed`. */
@@ -237,7 +231,7 @@ const buddyStepRequestSchema = z.discriminatedUnion("kind", [
 /** One step as the read joins it: the loop's record, the compactions that ran for it, its commands, refusals, refused
  *  guest calls and its child's ending, with its request and reply. Any arm may be absent — a step known only from a
  *  capture has no record, and the reverse holds with capture off. */
-const buddyStepTraceSchema = z.strictObject({
+export const buddyStepTraceSchema = z.strictObject({
   step: buddyStepRefSchema,
   record: buddyStepRecordSchema.nullable(),
   /** Oldest-first, like every event arm below. */
@@ -253,13 +247,12 @@ export type BuddyStepTrace = z.infer<typeof buddyStepTraceSchema>;
 
 /** The owner-only per-build read: every record the ring still holds for the build, newest first, and each step the
  *  build's records or wire entries name, ascending by step. */
-const buddyTraceReadObjectSchema = z.strictObject({
+export const buddyTraceReadObjectSchema = z.strictObject({
   runId: typeIdSchema(ID_PREFIX.workload),
   records: z.array(buddyTraceRecordSchema).readonly(),
   steps: z.array(buddyStepTraceSchema).readonly(),
 });
 export interface BuddyTraceRead extends z.output<typeof buddyTraceReadObjectSchema> {}
-export const buddyTraceReadSchema: z.ZodType<BuddyTraceRead> = buddyTraceReadObjectSchema;
 
 export const buddyTraceInputSchema = z.strictObject({
   workloadId: typeIdSchema(ID_PREFIX.workload),

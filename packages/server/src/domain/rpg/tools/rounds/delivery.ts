@@ -2,7 +2,6 @@
 // over the room funder's chat connection. A member's read only resolves that connection's capability and sends no
 // request on it, so it spends nothing of a host's account, a disabled host's included.
 
-import { NEXT_TURN_PREVIEW } from "@orb/contracts/chat";
 import { createRpgRoundsContext } from "#src/domain/rpg/context.ts";
 import type { PromptInputs, RpgRoundsAssemblyDeps } from "#src/domain/rpg/contract/rounds.ts";
 import type { RpgContext } from "#src/domain/rpg/contract/service.ts";
@@ -14,6 +13,7 @@ import {
   structuredVehicleUnavailable,
   withholdsFold,
 } from "#src/domain/rpg/substrate/readonly-axis.ts";
+import { NEXT_TURN_PREVIEW } from "#src/domain/rpg/substrate/rpg-ops.ts";
 import { stateRoundNeededTokens } from "#src/domain/rpg/substrate/state-round-fit.ts";
 import { foldTerminalTools } from "./folded.ts";
 import { buildExtractionUserPrompt, resolveExtractionRefs } from "./prompts.ts";

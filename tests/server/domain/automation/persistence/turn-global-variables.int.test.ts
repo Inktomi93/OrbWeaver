@@ -6,12 +6,7 @@
 // @subject packages/server/src/domain/automation/verbs/turn-global-variables.ts
 // @subject packages/server/src/domain/chat/verbs/turn.ts
 // @subject packages/server/src/domain/chat/engine/engine.ts
-import {
-  GLOBAL_VARIABLE_KEY_MAX_CHARS,
-  GLOBAL_VARIABLE_MACRO_KEYS_MAX,
-  GLOBAL_VARIABLE_TURN_WRITES_MAX,
-  GLOBAL_VARIABLE_VALUE_MAX_BYTES,
-} from "@orb/contracts/automation";
+import { GLOBAL_VARIABLE_KEY_MAX_CHARS, GLOBAL_VARIABLE_VALUE_MAX_BYTES } from "@orb/contracts/automation";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { PlainChatWarningCode } from "@orb/contracts/chat";
 import { createPersonaSchema } from "@orb/contracts/persona";
@@ -33,6 +28,7 @@ import {
   REGEX_SCRIPT_NOT_APPLIED_CODE,
   SETTINGS_ADJUSTED_CODE,
 } from "#contracts/chat/bus.ts";
+import { GLOBAL_VARIABLE_MACRO_KEYS_MAX, GLOBAL_VARIABLE_TURN_WRITES_MAX } from "#server/domain/automation/substrate/index.ts";
 import type { CoreWireReply } from "../../chat/engine/core-physical.ts";
 import { coreHeldReply, coreHttpRoom, coreProse } from "../../chat/engine/core-physical.ts";
 import { attachPersonaLore, invitePerson } from "../../chat/persona-cache-physical.ts";

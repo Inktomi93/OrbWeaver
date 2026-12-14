@@ -6,7 +6,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { ownFunderOf } from "@orb/contracts/identity";
-import { ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, ST_SETTINGS_FILE, stExportReportSchema } from "@orb/contracts/import";
+import { ST_EXPORT_PROFILE_DIR, ST_SETTINGS_FILE, stExportReportSchema } from "@orb/contracts/import";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -14,6 +14,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { makeAssetBytes } from "@orb/testkit/node/composed";
 import { seedUser } from "@orb/testkit/node/rows";
 import { strFromU8 } from "fflate";
+import { ST_EXPORT_REPORT_FILE } from "#server/domain/export/substrate/st-export.ts";
 import type { Files } from "./_st-tree-door.ts";
 import { attachmentOf, cardPng, dryRun, exportDryRun, exportedZip, harness, settings } from "./_st-tree-door.ts";
 

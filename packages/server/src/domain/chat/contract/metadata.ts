@@ -5,8 +5,8 @@
 // roomOverrides / providerRouting) is lazy-parsed independently, so a malformed one falls back to
 // its default without nuking its siblings.
 
-import type { ChatMetadata } from "@orb/contracts/chat";
-import { regexTierAllowSchema, roomOverridesSchema, storedGroupConfigSchema } from "@orb/contracts/chat";
+import type { ChatMetadata, HostTierRegexAllow, RegexTierAllow } from "@orb/contracts/chat";
+import { regexTierKeySchema, roomOverridesSchema, storedGroupConfigSchema } from "@orb/contracts/chat";
 import { chatDocumentVisibilitySchema } from "@orb/contracts/databank";
 import { chatRpgPointerSchema } from "@orb/contracts/rpg";
 import { themeBackgroundSchema } from "@orb/contracts/theme";
@@ -18,6 +18,14 @@ export const TOOL_RECURSE_LIMIT_DEFAULT = 5;
 export const TOOL_RECURSE_LIMIT_MIN = 1;
 export const TOOL_RECURSE_LIMIT_MAX = 20;
 export const toolRecurseLimitSchema = z.int().min(TOOL_RECURSE_LIMIT_MIN).max(TOOL_RECURSE_LIMIT_MAX);
+
+/** The stored blob. `z.partialRecord` over the validated key: an unaddressable key fails the sub-blob, which the
+ *  chat-metadata parser heals to absent (every tier runs) rather than nuking its siblings. */
+export const regexTierAllowSchema: z.ZodType<RegexTierAllow> = z.partialRecord(regexTierKeySchema, z.boolean());
+
+export const hostTierRegexAllowSchema = z
+  .strictObject({ enabled: z.boolean().optional(), tiers: regexTierAllowSchema.optional() })
+  .transform((view) => ({ enabled: view.enabled, tiers: view.tiers })) satisfies z.ZodType<HostTierRegexAllow>;
 
 /** The declarative shape of the `chats.metadata` blob — every sub-blob independently fault-isolated
  *  (`.catch(undefined)`: a malformed one heals to absent without nuking its siblings) and the object

@@ -2,8 +2,7 @@
 // (dependency-inversion ports into sibling domains), and AdminService (the verb interface). Every
 // cross-feature/infra dep arrives as an injected op — admin sideways-imports nothing.
 
-import type { IsBootstrapOwnerRole, IsBootstrapOwnerRoleCode, IsOwner, RequireAdmin, RequireOwner, ServerRestartPort } from "@orb/contracts/admin";
-import type { Can, RequestPrincipal, UserRole } from "@orb/contracts/identity";
+import type { RequestPrincipal, UserRole } from "@orb/contracts/identity";
 import type { IsReservedSignupHandleOp, ListSessionsForUserOp, RevokeAllSessionsForUserOp, SettleUnclaimedLink } from "@orb/contracts/session";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
@@ -13,6 +12,8 @@ import type { CharacterId, ExternalId, Handle, SessionId, UserId } from "@orb/ki
 import type { Clock } from "@orb/kit/time";
 import type { AuditEntry, AuditWiring } from "#foundation/observability";
 import type { PasswordHasher } from "#infra/auth";
+import type { ServerRestartPort } from "#src/ports/admin.needs.ts";
+import type { Can, IsBootstrapOwnerRole, IsBootstrapOwnerRoleCode, IsOwner, RequireAdmin, RequireOwner } from "#src/ports/guards.ts";
 import type {
   CreateUserParams,
   EmbedCharacterCardParams,

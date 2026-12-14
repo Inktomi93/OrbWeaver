@@ -1,19 +1,17 @@
+import type { characterStats, dailyStats, modelStats, ownerStats } from "@orb/db";
+import type { BatchHandle, DatabaseHandle } from "@orb/db/wiring";
+import type { SQL } from "drizzle-orm";
+import type { ApplyStatsDelta, BumpStatsCanonVersion, RecordLedgerSpend } from "#src/ports/spend.ts";
 import type {
-  ApplyStatsDelta,
-  BumpStatsCanonVersion,
   GuardStatsCanon,
   MoveRetiredSpend,
   OwnerRollupRows,
-  RecordLedgerSpend,
   ReplaceOwnerRollups,
   ReplaceOwnerTimeline,
   SettleRollupExtrema,
   ShiftCharacterCount,
   ShiftStatsRollups,
-} from "@orb/contracts/stats";
-import type { characterStats, dailyStats, modelStats, ownerStats } from "@orb/db";
-import type { BatchHandle, DatabaseHandle } from "@orb/db/wiring";
-import type { SQL } from "drizzle-orm";
+} from "#src/ports/stats.needs.ts";
 
 type Movable<Row> = { [K in keyof Row]-?: NonNullable<Row[K]> extends number ? K & string : never }[keyof Row];
 

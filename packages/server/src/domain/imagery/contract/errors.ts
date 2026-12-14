@@ -1,9 +1,14 @@
 // domain/imagery/contract/errors — imagery's typed errors, extending the kit domain-error taxonomy so the
 // transport boundary maps them (ImageryNotConfiguredError / ImageEditUnsupportedError → BAD_REQUEST,
 // GenerationFailed / PromptExtractionFailed → SERVICE_UNAVAILABLE).
-
-import { IMAGERY_REFUSAL_CODE } from "@orb/contracts/imagery";
 import { DomainOperationError, DomainUnavailableError } from "@orb/kit/errors";
+
+/** Why an imagery call was refused before it ran: no connection is set, or the model cannot edit or cannot draw at the size. */
+export const IMAGERY_REFUSAL_CODE = {
+  editUnsupported: "imagery_edit_unsupported",
+  notConfigured: "imagery_not_configured",
+  sizeUnsupported: "imagery_size_unsupported",
+} as const;
 
 export class ImageryNotConfiguredError extends DomainOperationError {
   constructor(message: string) {

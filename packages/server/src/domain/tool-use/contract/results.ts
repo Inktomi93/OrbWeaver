@@ -4,10 +4,11 @@
 // variance-sound by construction.
 
 import type { ToolCallRecord } from "@orb/contracts/chat";
-import type { AgentToolArea, ToolCapability, ToolSource } from "@orb/contracts/tool-use";
+import type { ToolCapability, ToolSource } from "@orb/contracts/tool-use";
 import type { UserId } from "@orb/kit/ids";
 import type { ObjectRootSchema } from "@orb/kit/json-schema";
 import type { ZodRawShape } from "zod";
+import type { AgentToolArea } from "#src/ports/tool-use.ts";
 import type { AgentToolExecutionContext, ChatToolExecutionContext, ToolExecutionContext } from "./params.ts";
 
 /** A call whose handler has run: the wire record, with the result the one execute pipeline always writes. A caller

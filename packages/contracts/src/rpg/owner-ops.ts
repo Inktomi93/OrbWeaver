@@ -1,15 +1,12 @@
 // Shared owner data and injected operations; implementations and authority resolution stay in server domains.
 
-import type { CharacterId, ChatId, MessageId, MessageVariantId, UserId } from "@orb/kit/ids";
+import type { CharacterId, ChatId, MessageId, MessageVariantId } from "@orb/kit/ids";
 import type { Principal } from "#identity";
 import type { RpgGameConfig } from "./config.ts";
 import type { RPG_GAME_MODES, RPG_GAME_STATUSES, RPG_JOURNAL_TYPES } from "./enums.ts";
 import type { RpgRecordedToolCall } from "./extraction.ts";
 import type { RpgSheet } from "./sheet.ts";
 import type { RpgPortableCheckpoint, RpgSnapshotState } from "./snapshot.ts";
-
-/** Cancel the owner's in-flight state rounds on a chat and return how many were signalled. */
-export type CancelStateRoundsOp = (chatId: ChatId, ownerUserId: UserId) => number;
 
 /** One `rpg_sheets` row as it travels. `characterId` null = the HOST human's sheet (the actor XOR's user
  *  arm) — on restore that is the importer, the only human the room has. */

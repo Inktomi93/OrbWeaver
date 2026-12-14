@@ -1,7 +1,7 @@
 // The Insights leaderboard's rows: the rank sits in a fixed track, so the name column starts at one inline edge at rank 9 and at rank 10,
 // and the row's meta line reads at the label step.
-import { CORPUS_MODE_LABELS } from "@orb/client/lib";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { CORPUS_MODE_LABELS, DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { resolvedLength, seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

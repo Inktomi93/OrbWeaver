@@ -2,10 +2,11 @@
 // An inspected source count wins and remains measured; otherwise the existing kit estimator measures the
 // raw imported text and the result stays visibly estimated. This module never manufactures dollar cost.
 
-import type { ImportedTokenUsageResolution, VariantMetadata } from "@orb/contracts/chat";
+import type { VariantMetadata } from "@orb/contracts/chat";
 import { VARIANT_METADATA_TOKEN_COUNT_KEY } from "@orb/contracts/chat";
 import type { MessageRole } from "@orb/kit/message-role";
 import { estimateTokens } from "@orb/kit/tokens";
+import type { ImportedTokenUsageResolution } from "#src/ports/spend.ts";
 
 /** Accept only the exact ST shape established by the inspected export/source versions. The blob arrives
  *  PARSED (§5.3c class 3), so the key is already `number | undefined` and this guard is about the VALUE — a

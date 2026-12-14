@@ -2,16 +2,7 @@
 // (D337): spend builds every write to its tables here, from values stats folded or from a stats-built `SQL` operand
 // that is read inside the batch. Spend places an operand as an opaque value and reads no other domain's table itself.
 
-import type {
-  GuardStatsCanon,
-  MoveRetiredSpend,
-  ReplaceOwnerRollups,
-  ReplaceOwnerTimeline,
-  RollupMoves,
-  SettleRollupExtrema,
-  ShiftCharacterCount,
-  ShiftStatsRollups,
-} from "@orb/contracts/stats";
+import type { RollupMoves } from "@orb/contracts/stats";
 import { DAILY_STATS_ADDITIVE_COLUMNS, MODEL_STATS_ADDITIVE_COLUMNS, RETIRED_CANON_KIND } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import { characterStats, dailyStats, modelStats, ownerStats, spendLedger, statsCanonVersions } from "@orb/db";
@@ -23,6 +14,15 @@ import { MODEL_PROVIDER_UNKNOWN } from "@orb/kit/stats-tally";
 import type { SQL } from "drizzle-orm";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
+import type {
+  GuardStatsCanon,
+  MoveRetiredSpend,
+  ReplaceOwnerRollups,
+  ReplaceOwnerTimeline,
+  SettleRollupExtrema,
+  ShiftCharacterCount,
+  ShiftStatsRollups,
+} from "#src/ports/stats.needs.ts";
 import type { CharacterStatsColumn, OwnerStatsColumn, SpendRollupRows } from "../contract/wiring.ts";
 
 // `column = column + move` for each move; a row with no moves gets no statement.

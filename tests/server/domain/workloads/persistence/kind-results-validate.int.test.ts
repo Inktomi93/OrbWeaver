@@ -10,7 +10,7 @@ import { importStartedSchema, ST_SETTINGS_FILE, TREE_DRY_RUN_VALUE } from "@orb/
 import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import type { StartWorkloadInput, WorkloadKind } from "@orb/contracts/workloads";
-import { WORKLOAD_KIND_MODES, WORKLOAD_KINDS, workloadResultSchemaOf } from "@orb/contracts/workloads";
+import { WORKLOAD_KIND_MODES, WORKLOAD_KINDS } from "@orb/contracts/workloads";
 import type { WorkloadId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -24,6 +24,7 @@ import {
   seedCorpusConnections,
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
+import { workloadResultSchemaOf } from "#server/domain/workloads/substrate/views.ts";
 import { CSRF_HEADERS } from "../../../entry/http/_body-limit-inputs.ts";
 import { buddyModel } from "../../buddy/buddy-model.ts";
 import { admit, CHAT, cardPng, harness, settings, WORLD } from "../../import/persistence/_st-tree-door.ts";

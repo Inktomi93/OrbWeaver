@@ -36,11 +36,9 @@ import type {
 } from "@orb/contracts/chat";
 import type { AttachmentQuality, GenerationUsage, ModelDelta, ReasoningReplayMode, SystemRowFacts } from "@orb/contracts/inference";
 import {
-  costUsageOf,
   maxInputTokensOf,
   outputCeilingOf,
   projectGenerationUsage,
-  reasoningMarkOf,
   reasoningReplayOf,
   roleLevelFor,
   SYSTEM_ROW_PLACEMENT,
@@ -122,6 +120,7 @@ import type {
 import { cueReplayFor } from "../substrate/cue-replay.ts";
 import type { TurnToolLists } from "../substrate/turn-intent.ts";
 import { turnInChatInjections, turnToolLists } from "../substrate/turn-intent.ts";
+import { costUsageOf, reasoningMarkOf } from "../substrate/usage.ts";
 import {
   appendToolExchange,
   buildWireHistory,

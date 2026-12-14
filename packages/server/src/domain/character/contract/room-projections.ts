@@ -1,6 +1,7 @@
-import type { DeploymentRenderPolicy, ResolveCharacterTagsOp, ResolveSeatDecoOp, ResolveSeatDecosOp } from "@orb/contracts/chat";
+import type { DeploymentRenderPolicy } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { UserId } from "@orb/kit/ids";
+import type { ResolveCharacterTagsOp, ResolveSeatDecoOp, ResolveSeatDecosOp } from "#src/ports/chat.needs.ts";
 import type { CharacterService, LoadSeatCards } from "./service.ts";
 
 export interface CharacterRoomProjectionDeps {

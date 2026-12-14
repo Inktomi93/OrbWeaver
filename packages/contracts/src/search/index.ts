@@ -18,17 +18,6 @@ export const MEMORY_RETRIEVAL_MODES = ["off", "mixA", "mixB", "mixC", "tiered"] 
 export type MemoryRetrievalMode = (typeof MEMORY_RETRIEVAL_MODES)[number];
 export const memoryRetrievalModeSchema = z.enum(MEMORY_RETRIEVAL_MODES) satisfies z.ZodType<MemoryRetrievalMode>;
 
-// The `search.suggest` autocomplete page CEILING, enforced at the transport trust boundary (the
-//  `CHARACTER_LIST_MAX_LIMIT` precedent) — an over-bound ask is a BAD_REQUEST rather than an unbounded
-//  suggestion fetch. Clients ask ≤ 8.
-const SEARCH_SUGGEST_MAX_LIMIT = 100;
-
-/** The `topN` CEILING for the vector-search verbs (`search.search`, `search.fields`, `search.similarArt` /
- *  `similarCharacters`), enforced at the transport trust boundary. Same unbounded-fetch class as a `limit` field — a
- *  top-N over a growing embedding corpus — just spelled `topN`; an over-bound ask is a BAD_REQUEST rather
- *  than an unbounded ranked fetch. Clients ask ≤ 20. */
-export const SEARCH_TOP_N_MAX = 200;
-
 /** ONE RANKED BLOCK as retrieval hands it back across the domain seam — the block's identity plus BOTH
  *  ranking readouts, so a caller that has to EXPLAIN a result (memory's recall trace) is not left
  *  holding an unattributed key. `score` is the CSLS-adjusted rank signal (LOWER = closer, never rendered);
@@ -74,10 +63,8 @@ export type {
   CorpusDigestSource,
   CorpusSource,
   CorpusSourceOutcome,
-  CorpusSourceState,
   MessageWindowCursor,
   MessageWindowTarget,
-  ResolveCorpusSourceState,
 } from "./source.ts";
 export { messageWindowCursorSchema, messageWindowTargetSchema } from "./source.ts";
 
@@ -218,16 +205,7 @@ export interface SimilarArtHit {
 }
 
 /** The scope a document search runs over: one chat's active documents, or an owner's whole bank. */
-type DocumentSearchScope = { readonly chatId: ChatId } | { readonly ownerId: UserId };
-
-/** The databank scope-junction resolver, injected into search at the composition root. The union SQL has one
- *  home in the databank domain, so search never re-implements it. */
-export type ResolveActiveDocumentIdsOp = (scope: DocumentSearchScope) => Promise<readonly DocumentId[]>;
-
-/** The memory tier grid: the message-index span one digest block `(tier, blockIdx)` covers. The fanOut math
- *  stays one-homed in chat/memory (`resolveTier0Range`); consumers receive the resolver bound over the live
- *  memory config at the entry root and never spell `fanOut` themselves. Tier 0 is the identity range. */
-export type Tier0RangeOp = (tier: number, blockIdx: number) => { readonly startIdx: number; readonly endIdx: number };
+export type DocumentSearchScope = { readonly chatId: ChatId } | { readonly ownerId: UserId };
 
 /** One databank chunk hit. `score` is the CSLS-adjusted retrieval score
  *  (LOWER = closer), preserved even when rerank reordered the list. `documentName` is joined from
@@ -414,7 +392,7 @@ const searchCoverageFields = { coverage: searchCoverageSchema };
 // The retrieval-surface axis the unified `search()` dispatches over — one member per underlying verb.
 //  A new member fails `tsc` at the `UnifiedSearchResult` union + the exhaustive dispatch (no inline
 //  re-declaration; `SEARCH_TARGETS` is the one home).
-const SEARCH_TARGETS = ["entities", "characters", "discover", "digests", "corpus", "images", "documents"] as const;
+export const SEARCH_TARGETS = ["entities", "characters", "discover", "digests", "corpus", "images", "documents"] as const;
 export type SearchTarget = (typeof SEARCH_TARGETS)[number];
 
 const keywordSearchResultSchema = z.strictObject({
@@ -477,13 +455,6 @@ export interface DigestSearchEvents {
   /** Told once, before the retrieval waits out a built-in model's download, so the waiting person can be shown it. */
   readonly onModelDownloading?: (() => void) | undefined;
 }
-interface RetrievalFallback<T> {
-  readonly empty: T;
-  readonly onIndexUnavailable: (() => void) | undefined;
-}
-
-/** Runs a retrieval and degrades to the fallback only on an index-unavailable refusal; search owns the verb. */
-export type RetrievalDegrade = <T>(run: () => Promise<T>, degraded: RetrievalFallback<T>) => Promise<T>;
 
 /** WHERE a unified search runs. `owner` = the whole corpus (all the user's cards/chats); `chat` = one
  *  authorized chat; `character` = this character ACROSS ALL the owner's chats — the membership-widened
@@ -493,6 +464,26 @@ export type SearchScope =
   | { readonly kind: "owner" }
   | { readonly kind: "chat"; readonly chatId: ChatId }
   | { readonly kind: "character"; readonly characterId: CharacterId };
+
+/** Ranked digest hits, each carrying its block key. */
+export type SearchDigestHitsOp<Signal> = (
+  params: MemoryQueryOptions & { readonly signal: Signal },
+  events?: DigestSearchEvents | undefined,
+) => Promise<DigestSearchHit[]>;
+
+export type SearchCorpusHitsOp<Signal> = (params: CorpusParams & { readonly signal: Signal }) => Promise<CorpusHit[]>;
+export { corpusSourceSchema } from "./source.ts";
+
+// The `search.suggest` autocomplete page CEILING, enforced at the transport trust boundary (the
+//  `CHARACTER_LIST_MAX_LIMIT` precedent) — an over-bound ask is a BAD_REQUEST rather than an unbounded
+//  suggestion fetch. Clients ask ≤ 8.
+const SEARCH_SUGGEST_MAX_LIMIT = 100;
+
+/** The `topN` CEILING for the vector-search verbs (`search.search`, `search.fields`, `search.similarArt` /
+ *  `similarCharacters`), enforced at the transport trust boundary. Same unbounded-fetch class as a `limit` field — a
+ *  top-N over a growing embedding corpus — just spelled `topN`; an over-bound ask is a BAD_REQUEST rather
+ *  than an unbounded ranked fetch. Clients ask ≤ 20. */
+export const SEARCH_TOP_N_MAX = 200;
 
 const searchScopeInputSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("owner") }),
@@ -525,14 +516,6 @@ export const similarArtInputSchema = similarCharactersInput.extend({
   lens: imageLensSchema.optional(),
 });
 
-/** Ranked digest hits, each carrying its block key. */
-export type SearchDigestHitsOp<Signal> = (
-  params: MemoryQueryOptions & { readonly signal: Signal },
-  events?: DigestSearchEvents | undefined,
-) => Promise<DigestSearchHit[]>;
-
-export type SearchCorpusHitsOp<Signal> = (params: CorpusParams & { readonly signal: Signal }) => Promise<CorpusHit[]>;
-
 /** The databank RAG lens. `scope` is the injected-resolver argument shape: a chat turn resolves host-global ∪
  *  chat-attached documents (host-only v1); an ad-hoc personal search is over the owner's whole bank. `k`,
  *  `minScore` and `rerank` default to the shipped values when the caller omits them. */
@@ -547,18 +530,8 @@ export interface DocumentSearchParams {
   readonly rerank?: boolean | undefined;
 }
 
-/** Seed-vector top-k over the card space, seeded from the stored embedding (not a re-embed). */
-export interface SimilarCharactersParams {
-  readonly ownerId: AdmittedFunder;
-  readonly characterId: CharacterId;
-  readonly topN: number;
-}
-
 /** The `search.documents` lens: scope-gated cosine retrieval over `document_chunks`, reading-order restored. */
 export type SearchDocumentsOp<Signal> = (
   params: DocumentSearchParams & { readonly signal: Signal },
   events?: DigestSearchEvents | undefined,
 ) => Promise<DocumentChunkHit[]>;
-
-/** `Signal` is the caller's cancel: the seed read resolves the owner's encoder, which can wake a sleeping model. */
-export type SimilarCharactersOp<Signal> = (params: SimilarCharactersParams & { readonly signal: Signal }) => Promise<CharacterCardHit[]>;

@@ -20,7 +20,7 @@ import type { ReactElement } from "react";
 import { useId, useState } from "react";
 import { CommitFooter, DismissDialog, QueryBoundary } from "#components";
 import type { Invalidation, Trpc } from "#data";
-import { peekQueryData, useSuspenseQuery } from "#data";
+import { connectionCatalogOptions, peekQueryData, useSuspenseQuery } from "#data";
 import { touchedFieldError } from "#forms/editor";
 import { connectionHost, notify } from "#lib";
 import { pushRecentModel } from "#state";
@@ -233,7 +233,7 @@ function SavedCatalogPicker({
   readonly picker: Omit<ModelPickerProps, "source">;
   readonly trpc: Trpc;
 }): ReactElement {
-  const catalog = useSuspenseQuery({ ...trpc.connection.catalogModels.queryOptions({ connectionId }), retry: false });
+  const catalog = useSuspenseQuery({ ...connectionCatalogOptions(trpc, { connectionId }), retry: false });
   // `refetch` resolves with the query's own state (a failed read lands in `catalog`, not a rejection).
   const retry = (): void => void catalog.refetch().catch(globalThis.reportError);
   return <ModelPicker {...picker} source={catalog.isRefetching ? { status: "loading" } : modelListSource(catalog.data, retry)} />;

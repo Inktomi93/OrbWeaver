@@ -13,9 +13,7 @@
 import { gzipSync } from "node:zlib";
 import type { PersonaCollisionChoices, ProfileZipRefusal } from "@orb/contracts/import";
 import {
-  encodePersonaCollisionChoices,
   PERSONA_COLLISION_FIELD,
-  profileZipRefusalSchema,
   profileZipStartedSchema,
   ST_SECRETS_FILE,
   ST_SETTINGS_FILE,
@@ -33,6 +31,8 @@ import { createAuthModeRoot, mintMember, ownerSubject, signIn } from "@orb/testk
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { strToU8, zipSync } from "fflate";
 import { vi } from "vitest";
+import { encodePersonaCollisionChoices } from "#contracts/import/persona-collision.ts";
+import { profileZipRefusalSchema } from "#contracts/import/profile-zip.ts";
 import { bodyRequest, CSRF_HEADERS, observedBody } from "../../../entry/http/_body-limit-inputs.ts";
 import type { Files } from "./_st-tree-door.ts";
 import { admit, bothKindFolders, finishRun, harness, stagedEntries } from "./_st-tree-door.ts";

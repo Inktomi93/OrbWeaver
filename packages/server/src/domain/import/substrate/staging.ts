@@ -21,10 +21,10 @@
 // user id deciding which directory the import writes to.
 
 import { join, resolve } from "node:path";
-import { IMPORT_REFUSAL_CODE } from "@orb/contracts/import";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { resolveDataLayout } from "#foundation/data-layout";
+import { IMPORT_REFUSAL_CODE } from "../contract/errors.ts";
 
 /** Where uploads stage when no root is given: the data layout's own import-staging slot under the default
  *  data root. Deliberately NOT `tmpdir()`: the OS temp dir is a SHARED namespace (world-writable,

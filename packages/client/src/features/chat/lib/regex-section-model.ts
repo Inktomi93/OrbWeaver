@@ -24,10 +24,10 @@
 // provenance, `+N` chip), and a per-reader join would be that decision spelled four times.
 
 import type { EffectiveRegexView, RegexDisplayEntry, RegexTierGroupView, RegexTierKey, RegexTierRowView } from "@orb/contracts/chat";
-import { parseCharacterRegexTierKey } from "@orb/contracts/chat";
 import type { CharacterId, RegexScriptId } from "@orb/kit/ids";
 import type { RegexPass } from "@orb/kit/regex";
 import { itemSwitchName } from "#lib";
+import { parseCharacterRegexTierKey } from "./regex-tiers.ts";
 
 /** WHERE each script draws — scriptId → the tier key whose group renders its row. The map is built once per
  *  read and consulted by every group, so the dedup decision is made in ONE pass over the whole listing

@@ -9,11 +9,12 @@
 // The first run is one cadence-interval out (a fresh nightly schedule doesn't fire the instant it's created).
 
 import type { WorkloadScheduleRef } from "@orb/contracts/workloads";
-import { CADENCE_INTERVAL_MS, WORKLOAD_REFUSAL_CODE } from "@orb/contracts/workloads";
+import { CADENCE_INTERVAL_MS } from "@orb/contracts/workloads";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { CreateScheduleParams } from "../contract/schedule.ts";
 import type { WorkloadService, WorkloadServiceContext } from "../contract/service.ts";
 import { insertSchedule } from "../persistence/schedule-queries.ts";
+import { WORKLOAD_REFUSAL_CODE } from "../substrate/admission.ts";
 import { assertKindSupportsMode } from "../substrate/authorize.ts";
 import { parseWorkloadInput } from "../substrate/params.ts";
 

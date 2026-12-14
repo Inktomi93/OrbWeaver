@@ -139,7 +139,7 @@ export function isRoutableTask(task: Task): task is RoutableTask {
 }
 
 /** The binding a task resolves through: itself when routable, else the task it rides. Total by
- *  construction — every non-routable row names its `ridesOn` (`tests/contracts/correlated-variants.test-d.ts`). */
+ *  construction — every non-routable row names its `ridesOn` (`tests/server/ports/correlated-variants.test-d.ts`). */
 export function bindingTaskOf(task: Task): RoutableTask {
   if (isRoutableTask(task)) {
     return task;

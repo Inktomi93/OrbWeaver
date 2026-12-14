@@ -2,9 +2,10 @@
 // kind, embedder limits and prefill from its own handlers.
 
 import type { GenerationInputModality, ModelKind } from "@orb/contracts/inference";
-import { generationInputOf, parseModalities } from "@orb/contracts/inference";
+import { generationInputOf } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { z } from "zod";
+import { parseModalities } from "#capability";
 import {
   isProbeModel,
   LOCAL_SERVER_PROBES,

@@ -11,7 +11,7 @@
 // @subject packages/server/src/entry/http/export.ts
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { PortableExportNote } from "@orb/contracts/portability";
-import { exportCharacterPath, PORTABLE_DIRECTORIES, PORTABLE_EXPORT_CARRY } from "@orb/contracts/portability";
+import { PORTABLE_DIRECTORIES, PORTABLE_EXPORT_CARRY } from "@orb/contracts/portability";
 import { VERSIONED_PARSE_FAILURES } from "@orb/contracts/versioned-config";
 import { worldEntries } from "@orb/db";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -19,6 +19,7 @@ import { slugifyHandle } from "@orb/kit/slug";
 import { expect, test } from "@orb/testkit/node";
 import { readLibraryExport, signedInBox } from "@orb/testkit/node/composed";
 import { eq, sql } from "drizzle-orm";
+import { exportCharacterPath } from "#contracts/portability/routes.ts";
 import { STORED_CONFIG_UNREADABLE } from "#server/primitives/stored-config/index.ts";
 
 // Deeper than a recursive member check survives inside the read seam.

@@ -23,7 +23,7 @@
 // that claims to be what runs is the defect this roster exists to prevent.
 
 import type { RegexDisplayEntry, RegexDisplaySource, RegexTierKey } from "@orb/contracts/chat";
-import { parseCharacterRegexTierKey, REGEX_VIEWER_SOURCE } from "@orb/contracts/chat";
+import { REGEX_VIEWER_SOURCE } from "@orb/contracts/chat";
 import type { RegexScriptRow } from "@orb/contracts/regex";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { BookOpen, Icon } from "@orb/ui/icons";
@@ -52,6 +52,7 @@ import {
 } from "../lib/regex-section-model.ts";
 import type { RegexStopControl } from "../lib/regex-stop-copy.ts";
 import { regexStopControl } from "../lib/regex-stop-copy.ts";
+import { parseCharacterRegexTierKey } from "../lib/regex-tiers.ts";
 import { HostDisplayScriptsControl } from "./host-display-scripts-control.tsx";
 import { RegexRowAnchor } from "./regex-row-anchor.tsx";
 import { RegexStopReason } from "./regex-stop-mark.tsx";

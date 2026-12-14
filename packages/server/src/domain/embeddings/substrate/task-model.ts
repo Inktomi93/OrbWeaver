@@ -17,9 +17,10 @@
 // `null` from {@link requireTaskModel} means the owner has no binding for the task (`no-connection`): a
 // store/sweep SKIPS that owner and says so, never a throw into a bus handler.
 
-import { embedDtypeOf, embedSpaceOf, servesImageVectors } from "@orb/contracts/inference";
+import { embedDtypeOf, servesImageVectors } from "@orb/contracts/inference";
 import type { RoleClientsFor } from "@orb/contracts/role-clients";
 import type { AdmittedFunder } from "@orb/kit/ids";
+import { embedSpaceOf } from "@orb/kit/ids";
 import type { LiveEmbedSpaceDeps } from "../contract/live-embed-space.ts";
 import type { ImageSpace } from "../contract/results.ts";
 

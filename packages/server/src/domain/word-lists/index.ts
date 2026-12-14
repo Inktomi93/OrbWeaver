@@ -3,4 +3,13 @@
 export type { WordListSeedStepDeps } from "./contract/seed.ts";
 export type { WordListsAssemblyContext, WordListsService } from "./contract/service.ts";
 export { createWordListsService } from "./service.ts";
+export {
+  createWordListInputSchema,
+  moveWordsInputSchema,
+  removeWordsInputSchema,
+  renameWordListInputSchema,
+  updateWordListInputSchema,
+  wordListIdInputSchema,
+  wordStatusInputSchema,
+} from "./substrate/index.ts";
 export { createWordListSeedStep } from "./verbs/seed.ts";

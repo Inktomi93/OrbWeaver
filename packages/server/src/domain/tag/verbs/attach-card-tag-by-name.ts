@@ -6,12 +6,12 @@
 // the caller-resolved owner; the caller has already owner-verified the row. A blank name is a no-op.
 
 import type { AttachCardTagByNameParams } from "@orb/contracts/tag";
-import { TAG_REFUSAL_CODE } from "@orb/contracts/tag";
 import { DomainOperationError } from "@orb/kit/errors";
 import { normalizeTagName } from "@orb/kit/tag";
 import type { TagContext, TagService } from "../contract/service.ts";
 import { attachCharacterTag } from "../persistence/junctions.ts";
 import { findTagIdByName, insertTagIfAbsent } from "../persistence/queries.ts";
+import { TAG_REFUSAL_CODE } from "../substrate/index.ts";
 
 export function createAttachCardTagByName(ctx: TagContext): TagService["attachCardTagByName"] {
   return async ({ ownerId, characterId, tagName, source = "manual", status = "accepted" }: AttachCardTagByNameParams): Promise<boolean> => {

@@ -1,11 +1,10 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, ownFunderOf } from "@orb/contracts/identity";
-import { IMAGERY_CAPTION_SLOT_IDS, IMAGERY_NEGATIVE_SLOT_ID, IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
+import { IMAGERY_CAPTION_SLOT_IDS, IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
 import { OPENROUTER_PROVIDER_ID, providerDefSchema, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { resolveProseText } from "@orb/contracts/prose";
-import { resolveImageryCaption, resolveImageryTemplate } from "@orb/contracts/settings";
 import type { Resolved } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -19,6 +18,7 @@ import { captureCookieAuth, createServerHarness, makeAssetBytes, seedAdminProvid
 import { resolvedFor } from "@orb/testkit/node/helpers";
 import { createTRPCClient, httpBatchLink, routerType } from "@trpc/client";
 import { proseOverrideFromLegacy } from "#contracts/prose-slot/index.ts";
+import { IMAGERY_NEGATIVE_SLOT_ID, resolveImageryCaption, resolveImageryTemplate } from "#server/domain/imagery/substrate/index.ts";
 import { SIZE_PRESETS } from "#server/domain/imagery/substrate/size.ts";
 import {
   CAPTION,

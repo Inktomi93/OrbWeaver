@@ -1,4 +1,4 @@
-import { PROSE_SLOTS, USER_PROSE_SLOT_IDS } from "@orb/contracts/prose";
+import { PROSE_SLOTS } from "@orb/contracts/prose";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { actionGroupGeometry, resolvedLength } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -7,6 +7,7 @@ import { ENLARGED_APPEARANCE_SETTINGS } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { TOKENS } from "@orb/ui/tokens";
 import { PROSE_USE_NEW_WORDING_NAME } from "#client/features/chat/lib/chat-settings-names.ts";
+import { USER_PROSE_SLOT_IDS } from "#client/features/chat/lib/prose.ts";
 import { KEEP_MINE_NAME } from "#client/lib/keep-mine-name.ts";
 import type { ProseActionGroupsStory } from "./_prose-action-groups-stories.tsx";
 

@@ -8,7 +8,7 @@
 // @subject packages/server/src/domain/chat/persistence/narrator-author.ts
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { RenderPolicy } from "@orb/contracts/chat";
-import { DEFAULT_GROUP_CONFIG, renderPolicyOverrideForStep } from "@orb/contracts/chat";
+import { DEFAULT_GROUP_CONFIG } from "@orb/contracts/chat";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -16,6 +16,7 @@ import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import { readRoomCanon } from "@orb/testkit/node/composed";
+import { renderPolicyOverrideForStep } from "#contracts/chat/roster.ts";
 import { invitePerson } from "../persona-cache-physical.ts";
 import { textRoom } from "../scenario-physical.ts";
 

@@ -1,4 +1,5 @@
 // @subject packages/inference/src/backends/agent-sdk/catalog.ts
+// @subject packages/inference/src/backends/agent-sdk/index.ts
 // The model list the runtime answers is read row by row. The vendor's types say what a runtime is meant to send, not what
 // a given version sends, so a row the schema cannot read costs only itself: the readable rows list, and the skipped row is
 // named on a warn line. A list with no readable row is refused whole, so nothing is held or stored for it.
@@ -48,4 +49,11 @@ test("a list whose every row is unreadable is refused whole, and the same rows w
   expect(refused.listing).toMatchObject({ listed: false, reason: expect.stringContaining("odd") });
   const control = await listingOf([UNREADABLE, READABLE]);
   expect(control.listing.listed).toBe(true);
+});
+
+test("a row whose alias names no model is skipped from the listing and named on a warn line", { tags: "slow" }, async () => {
+  const { listing, warned } = await listingOf([{ ...READABLE, value: " ", displayName: "Blank" }, READABLE]);
+  expect(listing).toMatchObject({ listed: true, models: [{ id: "sonnet" }] });
+  expect(listing.listed && listing.models).toHaveLength(1);
+  expect(warned.filter((message) => message.includes("alias"))).toHaveLength(1);
 });

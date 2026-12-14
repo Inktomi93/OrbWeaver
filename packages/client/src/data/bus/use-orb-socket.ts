@@ -31,8 +31,8 @@ import { useEffect } from "react";
 import type { NotifyNotice } from "#lib";
 import { notify, RETRY_NAME } from "#lib";
 import { recoverIfUnauthorizedCode } from "../stale-session.ts";
+import { roomRegistry } from "../stream/room-registry.ts";
 import { useTRPC, useTRPCClient } from "../trpc.ts";
-import { roomRegistry } from "./room-registry.ts";
 import { socketId } from "./socket-id.ts";
 
 /** One arriving envelope payload: a frame, or the typed terminal frame `withSubscriptionErrors` yields for a

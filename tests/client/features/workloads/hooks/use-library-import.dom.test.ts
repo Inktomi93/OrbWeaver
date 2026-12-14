@@ -6,14 +6,7 @@
 
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { ImportPreview, PersonaCollisionChoice } from "@orb/contracts/import";
-import {
-  encodePersonaCollisionChoices,
-  importPreviewListOf,
-  importStartedSchema,
-  PERSONA_COLLISION_FIELD,
-  profileZipStartedSchema,
-  ST_SETTINGS_FILE,
-} from "@orb/contracts/import";
+import { importPreviewListOf, importStartedSchema, PERSONA_COLLISION_FIELD, profileZipStartedSchema, ST_SETTINGS_FILE } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { WorkloadId } from "@orb/kit/ids";
@@ -28,6 +21,7 @@ import { vi } from "vitest";
 import type { LibraryImport } from "#client/features/workloads/hooks/use-library-import.ts";
 import { useLibraryImport } from "#client/features/workloads/hooks/use-library-import.ts";
 import { asBundleCounts, asImportPreview } from "#client/features/workloads/lib/portability-model.ts";
+import { encodePersonaCollisionChoices } from "#contracts/import/persona-collision.ts";
 
 const COLLISION_KEY = "mara";
 // fflate derives the DOS date from local time; a fixed mid-year UTC stamp keeps the archive deterministic.

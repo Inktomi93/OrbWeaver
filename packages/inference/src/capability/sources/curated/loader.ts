@@ -1,5 +1,5 @@
 // The curated capability rows — DATA (`*.ts` row modules in ONE schema, `capabilityOverrideSchema`, checked
-// at `tsc` through `satisfies` and parsed once at module load through the same zod a plugin row goes through).
+// at `tsc` through `satisfies` and parsed once at module load through `capabilityOverrideSchema`, the schema the curated and measured row modules and the serving-tag overlays parse through).
 // The compiler + matcher are shared with the measured tier (`../rows.ts` — the one place a row's `match.model`
 // regex is compiled). A row matches by model regex or id list, optionally narrowed
 // by provider / wire / api, because a live cell can be a function of (id × wire-shape), not of id alone. ALL matching
@@ -9,7 +9,6 @@
 // malformed row is a boot failure, never a runtime one.
 
 import type { CapabilityOverride, CatalogUnlisted, Modality, ProviderId, TokenPricing } from "@orb/contracts/inference";
-import { modelIdSchema } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { modelKeyOf } from "#identity";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";
@@ -101,7 +100,7 @@ export function curatedIdsFor(providerId: ProviderId): readonly ModelId[] {
     // The row's own spellings, not the folded keys the matcher holds: a catalog lists the id a request sends.
     if (compiled.row.match?.provider === providerId) {
       for (const id of compiled.row.match.ids ?? []) {
-        ids.add(modelIdSchema.parse(id));
+        ids.add(id);
       }
     }
   }

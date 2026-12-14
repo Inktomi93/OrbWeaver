@@ -1,4 +1,4 @@
-import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
 import type { WorldInfoService } from "./service.ts";
 
 export interface PluginWorldInfoReadDeps {

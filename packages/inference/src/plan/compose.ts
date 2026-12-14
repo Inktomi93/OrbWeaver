@@ -34,7 +34,7 @@ import type {
   WarningCode,
   WireSchemaViolation,
 } from "@orb/contracts/inference";
-import { COMPOSE_AXES, CONFLICT_ROW_IDS, describeWireSchemaViolation, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
+import { COMPOSE_AXES, CONFLICT_ROW_IDS, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { everyRow } from "@orb/kit/guards";
@@ -84,6 +84,7 @@ import { planStructuredFor } from "./structured.ts";
 import { structuredTargetOf } from "./target.ts";
 import { carriesParallelOff, isForced, planTools } from "./tools.ts";
 import { planItemReplay, planTurns, userDecidesTemplateKwarg } from "./turns.ts";
+import { describeWireSchemaViolation } from "./wire-limits.ts";
 
 // The trait subsets the conflict rows hold on, each answered per trait so a new trait fails `tsc` until it is placed.
 // `thinks`: the model may think under it. `anthropicThinks`: the Messages API thinks only when a turn asks it to, so an

@@ -1,6 +1,6 @@
-import type { CopyAssetToOwner, FilterOwnedAssetIdsOp, ResolveAssetHashOp } from "@orb/contracts/assets";
 import type { Principal } from "@orb/contracts/identity";
 import type { UserId } from "@orb/kit/ids";
+import type { CopyAssetToOwner, FilterOwnedAssetIdsOp, ResolveAssetHashOp } from "#src/ports/assets.ts";
 import type { AssetsService } from "./service.ts";
 
 /** Asset ownership is checked before bytes are read and copied under the recipient's row-derived authority. */

@@ -2,8 +2,6 @@
 // the transport maps them to NOT_FOUND uniformly while callers/tests discriminate the specific entity.
 // Named distinctly from domain/character's own CharacterNotFoundError — two domains can't share an error
 // class, and a same-named class in each would let an instanceof check silently match the wrong domain.
-
-import { LAST_PERSONA_OP_CODE } from "@orb/contracts/persona";
 import { DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
 import type { AssetId, CharacterId, PersonaId } from "@orb/kit/ids";
 
@@ -28,6 +26,9 @@ export class AssetNotFoundError extends DomainNotFoundError {
     this.name = this.constructor.name;
   }
 }
+
+/** The one persona an account holds cannot be deleted. */
+export const LAST_PERSONA_OP_CODE = "last_persona" as const;
 
 /** `remove` refuses to delete the caller's last persona — deleting it would strand chat attribution at
  *  personaId: null. */

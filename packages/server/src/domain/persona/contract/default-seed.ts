@@ -1,10 +1,10 @@
 // Automation-only default-persona seed; settings latches and owned art arrive as injected capabilities.
 
-import type { StoreSeedPersonaAvatar } from "@orb/contracts/assets";
 import type { Principal } from "@orb/contracts/identity";
 import type { MarkPersonaSeededOp, PersonaSeededOp } from "@orb/contracts/settings";
 import type { PersonaId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
+import type { StoreSeedPersonaAvatar } from "#src/ports/assets.ts";
 import type { PersonaService } from "./service.ts";
 
 export interface DefaultPersonaSeederDeps {

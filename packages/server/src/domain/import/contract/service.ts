@@ -2,13 +2,11 @@
 // (verb interface) + the injected cross-feature op types the composition root wires at the root.
 
 import type { CreateCharacterInput } from "@orb/contracts/character";
-import type { BulkImportChatsOp, FindImportedChatHashes, ImportMemoryStrikesOp } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { PersonaCollisionChoices } from "@orb/contracts/import";
 import type { BulkImportPersonas } from "@orb/contracts/persona";
 import type { PortableFile } from "@orb/contracts/portability";
 import type { ImportPresets } from "@orb/contracts/preset";
-import type { ImportCardScripts, ImportPresetScripts } from "@orb/contracts/regex";
 import type { ImportRpgGame } from "@orb/contracts/rpg";
 import type { ImportThemes } from "@orb/contracts/settings";
 import type { ThemeBackground } from "@orb/contracts/theme";
@@ -16,6 +14,8 @@ import type { BulkImportLorebook, HasPrimaryBook, LinkCarriedBooks } from "@orb/
 import type { Cancellation } from "@orb/kit/guards";
 import type { AssetId, CharacterHandle, CharacterId, ChatId, PersonaId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
+import type { BulkImportChatsOp, FindImportedChatHashes, ImportMemoryStrikesOp } from "#src/ports/chat.ts";
+import type { ImportCardScripts, ImportPresetScripts } from "#src/ports/regex.ts";
 import type { CollectedPreset, CollectedTheme } from "./collection.ts";
 import type { ExportCurrentCard, ExportCurrentChats, OwnedChatTitle } from "./identity.ts";
 import type {

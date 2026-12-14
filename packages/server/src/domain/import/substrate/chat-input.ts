@@ -9,7 +9,7 @@
 // attribution and the room-behavior blob. The group arm DELEGATES rather than re-deriving, so a change to
 // dates/variants/persona attribution can never apply to only one kind of room.
 
-import type { BulkImportChatInput, BulkImportInjectionInput, BulkImportMessageInput, BulkImportSeatKnobs, BulkImportVariantInput } from "@orb/contracts/chat";
+import type { BulkImportInjectionInput, BulkImportMessageInput, BulkImportSeatKnobs, BulkImportVariantInput } from "@orb/contracts/chat";
 import { modelIdSchema, providerIdSchema } from "@orb/contracts/inference";
 import type { CharacterId, PersonaId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
@@ -19,6 +19,7 @@ import { msToWallClock } from "@orb/kit/time";
 import type { ParsedChat, ParsedChatMessage, ParsedNotePlacement, ParsedScriptInject } from "#domain/chat/codec";
 import { CHAT_SLICE_BUDGET, ST_WALL_CLOCK_ZONE } from "#domain/chat/codec";
 import { sliceMeter } from "#primitives/abort";
+import type { BulkImportChatInput } from "#src/ports/chat.ts";
 import type { CollectedChat } from "../contract/collection.ts";
 import type { GroupChatInputDeps } from "../contract/params.ts";
 import type { ImportUnresolvedPinnedPersona } from "../contract/results.ts";

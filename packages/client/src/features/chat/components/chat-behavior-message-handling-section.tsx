@@ -11,13 +11,7 @@
 // projection, the seeded defaults, the patch type and the contribution's `owns` claim. Homed in components/ —
 // a FRAGMENT inside the chat-behavior pane, which owns containment + focus.
 
-import {
-  AUTO_CONTINUE_ROUNDS_MAX,
-  AUTO_CONTINUE_ROUNDS_OFF,
-  DEFAULT_CHAT_SETTINGS,
-  TEMP_CHAT_TTL_HOURS_MAX,
-  TEMP_CHAT_TTL_HOURS_MIN,
-} from "@orb/contracts/settings";
+import { AUTO_CONTINUE_ROUNDS_MAX, AUTO_CONTINUE_ROUNDS_OFF, TEMP_CHAT_TTL_HOURS_MAX, TEMP_CHAT_TTL_HOURS_MIN } from "@orb/contracts/settings";
 import { RUN_CARD_SCRIPTS_CONFIG_SETTING } from "@orb/contracts/settings-catalog";
 import { Row, Section } from "@orb/ui/layout";
 import type { ReactElement } from "react";
@@ -34,6 +28,7 @@ import {
   projectMessageHandlingForm,
   toMessageHandlingPatch,
 } from "../lib/chat-behavior-message-handling-model.ts";
+import { DEFAULT_CHAT_SETTINGS } from "../lib/settings.ts";
 
 const MessageHandlingAutosaveForm = createAutosaveEntityForm<ChatMessageHandlingForm>({
   defaultValues: projectMessageHandlingForm(DEFAULT_CHAT_SETTINGS),

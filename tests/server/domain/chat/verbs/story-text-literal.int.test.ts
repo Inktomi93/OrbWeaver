@@ -10,7 +10,7 @@
 
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import { DEFAULT_GUIDED_ACTIONS, DEFAULT_PROMPT_CONFIG, promptSectionIdSchema } from "@orb/contracts/preset";
-import { RPG_LITE_TOOL_NAMES, RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
+import { RPG_LITE_TOOL_NAMES } from "@orb/contracts/rpg";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { buildChatBundleFile, CHAT_BUNDLE_EXT, parseChatBundleFile } from "@orb/server/domain/chat/codec";
 import { finiteReplies, makePromptConfig, present } from "@orb/testkit/iso";
@@ -25,6 +25,7 @@ import {
   createCorpusProviderExecution,
   readCompactionMarker,
 } from "@orb/testkit/node/composed";
+import { RPG_NO_CHANGES_TOOL } from "#server/domain/rpg/substrate/extraction.ts";
 import { documentRoom, embedDocuments, sendTurn } from "../handoff-attachments-physical.ts";
 import { invitePerson } from "../persona-cache-physical.ts";
 import { textRoom, wireOf, wireText } from "../scenario-physical.ts";

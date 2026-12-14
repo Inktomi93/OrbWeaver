@@ -28,8 +28,9 @@
 // (knob resolution, CEL parse, arm shape, book consent) happens in the planning pass, so a refused member
 // costs nothing to undo; the surviving members then commit in ONE `db.batch`, and the roster announces once.
 
-import type { CreateRuleFromPresetParams, RuleView } from "@orb/contracts/automation";
+import type { RuleView } from "@orb/contracts/automation";
 import { automationTriggerFor } from "@orb/contracts/automation";
+import type { CreateRuleFromPresetParams } from "#src/ports/roster-preset.needs.ts";
 import type { PlannedRuleInsert, PlanRule } from "../contract/ops.ts";
 import type { ErasedRulePresetDef } from "../contract/presets.ts";
 import { RULE_PRESETS } from "../contract/presets.ts";

@@ -18,12 +18,11 @@ import type {
   SpeakerRef,
   TurnGlobalVariables,
 } from "@orb/contracts/chat";
-import { speakerKey } from "@orb/contracts/chat";
 import type { DatabankPassage } from "@orb/contracts/databank";
 import type { GenerationType, PromptConfig } from "@orb/contracts/preset";
-import { DEFAULT_GUIDED_ACTIONS, PRESET_FORMAT_SLOT_IDS, REWRITE_TOGGLES } from "@orb/contracts/preset";
+import { DEFAULT_GUIDED_ACTIONS, REWRITE_TOGGLES } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
-import { composeProse, legacyProseOverrides, resolveProseText, resolveSteerFragments } from "@orb/contracts/prose";
+import { resolveProseText, resolveSteerFragments } from "@orb/contracts/prose";
 import type { RegexScriptRow } from "@orb/contracts/regex";
 import { createCelMeter } from "@orb/kit/cel";
 import { composeRewriteSteer, GUIDED_GAME_STEERS } from "@orb/kit/guided";
@@ -44,6 +43,9 @@ import { CHAT_OP_CODES, ChatOperationError, promptTransformAbortedError } from "
 import type { ResolvedPersonas } from "../contract/foreign.ts";
 import type { SendRegexSink } from "../contract/gather.ts";
 import type { RegexNoticeEpisode } from "../contract/results.ts";
+import { composeProse, legacyProseOverrides } from "../substrate/index.ts";
+import { speakerKey } from "../substrate/participants.ts";
+import { PRESET_FORMAT_SLOT_IDS } from "../substrate/prose.ts";
 import { BEFORE_HISTORY_DEPTH, renderInjection, seatAuthorsNoteLore } from "./injections.ts";
 import { buildTurnMacroContext, freezeVolatileMacros, renderMacros, resolveGuidedActionText } from "./macros.ts";
 import { hasActiveMarker } from "./sections.ts";

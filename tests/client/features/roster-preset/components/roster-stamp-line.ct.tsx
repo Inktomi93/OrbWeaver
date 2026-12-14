@@ -5,7 +5,6 @@
 // verb after the clock moved. Layer: Playwright CT. Red: a row or an editor that never says when the roster began, or one that says it for a roster
 // nobody has edited.
 
-import { rulePresetKnobBagToInputs } from "@orb/contracts/automation";
 import { createRosterPresetSchema } from "@orb/contracts/roster-preset";
 import type { RosterPresetId } from "@orb/kit/ids";
 import { createTimeLib, MS_PER_DAY, UTC_TIME_ZONE } from "@orb/kit/time";
@@ -22,6 +21,7 @@ import {
 } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
+import { rulePresetKnobBagToInputs } from "#client/features/roster-preset/lib/presets.ts";
 import { ROSTER_GROUP_LABEL } from "#client/features/roster-preset/lib/roster-names.ts";
 import { CREATED_STAMP_LEAD, SAVED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
 import type { RosterMemberSaveStory } from "../surfaces/_member-save-stories.tsx";

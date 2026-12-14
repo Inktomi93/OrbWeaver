@@ -98,7 +98,7 @@ export interface RouteOrbSocketOptions {
   /**
    * End the FIRST connection's body WITHOUT the terminal `return` frame, so the EventSource sees an EOF and
    * tRPC's link RECONNECTS. This is the only way a CT reaches the gap-heal, which is deliberately skipped on
-   * a room's first live edge (BOOT-4X, `data/bus/room-registry.ts`). Every later connection closes cleanly,
+   * a room's first live edge (BOOT-4X, `data/stream/room-registry.ts`). Every later connection closes cleanly,
    * so the reconnect happens exactly once. @defaultValue false
    */
   readonly dropFirstConnection?: boolean;

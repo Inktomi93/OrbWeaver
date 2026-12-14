@@ -17,11 +17,12 @@
 // verification point `storeBlob` calls when `enforceMagic` is set, and the one a bundle restore runs on its claims.
 
 import type { AssetKind, AssetMedia, AssetUploadRefusalCode } from "@orb/contracts/assets";
-import { ASSET_KIND_MEDIA, ASSET_UPLOAD_REFUSAL_CODES, MP3_MIME, MP4_MIME, PDF_MIME, STORED_AUDIO_MIMES, WAV_MIME, WEBM_MIME } from "@orb/contracts/assets";
+import { ASSET_KIND_MEDIA, ASSET_UPLOAD_REFUSAL_CODES, MP3_MIME, MP4_MIME, PDF_MIME, WAV_MIME, WEBM_MIME } from "@orb/contracts/assets";
 import type { SNIFFED_IMAGE_MIMES } from "@orb/kit/image-sniff";
 import { APNG_MIME, sniffMime } from "@orb/kit/image-sniff";
 import { readOwnKey } from "@orb/kit/objects";
 import { AssetContentRejectedError } from "../contract/errors.ts";
+import { STORED_AUDIO_MIMES } from "./index.ts";
 
 const OCTET_STREAM = "application/octet-stream";
 const IMAGE_PREFIX = "image/";

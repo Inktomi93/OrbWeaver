@@ -3,11 +3,12 @@
 // one viewer with no eviction; an account that floods past its byte or count ceiling evicts only its own oldest
 // frames and never another member's; past the process ceiling the oldest frame of any account goes first; and a
 // foreign, unknown or expired handle answers the one miss document.
-import { CARD_FRAME_ROUTE, cardFrameMintRequestSchema, cardFrameMintResponseSchema, cardFrameUrl } from "@orb/contracts/chat";
+import { CARD_FRAME_ROUTE, cardFrameMintRequestSchema, cardFrameMintResponseSchema } from "@orb/contracts/chat";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { buildCardFrameDocument } from "@orb/kit/card-frame";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { cardFrameUrl } from "@orb/server/domain/chat";
 import { expect, test } from "@orb/testkit/node";
 import type { AuthModeRoot, SignedIn } from "@orb/testkit/node/auth";
 import { createAuthModeRoot, mintMember, ownerSubject, signIn } from "@orb/testkit/node/auth";

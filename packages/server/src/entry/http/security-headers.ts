@@ -53,11 +53,11 @@
 // `script-src`, and the srcdoc floor stays script-dead on both postures.
 
 import { CARD_FRAME_ROUTE } from "@orb/contracts/chat";
-import { PLUGIN_FRAME_DOC_PREFIX } from "@orb/contracts/plugin";
 import { isLoopbackHost } from "@orb/kit/allowed-hosts";
 import type { Context, Env, Hono, MiddlewareHandler, Next } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import type { ContentfulStatusCode, StatusCode } from "hono/utils/http-status";
+import { PLUGIN_FRAME_DOC_PREFIX } from "#domain/plugin";
 import { requestTransport } from "#infra/auth";
 
 // THE OWN-POLICY ROUTES, and their exemption is a MECHANICAL necessity, not a policy carve-out:

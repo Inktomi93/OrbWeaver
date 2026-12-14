@@ -6,11 +6,12 @@
 // @subject packages/server/src/domain/chat/verbs/chat-lifecycle.ts
 import { TURN_ABORTED_OP_CODE } from "@orb/contracts/chat";
 import type { OwnerStatsView } from "@orb/contracts/stats";
-import { CANON_RETIREMENT_ATTEMPTS, STATS_REBUILD_ATTEMPTS } from "@orb/contracts/stats";
+import { CANON_RETIREMENT_ATTEMPTS } from "@orb/contracts/stats";
 import { DomainUnavailableError } from "@orb/kit/errors";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot, HeldDb } from "@orb/testkit/node/composed";
 import { freshHeldDb } from "@orb/testkit/node/composed";
+import { STATS_REBUILD_ATTEMPTS } from "#server/domain/stats/substrate/index.ts";
 import { textRoom } from "../../chat/scenario-physical.ts";
 
 // Both batches open with this guard: it rewrites the owner's canon version only while the snapshot still holds.

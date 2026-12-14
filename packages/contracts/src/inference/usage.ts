@@ -202,7 +202,7 @@ export type UnpricedReason = (typeof UNPRICED_REASONS)[number];
 export const unpricedReasonSchema = z.enum(UNPRICED_REASONS);
 
 // The reason an unrecorded cost reads as when its stored sidecar states none.
-const UNSTATED_REASON = "unstated" satisfies UnpricedReason;
+export const UNSTATED_REASON = "unstated" satisfies UnpricedReason;
 
 /** What an estimate prices: the counts, the provider's modality splits for a price that bills a modality apart, and the
  *  retention the call's cache writes were sent with (`null`: none sent, so the vendor's default five-minute write). */
@@ -322,15 +322,6 @@ export function unpricedCost(unpricedReason: UnpricedReason): UnpricedCostUsage 
   return { costUsd: null, costDetails: { unpricedReason }, costProvenance: UNRECORDED_PROVENANCE };
 }
 
-/** A cost from loose stored columns: a figure with a priced provenance keeps its breakdown; anything else is unrecorded,
- *  for the reason its sidecar gives or, written before reasons were kept, `unstated`. */
-export function costUsageOf(costUsd: number | null, costProvenance: TokenProvenance, costDetails: CostDetails | null): CostUsage {
-  if (costUsd === null || costProvenance === UNRECORDED_PROVENANCE) {
-    return unpricedCost(unpricedReasonOf(costDetails) ?? UNSTATED_REASON);
-  }
-  return { costUsd, costProvenance, costDetails: costDetails !== null && "unpricedReason" in costDetails ? null : costDetails };
-}
-
 /**
  * The estimated cost of `usage` at a route's configured `pricing`, at the price in force at `at` (epoch ms). It is an
  * estimate whatever the counts' own provenance, since no provider stated the charge, and unrecorded with its reason when a
@@ -387,7 +378,7 @@ function completionPriceOf(tokensOut: number, reasoningTokens: number | null, ra
 }
 
 // Per-phase / per-party upstream cost breakdown of a recorded cost.
-const pricedCostDetailsSchema = z.strictObject({
+export const pricedCostDetailsSchema = z.strictObject({
   totalUsd: usd.optional(),
   /** The inference split, when a wire reports one or the estimated arm derives one. */
   promptUsd: usd.optional(),
@@ -401,27 +392,22 @@ const pricedCostDetailsSchema = z.strictObject({
 export type PricedCostDetails = z.infer<typeof pricedCostDetailsSchema>;
 
 // Why an unrecorded cost has no figure.
-const unpricedCostDetailsSchema = z.strictObject({ unpricedReason: unpricedReasonSchema });
+export const unpricedCostDetailsSchema = z.strictObject({ unpricedReason: unpricedReasonSchema });
 
 /** The ONE parser for a stored `cost_details` sidecar: a recorded cost's breakdown or an unrecorded cost's reason. */
 export const costDetailsSchema = z.union([unpricedCostDetailsSchema, pricedCostDetailsSchema]);
 export type CostDetails = z.infer<typeof costDetailsSchema>;
 
-/** The reason a stored sidecar gives for an unrecorded cost, or null when it holds a recorded cost's breakdown or nothing. */
-export function unpricedReasonOf(details: CostDetails | null): UnpricedReason | null {
-  return details !== null && "unpricedReason" in details ? details.unpricedReason : null;
-}
-
-const UNRECORDED_PROVENANCE = "unrecorded" satisfies TokenProvenance;
+export const UNRECORDED_PROVENANCE = "unrecorded" satisfies TokenProvenance;
 // A provenance added to the tuple must be placed on one cost arm or the other before this compiles.
 const PRICED_COST_PROVENANCES = everyMember<Exclude<TokenProvenance, typeof UNRECORDED_PROVENANCE>>()(["measured", "estimated"]);
 
-const pricedCostShape = {
+export const pricedCostShape = {
   costUsd: usd,
   costDetails: pricedCostDetailsSchema.nullable(),
   costProvenance: z.enum(PRICED_COST_PROVENANCES),
 };
-const unpricedCostShape = {
+export const unpricedCostShape = {
   costUsd: z.null(),
   costDetails: unpricedCostDetailsSchema,
   costProvenance: z.literal(UNRECORDED_PROVENANCE),
@@ -447,7 +433,7 @@ function withStatedReason(value: unknown): unknown {
   return { ...value, costUsd: null, costProvenance: UNRECORDED_PROVENANCE, costDetails: stated ? details : { unpricedReason: UNSTATED_REASON } };
 }
 
-type CostArms<Shape extends z.ZodRawShape, Mode extends z.core.$ZodObjectConfig> = z.ZodDiscriminatedUnion<
+export type CostArms<Shape extends z.ZodRawShape, Mode extends z.core.$ZodObjectConfig> = z.ZodDiscriminatedUnion<
   [z.ZodObject<z.util.Writeable<Shape & typeof pricedCostShape>, Mode>, z.ZodObject<z.util.Writeable<Shape & typeof unpricedCostShape>, Mode>],
   "costProvenance"
 >;
@@ -456,7 +442,7 @@ type CostArms<Shape extends z.ZodRawShape, Mode extends z.core.$ZodObjectConfig>
 function withCost<Shape extends z.ZodRawShape>(shape: Shape): CostArms<Shape, z.core.$strict> {
   return z.discriminatedUnion("costProvenance", [z.strictObject({ ...shape, ...pricedCostShape }), z.strictObject({ ...shape, ...unpricedCostShape })]);
 }
-function storedWithCost<Shape extends z.ZodRawShape>(shape: Shape): z.ZodPreprocess<CostArms<Shape, z.core.$strip>> {
+export function storedWithCost<Shape extends z.ZodRawShape>(shape: Shape): z.ZodPreprocess<CostArms<Shape, z.core.$strip>> {
   return z.preprocess(
     withStatedReason,
     z.discriminatedUnion("costProvenance", [z.object({ ...shape, ...pricedCostShape }).strip(), z.object({ ...shape, ...unpricedCostShape }).strip()]),
@@ -487,12 +473,6 @@ export function reasoningUsageOf(
     : { reasoningTokens: count, reasoningTokenProvenance: provenance };
 }
 
-/** The mark a stored reasoning count carries: `unrecorded` with no count, else the stated mark, and a count no mark was
- *  stated for is the wire's own (`measured`), as an unmarked token count reads. */
-export function reasoningMarkOf(count: number | null | undefined, stated: TokenProvenance | undefined): TokenProvenance {
-  return count === null || count === undefined ? UNRECORDED_PROVENANCE : (stated ?? "measured");
-}
-
 // The count axes of a call's usage; the reasoning mark beside them is no count.
 type TokenCountKey = Exclude<keyof TokenUsage, "reasoningTokenProvenance">;
 
@@ -508,7 +488,7 @@ export const tokenDetailsSchema = z.strictObject({
 });
 export type TokenDetails = z.infer<typeof tokenDetailsSchema>;
 
-const generationUsageShape = {
+export const generationUsageShape = {
   ...tokenUsageSchema.shape,
   responseCache: responseCacheSchema.optional(),
   servedModel: z.string().min(1).nullable(),
@@ -520,9 +500,6 @@ export type GenerationUsage = z.infer<typeof generationUsageSchema>;
  *  estimate; a route that learns to estimate one widens this type, and every live image writer then fails `tsc`. A restored
  *  file may still state one, which the stored row carries and the stats count as estimated. */
 export type ImageGenerationUsage = GenerationUsage & { readonly costProvenance: Exclude<TokenProvenance, "estimated"> };
-
-/** Database rows include private identity columns; project the normalized fields without widening wire output. */
-export const storedGenerationUsageSchema = storedWithCost(generationUsageShape) satisfies z.ZodType<GenerationUsage>;
 
 // One completed SDK observation. numTurns/modelCalls is reported SDK cardinality, not inferred HTTP calls.
 // Private funding/connection context belongs to the retained chat observation, never this copied provenance.
@@ -725,28 +702,10 @@ export interface NestedUsage {
   readonly outputTokens?: { readonly total?: number | undefined; readonly reasoning?: number | undefined } | undefined;
 }
 
-export function foldTokenUsage(usage: NestedUsage | undefined): TokenUsage {
-  return {
-    tokensIn: usage?.inputTokens?.total ?? null,
-    tokensOut: usage?.outputTokens?.total ?? null,
-    cacheReadTokens: usage?.inputTokens?.cacheRead ?? 0,
-    cacheWriteTokens: usage?.inputTokens?.cacheWrite ?? 0,
-    ...reasoningUsageOf(usage?.outputTokens?.reasoning, "measured"),
-  };
+/** The reason a stored sidecar gives for an unrecorded cost, or null when it holds a recorded cost's breakdown or nothing. */
+export function unpricedReasonOf(details: CostDetails | null): UnpricedReason | null {
+  return details !== null && "unpricedReason" in details ? details.unpricedReason : null;
 }
 
-/** nested → flat. `cacheRead`/`cacheWrite` default to 0 (a wire that reports no cache has none); the
- *  totals stay `null` when the wire reported nothing at all. */
-export function foldNestedUsage(
-  usage: NestedUsage | undefined,
-  fill: Pick<ChatUsage, "model" | "contextWindow" | "maxOutputTokens">,
-): Omit<ChatUsage, "costUsd" | "costDetails" | "costProvenance"> {
-  return {
-    ...foldTokenUsage(usage),
-    servedModel: null,
-    tokenDetails: null,
-    model: fill.model,
-    contextWindow: fill.contextWindow,
-    maxOutputTokens: fill.maxOutputTokens,
-  };
-}
+/** Database rows include private identity columns; project the normalized fields without widening wire output. */
+export const storedGenerationUsageSchema = storedWithCost(generationUsageShape) satisfies z.ZodType<GenerationUsage>;

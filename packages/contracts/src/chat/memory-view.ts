@@ -5,17 +5,16 @@
 // The item key carries the digest's content hash as a compare token, so a strike lands only on the item the
 // player read.
 
-import type { CharacterId, ChatId, ChatMemoryStrikeId, MessageId } from "@orb/kit/ids";
+import type { CharacterId, ChatMemoryStrikeId, MessageId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
-import type { Principal } from "#identity";
 
 /** A stored content hash is a SHA-256 hex digest. */
 const CONTENT_HASH_PATTERN = /^[0-9a-f]{64}$/u;
 
 /** One remembered item as the view and the strike verb name it: the digest's grid position, its bucket and the
  *  hash it held when read. */
-const memoryItemKeySchema = z.strictObject({
+export const memoryItemKeySchema = z.strictObject({
   tier: z.int().min(0),
   blockIdx: z.int().min(0),
   scopedCharacterId: typeIdSchema(ID_PREFIX.character),
@@ -36,7 +35,7 @@ export const restoreMemoryInputSchema = z.strictObject({ strikeId: typeIdSchema(
 export type RestoreMemoryInput = z.infer<typeof restoreMemoryInputSchema>;
 
 /** Why a room's memory is off: the app-wide retrieval mode, or the room host's own switch (D293). */
-const MEMORY_VIEW_OFF_REASONS = ["app-off", "host-off"] as const;
+export const MEMORY_VIEW_OFF_REASONS = ["app-off", "host-off"] as const;
 export type MemoryViewOffReason = (typeof MEMORY_VIEW_OFF_REASONS)[number];
 
 /** What the view can say about the room before it lists anything. `too-short` is a chat with no complete block
@@ -87,87 +86,4 @@ export interface MemoryView {
   readonly items: readonly MemoryItemView[];
   readonly unmatchedStrikes: readonly UnmatchedStrikeView[];
   readonly recentWindowStartsAt: MessageId | null;
-}
-
-const strikeIdSchema = typeIdSchema(ID_PREFIX.chatMemoryStrike);
-
-/** The `memoryView` procedure's output schema, pinned to {@link MemoryView}. */
-export const memoryViewSchema = z.strictObject({
-  status: z.discriminatedUnion("kind", [
-    z.strictObject({ kind: z.literal("off"), reason: z.enum(MEMORY_VIEW_OFF_REASONS) }),
-    z.strictObject({ kind: z.literal("too-short") }),
-    z.strictObject({ kind: z.literal("pending") }),
-    z.strictObject({ kind: z.literal("before-your-history") }),
-    z.strictObject({ kind: z.literal("ready") }),
-  ]),
-  items: z
-    .array(
-      z.strictObject({
-        key: memoryItemKeySchema,
-        bucket: z.enum(["shared", "scoped"]),
-        topicAnchor: z.string().nullable(),
-        text: z.string(),
-        keywords: z.array(z.string()).readonly(),
-        speakers: z.array(typeIdSchema(ID_PREFIX.character)).readonly(),
-        strike: z.strictObject({ strikeId: strikeIdSchema.nullable(), changedSinceStrike: z.boolean() }).nullable(),
-        retellsStruck: z.boolean(),
-      }),
-    )
-    .readonly(),
-  unmatchedStrikes: z
-    .array(
-      z.strictObject({
-        strikeId: strikeIdSchema.nullable(),
-        scopedCharacterId: typeIdSchema(ID_PREFIX.character).nullable(),
-        topicAnchor: z.string().nullable(),
-      }),
-    )
-    .readonly(),
-  recentWindowStartsAt: typeIdSchema(ID_PREFIX.message).nullable(),
-}) satisfies z.ZodType<MemoryView>;
-
-/** One strike a chat bundle carried, re-linked onto this box's ids. A null `scopedCharacterId` is the shared
- *  bucket. It carries no content hash: the target summarizes the span again, so it matches by its endpoints. */
-export interface ImportedMemoryStrike {
-  readonly scopedCharacterId: CharacterId | null;
-  readonly tier: number;
-  readonly messageStartId: MessageId;
-  readonly messageEndId: MessageId;
-  readonly topicAnchor: string | null;
-  readonly createdAt: number;
-}
-
-/** The chat-owned write of a restored room's strikes. A re-import reaches its room through the importer's claim on a
- *  character, so the op writes only when `importer` may act as the room's host; a strike the room already holds is
- *  kept as it is, so a repeated restore never doubles one. */
-export type ImportMemoryStrikesOp = (args: {
-  readonly chatId: ChatId;
-  readonly importer: Principal;
-  readonly strikes: readonly ImportedMemoryStrike[];
-}) => Promise<void>;
-
-/** Why the room's memory is off, or null when it runs. The app's switch outranks the host's. */
-export function memoryOffReason(room: { readonly appModeOff: boolean; readonly hostEnabled: boolean }): MemoryViewOffReason | null {
-  if (room.appModeOff) {
-    return "app-off";
-  }
-  return room.hostEnabled ? null : "host-off";
-}
-
-/** The status of a room whose memory runs, from its canon head, what is stored and what the caller may see. Uses
- *  the build's own aged-out rule: a block can exist only once `maxSeq - verbatimWindow` reaches `blockSize`. */
-export function memoryViewStatus(room: {
-  readonly maxSeq: number;
-  readonly verbatimWindow: number;
-  readonly blockSize: number;
-  readonly storedItems: number;
-  readonly listedItems: number;
-}): Exclude<MemoryViewStatus, { readonly kind: "off" }> {
-  if (room.listedItems > 0) {
-    return { kind: "ready" };
-  }
-  if (room.storedItems > 0) {
-    return { kind: "before-your-history" };
-  }
-  return room.maxSeq - room.verbatimWindow < room.blockSize ? { kind: "too-short" } : { kind: "pending" };
 }

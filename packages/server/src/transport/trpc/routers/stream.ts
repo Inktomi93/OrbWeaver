@@ -23,10 +23,11 @@
 // CROSS-TENANT SWEEP: all three are PROBED (a stranger attaching a foreign chatId / a foreign socketId).
 
 import type { StreamFrame } from "@orb/contracts/stream";
-import { streamAttachInputSchema, streamConnectInputSchema, streamDetachInputSchema } from "@orb/contracts/stream";
+import { streamAttachInputSchema, streamConnectInputSchema } from "@orb/contracts/stream";
 import type * as TRPCCore from "@trpc/server/unstable-core-do-not-import";
 import { z } from "zod";
 import { getLog } from "#foundation/observability";
+import { streamDetachInputSchema } from "#primitives/stream";
 import type { SubscriptionErrorFrame } from "../contract/subscriptions.ts";
 import { roomSourceFor } from "../stream/room-sources.ts";
 import { runSocket } from "../stream/socket.ts";

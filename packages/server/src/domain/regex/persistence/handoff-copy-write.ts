@@ -14,7 +14,6 @@
 // principal's library, and a corrupt source degrades to the same INERT script the resolver already sees for
 // it rather than to junk the nominee cannot explain.
 
-import type { CountHandoffRegexScripts } from "@orb/contracts/regex";
 import type { Db } from "@orb/db";
 import { chatRegexScripts, regexScripts } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -23,6 +22,7 @@ import type { DatabaseHandle, DbAssemblyInput, StatementToken } from "@orb/db/wi
 import { databaseForOwner, statementToken } from "@orb/db/wiring-owner";
 import type { ChatId, RegexScriptId, UserId } from "@orb/kit/ids";
 import { and, asc, eq, notInArray } from "drizzle-orm";
+import type { CountHandoffRegexScripts } from "#src/ports/regex.ts";
 import type { SplitScript } from "../contract/dedup.ts";
 import type { CopyHandoffRegexScripts, DetachHandoffRegexScripts } from "../contract/handoff-copy.ts";
 import type { RegexPortabilityContext } from "../contract/portability.ts";

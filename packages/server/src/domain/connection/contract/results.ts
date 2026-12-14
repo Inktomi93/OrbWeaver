@@ -4,26 +4,40 @@
 // output parser: an extra key fails the call instead of reaching the browser.
 
 import type {
+  AdminProviderView,
   BehavedAs,
   CachePolicy,
   Capability,
+  CapabilityExplanation,
   CapabilityFacts,
+  ConnectionDraftCheck,
   OwnServerFeature,
+  ProviderDef,
+  ProviderDefInput,
   ResolvedWarning,
   RoutableTask,
   RouteKey,
   Task,
 } from "@orb/contracts/inference";
 import {
+  ADMIN_PROVIDER_LABEL_MAX_CHARS,
+  adminProviderViewObjectSchema,
   behavedAsSchema,
   cachePolicySchema,
   capabilityFactsSchema,
   capabilitySchema,
+  connectionDraftSchema,
   emittedWarningSchema,
+  KEY_NEEDS,
+  modelIdSchema,
   OWN_SERVER_FEATURES,
+  providerDefSchema,
   routeKeySchema,
   taskSchema,
+  UNMEASURED_CAUSES,
 } from "@orb/contracts/inference";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { TOKEN_COUNT_MECHANISMS } from "@orb/kit/tokens";
 import { z } from "zod";
 
 /** The capability read for one row (`runtime.capabilities.for`): the descriptor + the cache plan + the tasks. */
@@ -90,3 +104,50 @@ export interface LocalLightSeedResult {
   readonly inserted: number;
   readonly boundTasks: readonly RoutableTask[];
 }
+
+/** A row as an admin create sends it: either authored spelling, with its label bounded. The editor drafts a routed
+ *  document, one entry per route, so one server, one credential and several wires is reachable through the one door. The
+ *  bound is a `too_big` string issue, the code the pane's refusal reads. */
+export const adminProviderCreateSchema: z.ZodType<ProviderDef, ProviderDefInput> = providerDefSchema.superRefine((row, ctx) => {
+  if (row.label.length > ADMIN_PROVIDER_LABEL_MAX_CHARS) {
+    ctx.addIssue({
+      code: "too_big",
+      origin: "string",
+      maximum: ADMIN_PROVIDER_LABEL_MAX_CHARS,
+      inclusive: true,
+      path: ["label"],
+      message: `an admin provider label carries at most ${ADMIN_PROVIDER_LABEL_MAX_CHARS} characters`,
+    });
+  }
+});
+
+export const adminProviderViewSchema: z.ZodType<AdminProviderView> = adminProviderViewObjectSchema;
+
+export const capabilityExplanationSchema: z.ZodType<CapabilityExplanation> = z.strictObject({
+  model: modelIdSchema,
+  capability: capabilitySchema,
+  countMechanism: z.enum(TOKEN_COUNT_MECHANISMS),
+  unmeasured: z.array(z.enum(UNMEASURED_CAUSES)),
+  route: routeKeySchema,
+  facts: capabilityFactsSchema,
+});
+
+/** The wire form of {@link ConnectionDraftCheck}: what a host-rendered card reads. */
+export const connectionDraftCheckSchema = z.discriminatedUnion("admitted", [
+  z.strictObject({
+    admitted: z.literal(true),
+    draft: connectionDraftSchema,
+    providerLabel: z.string(),
+    endpoint: z.string().nullable(),
+    keyNeed: z.enum(KEY_NEEDS),
+  }),
+  z.strictObject({ admitted: z.literal(false), issues: z.array(z.string()).readonly() }),
+]) satisfies z.ZodType<ConnectionDraftCheck>;
+
+export const connectionRefSchema = z.strictObject({ connectionId: typeIdSchema(ID_PREFIX.userConnection) });
+
+/** The most words one editor read may ask about; the editor sends one bias list at a time. */
+export const TOKENIZE_WORDS_MAX = 64;
+
+/** The longest word or phrase one lookup takes; a bias phrase is a few tokens, never a passage. */
+export const TOKENIZE_WORD_CHARS_MAX = 64;

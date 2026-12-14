@@ -11,17 +11,8 @@
 // `ChatRpgGatherResult` chat already owns), and the gather's NON-injection outputs — macros, celBindings,
 // cardKeepLastX, terminalTools — are untouched by this seam and still ride `buildTurnContext` directly.
 
-import type { ReactionEmoji, TeachingCollection, TeachingContext, TeachingContribution } from "@orb/contracts/chat";
-import {
-  CHAT_REACT_TOOL_NAME,
-  isNarratorVoiced,
-  NO_HISTORY_FLOOR,
-  REACTION_ATTRIBUTION_CONTENT_CAP,
-  REACTION_ATTRIBUTION_MAX_PER_MESSAGE,
-  REACTION_ATTRIBUTION_SLOT_WINDOW,
-  REACTION_SEGMENT_SNIPPET_MAX,
-  reactionEmojiSchema,
-} from "@orb/contracts/chat";
+import type { ReactionEmoji } from "@orb/contracts/chat";
+import { CHAT_REACT_TOOL_NAME, isNarratorVoiced, NO_HISTORY_FLOOR, reactionEmojiSchema } from "@orb/contracts/chat";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { Db } from "@orb/db";
 import type { DatabaseHandle } from "@orb/db/wiring";
@@ -29,11 +20,18 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import { createNamesOnlyRegistry, processMacros } from "@orb/kit/macro";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { resolveSegmentAnchor, segmentSnippet } from "@orb/kit/speaker-label";
+import type { TeachingCollection, TeachingContext, TeachingContribution } from "#src/ports/chat.needs.ts";
 import type { ChatTeachingRegistry } from "./contract/context.ts";
 import type { ChatOwnerReads } from "./contract/owner-reads.ts";
 import { listAttributionReactions, loadPresentCharacterNames } from "./persistence/reactions.ts";
 import { stampGameState } from "./substrate/game-state-injections.ts";
 import { REACTION_ANONYMOUS_REACTOR, REACTION_WHOLE_MESSAGE_TARGET, reactionNote } from "./substrate/reaction-note.ts";
+import {
+  REACTION_ATTRIBUTION_CONTENT_CAP,
+  REACTION_ATTRIBUTION_MAX_PER_MESSAGE,
+  REACTION_ATTRIBUTION_SLOT_WINDOW,
+  REACTION_SEGMENT_SNIPPET_MAX,
+} from "./substrate/reactions.ts";
 
 /** The rpg-gather contributor — the rpg gather's injections + tool names, projected onto the teaching contract.
  *

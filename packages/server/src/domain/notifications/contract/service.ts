@@ -1,15 +1,9 @@
-import type {
-  InboxView,
-  ListInboxResult,
-  MarkAllReadResult,
-  NotificationDelivery,
-  ResolveDeliveryPrefs,
-  ResolveStandingAsks,
-} from "@orb/contracts/notifications";
+import type { InboxView, ListInboxResult, MarkAllReadResult, NotificationDelivery } from "@orb/contracts/notifications";
 import type { Db } from "@orb/db";
 import type { IdSource } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
+import type { ResolveDeliveryPrefs, ResolveStandingAsks } from "#src/ports/notifications.needs.ts";
 import type {
   DeliveryForParams,
   DismissParams,

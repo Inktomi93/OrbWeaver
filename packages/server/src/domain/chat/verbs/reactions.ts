@@ -44,14 +44,7 @@
 // so the clicking tab can settle without waiting for its own bus round-trip.
 
 import type { ChatMetadata, ChatReactionsView, MessageReactionGroup, ReactionEmoji } from "@orb/contracts/chat";
-import {
-  CHAT_REACTION_SLOT_WINDOW,
-  isNarratorVoiced,
-  REACTION_SEGMENT_SNIPPET_MAX,
-  reactionEmojiSchema,
-  resolveCharactersCanReact,
-  resolveReactionsEnabled,
-} from "@orb/contracts/chat";
+import { isNarratorVoiced, reactionEmojiSchema, resolveCharactersCanReact, resolveReactionsEnabled } from "@orb/contracts/chat";
 import type { ChatParticipantId, MessageVariantId } from "@orb/kit/ids";
 import { parseSpeakerSpans, segmentSnippet } from "@orb/kit/speaker-label";
 import { createChatContext } from "../context.ts";
@@ -74,6 +67,7 @@ import {
   loadReactorSeatId,
   loadVariantSlotInChat,
 } from "../persistence/reactions.ts";
+import { CHAT_REACTION_SLOT_WINDOW, REACTION_SEGMENT_SNIPPET_MAX } from "../substrate/reactions.ts";
 
 /** One row of the window read, taken off the query's OWN return type — the shape is that query's, and
  *  §7.4 keeps a persistence file from exporting it as if it were a contract. */

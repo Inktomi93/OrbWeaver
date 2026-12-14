@@ -8,7 +8,7 @@ import type { PluginLogLevel } from "./host-v1.ts";
 import { PLUGIN_LOG_LEVELS } from "./host-v1.ts";
 import { PLUGIN_ORIGINS, PLUGIN_STATUSES } from "./lifecycle.ts";
 import type { PluginCapability, PluginManifest, PluginSlug } from "./manifest.ts";
-import { PLUGIN_CAPABILITIES, pluginBuiltAgainstSchema, pluginManifestSchema, pluginNetHostSchema, pluginSlugSchema } from "./manifest.ts";
+import { PLUGIN_CAPABILITIES, pluginBuiltAgainstSchema, pluginNetHostSchema, pluginSlugSchema } from "./manifest.ts";
 import type { PluginSurfaceRegistrationMeta } from "./ui.ts";
 import { pluginSurfaceRegistrationMetaSchema } from "./ui.ts";
 
@@ -17,7 +17,7 @@ const PLUGIN_UPDATE_SOURCES = ["url", "git", "showcase"] as const;
 
 const pluginIdSchema = typeIdSchema(ID_PREFIX.plugin);
 const capabilityListSchema = z.array(z.enum(PLUGIN_CAPABILITIES)).readonly();
-const providerIdListSchema = z.array(providerIdSchema).readonly();
+export const providerIdListSchema = z.array(providerIdSchema).readonly();
 
 /** What a replacement manifest reaches that the owner has not consented to, field by field. Each key is a manifest
  *  field whose reach activation reads: an upgrade with any non-empty member lands disabled for re-consent.
@@ -75,14 +75,6 @@ export const pluginViewSchema = z.strictObject({
 });
 export type PluginView = z.output<typeof pluginViewSchema>;
 
-const pluginReachWideningSchema = z.strictObject({
-  capabilities: z.array(z.enum(PLUGIN_CAPABILITIES)).readonly(),
-  netHosts: z.array(z.string()).readonly(),
-  providerIds: providerIdListSchema,
-  changedProviderIds: providerIdListSchema,
-  matchAutomationEvents: z.boolean(),
-}) satisfies z.ZodType<PluginReachWidening>;
-
 /** Bundle bytes as the install funnel reads them, beside the caller's row they would update. The buddy's approval
  *  screen renders from this, so what it shows is the funnel's own parse and the upgrade's own widening rule. */
 export interface PluginBundleReview {
@@ -92,12 +84,6 @@ export interface PluginBundleReview {
   /** What the bytes reach that the installed row's owner never consented to; `null` for a new plugin. */
   readonly widening: PluginReachWidening | null;
 }
-
-export const pluginBundleReviewSchema: z.ZodType<PluginBundleReview> = z.strictObject({
-  manifest: pluginManifestSchema,
-  installed: pluginViewSchema.nullable(),
-  widening: pluginReachWideningSchema.nullable(),
-});
 
 /** One registered UI surface as the CALLER's client renders it (`listSurfaces`): the
  *  serializable registration meta (id/anchor/title/tier/spec — the `onAction` handle stays server-side) plus the

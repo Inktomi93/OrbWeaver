@@ -3,7 +3,6 @@
 // redacts the key and every key-shaped header before the request reaches this view.
 
 import type { ProviderRoute } from "@orb/contracts/inference";
-import { inspectsOnRoutes } from "@orb/contracts/inference";
 import type { EndpointInspection } from "@orb/contracts/providers";
 import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { UserConnectionId } from "@orb/kit/ids";
@@ -14,6 +13,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import type { Invalidation, Trpc } from "#data";
 import { useInspectEndpoint } from "../hooks/use-connections-mutations.ts";
+import { inspectsOnRoutes } from "../lib/providers.ts";
 
 export interface ConnectionInspectorProps {
   readonly connectionId: UserConnectionId;

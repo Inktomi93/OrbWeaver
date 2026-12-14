@@ -1,8 +1,6 @@
 // Shared owner data and injected operations; implementations and authority resolution stay in server domains.
 
-import type { AdmittedFunder, AssetId, CharacterId, ChatId, ConsentingHostId, DocumentId, EmbedGenerationId, UserConnectionId, UserId } from "@orb/kit/ids";
-import type { EmbedTargetRefusal, UserConnection } from "../inference/connection.ts";
-import type { SpaceMove } from "../inference/embed-space-facts.ts";
+import type { AdmittedFunder, CharacterId, ChatId, ConsentingHostId, DocumentId, EmbedGenerationId, UserId } from "@orb/kit/ids";
 import type { WorkloadRunScope } from "../workloads/execution.ts";
 import type { EmbeddingTask } from "./accounting.ts";
 import type { CountDocumentChunksParams, OwnerChunkCountsParams, PruneDocumentChunksParams } from "./document-vectors.ts";
@@ -101,12 +99,6 @@ export type PurgeDocumentVectorsOp = (receipts: readonly DocumentVectorSweepRece
 /** Complete the memory sweep's scope for every space it brought current and reclaim the old embed space. */
 export type PurgeMemoryVectorsOp = (spaces: readonly MemoryEmbedSpace[], enumerationScope: WorkloadRunScope) => Promise<void>;
 
-/** Enumerate non-synthetic character ids; `ownerId` scopes to one owner, omitted/null = all owners. */
-export type ListCharacterIds = (ownerId?: UserId | null) => Promise<readonly CharacterId[]>;
-
-/** Enumerate image asset ids; `ownerId` scopes to one owner, omitted/null = all owners. */
-export type ListImageAssetIds = (ownerId?: UserId | null) => Promise<readonly AssetId[]>;
-
 /** rows deleted by the reindex-shrink prune (shrunk tail + retired-space rows). */
 export interface PruneDocumentChunksResult {
   readonly rowsDeleted: number;
@@ -117,18 +109,6 @@ export interface PruneDocumentChunksResult {
 const WIDTH_PROBES = ["now", "at-write"] as const;
 export type WidthProbe = (typeof WIDTH_PROBES)[number];
 
-/** The owned row that would serve this target, with any proposed edits validated before resolution. */
-interface PreviewTargetMoveArgs {
-  readonly ownerId: AdmittedFunder;
-  readonly task: EmbeddingTask;
-  readonly via: EmbeddingTask;
-  readonly connection: UserConnection;
-  /** @remarks An `at-write` move is reported unproven. The executor re-reads the stored row before it spends, so a
-   *  paused row can never fund the probe; the write that switches it on probes inside the owner's write queue and
-   *  undoes itself on a refusal. */
-  readonly widthProbe: WidthProbe;
-}
-
 /** The reindex-shrink seam: deletes a document's stray chunks. */
 export type PruneDocumentChunksOp = (params: PruneDocumentChunksParams) => Promise<PruneDocumentChunksResult>;
 
@@ -137,40 +117,3 @@ export type CountDocumentChunksOp = (params: CountDocumentChunksParams) => Promi
 
 /** Every chunk count in an owner's bank. */
 export type CountDocumentChunksByOwnerOp = (params: OwnerChunkCountsParams) => Promise<ReadonlyMap<DocumentId, number>>;
-
-/** Bring the owner's stored targets in line with what their vector bindings resolve to now. */
-export type SyncTargetGenerationsOp = (ownerId: UserId) => Promise<EmbedTargetRefusal | null>;
-
-const UNMOVED_TARGET_KINDS = ["skip", "unresolved"] as const;
-/** A target move preview that moves nothing: the target is skipped, or its binding does not resolve yet. */
-export type UnmovedTargetKind = (typeof UNMOVED_TARGET_KINDS)[number];
-
-/** Prove the prospective move without publishing a target or writing the proposed connection. The proof resolves the
- *  proposed encoder, so it takes the caller's `Signal`; an `at-write` width probe answers the move without probing. */
-export type PreviewTargetMoveOp<Signal> = (
-  args: PreviewTargetMoveArgs & { readonly signal: Signal },
-) => Promise<
-  | { readonly kind: "move"; readonly spaceMove: SpaceMove }
-  | { readonly kind: UnmovedTargetKind }
-  | { readonly kind: "refused"; readonly refusal: EmbedTargetRefusal }
->;
-
-// `signal` is the caller's cancel: the resolve can wake a sleeping encoder, so it waits under the caller's signal.
-interface ResolveEmbeddingCall<Signal> {
-  readonly signal: Signal;
-  readonly connectionId?: UserConnectionId | undefined;
-  readonly previewConnection?: UserConnection | undefined;
-}
-
-// The binding form, and a named connection with its preview: neither can answer `null`.
-type NeverNullCall = { readonly connectionId?: undefined } | { readonly connectionId: UserConnectionId; readonly previewConnection: UserConnection };
-
-/** Resolve the owner's encoder for `task` into a connection snapshot. Only an explicit `connectionId` that no longer
- *  resolves answers `null`; the binding form and a previewed connection throw instead, so their snapshot is never
- *  `null`. The snapshot's call closures take an AbortSignal, so each domain types its own connection.
- *
- *  `Signal` is a type parameter because this isomorphic package cannot name `AbortSignal`, and it has no default. */
-export interface ResolveEmbeddingConnectionOp<TConnection, Signal> {
-  (ownerId: AdmittedFunder, task: EmbeddingTask, call: ResolveEmbeddingCall<Signal> & NeverNullCall): Promise<TConnection>;
-  (ownerId: AdmittedFunder, task: EmbeddingTask, call: ResolveEmbeddingCall<Signal>): Promise<TConnection | null>;
-}

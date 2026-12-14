@@ -5,11 +5,11 @@
 // @subject packages/contracts/src/settings/index.ts
 // @subject packages/server/src/domain/settings/effective-config/layer.ts
 import type { HtmlTrustStep } from "@orb/contracts/chat";
-import { renderPolicyOverrideForStep } from "@orb/contracts/chat";
 import { settings } from "@orb/db";
 import type { CharacterId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { eq } from "drizzle-orm";
+import { renderPolicyOverrideForStep } from "#contracts/chat/roster.ts";
 import { APP_SETTINGS_KEY } from "#server/domain/settings/contract/keys.ts";
 
 // The last version that stored the two keys.

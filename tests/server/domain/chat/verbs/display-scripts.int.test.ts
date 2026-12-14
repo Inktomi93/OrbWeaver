@@ -4,7 +4,7 @@
 // it is attached, resolved with the room's tiers and levers, the host's tiers reach a member unless the host switched
 // sharing off (shared by default), and the viewer's own globals come last.
 import { createCharacterSchema } from "@orb/contracts/character";
-import { characterRegexTierKey, REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE, REGEX_VIEWER_SOURCE } from "@orb/contracts/chat";
+import { REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE, REGEX_VIEWER_SOURCE } from "@orb/contracts/chat";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { RegexScriptId } from "@orb/kit/ids";
@@ -12,6 +12,7 @@ import type { RegexPass } from "@orb/kit/regex";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
+import { characterRegexTierKey } from "#server/domain/chat/substrate/regex-tiers.ts";
 import { invitePerson } from "../persona-cache-physical.ts";
 import { textRoom } from "../scenario-physical.ts";
 

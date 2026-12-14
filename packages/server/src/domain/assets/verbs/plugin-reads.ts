@@ -1,9 +1,9 @@
 // Guest reads are installer-scoped; published bytes are reachable only behind distribution admission.
 
-import { PLUGIN_ASSET_READ_MAX_BYTES } from "@orb/contracts/plugin";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { PluginAssetReadDeps, PluginAssetReads } from "../contract/plugin-reads.ts";
+import { PLUGIN_ASSET_READ_MAX_BYTES } from "../substrate/host-v1.ts";
 import { readTornAsMiss } from "../substrate/torn-entry.ts";
 
 /** Bind the reduced asset surface and the two lifecycle byte readers. */

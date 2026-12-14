@@ -15,11 +15,12 @@
 // the parse issues: paths, key names and fixed messages, never a value (zod omits input from its issues, and
 // `typeIdSchema` emits a fixed message rather than the id library's echo of the rejected value).
 
-import { credentialStorageStatusSchema, credentialViewSchema } from "@orb/contracts/credentials";
+import { credentialViewSchema } from "@orb/contracts/credentials";
 import type { ProviderId } from "@orb/contracts/inference";
 import type { LookupText } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
+import { credentialStorageStatusSchema } from "#domain/credentials";
 import { authedProcedure, t } from "../trpc.ts";
 
 // A lookup miss reaches the credential verb so the caller receives its provider-unknown error.

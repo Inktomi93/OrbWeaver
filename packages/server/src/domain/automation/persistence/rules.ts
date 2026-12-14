@@ -9,7 +9,7 @@
 // position in: a caller that could would be a caller that can duplicate one.
 
 import type { AutomationTrigger, RuleOrigin, RuleView } from "@orb/contracts/automation";
-import { AUTOMATION_CONSECUTIVE_ERROR_CEILING, automationActionsSchema } from "@orb/contracts/automation";
+import { AUTOMATION_CONSECUTIVE_ERROR_CEILING } from "@orb/contracts/automation";
 import type { Db } from "@orb/db";
 import { automationRules } from "@orb/db";
 import type { AwaitableBatchStmt, BatchStmt } from "@orb/db/query";
@@ -19,6 +19,7 @@ import type { SQL } from "drizzle-orm";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { SQLiteInsertValue } from "drizzle-orm/sqlite-core";
 import type { PlannedRuleInsert, RuleOrderScope, RuleRow } from "../contract/ops.ts";
+import { automationActionsSchema } from "../substrate/index.ts";
 
 const LIMIT_ONE = 1;
 

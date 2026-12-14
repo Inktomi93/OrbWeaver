@@ -6,11 +6,11 @@
 import type { SizePresetName } from "@orb/contracts/imagery";
 import { sizePresetsOffered } from "@orb/contracts/imagery";
 import { useQuery } from "@tanstack/react-query";
-import { useTRPC } from "./trpc.ts";
+import { connectionBindingsOptions, useTRPC } from "./trpc.ts";
 
 export function useOfferedSizePresets({ ownConnection }: { readonly ownConnection: boolean }): readonly SizePresetName[] {
   const trpc = useTRPC();
-  const { data: bindings } = useQuery(trpc.connection.listBindings.queryOptions());
+  const { data: bindings } = useQuery(connectionBindingsOptions(trpc));
   const capability = bindings?.find((view) => view.task === "generateImage")?.resolved?.capability;
   return sizePresetsOffered(ownConnection && capability?.kind === "generation" ? capability.generation.image?.sizes : undefined);
 }

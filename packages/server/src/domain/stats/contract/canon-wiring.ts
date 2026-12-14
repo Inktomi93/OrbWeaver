@@ -1,7 +1,7 @@
-import type { PrepareCharacterCanonRetirement } from "@orb/contracts/character";
 import type { PrepareCanonAdmission, PrepareCanonRetirement, SettleRetainedChatRebase, ShiftCharacterCensus } from "@orb/contracts/chat";
 import type { BatchHandle, DatabaseHandle } from "@orb/db/wiring";
 import type { Clock } from "@orb/kit/time";
+import type { PrepareCharacterCanonRetirement } from "#src/ports/character.needs.ts";
 import type { StatsRollupWrites } from "./rebuild-from-canon.ts";
 
 /** The canon-accounting ops stats fills for chat's and character's declared ports. Each joins the caller's batch. */

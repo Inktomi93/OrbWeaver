@@ -1,10 +1,11 @@
 // Plugin feedback names only admitted participants; quick replies remain member-editable compose chips.
 
-import { AUTOMATION_REFUSAL_CODE, QUICK_REPLY_LABEL_MAX, QUICK_REPLY_MAX_CHOICES, QUICK_REPLY_SEND_MAX } from "@orb/contracts/automation";
+import { QUICK_REPLY_LABEL_MAX, QUICK_REPLY_MAX_CHOICES, QUICK_REPLY_SEND_MAX } from "@orb/contracts/automation";
 import { AUTOMATION_NOTICE_MESSAGE_MAX } from "@orb/contracts/notifications";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { DomainOperationError } from "@orb/kit/errors";
+import { AUTOMATION_REFUSAL_CODE } from "../contract/errors.ts";
 import type { PluginFeedbackDeps, PluginFeedbackOps } from "../contract/plugin-feedback.ts";
 import { resolveNotificationRecipients } from "../persistence/notification-recipients.ts";
 

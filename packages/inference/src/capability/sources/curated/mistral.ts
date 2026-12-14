@@ -1,4 +1,4 @@
-// Curated capability rows — mistral. Re-parsed at load through `capabilityOverrideSchema`, the schema plugin and admin rows use.
+// Curated capability rows — mistral. Re-parsed at load through `capabilityOverrideSchema`, the schema the curated and measured row modules and the serving-tag overlays parse through.
 // File order is composition order: a later row refines an earlier one.
 
 import type { ShippedRowInput } from "../rows.ts";

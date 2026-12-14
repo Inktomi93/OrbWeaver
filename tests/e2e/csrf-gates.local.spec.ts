@@ -4,9 +4,10 @@
 import { createTrpcClient as createProductionClient } from "@orb/client/data";
 import { CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
-import { TRPC_BATCH_MAX_ITEMS, TRPC_BATCH_MAX_URL_LENGTH } from "@orb/contracts/rpc";
+import { TRPC_BATCH_MAX_ITEMS } from "@orb/contracts/rpc";
 import { DATABANK_UPLOAD_ROUTE } from "@orb/contracts/uploads";
 import { brandedId } from "@orb/kit/ids";
+import { TRPC_BATCH_MAX_URL_LENGTH } from "#client/lib/rpc.ts";
 import type { ActorClient } from "./support/actors.ts";
 import { ambientHeaders, importsIdle, loginLocal, ownerActor, rawTrpcCall } from "./support/actors.ts";
 import { expect, test } from "./support/corpus-test.ts";

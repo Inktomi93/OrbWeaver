@@ -3,9 +3,7 @@
 // Wire input shapes + axes derive from `@orb/contracts/tag` (no inline re-spell — §7.4).
 
 import {
-  attachTagInputSchema,
   createTagSchema,
-  detachTagInputSchema,
   pendingTagSuggestionsInputSchema,
   tagFilterVocabularyEntrySchema,
   tagReachInputSchema,
@@ -17,6 +15,7 @@ import {
 } from "@orb/contracts/tag";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
+import { attachTagInputSchema, detachTagInputSchema } from "#domain/tag";
 import { authedProcedure, t } from "../trpc.ts";
 
 export const tagRouter = t.router({

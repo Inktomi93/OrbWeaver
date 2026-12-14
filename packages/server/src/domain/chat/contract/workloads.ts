@@ -6,8 +6,8 @@
 import type { BackfillPassResult, ImportWindow } from "@orb/contracts/chat";
 import type { PurgeMemoryVectorsOp } from "@orb/contracts/embeddings";
 import type { IsMemoryEnabledOp } from "@orb/contracts/settings";
-import type { TargetSnapshotOp } from "@orb/contracts/workloads";
 import type { AdmittedFunder, UserId } from "@orb/kit/ids";
+import type { TargetSnapshotOp } from "#src/ports/embeddings.ts";
 import type { MemoryBackfillSweepCounts } from "./memory.ts";
 
 /** A corpus sweep's argument bundle: the enumeration scope (`null` = the bulk all-owners pass) + the signal. */

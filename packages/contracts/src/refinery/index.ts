@@ -63,16 +63,10 @@ export * from "./schema-plan.ts";
 // whose text fields cap at 100 000; an uncapped payload would make the apply verb partial. It
 // must equal the character contract's exported `TEXT_MAX`.
 const REWRITE_TEXT_MAX = 100_000;
-
-/** Host-authored free prose that reaches a model wire (session `guidance`) — the `PROSE_MAX_CHARS` twin
- *  (contracts/prose-slot), and deliberately still CHARS. It is a typed input field, not model-authored
- *  critique output: a human types it into a bounded control, so the char cap is the one the editor can show
- *  and the token ruling above does not reach it. */
-const HOST_PROSE_MAX_CHARS = 4000;
 /** Entries in a per-field payload array (`fieldScores`, rewrite `fields`) = one per ADDRESSABLE target:
  *  the 8 non-greeting refinable fields + the card's own 100-greeting ceiling. Equals `REFINABLE_FIELDS.length`
  *  plus the character contract's exported `GREETINGS_MAX`. */
-const ENTRIES_MAX = 108;
+export const ENTRIES_MAX = 108;
 /** The card's greetings CEILING (`characterCardSchema`'s own `GREETINGS_MAX`) — the twin the append belt
  *  caps against: a rewrite may grow a card's greetings, never past what the card contract accepts, so the
  *  apply verb refuses the entry rather than letting `character.update` throw on a payload we constructed.
@@ -80,7 +74,7 @@ const ENTRIES_MAX = 108;
 export const GREETING_SLOTS_MAX = 100;
 /** The last greeting slot the CARD can hold — an index above it addresses a greeting that cannot exist,
  *  so a rewrite carrying one is unapplicable by construction. DERIVED, so the pair can never drift. */
-const GREETING_INDEX_MAX = GREETING_SLOTS_MAX - 1;
+export const GREETING_INDEX_MAX = GREETING_SLOTS_MAX - 1;
 /** Greeting slots one selection may name (every slot the card can hold). */
 const GREETING_INDEXES_MAX = GREETING_SLOTS_MAX;
 /** Host-authored session label (the card `NAME_MAX` twin — a roster row's label, not prose). */
@@ -104,7 +98,6 @@ const SESSION_NAME_MAX = 200;
 
 export const REFINERY_STAGES = ["score", "rewrite", "analyze"] as const;
 export type RefineryStage = (typeof REFINERY_STAGES)[number];
-export const refineryStageSchema = z.enum(REFINERY_STAGES) satisfies z.ZodType<RefineryStage>;
 
 // (REFINERY_VERDICTS / refineryVerdictSchema live in ./core.ts — see the note above.)
 
@@ -132,19 +125,6 @@ export const REFINERY_ROUND_IN_FLIGHT_REASON = "refinery_round_in_flight";
 /** The coded reason for an Apply refused on a session that is already completed: its rewrite was applied
  *  to the live card, and running a stage re-opens it. */
 export const REFINERY_SESSION_COMPLETED_REASON = "refinery_session_completed";
-
-/** The coded refusal for a per-owner duplicate schema name (the client reads it off the BAD_REQUEST body). */
-export const REFINERY_SCHEMA_NAME_TAKEN_REASON = "refinery_schema_name_taken";
-
-/** The coded refusal for a schema patch written from a stale read: the row moved between the caller's load and its
- *  write, so applying the merged document would silently drop the other writer's fields. */
-export const REFINERY_SCHEMA_STALE_PATCH_REASON = "refinery_schema_stale_patch";
-
-/** The coded refusal for a schema document the authoring checks refuse; its message holds one sentence per line. */
-export const REFINERY_SCHEMA_REFUSED_REASON = "refinery_schema_refused";
-
-/** The coded reason for an out-of-selection manual rewrite entry (the client reads it off the BAD_REQUEST body). */
-export const REFINERY_MANUAL_REWRITE_OUT_OF_SCOPE_REASON = "refinery_manual_rewrite_out_of_scope";
 
 // ── Stage modes (per-stage prompt-variant enums) ────────────────────────────────────────────────────────
 
@@ -223,12 +203,6 @@ export const refinerySelectionPatchSchema = z.strictObject({
   greetingIndexes: selectionGreetingIndexesSchema.nullable().optional(),
 });
 export type RefinerySelectionPatch = z.infer<typeof refinerySelectionPatchSchema>;
-
-/** The session's loop-wide steering text ("keep her mean") — HOST-authored, but it is spliced into every
- *  stage prompt, so it crosses into the model wire and is bounded like any other model-facing prose. The
- *  ONE home for the `refinery_sessions.guidance` bound: the start/iterate inputs parse through THIS, and
- *  the prompt substrate neutralizes it before splicing (the `{{input}}` guided precedent). */
-export const refineryGuidanceSchema = z.string().max(HOST_PROSE_MAX_CHARS);
 
 // The session's optional roster label, never model-facing. Bounded like the card's own `name`: it is a row label
 // rendered in the D62 LIST pane, not a prose field. No verb writes it, so every stored row holds null.
@@ -355,7 +329,7 @@ export type RefineryStagePayloadConfig =
  *  (never arrays). `greetingIndex` is present ⇔ `field` is
  *  `greetings` — a flat optional (not a per-entry union) for small-model structured-output reliability;
  *  the invariant's one enforcement consumer is the apply/render belt. */
-const refineryFieldScoreSchema = z
+export const refineryFieldScoreSchema = z
   .object({
     field: refinableFieldSchema,
     greetingIndex: z.int().min(0).max(GREETING_INDEX_MAX).optional(),
@@ -436,45 +410,17 @@ export function isAppendedRewrite(entry: RefineryRewriteField): entry is Extract
   return "append" in entry;
 }
 
-/** The APPEND entries of a payload, in payload order — the ONE derivation of the ordinal every accept, every
- *  itemized result and every review block addresses an appended greeting by. Homed here (not in the verb or
- *  the client) because BOTH sides must compute it identically: the client picks `appendIndex` off this order
- *  and the apply verb resolves it off the same order over the same immutable run row. */
-export function appendedRewrites(fields: readonly RefineryRewriteField[]): Extract<RefineryRewriteField, { append: true }>[] {
-  return fields.filter((entry) => isAppendedRewrite(entry));
-}
-
 /** The structured rewrite — typed entries make compare + apply lossless by construction: nothing
  *  regex-parses prose back into fields.
  *  `fields` is entry-COUNT-capped as well as per-text-capped: the entry count is the apply verb's blast
  *  radius (one entry = one card field overwritten), and one payload can never name more targets than the
  *  card has. */
-const refineryRewritePayloadSchema = z
+export const refineryRewritePayloadSchema = z
   .object({
     fields: z.array(refineryRewriteFieldSchema).max(ENTRIES_MAX),
   })
   .strip();
 export type RefineryRewritePayload = z.infer<typeof refineryRewritePayloadSchema>;
-
-/** Drop a `greetingIndex` from an entry whose field is not `greetings` — the address biconditional the flat
- *  optional cannot express in the projected grammar. */
-function withoutStrayGreetingIndex(entry: RefineryRewriteField): RefineryRewriteField {
-  if (entry.field === "greetings" || isAppendedRewrite(entry) || entry.greetingIndex === undefined) {
-    return entry;
-  }
-  const { greetingIndex: _stray, ...addressed } = entry;
-  return addressed;
-}
-
-/** The PARSE-SIDE rewrite payload: every producer's payload (model reply, hand-authored rewrite) parses
- *  through this, never the bare wire schema. A model routinely puts a `greetingIndex` on a non-greetings
- *  field; left in place it reaches the review as a malformed address the apply verb refuses, so it is
- *  stripped here and the parse seam's key diff itemizes it in the run's `strippedKeys`. Kept apart from
- *  {@link refineryRewritePayloadSchema} because that one is projected to provider wires, where a transform
- *  has no JSON-Schema spelling. */
-export const refineryRewriteParseSchema = refineryRewritePayloadSchema.transform(
-  (payload): RefineryRewritePayload => ({ fields: payload.fields.map(withoutStrayGreetingIndex) }),
-) satisfies z.ZodType<RefineryRewritePayload>;
 
 /** One review block's Keep/Discard decision: `true` keeps, `false` discards, `null` is undecided. */
 const refineryRewriteDecisionSchema = z.boolean().nullable();
@@ -514,19 +460,6 @@ export const REFINERY_STAGE_PAYLOADS = {
 // seam to fill (`REFINERY_STAGE_SHAPES` becomes the fixed-arm default; a custom run splices its own
 // projected shape). It lives HERE, beside the schemas it restates, not in `./prose.ts`: prose.ts is
 // imported BY this file, so the reverse import would close a cycle.
-
-/** The `{{shape}}` token's NAME as `spliceProseTokens` keys it (the braces are the text's, not the key's). */
-export const REFINERY_SHAPE_TOKEN = "shape";
-
-/** What `{{shape}}` resolves to per stage under the FIXED payloads. The refinement-rewrite system slot
- *  shares the `rewrite` entry — it produces the same payload. */
-export const REFINERY_STAGE_SHAPES = {
-  score:
-    '{"fieldScores":[{"field":"...","score":7,"strengths":"...","weaknesses":"...","suggestions":"..."}],"overallScore":7,"priorityImprovements":["..."],"summary":"..."}',
-  rewrite: '{"fields":[{"field":"...","text":"..."}]}',
-  analyze:
-    '{"preserved":["..."],"lost":["..."],"gained":["..."],"soulScore":9,"soulAssessment":"...","verdict":"ACCEPT","issues":["..."],"recommendations":["..."]}',
-} as const satisfies Record<RefineryStage, string>;
 
 // ── The library SCORE SWEEP ────────────────────────────────────────────────────────────────────────────
 // A `refine-score-sweep` workload scores the whole library with NO session: one score pass per card,
@@ -603,7 +536,7 @@ const customPayloadSchema = jsonObjectSchema;
 /** One append-only pipeline run. A plain union (not `z.discriminatedUnion`): score/analyze each carry TWO
  *  arms per stage literal (fixed + custom), which a single-key discriminator cannot spell. Narrow by
  *  `stage`, then by `payloadConfig.kind` — the provenance and the payload type move together. */
-const refineryRunSchema = z.union([
+export const refineryRunSchema = z.union([
   refineryRunBaseSchema.extend({
     stage: z.literal("score"),
     payloadConfig: refineryScoreFixedConfigSchema,
@@ -700,59 +633,14 @@ export type SchemaForgeResult =
    *  lossy flat approximation of the author's idea would be the wrong answer. */
   | { readonly kind: "needs-raw"; readonly message: string; readonly skeleton: Record<string, unknown> }
   | { readonly kind: "failed"; readonly message: string; readonly raw: string | null };
-const refineryScorePayloadViewSchema = refineryScorePayloadSchema.strict().extend({
-  fieldScores: z.array(refineryFieldScoreSchema.strict()).max(ENTRIES_MAX),
-}) satisfies z.ZodType<RefineryScorePayload>;
-const refineryRewriteFieldViewSchema = z.union(refineryRewriteFieldSchema.options.map((option) => option.strict()));
-const refineryRewritePayloadViewSchema = refineryRewritePayloadSchema.strict().extend({
-  fields: z.array(refineryRewriteFieldViewSchema).max(ENTRIES_MAX),
-}) satisfies z.ZodType<RefineryRewritePayload>;
 const refineryStageConfigViewSchema = refineryStageConfigSchema.strict().extend({
   score: z.union(refineryScoreConfigSchema.options.map((option) => option.strict())),
   rewrite: refineryRewriteConfigSchema.strict(),
   analyze: z.union(refineryAnalyzeConfigSchema.options.map((option) => option.strict())),
 }) satisfies z.ZodType<RefineryStageConfig>;
-const refineryCustomRunConfigViewSchema = refineryCustomRunConfigSchema.strict();
-const [scoreFixedRun, scoreCustomRun, rewriteRun, analyzeFixedRun, analyzeCustomRun] = refineryRunSchema.options;
-export const refineryRunViewSchema = z.union([
-  scoreFixedRun.strict().extend({ payloadConfig: refineryScoreFixedConfigSchema.strict(), payload: refineryScorePayloadViewSchema }),
-  scoreCustomRun.strict().extend({ payloadConfig: refineryCustomRunConfigViewSchema }),
-  rewriteRun.strict().extend({
-    payloadConfig: z.union([refineryRewriteConfigSchema.strict(), refineryManualRewriteConfigSchema.strict()]),
-    payload: refineryRewritePayloadViewSchema,
-  }),
-  analyzeFixedRun.strict().extend({ payloadConfig: refineryAnalyzeFixedConfigSchema.strict(), payload: refineryAnalyzePayloadViewSchema }),
-  analyzeCustomRun.strict().extend({ payloadConfig: refineryCustomRunConfigViewSchema }),
-]) satisfies z.ZodType<RefineryRun>;
-export const iterateResultSchema: z.ZodType<IterateResult> = z.strictObject({
-  rewrite: refineryRunViewSchema,
-  analyze: refineryRunViewSchema,
-});
-const stagePreflightSchema = z.strictObject({
-  stage: refineryStageSchema,
-  maxOutputTokens: z.number().nullable(),
-  inputEstimate: z.number(),
-  outputEstimate: z.number(),
-}) satisfies z.ZodType<StagePreflight>;
-export const preflightResultSchema = z.strictObject({
-  contextTokens: z.number().nullable(),
-  stages: z.array(stagePreflightSchema).readonly(),
-}) satisfies z.ZodType<PreflightResult>;
 /** Dynamic model-authored object, already belted against the author's selected schema by the service. */
 export const refineryTestResultSchema = z.record(z.string(), z.unknown());
 export type RefineryTestResult = z.infer<typeof refineryTestResultSchema>;
-export const schemaForgeResultSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("draft"), name: z.string(), schema: refineryTestResultSchema, dropped: z.array(z.string()).readonly() }),
-  z.strictObject({ kind: z.literal("needs-raw"), message: z.string(), skeleton: refineryTestResultSchema }),
-  z.strictObject({ kind: z.literal("failed"), message: z.string(), raw: z.string().nullable() }),
-]) satisfies z.ZodType<SchemaForgeResult>;
-
-export const refineryScoreSweepResultSchema = z.strictObject({
-  scanned: z.number(),
-  scored: z.number(),
-  skipped: z.number(),
-  failed: z.number(),
-}) satisfies z.ZodType<RefineryScoreSweepResult>;
 
 /** The full session (the CONTENT surface's state) — summary fields + the anti-drift anchor + config. */
 export interface RefinerySessionView {
@@ -886,3 +774,31 @@ export const applyFieldsResultSchema = z.strictObject({
 export const applyAsCopyResultSchema = applyFieldsResultSchema
   .omit({ snapshotId: true })
   .extend({ character: characterDetailSchema.nullable() }) satisfies z.ZodType<ApplyAsCopyResult>;
+
+export const refineryScoreSweepResultSchema = z.strictObject({
+  scanned: z.number(),
+  scored: z.number(),
+  skipped: z.number(),
+  failed: z.number(),
+}) satisfies z.ZodType<RefineryScoreSweepResult>;
+
+const refineryScorePayloadViewSchema = refineryScorePayloadSchema.strict().extend({
+  fieldScores: z.array(refineryFieldScoreSchema.strict()).max(ENTRIES_MAX),
+}) satisfies z.ZodType<RefineryScorePayload>;
+const refineryRewriteFieldViewSchema = z.union(refineryRewriteFieldSchema.options.map((option) => option.strict()));
+const refineryRewritePayloadViewSchema = refineryRewritePayloadSchema.strict().extend({
+  fields: z.array(refineryRewriteFieldViewSchema).max(ENTRIES_MAX),
+}) satisfies z.ZodType<RefineryRewritePayload>;
+
+const refineryCustomRunConfigViewSchema = refineryCustomRunConfigSchema.strict();
+const [scoreFixedRun, scoreCustomRun, rewriteRun, analyzeFixedRun, analyzeCustomRun] = refineryRunSchema.options;
+export const refineryRunViewSchema = z.union([
+  scoreFixedRun.strict().extend({ payloadConfig: refineryScoreFixedConfigSchema.strict(), payload: refineryScorePayloadViewSchema }),
+  scoreCustomRun.strict().extend({ payloadConfig: refineryCustomRunConfigViewSchema }),
+  rewriteRun.strict().extend({
+    payloadConfig: z.union([refineryRewriteConfigSchema.strict(), refineryManualRewriteConfigSchema.strict()]),
+    payload: refineryRewritePayloadViewSchema,
+  }),
+  analyzeFixedRun.strict().extend({ payloadConfig: refineryAnalyzeFixedConfigSchema.strict(), payload: refineryAnalyzePayloadViewSchema }),
+  analyzeCustomRun.strict().extend({ payloadConfig: refineryCustomRunConfigViewSchema }),
+]) satisfies z.ZodType<RefineryRun>;

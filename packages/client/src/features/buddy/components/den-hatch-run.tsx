@@ -8,14 +8,7 @@
 
 import { blobUrl } from "@orb/contracts/assets";
 import type { BuddyHatchLock, BuddyHatchRowProblem, BuddyHatchRunView, BuddyOwnSheetRow } from "@orb/contracts/buddy";
-import {
-  BUDDY_HATCH_BRIEF_MAX,
-  BUDDY_HATCH_LOCK_FIELD_MAX,
-  BUDDY_HATCH_LOCK_FIELDS,
-  BUDDY_HATCH_MIRRORS,
-  BUDDY_OWN_SHEET_ROWS,
-  hatchPersonalityWords,
-} from "@orb/contracts/buddy";
+import { BUDDY_HATCH_BRIEF_MAX, BUDDY_HATCH_LOCK_FIELD_MAX, BUDDY_HATCH_LOCK_FIELDS, BUDDY_HATCH_MIRRORS, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
 import type { AssetId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Card } from "@orb/ui/card";
@@ -44,6 +37,7 @@ import {
 } from "../hooks/use-hatch-run.ts";
 import type { ImageWait } from "../hooks/use-image-wait.ts";
 import { useImageWait } from "../hooks/use-image-wait.ts";
+import { hatchPersonalityWords } from "../lib/buddy.ts";
 import {
   HATCH_BRIEF_DESCRIPTION,
   HATCH_BRIEF_FIELD,

@@ -3,7 +3,7 @@
 // connection table; every such fact arrives through one of these.
 
 import type { CreateCharacterOp, FindCharacterByHandleOp, FindCharacterByImportHashOp } from "@orb/contracts/character";
-import type { AddCharacterToChatOp, BeginGenerationObservationOp, ResolveCanonWindow, ResolveNextTurnAskOp, ResolveRpgParticipants } from "@orb/contracts/chat";
+import type { ResolveCanonWindow, ResolveNextTurnAskOp, ResolveRpgParticipants } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
@@ -21,6 +21,8 @@ import type {
 } from "@orb/inference";
 import type { ChatId, IdSource, UserId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
+import type { BeginGenerationObservationOp } from "#src/ports/chat.needs.ts";
+import type { AddCharacterToChatOp } from "#src/ports/chat.ts";
 import type { OwnedRpgFlushBarrier, RpgContext } from "./service.ts";
 import type { RpgTraceSink } from "./trace.ts";
 

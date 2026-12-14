@@ -8,7 +8,6 @@
 
 import { ASSET_UPLOAD_REFUSAL_CODES } from "#assets";
 import type { AutomationRuleReason } from "#automation";
-import { ruleRefusalCodeOf } from "#automation";
 import { CHARACTER_HANDLE_CONFLICT_OP_CODE, CHARACTER_HANDLE_RESERVED_OP_CODE, CHARACTER_STALE_BASIS_OP_CODE } from "#character";
 import type { ProviderFailureReason } from "#chat";
 import {
@@ -20,7 +19,6 @@ import {
   MESSAGE_MACRO_BUDGET_OP_CODE,
   MESSAGE_TOO_LONG_OP_CODE,
   PROMPT_TRANSFORM_ABORTED_OP_CODE,
-  PROVIDER_FAILURE_REASON_PREFIX,
   TURN_ABORTED_OP_CODE,
   TURN_HOST_UNAVAILABLE_OP_CODE,
   TURN_LOCKED_OP_CODE,
@@ -36,6 +34,8 @@ import { REFINERY_OUTPUT_BUDGET_REASON, REFINERY_ROUND_IN_FLIGHT_REASON, REFINER
 import { SEARCH_FALLBACK_REASONS } from "#search";
 import { BACKGROUND_UNAVAILABLE_OP_CODE } from "#theme";
 import { WORKLOAD_ASKER_NOT_OWNER, WORKLOAD_NOT_ADMISSIBLE, WORKLOAD_RESULT_INVALID, WORKLOAD_RUN_ACCOUNT_REFUSAL_CODES, WORKLOAD_UNFUNDED } from "#workloads";
+import { ruleRefusalCodeOf } from "../automation/index.ts";
+import { PROVIDER_FAILURE_REASON_PREFIX } from "../chat/bus.ts";
 
 /** Every fixed reason the contracts declare. Each vocabulary is spread from its own export, never re-spelled. */
 export const REFUSAL_REASONS = [

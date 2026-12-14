@@ -5,8 +5,9 @@
 import type { AgentSdkAuth, DeclaredCapability, ProviderDef, ServerDiagnostics } from "@orb/contracts/inference";
 import { diagnosticsOf, isAgentSdkAuth, serverFeaturesOf } from "@orb/contracts/inference";
 import type { AccountCredits, VerifyAuthResult } from "@orb/contracts/providers";
-import { FIRST_PARTY_API_PROVIDER, isExpectedKeySource } from "@orb/contracts/providers";
+import { FIRST_PARTY_API_PROVIDER } from "@orb/contracts/providers";
 import { formatUsd } from "@orb/kit/strings";
+import { isExpectedKeySource } from "./providers.ts";
 
 /** The diagnostics protocol a connection's statement names, over its detected server's: the order the resolver folds
  *  the server block in, so the pane and the server's dispatch read one protocol. `undefined`: neither states one. */

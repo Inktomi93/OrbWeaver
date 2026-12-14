@@ -16,9 +16,9 @@
 // `pending_host_user_id`), so an id belonging to somebody else's room comes back absent rather than
 // standing — the same leak-free `undefined` shape the accept-by-id door uses, applied to a set read.
 
-import type { ResolveStandingAsks } from "@orb/contracts/notifications";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
+import type { ResolveStandingAsks } from "#src/ports/notifications.needs.ts";
 import { selectStandingInviteIds } from "../persistence/invites.ts";
 import { selectStandingNominationChatIds } from "../persistence/queries.ts";
 

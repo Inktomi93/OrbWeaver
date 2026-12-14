@@ -3,8 +3,9 @@
 // keeps the raw string one disclosure away for support.
 
 import type { ImportRunFailure } from "@orb/contracts/import";
-import { IMPORT_BACKUP_NEWER, IMPORT_BACKUP_UNREADABLE, IMPORT_STORAGE_FAILED, importRunFailureOf } from "@orb/contracts/import";
+import { IMPORT_BACKUP_NEWER, IMPORT_BACKUP_UNREADABLE, IMPORT_STORAGE_FAILED } from "@orb/contracts/import";
 import { groupThousands } from "@orb/kit/strings";
+import { importRunFailureOf } from "./run-failure.ts";
 
 /** What a delegated admin reads when the account list fails: without it no row can be told from the box owner's, so
  *  the controls on other people's rows stay hidden. */

@@ -1,6 +1,6 @@
 // lib/ front door — the cross-cutting display/util seams. Dev-only modules never ride this barrel.
 
-export { armLabel, armTitle, ruleActsLine, ruleGloss, ruleScopeLabel, triggerLabel } from "@orb/contracts/automation";
+export { armLabel, ruleActsLine, triggerLabel } from "@orb/contracts/automation";
 export { APPEARANCE_ATTRIBUTE_PREFIX, APPEARANCE_CHANNEL_ROWS } from "@orb/kit/appearance-manifest";
 // `cn` is @orb/ui's, re-exported here for client callers (docs/law/UI-Architecture-and-Layout.md, lib/ entry).
 export { cn } from "@orb/ui/lib";
@@ -20,6 +20,7 @@ export {
   AVATAR_WRITE_REFUSED,
   avatarUploadFailedLine,
 } from "./avatar-upload-copy.ts";
+export { mergeImportWindows } from "./backfill.ts";
 export type { BackgroundJob } from "./background-jobs.ts";
 export { BACKGROUND_JOB_LOGS } from "./background-jobs.ts";
 export { sentAsRefusalText } from "./body-key-owner-names.ts";
@@ -69,6 +70,7 @@ export {
   renameChatButtonName,
 } from "./chat-rename-names.ts";
 export { authoredChatName, chatRoomTitle, deriveChatTitle } from "./chat-title.ts";
+export { catalogTeachingGaps } from "./check.ts";
 export { buildClientErrorPayload } from "./client-error-report.ts";
 export type {
   CollectionContribution,
@@ -191,6 +193,7 @@ export type { CorpusMode, CorpusModeContribution } from "./corpus-modes.ts";
 export { CORPUS_MODE_LABELS, CORPUS_MODES, CORPUS_WHOLE_LABEL, isCorpusMode } from "./corpus-modes.ts";
 export { createRegistryContext } from "./create-registry-context.tsx";
 export { surfaceDeferredFailure } from "./deferred-failure.ts";
+export { viewerGalleryCharacter } from "./detail.ts";
 export { IS_DEV } from "./dev-flag.ts";
 export type { DialogSubmit } from "./dialog-submit.ts";
 export { DIALOG_PENDING_VERBS, DIALOG_VERBS } from "./dialog-verbs.ts";
@@ -247,6 +250,7 @@ export { MESSAGE_TOOLS_LABEL, SIDECAR_PANELS_LABEL, SIDECAR_PANELS_NOUN } from "
 export { publishFlankHost, publishInlineFlankFit, setFlankSheetOpen, useFlankHost, useFlankSheetOpen, useInlineFlankFits } from "./flank-placement.ts";
 export { holdFlipInPhase } from "./flip-phase.ts";
 export { logFrameDegrades, logFrameFault } from "./frame-fault-log.ts";
+export { isConfigGroupId } from "./group-ids.ts";
 export { CHARACTER_TRUST_BLOCK_LABEL, DEFAULT_HTML_STEP_SETTING_LABEL, HTML_TRUST_STEP_LABELS, LOAD_INTERNET_MEDIA_LABEL } from "./html-trust-labels.ts";
 export {
   IMAGE_MODE_LABELS,
@@ -256,6 +260,7 @@ export {
   IMAGE_SIZE_LABELS,
   IMAGE_SIZE_MODE_DEFAULT,
 } from "./image-size-copy.ts";
+export { treeUploadFixedFramingBytes, treeUploadPartFramingBytes } from "./import.ts";
 export {
   cardInLibraryNotice,
   cardsInLibraryNotice,
@@ -358,6 +363,8 @@ export {
   presetNamesPlane,
   ruleMacroSuggestions,
 } from "./prompt-macros.ts";
+export { proseFooterState } from "./prose.ts";
+export { PROSE_COUNTER_AT, proseOverBy } from "./prose-slot.ts";
 export {
   CHAT_API_LABELS,
   declaredRouteLabel,
@@ -450,6 +457,8 @@ export {
   rowQualifiers,
   viewImageActionName,
 } from "./row-qualifiers.ts";
+export { TRPC_BATCH_MAX_URL_LENGTH } from "./rpc.ts";
+export { ruleGloss } from "./rule-labels.ts";
 export { RPG_RULESET_LABEL } from "./ruleset.ts";
 export type { SafeErrorRingRead } from "./safe-error-ring.ts";
 export { installSafeErrorRing, safeErrorRing } from "./safe-error-ring.ts";
@@ -458,6 +467,7 @@ export { onSessionMessage, postSessionMessage, runSessionRecoverySingleFlight } 
 export type { SessionDocumentHost } from "./session-document-host.ts";
 export { bindSessionDocumentHost, leaseSessionDocumentHost, sessionDocument } from "./session-document-host.ts";
 export { settingGloss } from "./setting-gloss.ts";
+export { DEFAULT_APPEARANCE_SETTINGS, SETTINGS_OVERRIDE_MAP_ENTRIES } from "./settings.ts";
 export { settingsPatchAt, settingsValueAtPath, settingsValueDiffers } from "./settings-path.ts";
 export type { StampClock } from "./stamp-copy.ts";
 export {
@@ -522,6 +532,7 @@ export { useElapsedSeconds } from "./use-elapsed-seconds.ts";
 export { holdArrivalWhilePending, landFocus, useFocusListArrival, useFocusOnMount, useFocusOnSwap } from "./use-focus-on-mount.ts";
 export { useRouterUrlReplace } from "./use-router-url-replace.ts";
 export { joinViewTransition, motionIsReduced, runAfterViewTransition } from "./view-transition.ts";
+export { WORD_EXTRAS_MAX } from "./word-lists.ts";
 export { WORD_LISTS_GROUP_ID } from "./word-lists-group-id.ts";
 export {
   antislopSlopLine,

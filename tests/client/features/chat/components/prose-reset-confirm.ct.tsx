@@ -1,9 +1,10 @@
-import { PROSE_SLOTS, USER_PROSE_SLOT_IDS } from "@orb/contracts/prose";
+import { PROSE_SLOTS } from "@orb/contracts/prose";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { absenceWindow, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { PROSE_RESET_NAME } from "#client/features/chat/lib/chat-settings-names.ts";
+import { USER_PROSE_SLOT_IDS } from "#client/features/chat/lib/prose.ts";
 import { DEFAULT_DEBOUNCE_MS } from "#client/forms/entity-form-base.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { ProseActionGroupsStory } from "./_prose-action-groups-stories.tsx";

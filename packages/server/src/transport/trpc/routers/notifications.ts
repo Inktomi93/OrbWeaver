@@ -37,17 +37,10 @@
 // OTHER humans is a multi-human surface, so a deployment that cannot seat a second human refuses it as
 // nonexistent, and the client only renders the People section on such a deployment anyway.
 
-import {
-  inboxViewSchema,
-  listInboxInputSchema,
-  listInboxResultSchema,
-  markAllReadResultSchema,
-  PRESENCE_READ_MAX_USER_IDS,
-  presenceSnapshotSchema,
-} from "@orb/contracts/notifications";
-
+import { inboxViewSchema, listInboxInputSchema, listInboxResultSchema, PRESENCE_READ_MAX_USER_IDS } from "@orb/contracts/notifications";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
+import { markAllReadResultSchema, presenceSnapshotSchema } from "#domain/notifications";
 import { readPresenceDisclosure } from "../presence-disclosure.ts";
 import { authedProcedure, multiHumanProcedure, t } from "../trpc.ts";
 

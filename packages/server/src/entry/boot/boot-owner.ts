@@ -9,7 +9,7 @@ import { createSessionsService } from "#domain/sessions";
 import type { AuditWiring, Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import type { PasswordHasher } from "#infra/auth";
-import type { SessionsCrypto } from "../compose/sessions-crypto.ts";
+import type { SessionsCrypto } from "../contract/sessions-crypto.ts";
 import { seedOwner } from "./seed-owner.ts";
 
 /** A seeded-mode boot: `seedOwner` mints or heals the OWNER_HANDLES row, with the local first-boot password when set. */

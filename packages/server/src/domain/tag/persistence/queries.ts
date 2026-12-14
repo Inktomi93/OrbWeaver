@@ -3,7 +3,6 @@
 // sibling `junctions.ts`.
 
 import type { TagFilterVocabularyEntry, TagSource, TagSuggestionView, TagTargetRef, TagTargetType, TagView, TagWithUsage } from "@orb/contracts/tag";
-import { TAG_REACH_PREVIEW_LIMIT } from "@orb/contracts/tag";
 import type { Db } from "@orb/db";
 import {
   characters as charactersTable,
@@ -22,6 +21,7 @@ import { batchMany, chunkInsertRows, fetchOwned } from "@orb/db/query";
 import type { CharacterId, TagId, UserId } from "@orb/kit/ids";
 import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+import { TAG_REACH_PREVIEW_LIMIT } from "../substrate/index.ts";
 
 type TagRow = typeof tags.$inferSelect;
 type TagInsert = typeof tags.$inferInsert & Required<Pick<typeof tags.$inferInsert, "createdAt">>;
