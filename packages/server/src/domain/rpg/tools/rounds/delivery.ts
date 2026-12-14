@@ -34,14 +34,14 @@ export function buildResolveStateDelivery(input: RpgRoundsAssemblyDeps): RpgCont
   const deps = createRpgRoundsContext(input);
   // Nothing resolved ⇒ no model write path AND no fold — the fail-closed verdict every degraded arm returns.
   const closed = { trackersReadOnly: true, foldGuarded: true, canPopulate: false, structuredUnavailable: false };
-  return async (chatId, funderUserId, voice) => {
+  return async (chatId, funderUserId, voice, signal) => {
     const game = await findGameByChat(deps.db, chatId);
     if (game === undefined || funderUserId === null) {
       return closed; // no game, or no host to fund a turn — a defensive readonly is harmless
     }
     // A `no-connection` / requirement refusal is READONLY BY CONSTRUCTION — the same contract as the
     // missing-game/missing-host arm above.
-    const conn = await resolveFunderChat(deps, funderUserId);
+    const conn = await resolveFunderChat(deps, funderUserId, signal);
     if (conn === null) {
       return closed;
     }
@@ -67,8 +67,8 @@ export function buildResolveStateParams(input: RpgRoundsAssemblyDeps): RpgContex
  *  or schemas. `false` when the connection does not resolve, where the delivery verdicts are already closed. */
 export function buildResolveFoldWithheld(input: RpgRoundsAssemblyDeps): RpgContext["resolveFoldWithheld"] {
   const deps = createRpgRoundsContext(input);
-  return async (chatId, funderUserId, baseState) => {
-    const conn = await resolveFunderChat(deps, funderUserId);
+  return async (chatId, funderUserId, baseState, signal) => {
+    const conn = await resolveFunderChat(deps, funderUserId, signal);
     if (conn === null) {
       return false;
     }
@@ -85,8 +85,8 @@ export function buildResolveFoldWithheld(input: RpgRoundsAssemblyDeps): RpgConte
  *  (owner ruling); the verdict names the connection whose setting fixes it. */
 export function buildResolveStateRoundFit(input: RpgRoundsAssemblyDeps): RpgContext["resolveStateRoundFit"] {
   const deps = createRpgRoundsContext(input);
-  return async (chatId, funderUserId, baseState) => {
-    const conn = await resolveFunderChat(deps, funderUserId);
+  return async (chatId, funderUserId, baseState, signal) => {
+    const conn = await resolveFunderChat(deps, funderUserId, signal);
     if (conn === null) {
       return null;
     }

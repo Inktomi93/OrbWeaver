@@ -47,7 +47,7 @@ test("a caller cancels only its own post-generation state round while another ow
     await h.root.settleBackground();
     await expect(h.root.services.chat.abort(params)).rejects.toMatchObject({ code: CHAT_OP_CODES.notTurnOwner });
     expect(foreignSignal.aborted).toBe(false);
-    expect((await h.root.services.rpg.getTrackerView(params)).ambient).toBeNull();
+    expect((await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient).toBeNull();
     foreign.release();
     const completed = await foreignTurn;
     expect(completed.aborted).toBe(false);

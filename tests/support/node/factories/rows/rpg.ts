@@ -47,7 +47,7 @@ export async function seedRpgSheetsRows(root: ServerProducerRoot, params: Parame
   const db = root.db;
   const operations = root.services.rpg;
   await operations.patchSheet(params);
-  const game = await operations.getGame({ principal: params.principal, chatId: params.chatId });
+  const game = await operations.getGame({ signal: new AbortController().signal, principal: params.principal, chatId: params.chatId });
   const rows = await db.select().from(rpgSheets).where(eq(rpgSheets.gameId, game.id)).orderBy(rpgSheets.id);
   if (rows.length === 0) {
     throw new Error("production sheet patch left no canonical RPG sheet rows");

@@ -44,6 +44,7 @@ import type {
   ArmsResult,
   AutomationOps,
   DispatchFrame,
+  DispatchLifetimes,
   EnabledRuleIndex,
   IsPluginLive,
   ListRuleTools,
@@ -128,6 +129,8 @@ export interface AutomationContext {
    *  the dispatch RAISES into it, the confirm/dismiss verbs TAKE from it, and the lifecycle verbs + the
    *  host-handoff sweep VOID from it. */
   readonly suggestions: SuggestionStore;
+  /** Each rule fire's cancel; the lifecycle verbs and the chat-deleted event end its scopes. */
+  readonly lifetimes: DispatchLifetimes;
   /** The plugin `events.on` subscriber registry — the watcher fans every resolved
    *  TriggerFact to the matching, authorized subscribers alongside the rule dispatch. Created at compose and
    *  handed to the membrane host (`register` is the seam `events.on` closes over); the fan-out reads it here. */
@@ -165,8 +168,11 @@ export interface AutomationContext {
 /** Service inputs exclude the two owner-built runtime operations. */
 export type AutomationServiceDeps = Omit<
   AutomationContext,
-  "runArm" | "runAnalysisConfirm" | "dispatchRuleNow" | "runStashedContinuation" | "ruleConsentReads" | "buildCelPlanes" | "serialLanes"
->;
+  "runArm" | "runAnalysisConfirm" | "dispatchRuleNow" | "runStashedContinuation" | "ruleConsentReads" | "buildCelPlanes" | "serialLanes" | "lifetimes"
+> & {
+  /** The process background-work lifetime: every rule fire also ends at shutdown. */
+  readonly backgroundSignal: AbortSignal;
+};
 
 /** The automation surface. The global-variable slice is owner-scoped on `principal.userId`; the
  *  rule-lifecycle slice gates host authority over the chat's membership. */

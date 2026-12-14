@@ -35,8 +35,8 @@ test("public abort cancels its caller's real state round after narrative generat
     expect(signal.aborted).toBe(true);
     await h.root.settleBackground();
     expect((await h.root.services.chat.listMessages(params)).messages).toMatchObject([{ role: "assistant", content: "The keeper has finished speaking." }]);
-    expect((await h.root.services.rpg.getTrackerView(params)).ambient).toBeNull();
-    const game = await h.root.services.rpg.getGame(params);
+    expect((await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient).toBeNull();
+    const game = await h.root.services.rpg.getGame({ ...params, signal: new AbortController().signal });
     expect(await h.root.db.select().from(rpgSnapshots).where(eq(rpgSnapshots.gameId, game.id))).toEqual([]);
     expect(h.root.app.rpgTrace?.recent({ chatId: h.chatId }).map(({ event }) => event)).toContainEqual(
       expect.objectContaining({ phase: "flushed", outcome: "cancelled" }),

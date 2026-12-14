@@ -689,6 +689,7 @@ async function previewGatherFields(
     /** The names a host prose OVERRIDE's `{{user}}`/`{{char}}` bind to — the same pair threaded to the rpg
      *  gather, so a teach resolved here is byte-identical to the one resolved there. */
     readonly identity: TeachingIdentity;
+    readonly signal: AbortSignal;
   },
 ): Promise<{
   /** The fields spread into `gatherAssembleContext` (the BUILD half). */
@@ -714,6 +715,7 @@ async function previewGatherFields(
           respondsToLatestUserTurn: false,
           steerIdentity: args.identity,
           prose: args.prose,
+          signal: args.signal,
         });
   // The preview runs the SAME S2 collection a turn runs (`buildTurnContext`), for the same reason it runs the
   // gather at all: the host's honesty instrument must show every injection the model actually receives, not
@@ -748,7 +750,13 @@ async function previewGatherFields(
 /** The preview's gather (see {@link previewGatherFields}), with the identity binding a turn resolves: the host
  *  `steeringNote`'s `{{user}}` is the active persona and `{{char}}` the Ruling-B joined present characters (a preview
  *  has no triggering speaker). */
-async function previewGather(ctx: ReadContext, inputs: PreviewInputs, chatId: ChatId, deps: ReadDeps): ReturnType<typeof previewGatherFields> {
+async function previewGather(
+  ctx: ReadContext,
+  inputs: PreviewInputs,
+  chatId: ChatId,
+  opts: { readonly deps: ReadDeps; readonly signal: AbortSignal },
+): ReturnType<typeof previewGatherFields> {
+  const { deps, signal } = opts;
   const participants = await deps.loadParticipantViews(chatId);
   return await previewGatherFields(ctx, {
     chatId,
@@ -765,6 +773,7 @@ async function previewGather(ctx: ReadContext, inputs: PreviewInputs, chatId: Ch
     // The SAME precedence a turn resolves (room value over the frozen host's per-user default) — a preview
     // that resolved a different posture would be an honesty instrument telling a different story.
     knobs: resolveTeachingKnobs(inputs.metadata, inputs.foreign.chatBehavior ?? DEFAULT_CHAT_BEHAVIOR),
+    signal,
   });
 }
 
@@ -795,7 +804,7 @@ async function buildPreviewContext(
     readonly signal: AbortSignal;
   },
 ): Promise<{ assembleContext: Awaited<ReturnType<ChatContext["gatherAssembleContext"]>>; cardKeepLastX: number | undefined; turnTools: PreviewTurnTools }> {
-  const gather = await previewGather(ctx, inputs, chatId, opts.deps);
+  const gather = await previewGather(ctx, inputs, chatId, opts);
   const gathered = await ctx.gatherAssembleContext(
     {
       chatId,

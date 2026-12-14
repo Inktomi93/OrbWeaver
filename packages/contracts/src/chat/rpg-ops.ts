@@ -115,7 +115,7 @@ export type GetPendingUserText = (chatId: ChatId) => Promise<string | null>;
  *  turn answers a player's dice stamp; `steerIdentity` is chat's resolved `{{user}}`/`{{char}}` pair for the host-authored steering note;
  *  `regenSlotMessageId` is the assistant slot a swipe or reroll regenerates; `prose` is the turn preset's prose
  *  overrides, absent meaning every slot resolves to its shipped default. */
-export interface GatherTurnContextArgs {
+export interface GatherTurnContextArgs<Signal> {
   readonly chatId: ChatId;
   /** The turn's FUNDER, whose chat connection the rpg delivery verdict reads. */
   readonly funderUserId: ConsentingHostId;
@@ -124,6 +124,8 @@ export interface GatherTurnContextArgs {
   readonly steerIdentity?: { readonly user: string | undefined; readonly char: string } | undefined;
   readonly regenSlotMessageId?: MessageId | undefined;
   readonly prose?: ProseOverrides | undefined;
+  /** The turn's cancel: it ends the delivery verdict's connection resolve. */
+  readonly signal: Signal;
 }
 
 /** What a game turn's gather contributes, minus the runtime-typed terminal tools. Chat merges `macros` into the
@@ -225,7 +227,7 @@ export type GameBirthCommittedOp = (chatId: ChatId) => void;
 export type ResolvePresetOverrideOp = (chatId: ChatId) => Promise<PresetId | null>;
 
 /** A game turn's gather contribution, or `null` for a non-game chat. `Result` adds the runtime-typed terminal tools. */
-export type GatherTurnContextOp<Result extends ChatRpgGatherData> = (args: GatherTurnContextArgs) => Promise<Result | null>;
+export type GatherTurnContextOp<Result extends ChatRpgGatherData, Signal> = (args: GatherTurnContextArgs<Signal>) => Promise<Result | null>;
 
 /** The send path's hook after the user row commits, under the claim the user row took. */
 export type RpgUserCommitOp = (claim: RoomClaim, messageId: MessageId) => Promise<void>;

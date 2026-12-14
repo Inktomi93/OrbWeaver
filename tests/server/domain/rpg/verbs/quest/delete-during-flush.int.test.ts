@@ -37,7 +37,7 @@ test("a quest deleted while a flush adds another quest leaves the flush's quest 
   await deleting;
   await h.root.settleBackground();
 
-  const quests = (await h.root.services.rpg.getTrackerView(params)).quests;
+  const quests = (await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).quests;
   expect(quests.map((quest) => quest.name).toSorted()).toEqual(["Follow the stranger", "Mend the fence"]);
   expect(quests.map((quest) => quest.id)).toContain(kept);
 });

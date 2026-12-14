@@ -11,6 +11,7 @@ import { buildCelEnv } from "./engine/cel-env.ts";
 import { createHandleEvent } from "./engine/handle-event.ts";
 import { dispatchRuleNow, runStashedContinuation } from "./engine/run-now.ts";
 import { hasActiveGame, isBookAttachedToChat, isBookOwnedBy } from "./persistence/canon-reads.ts";
+import { createDispatchLifetimes } from "./substrate/dispatch-lifetimes.ts";
 import { createCheckCondition } from "./verbs/check-condition.ts";
 import { createCheckRule } from "./verbs/check-rule.ts";
 import { createCheckRuleFromPreset } from "./verbs/check-rule-from-preset.ts";
@@ -47,6 +48,7 @@ export function createAutomationService(input: DbAssemblyInput<AutomationService
   const ctx: AutomationContext = {
     ...deps,
     serialLanes,
+    lifetimes: createDispatchLifetimes(deps.backgroundSignal),
     runArm: createArmExecutors({
       serialLanes,
       db: deps.db,

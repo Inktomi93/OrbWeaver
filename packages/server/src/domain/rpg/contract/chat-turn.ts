@@ -39,7 +39,7 @@ export interface RpgChatOps {
   readonly gameBirthCommitted: GameBirthCommittedOp;
   readonly resolvePresetOverride: ResolvePresetOverrideOp;
   readonly resolveUserMacros: ReadChatUserMacrosOp;
-  readonly gatherTurnContext: GatherTurnContextOp<RpgGatherResult>;
+  readonly gatherTurnContext: GatherTurnContextOp<RpgGatherResult, AbortSignal>;
   readonly markDicePreRollEligible: MarkDicePreRollEligibleOp;
   readonly onUserCommit: RpgUserCommitOp;
   readonly onTurnCompleted: RpgTurnCompletedOp<RpgTurnContext>;

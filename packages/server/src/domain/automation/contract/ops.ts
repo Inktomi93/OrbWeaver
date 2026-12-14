@@ -153,6 +153,8 @@ interface AutomationImageFields {
   /** The rule's own clock (`automationRuleClockZone`): an extraction has no viewer, so its time macros read the
    *  zone the rule was saved with, the same clock its predicate and templates read. */
   readonly timeZone: IanaTimeZone;
+  /** The fire's lifetime: {@link DispatchFrame.signal}. */
+  readonly signal: AbortSignal;
 }
 
 export type AutomationImageRequest = AutomationImageFields & GeneratePicturePrompt;
@@ -199,6 +201,8 @@ export interface AutomationToolRequest {
   /** The depth of the event the rule fired on: the tool is invoked there, so its own writes stamp one deeper,
    *  the depth a rule's direct write stamps. */
   readonly automationDepth: number;
+  /** The fire's lifetime: {@link DispatchFrame.signal}. */
+  readonly signal: AbortSignal;
 }
 
 /** What ONE `run_tool` invocation produced. Three arms, and the middle one is the whole of D146-d:
@@ -268,6 +272,8 @@ export interface AutomationOps {
       readonly background: ThemeBackground;
       /** The firing rule's child depth, stamped on the `chatUpdated` the write emits. */
       readonly automationDepth: number;
+      /** The fire's lifetime: {@link DispatchFrame.signal}. */
+      readonly signal: AbortSignal;
     }) => Promise<void>;
     /** The `trigger_turn` arm's autonomous chat turn, wired to chat's `requestTurn` at
      *  compose (`initiator:"automation"`, the rule author as `triggeredBy`, the room host as funder).
@@ -328,6 +334,8 @@ export interface AutomationOps {
     readonly prompt: string;
     readonly posture: SideGenKind;
     readonly responseFormat?: ResponseFormat | undefined;
+    /** The fire's lifetime: {@link DispatchFrame.signal}. */
+    readonly signal: AbortSignal;
   }) => Promise<{ readonly text: string }>;
   /** THE HATCH'S TRACE JOIN: append one fire a hatch's own asset write caused, to that hatch's owner's read.
    *  The asset id is the join the buddy resolves; the caller (the dispatch) states the rule and the terminal. A fact
@@ -470,6 +478,21 @@ export interface DispatchFrame {
   readonly env: AutomationCelEnv;
   readonly origin: AutomationOrigin;
   readonly now: number;
+  /** The fire's lifetime, from {@link DispatchLifetimes.open}: every provider call an arm makes takes it. */
+  readonly signal: AbortSignal;
+}
+
+/** One fire's hold on its rule's and chat's lifetimes; disposing it releases the hold. */
+export interface DispatchLifetime extends Disposable {
+  readonly signal: AbortSignal;
+}
+
+/** The cancel a rule fire's provider calls take. A fire's signal ends at shutdown, when its rule is deleted or
+ *  disabled, and when its chat is deleted; the lifecycle verbs and the chat-deleted event end the scopes. */
+export interface DispatchLifetimes {
+  readonly open: (scope: { readonly ruleId: AutomationRuleId; readonly chatId: ChatId | null }) => DispatchLifetime;
+  readonly endRule: (ruleId: AutomationRuleId) => void;
+  readonly endChat: (chatId: ChatId) => void;
 }
 
 /** A {@link DispatchFrame} PROVEN to have a room — the shape a CHAT-REQUIRED arm's internals are written
@@ -557,7 +580,8 @@ export type ArmDispatch = (action: AutomationAction, frame: DispatchFrame, conti
  *  (`verbs/confirm-suggestion.ts::executeStashedArm`). Empty when this was the rule's LAST arm. */
 export interface StashedArm {
   readonly action: SuggestibleAction;
-  readonly frame: DispatchFrame;
+  /** The fire's frame without its signal: the confirm runs under a lifetime of its own. */
+  readonly frame: Omit<DispatchFrame, "signal">;
   readonly continuation: readonly AutomationAction[];
 }
 

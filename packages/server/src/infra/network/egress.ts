@@ -1214,13 +1214,12 @@ const PLUGIN_BUNDLE_FETCH_MAX_BYTES = 1_048_576;
 // `PluginBundleFetchError` (the domain never branches on the reason — the fetchWebDocument→ScrapeFailedError
 // precedent — and asks `isRecordedEgressBlock` only whether to log the cause). The byte cap is bound HERE, not
 // caller-suppliable.
-async function fetchPluginBundleFor(context: EgressContext, url: string): Promise<Uint8Array> {
-  // This door takes no caller cancel yet, so its deadline alone bounds the fetch.
+async function fetchPluginBundleFor(context: EgressContext, url: string, signal: AbortSignal): Promise<Uint8Array> {
   const res = await safeFetchFor(context, url, {
     allowedHosts: ANY_HOST,
     method: "GET",
     maxBytes: PLUGIN_BUNDLE_FETCH_MAX_BYTES,
-    signal: new AbortController().signal,
+    signal,
   });
   if (res.status < HTTP_STATUS_CLASS.success || res.status >= HTTP_STATUS_CLASS.redirection) {
     res.dispose?.(); // drop the non-2xx body + close the pinned Agent before throwing
@@ -1668,7 +1667,7 @@ export function createScopedEgress(options: ScopedEgressOptions): ScopedEgress {
     safeFetch: (url, fetchOptions) => safeFetchFor(context, url, fetchOptions),
     fetchImageBytes: (url, signal, maxBytes) => fetchImageBytesFor(context, url, signal, maxBytes),
     fetchWebDocument: (url, signal) => fetchWebDocumentFor(context, url, signal),
-    fetchPluginBundle: (url) => fetchPluginBundleFor(context, url),
+    fetchPluginBundle: (url, signal) => fetchPluginBundleFor(context, url, signal),
     fetchPinnedDownload: (url, limits) => fetchPinnedDownloadFor(context, url, limits),
     configuredEndpointFetch: (input, init) => configuredEndpointFetchFor(context, input, init),
     [Symbol.asyncDispose]: (): Promise<void> => {

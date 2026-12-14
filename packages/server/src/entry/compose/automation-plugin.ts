@@ -194,7 +194,6 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
   const automationNotify = deps.publishAutomationEvent;
   const emitNotification = createRecordAndPublishNotification((params) => notifications.record(params), deps.publishNotification);
   const automationRuntime = createAutomationRuntimeOps<DrivableToolSet>({
-    backgroundSignal: deps.backgroundSignal,
     resolveOwnerPrincipal,
     requestTurn: (params) => chatCompose.requestTurn(params),
     postNarratorMessage: async (chatId, content, media, options) => {
@@ -236,13 +235,13 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
     emitNotification,
     generatePicture: automationRuntime.generatePicture,
     listBackgroundChoices: automationRuntime.listBackgroundChoices,
-    setChatBackground: async ({ authorUserId, chatId, background, automationDepth }) => {
+    setChatBackground: async ({ authorUserId, chatId, background, automationDepth, signal }) => {
       await chat.setChatBackground({
         principal: await resolveOwnerPrincipal(authorUserId),
         chatId,
         background,
         automationDepth,
-        signal: deps.backgroundSignal,
+        signal,
       });
     },
     isToolDrivableBy: (toolName, authorUserId) => deps.toolUse.isToolDrivableBy(toolName, authorUserId),
@@ -271,6 +270,7 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
     isAuthorEnabled: isUserEnabled,
   });
   const automation = createAutomationService({
+    backgroundSignal: deps.backgroundSignal,
     logger: deps.logger,
     db,
     now,
@@ -431,6 +431,7 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
     createPluginService(
       {
         logger: deps.logger,
+        backgroundSignal: deps.backgroundSignal,
         db,
         now,
         scheduleTimeout: deps.scheduleTimeout,

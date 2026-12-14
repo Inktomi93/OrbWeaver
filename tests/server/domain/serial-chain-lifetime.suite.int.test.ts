@@ -54,7 +54,7 @@ async function createGameSubject(root: ServerTestHarness): Promise<{
   const caller = await root.internalCallerFor(root.ownerId);
   const { chat } = await caller.chat.startChat({ characterIds: [], opening: "none" });
   await seedRpgGame(root, { principal, chatId: chat.id, mode: "lite" });
-  const game = await root.services.rpg.getGame({ principal, chatId: chat.id });
+  const game = await root.services.rpg.getGame({ signal: new AbortController().signal, principal, chatId: chat.id });
   return { principal, chatId: chat.id, gameId: game.id };
 }
 
@@ -154,7 +154,7 @@ test("one RPG graph serializes hand edits so both read-modify-write gestures sur
     expect(await observedProgress(second)).toBe("waiting");
     gate.release();
     await Promise.all(pending);
-    const tracker = await root.services.rpg.getTrackerView(params);
+    const tracker = await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal });
     expect(tracker.actors.find((actor) => actor.actorRef.kind === "user")?.volatile?.inventory.map((item) => item.name)).toEqual(["First key", "Second key"]);
   } finally {
     gate.release();
@@ -180,7 +180,7 @@ test("same-game independent RPG roots write and dispose while another root's han
     const secondWrite = secondRoot.services.rpg.editSnapshot({ ...second, patch: { location: "Second root" } }).then(() => undefined);
     pending.push(secondWrite);
     expect(await observedProgress(secondWrite)).toBe("completed");
-    expect((await secondRoot.services.rpg.getTrackerView(second)).ambient?.location).toBe("Second root");
+    expect((await secondRoot.services.rpg.getTrackerView({ ...second, signal: new AbortController().signal })).ambient?.location).toBe("Second root");
     const secondDisposal = Promise.resolve(secondRoot[Symbol.asyncDispose]());
     pending.push(secondDisposal);
     expect(await observedProgress(secondDisposal)).toBe("completed");

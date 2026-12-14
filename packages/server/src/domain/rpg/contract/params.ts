@@ -420,6 +420,12 @@ export interface ReadGameParams {
   readonly chatId: ChatId;
 }
 
+/** A game read that resolves the room funder's chat connection for its delivery verdicts; the request's cancel ends
+ *  that resolve. */
+export interface ReadGameVerdictParams extends ReadGameParams {
+  readonly signal: AbortSignal;
+}
+
 /** `detachDanglingPointer` — the host heal for a pointer at a vanished game (§3.3). Chat-scoped; the verb gates
  *  on host membership DIRECTLY (the game row is gone, so the normal game gate can't run). */
 export interface DetachDanglingPointerParams {

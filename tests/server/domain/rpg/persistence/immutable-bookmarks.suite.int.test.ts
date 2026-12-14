@@ -151,7 +151,10 @@ test("a checkpoint freezes a real folded draft across host edits and continuatio
     { id: scene.snapshot.id, gameId: scene.game.id, messageId: scene.assistant.id, variantId: scene.assistant.selectedVariantId },
   ]);
   expect(original).toHaveLength(1);
-  expect((await root.services.rpg.getTrackerView(params)).ambient).toMatchObject({ location: EDITED_LOCATION, weather: { type: "rain" } });
+  expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient).toMatchObject({
+    location: EDITED_LOCATION,
+    weather: { type: "rain" },
+  });
   expect(await captureRpgSnapshot(root.db, checkpoint.snapshotId)).toEqual(bookmarked);
   await root.services.rpg.restoreCheckpoint({ ...params, checkpointId: checkpoint.id });
   // Restore writes the saved state back as a real hand beat at the restore marker.
@@ -163,7 +166,10 @@ test("a checkpoint freezes a real folded draft across host edits and continuatio
   expect(others).toEqual([]);
   expect(restored).toEqual({ ...bookmarked, id: restored?.id, asOfMessageId: marker.id, createdAt: root.clock.now(), kind: RPG_SNAPSHOT_KIND.hand });
   expect(present(restored).id).not.toBe(bookmarked.id);
-  expect((await root.services.rpg.getTrackerView(params)).ambient).toMatchObject({ location: SAVED_LOCATION, weather: { type: "clear" } });
+  expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient).toMatchObject({
+    location: SAVED_LOCATION,
+    weather: { type: "clear" },
+  });
   expect(wire.requests.filter((request) => request === "POST /v1/chat/completions")).toHaveLength(2);
 });
 
@@ -186,7 +192,7 @@ test("a checkpoint on a hand head saves a bookmark copy and leaves the hand row 
   const after = await capturedRows(root, game.id, chat.id);
   expect(after.snapshots.filter((row) => row.id !== checkpoint.snapshotId)).toEqual(before.snapshots);
   expect(after.canon).toEqual(before.canon);
-  expect((await root.services.rpg.getTrackerView(params)).ambient?.location).toBe(SAVED_LOCATION);
+  expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.location).toBe(SAVED_LOCATION);
 });
 
 test("a real user-committed turn saves a bookmark copy off the ladder and preserves the source variant", async () => {
@@ -318,7 +324,7 @@ test("a held checkpoint commit serializes a competing hand edit through its new 
     gate.disarm();
     const edit = root.services.rpg.editSnapshot({ ...params, patch: { location: EDITED_LOCATION } });
     pending.push(edit.then(() => undefined));
-    expect((await root.services.rpg.getTrackerView(params)).ambient?.location).toBe(SAVED_LOCATION);
+    expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.location).toBe(SAVED_LOCATION);
     expect(await root.db.select().from(rpgSnapshots).where(eq(rpgSnapshots.gameId, scene.game.id))).toHaveLength(1);
     gate.release();
     const checkpointId = await checkpointWrite;
@@ -327,7 +333,7 @@ test("a held checkpoint commit serializes a competing hand edit through its new 
     if (checkpoint === undefined) {
       throw new Error("the actual held checkpoint did not commit");
     }
-    expect((await root.services.rpg.getTrackerView(params)).ambient?.location).toBe(EDITED_LOCATION);
+    expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.location).toBe(EDITED_LOCATION);
     expect(await captureRpgSnapshot(root.db, checkpoint.snapshotId)).toMatchObject({ location: SAVED_LOCATION, committed: 1, variantId: null });
   } finally {
     gate.release();
@@ -361,7 +367,7 @@ test("a real continuation during a held bookmark writes after it without replaci
       await setImmediate();
     }
     expect(settled()).toBe(settledBefore);
-    expect((await root.services.rpg.getTrackerView(params)).ambient?.weather).toEqual(scene.snapshot.weather);
+    expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.weather).toEqual(scene.snapshot.weather);
     checkpointGate.release();
     const checkpointId = await checkpointWrite;
     await root.settleBackground();
@@ -381,10 +387,10 @@ test("a real continuation during a held bookmark writes after it without replaci
       variantId: scene.assistant.selectedVariantId,
       weather: { type: "rain" },
     });
-    expect((await root.services.rpg.getTrackerView(params)).ambient?.weather).toMatchObject({ type: "rain" });
+    expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.weather).toMatchObject({ type: "rain" });
     expect(await captureRpgSnapshot(root.db, checkpoint.snapshotId)).toEqual(bookmark);
     await root.services.rpg.restoreCheckpoint({ ...params, checkpointId });
-    expect((await root.services.rpg.getTrackerView(params)).ambient?.weather).toEqual(scene.snapshot.weather);
+    expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.weather).toEqual(scene.snapshot.weather);
   } finally {
     checkpointGate.release();
     await Promise.all(pending);
@@ -412,11 +418,14 @@ test("a held restore orders a competing hand gesture after its faithful narrator
     gate.disarm();
     const edit = root.services.rpg.patchActor({ ...params, targetRef, ops: [{ op: "addItem", item: { name: "After restore key" } }] });
     pending.push(edit.then(() => undefined));
-    expect((await root.services.rpg.getTrackerView(params)).actors.find((actor) => actor.actorRef.kind === "user")?.volatile?.inventory).toHaveLength(2);
+    expect(
+      (await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).actors.find((actor) => actor.actorRef.kind === "user")
+        ?.volatile?.inventory,
+    ).toHaveLength(2);
     gate.release();
     await restore;
     expect(await edit).toEqual({ ok: true });
-    const tracker = await root.services.rpg.getTrackerView(params);
+    const tracker = await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal });
     expect(tracker.actors.find((actor) => actor.actorRef.kind === "user")?.volatile?.inventory.map((item) => item.name)).toEqual([
       "Saved key",
       "After restore key",
@@ -444,7 +453,7 @@ test("a native restore snapshot failure keeps both the narrator and saved state 
     await refusal.lift();
   }
   await root.services.rpg.restoreCheckpoint({ ...params, checkpointId: checkpoint.id });
-  expect((await root.services.rpg.getTrackerView(params)).ambient?.location).toBe(scene.snapshot.location);
+  expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.location).toBe(scene.snapshot.location);
   const after = await capturedRows(root, scene.game.id, scene.chatId);
   expect(after.snapshots).toHaveLength(before.snapshots.length + 1);
   expect(after.canon).toHaveLength(before.canon.length + 1);
@@ -482,7 +491,7 @@ async function tailSwipeStates(checkpoint: boolean): Promise<{ readonly head: Am
   await using root = await createServerHarness({ providerFetch: wire.execute });
   const scene = await foldedScene(root);
   const params = { principal: scene.owner, chatId: scene.chatId };
-  const ambient = async (): Promise<Ambient> => (await root.services.rpg.getTrackerView(params)).ambient;
+  const ambient = async (): Promise<Ambient> => (await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient;
   const head = await ambient();
   if (checkpoint) {
     await seedRpgCheckpointRows(root, { ...params, label: "Tail bookmark" });

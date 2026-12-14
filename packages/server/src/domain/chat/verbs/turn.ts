@@ -832,7 +832,8 @@ async function buildTurnContext(
   // bytes or the choices-teach containment check below cannot see a game's teach (`teaching-contribution.ts`).
   const turnProse = composeProse({ preset: foreign.promptConfig.prose });
   const teachIdentity = { user: foreign.personas.active?.name, char: args.candidateCharForHostRow };
-  const gatherArgs: GatherTurnContextArgs = {
+  const gatherArgs: GatherTurnContextArgs<AbortSignal> = {
+    signal: args.signal,
     chatId: args.chatId,
     funderUserId: args.funderUserId,
     pendingUserText: args.pendingUserText ?? args.answeredUserText,
@@ -963,7 +964,7 @@ async function stageTurnGlobalVariables(ctx: ChatContext, args: { readonly chatI
 async function settleRpgReminder(
   ctx: ChatContext,
   args: {
-    readonly gatherArgs: GatherTurnContextArgs;
+    readonly gatherArgs: GatherTurnContextArgs<AbortSignal>;
     readonly rpg: ChatRpgGatherResult | null;
     readonly sendUserText: string | undefined;
     readonly assembled: AssembleContext;

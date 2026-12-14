@@ -15,8 +15,8 @@ import type { PluginContext, PluginService } from "../contract/service.ts";
 import { hashPluginBundle, parseBundle } from "../substrate/manifest.ts";
 
 export function createPreviewFromUrl(ctx: PluginContext): PluginService["previewFromUrl"] {
-  return async ({ url }: PreviewFromUrlParams) => {
-    const bytes = await ctx.fetchBundle(url);
+  return async ({ url, signal }: PreviewFromUrlParams) => {
+    const bytes = await ctx.fetchBundle(url, signal);
     const { manifest } = parseBundle(bytes);
     return { manifest, bundleHash: hashPluginBundle(bytes) };
   };

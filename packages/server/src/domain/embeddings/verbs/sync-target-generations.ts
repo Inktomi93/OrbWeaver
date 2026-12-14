@@ -48,7 +48,7 @@ async function prove(
     truncatable = capability.kind === "embedding" && capability.embedding.mrl;
     assumed = facts.kind === "embedding" && isGuessed(leafAt(facts.leaves, ["dims"]));
     if (call.widthProbe === "now") {
-      await ctx.generations.probeWidth(move.connection, target.via, move.dims);
+      await ctx.generations.probeWidth(move.connection, target.via, move.dims, call.signal);
     }
     return { kind: "move", generationId: move.id, spaceMove: move.spaceMove };
   } catch (error) {

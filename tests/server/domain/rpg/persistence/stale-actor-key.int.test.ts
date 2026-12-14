@@ -22,16 +22,18 @@ test("a snapshot actor row under the retired cast spelling fails the whole read 
   const chatId = await seedRecallRoom(await harness.internalCallerFor(host.userId));
   await seedRpgGame(harness, { principal: host, chatId, mode: "lite" });
   await harness.services.rpg.editSnapshot({ principal: host, chatId, patch: { location: "the undercroft" } });
-  const before = await harness.services.rpg.getTrackerView({ principal: host, chatId });
+  const before = await harness.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: host, chatId });
   expect(before.ambient?.location).toBe("the undercroft");
 
   await db.update(rpgSnapshots).set({ actorState: sql`${JSON.stringify(STALE_ACTOR_STATE)}` });
 
-  await expect(harness.services.rpg.getTrackerView({ principal: host, chatId })).rejects.toMatchObject({
+  await expect(harness.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: host, chatId })).rejects.toMatchObject({
     code: RPG_OP_CODES.stateCorrupt,
     message: expect.stringContaining("actorState"),
   });
 
   await db.update(rpgSnapshots).set({ actorState: sql`${JSON.stringify([])}` });
-  expect((await harness.services.rpg.getTrackerView({ principal: host, chatId })).ambient?.location).toBe("the undercroft");
+  expect((await harness.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: host, chatId })).ambient?.location).toBe(
+    "the undercroft",
+  );
 });

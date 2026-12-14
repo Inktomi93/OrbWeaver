@@ -162,11 +162,11 @@ export const rpgRouter = t.router({
   getGame: authedProcedure
     .output(rpgGameViewSchema)
     .input(rpgReadGameInputSchema)
-    .query(({ ctx, input }) => ctx.services.rpg.getGame({ principal: ctx.auth, ...input })),
+    .query(({ ctx, input, signal }) => ctx.services.rpg.getGame({ principal: ctx.auth, ...input, signal: procedureSignal(signal) })),
   getTrackerView: authedProcedure
     .output(rpgTrackerViewSchema)
     .input(rpgReadGameInputSchema)
-    .query(({ ctx, input }) => ctx.services.rpg.getTrackerView({ principal: ctx.auth, ...input })),
+    .query(({ ctx, input, signal }) => ctx.services.rpg.getTrackerView({ principal: ctx.auth, ...input, signal: procedureSignal(signal) })),
   listJournal: authedProcedure
     .output(z.array(rpgJournalEntryViewSchema).readonly())
     .input(rpgListJournalInputSchema)

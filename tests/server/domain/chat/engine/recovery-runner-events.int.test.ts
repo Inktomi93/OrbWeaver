@@ -88,6 +88,8 @@ test("a recovered turn keeps the refusal the first pass raised, and its terminal
   await h.root.settleBackground();
 
   expect(outcome.messages).toMatchObject([{ role: "assistant", content: NARRATIVE }]);
-  expect(await h.root.services.rpg.getTrackerView({ principal: h.owner, chatId: h.chatId })).toMatchObject({ ambient: { location: "The observatory" } });
+  expect(await h.root.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId })).toMatchObject({
+    ambient: { location: "The observatory" },
+  });
   expect(codes).toEqual(["provider_refused"]);
 });

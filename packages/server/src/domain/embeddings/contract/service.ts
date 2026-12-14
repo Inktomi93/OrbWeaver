@@ -120,9 +120,10 @@ export interface EmbeddingGenerationOps {
     target: { readonly task: EmbeddingTask; readonly via: EmbeddingTask },
     proven: EmbedGenerationId,
   ) => Promise<PinnedGeneration>;
-  /** Prove a space's width within the runtime's bound before publishing or purging a generation.
+  /** Prove a space's width within the runtime's bound before publishing or purging a generation; `signal` is the
+   *  caller's cancel, beside that bound.
    *  @throws `SpaceMismatchError` when the embedder makes another width. */
-  readonly probeWidth: (connection: EmbeddingConnectionSnapshot, via: EmbeddingTask, dims: number) => Promise<void>;
+  readonly probeWidth: (connection: EmbeddingConnectionSnapshot, via: EmbeddingTask, dims: number, signal: AbortSignal) => Promise<void>;
   /** Would the owner's stored target move to what `via` resolves to now, or to `previewConnection` as if it were
    *  bound? Read-only; a binding that cannot resolve throws. */
   readonly pendingTargetMove: (args: {

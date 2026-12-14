@@ -301,6 +301,8 @@ export interface PluginUiOutbox {
 /** The injected-op bundle every plugin verb closes over, assembled at the composition root. */
 export interface PluginContext {
   readonly logger: Logger;
+  /** The process background-work lifetime: a detached delivery has no caller, so shutdown is its one cancel. */
+  readonly backgroundSignal: AbortSignal;
   readonly scheduleTimeout: ScheduleOp;
   readonly db: Db;
   readonly now: Clock;

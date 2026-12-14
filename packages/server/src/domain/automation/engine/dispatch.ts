@@ -504,6 +504,7 @@ async function dispatchRule(rc: RuleCtx, actions: readonly AutomationAction[]): 
     reservationId = reservation.id;
   }
   const eventDepth = rc.deps.resolved.automationDepth;
+  using lifetime = rc.ctx.lifetimes.open({ ruleId: rc.rule.id, chatId: rc.chatId });
   const frame: DispatchFrame = {
     chatId: rc.chatId,
     authorUserId: gate.author,
@@ -511,6 +512,7 @@ async function dispatchRule(rc: RuleCtx, actions: readonly AutomationAction[]): 
     env,
     origin: { ruleId: rc.rule.id, automationDepth: eventDepth + 1 },
     now: rc.deps.nowMs,
+    signal: lifetime.signal,
   };
   let armsResult: ArmsResult;
   try {

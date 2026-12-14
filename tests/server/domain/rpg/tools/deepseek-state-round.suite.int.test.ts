@@ -370,7 +370,7 @@ test("the cheap round on the DeepSeek row sends its tools un-forced with thinkin
   expect(round["reasoning_effort"]).toBe("high");
   expect(round["thinking"]).toBeUndefined();
 
-  const before = await h.root.services.rpg.getTrackerView(params);
+  const before = await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal });
   expect(JSON.stringify(before.actors)).not.toContain("flooded undercroft");
   const trace = (h.root.app.rpgTrace?.recent({ chatId: h.chatId }) ?? []).map(({ event }) => event);
   expect(trace).toContainEqual(expect.objectContaining({ phase: "tool", calls: [] }));
@@ -464,7 +464,7 @@ test("an inventory audit cut by the output cap before any call records a failure
   );
   const params = turnParams(h);
   await runTurn(h, params);
-  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("rusted sword");
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal }))).toContain("rusted sword");
 
   const cut = await runTurn(h, params);
   expect(cut).toHaveLength(3);
@@ -473,7 +473,7 @@ test("an inventory audit cut by the output cap before any call records a failure
   expect(newest?.failure).toContain(RPG_AUDIT_ROUND_FAILED_SUMMARY);
   expect(present(newest).failure).not.toContain(RPG_STATE_ROUND_FAILED_SUMMARY);
   // The primary round's own write still landed.
-  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("The flooded undercroft");
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal }))).toContain("The flooded undercroft");
 
   const finished = await runTurn(h, params);
   expect(finished).toHaveLength(3);
@@ -513,7 +513,7 @@ test("a structured inventory audit cut by the output cap records a failure besid
   );
   const params = turnParams(h);
   await runTurn(h, params);
-  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("rusted sword");
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal }))).toContain("rusted sword");
 
   const cut = await runTurn(h, params);
   expect(cut).toHaveLength(3);
@@ -522,7 +522,7 @@ test("a structured inventory audit cut by the output cap records a failure besid
   expect(newest?.failure).toContain(RPG_AUDIT_ROUND_FAILED_SUMMARY);
   expect(present(newest).failure).not.toContain(RPG_STATE_ROUND_FAILED_SUMMARY);
   // The primary round's own write still landed.
-  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("The flooded undercroft");
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal }))).toContain("The flooded undercroft");
 
   const finished = await runTurn(h, params);
   expect(finished).toHaveLength(3);
@@ -544,7 +544,7 @@ test("the round's real tool-call answer writes through the fold, and the next ro
   const params = turnParams(h);
   const first = await runTurn(h, params);
   expect(first).toHaveLength(2);
-  const view = await h.root.services.rpg.getTrackerView(params);
+  const view = await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal });
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
 
   // Turn two: the second round's prompt must carry the state the first one wrote — the replay leg of the
@@ -592,7 +592,7 @@ test("the structured vehicle on the plain chat route rides the json_schema carri
   const schema = JSON.stringify(format["json_schema"]);
   expect(schema).toContain(RPG_STATE_CHANGES_FIELD);
   expect(schema).toContain(SCENE_TOOL);
-  const view = await h.root.services.rpg.getTrackerView(params);
+  const view = await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal });
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
 });
 
@@ -616,7 +616,7 @@ test("the auto vehicle on the DeepSeek row, where thinking withdraws the forced 
   }
   expect(round["tools"]).toBeUndefined();
   expect(JSON.stringify(round["response_format"])).toContain(RPG_STATE_CHANGES_FIELD);
-  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("The flooded undercroft");
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal }))).toContain("The flooded undercroft");
 });
 
 /** The vendor's answer to a forced tool: a `tool_use` of the very tool the request's `tool_choice` names. */
@@ -662,7 +662,7 @@ test("a game that asks for the structured vehicle on the route without a structu
   expect(round["output_config"]).toBeUndefined();
   expect(Array.isArray(round["tools"])).toBe(true);
   expect(round["tool_choice"]).toMatchObject({ type: "tool" });
-  const view = await h.root.services.rpg.getTrackerView(params);
+  const view = await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal });
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
 });
 
@@ -723,7 +723,7 @@ test("the cheap round on the responses arm carries its tools in the top-level Re
   // catalog gate drops for off-catalog ids and the body seam writes back. Red-proof 2026-11-17: flipping the
   // deepseek row's effort spelling (`features.effort` in builtin-providers) removed the arm and this caught it.
   expect(round["reasoning"]).toEqual({ effort: "high" });
-  const view = await h.root.services.rpg.getTrackerView(params);
+  const view = await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal });
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
 });
 
@@ -778,7 +778,7 @@ test("the structured vehicle on the responses arm rides the native json_schema c
   // through the body seam's re-injection — the vendor's `/responses` off-word, so the round pays no thinking.
   expect(round["store"]).toBe(false);
   expect(round["reasoning"]).toEqual({ effort: "none" });
-  const view = await h.root.services.rpg.getTrackerView(params);
+  const view = await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal });
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
 });
 
@@ -817,7 +817,7 @@ test("a folded game on the responses arm mounts the state tools on the foregroun
   expect(round["reasoning"]).toEqual({ effort: "high" });
   const trace = (h.root.app.rpgTrace?.recent({ chatId: h.chatId }) ?? []).map(({ event }) => event);
   expect(trace).toContainEqual(expect.objectContaining({ phase: "flush", path: "tool-round", fallbackReason: "no-terminal-calls" }));
-  const view = await h.root.services.rpg.getTrackerView(params);
+  const view = await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal });
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
 });
 
@@ -859,7 +859,7 @@ test("a folded game mounts the state tools on the foreground, and a prose-only f
   const trace = (h.root.app.rpgTrace?.recent({ chatId: h.chatId }) ?? []).map(({ event }) => event);
   expect(trace).toContainEqual(expect.objectContaining({ phase: "flush", path: "tool-round", fallbackReason: "no-terminal-calls" }));
   expect(trace).toContainEqual(expect.objectContaining({ phase: "tool", calls: [expect.objectContaining({ name: SCENE_TOOL })] }));
-  const view = await h.root.services.rpg.getTrackerView(params);
+  const view = await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal });
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
 });
 
@@ -871,7 +871,7 @@ test("a folded foreground that emits its own state calls folds them with NO seco
   expect(turn).toHaveLength(1);
   const trace = (h.root.app.rpgTrace?.recent({ chatId: h.chatId }) ?? []).map(({ event }) => event);
   expect(trace).toContainEqual(expect.objectContaining({ phase: "flush", path: "folded", fallbackReason: null }));
-  const view = await h.root.services.rpg.getTrackerView(params);
+  const view = await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal });
   expect(JSON.stringify(view)).toContain("The flooded undercroft");
 });
 
@@ -941,7 +941,7 @@ test("on a strict floor a folded turn that runs a chat tool before its state cal
   expect(recursion[2]).toMatchObject({ answers: "react_0" });
   const trace = (h.root.app.rpgTrace?.recent({ chatId: h.chatId }) ?? []).map(({ event }) => event);
   expect(trace).toContainEqual(expect.objectContaining({ phase: "flush", path: "folded", fallbackReason: null }));
-  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("The flooded undercroft");
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal }))).toContain("The flooded undercroft");
 });
 
 test("on a strict floor the cheap round sends its one prompt with its tools un-forced and lands state", async () => {
@@ -957,7 +957,7 @@ test("on a strict floor the cheap round sends its one prompt with its tools un-f
   const round = (await bodiesOf(turn))[1];
   expect(wireMessages(round).map(({ role }) => role)).toEqual(["system", "user"]);
   expect(round?.["tool_choice"]).toBe("auto");
-  expect(JSON.stringify(await h.root.services.rpg.getTrackerView(params))).toContain("The flooded undercroft");
+  expect(JSON.stringify(await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal }))).toContain("The flooded undercroft");
 });
 
 test.skipIf(PROBE_KEY === null)(
@@ -981,7 +981,7 @@ test.skipIf(PROBE_KEY === null)(
       true,
     );
     const params = turnParams(h);
-    const before = JSON.stringify(await h.root.services.rpg.getTrackerView(params));
+    const before = JSON.stringify(await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal }));
 
     const first = await runTurn(h, params);
     expect(first).toHaveLength(2);
@@ -992,7 +992,9 @@ test.skipIf(PROBE_KEY === null)(
 
     // At least one real write landed on this dense beat — diffed off the view's own strings, whatever the
     // model chose to name them.
-    const written = stringLeaves(await h.root.services.rpg.getTrackerView(params)).filter((value) => !before.includes(value));
+    const written = stringLeaves(await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).filter(
+      (value) => !before.includes(value),
+    );
     expect(written.length).toBeGreaterThan(0);
 
     // Replay leg: the second round must dial with what the first one wrote inside its prompt.

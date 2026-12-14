@@ -50,7 +50,9 @@ test("a withheld terminal channel and mounted-but-empty calls take distinguishab
     expect(wires[0]?.["tools"] === undefined).toBe(guarded);
     expect(JSON.stringify(wires[0]?.["tools"] ?? []).includes(TURN_SCENE_TOOL)).toBe(!guarded);
     expect(JSON.stringify(wires[1]?.["tools"])).toContain(TURN_SCENE_TOOL);
-    expect((await h.root.services.rpg.getTrackerView(params)).ambient).toMatchObject({ location: "Fallback observatory" });
+    expect((await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient).toMatchObject({
+      location: "Fallback observatory",
+    });
     expect(h.root.app.rpgTrace?.recent({ chatId: h.chatId }).map(({ event }) => event)).toContainEqual(
       expect.objectContaining({
         phase: "flush",
@@ -122,10 +124,15 @@ test("a fold a strict-tool ceiling refuses is withheld with a notice, and the po
   // The round's state tools break the ceiling too, so it goes out as the structured extraction.
   expect(wires[1]?.["tools"]).toBeUndefined();
   expect(wires[1]?.["response_format"]).toMatchObject({ type: "json_schema" });
-  expect((await h.root.services.rpg.getTrackerView(params)).ambient).toMatchObject({ location: "Fallback observatory" });
+  expect((await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient).toMatchObject({
+    location: "Fallback observatory",
+  });
   expect(h.root.app.rpgTrace?.recent({ chatId: h.chatId }).map(({ event }) => event)).toContainEqual(
     expect.objectContaining({ phase: "flush", fallbackReason: "terminal-tools-withheld" }),
   );
   // The panel states the same: the room rounds a beat behind, and why.
-  expect((await h.root.services.rpg.getGame(params)).effectiveDelivery).toMatchObject({ path: "tool-round", fallbackReason: "terminal-tools-withheld" });
+  expect((await h.root.services.rpg.getGame({ ...params, signal: new AbortController().signal })).effectiveDelivery).toMatchObject({
+    path: "tool-round",
+    fallbackReason: "terminal-tools-withheld",
+  });
 });
