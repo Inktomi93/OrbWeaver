@@ -2597,7 +2597,7 @@ const DOMAIN_AUTHORITY = [
   {
     name: "domain-no-cross-feature",
     comment:
-      "No domain imports another (Core-0 §4); a cross-domain shape lives in packages/contracts or the consumer's contract/. The one import edge is a codec door (D376), which the domain-codec-door rules judge by rank.",
+      "No domain imports another (Core-0 §4). An op or port type two domains pass lives in the server ports tier (D367): a domain imports ports/<lower>.ts to use a lower domain's ops, which the generated domain-tier rules judge by rank, and any ports/<d>.needs.ts to fill a port. The one direct import edge is a codec door (D376), which the domain-codec-door rules judge by rank.",
     severity: "error",
     from: { path: `${SRV}domain/([^/]+)/` },
     to: {

@@ -1,11 +1,11 @@
 // Slots the unions scan reads through tooling/src/unwired/graph/union-slots.ts, each case with a twin member no producer
 // builds, which keeps reporting.
 import { expect, test } from "@orb/testkit/tooling";
-import { unionsGraph } from "../../../tooling/src/unwired/index.ts";
-import { graphTree } from "./_planted.ts";
+
+import { graphTree, lensReport } from "./_planted.ts";
 
 const rows = async (plantedTree: (tree: Record<string, string>) => Promise<string>, files: Readonly<Record<string, string>>): Promise<readonly string[]> =>
-  (await unionsGraph(await plantedTree(graphTree(files)), { ledger: [] }, () => undefined)).unwired.map(({ home, member }) => `${home}.${member}`).toSorted();
+  (await lensReport("unions", await plantedTree(graphTree(files)))).unwired.map(({ home, member }) => `${home}.${member}`).toSorted();
 
 // A package that augments the global Map and ReadonlyMap, as ts-reset does from node_modules, leaves them lib types:
 // the annotation `ReadonlyMap<unknown, Cause>` is read, so the Map's entry builds `deadline`.

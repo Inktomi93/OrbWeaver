@@ -1,4 +1,4 @@
-// `pnpm unwired procedures` reports each tRPC procedure and HTTP route no production code calls, as a query over the
+// `pnpm unwired all --lenses=procedures` reports each tRPC procedure and HTTP route no production code calls, as a query over the
 // graph session. Every planted case has a twin the query must keep reporting: a same-named method, a name in a string
 // table and a type read reach no procedure; a cache key built by tRPC's own verb calls nothing while a same-named local
 // method does; a route's other method, a lookalike path, an uncalled URL builder, a builder value that ends in text, a
@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { outsideCallers } from "../../../tooling/src/unwired/graph/procedures.ts";
 import type { ProceduresReport } from "../../../tooling/src/unwired/index.ts";
-import { allGraph, proceduresGraph } from "../../../tooling/src/unwired/index.ts";
+import { allGraph } from "../../../tooling/src/unwired/index.ts";
 import type { Ledger, LedgerEntry } from "../../../tooling/src/unwired/ledger.ts";
 import { readLedger } from "../../../tooling/src/unwired/ledger.ts";
-import { graphTree, itemRow, LIB, plantedKnip, WORLD } from "./_planted.ts";
+import { graphTree, itemRow, LIB, lensReport, plantedKnip, WORLD } from "./_planted.ts";
 
 // Planted source spells its own template literals; the placeholder sign is interpolated so this file has none in a string.
 const DOLLAR = "$";
@@ -167,7 +167,7 @@ function surfaceTree(files: Readonly<Record<string, string>>): Record<string, st
 const quiet = (): undefined => undefined;
 
 const scan = async (root: string, judged: readonly LedgerEntry[] = []): Promise<ProceduresReport> =>
-  await proceduresGraph({ root, ledger: [...OUTSIDE_LEDGER, ...judged] }, quiet);
+  await lensReport("procedures", root, [...OUTSIDE_LEDGER, ...judged]);
 
 const found = (report: ProceduresReport): readonly string[] =>
   report.unwired.map(({ kind, home, member, tests, keys }) => `${kind} ${home} ${member} tests=${String(tests)} keys=${String(keys)}`).toSorted();
@@ -559,12 +559,12 @@ const UNJUDGED_TREE = {
   "knip.ts": plantedKnip({ workspaces: { [SERVER_WORKSPACE]: { entry: ["src/app.ts!"], project: ["src/**/*.ts!", "!src/excluded/**"] } } }),
 };
 
-test("a route in a file outside the knip population is in neither the verb's inventory nor the shared walk's", { timeout: 300_000 }, async ({
-  plantedTree,
-}) => {
+test("a route in a file outside the knip population is in neither the lens's own inventory nor a walk shared with the member scan", {
+  timeout: 300_000,
+}, async ({ plantedTree }) => {
   const root = await plantedTree(UNJUDGED_TREE);
-  const alone = await proceduresGraph({ root, ledger: [] }, quiet);
-  const shared = (await allGraph({ root, ledger: [], log: quiet }, ["procedures"])).reports.procedures;
+  const alone = await lensReport("procedures", root);
+  const shared = (await allGraph({ root, ledger: [], log: quiet }, ["scan", "procedures"])).reports.procedures;
   expect(found(alone)).toEqual(["uncalled-route GET /api/kept tests=0 keys=0"]);
   expect(shared === undefined ? [] : found(shared)).toEqual(found(alone));
 });

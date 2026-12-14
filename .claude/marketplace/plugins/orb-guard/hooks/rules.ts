@@ -271,7 +271,7 @@ function line(raw: string, b: string, cls: Clause[], ctx: Ctx): Verdict {
       if (wholeLint || wholeRun || heavy) {
         return deny(
           'lane-whole-tree',
-          `\`pnpm ${script}${rest.length === 0 ? '' : ` ${rest.join(' ')}`}\` is a whole-tree run, and whole-tree runs are the orchestrator's to schedule. Run the targeted form on what you touched: \`pnpm test <files>\`, \`pnpm test:ct <files>\`, \`pnpm typecheck <tsconfig paths>\`, \`pnpm lint:eslint <paths>\`, \`pnpm unwired coverage --suites=<list> --<suite>=<file>\` for each suite named, \`pnpm unwired graph-sites --files=<prefix>\`, \`pnpm unwired hits\`, \`removed-keys\` and \`deliberate-stale\`; \`pnpm depcruise\` and \`pnpm knip\` stay allowed. Name the whole-tree checks you think are owed in your report.`,
+          `\`pnpm ${script}${rest.length === 0 ? '' : ` ${rest.join(' ')}`}\` is a whole-tree run, and whole-tree runs are the orchestrator's to schedule. Run the targeted form on what you touched: \`pnpm test <files>\`, \`pnpm test:ct <files>\`, \`pnpm typecheck <tsconfig paths>\`, \`pnpm lint:eslint <paths>\`, \`pnpm unwired coverage --suites=<list> --<suite>=<file>\` for each suite named, \`pnpm unwired graph-sites --files=<prefix>\`, \`pnpm unwired hits\`, \`removed-keys\` and \`deliberate-stale\`; \`pnpm depcruise\` and \`pnpm knip\` stay allowed. Name the whole-tree checks you think are owed in your report; a usage scan is \`pnpm unwired all --lenses=<list>\`, which the orchestrator runs.`,
         )
       }
     }

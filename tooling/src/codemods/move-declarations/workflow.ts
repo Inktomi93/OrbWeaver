@@ -111,8 +111,12 @@ export default async function main({ params, target, dryRun }: WorkflowContext<P
     });
     if (Object.keys(joined.suites).length > 0) {
       // The suites travel by `move-module-files` and a `git mv`, after this run repointed what they import.
-      await step("Write the travelling suites' module moves", () => {
+      // A clear and a create of one path in one step collide, so a plan an earlier run left fails the step.
+      await step("Clear the travelling suites' module moves", () => {
         commitChanges(clearedFiles([SUITE_MOVES_FILE]));
+        return null;
+      });
+      await step("Write the travelling suites' module moves", () => {
         commitChanges([createFile(SUITE_MOVES_FILE, `${JSON.stringify({ moves: joined.suites }, null, 2)}\n`)]);
         return null;
       });

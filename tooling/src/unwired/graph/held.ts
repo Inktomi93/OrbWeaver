@@ -86,72 +86,75 @@ const VALUE: Step = { kind: "value" };
 const ENTRY_VALUE: Step = { kind: "index", at: 1 };
 // One ask's walk. A node's answer depends on the node and the position asked inside its value, never on the route to
 // it, so each (node, position) is answered once and reused. A node asked again while its answer is open, at the same
-// position or one that only grew in front of it, is a cycle. Each ask owns its walk: the asks of one batch run
-// interleaved, so an open node of one ask is no cycle of another.
+// position or one that only grew in front of it, and entered through the same call, is a cycle. A node reached again
+// through another call site is no recursion: the second call can hand it other values, so it is walked. Each ask owns
+// its walk: the asks of one batch run interleaved, so an open node of one ask is no cycle of another.
+//
+// An answer is final (HeldTexts.#final, shared by every ask) when a fresh walk from its node would give it again: when
+// every cycle its walk cut was cut at a frame the answer's own walk opened, never at one an outer frame of the ask held
+// open (a frame's `low`, as in Tarjan's strongly connected components). An answer that leaned on an outer open frame, or
+// on such an answer, is partial: kept for its own ask alone. A final answer carries the nodes of its cycle, and a walk
+// that holds one of them open walks it afresh, whether this ask or an earlier one settled it: served whole, it would
+// unroll the walk's cycle one level past where the walk cuts, so an answer would depend on the order of the asks and of
+// the branches inside one.
 interface Walk {
+  // The partial answers this ask settled.
   readonly answers: Map<string, Texts>;
-  readonly open: Map<string, readonly Path[]>;
-  // What the ask cost, kept only when the world measures itself.
-  readonly measured: Measured | null;
+  readonly open: Map<string, readonly Frame[]>;
+  // The open frames, outermost first.
+  readonly frames: Frame[];
+  // The nodes whose answers are computed and not yet closed into a kept answer's cycle, in the order they opened.
+  readonly stack: string[];
+  // The open call expressions, innermost last: the call a frame opened under is the one it was entered through.
+  readonly calls: string[];
+  // The partial answers, each with the frame it leaned on: null when that frame has closed.
+  readonly partial: Map<string, Frame | null>;
+  readonly cost: AskCost;
 }
 
-/** What one ask cost: the answers its walk computed, the cycles it cut, and how its answers would fare kept across asks:
- *  an answer is final when no cut below it leaned on an outer open frame (a frame's low-link), partial otherwise, and
- *  reusable when an earlier ask already proved it final. */
+interface Frame {
+  readonly path: Path;
+  readonly depth: number;
+  // Where this frame's node sits on its walk's stack: the stack above it is its cycle once it closes as a root.
+  readonly stackAt: number;
+  // The innermost open call this frame was entered through; null outside every call.
+  readonly via: string | null;
+  // The shallowest open frame a cut below this one leaned on.
+  low: number;
+}
+
+/** What one ask cost: the answers its walk computed, the cycles it cut, how many of its answers were final and how
+ *  many partial, and how many answers an earlier ask had already kept. */
 export interface AskCost {
   steps: number;
   cuts: number;
   final: number;
   partial: number;
-  reusable: number;
+  memoHits: number;
 }
 
-// The low-link bookkeeping of a measured walk: each open frame's depth and the shallowest frame a cut below it leaned on,
-// and each partial answer with the frame it leaned on.
-interface Frame {
-  readonly depth: number;
-  low: number;
-}
-
-interface Measured {
-  readonly cost: AskCost;
-  readonly frames: Frame[];
-  readonly depths: Map<string, readonly { readonly path: Path; readonly frame: Frame }[]>;
-  readonly partial: Map<string, Frame>;
-}
-
-const newWalk = (measure: boolean): Walk => ({
+const newWalk = (): Walk => ({
   answers: new Map(),
   open: new Map(),
-  measured: measure ? { cost: { steps: 0, cuts: 0, final: 0, partial: 0, reusable: 0 }, frames: [], depths: new Map(), partial: new Map() } : null,
+  frames: [],
+  stack: [],
+  calls: [],
+  partial: new Map(),
+  cost: { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0 },
 });
 
-// The frame a partial answer leans on once no open frame holds its context.
-const CLOSED: Frame = { depth: -1, low: -1 };
-
-// The open frame's answer leaned on the frame at `depth`; -1 is a frame that has closed, so no answer above is final.
-function leanOn(measured: Measured, depth: number): void {
-  const top = measured.frames.at(-1);
+// The open frame's answer leaned on the frame at `depth`; -1 is a context no open frame holds now, so no answer above
+// it is final.
+function leanOn(walk: Walk, depth: number): void {
+  const top = walk.frames.at(-1);
   if (top !== undefined) {
     top.low = Math.min(top.low, depth);
   }
 }
 
-// A reused answer of this ask that was partial leans its reader on the frame it leaned on.
-function reusePartial(measured: Measured, key: string): void {
-  const leaned = measured.partial.get(key);
-  if (leaned !== undefined) {
-    leanOn(measured, measured.frames[leaned.depth] === leaned ? leaned.depth : -1);
-  }
-}
-
-// A cut leans on the deepest open frame of its node whose position it grew from.
-function cut(measured: Measured, at: string, path: Path): void {
-  measured.cost.cuts += 1;
-  const matched = (measured.depths.get(at) ?? []).filter((open) => endsWith(path, open.path));
-  leanOn(measured, Math.max(...matched.map(({ frame }) => frame.depth)));
-}
 const GET = "get";
+// The operators whose either operand may be the value: `&&`'s left when falsy, `||` and `??`'s right as the fallback.
+const LOGICAL: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.AmpersandAmpersandToken, SyntaxKind.BarBarToken, SyntaxKind.QuestionQuestionToken]);
 const UNDEFINED = "undefined";
 const NO_TEXT: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.NullKeyword, SyntaxKind.TrueKeyword, SyntaxKind.FalseKeyword]);
 /** The `Object` statics that list an object's property values: `entries` as the second of each pair. */
@@ -274,12 +277,13 @@ function union(parts: readonly Texts[]): Texts {
 export class HeldTexts {
   readonly #world: NativeWorld;
   readonly #reached = new Set<string>();
+  // The answers a fresh walk from their node gives again, shared by every ask, each with the nodes of its cycle (Walk).
+  readonly #final = new Map<string, { readonly answer: Texts; readonly cycle: readonly string[] }>();
   #steps = 0;
   #asks = 0;
-  // Under measurement: each ask's cost by the node asked, and the answers some ask proved final.
+  // Under measurement: each ask's cost by the node asked.
   readonly #measure: boolean;
   readonly #costs = new Map<Node, AskCost>();
-  readonly #finalKeys = new Set<string>();
 
   constructor(world: NativeWorld) {
     this.#world = world;
@@ -293,9 +297,9 @@ export class HeldTexts {
     return this.#costs.get(node);
   }
 
-  /** How many distinct answers some ask proved final: what a memo kept across asks would hold. */
+  /** How many answers the asks kept for each other. */
   get finalAnswers(): number {
-    return this.#finalKeys.size;
+    return this.#final.size;
   }
 
   /** How many (node, position) answers the asks computed: the work the walk did, which its memo bounds. */
@@ -306,6 +310,36 @@ export class HeldTexts {
   /** Whether an ask reached this literal. */
   reached(node: Node): boolean {
     return this.#reached.has(nodeKey(node));
+  }
+
+  /** Mark the string literals `node`'s own value spells as reached: its branches and logical operands, and a name's
+   *  initializer one hop away, following nothing further. A value read from its type still names the literals it
+   *  spells, and only those. */
+  *reachValue(node: Node, hops = 1): APIRequestGenerator<void> {
+    if (isParenthesizedExpression(node) || isAsExpression(node) || isSatisfiesExpression(node) || isNonNullExpression(node)) {
+      yield* this.reachValue(node.expression, hops);
+    } else if (isConditionalExpression(node)) {
+      yield* this.reachValue(node.whenTrue, hops);
+      yield* this.reachValue(node.whenFalse, hops);
+    } else if (isBinaryExpression(node) && LOGICAL.has(node.operatorToken.kind)) {
+      yield* this.reachValue(node.left, hops);
+      yield* this.reachValue(node.right, hops);
+    } else if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
+      this.#reached.add(nodeKey(node));
+    } else if (isIdentifier(node) && hops > 0) {
+      yield* this.#reachInitializers(node, hops - 1);
+    }
+  }
+
+  // The literals the initializers of a name's variable declarations spell.
+  *#reachInitializers(name: Node, hops: number): APIRequestGenerator<void> {
+    const symbol = yield* resolvedSymbol(this.#world, name);
+    for (const handle of symbol?.declarations ?? []) {
+      const declaration = this.#world.fileOf(handle) === null ? undefined : yield* handle.resolve.gen();
+      if (declaration !== undefined && isVariableDeclaration(declaration) && declaration.initializer !== undefined) {
+        yield* this.reachValue(declaration.initializer, hops);
+      }
+    }
   }
 
   /** The texts `node` can take. */
@@ -325,9 +359,9 @@ export class HeldTexts {
 
   #ask(node: Node): Walk {
     this.#asks += 1;
-    const walk = newWalk(this.#measure);
-    if (walk.measured !== null) {
-      this.#costs.set(node, walk.measured.cost);
+    const walk = newWalk();
+    if (this.#measure) {
+      this.#costs.set(node, walk.cost);
     }
     return walk;
   }
@@ -484,68 +518,64 @@ export class HeldTexts {
   *#follow(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
     const at = nodeKey(node);
     const key = `${at}|${JSON.stringify(path)}`;
-    const { measured } = walk;
-    const known = walk.answers.get(key);
+    const known = this.#known(walk, key);
     if (known !== undefined) {
-      if (measured !== null) {
-        reusePartial(measured, key);
-      }
       return known;
     }
     const open = walk.open.get(at) ?? [];
-    if (open.some((earlier) => endsWith(path, earlier))) {
-      if (measured !== null) {
-        cut(measured, at, path);
-      }
+    const via = walk.calls.at(-1) ?? null;
+    const cut = open.filter((earlier) => earlier.via === via && endsWith(path, earlier.path));
+    if (cut.length > 0) {
+      walk.cost.cuts += 1;
+      leanOn(walk, Math.max(...cut.map(({ depth }) => depth)));
       return [];
     }
-    walk.open.set(at, [...open, path]);
+    const frame: Frame = { path, depth: walk.frames.length, low: walk.frames.length, stackAt: walk.stack.length, via };
+    const call = isCallExpression(node);
+    walk.open.set(at, [...open, frame]);
+    walk.frames.push(frame);
+    walk.stack.push(at);
+    if (call) {
+      walk.calls.push(at);
+    }
     this.#steps += 1;
-    const frame = measured === null ? null : this.#enter(measured, at, key, path);
+    walk.cost.steps += 1;
     try {
       const answer = yield* this.#reach(node, path, walk);
-      walk.answers.set(key, answer);
-      if (measured !== null && frame !== null) {
-        this.#settled(measured, key, frame);
+      if (frame.low >= frame.depth) {
+        walk.cost.final += 1;
+        this.#final.set(key, { answer, cycle: walk.stack.splice(frame.stackAt) });
+      } else {
+        walk.cost.partial += 1;
+        walk.answers.set(key, answer);
+        walk.partial.set(key, walk.frames[frame.low] ?? null);
       }
       return answer;
     } finally {
-      walk.open.set(at, open);
-      if (measured !== null && frame !== null) {
-        this.#leave(measured, at, frame);
+      if (call) {
+        walk.calls.pop();
       }
+      walk.frames.pop();
+      walk.open.set(at, open);
+      leanOn(walk, frame.low);
     }
   }
 
-  #enter(measured: Measured, at: string, key: string, path: Path): Frame {
-    measured.cost.steps += 1;
-    if (this.#finalKeys.has(key)) {
-      measured.cost.reusable += 1;
+  // A settled answer: a final one no open frame's node shares a cycle with, else a partial one this ask kept while the
+  // frame it leaned on is still open, which leans its reader on that frame. A partial answer whose frame closed was cut
+  // against a context that is gone, so it is walked afresh in the present one.
+  #known(walk: Walk, key: string): Texts | undefined {
+    const kept = this.#final.get(key);
+    if (kept !== undefined && !kept.cycle.some((node) => (walk.open.get(node)?.length ?? 0) > 0)) {
+      walk.cost.memoHits += 1;
+      return kept.answer;
     }
-    const frame: Frame = { depth: measured.frames.length, low: measured.frames.length };
-    measured.frames.push(frame);
-    measured.depths.set(at, [...(measured.depths.get(at) ?? []), { path, frame }]);
-    return frame;
-  }
-
-  // An answer is final when every cut below it leaned on its own frame or a deeper one.
-  #settled(measured: Measured, key: string, frame: Frame): void {
-    if (frame.low >= frame.depth) {
-      measured.cost.final += 1;
-      this.#finalKeys.add(key);
-      return;
+    const leaned = walk.partial.get(key);
+    if (leaned === undefined || leaned === null || walk.frames[leaned.depth] !== leaned) {
+      return undefined;
     }
-    measured.cost.partial += 1;
-    measured.partial.set(key, measured.frames[frame.low] ?? CLOSED);
-  }
-
-  #leave(measured: Measured, at: string, frame: Frame): void {
-    measured.frames.pop();
-    measured.depths.set(
-      at,
-      (measured.depths.get(at) ?? []).filter((open) => open.frame !== frame),
-    );
-    leanOn(measured, frame.low);
+    leanOn(walk, leaned.depth);
+    return walk.answers.get(key);
   }
 
   *#reach(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {

@@ -1,8 +1,8 @@
 // The `pnpm unwired` verb parser through the real CLI. The scans build the graph, which reads its roots from the tree's
-// knip config, so each runs over an empty planted graph tree in a second and still writes its report where its verb
+// knip config, so each runs over an empty planted graph tree in a second and still writes its report where its lens
 // writes it.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
@@ -15,27 +15,33 @@ import { coverKey, LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/
 import { cover, graphTree, itemRow, JUDGED_WORK, OPEN_ITEM } from "./_planted.ts";
 
 const MEMBER_REPORT = "reports/unwired/unwired.json";
+// The file a scan lens writes its report to: the member scan's is `unwired.json`, every other lens's carries its name.
+const reportOf = (lens: string): string => (lens === "scan" ? basename(MEMBER_REPORT) : `${lens}.json`);
 // Where a run keeps its report by commit: the XDG state home, pointed at scratch so a case never writes the real one.
 const STATE_HOME = "XDG_STATE_HOME";
 // Each case spawns the CLI, which loads the tool's module graph: 1 to 3.5 s on a quiet box and past 5 s under load.
 const SPAWNS_CLI: TestOptions = { tags: ["slow"] };
 
-test.for([
-  { spelling: "the bare verb", argv: [] },
-  { spelling: "scan", argv: ["scan"] },
-])("unwired $spelling runs the member scan and writes its report", SPAWNS_CLI, async ({ argv }, { runCli, plantedTree }) => {
-  const root = await plantedTree(graphTree({}));
-  const run = await runCli("unwired", [...argv, `--root=${root}`]);
-  await expect(run).toExitWith(0);
-  expect(existsSync(join(root, MEMBER_REPORT))).toBe(true);
-});
+test(
+  "unwired all --lenses=scan runs the member scan and writes its report; the bare verb and the scan verb are gone",
+  SPAWNS_CLI,
+  async ({ runCli, plantedTree }) => {
+    const root = await plantedTree(graphTree({}));
+    for (const gone of [[], ["scan"]]) {
+      await expect(await runCli("unwired", [...gone, `--root=${root}`])).toExitWith(EXIT.misuse);
+    }
+    expect(existsSync(join(root, MEMBER_REPORT))).toBe(false);
+    await expect(await runCli("unwired", ["all", "--lenses=scan", `--root=${root}`])).toExitWith(0);
+    expect(existsSync(join(root, MEMBER_REPORT))).toBe(true);
+  },
+);
 
 // `.gitignore` covers only the checkout's own `reports/`, so a scan rooted in a package must not leave a stray there.
 test("a scan rooted inside a checkout files its report under the checkout's reports", SPAWNS_CLI, async ({ runCli, plantedTree }) => {
   const tree = Object.entries(graphTree({})).map(([file, text]) => [`packages/inference/${file}`, text] as const);
   const checkout = await plantedTree({ ".git/HEAD": "ref: refs/heads/main\n", "packages/inference/package.json": "{}", ...Object.fromEntries(tree) });
   const pkg = join(checkout, "packages/inference");
-  const run = await runCli("unwired", ["scan", `--root=${pkg}`]);
+  const run = await runCli("unwired", ["all", "--lenses=scan", `--root=${pkg}`]);
   await expect(run).toExitWith(0);
   expect(existsSync(join(checkout, MEMBER_REPORT))).toBe(true);
   expect(existsSync(join(pkg, "reports"))).toBe(false);
@@ -68,15 +74,15 @@ test(
   "unwired fields names a verdict whose item closed while its row still reports as rejudge, and stays clean",
   SPAWNS_CLI,
   async ({ runCli, scratch, plantedTree }) => {
-    const out = join(scratch, "report.json");
+    const out = join(scratch, reportOf("fields"));
     const root = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...ledgerFile([itemRow("members", NOTE_KEY, CLOSED_ITEM)]) }));
-    const run = await runCli("unwired", ["fields", `--root=${root}`, `--out=${out}`]);
+    const run = await runCli("unwired", ["all", "--lenses=fields", `--root=${root}`, `--out-dir=${scratch}`]);
     await expect(run).toExitWith(EXIT.clean);
     expect(run.stdout).toContain(REJUDGE_ROW);
     expectEveryBucket(run, out);
     // the control: with the item open the verdict holds and nothing asks for a rejudge
     const open = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...JUDGED_WORK, ...ledgerFile([itemRow("members", NOTE_KEY, OPEN_ITEM)]) }));
-    const held = await runCli("unwired", ["fields", `--root=${open}`, `--out=${out}`]);
+    const held = await runCli("unwired", ["all", "--lenses=fields", `--root=${open}`, `--out-dir=${scratch}`]);
     await expect(held).toExitWith(EXIT.clean);
     expect(held.stdout).not.toContain("rejudge\t");
   },
@@ -387,7 +393,7 @@ const COVER_TREE = ledgerFile([cover(GONE_COVER, "D266: a planted reason")]);
 
 test("a scan over a tree whose ledger holds a stale cover fails and names it", SPAWNS_CLI, async ({ runCli, scratch, plantedTree }) => {
   const root = await plantedTree(graphTree(COVER_TREE));
-  const run = await runCli("unwired", ["scan", `--root=${root}`, `--out=${join(scratch, "report.json")}`]);
+  const run = await runCli("unwired", ["all", "--lenses=scan", `--root=${root}`, `--out-dir=${scratch}`]);
   await expect(run).toExitWith(EXIT.violations);
   expect(run.stdout).toContain(`stale-deliberate\tfile-gone\t${GONE_COVER}\n`);
 });
@@ -409,24 +415,24 @@ test("a --files list with an empty prefix is refused", SPAWNS_CLI, async ({ runC
 });
 
 test.for(["scan", "params", "shapes", "procedures", "columns"])(
-  "unwired %s prints every bucket its report writes",
+  "unwired all --lenses=%s prints every bucket its report writes",
   SPAWNS_CLI,
-  async (verb, { runCli, scratch, plantedTree }) => {
-    const out = join(scratch, "report.json");
+  async (lens, { runCli, scratch, plantedTree }) => {
     const root = await plantedTree(graphTree({}));
-    const run = await runCli("unwired", [verb, `--root=${root}`, `--out=${out}`]);
+    const run = await runCli("unwired", ["all", `--lenses=${lens}`, `--root=${root}`, `--out-dir=${scratch}`]);
+    const out = join(scratch, reportOf(lens));
     await expect(run).toExitWith(0);
     expectEveryBucket(run, out);
   },
 );
 
 // The unions scan runs a graph session, which needs a tree the graph can build: a solution config and a knip config.
-test("unwired unions prints every bucket its report writes", { timeout: 120_000 }, async ({ runCli, plantedTree, scratch }) => {
+test("unwired all --lenses=unions prints every bucket its report writes", { timeout: 120_000 }, async ({ runCli, plantedTree, scratch }) => {
   const root = await plantedTree(
     graphTree({ "packages/a/src/mode.ts": 'export const MODES = ["on", "off"] as const;\nexport const on: (typeof MODES)[number] = "on";' }),
   );
-  const out = join(scratch, "report.json");
-  const run = await runCli("unwired", ["unions", `--root=${root}`, `--out=${out}`]);
+  const out = join(scratch, reportOf("unions"));
+  const run = await runCli("unwired", ["all", "--lenses=unions", `--root=${root}`, `--out-dir=${scratch}`]);
   await expect(run).toExitWith(0);
   expectEveryBucket(run, out);
 });

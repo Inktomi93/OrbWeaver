@@ -1,4 +1,4 @@
-// `pnpm unwired columns` as a query over the graph session: every Drizzle column in packages/db/src/schema/ and the
+// `pnpm unwired all --lenses=columns` as a query over the graph session: every Drizzle column in packages/db/src/schema/ and the
 // columns production never reads, never writes, or neither. The graph judges each column's declaration, so a select
 // site, a filter and a read of a row's member all count; no column is matched by its name.
 //

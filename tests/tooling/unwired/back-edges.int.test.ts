@@ -1,10 +1,10 @@
-// The back-edge census in `pnpm unwired shapes` (tooling/src/unwired/graph/back-edges.ts header): each ruled scope's
+// The back-edge census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/graph/back-edges.ts header): each ruled scope's
 // import edges up its order, what each carries, and where the carried declarations move. Each planted edge is the
 // control for one rule.
 import { expect, test } from "@orb/testkit/tooling";
 import { EXACT_LIMIT } from "../../../tooling/src/unwired/graph/back-edges.ts";
-import { shapesGraph } from "../../../tooling/src/unwired/index.ts";
-import { graphTree } from "./_planted.ts";
+
+import { graphTree, lensReport } from "./_planted.ts";
 
 const CONTRACTS = "packages/contracts/src";
 const ENTRY = "packages/server/src/entry";
@@ -75,7 +75,7 @@ const TREE = {
 
 test("each ruled scope's up edges are found, judged against its order and planned down", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree(TREE));
-  const report = await shapesGraph({ root, ledger: [] }, () => undefined);
+  const report = await lensReport("shapes", root);
   const scope = (items: string): (typeof report.backEdges)[number] => {
     const found = report.backEdges.find((each) => each.items.join() === items);
     if (found === undefined) {

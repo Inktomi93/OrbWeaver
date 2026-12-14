@@ -4,7 +4,8 @@
 // - `scan` reads every file's imports, named re-exports, `*` re-exports and dynamic imports that name a moved name.
 // - `key` keys every site of a moved name the run reaches, as `pnpm unwired graph-sites` keys it, and edits nothing.
 // - `edit` applies the joined orders: a source loses its moved statements, its export-list specifiers and the imports
-//   only they read; a destination gains the text and its imports; a re-export of a moved name goes.
+//   only they read, and imports any moved name its staying code still reads; a destination gains the text and its
+//   imports; a re-export of a moved name goes.
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode, TransformData } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
@@ -20,8 +21,8 @@ import { resolveModule } from "./modules.ts";
 import type { FileOrders, ImportLine, KeyOrder, ScannedStatement, StatementName, SurveyedGroup } from "./moves.ts";
 import { groupsOf, readMovesFile, renderImports } from "./moves.ts";
 import { DEFAULT_PLAN_FILE, SCAN_KEY, SURVEY_KEY } from "./plan-file.ts";
-import type { Departure } from "./source.ts";
-import { departureEdits, departureOf, readSource } from "./source.ts";
+import type { Departure, SourceFile } from "./source.ts";
+import { departingImports, departureEdits, departureOf, joinedDepartures, readSource } from "./source.ts";
 
 type Node = SgNode<TSX>;
 
@@ -155,34 +156,90 @@ function dropped(top: Node, file: string, drops: FileOrders["drops"]): readonly 
   });
 }
 
+const fromModule = (statement: Node, specifier: string | undefined): boolean => stringText(statement.field("source") ?? statement) === specifier;
+const bindingsOf = (statement: Node): readonly Node[] => statement.findAll({ rule: { kind: "import_specifier" } });
+const localOf = (specifier: Node): string | undefined => specifier.field("alias")?.text() ?? specifier.field("name")?.text();
+const specifierText = (line: ImportLine): string => (line.imported === line.local ? line.local : `${line.imported} as ${line.local}`);
+const isNamed = ({ imported }: ImportLine): boolean => imported !== "default" && imported !== "*";
+
+// A value the module's `import type` already binds as a type: that statement becomes a value import, its other names
+// marked inline `type`, so the name is bound once. Null when no such statement binds one of `lines`.
+function promotedTypeImport(imports: readonly Node[], lines: readonly ImportLine[]): Edit | null {
+  if (lines[0]?.typeOnly === true) {
+    return null;
+  }
+  const specifier = lines[0]?.specifier;
+  const locals = new Set(lines.map(({ local }) => local));
+  const statement = imports.find((each) => isTypeOnly(each) && fromModule(each, specifier) && bindingsOf(each).some((node) => locals.has(localOf(node) ?? "")));
+  if (statement === undefined || !lines.every(isNamed)) {
+    return null;
+  }
+  const bound = new Set(bindingsOf(statement).map(localOf));
+  const held = bindingsOf(statement).map((node) => (locals.has(localOf(node) ?? "") ? node.text() : `type ${node.text()}`));
+  const added = lines.filter(({ local }) => !bound.has(local)).map(specifierText);
+  return statement.replace(`import { ${[...held, ...added].join(", ")} } from ${statement.field("source")?.text() ?? `"${specifier ?? ""}"`};`);
+}
+
+// The edit that joins `lines` into the module's import of the same kind, written without the specifiers `drops` removes so
+// one edit covers the list, with those specifiers' ids added to `joined`; null when no such import has a named list.
+function joinedImport(imports: readonly Node[], lines: readonly ImportLine[], drops: readonly Node[], joined: Set<number>): Edit | null | "nothing" {
+  const typeOnly = lines[0]?.typeOnly === true;
+  const existing = imports.find((statement) => fromModule(statement, lines[0]?.specifier) && isTypeOnly(statement) === typeOnly);
+  const list = existing?.find({ rule: { kind: "named_imports" } });
+  if (list === undefined || list === null || !lines.every(isNamed)) {
+    return null;
+  }
+  const specifiers = list.findAll({ rule: { kind: "import_specifier" } });
+  const leaving = specifiers.filter((node) => drops.some((drop) => drop.id() === node.id()));
+  const held = specifiers.filter((node) => !leaving.includes(node)).map((node) => node.text());
+  const added = lines.map(specifierText).filter((text) => !held.includes(text));
+  if (added.length === 0) {
+    return "nothing";
+  }
+  for (const node of leaving) {
+    joined.add(node.id());
+  }
+  return list.replace(`{ ${[...held, ...added].join(", ")} }`);
+}
+
 // The edits that bring `lines` into a file: each joins an import of the same module and kind, or a new statement goes
-// after the last import, or at the top.
-function importEdits(top: Node, lines: readonly ImportLine[]): readonly Edit[] {
+// after the last import, or at the top. A type a value import of the module already binds arrives with it, and a value
+// an `import type` binds promotes that statement. `joined` collects the ids of the specifiers a joined list drops,
+// which the caller then leaves out of its own deletions.
+function importEdits(top: Node, lines: readonly ImportLine[], drops: readonly Node[], joined: Set<number>): readonly Edit[] {
   const imports = top.children().filter((child) => child.kind() === "import_statement");
   const fresh: ImportLine[] = [];
   const edits: Edit[] = [];
-  for (const [key, group] of Map.groupBy(lines, (line) => `${String(line.typeOnly)}\n${line.specifier}`)) {
-    const named = group.filter(({ imported }) => imported !== "default" && imported !== "*");
-    const existing = imports.find(
-      (statement) => stringText(statement.field("source") ?? statement) === group[0]?.specifier && isTypeOnly(statement) === key.startsWith("true"),
-    );
-    const list = existing?.find({ rule: { kind: "named_imports" } });
-    if (list === undefined || list === null || named.length !== group.length) {
-      fresh.push(...group);
-      continue;
-    }
-    const held = list.findAll({ rule: { kind: "import_specifier" } }).map((node) => node.text());
-    const added = named.map((line) => (line.imported === line.local ? line.local : `${line.imported} as ${line.local}`)).filter((text) => !held.includes(text));
-    if (added.length > 0) {
-      edits.push(list.replace(`{ ${[...held, ...added].join(", ")} }`));
+  for (const group of Map.groupBy(lines, (line) => `${String(line.typeOnly)}\n${line.specifier}`).values()) {
+    const wanted = unboundLines(imports, group);
+    const change = wanted.length === 0 ? "nothing" : (promotedTypeImport(imports, wanted) ?? joinedImport(imports, wanted, drops, joined));
+    if (change === null) {
+      fresh.push(...wanted);
+    } else if (change !== "nothing") {
+      edits.push(change);
     }
   }
-  if (fresh.length > 0) {
-    const last = imports.at(-1);
-    const at = last === undefined ? 0 : last.range().end.index;
-    edits.push({ startPos: at, endPos: at, insertedText: last === undefined ? `${renderImports(fresh)}\n\n` : `\n${renderImports(fresh)}` });
+  return fresh.length > 0 ? [...edits, freshImports(imports, fresh)] : edits;
+}
+
+// The lines of one module and kind still to bind: a type a value import of the module already binds arrives with it.
+function unboundLines(imports: readonly Node[], group: readonly ImportLine[]): readonly ImportLine[] {
+  if (group[0]?.typeOnly !== true) {
+    return group;
   }
-  return edits;
+  const valueBound = new Set(
+    imports
+      .filter((statement) => !isTypeOnly(statement) && fromModule(statement, group[0]?.specifier))
+      .flatMap((statement) => bindingsOf(statement).map(localOf)),
+  );
+  return group.filter(({ local }) => !valueBound.has(local));
+}
+
+// New import statements after the last import, or at the top.
+function freshImports(imports: readonly Node[], fresh: readonly ImportLine[]): Edit {
+  const last = imports.at(-1);
+  const at = last === undefined ? 0 : last.range().end.index;
+  return { startPos: at, endPos: at, insertedText: last === undefined ? `${renderImports(fresh)}\n\n` : `\n${renderImports(fresh)}` };
 }
 
 // Where arriving text goes: before the first statement past the imports that names an arriving declaration, with the
@@ -208,32 +265,52 @@ function arrivalEdit(top: Node, arrives: NonNullable<FileOrders["arrives"]>): Ed
     : { startPos: at, endPos: at, insertedText: `${arrives.text}\n\n` };
 }
 
+// This file's departures as one, read from the parse the edit pass was handed; null when nothing leaves it.
+function departureIn(top: Node, file: string, plan: string, orders: FileOrders): { readonly source: SourceFile; readonly departure: Departure } | null {
+  if (orders.departs.length === 0) {
+    return null;
+  }
+  const source = readSource(top);
+  const groups = groupsOf(readMovesFile(plan)).get(file);
+  const departures = orders.departs.map((to) =>
+    departureOf(
+      source,
+      (groups?.get(to) ?? []).map(({ row, name }) => ({ row, name })),
+    ),
+  );
+  return { source, departure: joinedDepartures(departures) };
+}
+
 function edit(top: Node, file: string, plan: string, orders: FileOrders): readonly Edit[] {
+  const leaving = departureIn(top, file, plan, orders);
+  for (const to of orders.departs) {
+    count("departed", to);
+  }
+  // A specifier inside a span the departure already deletes, such as an import only leaving text read, goes with it.
+  const departed = leaving === null ? [] : departureEdits(leaving.source, leaving.departure).filter(({ insertedText }) => insertedText === "");
+  const drops = dropped(top, file, orders.drops).filter((node) => {
+    const { start, end } = node.range();
+    return !departed.some(({ startPos, endPos }) => startPos <= start.index && end.index <= endPos);
+  });
+  // An import the departure empties may be the one a read-back name joins: the join writes the list without the
+  // departing specifiers, and the departure then leaves them to it.
+  const emptied = leaving === null ? { named: [], whole: [] } : departingImports(leaving.source, leaving.departure);
+  const departing = [...emptied.named, ...emptied.whole.flatMap((statement) => bindingsOf(statement))];
+  const joined = new Set<number>();
   const edits: Edit[] = [];
-  if (orders.departs.length > 0) {
-    const source = readSource(top);
-    const groups = groupsOf(readMovesFile(plan)).get(file);
-    for (const to of orders.departs) {
-      const moves = groups?.get(to) ?? [];
-      edits.push(
-        ...departureEdits(
-          source,
-          departureOf(
-            source,
-            moves.map(({ row, name }) => ({ row, name })),
-          ),
-        ),
-      );
-      count("departed", to);
-    }
+  // One import pass for arriving text and read-back names: two would each insert after the last import, at one offset.
+  const lines = [...(orders.arrives?.imports ?? []), ...orders.imports];
+  if (lines.length > 0) {
+    edits.push(...importEdits(top, lines, [...drops, ...departing], joined));
+  }
+  if (leaving !== null) {
+    edits.push(...departureEdits(leaving.source, leaving.departure, joined));
   }
   if (orders.arrives !== null) {
-    edits.push(...importEdits(top, orders.arrives.imports));
     edits.push(arrivalEdit(top, orders.arrives));
     count("arrived", file);
   }
-  const drops = dropped(top, file, orders.drops);
-  edits.push(...deleteMembers(drops));
+  edits.push(...deleteMembers(drops.filter((node) => !joined.has(node.id()))));
   for (const _ of drops) {
     count("dropped", file);
   }
@@ -244,7 +321,28 @@ function edit(top: Node, file: string, plan: string, orders: FileOrders): readon
       count("re-exported", file);
     }
   }
-  return edits;
+  return folded(edits);
+}
+
+// An insertion where a deletion starts, as a new import above a departing first statement, rides in that deletion:
+// commitEdits takes one edit per place.
+function folded(edits: readonly Edit[]): readonly Edit[] {
+  const deletionAt = new Map(
+    edits.filter(({ startPos, endPos, insertedText }) => endPos > startPos && insertedText === "").map((each) => [each.startPos, each] as const),
+  );
+  const riding = new Map<number, string>();
+  const rest: Edit[] = [];
+  for (const each of edits) {
+    if (each.startPos === each.endPos && each.insertedText !== "" && deletionAt.has(each.startPos)) {
+      riding.set(each.startPos, `${riding.get(each.startPos) ?? ""}${each.insertedText}`);
+    } else {
+      rest.push(each);
+    }
+  }
+  return rest.map((each) => {
+    const inserted = deletionAt.get(each.startPos) === each ? riding.get(each.startPos) : undefined;
+    return inserted === undefined ? each : { ...each, insertedText: inserted };
+  });
 }
 
 // A door barrel's new re-export statements, one per module and kind, names sorted.
@@ -271,7 +369,7 @@ const isKeyOrder = (value: unknown): value is KeyOrder =>
   isRecord(value) && typeof value["row"] === "string" && typeof value["local"] === "string" && typeof value["declares"] === "boolean";
 
 const isFileOrders = (value: unknown): value is FileOrders =>
-  isRecord(value) && Array.isArray(value["departs"]) && Array.isArray(value["drops"]) && Array.isArray(value["reexports"]);
+  isRecord(value) && Array.isArray(value["departs"]) && Array.isArray(value["imports"]) && Array.isArray(value["drops"]) && Array.isArray(value["reexports"]);
 
 const codemod: Codemod<TSX> = withCounts((root, options) => {
   const file = root.relativeFilename();
@@ -312,11 +410,12 @@ const codemod: Codemod<TSX> = withCounts((root, options) => {
 });
 
 // A departure as attached data: interfaces carry no index signature, so each field is spelled into a plain literal.
-function departureData({ rows, names, exported, text, imports, kept, shared, header, droppedImports }: Departure): TransformData {
+function departureData({ rows, names, exported, readBack, text, imports, kept, shared, header, droppedImports }: Departure): TransformData {
   return {
     rows: rows.map(({ row, refusal, detail }) => ({ row, refusal, detail })),
     names: [...names],
     exported: [...exported],
+    readBack: readBack.map(({ name, typeOnly, readers }) => ({ name, typeOnly, readers: [...readers] })),
     text,
     imports: imports.map(({ specifier, imported, local, typeOnly }) => ({ specifier, imported, local, typeOnly })),
     kept: kept.map((helper) => ({ name: helper.name, typeOnly: helper.typeOnly, exported: helper.exported })),

@@ -1,14 +1,17 @@
-// `pnpm unwired` reports a callable member only when the reference graph finds no production call of it. A planted
+// `pnpm unwired all --lenses=scan` reports a callable member only when the reference graph finds no production call of it. A planted
 // two-package tree holds one member of each shape the scan must tell apart.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { MemberScanReport } from "../../../tooling/src/unwired/index.ts";
-import { memberScanGraph } from "../../../tooling/src/unwired/index.ts";
-import { cover, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, plantedKnip, plantJudged } from "./_planted.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
 
-type Rulings = Parameters<typeof memberScanGraph>[1];
+import { cover, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, lensReport, plantedKnip, plantJudged } from "./_planted.ts";
+
+interface Rulings {
+  readonly ledger: Ledger;
+}
 const NO_RULINGS: Rulings = { ledger: [] };
 
-const memberScan = async (root: string, rulings: Rulings = NO_RULINGS): Promise<MemberScanReport> => await memberScanGraph(root, rulings, () => undefined);
+const memberScan = async (root: string, rulings: Rulings = NO_RULINGS): Promise<MemberScanReport> => await lensReport("scan", root, rulings.ledger);
 
 const rows = (report: MemberScanReport): readonly string[] =>
   report.unwired.map(({ home, member, kind, tests }) => `${home}.${member} ${kind} ${String(tests)}`).toSorted();

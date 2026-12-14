@@ -1,0 +1,12 @@
+[
+  {
+    "row": "packages/a/src/schemas/script.ts:regexScriptViewSchema",
+    "outcome": "moved",
+    "detail": ""
+  },
+  {
+    "row": "packages/a/src/view.ts:viewOf",
+    "outcome": "moved",
+    "detail": ""
+  }
+]

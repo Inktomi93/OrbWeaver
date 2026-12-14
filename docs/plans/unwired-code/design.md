@@ -56,7 +56,7 @@ tooling/src/unwired/graph/ is the one core (D357). Every verb is a query over on
 
 ## One pass for the member scan
 
-`pnpm unwired scan` is a query over the reference graph (D357): the graph's member rows whose member is callable, a method or a member whose type has a call signature, in tooling/src/unwired/graph/members.ts. A row is test-only when production never reads it and a site outside the product reads or calls it; a site outside the product that only writes it, such as a test fake, makes no row test-only. The graph is the only engine.
+`pnpm unwired all --lenses=scan` is a query over the reference graph (D357): the graph's member rows whose member is callable, a method or a member whose type has a call signature, in tooling/src/unwired/graph/members.ts. A row is test-only when production never reads it and a site outside the product reads or calls it; a site outside the product that only writes it, such as a test fake, makes no row test-only. The graph is the only engine.
 
 The graph counts two uses no name shows:
 
@@ -101,7 +101,7 @@ A key it cannot place is `unresolved` and reports in its own list. A key that la
 
 ## Procedures and routes no caller reaches
 
-`pnpm unwired procedures` (3806) lists each tRPC procedure and each HTTP route with no production caller. It writes `reports/unwired/procedures.json`.
+`pnpm unwired all --lenses=procedures` (3806) lists each tRPC procedure and each HTTP route with no production caller. It writes `reports/unwired/procedures.json`.
 
 - The verb is a query over the graph session (D357). A caller is a call in production code or in snap: the client, a plugin through the host bridge, the server itself, or snap driving the app. The graph's origin walk follows the client's proxy path to the procedure, and the query reads the role sites the build keeps for the router files. A plugin guest reaches the server through the one typed `plugin.uiHostCall` relay, so its function names are data and credit no procedure.
 - A cache key or a filter built from a procedure is no call. The verb counts only when a tRPC package declares it; a same-named method of our own is a call.
@@ -113,7 +113,7 @@ A key it cannot place is `unresolved` and reports in its own list. A key that la
 
 ## Columns nothing reads or writes
 
-`pnpm unwired columns` (`tooling/src/unwired/graph/columns.ts`) queries the reference graph for each drizzle column in `packages/db/src/schema/`. It reports a column production never reads, never writes, or neither.
+`pnpm unwired all --lenses=columns` (`tooling/src/unwired/graph/columns.ts`) queries the reference graph for each drizzle column in `packages/db/src/schema/`. It reports a column production never reads, never writes, or neither.
 
 - A select with no column list reads every column only when production reads the row by member. A whole row handed to a declared shape carries its columns, so a read of that shape's member reads the column. The column's writes do not fill the shape. `tooling/src/unwired/drizzle-rows.ts` places a row member on its column, and a mapped type over a row, such as `Omit` or `Pick`, reaches the same column.
 - Migrations, the baseline and the schema files are neither a read nor a write. The schema directory is the graph session's declaring home: a site in it gives a column it declares no role.

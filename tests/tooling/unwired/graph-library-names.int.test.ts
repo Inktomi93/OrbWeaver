@@ -2,8 +2,8 @@
 // each case reaches zod or the platform through an alias, beside a same-named member of our own that must not count.
 import { expect, test } from "@orb/testkit/tooling";
 import type { MemberBucket } from "../../../tooling/src/unwired/index.ts";
-import { MEMBER_BUCKETS, unionsGraph } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphScan, graphTree, labelsIn, ZOD_MODULE } from "./_planted.ts";
+import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
+import { GRAPH_SOURCE, graphScan, graphTree, labelsIn, lensReport, ZOD_MODULE } from "./_planted.ts";
 
 const FILE = `${GRAPH_SOURCE}/names.ts`;
 const TIMEOUT = { timeout: 120_000 };
@@ -58,7 +58,7 @@ test("an aliased z.enum and a platform membership test narrow a tuple, and same-
       ].join("\n"),
     }),
   );
-  const report = await unionsGraph(root, { ledger: [] }, () => undefined);
+  const report = await lensReport("unions", root);
   expect(report.parsed.map(({ home, member, sources }) => `${home}.${member} ${sources.join(",")}`)).toEqual([
     `TONES.warm z.enum ${FILE}:3`,
     `TONES.cold z.enum ${FILE}:3`,

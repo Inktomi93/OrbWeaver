@@ -6,8 +6,8 @@ import { createRequire } from "node:module";
 import { dirname, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { plantedTsconfig } from "@orb/testkit/tooling";
-import type { Bucket, FieldsReport, GraphScan } from "../../../tooling/src/unwired/index.ts";
-import { fieldsGraph, scanGraph } from "../../../tooling/src/unwired/index.ts";
+import type { Bucket, FieldsReport, GraphScan, LensName, LensReports } from "../../../tooling/src/unwired/index.ts";
+import { allGraph, scanGraph } from "../../../tooling/src/unwired/index.ts";
 import type { Ledger, LedgerEntry, RowEntry, RowScan } from "../../../tooling/src/unwired/ledger.ts";
 import { EVERY_SCAN } from "../../../tooling/src/unwired/ledger.ts";
 
@@ -183,6 +183,16 @@ export function graphTree(files: Readonly<Record<string, string>>, options: Grap
   };
 }
 
+/** One lens's report over the tree at `root`, as `pnpm unwired all --lenses=<name>` computes it. */
+export async function lensReport<L extends LensName>(name: L, root: string, ledger: Ledger = []): Promise<LensReports[L]> {
+  const { reports } = await allGraph({ root, ledger, log: () => undefined }, [name]);
+  const report = reports[name];
+  if (report === undefined) {
+    throw new Error(`the run held no ${name} report`);
+  }
+  return report;
+}
+
 /** Scan a planted graph tree. */
 export async function graphScan(
   plantedTree: (tree: Record<string, string>) => Promise<string>,
@@ -197,9 +207,9 @@ export async function fieldsScan(
   plantedTree: (tree: Record<string, string>) => Promise<string>,
   files: Readonly<Record<string, string>>,
   options: GraphTreeOptions = {},
-  rulings: Parameters<typeof fieldsGraph>[1] = { ledger: [] },
+  rulings: { readonly ledger: Ledger } = { ledger: [] },
 ): Promise<FieldsReport> {
-  return await fieldsGraph(await plantedTree(graphTree(files, options)), rulings, () => undefined);
+  return await lensReport("fields", await plantedTree(graphTree(files, options)), rulings.ledger);
 }
 
 /** A fields report's rows in one planted file, as `Home.member kind`, sorted. */
