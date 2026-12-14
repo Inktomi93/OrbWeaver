@@ -139,6 +139,8 @@ interface Walk {
   searched: number;
   // The lowest Tarjan index an answer leaned on since the innermost template began asking its spans.
   lowest: number;
+  // How many non-grown positions each node was searched at in this ask.
+  readonly positions: Map<string, number>;
   readonly cost: AskCost;
 }
 
@@ -196,6 +198,7 @@ const newWalk = (asked: Node): Walk => ({
   settling: null,
   searched: 0,
   lowest: Number.POSITIVE_INFINITY,
+  positions: new Map(),
   cost: { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0, set: 0, rounds: 0 },
 });
 
@@ -313,14 +316,17 @@ function endsWith(path: Path, tail: Path): boolean {
 
 const stepKey = (steps: Path): string => JSON.stringify(steps);
 
-// The most distinct grown positions, those holding a repeat, one node is searched at across every ask of a scan. A member
-// path that grows through several call sites in turn reaches grown positions without end: each growth folds only into a
-// frame entered through its own call, so the prefix in front of a repeat keeps growing, and the positions within any size
-// are exponential in it. Past this many a node answers wide at a grown position (the walk cannot say what it holds, and
-// wide claims nothing), so growth costs at most this many searches per node. A position with no repeat is one a route
-// spells, one per asking site at most, so a helper many sites ask at their own member is never bounded. Which grown
-// positions came first depends on the ask order, so only a node past the bound can answer differently in another order;
-// each such node is listed ({@link HeldTexts.boundedAt}).
+// The most positions one node is searched at. A member path that grows through several call sites in turn reaches grown
+// positions without end: each growth folds only into a frame entered through its own call, so the prefix in front of a
+// repeat keeps growing, and the positions within any size are exponential in it. Grown positions are counted per node
+// across every ask, so growth costs at most this many searches per node. A position with no repeat is not
+// always one a route spells: a branching chain of wrappers adds a member step at each layer, so one ask reaches a shared
+// node at one position per route and the count doubles per layer. Those positions are counted per node per ask: one ask
+// is bounded, while a helper many sites ask at their own member stays unbounded because each site is its own ask and
+// carries one position (`tests/tooling/unwired/graph-dom.int.test.ts`, "a keyed helper asked from hundreds of sites
+// resolves at every site, none bounded"). Per-ask counting is order-independent: no ask's bound depends on another ask.
+// Past this many a node answers wide at that position (the walk cannot say what it holds, and wide claims nothing), and
+// each bounded node is listed ({@link HeldTexts.boundedAt}).
 const POSITIONS_PER_NODE = 256;
 
 // The most texts one answer holds, and the longest text a template spells. A set a template builds texts in settles by
@@ -904,17 +910,26 @@ export class HeldTexts {
       // the search's value of a member is never read: its set's rounds compute every member afresh
       return [];
     }
-    if (isGrown(target) || extendsOpen(walk, at, target)) {
-      const searched = this.#positions.get(at) ?? 0;
-      if (searched >= POSITIONS_PER_NODE) {
-        // wide, and nothing of it kept past the walk: a settling round reads it wide as the search answered it
-        this.#bound(node);
-        walk.wide.add(key);
-        return null;
-      }
-      this.#positions.set(at, searched + 1);
+    if (this.#pastPositionBound(node, target, key, walk)) {
+      return null;
     }
     return yield* nested(this.#search(node, target, key, walk));
+  }
+
+  // Whether `node` at position `target` passed its bound, answering wide at `key`. Grown positions count per node across
+  // every ask; other positions count per node per ask (POSITIONS_PER_NODE).
+  #pastPositionBound(node: Node, target: Path, key: string, walk: Walk): boolean {
+    const at = nodeKey(node);
+    const counts = isGrown(target) || extendsOpen(walk, at, target) ? this.#positions : walk.positions;
+    const searched = counts.get(at) ?? 0;
+    if (searched >= POSITIONS_PER_NODE) {
+      // wide, and nothing of it kept past the walk: a settling round reads it wide as the search answered it
+      this.#bound(node);
+      walk.wide.add(key);
+      return true;
+    }
+    counts.set(at, searched + 1);
+    return false;
   }
 
   // An answer's key: ids of its node and its position. A grown position spells long, and the search keeps the key of
