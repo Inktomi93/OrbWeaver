@@ -59,7 +59,7 @@ test("a written data attribute a counted reader reads by name is used; an unread
 });
 
 // packages/ui/src/lib/overlay-relation.ts: a member keyed `[OVERLAY_RELATION_ATTRIBUTE]` returns the attribute its
-// callers spread onto a box, and the ui-audit walker substitutes the constant into its page script. The member is the
+// callers spread onto a box, and the ui-audit walker substitutes the constant into the page script it evaluates. The member is the
 // attribute its key's literal type names, whatever its source spells.
 test("a member keyed by a constant is the data attribute the constant names", { timeout: 120_000 }, async ({ plantedTree }) => {
   const overlay = `${GRAPH_SOURCE}/overlay-relation.ts`;
@@ -85,9 +85,20 @@ test("a member keyed by a constant is the data attribute the constant names", { 
         'export const Row = (): unknown => <div {...declaresOverlay("row-actions-over-body")} />;',
         'export const Art = (): unknown => <div {...declaresUnread("message-controls-over-art")} />;',
       ].join("\n"),
+      [`node_modules/${RUNNER}/package.json`]: JSON.stringify({ name: RUNNER, types: "index.d.ts" }),
+      [`node_modules/${RUNNER}/index.d.ts`]: `export * from "${DRIVER}";`,
+      [`node_modules/${DRIVER}/package.json`]: JSON.stringify({ name: DRIVER, types: "index.d.ts" }),
+      [`node_modules/${DRIVER}/index.d.ts`]: "export interface Page { evaluate(script: string): Promise<unknown> }",
       "tooling/src/ui-audit/ops/walker/obscured-reach.ts": [
         'import { OVERLAY_RELATION_ATTRIBUTE } from "../../../../../packages/a/src/overlay-relation.ts";',
         `export const WALKER = \`var OVERLAY_RELATION = \${JSON.stringify(OVERLAY_RELATION_ATTRIBUTE)}; el.closest("[" + OVERLAY_RELATION + "]");\`;`,
+      ].join("\n"),
+      // the walker's fragment runs inside the page script the driver evaluates
+      "tooling/src/ui-audit/ops/walker.ts": [
+        `import type { Page } from "${RUNNER}";`,
+        'import { WALKER } from "./walker/obscured-reach.ts";',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+        "export const collect = (page: Page): Promise<unknown> => page.evaluate(`(() => {${WALKER}})()`);",
       ].join("\n"),
     },
     { jsx: true },

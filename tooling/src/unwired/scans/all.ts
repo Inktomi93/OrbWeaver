@@ -370,7 +370,9 @@ export function allGraph(ask: LensAsk, names: readonly LensName[], options: Part
   const context = contextOf(ask);
   const built: GraphOptions = { ...FRESH_BUILD, ...options };
   if (lenses.every((lens) => !lens.graph)) {
-    return worldSession(ask.root, ask.log, { profile: built.profile, heartbeatMs: built.heartbeatMs, walks }, (work) => lensesOver(asked, work, null, context));
+    return worldSession(ask.root, ask.log, { profile: built.profile, heartbeatMs: built.heartbeatMs, askOrder: built.askOrder, walks }, (work) =>
+      lensesOver(asked, work, null, context),
+    );
   }
   return session(ask.root, ask.log, { options: built, ...sitesOf(lenses), walks, hooks: DOM_BUILD }, (work) =>
     lensesOver(asked, work, lensWork(ask.root, work, { rulings: { ledger: ask.ledger }, scope: built.files, plugins: context.plugins }), context),

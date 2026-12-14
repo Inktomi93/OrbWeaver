@@ -13,7 +13,7 @@ plan: typed-enforcers
 
 ## What
 
-`pnpm brand-flow` on main reports four production cross-brand rows, all heuristic, where a branded id reaches a slot typed plain `string`:
+`pnpm unwired all --lenses=brand-flow,optional-pairs` on main reports four production cross-brand rows, all heuristic, where a branded id reaches a slot typed plain `string`:
 
 - `sessionBuild` in `packages/client/src/features/buddy/lib/den-model.ts` takes `sessionId: string`, and its two callers (`use-den-session.ts`, `den-list-surface.tsx`) pass a `BuddyBranchId`.
 - `use-rewrite-decisions.ts` (refinery) compares a plain `runId` with a `RefineryRunId`.
@@ -27,7 +27,7 @@ Law 4 of `docs/law/Spine-TypeScript-and-Patterns.md` says an id with meaning car
 
 ## Done when
 
-Each slot takes its brand: the buddy helper takes `BuddyBranchId`, and the refinery and agent-sdk comparisons compare branded values. A rerun of `pnpm brand-flow` lists none of the four rows under `crossBrand`.
+Each slot takes its brand: the buddy helper takes `BuddyBranchId`, and the refinery and agent-sdk comparisons compare branded values. A rerun of `pnpm unwired all --lenses=brand-flow,optional-pairs` lists none of the four rows under `crossBrand`.
 
 ## Evidence
 

@@ -38,19 +38,29 @@ const BOUNDS: Readonly<Record<LensName, LensBound>> = {
   columns: { requests: 0, steps: 0 },
   codes: { requests: 6, steps: 6 },
   css: { requests: 0, steps: 0 },
-  dom: { requests: 0, steps: 0 },
+  // the selector-sink pass names the member of each call that hands text: two rounds, the same at one copy and at eight
+  dom: { requests: 3, steps: 3 },
   "optional-pairs": { requests: 7, steps: 7 },
   "brand-flow": { requests: 22, steps: 22 },
 };
 
 // The rounds of the whole lens phase: the lenses that step together share rounds, so it stays near the longest lens
 // rather than the sum of them.
-const LENSES_ROUNDS = 23;
+const LENSES_ROUNDS = 25;
 
 test("no lens's compiler requests grow with the tree", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
   const costs = await lensCosts(await plantedTree(scaledLensTree(COPIES)), join(scratch, "profile"));
   expect(requestsOverBound(costs, BOUNDS)).toEqual([]);
   expect(costs.lensesStats.rounds).toBeLessThanOrEqual(LENSES_ROUNDS);
+});
+
+// The dom lens's selector-sink pass names the member of each call that hands text, in rounds of their own: the same at
+// one copy as at many.
+test("the dom lens asks the same requests at one copy as at many", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
+  const one = await lensCosts(await plantedTree(scaledLensTree(1)), join(scratch, "one"));
+  const many = await lensCosts(await plantedTree(scaledLensTree(COPIES)), join(scratch, "many"));
+  expect(one.lensStats.dom?.requests).toBeGreaterThan(0);
+  expect(many.lensStats.dom?.requests).toBe(one.lensStats.dom?.requests);
 });
 
 // The build runs each walk pass over every file in one batch, a round per hop of the pass's deepest chain, so a tree of
@@ -125,13 +135,15 @@ test("the keys walk over a clique of wrappers handing each other a key list grow
   expect(large).toBeLessThan(small * 16);
 });
 
-// The dom scan asks every held name, test id and filter of the tree in one batch each, and the held walk asks through
-// that batch, so a tree of many hooked copies takes the rounds of one hook chain.
-test("the dom scan's held-name asks take the rounds of the deepest chain, not of the files", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
+// The dom scan asks its held names, test ids and filters in pages, and the held walk asks through each page, so each
+// page takes at most the rounds of the deepest hook chain: a tree of many hooked copies takes more pages, never more
+// rounds a page.
+test("the dom scan's held-name asks take the rounds of the deepest chain a page, not of the files", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
   const few = await domRounds(await plantedTree(hookedLensTree(FEW)), join(scratch, "few"));
   const many = await domRounds(await plantedTree(hookedLensTree(MANY)), join(scratch, "many"));
-  expect(few).toBeGreaterThan(0);
-  expect(many).toBe(few);
+  expect(few.rounds).toBeGreaterThan(0);
+  expect(many.pages).toBeGreaterThan(few.pages);
+  expect(many.rounds).toBeLessThanOrEqual(many.pages * few.rounds);
 });
 
 // The fixpoint settles every copy's script reads and pushed-element links together, a round per hop of the longest

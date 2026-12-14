@@ -3,7 +3,7 @@
 // each family by verdict with its unreviewed rows grouped by the scanner's reason.
 import { expect, test } from "@orb/testkit/tooling";
 import type { Ledger, LedgerEntry, RowEntry, RunRecord, Seen } from "../../../tooling/src/unwired/ledger/ledger.ts";
-import { coverKey, EVERY_SCAN, isRowEntry, recordRun, review, splitRows } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { coverKey, EVERY_SCAN, isRowEntry, judgedCount, lostJudgements, recordRun, review, splitRows } from "../../../tooling/src/unwired/ledger/ledger.ts";
 
 const FILE = "packages/a/src/payload.ts";
 const REASON = "D266: a planted reason";
@@ -254,4 +254,30 @@ test("a complete run carries a judged unmapped verdict onto its live twins and n
   expect(entries.get(disputedTwin)).toMatchObject({ verdict: "wire" });
   // a partial run carries and drops nothing
   expect(recordRun(ledger, run(twins, false))).toMatchObject({ carried: [], dropped: [], keptUnmapped: [] });
+});
+
+// The guard a whole-tree run passes before it writes the ledger: every judged verdict it read stays judged somewhere,
+// or the run lists why it went: a carry to a twin, or an entry's last gone run. A judged unmapped key with no twin stays.
+test("recording a run loses no judged verdict, and the guard names each one a ledger would lose", () => {
+  const carried = "unmapped:healthResponseSchema.status";
+  const twin = "packages/contracts/src/diagnostics/health.ts:healthResponseSchema.status";
+  const lonely = "unmapped:WeaveGlyph.ink";
+  const gone = row("Note", "gone").key;
+  const ledger: Ledger = [
+    { ...base(carried), verdict: "deliberate", cite: REASON, reasoning: "kept", firstSeen: null, lastSeen: null },
+    { ...base(twin), verdict: "unreviewed" },
+    { ...base(lonely), verdict: "delete", item: 3742, firstSeen: null, lastSeen: null },
+    { ...base(gone), verdict: "wire", item: null, gone: { ...FIRST, movedTo: null, runs: 1 } },
+  ];
+  const recorded = recordRun(ledger, run([twin]));
+  const carriedFrom = recorded.carried.map(([from]) => ["members", from] as const);
+  expect(lostJudgements(ledger, recorded.entries, carriedFrom)).toEqual([]);
+  expect({ dropped: recorded.dropped, before: judgedCount(ledger), after: judgedCount(recorded.entries) }).toEqual({
+    dropped: [gone, carried],
+    before: 3,
+    after: 2,
+  });
+  // the control: the same ledger with the lonely judgement gone and the carry unlisted
+  const without = recorded.entries.filter(({ key }) => key !== lonely);
+  expect(lostJudgements(ledger, without, [])).toEqual([`members ${carried}`, `members ${lonely}`]);
 });

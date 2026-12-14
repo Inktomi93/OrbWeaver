@@ -6,17 +6,22 @@
 // string no site reaches is listed as unresolved and keeps its name out of every bucket. The pass reads source, so it
 // refuses a dump.
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import type { DomReport, Unresolved } from "../../../tooling/src/unwired/index.ts";
 import { OWNER_CSS_SURFACE } from "../../../tooling/src/unwired/scans/css/css.ts";
-
-import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, lensRun, WORLD } from "./_planted.ts";
+import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, lensRun, NODE_TYPES, WORLD } from "./_planted.ts";
 
 const SHEET = `${GRAPH_SOURCE}/hooks.css`;
 const TIMEOUT = { timeout: 120_000 };
 // A ceiling on the (node, position) answers one diamond level may cost: the memo answers each level's calls once.
 const STEPS_PER_LEVEL = 4;
+// The steps the trace reader's scan takes with its walk bounded per node: about 8,200 today.
+const TRACE_STEPS = 20_000;
+// The steps the field-path ring's scan takes with its texts bounded and its asks paged: about 5,000 today, and about
+// 23,000 when every ask runs in one batch.
+const RING_STEPS = 10_000;
 // A ceiling on the (node, position) answers one list element may cost.
 const STEPS_PER_LIST = 8;
 
@@ -37,6 +42,11 @@ const DRIVER_TYPES = [
   "  getByTestId(id: string): Locator;",
   "  locator(selector: string): Locator;",
   "  evaluate<A>(fn: (arg: A) => unknown, arg: A): Promise<unknown>;",
+  "  evaluate(script: string): Promise<unknown>;",
+  "  addInitScript(script: string | { content?: string; path?: string }): Promise<void>;",
+  "}",
+  "export interface CDPSession {",
+  "  send(method: string, params?: object): Promise<unknown>;",
   "}",
 ].join("\n");
 const MATCHERS = "playwright";
@@ -48,8 +58,25 @@ const RUNNER_TYPES = [`export * from "${DRIVER}";`, `export * from "${MATCHERS}"
 
 const owner = (lines: readonly string[]): string => [...lines, "export const OWNER_CSS_SURFACE = [];"].join("\n");
 
-async function dom(plantedTree: (tree: Record<string, string>) => Promise<string>, files: Readonly<Record<string, string>>): Promise<DomReport> {
-  const root = await plantedTree(
+// Every case runs its held asks forward and reversed and gets the same answers: no answer may depend on the asks that
+// ran before it.
+async function dom(plantedTree: (tree: Record<string, string>) => Promise<string>, files: Readonly<Record<string, string>>): ReturnType<typeof lensRun<"dom">> {
+  const root = await domRoot(plantedTree, files);
+  const forward = await lensRun("dom", root);
+  const reversed = await lensRun("dom", root, { options: { profile: null, askOrder: "reversed" } });
+  expect(answersOf(reversed)).toEqual(answersOf(forward));
+  return forward;
+}
+
+const answersOf = ({ buckets, rows, unresolved, bounded }: DomReport): Pick<DomReport, "buckets" | "rows" | "unresolved" | "bounded"> => ({
+  buckets,
+  rows,
+  unresolved,
+  bounded,
+});
+
+async function domRoot(plantedTree: (tree: Record<string, string>) => Promise<string>, files: Readonly<Record<string, string>>): Promise<string> {
+  return await plantedTree(
     graphTree(
       {
         // The merged program takes its options from the browser world's config.
@@ -69,7 +96,6 @@ async function dom(plantedTree: (tree: Record<string, string>) => Promise<string
       { jsx: true },
     ),
   );
-  return await lensRun("dom", root);
 }
 
 // Where each unresolved mention sits; its reason is the pass's own wording, which a case does not pin.
@@ -221,19 +247,41 @@ test("a written data-* attribute no product or snap read reaches is reported, a 
 });
 
 // D357: a ui-audit page script runs in the real app, as snap's do, and names an attribute by substituting the product's
-// constant into its source. The same template under other tooling is no page script and reads nothing.
+// constant into its source. The same template under other tooling is no page script and reads nothing, and neither is
+// a ui-audit template whose text no in-page call runs: it runs in Node.
 test("a ui-audit page script that substitutes an attribute's name reads it; the same template elsewhere reads nothing", TIMEOUT, async ({ plantedTree }) => {
-  const script = (name: string): string => `export const SCRIPT = \`var NAME = \${JSON.stringify(${name})}; root.closest("[" + NAME + "]");\`;`;
+  const script = (name: string): string =>
+    [
+      `import type { Page } from "${RUNNER}";`,
+      `export const SCRIPT = \`var NAME = \${JSON.stringify(${name})}; root.closest("[" + NAME + "]");\`;`,
+      "export const run = (page: Page): Promise<unknown> => page.evaluate(SCRIPT);",
+    ].join("\n");
   const report = await dom(plantedTree, {
     [`${GRAPH_SOURCE}/marks.tsx`]: [
       'export const AUDITED = "data-audited";',
       'export const PROBED = "data-probed";',
-      "export const Marks = () => <div {...{ [AUDITED]: 1, [PROBED]: 1 }} />;",
+      'export const BUILT = "data-built";',
+      'export const LOGGED = "data-logged";',
+      "export const Marks = () => <div {...{ [AUDITED]: 1, [PROBED]: 1, [BUILT]: 1, [LOGGED]: 1 }} />;",
     ].join("\n"),
     "tooling/src/ui-audit/ops/walker.ts": ['import { AUDITED } from "../../../../packages/a/src/marks.tsx";', script("AUDITED")].join("\n"),
     "tooling/src/probe-script.ts": ['import { PROBED } from "../../packages/a/src/marks.tsx";', script("PROBED")].join("\n"),
+    // the script reaches the driver through a builder's return and a runner's parameter
+    "tooling/src/ui-audit/ops/built.ts": [
+      `import type { Page } from "${RUNNER}";`,
+      'import { BUILT } from "../../../../packages/a/src/marks.tsx";',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "const built = (name: string): string => `root.closest(${JSON.stringify(name)})`;",
+      "const runScript = (page: Page, source: string): Promise<unknown> => page.evaluate(source);",
+      "export const go = (page: Page): Promise<unknown> => runScript(page, built(BUILT));",
+    ].join("\n"),
+    "tooling/src/ui-audit/ops/log.ts": [
+      'import { LOGGED } from "../../../../packages/a/src/marks.tsx";',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "export const logged = (count: number): string => `${String(count)} rows carry ${JSON.stringify(LOGGED)}`;",
+    ].join("\n"),
   });
-  expect(report.buckets["dom-attr-unread"]).toEqual([`data-probed ${GRAPH_SOURCE}/marks.tsx:3`]);
+  expect(report.buckets["dom-attr-unread"]).toEqual([`data-logged ${GRAPH_SOURCE}/marks.tsx:5`, `data-probed ${GRAPH_SOURCE}/marks.tsx:5`]);
 });
 
 test(
@@ -1365,6 +1413,497 @@ test("a set whose member falls back when a read turns wide settles by its rounds
       expect(names(report.buckets["dom-value-unread"])).toEqual(["data-testid=id-h", "data-testid=id-obj"]);
     }
   }
+});
+
+// snap's React trace reader (tooling/src/snap/lib/react-profile-trace.ts): a page-script template's spans are held
+// names, and `args` reaches `recordOf`'s parameter through three call sites, each adding its own member step. The
+// parameter's position grows through them in turn, a new repeat in front of the last each time, so it never meets
+// itself. The scan ends, its walk bounded per node, and the positions past the bound answer wide.
+const traceReader = (inPage: boolean): string =>
+  [
+    ...(inPage ? [`import type { Page } from "${RUNNER}";`] : []),
+    "export function isPlainObject(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null; }",
+    "export function recordOf(value: unknown): Readonly<Record<string, unknown>> | null { return isPlainObject(value) ? value : null; }",
+    "function stringOf(value: unknown): string { return typeof value === 'string' ? value : ''; }",
+    `export function rows(events: readonly unknown[]${inPage ? ", page: Page" : ""}): string[] {`,
+    "  const out: string[] = [];",
+    "  const origin = events.map(recordOf).find((event) => event?.['name'] === 'T' && recordOf(recordOf(event['args'])?.['data'])?.['wallTime'] !== undefined);",
+    "  const originData = recordOf(recordOf(origin?.['args'])?.['data']);",
+    "  out.push(stringOf(originData?.['x']));",
+    "  for (const raw of events) {",
+    "    const event = recordOf(raw);",
+    "    if (event === null) { continue; }",
+    "    const name = stringOf(event['name']);",
+    "    const args = recordOf(event['args']);",
+    "    const data = recordOf(args?.['data']);",
+    "    const message = stringOf(data?.['message']);",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+    "    const detailText = `${name} ${message} ${JSON.stringify(args ?? {})}`;",
+    inPage ? "    void page.evaluate(detailText);" : "    if (!detailText.includes('Components')) { continue; }",
+    "    out.push(name);",
+    "  }",
+    "  return out;",
+    "}",
+  ].join("\n");
+
+// A DevTools session's script commands run their script parameter in the page: `Runtime.evaluate`'s expression and
+// `Runtime.callFunctionOn`'s function. Another command's parameter, and a script command sent on a session of our own,
+// run nothing there.
+test("a template a DevTools session's script command runs in the page reads the names it substitutes", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/cdp.tsx`]: [
+      'export const EVALUATED = "data-evaluated";',
+      'export const CALLED = "data-called-on";',
+      'export const NAVIGATED = "data-navigated";',
+      'export const OWN = "data-own-session";',
+      "export const Marks = () => <div {...{ [EVALUATED]: 1, [CALLED]: 1, [NAVIGATED]: 1, [OWN]: 1 }} />;",
+    ].join("\n"),
+    "tooling/src/ui-audit/ops/cdp.ts": [
+      `import type { CDPSession } from "${RUNNER}";`,
+      'import { CALLED, EVALUATED, NAVIGATED, OWN } from "../../../../packages/a/src/cdp.tsx";',
+      "interface OwnSession { send(method: string, params?: object): Promise<unknown> }",
+      "export async function drive(cdp: CDPSession, own: OwnSession): Promise<void> {",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      '  await cdp.send("Runtime.evaluate", { expression: `root.closest(${JSON.stringify(EVALUATED)})`, returnByValue: true });',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      '  await cdp.send("Runtime.callFunctionOn", { functionDeclaration: `function () { return this.closest(${JSON.stringify(CALLED)}); }` });',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      '  await cdp.send("Page.navigate", { url: `/at/${JSON.stringify(NAVIGATED)}` });',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      '  await own.send("Runtime.evaluate", { expression: `root.closest(${JSON.stringify(OWN)})` });',
+      "}",
+    ].join("\n"),
+  });
+  expect(report.buckets["dom-attr-unread"]).toEqual([`data-navigated ${GRAPH_SOURCE}/cdp.tsx:5`, `data-own-session ${GRAPH_SOURCE}/cdp.tsx:5`]);
+});
+
+// The same reader twice: the Node-side one builds its detail text to filter by, so nothing is asked of it; the one
+// that runs that text in the page asks its substitutions, and those reach the growing path.
+test(
+  "a member path that grows through several call sites in turn ends, its walk bounded per node and each bounded node listed",
+  TIMEOUT,
+  async ({ plantedTree }) => {
+    const report = await dom(plantedTree, { "tooling/src/snap/lib/trace.ts": traceReader(false), "tooling/src/snap/lib/page-trace.ts": traceReader(true) });
+    const scan = report.session.scans.find(({ name }) => name === "dom");
+    expect(scan?.steps["held bounded"] ?? 0).toBeGreaterThan(0);
+    expect(report.bounded).toEqual(["tooling/src/snap/lib/page-trace.ts:3"]);
+    expect(report.counts.steps).toBeLessThan(TRACE_STEPS);
+  },
+);
+
+// The trace reader with `fields` more members read through the shared `recordOf`, each two members deep: the routes back
+// into `recordOf` through its call sites in turn spell member paths in every order of those members.
+const fieldedTrace = (fields: number): string =>
+  traceReader(true)
+    .replace(
+      "    const message = stringOf(data?.['message']);",
+      [
+        "    const message = stringOf(data?.['message']);",
+        ...Array.from({ length: fields }, (_, at) => `    out.push(stringOf(recordOf(recordOf(data?.['m${String(at)}'])?.['n'])?.['o']));`),
+      ].join("\n"),
+    )
+    .replace("JSON.stringify(args ?? {})}", `JSON.stringify(args ?? {})} ${sub("out.join(',')")}`);
+const FIELDED = 32;
+// The steps the fielded reader's scan takes: about 25,000 today.
+const FIELDED_STEPS = 60_000;
+
+test("member paths that grow through a shared helper's call sites in every order end, each widened node listed", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, { "tooling/src/snap/lib/page-trace.ts": fieldedTrace(FIELDED) });
+  expect(report.bounded.length).toBeGreaterThan(0);
+  expect(report.counts.steps).toBeLessThan(FIELDED_STEPS);
+});
+
+// One ask past the step mark prints one line of its own as it passes, naming where the ask sits and how wide its walk is.
+// The fielded reader's one page ask walks about 108,000 steps.
+const WARNED_FIELDS = 300;
+test("an ask that walks past the step mark prints one line naming it", { timeout: 300_000 }, async ({ plantedTree }) => {
+  const file = "tooling/src/snap/lib/page-trace.ts";
+  const source = fieldedTrace(WARNED_FIELDS);
+  const lines: string[] = [];
+  await lensRun("dom", await domRoot(plantedTree, { [file]: source }), { log: (line) => lines.push(line) });
+  // the ask is of the template the page runs
+  const asked = source.split("\n").findIndex((line) => line.includes("const detailText")) + 1;
+  const warned = lines.filter((line) => line.startsWith("watch held ask over "));
+  expect(warned).toHaveLength(1);
+  expect(warned[0]).toMatch(new RegExp(`^watch held ask over steps=\\d+ at=${file}:${String(asked)} open=\\d+ set=\\d+$`, "u"));
+});
+
+// The verb lists each bounded node as a row of its own, so a widened row can be traced from the run's output.
+test("the dom lens prints a bounded row for each node the held walk bounded", TIMEOUT, async ({ plantedTree, runCli, scratch }) => {
+  const root = await domRoot(plantedTree, { "tooling/src/snap/lib/page-trace.ts": traceReader(true) });
+  const run = await runCli("unwired", ["all", "--lenses=dom", `--root=${root}`, `--out-dir=${scratch}`]);
+  expect(run.stdout.split("\n").filter((line) => line.startsWith("bounded\t"))).toEqual(["bounded\ttooling/src/snap/lib/page-trace.ts:3"]);
+});
+
+// Readers that hand each other a longer path, each callee through two routes, so the path's spelling doubles every
+// round its set settles in, and many DOM queries select through the set's paths.
+const RING = 16;
+const RING_ASKS = 160;
+const ringReader = (at: number): string =>
+  [
+    `export function read${String(at)}(value: unknown, field: string): void {`,
+    "  hub(field);",
+    ...[1, 2].map((hop) => {
+      const next = String((at + hop) % RING);
+      return `  if (cond) { read${next}(value, \`\${field}.k${String(at)}\`); }`;
+    }),
+    "}",
+  ].join("\n");
+const FIELD_RING = [
+  'import type { El } from "./el.ts";',
+  "declare const cond: boolean;",
+  "declare const root: El;",
+  ...Array.from({ length: RING }, (_, at) => ringReader(at)),
+  ...Array.from(
+    { length: RING_ASKS },
+    (_, at) => `export function note${String(at)}(field: string): void { root.querySelector(\`\${field}[${String(at)}]\`); }`,
+  ),
+  "function hub(field: string): void {",
+  ...Array.from({ length: RING_ASKS }, (_, at) => `  note${String(at)}(field);`),
+  "}",
+  'export const start = (value: unknown): void => read0(value, "data");',
+].join("\n");
+
+test("a set whose templates double their spelling every round settles within a step bound, each widened template listed", TIMEOUT, async ({ plantedTree }) => {
+  const file = `${GRAPH_SOURCE}/fields.ts`;
+  const report = await dom(plantedTree, { [file]: FIELD_RING });
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the planted path template the readers hand on.
+  const growing = FIELD_RING.split("\n").flatMap((line, at) => (line.includes("`${field}.k") ? [`${file}:${String(at + 1)}`] : []));
+  expect(nonEmpty(report.bounded).filter((at) => !growing.includes(at))).toEqual([]);
+  expect(report.counts.steps).toBeLessThan(RING_STEPS);
+});
+
+// Every form a page script's text takes on its way to the driver: each substitutes its own product name, so a form the
+// reach misses leaves its name read by nothing. A page typed by its shape is no driver's, so its script runs nothing.
+// The script each form carries, spelled by parts so this file holds no template source: TPL is a template that
+// substitutes N into a script, SPAN one that is only that substitution.
+const TPL = ["`x(", "$", "{JSON.stringify(N)})`"].join("");
+const SPAN = ["`", "$", "{JSON.stringify(N)}`"].join("");
+const PAGE_SCRIPT_FORMS: Readonly<Record<string, readonly string[]>> = {
+  constant: ["const S = TPL;", "export const go = (page: Page) => page.evaluate(S);"],
+  joinHelper: [
+    "const joinLines = (parts: readonly string[]): string => parts.join('\\n');",
+    "export const go = (page: Page) => page.evaluate(joinLines([TPL, 'y']));",
+  ],
+  objectMember: ["const JOB = { script: TPL };", "export const go = (page: Page) => page.evaluate(JOB.script);"],
+  parameterMember: [
+    "interface Job { readonly script: string }",
+    "const run = (page: Page, job: Job) => page.evaluate(job.script);",
+    "export const go = (page: Page) => run(page, { script: TPL });",
+  ],
+  cdpShorthand: ["export const go = (cdp: CDPSession) => { const expression = TPL; return cdp.send('Runtime.evaluate', { expression }); };"],
+  initShorthand: ["export const go = (page: Page) => { const content = TPL; return page.addInitScript({ content }); };"],
+  pushJoin: ["export const go = (page: Page) => { const lines: string[] = []; lines.push(TPL); return page.evaluate(lines.join('\\n')); };"],
+  classField: [
+    "class Probe { readonly script = TPL; run(page: Page) { return page.evaluate(this.script); } }",
+    "export const go = (page: Page) => new Probe().run(page);",
+  ],
+  getter: ["const SCRIPTS = { get probe(): string { return TPL; } };", "export const go = (page: Page) => page.evaluate(SCRIPTS.probe);"],
+  letAssign: ["export const go = (page: Page) => { let s = ''; s = TPL; return page.evaluate(s); };"],
+  plusAssign: ["export const go = (page: Page) => { let s = 'a;'; s += TPL; return page.evaluate(s); };"],
+  replaceArg: ["export const go = (page: Page) => page.evaluate('x(__N__)'.replace('__N__', SPAN));"],
+  concatArg: ["export const go = (page: Page) => page.evaluate('a;'.concat(TPL));"],
+  stringCall: ["export const go = (page: Page) => page.evaluate(String(TPL));"],
+  stringRaw: ["export const go = (page: Page) => page.evaluate(String.rawTPL);"],
+  newFunction: ["export const go = (page: Page) => page.evaluate(new Function(TPL) as () => unknown, undefined);"],
+  cdpCommandConstant: ["const EVAL = 'Runtime.evaluate';", "export const go = (cdp: CDPSession) => cdp.send(EVAL, { expression: TPL });"],
+  conditionalObject: ["export const go = (page: Page, b: boolean) => page.addInitScript(b ? { content: TPL } : { path: 'p.js' });"],
+  spreadArguments: ["const args = [TPL] as const;", "export const go = (page: Page) => page.evaluate(...args);"],
+  structural: ["export const go = (page: { evaluate(script: string): Promise<unknown> }) => page.evaluate(TPL);"],
+};
+
+test("a page script's text reaches the driver through every form it takes", TIMEOUT, async ({ plantedTree }) => {
+  const forms = Object.keys(PAGE_SCRIPT_FORMS);
+  const constant = (form: string): string => form.toUpperCase();
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/forms.tsx`]: [
+      ...forms.map((form) => `export const ${constant(form)} = "data-${form.toLowerCase()}";`),
+      `export const Forms = () => <div {...{ ${forms.map((form) => `[${constant(form)}]: 1`).join(", ")} }} />;`,
+    ].join("\n"),
+    ...Object.fromEntries(
+      forms.map((form) => [
+        `tooling/src/ui-audit/ops/${form}.ts`,
+        [
+          `import type { CDPSession, Page } from "${RUNNER}";`,
+          `import { ${constant(form)} as N } from "../../../../packages/a/src/forms.tsx";`,
+          ...(PAGE_SCRIPT_FORMS[form] ?? []).map((line) => line.replaceAll("TPL", TPL).replaceAll("SPAN", SPAN)),
+        ].join("\n"),
+      ]),
+    ),
+  });
+  expect(names(report.buckets["dom-attr-unread"])).toEqual(["data-structural"]);
+});
+
+// A template is read for the names it selects only when its text reaches something that takes selector or CSS text: a
+// DOM query, a CSS reader of the house, a frame document, a `.css` file. A server codec's bracketed field path in an
+// error, and a JSON report's, reach none, so the names they spell are read by nothing.
+test("a template asks only when its text reaches a selector or CSS sink", TIMEOUT, async ({ plantedTree }) => {
+  const sunk = ["codec", "client", "validated", "hooks", "dead", "srcdoc", "token", "reported"] as const;
+  const constant = (name: string): string => name.toUpperCase();
+  const marks = `${GRAPH_SOURCE}/marks.tsx`;
+  const from = (depth: string): string => `import { ${sunk.map(constant).join(", ")} } from "${depth}a/src/marks.tsx";`;
+  const report = await dom(plantedTree, {
+    ...NODE_TYPES,
+    [marks]: [
+      ...sunk.map((name) => `export const ${constant(name)} = "data-${name}";`),
+      `export const Marks = () => <div {...{ ${sunk.map((name) => `[${constant(name)}]: 1`).join(", ")} }} />;`,
+    ].join("\n"),
+    "packages/server/src/codec.ts": [
+      from("../../"),
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "export function refuse(field: string): never { throw new Error(`${field}[${CODEC}] is not a list`); }",
+      'export const check = (): never => refuse("items");',
+    ].join("\n"),
+    "packages/kit/src/css-validate/index.ts": "export function validateThemeCss(css: string): readonly string[] { return [css]; }",
+    "packages/client/src/owner-css/scan.ts": "export function scanHooks(css: string): readonly string[] { return [css]; }",
+    "packages/kit/src/dead-css/index.ts": "export function classTokensInSelector(selector: string): string[] { return [selector]; }",
+    "packages/ui/src/content/sandbox-frame/srcdoc.ts":
+      "export function buildSrcDoc(params: { readonly html: string; readonly css: string | undefined }): string { return params.html; }",
+    [`${GRAPH_SOURCE}/uses.ts`]: [
+      '/// <reference types="node" />',
+      'import { writeFileSync } from "node:fs";',
+      'import type { El } from "./el.ts";',
+      'import { validateThemeCss } from "../../kit/src/css-validate/index.ts";',
+      'import { classTokensInSelector } from "../../kit/src/dead-css/index.ts";',
+      'import { scanHooks } from "../../client/src/owner-css/scan.ts";',
+      'import { buildSrcDoc } from "../../ui/src/content/sandbox-frame/srcdoc.ts";',
+      from("../../"),
+      'const THEME_CSS = "dist/theme.css";',
+      "export function use(root: El): void {",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "  root.querySelector(`[${CLIENT}]`);",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "  validateThemeCss(`[${VALIDATED}] { color: red; }`);",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "  scanHooks(`[${HOOKS}] { color: red; }`);",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "  classTokensInSelector(`[${DEAD}]`);",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      '  buildSrcDoc({ html: "", css: `[${SRCDOC}] { color: red; }` });',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "  writeFileSync(THEME_CSS, `[${TOKEN}] { --x: 1; }`);",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      '  writeFileSync("dist/report.json", `[${REPORTED}]`);',
+      "}",
+    ].join("\n"),
+  });
+  expect(names(report.buckets["dom-attr-unread"])).toEqual(["data-codec", "data-reported"]);
+});
+
+// The card and plugin frames' document: its CSS is a selector sink, and the keys of its root attributes are set on the
+// frame's root, where the card's own CSS reads them. A key the host writes but never hands a frame is read by nothing.
+test("a frame document reads the selectors in its CSS and the attributes the host hands its root", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    "packages/kit/src/card-frame/index.ts": [
+      "export interface CardFrameContent {",
+      "  readonly html: string;",
+      "  readonly css: string | undefined;",
+      "  readonly rootAttributes: Readonly<Record<string, string>> | undefined;",
+      "}",
+      "export function buildCardFrameDocument(content: CardFrameContent): string { return content.html; }",
+    ].join("\n"),
+    [`${GRAPH_SOURCE}/frame.tsx`]: [
+      'import { buildCardFrameDocument } from "../../kit/src/card-frame/index.ts";',
+      'const FRAME_CSS = "data-frame-css";',
+      'const OPEN_PANELS = "data-open-panels";',
+      'const UNHANDED = "data-unhanded";',
+      "export const Marked = () => <div {...{ [FRAME_CSS]: 1, [UNHANDED]: 1 }} />;",
+      "export function frame(panels: string): string {",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      '  return buildCardFrameDocument({ html: "", css: `[${FRAME_CSS}] { color: red; }`, rootAttributes: { [OPEN_PANELS]: panels } });',
+      "}",
+    ].join("\n"),
+  });
+  expect(names(report.buckets["dom-attr-unread"])).toEqual(["data-unhanded"]);
+});
+
+// The shapes the held walk bounded most on the real tree, one each where it lives: an ESLint selector, a value join,
+// a serving tag, a codec's field path, a HAR path a recursion hands on, a manifest path and the JSON written from it.
+// None reaches a selector or CSS sink, so none is asked; the one DOM query beside them is.
+const sub = (name: string): string => ["$", "{", name, "}"].join("");
+const UNSUNK_SHAPES: Readonly<Record<string, readonly string[]>> = {
+  "tooling/src/eslint/selector.ts": [
+    'const ERRORS = "Error";',
+    `export const rule = { selector: \`Property[key.name='cause'] > NewExpression[callee.name=${sub("ERRORS")}]\` };`,
+    `export const visitors = { [\`CallExpression[callee.name=${sub("ERRORS")}]\`]: (): void => undefined };`,
+  ],
+  "tooling/src/eslint/static-values.ts": [
+    `export const joined = (left: string | number, right: string | number): string | number => typeof left === "number" && typeof right === "number" ? left + right : \`${sub("left")}${sub("right")}\`;`,
+    'export const twice = (value: string): string | number => joined(joined(value, "a"), joined("b", value));',
+  ],
+  "packages/inference/src/capability/sources/serving-tags.ts": [
+    'const SEPARATOR = ":";',
+    "export const tags = (prefix: string, budgets: Readonly<Record<string, number>>): Record<string, number> =>",
+    `  Object.fromEntries(Object.entries(budgets).map(([tag, window]) => [\`${sub("prefix")}${sub("SEPARATOR")}${sub("tag")}\`, window]));`,
+  ],
+  "packages/server/src/domain/character/codec/index.ts": [
+    "export function slots(entries: readonly unknown[], field: string): { readonly at: string; readonly entry: unknown }[] {",
+    `  return entries.map((entry, i) => ({ at: \`${sub("field")}.entries[${sub("String(i)")}]\`, entry }));`,
+    "}",
+    'export const book = (entries: readonly unknown[]): readonly string[] => slots(entries, "data").map(({ at }) => at);',
+  ],
+  "tooling/src/snap/lib/har-redaction.ts": [
+    "const bounded = (value: string, path: string): string => (value.length > 8 ? path : value);",
+    "export function redact(items: readonly { readonly name: string; readonly items: readonly never[] }[], path: string): string[] {",
+    `  return items.flatMap((item, index) => [bounded(item.name, \`${sub("path")}[${sub("index")}].name\`), ...redact(item.items, \`${sub("path")}[${sub("index")}]\`)]);`,
+    "}",
+  ],
+  "tooling/src/snap/ops/manifest.ts": [
+    '/// <reference types="node" />',
+    'import { writeFileSync } from "node:fs";',
+    "export function collect(value: unknown, path: string, out: string[]): void {",
+    `  if (Array.isArray(value)) { value.forEach((member: unknown, index: number) => { collect(member, \`${sub("path")}[${sub("String(index)")}]\`, out); }); }`,
+    "  out.push(path);",
+    "}",
+    `export const write = (path: string, safe: unknown): void => { writeFileSync(path, \`${sub("JSON.stringify(safe, null, 2)")}\\n\`, "utf8"); };`,
+    'export const run = (): void => { const out: string[] = []; collect([], "manifest", out); write("manifest.json", out); };',
+  ],
+};
+
+const QUERY = [
+  'import type { El } from "./el.ts";',
+  'const QUERIED = "data-queried";',
+  "export const Marked = () => <div {...{ [QUERIED]: 1 }} />;",
+  `export const find = (root: El): unknown => root.querySelector(\`[${sub("QUERIED")}]\`);`,
+].join("\n");
+
+test("a template that reaches no selector or CSS sink is asked nothing, whatever shape its text takes", TIMEOUT, async ({ plantedTree }) => {
+  const asked = async (files: Readonly<Record<string, string>>): Promise<number | undefined> => {
+    const report = await dom(plantedTree, { ...NODE_TYPES, [`${GRAPH_SOURCE}/query.tsx`]: QUERY, ...files });
+    expect(report.buckets["dom-attr-unread"]).toEqual([]);
+    return report.session.scans.find(({ name }) => name === "dom")?.steps["held asks"];
+  };
+  const control = await asked({});
+  expect(control).toBeGreaterThan(0);
+  expect(await asked(Object.fromEntries(Object.entries(UNSUNK_SHAPES).map(([file, lines]) => [file, lines.join("\n")])))).toBe(control);
+});
+
+// Many copies of the shapes the walk bounds: what it keeps for every ask grows with the positions it met, held once
+// each, never with the answers that reach them, and a position past its node's bound keeps nothing.
+const BOUNDED_COPIES = 8;
+async function keptOf(plantedTree: (tree: Record<string, string>) => Promise<string>, copies: number): Promise<number> {
+  const files: Record<string, string> = {};
+  for (let at = 0; at < copies; at += 1) {
+    files[`tooling/src/snap/lib/page-trace${String(at)}.ts`] = traceReader(true);
+    files[`${GRAPH_SOURCE}/fields${String(at)}.ts`] = FIELD_RING;
+  }
+  const report = await dom(plantedTree, files);
+  const scan = report.session.scans.find(({ name }) => name === "dom");
+  expect(report.bounded.length).toBeGreaterThanOrEqual(copies);
+  return scan?.steps["held kept"] ?? 0;
+}
+
+test("what the held walk keeps over many bounded copies stays near what one copy keeps", { timeout: 300_000 }, async ({ plantedTree }) => {
+  const one = await keptOf(plantedTree, 1);
+  const many = await keptOf(plantedTree, BOUNDED_COPIES);
+  expect(one).toBeGreaterThan(0);
+  expect(many).toBeLessThan(2 * one);
+});
+
+// Card CSS reaches the frame through a component's props: a JSX attribute hands its value to the prop the component
+// reads, by destructuring or by a member of its props, the same as a call argument.
+test("a frame document reads the CSS a JSX attribute hands the component that builds it", TIMEOUT, async ({ plantedTree }) => {
+  const span = (name: string): string => ["`[$", "{", name, "}] { color: red; }`"].join("");
+  const report = await dom(plantedTree, {
+    "packages/kit/src/card-frame/index.ts": [
+      "export interface CardFrameContent {",
+      "  readonly html: string;",
+      "  readonly css: string | undefined;",
+      "}",
+      "export function buildCardFrameDocument(content: CardFrameContent): string { return content.html; }",
+    ].join("\n"),
+    [`${GRAPH_SOURCE}/frame.tsx`]: [
+      'import { buildCardFrameDocument } from "../../kit/src/card-frame/index.ts";',
+      'const DESTRUCTURED = "data-destructured";',
+      'const MEMBER = "data-member";',
+      'const UNFRAMED = "data-unframed";',
+      "export const Marked = () => <div {...{ [DESTRUCTURED]: 1, [MEMBER]: 1, [UNFRAMED]: 1 }} />;",
+      'const Frame = ({ css }: { css: string }) => <iframe srcDoc={buildCardFrameDocument({ html: "", css })} />;',
+      'function Sheet(props: { css: string; label: string }) { return <iframe title={props.label} srcDoc={buildCardFrameDocument({ html: "", css: props.css })} />; }',
+      `export const Card = () => <><Frame css={${span("DESTRUCTURED")}} /><Sheet css={${span("MEMBER")}} label={${span("UNFRAMED")}} /></>;`,
+    ].join("\n"),
+  });
+  expect(names(report.buckets["dom-attr-unread"])).toEqual(["data-unframed"]);
+});
+
+// A hook the owner-CSS surface publishes is the owner's CSS's to read: a template that spells it but reaches no sink
+// leaves it in its owner-CSS bucket, never among the unread.
+test("a published owner-CSS hook no code reads stays in its owner-CSS bucket", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [SHEET]: ".shell-pane { color: red; }",
+    [OWNER_CSS_SURFACE]: owner([
+      'export const OWNER_CSS_SHELL_CLASSES = ["shell-pane"] as const;',
+      'export const OWNER_CSS_APPEARANCE_ATTRIBUTES = [{ "name": "data-surface-grain", "values": ["on"] }] as const;',
+    ]),
+    [`${GRAPH_SOURCE}/surface.tsx`]: [
+      'const GRAIN = "data-surface-grain";',
+      'export const Root = () => <div {...{ [GRAIN]: "on" }} />;',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "export const describe = (): string => `the root carries [${GRAIN}]`;",
+    ].join("\n"),
+  });
+  expect(names(report.buckets["dom-attr-owner-css-only"])).toEqual(["data-surface-grain"]);
+  expect(report.buckets["css-class-owner-css-only"]).toEqual([`${SHEET}:.shell-pane`]);
+  expect(report.buckets["dom-attr-unread"]).toEqual([]);
+});
+
+// Keyed helpers asked from more sites than the grown-position bound: each site asks the helper's body at its own member,
+// a position a route spells, so none is bounded and every site resolves.
+test("a keyed helper asked from hundreds of sites resolves at every site, none bounded", TIMEOUT, async ({ plantedTree }) => {
+  const sites = 300;
+  const keys = Array.from({ length: sites }, (_, at) => `k${String(at)}`);
+  const record = (prefix: string): string => `{ ${keys.map((key) => `${key}: "${prefix}-${key}"`).join(", ")} }`;
+  const report = await dom(plantedTree, {
+    [SHEET]: [...keys.flatMap((key) => [`[data-p-${key}] { color: red; }`, `[data-r-${key}] { color: red; }`]), "[data-dead] { color: red; }"].join("\n"),
+    [`${GRAPH_SOURCE}/names.ts`]: [
+      `export const PICKED = ${record("data-p")};`,
+      "export function pick<K extends keyof typeof PICKED>(key: K): (typeof PICKED)[K] { return PICKED[key]; }",
+      `export const HANDED = ${record("data-r")};`,
+      `const IDS = ${record("t")};`,
+      "export function tid(key: keyof typeof IDS): string { return IDS[key]; }",
+    ].join("\n"),
+    [`${GRAPH_SOURCE}/stamp.ts`]: [
+      'import type { El } from "./el.ts";',
+      'import { HANDED, pick } from "./names.ts";',
+      "export function stamp(el: El): void {",
+      ...keys.map((key) => `  el.setAttribute(pick("${key}"), "");`),
+      "}",
+      "function stampAll(el: El, names: Record<string, string>): void {",
+      ...keys.map((key) => `  el.setAttribute(names["${key}"] ?? "", "");`),
+      "}",
+      "export const go = (el: El): void => stampAll(el, HANDED);",
+    ].join("\n"),
+    [`${GRAPH_SOURCE}/rows.tsx`]: [
+      'import { tid } from "./names.ts";',
+      ...keys.map((key) => `export const R${key} = () => <div data-testid={tid("${key}")} />;`),
+    ].join("\n"),
+    "tests/a/rows.test.ts": [
+      `import type { Page } from "${RUNNER}";`,
+      'import { tid } from "../../packages/a/src/names.ts";',
+      "export function look(page: Page): void {",
+      ...keys.map((key) => `  page.getByTestId(tid("${key}"));`),
+      "}",
+    ].join("\n"),
+  });
+  expect(placed(report.unresolved)).toEqual([]);
+  expect(report.bounded).toEqual([]);
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+  expect(report.buckets["dom-value-unread"]).toEqual([]);
+});
+
+// A name more callers hand than one answer holds is wide past the bound, and the node it is wide at is listed.
+test("an answer past its text bound is wide, and its node listed", TIMEOUT, async ({ plantedTree }) => {
+  const callers = 1100;
+  const file = `${GRAPH_SOURCE}/many.ts`;
+  const report = await dom(plantedTree, {
+    [file]: [
+      'import type { El } from "./el.ts";',
+      "export const read = (el: El, name: string): string | null => el.getAttribute(name);",
+      "declare const el: El;",
+      ...Array.from({ length: callers }, (_, at) => `read(el, "data-f${String(at)}");`),
+    ].join("\n"),
+  });
+  expect(report.bounded).toEqual([`${file}:2`]);
 });
 
 // `h`'s template reads `k`, which the set reached once already: the second read leans on the set through an answer

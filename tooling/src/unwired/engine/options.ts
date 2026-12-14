@@ -12,6 +12,11 @@ export type GraphLog = (line: string) => void;
 export const ABLATIONS = ["literal-keys", "escape", "zod-twins", "spelling"] as const;
 export type Ablation = (typeof ABLATIONS)[number];
 
+/** The orders the held asks can run in. A reversed run diffed against a forward one lists every answer that depends on
+ *  the order its asks ran in. */
+export const ASK_ORDERS = ["forward", "reversed"] as const;
+export type AskOrder = (typeof ASK_ORDERS)[number];
+
 /** What `--profile` collects, any of them in one run: phase wall times and counts, the compiler's CPU profile, its heap profile. */
 export const PROFILES = ["wall", "cpu", "heap", "gc"] as const;
 export type ProfileKind = (typeof PROFILES)[number];
@@ -84,6 +89,8 @@ export interface GraphOptions {
   readonly files: WalkScope;
   readonly traces: readonly Trace[];
   readonly ablate: ReadonlySet<Ablation>;
+  /** The order the held asks of the DOM pass run in. */
+  readonly askOrder: AskOrder;
   /** Where the built graph is written for a later `from`. */
   readonly dump: string | null;
   /** A dump whose graph the run analyses instead of building one. */
@@ -104,6 +111,7 @@ export const FRESH_BUILD: GraphOptions = {
   files: null,
   traces: [],
   ablate: new Set<Ablation>(),
+  askOrder: "forward",
   dump: null,
   from: null,
   explainLost: false,

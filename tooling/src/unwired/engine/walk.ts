@@ -3,6 +3,7 @@
 import type { Node, SourceFile } from "@typescript/native/ast";
 import type { NativeWorld } from "./native.ts";
 import { eachDescendant } from "./native.ts";
+import type { AskOrder } from "./options.ts";
 
 /** A lens's share of the one walk of each merged-program file: pure Node, no compiler call. `enter` is called once per
  *  file, in the program's order, and returns the callback for every node below that file's root (parents before
@@ -21,6 +22,10 @@ export interface WalkRun {
   readonly watched: <R>(name: string, work: () => R) => R;
   /** Show `read`'s text as `name` on every heartbeat: a place a counter cannot carry. */
   readonly noted: (name: string, read: () => string) => void;
+  /** Print `line` once, as a watch line, when it happens: a heartbeat shows only the state at its beat. */
+  readonly warned: (line: string) => void;
+  /** The order a pass runs its held asks in. */
+  readonly askOrder: AskOrder;
 }
 
 /** A walk a lens rides: the build's walk where one runs, else a walk of its own over the merged program's files. */

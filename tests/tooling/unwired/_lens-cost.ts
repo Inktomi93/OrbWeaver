@@ -362,19 +362,12 @@ export function settledTree(copies: number): Readonly<Record<string, string>> {
   return { ...scaledLensTree(copies), ...Object.fromEntries(products.map((product, at) => [`${product}src/settled.ts`, settledFile(at)])) };
 }
 
-// The dom scan's end line: the scan's own rounds, its first `rounds=` field; a held gauge after it carries its own.
-const DOM_SCAN_LINE = new RegExp(`^${WATCH} scan dom end .*? rounds=(\\d+)\\b`, "v");
-
-/** The rounds the dom scan asks over the tree at `root`, read off its watch line. */
-export async function domRounds(root: string, profileDir: string): Promise<number> {
-  let rounds: number | undefined;
-  const log = (line: string): void => {
-    const [, count] = DOM_SCAN_LINE.exec(line) ?? [];
-    rounds = count === undefined ? rounds : Number(count);
-  };
-  await lensRun("dom", root, { log, options: { profile: { kinds: ["wall"], dir: profileDir } } });
-  if (rounds === undefined) {
-    throw new Error("the dom scan logged no end line");
+/** The rounds the dom scan asks over the tree at `root`, and the pages its held asks ran in. */
+export async function domRounds(root: string, profileDir: string): Promise<{ readonly rounds: number; readonly pages: number }> {
+  const report = await lensRun("dom", root, { options: { profile: { kinds: ["wall"], dir: profileDir } } });
+  const scan = report.session.scans.find(({ name }) => name === "dom");
+  if (scan === undefined) {
+    throw new Error("the dom scan kept no record");
   }
-  return rounds;
+  return { rounds: scan.rounds, pages: scan.steps["held pages"] ?? 0 };
 }

@@ -20,7 +20,7 @@ import type { WalkScope } from "./files-scope.ts";
 import type { LostBreakdown } from "./lost.ts";
 import { explainLost } from "./lost.ts";
 import type { NativeWorld, WorldStats } from "./native.ts";
-import type { Ablation, GraphLog, GraphOptions } from "./options.ts";
+import type { Ablation, AskOrder, GraphLog, GraphOptions } from "./options.ts";
 import { FRESH_BUILD, profiling } from "./options.ts";
 import { readPprof } from "./pprof.ts";
 import type { BuildMeasures, CompilerProfile, GraphProfileReport, NodeHeapProfile, ProfilePhase } from "./profile.ts";
@@ -209,6 +209,14 @@ class Session implements Disposable, AsyncDisposable {
 
   noted(name: string, read: () => string): void {
     this.#watch.note(name, read);
+  }
+
+  warned(line: string): void {
+    this.#watch.warn(line);
+  }
+
+  get askOrder(): AskOrder {
+    return this.#options.askOrder;
   }
 
   world(): NativeWorld {
@@ -546,16 +554,16 @@ export async function session<T>(
 }
 
 /** What a session that reads the merged program alone takes: the profile, and the heartbeat when not the default. */
-export type WorldOptions = Pick<GraphOptions, "profile"> & Partial<Pick<GraphOptions, "heartbeatMs">>;
+export type WorldOptions = Pick<GraphOptions, "profile"> & Partial<Pick<GraphOptions, "heartbeatMs" | "askOrder">>;
 
 /** A session for a verb that reads the merged program alone. Only the profile and the heartbeat apply: no walk is
  *  narrowed, ablated, dumped or asked why. */
 export async function worldSession<T>(
   root: string,
   log: GraphLog,
-  { profile, heartbeatMs = FRESH_BUILD.heartbeatMs, walks = [] }: WorldOptions & { readonly walks?: readonly AnyWalk[] },
+  { profile, heartbeatMs = FRESH_BUILD.heartbeatMs, askOrder = FRESH_BUILD.askOrder, walks = [] }: WorldOptions & { readonly walks?: readonly AnyWalk[] },
   use: (work: WorldWork) => T | Promise<T>,
 ): Promise<WithSession<T>> {
-  await using running = new Session(root, log, { options: { ...FRESH_BUILD, profile, heartbeatMs }, ...NO_SITES, walks });
+  await using running = new Session(root, log, { options: { ...FRESH_BUILD, profile, heartbeatMs, askOrder }, ...NO_SITES, walks });
   return await running.runOnWorld(use);
 }
