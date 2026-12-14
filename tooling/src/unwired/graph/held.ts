@@ -561,21 +561,20 @@ export class HeldTexts {
     }
   }
 
-  // A settled answer: a final one no open frame's node shares a cycle with, else a partial one this ask kept while the
-  // frame it leaned on is still open, which leans its reader on that frame. A partial answer whose frame closed was cut
-  // against a context that is gone, so it is walked afresh in the present one.
+  // A settled answer: a final one no open frame's node shares a cycle with, else a partial one this ask kept, which
+  // leans its reader on the frame it leaned on, or on no open frame once that one closed.
   #known(walk: Walk, key: string): Texts | undefined {
     const kept = this.#final.get(key);
     if (kept !== undefined && !kept.cycle.some((node) => (walk.open.get(node)?.length ?? 0) > 0)) {
       walk.cost.memoHits += 1;
       return kept.answer;
     }
+    const known = walk.answers.get(key);
     const leaned = walk.partial.get(key);
-    if (leaned === undefined || leaned === null || walk.frames[leaned.depth] !== leaned) {
-      return undefined;
+    if (leaned !== undefined) {
+      leanOn(walk, leaned !== null && walk.frames[leaned.depth] === leaned ? leaned.depth : -1);
     }
-    leanOn(walk, leaned.depth);
-    return walk.answers.get(key);
+    return known;
   }
 
   *#reach(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
