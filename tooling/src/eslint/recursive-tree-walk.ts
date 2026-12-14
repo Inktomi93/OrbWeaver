@@ -1,5 +1,5 @@
 // A syntax tree walk that recurses takes a call frame per level, and a real function body nests deeper than Node's call
-// stack. The unwired scans walk on the explicit stack of `walkTree` and `walkNodes` in tooling/src/unwired/native.ts.
+// stack. The unwired scans walk on the explicit stack of `walkTree` and `walkNodes` in tooling/src/unwired/engine/native.ts.
 // Seen: a function that hands itself to `forEachChild` or `forEachNode`, a callback handed there that calls a function
 // it sits in, and a function that calls itself on a child node: a `for...of` binding over `childrenOf(...)` or
 // `getChildren()`, or the parameter of a callback over either.
@@ -12,7 +12,7 @@ import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 const CHILD_VISITS: ReadonlySet<string> = new Set(["forEachChild", "forEachNode"]);
 const CHILD_LISTS: ReadonlySet<string> = new Set(["childrenOf", "getChildren"]);
 const MESSAGE =
-  "Walk a syntax tree with `walkTree` or `walkNodes` from tooling/src/unwired/native.ts; a recursive walk overflows the call stack on a deep body.";
+  "Walk a syntax tree with `walkTree` or `walkNodes` from tooling/src/unwired/engine/native.ts; a recursive walk overflows the call stack on a deep body.";
 
 // The name a function is called by from its own body: a declaration's id, or the binding an expression is assigned to.
 function functionName(node: TSESTree.Node): string | undefined {

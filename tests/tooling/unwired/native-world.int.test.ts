@@ -8,8 +8,7 @@ import { SyntaxKind } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { API, all } from "@typescript/native/sync";
 import { vi } from "vitest";
-import { allOf } from "../../../tooling/src/unwired/graph/resolve.ts";
-import type { CompilerEnding, CompilerStart } from "../../../tooling/src/unwired/native.ts";
+import type { CompilerEnding, CompilerStart } from "../../../tooling/src/unwired/engine/native.ts";
 import {
   COMPILER_CHANNEL,
   COMPILER_ENDING_CHANNEL,
@@ -20,7 +19,8 @@ import {
   NativeWorld,
   WalkOverflow,
   walkNodes,
-} from "../../../tooling/src/unwired/native.ts";
+} from "../../../tooling/src/unwired/engine/native.ts";
+import { allOf } from "../../../tooling/src/unwired/engine/resolve.ts";
 import { LIB, WORLD } from "./_planted.ts";
 
 const SPREADS = {

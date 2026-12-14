@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit, FIXTURE_GIT_IDENTITY } from "@orb/tooling/floor/git/git-fixture";
-import { LEDGER_FILE, readLedger, recordRun, seenAt, writeLedger } from "../../../tooling/src/unwired/ledger.ts";
-import { runJudge } from "../../../tooling/src/unwired/ledger-verbs.ts";
+import { LEDGER_FILE, readLedger, recordRun, seenAt, writeLedger } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { runJudge } from "../../../tooling/src/unwired/ledger/verbs.ts";
 
 const JUDGED = "packages/a/src/row.ts:Row.judged";
 const KEPT = "packages/a/src/row.ts:Row.kept";

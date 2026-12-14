@@ -1,8 +1,8 @@
-// The owner rulings the site-role reader and the analysis hold (tooling/src/unwired/graph/roles.ts header, analyse.ts
+// The owner rulings the site-role reader and the analysis hold (tooling/src/unwired/engine/roles.ts header, analyse.ts
 // header): a bump writes and reads only where its value is used, a logical assignment reads and writes, an escape is a
 // send that a flow carries on as a send, and what another world does to a member only annotates it.
 import { expect, test } from "@orb/testkit/tooling";
-import { OUTSIDE_NOTES } from "../../../tooling/src/unwired/graph/analyse.ts";
+import { OUTSIDE_NOTES } from "../../../tooling/src/unwired/engine/analyse.ts";
 import { GRAPH_SOURCE, graphScan, labelsIn, WORLD } from "./_planted.ts";
 
 const FILE = `${GRAPH_SOURCE}/roles.ts`;

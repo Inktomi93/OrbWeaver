@@ -8,10 +8,11 @@ import { join } from "node:path";
 import { deserialize, serialize } from "node:v8";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
+import { z } from "zod";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import type { MemoryPeaks, NodeHeapProfile } from "../../../tooling/src/unwired/graph/profile.ts";
-import { coupledSitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
-import { MEMORY_AT_FAILURE, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
+import type { MemoryPeaks, NodeHeapProfile } from "../../../tooling/src/unwired/engine/profile.ts";
+import { MEMORY_AT_FAILURE, WATCH } from "../../../tooling/src/unwired/engine/watch.ts";
+import { MERGED_CONFIG } from "../../../tooling/src/unwired/engine/worlds.ts";
 import type { Ablation, GraphOptions, GraphScan, GraphSessionReport, WithSession } from "../../../tooling/src/unwired/index.ts";
 import {
   ABLATIONS,
@@ -23,16 +24,16 @@ import {
   GRAPH_DUMP_FORMAT,
   PROFILE_PHASES,
   queryGraph,
-  scanGraph,
   trialGraph,
   verifyGraph,
 } from "../../../tooling/src/unwired/index.ts";
-import { MERGED_CONFIG } from "../../../tooling/src/unwired/worlds.ts";
+import { coupledSitesGraph } from "../../../tooling/src/unwired/questions/site-plan.ts";
 import {
   DEAD_CHANNEL_MESSAGES,
   GRAPH_SOURCE,
   graphTree,
   labelsIn,
+  lensRun,
   libraryModule,
   NODE_TYPES,
   REACT_TYPES,
@@ -116,7 +117,7 @@ test("a dumped graph read back analyses to the fresh build's buckets; a dump in 
 }) => {
   const root = await plantedTree(graphTree({ [FILE]: SESSION, [OTHER]: OTHER_SOURCE, ...FACTS }));
   const dump = join(scratch, "graph.dump");
-  const fresh = await scanGraph(root, quiet, options({ dump }));
+  const fresh = await lensRun("graph", root, { options: options({ dump }) });
   // each fact decides a bucket in the fresh build, so a dump that drops one analyses to other buckets
   expect(labelsIn(fresh, "member-write-only", OTHER)).toEqual(["Note.text"]);
   expect(labelsIn(fresh, "member-untouched", FLOW)).toEqual(["Event.extra", "Mine.other"]);
@@ -127,12 +128,19 @@ test("a dumped graph read back analyses to the fresh build's buckets; a dump in 
   expect(labelsIn(fresh, "member-untouched", UNSEEN)).toEqual(["Doc.spare"]);
   expect(labelsIn(fresh, "binding-unread", UNSEEN)).toEqual(["1 unread"]);
   expect(labelsIn(fresh, "message-receiver-unpaired", LISTENER)).toEqual(["3 worker"]);
-  const read = await scanGraph(root, quiet, options({ from: dump }));
+  const read = await lensRun("graph", root, { options: options({ from: dump }) });
   expect(read.analysis).toEqual(fresh.analysis);
   expect(read.session.from).toEqual(fresh.session.dumped);
   const stale = join(scratch, "stale.dump");
   writeFileSync(stale, serialize({ ...deserialize(readFileSync(dump)), format: GRAPH_DUMP_FORMAT + 1 }));
-  await expect(scanGraph(root, quiet, options({ from: stale }))).rejects.toThrow(String(GRAPH_DUMP_FORMAT + 1));
+  await expect(lensRun("graph", root, { options: options({ from: stale }) })).rejects.toThrow(String(GRAPH_DUMP_FORMAT + 1));
+  // a dump the previous format wrote lacks the envelope's role sites, and is refused by its format, not its shape
+  const older = join(scratch, "older.dump");
+  const envelope = Object.entries(z.record(z.string(), z.unknown()).parse(deserialize(readFileSync(dump)))).filter(([field]) => field !== "sites");
+  writeFileSync(older, serialize({ ...Object.fromEntries(envelope), format: GRAPH_DUMP_FORMAT - 1 }));
+  await expect(lensRun("graph", root, { options: options({ from: older }) })).rejects.toThrow(
+    `a graph dump in format ${String(GRAPH_DUMP_FORMAT - 1)}; this build reads format ${String(GRAPH_DUMP_FORMAT)}. Build it again with --dump.`,
+  );
 });
 
 // The side verbs read the graph `all --dump` built instead of building their own: each answers as its fresh build does,
@@ -178,7 +186,7 @@ test("census, verify, trial, the coupled site plan and a query answer from an al
 
 test("why names the site that gave each role to the asked member and to no other", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree({ [FILE]: SESSION }));
-  const scan = await scanGraph(root, quiet, options({ why: [{ kind: "member", owner: "Tag", name: "name" }] }));
+  const scan = await lensRun("graph", root, { options: options({ why: [{ kind: "member", owner: "Tag", name: "name" }] }) });
   expect(scan.session.why.map(({ member, declared, role, site }) => [member, declared, role, site])).toEqual([
     ["Tag.name", `${FILE}:1`, "write", `${FILE}:3`],
     ["Tag.name", `${FILE}:1`, "escape", `${FILE}:4`],
@@ -189,7 +197,7 @@ test("why names the site that gave each role to the asked member and to no other
 // member it came along, at the read itself; a member the record shows no read for would be kept with nothing to show why.
 test("why names a role the carry gives, so a member no bucket holds shows the read that keeps it", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree({ [FILE]: SESSION, ...FACTS }));
-  const scan = await scanGraph(root, quiet, options({ why: [{ kind: "member", owner: "User", name: "name" }] }));
+  const scan = await lensRun("graph", root, { options: options({ why: [{ kind: "member", owner: "User", name: "name" }] }) });
   const held = Object.values(scan.analysis).some((findings) => findings.some(({ label }) => label.startsWith(`${TWIN}:User.name`)));
   expect(held).toBe(false);
   expect(scan.session.why.map(({ member, role, site, via }) => [member, role, site, via])).toEqual([
@@ -212,7 +220,7 @@ const PAIR_SOURCE = [
 
 test("a zod twin pair nothing reads reports, and a carried role names where it was given", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree({ [PAIR]: PAIR_SOURCE.join("\n"), ...ZOD_MODULE }));
-  const scan = await scanGraph(root, quiet, options({ why: [{ kind: "member", owner: null, name: "chatId" }] }));
+  const scan = await lensRun("graph", root, { options: options({ why: [{ kind: "member", owner: null, name: "chatId" }] }) });
   expect(labelsIn(scan, "member-write-only", PAIR)).toEqual(["View.chatId", "View.spare"]);
   const written = PAIR_SOURCE.findIndex((line) => line.startsWith("export const toView")) + 1;
   expect(scan.session.why.map(({ member, role, site, via }) => [member, role, site, via])).toEqual([
@@ -242,7 +250,7 @@ const SINK = libraryModule(["export interface Sink { readonly kept: string }", "
 
 test("why names an opaque slot's escape at its own line, once per member, role, site and recorder", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree({ [FILE]: SESSION, [OPAQUE]: OPAQUE_SOURCE, ...SINK }));
-  const scan = await scanGraph(root, quiet, options({ why: [{ kind: "member", owner: "Item", name: "kept" }] }));
+  const scan = await lensRun("graph", root, { options: options({ why: [{ kind: "member", owner: "Item", name: "kept" }] }) });
   const rows = scan.session.why.map(({ member, role, site, via }) => [member, role, site, via.split(" ")[0]]);
   expect(rows).toEqual([
     ["Item.kept", "escape", `${OPAQUE}:6`, "escapeOf"],
@@ -280,11 +288,11 @@ const ABLATED: Readonly<Record<Ablation, AblatedReading>> = {
 
 test("each ablation turns off the one recognizer it names", { timeout: 300_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree({ [FILE]: SESSION, [OTHER]: OTHER_SOURCE, [SPELL]: SPELL_SOURCE, ...FACTS }));
-  const fresh = await scanGraph(root, quiet, options({ explainLost: true }));
+  const fresh = await lensRun("graph", root, { options: options({ explainLost: true }) });
   for (const ablation of ABLATIONS) {
     const { reading, fresh: before, ablated: after } = ABLATED[ablation];
     expect([ablation, reading(fresh)]).toEqual([ablation, before]);
-    const ablated = await scanGraph(root, quiet, options({ explainLost: true, ablate: new Set<Ablation>([ablation]) }));
+    const ablated = await lensRun("graph", root, { options: options({ explainLost: true, ablate: new Set<Ablation>([ablation]) }) });
     expect([ablation, reading(ablated)]).toEqual([ablation, after]);
     expect(ablated.session.ablated).toEqual([ablation]);
   }
@@ -292,9 +300,9 @@ test("each ablation turns off the one recognizer it names", { timeout: 300_000 }
 
 test("a --files scan builds the whole tree and reports only the rows under its prefix", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree({ [FILE]: SESSION, [OTHER]: OTHER_SOURCE }));
-  const whole = await scanGraph(root, quiet);
+  const whole = await lensRun("graph", root);
   expect(labelsIn(whole, "member-write-only", OTHER)).toEqual(["Note.text"]);
-  const filtered = await scanGraph(root, quiet, options({ files: [FILE] }));
+  const filtered = await lensRun("graph", root, { options: options({ files: [FILE] }) });
   // the build still walks both files; only the rows outside the prefix leave the report
   expect(filtered.files).toBe(2);
   expect(labelsIn(filtered, "member-write-only", OTHER)).toEqual([]);
@@ -304,10 +312,10 @@ test("a --files scan builds the whole tree and reports only the rows under its p
 test("the param-key trace names the function whose table a caller reads whole", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree({ [FILE]: SESSION }));
   const lines: string[] = [];
-  await scanGraph(root, (line) => lines.push(line), options({ traces: [{ kind: "param-key", file: GRAPH_SOURCE }] }));
+  await lensRun("graph", root, { log: (line) => lines.push(line), options: options({ traces: [{ kind: "param-key", file: GRAPH_SOURCE }] }) });
   expect(lines.filter((line) => line.includes(`${FILE}:7`) && line.includes("label"))).toHaveLength(1);
   const untraced: string[] = [];
-  await scanGraph(root, (line) => untraced.push(line));
+  await lensRun("graph", root, { log: (line) => untraced.push(line) });
   expect(nonEmpty(untraced).filter((line) => !line.startsWith(WATCH))).toEqual([]);
 });
 
@@ -325,7 +333,7 @@ test("the axis trace follows one axis's values and the tv trace names each dynam
   const root = await plantedTree(graphTree({ ...tailwindVariants(), [BUTTON]: BUTTON_SOURCE }));
   const traced = async (traces: GraphOptions["traces"]): Promise<readonly string[]> => {
     const lines: string[] = [];
-    await scanGraph(root, (line) => lines.push(line), options({ traces }));
+    await lensRun("graph", root, { log: (line) => lines.push(line), options: options({ traces }) });
     return lines.filter((line) => line.startsWith("trace "));
   };
   expect(await traced([{ kind: "axis", prop: "size" }])).toEqual([
@@ -359,7 +367,7 @@ test("a compiler profile emits every phase, the world's requests, each walked fi
   const compilers = new Map<string, readonly unknown[]>();
   const nodeHeaps = new Map<string, NodeHeapProfile | null>();
   for (const kind of ["heap", "cpu"] as const) {
-    const { session } = await scanGraph(root, quiet, options({ profile: { kinds: [kind], dir: join(scratch, kind) } }));
+    const { session } = await lensRun("graph", root, { options: options({ profile: { kinds: [kind], dir: join(scratch, kind) } }) });
     const profile = session.profile;
     expect(Object.keys(profile?.phases ?? {})).toEqual([...PROFILE_PHASES]);
     expect(profile?.phases.walk).toBeGreaterThan(0);
@@ -377,12 +385,12 @@ test("a compiler profile emits every phase, the world's requests, each walked fi
   expect(nodeHeaps.get("cpu")).toBeNull();
   // a sampled cpu profile of a planted tree can hold no sample, so only the heap's allocators are asserted
   expect(compilers.get("heap")?.length).toBeGreaterThan(0);
-  expect((await scanGraph(root, quiet)).session.profile).toBeNull();
+  expect((await lensRun("graph", root)).session.profile).toBeNull();
 });
 
 test("one run profiles the compiler's cpu and heap together and reports both", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
   const root = await plantedTree(graphTree({ [FILE]: SESSION, [OTHER]: OTHER_SOURCE }));
-  const { session } = await scanGraph(root, quiet, options({ profile: { kinds: ["wall", "heap", "cpu"], dir: join(scratch, "both") } }));
+  const { session } = await lensRun("graph", root, { options: options({ profile: { kinds: ["wall", "heap", "cpu"], dir: join(scratch, "both") } }) });
   expect(session.profile?.compilers.map(({ kind }) => kind)).toEqual(["heap", "cpu"]);
   for (const compiler of session.profile?.compilers ?? []) {
     expect(existsSync(compiler.path)).toBe(true);

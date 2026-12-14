@@ -9,9 +9,9 @@ import { UsageError } from "@orb/tooling/floor/cli/run-tool";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { z } from "zod";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import { openGraphWorld } from "../../../tooling/src/unwired/graph/build.ts";
-import type { HitKind, HitScope } from "../../../tooling/src/unwired/literal-hits.ts";
-import { HIT_KINDS, HIT_SCOPES, hitsReport, literalStage, rowsEvidence, runHits, searchLiterals } from "../../../tooling/src/unwired/literal-hits.ts";
+import { openGraphWorld } from "../../../tooling/src/unwired/engine/build.ts";
+import type { HitKind, HitScope } from "../../../tooling/src/unwired/engine/literal-hits.ts";
+import { HIT_KINDS, HIT_SCOPES, hitsReport, literalStage, rowsEvidence, runHits, searchLiterals } from "../../../tooling/src/unwired/engine/literal-hits.ts";
 import { graphTree, LIB, ZOD_MODULE } from "./_planted.ts";
 
 const TIMEOUT = 120_000;

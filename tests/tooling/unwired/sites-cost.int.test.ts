@@ -5,7 +5,7 @@
 // size to the largest may cost at most `GROWTH` times the step before it, which doubles the list each time.
 import { expect, test } from "@orb/testkit/tooling";
 import type { SourceFile } from "@typescript/native/ast";
-import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
+import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
 import { GRAPH_SOURCE, graphScan } from "./_planted.ts";
 
 const TIMEOUT = { timeout: 300_000 };

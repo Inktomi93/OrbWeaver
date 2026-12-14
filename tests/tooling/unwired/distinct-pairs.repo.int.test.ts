@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import ts from "typescript";
-import { distinctKey, distinctPairs, pairSides, readLedger } from "../../../tooling/src/unwired/ledger.ts";
+import { distinctKey, distinctPairs, pairSides, readLedger } from "../../../tooling/src/unwired/ledger/ledger.ts";
 
 const ROOT = join(import.meta.dirname, "../../..");
 const PAIRS = [...distinctPairs(readLedger(ROOT)).keys()];

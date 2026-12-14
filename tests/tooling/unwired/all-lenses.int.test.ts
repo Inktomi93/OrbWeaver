@@ -1,4 +1,4 @@
-// `pnpm unwired all` (tooling/src/unwired/graph/scan.ts allGraph): one build with every lens's sites kept gives each
+// `pnpm unwired all` (tooling/src/unwired/scans/all.ts allGraph): one build with every lens's sites kept gives each
 // lens the rows its own verb gives, and each lens reports a row to compare. What a build keeps must change no row: a
 // schema file's own read of its column, which the columns lens's declaring home drops and every other lens counts, and
 // a shipped build script's read, which the analysis credits as the product's whatever sites the build kept (D357).
@@ -8,12 +8,12 @@ import process from "node:process";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { z } from "zod";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
+import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
 import type { LensName } from "../../../tooling/src/unwired/index.ts";
-import { allGraph, codesGraph, cssGraph, domGraph, LENSES, runUnwired, scanGraph, trialGraph } from "../../../tooling/src/unwired/index.ts";
-import { coverKey, LEDGER_FILE } from "../../../tooling/src/unwired/ledger.ts";
-import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
+import { allGraph, LENSES, runUnwired, trialGraph } from "../../../tooling/src/unwired/index.ts";
+import { coverKey, LEDGER_FILE } from "../../../tooling/src/unwired/ledger/ledger.ts";
 import { LENS_TREE } from "./_lens-cost.ts";
-import { cover, graphTree, LIB, labelsIn, lensReport, plantedKnip, WORLD } from "./_planted.ts";
+import { cover, graphTree, LIB, labelsIn, lensReport, lensRun, plantedKnip, WORLD } from "./_planted.ts";
 
 // Each lens's report, its session record aside: the session names how the build ran, which differs by design.
 const rows = (report: object): unknown => JSON.parse(JSON.stringify({ ...report, session: undefined }));
@@ -26,15 +26,15 @@ test("each lens gives the same rows over the one shared build as it gives asked 
   const alone: { readonly [L in LensName]: () => Promise<object> } = {
     scan: () => lensReport("scan", root),
     fields: () => lensReport("fields", root),
-    graph: () => scanGraph(root, log),
+    graph: () => lensRun("graph", root, { log }),
     params: () => lensReport("params", root),
     unions: () => lensReport("unions", root),
     shapes: () => lensReport("shapes", root),
     procedures: () => lensReport("procedures", root),
     columns: () => lensReport("columns", root),
-    codes: () => codesGraph(root, { root, ledger: [] }, log),
-    css: () => cssGraph(root, log),
-    dom: () => domGraph(root, log),
+    codes: () => lensRun("codes", root, { log }),
+    css: () => lensRun("css", root, { log }),
+    dom: () => lensRun("dom", root, { log }),
     "optional-pairs": () => lensReport("optional-pairs", root),
     "brand-flow": () => lensReport("brand-flow", root),
   };
@@ -116,7 +116,7 @@ test("a shipped build script's read is credited whatever sites the build keeps",
   const root = await plantedTree(BUILD_TREE);
   const log = (): undefined => undefined;
   // the control: the unread twin reports in both builds
-  expect(labelsIn(await scanGraph(root, log), "member-write-only", BUILT)).toEqual(["Built.spare"]);
+  expect(labelsIn(await lensRun("graph", root, { log }), "member-write-only", BUILT)).toEqual(["Built.spare"]);
   const trial = await trialGraph(root, { buckets: ["member-write-only"], limit: null }, log);
   expect(trial.trials.map(({ label }) => label)).toEqual([`${BUILT}:Built.spare`]);
 });

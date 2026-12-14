@@ -9,8 +9,8 @@ import type { CliResult, ToolFixtures } from "@orb/testkit/tooling";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { z } from "zod";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import { checkWorldsWatched, OPTIONS_PROBE_STEP } from "../../../tooling/src/unwired/graph/worlds-check.ts";
-import { COMPILER_CHANNEL, compilerStartOf } from "../../../tooling/src/unwired/native.ts";
+import { COMPILER_CHANNEL, compilerStartOf } from "../../../tooling/src/unwired/engine/native.ts";
+import { checkWorldsWatched, OPTIONS_PROBE_STEP } from "../../../tooling/src/unwired/questions/worlds-check.ts";
 import { LIB } from "./_planted.ts";
 
 const ALIAS = "@shared/*";

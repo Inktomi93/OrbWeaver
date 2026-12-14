@@ -2,8 +2,8 @@
 // a source string, by a variant's query, or by a token reference; one only a script string names is reported apart.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { cssGraph, FRESH_BUILD } from "../../../tooling/src/unwired/index.ts";
-import { graphTree, tailwindcss } from "./_planted.ts";
+import { FRESH_BUILD } from "../../../tooling/src/unwired/index.ts";
+import { graphTree, lensRun, tailwindcss } from "./_planted.ts";
 
 const THEME = "packages/ui/src/styles/theme.css";
 // Stacked variants that make a utility's token longer than any fixed cap would have kept.
@@ -31,7 +31,7 @@ test("each kind of read keeps its property; an unread one and a script-named one
       "packages/ui/src/box.ts": ['export const box = "bg-brand shell:flex";', 'export const named = "--named";'].join("\n"),
     }),
   );
-  const report = await cssGraph(root, () => undefined);
+  const report = await lensRun("css", root);
   expect(report.buckets["css-property-unread"]).toEqual([`${THEME}:--spare`]);
   expect(report.buckets["css-property-named-in-script-only"]).toEqual([`${THEME}:--named`]);
 });
@@ -57,11 +57,11 @@ test("a held name is read through a read of its holder, never through a send, in
     }),
   );
   const dump = join(scratch, "graph.dump");
-  const report = await cssGraph(root, () => undefined, { ...FRESH_BUILD, dump });
+  const report = await lensRun("css", root, { options: { ...FRESH_BUILD, dump } });
   // the sent name is no read: only the script names it
   expect(report.buckets["css-property-named-in-script-only"]).toEqual([`${THEME}:--held-sent`]);
   expect(report.buckets["css-property-unread"]).toEqual([]);
-  expect((await cssGraph(root, () => undefined, { ...FRESH_BUILD, from: dump })).buckets).toEqual(report.buckets);
+  expect((await lensRun("css", root, { options: { ...FRESH_BUILD, from: dump } })).buckets).toEqual(report.buckets);
 });
 
 // A token's length ends no walk: a utility behind many stacked variants still reads the theme property it compiles to.
@@ -76,7 +76,7 @@ test("a class token past any fixed length still reads its property", { timeout: 
       "packages/ui/src/box.ts": `export const box = "${long}";`,
     }),
   );
-  const report = await cssGraph(root, () => undefined);
+  const report = await lensRun("css", root);
   // the other property is the positive control: the pass ran and reported what nothing reads
   expect(report.buckets["css-property-unread"]).toEqual([`${THEME}:--spare`]);
 });
@@ -111,7 +111,7 @@ test("matching properties to prefix reads grows linearly with the properties", {
         "packages/ui/src/reads.ts": ["declare const v: string;", ...at.map((index) => `export const r${index} = \`var(--q${index}-\${v})\`;`)].join("\n"),
       }),
     );
-    costs.push(await prefixTests(() => cssGraph(root, () => undefined)));
+    costs.push(await prefixTests(() => lensRun("css", root)));
   }
   const [small = 0, middle = 0, large = 0] = costs;
   // the control: the work grows at all, so the counter counts the pass

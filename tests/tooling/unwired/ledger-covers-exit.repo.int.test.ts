@@ -6,8 +6,8 @@ import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { runGit } from "@orb/tooling/floor/git/git";
 import type { TestOptions } from "vitest";
-import { isCoverEntry, LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger.ts";
-import type { CoverRun } from "../../../tooling/src/unwired/ledger-covers.ts";
+import type { CoverRun } from "../../../tooling/src/unwired/ledger/covers.ts";
+import { isCoverEntry, LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger/ledger.ts";
 
 const ROOT = join(import.meta.dirname, "../../..");
 // Each case spawns the CLI, which loads the tool's module graph and parses the listed files in a compiler process.

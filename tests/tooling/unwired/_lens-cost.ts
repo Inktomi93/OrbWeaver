@@ -3,10 +3,10 @@
 // tests/tooling/unwired/all-lenses.int.test.ts proves each lens's rows over this tree; lens-cost.int.test.ts bounds
 // each lens's batches over it.
 import { plantedTsconfig } from "@orb/testkit/tooling";
-import { WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
+import { WATCH } from "../../../tooling/src/unwired/engine/watch.ts";
 import type { AllReport, LensName } from "../../../tooling/src/unwired/index.ts";
-import { allGraph, domGraph, LENSES } from "../../../tooling/src/unwired/index.ts";
-import { graphTree, hono, LIB, NODE_TYPES, REACT_TYPES, tailwindcss, tailwindVariants, WORLD, ZOD_MODULE } from "./_planted.ts";
+import { allGraph, LENSES } from "../../../tooling/src/unwired/index.ts";
+import { graphTree, hono, LIB, lensRun, NODE_TYPES, REACT_TYPES, tailwindcss, tailwindVariants, WORLD, ZOD_MODULE } from "./_planted.ts";
 
 const DRIZZLE = [
   "export interface Column { primaryKey(): Column }",
@@ -364,7 +364,7 @@ export function settledTree(copies: number): Readonly<Record<string, string>> {
 
 /** The rounds the dom scan asks over the tree at `root`, and the pages its held asks ran in. */
 export async function domRounds(root: string, profileDir: string): Promise<{ readonly rounds: number; readonly pages: number }> {
-  const report = await domGraph(root, () => undefined, { profile: { kinds: ["wall"], dir: profileDir } });
+  const report = await lensRun("dom", root, { options: { profile: { kinds: ["wall"], dir: profileDir } } });
   const scan = report.session.scans.find(({ name }) => name === "dom");
   if (scan === undefined) {
     throw new Error("the dom scan kept no record");

@@ -8,7 +8,7 @@ import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { z } from "zod";
 import type { ColumnsReport } from "../../../tooling/src/unwired/index.ts";
 import { runUnwired } from "../../../tooling/src/unwired/index.ts";
-import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger/ledger.ts";
 import { fieldsScan, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, lensReport, NODE_TYPES, plantJudged, WORLD } from "./_planted.ts";
 
 const scan = (root: string, ledger: Ledger = []): Promise<ColumnsReport> => lensReport("columns", root, ledger);

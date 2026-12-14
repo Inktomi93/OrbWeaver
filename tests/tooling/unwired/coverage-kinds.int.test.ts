@@ -8,8 +8,8 @@ import { expect, test } from "@orb/testkit/tooling";
 import { runFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { z } from "zod";
 import { COVERAGE_DIR_ENV, COVERAGE_LAYOUT } from "../../../tooling/src/floor/testing/coverage-collection.ts";
-import { runCoverage } from "../../../tooling/src/unwired/coverage.ts";
-import { UNEXECUTED_KINDS } from "../../../tooling/src/unwired/coverage-kinds.ts";
+import { runCoverage } from "../../../tooling/src/unwired/coverage/coverage.ts";
+import { UNEXECUTED_KINDS } from "../../../tooling/src/unwired/coverage/kinds.ts";
 
 const SOURCE = "packages/demo/src/kinds.ts";
 const OTHER = "packages/other/src/spare.ts";

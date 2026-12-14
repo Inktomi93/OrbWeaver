@@ -6,9 +6,9 @@ import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { TRIAL_VERDICTS } from "../../../tooling/src/unwired/graph/trial.ts";
-import { FRESH_BUILD, MEMBER_BUCKETS, scanGraph, trialGraph } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphScan, graphTree, JSX_NAMESPACE, labelsIn, libraryModule, ZOD_MODULE } from "./_planted.ts";
+import { FRESH_BUILD, MEMBER_BUCKETS, trialGraph } from "../../../tooling/src/unwired/index.ts";
+import { TRIAL_VERDICTS } from "../../../tooling/src/unwired/questions/trial.ts";
+import { GRAPH_SOURCE, graphScan, graphTree, JSX_NAMESPACE, labelsIn, lensRun, libraryModule, ZOD_MODULE } from "./_planted.ts";
 
 const [CONFIRMED] = TRIAL_VERDICTS;
 
@@ -168,7 +168,7 @@ test("a schema checked against a declared ZodType reads that type's members at d
       ]),
     }),
   );
-  const scan = await scanGraph(root, () => undefined);
+  const scan = await lensRun("graph", root);
   const untouched = bare(labelsIn(scan, "member-untouched", FILE));
   expect(nonEmpty(untouched).filter((label) => label.endsWith(".text"))).toEqual([]);
   expect(untouched.filter((label) => label.endsWith(".spare"))).toHaveLength(3);
@@ -819,7 +819,7 @@ for (const relayed of CYCLE_SIDES) {
   }) => {
     const root = await plantedTree(graphTree(cycleTree(relayed)));
     const readAt = async (name: string): Promise<readonly string[]> => {
-      const scan = await scanGraph(root, () => undefined, { ...FRESH_BUILD, why: [{ kind: "member", owner: "Row", name }] });
+      const scan = await lensRun("graph", root, { options: { ...FRESH_BUILD, why: [{ kind: "member", owner: "Row", name }] } });
       return scan.session.why.filter(({ role }) => role === "read").map(({ site }) => site.slice(0, site.lastIndexOf(":")));
     };
     expect(await readAt("alpha")).toEqual([PING, RELAYS]);
@@ -1096,7 +1096,7 @@ async function validatedKeys(plantedTree: (tree: Record<string, string>) => Prom
   mkdirSync(join(root, "node_modules/@tanstack"), { recursive: true });
   symlinkSync(ZOD_DIR, join(root, "node_modules/zod"));
   symlinkSync(REACT_FORM_DIR, join(root, "node_modules/@tanstack/react-form"));
-  return labelsIn(await scanGraph(root, () => undefined), "member-validated", MACRO_MODEL);
+  return labelsIn(await lensRun("graph", root), "member-validated", MACRO_MODEL);
 }
 
 test("a field on a project-aliased, Omit-narrowed form writes the schema key its inferred member came from", { timeout: 180_000 }, async ({ plantedTree }) => {

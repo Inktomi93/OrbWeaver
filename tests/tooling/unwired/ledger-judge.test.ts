@@ -2,9 +2,9 @@
 // ledger's own schema accepts, refuses an unknown key by name and a many-row change without `--all`, and applies a batch
 // all-or-nothing, naming the first bad line.
 import { expect, test } from "@orb/testkit/tooling";
-import type { Ledger, RowEntry } from "../../../tooling/src/unwired/ledger.ts";
-import { coverKey, EVERY_SCAN } from "../../../tooling/src/unwired/ledger.ts";
-import { judgeBatch, judgeRows, parseBatch } from "../../../tooling/src/unwired/ledger-judge.ts";
+import { judgeBatch, judgeRows, parseBatch } from "../../../tooling/src/unwired/ledger/judge.ts";
+import type { Ledger, RowEntry } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { coverKey, EVERY_SCAN } from "../../../tooling/src/unwired/ledger/ledger.ts";
 
 const FILE = "packages/a/src/note.ts";
 const base = (key: string, kind = "member-untouched") =>

@@ -1,4 +1,4 @@
-// The compose-edge census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/graph/compose-edges.ts header): each op a
+// The compose-edge census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/scans/shapes/compose-edges.ts header): each op a
 // compose file hands one server domain from another, judged against DOMAIN_TIERS by who declares the op's type. Each
 // planted slot is the control for one verdict, at the tier level and at the band level inside the entities tier.
 import { expect, test } from "@orb/testkit/tooling";

@@ -1,4 +1,4 @@
-// `pnpm unwired all --lenses=fields` takes its writes from the one site-role reader (tooling/src/unwired/graph/roles.ts): every
+// `pnpm unwired all --lenses=fields` takes its writes from the one site-role reader (tooling/src/unwired/engine/roles.ts): every
 // store form it names writes the member.
 import { expect, test } from "@orb/testkit/tooling";
 import { fieldsScan, GRAPH_SOURCE } from "./_planted.ts";

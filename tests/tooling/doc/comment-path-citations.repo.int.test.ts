@@ -42,9 +42,9 @@ import {
   URL_RE,
 } from "../../../tooling/src/eslint/cites.ts";
 import { codeBlockLines, markdownSections } from "../../../tooling/src/floor/prose/markdown-structure.ts";
-import { exportedNames, spelledMembers, starExportSpecifiers, topLevelDeclarations } from "../../../tooling/src/unwired/declared-names.ts";
-import { LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger.ts";
-import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
+import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
+import { exportedNames, spelledMembers, starExportSpecifiers, topLevelDeclarations } from "../../../tooling/src/unwired/ledger/declared-names.ts";
+import { LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger/ledger.ts";
 import type { BiomeConfig } from "../_biome-config.ts";
 import { parseBiomeConfig } from "../_biome-config.ts";
 import type { Source, Span, Tracked } from "./_sources.ts";

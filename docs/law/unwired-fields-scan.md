@@ -29,7 +29,7 @@ The fields query links a hand-off through a generic constraint and a spread into
 - A schema that only validates a value production reads through another type, such as a dependency's message type or a payload handed on whole to a provider. Its keys report unreferenced.
 - A member our type adds to a library parameter's own type, such as `ProfiledOrderRequest.profile` in packages/server/src/infra/acme/issuer.ts, which acme-client posts whole at run time. The library's declaration names only its own members and no type shows the whole-value pass, so the member reports write-only.
 - A local type for a value a library reads or the platform hands in, where no assertion of the platform's global or of an outside caller's `this` names it, and no type predicate narrows a value read off a library's declaration to it. Its members report never-read or unreferenced.
-- A key written through a computed name, such as `[key]: value`, or an output schema's `z.literal` key. An input schema's is read where its parse compares it and the site takes the parse's answer (tooling/src/unwired/graph/build.ts `#literalInputKeysOf`). A safe parse whose answer the site discards compares it for no one.
+- A key written through a computed name, such as `[key]: value`, or an output schema's `z.literal` key. An input schema's is read where its parse compares it and the site takes the parse's answer (tooling/src/unwired/engine/build.ts `#literalInputKeysOf`). A safe parse whose answer the site discards compares it for no one.
 
 A row one of these forms reports takes the `gap` verdict in the review ledger, with the item that teaches the scan the form (see "Row keys and the review ledger").
 
@@ -39,7 +39,7 @@ A key an `.extend({ key })` call re-declares is the base schema's key, so its re
 
 ## Row keys and the review ledger
 
-Every scan names each row by a stable key, and one review ledger holds a verdict per key for every scan. The ledger is tooling/src/unwired/ledger.jsonl, read and written through tooling/src/unwired/ledger.ts.
+Every scan names each row by a stable key, and one review ledger holds a verdict per key for every scan. The ledger is tooling/src/unwired/ledger.jsonl, read and written through tooling/src/unwired/ledger/ledger.ts.
 
 A row key names no line, offset or ordinal. An inserted line, a reordered member or union option, or a new sibling leaves every key as it was (tests/tooling/unwired/row-keys.int.test.ts).
 
@@ -59,7 +59,7 @@ A union option's tag reads only the option, so no sibling can change it. The tag
 
 Two declarations the key cannot tell apart share one key, so one verdict covers both: options alike in every literal, or with no literal and the same member names, two call signatures' parameter literals, and two unnamed object literals in one function. Judge such a row for both declarations.
 
-Each entry holds its scan, key, the scanner's reason (`kind`), the reviewer's reasoning, one verdict, and its first and last sighting as a commit and its date. The verdicts are `VERDICTS` in tooling/src/unwired/ledger.ts:
+Each entry holds its scan, key, the scanner's reason (`kind`), the reviewer's reasoning, one verdict, and its first and last sighting as a commit and its date. The verdicts are `VERDICTS` in tooling/src/unwired/ledger/ledger.ts:
 
 | Verdict | Means |
 | - | - |
@@ -91,7 +91,7 @@ Every run keeps its report at `$XDG_STATE_HOME/orbweaver/unwired/<commit>/<verb>
 
 ## Delete trial verdicts
 
-`pnpm unwired graph-trial` deletes each candidate in a snapshot and gives one verdict per candidate. The verdicts and their rules are in tooling/src/unwired/graph/trial.ts (`TRIAL_VERDICTS`). `confirmed` is a proven delete. `named-only` is a proven delete of the member together with each listed write and binding. `confirmed-literal` is a delete only after a person judges each listed hit as not a read. `blind` is unproven. Every refuted verdict and `unresolved` keep the member.
+`pnpm unwired graph-trial` deletes each candidate in a snapshot and gives one verdict per candidate. The verdicts and their rules are in tooling/src/unwired/questions/trial.ts (`TRIAL_VERDICTS`). `confirmed` is a proven delete. `named-only` is a proven delete of the member together with each listed write and binding. `confirmed-literal` is a delete only after a person judges each listed hit as not a read. `blind` is unproven. Every refuted verdict and `unresolved` keep the member.
 
 | Verdict | What it proves | What it does not prove |
 | - | - | - |
@@ -108,4 +108,4 @@ A failed run gives no verdict. It exits 2 (tool-broke), and the last log line th
 
 ## Stored members
 
-A member row's `stored` field lists the Drizzle JSON columns that persist the member, as `table.column`. A stored member is persisted data: rows already written hold it, so deleting it can break reading those rows, and no product read in the tree shows that. The columns come from each JSON column's declared type and from each value a Drizzle store writes into one (tooling/src/unwired/graph/persisted.ts). The sort sorts a stored member with no promise as `ask`, never `dead` (tooling/src/unwired/field-sort.ts).
+A member row's `stored` field lists the Drizzle JSON columns that persist the member, as `table.column`. A stored member is persisted data: rows already written hold it, so deleting it can break reading those rows, and no product read in the tree shows that. The columns come from each JSON column's declared type and from each value a Drizzle store writes into one (tooling/src/unwired/scans/scan/persisted.ts). The sort sorts a stored member with no promise as `ask`, never `dead` (tooling/src/unwired/engine/field-sort.ts).

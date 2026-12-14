@@ -2,7 +2,7 @@
 // two-package tree holds one member of each shape the scan must tell apart.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { MemberScanReport } from "../../../tooling/src/unwired/index.ts";
-import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger/ledger.ts";
 
 import { cover, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, lensReport, plantedKnip, plantJudged } from "./_planted.ts";
 
@@ -232,7 +232,7 @@ test("a judged row reports apart with its item, and a verdict whose item is done
 // A floor instrument is the probe code snap drives (D357: snap drives the real app, so what it reads is the product's), and
 // it calls the dev bridge through a local alias as a product reader does. The published `__orb` is read whole by its
 // publish (D360), so only `__peek`, declared and never published, shows the door: a call through our own global from
-// any tooling is a product read (tooling/src/unwired/graph/build.ts `#doorReadsOf`), and a member nothing calls stays
+// any tooling is a product read (tooling/src/unwired/engine/build.ts `#doorReadsOf`), and a member nothing calls stays
 // unreferenced.
 const BRIDGE = "packages/a/src/bridge.ts";
 const INSTRUMENT = "tooling/src/floor/instrument/probe.ts";

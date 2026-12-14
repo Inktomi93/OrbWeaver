@@ -1,8 +1,8 @@
 // Bindings: a local, a parameter or an import binding nothing reads is unread, judged as tsc's noUnusedLocals and
 // noUnusedParameters judge it; one read only by code nothing reaches is reported with the dead code that reads it.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { scanGraph } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphScan, graphTree, plantedKnip } from "./_planted.ts";
+
+import { GRAPH_SOURCE, graphScan, graphTree, lensRun, plantedKnip } from "./_planted.ts";
 
 const FILE = `${GRAPH_SOURCE}/bindings.ts`;
 const LIB = `${GRAPH_SOURCE}/lib.ts`;
@@ -90,7 +90,7 @@ test("a binding read only by code nothing reaches names the dead reader; one a l
     "void new Live().shown();",
   ].join("\n");
   const root = await plantedTree(graphTree({ [LIB]: LIB_SOURCE, [FILE]: source }, { entries: [FILE] }));
-  const scan = await scanGraph(root, () => undefined);
+  const scan = await lensRun("graph", root);
   expect(inFile(scan.analysis["binding-read-only-by-dead"])).toEqual([
     ["1 used", `import read only by ${FILE}:2 deadReader`],
     ["1 unusedImport", `import read only by ${FILE}:3 spare`],

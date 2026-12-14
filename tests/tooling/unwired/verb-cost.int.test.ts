@@ -8,12 +8,12 @@ import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import type { Node } from "@typescript/native/ast";
 import { isCallExpression, isPropertyAccessExpression } from "@typescript/native/ast";
-import { openGraphWorld } from "../../../tooling/src/unwired/graph/build.ts";
-import { answer } from "../../../tooling/src/unwired/graph/resolve.ts";
-import { sitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
+import { openGraphWorld } from "../../../tooling/src/unwired/engine/build.ts";
+import { providerReach, sendChase } from "../../../tooling/src/unwired/engine/open-sends.ts";
+import { answer } from "../../../tooling/src/unwired/engine/resolve.ts";
 import type { GraphSessionReport } from "../../../tooling/src/unwired/index.ts";
 import { censusGraph, FRESH_BUILD, MEMBER_BUCKETS, queryGraph, trialGraph } from "../../../tooling/src/unwired/index.ts";
-import { providerReach, sendChase } from "../../../tooling/src/unwired/open-sends.ts";
+import { sitesGraph } from "../../../tooling/src/unwired/questions/site-plan.ts";
 import { scaledLensTree } from "./_lens-cost.ts";
 import { graphTree } from "./_planted.ts";
 

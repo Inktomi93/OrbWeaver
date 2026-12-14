@@ -4,11 +4,10 @@
 // schema type's keys stays its own type.
 import { expect, test } from "@orb/testkit/tooling";
 import type { GraphScan } from "../../../tooling/src/unwired/index.ts";
-import { MEMBER_BUCKETS, scanGraph } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphScan, graphTree, ZOD_MODULE } from "./_planted.ts";
+import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
+import { GRAPH_SOURCE, graphScan, graphTree, lensRun, ZOD_MODULE } from "./_planted.ts";
 
 const FILE = `${GRAPH_SOURCE}/row.ts`;
-const quiet = (): undefined => undefined;
 // A file's member rows as `Home.member bucket`.
 const rows = (scan: GraphScan, file: string): readonly string[] =>
   MEMBER_BUCKETS.flatMap((bucket) =>
@@ -82,7 +81,7 @@ test("a member keyed by a constant is matched to a provider doc by the key it se
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect({
     received: scan.members.received.map(({ key, cite }) => [key.slice(backend.length + 1), cite]),
     unwired: scan.members.unwired.map(({ key, bucket }) => [key.slice(backend.length + 1), bucket]),
@@ -115,7 +114,7 @@ test("a checked member read spread into a library's options pairs with the libra
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(scan.members.unwired.map(({ key, bucket }) => [key.slice(plan.length + 1), bucket])).toEqual([["ImageConfig.seed", "member-write-only"]]);
 });
 
@@ -150,7 +149,7 @@ test("a satisfies check whose value is discarded hands no member to the library,
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(scan.members.unwired.map(({ key, bucket }) => [key.slice(plan.length + 1), bucket])).toEqual([
     ["DiscardedViaMember.aspectRatio", "member-write-only"],
     ["DiscardedViaMember.seed", "member-write-only"],

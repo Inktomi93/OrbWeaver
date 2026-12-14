@@ -3,7 +3,7 @@
 // a workspace package pnpm links through node_modules is the tree's own, and a dependency is a library wherever its files
 // sit, a store-linked one outside every node_modules directory included. A library's package is the nearest manifest
 // above its file that carries a name, the manifest module resolution read; the 7.1 side names it by the same rule
-// (packageNameOf in ../floor/shared-facts/package-names.ts, which NativeWorld.packageOf in tooling/src/unwired/native.ts
+// (packageNameOf in ../floor/shared-facts/package-names.ts, which NativeWorld.packageOf in tooling/src/unwired/engine/native.ts
 // asks).
 import { dirname, relative, sep } from "node:path";
 import { isWithinRoot } from "@orb/kit/path-containment";

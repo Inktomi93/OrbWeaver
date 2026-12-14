@@ -209,7 +209,7 @@ const PRODUCTION_TRUSTED = {
 
 // PRODUCTION OPERATORS. The files an operator runs by hand drive production as a consumer does, so the production
 // view ignores them with the consumers below; the unwired graph classes their roots operator rather than consumer
-// (tooling/src/unwired/graph/roots.ts), the one fact knip's own view cannot hold.
+// (tooling/src/unwired/engine/roots.ts), the one fact knip's own view cannot hold.
 const PRODUCTION_OPERATORS = { ".": ["scripts/**"] } as const;
 
 // PRODUCTION CONSUMERS. The testkit doors, tooling and the CT story modules drive production,

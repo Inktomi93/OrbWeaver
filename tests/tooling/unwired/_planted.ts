@@ -6,10 +6,10 @@ import { createRequire } from "node:module";
 import { dirname, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { plantedTsconfig } from "@orb/testkit/tooling";
-import type { Bucket, FieldsReport, GraphScan, LensName, LensReports } from "../../../tooling/src/unwired/index.ts";
-import { allGraph, scanGraph } from "../../../tooling/src/unwired/index.ts";
-import type { Ledger, LedgerEntry, RowEntry, RowScan } from "../../../tooling/src/unwired/ledger.ts";
-import { EVERY_SCAN } from "../../../tooling/src/unwired/ledger.ts";
+import type { Bucket, FieldsReport, GraphOptions, GraphScan, LensName, LensReports, WithSession } from "../../../tooling/src/unwired/index.ts";
+import { allGraph } from "../../../tooling/src/unwired/index.ts";
+import type { Ledger, LedgerEntry, RowEntry, RowScan } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { EVERY_SCAN } from "../../../tooling/src/unwired/ledger/ledger.ts";
 
 /**
  * What a run's own error starts with when its compiler process dies: the read sees end of input, or the sync write hits
@@ -183,14 +183,24 @@ export function graphTree(files: Readonly<Record<string, string>>, options: Grap
   };
 }
 
-/** One lens's report over the tree at `root`, as `pnpm unwired all --lenses=<name>` computes it. */
-export async function lensReport<L extends LensName>(name: L, root: string, ledger: Ledger = []): Promise<LensReports[L]> {
-  const { reports } = await allGraph({ root, ledger, log: () => undefined }, [name]);
-  const report = reports[name];
+/** One lens's report over the tree at `root` with the session it ran under, as `pnpm unwired all --lenses=<name>`
+ *  computes it under `options`, its rows split by `ledger`. */
+export async function lensRun<L extends LensName>(
+  name: L,
+  root: string,
+  run: { readonly ledger?: Ledger; readonly log?: (line: string) => void; readonly options?: Partial<GraphOptions> } = {},
+): Promise<WithSession<LensReports[L]>> {
+  const { reports, session } = await allGraph({ root, ledger: run.ledger ?? [], log: run.log ?? ((): undefined => undefined) }, [name], run.options);
+  const report: LensReports[L] | undefined = reports[name];
   if (report === undefined) {
     throw new Error(`the run held no ${name} report`);
   }
-  return report;
+  return { ...report, session };
+}
+
+/** One lens's report over the tree at `root`, as `pnpm unwired all --lenses=<name>` computes it. */
+export async function lensReport<L extends LensName>(name: L, root: string, ledger: Ledger = []): Promise<LensReports[L]> {
+  return await lensRun(name, root, { ledger });
 }
 
 /** Scan a planted graph tree. */
@@ -199,7 +209,7 @@ export async function graphScan(
   files: Readonly<Record<string, string>>,
   options: GraphTreeOptions = {},
 ): Promise<GraphScan> {
-  return await scanGraph(await plantedTree(graphTree(files, options)), () => undefined);
+  return await lensRun("graph", await plantedTree(graphTree(files, options)));
 }
 
 /** Run the fields query over a planted graph tree, its rows split by `rulings`. */

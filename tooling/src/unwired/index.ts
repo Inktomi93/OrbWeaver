@@ -7,50 +7,9 @@
 // and the lint rules' matcher load only inside the ports verb (D357).
 
 export type { Restatement } from "../eslint/index.ts";
-export { BRAND_FLOW_LENSES, BRAND_FLOW_OUT } from "./brand-flow/run.ts";
-export type { BrandEdgeReport } from "./brand-flow/scan.ts";
-export type { Analysis, Bucket, Finding, MemberBucket } from "./graph/analyse.ts";
-export { BUCKETS, MEMBER_BUCKETS } from "./graph/analyse.ts";
-export type { CensusReport, CensusShape, SiteClass } from "./graph/census.ts";
-export { SITE_CLASSES } from "./graph/census.ts";
-export type { CodesReport } from "./graph/codes.ts";
-export type { ColumnsReport } from "./graph/columns.ts";
-export type { CssBucket, CssReport } from "./graph/css.ts";
-export { CSS_BUCKETS } from "./graph/css.ts";
-export type { DomBucket, DomReport, Unresolved, World } from "./graph/dom.ts";
-export { DOM_BUCKETS, WORLDS } from "./graph/dom.ts";
-export { GRAPH_DUMP_FORMAT } from "./graph/dump.ts";
-export type { FieldsReport } from "./graph/fields.ts";
-export type { MemberScanReport } from "./graph/members.ts";
-export type { OptionalInventory } from "./graph/optional-pairs.ts";
-export type { Ablation, GraphOptions, ProfileKind, Trace, WhyTarget } from "./graph/options.ts";
-export { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds } from "./graph/options.ts";
-export type { ParamsReport } from "./graph/params.ts";
-export type { ProceduresReport } from "./graph/procedures.ts";
-export { PROFILE_PHASES, profileLines } from "./graph/profile.ts";
-export type { Query, QueryAnswer } from "./graph/query.ts";
-export { QUERIES } from "./graph/query.ts";
-export type { RemovedKeysReport } from "./graph/removed-keys.ts";
-export type { AllReport, GraphScan, GraphSessionReport, GraphVerification, LensCost, LensName, LensReports, WithSession } from "./graph/scan.ts";
-export {
-  allGraph,
-  censusGraph,
-  codesGraph,
-  cssGraph,
-  domGraph,
-  LENSES,
-  queryGraph,
-  removedKeysGraph,
-  scanGraph,
-  trialGraph,
-  verifyGraph,
-} from "./graph/scan.ts";
-export type { ShapesReport } from "./graph/shapes.ts";
-export type { TrialReport } from "./graph/trial.ts";
-export type { UnionsReport } from "./graph/unions.ts";
-export type { Verdict, Verified } from "./graph/verify.ts";
-export { VERDICTS } from "./graph/verify.ts";
-export { armHeapSnapshot } from "./graph/watch.ts";
+export type { Analysis, Bucket, Finding, MemberBucket } from "./engine/analyse.ts";
+export { BUCKETS, MEMBER_BUCKETS } from "./engine/analyse.ts";
+export { GRAPH_DUMP_FORMAT } from "./engine/dump.ts";
 export {
   COMPILER_CHANNEL,
   compilerStartOf,
@@ -60,10 +19,42 @@ export {
   homeFiles,
   NativeWorld,
   propertiesNamed,
-} from "./native.ts";
-export type { PluginSources } from "./plugin-surface.ts";
-export { isPluginProduction, pluginAuthorWorlds, pluginSources, publishedSdkSources } from "./plugin-surface.ts";
-export type { PortCensus } from "./port-census.ts";
-export type { PortTarget, TargetKind } from "./port-targets.ts";
+} from "./engine/native.ts";
+export type { Ablation, GraphOptions, ProfileKind, Trace, WhyTarget } from "./engine/options.ts";
+export { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds } from "./engine/options.ts";
+export type { PluginSources } from "./engine/plugin-surface.ts";
+export { isPluginProduction, pluginAuthorWorlds, pluginSources, publishedSdkSources } from "./engine/plugin-surface.ts";
+export { PROFILE_PHASES, profileLines } from "./engine/profile.ts";
+export type { GraphSessionReport, LensCost, WithSession } from "./engine/session.ts";
+export { armHeapSnapshot } from "./engine/watch.ts";
+export { isProduction, packageWorlds } from "./engine/worlds.ts";
+export type { PortCensus } from "./ports/census.ts";
+export type { PortTarget, TargetKind } from "./ports/targets.ts";
+export type { CensusReport, CensusShape, SiteClass } from "./questions/census.ts";
+export { censusGraph, SITE_CLASSES } from "./questions/census.ts";
+export type { Query, QueryAnswer } from "./questions/query.ts";
+export { QUERIES, queryGraph } from "./questions/query.ts";
+export type { RemovedKeysReport } from "./questions/removed-keys.ts";
+export { removedKeysGraph } from "./questions/removed-keys.ts";
+export type { TrialReport } from "./questions/trial.ts";
+export { trialGraph } from "./questions/trial.ts";
+export type { GraphVerification, Verdict, Verified } from "./questions/verify.ts";
+export { VERDICTS, verifyGraph } from "./questions/verify.ts";
 export { runUnwired } from "./run.ts";
-export { isProduction, packageWorlds } from "./worlds.ts";
+export type { AllReport, GraphScan, LensName, LensReports } from "./scans/all.ts";
+export { allGraph, LENSES } from "./scans/all.ts";
+export { BRAND_FLOW_LENSES, BRAND_FLOW_OUT } from "./scans/brand-flow/run.ts";
+export type { BrandEdgeReport } from "./scans/brand-flow/scan.ts";
+export type { CodesReport } from "./scans/codes/codes.ts";
+export type { ColumnsReport } from "./scans/columns/columns.ts";
+export type { CssBucket, CssReport } from "./scans/css/css.ts";
+export { CSS_BUCKETS } from "./scans/css/css.ts";
+export type { DomBucket, DomReport, Unresolved, World } from "./scans/dom/dom.ts";
+export { DOM_BUCKETS, WORLDS } from "./scans/dom/dom.ts";
+export type { FieldsReport } from "./scans/fields/fields.ts";
+export type { OptionalInventory } from "./scans/optional-pairs/optional-pairs.ts";
+export type { ParamsReport } from "./scans/params/params.ts";
+export type { ProceduresReport } from "./scans/procedures/procedures.ts";
+export type { MemberScanReport } from "./scans/scan/members.ts";
+export type { ShapesReport } from "./scans/shapes/shapes.ts";
+export type { UnionsReport } from "./scans/unions/unions.ts";

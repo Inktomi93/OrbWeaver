@@ -1,4 +1,4 @@
-// The DOM-hook pass (tooling/src/unwired/graph/dom.ts header): a sheet selector nothing writes, a data-* attribute
+// The DOM-hook pass (tooling/src/unwired/scans/dom/dom.ts header): a sheet selector nothing writes, a data-* attribute
 // nothing reads and a test id no lookup names are reported; a name held in a constant, a table, a list or a parameter is
 // followed through the checker to the attribute site it reaches; sealed, dependency-spelled and owner-published names are
 // not dead; a snap read counts as the product's, a read in tests or other tooling only annotates a product hook, save a
@@ -9,10 +9,9 @@ import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import { OWNER_CSS_SURFACE } from "../../../tooling/src/unwired/graph/css.ts";
 import type { DomReport, Unresolved } from "../../../tooling/src/unwired/index.ts";
-import { domGraph } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, NODE_TYPES, WORLD } from "./_planted.ts";
+import { OWNER_CSS_SURFACE } from "../../../tooling/src/unwired/scans/css/css.ts";
+import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, lensRun, NODE_TYPES, WORLD } from "./_planted.ts";
 
 const SHEET = `${GRAPH_SOURCE}/hooks.css`;
 const TIMEOUT = { timeout: 120_000 };
@@ -61,10 +60,10 @@ const owner = (lines: readonly string[]): string => [...lines, "export const OWN
 
 // Every case runs its held asks forward and reversed and gets the same answers: no answer may depend on the asks that
 // ran before it.
-async function dom(plantedTree: (tree: Record<string, string>) => Promise<string>, files: Readonly<Record<string, string>>): ReturnType<typeof domGraph> {
+async function dom(plantedTree: (tree: Record<string, string>) => Promise<string>, files: Readonly<Record<string, string>>): ReturnType<typeof lensRun<"dom">> {
   const root = await domRoot(plantedTree, files);
-  const forward = await domGraph(root, () => undefined);
-  const reversed = await domGraph(root, () => undefined, { profile: null, askOrder: "reversed" });
+  const forward = await lensRun("dom", root);
+  const reversed = await lensRun("dom", root, { options: { profile: null, askOrder: "reversed" } });
   expect(answersOf(reversed)).toEqual(answersOf(forward));
   return forward;
 }
@@ -1521,7 +1520,7 @@ test("an ask that walks past the step mark prints one line naming it", { timeout
   const file = "tooling/src/snap/lib/page-trace.ts";
   const source = fieldedTrace(WARNED_FIELDS);
   const lines: string[] = [];
-  await domGraph(await domRoot(plantedTree, { [file]: source }), (line) => lines.push(line));
+  await lensRun("dom", await domRoot(plantedTree, { [file]: source }), { log: (line) => lines.push(line) });
   // the ask is of the template the page runs
   const asked = source.split("\n").findIndex((line) => line.includes("const detailText")) + 1;
   const warned = lines.filter((line) => line.startsWith("watch held ask over "));

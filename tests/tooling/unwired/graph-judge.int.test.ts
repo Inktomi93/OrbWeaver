@@ -3,7 +3,7 @@
 // its sends named, and a dead row's name searched over the tree with the row's own sites left out.
 import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
-import { MEMBER_BUCKETS, scanGraph } from "../../../tooling/src/unwired/index.ts";
+import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
 import {
   cover,
   GRAPH_SOURCE,
@@ -13,6 +13,7 @@ import {
   judgedExpected,
   judgedOutcome,
   labelsIn,
+  lensRun,
   libraryModule,
   NODE_TYPES,
   plantJudged,
@@ -23,7 +24,6 @@ import {
 const CLOSED_ITEM = 4199;
 
 const FILE = `${GRAPH_SOURCE}/row.ts`;
-const quiet = (): undefined => undefined;
 // The literal stage searches the git index, so a case that judges dead rows commits its tree.
 const commitTree = (root: string): void => {
   execFixtureGit(root, ["init", "-q"]);
@@ -42,7 +42,7 @@ const TREE = {
 test("a member a ledger cover names reports apart with its reason, keyed as the fields scan keys it", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree(TREE));
   const reason = "a planted outside reader";
-  const scan = await scanGraph(root, quiet, undefined, { ledger: [cover(`${FILE}:Row.kept`, reason)] });
+  const scan = await lensRun("graph", root, { ledger: [cover(`${FILE}:Row.kept`, reason)] });
   expect(scan.members.deliberate.map(({ key, bucket, reason: why }) => [key, bucket, why])).toEqual([[`${FILE}:Row.kept`, "member-write-only", reason]]);
   expect(scan.members.unwired.map(({ member }) => member)).toEqual(["owned", "lapsed"]);
   // the analysis keeps every row: the split is a view over it
@@ -55,9 +55,9 @@ test("a judged member row reports apart with its open item, and a verdict whose 
   plantedTree,
 }) => {
   const root = await plantedTree(graphTree(TREE));
-  const first = await scanGraph(root, quiet);
+  const first = await lensRun("graph", root);
   const judged = plantJudged(first.members, "Row.owned", "Row.lapsed", "members");
-  const scan = await scanGraph(root, quiet, undefined, { ledger: judged });
+  const scan = await lensRun("graph", root, { ledger: judged });
   expect(judgedOutcome(scan.members, "Row.owned", "Row.lapsed")).toEqual(judgedExpected("Row.owned", "Row.lapsed"));
 });
 
@@ -81,7 +81,7 @@ test("a read-only member reports only when every read sees a default the tree ch
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(labelsIn(scan, "member-read-only", RULES)).toEqual(["Prefs.theme"]);
   expect(scan.members.unwired.filter(({ bucket }) => bucket === "member-read-only").map(({ member }) => member)).toEqual(["theme"]);
 });
@@ -106,7 +106,7 @@ test("an optional member a spread merges over an earlier spread's value is no re
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(labelsIn(scan, "member-read-only", RULES)).toEqual(["Overrides.note"]);
 });
 
@@ -127,7 +127,7 @@ test("a key that overrides a spread copy writes its member but builds no home", 
         ].join("\n"),
       }),
     );
-  const readOnly = async (root: string): Promise<readonly string[]> => labelsIn(await scanGraph(root, quiet), "member-read-only", RULES);
+  const readOnly = async (root: string): Promise<readonly string[]> => labelsIn(await lensRun("graph", root), "member-read-only", RULES);
   expect(await readOnly(await copied([]))).toEqual([]);
   expect(await readOnly(await copied(['export const built: Cfg = { mode: "y" };']))).toEqual(["Cfg.port"]);
 });
@@ -150,13 +150,13 @@ test("an untwinned schema key nothing reads reports as validated, apart from the
       ].join("\n"),
     }),
   );
-  const first = await scanGraph(root, quiet);
+  const first = await lensRun("graph", root);
   expect(labelsIn(first, "member-validated", RULES)).toEqual(["cardSchema.spare", "cardSchema.inner", "cardSchema.inner.deep"]);
   expect(labelsIn(first, "member-untouched", RULES)).toEqual(["User.age"]);
   expect(first.members.validated.map(({ key }) => key.slice(RULES.length + 1))).toEqual(["cardSchema.spare", "cardSchema.inner", "cardSchema.inner.deep"]);
   // A validated row takes no verdict: an entry naming it judges nothing, and the row stays validated and never asks for
   // a new judgement.
-  const again = await scanGraph(root, quiet, undefined, { ledger: [itemRow("members", `${RULES}:cardSchema.spare`, CLOSED_ITEM)] });
+  const again = await lensRun("graph", root, { ledger: [itemRow("members", `${RULES}:cardSchema.spare`, CLOSED_ITEM)] });
   expect([again.members.judged, again.members.rejudge]).toEqual([[], []]);
   expect(again.members.validated.map(({ key }) => key.slice(RULES.length + 1))).toEqual(["cardSchema.spare", "cardSchema.inner", "cardSchema.inner.deep"]);
 });
@@ -178,7 +178,7 @@ test("a member sent whole into a file names the file destination, to its nested 
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   const sent = scan.members.unwired.map(({ key, sent: to, verdict }) => [key.slice(RULES.length + 1), to, verdict]);
   expect(sent).toEqual([
     ["Export.rows", [`file ${RULES}:6`], "ask"],
@@ -201,7 +201,7 @@ test("the literal search leaves a row's own sites out and moves a row a stray sp
     }),
   );
   commitTree(root);
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   const rows = scan.members.unwired.map(({ member, verdict, literal }) => [member, verdict, literal?.own ?? null, literal?.saved ?? null]);
   expect(rows).toEqual([
     ["zqNoteText", "dead", 2, false],
@@ -225,7 +225,7 @@ test("a quoted key's own sites are no hit, and a private member is never searche
     }),
   );
   commitTree(root);
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   const rows = scan.members.unwired.map(({ member, verdict, literal }) => [member, verdict, literal?.own ?? null, literal?.saved ?? null]);
   expect(rows).toEqual([
     ["zqQuoted", "dead", 2, false],
@@ -248,7 +248,7 @@ test("a computed member is searched by the value of its key", { timeout: 120_000
     }),
   );
   commitTree(root);
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   const rows = scan.members.unwired.map(({ member, verdict, literal }) => [member, verdict, literal?.hits.map(({ at, kind }) => `${at} ${kind}`) ?? null]);
   expect(rows).toEqual([["[LIT]", "ask", [`${keys}:1 string`]]]);
   expect(scan.members.literalStage?.unsearchable).toBe(0);
@@ -269,7 +269,7 @@ test("only a schema key among literal keys is judged as a member", { timeout: 12
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`))).toEqual(["member-validated formSchema.field"]);
 });
 
@@ -290,7 +290,7 @@ test("a literal typed by a schema's inferred type writes its keys, so an optiona
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`))).toEqual(["member-read-only sendSchema.note"]);
 });
 
@@ -309,7 +309,7 @@ test("a schema key under object keys that declare nothing is homed through them,
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(labelsIn(scan, "member-validated", RULES)).toEqual(["router.copy.name", "router.update.patch", "router.update.patch.name"]);
 });
 
@@ -325,7 +325,7 @@ test("union options that name one member under one home are keyed apart by their
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(scan.members.unwired.map(({ key, bucket }) => [key.slice(RULES.length + 1), bucket])).toEqual([
     ["Outcome[kind=a].at", "member-write-only"],
     ["Outcome[kind=b].at", "member-write-only"],
@@ -351,7 +351,7 @@ test("a local literal handed on later writes its keys into the slot it lands in,
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`))).toEqual(["member-read-only Row.note"]);
 });
 
@@ -369,7 +369,7 @@ test("a member keyed by a declared unique symbol is a brand, judged by nothing",
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`))).toEqual(["member-sent-only Plain.note"]);
 });
 
@@ -391,7 +391,7 @@ test("a true flag or a type carrier keyed by a module-private symbol is a brand,
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`)).toSorted()).toEqual([
     "member-sent-only Handle.[SECRET]",
     "member-sent-only Handle.[SHARED]",
@@ -415,7 +415,7 @@ test("a member keyed by a symbol the file hands out as a value is judged as data
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`)).toSorted()).toEqual([
     "member-sent-only Box.[DEF]",
     "member-sent-only Box.[HELD]",
@@ -438,7 +438,7 @@ test("a member of a type that only names a type error is judged by nothing; a da
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`))).toEqual(["member-untouched Shown.count"]);
 });
 
@@ -457,7 +457,7 @@ test("a member of a flag-selected conditional props type is judged as its plain 
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect(MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, RULES).map((label) => `${bucket} ${label}`))).toEqual([
     "member-write-only Plain.spare",
     "member-write-only Gated.spare",
@@ -492,7 +492,7 @@ test("a never-read one-member mutation output reports as an acknowledgement, apa
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect({
     acknowledged: scan.members.acknowledged.map(({ home, member }) => `${home}.${member}`),
     unwired: scan.members.unwired.map(({ home, member }) => `${home}.${member}`),
@@ -527,7 +527,7 @@ test("a never-read member of a one-key returning projection reports as an acknow
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect({
     acknowledged: scan.members.acknowledged.map(({ home, member }) => `${home}.${member}`),
     unwired: scan.members.unwired.map(({ home, member }) => `${home}.${member}`),
@@ -581,7 +581,7 @@ test("a backend value that reaches a provider request is sent to the provider, a
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect({
     received: scan.members.received.map(({ key, receiver, cite }) => [key.slice(backend.length + 1), receiver, cite]),
     unwired: scan.members.unwired.map(({ key, bucket, sent }) => [key.slice(backend.length + 1), bucket, sent]),
@@ -614,7 +614,7 @@ test("a plugin contract member the SDK publishes is received with its cite, neve
       "packages/plugin-sdk/extra.d.ts": "export interface PluginThing { readonly shown: string }",
     }),
   );
-  const scan = await scanGraph(root, quiet);
+  const scan = await lensRun("graph", root);
   expect({
     received: scan.members.received.map(({ key, receiver, cite }) => [key, receiver, cite]),
     unwired: scan.members.unwired.map(({ key }) => key),

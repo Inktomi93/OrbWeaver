@@ -6,9 +6,9 @@
 import { expect, test } from "@orb/testkit/tooling";
 import type { Node } from "@typescript/native/ast";
 import { isPropertyAccessExpression, isTypeAliasDeclaration } from "@typescript/native/ast";
-import { Resolver } from "../../../tooling/src/unwired/graph/resolve.ts";
+import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
+import { Resolver } from "../../../tooling/src/unwired/engine/resolve.ts";
 import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
-import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
 import { GRAPH_SOURCE, graphScan, graphTree, labelsIn, WORLD, ZOD_MODULE } from "./_planted.ts";
 
 const FILE = `${GRAPH_SOURCE}/names.ts`;

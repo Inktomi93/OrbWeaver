@@ -5,7 +5,7 @@
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { PortTarget } from "../../../tooling/src/unwired/index.ts";
-import { portCensus } from "../../../tooling/src/unwired/port-census.ts";
+import { portCensus } from "../../../tooling/src/unwired/ports/census.ts";
 
 const S = "packages/server/src";
 

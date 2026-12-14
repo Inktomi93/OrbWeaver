@@ -10,8 +10,8 @@ import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { execFixtureGit, FIXTURE_GIT_IDENTITY } from "@orb/tooling/floor/git/git-fixture";
 import type { TestOptions } from "vitest";
 import { z } from "zod";
-import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
-import { coverKey, LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { coverKey, LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger/ledger.ts";
 import { cover, graphTree, itemRow, JUDGED_WORK, OPEN_ITEM } from "./_planted.ts";
 
 const MEMBER_REPORT = "reports/unwired/unwired.json";

@@ -1,4 +1,4 @@
-// `pnpm unwired all --lenses=fields` names the Drizzle JSON column that persists a member (tooling/src/unwired/graph/persisted.ts):
+// `pnpm unwired all --lenses=fields` names the Drizzle JSON column that persists a member (tooling/src/unwired/scans/scan/persisted.ts):
 // deleting such a member breaks reading rows already stored, which no product read in the tree shows. The stub, at
 // drizzle-orm's own package path, models drizzle's column typing: `_.dataType` says how a column is stored and
 // `_.data` holds the type `$type<T>()` sets.

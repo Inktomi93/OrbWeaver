@@ -1,4 +1,4 @@
-// A library name the scans read counts by the declaration it resolves to (tooling/src/unwired/graph/library-names.ts):
+// A library name the scans read counts by the declaration it resolves to (tooling/src/unwired/engine/library-names.ts):
 // each case reaches zod or the platform through an alias, beside a same-named member of our own that must not count.
 import { expect, test } from "@orb/testkit/tooling";
 import type { MemberBucket } from "../../../tooling/src/unwired/index.ts";

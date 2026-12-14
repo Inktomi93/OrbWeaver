@@ -1,4 +1,4 @@
-// A graph session says what it is doing while it runs (tooling/src/unwired/graph/watch.ts): a start and an end line per
+// A graph session says what it is doing while it runs (tooling/src/unwired/engine/watch.ts): a start and an end line per
 // phase and scan, a heartbeat that beats inside a synchronous world batch, Node's CPU profile on disk before the run
 // ends, the collector's passes, and per-scan costs in the session report.
 import { spawn, spawnSync } from "node:child_process";
@@ -9,24 +9,24 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { vi } from "vitest";
-import { ASK_KINDS, HELD_PASSES } from "../../../tooling/src/unwired/graph/dom.ts";
-import { HEARTBEAT_MS } from "../../../tooling/src/unwired/graph/options.ts";
-import { PassSpans } from "../../../tooling/src/unwired/graph/pass-watch.ts";
-import { OFF_HEAP_WARNING, OPEN_PASSES, RunWatch, STALL_INTERVALS, STALL_WARNING, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
-import { domGraph, runUnwired } from "../../../tooling/src/unwired/index.ts";
-import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
+import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
+import { HEARTBEAT_MS } from "../../../tooling/src/unwired/engine/options.ts";
+import { PassSpans } from "../../../tooling/src/unwired/engine/pass-watch.ts";
+import { OFF_HEAP_WARNING, OPEN_PASSES, RunWatch, STALL_INTERVALS, STALL_WARNING, WATCH } from "../../../tooling/src/unwired/engine/watch.ts";
+import { runUnwired } from "../../../tooling/src/unwired/index.ts";
+import { ASK_KINDS, HELD_PASSES } from "../../../tooling/src/unwired/scans/dom/dom.ts";
 import { cycledLensTree, HOOK_LEVELS, hookedLensTree } from "./_lens-cost.ts";
-import { WORLD } from "./_planted.ts";
+import { lensRun, WORLD } from "./_planted.ts";
 
 const PROFILED = (dir: string): { readonly profile: { readonly kinds: readonly ("wall" | "cpu" | "gc")[]; readonly dir: string } } => ({
   profile: { kinds: ["wall", "cpu", "gc"], dir },
 });
-const WATCH_SOURCE = resolve(import.meta.dirname, "../../../tooling/src/unwired/graph/watch.ts");
+const WATCH_SOURCE = resolve(import.meta.dirname, "../../../tooling/src/unwired/engine/watch.ts");
 const NO_COMPILER = (): null => null;
 
 test("a profiled scan logs its phases and itself, and records its steps and compiler totals", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
   const lines: string[] = [];
-  const dom = await domGraph(await plantedTree(hookedLensTree(0)), (line) => lines.push(line), PROFILED(join(scratch, "profile")));
+  const dom = await lensRun("dom", await plantedTree(hookedLensTree(0)), { log: (line) => lines.push(line), options: PROFILED(join(scratch, "profile")) });
   const starts = lines.filter((line) => line.includes(" start ")).map((line) => line.split(" ").slice(0, 3).join(" "));
   expect(starts).toEqual([
     `${WATCH} scan build`,
@@ -45,7 +45,7 @@ test("a profiled scan logs its phases and itself, and records its steps and comp
 });
 
 test("an unprofiled scan still records its cost, with no compiler totals", { timeout: 120_000 }, async ({ plantedTree }) => {
-  const dom = await domGraph(await plantedTree(hookedLensTree(0)), () => undefined);
+  const dom = await lensRun("dom", await plantedTree(hookedLensTree(0)));
   expect(dom.session.scans.map(({ name, compiler }) => ({ name, compiler }))).toEqual([
     { name: "build", compiler: null },
     { name: "dom", compiler: null },
@@ -82,8 +82,8 @@ test("--heartbeat beats inside the dom scan's synchronous batch and leaves the C
   expect(beats.filter((line) => /held most at=packages\/\S+\.tsx?:\d+ /u.test(line))).not.toEqual([]);
   await expect(async () => await runUnwired(["all", "--lenses=dom", `--root=${root}`, "--heartbeat=0"])).rejects.toThrow("--heartbeat=0: expected a positive");
   // one part on disk however many beats wrote one, and a summary that folds them all
-  // an all run profiles into the graph report's profile directory under the tree it reads
-  const dir = join(root, "reports/unwired/graph.profile");
+  // an all run given --out-dir profiles into that directory
+  const dir = join(scratch, "graph.profile");
   const parts = readdirSync(dir).filter((name) => name.endsWith(".cpuprofile"));
   expect(parts).toHaveLength(1);
   const [summary] = readdirSync(dir).filter((name) => name.endsWith(".summary.json"));
@@ -117,7 +117,7 @@ const RING_TREE = {
 };
 
 test("the held most gauge keeps the ask that took the most steps, not the latest one", { timeout: 120_000 }, async ({ plantedTree }) => {
-  const dom = await domGraph(await plantedTree(RING_TREE), () => undefined);
+  const dom = await lensRun("dom", await plantedTree(RING_TREE));
   const scan = dom.session.scans.find(({ name }) => name === "dom");
   expect(scan?.steps["held most"] ?? 0).toBeGreaterThanOrEqual(RING_SIZE);
 });
@@ -277,7 +277,7 @@ test("SIGUSR2 mid-run writes both CPU profiles so far and a report, and the run 
       process.emit("SIGUSR2");
     }
   };
-  const dom = await domGraph(await plantedTree(hookedLensTree(0)), log, { profile: { kinds: ["wall", "cpu"], dir } });
+  const dom = await lensRun("dom", await plantedTree(hookedLensTree(0)), { log, options: { profile: { kinds: ["wall", "cpu"], dir } } });
   expect(dom.session.profile?.compilers.filter(({ kind }) => kind === "cpu")).toHaveLength(2);
   expect(lines.filter((line) => line.startsWith(`${WATCH} SIGUSR2: analyse in dom`))).toHaveLength(1);
   const written = readdirSync(dir);
@@ -311,7 +311,7 @@ test("SIGTERM mid-phase ends the run at once and leaves the CPU profile on disk"
 });
 
 test("a gc profile records the collector's passes beside Node's CPU profile summary", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
-  const dom = await domGraph(await plantedTree(hookedLensTree(0)), () => undefined, PROFILED(join(scratch, "gc")));
+  const dom = await lensRun("dom", await plantedTree(hookedLensTree(0)), { options: PROFILED(join(scratch, "gc")) });
   const { gc, nodeCpu } = dom.session.profile ?? { gc: null, nodeCpu: null };
   expect(existsSync(gc?.path ?? "")).toBe(true);
   expect(JSON.parse(readFileSync(gc?.path ?? "", "utf8"))).toHaveProperty("statistics");
@@ -325,7 +325,7 @@ test("a profiled dom scan measures its held-name asks by kind, and computes each
   plantedTree,
   scratch,
 }) => {
-  const dom = await domGraph(await plantedTree(hookedLensTree(0)), () => undefined, PROFILED(join(scratch, "held")));
+  const dom = await lensRun("dom", await plantedTree(hookedLensTree(0)), { options: PROFILED(join(scratch, "held")) });
   const held = dom.held;
   expect(Object.keys(held?.byKind ?? {})).toEqual([...ASK_KINDS]);
   expect(held?.byKind["site-name"]).toEqual({ asks: HOOK_LEVELS, steps: dom.counts.steps });
@@ -339,7 +339,7 @@ test("a profiled dom scan measures its held-name asks by kind, and computes each
 // The answers inside the cycle read each other, so they settle together in rounds: every computation of them is partial,
 // and the rest settle alone.
 test("a held name handed around a cycle settles its answers together, in rounds", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
-  const dom = await domGraph(await plantedTree(cycledLensTree()), () => undefined, PROFILED(join(scratch, "cycle")));
+  const dom = await lensRun("dom", await plantedTree(cycledLensTree()), { options: PROFILED(join(scratch, "cycle")) });
   expect(dom.held?.cuts).toBeGreaterThan(0);
   expect(dom.held?.partial).toBeGreaterThan(0);
   expect((dom.held?.final ?? 0) + (dom.held?.partial ?? 0)).toBe(dom.counts.steps);

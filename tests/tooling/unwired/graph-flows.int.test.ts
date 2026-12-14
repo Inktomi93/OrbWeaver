@@ -2,7 +2,7 @@
 // zod validator and a reflective platform call. Each case keeps a member nothing writes, reads or sends, so a rule that
 // pairs too much fails it as surely as a rule that pairs too little fails the member it credits.
 import { expect, test } from "@orb/testkit/tooling";
-import { DEPTH_CAP, HOP_BUDGET, TRACE_COUNTS } from "../../../tooling/src/unwired/graph/values.ts";
+import { DEPTH_CAP, HOP_BUDGET, TRACE_COUNTS } from "../../../tooling/src/unwired/engine/values.ts";
 import type { GraphScan } from "../../../tooling/src/unwired/index.ts";
 import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, JSX_NAMESPACE, labelsIn, libraryModule, ZOD_MODULE } from "./_planted.ts";

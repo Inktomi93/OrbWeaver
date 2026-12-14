@@ -2,8 +2,8 @@
 // records sightings without touching a verdict and carries a moved row's verdict to its new key, and the review counts
 // each family by verdict with its unreviewed rows grouped by the scanner's reason.
 import { expect, test } from "@orb/testkit/tooling";
-import type { Ledger, LedgerEntry, RowEntry, RunRecord, Seen } from "../../../tooling/src/unwired/ledger.ts";
-import { coverKey, EVERY_SCAN, isRowEntry, judgedCount, lostJudgements, recordRun, review, splitRows } from "../../../tooling/src/unwired/ledger.ts";
+import type { Ledger, LedgerEntry, RowEntry, RunRecord, Seen } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { coverKey, EVERY_SCAN, isRowEntry, judgedCount, lostJudgements, recordRun, review, splitRows } from "../../../tooling/src/unwired/ledger/ledger.ts";
 
 const FILE = "packages/a/src/payload.ts";
 const REASON = "D266: a planted reason";

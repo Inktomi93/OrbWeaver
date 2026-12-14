@@ -4,8 +4,8 @@
 // interface and a library's inferred type parameter. Each case keeps one member nothing names, which no type use reaches.
 import { expect, test } from "@orb/testkit/tooling";
 import type { GraphScan } from "../../../tooling/src/unwired/index.ts";
-import { FRESH_BUILD, MEMBER_BUCKETS, scanGraph } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphScan, graphTree, labelsIn, libraryModule, tailwindVariants } from "./_planted.ts";
+import { FRESH_BUILD, MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
+import { GRAPH_SOURCE, graphScan, graphTree, labelsIn, lensRun, libraryModule, tailwindVariants } from "./_planted.ts";
 
 const FILE = `${GRAPH_SOURCE}/type-uses.ts`;
 
@@ -238,9 +238,11 @@ test("a literal returned where the declared return is an alias of keyof keys tha
       ].join("\n"),
     }),
   );
-  const scan = await scanGraph(root, () => undefined, {
-    ...FRESH_BUILD,
-    why: ["restored", "failed", "held"].map((name) => ({ kind: "member", owner: "Report", name }) as const),
+  const scan = await lensRun("graph", root, {
+    options: {
+      ...FRESH_BUILD,
+      why: ["restored", "failed", "held"].map((name) => ({ kind: "member", owner: "Report", name }) as const),
+    },
   });
   expect(bucketsIn(scan)).toEqual(["member-write-only Report.restored", "member-write-only Report.failed", "member-write-only Report.held"]);
   expect(scan.session.why.filter(({ role }) => role === "key").map(({ member, site }) => [member, site])).toEqual([

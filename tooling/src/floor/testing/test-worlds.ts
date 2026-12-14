@@ -2,7 +2,7 @@
 // whole-tree lint parts and brand-flow read the list and the specs here, so a world's files are matched the same way by
 // each; the list itself lives in test-world-names.ts. Every tsconfig read
 // here goes through TypeScript 6's own parser, for the lint split and the ports census. The reference graph reads its
-// worlds on the TypeScript 7.1 API (tooling/src/unwired/worlds.ts WorldConfigs).
+// worlds on the TypeScript 7.1 API (tooling/src/unwired/engine/worlds.ts WorldConfigs).
 import { join } from "node:path";
 import ts from "typescript";
 import { z } from "zod";
