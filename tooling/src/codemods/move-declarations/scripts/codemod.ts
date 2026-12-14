@@ -4,7 +4,8 @@
 // - `scan` reads every file's imports, named re-exports, `*` re-exports and dynamic imports that name a moved name.
 // - `key` keys every site of a moved name the run reaches, as `pnpm unwired graph-sites` keys it, and edits nothing.
 // - `edit` applies the joined orders: a source loses its moved statements, its export-list specifiers and the imports
-//   only they read; a destination gains the text and its imports; a re-export of a moved name goes.
+//   only they read, and imports any moved name its staying code still reads; a destination gains the text and its
+//   imports; a re-export of a moved name goes.
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode, TransformData } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
@@ -280,10 +281,19 @@ function edit(top: Node, file: string, plan: string, orders: FileOrders): readon
       count("departed", to);
     }
   }
-  const drops = dropped(top, file, orders.drops);
+  // A specifier inside a span the departure already deletes, such as an import only leaving text read, goes with it.
+  const departed = edits.filter(({ insertedText }) => insertedText === "");
+  const drops = dropped(top, file, orders.drops).filter((node) => {
+    const { start, end } = node.range();
+    return !departed.some(({ startPos, endPos }) => startPos <= start.index && end.index <= endPos);
+  });
   const joined = new Set<number>();
+  // One import pass for arriving text and read-back names: two would each insert after the last import, at one offset.
+  const lines = [...(orders.arrives?.imports ?? []), ...orders.imports];
+  if (lines.length > 0) {
+    edits.push(...importEdits(top, lines, drops, joined));
+  }
   if (orders.arrives !== null) {
-    edits.push(...importEdits(top, orders.arrives.imports, drops, joined));
     edits.push(arrivalEdit(top, orders.arrives));
     count("arrived", file);
   }
@@ -298,7 +308,28 @@ function edit(top: Node, file: string, plan: string, orders: FileOrders): readon
       count("re-exported", file);
     }
   }
-  return edits;
+  return folded(edits);
+}
+
+// An insertion where a deletion starts, as a new import above a departing first statement, rides in that deletion:
+// commitEdits takes one edit per place.
+function folded(edits: readonly Edit[]): readonly Edit[] {
+  const deletionAt = new Map(
+    edits.filter(({ startPos, endPos, insertedText }) => endPos > startPos && insertedText === "").map((each) => [each.startPos, each] as const),
+  );
+  const riding = new Map<number, string>();
+  const rest: Edit[] = [];
+  for (const each of edits) {
+    if (each.startPos === each.endPos && each.insertedText !== "" && deletionAt.has(each.startPos)) {
+      riding.set(each.startPos, `${riding.get(each.startPos) ?? ""}${each.insertedText}`);
+    } else {
+      rest.push(each);
+    }
+  }
+  return rest.map((each) => {
+    const inserted = deletionAt.get(each.startPos) === each ? riding.get(each.startPos) : undefined;
+    return inserted === undefined ? each : { ...each, insertedText: inserted };
+  });
 }
 
 // A door barrel's new re-export statements, one per module and kind, names sorted.
@@ -325,7 +356,7 @@ const isKeyOrder = (value: unknown): value is KeyOrder =>
   isRecord(value) && typeof value["row"] === "string" && typeof value["local"] === "string" && typeof value["declares"] === "boolean";
 
 const isFileOrders = (value: unknown): value is FileOrders =>
-  isRecord(value) && Array.isArray(value["departs"]) && Array.isArray(value["drops"]) && Array.isArray(value["reexports"]);
+  isRecord(value) && Array.isArray(value["departs"]) && Array.isArray(value["imports"]) && Array.isArray(value["drops"]) && Array.isArray(value["reexports"]);
 
 const codemod: Codemod<TSX> = withCounts((root, options) => {
   const file = root.relativeFilename();
@@ -366,11 +397,12 @@ const codemod: Codemod<TSX> = withCounts((root, options) => {
 });
 
 // A departure as attached data: interfaces carry no index signature, so each field is spelled into a plain literal.
-function departureData({ rows, names, exported, text, imports, kept, shared, header, droppedImports }: Departure): TransformData {
+function departureData({ rows, names, exported, readBack, text, imports, kept, shared, header, droppedImports }: Departure): TransformData {
   return {
     rows: rows.map(({ row, refusal, detail }) => ({ row, refusal, detail })),
     names: [...names],
     exported: [...exported],
+    readBack: readBack.map(({ name, typeOnly, readers }) => ({ name, typeOnly, readers: [...readers] })),
     text,
     imports: imports.map(({ specifier, imported, local, typeOnly }) => ({ specifier, imported, local, typeOnly })),
     kept: kept.map((helper) => ({ name: helper.name, typeOnly: helper.typeOnly, exported: helper.exported })),

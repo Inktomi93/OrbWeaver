@@ -1,1 +1,1 @@
-kept-reader: stays stays and reads it
+kept-reader: stays stays and reads it, and packages/a/src/other.ts would import packages/a/src/engine.ts back

@@ -1,0 +1,12 @@
+{
+  "moves": [
+    {
+      "row": "packages/a/src/dep.ts:a",
+      "to": "packages/a/src/other.ts"
+    },
+    {
+      "row": "packages/a/src/engine.ts:useAB",
+      "to": "packages/a/src/third.ts"
+    }
+  ]
+}
