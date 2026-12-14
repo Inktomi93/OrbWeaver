@@ -209,7 +209,8 @@ function edgeRefusal(to: string, target: string): { readonly outcome: JoinRefusa
   const destination = domainRankOf(to);
   if (ports !== undefined && destination !== null) {
     const provider = domainRankOf(`packages/server/src/domain/${ports}/index.ts`);
-    if (provider !== null && !ranksBelow(provider, destination)) {
+    // a domain uses its own ports file and a lower domain's, as the domain-tier rules in .dependency-cruiser.ts allow
+    if (provider !== null && provider.folder !== destination.folder && !ranksBelow(provider, destination)) {
       return {
         outcome: "upward-edge",
         detail: `${to} (${destination.tier}) would use ${target} (${provider.tier}), which DOMAIN_TIERS does not rank below it`,
@@ -254,6 +255,37 @@ function neededLine(
   return specifier === null ? null : { ...needed, imported, specifier };
 }
 
+// The lines the destination imports the source's kept helpers with. A kept helper the source already exports may gain a
+// door re-export. One it keeps private is imported only where no door must gain it: a door export would publish what
+// the source kept private. Each is an import of the source, so it takes the edge checks a needed import does.
+function keptLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | "doorExports">): readonly ImportLine[] {
+  const keptEdge = group.departure.kept.length === 0 ? null : edgeRefusal(group.to, group.file);
+  if (keptEdge !== null) {
+    plan.refusals.push(keptEdge);
+    return [];
+  }
+  const lines: ImportLine[] = [];
+  for (const { name, typeOnly, exported } of group.departure.kept) {
+    try {
+      const { specifier, reexport } = spellThroughDoor(group.to, group.file, name);
+      if (reexport !== null && exported) {
+        plan.doorExports.push({ ...reexport, typeOnly });
+      }
+      if (reexport === null || exported) {
+        lines.push({ specifier, imported: name, local: name, typeOnly });
+      } else {
+        plan.refusals.push({
+          outcome: "private-crossing",
+          detail: `${group.to} would import ${name}, private to ${group.file}, through ${reexport.door}`,
+        });
+      }
+    } catch (error) {
+      plan.refusals.push({ outcome: "unspellable-import", detail: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return lines;
+}
+
 function neededLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | "doorExports" | "movedTo">): readonly ImportLine[] {
   const lines: ImportLine[] = [];
   const spell = (target: string, name: string, typeOnly: boolean): string | null => {
@@ -274,26 +306,7 @@ function neededLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | 
       lines.push(line);
     }
   }
-  // A kept helper the source already exports may gain a door re-export. One it keeps private is imported only where no
-  // door must gain it: a door export would publish what the source kept private.
-  for (const { name, typeOnly, exported } of group.departure.kept) {
-    try {
-      const { specifier, reexport } = spellThroughDoor(group.to, group.file, name);
-      if (reexport !== null && exported) {
-        plan.doorExports.push({ ...reexport, typeOnly });
-      }
-      if (reexport === null || exported) {
-        lines.push({ specifier, imported: name, local: name, typeOnly });
-      } else {
-        plan.refusals.push({
-          outcome: "private-crossing",
-          detail: `${group.to} would import ${name}, private to ${group.file}, through ${reexport.door}`,
-        });
-      }
-    } catch (error) {
-      plan.refusals.push({ outcome: "unspellable-import", detail: error instanceof Error ? error.message : String(error) });
-    }
-  }
+  lines.push(...keptLines(group, plan));
   return lines;
 }
 
@@ -434,10 +447,9 @@ function importerPlan(
     });
     return [];
   }
-  const importer = placementOf(statement.file);
-  const lands = placementOf(group.to);
-  if (importer !== null && lands !== null && tierRank(lands) > tierRank(importer)) {
-    refusals.push({ outcome: "upward-edge", detail: `${statement.file} would import ${group.to}, which sits in a higher package or server tier` });
+  const edge = edgeRefusal(statement.file, group.to);
+  if (edge !== null) {
+    refusals.push(edge);
     return [];
   }
   try {

@@ -232,9 +232,13 @@ const CYCLE_TREE = {
     "export interface KeptLoop {\n  readonly peer: KeptPeer;\n}",
     "export interface KeptPeer {\n  readonly loop: KeptLoop;\n}",
     "export const LOOP_KEEPER: KeptLoop | null = null;",
+    // a one-way chain is no loop: chat alone reads the head, which stays chat's own
+    "export interface ChainHead {\n  readonly tail: ChainTail;\n}",
+    "export interface ChainTail {\n  readonly id: string;\n}",
   ].join("\n"),
   [`${DOMAIN}/chat/members.ts`]: [
-    `import type { ChatMembership, ChatResource, KeptPeer, ParticipantRoleState, ToolExecutionData } from "${FROM_DOMAIN}/chat/membership.ts";`,
+    `import type { ChainHead, ChatMembership, ChatResource, KeptPeer, ParticipantRoleState, ToolExecutionData } from "${FROM_DOMAIN}/chat/membership.ts";`,
+    "export const tailOf = (head: ChainHead): unknown => head.tail;",
     "export const memberOf = (resource: ChatResource): ChatMembership => resource.owner;",
     "export const roleOf = (state: ParticipantRoleState): unknown => state.admitted;",
     "export const stepOf = (data: ToolExecutionData): unknown => data.step;",
@@ -243,7 +247,8 @@ const CYCLE_TREE = {
     "export const keeperOf = (): unknown => LOOP_KEEPER;",
   ].join("\n"),
   [`${DOMAIN}/rpg/members.ts`]: [
-    `import type { AdmittedMembership, ChatMembership, KeptPeer } from "${FROM_DOMAIN}/chat/membership.ts";`,
+    `import type { AdmittedMembership, ChainTail, ChatMembership, KeptPeer } from "${FROM_DOMAIN}/chat/membership.ts";`,
+    "export const chainOf = (tail: ChainTail): string => tail.id;",
     "export const seatOf = (member: ChatMembership): string => member.id;",
     "export const admittedOf = (admitted: AdmittedMembership): unknown => admitted.role;",
     "export const peerOf = (peer: KeptPeer): unknown => peer.loop;",
@@ -257,6 +262,8 @@ test("server-only types that only read each other plan out together; none keeps 
     report.ports.map(({ name, to, blockedBy, options }) => `${name} ${to ?? blockedBy ?? ""}${options.length > 0 ? ` ${options.join(" | ")}` : ""}`).toSorted(),
   ).toEqual([
     "AdmittedMembership packages/server/src/ports/chat.ts",
+    "ChainHead one-reader packages/server/src/domain/chat/contract/membership.ts",
+    `ChainTail kept-by ${CONTRACTS}/chat/membership.ts:ChainHead`,
     "ChatMembership packages/server/src/ports/chat.ts",
     "ChatResource packages/server/src/ports/chat.ts",
     `KeptLoop kept-by ${CONTRACTS}/chat/membership.ts:KeptPeer | ${CONTRACTS}/chat/membership.ts:LOOP_KEEPER`,

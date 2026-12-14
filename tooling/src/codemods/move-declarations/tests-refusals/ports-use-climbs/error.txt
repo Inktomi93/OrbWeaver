@@ -1,0 +1,1 @@
+upward-edge: packages/server/src/domain/chat/members.ts (rooms) would use packages/server/src/ports/rpg.ts (features), which DOMAIN_TIERS does not rank below it

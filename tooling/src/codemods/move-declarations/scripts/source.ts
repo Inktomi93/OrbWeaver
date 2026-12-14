@@ -552,7 +552,6 @@ function merged(deletions: readonly Edit[], bytes: Uint8Array): readonly Edit[] 
   });
 }
 
-// Every name a statement that stays reads.
 // The statements a departure takes: those that declare a leaving name, and the guards that travel with them.
 function movingOf(source: SourceFile, departure: Departure): ReadonlySet<TopStatement> {
   const leaving = new Set(departure.names);
@@ -561,6 +560,7 @@ function movingOf(source: SourceFile, departure: Departure): ReadonlySet<TopStat
   return moving;
 }
 
+// Every name a statement that stays reads.
 const stillReadBy = (source: SourceFile, moving: ReadonlySet<TopStatement>): ReadonlySet<string> =>
   new Set(source.statements.filter((statement) => !moving.has(statement)).flatMap((statement) => [...(source.reads.get(statement.node.id()) ?? [])]));
 

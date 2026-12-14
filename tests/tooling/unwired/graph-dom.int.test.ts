@@ -1007,3 +1007,26 @@ test("a function reached again through another call site is walked, and real rec
     `data-testid=id-two ${GRAPH_SOURCE}/sites.tsx:4`,
   ]);
 });
+
+// `b`'s initializer is first reached through `g(k, on)`'s argument while `k`'s frame is open, so its answer is cut
+// against that frame. The template reaches the same node after the frame closed: a cut answer of a context that is gone
+// is walked afresh, so the branch order of `pick` decides nothing.
+test("a partial answer whose cut context closed is walked afresh, in either branch order", TIMEOUT, async ({ plantedTree }) => {
+  const shared = (value: string): string =>
+    [
+      "export function g(x: string, on: boolean): unknown {",
+      "  const b = x;",
+      '  const k = b || "kay";',
+      "  g(k, on);",
+      `  const pick = (): string => ${value};`,
+      "  return <div data-testid={pick()} />;",
+      "}",
+      'g("seed", true);',
+    ].join("\n");
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+  const template = "`${b}-s`";
+  const first = await dom(plantedTree, { [`${GRAPH_SOURCE}/shared.tsx`]: shared(`on ? x : ${template}`) });
+  const second = await dom(plantedTree, { [`${GRAPH_SOURCE}/shared.tsx`]: shared(`on ? ${template} : x`) });
+  expect(first.buckets["dom-value-unread"]).toEqual(second.buckets["dom-value-unread"]);
+  expect(second.buckets["dom-value-unread"]).toEqual([`data-testid=kay ${GRAPH_SOURCE}/shared.tsx:6`, `data-testid=seed ${GRAPH_SOURCE}/shared.tsx:6`]);
+});

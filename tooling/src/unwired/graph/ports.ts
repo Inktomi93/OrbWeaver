@@ -257,49 +257,48 @@ function candidatesOf(types: readonly ContractsType[], leaving: ReadonlySet<stri
   return types.filter(({ row }) => rows.has(row));
 }
 
-// The unplaced candidates a contracts declaration that stays holds, through any chain of unplaced candidates: a fixed
-// statement, a reader that is no candidate (wire, contracts' own or a leaving function), or an anchored candidate.
-function anchoredOf(types: readonly ContractsType[], placed: ReadonlyMap<string, Placement>): ReadonlySet<string> {
-  const candidates = new Set(types.map(({ row }) => row));
-  const unplaced = types.filter(({ row }) => !placed.has(row));
-  const anchored = new Set(unplaced.filter((type) => type.fixed.length > 0 || type.readers.some((reader) => !candidates.has(reader))).map(({ row }) => row));
-  for (let grew = true; grew; ) {
-    const found = unplaced.filter((type) => !anchored.has(type.row) && type.readers.some((reader) => anchored.has(reader)));
-    for (const { row } of found) {
-      anchored.add(row);
-    }
-    grew = found.length > 0;
-  }
-  return anchored;
-}
-
-// The unplaced candidates no anchor holds, each loop of them that reads each other planned as one: every member takes
-// the placement its loop's readers decide together, since none of them keeps another in contracts.
+// The unplaced candidates, each loop of them that reads each other planned as one: every member takes the placement its
+// loop's readers decide together, since none of them keeps another in contracts. A loop is a strongly connected set of
+// the reads: a one-way chain is no loop, so its head stays with its own readers. A loop a staying declaration holds is
+// planned too, and `keep` then holds every member back, since each reads, through the loop, the one held.
 function planLoops(types: readonly ContractsType[], placed: Map<string, Placement>): void {
-  const anchored = anchoredOf(types, placed);
-  const free = new Map(types.filter(({ row }) => !(placed.has(row) || anchored.has(row))).map((type) => [type.row, type] as const));
-  const seen = new Set<string>();
-  for (const start of free.values()) {
-    if (seen.has(start.row)) {
-      continue;
-    }
-    const loop: ContractsType[] = [];
-    const queue = [start];
-    seen.add(start.row);
-    for (let type = queue.pop(); type !== undefined; type = queue.pop()) {
-      loop.push(type);
-      const linked = [...type.readers, ...[...free.values()].filter(({ readers }) => readers.includes(type.row)).map(({ row }) => row)];
-      for (const next of linked.flatMap((row) => free.get(row) ?? [])) {
-        if (!seen.has(next.row)) {
-          seen.add(next.row);
-          queue.push(next);
-        }
-      }
-    }
+  const free = new Map(types.filter(({ row }) => !placed.has(row)).map((type) => [type.row, type] as const));
+  for (const loop of readLoops(free)) {
     if (loop.length > 1) {
       planLoop(loop, placed);
     }
   }
+}
+
+// The strongly connected sets of `free` under "is read by" (Tarjan), each in the order its members were met.
+function readLoops(free: ReadonlyMap<string, ContractsType>): readonly ContractsType[][] {
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: ContractsType[] = [];
+  const loops: ContractsType[][] = [];
+  const visit = (type: ContractsType): void => {
+    index.set(type.row, index.size);
+    low.set(type.row, index.get(type.row) ?? 0);
+    stack.push(type);
+    for (const next of type.readers.flatMap((row) => free.get(row) ?? [])) {
+      if (!index.has(next.row)) {
+        visit(next);
+        low.set(type.row, Math.min(low.get(type.row) ?? 0, low.get(next.row) ?? 0));
+      } else if (stack.includes(next)) {
+        low.set(type.row, Math.min(low.get(type.row) ?? 0, index.get(next.row) ?? 0));
+      }
+    }
+    if (low.get(type.row) === index.get(type.row)) {
+      const at = stack.indexOf(type);
+      loops.push(stack.splice(at));
+    }
+  };
+  for (const type of free.values()) {
+    if (!index.has(type.row)) {
+      visit(type);
+    }
+  }
+  return loops;
 }
 
 // One loop's placement: from the union of its members' reading domains, under the owner every member shares.

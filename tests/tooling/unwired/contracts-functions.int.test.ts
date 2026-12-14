@@ -402,21 +402,35 @@ const STATE_TREE = {
     "export function markSeen(): void {\n  seenCount += 1;\n}",
     "export function markRead(): void {\n  seenCount++;\n}",
   ].join("\n"),
-  [`${DOMAIN}/rpg/config.ts`]: [
-    reads(FROM_MODULE, { "versioned/index.ts": ["defineVersionedConfig", "droppedCount", "tolerantArray"], "versioned/seen.ts": ["markRead", "markSeen"] }),
-    "export const rpgConfig = [defineVersionedConfig(1), tolerantArray([]), droppedCount(), markSeen(), markRead()];",
+  // a compound and an update write are writers too: the client keeps this state, so its writers stay with it
+  [`${VERSIONED}/kept.ts`]: [
+    "export let keptTotal = 0;",
+    "export function addKept(n: number): void {\n  keptTotal += n;\n}",
+    "export function bumpKept(): void {\n  keptTotal++;\n}",
   ].join("\n"),
-  "packages/client/src/config.ts": [reads(FROM_CLIENT, { "versioned/index.ts": ["tolerantArray"] }), "export const clientConfig = tolerantArray([]);"].join(
-    "\n",
-  ),
+  [`${DOMAIN}/rpg/config.ts`]: [
+    reads(FROM_MODULE, {
+      "versioned/index.ts": ["defineVersionedConfig", "droppedCount", "tolerantArray"],
+      "versioned/seen.ts": ["markRead", "markSeen"],
+      "versioned/kept.ts": ["addKept", "bumpKept"],
+    }),
+    "export const rpgConfig = [defineVersionedConfig(1), tolerantArray([]), droppedCount(), markSeen(), markRead(), addKept(1), bumpKept()];",
+  ].join("\n"),
+  "packages/client/src/config.ts": [
+    reads(FROM_CLIENT, { "versioned/index.ts": ["tolerantArray"], "versioned/kept.ts": ["keptTotal"] }),
+    "export const clientConfig = [tolerantArray([]), keptTotal];",
+  ].join("\n"),
 };
 
 test("a function that assigns a module `let` stays where the state stays", { timeout: 120_000 }, async ({ plantedTree }) => {
   const report = await lensReport("shapes", await plantedTree(graphTree(STATE_TREE)));
   expect(report.functions.map(({ name, home, keptBy }) => `${name} ${home} ${keptBy.map(keptName).join()}`).toSorted()).toEqual([
+    "addKept contracts kept.ts:keptTotal",
+    "bumpKept contracts kept.ts:keptTotal",
     "defineVersionedConfig contracts index.ts:droppedNames",
     "droppedCount package ",
     "droppedNames contracts index.ts:defineVersionedConfig,index.ts:tolerantArray",
+    "keptTotal contracts kept.ts:addKept,kept.ts:bumpKept",
     "markRead package ",
     "markSeen package ",
     "seenCount package ",
