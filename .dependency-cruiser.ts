@@ -24,6 +24,8 @@ import {
 } from "./tooling/src/floor/shared-facts/domain-tiers.ts";
 import { INFERENCE_AREAS, INFERENCE_TIERS } from "./tooling/src/floor/shared-facts/inference-tiers.ts";
 import { GROUPING_DIRS } from "./tooling/src/floor/shared-facts/module-shapes.ts";
+import type { ServerTier } from "./tooling/src/floor/shared-facts/placement.ts";
+import { SERVER_TIERS } from "./tooling/src/floor/shared-facts/placement.ts";
 import { BROWSER_TEST_SUFFIXES, TEST_KIND_DEFINITIONS, TEST_KIND_SUFFIXES } from "./tooling/src/floor/testing/test-kinds.ts";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -300,6 +302,9 @@ const INFERENCE_TIER_RULES = INFERENCE_TIERS.flatMap((tier, index): LayerRow[] =
       ];
 });
 
+// The server tiers above `tier`, from the one order SERVER_TIERS states, so a new tier joins every layer rule at once.
+const serverTiersAbove = (tier: ServerTier): string => `${SRV}(${SERVER_TIERS.slice(SERVER_TIERS.indexOf(tier) + 1).join("|")})/`;
+
 const LAYER_ROWS: LayerRow[] = [
   {
     name: "ui-lib-tokens-floor",
@@ -329,15 +334,15 @@ const LAYER_ROWS: LayerRow[] = [
   },
   { name: "client-lib-below-components", from: "^packages/client/src/lib/", to: "^packages/client/src/components/" },
   { name: "client-state-below-components", from: "^packages/client/src/state/", to: "^packages/client/src/components/" },
-  { name: "foundation-reaches-up-to-nothing", from: "^packages/server/src/foundation/", to: "^packages/server/src/(entry|transport|domain|infra)/" },
-  { name: "infra-below-domain", from: "^packages/server/src/infra/", to: "^packages/server/src/(entry|transport|domain)/" },
-  { name: "domain-below-drivers", from: "^packages/server/src/domain/", to: "^packages/server/src/(entry|transport)/" },
-  { name: "transport-below-entry", from: "^packages/server/src/transport/", to: "^packages/server/src/entry/" },
+  { name: "foundation-reaches-up-to-nothing", from: `${SRV}foundation/`, to: serverTiersAbove("foundation") },
+  { name: "infra-below-domain", from: `${SRV}infra/`, to: serverTiersAbove("infra") },
+  { name: "domain-below-drivers", from: `${SRV}domain/`, to: serverTiersAbove("domain") },
+  { name: "transport-below-entry", from: `${SRV}transport/`, to: serverTiersAbove("transport") },
   ...INFERENCE_TIER_RULES,
   {
     name: "server-primitives-reaches-up-to-nothing",
-    from: "^packages/server/src/primitives/",
-    to: "^packages/server/src/(entry|transport|domain|infra|foundation)/",
+    from: `${SRV}primitives/`,
+    to: serverTiersAbove("primitives"),
   },
   {
     name: "unwired-engine-below-scans-and-questions",
@@ -444,7 +449,7 @@ const ROWS_IMPORTERS = [
 // A server suite's directory names its subject: tests/server/<tier>/<name>/ tests that module, and a file directly
 // under tests/server/<tier>/ (every entry suite included) tests that tier. Its runtime reach to any other module goes
 // through the composed root; a type-only import of another door stays legal for a suite. Primitives are the server's pure floor, the Node twin of @orb/kit, so every suite may call them.
-const SERVER_TEST_TIERS = "(?:entry|transport|domain|infra|foundation|primitives)";
+const SERVER_TEST_TIERS = `(?:${SERVER_TIERS.join("|")})`;
 const SERVER_TEST_OWN_MODULE = `^tests/server/((?!entry/)${SERVER_TEST_TIERS})/([^/]+)/`;
 const SERVER_TEST_OWN_TIER = `^tests/server/(entry(?=/)|${SERVER_TEST_TIERS}(?=/[^/]+$))/`;
 const SERVER_TEST_PRIMITIVES = `${SRV}primitives/`;
