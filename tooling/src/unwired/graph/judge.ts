@@ -54,6 +54,7 @@ import { isCoverEntry, splitRows } from "../ledger.ts";
 import type { LiteralEvidence, LiteralStage } from "../literal-hits.ts";
 import { literalStage, ownSiteKey, searchedWord } from "../literal-hits.ts";
 import type { NativeWorld } from "../native.ts";
+import type { PluginSources } from "../plugin-surface.ts";
 import { isProduction, programsApart } from "../worlds.ts";
 import type { Analysis, Finding, MemberBucket } from "./analyse.ts";
 import { isMember, MEMBER_BUCKETS, memberHome, memberKey } from "./analyse.ts";
@@ -502,7 +503,16 @@ export function judgeMembers(
     analysis,
     world,
     scope = null,
-  }: { readonly root: string; readonly graph: Graph; readonly analysis: Analysis; readonly world: NativeWorld; readonly scope?: WalkScope },
+    plugins,
+  }: {
+    readonly root: string;
+    readonly graph: Graph;
+    readonly analysis: Analysis;
+    readonly world: NativeWorld;
+    readonly scope?: WalkScope;
+    /** The run's one read of the plugin sources, when a run made one. */
+    readonly plugins?: () => PluginSources;
+  },
   rulings: MemberRulings,
 ): JudgedMembers {
   const { facts } = graph;
@@ -580,7 +590,9 @@ export function judgeMembers(
   );
   const searched = sorted.flatMap((row) => (row.word === null ? [] : [{ ...row, member: row.word }]));
   const staged =
-    control === undefined ? { rows: searched.map((row) => ({ ...row, literal: null })), stage: null } : literalStage(root, world, searched, control);
+    control === undefined
+      ? { rows: searched.map((row) => ({ ...row, literal: null })), stage: null }
+      : literalStage({ root, world, ...(plugins === undefined ? {} : { readPlugins: plugins }) }, searched, control);
   const literals = new Map(searched.map((row, at) => [row.key, staged.rows[at]] as const));
   const rows = sorted.map(({ known: _known, neverWritten: _neverWritten, word: _word, ...row }): MemberRow => {
     const searchedRow = literals.get(row.key);

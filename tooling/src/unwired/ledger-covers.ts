@@ -8,9 +8,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { runGit } from "../floor/git/git.ts";
-import { declarationsNamed, spelledMembers } from "./declared-names.ts";
-import type { CoverEntry } from "./ledger.ts";
-import { coverApplies, coverOf } from "./ledger.ts";
+import { spelledMembers, topLevelDeclarations } from "./declared-names.ts";
+import type { Cover, CoverEntry } from "./ledger.ts";
+import { coverExcuses, coverOf } from "./ledger.ts";
 import { NativeWorld } from "./native.ts";
 
 const STALE_KINDS = ["file-gone", "home-gone", "member-gone", "shadowed", "excuses-nothing"] as const;
@@ -30,9 +30,7 @@ const holdsFile = (path: string): boolean =>
   existsSync(path) && statSync(path).isDirectory() && readdirSync(path, { recursive: true, withFileTypes: true }).some((item) => item.isFile());
 
 // Whether `earlier` excuses every row `later` could: the split takes the first match, so such a cover never applies.
-function shadows(earlier: string, later: string): boolean {
-  const first = coverOf(earlier);
-  const second = coverOf(later);
+function shadows(first: Cover, second: Cover): boolean {
   if ("directory" in first) {
     return ("directory" in second ? second.directory : second.file).startsWith(first.directory);
   }
@@ -41,7 +39,7 @@ function shadows(earlier: string, later: string): boolean {
   }
   return second.member === null
     ? first.member === null && first.home === second.home
-    : coverApplies(earlier, { file: second.file, home: second.home, member: second.member });
+    : coverExcuses(first, { file: second.file, home: second.home, member: second.member });
 }
 
 // Each listed home's declarations in one parsed file, as the member names each spells (null where it spells none).
@@ -50,7 +48,8 @@ type HomeMembers = ReadonlyMap<string, readonly (ReadonlySet<string> | null)[]>;
 /** The covers whose file, home or member the tree at `root` no longer declares, and the covers an earlier one
  *  shadows. Every listed file is parsed alone through the TypeScript 7 compiler in one batch. */
 export function staleCovers(root: string, entries: readonly CoverEntry[]): readonly StaleCover[] {
-  const parts = entries.map((entry) => coverOf(entry.key));
+  const covers = entries.map(({ key }) => ({ key, part: coverOf(key) }));
+  const parts = covers.map(({ part }) => part);
   const files = parts.flatMap((part) => ("directory" in part ? [] : [part.file]));
   // Each parse answers for every listed home name: the read runs before its lease ends, without the file's name.
   const homes = new Set(parts.flatMap((part) => ("directory" in part ? [] : [part.home])));
@@ -58,12 +57,17 @@ export function staleCovers(root: string, entries: readonly CoverEntry[]): reado
   const parsed: ReadonlyMap<string, HomeMembers> =
     texts.size === 0
       ? new Map()
-      : NativeWorld.readTexts(root, texts, (source) => new Map([...homes].map((home) => [home, declarationsNamed(source, home).map(spelledMembers)] as const)));
-  return entries.flatMap(({ key }, index): StaleCover[] => {
-    if (entries.slice(0, index).some((earlier) => shadows(earlier.key, key))) {
+      : NativeWorld.readTexts(root, texts, (source) => {
+          // one pass over the file's top-level declarations, grouped by the name each binds
+          const listed = topLevelDeclarations(source).filter(([name]) => homes.has(name));
+          return new Map(
+            [...Map.groupBy(listed, ([name]) => name)].map(([home, named]) => [home, named.map(([, declaration]) => spelledMembers(declaration))]),
+          );
+        });
+  return covers.flatMap(({ key, part }, index): StaleCover[] => {
+    if (parts.slice(0, index).some((earlier) => shadows(earlier, part))) {
       return [{ entry: key, stale: "shadowed" }];
     }
-    const part = coverOf(key);
     if ("directory" in part) {
       return holdsFile(join(root, part.directory)) ? [] : [{ entry: key, stale: "file-gone" }];
     }

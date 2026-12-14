@@ -4,13 +4,17 @@
 // a shipped build script's read, which the analysis credits as the product's whatever sites the build kept (D357).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import process from "node:process";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { z } from "zod";
 import { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, runBrandFlow } from "../../../tooling/src/brand-flow/index.ts";
+import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import type { LensName } from "../../../tooling/src/unwired/index.ts";
 import { allGraph, codesGraph, cssGraph, domGraph, LENSES, runUnwired, scanGraph, trialGraph } from "../../../tooling/src/unwired/index.ts";
+import { coverKey, LEDGER_FILE } from "../../../tooling/src/unwired/ledger.ts";
+import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
 import { LENS_TREE } from "./_lens-cost.ts";
-import { graphTree, LIB, labelsIn, lensReport, plantedKnip, WORLD } from "./_planted.ts";
+import { cover, graphTree, LIB, labelsIn, lensReport, plantedKnip, WORLD } from "./_planted.ts";
 
 // Each lens's report, its session record aside: the session names how the build ran, which differs by design.
 const rows = (report: object): unknown => JSON.parse(JSON.stringify({ ...report, session: undefined }));
@@ -120,4 +124,40 @@ test("`all` builds no graph when no asked lens reads one", { timeout: 300_000 },
   expect(alone.session.buildStats.batches).toBeLessThan(built.session.buildStats.batches);
   // the control: the world-only session still ran both lenses
   expect(Object.keys(alone.reports).toSorted()).toEqual(["shapes", "unions"]);
+});
+
+// A cover over a home the planted product file does not declare: stale, and only a parse of that file can say so.
+const GONE_HOME = coverKey("packages/a/src/product.ts", "NoSuchHome", null);
+
+// Run `run` with every `NativeWorld.readTexts` parse and every stdout line counted; both are restored after.
+async function countedRun(run: () => Promise<number>): Promise<{ readonly exit: number; readonly parses: number; readonly stdout: string }> {
+  const parse = NativeWorld.readTexts;
+  const write = process.stdout.write.bind(process.stdout);
+  let parses = 0;
+  let stdout = "";
+  Reflect.set(NativeWorld, "readTexts", (...args: Parameters<typeof parse>) => {
+    parses += 1;
+    return parse.apply(NativeWorld, args);
+  });
+  Reflect.set(process.stdout, "write", (chunk: string | Uint8Array): boolean => {
+    stdout += String(chunk);
+    return true;
+  });
+  try {
+    return { exit: await run(), parses, stdout };
+  } finally {
+    Reflect.set(NativeWorld, "readTexts", parse);
+    Reflect.set(process.stdout, "write", write);
+  }
+}
+
+// Under `all`, the stale covers are found once from the one ledger read, and every lens that reports them prints them
+// as it does run alone: one line per lens, and the run fails on them.
+test("`all` finds the stale covers once and each scan lens still names them", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
+  const root = await plantedTree({ ...LENS_TREE, [LEDGER_FILE]: `${JSON.stringify(cover(GONE_HOME, "D266: a planted reason"))}\n` });
+  const lenses = ["columns", "params", "scan"];
+  const run = await countedRun(async () => await runUnwired(["all", `--lenses=${lenses.join(",")}`, `--root=${root}`, `--out-dir=${scratch}`]));
+  expect(run.exit).toBe(EXIT.violations);
+  expect(run.stdout.split("\n").filter((line) => line === `stale-deliberate\thome-gone\t${GONE_HOME}`)).toHaveLength(lenses.length);
+  expect(run.parses).toBe(1);
 });

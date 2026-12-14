@@ -1036,3 +1036,50 @@ test("a partial answer whose cut context closed is walked afresh, in either bran
     `data-testid=seed-s ${GRAPH_SOURCE}/shared.tsx:6`,
   ]);
 });
+
+// A tree whose sheet, class templates, attribute writes and open selector reads each hold `n` names: every sheet name
+// is checked against the open heads, every written name against the read heads.
+function headTree(n: number): Record<string, string> {
+  const at = Array.from({ length: n }, (_, index) => String(index));
+  return {
+    [SHEET]: at.map((index) => `.k${index}-on {} [data-h${index}-on] {}`).join("\n"),
+    [`${GRAPH_SOURCE}/heads.tsx`]: [
+      'import type { El } from "./el.ts";',
+      "declare const v: string;",
+      `export const Heads = (): unknown => <div>${at.map((index) => `<i className={\`k${index}-\${v}\`} />`).join("")}</div>;`,
+      "export function paint(el: El): void {",
+      ...at.map((index) => `  el.setAttribute(\`data-h${index}-\${v}\`, "");\n  el.setAttribute("data-w${index}", "");`),
+      ...at.map((index) => `  el.querySelector(\`[data-w${index}-\${v}\`);`),
+      "}",
+    ].join("\n"),
+  };
+}
+
+// Count each `String.prototype.startsWith` call while `run` runs: the pass's head match is a prefix test, so a scan of
+// every head per name shows as a count that grows with the square of the names.
+async function prefixTests(run: () => Promise<unknown>): Promise<number> {
+  const original = String.prototype.startsWith;
+  let calls = 0;
+  Reflect.set(String.prototype, "startsWith", function (this: string, ...args: Parameters<typeof original>): boolean {
+    calls += 1;
+    return Reflect.apply(original, this, args);
+  });
+  try {
+    await run();
+  } finally {
+    Reflect.set(String.prototype, "startsWith", original);
+  }
+  return calls;
+}
+
+test("matching names to open heads grows linearly with the names", { timeout: 300_000 }, async ({ plantedTree }) => {
+  const costs: number[] = [];
+  for (const size of [40, 80, 160]) {
+    costs.push(await prefixTests(() => dom(plantedTree, headTree(size))));
+  }
+  const [small = 0, middle = 0, large = 0] = costs;
+  // the control: the work grows at all, so the counter counts the pass
+  expect(middle).toBeGreaterThan(small);
+  // a doubled list doubles a linear count's step; a quadratic one's step grows four times
+  expect(large - middle).toBeLessThanOrEqual(2.6 * (middle - small));
+});
