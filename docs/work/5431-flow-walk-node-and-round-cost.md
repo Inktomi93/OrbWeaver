@@ -14,7 +14,7 @@ plan: unwired-code
 
 ## What
 
-From the unwired full read (g2): `deepMembers` BFS, `isUnder`, `#libraryCalls` findIndex, `#recordSinks`, `#pairKey` and `#memberPairs` keys in `tooling/src/unwired/graph/flows.ts`, plus interleaving `link` across a chunk.
+From the unwired full read (g2): `deepMembers` BFS, `isUnder`, `#libraryCalls` findIndex, `#recordSinks`, `#pairKey` and `#memberPairs` keys in `tooling/src/unwired/engine/flows.ts`, plus interleaving `link` across a chunk.
 
 ## Why
 
