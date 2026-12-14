@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-12-14
 priority: P2
 challenge: C
 scores: 2,0,1,1,1
 area: tooling
+lane: wt/agent-a402e6d79b433b8d6
 ---
 
 # Every custom ESLint rule has its own suite with a refused case and an allowed case, and dead registry rows go

@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-12-14
 priority: P2
 challenge: B
 scores: 2,2,2,1,1
 area: security
+lane: wt/agent-a6a6081396c2b3254
 ---
 
 # Identity and egress lint rules catch the spellings they now miss

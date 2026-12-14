@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-12-14
 priority: P3
 challenge: C
 scores: 1,1,1,1,0
 area: tooling
+lane: wt/agent-a402e6d79b433b8d6
 ---
 
 # Rulings in the client and db rules with no checker get one
