@@ -1039,6 +1039,7 @@ function judgeVocabulary(
 /** The codes of the closed code vocabularies in packages/contracts, read off a built graph and its world. */
 export function codesPass(graph: Graph, world: NativeWorld, judging: CodesJudging, log: GraphLog): CodesReport {
   const run = new CodesRun(world, graph);
+  // the unions lens's reading of this world when it ran first, else a reading of its own
   const reading = readUnionsOnGraph(world, log);
   const vocabularies = [...reading.tuples.filter((tuple) => inContracts(tuple.site.file)).map(tupleVocabulary), ...objectVocabularies(run)];
   const asked = vocabularies.flatMap(({ members }) => members.flatMap(({ read }) => (read === null ? [] : [read])));
