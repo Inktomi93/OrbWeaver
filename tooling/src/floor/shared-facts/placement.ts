@@ -4,8 +4,8 @@
 /** Server tiers in import order: a member may derive only from a tier at or before its own. The ports tier sits below the
  *  domains that use and fill it and above infra (Core-0 §3, D367); which domain may use which ports file is
  *  DOMAIN_TIERS' rank, not this order. */
-const SERVER_TIERS = ["primitives", "foundation", "infra", "ports", "domain", "transport", "entry"] as const;
-type ServerTier = (typeof SERVER_TIERS)[number];
+export const SERVER_TIERS = ["primitives", "foundation", "infra", "ports", "domain", "transport", "entry"] as const;
+export type ServerTier = (typeof SERVER_TIERS)[number];
 // The workspace packages below the server, in the order their package.json dependencies allow.
 const PACKAGE_RANK: Readonly<Record<string, number>> = { kit: 0, contracts: 1, db: 2, inference: 2 };
 const SERVER_BASE_RANK = 3;

@@ -27,6 +27,14 @@ const CASES = [
   { name: "a lower domain fills a higher port", from: "preset/verbs/probe.ts", port: "chat.needs.ts", refused: false },
   { name: "a higher domain fills a lower port", from: "plugin/verbs/probe.ts", port: "tag.needs.ts", refused: false },
   { name: "a placed domain uses an unplaced one", from: "export/verbs/probe.ts", port: "glossary.ts", refused: true },
+  // The plan-23 splits: guards under the base tier, the gallery over the assets store and character, and embeddings and
+  // persona below chat.
+  { name: "the guards use a higher base band", from: "guards/guard.ts", port: "settings.ts", refused: true },
+  { name: "a base domain uses the guards", from: "workloads/verbs/probe.ts", port: "guards.ts", refused: false },
+  { name: "the assets store uses the gallery", from: "assets/verbs/probe.ts", port: "gallery.ts", refused: true },
+  { name: "the gallery uses the assets store and character", from: "gallery/verbs/probe.ts", port: "character.ts", refused: false },
+  { name: "embeddings use the rooms tier", from: "embeddings/verbs/probe.ts", port: "chat.ts", refused: true },
+  { name: "persona uses the rooms tier", from: "persona/verbs/probe.ts", port: "chat.ts", refused: true },
 ].map((row) => ({ ...row, entry: `${DOMAIN}/${row.from}` }));
 
 const depth = (entry: string): string => "../".repeat(entry.split("/").length - 4);
