@@ -313,7 +313,7 @@ On any conflict a decision here wins over every other doc. Cite one as a bare `D
 | D364 | [A buddy build is a capped background job, and its result waits for the user](0364-buddy-builds-are-capped-background-jobs.md) | active |
 | D365 | [Buddy sessions are branches over a snapshot graph, and a fork follows its upstream](0365-buddy-sessions-are-snapshot-branches-and-forks-follow-upstream.md) | active |
 | D366 | [The buddy loop is Orbweaver's own, with a user-set context, compaction and deterministic output compression](0366-buddy-loop-is-orbweavers-own-with-user-set-context-and-compression.md) | active |
-| D367 | [An injected op that two server domains read keeps its type and its params in contracts](0367-an-injected-op-two-domains-read-keeps-its-params-in-contracts.md) | active |
+| D367 | [An op or port type that two server domains read lives in the server ports tier, with its params](0367-an-injected-op-two-domains-read-keeps-its-params-in-contracts.md) | active |
 | D368 | [A buddy backup restores into its own account only](0368-buddy-backup-restores-for-its-own-account.md) | active |
 | D369 | [The buddy's workspace is one database behind one file door](0369-buddy-workspace-is-one-database-behind-one-file-door.md) | active |
 | D370 | [A buddy's ask holds its turn, and the answer resumes the same build](0370-buddy-ask-holds-the-turn.md) | active |
