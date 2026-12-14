@@ -73,13 +73,13 @@ test("--heartbeat beats inside the dom scan's synchronous batch and leaves the C
   const beats = lines.filter((line) => line.startsWith(`${WATCH} heartbeat phase=${HELD_PASSES.names} scan=dom`));
   expect(
     nonEmpty(beats).every((line) =>
-      / rounds=\d+ .* held steps=\d+ held asks=\d+ held steps\/ask=\d+ held most=\d+ held most set=\d+ held most open=\d+ held most rounds=\d+ .*held most at=\S+$/u.test(
+      / rounds=\d+ .* held steps=\d+ held asks=\d+ held steps\/ask=\d+ held most=\d+ held most set=\d+ held most open=\d+ held most rounds=\d+ .*held most at=\S+ held bounded at=\S+$/u.test(
         line,
       ),
     ),
   ).toBe(true);
   // the largest ask so far is named by its place, so a run that never ends still names the ask that climbs
-  expect(beats.filter((line) => /held most at=packages\/\S+\.tsx?:\d+$/u.test(line))).not.toEqual([]);
+  expect(beats.filter((line) => /held most at=packages\/\S+\.tsx?:\d+ /u.test(line))).not.toEqual([]);
   await expect(async () => await runUnwired(["all", "--lenses=dom", `--root=${root}`, "--heartbeat=0"])).rejects.toThrow("--heartbeat=0: expected a positive");
   // one part on disk however many beats wrote one, and a summary that folds them all
   // an all run profiles into the graph report's profile directory under the tree it reads

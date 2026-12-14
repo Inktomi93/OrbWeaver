@@ -228,6 +228,11 @@ export class RunWatch implements Disposable {
     this.#notes.set(name, read);
   }
 
+  /** Print `line` as a watch line now. */
+  warn(line: string): void {
+    this.#log(`${WATCH} ${line}`);
+  }
+
   /** The scans finished so far, in the order they ran. */
   get scans(): readonly ScanRecord[] {
     return this.#records;
