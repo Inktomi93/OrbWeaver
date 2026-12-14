@@ -2898,6 +2898,12 @@ export default [
     rules: { "orb/no-hand-cause-walk": "error" },
   },
   {
+    // The unwired scans walk whole programs, whose deepest bodies nest past Node's call stack.
+    files: ["tooling/src/unwired/**/*.{ts,tsx}"],
+    plugins: { orb: localPlugin },
+    rules: { "orb/no-recursive-tree-walk": "error" },
+  },
+  {
     files: ["packages/**/*.{ts,tsx}", "tooling/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"],
     plugins: { orb: localPlugin },
     // A blanket or self-naming disable would suppress the rule's report about itself; the processor keeps it.

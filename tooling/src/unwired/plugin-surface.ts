@@ -33,7 +33,7 @@ import type { RetainedSourceFile } from "@typescript/native/sync";
 import { z } from "zod";
 import { editorLineOf } from "../floor/typescript/editor-lines.ts";
 import type { WorldFiles } from "./native.ts";
-import { NativeWorld } from "./native.ts";
+import { childrenOf, NativeWorld, walkNodes } from "./native.ts";
 import { isProductSource } from "./worlds.ts";
 
 /** The guest-facing plugin contract the SDK mirrors: the wire types it publishes are declared here. */
@@ -136,15 +136,15 @@ function walkMembers(home: string, members: readonly TypeElement[], onMember: (k
 
 // Every interface and object type alias of a file, by name.
 function walkHomes(source: SourceFile, walk: (home: string, members: readonly TypeElement[]) => void): void {
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isInterfaceDeclaration(node)) {
       walk(node.name.text, node.members);
     } else if (isTypeAliasDeclaration(node) && isTypeLiteralNode(node.type)) {
       walk(node.name.text, node.type.members);
     }
-    node.forEachChild(visit);
+    return true;
   };
-  source.forEachChild(visit);
+  walkNodes(childrenOf(source), visit);
 }
 
 interface PublishedFile {
@@ -156,13 +156,13 @@ interface PublishedFile {
 function publishedIn(file: string, source: SourceFile): PublishedFile {
   const found: (readonly [string, string])[] = [];
   const names: string[] = [];
-  const declared = (node: Node): void => {
+  const declared = (node: Node): boolean => {
     if (isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)) {
       names.push(node.name.text);
     }
-    node.forEachChild(declared);
+    return true;
   };
-  source.forEachChild(declared);
+  walkNodes(childrenOf(source), declared);
   const onMember = (key: string, member: NamedMember): void => {
     found.push([key, `${file}:${String(editorLineOf(source, member.name.getStart(source)))}`]);
   };

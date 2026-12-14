@@ -44,12 +44,13 @@ import { all, SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/s
 import type { DeliberateMark, LedgerSplit, ScanLedger } from "../ledger.ts";
 import { splitScan } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
-import { constituents, hasFlag, lineOf, nodeKey, platformMember, propertyNamed, resolvedSymbol, sameNode } from "../native.ts";
+import { constituents, hasFlag, lineOf, nodeKey, platformMember, propertyNamed, resolvedSymbol, sameNode, walkNodes } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
 import type { GraphLog } from "./options.ts";
-import { allOf } from "./resolve.ts";
+import type { Resolver } from "./resolve.ts";
+import { allOf, symbolsAtOf } from "./resolve.ts";
 import type { LiteralRole } from "./roles.ts";
 import { valueRole, valueUse } from "./roles.ts";
 import { productReader } from "./state.ts";
@@ -225,11 +226,11 @@ class CodesRun {
   }
 
   /** Every reference find-references reports for each asked name, the asked node itself left out. */
-  references(asked: readonly Node[]): readonly (readonly Node[])[] {
+  *referencesOf(asked: readonly Node[]): APIRequestGenerator<readonly (readonly Node[])[]> {
     const { world } = this;
-    const groups = world.batch(asked.map((node) => world.referencedSymbolsOf(node)));
+    const groups = yield* allOf(asked.map((node) => world.referencedSymbolsOf(node)));
     const handles = groups.map((entries) => entries.flatMap(({ references }) => references).filter((handle) => world.fileOf(handle) !== null));
-    const nodes = world.batch(handles.flat().map((handle) => handle.resolve.gen()));
+    const nodes = yield* allOf(handles.flat().map((handle) => handle.resolve.gen()));
     let at = 0;
     return handles.map((list, x) => {
       const own = asked[x];
@@ -314,16 +315,16 @@ function reasonReads(run: CodesRun): { readonly classes: readonly Node[]; readon
   }
   const classes: Node[] = [];
   const properties: Node[] = [];
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.InstanceOfKeyword) {
       classes.push(node.right);
     } else if (isPropertyAccessExpression(node)) {
       properties.push(node.name);
     }
-    node.forEachChild(visit);
+    return true;
   };
   for (const declaration of functions) {
-    visit(declaration);
+    walkNodes([declaration], visit);
   }
   return { classes, properties };
 }
@@ -344,7 +345,7 @@ function carrierParameters(run: CodesRun, name: Node, read: ReadonlySet<string>)
     carrier.members.filter(isPropertyDeclaration).flatMap((member) => (read.has(run.key(member.name)) && isIdentifier(member.name) ? [member.name.text] : [])),
   );
   const assigned = new Set<string>();
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (
       isBinaryExpression(node) &&
       node.operatorToken.kind === SyntaxKind.EqualsToken &&
@@ -355,22 +356,22 @@ function carrierParameters(run: CodesRun, name: Node, read: ReadonlySet<string>)
     ) {
       assigned.add(node.right.text);
     }
-    node.forEachChild(visit);
+    return true;
   };
   if (initializer.body !== undefined) {
-    visit(initializer.body);
+    walkNodes([initializer.body], visit);
   }
   return parameters.filter((parameter) => read.has(run.key(parameter.name)) || (isIdentifier(parameter.name) && assigned.has(parameter.name.text)));
 }
 
 // The code parameters the transport's read starts from, by key; null when the program does not hold the error mapping.
-function codeSeeds(run: CodesRun): ReadonlySet<string> | null {
+function* codeSeeds(run: CodesRun): APIRequestGenerator<ReadonlySet<string> | null> {
   const reads = reasonReads(run);
   if (reads === null) {
     return null;
   }
   const { classes, properties } = reads;
-  const declared = run.world.batch([...classes, ...properties].map((node) => declarationsOf(run.world, node)));
+  const declared = yield* allOf([...classes, ...properties].map((node) => declarationsOf(run.world, node)));
   const read = new Set(
     declared
       .slice(classes.length)
@@ -398,34 +399,34 @@ function forwardedArguments(run: CodesRun, parameter: ParameterDeclaration): rea
   const parameters = new Set(owner.parameters.flatMap((candidate) => (isIdentifier(candidate.name) ? [candidate.name.text] : [])));
   const names = (argument: Node): boolean => {
     const named = new Set<string>();
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       const member = isPropertyAccessExpression(node.parent) && sameNode(node.parent.name, node);
       if (isIdentifier(node) && !member && parameters.has(node.text)) {
         named.add(node.text);
       }
-      node.forEachChild(visit);
+      return true;
     };
-    visit(argument);
+    walkNodes([argument], visit);
     return named.size === 1 && named.has(own);
   };
   const forwarded: Node[] = [];
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isCallExpression(node) || isNewExpression(node)) {
       forwarded.push(...(node.arguments ?? []).filter(names));
     }
-    node.forEachChild(visit);
+    return true;
   };
-  visit(owner.body);
+  walkNodes([owner.body], visit);
   return forwarded;
 }
 
 // Whether each argument binds a parameter that reaches a seed, and whether each owned parameter (one a default fills)
 // reaches one: a seed, or a parameter its function hands on into an argument that binds one, each argument and each parameter read once.
-function codeArguments(
+function* codeArguments(
   run: CodesRun,
   seeds: ReadonlySet<string>,
   question: { readonly asked: readonly Node[]; readonly owned: readonly ParameterDeclaration[] },
-): { readonly asked: readonly boolean[]; readonly owned: readonly boolean[] } {
+): APIRequestGenerator<{ readonly asked: readonly boolean[]; readonly owned: readonly boolean[] }> {
   const { asked, owned } = question;
   const bound = new Map<string, string | null>();
   const forwards = new Map<string, readonly Node[]>();
@@ -441,7 +442,7 @@ function codeArguments(
   let pending = [...asked, ...owned.flatMap(handOn)];
   while (pending.length > 0) {
     const fresh = [...new Map(pending.filter((node) => !bound.has(run.key(node))).map((node) => [run.key(node), node])).values()];
-    const parameters = run.world.batch(fresh.map((node) => boundParameter(run.world, node)));
+    const parameters = yield* allOf(fresh.map((node) => boundParameter(run.world, node)));
     const next: Node[] = [];
     for (const [at, node] of fresh.entries()) {
       const parameter = parameters[at];
@@ -469,8 +470,8 @@ function codeArguments(
 }
 
 // Whether each production site that builds a member hands it to a code parameter, by key; null without the mapping.
-function thrownSites(run: CodesRun, candidates: readonly Node[]): ReadonlyMap<string, boolean> | null {
-  const seeds = codeSeeds(run);
+function* thrownSites(run: CodesRun, candidates: readonly Node[]): APIRequestGenerator<ReadonlyMap<string, boolean> | null> {
+  const seeds = yield* codeSeeds(run);
   if (seeds === null) {
     return null;
   }
@@ -478,7 +479,7 @@ function thrownSites(run: CodesRun, candidates: readonly Node[]): ReadonlyMap<st
   const defaultsOf = candidates.map(defaultedParameter);
   const asked = argumentsAt.filter((node) => node !== null);
   const owned = defaultsOf.filter((node) => node !== null);
-  const answers = codeArguments(run, seeds, { asked, owned });
+  const answers = yield* codeArguments(run, seeds, { asked, owned });
   const coded = new Set(
     [...asked.filter((_, at) => answers.asked[at] === true), ...owned.filter((_, at) => answers.owned[at] === true)].map((node) => run.key(node)),
   );
@@ -710,16 +711,19 @@ interface Sends {
   readonly framedBy: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
-function gatherSends(run: CodesRun, calls: readonly SendCall[]): Sends {
+function* gatherSends(run: CodesRun, calls: readonly SendCall[]): APIRequestGenerator<Sends> {
   const { world } = run;
-  const symbols = world.symbolsAt(calls.map(({ name }) => name));
+  const symbols = yield* symbolsAtOf(
+    world,
+    calls.map(({ name }) => name),
+  );
   const declared = calls.flatMap(({ call, argument, status, sends }, at) => {
     const paths = (symbols[at]?.declarations ?? []).map((handle) => handle.path);
     const send = sends.find((candidate) => paths.some((path) => path.includes(candidate.module)));
     return send === undefined ? [] : [{ call, argument, status, send }];
   });
   // every send's walk settles in one batch, a round per depth across them all
-  const read = world.batch(
+  const read = yield* allOf(
     declared.map(function* ({ argument, status, send }): APIRequestGenerator<SendRead | null> {
       const type = yield* sentType(world, send, argument);
       if (type === undefined) {
@@ -759,8 +763,8 @@ function* completeLookup(world: NativeWorld, access: ElementAccessExpression): A
 }
 
 // The client element accesses into a complete table, `file:line`, by the index's literal set.
-function gatherLookups(run: CodesRun, accesses: readonly ElementAccessExpression[]): ReadonlyMap<string, readonly string[]> {
-  const tables = run.world.batch(accesses.map((access) => completeLookup(run.world, access)));
+function* gatherLookups(run: CodesRun, accesses: readonly ElementAccessExpression[]): APIRequestGenerator<ReadonlyMap<string, readonly string[]>> {
+  const tables = yield* allOf(accesses.map((access) => completeLookup(run.world, access)));
   const lookups = new Map<string, string[]>();
   for (const [at, access] of accesses.entries()) {
     const texts = tables[at];
@@ -817,14 +821,14 @@ function* platformCollection(world: NativeWorld, name: Node): APIRequestGenerato
 
 // The client member reads collected into a Set or Map whose binding some file, its own or one that imports it, tests
 // with `has` or `get`, by key.
-function gatherMemberships(run: CodesRun, reads: readonly Node[]): ReadonlySet<string> {
+function* gatherMemberships(run: CodesRun, reads: readonly Node[]): APIRequestGenerator<ReadonlySet<string>> {
   const candidates = reads.flatMap((node) => {
     const held = inClient(run.fileOf(node)) && readRole(node, libraryNames(run.world)) === "construct" ? membershipBinding(node) : null;
     return held === null ? [] : [{ node, ...held }];
   });
-  const platform = run.world.batch(candidates.map(({ made }) => platformCollection(run.world, made)));
+  const platform = yield* allOf(candidates.map(({ made }) => platformCollection(run.world, made)));
   const collected = candidates.filter((_, at) => platform[at] === true);
-  const references = run.references(collected.map(({ binding }) => binding));
+  const references = yield* run.referencesOf(collected.map(({ binding }) => binding));
   return new Set(collected.filter((_, at) => (references[at] ?? []).some(testsMembership)).map(({ node }) => run.key(node)));
 }
 
@@ -843,10 +847,10 @@ function aliasAt(node: Node): Node | null {
 
 // Each vocabulary's references by its key: through its own name and through each type alias spelled from it, which is
 // how client code usually takes a code's type.
-function vocabularyReferences(run: CodesRun, vocabularies: readonly Vocabulary[]): ReadonlyMap<string, readonly Node[]> {
-  const own = run.references(vocabularies.map(({ nameNode }) => nameNode));
+function* vocabularyReferences(run: CodesRun, vocabularies: readonly Vocabulary[]): APIRequestGenerator<ReadonlyMap<string, readonly Node[]>> {
+  const own = yield* run.referencesOf(vocabularies.map(({ nameNode }) => nameNode));
   const aliases = own.map((found) => found.flatMap((node) => aliasAt(node) ?? []));
-  const viaAliases = run.references(aliases.flat());
+  const viaAliases = yield* run.referencesOf(aliases.flat());
   let next = 0;
   return new Map(
     vocabularies.map((vocabulary, at) => {
@@ -1059,14 +1063,18 @@ export interface CodesWalked {
 }
 
 /** The codes of the closed code vocabularies in packages/contracts, read off the session's merged program. */
-export function codesOf(world: NativeWorld, judging: CodesJudging & { readonly walked?: CodesWalked }, log: GraphLog): CodesReport {
+export function* codesOf(
+  world: NativeWorld,
+  judging: CodesJudging & { readonly walked?: CodesWalked },
+  { log, resolver }: { readonly log: GraphLog; readonly resolver: Resolver },
+): APIRequestGenerator<CodesReport> {
   const run = new CodesRun(world);
   const nodes = judging.walked?.codes ?? walkedAlone(world);
   // the unions lens's reading of this world when it ran first, else a reading of its own
-  const reading = readUnionsOnGraph(world, log, judging.walked?.unions ?? null);
+  const reading = yield* readUnionsOnGraph(world, log, judging.walked?.unions ?? null, resolver);
   const vocabularies = [...reading.tuples.filter((tuple) => inContracts(tuple.site.file)).map(tupleVocabulary), ...nodes.vocabularies];
   const asked = vocabularies.flatMap(({ members }) => members.flatMap(({ read }) => (read === null ? [] : [read])));
-  const found = run.references(asked);
+  const found = yield* run.referencesOf(asked);
   const memberRefs = new Map(asked.map((node, at) => [run.key(node), found[at] ?? []]));
   const reads = found.flat();
   const texts = new Set(vocabularies.flatMap(({ members }) => members.map(({ text }) => text)));
@@ -1074,16 +1082,16 @@ export function codesOf(world: NativeWorld, judging: CodesJudging & { readonly w
     ...reading.literals.filter((literal) => literal.role === "construct" && literal.holds && texts.has(literal.text)).map((literal) => literal.node),
     ...reads.filter((node) => readRole(node, libraryNames(run.world)) === "construct"),
   ].filter((node) => productReader(run.fileOf(node)));
-  const thrown = thrownSites(run, [...new Map(candidates.map((node) => [run.key(node), node])).values()]);
-  const { sentBy, framedBy } = gatherSends(run, nodes.sendCalls);
+  const thrown = yield* thrownSites(run, [...new Map(candidates.map((node) => [run.key(node), node])).values()]);
+  const { sentBy, framedBy } = yield* gatherSends(run, nodes.sendCalls);
   const gathered: Gathered = {
     reading,
     literalsByText: Map.groupBy(reading.literals, (literal) => literal.text),
-    vocabularyRefs: vocabularyReferences(run, vocabularies),
+    vocabularyRefs: yield* vocabularyReferences(run, vocabularies),
     memberRefs,
     thrown: thrown ?? new Map<string, boolean>(),
-    lookups: gatherLookups(run, nodes.accesses),
-    memberships: gatherMemberships(run, reads),
+    lookups: yield* gatherLookups(run, nodes.accesses),
+    memberships: yield* gatherMemberships(run, reads),
   };
   const judged = vocabularies
     .toSorted((a, b) => a.key.localeCompare(b.key))

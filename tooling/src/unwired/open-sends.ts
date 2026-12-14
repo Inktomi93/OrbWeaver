@@ -113,6 +113,7 @@ import type { FunctionLike, NativeWorld, PlatformMember } from "./native.ts";
 import {
   aliasTarget,
   callsPlatform,
+  childrenOf,
   declarationHome,
   hasFlag,
   isFunctionLike,
@@ -123,7 +124,10 @@ import {
   propertiesNamed,
   resolvedSymbol,
   returnsOf,
+  SKIP,
   sameNode,
+  walkNodes,
+  walkTree,
 } from "./native.ts";
 import { isProduction } from "./worlds.ts";
 
@@ -387,14 +391,14 @@ function functionOf(node: Node): FunctionLike | null {
 // `{ name }` reads the binding through its value symbol.
 function* usesOf(world: NativeWorld, body: Node, name: Identifier): APIRequestGenerator<readonly Node[]> {
   const spelled: Identifier[] = [];
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isIdentifier(node) && node.text === name.text && !(isPropertyAccessExpression(node.parent) && sameNode(node.parent.name, node))) {
       spelled.push(node);
     }
-    node.forEachChild(visit);
+    return true;
   };
   // an arrow whose expression body is the parameter itself uses it there
-  visit(body);
+  walkNodes([body], visit);
   const { checker } = world;
   const [own, ...meant] = yield* all(
     checker.getSymbolAtLocation.gen(name),
@@ -1686,15 +1690,15 @@ function backendNodes(world: NativeWorld, files: ReadonlySet<string>): Backends 
   const calls: Invocation[] = [];
   const functions: FunctionLike[] = [];
   for (const file of world.files.filter((source) => files.has(world.siteOf(source).file))) {
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       if (isCallExpression(node) || isNewExpression(node)) {
         calls.push(node);
       } else if (isFunctionLike(node) && node.parameters.length > 0) {
         functions.push(node);
       }
-      node.forEachChild(visit);
+      return true;
     };
-    file.forEachChild(visit);
+    walkNodes(childrenOf(file), visit);
   }
   return { calls, functions };
 }
@@ -1781,24 +1785,23 @@ interface Marking {
   readonly names: Node[];
 }
 
-function markReached(marking: Marking, node: Node): void {
-  const key = nodeKey(node);
-  // a Response reader is no request value, and neither is anything it returns
-  if (marking.reached.has(key) || (isFunctionLike(node) && marking.readers.has(key))) {
-    return;
-  }
-  marking.reached.add(key);
-  if (isFunctionLike(node)) {
-    for (const result of returnsOf(node)) {
-      markReached(marking, result);
-    }
-    return;
-  }
-  if (isIdentifier(node) || isShorthandPropertyAssignment(node)) {
-    marking.names.push(node);
-  }
-  node.forEachChild((child) => {
-    markReached(marking, child);
+// A function's reach is what it returns, not its whole body.
+function markReached(marking: Marking, start: Node): void {
+  walkTree([start], {
+    top: null,
+    children: (node) => (isFunctionLike(node) ? returnsOf(node) : childrenOf(node)),
+    enter: (node) => {
+      const key = nodeKey(node);
+      // a Response reader is no request value, and neither is anything it returns
+      if (marking.reached.has(key) || (isFunctionLike(node) && marking.readers.has(key))) {
+        return SKIP;
+      }
+      marking.reached.add(key);
+      if (isIdentifier(node) || isShorthandPropertyAssignment(node)) {
+        marking.names.push(node);
+      }
+      return null;
+    },
   });
 }
 
@@ -1827,15 +1830,15 @@ function keyedWritesIn(world: NativeWorld, scope: Node): ReadonlyMap<string, rea
     .getOrInsertComputed(world, () => new Map())
     .getOrInsertComputed(nodeKey(scope), () => {
       const byHolder = new Map<string, KeyedWrite[]>();
-      const visit = (node: Node): void => {
+      const visit = (node: Node): boolean => {
         const target = isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken ? node.left : undefined;
         const holder = target !== undefined && (isElementAccessExpression(target) || isPropertyAccessExpression(target)) ? target.expression : undefined;
         if (holder !== undefined && isIdentifier(holder) && isBinaryExpression(node)) {
           byHolder.getOrInsert(holder.text, []).push({ holder, value: node.right });
         }
-        node.forEachChild(visit);
+        return true;
       };
-      scope.forEachChild(visit);
+      walkNodes(childrenOf(scope), visit);
       return byHolder;
     });
 }

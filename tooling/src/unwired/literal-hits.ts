@@ -138,12 +138,12 @@ import { showcaseSourceDirectory } from "../plugin-author-showcase/index.ts";
 import { siteKey } from "./classify.ts";
 import type { Verdict } from "./field-sort.ts";
 import { openGraphWorld } from "./graph/build.ts";
-import { Resolver } from "./graph/resolve.ts";
+import { allOf, Resolver, symbolsAtOf } from "./graph/resolve.ts";
 import type { Role } from "./graph/roles.ts";
 import { occurrenceRoles } from "./graph/roles.ts";
 import { SNAP_SOURCE } from "./graph/state.ts";
 import type { NativeWorld } from "./native.ts";
-import { aliasTarget, constituents, declarationKeys, deepestAt, nameAt, nodePlace, sameNode } from "./native.ts";
+import { aliasTarget, childrenOf, constituents, declarationKeys, deepestAt, nameAt, nodePlace, sameNode, walkNodes } from "./native.ts";
 import type { PluginSources } from "./plugin-surface.ts";
 import { isPluginProduction as isProduction, readPluginSources } from "./plugin-surface.ts";
 
@@ -550,7 +550,18 @@ export function searchLiterals(
   names: readonly string[],
   readPlugins: () => PluginSources = () => readPluginSources(root),
 ): LiteralSearch | null {
-  return literalSession(root, world, readPlugins).search(names);
+  const session = literalSession(root, world, readPlugins);
+  return world.batch([session.search(names, session.resolver())])[0] ?? null;
+}
+
+/** {@link searchLiterals} inside a request generator, resolving through `resolver`, which the caller builds before its
+ *  batch. */
+export function searchLiteralsOf(
+  { root, world, readPlugins }: StageAt,
+  names: readonly string[],
+  resolver: Resolver,
+): APIRequestGenerator<LiteralSearch | null> {
+  return literalSession(root, world, readPlugins).search(names, resolver);
 }
 
 /** One name's search, kept by its session: the name's hits and what each held hit resolves to. */
@@ -594,8 +605,14 @@ class LiteralSession {
     return this.#manifests;
   }
 
-  /** See {@link searchLiterals}. */
-  search(names: readonly string[]): LiteralSearch | null {
+  /** The resolver the session's searches resolve through, made on first need before a batch. */
+  resolver(): Resolver {
+    this.#resolver ??= new Resolver(this.#world);
+    return this.#resolver;
+  }
+
+  /** See {@link searchLiterals}; a search keeps the first resolver it is handed. */
+  *search(names: readonly string[], resolver: Resolver): APIRequestGenerator<LiteralSearch | null> {
     const root = this.#root;
     const wanted = [...new Set(names)];
     const refused = wanted.filter((name) => !isLiteralName(name));
@@ -609,7 +626,7 @@ class LiteralSession {
     const ignored = execGit(root, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]).split("\0").filter(Boolean).length;
     const fresh = wanted.filter((name) => !this.#names.has(name));
     if (fresh.length > 0) {
-      this.#searchFresh(fresh, new Set(tracked));
+      yield* this.#searchFresh(fresh, new Set(tracked), resolver);
     }
     const found = wanted.map((name) => this.#names.get(name) as NameSearch);
     const heldData = new Set(found.flatMap((each) => [...each.heldData]));
@@ -617,7 +634,7 @@ class LiteralSession {
       files: tracked.length,
       ignored,
       hits: new Map(wanted.map((name, at) => [name, found[at]?.hits ?? []])),
-      productData: heldData.size === 0 ? this.#bundleManifests : this.#productData(heldData),
+      productData: heldData.size === 0 ? this.#bundleManifests : yield* this.#productData(heldData),
       resolved: new Map(found.flatMap((each) => [...each.resolved])),
       keyed: new Set(found.flatMap((each) => [...each.keyed])),
       owned: new Map(found.flatMap((each) => [...each.owned])),
@@ -625,7 +642,7 @@ class LiteralSession {
     };
   }
 
-  #searchFresh(names: readonly string[], tracked: ReadonlySet<string>): void {
+  *#searchFresh(names: readonly string[], tracked: ReadonlySet<string>, asking: Resolver): APIRequestGenerator<void> {
     const root = this.#root;
     const world = this.#world;
     const scanner = nameScanner(names);
@@ -645,11 +662,11 @@ class LiteralSession {
     }
     const all = [...hits.values()].flat();
     const plugins = this.#pluginSources;
-    this.#resolver ??= new Resolver(world);
+    this.#resolver ??= asking;
     const resolver = this.#resolver;
-    const resolved = resolvedHits(world, resolver, all);
+    const resolved = yield* resolvedHits(world, resolver, all);
     const keyed = keyedHits(world, all, plugins);
-    const owned = new Map([...ownedHits(world, resolver, all, resolved), ...this.#manifestOwned(resolver, all)]);
+    const owned = new Map([...(yield* ownedHits(world, resolver, all, resolved)), ...(yield* this.#manifestOwned(resolver, all))]);
     for (const [name, list] of hits) {
       this.#names.set(name, {
         hits: list,
@@ -663,11 +680,11 @@ class LiteralSession {
 
   // The data files among `held` that the product loads: a JSON file the program holds that a product module imports
   // (its import resolved by the program, so a JSON a test or a script imports stays out), and every manifest.
-  #productData(held: ReadonlySet<string>): ReadonlySet<string> {
+  *#productData(held: ReadonlySet<string>): APIRequestGenerator<ReadonlySet<string>> {
     if (this.#imported === undefined) {
       const world = this.#world;
       const plugins = this.#pluginSources;
-      const table = world.resolvedImports();
+      const table = yield* world.resolvedImportsOf();
       this.#imported = new Set(
         world.files
           .filter((source) => isProduction(world.fileOfSource(source), plugins))
@@ -679,14 +696,14 @@ class LiteralSession {
   }
 
   // What each bundle manifest key names on the host's manifest type, along its path.
-  #manifestOwned(resolver: Resolver, hits: readonly LiteralHit[]): ReadonlyMap<LiteralHit, readonly string[]> {
+  *#manifestOwned(resolver: Resolver, hits: readonly LiteralHit[]): APIRequestGenerator<ReadonlyMap<LiteralHit, readonly string[]>> {
     const manifests = this.#bundleManifests;
     const keys = hits.filter((hit) => hit.kind === "config-key" && manifests.has(hit.file));
     if (keys.length === 0) {
       return new Map();
     }
-    this.#manifestType ??= { type: manifestType(this.#root, this.#world) };
-    return manifestOwned({ world: this.#world, resolver, type: this.#manifestType.type }, keys);
+    this.#manifestType ??= { type: yield* manifestType(this.#root, this.#world) };
+    return yield* manifestOwned({ world: this.#world, resolver, type: this.#manifestType.type }, keys);
   }
 
   // git grep reads the disk, but a held file's hits are placed on the program's text. A whole-tree run lasts hours while
@@ -747,7 +764,7 @@ const MANIFEST_TYPE = { specifier: "@orb/contracts/plugin", alias: "PluginManife
 
 // The manifest type through the program: the specifier resolved from a held file that imports it, and the alias among
 // that module's exports. Undefined when no held file imports it or it resolves outside the world.
-function manifestType(root: string, world: NativeWorld): Type | undefined {
+function* manifestType(root: string, world: NativeWorld): APIRequestGenerator<Type | undefined> {
   const importer = world.files
     .flatMap((source) => moduleSpecifiers(source).flatMap((specifier) => (specifier.text === MANIFEST_TYPE.specifier ? [{ source, specifier }] : [])))
     .at(0);
@@ -755,7 +772,7 @@ function manifestType(root: string, world: NativeWorld): Type | undefined {
     return undefined;
   }
   const { checker } = world;
-  const [found] = world.batch([
+  const [found] = yield* allOf([
     (function* (): APIRequestGenerator<{ readonly held: boolean; readonly type: Type | undefined }> {
       const module = yield* world.program.getResolvedModuleFromModuleSpecifier.gen(importer.specifier, importer.source.fileName);
       const file = module?.resolvedFileName === undefined ? undefined : world.source(relative(root, module.resolvedFileName));
@@ -783,15 +800,15 @@ type DataStep = string | typeof ITEM;
 // The path of each key of a parsed data file, by the key's git line and name.
 function dataPaths(source: SourceFile): ReadonlyMap<string, readonly (readonly DataStep[])[]> {
   const paths = new Map<string, DataStep[][]>();
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isPropertyAssignment(node) && isStringLiteral(node.name)) {
       const line = editorLineOf(source, node.name.getStart(source));
       const key = `${String(line)}:${node.name.text}`;
       paths.getOrInsert(key, []).push(pathOf(node));
     }
-    node.forEachChild(visit);
+    return true;
   };
-  source.forEachChild(visit);
+  walkNodes(childrenOf(source), visit);
   return paths;
 }
 
@@ -862,10 +879,10 @@ function* dataMembers(
 }
 
 // What each bundle manifest key names on the host's manifest type `type`, along its path.
-function manifestOwned(
+function* manifestOwned(
   { world, resolver, type }: { readonly world: NativeWorld; readonly resolver: Resolver; readonly type: Type | undefined },
   keys: readonly LiteralHit[],
-): ReadonlyMap<LiteralHit, readonly string[]> {
+): APIRequestGenerator<ReadonlyMap<LiteralHit, readonly string[]>> {
   if (type === undefined) {
     return new Map();
   }
@@ -874,7 +891,7 @@ function manifestOwned(
     paths.set(file, dataPaths(source));
   });
   const { checker } = world;
-  const members = world.batch(
+  const members = yield* allOf(
     keys.map((hit) => dataMembers(resolver, checker, type, { paths: paths.get(hit.file)?.get(`${String(hit.line)}:${hit.name}`) ?? [], name: hit.name })),
   );
   return new Map(keys.map((hit, at) => [hit, members[at] ?? []] as const));
@@ -965,7 +982,7 @@ function sendable(query: string, asked: readonly { readonly node: Node; readonly
 
 // What each code hit in a held file resolves to, in one batched lookup. A shorthand destructuring element resolves to
 // the local it declares, never the member it reads, so it stays unresolved for the receiver test.
-function resolvedHits(world: NativeWorld, resolver: Resolver, hits: readonly LiteralHit[]): ReadonlyMap<LiteralHit, readonly string[]> {
+function* resolvedHits(world: NativeWorld, resolver: Resolver, hits: readonly LiteralHit[]): APIRequestGenerator<ReadonlyMap<LiteralHit, readonly string[]>> {
   const asked = hits.flatMap((hit) => {
     const node = hit.graph && hit.offset !== null && CODE_KINDS.has(hit.kind) ? heldNodeAt(world, hit, hit.offset) : undefined;
     return node === undefined || isShorthandBinding(node) ? [] : [{ hit, node }];
@@ -974,10 +991,13 @@ function resolvedHits(world: NativeWorld, resolver: Resolver, hits: readonly Lit
     "the literal hits' code reads",
     asked.map(({ hit, node }) => ({ node, what: `hit ${hit.at} ${hit.kind} of ${hit.name}, node from getTokenAtPosition at ${String(hit.offset)}` })),
   );
-  const symbols = world.symbolsAt(asked.map(({ node }) => node));
+  const symbols = yield* symbolsAtOf(
+    world,
+    asked.map(({ node }) => node),
+  );
   const keyed = asked.map(({ node }) => isLiteralKeyName(node));
   // A hit keys rows by its members' own declarations, so it asks for the members and no home.
-  const placed = resolver.keyMembers(asked.flatMap(({ node }, at) => (keyed[at] === true ? [{ node }] : [])));
+  const placed = yield* resolver.keyMembersOf(asked.flatMap(({ node }, at) => (keyed[at] === true ? [{ node }] : [])));
   let next = 0;
   return new Map(
     asked.flatMap(({ hit }, at) => {
@@ -997,12 +1017,12 @@ const isShorthandBinding = (token: Node): boolean =>
 
 // What each read-shaped hit in a held file names through the value it is read off, in one batched lookup: an
 // unresolved property or element read, a destructuring element, and a whole-key string as an `in` operand.
-function ownedHits(
+function* ownedHits(
   world: NativeWorld,
   resolver: Resolver,
   hits: readonly LiteralHit[],
   resolved: ReadonlyMap<LiteralHit, readonly string[]>,
-): ReadonlyMap<LiteralHit, readonly string[]> {
+): APIRequestGenerator<ReadonlyMap<LiteralHit, readonly string[]>> {
   const reads = hits.flatMap((hit) => {
     const asked = (CODE_KINDS.has(hit.kind) && !resolved.has(hit)) || TEXT_KINDS.has(hit.kind);
     const token = asked && hit.graph && hit.offset !== null ? heldNodeAt(world, hit, hit.offset) : undefined;
@@ -1014,7 +1034,7 @@ function ownedHits(
     reads.map(({ hit, receiver }) => ({ node: receiver, what: `hit ${hit.at} ${hit.kind} of ${hit.name}, the value it is read off` })),
   );
   const { checker } = world;
-  const members = world.batch(
+  const members = yield* allOf(
     reads.map(function* ({ hit, receiver }) {
       return yield* resolver.named(yield* checker.getTypeAtLocation.gen(receiver), hit.name);
     }),
@@ -1074,7 +1094,10 @@ function isLiteralKeyName(node: Node): boolean {
 
 // The declaration keys each row's known sites resolve to in the held files: the row's own member, however many
 // declarations it merges. An empty set (no known site the program holds resolves) drops no hit.
-function rowDeclarations(world: NativeWorld, rows: readonly { readonly member: string; readonly known: readonly string[] }[]): readonly ReadonlySet<string>[] {
+function* rowDeclarations(
+  world: NativeWorld,
+  rows: readonly { readonly member: string; readonly known: readonly string[] }[],
+): APIRequestGenerator<readonly ReadonlySet<string>[]> {
   const asked = rows.flatMap((row, at) =>
     row.known.flatMap((key) => {
       const split = key.lastIndexOf(":");
@@ -1084,7 +1107,10 @@ function rowDeclarations(world: NativeWorld, rows: readonly { readonly member: s
     }),
   );
   sendable("the rows' known sites", asked);
-  const symbols = world.symbolsAt(asked.map(({ node }) => node));
+  const symbols = yield* symbolsAtOf(
+    world,
+    asked.map(({ node }) => node),
+  );
   const keys = rows.map(() => new Set<string>());
   for (const [index, { at }] of asked.entries()) {
     const symbol = symbols[index];
@@ -1401,12 +1427,12 @@ function searched(
 }
 
 // Each row's hits outside its known sites and off other declarations of its name, and the evidence they make.
-function judged(
+function* judged(
   search: LiteralSearch,
   world: NativeWorld,
   rows: readonly Omit<StageRow, "verdict">[],
-): readonly { readonly hits: readonly LiteralHit[]; readonly literal: LiteralEvidence }[] {
-  const declarations = rowDeclarations(world, rows);
+): APIRequestGenerator<readonly { readonly hits: readonly LiteralHit[]; readonly literal: LiteralEvidence }[]> {
+  const declarations = yield* rowDeclarations(world, rows);
   return rows.map((row, at) => {
     const mine = declarations[at] ?? new Set<string>();
     const { hits, own, elsewhere } = searched(search, row.member, { known: new Set(row.known), declarations: mine });
@@ -1424,7 +1450,7 @@ function judged(
  *  other declaration of the name, the ones that can be a real read first, and whether any can, in the product or at
  *  all. The fields literal stage and the delete trial judge a row by it; `world` is the program the search read. */
 export const rowsEvidence = (search: LiteralSearch, world: NativeWorld, rows: readonly Omit<StageRow, "verdict">[]): readonly LiteralEvidence[] =>
-  judged(search, world, rows).map(({ literal }) => literal);
+  (world.batch([judged(search, world, rows)])[0] ?? []).map(({ literal }) => literal);
 
 function evidenceOf(
   row: Omit<StageRow, "verdict">,
@@ -1484,18 +1510,46 @@ function countKinds(hits: readonly LiteralHit[]): Partial<Record<HitKind, number
  *  moves to ask unsearched, since no search can clear it. Null stage for a root with no
  *  git index, which leaves every row as it was. `readPlugins` is the run's one read of the plugin sources, when it made
  *  one. */
-export function literalStage<Row extends StageRow>(
-  {
-    root,
-    world,
-    readPlugins = (): PluginSources => readPluginSources(root),
-  }: { readonly root: string; readonly world: NativeWorld; readonly readPlugins?: () => PluginSources },
-  rows: readonly Row[],
-  control: { readonly key: string; readonly member: string; readonly known: readonly string[] },
-): { readonly rows: readonly (Row & { readonly literal: LiteralEvidence | null })[]; readonly stage: LiteralStage | null } {
+export function literalStage<Row extends StageRow>(place: StageAt, rows: readonly Row[], control: StageControl): Staged<Row> {
+  const resolver = literalSession(place.root, place.world, place.readPlugins).resolver();
+  const [staged] = place.world.batch([literalStageOf(place, { rows, control }, resolver)]);
+  if (staged === undefined) {
+    throw new Error("literal stage: the batch settled no stage");
+  }
+  return staged;
+}
+
+/** Where a {@link literalStage} searches: the tree, its program, and the run's one read of the plugin sources. */
+interface StageAt {
+  readonly root: string;
+  readonly world: NativeWorld;
+  readonly readPlugins?: () => PluginSources;
+}
+
+/** The wired row a {@link literalStage} proves its search on: a hit outside its declaration must turn up. */
+interface StageControl {
+  readonly key: string;
+  readonly member: string;
+  readonly known: readonly string[];
+}
+
+/** Each row with its literal evidence, and the stage's totals; null stage for a root with no git index. */
+interface Staged<Row extends StageRow> {
+  readonly rows: readonly (Row & { readonly literal: LiteralEvidence | null })[];
+  readonly stage: LiteralStage | null;
+}
+
+/** {@link literalStage} inside a request generator, resolving through `resolver`, which the caller builds before its
+ *  batch. */
+export function* literalStageOf<Row extends StageRow>(
+  place: StageAt,
+  { rows, control }: { readonly rows: readonly Row[]; readonly control: StageControl },
+  resolver: Resolver,
+): APIRequestGenerator<Staged<Row>> {
+  const { world } = place;
   const unsearchable = new Set(rows.filter((row) => row.verdict === DEAD && !isLiteralName(row.member)));
   const dead = rows.filter((row) => row.verdict === DEAD && !unsearchable.has(row));
-  const search = searchLiterals(root, world, [control.member, ...dead.map((row) => row.member)], readPlugins);
+  const search = yield* searchLiteralsOf(place, [control.member, ...dead.map((row) => row.member)], resolver);
   if (search === null) {
     return { rows: rows.map((row) => ({ ...row, literal: null })), stage: null };
   }
@@ -1507,7 +1561,7 @@ export function literalStage<Row extends StageRow>(
   let staleOnly = 0;
   let ownHits = 0;
   const verdicts = new Map(dead.map((row, at) => [row, at]));
-  const judgedDead = judged(search, world, dead);
+  const judgedDead = yield* judged(search, world, dead);
   const staged = rows.map((row) => {
     if (unsearchable.has(row)) {
       return { ...row, verdict: ASK, literal: null };

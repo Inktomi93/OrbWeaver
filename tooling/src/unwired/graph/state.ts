@@ -7,7 +7,7 @@
 //   read, as a dev-bridge read is (analyse.ts); its other roles, and every other tool's, only annotate. The floor
 //   instruments (tooling/src/floor/instrument/) are the probe code snap drives, so their reads count the same way.
 
-import { relative } from "node:path";
+import { basename, relative } from "node:path";
 import type { Expression, Node } from "@typescript/native/ast";
 import {
   isExportDeclaration,
@@ -19,6 +19,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { TypeFlags } from "@typescript/native/sync";
+import { looksLikeTestFilename } from "../../floor/testing/test-kinds.ts";
 import { moduleSpecifiers } from "../../floor/typescript/import-graph.ts";
 import { takeRowTally } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
@@ -28,6 +29,7 @@ import { isProduction, isProductSource } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import type { GraphOptions } from "./options.ts";
+import { PassSpans } from "./pass-watch.ts";
 import type { GraphProfile, ProfilePhase } from "./profile.ts";
 import type { OriginWalk } from "./resolve.ts";
 import { allOf, answer, EXHAUSTED, Resolver } from "./resolve.ts";
@@ -122,8 +124,9 @@ function loadsModule(specifier: Node): boolean {
 /** Whether a repository-relative file ships in the product: a product source, or a package-root module one imports. */
 export const inProduct = (facts: Pick<GraphFacts, "productModules">, file: string): boolean => isProduction(file) || facts.productModules.has(file);
 
-/** Whether a repository-relative file is one of the tree's tests or their testkit. */
-export const testSource = (file: string): boolean => file.startsWith(TEST_SOURCE);
+/** Whether a repository-relative file is one of the tree's tests or their testkit: anything under the tests tree, and a
+ *  test the floor's test kinds name wherever it is filed. */
+export const testSource = (file: string): boolean => file.startsWith(TEST_SOURCE) || looksLikeTestFilename(basename(file));
 
 /** Directed edges between graph nodes. */
 export type Edges = Map<GraphKey, Set<GraphKey>>;
@@ -414,6 +417,11 @@ export class GraphState implements GraphFacts {
   readonly roots: Roots;
   readonly session: BuildSession;
   readonly why: WhyTracker | null;
+  /** What each pass of the walk costs, on whichever program the build walks now. */
+  readonly spans = new PassSpans(
+    () => this.world,
+    (line) => this.session.log(line),
+  );
   readonly decls = new Map<DeclKey, DeclInfo>();
   readonly run: Edges = new Map();
   readonly typ: Edges = new Map();
@@ -563,16 +571,6 @@ export class GraphState implements GraphFacts {
     this.copyOnlyWrites.delete(key);
   }
 
-  /** What a role recorded in `file` depends on about the file, as one key: whether the file is the product's, whether its
-   *  reads count as the product's, whether it is an instrument or the seed, whether it is a test, and the declaring home
-   *  it sits in. Two files of one class record the same role kinds for one pair, so a walk keyed by it runs once per
-   *  class; the sites, why notes and earliest places stay the first file's (walking per file doubled the walk). */
-  fileClass(file: string): string {
-    const home = this.session.declaringHomes.findIndex((each) => file.startsWith(each));
-    const driven = file.startsWith(INSTRUMENT_SOURCE) || file.startsWith(SEED_SOURCE);
-    return [this.product(file), productReader(file), driven, testSource(file), home].map(Number).join("");
-  }
-
   #record(key: DeclKey, site: RoleSite): void {
     const { role, file, at } = site;
     this.#recordHome(key, site);
@@ -650,6 +648,16 @@ export class GraphState implements GraphFacts {
     }
   }
 
+  /** {@link GraphState.roleNamed} inside a request generator.
+   *  @remarks The sync form keeps its own body: the why recorder names the first frame outside this file, and a
+   *  settled generator's first outside frame is the batch runner, not the pass that asked. */
+  *roleNamedOf(asks: readonly { readonly type: Type; readonly name: string; readonly at: number }[], role: Role, file: string): APIRequestGenerator<void> {
+    const members = yield* this.slotMembersOf(asks);
+    for (const [y, { at }] of asks.entries()) {
+      this.roleAll(members[y] ?? [], role, file, at);
+    }
+  }
+
   /** Each key is a member of a platform object's stand-in. */
   hostSupply(keys: Iterable<DeclKey>): void {
     for (const key of keys) {
@@ -657,16 +665,29 @@ export class GraphState implements GraphFacts {
     }
   }
 
-  /** Each key is read through our own global door, from `file`. */
+  /** Each key is read through our own global door, from `file`; a key read from several files keeps the first in text
+   *  order, whichever file the walk met first. */
   doorRead(keys: Iterable<DeclKey>, file: string): void {
     for (const key of keys) {
-      this.doorReads.getOrInsert(key, file);
+      const kept = this.doorReads.get(key);
+      if (kept === undefined || textOrder(file, kept) < 0) {
+        this.doorReads.set(key, file);
+      }
     }
   }
 
   /** Every member of each type takes `role` at that type's own site. */
   roleWhole(wholes: readonly { readonly type: Type; readonly at: number }[], role: Role, file: string): void {
     const members = this.memberDeclarations(wholes.map(({ type }) => type));
+    for (const [y, { at }] of wholes.entries()) {
+      this.roleAll(members[y] ?? [], role, file, at);
+    }
+  }
+
+  /** {@link GraphState.roleWhole} inside a request generator; the sync form keeps its own body for the why recorder,
+   *  as {@link GraphState.roleNamed} does. */
+  *roleWholeOf(wholes: readonly { readonly type: Type; readonly at: number }[], role: Role, file: string): APIRequestGenerator<void> {
+    const members = yield* this.memberDeclarationsOf(wholes.map(({ type }) => type));
     for (const [y, { at }] of wholes.entries()) {
       this.roleAll(members[y] ?? [], role, file, at);
     }
@@ -773,11 +794,10 @@ export class GraphState implements GraphFacts {
 
   /** Every member a value's type has, through a union's arms. */
   *membersOf(type: Type): APIRequestGenerator<readonly NativeSymbol[]> {
-    const { checker } = this.world;
     const out: NativeSymbol[] = [];
     for (const arm of yield* constituents(type)) {
       if (!isPrimitive(arm)) {
-        out.push(...(yield* checker.getPropertiesOfType.gen(arm)));
+        out.push(...(yield* this.world.propertiesOfTypeOf(arm)));
       }
     }
     return out;
@@ -785,9 +805,15 @@ export class GraphState implements GraphFacts {
 
   /** The declarations of every member each type has, once per type for the build. */
   memberDeclarations(types: readonly Type[]): readonly (readonly DeclKey[])[] {
+    return this.#settled(this.memberDeclarationsOf(types));
+  }
+
+  /** {@link GraphState.memberDeclarations} inside a request generator. Two generators that ask one type together each
+   *  walk it, and both keep the same answer. */
+  *memberDeclarationsOf(types: readonly Type[]): APIRequestGenerator<readonly (readonly DeclKey[])[]> {
     const fresh = [...new Map(types.filter((type) => !this.#members.has(type.id)).map((type) => [type.id, type])).values()];
-    const lists = this.batch(fresh.map((type) => this.membersOf(type)));
-    const keys = this.declarations(lists.flat());
+    const lists = yield* allOf(fresh.map((type) => this.membersOf(type)));
+    const keys = yield* this.declarationsOf(lists.flat());
     let at = 0;
     for (const [index, type] of fresh.entries()) {
       const count = lists[index]?.length ?? 0;

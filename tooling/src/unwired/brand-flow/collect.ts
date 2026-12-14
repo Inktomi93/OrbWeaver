@@ -21,6 +21,7 @@ import {
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
 import { sharesBrand } from "../../brand-names/index.ts";
+import { allOf, contextualTypesOf, symbolsAtOf, typesAtOf } from "../graph/resolve.ts";
 import type { LensVisitor } from "../graph/walk.ts";
 import { LensWalk } from "../graph/walk.ts";
 import type { NativeWorld } from "../native.ts";
@@ -154,9 +155,9 @@ interface MintInput {
   readonly target: TypeFacts;
 }
 
-function mintInputs(world: NativeWorld, reader: TypeReader, found: Gathered): MintInput[] {
-  const casts = reader.read(world.typesAt(found.casts));
-  const asTargets = reader.read(world.typesAt(found.asExpressions));
+function* mintInputs(world: NativeWorld, reader: TypeReader, found: Gathered): APIRequestGenerator<MintInput[]> {
+  const casts = yield* reader.readOf(yield* typesAtOf(world, found.casts));
+  const asTargets = yield* reader.readOf(yield* typesAtOf(world, found.asExpressions));
   const inputs: MintInput[] = [];
   for (const [at, node] of found.casts.entries()) {
     const operand = isCallExpression(node) ? node.arguments[0] : undefined;
@@ -171,14 +172,19 @@ function mintInputs(world: NativeWorld, reader: TypeReader, found: Gathered): Mi
 }
 
 /** Every place a value becomes a brand: `castId`, `as Brand`, a parse schema, an id source. */
-function collectMints(world: NativeWorld, reader: TypeReader, found: Gathered): MintSite[] {
-  const inputs = mintInputs(world, reader, found);
-  const operandFacts = reader.read(world.typesAt(inputs.map(({ operand }) => operand)));
+function* collectMints(world: NativeWorld, reader: TypeReader, found: Gathered): APIRequestGenerator<MintSite[]> {
+  const inputs = yield* mintInputs(world, reader, found);
+  const operandFacts = yield* reader.readOf(
+    yield* typesAtOf(
+      world,
+      inputs.map(({ operand }) => operand),
+    ),
+  );
   // A `castId` whose target names no brand is kept as `?`; an `as` to a non-brand is no mint.
   const judged = inputs.flatMap((input, at) =>
     input.via === "as" && input.target.brands.length === 0 ? [] : [{ input, facts: operandFacts[at] as TypeFacts }],
   );
-  const rootInfos = world.batch(judged.map(({ input }) => all(...rootNames(input.operand).map((name) => symbolInfo(world, name)))));
+  const rootInfos = yield* allOf(judged.map(({ input }) => all(...rootNames(input.operand).map((name) => symbolInfo(world, name)))));
   const casts = judged.map(({ input, facts }, at): MintSite => {
     const roots = rootInfos[at] ?? [];
     return {
@@ -192,7 +198,7 @@ function collectMints(world: NativeWorld, reader: TypeReader, found: Gathered): 
       operandName: rootNames(input.operand)[0]?.getText() ?? null,
     };
   });
-  return [...casts, ...collectSourceMints(world, reader, found.mintCalls)];
+  return [...casts, ...(yield* collectSourceMints(world, reader, found.mintCalls))];
 }
 
 const sourceVia = (name: string): MintVia => {
@@ -203,15 +209,15 @@ const sourceVia = (name: string): MintVia => {
 };
 
 // A call into the ids module returns a brand, or a schema whose output is one.
-function collectSourceMints(world: NativeWorld, reader: TypeReader, calls: readonly Node[]): MintSite[] {
-  const returned = world.typesAt(calls);
-  const direct = reader.read(returned);
-  const wrapped = world.batch(
+function* collectSourceMints(world: NativeWorld, reader: TypeReader, calls: readonly Node[]): APIRequestGenerator<MintSite[]> {
+  const returned = yield* typesAtOf(world, calls);
+  const direct = yield* reader.readOf(returned);
+  const wrapped = yield* allOf(
     returned.map(function* (type): APIRequestGenerator<Type> {
       return type.isTypeReference() ? ((yield* world.checker.getTypeArguments.gen(type))[0] ?? type) : type;
     }),
   );
-  const inner = reader.read(wrapped);
+  const inner = yield* reader.readOf(wrapped);
   return calls.flatMap((call, at): MintSite[] => {
     const own = (direct[at] as TypeFacts).brands;
     const brands = own.length > 0 ? own : (inner[at] as TypeFacts).brands;
@@ -254,10 +260,10 @@ function* elementsOf(world: NativeWorld, type: Type): APIRequestGenerator<readon
 }
 
 /** The facts of the elements of each wanted collection type; an unwanted or non-collection type has none. */
-function elementFacts(world: NativeWorld, reader: TypeReader, types: readonly Type[], wanted: (at: number) => boolean): TypeFacts[][] {
+function* elementFacts(world: NativeWorld, reader: TypeReader, types: readonly Type[], wanted: (at: number) => boolean): APIRequestGenerator<TypeFacts[][]> {
   const asked = types.flatMap((type, at) => (wanted(at) && type.isTypeReference() ? [at] : []));
-  const held = world.batch(asked.map((at) => elementsOf(world, types[at] as Type)));
-  const flat = reader.read(held.flat());
+  const held = yield* allOf(asked.map((at) => elementsOf(world, types[at] as Type)));
+  const flat = yield* reader.readOf(held.flat());
   const facts: TypeFacts[][] = types.map(() => []);
   let cursor = 0;
   for (const [position, at] of asked.entries()) {
@@ -276,9 +282,9 @@ interface WidenProbe {
 }
 
 // The handed values that hold a brand: the value itself, or the elements of a collection.
-function brandedProbes(world: NativeWorld, reader: TypeReader, handed: Gathered["handed"], types: readonly Type[]): WidenProbe[] {
-  const own = reader.read(types);
-  const held = elementFacts(world, reader, types, (at) => (own[at] as TypeFacts).brands.length === 0);
+function* brandedProbes(world: NativeWorld, reader: TypeReader, handed: Gathered["handed"], types: readonly Type[]): APIRequestGenerator<WidenProbe[]> {
+  const own = yield* reader.readOf(types);
+  const held = yield* elementFacts(world, reader, types, (at) => (own[at] as TypeFacts).brands.length === 0);
   return handed.flatMap((one, at): WidenProbe[] => {
     const brands = (own[at] as TypeFacts).brands;
     const inner = (held[at] ?? []).flatMap((facts) => facts.brands);
@@ -290,9 +296,14 @@ function brandedProbes(world: NativeWorld, reader: TypeReader, handed: Gathered[
 }
 
 // `brand as string` strips the brand where it stands; the string it yields is the widened value.
-function collectCastWidens(world: NativeWorld, reader: TypeReader, found: Gathered): WidenSite[] {
-  const targets = reader.read(world.typesAt(found.asExpressions));
-  const operands = reader.read(world.typesAt(found.asExpressions.map((node) => (node as Node & { readonly expression: Node }).expression)));
+function* collectCastWidens(world: NativeWorld, reader: TypeReader, found: Gathered): APIRequestGenerator<WidenSite[]> {
+  const targets = yield* reader.readOf(yield* typesAtOf(world, found.asExpressions));
+  const operands = yield* reader.readOf(
+    yield* typesAtOf(
+      world,
+      found.asExpressions.map((node) => (node as Node & { readonly expression: Node }).expression),
+    ),
+  );
   const slot: Slot = { kind: "cast", name: "as string", owner: null, declSite: null, declFile: null, lib: false, declared: "plain" };
   return found.asExpressions.flatMap((node, at): WidenSite[] => {
     const brands = (operands[at] as TypeFacts).brands;
@@ -308,21 +319,24 @@ interface HandedFacts {
   readonly states: StateIndex;
 }
 
-function collectWidens(world: NativeWorld, reader: TypeReader, found: Gathered, { types, states }: HandedFacts): WidenSite[] {
-  const probes = brandedProbes(world, reader, found.handed, types);
-  const contexts = world.contextualTypes(probes.map(({ handed }) => handed.value as Expression));
+function* collectWidens(world: NativeWorld, reader: TypeReader, found: Gathered, { types, states }: HandedFacts): APIRequestGenerator<WidenSite[]> {
+  const probes = yield* brandedProbes(world, reader, found.handed, types);
+  const contexts = yield* contextualTypesOf(
+    world,
+    probes.map(({ handed }) => handed.value as Expression),
+  );
   const slotted = probes.flatMap((probe, at) => (contexts[at] === undefined ? [] : [{ probe, context: contexts[at] }]));
   const slotTypes = slotted.map(({ context }) => context);
-  const direct = reader.read(slotTypes);
-  const held = elementFacts(world, reader, slotTypes, (at) => slotted[at]?.probe.element === true);
+  const direct = yield* reader.readOf(slotTypes);
+  const held = yield* elementFacts(world, reader, slotTypes, (at) => slotted[at]?.probe.element === true);
   const widening = slotted.filter(({ probe }, at) => (probe.element ? (held[at] ?? []).some(takesAnyString) : takesAnyString(direct[at] as TypeFacts)));
-  const slots = world.batch(widening.map(({ probe }) => slotOf(world, probe.handed, states)));
+  const slots = yield* allOf(widening.map(({ probe }) => slotOf(world, probe.handed, states)));
   const edges = widening.map(({ probe }, at): WidenSite => {
     const slot = slots[at] as Slot;
     const where = whereOf(world, probe.handed.value);
     return { ...where, brands: probe.brands, slot, layer: layerOf(slot, where.file), provenance: probe.element ? "heuristic" : "measured" };
   });
-  return [...edges, ...collectCastWidens(world, reader, found)];
+  return [...edges, ...(yield* collectCastWidens(world, reader, found))];
 }
 
 // The name a handed value is matched by before its slot is resolved: the callee, the property, the variable or the
@@ -350,17 +364,20 @@ function libraryRead(value: Node): Node | undefined {
 
 /** The unbranded values handed to declarations a library's own value also reaches: each library read, and each of the
  *  program's own values, literals included, handed under the same slot name, so a declaration fed both is no handle. */
-function collectPlainFeeds(world: NativeWorld, reader: TypeReader, found: Gathered, { types, states }: HandedFacts): PlainFeed[] {
-  const facts = reader.read(types);
+function* collectPlainFeeds(world: NativeWorld, reader: TypeReader, found: Gathered, { types, states }: HandedFacts): APIRequestGenerator<PlainFeed[]> {
+  const facts = yield* reader.readOf(types);
   const plain = [...found.handed.filter((_, at) => (facts[at] as TypeFacts).brands.length === 0), ...found.literals];
   const asked = plain.flatMap((handed) => {
     const read = libraryRead(handed.value);
     return read === undefined ? [] : [{ handed, read }];
   });
-  const symbols = world.symbolsAt(asked.map(({ read }) => read));
+  const symbols = yield* symbolsAtOf(
+    world,
+    asked.map(({ read }) => read),
+  );
   const declarations = asked.map((_, at) => symbols[at]?.declarations ?? []);
   // The 7.1 program's answer under isLibrarySource: a declaration whose file was loaded from a package not the workspace's.
-  const packages = world.batch(declarations.flat().map((handle) => world.packageOf(handle)));
+  const packages = yield* allOf(declarations.flat().map((handle) => world.packageOf(handle)));
   let next = 0;
   const library = new Set(
     asked.flatMap(({ handed }, at) => {
@@ -374,17 +391,27 @@ function collectPlainFeeds(world: NativeWorld, reader: TypeReader, found: Gather
   const words = new Set([...library].flatMap((handed) => slotWord(handed) ?? []));
   const own = plain.filter((handed) => !library.has(handed) && words.has(slotWord(handed) ?? ""));
   const fed = [...library, ...own];
-  const slots = world.batch(fed.map((handed) => slotOf(world, handed, states)));
+  const slots = yield* allOf(fed.map((handed) => slotOf(world, handed, states)));
   return fed.flatMap((handed, at): PlainFeed[] => {
     const { declSite, declFile } = slots[at] as Slot;
     return declSite === null ? [] : [{ declSite, declFile, file: whereOf(world, handed.value).file, library: library.has(handed) }];
   });
 }
 
-function collectComparisons(world: NativeWorld, reader: TypeReader, comparisons: readonly Node[]): CompareCandidate[] {
+function* collectComparisons(world: NativeWorld, reader: TypeReader, comparisons: readonly Node[]): APIRequestGenerator<CompareCandidate[]> {
   const binaries = comparisons.filter(isBinaryExpression);
-  const left = reader.read(world.typesAt(binaries.map((node) => node.left)));
-  const right = reader.read(world.typesAt(binaries.map((node) => node.right)));
+  const left = yield* reader.readOf(
+    yield* typesAtOf(
+      world,
+      binaries.map((node) => node.left),
+    ),
+  );
+  const right = yield* reader.readOf(
+    yield* typesAtOf(
+      world,
+      binaries.map((node) => node.right),
+    ),
+  );
   const picked = binaries.flatMap((node, at) => {
     const [a, b] = [left[at] as TypeFacts, right[at] as TypeFacts];
     const crossed = a.brands.length > 0 && b.brands.length > 0 && !sharesBrand(a.brands, b.brands);
@@ -393,7 +420,7 @@ function collectComparisons(world: NativeWorld, reader: TypeReader, comparisons:
     }
     return b.brands.length > 0 && takesAnyString(a) ? [{ node, brand: b.brands.join(" | "), plain: node.left, crossed }] : [];
   });
-  const roots = world.batch(picked.map(({ plain }) => all(...rootNames(plain).map((name) => symbolInfo(world, name)))));
+  const roots = yield* allOf(picked.map(({ plain }) => all(...rootNames(plain).map((name) => symbolInfo(world, name)))));
   return picked.map(({ node, brand, plain, crossed }, at) => ({
     ...whereOf(world, node),
     brand,
@@ -463,32 +490,43 @@ function* wireReference(world: NativeWorld, node: Node): APIRequestGenerator<Wir
 }
 
 // SandboxWireId erases to string. Resolve the authored alias before asking the checker for its argument's brand.
-function sandboxBrandsOf(world: NativeWorld, reader: TypeReader, nodes: readonly Node[]): ReadonlyMap<Node, readonly string[]> {
-  const found = world.batch(nodes.map((node) => wireReference(world, node)));
+function* sandboxBrandsOf(world: NativeWorld, reader: TypeReader, nodes: readonly Node[]): APIRequestGenerator<ReadonlyMap<Node, readonly string[]>> {
+  const found = yield* allOf(nodes.map((node) => wireReference(world, node)));
   const references = nodes.flatMap((node, index) => {
     const result = found[index];
     return result === undefined ? [] : [{ node, ...result }];
   });
-  const symbols = world.symbolsAt(references.map(({ reference }) => reference));
+  const symbols = yield* symbolsAtOf(
+    world,
+    references.map(({ reference }) => reference),
+  );
   const sandbox = references.filter(({ owner }, index) => {
     const symbol = symbols[index];
     const declaration = symbol?.declarations[0];
     return symbol?.name === owner && declaration !== undefined && world.fileOf(declaration) === KIT_IDS;
   });
-  const argumentsFacts = reader.read(world.typesAt(sandbox.map(({ argument }) => argument)));
+  const argumentsFacts = yield* reader.readOf(
+    yield* typesAtOf(
+      world,
+      sandbox.map(({ argument }) => argument),
+    ),
+  );
   return new Map(sandbox.map(({ node }, at) => [node, argumentsFacts[at]?.brands ?? []]));
 }
 
-function collectDeclarations(
+function* collectDeclarations(
   world: NativeWorld,
   reader: TypeReader,
   declarations: readonly Node[],
-): { readonly plain: DeclarationCandidate[]; readonly branded: BrandedDeclaration[] } {
+): APIRequestGenerator<{ readonly plain: DeclarationCandidate[]; readonly branded: BrandedDeclaration[] }> {
   const named = declarations.filter((node): node is Node & { readonly name: Node } => (node as Node & { readonly name?: Node }).name !== undefined);
-  const types = world.typesAt(named.map((node) => node.name));
-  const facts = reader.read(types);
-  const held = elementFacts(world, reader, types, (at) => (facts[at] as TypeFacts).other);
-  const sandboxBrands = sandboxBrandsOf(world, reader, named);
+  const types = yield* typesAtOf(
+    world,
+    named.map((node) => node.name),
+  );
+  const facts = yield* reader.readOf(types);
+  const held = yield* elementFacts(world, reader, types, (at) => (facts[at] as TypeFacts).other);
+  const sandboxBrands = yield* sandboxBrandsOf(world, reader, named);
   // A declaration of only brands, a nullable one included, is the type's answer; one that also takes a string is plain.
   const branded = named.flatMap((node, at): BrandedDeclaration[] => {
     const own = facts[at] as TypeFacts;
@@ -542,36 +580,42 @@ export const BRAND_WALK = new LensWalk((): LensVisitor<BrandSyntax> => {
 
 /** One world's brand records over the files it is home to, then `declarations`. `walked` is the brand syntax a shared
  *  walk already kept for every file of the world; the declarations are walked here and added to it. */
-export function collectWorld(
+export function* collectWorld(
   world: NativeWorld,
   home: ReadonlySet<string>,
   declarations: readonly SourceFile[] = [],
   walked: BrandSyntax | null = null,
-): WorldRecords {
+): APIRequestGenerator<WorldRecords> {
   const files = [...world.files.filter((file) => home.has(world.fileOfSource(file))), ...declarations];
   const syntax = walked ?? emptySyntax();
   eachDescendant(walked === null ? files : declarations, brandVisit(syntax));
-  const constraint = brandConstraint(world);
+  const constraint = yield* brandConstraint(world);
   const base = { config: world.config, files: files.length };
-  const reader = new TypeReader(world, constraint, constraint === null ? new Set() : brandDeclarations(world));
-  const vocab = collectVocab(world, reader, syntax.vocab);
+  const reader = new TypeReader(world, constraint, constraint === null ? new Set() : yield* brandDeclarations(world));
+  const vocab = yield* collectVocab(world, reader, syntax.vocab);
   const vocabulary = { vocabDeclarations: vocab.declarations, vocabObservations: vocab.observations };
   if (constraint === null) {
     return { ...base, ...vocabulary, brandless: true, mints: [], widens: [], compares: [], declarations: [], branded: [], plainFeeds: [], seen: [] };
   }
   const { found } = syntax;
-  const declared = collectDeclarations(world, reader, found.declarations);
-  const handed: HandedFacts = { types: world.typesAt(found.handed.map(({ value }) => value)), states: stateIndex(world, found.states) };
+  const declared = yield* collectDeclarations(world, reader, found.declarations);
+  const handed: HandedFacts = {
+    types: yield* typesAtOf(
+      world,
+      found.handed.map(({ value }) => value),
+    ),
+    states: stateIndex(world, found.states),
+  };
   return {
     ...base,
     ...vocabulary,
     brandless: false,
-    mints: collectMints(world, reader, found),
-    widens: collectWidens(world, reader, found, handed),
-    compares: collectComparisons(world, reader, found.comparisons),
+    mints: yield* collectMints(world, reader, found),
+    widens: yield* collectWidens(world, reader, found, handed),
+    compares: yield* collectComparisons(world, reader, found.comparisons),
     declarations: declared.plain,
     branded: declared.branded,
-    plainFeeds: collectPlainFeeds(world, reader, found, handed),
+    plainFeeds: yield* collectPlainFeeds(world, reader, found, handed),
     seen: [...reader.seen],
   };
 }

@@ -65,7 +65,7 @@ import { catBlobs, execGit } from "../../floor/git/git.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import { gitGrep } from "../literal-hits.ts";
 import type { PropertyName } from "../native.ts";
-import { callsPlatform, constituents, declarationKeys, isPropertyName, NativeWorld } from "../native.ts";
+import { callsPlatform, childrenOf, constituents, declarationKeys, isPropertyName, NativeWorld, walkNodes } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import type { Library, LibraryNames } from "./library-names.ts";
@@ -205,7 +205,7 @@ function specifierFiles(file: string, specifier: string): readonly string[] {
 // A computed key named by an identifier is held until the constant it names is read.
 function fileKeys(root: string, source: SourceFile): FileKeys {
   const found: FileKeys = { counts: new Map(), computed: [], constants: new Map(), imports: new Map() };
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isInterfaceDeclaration(node) || isTypeAliasDeclaration(node) || isVariableDeclaration(node)) {
       readDeclaration(node, found);
     } else if (isImportDeclaration(node)) {
@@ -213,9 +213,9 @@ function fileKeys(root: string, source: SourceFile): FileKeys {
     } else if (isPropertySignatureDeclaration(node) || isPropertyAssignment(node) || isShorthandPropertyAssignment(node)) {
       readKey(node, found);
     }
-    node.forEachChild(visit);
+    return true;
   };
-  source.forEachChild(visit);
+  walkNodes(childrenOf(source), visit);
   return found;
 }
 
@@ -374,15 +374,15 @@ function homeSpans(world: NativeWorld, homes: readonly Home[]): readonly { reado
   return homes.flatMap(({ file, name }) => {
     const source = world.source(file);
     const spans: { readonly file: string; readonly pos: number; readonly end: number }[] = [];
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       const named =
         (isInterfaceDeclaration(node) || isTypeAliasDeclaration(node) || isVariableDeclaration(node)) && isIdentifier(node.name) && node.name.text === name;
       if (named) {
         spans.push({ file, pos: node.pos, end: node.end });
       }
-      node.forEachChild(visit);
+      return true;
     };
-    source?.forEachChild(visit);
+    walkNodes(childrenOf(source), visit);
     return spans;
   });
 }
@@ -576,13 +576,13 @@ function looseDestinations(world: NativeWorld, values: readonly Node[]): readonl
 // Every identifier of a file by its text, in tree order: one walk serves every bound name the file holds.
 function identifiersByText(source: SourceFile): ReadonlyMap<string, readonly Node[]> {
   const found = new Map<string, Node[]>();
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isIdentifier(node)) {
       found.getOrInsert(node.text, []).push(node);
     }
-    node.forEachChild(visit);
+    return true;
   };
-  source.forEachChild(visit);
+  walkNodes(childrenOf(source), visit);
   return found;
 }
 
@@ -677,13 +677,13 @@ interface Tally {
 function scanFiles(world: NativeWorld, files: readonly string[], removed: ReadonlyMap<string, readonly Home[]>, tallies: ReadonlyMap<string, Tally>): void {
   const candidates: PropertyName[] = [];
   for (const file of files) {
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       if (isPropertyName(node) && removed.has(node.text)) {
         candidates.push(node);
       }
-      node.forEachChild(visit);
+      return true;
     };
-    world.source(file)?.forEachChild(visit);
+    walkNodes(childrenOf(world.source(file)), visit);
   }
   const found = verdicts(world, candidates, (node) => removed.get(node.text) ?? []);
   for (const [at, node] of candidates.entries()) {

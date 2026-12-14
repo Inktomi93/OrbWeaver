@@ -2,6 +2,11 @@
 // one API process per program, the graph's merged one or a single world's. Every query goes through a batch: one IPC
 // round trip per query is ~500x slower.
 //
+// - A batch settles all its generators together: each round sends every generator's next distinct request, so a batch
+//   takes as many rounds as its deepest chain, however many generators it holds. A batch inside a batch throws.
+// - Answers are memoized until `releaseAnswers`, so a later batch asks no request again; a binary syntax-tree answer
+//   (a source file's whole tree) serves its own round only, as the client's source-file cache owns the file.
+//
 // The API's compiler process is private to it, and its socket mode is refused by the sync client, so the process is
 // read from Node's `child_process` diagnostics channel while the API's constructor spawns it, and published on
 // COMPILER_CHANNEL for whoever measures or watches the run.
@@ -13,6 +18,8 @@
 import type { ChildProcess } from "node:child_process";
 import { channel, subscribe, unsubscribe } from "node:diagnostics_channel";
 import { relative, resolve } from "node:path";
+import process from "node:process";
+import { errorMessage } from "@orb/kit/error-message";
 import type {
   ArrowFunction,
   ComputedPropertyName,
@@ -78,7 +85,8 @@ import { workspacePackageRoots } from "../package-effects/index.ts";
 import type { Site } from "./classify.ts";
 import { bridgedConfigText, MERGED_CONFIG, mergedConfigText, WorldConfigs } from "./worlds.ts";
 
-// Far under the server's batch page and V8's spread-argument ceiling.
+// The most requests one array-form ask or one round's wire page holds: far under the server's batch page and V8's
+// spread-argument ceiling.
 const BATCH = 5000;
 // The generator steps between two heartbeat checks inside a batch.
 const TICK_STEPS = 4096;
@@ -201,16 +209,94 @@ export function nodePlace(node: Node): string {
   return `${file} pos=${String(node.pos)} end=${String(node.end)} ${SyntaxKind[node.kind]} (${origin})`;
 }
 
+/** {@link walkTree}'s answer for a node whose children stay unwalked. */
+export const SKIP: unique symbol = Symbol("skip");
+
+/** How {@link walkTree} walks: a node's children, and what it does entering and leaving each node. */
+export interface TreeWalk<N, S> {
+  /** The state a root's entry gets as its parent's. */
+  readonly top: S;
+  readonly children: (node: N) => readonly N[];
+  /** Gets the state its parent's entry gave and gives the node's own, or {@link SKIP} to leave its children unwalked. */
+  readonly enter: (node: N, parent: S) => S | typeof SKIP;
+  /** Gets a walked node's own state once its children are done. */
+  readonly leave?: (node: N, own: S) => void;
+  /** Names a node for a {@link WalkOverflow}: its file, kind and position. */
+  readonly place?: (node: N) => string;
+}
+
+/** A stack overflow inside a walk's callbacks, naming the node the walk was at; the overflow itself is the cause. An
+ *  overflow of a walk nested inside another's callback names the inner walk's node, the nearest to the recursion. */
+export class WalkOverflow extends RangeError {
+  override name = "WalkOverflow";
+}
+
+/**
+ * Walk the trees from `roots`, each root entered, parents first and siblings in tree order, on an explicit stack: a real
+ * function body can nest deeper than Node's call stack (a long `a + b + …` chain nests one level per term), so no walk
+ * over a tree recurses.
+ */
+export function walkTree<N, S>(roots: readonly N[], { top, children, enter, leave, place }: TreeWalk<N, S>): void {
+  type Frame = { readonly node: N; readonly parent: S } | { readonly left: N; readonly own: S };
+  const stack: Frame[] = roots.toReversed().map((node) => ({ node, parent: top }));
+  let at: N | undefined;
+  // one try around the whole walk: a callback that recurses past the call stack is named by the node it was given
+  try {
+    for (let frame = stack.pop(); frame !== undefined; frame = stack.pop()) {
+      if ("left" in frame) {
+        at = frame.left;
+        leave?.(frame.left, frame.own);
+        continue;
+      }
+      at = frame.node;
+      const own = enter(frame.node, frame.parent);
+      if (own === SKIP) {
+        continue;
+      }
+      if (leave !== undefined) {
+        stack.push({ left: frame.node, own });
+      }
+      stack.push(
+        ...children(frame.node)
+          .toReversed()
+          .map((node) => ({ node, parent: own })),
+      );
+    }
+  } catch (error) {
+    if (error instanceof RangeError && !(error instanceof WalkOverflow) && place !== undefined && at !== undefined) {
+      throw new WalkOverflow(`a walk overflowed the call stack at ${place(at)}`, { cause: error });
+    }
+    throw error;
+  }
+}
+
+/** A node's children in `forEachChild`'s order; none for a file the world does not hold. */
+export function childrenOf(node: Node | undefined): readonly Node[] {
+  const out: Node[] = [];
+  // block body: a truthy callback result stops forEachChild
+  node?.forEachChild((child) => {
+    out.push(child);
+  });
+  return out;
+}
+
+/** {@link walkTree} over the program's tree with no state: `enter` answers whether to walk a node's children. */
+export function walkNodes(roots: readonly Node[], enter: (node: Node) => boolean): void {
+  walkTree(roots, { top: null, children: childrenOf, enter: (node) => (enter(node) ? null : SKIP), place: nodePlace });
+}
+
 /** The deepest node of the program's tree whose text, trivia aside, holds `position`. */
 export function deepestAt(source: SourceFile, position: number): Node | undefined {
   let found: Node | undefined;
-  const visit = (node: Node): void => {
-    if (position >= node.getStart(source) && position < node.end) {
+  // the full span is tested before the start: `getStart` scans leading trivia, so asking it of every sibling on the path
+  // rescans every doc comment
+  walkNodes(childrenOf(source), (node) => {
+    const holds = node.pos <= position && position < node.end && position >= node.getStart(source);
+    if (holds) {
       found = node;
-      node.forEachChild(visit);
     }
-  };
-  source.forEachChild(visit);
+    return holds;
+  });
   return found;
 }
 
@@ -281,22 +367,132 @@ interface Pending {
   readonly finish: (value: unknown) => void;
   readonly key: string;
   readonly request: Request;
+  /** The share of a {@link NativeWorld.batchShares} run the request is asked for, or {@link NO_SHARE}. */
+  readonly share: number;
 }
+
+// The share of a plain batch's requests: a batch run as one share counts nothing apart.
+const NO_SHARE = -1;
 
 // One world asks one snapshot of one project, so the two params every request carries say nothing about which answer it
 // wants; leaving them out of the key keeps a whole-program walk's cache a fraction of the size. Only the params' own
 // fields are left out: a nested field of either name is part of what the request asks.
 const SESSION_FIELDS: ReadonlySet<string> = new Set(["snapshot", "project"]);
+const SYMBOL_REFERENCE_FIELDS: ReadonlySet<string> = new Set(["id", "kind", "file", "snapshot", "project"]);
+
+// A param's part of a request key. A symbol reference is its owner and id: its file descriptor is most of a request's
+// bytes, and the path names the file within one snapshot. A string is quoted, so no name can spell a separator.
+function paramKey(value: unknown): string {
+  if (typeof value === "string") {
+    return JSON.stringify(value);
+  }
+  if (typeof value !== "object" || value === null) {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(paramKey).join(",")}]`;
+  }
+  if ("id" in value && typeof value.id === "number" && Object.keys(value).every((field) => SYMBOL_REFERENCE_FIELDS.has(field))) {
+    const { kind, file, snapshot, project } = value as {
+      readonly kind?: unknown;
+      readonly file?: { readonly path?: unknown };
+      readonly snapshot?: unknown;
+      readonly project?: unknown;
+    };
+    return `${String(kind)}@${String(file?.path)}#${String(value.id)}/${String(snapshot)}/${String(project)}`;
+  }
+  return JSON.stringify(value);
+}
 
 function requestKey(request: Request): string {
   if (!("params" in request) || typeof request.params !== "object" || request.params === null) {
     return JSON.stringify(request);
   }
-  const params = Object.fromEntries(Object.entries(request.params).filter(([field]) => !SESSION_FIELDS.has(field)));
-  return JSON.stringify({ ...request, params });
+  const fields = Object.entries(request.params).filter(([field]) => !SESSION_FIELDS.has(field));
+  return `${request.method}(${fields.map(([field, value]) => `${field}=${paramKey(value)}`).join(";")})`;
 }
 
+// The requests whose answer is a binary syntax tree, a source file's whole text among them. The answer memo never keeps
+// one: a whole-tree pass that resolves declarations in many library files would hold every file's buffer until the
+// pass ends, outside the heap.
+const BINARY_ANSWERS: ReadonlySet<string> = new Set([
+  "getSourceFile",
+  "getCachedSourceFile",
+  "getConfigSourceFile",
+  "createSourceFile",
+  "createSourceFileFromFile",
+  "typeToTypeNode",
+  "signatureToSignatureDeclaration",
+  "symbolToEntityName",
+  "symbolToExpression",
+  "symbolToParameterDeclaration",
+  "typeParameterToDeclaration",
+  "indexInfoToIndexSignatureDeclaration",
+] satisfies readonly Extract<Request, { readonly method: string }>["method"][]);
+
 const isAll = (request: Request): request is Extract<Request, { readonly method: "__all" }> => "method" in request && request.method === "__all";
+
+// A batch runs a `__defer` request as a join of the Flight whose generator it carries; nothing else here defers.
+const JOIN = "__defer" satisfies Extract<Request, { readonly method: "__defer" }>["method"];
+
+const isJoin = (request: Request): request is Extract<Request, { readonly method: typeof JOIN }> => "method" in request && request.method === JOIN;
+
+// Each flight by the generator its joins carry, so the runner can land a flight it cannot finish.
+const FLIGHTS = new WeakMap<APIRequestGenerator, { readonly fail: (error: unknown) => void }>();
+
+/** One result several request generators of a batch read, made once: the first join starts its generator and carries
+ *  its rounds, every later join waits without a step or a request, and a join after it landed returns at once. A
+ *  throw is what the flight lands with: every join, waiting or later, throws it. */
+export class Flight<T> {
+  readonly #start: () => APIRequestGenerator<T>;
+  #flown: APIRequestGenerator<void> | undefined;
+  #landed: { readonly value: T } | { readonly error: unknown } | undefined;
+
+  constructor(start: () => APIRequestGenerator<T>) {
+    this.#start = start;
+  }
+
+  /** The flight's result, made by the first join of any generator in the batch. */
+  *join(): APIRequestGenerator<T> {
+    if (this.#landed === undefined) {
+      this.#flown ??= this.#fly();
+      yield { method: JOIN, deferred: this.#flown };
+    }
+    const landed = this.#landed;
+    if (landed === undefined) {
+      throw new Error("a flight resumed a join before it landed");
+    }
+    if ("error" in landed) {
+      throw landed.error;
+    }
+    return landed.value;
+  }
+
+  #fly(): APIRequestGenerator<void> {
+    const flown = this.#run();
+    FLIGHTS.set(flown, {
+      fail: (error) => {
+        this.#landed ??= { error };
+      },
+    });
+    return flown;
+  }
+
+  *#run(): APIRequestGenerator<void> {
+    try {
+      this.#landed = { value: yield* this.#start() };
+    } catch (error) {
+      this.#landed = { error };
+    }
+  }
+}
+
+// A generator waiting on a request or a flight, with where its answer goes and the share it asks for.
+interface Parked {
+  readonly generator: APIRequestGenerator;
+  readonly finish: (value: unknown) => void;
+  readonly share: number;
+}
 
 function* ask(request: Request): APIRequestGenerator<unknown> {
   const answer: unknown = yield request;
@@ -315,6 +511,74 @@ export interface WorldStats {
   readonly ms: number;
 }
 
+const NO_STATS: WorldStats = { batches: 0, rounds: 0, sent: 0, memoHits: 0, ms: 0 };
+
+/** What one share of a {@link NativeWorld.batchShares} run asked, counted apart from the shares beside it. */
+export interface ShareCost {
+  /** The rounds that carried a request of the share. */
+  readonly steps: number;
+  /** The pages to the compiler that carried a request of the share. */
+  readonly requests: number;
+  /** The distinct requests the share put on the wire; one that another share asked in the same round counts for both. */
+  readonly sent: number;
+  readonly memoHits: number;
+  /** Milliseconds from the run's start to the share's finish. */
+  readonly ms: number;
+}
+
+// A share's counters while its run is in flight.
+type ShareTally = { -readonly [K in keyof ShareCost]: ShareCost[K] };
+
+// The shares of a run in flight: each one's counters, and whether one finished in the round being resumed.
+interface Shares {
+  readonly tallies: readonly ShareTally[];
+  readonly began: number;
+  readonly releasePast: number;
+  finished: boolean;
+}
+
+/** The compiler's totals before a world opens: a span that opened the world counts from these. */
+export const NO_TIMING: TimingAccumulators = {
+  requestCount: 0,
+  roundTripMs: 0,
+  bytesSent: 0,
+  bytesReceived: 0,
+  serverTimeMs: 0,
+  transportOverheadMs: 0,
+  nodesMaterialized: 0,
+  sourceFilesFetched: 0,
+  nodesFetched: 0,
+};
+
+const total = <K extends string>(parts: readonly Readonly<Record<K, number>>[], key: K): number => parts.reduce((sum, part) => sum + part[key], 0);
+
+const sumStats = (parts: readonly WorldStats[]): WorldStats => ({
+  batches: total(parts, "batches"),
+  rounds: total(parts, "rounds"),
+  sent: total(parts, "sent"),
+  memoHits: total(parts, "memoHits"),
+  ms: total(parts, "ms"),
+});
+
+const sumTiming = (parts: readonly TimingAccumulators[]): TimingAccumulators => ({
+  requestCount: total(parts, "requestCount"),
+  roundTripMs: total(parts, "roundTripMs"),
+  bytesSent: total(parts, "bytesSent"),
+  bytesReceived: total(parts, "bytesReceived"),
+  serverTimeMs: total(parts, "serverTimeMs"),
+  transportOverheadMs: total(parts, "transportOverheadMs"),
+  nodesMaterialized: total(parts, "nodesMaterialized"),
+  sourceFilesFetched: total(parts, "sourceFilesFetched"),
+  nodesFetched: total(parts, "nodesFetched"),
+});
+
+// What the worlds opened beside one did, kept past their close.
+interface BesideTotals {
+  stats: WorldStats;
+  compilerMs: number;
+  timing: TimingAccumulators;
+}
+
 /** One world's program in its own TypeScript 7.1 process. */
 export class NativeWorld implements Disposable {
   readonly config: string;
@@ -331,6 +595,13 @@ export class NativeWorld implements Disposable {
   readonly #fileOfPath: ReadonlyMap<string, string>;
   readonly #sourceOf: ReadonlyMap<string, SourceFile>;
   readonly #answers = new Map<string>();
+  // Tables whose answers live as long as the answer memo: releaseAnswers clears them with it.
+  readonly #tables: Map<unknown, unknown>[] = [];
+  // The asks a walk repeats most, by the API's own type and symbol objects (its registry holds one object per id in the
+  // snapshot): a repeat is a map read, never a request generator, a request key or a runner step.
+  readonly #symbolTypes = this.answerTable<NativeSymbol, Type>();
+  readonly #typeProperties = this.answerTable<Type, readonly NativeSymbol[]>();
+  readonly #namedProperties = this.answerTable<Type, Map<string, NativeSymbol | undefined>>();
   // Each function's references, by the function's node: kept past releaseAnswers, since keys, held texts and the value
   // tracer ask the callers of the same functions again and again.
   readonly #usages = new Map<string, readonly CallUsage[]>();
@@ -341,14 +612,27 @@ export class NativeWorld implements Disposable {
   #statisticsAsked = 0;
   readonly #timed: boolean;
   #steps = 0;
+  // The world that opened this one beside itself, the ones open beside this one now, and what closed ones did: a scan
+  // over this world counts every program it opened.
+  #opener: NativeWorld | null = null;
+  readonly #beside = new Set<NativeWorld>();
+  readonly #closed: BesideTotals = { stats: NO_STATS, compilerMs: 0, timing: NO_TIMING };
+  // The compiler's own totals as last read: a compiler that died answers no request, so these stand.
+  #lastTiming: TimingAccumulators = NO_TIMING;
   /** Live sizes a run's heartbeat reads, by name: the world's own memos, and what a pass over the world registers. */
   readonly gauges = new Map<string, () => number>([
     ["answers", (): number => this.#answers.size],
     ["usages", (): number => this.#usages.size],
   ]);
+  /** Live text a run's heartbeat reads, by name: what a pass over the world is doing now. */
+  readonly activity = new Map<string, () => string>();
   /** Called while a batch settles, every {@link TICK_STEPS} generator steps and after every round: a synchronous batch
    *  runs no timer, so a run's heartbeat rides here. */
   onTick: (() => void) | null = null;
+  /** Where a world reports a cleanup that failed while a batch was already throwing; a run points it at its log. */
+  onCleanupFailure: (line: string) => void = (line) => {
+    process.stderr.write(`${line}\n`);
+  };
   // True while a batch settles: a generator that re-enters the world would read the outer round's answers around itself.
   #settling = false;
   readonly #snapshot: Snapshot;
@@ -390,10 +674,14 @@ export class NativeWorld implements Disposable {
   }
 
   /** A program apart from this one over the same root (worlds.ts WORLDS_APART), whose batches beat this world's
-   *  {@link NativeWorld.onTick}: a run's heartbeat reaches every program it walks. */
+   *  {@link NativeWorld.onTick}: a run's heartbeat reaches every program it walks. Its work counts in this world's
+   *  {@link NativeWorld.stats}, {@link NativeWorld.compilerMs} and {@link NativeWorld.timing}, while open and after. */
   openBeside(config: string): NativeWorld {
-    const world = NativeWorld.open(this.#root, config);
+    const world = NativeWorld.open(this.#root, config, new Set(), this.#timed);
     world.onTick = this.onTick;
+    world.onCleanupFailure = this.onCleanupFailure;
+    world.#opener = this;
+    this.#beside.add(world);
     return world;
   }
 
@@ -426,11 +714,20 @@ export class NativeWorld implements Disposable {
    *  `moduleSpecifiers` order; undefined where the program resolves none. Resolved once in one batch and kept for the
    *  world's life, past {@link NativeWorld.releaseAnswers}, since a resolution never changes in one program. */
   resolvedImports(): ReadonlyMap<string, readonly (string | undefined)[]> {
+    return this.#resolvedImports ?? this.batch([this.resolvedImportsOf()])[0] ?? new Map();
+  }
+
+  /** {@link NativeWorld.resolvedImports} inside a request generator. */
+  *resolvedImportsOf(): APIRequestGenerator<ReadonlyMap<string, readonly (string | undefined)[]>> {
     if (this.#resolvedImports !== null) {
       return this.#resolvedImports;
     }
     const edges = this.files.flatMap((source) => moduleSpecifiers(source).map((specifier) => ({ from: source.fileName, specifier })));
-    const resolved = this.batch(edges.map(({ from, specifier }) => this.program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)));
+    const resolved: ({ readonly resolvedFileName: string } | undefined)[] = [];
+    // pieces under the argument limit `all` takes its generators by
+    for (const piece of chunked(edges)) {
+      resolved.push(...(yield* all(...piece.map(({ from, specifier }) => this.program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)))));
+    }
     const table = new Map<string, (string | undefined)[]>(this.files.map((source) => [source.fileName, []]));
     for (const [at, { from }] of edges.entries()) {
       table.get(from)?.push(resolved[at]?.resolvedFileName);
@@ -444,15 +741,28 @@ export class NativeWorld implements Disposable {
     return this.#root;
   }
 
+  /** This world's batch totals, with every world opened beside it. */
   get stats(): WorldStats {
-    return { ...this.#stats };
+    return sumStats([this.#stats, this.#closed.stats, ...[...this.#beside].map((world) => world.stats)]);
   }
 
-  /** The compiler's own request totals; zero unless the world was opened with timing. The requests
-   *  {@link NativeWorld.statistics} sent for a run's progress lines are left out: they are the watch's, not the work's. */
+  /** The compiler's request totals, with every world opened beside it; zero unless the world was opened with timing.
+   *  The requests {@link NativeWorld.statistics} sent for a run's progress lines are left out: they are the watch's,
+   *  not the work's. */
   timing(): TimingAccumulators {
-    const { totals } = this.#api.getTimingInfo();
-    return { ...totals, requestCount: totals.requestCount - this.#statisticsAsked };
+    return sumTiming([this.#ownTiming(), this.#closed.timing, ...[...this.#beside].map((world) => world.timing())]);
+  }
+
+  // The server's totals are a request: a dead compiler's channel refuses it, whatever the error says (as the API's own
+  // ending probe reads it), and a run that measures must not die of its measuring.
+  #ownTiming(): TimingAccumulators {
+    try {
+      const { totals } = this.#api.getTimingInfo();
+      this.#lastTiming = { ...totals, requestCount: totals.requestCount - this.#statisticsAsked };
+    } catch {
+      return this.#lastTiming;
+    }
+    return this.#lastTiming;
   }
 
   /** Whether the world was opened with timing: a profiled run, whose passes may also measure themselves. */
@@ -462,7 +772,7 @@ export class NativeWorld implements Disposable {
 
   /** The milliseconds batches spent waiting on the compiler, out of {@link WorldStats.ms}: the rest is Node's own work. */
   get compilerMs(): number {
-    return this.#compilerMs;
+    return [...this.#beside].reduce((sum, world) => sum + world.compilerMs, this.#compilerMs + this.#closed.compilerMs);
   }
 
   /** The program's node, symbol, type, instantiation and relation-cache counts, asked of the compiler now. */
@@ -495,54 +805,166 @@ export class NativeWorld implements Disposable {
     );
   }
 
-  /** Run request generators in pages of {@link BATCH}, keeping their order.
+  // Send a round's distinct requests a page at a time and keep their answers. A binary source-file answer serves its
+  // round only, so it comes back apart: the client's source-file cache owns the file past the round.
+  #send(distinct: readonly (readonly [string, Request])[]): ReadonlyMap<string, unknown> {
+    const unkept: Map<string, unknown> = new Map();
+    for (const start of pageStarts(distinct.length)) {
+      const page = distinct.slice(start, start + BATCH);
+      const sent = performance.now();
+      const answers = this.#api.batch(...page.map(([, request]) => ask(request)));
+      this.#compilerMs += performance.now() - sent;
+      this.onTick?.();
+      for (const [at, [key, request]] of page.entries()) {
+        ("method" in request && BINARY_ANSWERS.has(request.method) ? unkept : this.#answers).set(key, answers[at]);
+      }
+    }
+    return unkept;
+  }
+
+  /** Run request generators together, keeping their order: each round settles one hop of every generator, its
+   *  distinct requests sent in pages of {@link BATCH}, so a batch costs the rounds of its deepest chain however many
+   *  generators it holds.
    *  @throws When a request generator runs a batch of its own: the outer round's answers would be read around it. */
   batch<T>(requests: readonly APIRequestGenerator<T>[]): T[] {
     if (this.#settling) {
       throw new Error("NativeWorld.batch ran inside a request generator: ask through yield, or settle the data before the batch");
     }
     const began = performance.now();
-    const results: T[] = [];
-    for (let start = 0; start < requests.length; start += BATCH) {
-      results.push(...this.#settle(requests.slice(start, start + BATCH)));
-    }
+    const results = this.#settle(requests, null);
     this.#stats.batches += 1;
     this.#stats.ms += performance.now() - began;
     return results;
   }
 
+  /** {@link NativeWorld.batch} over shares of independent work, such as one generator per scan: every share steps
+   *  beside the others, so asks of different shares cross in one round, and each share's own asks are counted apart.
+   *  The answer memo is dropped past `releasePast` answers after each round in which a share finished, as no later
+   *  round of a finished share reads it again.
+   *  @throws When a request generator runs a batch of its own, as {@link NativeWorld.batch} does. */
+  batchShares<T>(shares: readonly APIRequestGenerator<T>[], releasePast: number): { readonly results: T[]; readonly costs: readonly ShareCost[] } {
+    if (this.#settling) {
+      throw new Error("NativeWorld.batchShares ran inside a request generator: ask through yield, or settle the data before the batch");
+    }
+    const began = performance.now();
+    const tallies = shares.map((): ShareTally => ({ steps: 0, requests: 0, sent: 0, memoHits: 0, ms: 0 }));
+    const results = this.#settle(shares, { tallies, began, releasePast, finished: false });
+    this.#stats.batches += 1;
+    this.#stats.ms += performance.now() - began;
+    return { results, costs: tallies };
+  }
+
   // Every query is pure in one snapshot, so each distinct request crosses to the compiler once until releaseAnswers:
   // later asks and same-round repeats share its answer. `API.batch` itself only deduplicates `initialize`.
-  #settle<T>(generators: readonly APIRequestGenerator<T>[]): T[] {
+  #settle<T>(generators: readonly APIRequestGenerator<T>[], shares: Shares | null): T[] {
     this.#settling = true;
     try {
-      return this.#rounds(generators);
+      return this.#rounds(generators, shares);
     } finally {
       this.#settling = false;
     }
   }
 
-  #rounds<T>(generators: readonly APIRequestGenerator<T>[]): T[] {
+  #memoHit(shares: Shares | null, share: number): void {
+    this.#stats.memoHits += 1;
+    const tally = shares?.tallies[share];
+    if (tally !== undefined) {
+      tally.memoHits += 1;
+    }
+  }
+
+  // Each share's part of a round: its steps, its distinct requests and the pages that carried them.
+  #tallyRound(shares: Shares, round: readonly Pending[], distinct: readonly (readonly [string, Request])[]): void {
+    const index = new Map(distinct.map(([key], at) => [key, at]));
+    for (const [share, asked] of Map.groupBy(
+      round.filter((pending) => pending.share !== NO_SHARE),
+      ({ share: owner }) => owner,
+    )) {
+      const tally = shares.tallies[share];
+      if (tally === undefined) {
+        continue;
+      }
+      const keys = new Set(asked.map(({ key }) => key));
+      tally.steps += 1;
+      tally.sent += keys.size;
+      tally.memoHits += asked.length - keys.size;
+      tally.requests += new Set([...keys].map((key) => Math.floor((index.get(key) ?? 0) / BATCH))).size;
+    }
+  }
+
+  #rounds<T>(generators: readonly APIRequestGenerator<T>[], shares: Shares | null): T[] {
+    // each flight in the air by its generator, with the joins waiting for it to land
+    const flights = new Map<APIRequestGenerator, Parked[]>();
+    // every generator started and not yet finished, in the order each started
+    const live = new Set<APIRequestGenerator>();
+    try {
+      const results = this.#roundsOf(generators, shares, { flights, live });
+      if (flights.size > 0) {
+        throw new Error("NativeWorld.batch: a flight joined itself, directly or through another flight, so it can never land");
+      }
+      return results;
+    } catch (error) {
+      // a flight still in the air lands with the batch's throw, so a later join throws it and never resumes a dead walk
+      for (const flight of flights.keys()) {
+        FLIGHTS.get(flight)?.fail(error);
+      }
+      this.#abandon(live);
+      throw error;
+    }
+  }
+
+  // Every generator a throwing batch leaves is returned, the last started first, so a child ends before the parent that
+  // started it and each one's `using` and `finally` cleanup runs, closing any compiler it opened. A cleanup that throws
+  // is logged, never thrown: thrown out of `using` it would bury the batch's own error as a SuppressedError.
+  #abandon(live: ReadonlySet<APIRequestGenerator>): void {
+    for (const generator of [...live].reverse()) {
+      try {
+        generator.return(undefined);
+      } catch (error) {
+        this.onCleanupFailure(`an abandoned request generator did not clean up after its batch threw: ${errorMessage(error)}`);
+      }
+    }
+  }
+
+  #roundsOf<T>(
+    generators: readonly APIRequestGenerator<T>[],
+    shares: Shares | null,
+    { flights, live }: { readonly flights: Map<APIRequestGenerator, Parked[]>; readonly live: Set<APIRequestGenerator> },
+  ): T[] {
     const results: T[] = [];
     let waiting: Pending[] = [];
-    const run = (generator: APIRequestGenerator, finish: (value: unknown) => void, first: unknown): void => {
+    // the first join flies the flight under its own share; every join resumes, in join order, when it lands
+    const join = (flight: APIRequestGenerator, parked: Parked): void => {
+      if (!FLIGHTS.has(flight)) {
+        throw new Error("NativeWorld.batch: a deferred request runs only as a Flight's join");
+      }
+      const joined = flights.get(flight);
+      if (joined !== undefined) {
+        joined.push(parked);
+        return;
+      }
+      const joins = [parked];
+      flights.set(flight, joins);
+      const landing = (): void => {
+        flights.delete(flight);
+        for (const each of joins) {
+          run(each.generator, each.finish, undefined, each.share);
+        }
+      };
+      run(flight, landing, undefined, parked.share);
+    };
+    const run = (generator: APIRequestGenerator, finish: (value: unknown) => void, first: unknown, share: number): void => {
+      live.add(generator);
       let step = generator.next(first);
       while (step.done !== true) {
         this.#tick();
         const request = step.value;
+        if (isJoin(request)) {
+          join(request.deferred, { generator, finish, share });
+          return;
+        }
         if (isAll(request)) {
-          // An `all` whose children settle without a round trip resumes here in the loop, not inside the last child's
-          // frame: a generator that asks thousands of memo-hit `all`s in a row would otherwise nest frames per ask.
-          let joining = true;
-          let settled: readonly unknown[] | undefined;
-          joined(request.generators as readonly APIRequestGenerator[], (answers) => {
-            if (joining) {
-              settled = answers;
-            } else {
-              run(generator, finish, answers);
-            }
-          });
-          joining = false;
+          const settled = allNow({ generator, finish, share }, request.generators as readonly APIRequestGenerator[]);
           if (settled === undefined) {
             return;
           }
@@ -551,15 +973,35 @@ export class NativeWorld implements Disposable {
         }
         const key = requestKey(request);
         if (!this.#answers.has(key)) {
-          waiting.push({ generator, finish, key, request });
+          waiting.push({ generator, finish, key, request, share });
           return;
         }
-        this.#stats.memoHits += 1;
+        this.#memoHit(shares, share);
         step = generator.next(this.#answers.get(key));
       }
+      live.delete(generator);
       finish(step.value);
     };
-    const joined = (children: readonly APIRequestGenerator[], finish: (answers: readonly unknown[]) => void): void => {
+    // An `all` whose children settle without a round trip resumes its asker in the asker's loop, not inside the last
+    // child's frame: a generator that asks thousands of memo-hit `all`s in a row would otherwise nest frames per ask.
+    const allNow = (asker: Parked, children: readonly APIRequestGenerator[]): readonly unknown[] | undefined => {
+      let joining = true;
+      let settled: readonly unknown[] | undefined;
+      joined(
+        children,
+        (answers) => {
+          if (joining) {
+            settled = answers;
+          } else {
+            run(asker.generator, asker.finish, answers, asker.share);
+          }
+        },
+        asker.share,
+      );
+      joining = false;
+      return settled;
+    };
+    const joined = (children: readonly APIRequestGenerator[], finish: (answers: readonly unknown[]) => void, share: number): void => {
       const answers: unknown[] = [];
       let left = children.length;
       const landing =
@@ -575,10 +1017,39 @@ export class NativeWorld implements Disposable {
         finish(answers);
       }
       for (const [at, child] of children.entries()) {
-        run(child, landing(at), undefined);
+        run(child, landing(at), undefined, share);
       }
     };
-    joined(generators, (answers) => results.push(...(answers as T[])));
+    // a loop, not a spread: a whole-tree batch holds more answers than V8 takes as call arguments
+    const landed = (answers: readonly unknown[]): void => {
+      for (const answer of answers as readonly T[]) {
+        results.push(answer);
+      }
+    };
+    if (shares === null) {
+      joined(generators, landed, NO_SHARE);
+    } else {
+      // each share runs as its own child, so every request it asks, through any `all`, carries its index
+      const answers: unknown[] = [];
+      let left = generators.length;
+      const finishing =
+        (share: number) =>
+        (value: unknown): void => {
+          answers[share] = value;
+          const tally = shares.tallies[share];
+          if (tally !== undefined) {
+            tally.ms = performance.now() - shares.began;
+          }
+          shares.finished = true;
+          left -= 1;
+          if (left === 0) {
+            landed(answers);
+          }
+        };
+      for (const [share, generator] of generators.entries()) {
+        run(generator, finishing(share), undefined, share);
+      }
+    }
     while (waiting.length > 0) {
       const round = waiting;
       waiting = [];
@@ -586,18 +1057,15 @@ export class NativeWorld implements Disposable {
       this.#stats.rounds += 1;
       this.#stats.sent += distinct.length;
       this.#stats.memoHits += round.length - distinct.length;
-      for (const start of pageStarts(distinct.length)) {
-        const page = distinct.slice(start, start + BATCH);
-        const sent = performance.now();
-        const answers = this.#api.batch(...page.map(([, request]) => ask(request)));
-        this.#compilerMs += performance.now() - sent;
-        this.onTick?.();
-        for (const [at, [key]] of page.entries()) {
-          this.#answers.set(key, answers[at]);
-        }
+      if (shares !== null) {
+        this.#tallyRound(shares, round, distinct);
       }
-      for (const { generator, finish, key } of round) {
-        run(generator, finish, this.#answers.get(key));
+      const unkept = this.#send(distinct);
+      for (const { generator, finish, key, share } of round) {
+        run(generator, finish, unkept.has(key) ? unkept.get(key) : this.#answers.get(key), share);
+      }
+      if (shares !== null) {
+        this.#releaseFinished(shares);
       }
     }
     return results;
@@ -626,7 +1094,65 @@ export class NativeWorld implements Disposable {
     if (this.#settling) {
       throw new Error("NativeWorld.releaseAnswers ran inside a request generator: the round in flight reads its answers back");
     }
+    this.#clearAnswers();
+  }
+
+  // A finished share reads no answer again; every share still running asks its next round fresh or from the memo.
+  #releaseFinished(shares: Shares): void {
+    if (shares.finished && this.#answers.size > shares.releasePast) {
+      this.#clearAnswers();
+    }
+    shares.finished = false;
+  }
+
+  #clearAnswers(): void {
     this.#answers.clear();
+    for (const table of this.#tables) {
+      table.clear();
+    }
+  }
+
+  /** A table of answers that lives as long as the answer memo: {@link NativeWorld.releaseAnswers} clears it. */
+  answerTable<K, V>(): Map<K, V> {
+    const table = new Map<K, V>();
+    this.#tables.push(table);
+    return table;
+  }
+
+  /** A symbol's type, asked once until {@link NativeWorld.releaseAnswers}. */
+  *typeOfSymbolOf(symbol: NativeSymbol): APIRequestGenerator<Type> {
+    const known = this.#symbolTypes.get(symbol);
+    if (known !== undefined) {
+      return known;
+    }
+    const type = yield* this.checker.getTypeOfSymbol.gen(symbol);
+    this.#symbolTypes.set(symbol, type);
+    return type;
+  }
+
+  /** A type's properties, asked once until {@link NativeWorld.releaseAnswers}. */
+  *propertiesOfTypeOf(type: Type): APIRequestGenerator<readonly NativeSymbol[]> {
+    const known = this.#typeProperties.get(type);
+    if (known !== undefined) {
+      return known;
+    }
+    const properties = yield* this.checker.getPropertiesOfType.gen(type);
+    this.#typeProperties.set(type, properties);
+    return properties;
+  }
+
+  /** {@link propertyNamed} asked once per type and name until {@link NativeWorld.releaseAnswers}; a missing member is
+   *  kept too. */
+  *propertyNamedOf(type: Type, name: string): APIRequestGenerator<NativeSymbol | undefined> {
+    const named = this.#namedProperties.getOrInsertComputed(type, () => new Map<string, NativeSymbol | undefined>());
+    if (named.has(name)) {
+      return named.get(name);
+    }
+    const property = isSymbolMemberName(name)
+      ? (yield* this.propertiesOfTypeOf(type)).find((member) => member.name === name)
+      : yield* this.checker.getPropertyOfType.gen(type, name);
+    named.set(name, property);
+    return property;
   }
 
   /** The symbol at each node, an import alias followed to the symbol it names. Each chunk of nodes is one wire request
@@ -704,6 +1230,15 @@ export class NativeWorld implements Disposable {
   /** For each list of declarations, whether one of them was loaded from the package `name`. */
   fromPackage(declarations: readonly (readonly NodeHandle[])[], name: string): boolean[] {
     return this.batch(declarations.map((handles) => this.#anyFrom(handles, name)));
+  }
+
+  /** {@link NativeWorld.fromPackage} inside a request generator. */
+  *fromPackageOf(declarations: readonly (readonly NodeHandle[])[], name: string): APIRequestGenerator<boolean[]> {
+    const found: boolean[] = [];
+    for (const page of chunked(declarations)) {
+      found.push(...(yield* all(...page.map((handles) => this.#anyFrom(handles, name)))));
+    }
+    return found;
   }
 
   *#anyFrom(handles: readonly NodeHandle[], name: string): APIRequestGenerator<boolean> {
@@ -823,7 +1358,22 @@ export class NativeWorld implements Disposable {
   }
 
   [Symbol.dispose](): void {
-    this.#api[Symbol.dispose]();
+    // the totals fold into the opener before the compiler goes, while its timing can still be read
+    try {
+      this.#opener?.foldClosed(this);
+    } finally {
+      this.#api[Symbol.dispose]();
+    }
+  }
+
+  /** Keep what `world`, opened beside this one, did as it closes. */
+  private foldClosed(world: NativeWorld): void {
+    if (!this.#beside.delete(world)) {
+      return;
+    }
+    this.#closed.stats = sumStats([this.#closed.stats, world.stats]);
+    this.#closed.compilerMs += world.compilerMs;
+    this.#closed.timing = sumTiming([this.#closed.timing, world.timing()]);
   }
 
   /** The answers to `requests`, asked of the program of a throwaway snapshot where each absolute file in `files` reads
@@ -941,15 +1491,12 @@ export function returnsOf(fn: Node): readonly Expression[] {
     return [body];
   }
   const found: Expression[] = [];
-  const visit = (node: Node): void => {
+  walkNodes(body === undefined ? [] : childrenOf(body), (node) => {
     if (isReturnStatement(node) && node.expression !== undefined) {
       found.push(node.expression);
     }
-    if (!ownsReturns(node)) {
-      node.forEachChild(visit);
-    }
-  };
-  body?.forEachChild(visit);
+    return !ownsReturns(node);
+  });
   return found;
 }
 
@@ -969,13 +1516,13 @@ export const lineOf = (node: Node): number => {
 
 /** Each node under each of `roots`, parents first; the roots themselves are not visited. */
 export function eachDescendant(roots: readonly Node[], visit: (node: Node) => void): void {
-  const step = (node: Node): void => {
-    visit(node);
-    node.forEachChild(step);
-  };
-  for (const root of roots) {
-    root.forEachChild(step);
-  }
+  walkNodes(
+    roots.flatMap((root) => childrenOf(root)),
+    (node) => {
+      visit(node);
+      return true;
+    },
+  );
 }
 
 /** Every other identifier spelled as `name` in its enclosing function or file. Text alone does not make one the same

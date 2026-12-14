@@ -108,6 +108,22 @@ test("a selection co-inferred with its recipe selects the recipe's axis values",
   expect(labelsIn(scan, "variant-value-unused", FILE)).toEqual(["button.size = md, lg"]);
 });
 
+// A sibling whose parameter takes another type than the selection's type parameter infers nothing about it: the
+// error callback beside the selection types its own parameter, so its members are never the selection's slot.
+test("a sibling argument whose parameter does not take the selection's type parameter is no co-inferred slot", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Failure { readonly code: number; readonly size: number }",
+      "declare function select<S>(selection: S, onFailure: (failure: Failure) => void): S;",
+      'export const picked = select({ size: "sm" }, (failure) => { void failure.code; });',
+    ]),
+  );
+  expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Failure.size"]);
+});
+
 // A stamped attribute's selector names the value it selects (packages/ui/src/lib/variant-attrs.ts stamps the arm a caller
 // picked), so an unused value's row lists every selector that one delete removes with it; a selector keeps nothing. A
 // selector naming a value no recipe declares is stale; data-tone also takes the tone door's tones.

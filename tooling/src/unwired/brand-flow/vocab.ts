@@ -17,6 +17,7 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
+import { allOf, typesAtOf } from "../graph/resolve.ts";
 import type { NativeWorld } from "../native.ts";
 import { propertiesNamed } from "../native.ts";
 import { isProductSource } from "../worlds.ts";
@@ -119,11 +120,11 @@ export function vocabVisit(out: VocabSyntax): (node: Node) => void {
 }
 
 // A type-position property is a string when its type says so; a schema field is one when built from `z.string()`.
-function stringFields(world: NativeWorld, reader: TypeReader, declarations: readonly Node[]): Node[] {
+function* stringFields(world: NativeWorld, reader: TypeReader, declarations: readonly Node[]): APIRequestGenerator<Node[]> {
   const typed = declarations.filter((node) => !isPropertyAssignment(node));
   const schema = declarations.filter(isPropertyAssignment);
-  const facts = reader.read(world.typesAt(typed.map(nameOf)));
-  const built = world.batch(schema.map((field) => fieldDeclared(world, field)));
+  const facts = yield* reader.readOf(yield* typesAtOf(world, typed.map(nameOf)));
+  const built = yield* allOf(schema.map((field) => fieldDeclared(world, field)));
   const isString = (fact: TypeFacts | undefined): boolean => fact !== undefined && takesAnyString(fact) && !fact.other;
   return [...typed.filter((_, at) => isString(facts[at])), ...schema.filter((_, at) => built[at] === "plain")];
 }
@@ -162,9 +163,9 @@ function* declarationOf(world: NativeWorld, { at, name }: Seen): APIRequestGener
 }
 
 /** The string-typed kind, status and role fields of a world's home files, and every literal seen against one. */
-export function collectVocab(world: NativeWorld, reader: TypeReader, { declarations, seen }: VocabSyntax): VocabRecords {
-  const fields = stringFields(world, reader, declarations);
-  const resolved = world.batch(seen.map((one) => declarationOf(world, one)));
+export function* collectVocab(world: NativeWorld, reader: TypeReader, { declarations, seen }: VocabSyntax): APIRequestGenerator<VocabRecords> {
+  const fields = yield* stringFields(world, reader, declarations);
+  const resolved = yield* allOf(seen.map((one) => declarationOf(world, one)));
   return {
     declarations: fields.map((node) => ({
       ...whereOf(world, node),

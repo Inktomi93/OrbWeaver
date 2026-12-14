@@ -43,7 +43,6 @@ import { GLOBAL_OBJECT_NAMES } from "../../floor/shared-facts/cast-stand-ins.ts"
 import type { StoreWrite } from "../boundaries.ts";
 import { copiedReads } from "../boundaries.ts";
 import { tableCalls } from "../drizzle-rows.ts";
-import { parsedColumns, schemaParses } from "../handoffs.ts";
 import type { PropertyName } from "../native.ts";
 import {
   aliasTarget,
@@ -58,7 +57,9 @@ import {
   sameNode,
   sameTextIn,
   slotProperties,
+  walkNodes,
 } from "../native.ts";
+import { parsedColumns, schemaParses } from "../parse-reads.ts";
 import type { SdkSurface } from "../plugin-surface.ts";
 import { PUBLISHED_SDK, sdkSurface } from "../plugin-surface.ts";
 import { programsApart } from "../worlds.ts";
@@ -67,7 +68,7 @@ import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { declaredNameOf, nodeAt } from "./declared.ts";
 import type { FlowSiteAsks, HeldSends } from "./flows.ts";
-import { Flows, insideGlobalScope, parseUses } from "./flows.ts";
+import { Flows, insideGlobalScope, parseUsesOf } from "./flows.ts";
 import { Keys } from "./keys.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
@@ -87,8 +88,8 @@ import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.
 import type { Spellings } from "./member-links.ts";
 import { MemberLinks, spellingsVisitor } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
-import { rawSqlWrites } from "./raw-sql.ts";
-import { addAll, allOf, answer, keyText, symbolsAtOf, unwrap } from "./resolve.ts";
+import { rawSqlWritesOf } from "./raw-sql.ts";
+import { addAll, allOf, answer, keyText, shorthandValuesOf, symbolsAtOf, typesAtOf, unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
@@ -96,9 +97,9 @@ import type { ValueSelector } from "./selectors.ts";
 import { DATA, stringSelectorVisitor, valueSelectors } from "./selectors.ts";
 import type { ClassFacts, FileSites, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
 import { collectSites, moduleKey } from "./sites.ts";
-import { fileSlotWrites, schemaInput, settleOpaqueWrites } from "./slots.ts";
-import { fileSpellings } from "./spellings.ts";
-import type { BuildSession, ComputedLoad, DanglingDoc, GraphFacts, LostCause, LostSlot } from "./state.ts";
+import { fileSlotWritesOf, schemaInput, settleOpaqueWrites } from "./slots.ts";
+import { fileSpellingsOf } from "./spellings.ts";
+import type { BuildSession, ComputedLoad, DanglingDoc, GraphFacts, LibraryLanding, LostCause, LostSlot } from "./state.ts";
 import { computedKeyNames, GraphState, isPrimitive } from "./state.ts";
 import type { VariantAxis } from "./variants.ts";
 import { Variants } from "./variants.ts";
@@ -167,6 +168,37 @@ interface ResolvedNames {
 
 const NO_NAMES: ResolvedNames = { symbols: [], resolved: [] };
 
+// The writes a pass's answers make, run after the batch in walk order.
+type Writes = () => void;
+
+const NO_WRITES: Writes = () => undefined;
+
+// A walked file's sites with its name sites' symbols and declarations.
+interface NamedFile extends ResolvedNames {
+  readonly sites: FileSites;
+}
+
+// The pass driver `#passes` hands its sub-pass owners: one request generator per item settled in one batch, then
+// `apply` over each answer in item order.
+type Settled = <I, T>(name: string, items: readonly I[], pass: (item: I) => APIRequestGenerator<T>, apply?: (item: I, out: T) => void) => void;
+
+// A file's lost reads and the bare reads a library's declaration answered.
+interface LostReads {
+  readonly landings: readonly LibraryLanding[];
+  readonly causes: readonly LostCause[];
+}
+
+// A namespace binding used whole (`typeof schema`, `f(schema)`) uses every export; `ns.member` resolves alone.
+const wholeModuleUses = ({
+  sites,
+  symbols,
+  resolved,
+}: NamedFile): readonly { readonly symbol: NativeSymbol; readonly from: GraphKey; readonly type: boolean }[] =>
+  sites.names.flatMap((site, at) => {
+    const symbol = symbols[at];
+    return symbol !== undefined && !namesAMember(site.node) && (resolved[at] ?? []).some(isModuleDecl) ? [{ symbol, from: site.from, type: site.inType }] : [];
+  });
+
 interface KeptExport {
   readonly decl: DeclKey;
   readonly kind: RootKind;
@@ -193,8 +225,8 @@ export interface Graph {
   readonly files: readonly string[];
 }
 
-// What one program's build yields; the tree's sheets are read once, beside the programs.
-type WorldGraph = Omit<Graph, "variantSelectors" | "readAttributes">;
+// What one program's build yields; the tree's sheets and the SDK's texts are read once, beside the programs.
+type WorldGraph = Omit<Graph, "variantSelectors" | "readAttributes" | "sdk">;
 
 // The type a destructuring pattern's keys read: its source's, the element type for a for-of target, then down each step
 // (a tuple's element by its index, else the list's element type).
@@ -217,11 +249,8 @@ const walkedDeclaration = (file: string): boolean => !file.startsWith(PUBLISHED_
 /** The merged program the graph reads. */
 export const openGraphWorld = (root: string, timing = false): NativeWorld => NativeWorld.openMerged(root, walkedDeclaration, timing);
 
-// The declaration kind a key names.
-const kindOf = (key: GraphKey): SyntaxKind | null => (key.startsWith("M:") ? null : Number(key.slice(key.lastIndexOf(".") + 1)));
-
-const isModuleDecl = (key: DeclKey): boolean => kindOf(key) === SyntaxKind.SourceFile;
-const isClassKey = (key: DeclKey): boolean => kindOf(key) === SyntaxKind.ClassDeclaration;
+const isModuleDecl = (key: DeclKey): boolean => declKeyParts(key).kind === SyntaxKind.SourceFile;
+const isClassKey = (key: DeclKey): boolean => declKeyParts(key).kind === SyntaxKind.ClassDeclaration;
 
 /** A class instance or value waiting for every class to be read: the slot it went into and what it resolved to. */
 interface PendingClass {
@@ -260,6 +289,7 @@ export function buildGraph(
   const all = [merged, ...parts];
   const graph: Graph = {
     ...merged,
+    sdk: sdkSurface(root, world),
     variantSelectors: valueSelectors(root, strings.done()),
     readAttributes: session.phase("dom", () => readAttributes(() => session.attributes(root, world), state)),
     variants: all.flatMap(({ variants }) => variants),
@@ -312,16 +342,14 @@ function prePass(world: NativeWorld): Spellings {
 
 const MB = 1e6;
 
-// The walk reports its progress every this many files.
-const PROGRESS_EVERY = 1000;
-// Files walked together: each pass runs over the chunk's files before the next pass, so a pass's compiler asks for the
-// whole chunk settle in one batch, and the answer memo is released once per chunk.
-const WALK_CHUNK = 64;
+// A pass that still settles one file at a time releases the answer memo after this many files, so its answers never
+// grow with the tree; a pass that asks for every file in one batch releases it once, when it ends.
+const RELEASE_EVERY = 64;
 
 // The interfaces in a declaration file, namespaces included, with a construct signature that returns the named class.
 function constructingInterfaces(file: Node, className: string): readonly InterfaceDeclaration[] {
   const found: InterfaceDeclaration[] = [];
-  const visit = (node: Node): void => {
+  walkNodes([file], (node) => {
     if (isInterfaceDeclaration(node)) {
       const builds = node.members.some(
         (member) =>
@@ -334,11 +362,10 @@ function constructingInterfaces(file: Node, className: string): readonly Interfa
       if (builds) {
         found.push(node);
       }
-      return;
+      return false;
     }
-    node.forEachChild(visit);
-  };
-  visit(file);
+    return true;
+  });
   return found;
 }
 
@@ -366,8 +393,8 @@ class Builder {
   readonly #constraints: Constraints;
   readonly #links: MemberLinks;
   readonly #staticSideCache = new Map<number, readonly Type[]>();
-  // The current file's binding readers, filled by its name and shorthand passes.
-  // Each walked file's binding readers, from its name pass to its binding pass; a chunk's entries are dropped after it.
+  // Each walked file's binding readers, filled by its name, doc and shorthand passes and read by its binding pass; the
+  // table is dropped when the walk ends.
   readonly #fileReaders = new Map<string, { readonly readers: Map<DeclKey, Set<GraphKey>>; readonly written: Set<DeclKey> }>();
   readonly #pendingSlots: PendingClass[] = [];
   readonly #pendingValues: PendingClass[] = [];
@@ -396,20 +423,23 @@ class Builder {
     this.#links.spell(spellings);
     const walk = (): void => this.#walk(files, [...visitors, this.#links.visitor(new Set(files))]);
     const settle = (): readonly VariantAxis[] => {
-      this.#doors.settle(this.#flows);
+      state.spans.pass("fixpoint.doors", () => this.#doors.settle(this.#flows));
       state.unpairedReceivers.push(...this.#doors.unpaired);
-      this.#settleClasses();
-      this.#keys.finish(this.#flows);
+      state.spans.pass("fixpoint.classes", () => this.#settleClasses());
+      state.spans.pass("fixpoint.keys", () => this.#keys.finish(this.#flows));
       this.#settleTwins();
-      this.#typedDocs();
+      state.spans.pass("fixpoint.typedDocs", () => this.#typedDocs());
       this.#links.settle();
-      this.#flows.settle();
+      state.spans.pass("fixpoint.flows", () => this.#flows.settle());
       settleOpaqueWrites(state, this.#variants);
       return this.#variants.finish();
     };
     state.session.phase("walk", walk);
     const variants = state.session.phase("fixpoint", settle);
-    return { facts: state, variants, kept: this.#kept(files), sdk: sdkSurface(state.root, state.world), urlSpawns: this.#urlSpawns, files };
+    for (const line of state.spans.drain()) {
+      state.session.log(line);
+    }
+    return { facts: state, variants, kept: this.#kept(files), urlSpawns: this.#urlSpawns, files };
   }
 
   #walk(files: readonly string[], visitors: readonly FileVisitor[]): void {
@@ -421,42 +451,38 @@ class Builder {
     const readerSink: WalkSink = { ...sink, declare: (): void => undefined, pin: (): void => undefined };
     const judged = new Set(files);
     const order = world.files.map((source) => world.fileOfSource(source));
-    let walked = 0;
-    for (let start = 0; start < order.length; start += WALK_CHUNK) {
-      const chunk = order.slice(start, start + WALK_CHUNK);
-      const began = performance.now();
-      const sites = chunk.flatMap((file) => {
-        const source = world.source(file);
-        const visit = nodeVisits(visitors, file);
-        if (source === undefined) {
-          return [];
-        }
-        if (judged.has(file)) {
-          return [collectSites(source, file, sink, { product: state.product(file), visit })];
-        }
-        if (!DECLARATION_FILE.test(file)) {
-          return [collectSites(source, file, readerSink, { product: state.product(file), visit })];
-        }
-        if (visit !== null) {
-          eachDescendant([source], visit);
-        }
-        return [];
-      });
-      this.#chunk(sites);
-      this.#fileReaders.clear();
-      world.releaseAnswers();
-      const walkedHere = chunk.filter((file) => judged.has(file));
-      // a chunk's files are walked together, so each takes an even share of the chunk's time
-      const share = (performance.now() - began) / Math.max(walkedHere.length, 1);
-      for (const file of walkedHere) {
-        session.profile?.file(file, share);
-      }
-      const before = walked;
-      walked += walkedHere.length;
-      if (Math.floor(walked / PROGRESS_EVERY) > Math.floor(before / PROGRESS_EVERY)) {
-        session.log(`walked ${String(walked)}/${String(files.length)} files`);
-      }
+    const began = performance.now();
+    // every file's sites, and so every declaration of ours, are known before the first checker pass reads them
+    const sites = state.spans.pass("collectSites", () =>
+      order.flatMap((file) => this.#collect(file, judged.has(file) ? { sink, judged: true } : { sink: readerSink, judged: false }, visitors)),
+    );
+    this.#passes(sites);
+    world.releaseAnswers();
+    // every file meets every pass together, so each takes an even share of the walk's time
+    const share = (performance.now() - began) / Math.max(judged.size, 1);
+    for (const file of files) {
+      session.profile?.file(file, share);
     }
+    for (const line of state.spans.drain()) {
+      session.log(line);
+    }
+  }
+
+  // One file's sites, gathered through `sink`; a declaration file outside the judged population only rides the visitors.
+  #collect(file: string, { sink, judged }: { readonly sink: WalkSink; readonly judged: boolean }, visitors: readonly FileVisitor[]): readonly FileSites[] {
+    const state = this.#state;
+    const source = state.world.source(file);
+    const visit = nodeVisits(visitors, file);
+    if (source === undefined) {
+      return [];
+    }
+    if (judged || !DECLARATION_FILE.test(file)) {
+      return [collectSites(source, file, sink, { product: state.product(file), visit })];
+    }
+    if (visit !== null) {
+      eachDescendant([source], visit);
+    }
+    return [];
   }
 
   #sink(): WalkSink {
@@ -483,48 +509,80 @@ class Builder {
     };
   }
 
-  // Every pass of the walk over one chunk of files, in the walk's pass order: each pass runs over every file of the
-  // chunk before the next pass starts, and each file meets the passes in the same order a lone file would.
-  #chunk(chunk: readonly FileSites[]): void {
+  // Every pass of the walk over every file, in the walk's pass order: a pass runs over the whole tree before the next
+  // starts. A pass that asks through one batch for every file costs the rounds of its deepest chain, whatever the tree.
+  #passes(all: readonly FileSites[]): void {
     const state = this.#state;
-    const each = (pass: (sites: FileSites) => void): void => {
-      for (const sites of chunk) {
-        pass(sites);
+    const { spans, world } = state;
+    const release = (at: number): void => {
+      if ((at + 1) % RELEASE_EVERY === 0) {
+        world.releaseAnswers();
       }
     };
-    // the chunk's name symbols and their declarations settle together: one round for all its files, not one per file
-    const named = state.batch(chunk.map((sites) => this.#resolvedNames(sites)));
-    chunk.forEach((sites, at) => {
-      this.#names(sites, named[at] ?? NO_NAMES);
-    });
-    each((sites) => this.#stores(sites));
-    each((sites) => rawSqlWrites(state, sites.file));
-    each((sites) => fileSlotWrites(state, this.#variants, sites));
-    each((sites) => this.#narrowingAssertions(sites));
-    // the chunk's flow sites are asked of the checker together; each file then links them alone, in file order
-    for (const { sites, held, flowSites } of state.batch(chunk.map((file) => this.#flowSitesOf(file)))) {
-      this.#flows.file(sites, held, flowSites);
-    }
-    each((sites) => this.#variants.readTables(state, sites.tvCalls, sites.file));
-    each((sites) => this.#keys.file(sites, this.#flows));
-    each((sites) => this.#zodTwins(sites));
-    each((sites) => this.#overrides(sites));
-    each((sites) => this.#links.file(sites.file));
-    each((sites) => this.#parses(sites));
-    each((sites) => this.#literalInputKeys(sites));
-    each((sites) => this.#parameterHomes(sites));
-    each((sites) => this.#memberKeyNames(sites));
-    each((sites) => this.#hookTuples(sites));
-    each((sites) => this.#docs(sites));
-    each((sites) => this.#shorthands(sites));
-    each((sites) => this.#bindings(sites));
-    each((sites) => this.#patterns(sites));
-    each((sites) => this.#specifiers(sites));
-    each((sites) => this.#classFacts(sites));
-    each((sites) => this.#literals(sites));
-    each((sites) => this.#tags(sites));
-    each((sites) => fileSpellings(state, sites));
-    each((sites) => this.#fileEdges(sites));
+    const each = (name: string, pass: (sites: FileSites) => void): void => {
+      spans.pass(name, () => {
+        for (const [at, sites] of all.entries()) {
+          pass(sites);
+          release(at);
+        }
+      });
+      world.releaseAnswers();
+    };
+    // A pass as one request generator per item, every item in one batch, then `apply` over each answer in item order.
+    // A write inside the generator must give the same facts whichever item resumes first (a set add, a count, a
+    // kept-least choice); a list a fact appends to is written in `apply`, so it keeps the walk's order.
+    const settled = <I, T>(name: string, items: readonly I[], pass: (item: I) => APIRequestGenerator<T>, apply?: (item: I, out: T) => void): void => {
+      spans.pass(name, () => {
+        const outs = state.batch(
+          items.map(function* (item): APIRequestGenerator<{ readonly item: I; readonly out: T }> {
+            return { item, out: yield* pass(item) };
+          }),
+        );
+        for (const { item, out } of outs) {
+          apply?.(item, out);
+        }
+      });
+      world.releaseAnswers();
+    };
+    const batched = (name: string, pass: (sites: FileSites) => APIRequestGenerator<void>): void => {
+      settled(name, all, pass);
+    };
+    // a pass whose writes append to a list or read what an earlier file's writes left: its asks batch, its writes run in
+    // walk order once every file's asks are answered
+    const deferred = (name: string, pass: (sites: FileSites) => APIRequestGenerator<Writes>): void => {
+      settled(name, all, pass, (_, write) => {
+        write();
+      });
+    };
+    // A pass's own inputs and answers are locals of a function that returns when the pass ends: V8 keeps a dead local
+    // of a running frame reachable, so one held in this frame would live until the last pass.
+    this.#names(all, settled);
+    batched("stores", (sites) => this.#storesOf(sites));
+    batched("rawSqlWrites", (sites) => rawSqlWritesOf(state, sites.file));
+    batched("fileSlotWrites", (sites) => fileSlotWritesOf(state, this.#variants, sites));
+    batched("narrowingAssertions", (sites) => this.#narrowingAssertionsOf(sites));
+    this.#flowPasses(all);
+    deferred("variants.readTables", (sites) => this.#variants.readTablesOf(state, sites.tvCalls, sites.file));
+    batched("keys.file", (sites) => this.#keys.fileOf(sites, this.#flows));
+    deferred("zodTwins", (sites) => this.#zodTwinsOf(sites));
+    deferred("overrides", (sites) => this.#overridesOf(sites));
+    this.#flows.readyLinks();
+    deferred("links.file", (sites) => this.#links.fileOf(sites.file));
+    batched("parses", (sites) => this.#parsesOf(sites));
+    batched("literalInputKeys", (sites) => this.#literalInputKeysOf(sites));
+    batched("parameterHomes", (sites) => this.#parameterHomesOf(sites));
+    deferred("memberKeyNames", (sites) => this.#memberKeyNamesOf(sites));
+    deferred("hookTuples", (sites) => this.#hookTuplesOf(sites));
+    deferred("docs", (sites) => this.#docsOf(sites));
+    batched("shorthands", (sites) => this.#shorthandsOf(sites));
+    each("bindings", (sites) => this.#bindings(sites));
+    batched("patterns", (sites) => this.#patternsOf(sites));
+    batched("specifiers", (sites) => this.#specifiersOf(sites));
+    deferred("classFacts", (sites) => this.#classFactsOf(sites));
+    batched("literals", (sites) => this.#literalsOf(sites));
+    batched("tags", (sites) => this.#tagsOf(sites));
+    deferred("fileSpellings", (sites) => fileSpellingsOf(state, sites));
+    each("fileEdges", (sites) => this.#fileEdges(sites));
   }
 
   // What a file's sites hand on as they are: CSS names, modules loaded by path, and computed loads.
@@ -548,40 +606,53 @@ class Builder {
   // column. A whole or spread value writes the columns of its required members at the builder method, and flows each
   // member into the same-named column, so a column read back reads the member and an optional member is written where
   // the value that sets it is built.
-  #stores(sites: FileSites): void {
+  *#storesOf(sites: FileSites): APIRequestGenerator<void> {
     if (sites.stores.length === 0) {
       return;
     }
     const state = this.#state;
-    const { checker } = state.world;
-    const symbols = state.world.symbolsAt(sites.stores.flatMap(({ at, opener }) => [at, opener]));
-    const drizzle = state.world.fromPackage(
+    const { world } = state;
+    const symbols = yield* symbolsAtOf(
+      world,
+      sites.stores.flatMap(({ at, opener }) => [at, opener]),
+    );
+    const drizzle = yield* world.fromPackageOf(
       symbols.map((symbol) => symbol?.declarations ?? []),
       DRIZZLE_PACKAGE,
     );
     const stores = sites.stores.filter((_, x) => drizzle[2 * x] === true && drizzle[2 * x + 1] === true);
-    const tables = state.world.typesAt(stores.map(({ table }) => table));
+    const tables = yield* typesAtOf(
+      world,
+      stores.map(({ table }) => table),
+    );
     const { keys, wholes } = storedParts(stores);
-    const keyColumns = state.declarations(state.batch(keys.map(({ at, name }) => columnOf(checker, tables[at], name.text))));
+    const keyColumns = yield* state.declarationsOf(yield* allOf(keys.map(({ at, name }) => columnOf(world.checker, tables[at], name.text))));
     const copies = keys.flatMap(({ reads }, y) => reads.map((read) => ({ y, read })));
-    const sources = state.declarations(state.world.symbolsAt(copies.map(({ read }) => read)));
-    const values = state.world.typesAt(wholes.map(({ value }) => value));
-    const found = state.batch(wholes.map(({ at }, y) => storedMembers(state, tables[at], values[y])));
+    const sources = yield* state.declarationsOf(
+      yield* symbolsAtOf(
+        world,
+        copies.map(({ read }) => read),
+      ),
+    );
+    const values = yield* typesAtOf(
+      world,
+      wholes.map(({ value }) => value),
+    );
+    const found = yield* allOf(wholes.map(({ at }, y) => storedMembers(state, tables[at], values[y])));
     const members = wholes.flatMap(({ method }, y) => (found[y] ?? []).map((pair) => ({ ...pair, method })));
-    const memberKeys = state.declarations(members.map(({ member }) => member));
-    const memberColumns = state.declarations(members.map(({ column }) => column));
-    for (const [y, { name }] of keys.entries()) {
-      state.roleAll(keyColumns[y] ?? [], "write", sites.file, name.pos);
-    }
-    for (const [y, { member, method }] of members.entries()) {
-      if (!hasFlag(member.flags, SymbolFlags.Optional)) {
-        state.roleAll(memberColumns[y] ?? [], "write", sites.file, method.pos);
-      }
-    }
+    const memberKeys = yield* state.declarationsOf(members.map(({ member }) => member));
+    const memberColumns = yield* state.declarationsOf(members.map(({ column }) => column));
     const pairs = [
       ...copies.map(({ y }, x) => ({ columns: keyColumns[y] ?? [], sources: sources[x] ?? [] })),
       ...members.map((_, y) => ({ columns: memberColumns[y] ?? [], sources: memberKeys[y] ?? [] })),
     ];
+    const written = [
+      ...keys.map(({ name }, y) => ({ columns: keyColumns[y] ?? [], at: name.pos })),
+      ...members.flatMap(({ member, method }, y) => (hasFlag(member.flags, SymbolFlags.Optional) ? [] : [{ columns: memberColumns[y] ?? [], at: method.pos }])),
+    ];
+    for (const { columns, at } of written) {
+      state.roleAll(columns, "write", sites.file, at);
+    }
     for (const pair of pairs) {
       for (const column of pair.columns) {
         for (const source of pair.sources) {
@@ -592,34 +663,75 @@ class Builder {
     state.count("drizzle stores", stores.length);
   }
 
-  // Each name resolves to its declarations: an edge from the declaration it sits in, and the roles its syntax gives.
-  #names(sites: FileSites, { symbols, resolved }: ResolvedNames): void {
+  // Every file's flow sites are asked together, then every file's pairs link together, level by level.
+  #flowPasses(all: readonly FileSites[]): void {
     const state = this.#state;
-    for (const [at, site] of sites.names.entries()) {
-      this.#use(site, resolved[at] ?? [], sites.file);
+    const flowSites = state.spans.pass("flowSites", () => state.batch(all.map((file) => this.#flowSitesOf(file))));
+    state.spans.pass("flows.files", () => this.#flows.files(flowSites));
+    state.world.releaseAnswers();
+  }
+
+  // Every file's name sites: their symbols and declarations settle together, one round per hop for the whole tree, then
+  // each sub-pass settles across the whole tree before the next starts.
+  #names(all: readonly FileSites[], settled: Settled): void {
+    const state = this.#state;
+    const named = state.spans.pass("resolvedNames", () => state.batch(all.map((sites) => this.#resolvedNames(sites))));
+    state.world.releaseAnswers();
+    const files: readonly NamedFile[] = all.map((sites, at) => ({ sites, ...(named[at] ?? NO_NAMES) }));
+    for (const { sites, resolved } of files) {
+      for (const [at, site] of sites.names.entries()) {
+        this.#use(site, resolved[at] ?? [], sites.file);
+      }
     }
-    this.#doorReads(sites, symbols, resolved);
-    this.#bindingReads(sites, resolved);
-    this.#doors.file(sites, symbols, resolved);
-    this.#routes.file(sites.routeCalls, sites.file);
-    this.#constraints.file(sites, sites.file);
-    this.#flows.link(this.#constraints.inferredPairs(sites.inferredCalls), sites.file);
-    this.#bareReads(sites, symbols, resolved);
-    this.#anyReceiverReads(sites, symbols);
-    // a namespace binding used whole (`typeof schema`, `f(schema)`) uses every export; `ns.member` resolves alone
-    this.#wholeModule(
-      sites.names.flatMap((site, at) => {
-        const symbol = symbols[at];
-        return symbol !== undefined && !namesAMember(site.node) && (resolved[at] ?? []).some(isModuleDecl)
-          ? [{ symbol, from: site.from, type: site.inType }]
-          : [];
-      }),
+    settled("names.doorReads", files, (file) => this.#doorReadsOf(file));
+    settled("names.bindingReads", files, (file) => this.#bindingReadsOf(file));
+    settled("names.doors.file", files, ({ sites, symbols, resolved }) => this.#doors.fileOf(sites, symbols, resolved));
+    this.#doors.orderSites();
+    settled(
+      "names.routes.file",
+      files,
+      ({ sites }) => this.#routes.fileOf(sites.routeCalls, sites.file),
+      (_, unread) => state.unreadRouteParams.push(...unread),
     );
+    settled(
+      "names.constraints.file",
+      files,
+      ({ sites }) => this.#constraints.fileOf(sites, sites.file),
+      (_, checks) => state.checks.push(...checks),
+    );
+    this.#flows.readyLinks();
+    settled("names.inferredPairs", files, ({ sites }) => this.#inferredPairsOf(sites));
+    settled(
+      "names.bareReads",
+      files,
+      (file) => this.#lostReadsOf(file),
+      (_, { landings, causes }) => {
+        state.libraryLandings.push(...landings);
+        state.lostReads.push(...causes.map(({ read }) => read));
+        state.lostCauses.push(...causes);
+      },
+    );
+    settled("names.wholeModule", files, (file) => this.#wholeModuleOf(wholeModuleUses(file)));
+    settled(
+      "names.classValues",
+      files,
+      (file) => this.#classValuesOf(file),
+      (_, pending) => this.#pendingValues.push(...pending),
+    );
+  }
+
+  // A value an inferred type argument is bound from flows into the constraint, linked in the file's own scope.
+  *#inferredPairsOf(sites: FileSites): APIRequestGenerator<void> {
+    yield* this.#flows.linkFileOf(yield* this.#constraints.inferredPairsOf(sites.inferredCalls), sites.file);
+  }
+
+  // A class handed on as a value, with the slot its contextual type gives it, settled once every file is walked.
+  *#classValuesOf({ sites, resolved }: NamedFile): APIRequestGenerator<readonly PendingClass[]> {
     const classValues = sites.names.flatMap(({ node, handed }, at) =>
       handed && isIdentifier(node) && (resolved[at] ?? []).some(isClassKey) ? [{ node, decls: (resolved[at] ?? []).filter(isClassKey) }] : [],
     );
-    const slots = state.slotTypes(state.batch(classValues.map(({ node }) => state.world.checker.getContextualType.gen(node))));
-    this.#pendingValues.push(...classValues.map(({ decls }, at) => ({ slot: slots[at], decls })));
+    const slots = yield* this.#state.contextualTypesOf(classValues.map(({ node }) => node));
+    return classValues.map(({ decls }, at) => ({ slot: slots[at], decls }));
   }
 
   *#flowSitesOf(sites: FileSites): APIRequestGenerator<{ readonly sites: FileSites; readonly held: HeldSends; readonly flowSites: FlowSiteAsks }> {
@@ -638,7 +750,7 @@ class Builder {
   // Who reads each of the file's bindings: a name that is not the binding's own and does more than write, in a type
   // position too. A use of an import resolves past it to what it imports, so a name spelled as one of the file's
   // imports, or a shorthand that is, asks the checker again for the symbol before its alias is followed.
-  #bindingReads(sites: FileSites, resolved: readonly DeclKey[][]): void {
+  *#bindingReadsOf({ sites, resolved }: NamedFile): APIRequestGenerator<void> {
     const state = this.#state;
     const { checker } = state.world;
     const imported = new Set(sites.bindings.flatMap(({ kind, name }) => (kind === "import" ? [name] : [])));
@@ -646,7 +758,7 @@ class Builder {
     const shorthands = sites.shorthands.filter(({ node }) => imported.has(nameText(node.name)));
     // a doc comment's link reads an import binding it names, as tsc counts it
     const docs = sites.docNames.filter(({ node }) => imported.has(nameText(node)));
-    const aliasKeys = state.batch(
+    const aliasKeys = yield* allOf(
       [
         ...asked.map(({ site }) => checker.getSymbolAtLocation.gen(site.node)),
         ...shorthands.map(({ node }) => checker.getShorthandAssignmentValueSymbol.gen(node)),
@@ -675,8 +787,10 @@ class Builder {
   }
 
   // Each binding the file declares, with its readers: a shorthand `{ x }` reads x too, and an export specifier the name.
+  // This pass is the readers' last reader, so the file's table goes with it.
   #bindings(sites: FileSites): void {
     const { readers, written } = this.#readersOf(sites.file);
+    this.#fileReaders.delete(sites.file);
     for (const binding of sites.bindings) {
       const exported = binding.kind !== "parameter" && sites.exportedLocals.has(binding.name);
       this.#state.bindings.push({
@@ -691,7 +805,7 @@ class Builder {
   // A read whose receiver chain passes through a global our own `declare global` declares, read off a global object
   // (`window.__orb.x`), reaches its member through the dev-bridge door. A read of the same member off an imported value
   // is no door read.
-  #doorReads(sites: FileSites, symbols: readonly (NativeSymbol | undefined)[], resolved: readonly DeclKey[][]): void {
+  *#doorReadsOf({ sites, symbols, resolved }: NamedFile): APIRequestGenerator<void> {
     const state = this.#state;
     const names = libraryNames(state.world);
     const asks = sites.names.flatMap(({ node }, at) =>
@@ -699,7 +813,7 @@ class Builder {
         ? (symbols[at]?.declarations ?? []).filter((handle) => state.resolver.ours(handle)).map((handle) => ({ node, handle }))
         : [],
     );
-    const declared = state.batch(asks.map(({ handle }) => handle.resolve.gen()));
+    const declared = yield* allOf(asks.map(({ handle }) => handle.resolve.gen()));
     const doors = new Set(asks.flatMap(({ node }, y) => (insideGlobalScope(declared[y]) ? [node.pos] : [])));
     if (doors.size === 0) {
       return;
@@ -720,10 +834,16 @@ class Builder {
     }
   }
 
+  // A file's lost reads and the bare reads a library answered, for the caller to record in walk order.
+  *#lostReadsOf(file: NamedFile): APIRequestGenerator<LostReads> {
+    const bare = yield* this.#bareReadsOf(file);
+    return { landings: bare.landings, causes: [...bare.causes, ...(yield* this.#anyReceiverReadsOf(file))] };
+  }
+
   // A property read the checker answers with a declaration-less member: its receiver's type is walked back to the
   // origin; a read the type walk loses is asked of the receiver's declaration syntax; what has no home by design is
   // counted apart, and what is left is a lost read.
-  #bareReads(sites: FileSites, symbols: readonly (NativeSymbol | undefined)[], resolved: readonly DeclKey[][]): void {
+  *#bareReadsOf({ sites, symbols, resolved }: NamedFile): APIRequestGenerator<LostReads> {
     const state = this.#state;
     const bare = sites.names.flatMap((site, at) => {
       const { parent } = site.node;
@@ -732,13 +852,20 @@ class Builder {
         ? [{ site, receiver: parent.expression, symbol }]
         : [];
     });
-    const asks = state.world.typedAt(bare, ({ receiver }) => receiver).map(({ item, type }) => ({ ...item, type, name: nameText(item.site.node) }));
-    const walks = state.origins(asks);
+    const types = yield* typesAtOf(
+      state.world,
+      bare.map(({ receiver }) => receiver),
+    );
+    const asks = bare.flatMap((item, at) => {
+      const type = types[at];
+      return type === undefined ? [] : [{ ...item, type, name: nameText(item.site.node) }];
+    });
+    const walks = yield* state.originsOf(asks);
     const lost = asks.flatMap((entry, at) => ((walks[at]?.decls.length ?? 0) > 0 ? [] : [{ ...entry, at }]));
-    for (const [at, entry] of bare.entries()) {
+    for (const [at, entry] of asks.entries()) {
       this.#use(entry.site, walks[at]?.decls ?? [], sites.file);
     }
-    const annotated = state.batch(lost.map(({ receiver, name }) => state.resolver.annotationOrigin(receiver, name)));
+    const annotated = yield* allOf(lost.map(({ receiver, name }) => state.resolver.annotationOrigin(receiver, name)));
     const still = lost.filter(({ site, at }, y) => {
       const decls = annotated[y]?.decls ?? [];
       this.#use(site, decls, sites.file);
@@ -751,40 +878,41 @@ class Builder {
       const walk = (annotated[y]?.decls.length ?? 0) === 0 ? [walks[at], annotated[y]].find((candidate) => candidate?.end === "library") : undefined;
       return walk === undefined ? [] : [{ site, stops: walk.stops }];
     });
-    const stoppedAt = state.batch(landed.map(({ stops }) => packagesOf(state.world, stops)));
-    this.#libraryLandings(
-      sites,
-      landed.map(({ site }, y) => ({ site, packages: stoppedAt[y] ?? [] })),
-    );
-    const keyed = state.batch(still.map(({ symbol, type }) => libraryKeySet(state.world, symbol, type)));
-    this.#libraryLandings(
-      sites,
-      still.flatMap(({ site }, y) => ((keyed[y]?.length ?? 0) > 0 ? [{ site, packages: keyed[y] ?? [] }] : [])),
-    );
+    const stoppedAt = yield* allOf(landed.map(({ stops }) => packagesOf(state.world, stops)));
+    const keyed = yield* allOf(still.map(({ symbol, type }) => libraryKeySet(state.world, symbol, type)));
+    const landing = (site: NameSite, packages: readonly string[]): LibraryLanding => ({
+      where: `${sites.file}:${String(sites.lineOf(site.node))}`,
+      member: nameText(site.node),
+      packages,
+    });
+    const landings = [
+      ...landed.map(({ site }, y) => landing(site, stoppedAt[y] ?? [])),
+      ...still.flatMap(({ site }, y) => ((keyed[y]?.length ?? 0) > 0 ? [landing(site, keyed[y] ?? [])] : [])),
+    ];
     const unkeyed = still.filter((_, y) => (keyed[y]?.length ?? 0) === 0);
-    const reasons = state.batch(unkeyed.map(({ type, name, symbol }) => state.resolver.unbackedReason(type, name, symbol)));
+    const reasons = yield* allOf(unkeyed.map(({ type, name, symbol }) => state.resolver.unbackedReason(type, name, symbol)));
     const unplaced = unkeyed.filter((_, y) => reasons[y] === null || reasons[y] === undefined);
     for (const reason of reasons) {
       if (reason !== null) {
         state.count(`no home by design: ${reason}`);
       }
     }
-    this.#lostReads(sites, unplaced);
+    return { landings, causes: yield* this.#lostCausesOf(sites, unplaced) };
   }
 
   // Each lost read with its key's source, one key-source walk per receiver type carrying every name lost on it, and the
   // slot it lands in.
-  #lostReads(
+  *#lostCausesOf(
     sites: FileSites,
     unplaced: readonly { readonly site: NameSite; readonly symbol: NativeSymbol; readonly type: Type; readonly name: string }[],
-  ): void {
+  ): APIRequestGenerator<readonly LostCause[]> {
     const state = this.#state;
     const byType = [...Map.groupBy(unplaced, ({ type }) => type.id).values()].flatMap((reads) =>
       reads[0] === undefined ? [] : [{ type: reads[0].type, reads }],
     );
-    const found = state.batch(byType.map(({ type, reads }) => keySources(state, type, [...new Set(reads.map(({ name }) => name))])));
+    const found = yield* allOf(byType.map(({ type, reads }) => keySources(state, type, [...new Set(reads.map(({ name }) => name))])));
     const keys = new Map(byType.flatMap(({ reads }, at) => reads.map(({ site, name }) => [site, found[at]?.get(name) ?? NO_KEY] as const)));
-    const slotted = state.batch(
+    const slotted = yield* allOf(
       unplaced.map(function* (read): APIRequestGenerator<{
         readonly read: (typeof unplaced)[number];
         readonly slot: Pick<LostCause, "slot" | "detail" | "receiver">;
@@ -792,20 +920,17 @@ class Builder {
         return { read, slot: yield* lostSlot(state.world, read.symbol, read.type) };
       }),
     );
-    for (const {
-      read: { site, name },
-      slot,
-    } of slotted) {
-      const read = `${sites.file}:${String(site.node.pos)} .${name}`;
-      state.lostReads.push(read);
-      state.lostCauses.push({ read, where: `${sites.file}:${String(sites.lineOf(site.node))}`, ...(keys.get(site) ?? NO_KEY), ...slot });
-    }
+    return slotted.map(({ read: { site, name }, slot }) => ({
+      read: `${sites.file}:${String(site.node.pos)} .${name}`,
+      where: `${sites.file}:${String(sites.lineOf(site.node))}`,
+      ...(keys.get(site) ?? NO_KEY),
+      ...slot,
+    }));
   }
 
   // A property read off a receiver typed `any` names no member, so no step places it: it is a lost read whose key is its
   // name alone, and a member of that name anywhere could be what it reads. A write through `any` is not listed.
-  #anyReceiverReads(sites: FileSites, symbols: readonly (NativeSymbol | undefined)[]): void {
-    const state = this.#state;
+  *#anyReceiverReadsOf({ sites, symbols }: NamedFile): APIRequestGenerator<readonly LostCause[]> {
     const reads = sites.names.flatMap((site, at) => {
       const { parent } = site.node;
       return symbols[at] === undefined &&
@@ -816,38 +941,36 @@ class Builder {
         ? [{ site, receiver: parent.expression }]
         : [];
     });
-    for (const { item, type } of state.world.typedAt(reads, ({ receiver }) => receiver)) {
-      if (hasFlag(type.flags, TypeFlags.Any)) {
-        const read = `${sites.file}:${String(item.site.node.pos)} .${nameText(item.site.node)}`;
-        state.lostReads.push(read);
-        state.lostCauses.push({
-          read,
-          where: `${sites.file}:${String(sites.lineOf(item.site.node))}`,
-          ...NO_KEY,
-          slot: ANY_RECEIVER,
-          detail: null,
-          receiver: ANY_TYPE,
-        });
-      }
-    }
-  }
-
-  // The bare reads a library's own declaration answered, by the packages their walks stopped at.
-  #libraryLandings(sites: FileSites, landed: readonly { readonly site: NameSite; readonly packages: readonly string[] }[]): void {
-    for (const { site, packages } of landed) {
-      this.#state.libraryLandings.push({ where: `${sites.file}:${String(sites.lineOf(site.node))}`, member: nameText(site.node), packages });
-    }
+    const types = yield* typesAtOf(
+      this.#state.world,
+      reads.map(({ receiver }) => receiver),
+    );
+    return reads.flatMap(({ site }, at) => {
+      const type = types[at];
+      return type !== undefined && hasFlag(type.flags, TypeFlags.Any)
+        ? [
+            {
+              read: `${sites.file}:${String(site.node.pos)} .${nameText(site.node)}`,
+              where: `${sites.file}:${String(sites.lineOf(site.node))}`,
+              ...NO_KEY,
+              slot: ANY_RECEIVER,
+              detail: null,
+              receiver: ANY_TYPE,
+            },
+          ]
+        : [];
+    });
   }
 
   // A module used whole: every value export it has is used. A type export is only ever named on its own
   // (`schema.Row`), so it stays judged by its own uses.
-  #wholeModule(uses: readonly { readonly symbol: NativeSymbol; readonly from: GraphKey; readonly type: boolean }[]): void {
+  *#wholeModuleOf(uses: readonly { readonly symbol: NativeSymbol; readonly from: GraphKey; readonly type: boolean }[]): APIRequestGenerator<void> {
     const state = this.#state;
-    const exports = state.batch(uses.map(({ symbol }) => state.world.checker.getExportsOfModule.gen(symbol)));
+    const exports = yield* allOf(uses.map(({ symbol }) => state.world.checker.getExportsOfModule.gen(symbol)));
     const flat = uses.flatMap((use, x) => (exports[x] ?? []).map((symbol) => ({ symbol, use })));
-    const decls = state.declarations(flat.map(({ symbol }) => symbol));
+    const decls = yield* state.declarationsOf(flat.map(({ symbol }) => symbol));
     for (const [y, { use }] of flat.entries()) {
-      for (const decl of (decls[y] ?? []).filter((key) => !TYPE_DECLARATIONS.has(kindOf(key) ?? SyntaxKind.Unknown))) {
+      for (const decl of (decls[y] ?? []).filter((key) => !TYPE_DECLARATIONS.has(declKeyParts(key).kind))) {
         state.edge(use.type ? "typ" : "run", use.from, decl);
       }
     }
@@ -859,51 +982,66 @@ class Builder {
   // A schema checked so (by `satisfies`, an annotated binding or a declared return) holds its output to T at every
   // depth: each member its output declares pairs with the same-named member of T at the same path, so a member a
   // transform's annotation spells is T's member, and the check breaks when either is deleted (`#settleTwins`).
-  #zodTwins(sites: FileSites): void {
+  *#zodTwinsOf(sites: FileSites): APIRequestGenerator<Writes> {
     const state = this.#state;
     if (state.session.options.ablate.has("zod-twins") || sites.zodChecks.length === 0) {
-      return;
+      return NO_WRITES;
     }
-    const twins = this.#zodTypes(sites.zodTwins);
-    const shapes = state.world.typedAt(twins, ({ shape }) => shape);
-    const asks = shapes.flatMap(({ item: { keys }, type }) => keys.map((key) => ({ type, name: key.name, decl: key.decl })));
-    const members = state.slotMembers(asks);
-    for (const [y, ask] of asks.entries()) {
-      for (const member of members[y] ?? []) {
-        this.#pair(ask.decl, member);
-      }
-    }
-    const checks = this.#zodTypes(sites.zodChecks);
-    const declared = state.world.typesAt(checks.map(({ shape }) => shape));
-    const schemas = state.world.typesAt(checks.map(({ schema }) => schema));
-    const pairs = state.batch(
+    const twins = yield* this.#zodTypesOf(sites.zodTwins);
+    const shapes = yield* typesAtOf(
+      state.world,
+      twins.map(({ shape }) => shape),
+    );
+    const asks = twins.flatMap(({ keys }, at) => {
+      const type = shapes[at];
+      return type === undefined ? [] : keys.map((key) => ({ type, name: key.name, decl: key.decl }));
+    });
+    const members = yield* state.slotMembersOf(asks);
+    const checks = yield* this.#zodTypesOf(sites.zodChecks);
+    const declared = yield* typesAtOf(
+      state.world,
+      checks.map(({ shape }) => shape),
+    );
+    const schemas = yield* typesAtOf(
+      state.world,
+      checks.map(({ schema }) => schema),
+    );
+    const pairs = yield* allOf(
       checks.map((_, at) => {
         const [schema, type] = [schemas[at], declared[at]];
         return schema === undefined || type === undefined ? answer([]) : this.#outputPairs(schema, type);
       }),
     );
     const flat = pairs.flat();
-    const outputs = state.declarations(flat.map(([output]) => output));
-    const targets = state.declarations(flat.map(([, target]) => target));
+    const outputs = yield* state.declarationsOf(flat.map(([output]) => output));
+    const targets = yield* state.declarationsOf(flat.map(([, target]) => target));
     // A declaration the walk pairs with itself sits where the declared type is the schema's own output (`z.infer` of
     // it): nothing there is checked, and the union cross product would pair one option's key with a sibling's.
     const own = new Set(outputs.flatMap((output, y) => output.filter((decl) => targets[y]?.includes(decl) === true)));
-    for (const [y, output] of outputs.entries()) {
-      for (const from of output.filter((decl) => state.decls.has(decl) && !own.has(decl))) {
-        for (const to of (targets[y] ?? []).filter((decl) => decl !== from && state.decls.has(decl))) {
-          this.#pair(from, to);
-        }
+    const paired = [
+      ...asks.flatMap(({ decl }, y) => (members[y] ?? []).map((member) => [decl, member] as const)),
+      ...outputs.flatMap((output, y) =>
+        output
+          .filter((decl) => state.decls.has(decl) && !own.has(decl))
+          .flatMap((from) => (targets[y] ?? []).filter((decl) => decl !== from && state.decls.has(decl)).map((to) => [from, to] as const)),
+      ),
+    ];
+    return (): void => {
+      for (const [schema, member] of paired) {
+        this.#pair(schema, member);
       }
-    }
+    };
   }
 
   // The sites whose checked reference means zod's own ZodType, imports and renames followed.
-  #zodTypes<T extends { readonly type: Node }>(sites: readonly T[]): readonly T[] {
-    const state = this.#state;
-    const { world } = state;
-    const named = world.symbolsAt(sites.map(({ type }) => type));
-    const meant = state.batch(named.map((symbol) => aliasTarget(world.checker, symbol)));
-    const zod = world.fromPackage(
+  *#zodTypesOf<T extends { readonly type: Node }>(sites: readonly T[]): APIRequestGenerator<readonly T[]> {
+    const { world } = this.#state;
+    const named = yield* symbolsAtOf(
+      world,
+      sites.map(({ type }) => type),
+    );
+    const meant = yield* allOf(named.map((symbol) => aliasTarget(world.checker, symbol)));
+    const zod = yield* world.fromPackageOf(
       meant.map((symbol) => (symbol?.name === ZOD_TYPE ? symbol.declarations : [])),
       ZOD_PACKAGE,
     );
@@ -996,7 +1134,7 @@ class Builder {
   // redeclares a member of an extended or intersected type holds the same field, so the analysis carries a read of
   // either to the other (analyse.ts roleLinks). A ban over the rest of a type's keys, `{ [K in Exclude<keyof Wire, "f">]?:
   // never }`, links nothing: it says the value lacks those keys, never that the value came from the type.
-  #overrides(sites: FileSites): void {
+  *#overridesOf(sites: FileSites): APIRequestGenerator<Writes> {
     const state = this.#state;
     const own = (members: readonly Node[]): readonly { readonly name: string; readonly key: DeclKey }[] =>
       members.flatMap((member) => {
@@ -1016,68 +1154,80 @@ class Builder {
         return others.flatMap((base) => members.map((member) => ({ ...member, base })));
       }),
     ];
-    const bases = state.world.typesAt(asks.map(({ base }) => base));
-    const { decls } = namedDeclarations(
+    const bases = yield* typesAtOf(
+      state.world,
+      asks.map(({ base }) => base),
+    );
+    const { decls } = yield* namedDeclarationsOf(
       state,
       asks.map(({ name }, at) => ({ type: bases[at], name })),
     );
-    for (const [at, { key }] of asks.entries()) {
-      for (const base of (decls[at] ?? []).filter((decl) => decl !== key && state.decls.has(decl))) {
-        state.overrides.push([key, base]);
+    const shared = yield* this.#sharedBasesOf(sites);
+    return (): void => {
+      for (const [at, { key }] of asks.entries()) {
+        for (const base of (decls[at] ?? []).filter((decl) => decl !== key && state.decls.has(decl))) {
+          state.overrides.push([key, base]);
+        }
       }
-    }
-    this.#sharedBases(sites);
+      shared();
+    };
   }
 
   // `interface Detail extends Authored, Resolved`, both declaring `name`: the checker resolves `detail.name` to one
   // base's declaration, yet a Detail value holds both, so a read of either reads the other, as a redeclared member's does.
-  #sharedBases(sites: FileSites): void {
+  *#sharedBasesOf(sites: FileSites): APIRequestGenerator<Writes> {
     const state = this.#state;
     const joins = sites.extendingInterfaces
       .map((node) => (node.heritageClauses ?? []).flatMap((clause) => [...clause.types]))
       .filter((bases) => bases.length > 1);
     if (joins.length === 0) {
-      return;
+      return NO_WRITES;
     }
-    const types = state.world.typesAt(joins.flat());
-    const members = state.batch(types.map((type) => state.membersOf(type)));
-    const keys = state.declarations(members.flat());
-    let next = 0;
-    const declared = members.map((list) => list.map((member) => ({ name: member.name, keys: keys[next++] ?? [] })));
-    let base = 0;
-    for (const bases of joins) {
-      const byName = Map.groupBy(declared.slice(base, base + bases.length).flat(), ({ name }) => name);
-      base += bases.length;
-      for (const [first, ...others] of byName.values()) {
-        for (const a of (first?.keys ?? []).filter((key) => state.decls.has(key))) {
-          for (const b of others.flatMap((other) => other.keys).filter((key) => key !== a && state.decls.has(key))) {
-            state.overrides.push([a, b]);
+    const types = yield* typesAtOf(state.world, joins.flat());
+    const members = yield* allOf(types.map((type) => state.membersOf(type)));
+    const keys = yield* state.declarationsOf(members.flat());
+    return (): void => {
+      let next = 0;
+      const declared = members.map((list) => list.map((member) => ({ name: member.name, keys: keys[next++] ?? [] })));
+      let base = 0;
+      for (const bases of joins) {
+        const byName = Map.groupBy(declared.slice(base, base + bases.length).flat(), ({ name }) => name);
+        base += bases.length;
+        for (const [first, ...others] of byName.values()) {
+          for (const a of (first?.keys ?? []).filter((key) => state.decls.has(key))) {
+            for (const b of others.flatMap((other) => other.keys).filter((key) => key !== a && state.decls.has(key))) {
+              state.overrides.push([a, b]);
+            }
           }
         }
       }
-    }
+    };
   }
 
   // A zod parse of a Drizzle row copies out the columns its output names, so it reads them at the parse method.
-  #parses(sites: FileSites): void {
+  *#parsesOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
     const parses = schemaParses(state.world, sites.parses);
-    const columns = state.batch(parses.map((call) => parsedColumns(state.world, call)));
+    const columns = yield* allOf(parses.map((call) => parsedColumns(state.world, call)));
+    const read = yield* allOf(columns.map((symbols) => state.declarationsOf(symbols)));
     for (const [y, call] of parses.entries()) {
-      state.roleAll(state.declarations(columns[y] ?? []).flat(), "read", sites.file, call.expression.end);
+      state.roleAll((read[y] ?? []).flat(), "read", sites.file, call.expression.end);
     }
   }
 
   // A `z.literal` key of a schema that validates input is read where the validation runs: the parse compares the value
   // with the literal. Input validation is a tRPC procedure's `.input(schema)` or a zod parse of an opaque value; a
   // literal key of a schema that only describes output keeps the receiver-read rule.
-  #literalInputKeys(sites: FileSites): void {
+  *#literalInputKeysOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
     const names = libraryNames(state.world);
     const parses = schemaParses(state.world, sites.parses).filter((call) => call.arguments[0] !== undefined);
-    const handed = state.world.typesAt(parses.map((call) => call.arguments[0] ?? call));
+    const handed = yield* typesAtOf(
+      state.world,
+      parses.map((call) => call.arguments[0] ?? call),
+    );
     // a parse whose answer the site never takes compares nothing anyone acts on, as the validator rule holds
-    const uses = parseUses(
+    const uses = yield* parseUsesOf(
       state,
       parses.map((call) => ({ call, safe: isPropertyAccessExpression(call.expression) && ZOD_SAFE_PARSES.has(call.expression.name.text) })),
     );
@@ -1092,12 +1242,19 @@ class Builder {
       ),
       ...inputs.flatMap((call) => (call.arguments[0] === undefined ? [] : [{ schema: call.arguments[0], at: call.expression.end }])),
     ];
-    const schemas = state.world.typesAt(asks.map(({ schema }) => schema));
-    const validated = state.batch(schemas.map((schema) => schemaInput(state, schema)));
+    const schemas = yield* typesAtOf(
+      state.world,
+      asks.map(({ schema }) => schema),
+    );
+    const validated = yield* allOf(schemas.map((schema) => schemaInput(state, schema)));
+    const members = yield* allOf(validated.map((input) => (input === undefined ? answer<readonly DeclKey[]>([]) : this.#flows.deepMembersOf(input, false))));
     for (const [y, { at }] of asks.entries()) {
-      const input = validated[y];
-      const literals = input === undefined ? [] : this.#flows.deepMembers(input, false).filter((key) => this.#literalKey(key, names));
-      state.roleAll(literals, "read", sites.file, at);
+      state.roleAll(
+        (members[y] ?? []).filter((key) => this.#literalKey(key, names)),
+        "read",
+        sites.file,
+        at,
+      );
     }
   }
 
@@ -1108,15 +1265,18 @@ class Builder {
   // assignable to the operand's, so a widening or sideways cast pairs nothing. The operand is the assertion's own, so
   // `x as unknown as T` pairs `T` with `unknown`, which has no members. A `satisfies` checks a value and pairs through
   // `#checkedPairs` instead.
-  #narrowingAssertions(sites: FileSites): void {
+  *#narrowingAssertionsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
     const { checker } = state.world;
     const { assertions } = sites;
     if (assertions.length === 0) {
       return;
     }
-    const asserted = state.world.typesAt(assertions);
-    const operands = state.world.typesAt(assertions.map(({ expression }) => expression));
+    const asserted = yield* typesAtOf(state.world, assertions);
+    const operands = yield* typesAtOf(
+      state.world,
+      assertions.map(({ expression }) => expression),
+    );
     const candidates = assertions.flatMap((assertion, at) => {
       const target = asserted[at];
       const operand = operands[at];
@@ -1125,19 +1285,20 @@ class Builder {
         ? []
         : [{ assertion, target, operand }];
     });
-    const narrowing = state.batch(candidates.map(({ target, operand }) => checker.isTypeAssignableTo.gen(target, operand)));
+    const narrowing = yield* allOf(candidates.map(({ target, operand }) => checker.isTypeAssignableTo.gen(target, operand)));
     const narrowed = candidates.filter((_, at) => narrowing[at] === true);
-    const chains = this.#castChains(narrowed.map(({ assertion }) => assertion));
+    const chains = yield* this.#castChainsOf(narrowed.map(({ assertion }) => assertion));
     const reads = narrowed.flatMap(({ operand }, at) => (chains[at] ?? []).map((chain) => ({ operand, chain })));
-    const found = state.batch(reads.map(({ operand, chain }) => this.#chainMembers(operand, chain.names)));
+    const found = yield* allOf(reads.map(({ operand, chain }) => this.#chainMembers(operand, chain.names)));
+    const decls = yield* allOf(found.map((symbols) => state.declarationsOf(symbols)));
     for (const [at, { chain }] of reads.entries()) {
-      state.roleAll(state.declarations(found[at] ?? []).flat(), "read", sites.file, chain.at);
+      state.roleAll((decls[at] ?? []).flat(), "read", sites.file, chain.at);
     }
   }
 
   // The member-name chains read off each assertion's own value: off the assertion, off each use of a `const` bound to
   // it, and the keys a `const` pattern destructures from it.
-  #castChains(assertions: readonly Node[]): readonly (readonly { readonly names: readonly string[]; readonly at: number }[])[] {
+  *#castChainsOf(assertions: readonly Node[]): APIRequestGenerator<readonly (readonly { readonly names: readonly string[]; readonly at: number }[])[]> {
     const state = this.#state;
     const outers = assertions.map((assertion) => {
       let outer = assertion;
@@ -1147,13 +1308,15 @@ class Builder {
       return outer;
     });
     const bindings = outers.map((outer) => constBindingOf(outer));
-    const named = bindings.flatMap((binding, at) => (binding !== undefined && isIdentifier(binding.name) ? [{ at, name: binding.name }] : []));
+    const named = bindings.flatMap((binding, at) =>
+      binding !== undefined && isIdentifier(binding.name) ? [{ at, name: binding.name, uses: sameTextIn(binding.name) }] : [],
+    );
     const keyOf = (symbol: NativeSymbol | undefined): string => (symbol === undefined ? "" : declarationKeys(symbol).join(","));
+    const symbols = yield* allOf(named.map(({ name, uses }) => symbolsAtOf(state.world, [name, ...uses])));
     // a use is the binding's only where its symbol is the binding's: a nested scope may reuse the name
     const usesOf = new Map(
-      named.map(({ at, name }) => {
-        const uses = sameTextIn(name);
-        const [own, ...others] = state.world.symbolsAt([name, ...uses]).map(keyOf);
+      named.map(({ at, uses }, y) => {
+        const [own, ...others] = (symbols[y] ?? []).map(keyOf);
         return [at, uses.filter((_, z) => own !== undefined && own !== "" && others[z] === own)] as const;
       }),
     );
@@ -1211,9 +1374,9 @@ class Builder {
   }
 
   // The types a production parameter is annotated with: a caller may leave their optional members unset.
-  #parameterHomes(sites: FileSites): void {
+  *#parameterHomesOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
-    for (const keys of state.declarations(state.world.symbolsAt(sites.parameterTypes))) {
+    for (const keys of yield* state.declarationsOf(yield* symbolsAtOf(state.world, sites.parameterTypes))) {
       for (const key of keys) {
         state.parameterHomes.add(key);
       }
@@ -1222,65 +1385,77 @@ class Builder {
 
   // A member under a computed key is named at run time by the literal its key's type names. A key type of several
   // literals names no one member.
-  #memberKeyNames(sites: FileSites): void {
+  *#memberKeyNamesOf(sites: FileSites): APIRequestGenerator<Writes> {
     const state = this.#state;
-    const types = state.world.typesAt(sites.computedMembers.map(({ key }) => key));
-    const names = state.batch(types.map((type) => computedKeyNames(type)));
-    for (const [at, { decl }] of sites.computedMembers.entries()) {
-      const [name, ...more] = names[at] ?? [];
-      if (name !== undefined && more.length === 0) {
-        state.memberKeyNames.set(decl, name);
+    const types = yield* typesAtOf(
+      state.world,
+      sites.computedMembers.map(({ key }) => key),
+    );
+    const names = yield* allOf(types.map((type) => computedKeyNames(type)));
+    return (): void => {
+      for (const [at, { decl }] of sites.computedMembers.entries()) {
+        const [name, ...more] = names[at] ?? [];
+        if (name !== undefined && more.length === 0) {
+          state.memberKeyNames.set(decl, name);
+        }
       }
-    }
+    };
   }
 
   // `const [value, setValue] = useState(…)`: the tuple a React state hook hands back.
-  #hookTuples(sites: FileSites): void {
+  *#hookTuplesOf(sites: FileSites): APIRequestGenerator<Writes> {
     const state = this.#state;
     // an import alias (`import { useState as useLocal }`) resolves to React's own hook; a local one is no hook
-    const callees = state.batch(
+    const callees = yield* allOf(
       sites.hookTuples.map(({ call }) => resolvedSymbol(state.world, isPropertyAccessExpression(call.expression) ? call.expression.name : call.expression)),
     );
-    const reacts = state.world.fromPackage(
+    const reacts = yield* state.world.fromPackageOf(
       callees.map((callee) => callee?.declarations ?? []),
       REACT_TYPES,
     );
-    for (const [x, { elements }] of sites.hookTuples.entries()) {
-      const callee = callees[x];
-      if (callee === undefined || !STATE_HOOKS.has(callee.name) || reacts[x] !== true) {
-        continue;
-      }
-      const [value, setter] = elements;
-      for (const [part, element] of [
-        ["value", value],
-        ["setter", setter],
-      ] as const) {
-        if (element !== undefined && element.kind === SyntaxKind.BindingElement) {
-          state.stateParts.push({ decl: state.resolver.keyOf(element), part, file: sites.file, line: sites.lineOf(element) });
+    return (): void => {
+      for (const [x, { elements }] of sites.hookTuples.entries()) {
+        const callee = callees[x];
+        if (callee === undefined || !STATE_HOOKS.has(callee.name) || reacts[x] !== true) {
+          continue;
+        }
+        const [value, setter] = elements;
+        for (const [part, element] of [
+          ["value", value],
+          ["setter", setter],
+        ] as const) {
+          if (element !== undefined && element.kind === SyntaxKind.BindingElement) {
+            state.stateParts.push({ decl: state.resolver.keyOf(element), part, file: sites.file, line: sites.lineOf(element) });
+          }
         }
       }
-    }
+    };
   }
 
   // A doc reference is an edge of its own, never liveness; a name that resolves to nothing is a dangling link.
-  #docs(sites: FileSites): void {
+  *#docsOf(sites: FileSites): APIRequestGenerator<Writes> {
     const state = this.#state;
-    const symbols = state.world.symbolsAt(sites.docNames.map(({ node }) => node));
-    const decls = state.declarations(symbols);
-    for (const [at, { node, from }] of sites.docNames.entries()) {
-      for (const decl of decls[at] ?? []) {
-        state.edge("doc", from, decl);
-        addAll(this.#readersOf(sites.file).readers, decl, [from]);
-      }
-      if (symbols[at] === undefined) {
-        const doc = { file: sites.file, line: sites.lineOf(node), text: nameText(node), path: docPath(node) };
-        if (doc.path.length > 1) {
-          this.#qualifiedDocs.push({ doc, from });
-        } else {
-          state.danglingDocs.push({ ...doc, typed: 0 });
+    const symbols = yield* symbolsAtOf(
+      state.world,
+      sites.docNames.map(({ node }) => node),
+    );
+    const decls = yield* state.declarationsOf(symbols);
+    return (): void => {
+      for (const [at, { node, from }] of sites.docNames.entries()) {
+        for (const decl of decls[at] ?? []) {
+          state.edge("doc", from, decl);
+          addAll(this.#readersOf(sites.file).readers, decl, [from]);
+        }
+        if (symbols[at] === undefined) {
+          const doc = { file: sites.file, line: sites.lineOf(node), text: nameText(node), path: docPath(node) };
+          if (doc.path.length > 1) {
+            this.#qualifiedDocs.push({ doc, from });
+          } else {
+            state.danglingDocs.push({ ...doc, typed: 0 });
+          }
         }
       }
-    }
+    };
   }
 
   // A qualified doc link names a member through a type: `{@link Capability.ceiling}` names the member of the type
@@ -1304,24 +1479,23 @@ class Builder {
         return name === undefined ? [] : [{ at, name, rest: doc.path.slice(1) }];
       }),
     );
-    const symbols = state.world.symbolsAt(asks.map(({ name }) => name));
+    const { world } = state;
     const ends = state.batch(
-      asks.map(function* ({ rest }, x): APIRequestGenerator<NativeSymbol | undefined> {
-        let symbol = symbols[x];
+      asks.map(function* ({ name, rest }): APIRequestGenerator<readonly DeclKey[]> {
+        let [symbol] = yield* symbolsAtOf(world, [name]);
         for (const [step, member] of rest.entries()) {
           if (symbol === undefined) {
-            return undefined;
+            return [];
           }
-          const type = step === 0 ? yield* checker.getDeclaredTypeOfSymbol.gen(symbol) : yield* checker.getTypeOfSymbol.gen(symbol);
-          symbol = yield* propertyNamed(checker, type, member);
+          const type = step === 0 ? yield* checker.getDeclaredTypeOfSymbol.gen(symbol) : yield* world.typeOfSymbolOf(symbol);
+          symbol = yield* world.propertyNamedOf(type, member);
         }
-        return symbol;
+        return (yield* state.declarationsOf([symbol]))[0] ?? [];
       }),
     );
-    const decls = state.declarations(ends);
     const targets = this.#qualifiedDocs.map((): Set<DeclKey> => new Set());
     for (const [x, { at }] of asks.entries()) {
-      for (const decl of decls[x] ?? []) {
+      for (const decl of ends[x] ?? []) {
         targets[at]?.add(decl);
       }
     }
@@ -1336,10 +1510,13 @@ class Builder {
   }
 
   // `{ x }` reads the binding x, not only the property x; `{ schema }` hands a namespace binding on whole.
-  #shorthands(sites: FileSites): void {
+  *#shorthandsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
-    const values = state.world.shorthandValues(sites.shorthands.map(({ node }) => node));
-    const decls = state.declarations(values);
+    const values = yield* shorthandValuesOf(
+      state.world,
+      sites.shorthands.map(({ node }) => node),
+    );
+    const decls = yield* state.declarationsOf(values);
     for (const [at, { node, from }] of sites.shorthands.entries()) {
       for (const decl of decls[at] ?? []) {
         state.edge("run", from, decl);
@@ -1347,7 +1524,7 @@ class Builder {
         addAll(this.#readersOf(sites.file).readers, decl, [from]);
       }
     }
-    this.#wholeModule(
+    yield* this.#wholeModuleOf(
       sites.shorthands.flatMap(({ from }, at) => {
         const symbol = values[at];
         return symbol !== undefined && (decls[at] ?? []).some(isModuleDecl) ? [{ symbol, from, type: false }] : [];
@@ -1356,21 +1533,24 @@ class Builder {
   }
 
   // Destructuring reads each named property of the source's type, a computed key's by the names its type gives.
-  #patterns(sites: FileSites): void {
+  *#patternsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
-    const types = state.batch(sites.patterns.map((site) => patternSourceType(state.world.checker, site)));
-    const keyTypes = state.world.typesAt(sites.patterns.flatMap(({ computed }) => computed));
-    const keyNames = state.batch(keyTypes.map((type) => computedKeyNames(type)));
+    const types = yield* allOf(sites.patterns.map((site) => patternSourceType(state.world.checker, site)));
+    const keyTypes = yield* typesAtOf(
+      state.world,
+      sites.patterns.flatMap(({ computed }) => computed),
+    );
+    const keyNames = yield* allOf(keyTypes.map((type) => computedKeyNames(type)));
     let keyAt = 0;
     const asks = sites.patterns.flatMap((site, x) => {
       const type = types[x];
       const computed = site.computed.flatMap(() => keyNames[keyAt++] ?? []);
       return type === undefined ? [] : [...site.names, ...computed].map((name) => ({ site, type, name }));
     });
-    const hits = state.batch(asks.map(({ type, name }) => slotProperties(state.world.checker, type, name)));
-    const decls = hits.map((symbols) => state.declarations(symbols).flat());
+    const hits = yield* allOf(asks.map(({ type, name }) => slotProperties(state.world.checker, type, name)));
+    const decls = (yield* allOf(hits.map((symbols) => state.declarationsOf(symbols)))).map((lists) => lists.flat());
     const bare = asks.filter((_, y) => (hits[y]?.length ?? 0) > 0 && (decls[y]?.length ?? 0) === 0);
-    const walks = state.origins(bare);
+    const walks = yield* state.originsOf(bare);
     const read = (site: { readonly pattern: Node; readonly from: GraphKey }, keys: readonly DeclKey[]): void => {
       for (const decl of keys) {
         state.edge("run", site.from, decl);
@@ -1387,10 +1567,13 @@ class Builder {
 
   // An import runs its module; a re-export forwards names and runs nothing for the importer. An `import()` whose
   // result is not destructured may pick any export (by a string, a spread, a namespace walk).
-  #specifiers(sites: FileSites): void {
+  *#specifiersOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
     const { world } = state;
-    const symbols = world.symbolsAt(sites.specifiers.map(({ node }) => node));
+    const symbols = yield* symbolsAtOf(
+      world,
+      sites.specifiers.map(({ node }) => node),
+    );
     const whole: { readonly symbol: NativeSymbol; readonly from: GraphKey }[] = [];
     for (const [at, { node, from, inType }] of sites.specifiers.entries()) {
       const symbol = symbols[at];
@@ -1404,9 +1587,9 @@ class Builder {
         whole.push({ symbol, from });
       }
     }
-    const exports = state.batch(whole.map(({ symbol }) => world.checker.getExportsOfModule.gen(symbol)));
+    const exports = yield* allOf(whole.map(({ symbol }) => world.checker.getExportsOfModule.gen(symbol)));
     const flat = whole.flatMap(({ from }, x) => (exports[x] ?? []).map((symbol) => ({ symbol, from })));
-    const decls = state.declarations(flat.map(({ symbol }) => symbol));
+    const decls = yield* state.declarationsOf(flat.map(({ symbol }) => symbol));
     for (const [y, { from }] of flat.entries()) {
       for (const decl of decls[y] ?? []) {
         state.edge("run", from, decl);
@@ -1417,24 +1600,40 @@ class Builder {
   // A class member that fills a heritage member is called through it: the type side of a heritage clause is the base's
   // instance type, its value side the base constructor holding the statics. An instance created into a typed slot is
   // used through that slot's type once every class is read.
-  #classFacts(sites: FileSites): void {
+  *#classFactsOf(sites: FileSites): APIRequestGenerator<Writes> {
     const state = this.#state;
     for (const facts of sites.classes) {
       this.#classes.set(facts.key, facts);
-      if (facts.heritage.length > 0) {
-        this.#dispatch(state.world.typesAt(facts.heritage), facts, "instance");
-        const bases = state.world.typesAt(facts.bases.map(({ expression }) => expression));
-        this.#dispatch(bases, facts, "static");
-        this.#dispatch(state.batch(bases.map((base) => this.#staticSides(base))).flat(), facts, "static");
-      }
     }
-    const slots = state.contextualTypes(sites.newExpressions);
-    const targets = state.declarations(state.world.symbolsAt(sites.newExpressions.map(({ expression }) => expression)));
-    for (const [at, slot] of slots.entries()) {
-      if (slot !== undefined) {
-        this.#pendingSlots.push({ slot, decls: targets[at] ?? [] });
+    // every class with heritage dispatches together: in turn, a file's rounds would grow with its classes
+    yield* allOf(sites.classes.filter(({ heritage }) => heritage.length > 0).map((facts) => this.#heritageOf(facts)));
+    const slots = yield* state.contextualTypesOf(sites.newExpressions);
+    const targets = yield* state.declarationsOf(
+      yield* symbolsAtOf(
+        state.world,
+        sites.newExpressions.map(({ expression }) => expression),
+      ),
+    );
+    return (): void => {
+      for (const [at, slot] of slots.entries()) {
+        if (slot !== undefined) {
+          this.#pendingSlots.push({ slot, decls: targets[at] ?? [] });
+        }
       }
-    }
+    };
+  }
+
+  // A class's members filled through its heritage: the instance side's types, the bases' constructors and the library
+  // interfaces that type a base's static side.
+  *#heritageOf(facts: ClassFacts): APIRequestGenerator<void> {
+    const state = this.#state;
+    yield* this.#dispatchOf(yield* typesAtOf(state.world, facts.heritage), facts, "instance");
+    const bases = yield* typesAtOf(
+      state.world,
+      facts.bases.map(({ expression }) => expression),
+    );
+    yield* this.#dispatchOf(bases, facts, "static");
+    yield* this.#dispatchOf((yield* allOf(bases.map((base) => this.#staticSides(base)))).flat(), facts, "static");
   }
 
   // The library interfaces that type a library class's static side: each one in the class's own declaration file with a
@@ -1465,11 +1664,11 @@ class Builder {
   // A class member that fills a member of these types is used through it, and supplies that member as a literal's key
   // does; one whose filled member is the platform's (declared outside the tree), or a generic slot inferred from the class
   // itself, is called by code we do not see.
-  #dispatch(types: readonly (Type | undefined)[], facts: ClassFacts, side: "instance" | "static"): void {
+  *#dispatchOf(types: readonly (Type | undefined)[], facts: ClassFacts, side: "instance" | "static"): APIRequestGenerator<void> {
     const state = this.#state;
     const members = [...(side === "instance" ? facts.members : facts.statics)];
     const asks = types.flatMap((type) => (type === undefined ? [] : members.map(([name, key]) => ({ type, name, key }))));
-    const { found, decls } = namedDeclarations(state, asks);
+    const { found, decls } = yield* namedDeclarationsOf(state, asks);
     for (const [y, { key }] of asks.entries()) {
       const others = (decls[y] ?? []).filter((decl) => decl !== key);
       const ours = others.filter((decl) => state.decls.has(decl));
@@ -1478,7 +1677,8 @@ class Builder {
         state.role(other, "write", declKeyParts(key).file, declaredNameOf(state.world, key)?.pos ?? declKeyParts(key).pos);
         state.count("dispatch edges");
       }
-      if (ours.length < others.length || (others.length === 0 && found[y] === true)) {
+      // a slot member found with no declaration at all is the platform's to call; the class's own member is no such slot
+      if (ours.length < others.length || ((decls[y]?.length ?? 0) === 0 && found[y] === true)) {
         state.edge("run", facts.key, key);
         state.unseenCalls.add(key);
         state.count("platform-called members");
@@ -1489,12 +1689,12 @@ class Builder {
   // Object literal methods: filled for a contextual type's member, or the platform's to call, or reached by their name;
   // a library member's declaration is no node the walk reaches, so the literal's container carries the edge.
   // A member its slot does not name (an excess property, a slot the checker cannot read) lives with its container.
-  #literals(sites: FileSites): void {
+  *#literalsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
     const literals = sites.literals.filter(({ members }) => members.size > 0);
-    const slots = state.contextualTypes(literals.map(({ node }) => node));
+    const slots = yield* state.contextualTypesOf(literals.map(({ node }) => node));
     const asks = literals.flatMap((literal, x) => [...literal.members].map(([name, key]) => ({ literal, type: slots[x], name, key })));
-    const { decls } = namedDeclarations(state, asks);
+    const { decls } = yield* namedDeclarationsOf(state, asks);
     for (const [y, { literal, key }] of asks.entries()) {
       const filled = (decls[y] ?? []).filter((decl) => decl !== key);
       const ours = filled.filter((decl) => state.decls.has(decl));
@@ -1513,13 +1713,13 @@ class Builder {
   }
 
   // JSDoc tags as the checker reads them: a knip keep tag is a ruling.
-  #tags(sites: FileSites): void {
+  *#tagsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
     const { checker } = state.world;
     // getSymbolOfNode, not getSymbolOfDeclaration: a declaration that binds a pattern (`const { a } = …`) has no symbol,
     // and getSymbolOfDeclaration hands back null there although its type says it never does
-    const symbols = state.batch(sites.tagged.map((node) => checker.getSymbolOfNode.gen(node)));
-    const tags = state.batch(symbols.map((symbol) => (symbol === undefined ? answer<readonly JSDocTagInfo[]>([]) : checker.getJsDocTagsOfSymbol.gen(symbol))));
+    const symbols = yield* allOf(sites.tagged.map((node) => checker.getSymbolOfNode.gen(node)));
+    const tags = yield* allOf(symbols.map((symbol) => (symbol === undefined ? answer<readonly JSDocTagInfo[]>([]) : checker.getJsDocTagsOfSymbol.gen(symbol))));
     for (const [at, node] of sites.tagged.entries()) {
       const info = state.decls.get(state.resolver.keyOf(node));
       if (info !== undefined) {
@@ -1533,26 +1733,22 @@ class Builder {
   #settleClasses(): void {
     const state = this.#state;
     const { checker } = state.world;
-    for (const { slot, decls } of this.#pendingSlots) {
-      for (const facts of decls.flatMap((decl) => this.#classes.get(decl) ?? [])) {
-        this.#dispatch([slot], facts, "instance");
-      }
-    }
+    const factsOf = (decls: readonly DeclKey[]): readonly ClassFacts[] => decls.flatMap((decl) => this.#classes.get(decl) ?? []);
+    state.batch(this.#pendingSlots.flatMap(({ slot, decls }) => factsOf(decls).map((facts) => this.#dispatchOf([slot], facts, "instance"))));
     const typed = this.#pendingValues.filter(({ slot }) => slot !== undefined);
     const constructs = state.batch(typed.map(({ slot }) => (slot === undefined ? answer([]) : checker.getSignaturesOfType.gen(slot, SignatureKind.Construct))));
     const instances = state.batch(
       constructs.map(([signature]) => (signature === undefined ? answer(undefined) : checker.getReturnTypeOfSignature.gen(signature))),
     );
-    const routed = new Set<PendingClass>();
-    for (const [at, pending] of typed.entries()) {
-      for (const facts of pending.decls.flatMap((decl) => this.#classes.get(decl) ?? [])) {
-        this.#dispatch([pending.slot], facts, "static");
-        if (instances[at] !== undefined) {
-          this.#dispatch([instances[at]], facts, "instance");
-          routed.add(pending);
-        }
-      }
-    }
+    const routed = new Set(typed.filter((pending, at) => instances[at] !== undefined && factsOf(pending.decls).length > 0));
+    state.batch(
+      typed.flatMap((pending, at) =>
+        factsOf(pending.decls).flatMap((facts) => [
+          this.#dispatchOf([pending.slot], facts, "static"),
+          ...(instances[at] === undefined ? [] : [this.#dispatchOf([instances[at]], facts, "instance")]),
+        ]),
+      ),
+    );
     for (const pending of this.#pendingValues.filter((entry) => !routed.has(entry))) {
       for (const facts of pending.decls.flatMap((decl) => this.#classes.get(decl) ?? [])) {
         for (const member of [...facts.members.values(), ...facts.statics.values()]) {
@@ -1671,12 +1867,12 @@ function storedKey(at: number, property: Node): readonly StoredKey[] {
 
 // The declarations of the members each name names on its type, as the resolver names them (a union's arms when the
 // whole union has none), and whether it named any member at all.
-function namedDeclarations(
+function* namedDeclarationsOf(
   state: GraphState,
   asks: readonly { readonly type: Type | undefined; readonly name: string }[],
-): { readonly found: readonly boolean[]; readonly decls: readonly DeclKey[][] } {
-  const named = state.batch(asks.map(({ type, name }) => (type === undefined ? answer<readonly NativeSymbol[]>([]) : state.resolver.named(type, name))));
-  const declared = state.declarations(named.flat());
+): APIRequestGenerator<{ readonly found: readonly boolean[]; readonly decls: readonly DeclKey[][] }> {
+  const named = yield* allOf(asks.map(({ type, name }) => (type === undefined ? answer<readonly NativeSymbol[]>([]) : state.resolver.named(type, name))));
+  const declared = yield* state.declarationsOf(named.flat());
   let next = 0;
   return {
     found: named.map((members) => members.length > 0),

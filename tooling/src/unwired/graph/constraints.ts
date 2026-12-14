@@ -21,7 +21,7 @@
 //   over the argument's list elements (`T extends readonly { b }[]`), or in a conditional nested in a branch.
 // - A value a call's type argument is inferred from (`split(rows)` for `split<Room extends Candidate>(items: Room[])`)
 //   fills the constraint as a flow too: the body reads the value through the constraint's members, so those reads
-//   carry to the value's (inferredPairs). A generic hand-off flows our constraint into the callee's the same way. Only a
+//   carry to the value's (`inferredPairsOf`). A generic hand-off flows our constraint into the callee's the same way. Only a
 //   generic the tree declares takes the flow.
 // - A generic type spelled with one of our type parameters (`Registry<Def>`) holds that parameter's constraint to its
 //   own, so a read of the parameter's member reads the declaration's constraint member of that name: a check, never a
@@ -48,8 +48,9 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, NodeHandle, Signature, Type, TypeParameter } from "@typescript/native/sync";
 import { propertyNamed, resolvedSymbol } from "../native.ts";
+import type { DeclKey } from "./decl-key.ts";
 import type { FlowPair } from "./flows.ts";
-import { unparenType } from "./resolve.ts";
+import { allOf, unparenType } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import type { TypeArgumentSite } from "./sites.ts";
 import { keyLiterals } from "./sites.ts";
@@ -171,8 +172,9 @@ export class Constraints {
     this.#state = state;
   }
 
-  /** Key every member a file's type arguments, generic hand-offs and keyof literals name. */
-  file(
+  /** Key every member a file's type arguments, generic hand-offs and keyof literals name. Returns the checks the file's
+   *  constraints hold, for the caller to record in its file order. */
+  *fileOf(
     sites: {
       readonly typeArguments: readonly TypeArgumentSite[];
       readonly genericCalls: readonly CallExpression[];
@@ -180,30 +182,27 @@ export class Constraints {
       readonly keyReturns: readonly { readonly value: Expression; readonly type: TypeNode }[];
     },
     file: string,
-  ): void {
+  ): APIRequestGenerator<readonly (readonly [DeclKey, DeclKey])[]> {
     const state = this.#state;
-    const keyedArguments = sited(state.batch(sites.keyArguments.map((argument) => this.#keyArgument(argument))), (y) => sites.keyArguments[y]?.pos ?? 0);
+    const keyedArguments = sited(yield* allOf(sites.keyArguments.map((argument) => this.#keyArgument(argument))), (y) => sites.keyArguments[y]?.pos ?? 0);
     const named = [
-      ...sited(state.batch(sites.typeArguments.map((site) => this.#explicit(site))), (y) => sites.typeArguments[y]?.call.pos ?? 0),
-      ...sited(state.batch(sites.genericCalls.map((call) => this.#handOff(call))), (y) => sites.genericCalls[y]?.pos ?? 0),
+      ...sited(yield* allOf(sites.typeArguments.map((site) => this.#explicit(site))), (y) => sites.typeArguments[y]?.call.pos ?? 0),
+      ...sited(yield* allOf(sites.genericCalls.map((call) => this.#handOff(call))), (y) => sites.genericCalls[y]?.pos ?? 0),
       ...keyedArguments,
-      ...sited(state.batch(sites.keyReturns.map((returned) => this.#keyReturn(returned))), (y) => sites.keyReturns[y]?.value.pos ?? 0),
+      ...sited(yield* allOf(sites.keyReturns.map((returned) => this.#keyReturn(returned))), (y) => sites.keyReturns[y]?.value.pos ?? 0),
     ];
-    state.roleNamed(named, "key", file);
+    yield* state.roleNamedOf(named, "key", file);
     for (const role of KEYED_ACCESS_ROLES) {
-      state.roleNamed(
+      yield* state.roleNamedOf(
         keyedArguments.filter(({ roles }) => roles.includes(role)),
         role,
         file,
       );
     }
-    const checked = state.batch(sites.typeArguments.map((site) => this.#constraintChecks(site))).flat();
-    const [values, held] = [state.slotMembers(checked.map(({ value }) => value)), state.slotMembers(checked.map(({ constraint }) => constraint))];
-    for (const [y, keys] of values.entries()) {
-      for (const value of keys) {
-        state.checks.push(...(held[y] ?? []).filter((member) => member !== value).map((member) => [value, member] as const));
-      }
-    }
+    const checked = (yield* allOf(sites.typeArguments.map((site) => this.#constraintChecks(site)))).flat();
+    const values = yield* state.slotMembersOf(checked.map(({ value }) => value));
+    const held = yield* state.slotMembersOf(checked.map(({ constraint }) => constraint));
+    return values.flatMap((keys, y) => keys.flatMap((value) => (held[y] ?? []).filter((member) => member !== value).map((member) => [value, member] as const)));
   }
 
   // The constraint member pairs of each type parameter of ours a generic type is spelled with.
@@ -234,8 +233,8 @@ export class Constraints {
 
   /** The flow pairs of each call whose callee's type parameter is inferred from a concrete argument: the parameter's
    *  constraint is the slot, the argument's part that bound it the value. */
-  inferredPairs(calls: readonly CallExpression[]): readonly FlowPair[] {
-    return this.#state.batch(calls.map((call) => this.#inferred(call))).flat();
+  *inferredPairsOf(calls: readonly CallExpression[]): APIRequestGenerator<readonly FlowPair[]> {
+    return (yield* allOf(calls.map((call) => this.#inferred(call)))).flat();
   }
 
   *#inferred(call: CallExpression): APIRequestGenerator<readonly FlowPair[]> {

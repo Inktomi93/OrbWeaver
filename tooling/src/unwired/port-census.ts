@@ -36,7 +36,7 @@ import {
 import { loadWorld } from "../floor/testing/test-worlds.ts";
 import { ImportGraph } from "./doors.ts";
 import type { ForgottenExport } from "./forgotten-exports.ts";
-import { forgottenDoorExports } from "./forgotten-exports.ts";
+import { eachTsNode, forgottenDoorExports } from "./forgotten-exports.ts";
 import { distinctKey, distinctPairs, readLedger } from "./ledger.ts";
 import type { PlanContext } from "./port-plan.ts";
 import { collapse, doorExportTargets, planMember } from "./port-plan.ts";
@@ -525,9 +525,8 @@ function collectSource(world: CensusWorld, source: ts.SourceFile, into: Collecte
     }
     collectNodeFlows(context, node, into);
     collectNodeReads(world, domain, node, into);
-    ts.forEachChild(node, visit);
   };
-  visit(source);
+  eachTsNode(source, visit);
 }
 
 const literalKey = (key: ts.Node): string | null => (ts.isLiteralTypeNode(key) && ts.isStringLiteral(key.literal) ? key.literal.text : null);
@@ -817,9 +816,8 @@ function indexMembers(root: string, program: ts.Program): ReadonlyMap<string, In
         const key = keyOf(root, node);
         nodes.set(key, { key, member: node, file, line: lineOf(node) });
       }
-      ts.forEachChild(node, visit);
     };
-    visit(source);
+    eachTsNode(source, visit);
   }
   return nodes;
 }

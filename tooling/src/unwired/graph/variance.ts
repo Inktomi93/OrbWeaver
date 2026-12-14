@@ -53,7 +53,7 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
-import { declarationKeys, resolvedSymbol } from "../native.ts";
+import { childrenOf, declarationKeys, resolvedSymbol, walkNodes } from "../native.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames, PLATFORM, STORING_METHODS } from "./library-names.ts";
 import type { GraphState } from "./state.ts";
@@ -133,13 +133,8 @@ const COMPUTED_RESULTS: ReadonlySet<SyntaxKind> = new Set([
   SyntaxKind.SymbolKeyword,
 ]);
 
-const childrenOf = (node: Node): readonly Node[] => {
-  const out: Node[] = [];
-  node.forEachChild((child) => {
-    out.push(child);
-  });
-  return out;
-};
+// A node the walk reads next, with the polarity its values move at.
+type Step = readonly [Node, Polarity];
 
 /** The variances of each generic's type parameters, walked once per declaring symbol. */
 export class Variances {
@@ -209,55 +204,55 @@ export class Variances {
     return settled;
   }
 
+  // The walk over one node's tree, on an explicit stack in tree order: a generic class's method body can nest deeper
+  // than the call stack.
   *#walk(node: Node | undefined, polarity: Polarity, walk: Walk): APIRequestGenerator<void> {
-    if (node === undefined) {
-      return;
+    const stack: Step[] = node === undefined ? [] : [[node, polarity]];
+    for (let at = stack.pop(); at !== undefined; at = stack.pop()) {
+      stack.push(...(yield* this.#stepOf(at[0], at[1], walk)).toReversed());
     }
+  }
+
+  // One node's own mark on the walk, and the nodes below it the walk reads next.
+  *#stepOf(node: Node, polarity: Polarity, walk: Walk): APIRequestGenerator<readonly Step[]> {
     if (isTypeReferenceNode(node)) {
       const at = yield* this.#parameterAt(node, walk);
       if (at !== undefined) {
         walk.result[at] = joined(walk.result[at] ?? "none", polarity);
-        return;
+        return [];
       }
-      yield* this.#arguments(node, polarity, walk);
-      return;
+      return yield* this.#arguments(node, polarity, walk);
     }
     if (isSignature(node) || isMemberSignature(node)) {
-      yield* this.#signature(node, polarity, walk);
-      return;
+      return yield* this.#signature(node, polarity, walk);
     }
     if (isConditionalTypeNode(node)) {
-      yield* this.#walk(node.trueType, polarity, walk);
-      yield* this.#walk(node.falseType, polarity, walk);
-      return;
+      return [
+        [node.trueType, polarity],
+        [node.falseType, polarity],
+      ];
     }
     if (isMappedTypeNode(node)) {
-      yield* this.#walk(node.type, polarity, walk);
-      return;
+      return node.type === undefined ? [] : [[node.type, polarity]];
     }
-    if (isTypeOperatorNode(node) && node.operator === SyntaxKind.KeyOfKeyword) {
-      return;
+    // a keyof takes no value; a declaration's own type parameters shadow nothing the walk reads, and their constraints
+    // take no value
+    if ((isTypeOperatorNode(node) && node.operator === SyntaxKind.KeyOfKeyword) || node.kind === SyntaxKind.TypeParameter) {
+      return [];
     }
-    // a declaration's own type parameters shadow nothing the walk reads; their constraints take no value
-    if (node.kind === SyntaxKind.TypeParameter) {
-      return;
-    }
-    for (const child of childrenOf(node)) {
-      yield* this.#walk(child, polarity, walk);
-    }
+    return childrenOf(node).map((child) => [child, polarity] as const);
   }
 
   // A signature's parameters take values against its polarity, and a method's only when it keeps them; its return and
   // its other parts keep the polarity.
-  *#signature(node: Node, polarity: Polarity, walk: Walk): APIRequestGenerator<void> {
+  *#signature(node: Node, polarity: Polarity, walk: Walk): APIRequestGenerator<readonly Step[]> {
     const takes = !isMemberSignature(node) || (walk.methods && (yield* this.#keepsWhatItTakes(node, walk)));
-    for (const child of childrenOf(node)) {
+    return childrenOf(node).flatMap((child): Step[] => {
       if (child.kind !== SyntaxKind.Parameter) {
-        yield* this.#walk(child, polarity, walk);
-      } else if (takes) {
-        yield* this.#walk(child, flip(polarity), walk);
+        return [[child, polarity]];
       }
-    }
+      return takes ? [[child, flip(polarity)]] : [];
+    });
   }
 
   // The walked generic's parameter a type reference names, by the symbol it resolves to: a signature's own type
@@ -282,15 +277,14 @@ export class Variances {
     );
   }
 
-  // Whether a type node names one of the walked generic's own type parameters anywhere inside it.
+  // Whether a type node names one of the walked generic's own type parameters anywhere inside it, tree order first.
   *#namesParameter(node: Node, walk: Walk): APIRequestGenerator<boolean> {
-    if (isTypeReferenceNode(node) && (yield* this.#parameterAt(node, walk)) !== undefined) {
-      return true;
-    }
-    for (const child of childrenOf(node)) {
-      if (yield* this.#namesParameter(child, walk)) {
+    const stack = [node];
+    for (let at = stack.pop(); at !== undefined; at = stack.pop()) {
+      if (isTypeReferenceNode(at) && (yield* this.#parameterAt(at, walk)) !== undefined) {
         return true;
       }
+      stack.push(...childrenOf(at).toReversed());
     }
     return false;
   }
@@ -300,24 +294,22 @@ export class Variances {
     node: Node & { readonly typeName: Node; readonly typeArguments?: readonly Node[] | undefined },
     polarity: Polarity,
     walk: Walk,
-  ): APIRequestGenerator<void> {
+  ): APIRequestGenerator<readonly Step[]> {
     const typeArguments = node.typeArguments ?? [];
     if (typeArguments.length === 0) {
-      return;
+      return [];
     }
     const name = isQualifiedName(node.typeName) ? node.typeName.right : node.typeName;
     const symbol = yield* resolvedSymbol(this.#state.world, name);
     const variances = symbol === undefined ? [] : yield* this.#of(symbol, walk.stack, false, walk.partials);
-    for (const [at, argument] of typeArguments.entries()) {
+    return typeArguments.flatMap((argument, at): Step[] => {
       // a position the referenced generic does not use, or one it is still walking, moves forward
       const variance = variances[at] ?? "none";
-      if (variance !== "in") {
-        yield* this.#walk(argument, polarity, walk);
-      }
-      if (variance === "in" || variance === "both") {
-        yield* this.#walk(argument, flip(polarity), walk);
-      }
-    }
+      return [
+        ...(variance === "in" ? [] : [[argument, polarity] as const]),
+        ...(variance === "in" || variance === "both" ? [[argument, flip(polarity)] as const] : []),
+      ];
+    });
   }
 }
 
@@ -335,23 +327,21 @@ function onInstance(node: Node): boolean {
 function storesParameter(method: MethodDeclaration, libraries: LibraryNames): boolean {
   const names = new Set(method.parameters.flatMap(({ name }) => (isIdentifier(name) ? [name.text] : [])));
   const isParameter = (node: Node | undefined): boolean => node !== undefined && isIdentifier(node) && names.has(node.text);
-  const visit = (node: Node): boolean => {
-    if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken && onInstance(node.left) && isParameter(node.right)) {
-      return true;
-    }
-    if (
-      isCallExpression(node) &&
+  const stores = (node: Node): boolean =>
+    (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken && onInstance(node.left) && isParameter(node.right)) ||
+    (isCallExpression(node) &&
       isPropertyAccessExpression(node.expression) &&
       STORING_METHODS.has(node.expression.name.text) &&
       libraries.declaredBy(node.expression.name, PLATFORM) &&
       onInstance(node.expression.expression) &&
-      node.arguments.some(isParameter)
-    ) {
-      return true;
-    }
-    return childrenOf(node).some(visit);
-  };
-  return method.body !== undefined && visit(method.body);
+      node.arguments.some(isParameter));
+  let found = false;
+  // once a node stores one, every later node is entered and left unwalked, as the recursion's `some` stopped
+  walkNodes(method.body === undefined ? [] : [method.body], (node) => {
+    found ||= stores(node);
+    return !found;
+  });
+  return found;
 }
 
 function typeParametersOf(node: Node): readonly TypeParameterDeclaration[] {

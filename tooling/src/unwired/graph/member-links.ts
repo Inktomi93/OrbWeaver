@@ -49,14 +49,16 @@ import {
   isVariableDeclaration,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { Type } from "@typescript/native/sync";
+import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { nodeAt } from "./declared.ts";
 import type { FlowPair, Flows } from "./flows.ts";
-import { addAll, unwrap } from "./resolve.ts";
+import { addAll, shorthandValuesOf, symbolsAtOf, typesAtOf, unwrap } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 import type { FileVisitor, LensVisitor } from "./walk.ts";
+
+const NO_WRITES = (): void => undefined;
 
 // `Owner["m"]` through parentheses: the owner's type node and the member name.
 interface Indexed {
@@ -367,45 +369,62 @@ export class MemberLinks {
     };
   }
 
-  /** The file's indexed members, overloads, derived bindings, their supplies and the identifiers literals write. */
-  file(file: string): void {
+  /** The file's indexed members, overloads, derived bindings, their supplies and the identifiers literals write, as a
+   *  request generator: its writes come back for the caller to run in walk order. Call {@link Flows.readyLinks} first. */
+  *fileOf(file: string): APIRequestGenerator<() => void> {
     const finds = this.#finds.get(file);
     if (finds === undefined) {
-      return;
+      return NO_WRITES;
     }
     this.#finds.delete(file);
-    this.#members([...finds.members, ...this.#aliasedMembers(finds.aliased)]);
-    this.#bindingsOf(finds.bindings);
-    this.#supplies(finds.supplies);
-    this.#writes(finds.writes);
-    this.#overloads(finds.implementations, file);
+    const members = yield* this.#membersOf([...finds.members, ...(yield* this.#aliasedMembersOf(finds.aliased))]);
+    const bindings = yield* this.#bindingsOf(finds.bindings);
+    const supplies = yield* this.#suppliesOf(finds.supplies);
+    const writes = yield* this.#writesOf(finds.writes);
+    yield* this.#overloadsOf(finds.implementations, file);
+    return (): void => {
+      members();
+      bindings();
+      supplies();
+      writes();
+    };
   }
 
   // Each entry beside the type its `owner` names.
-  #owned<T extends Indexed>(found: readonly T[]): readonly (T & { readonly type: Type })[] {
-    const owners = this.#state.world.typesAt(found.map(({ owner }) => owner));
+  *#ownedOf<T extends Indexed>(found: readonly T[]): APIRequestGenerator<readonly (T & { readonly type: Type })[]> {
+    const owners = yield* typesAtOf(
+      this.#state.world,
+      found.map(({ owner }) => owner),
+    );
     return found.flatMap((entry, at) => {
       const type = owners[at];
       return type === undefined ? [] : [{ ...entry, type }];
     });
   }
 
-  #members(found: FileFinds["members"]): void {
+  *#membersOf(found: FileFinds["members"]): APIRequestGenerator<() => void> {
     const state = this.#state;
-    const owned = this.#owned(found);
-    const targets = state.slotMembers(owned);
-    for (const [at, { member }] of owned.entries()) {
-      const key = state.resolver.keyOf(member);
-      for (const target of (targets[at] ?? []).filter((decl) => decl !== key)) {
-        state.derivations.push([key, target]);
+    const owned = yield* this.#ownedOf(found);
+    const targets = yield* state.slotMembersOf(owned);
+    return (): void => {
+      for (const [at, { member }] of owned.entries()) {
+        const key = state.resolver.keyOf(member);
+        for (const target of (targets[at] ?? []).filter((decl) => decl !== key)) {
+          state.derivations.push([key, target]);
+        }
       }
-    }
+    };
   }
 
   // Each alias-typed member whose alias body holds an owner's member for the key its reference binds, through an import.
-  #aliasedMembers(found: FileFinds["aliased"]): FileFinds["members"] {
+  *#aliasedMembersOf(found: FileFinds["aliased"]): APIRequestGenerator<FileFinds["members"]> {
     const state = this.#state;
-    const keys = state.declarations(state.world.symbolsAt(found.map(({ reference }) => reference.typeName)));
+    const keys = yield* state.declarationsOf(
+      yield* symbolsAtOf(
+        state.world,
+        found.map(({ reference }) => reference.typeName),
+      ),
+    );
     return found.flatMap(({ member, reference }, at) =>
       (keys[at] ?? []).flatMap((key) => {
         const parts = declKeyParts(key);
@@ -417,77 +436,96 @@ export class MemberLinks {
     );
   }
 
-  #bindingsOf(found: FileFinds["bindings"]): void {
+  *#bindingsOf(found: FileFinds["bindings"]): APIRequestGenerator<() => void> {
     const state = this.#state;
-    const owned = this.#owned(found);
-    const members = state.slotMembers(owned);
-    const initializers = this.#keysAt(owned.map(({ initializer }) => initializer));
-    for (const [at, binding] of owned.entries()) {
-      this.#bindings.push({
-        key: state.resolver.keyOf(binding.node),
-        members: members[at] ?? [],
-        initializer: initializers[at] ?? [],
-        callee: binding.callee === null ? null : state.resolver.keyOf(binding.callee.declaration),
-        index: binding.index,
-      });
-    }
-  }
-
-  #supplies(found: FileFinds["supplies"]): void {
-    const callees = this.#keysAt(found.map(({ callee }) => callee));
-    const values = this.#keysAt(found.map(({ value }) => value));
-    for (const [at, { index }] of found.entries()) {
-      for (const callee of callees[at] ?? []) {
-        addAll(this.#supplied, `${callee}#${String(index)}`, values[at] ?? []);
+    const owned = yield* this.#ownedOf(found);
+    const members = yield* state.slotMembersOf(owned);
+    const initializers = yield* this.#keysAtOf(owned.map(({ initializer }) => initializer));
+    return (): void => {
+      for (const [at, binding] of owned.entries()) {
+        this.#bindings.push({
+          key: state.resolver.keyOf(binding.node),
+          members: members[at] ?? [],
+          initializer: initializers[at] ?? [],
+          callee: binding.callee === null ? null : state.resolver.keyOf(binding.callee.declaration),
+          index: binding.index,
+        });
       }
-    }
+    };
   }
 
-  #writes(found: FileFinds["writes"]): void {
+  *#suppliesOf(found: FileFinds["supplies"]): APIRequestGenerator<() => void> {
+    const callees = yield* this.#keysAtOf(found.map(({ callee }) => callee));
+    const values = yield* this.#keysAtOf(found.map(({ value }) => value));
+    return (): void => {
+      for (const [at, { index }] of found.entries()) {
+        for (const callee of callees[at] ?? []) {
+          addAll(this.#supplied, `${callee}#${String(index)}`, values[at] ?? []);
+        }
+      }
+    };
+  }
+
+  *#writesOf(found: FileFinds["writes"]): APIRequestGenerator<() => void> {
     const state = this.#state;
-    const slots = state.contextualTypes(found.map(({ literal }) => literal));
+    const slots = yield* state.contextualTypesOf(found.map(({ literal }) => literal));
     const asks = found.flatMap(({ name }, at) => {
       const type = slots[at];
       return type === undefined ? [] : [{ type, name, at }];
     });
-    const members = state.slotMembers(asks);
+    const members = yield* state.slotMembersOf(asks);
     const shorthands = found.filter(({ shorthand }) => shorthand);
     const plain = found.filter(({ shorthand }) => !shorthand);
-    const shorthandValues = state.declarations(state.world.shorthandValues(shorthands.map(({ value }) => value)));
-    const plainValues = state.declarations(state.world.symbolsAt(plain.map(({ value }) => value)));
+    const shorthandValues = yield* state.declarationsOf(
+      yield* shorthandValuesOf(
+        state.world,
+        shorthands.map(({ value }) => value),
+      ),
+    );
+    const plainValues = yield* state.declarationsOf(
+      yield* symbolsAtOf(
+        state.world,
+        plain.map(({ value }) => value),
+      ),
+    );
     const keysOf = new Map([
       ...shorthands.map((write, at) => [write, shorthandValues[at]] as const),
       ...plain.map((write, at) => [write, plainValues[at]] as const),
     ]);
     const values = found.map((write) => keysOf.get(write) ?? []);
-    for (const [y, { at }] of asks.entries()) {
-      for (const value of values[at] ?? []) {
-        addAll(this.#holds, value, members[y] ?? []);
+    return (): void => {
+      for (const [y, { at }] of asks.entries()) {
+        for (const value of values[at] ?? []) {
+          addAll(this.#holds, value, members[y] ?? []);
+        }
       }
-    }
+    };
   }
 
   // Each node's declarations, an import followed; empty where the node is absent.
-  #keysAt(nodes: readonly (Node | null)[]): readonly (readonly DeclKey[])[] {
+  *#keysAtOf(nodes: readonly (Node | null)[]): APIRequestGenerator<readonly (readonly DeclKey[])[]> {
     const state = this.#state;
     const present = nodes.flatMap((node) => (node === null ? [] : [node]));
-    const resolved = state.declarations(state.world.symbolsAt(present));
+    const resolved = yield* state.declarationsOf(yield* symbolsAtOf(state.world, present));
     let next = 0;
     return nodes.map((node) => (node === null ? [] : (resolved[next++] ?? [])));
   }
 
-  #overloads(implementations: readonly Signature[], file: string): void {
+  *#overloadsOf(implementations: readonly Signature[], file: string): APIRequestGenerator<void> {
     const pairs = implementations.flatMap(overloadPairs);
     if (pairs.length === 0) {
       return;
     }
-    const types = this.#state.world.typesAt(pairs.flatMap(({ overload, implementation }) => [implementation, overload]));
+    const types = yield* typesAtOf(
+      this.#state.world,
+      pairs.flatMap(({ overload, implementation }) => [implementation, overload]),
+    );
     const flowPairs = pairs.flatMap(({ implementation }, at): FlowPair[] => {
       const slot = types[2 * at];
       const value = types[2 * at + 1];
       return slot === undefined || value === undefined ? [] : [{ slot, value, site: implementation.pos }];
     });
-    this.#flows.link(flowPairs, file);
+    yield* this.#flows.linkFileOf(flowPairs, file);
   }
 
   /** Each derived binding whose value some initializer or call takes from its member reads that member. */

@@ -64,7 +64,7 @@ import { constituents, hasFlag, isFunctionLike, propertyNamed, returnsOf, sameNo
 import type { Flows } from "./flows.ts";
 import { FORM_CORE, FORM_NAME, FORM_RESULT_KEYS, FORM_VALIDATORS, libraryNames, MINISEARCH_FIELDS, MINISEARCH_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
-import { answer, unwrap } from "./resolve.ts";
+import { allOf, answer, symbolsAtOf, typedAtOf, typesAtOf, unwrap } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import type { FileSites, KeyedAccess, ScriptGlobalRead } from "./sites.ts";
 import { keyLiterals } from "./sites.ts";
@@ -83,6 +83,64 @@ interface KeyEnd {
 type CallerKeys = readonly KeyEnd[];
 /** The end of a hand-off the walk cannot narrow. */
 const WIDE: KeyEnd = { names: null, anchor: null, path: [] };
+
+// A parameter the caller-keys walk asks about: a function's parameter at a member path off it, keyed for the memo.
+interface KeysNode {
+  readonly fn: Node;
+  readonly index: number;
+  readonly path: readonly string[];
+  readonly memo: string;
+}
+
+// What one value hands the caller-keys walk: the ends it spells, and the parameters whose callers it hands on to.
+interface KeysStep {
+  readonly ends: CallerKeys;
+  readonly next: readonly KeysNode[];
+}
+
+const WIDE_STEP: KeysStep = { ends: [WIDE], next: [] };
+
+// The strongly connected sets of the graph `next` draws over `nodes` (Tarjan's walk), each set after every set it reaches.
+function stronglyConnected(nodes: readonly string[], next: (node: string) => readonly string[]): readonly (readonly string[])[] {
+  const order = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const sets: string[][] = [];
+  // the set rooted at `node`: every node above it on the stack
+  const close = (node: string): void => {
+    const at = stack.lastIndexOf(node);
+    const set = stack.splice(at);
+    for (const member of set) {
+      onStack.delete(member);
+    }
+    sets.push(set);
+  };
+  const visit = (node: string): void => {
+    const at = order.size;
+    order.set(node, at);
+    low.set(node, at);
+    stack.push(node);
+    onStack.add(node);
+    for (const target of next(node)) {
+      if (!order.has(target)) {
+        visit(target);
+      }
+      if (onStack.has(target)) {
+        low.set(node, Math.min(low.get(node) ?? at, low.get(target) ?? at));
+      }
+    }
+    if (low.get(node) === at) {
+      close(node);
+    }
+  };
+  for (const node of nodes) {
+    if (!order.has(node)) {
+      visit(node);
+    }
+  }
+  return sets;
+}
 
 /** Where a key value comes from: the enclosing function's parameter, at a member path off it. */
 interface ParameterPath {
@@ -131,36 +189,42 @@ export class Keys {
     this.#state = state;
   }
 
-  file(sites: FileSites, flows: Flows): void {
-    this.#elementKeys(sites);
-    this.#sinkReads(sites, flows);
-    this.#formPaths(sites);
-    this.#keyTests(sites);
-    this.#guardedReads(sites);
-    this.#typeKeys(sites);
-    this.#reflectiveReads(sites);
-    this.#logSpreads(sites);
-    this.#keyofAssertions(sites);
-    this.#fieldOptions(sites);
-    this.#formValidators(sites);
+  /** A file's key uses, as a request generator so a caller settles every file's in one batch. */
+  *fileOf(sites: FileSites, flows: Flows): APIRequestGenerator<void> {
+    this.#scriptReads.push(...sites.scriptGlobalReads.map((read) => ({ ...read, file: sites.file })));
     for (const { key, at } of sites.armSelectorMembers) {
       this.#state.role(key, "key", sites.file, at);
     }
-    this.#scriptReads.push(...sites.scriptGlobalReads.map((read) => ({ ...read, file: sites.file })));
+    yield* this.#elementKeysOf(sites);
+    yield* this.#sinkReadsOf(sites, flows);
+    yield* this.#formPathsOf(sites);
+    yield* this.#keyTestsOf(sites);
+    yield* this.#guardedReadsOf(sites);
+    yield* this.#typeKeysOf(sites);
+    yield* this.#reflectiveReadsOf(sites);
+    yield* this.#logSpreadsOf(sites);
+    yield* this.#keyofAssertionsOf(sites);
+    yield* this.#fieldOptionsOf(sites);
+    yield* this.#formValidatorsOf(sites);
   }
 
   // A key test's literal, or each literal its key's type can be, touches that member of the tested value as a key use. A
   // member typed the literal `true` is read too: the test sees the only value it holds (sites.ts `presenceFlag`).
-  #keyTests(sites: FileSites): void {
+  *#keyTestsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
-    const receivers = state.world.typedAt(sites.keyTests, ({ receiver }) => receiver);
+    const receivers = yield* typedAtOf(state.world, sites.keyTests, ({ receiver }) => receiver);
     const computed = receivers.filter(({ item }) => item.keys === null);
-    const typedKeys = state.batch(state.world.typesAt(computed.map(({ item }) => item.argument)).map((type) => literalValues(type)));
+    const typedKeys = yield* allOf(
+      (yield* typesAtOf(
+        state.world,
+        computed.map(({ item }) => item.argument),
+      )).map((type) => literalValues(type)),
+    );
     const named = [
       ...receivers.flatMap(({ item: { keys, argument }, type }) => (keys ?? []).map((name) => ({ type, name, at: argument.pos }))),
       ...computed.flatMap(({ item: { argument }, type }, y) => (typedKeys[y] ?? []).map((name) => ({ type, name, at: argument.pos }))),
     ];
-    const members = state.slotMembers(named);
+    const members = yield* state.slotMembersOf(named);
     for (const [y, { at }] of named.entries()) {
       const tested = members[y] ?? [];
       state.roleAll(tested, "key", sites.file, at);
@@ -175,27 +239,30 @@ export class Keys {
 
   // A type predicate's read of its guarded parameter takes its position's roles on the narrowed type's member (sites.ts
   // `#guardedRead`).
-  #guardedReads(sites: FileSites): void {
-    const named = this.#state.world
-      .typedAt(sites.guardedReads, ({ receiver }) => receiver)
-      .flatMap(({ item: { keys, argument, roles }, type }) => (keys ?? []).flatMap((name) => roles.map((role) => ({ type, name, at: argument.pos, role }))));
+  *#guardedReadsOf(sites: FileSites): APIRequestGenerator<void> {
+    const named = (yield* typedAtOf(this.#state.world, sites.guardedReads, ({ receiver }) => receiver)).flatMap(({ item: { keys, argument, roles }, type }) =>
+      (keys ?? []).flatMap((name) => roles.map((role) => ({ type, name, at: argument.pos, role }))),
+    );
     for (const [role, asks] of Map.groupBy(named, (ask) => ask.role)) {
-      this.#state.roleNamed(asks, role, sites.file);
+      yield* this.#state.roleNamedOf(asks, role, sites.file);
     }
   }
 
   // `x[k]` takes its position's roles (roles.ts accessRoles) for each member its key names: a literal it can be, a literal
   // the checker types it as, the table whole for a wide key, or the one member a symbol key names.
-  #elementKeys(sites: FileSites): void {
+  *#elementKeysOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
-    const receivers = state.world.typedAt(sites.elementKeys, ({ receiver }) => receiver);
+    const receivers = yield* typedAtOf(state.world, sites.elementKeys, ({ receiver }) => receiver);
     const named = receivers.flatMap(({ item: { keys, receiver, roles }, type }) =>
       keys === null ? [] : keys.map((name) => ({ type, name, at: receiver.pos, roles })),
     );
     const computed = receivers.flatMap(({ item: site, type }) => (site.keys === null ? [{ ...site, type }] : []));
-    const parameters = this.#parameterKeys(computed.map(({ argument }) => argument));
-    const allKeyTypes = state.world.typesAt(computed.map(({ argument }) => argument));
-    const allTypedKeys = state.batch(allKeyTypes.map((type) => literalValues(type)));
+    const parameters = yield* this.#parameterKeysOf(computed.map(({ argument }) => argument));
+    const allKeyTypes = yield* typesAtOf(
+      state.world,
+      computed.map(({ argument }) => argument),
+    );
+    const allTypedKeys = yield* allOf(allKeyTypes.map((type) => literalValues(type)));
     const kept = computed.flatMap((site, y) => {
       const parameter = parameters[y];
       const keys = allTypedKeys[y] ?? null;
@@ -216,39 +283,40 @@ export class Keys {
     const typedKeys = kept.map(({ keys }) => keys);
     const typedNamed = rest.flatMap(({ type, receiver, roles }, z) => (typedKeys[z] ?? []).map((name) => ({ type, name, at: receiver.pos, roles })));
     for (const [role, asks] of byRole([...named, ...typedNamed])) {
-      state.roleNamed(asks, role, sites.file);
+      yield* state.roleNamedOf(asks, role, sites.file);
     }
     const whole = rest
       .filter(({ type }, z) => (typedKeys[z]?.length ?? 0) === 0 && !isPrimitive(type) && !symbolKey(keyTypes[z]))
       .map(({ type, receiver, roles }) => ({ type, at: receiver.pos, roles }));
     for (const [role, wholes] of byRole(whole)) {
-      state.roleWhole(wholes, role, sites.file);
+      yield* state.roleWholeOf(wholes, role, sites.file);
     }
     const symbolic = rest.flatMap(({ type, receiver, roles }, z) => {
       const key = keyTypes[z];
       return key !== undefined && symbolKey(key) ? [{ type, key, at: receiver.pos, roles }] : [];
     });
-    const keySymbols = state.batch(symbolic.map(({ key }) => key.getSymbol.gen()));
-    const tableMembers = state.batch(symbolic.map(({ type }) => state.membersOf(type)));
+    const keySymbols = yield* allOf(symbolic.map(({ key }) => key.getSymbol.gen()));
+    const tableMembers = yield* allOf(symbolic.map(({ type }) => state.membersOf(type)));
     for (const [y, { at, roles }] of symbolic.entries()) {
       const symbol = keySymbols[y];
       const keyed = symbol === undefined ? [] : (tableMembers[y] ?? []).filter((member) => member.name === symbolMemberName(symbol));
+      const decls = (yield* state.declarationsOf(keyed)).flat();
       for (const role of roles) {
-        state.roleAll(state.declarations(keyed).flat(), role, sites.file, at);
+        state.roleAll(decls, role, sites.file, at);
       }
     }
   }
 
   // `line["done"]` through a string-indexed type a typed value was handed into in this file: the access reaches that
   // value's members of the key's name, at any depth, with its position's roles (flows.ts holds the ruling).
-  #sinkReads(sites: FileSites, flows: Flows): void {
+  *#sinkReadsOf(sites: FileSites, flows: Flows): APIRequestGenerator<void> {
     const state = this.#state;
     const literal = [...sites.literalKeyReads, ...sites.elementKeys.filter(({ keys }) => keys !== null && keys.length > 0)];
     if (literal.length === 0) {
       return;
     }
-    const receivers = state.world.typedAt(literal, ({ receiver }) => receiver);
-    const arms = state.batch(receivers.map(({ type }) => constituents(type)));
+    const receivers = yield* typedAtOf(state.world, literal, ({ receiver }) => receiver);
+    const arms = yield* allOf(receivers.map(({ type }) => constituents(type)));
     const asks = receivers.flatMap(({ item: { keys, receiver, roles } }, y) => {
       const values = flows.sunkInto(
         sites.file,
@@ -256,25 +324,26 @@ export class Keys {
       );
       return values.flatMap((value) => (keys ?? []).map((name) => ({ value, name, at: receiver.pos, roles })));
     });
-    const found = state.batch(asks.map(({ value, name }) => this.#namedAtAnyDepth(value, name)));
+    const found = yield* allOf(asks.map(({ value, name }) => this.#namedAtAnyDepth(value, name)));
+    const decls = yield* allOf(found.map((symbols) => state.declarationsOf(symbols)));
     for (const [y, { at, roles }] of asks.entries()) {
       for (const role of roles) {
-        state.roleAll(state.declarations(found[y] ?? []).flat(), role, sites.file, at);
+        state.roleAll((decls[y] ?? []).flat(), role, sites.file, at);
       }
     }
-    this.#indexedTraces(receivers, sites.file);
+    yield* this.#indexedTracesOf(receivers, sites.file);
   }
 
   // A literal key through a string-indexed type that declares no member of the key's name is kept for a value trace back
   // from the receiver (values.ts), asked once every call's arguments are known: the key reads the member only on the
   // origins of that value's own trace, so a same-named key on another value widened into the same type stays apart.
-  #indexedTraces(receivers: readonly { readonly item: KeyedAccess; readonly type: Type }[], file: string): void {
+  *#indexedTracesOf(receivers: readonly { readonly item: KeyedAccess; readonly type: Type }[], file: string): APIRequestGenerator<void> {
     const state = this.#state;
     const { checker } = state.world;
     const asks = receivers.flatMap(({ item, type }) =>
       isExpression(item.receiver) ? (item.keys ?? []).map((name) => ({ item, type, name, node: item.receiver })) : [],
     );
-    const open = state.batch(
+    const open = yield* allOf(
       asks.map(function* ({ type, name }): APIRequestGenerator<boolean> {
         const bare = yield* checker.getNonNullableType.gen(type);
         return (yield* checker.getIndexTypeOfType.gen(bare, IndexKind.String)) !== undefined && (yield* propertyNamed(checker, bare, name)) === undefined;
@@ -311,20 +380,21 @@ export class Keys {
   // a template over an index, `<form.AppField name={`items[${i}].title`}>`: each segment's member is written by a form
   // write method, read by any other path, and both read and written by a field component, which binds the member's
   // input (./resolve.ts {@link Resolver.formPath}).
-  #formPaths(sites: FileSites): void {
+  *#formPathsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
     const keys = [
       ...sites.keyArguments,
       ...sites.templatePaths,
       ...sites.jsxAttributes.flatMap(({ name, value }) => (name === FORM_NAME && value !== undefined ? [value] : [])),
     ].filter((key) => isStringLiteral(key) || isNoSubstitutionTemplateLiteral(key) || isTemplateExpression(key));
-    const paths = state.batch(keys.map((key) => state.resolver.formPath(key)));
+    const paths = yield* allOf(keys.map((key) => state.resolver.formPath(key)));
     for (const [y, key] of keys.entries()) {
       const path = paths[y];
       if (path !== null && path !== undefined) {
         const roles: readonly Role[] = path.binds ? ["read", "write"] : [path.role === "write" ? "write" : "read"];
+        const decls = (yield* state.declarationsOf(path.members)).flat();
         for (const role of roles) {
-          state.roleAll(state.declarations(path.members).flat(), role, sites.file, key.pos);
+          state.roleAll(decls, role, sites.file, key.pos);
         }
       }
     }
@@ -359,32 +429,43 @@ export class Keys {
 
   // For each key expression that is the enclosing function's own parameter, or a member path off it (`args.key`, or a
   // binding destructured from it, `const { key } = args`), that function, the parameter's index and the path.
-  #parameterKeys(arguments_: readonly Node[]): readonly (ParameterPath | undefined)[] {
+  *#parameterKeysOf(arguments_: readonly Node[]): APIRequestGenerator<readonly (ParameterPath | undefined)[]> {
     const state = this.#state;
     const roots = arguments_.map((argument) => accessRoot(unwrap(argument)));
     const identifiers = roots.map(({ root }) => (isIdentifier(root) ? root : undefined));
-    const symbols = state.world.symbolsAt(identifiers.flatMap((identifier) => (identifier === undefined ? [] : [identifier])));
+    const symbols = yield* symbolsAtOf(
+      state.world,
+      identifiers.flatMap((identifier) => (identifier === undefined ? [] : [identifier])),
+    );
     let at = 0;
     const handles = identifiers.map((identifier) => (identifier === undefined ? undefined : symbols[at++]?.declarations[0]));
-    const nodes = state.batch(handles.map((handle) => (handle === undefined ? answer(undefined) : handle.resolve.gen())));
-    return nodes.map((node, y) => {
+    const nodes = yield* allOf(handles.map((handle) => (handle === undefined ? answer(undefined) : handle.resolve.gen())));
+    const out: (ParameterPath | undefined)[] = [];
+    for (const [y, node] of nodes.entries()) {
       const steps = roots[y]?.steps ?? [];
       const destructured = node === undefined ? undefined : destructuredFrom(node);
       if (destructured !== undefined) {
-        const [outer] = this.#parameterKeys([destructured.source]);
-        return outer === undefined ? undefined : { ...outer, path: [...outer.path, destructured.key, ...steps] };
+        const [outer] = yield* this.#parameterKeysOf([destructured.source]);
+        out.push(outer === undefined ? undefined : { ...outer, path: [...outer.path, destructured.key, ...steps] });
+        continue;
       }
-      return node !== undefined && isParameterDeclaration(node) && isIdentifier(node.name) && isFunctionLike(node.parent)
-        ? { fn: node.parent, index: parameterIndex(node.parent, node), path: steps }
-        : undefined;
-    });
+      out.push(
+        node !== undefined && isParameterDeclaration(node) && isIdentifier(node.name) && isFunctionLike(node.parent)
+          ? { fn: node.parent, index: parameterIndex(node.parent, node), path: steps }
+          : undefined,
+      );
+    }
+    return out;
   }
 
   // `Object.entries(x)`, `structuredClone(x)`: the platform reads every member of the value; `Object.keys(x)` and
   // `for (k in x)` use each member's name. A callee the tree declares is our own function.
-  #reflectiveReads(sites: FileSites): void {
+  *#reflectiveReadsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
-    const callees = state.world.symbolsAt(sites.reflectiveReads.flatMap(({ callee }) => (callee === null ? [] : [callee])));
+    const callees = yield* symbolsAtOf(
+      state.world,
+      sites.reflectiveReads.flatMap(({ callee }) => (callee === null ? [] : [callee])),
+    );
     let at = 0;
     const platform = sites.reflectiveReads.filter(({ callee }) => {
       if (callee === null) {
@@ -393,10 +474,10 @@ export class Keys {
       const symbol = callees[at++];
       return symbol !== undefined && !symbol.declarations.some((handle) => state.resolver.ours(handle));
     });
-    const values = state.world.typedAt(platform, ({ value }) => value);
+    const values = yield* typedAtOf(state.world, platform, ({ value }) => value);
     for (const role of ["read", "key"] as const) {
       const taken = values.filter(({ item }) => item.role === role);
-      state.roleWhole(
+      yield* state.roleWholeOf(
         taken.map(({ item: { value }, type }) => ({ type, at: value.pos })),
         role,
         sites.file,
@@ -409,11 +490,13 @@ export class Keys {
   // with a fresh literal or a builder call. A fresh literal is one whose every spread is built for the line in turn, so
   // `({ ...row })` returned by a helper or handed to a parameter still dumps the row. Any other spread, such as a row
   // or a variable, rides the line whole.
-  #logSpreads(sites: FileSites): void {
+  *#logSpreadsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
-    const built = sites.logSpreads.filter((spread) => this.#builtForLine(spread, new Set()));
-    const types = state.world.typesAt(built);
-    state.roleWhole(
+    // every spread is judged together: in turn, a file's rounds would grow with its log lines
+    const judged = yield* allOf(sites.logSpreads.map((spread) => this.#builtForLineOf(spread, new Set())));
+    const built = sites.logSpreads.filter((_, at) => judged[at] === true);
+    const types = yield* typesAtOf(state.world, built);
+    yield* state.roleWholeOf(
       built.flatMap((spread, y) => (types[y] === undefined ? [] : [{ type: types[y], at: spread.pos }])),
       "read",
       sites.file,
@@ -422,15 +505,15 @@ export class Keys {
 
   // `visiting` holds the builders and parameters on the current chain: a recursive builder or a parameter a caller
   // fills with its own spread proves nothing built, so a revisit answers false.
-  #builtForLine(spread: Node, visiting: Set<string>): boolean {
+  *#builtForLineOf(spread: Node, visiting: Set<string>): APIRequestGenerator<boolean> {
     const at = unwrap(spread);
     if (isCallExpression(at)) {
-      return this.#builder(at, visiting);
+      return yield* this.#builderOf(at, visiting);
     }
     if (isObjectLiteralExpression(at)) {
-      return this.#freshLiteral(at, visiting);
+      return yield* this.#freshLiteralOf(at, visiting);
     }
-    const [parameter] = this.#parameterKeys([at]);
+    const [parameter] = yield* this.#parameterKeysOf([at]);
     if (parameter === undefined || parameter.path.length > 0) {
       return false;
     }
@@ -439,38 +522,47 @@ export class Keys {
       return false;
     }
     visiting.add(declared);
-    const handed = this.#callerArguments(parameter.fn, parameter.index);
+    const handed = yield* this.#callerArgumentsOf(parameter.fn, parameter.index);
     // a caller that forwards its own parameter or variable hands a value built elsewhere
-    const built =
-      handed?.every((argument) => {
-        const value = unwrap(argument);
-        return (isObjectLiteralExpression(value) || isCallExpression(value)) && this.#builtForLine(value, visiting);
-      }) ?? false;
+    let built = handed !== null;
+    for (const argument of handed ?? []) {
+      const value = unwrap(argument);
+      if (!((isObjectLiteralExpression(value) || isCallExpression(value)) && (yield* this.#builtForLineOf(value, visiting)))) {
+        built = false;
+        break;
+      }
+    }
     visiting.delete(declared);
     return built;
   }
 
   // An object literal, or a conditional whose every branch is one, whose every spread is built for the line.
-  #freshLiteral(node: Node, visiting: Set<string>): boolean {
+  *#freshLiteralOf(node: Node, visiting: Set<string>): APIRequestGenerator<boolean> {
     const at = unwrap(node);
     if (isConditionalExpression(at)) {
-      return this.#freshLiteral(at.whenTrue, visiting) && this.#freshLiteral(at.whenFalse, visiting);
+      return (yield* this.#freshLiteralOf(at.whenTrue, visiting)) && (yield* this.#freshLiteralOf(at.whenFalse, visiting));
     }
-    return (
-      isObjectLiteralExpression(at) && at.properties.every((property) => !isSpreadAssignment(property) || this.#builtForLine(property.expression, visiting))
-    );
+    if (!isObjectLiteralExpression(at)) {
+      return false;
+    }
+    for (const property of at.properties) {
+      if (isSpreadAssignment(property) && !(yield* this.#builtForLineOf(property.expression, visiting))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   // A call of one of our functions whose every return is a fresh literal: a scope object built for the line.
-  #builder(call: CallExpression, visiting: Set<string>): boolean {
+  *#builderOf(call: CallExpression, visiting: Set<string>): APIRequestGenerator<boolean> {
     const state = this.#state;
     const callee = unwrap(call.expression);
-    const [symbol] = state.world.symbolsAt([isPropertyAccessExpression(callee) ? callee.name : callee]);
+    const [symbol] = yield* symbolsAtOf(state.world, [isPropertyAccessExpression(callee) ? callee.name : callee]);
     const [handle] = symbol?.declarations ?? [];
     if (handle === undefined || !state.resolver.ours(handle)) {
       return false;
     }
-    const [declaration] = state.batch([handle.resolve.gen()]);
+    const declaration = yield* handle.resolve.gen();
     const fn = declaration !== undefined && isVariableDeclaration(declaration) ? declaration.initializer : declaration;
     if (fn === undefined) {
       return false;
@@ -481,15 +573,20 @@ export class Keys {
     }
     visiting.add(key);
     const returned = returnsOf(unwrap(fn));
-    const built = returned.length > 0 && returned.every((value) => this.#freshLiteral(value, visiting));
+    let built = returned.length > 0;
+    for (const value of returned) {
+      if (!(yield* this.#freshLiteralOf(value, visiting))) {
+        built = false;
+        break;
+      }
+    }
     visiting.delete(key);
     return built;
   }
 
   // The argument each call of a function passes at `index`, or null when a reference is not a call or a call passes none.
-  #callerArguments(fn: Node, index: number): readonly Node[] | null {
-    const state = this.#state;
-    const [usages = []] = state.batch([state.world.callUsagesOf(fn)]);
+  *#callerArgumentsOf(fn: Node, index: number): APIRequestGenerator<readonly Node[] | null> {
+    const usages = yield* this.#state.world.callUsagesOf(fn);
     const handed: Node[] = [];
     for (const { call } of usages) {
       const argument = argumentAt(call, index);
@@ -504,19 +601,23 @@ export class Keys {
   // `fields as string[]` over `readonly (keyof T & string)[]`: a readonly list asserts to a mutable one only when the two
   // compare, and an empty key set compares with no string list, so a constraint's lone member is a key use there. A
   // readonly or wider target compares with an empty key set too, and keys nothing.
-  #keyofAssertions(sites: FileSites): void {
+  *#keyofAssertionsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
     const lists = sites.assertions.filter(({ type }) => isMutableStringList(type));
-    const operands = state.world.typesAt(lists.map(({ expression }) => expression));
-    const lone = state.batch(operands.map((type) => this.#loneKeyofMembers(type)));
+    const operands = yield* typesAtOf(
+      state.world,
+      lists.map(({ expression }) => expression),
+    );
+    const lone = yield* allOf(operands.map((type) => this.#loneKeyofMembers(type)));
+    const decls = yield* allOf(lone.map((symbols) => state.declarationsOf(symbols)));
     for (const [y, assertion] of lists.entries()) {
-      state.roleAll(state.declarations(lone[y] ?? []).flat(), "key", sites.file, assertion.pos);
+      state.roleAll((decls[y] ?? []).flat(), "key", sites.file, assertion.pos);
     }
   }
 
   // `new MiniSearch<Doc>({ fields: ["body"], idField: "name" })` reads Doc's members the option names; a key list handed
   // on from a parameter reads what each caller that ends the hand-off names (the header's ruling).
-  #fieldOptions(sites: FileSites): void {
+  *#fieldOptionsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
     const library = libraryNames(state.world);
     const options = sites.literalProperties.filter(
@@ -524,16 +625,18 @@ export class Keys {
     );
     for (const [optionsLiteral, group] of Map.groupBy(options, (option) => option.literal)) {
       const index = optionsLiteral.parent;
-      const [document] = isNewExpression(index) ? state.batch([this.#typeArgument(state.world.typesAt([index])[0], 0)]) : [];
+      const document = isNewExpression(index) ? yield* this.#typeArgument((yield* typesAtOf(state.world, [index]))[0], 0) : undefined;
       const spelled = group.flatMap(({ value, at }) => {
         const names = value === undefined ? null : spelledKeys(unwrap(value));
         return names === null ? [] : [{ names, at }];
       });
-      const handed = group.flatMap(({ value }) => (value === undefined || spelledKeys(unwrap(value)) !== null ? [] : this.#handedFieldReads(value)));
-      state.roleNamed(handed, "read", sites.file);
+      const handed = (yield* allOf(
+        group.map(({ value }) => (value === undefined || spelledKeys(unwrap(value)) !== null ? answer([]) : this.#handedFieldReadsOf(value))),
+      )).flat();
+      yield* state.roleNamedOf(handed, "read", sites.file);
       // a generic index's document is each type its handed key lists resolved to at their callers
       const documents = document === undefined || document.isTypeParameter() ? [...new Map(handed.map(({ type }) => [type.id, type])).values()] : [document];
-      state.roleNamed(
+      yield* state.roleNamedOf(
         spelled.flatMap(({ names, at }) => documents.flatMap((type) => names.map((name) => ({ type, name, at })))),
         "read",
         sites.file,
@@ -544,7 +647,7 @@ export class Keys {
   // A validator in a TanStack Form validator option form-core declares hands its result to form-core, which reads its
   // `form` and `fields` (library-names.ts FORM_RESULT_KEYS): those members of each awaited return are read. An option of
   // ours that shares the name hands its result to nothing that reads it.
-  #formValidators(sites: FileSites): void {
+  *#formValidatorsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
     const named = sites.literalProperties.flatMap(({ literal, name, value, at }) =>
       value !== undefined && FORM_VALIDATORS.has(name) ? [{ literal, name, value, at }] : [],
@@ -552,10 +655,15 @@ export class Keys {
     if (named.length === 0) {
       return;
     }
-    const declared = state.batch(named.map(({ literal, name }) => this.#formCoreOption(literal, name)));
+    const declared = yield* allOf(named.map(({ literal, name }) => this.#formCoreOption(literal, name)));
     const validators = named.filter((_, at) => declared[at] === true);
-    const returns = state.batch(state.world.typesAt(validators.map(({ value }) => value)).map((type) => this.#awaitedObjectReturns(type)));
-    state.roleNamed(
+    const returns = yield* allOf(
+      (yield* typesAtOf(
+        state.world,
+        validators.map(({ value }) => value),
+      )).map((type) => this.#awaitedObjectReturns(type)),
+    );
+    yield* state.roleNamedOf(
       validators.flatMap(({ at }, y) => (returns[y] ?? []).flatMap((type) => FORM_RESULT_KEYS.map((name) => ({ type, name, at })))),
       "read",
       sites.file,
@@ -591,9 +699,11 @@ export class Keys {
   // The members a key list handed on from a parameter names: each caller end's literals, on the type argument its
   // anchor's contextual type binds to the `keyof T` the path's last member is declared with. A hand-off the walk cannot
   // narrow reads nothing.
-  #handedFieldReads(value: Node): readonly { readonly type: Type; readonly name: string; readonly at: number }[] {
-    const ends = this.#argumentKeys(value, [], { anchor: value, path: [] }).filter((end) => end.names !== null && end.anchor !== null);
-    const documents = this.#state.batch(ends.map(({ anchor, path }) => (anchor === null ? answer(undefined) : this.#documentAt(anchor, path))));
+  *#handedFieldReadsOf(value: Node): APIRequestGenerator<readonly { readonly type: Type; readonly name: string; readonly at: number }[]> {
+    const step = yield* this.#argumentStepOf(value, [], { anchor: value, path: [] });
+    const handed = yield* this.#keysWalkOf(step.next);
+    const ends = [...step.ends, ...handed.flat()].filter((end) => end.names !== null && end.anchor !== null);
+    const documents = yield* allOf(ends.map(({ anchor, path }) => (anchor === null ? answer(undefined) : this.#documentAt(anchor, path))));
     return ends.flatMap(({ names }, y) => {
       const document = documents[y];
       return document === undefined ? [] : (names ?? []).map((name) => ({ type: document, name, at: value.pos }));
@@ -647,50 +757,56 @@ export class Keys {
     return out;
   }
 
-  #typeKeys(sites: FileSites): void {
+  *#typeKeysOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
-    const objects = state.world.typedAt(sites.indexedKeys, ({ object }) => object);
+    const objects = yield* typedAtOf(state.world, sites.indexedKeys, ({ object }) => object);
     const named = objects.flatMap(({ item: { keys, object }, type }) => keys.map((name) => ({ type, name, at: object.pos })));
-    state.roleNamed(named, "key", sites.file);
+    yield* state.roleNamedOf(named, "key", sites.file);
     // a generic or union key reads T as a dispatch table, every member keyed
     const whole = objects.flatMap(({ item: { keys, index, object }, type }) =>
       keys.length === 0 && index.kind !== SyntaxKind.NumberKeyword && index.kind !== SyntaxKind.LiteralType && !isPrimitive(type)
         ? [{ type, at: object.pos }]
         : [],
     );
-    state.roleWhole(whole, "key", sites.file);
-    const picked = state.world
-      .typedAt(sites.pickKeys, ({ target }) => target)
-      .flatMap(({ item: { keys, target }, type }) => keys.map((name) => ({ type, name, at: target.pos })));
-    state.roleNamed(picked, "key", sites.file);
+    yield* state.roleWholeOf(whole, "key", sites.file);
+    const picked = (yield* typedAtOf(state.world, sites.pickKeys, ({ target }) => target)).flatMap(({ item: { keys, target }, type }) =>
+      keys.map((name) => ({ type, name, at: target.pos })),
+    );
+    yield* state.roleNamedOf(picked, "key", sites.file);
   }
 
   /** Settle the parameter-keyed lookups and the script reads, once every file is walked. */
   finish(flows: Flows): void {
     const state = this.#state;
-    for (const keyed of this.#parameterKeyed) {
-      const ends = this.#keysOf(keyed.fn, keyed.index, keyed.path);
-      const whole = ends.some((end) => end.names === null);
-      // the callers narrow the key; failing that, the key's own literal type does
-      const names = whole ? keyed.allowed : [...new Set(ends.flatMap((end) => end.names ?? []))];
-      if (whole) {
-        this.#traceUnnarrowed(keyed);
-      }
-      state.count(names === null ? "parameter-keyed lookups read whole" : "parameter-keyed lookups narrowed");
-      for (const role of keyed.roles) {
-        if (names === null) {
-          state.roleWhole([{ type: keyed.table, at: keyed.at }], role, keyed.file);
-        } else {
-          state.roleNamed(
-            names.map((name) => ({ type: keyed.table, name, at: keyed.at })),
-            role,
-            keyed.file,
-          );
-        }
-      }
-    }
+    const keyed = this.#parameterKeyed;
+    // every keyed parameter's callers are walked together, then every lookup's roles are written in one batch
+    const [ends] = state.batch([this.#keysWalkOf(keyed.map(({ fn, index, path }) => this.#keysNode(fn, index, path)))]);
+    state.batch(keyed.map((entry, at) => this.#keyedRolesOf(entry, ends?.[at] ?? [WIDE])));
     this.#scriptGlobals(flows);
     this.#settleTraces(flows);
+  }
+
+  // A parameter-keyed lookup's roles: the members its callers' keys name, else what the key's own literal type allows,
+  // else the table whole.
+  *#keyedRolesOf(keyed: ParameterKeyed, ends: CallerKeys): APIRequestGenerator<void> {
+    const state = this.#state;
+    const whole = ends.some((end) => end.names === null);
+    const names = whole ? keyed.allowed : [...new Set(ends.flatMap((end) => end.names ?? []))];
+    if (whole) {
+      this.#traceUnnarrowed(keyed);
+    }
+    state.count(names === null ? "parameter-keyed lookups read whole" : "parameter-keyed lookups narrowed");
+    for (const role of keyed.roles) {
+      if (names === null) {
+        yield* state.roleWholeOf([{ type: keyed.table, at: keyed.at }], role, keyed.file);
+      } else {
+        yield* state.roleNamedOf(
+          names.map((name) => ({ type: keyed.table, name, at: keyed.at })),
+          role,
+          keyed.file,
+        );
+      }
+    }
   }
 
   // `--trace=param-key`: a lookup its callers could not narrow, at the function that keys it, with what it reads instead.
@@ -710,68 +826,109 @@ export class Keys {
     state.session.log(`trace param-key ${file}:${String(line)} ${name} keyed by parameter ${String(keyed.index)} reads ${reads}`);
   }
 
-  // The keys a function's parameter takes across its callers, at a member path off it.
-  // The memo is the walk's seen-set, keyed by function, parameter and path: one already asked answers what it found, and
-  // one still being asked (a cycle of callers) answers a wide end.
-  #keysOf(fn: Node, index: number, path: readonly string[]): CallerKeys {
-    const memo = `${this.#state.resolver.keyOf(fn)}:${String(index)}:${path.join(".")}`;
-    const known = this.#memo.get(memo);
-    if (known !== undefined) {
-      return known;
-    }
-    this.#memo.set(memo, [WIDE]);
-    const keys = this.#callerKeys(fn, index, path);
-    this.#memo.set(memo, keys);
-    return keys;
+  #keysNode(fn: Node, index: number, path: readonly string[]): KeysNode {
+    return { fn, index, path, memo: `${this.#state.resolver.keyOf(fn)}:${String(index)}:${path.join(".")}` };
   }
 
-  #callerKeys(fn: Node, index: number, path: readonly string[]): CallerKeys {
-    const [usages = []] = this.#state.batch([this.#state.world.callUsagesOf(fn)]);
+  // The caller keys of each root. The walk first gathers every parameter the roots' callers hand on to, a level of asks
+  // at a time, then settles them all at once (`#settleKeys`): the memo holds only whole answers, one per parameter.
+  *#keysWalkOf(roots: readonly KeysNode[]): APIRequestGenerator<CallerKeys[]> {
+    const steps = new Map<string, KeysStep>();
+    const fresh = (nodes: readonly KeysNode[]): readonly KeysNode[] => [
+      ...new Map(nodes.filter(({ memo }) => !(this.#memo.has(memo) || steps.has(memo))).map((node) => [node.memo, node])).values(),
+    ];
+    for (let level = fresh(roots); level.length > 0; ) {
+      const found = yield* allOf(level.map((node) => this.#callerStepOf(node)));
+      for (const [at, node] of level.entries()) {
+        steps.set(node.memo, found[at] ?? WIDE_STEP);
+      }
+      level = fresh(found.flatMap(({ next }) => next));
+    }
+    this.#settleKeys(steps);
+    return roots.map(({ memo }) => this.#memo.get(memo) ?? [WIDE]);
+  }
+
+  // Each gathered parameter's keys: every end its callers spell, and every end of the parameters they hand on to. The
+  // parameters that hand on to each other in a cycle share one answer, with a wide end, as a walk that comes back to a
+  // parameter still being asked cannot narrow it: one answer per strongly connected set, so a dense cycle of wrappers
+  // costs its calls, never its paths, and the answer is the same whichever parameter was asked first.
+  #settleKeys(steps: ReadonlyMap<string, KeysStep>): void {
+    const open = (memo: string): readonly string[] =>
+      (steps.get(memo)?.next ?? []).map((next) => next.memo).filter((next) => steps.has(next) && !this.#memo.has(next));
+    for (const members of stronglyConnected(
+      [...steps.keys()].filter((memo) => !this.#memo.has(memo)),
+      open,
+    )) {
+      const inSet = new Set(members);
+      const cyclic = members.length > 1 || members.some((memo) => open(memo).includes(memo));
+      const keys = new Set<KeyEnd>(cyclic ? [WIDE] : []);
+      for (const member of members) {
+        const step = steps.get(member) ?? WIDE_STEP;
+        const handed = step.next.filter((next) => !inSet.has(next.memo)).flatMap((next) => this.#memo.get(next.memo) ?? [WIDE]);
+        for (const end of [...step.ends, ...handed]) {
+          keys.add(end);
+        }
+      }
+      for (const member of members) {
+        this.#memo.set(member, [...keys]);
+      }
+    }
+  }
+
+  *#callerStepOf({ fn, index, path }: KeysNode): APIRequestGenerator<KeysStep> {
+    const usages = yield* this.#state.world.callUsagesOf(fn);
     const calls = usages.map(({ call }) => call);
     if (calls.length === 0 || calls.some((call) => call === undefined)) {
-      return [WIDE];
+      return WIDE_STEP;
     }
-    return calls.flatMap((call) => {
-      const argument = argumentAt(call, index);
-      return argument === undefined ? [WIDE] : this.#argumentKeys(argument, path, { anchor: argument, path });
-    });
+    const steps = yield* allOf(
+      calls.map((call) => {
+        const argument = argumentAt(call, index);
+        return argument === undefined ? answer(WIDE_STEP) : this.#argumentStepOf(argument, path, { anchor: argument, path });
+      }),
+    );
+    return { ends: steps.flatMap(({ ends }) => ends), next: steps.flatMap(({ next }) => next) };
   }
 
   // The keys a value spells at a member path: a parameter's hands the walk to its callers, an object literal or a
   // `const`'s literal initializer steps down the path, and at the path's end the literals it spells, or for a single key
   // the literals its type allows. A key list the source does not spell is wide: its declared type names every key.
-  #argumentKeys(argument: Node, path: readonly string[], anchor: { readonly anchor: Node; readonly path: readonly string[] }): CallerKeys {
+  *#argumentStepOf(
+    argument: Node,
+    path: readonly string[],
+    anchor: { readonly anchor: Node; readonly path: readonly string[] },
+  ): APIRequestGenerator<KeysStep> {
     const state = this.#state;
     const at = unwrap(argument);
-    const [parameter] = this.#parameterKeys([at]);
+    const [parameter] = yield* this.#parameterKeysOf([at]);
     if (parameter !== undefined) {
-      return this.#keysOf(parameter.fn, parameter.index, [...parameter.path, ...path]);
+      return { ends: [], next: [this.#keysNode(parameter.fn, parameter.index, [...parameter.path, ...path])] };
     }
-    const initializer = this.#constInitializer(at);
+    const initializer = yield* this.#constInitializerOf(at);
     if (initializer !== undefined) {
-      return this.#argumentKeys(initializer, path, anchor);
+      return yield* this.#argumentStepOf(initializer, path, anchor);
     }
     const [step, ...rest] = path;
     if (step !== undefined) {
       const held = propertyValue(at, step);
-      return held === undefined ? [WIDE] : this.#argumentKeys(held, rest, anchor);
+      return held === undefined ? WIDE_STEP : yield* this.#argumentStepOf(held, rest, anchor);
     }
     const literals = spelledKeys(at);
     if (literals !== null) {
-      return [{ ...anchor, names: literals }];
+      return { ends: [{ ...anchor, names: literals }], next: [] };
     }
-    const [typed] = isArrayLiteralExpression(at) ? [] : state.batch([literalValues(state.world.typesAt([at])[0])]);
-    return typed === null || typed === undefined ? [WIDE] : [{ ...anchor, names: typed }];
+    const typed = isArrayLiteralExpression(at) ? null : yield* literalValues((yield* typesAtOf(state.world, [at]))[0]);
+    return typed === null ? WIDE_STEP : { ends: [{ ...anchor, names: typed }], next: [] };
   }
 
   // The literal initializer of a `const` an identifier names, or undefined for any other value.
-  #constInitializer(node: Node): Node | undefined {
+  *#constInitializerOf(node: Node): APIRequestGenerator<Node | undefined> {
     if (!isIdentifier(node)) {
       return undefined;
     }
-    const [symbol] = this.#state.world.symbolsAt([node]);
+    const [symbol] = yield* symbolsAtOf(this.#state.world, [node]);
     const [handle] = symbol?.declarations ?? [];
-    const [declaration] = this.#state.batch([handle === undefined ? answer(undefined) : handle.resolve.gen()]);
+    const declaration = handle === undefined ? undefined : yield* handle.resolve.gen();
     const list = declaration?.parent;
     const initializer = declaration !== undefined && isVariableDeclaration(declaration) ? declaration.initializer : undefined;
     const literal = initializer === undefined ? undefined : unwrap(initializer);
@@ -795,55 +952,56 @@ export class Keys {
     });
     const types = state.slotTypes(state.batch(ours.map(({ symbol }) => checker.getTypeOfSymbol.gen(symbol))));
     const typeOf = new Map(ours.map(({ name }, at) => [name, types[at]]));
-    for (const read of this.#scriptReads) {
-      const end = this.#readChain(typeOf.get(read.global), read);
-      if (end !== undefined && read.dynamic) {
-        flows.deepMembers(end, true);
-        state.roleWhole([{ type: end, at: read.at }], "read", read.file);
-        state.doorRead(state.memberDeclarations([end]).flat(), read.file);
-      }
-    }
+    // every read steps down its chain together, a round per step for the whole tree, and every dynamic read's members
+    // settle in one batch after
+    const reads = this.#scriptReads;
+    const ends = state.batch(reads.map((read) => this.#readChainOf(typeOf.get(read.global), read)));
+    const dynamic = reads.flatMap((read, at) => {
+      const end = ends[at];
+      return end !== undefined && read.dynamic ? [{ read, end }] : [];
+    });
+    state.batch(
+      dynamic.map(function* ({ read, end }): APIRequestGenerator<void> {
+        // the key can name any member, and the reader calls what it finds, so every member below the end is read
+        const below = yield* flows.deepMembersOf(end, true);
+        state.roleAll(below, "read", read.file, read.at);
+        state.doorRead(below, read.file);
+        yield* state.roleWholeOf([{ type: end, at: read.at }], "read", read.file);
+        state.doorRead((yield* state.memberDeclarationsOf([end])).flat(), read.file);
+      }),
+    );
   }
 
   // Read each named member on a chain; the type the chain ends at, or undefined where it leaves the types.
-  #readChain(start: Type | undefined, read: ScriptGlobalRead & { readonly file: string }): Type | undefined {
+  *#readChainOf(start: Type | undefined, read: ScriptGlobalRead & { readonly file: string }): APIRequestGenerator<Type | undefined> {
     const state = this.#state;
     let at = start;
     for (const step of read.chain) {
       if (at === undefined) {
         return undefined;
       }
-      const [members = []] = state.batch([state.resolver.named(at, step)]);
-      const stepped = state.declarations(members).flat();
+      const members = yield* state.resolver.named(at, step);
+      const stepped = (yield* state.declarationsOf(members)).flat();
       state.roleAll(stepped, "read", read.file, read.at);
       state.doorRead(stepped, read.file);
-      at = this.#stepType(members[0]);
+      at = yield* this.#stepTypeOf(members[0]);
     }
     return at;
   }
 
   // A member's type, through a call to what the call returns (awaited), with undefined and null removed.
-  #stepType(member: NativeSymbol | undefined): Type | undefined {
+  *#stepTypeOf(member: NativeSymbol | undefined): APIRequestGenerator<Type | undefined> {
     const state = this.#state;
     const { checker } = state.world;
     if (member === undefined) {
       return undefined;
     }
-    const [type] = state.batch([checker.getTypeOfSymbol.gen(member)]);
-    if (type === undefined) {
-      return undefined;
-    }
-    const [resolved] = state.batch([
-      (function* (): APIRequestGenerator<Type | undefined> {
-        const [signature] = yield* type.getCallSignatures.gen();
-        if (signature === undefined) {
-          return type;
-        }
-        const returned = yield* signature.getReturnType.gen();
-        return (yield* checker.getAwaitedType.gen(returned)) ?? returned;
-      })(),
-    ]);
-    return resolved === undefined ? undefined : state.slotTypes([resolved])[0];
+    const type = yield* checker.getTypeOfSymbol.gen(member);
+    const [signature] = yield* type.getCallSignatures.gen();
+    const returned = signature === undefined ? undefined : yield* signature.getReturnType.gen();
+    const resolved = returned === undefined ? type : ((yield* checker.getAwaitedType.gen(returned)) ?? returned);
+    const [slot] = yield* state.slotTypesOf([resolved]);
+    return slot;
   }
 }
 

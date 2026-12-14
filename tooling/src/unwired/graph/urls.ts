@@ -81,7 +81,7 @@ import {
 import { isProduction } from "../worlds.ts";
 import type { URL_MEMBERS } from "./library-names.ts";
 import { HONO_PACKAGE, NAVIGATION_MEMBER, REACT_ROUTER, ROUTER_CORE, TRPC_CLIENT, TRPC_LINK_URL, URL_CONSTRUCTOR } from "./library-names.ts";
-import { unwrap } from "./resolve.ts";
+import { allOf, symbolsAtOf, unwrap } from "./resolve.ts";
 import type { LensVisitor } from "./walk.ts";
 import { LensWalk, walkVisitors } from "./walk.ts";
 
@@ -570,9 +570,15 @@ function buildsString(value: Expression): boolean {
 }
 
 // Every in-tree function whose return builds one of our URLs, from the product's candidate functions.
-function builders(world: NativeWorld, functions: readonly { readonly name: Identifier; readonly fn: Node }[]): ReadonlyMap<string, Builder> {
-  const returned = world.batch(functions.map(({ fn }) => all(...returnsOf(fn).map((value) => fold(world, value)))));
-  const symbols = world.symbolsAt(functions.map(({ name }) => name));
+function* builders(
+  world: NativeWorld,
+  functions: readonly { readonly name: Identifier; readonly fn: Node }[],
+): APIRequestGenerator<ReadonlyMap<string, Builder>> {
+  const returned = yield* allOf(functions.map(({ fn }) => all(...returnsOf(fn).map((value) => fold(world, value)))));
+  const symbols = yield* symbolsAtOf(
+    world,
+    functions.map(({ name }) => name),
+  );
   const found = new Map<string, Builder>();
   for (const [at, { name, fn }] of functions.entries()) {
     const patterns = (returned[at] ?? []).flat().filter((pattern) => callerPath(pattern) !== null);
@@ -1092,17 +1098,23 @@ function importedAs(source: SourceFile): ReadonlyMap<string, string> {
  *  every file the DOM's `fetch` and `Request`, so a server file's outbound fetch would otherwise read as a request to
  *  our routes; `sends` says which files send ours. */
 export function requestsOf(world: NativeWorld, files: readonly SourceFile[], sends: (file: string) => boolean): readonly Request[] {
+  const [requests = []] = world.batch([requestsIn(world, files, sends)]);
+  return requests;
+}
+
+/** {@link requestsOf} inside a request generator. */
+export function* requestsIn(world: NativeWorld, files: readonly SourceFile[], sends: (file: string) => boolean): APIRequestGenerator<readonly Request[]> {
   const visitor = urlsVisitor(world);
   walkVisitors(
     files.map((source) => ({ file: world.fileOfSource(source), source })),
     [visitor],
   );
-  return requestsFrom(world, visitor.done(), sends);
+  return yield* requestsFrom(world, visitor.done(), sends);
 }
 
 /** {@link requestsOf} over the nodes a walk kept. */
-export function requestsFrom(world: NativeWorld, nodes: UrlNodes, sends: (file: string) => boolean): readonly Request[] {
-  const built = builders(world, nodes.functions);
+export function* requestsFrom(world: NativeWorld, nodes: UrlNodes, sends: (file: string) => boolean): APIRequestGenerator<readonly Request[]> {
+  const built = yield* builders(world, nodes.functions);
   const builderNames = new Set([...built.values()].map((builder) => builder.name));
   const builtIn = Map.groupBy(built.values(), (builder) => builder.file);
   const insideBuilder = (file: string, node: Node): boolean =>
@@ -1112,11 +1124,14 @@ export function requestsFrom(world: NativeWorld, nodes: UrlNodes, sends: (file: 
   const writes = nodes.writes.filter(({ file }) => sent(file));
   const calls = nodes.calls.filter(({ file, spelled }) => sent(file) && REQUEST_NAMES.has(spelled)).map(({ call }) => call);
   const builderCalls = nodes.calls.filter(({ file, call, spelled }) => isCallExpression(call) && builderNames.has(spelled) && !insideBuilder(file, call));
-  const builderSymbols = world.symbolsAt(builderCalls.map(({ name }) => name));
+  const builderSymbols = yield* symbolsAtOf(
+    world,
+    builderCalls.map(({ name }) => name),
+  );
   const reaching = new Set<string>();
   const unreaching = new Set<string>();
-  const requested = world.batch(builderCalls.map(({ call }) => reaches({ world, built, sends, search: newSearch(), reaching, unreaching }, call)));
-  const requests = world.batch([
+  const requested = yield* allOf(builderCalls.map(({ call }) => reaches({ world, built, sends, search: newSearch(), reaching, unreaching }, call)));
+  const requests = yield* allOf([
     ...calls.map((call) => platformCall(world, call)),
     ...writes.map(function* ({ name, value }): APIRequestGenerator<Request | null> {
       return yield* memberWrite(world, name, value, yield* writtenMembers(world, name));

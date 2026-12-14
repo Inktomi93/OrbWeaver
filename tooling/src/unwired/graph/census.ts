@@ -621,6 +621,7 @@ export function censusPass(
   const rest = all.filter(([key]) => !unread.has(key));
   const members = run.sample === null ? all : [...held, ...evenSample(rest, run.sample)];
   const census = new Census(graph, world, run.analysis);
+  // a round set per chunk is the memory bound: one batch over every member would hold all their reference nodes at once
   for (let at = 0; at < members.length; at += CHUNK) {
     census.batch(members.slice(at, at + CHUNK));
     world.releaseAnswers();

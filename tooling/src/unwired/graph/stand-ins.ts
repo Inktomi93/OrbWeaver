@@ -36,7 +36,7 @@ import { SymbolFlags } from "@typescript/native/sync";
 import { REFLECT, REFLECT_GET } from "../../floor/shared-facts/cast-stand-ins.ts";
 import { aliasTarget, hasFlag, propertyNamed, sameNode } from "../native.ts";
 import { isGlobalScope } from "./library-names.ts";
-import { unwrap } from "./resolve.ts";
+import { allOf, unwrap } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 
 /** A predicate's narrowed type node and the repository-relative file that declares the predicate. */
@@ -235,7 +235,7 @@ export function* subtypeSupplies(state: GraphState, value: Type, member: NativeS
 
 /** Each tested call of a type predicate of ours whose guarded argument is read off a library's or the platform's
  *  declaration, with the type it narrows to. */
-export function libraryNarrowings(state: GraphState, calls: readonly CallExpression[]): readonly Narrowing[] {
+export function* libraryNarrowingsOf(state: GraphState, calls: readonly CallExpression[]): APIRequestGenerator<readonly Narrowing[]> {
   const tested = calls.filter(testedCall);
-  return state.batch(tested.map((call) => libraryNarrowing(state, call))).flatMap((found) => (found === null ? [] : [found]));
+  return (yield* allOf(tested.map((call) => libraryNarrowing(state, call)))).flatMap((found) => (found === null ? [] : [found]));
 }

@@ -154,8 +154,8 @@ import { GLOBAL_OBJECTS } from "../../floor/shared-facts/cast-stand-ins.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { StoreWrite } from "../boundaries.ts";
 import { copiedReads, insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
-import { isParseCall } from "../handoffs.ts";
-import { hasFlag, nodeKey, sameNode } from "../native.ts";
+import { childrenOf, hasFlag, nodeKey, sameNode, walkNodes, walkTree } from "../native.ts";
+import { isParseCall } from "../parse-reads.ts";
 import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
@@ -585,13 +585,13 @@ function keySymbol(statement: VariableStatement, declaration: VariableDeclaratio
 // `export default key`, or a value such as `{ key }` or a call argument, any of which can carry a symbol out.
 function namedOutsideKeys(source: SourceFile): ReadonlyMap<string, number> {
   const counts = new Map<string, number>();
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isIdentifier(node) && !isComputedPropertyName(node.parent)) {
       counts.set(node.text, (counts.get(node.text) ?? 0) + 1);
     }
-    node.forEachChild(visit);
+    return true;
   };
-  source.forEachChild(visit);
+  walkNodes(childrenOf(source), visit);
   return counts;
 }
 
@@ -853,9 +853,9 @@ export class FileSites {
    *  the input's cursor from `getNextPageParam` on every page, so the call writes that member though no caller names it. */
   readonly pagedQueries: { readonly input: Expression; readonly at: number }[] = [];
   /** `value satisfies T` over a binding or a literal: the value fills `T`, and a read of its members reads `T`'s. A zod
-   *  schema, a builder call, twins through build.ts `#zodTwins` instead. */
+   *  schema, a builder call, twins through build.ts `#zodTwinsOf` instead. */
   readonly checkedValues: { readonly value: Expression; readonly type: TypeNode }[] = [];
-  /** Product `x as T` and `<T>x` assertions: the operand is handed to the asserted type (flows.ts `#assertions`). */
+  /** Product `x as T` and `<T>x` assertions: the operand is handed to the asserted type (flows.ts `#assertionsOf`). */
   readonly assertions: (AsExpression | TypeAssertion)[] = [];
   /** `import(x)` or a createRequire function's call whose argument is not a literal path: a load no edge follows. */
   readonly computedLoads: CallExpression[] = [];
@@ -1317,12 +1317,18 @@ function zodShapeOf(expression: Node, names: LibraryNames): ObjectLiteralExpress
   return undefined;
 }
 
+// One named step of a member chain in a script's text. A template's `.${` is the computed key after the chain, never a
+// step named `$`.
+const CHAIN_STEP = String.raw`\??\.(?!\$\{)[A-Za-z_$][\w$]*`;
+
 // `window.X.a.b` / `globalThis.X.a` in a string: the global, the member chain, and whether a computed key follows it.
 /** The global objects a published global is read off: `window.__orb`, `globalThis.__orb`, `self.__orb`. */
-const GLOBAL_READ = new RegExp(`\\b(?:${GLOBAL_OBJECTS.join("|")})\\.([A-Za-z_$][\\w$]*)((?:\\??\\.[A-Za-z_$][\\w$]*)*)(\\??\\.\\$\\{|\\[)?`, "gu");
+const GLOBAL_READ = new RegExp(`\\b(?:${GLOBAL_OBJECTS.join("|")})\\.([A-Za-z_$][\\w$]*)((?:${CHAIN_STEP})*)(\\??\\.\\$\\{|\\[)?`, "gu");
 // `const nav = window.__orb && window.__orb.nav;` names an alias the rest of the script reads through.
-const GLOBAL_ALIAS =
-  /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:[^;\n]*?(?:&&|\?\?|\|\|)\s*)?(?:window|globalThis|self)\.([A-Za-z_$][\w$]*)((?:\??\.[A-Za-z_$][\w$]*)*)/gu;
+const GLOBAL_ALIAS = new RegExp(
+  String.raw`\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:[^;\n]*?(?:&&|\?\?|\|\|)\s*)?(?:window|globalThis|self)\.([A-Za-z_$][\w$]*)((?:${CHAIN_STEP})*)`,
+  "gu",
+);
 const MEMBER_STEP = /\??\./u;
 
 const chainOf = (text: string | undefined): readonly string[] => (text ?? "").split(MEMBER_STEP).filter((step) => step !== "");
@@ -1343,7 +1349,7 @@ function scriptGlobalReads(text: string, at: number): readonly ScriptGlobalRead[
   for (const alias of text.matchAll(GLOBAL_ALIAS)) {
     const name = escapeName(alias[1] ?? "");
     const base = { global: alias[2] ?? "", chain: chainOf(alias[3]), at };
-    const via = new RegExp(`\\b${name}((?:\\??\\.[A-Za-z_$][\\w$]*)+)(\\??\\.\\$\\{|\\[)?`, "gu");
+    const via = new RegExp(`\\b${name}((?:${CHAIN_STEP})+)(\\??\\.\\$\\{|\\[)?`, "gu");
     for (const read of text.slice(alias.index + alias[0].length).matchAll(via)) {
       out.push({ ...base, chain: [...base.chain, ...chainOf(read[1])], dynamic: read[2] !== undefined });
     }
@@ -1402,9 +1408,21 @@ export function collectSites(
     tables: 0,
   };
   const walker = new Walker(source, sites, sink, { frame, lensVisit: visit });
-  walker.visit(source, false);
+  walker.walk(source);
   return sites;
 }
+
+// What the walk keeps of a node it entered until it leaves it: whether its children sit in a type, and what it pushed
+// onto the frame for them.
+interface Entered {
+  readonly inType: boolean;
+  readonly pushed: boolean;
+  readonly literal: LiteralMembers | undefined;
+  readonly generic: number;
+  readonly tables: number;
+}
+
+const OUTSIDE: Entered = { inType: false, pushed: false, literal: undefined, generic: 0, tables: 0 };
 
 class Walker {
   readonly #source: SourceFile;
@@ -1431,7 +1449,17 @@ class Walker {
     return this.#frame.stack.at(-1) ?? moduleKey(this.#sites.file);
   }
 
-  visit(node: Node, typePosition: boolean): void {
+  /** Walk a file: every node entered parents first, each one's frame pushes undone as the walk leaves it. */
+  walk(source: SourceFile): void {
+    walkTree<Node, Entered>([source], {
+      top: OUTSIDE,
+      children: childrenOf,
+      enter: (node, parent) => this.#enter(node, parent.inType),
+      leave: (node, own) => this.#leave(node, own),
+    });
+  }
+
+  #enter(node: Node, typePosition: boolean): Entered {
     if (this.#lensVisit !== null && node !== this.#source) {
       this.#lensVisit(node);
     }
@@ -1460,7 +1488,17 @@ class Walker {
     this.#types(node);
     this.#strings(node, inType);
     this.#spellings(node);
-    this.#children(node, inType);
+    // the children count the generic functions and the Drizzle table definitions that enclose them
+    const generic = isFunctionLikeDeclaration(node) && (node.typeParameters?.length ?? 0) > 0 ? 1 : 0;
+    const tables = this.#sink.isTable(node) ? 1 : 0;
+    this.#frame.generic += generic;
+    this.#frame.tables += tables;
+    return { inType, pushed, literal, generic, tables };
+  }
+
+  #leave(node: Node, { pushed, literal, generic, tables }: Entered): void {
+    this.#frame.generic -= generic;
+    this.#frame.tables -= tables;
     if (pushed) {
       this.#frame.stack.pop();
       if (isClassDeclaration(node)) {
@@ -1470,17 +1508,6 @@ class Walker {
     if (literal !== undefined) {
       this.#frame.literals.pop();
     }
-  }
-
-  // The children, counting the generic functions and the Drizzle table definitions that enclose them.
-  #children(node: Node, inType: boolean): void {
-    const generic = isFunctionLikeDeclaration(node) && (node.typeParameters?.length ?? 0) > 0 ? 1 : 0;
-    const table = this.#sink.isTable(node) ? 1 : 0;
-    this.#frame.generic += generic;
-    this.#frame.tables += table;
-    node.forEachChild((child) => this.visit(child, inType));
-    this.#frame.generic -= generic;
-    this.#frame.tables -= table;
   }
 
   // Sites a call or a callee decides: an implementation's overloads, type arguments and literal keys, a generic
@@ -1903,19 +1930,26 @@ class Walker {
   // JSDoc is not a child in forEachChild's walk; its own tree holds the names a doc comment points at.
   #docs(node: Node): void {
     for (const doc of node.jsDoc ?? []) {
-      this.#docNames(doc, false);
+      this.#docNames(doc);
     }
   }
 
-  #docNames(node: Node, inHolder: boolean): void {
-    const holds = inHolder || isDocNameHolder(node);
-    if (holds && (isIdentifier(node) || isPrivateIdentifier(node)) && !isQualifiedName(node.parent)) {
-      this.#sites.docNames.push({ node, from: this.#holder });
-    }
-    if (holds && isQualifiedName(node)) {
-      this.#sites.docNames.push({ node: node.right, from: this.#holder });
-    }
-    node.forEachChild((child) => this.#docNames(child, holds));
+  // A doc comment's names: those under a holder (a link, a param's name) point at what they name.
+  #docNames(doc: Node): void {
+    walkTree([doc], {
+      top: false,
+      children: childrenOf,
+      enter: (node, inHolder) => {
+        const holds = inHolder || isDocNameHolder(node);
+        if (holds && (isIdentifier(node) || isPrivateIdentifier(node)) && !isQualifiedName(node.parent)) {
+          this.#sites.docNames.push({ node, from: this.#holder });
+        }
+        if (holds && isQualifiedName(node)) {
+          this.#sites.docNames.push({ node: node.right, from: this.#holder });
+        }
+        return holds;
+      },
+    });
   }
 
   // A reference: an identifier or a private name (`this.#x`), two node kinds with one meaning; and `x["k"]`, the third
@@ -2161,9 +2195,12 @@ class Walker {
       return;
     }
     this.#sites.typeArguments.push({ call: node, arguments: node.typeArguments });
-    const name = referenceName(node);
+    const nameNode = isQualifiedName(node.typeName) ? node.typeName.right : node.typeName;
+    const name = nameNode.text;
+    // a selector of ours spelled like lib's selects nothing by these rules
+    const lib = (ARM_SELECTORS.has(name) || MEMBER_SELECTORS.has(name)) && this.#sink.names.declaredBy(nameNode, PLATFORM);
     const [target, keys] = node.typeArguments;
-    if (ARM_SELECTORS.has(name)) {
+    if (lib && ARM_SELECTORS.has(name)) {
       this.#sites.armSelectorMembers.push(
         ...node.typeArguments
           .slice(1)
@@ -2171,7 +2208,7 @@ class Walker {
           .map((member) => ({ key: this.#sink.keyOf(member), at: node.pos })),
       );
     }
-    if (MEMBER_SELECTORS.has(name) && target !== undefined && keys !== undefined && stringKeysIn(keys).length > 0) {
+    if (lib && MEMBER_SELECTORS.has(name) && target !== undefined && keys !== undefined && stringKeysIn(keys).length > 0) {
       this.#sites.pickKeys.push({ target, keys: stringKeysIn(keys) });
     }
   }
