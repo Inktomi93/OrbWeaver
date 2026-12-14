@@ -9,7 +9,7 @@ import { API, all } from "@typescript/native/sync";
 import { vi } from "vitest";
 import { allOf } from "../../../tooling/src/unwired/graph/resolve.ts";
 import type { CompilerStart } from "../../../tooling/src/unwired/native.ts";
-import { COMPILER_CHANNEL, compilerStartOf, homeFiles, NativeWorld } from "../../../tooling/src/unwired/native.ts";
+import { COMPILER_CHANNEL, compilerStartOf, Flight, homeFiles, NativeWorld } from "../../../tooling/src/unwired/native.ts";
 import { LIB, WORLD } from "./_planted.ts";
 
 const SPREADS = {
@@ -57,6 +57,69 @@ test("a request generator that runs a batch of its own is refused, and the outer
   expect(() => world.batch([nested()])).toThrow(/NativeWorld\.batch ran inside a request generator/u);
   expect(() => world.batch([releasing()])).toThrow(/NativeWorld\.releaseAnswers ran inside a request generator/u);
   // positive control: the same ask from outside a generator settles once the refusal has unwound
+  expect(world.batch([world.checker.getTypeAtLocation.gen(node)])[0]?.id).toEqual(expect.any(Number));
+});
+
+test("a flight runs once for every share that joins it, and the first join carries its rounds", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(SPREADS);
+  using world = NativeWorld.open(root, WORLD);
+  const node = world.files[0]?.statements[0] as Node;
+  let flown = 0;
+  const flight = new Flight(function* (): APIRequestGenerator<number> {
+    flown += 1;
+    const type = yield* world.checker.getTypeAtLocation.gen(node);
+    return (yield* world.checker.getPropertiesOfType.gen(type)).length;
+  });
+  function* joining(): APIRequestGenerator<number> {
+    return (yield* flight.join()) + 1;
+  }
+  const { results, costs } = world.batchShares([flight.join(), joining()], 0);
+  expect(results).toEqual([1, 2]);
+  expect(costs.map(({ steps }) => steps)).toEqual([2, 0]);
+  expect(world.batch([flight.join()])).toEqual([1]);
+  expect(flown).toBe(1);
+});
+
+test("a flight that throws throws into every join, waiting or later, and leaves none waiting", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(SPREADS);
+  using world = NativeWorld.open(root, WORLD);
+  const node = world.files[0]?.statements[0] as Node;
+  const thrown = new Error("the flight failed");
+  let flown = 0;
+  const flight = new Flight(function* (): APIRequestGenerator<number> {
+    flown += 1;
+    yield* world.checker.getTypeAtLocation.gen(node);
+    throw thrown;
+  });
+  function* caught(): APIRequestGenerator<unknown> {
+    try {
+      return yield* flight.join();
+    } catch (error) {
+      return error;
+    }
+  }
+  expect(world.batchShares([caught(), caught()], 0).results).toEqual([thrown, thrown]);
+  expect(() => world.batch([flight.join()])).toThrow(thrown);
+  expect(flown).toBe(1);
+});
+
+test("a flight that joins itself, directly or through another flight, throws a named error", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(SPREADS);
+  using world = NativeWorld.open(root, WORLD);
+  const node = world.files[0]?.statements[0] as Node;
+  const itself: Flight<number> = new Flight(function* (): APIRequestGenerator<number> {
+    yield* world.checker.getTypeAtLocation.gen(node);
+    return yield* itself.join();
+  });
+  const first: Flight<number> = new Flight(() => second.join());
+  const second: Flight<number> = new Flight(() => first.join());
+  const cycle = /a flight joined itself, directly or through another flight/u;
+  expect(() => world.batch([itself.join()])).toThrow(cycle);
+  expect(() => world.batchShares([first.join(), second.join()], 0)).toThrow(cycle);
+  // a later join throws the same error and never resumes the abandoned walk
+  expect(() => world.batch([itself.join()])).toThrow(cycle);
+  expect(() => world.batch([second.join()])).toThrow(cycle);
+  // positive control: the world still answers once the cycles have unwound
   expect(world.batch([world.checker.getTypeAtLocation.gen(node)])[0]?.id).toEqual(expect.any(Number));
 });
 

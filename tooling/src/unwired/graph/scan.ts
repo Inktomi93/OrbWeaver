@@ -28,6 +28,7 @@ import type { WalkScope } from "../files-scope.ts";
 import { inScope } from "../files-scope.ts";
 import type { Ledger } from "../ledger.ts";
 import type { NativeWorld, ShareCost, WorldStats } from "../native.ts";
+import { Flight } from "../native.ts";
 import type { PluginSources } from "../plugin-surface.ts";
 import { readPluginSources } from "../plugin-surface.ts";
 import type { Analysis, Bucket, Finding, MemberBucket } from "./analyse.ts";
@@ -50,7 +51,7 @@ import { readDump, writeDump } from "./dump.ts";
 import type { FieldsReport } from "./fields.ts";
 import { fieldsOf } from "./fields.ts";
 import type { JudgedMembers, MemberRulings } from "./judge.ts";
-import { judgeMembers, NO_RULINGS } from "./judge.ts";
+import { judgeMembersOf, NO_RULINGS } from "./judge.ts";
 import type { LostBreakdown } from "./lost.ts";
 import { explainLost } from "./lost.ts";
 import type { MemberScanReport } from "./members.ts";
@@ -646,13 +647,24 @@ function viewOf(analysis: Analysis, members: JudgedMembers, scope: WalkScope): {
   };
 }
 
-const scanOf = (root: string, { graph, carried, time, world }: SessionWork, rulings: MemberRulings, scope: WalkScope): GraphScan => {
-  const whole = time("analyse", () => analyse(graph, carried));
-  const { analysis, members } = viewOf(
-    whole,
-    time("analyse", () => judgeMembers({ root, graph, analysis: whole, world: world(), scope }, rulings)),
-    scope,
-  );
+// The member scan in one batch of its own.
+const scanOf = (root: string, work: SessionWork, rulings: MemberRulings, scope: WalkScope): GraphScan =>
+  work.time("analyse", () => {
+    const world = work.world();
+    const [scan] = world.batch([scanSteps({ root, work, scope, resolver: new Resolver(world) }, rulings)]);
+    if (scan === undefined) {
+      throw new Error("the member scan's batch settled no scan");
+    }
+    return scan;
+  });
+
+function* scanSteps(
+  { root, work, scope, resolver }: { readonly root: string; readonly work: SessionWork; readonly scope: WalkScope; readonly resolver: Resolver },
+  rulings: MemberRulings,
+): APIRequestGenerator<GraphScan> {
+  const { graph, carried, world } = work;
+  const whole = analyse(graph, carried);
+  const { analysis, members } = viewOf(whole, yield* judgeMembersOf({ root, graph, analysis: whole, world: world(), scope, resolver }, rulings), scope);
   return {
     files: graph.files.length,
     analysis,
@@ -661,7 +673,7 @@ const scanOf = (root: string, { graph, carried, time, world }: SessionWork, ruli
     lostReads: graph.facts.lostReads,
     rowRefusals: graph.facts.rowRefusals,
   };
-};
+}
 
 /** The usage lenses `all` runs over one build. */
 export const LENSES = [
@@ -723,7 +735,8 @@ function contextOf(ask: LensAsk): LensContext {
 
 // A lens's work over a built graph: the session's, and the analysed scan the member lenses share, made once.
 interface GraphLensWork extends SessionWork {
-  readonly scanned: () => GraphScan;
+  /** A join of the member scan; the first call builds its resolver, so make it before the batch that joins. */
+  readonly scanned: () => APIRequestGenerator<GraphScan>;
 }
 
 // How a lens reaches its report: a computation that asks the world in batches of its own, or one request generator,
@@ -753,9 +766,9 @@ async function computed<W extends WorldWork, T>(lens: Computed<W, T>, work: W, a
 }
 
 const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
-  scan: { graph: true, sites: MEMBER_SITES, steps: (work) => memberScanOf(work.world(), work.graph.facts, work.scanned().members) },
-  fields: { graph: true, sites: MEMBER_SITES, compute: (work) => fieldsOf(work.graph.facts, work.scanned().members) },
-  graph: { graph: true, sites: MEMBER_SITES, compute: (work) => work.scanned() },
+  scan: { graph: true, sites: MEMBER_SITES, steps: (work) => memberScanSteps(work, work.scanned()) },
+  fields: { graph: true, sites: MEMBER_SITES, steps: (work) => fieldsSteps(work, work.scanned()) },
+  graph: { graph: true, sites: MEMBER_SITES, steps: (work) => work.scanned() },
   params: {
     graph: true,
     sites: { ...NO_SITES, siteFiles: PARAMS_HOMES },
@@ -805,17 +818,30 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
   },
 };
 
-// The session's work with the member scan made on first ask and kept, judged over `scope`.
+// The session's work with the member scan made once, judged over `scope`: the first member lens to join it in a batch
+// makes it, and every other waits for it.
 const lensWork = (root: string, work: SessionWork, rulings: MemberRulings, scope: WalkScope): GraphLensWork => {
-  let scanned: GraphScan | null = null;
+  let scanned: Flight<GraphScan> | null = null;
   return {
     ...work,
-    scanned: (): GraphScan => {
-      scanned ??= scanOf(root, work, rulings, scope);
-      return scanned;
+    scanned: (): APIRequestGenerator<GraphScan> => {
+      if (scanned === null) {
+        const resolver = new Resolver(work.world());
+        scanned = new Flight(() => scanSteps({ root, work, scope, resolver }, rulings));
+      }
+      return scanned.join();
     },
   };
 };
+
+function* memberScanSteps(work: GraphLensWork, scanned: APIRequestGenerator<GraphScan>): APIRequestGenerator<MemberScanReport> {
+  const { members } = yield* scanned;
+  return yield* memberScanOf(work.world(), work.graph.facts, members);
+}
+
+function* fieldsSteps(work: GraphLensWork, scanned: APIRequestGenerator<GraphScan>): APIRequestGenerator<FieldsReport> {
+  return fieldsOf(work.graph.facts, (yield* scanned).members);
+}
 
 // One lens over its own session: a build that keeps its sites, or the merged program alone.
 function lensSession<L extends LensName>(name: L, ask: LensAsk, options: GraphOptions): Promise<WithSession<LensReports[L]>> {

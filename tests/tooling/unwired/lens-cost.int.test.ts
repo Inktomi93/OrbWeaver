@@ -25,17 +25,18 @@ const COPIES = 8;
 
 // What each lens asks over the scaled tree, every lens on one build: its requests and the steps it asked in. A lens
 // stepped beside the others counts its own share of the shared rounds, so a lens that asks a round per node grows its
-// own steps however the rounds are shared. `fields` carries the member scan the member lenses share.
+// own steps however the rounds are shared. A result two lenses share is made once, under the first lens to ask: `scan`
+// carries the member scan `fields` and `graph` read, and `unions` the tuple reading `codes` reads.
 const BOUNDS: Readonly<Record<LensName, LensBound>> = {
-  scan: { requests: 3, steps: 3 },
-  fields: { requests: 5, steps: 5 },
+  scan: { requests: 8, steps: 8 },
+  fields: { requests: 0, steps: 0 },
   graph: { requests: 0, steps: 0 },
   params: { requests: 7, steps: 7 },
   unions: { requests: 4, steps: 4 },
   shapes: { requests: 10, steps: 10 },
   procedures: { requests: 10, steps: 10 },
   columns: { requests: 0, steps: 0 },
-  codes: { requests: 10, steps: 10 },
+  codes: { requests: 6, steps: 6 },
   css: { requests: 0, steps: 0 },
   dom: { requests: 0, steps: 0 },
   "optional-pairs": { requests: 7, steps: 7 },
@@ -44,7 +45,7 @@ const BOUNDS: Readonly<Record<LensName, LensBound>> = {
 
 // The rounds of the whole lens phase: the lenses that step together share rounds, so it stays near the longest lens
 // rather than the sum of them.
-const LENSES_ROUNDS = 28;
+const LENSES_ROUNDS = 23;
 
 test("no lens's compiler requests grow with the tree", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
   const costs = await lensCosts(await plantedTree(scaledLensTree(COPIES)), join(scratch, "profile"));

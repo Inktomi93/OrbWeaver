@@ -411,6 +411,68 @@ const BINARY_ANSWERS: ReadonlySet<string> = new Set([
 
 const isAll = (request: Request): request is Extract<Request, { readonly method: "__all" }> => "method" in request && request.method === "__all";
 
+// A batch runs a `__defer` request as a join of the Flight whose generator it carries; nothing else here defers.
+const JOIN = "__defer" satisfies Extract<Request, { readonly method: "__defer" }>["method"];
+
+const isJoin = (request: Request): request is Extract<Request, { readonly method: typeof JOIN }> => "method" in request && request.method === JOIN;
+
+// Each flight by the generator its joins carry, so the runner can land a flight it cannot finish.
+const FLIGHTS = new WeakMap<APIRequestGenerator, { readonly fail: (error: unknown) => void }>();
+
+/** One result several request generators of a batch read, made once: the first join starts its generator and carries
+ *  its rounds, every later join waits without a step or a request, and a join after it landed returns at once. A
+ *  throw is what the flight lands with: every join, waiting or later, throws it. */
+export class Flight<T> {
+  readonly #start: () => APIRequestGenerator<T>;
+  #flown: APIRequestGenerator<void> | undefined;
+  #landed: { readonly value: T } | { readonly error: unknown } | undefined;
+
+  constructor(start: () => APIRequestGenerator<T>) {
+    this.#start = start;
+  }
+
+  /** The flight's result, made by the first join of any generator in the batch. */
+  *join(): APIRequestGenerator<T> {
+    if (this.#landed === undefined) {
+      this.#flown ??= this.#fly();
+      yield { method: JOIN, deferred: this.#flown };
+    }
+    const landed = this.#landed;
+    if (landed === undefined) {
+      throw new Error("a flight resumed a join before it landed");
+    }
+    if ("error" in landed) {
+      throw landed.error;
+    }
+    return landed.value;
+  }
+
+  #fly(): APIRequestGenerator<void> {
+    const flown = this.#run();
+    FLIGHTS.set(flown, {
+      fail: (error) => {
+        this.#landed ??= { error };
+      },
+    });
+    return flown;
+  }
+
+  *#run(): APIRequestGenerator<void> {
+    try {
+      this.#landed = { value: yield* this.#start() };
+    } catch (error) {
+      this.#landed = { error };
+    }
+  }
+}
+
+// A generator waiting on a request or a flight, with where its answer goes and the share it asks for.
+interface Parked {
+  readonly generator: APIRequestGenerator;
+  readonly finish: (value: unknown) => void;
+  readonly share: number;
+}
+
 function* ask(request: Request): APIRequestGenerator<unknown> {
   const answer: unknown = yield request;
   return answer;
@@ -626,11 +688,20 @@ export class NativeWorld implements Disposable {
    *  `moduleSpecifiers` order; undefined where the program resolves none. Resolved once in one batch and kept for the
    *  world's life, past {@link NativeWorld.releaseAnswers}, since a resolution never changes in one program. */
   resolvedImports(): ReadonlyMap<string, readonly (string | undefined)[]> {
+    return this.#resolvedImports ?? this.batch([this.resolvedImportsOf()])[0] ?? new Map();
+  }
+
+  /** {@link NativeWorld.resolvedImports} inside a request generator. */
+  *resolvedImportsOf(): APIRequestGenerator<ReadonlyMap<string, readonly (string | undefined)[]>> {
     if (this.#resolvedImports !== null) {
       return this.#resolvedImports;
     }
     const edges = this.files.flatMap((source) => moduleSpecifiers(source).map((specifier) => ({ from: source.fileName, specifier })));
-    const resolved = this.batch(edges.map(({ from, specifier }) => this.program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)));
+    const resolved: ({ readonly resolvedFileName: string } | undefined)[] = [];
+    // pieces under the argument limit `all` takes its generators by
+    for (const piece of chunked(edges)) {
+      resolved.push(...(yield* all(...piece.map(({ from, specifier }) => this.program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)))));
+    }
     const table = new Map<string, (string | undefined)[]>(this.files.map((source) => [source.fileName, []]));
     for (const [at, { from }] of edges.entries()) {
       table.get(from)?.push(resolved[at]?.resolvedFileName);
@@ -768,6 +839,14 @@ export class NativeWorld implements Disposable {
     }
   }
 
+  #memoHit(shares: Shares | null, share: number): void {
+    this.#stats.memoHits += 1;
+    const tally = shares?.tallies[share];
+    if (tally !== undefined) {
+      tally.memoHits += 1;
+    }
+  }
+
   // Each share's part of a round: its steps, its distinct requests and the pages that carried them.
   #tallyRound(shares: Shares, round: readonly Pending[], distinct: readonly (readonly [string, Request])[]): void {
     const index = new Map(distinct.map(([key], at) => [key, at]));
@@ -788,30 +867,57 @@ export class NativeWorld implements Disposable {
   }
 
   #rounds<T>(generators: readonly APIRequestGenerator<T>[], shares: Shares | null): T[] {
+    // each flight in the air by its generator, with the joins waiting for it to land
+    const flights = new Map<APIRequestGenerator, Parked[]>();
+    try {
+      const results = this.#roundsOf(generators, shares, flights);
+      if (flights.size > 0) {
+        throw new Error("NativeWorld.batch: a flight joined itself, directly or through another flight, so it can never land");
+      }
+      return results;
+    } catch (error) {
+      // a flight still in the air lands with the batch's throw, so a later join throws it and never resumes a dead walk
+      for (const flight of flights.keys()) {
+        FLIGHTS.get(flight)?.fail(error);
+      }
+      throw error;
+    }
+  }
+
+  #roundsOf<T>(generators: readonly APIRequestGenerator<T>[], shares: Shares | null, flights: Map<APIRequestGenerator, Parked[]>): T[] {
     const results: T[] = [];
     let waiting: Pending[] = [];
+    // the first join flies the flight under its own share; every join resumes, in join order, when it lands
+    const join = (flight: APIRequestGenerator, parked: Parked): void => {
+      if (!FLIGHTS.has(flight)) {
+        throw new Error("NativeWorld.batch: a deferred request runs only as a Flight's join");
+      }
+      const joined = flights.get(flight);
+      if (joined !== undefined) {
+        joined.push(parked);
+        return;
+      }
+      const joins = [parked];
+      flights.set(flight, joins);
+      const landing = (): void => {
+        flights.delete(flight);
+        for (const each of joins) {
+          run(each.generator, each.finish, undefined, each.share);
+        }
+      };
+      run(flight, landing, undefined, parked.share);
+    };
     const run = (generator: APIRequestGenerator, finish: (value: unknown) => void, first: unknown, share: number): void => {
       let step = generator.next(first);
       while (step.done !== true) {
         this.#tick();
         const request = step.value;
+        if (isJoin(request)) {
+          join(request.deferred, { generator, finish, share });
+          return;
+        }
         if (isAll(request)) {
-          // An `all` whose children settle without a round trip resumes here in the loop, not inside the last child's
-          // frame: a generator that asks thousands of memo-hit `all`s in a row would otherwise nest frames per ask.
-          let joining = true;
-          let settled: readonly unknown[] | undefined;
-          joined(
-            request.generators as readonly APIRequestGenerator[],
-            (answers) => {
-              if (joining) {
-                settled = answers;
-              } else {
-                run(generator, finish, answers, share);
-              }
-            },
-            share,
-          );
-          joining = false;
+          const settled = allNow({ generator, finish, share }, request.generators as readonly APIRequestGenerator[]);
           if (settled === undefined) {
             return;
           }
@@ -823,14 +929,29 @@ export class NativeWorld implements Disposable {
           waiting.push({ generator, finish, key, request, share });
           return;
         }
-        this.#stats.memoHits += 1;
-        const tally = shares?.tallies[share];
-        if (tally !== undefined) {
-          tally.memoHits += 1;
-        }
+        this.#memoHit(shares, share);
         step = generator.next(this.#answers.get(key));
       }
       finish(step.value);
+    };
+    // An `all` whose children settle without a round trip resumes its asker in the asker's loop, not inside the last
+    // child's frame: a generator that asks thousands of memo-hit `all`s in a row would otherwise nest frames per ask.
+    const allNow = (asker: Parked, children: readonly APIRequestGenerator[]): readonly unknown[] | undefined => {
+      let joining = true;
+      let settled: readonly unknown[] | undefined;
+      joined(
+        children,
+        (answers) => {
+          if (joining) {
+            settled = answers;
+          } else {
+            run(asker.generator, asker.finish, answers, asker.share);
+          }
+        },
+        asker.share,
+      );
+      joining = false;
+      return settled;
     };
     const joined = (children: readonly APIRequestGenerator[], finish: (answers: readonly unknown[]) => void, share: number): void => {
       const answers: unknown[] = [];

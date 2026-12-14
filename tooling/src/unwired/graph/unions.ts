@@ -53,7 +53,7 @@ import type { Site } from "../classify.ts";
 import type { DeliberateMark, Ledger, LedgerSplit } from "../ledger.ts";
 import { splitScan } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
-import { constituents, eachDescendant, hasFlag, lineOf, nodeKey, propertyNamed, sameNode } from "../native.ts";
+import { constituents, eachDescendant, Flight, hasFlag, lineOf, nodeKey, propertyNamed, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
@@ -1067,18 +1067,12 @@ interface Reading {
   readonly keyOnly: ReadonlySet<string>;
 }
 
-// One reading per world: the unions lens and the codes lens read the same tuples off one session.
-const READINGS = new WeakMap<NativeWorld, Reading>();
+// One reading per world, made once: the unions lens and the codes lens read the same tuples off one session, and the
+// first to ask makes the reading while the other waits for it.
+const READINGS = new WeakMap<NativeWorld, Flight<Reading>>();
 
-// A lens asked beside the unions lens reads the tuples in the same rounds, so both may read them; the memo keeps the
-// first reading to land, and every reading of one world is the same.
-function* readTuples(world: NativeWorld, log: GraphLog, nodes: UnionNodes | null, resolver: Resolver): APIRequestGenerator<Reading> {
-  const known = READINGS.get(world);
-  if (known !== undefined) {
-    return known;
-  }
-  const reading = yield* readTuplesOf(world, log, nodes ?? walkedAlone(world), resolver);
-  return READINGS.getOrInsert(world, reading);
+function readTuples(world: NativeWorld, log: GraphLog, nodes: UnionNodes | null, resolver: Resolver): APIRequestGenerator<Reading> {
+  return READINGS.getOrInsertComputed(world, () => new Flight(() => readTuplesOf(world, log, nodes ?? walkedAlone(world), resolver))).join();
 }
 
 function* readTuplesOf(world: NativeWorld, log: GraphLog, nodes: UnionNodes, resolver: Resolver): APIRequestGenerator<Reading> {
