@@ -1679,12 +1679,15 @@ function runGraphScan(args: LensArgs, shared: SharedRun): number {
   for (const refusal of graph.rowRefusals) {
     process.stdout.write(`row-refused\t${refusal}\n`);
   }
+  for (const call of graph.untiedGuestCalls) {
+    process.stdout.write(`guest-call-untied\t${call}\n`);
+  }
   log(literalLine(members.literalStage));
   const staleDeliberateRows = writeStaleDeliberate(args.root, ledger, args.options.files, shared);
   const ruled = `deliberate=${String(members.deliberate.length + reviewed.deliberate.length)} judged=${String(members.judged.length + reviewed.judged.length)} rejudge=${String(rejudge.length)} stale-deliberate=${String(staleDeliberateRows)}`;
   const apart = `acknowledged=${String(members.acknowledged.length)} observed=${String(members.observed.length)} received=${String(members.received.length)}`;
   log(
-    `files=${String(graph.files)} ${BUCKETS.map((bucket) => `${bucket}=${String(shown(bucket).length)}`).join(" ")} ${ruled} ${apart} lost-reads=${String(graph.lostReads.length)} row-refused=${String(graph.rowRefusals.length)} written to ${path}`,
+    `files=${String(graph.files)} ${BUCKETS.map((bucket) => `${bucket}=${String(shown(bucket).length)}`).join(" ")} ${ruled} ${apart} lost-reads=${String(graph.lostReads.length)} row-refused=${String(graph.rowRefusals.length)} guest-calls-untied=${String(graph.untiedGuestCalls.length)} written to ${path}`,
   );
   const families: readonly FamilyRows[] = [
     {

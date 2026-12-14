@@ -1,5 +1,5 @@
-// A showcase plugin's source is decided by what the release packs (SHOWCASE_BUNDLES, from the release's own source
-// directory). The author tsconfigs' programs compile the same files: when the two ever diverge, the rule is wrong.
+// A showcase plugin's source is decided by the published surface's showcase entry (SHOWCASE_BUNDLES), which the release
+// packs from. The author tsconfigs' programs compile the same files: when the two ever diverge, the rule is wrong.
 
 import { execFileSync } from "node:child_process";
 import { nonEmpty } from "@orb/testkit/iso";

@@ -83,6 +83,7 @@ import type { LibraryNames } from "../../engine/library-names.ts";
 import { libraryNames } from "../../engine/library-names.ts";
 import type { NativeWorld } from "../../engine/native.ts";
 import { childrenOf, declarationKeys, hasFlag, sameNode, walkNodes } from "../../engine/native.ts";
+import { reachedByGuests } from "../../engine/plugin-surface.ts";
 import type { KeyRequest, Resolver } from "../../engine/resolve.ts";
 import { allOf, answer, keyText, shorthandValuesOf, symbolsAtOf, unwrap } from "../../engine/resolve.ts";
 import type { ValueUse } from "../../engine/roles.ts";
@@ -287,7 +288,12 @@ function writtenCallables(graph: Graph, world: NativeWorld): readonly Written[] 
   const rows = new Map<string, { written: Written; decls: DeclKey[] }>();
   const parts = new Map(
     [...graph.facts.decls]
-      .filter(([, info]) => CALLABLE_KINDS.has(info.kind) && isProduction(info.file))
+      .filter(
+        ([key, info]) =>
+          CALLABLE_KINDS.has(info.kind) &&
+          isProduction(info.file) &&
+          !reachedByGuests(graph.sdk, graph.facts.guestHandled, { key, file: info.file, name: info.name }),
+      )
       .map(([key, info]) => [key, { info, ...declKeyParts(key) }] as const),
   );
   const keys = [...parts]

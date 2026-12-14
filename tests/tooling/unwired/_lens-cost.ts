@@ -4,6 +4,7 @@
 // each lens's batches over it.
 
 import { plantedTsconfig } from "@orb/testkit/tooling";
+import { GUEST_CALLS } from "../../../tooling/src/floor/shared-facts/plugin-surface.ts";
 import type { AllReport, LensName } from "../../../tooling/src/unwired/index.ts";
 import { allGraph, LENSES, WATCH } from "../../../tooling/src/unwired/index.ts";
 import { graphTree, hono, LIB, lensRun, NODE_TYPES, REACT_TYPES, tailwindcss, tailwindVariants, WORLD, ZOD_MODULE } from "./_planted.ts";
@@ -336,8 +337,18 @@ export function passesTree(copies: number): Readonly<Record<string, string>> {
     ...NODE_TYPES,
     ...Object.fromEntries(products.map((product) => [`${product}src/passes-parent.ts`, WORKER_PARENT])),
     ...Object.fromEntries(products.map((product) => [`${product}src/passes-child.ts`, WORKER_CHILD])),
+    [GUEST_CALLS.file]: `export type ${GUEST_CALL_TYPE} = "host.ping";`,
+    ...Object.fromEntries(products.map((product) => [`${product}src/guest-handler.ts`, GUEST_HANDLER])),
   };
 }
+
+// A handler a typed binding ties to a guest call, in every copy: the guest-call pass asks each one's slot type.
+const [GUEST_CALL_TYPE] = GUEST_CALLS.types;
+const GUEST_HANDLER = [
+  `import type { ${GUEST_CALL_TYPE} } from "../../../${GUEST_CALLS.file}";`,
+  `interface Spec { readonly ref: ${GUEST_CALL_TYPE}; readonly impl: () => number }`,
+  'export const spec: Spec = { ref: "host.ping", impl: () => 1 };',
+].join("\n");
 
 // The fixpoint's asks of one copy, distinct from every other copy's: a global door of its own read through a member
 // chain in script text, and a list assigned into a member something pushes onto, so the element links back.

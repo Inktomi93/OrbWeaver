@@ -40,6 +40,7 @@ import {
 import type { APIRequestGenerator, Checker, JSDocTagInfo, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import { GLOBAL_OBJECT_NAMES } from "../../floor/shared-facts/cast-stand-ins.ts";
+import { GUEST_CALLS, PLUGIN_SDK } from "../../floor/shared-facts/plugin-surface.ts";
 import type { StoreWrite } from "./boundaries.ts";
 import { copiedReads } from "./boundaries.ts";
 import { Constraints } from "./constraints.ts";
@@ -86,7 +87,7 @@ import {
 } from "./native.ts";
 import { parsedColumns, schemaParses } from "./parse-reads.ts";
 import type { SdkSurface } from "./plugin-surface.ts";
-import { PUBLISHED_SDK, sdkSurface } from "./plugin-surface.ts";
+import { sdkSurface } from "./plugin-surface.ts";
 import { rawSqlWritesOf } from "./raw-sql.ts";
 import { addAll, allOf, answer, keyText, shorthandValuesOf, symbolsAtOf, typesAtOf, unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
@@ -244,7 +245,7 @@ function* patternSourceType(checker: Checker, route: PatternRoute): APIRequestGe
 }
 
 // Which of our declaration files the graph walks: all but the published SDK's (the world keeps no library's).
-const walkedDeclaration = (file: string): boolean => !file.startsWith(PUBLISHED_SDK);
+const walkedDeclaration = (file: string): boolean => !file.startsWith(PLUGIN_SDK);
 
 /** The merged program the graph reads. */
 export const openGraphWorld = (root: string, timing = false): NativeWorld => NativeWorld.openMerged(root, walkedDeclaration, timing);
@@ -683,6 +684,15 @@ class Builder {
         this.#use(site, resolved[at] ?? [], sites.file);
       }
     }
+    const guests = state.batch([guestCallTypesOf(state)])[0] ?? [];
+    const ties: GuestTie[] = [];
+    settled(
+      "names.guestCalls",
+      files,
+      (file) => this.#guestCallsOf(file, guests),
+      (_, found) => ties.push(...found),
+    );
+    state.untiedGuestCalls.push(...(state.batch([untiedCalls(guests, ties)])[0] ?? []));
     settled("names.doorReads", files, (file) => this.#doorReadsOf(file));
     settled("names.bindingReads", files, (file) => this.#bindingReadsOf(file));
     settled("names.doors.file", files, ({ sites, symbols, resolved }) => this.#doors.fileOf(sites, symbols, resolved));
@@ -718,6 +728,53 @@ class Builder {
       (file) => this.#classValuesOf(file),
       (_, pending) => this.#pendingValues.push(...pending),
     );
+  }
+
+  // A guest calls the published host functions by name from outside the tree, so a handler a typed binding ties to a
+  // guest call runs from the guest-call module: a record keyed by a guest call type holds a handler under every call,
+  // and a literal whose string sits in a guest call type's slot names the call the functions beside it handle. Only
+  // the binding's type ties a handler, never a name's text.
+  *#guestCallsOf({ sites, resolved }: NamedFile, guests: readonly GuestType[]): APIRequestGenerator<readonly GuestTie[]> {
+    const state = this.#state;
+    const { checker } = state.world;
+    if (guests.length === 0 || sites.keyedRecords.length + sites.callSpecs.length === 0) {
+      return [];
+    }
+    const guestRoot = moduleKey(GUEST_CALLS.file);
+    const keys = yield* allOf(sites.keyedRecords.map(({ key }) => checker.getTypeFromTypeNode.gen(key)));
+    const refs = yield* allOf(sites.callSpecs.map(({ ref }) => checker.getContextualType.gen(ref)));
+    const keyGuests = keys.map((type) => guestOf(guests, type));
+    const refGuests = refs.map((type) => guestOf(guests, type));
+    const ties: GuestTie[] = [];
+    for (const [at, { holder }] of sites.keyedRecords.entries()) {
+      const guest = keyGuests[at];
+      if (guest !== null && guest !== undefined) {
+        state.edge("run", guestRoot, holder);
+        state.guestHandled.add(holder);
+        ties.push({ ...guest, call: null });
+      }
+    }
+    for (const [at, { ref, handlers }] of sites.callSpecs.entries()) {
+      const guest = refGuests[at];
+      if (guest !== null && guest !== undefined) {
+        this.#runFromGuest({ sites, resolved }, handlers);
+        ties.push({ ...guest, call: ref.text });
+      }
+    }
+    return ties;
+  }
+
+  // Every declaration a name inside the handlers resolves to runs from the guest-call module.
+  #runFromGuest({ sites, resolved }: Pick<NamedFile, "sites" | "resolved">, handlers: readonly Node[]): void {
+    const guestRoot = moduleKey(GUEST_CALLS.file);
+    for (const [at, site] of sites.names.entries()) {
+      if (!site.inType && handlers.some((handler) => handler.pos <= site.node.pos && site.node.end <= handler.end)) {
+        for (const decl of resolved[at] ?? []) {
+          this.#state.edge("run", guestRoot, decl);
+          this.#state.guestHandled.add(decl);
+        }
+      }
+    }
   }
 
   // A value an inferred type argument is bound from flows into the constraint, linked in the file's own scope.
@@ -1777,6 +1834,65 @@ class Builder {
         .map((decl) => ({ decl, kind: reason.kind, why: reason.why })),
     );
   }
+}
+
+// A guest call type the guest-call module exports, by name, with its declared type.
+interface GuestType {
+  readonly type: Type;
+  readonly name: string;
+}
+
+// The guest call type a binding is typed by; `call` is the one call a literal's string names, null for a record that
+// holds a handler under every call.
+interface GuestTie extends GuestType {
+  readonly call: string | null;
+}
+
+// The guest call types the guest-call module exports, each with its declared type; none when the program does not hold
+// the module.
+function* guestCallTypesOf(state: GraphState): APIRequestGenerator<readonly GuestType[]> {
+  const { checker } = state.world;
+  if (!state.world.has(GUEST_CALLS.file)) {
+    return [];
+  }
+  const module = yield* checker.getSymbolOfSourceFile.gen(join(state.root, GUEST_CALLS.file));
+  const exported = module === undefined ? [] : yield* checker.getExportsOfModule.gen(module);
+  const named: ReadonlySet<string> = new Set(GUEST_CALLS.types);
+  const symbols = exported.filter((symbol) => named.has(symbol.name));
+  const types = yield* allOf(symbols.map((symbol) => checker.getDeclaredTypeOfSymbol.gen(symbol)));
+  return symbols.flatMap((symbol, at) => {
+    const type = types[at];
+    return type === undefined ? [] : [{ type, name: symbol.name }];
+  });
+}
+
+// The guest call type a binding's type is, by type identity: a union is interned, so a slot typed by the guest call
+// type, however its alias is spelled, holds that same type.
+const guestOf = (guests: readonly GuestType[], type: Type | undefined): GuestType | null =>
+  type === undefined ? null : (guests.find((guest) => guest.type.id === type.id) ?? null);
+
+// Each call of a guest call type no binding ties, as `type\tcall`; a type no binding ties at all is named whole.
+function* untiedCalls(guests: readonly GuestType[], ties: readonly GuestTie[]): APIRequestGenerator<readonly string[]> {
+  const untied: string[] = [];
+  for (const { name } of guests) {
+    const mine = ties.filter((tie) => tie.name === name);
+    const [first] = mine;
+    if (first === undefined) {
+      untied.push(`${name}\t(no handler tied)`);
+      continue;
+    }
+    if (mine.some((tie) => tie.call === null)) {
+      continue;
+    }
+    const tied = new Set(mine.map((tie) => tie.call));
+    const members = first.type.isUnionType() ? yield* first.type.getTypes.gen() : [first.type];
+    for (const member of members) {
+      if (member.isStringLiteralType() && !tied.has(member.value)) {
+        untied.push(`${name}\t${member.value}`);
+      }
+    }
+  }
+  return untied.toSorted();
 }
 
 // Each binding a name site resolves to, as read by the site's declaration, or written when the site only writes.

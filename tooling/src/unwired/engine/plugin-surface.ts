@@ -31,29 +31,27 @@ import {
 } from "@typescript/native/ast";
 import type { RetainedSourceFile } from "@typescript/native/sync";
 import { z } from "zod";
+import { PLUGIN_CONTRACT, PLUGIN_SDK, publishingEntry } from "../../floor/shared-facts/plugin-surface.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
+import type { DeclKey } from "./decl-key.ts";
 import type { WorldFiles } from "./native.ts";
 import { childrenOf, NativeWorld, walkNodes } from "./native.ts";
 import { isProductSource } from "./worlds.ts";
 
-/** The guest-facing plugin contract the SDK mirrors: the wire types it publishes are declared here. */
-export const PLUGIN_CONTRACT = "packages/contracts/src/plugin/";
-/** The published plugin SDK: its declarations are a door this module reads, never walked as code. */
-export const PUBLISHED_SDK = "packages/plugin-sdk/";
+const DECLARATION = ".d.ts";
 
 // The SDK package ships the files its manifest lists; the declarations among them are what guests compile against.
 const SdkManifest = z.looseObject({ files: z.array(z.string()).readonly() });
-const DECLARATION = ".d.ts";
 
 /** The published SDK's declaration files, repository-relative, as the SDK's own manifest ships them; empty for a tree
  *  with no SDK package. */
 export function publishedSdkSources(root: string): ReadonlySet<string> {
-  const manifest = join(root, PUBLISHED_SDK, "package.json");
+  const manifest = join(root, PLUGIN_SDK, "package.json");
   if (!existsSync(manifest)) {
     return new Set();
   }
   const { files } = SdkManifest.parse(JSON.parse(readFileSync(manifest, "utf8")));
-  return new Set(files.filter((file) => file.endsWith(DECLARATION)).map((file) => `${PUBLISHED_SDK}${file}`));
+  return new Set(files.filter((file) => file.endsWith(DECLARATION)).map((file) => `${PLUGIN_SDK}${file}`));
 }
 
 // Generic types that hold a value without naming its shape: a slot through them is the slot of their arguments.
@@ -223,9 +221,40 @@ export function sdkSurface(root: string, world: NativeWorld): SdkSurface {
   return { published, slots, names };
 }
 
-/** Where the SDK publishes a plugin contract field, by its type name or by a slot that holds its home, or null when
- *  the field is not on the guest surface. */
-export function publishedAt(surface: SdkSurface, field: { readonly file: string; readonly home: string; readonly member: string }): string | null {
+/** A declaration a reader asks about: its file, its home (a top-level name, or a member's surface path), and the member
+ *  under that home, null for the top-level declaration itself. */
+export interface SurfaceDeclaration {
+  readonly file: string;
+  readonly home: string;
+  readonly member: string | null;
+}
+
+/** Why the published plugin surface publishes a declaration, or null: the one question every reader asks, so where
+ *  the answer comes from stays here. A member is published only where the SDK spells it (by its home's type name or by a
+ *  slot that holds its home), cited by its SDK `file:line`. A top-level declaration is published when the SDK declares a
+ *  type of its name, or when it sits under an entry of the surface fact. */
+export function publishedBy(surface: SdkSurface, declaration: SurfaceDeclaration): string | null {
+  const { file, home, member } = declaration;
+  if (member !== null) {
+    return publishedAt(surface, { file, home, member });
+  }
+  if (file.startsWith(PLUGIN_CONTRACT) && surface.names.has(home)) {
+    return `published SDK type ${home}`;
+  }
+  const entry = publishingEntry(file);
+  return entry === null ? null : `published plugin surface ${entry.id}: ${entry.why}`;
+}
+
+/** Whether guests reach a top-level declaration from outside the tree: the surface publishes it ({@link publishedBy}),
+ *  or a typed binding ties it to a guest call (build.ts `#guestCallsOf`). No scan judges it by what the tree does. */
+export const reachedByGuests = (
+  surface: SdkSurface,
+  guestHandled: ReadonlySet<DeclKey>,
+  declaration: { readonly key: DeclKey; readonly file: string; readonly name: string },
+): boolean => guestHandled.has(declaration.key) || publishedBy(surface, { file: declaration.file, home: declaration.name, member: null }) !== null;
+
+// Where the SDK publishes a plugin contract field, by its type name or by a slot that holds its home.
+function publishedAt(surface: SdkSurface, field: { readonly file: string; readonly home: string; readonly member: string }): string | null {
   if (!field.file.startsWith(PLUGIN_CONTRACT)) {
     return null;
   }

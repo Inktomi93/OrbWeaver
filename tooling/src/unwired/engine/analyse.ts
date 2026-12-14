@@ -37,12 +37,13 @@ import { STAMPED_VARIANT_AXES } from "@orb/ui/lib";
 import { TONES } from "@orb/ui/tokens";
 import { SyntaxKind } from "@typescript/native/ast";
 import { placementOf } from "../../floor/shared-facts/placement.ts";
+import { PLUGIN_SDK } from "../../floor/shared-facts/plugin-surface.ts";
 import { SERVER_SOURCE_ROOT } from "../../floor/shared-facts/source-globs.ts";
 import { looksLikeTestFilename } from "../../floor/testing/test-kinds.ts";
 import type { Graph } from "./build.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
-import { PLUGIN_CONTRACT, PUBLISHED_SDK, publishedAt } from "./plugin-surface.ts";
+import { publishedBy } from "./plugin-surface.ts";
 import type { CarrySink, CarryStep, ReadCredit, Role } from "./roles.ts";
 import { NO_ROLES, READS, withRoles } from "./roles.ts";
 import type { RootKind } from "./roots.ts";
@@ -185,7 +186,7 @@ function unionPlacement(
 
 const readsIn = (roles: ReadonlySet<Role>): boolean => READS.values().some((read) => roles.has(read));
 
-const isAmbient = (file: string): boolean => file.endsWith(".d.ts") && !file.startsWith(PUBLISHED_SDK);
+const isAmbient = (file: string): boolean => file.endsWith(".d.ts") && !file.startsWith(PLUGIN_SDK);
 
 const takeEvery = (): boolean => true;
 
@@ -226,20 +227,24 @@ function loadEdges({ decls, pins }: GraphFacts): ReadonlyEdges {
 }
 
 /** What a ruling keeps, each with its reason: published or trusted exports, a knip keep tag, a production compile-time
- *  pin, and a plugin contract type the SDK publishes by name. */
+ *  pin, and a top-level declaration the published plugin surface publishes ({@link publishedBy}). */
 export function keptByRuling(graph: Graph): ReadonlyMap<GraphKey, string> {
   const { facts } = graph;
   const why = new Map<GraphKey, string>();
+  const exported = new Set<GraphKey>();
   for (const { decl, kind, why: reason } of graph.kept) {
     why.set(decl, `${kind}: ${reason}`);
+    exported.add(decl);
   }
   for (const [key, info] of facts.decls) {
     const tag = info.docTags.find((name) => facts.roots.keepTags.includes(name));
     if (tag !== undefined) {
       why.set(key, `tag @${tag}`);
     }
-    if (info.top && TYPE_UNITS.has(info.kind) && info.file.startsWith(PLUGIN_CONTRACT) && graph.sdk.names.has(info.name)) {
-      why.set(key, `published SDK type ${info.name}`);
+    // only an export reaches a guest: what a published module keeps to itself is judged like any code
+    const published = exported.has(key) ? publishedBy(graph.sdk, { file: info.file, home: info.name, member: null }) : null;
+    if (published !== null) {
+      why.set(key, published);
     }
   }
   for (const pin of facts.pins) {
@@ -630,7 +635,7 @@ class Analyser {
 
   // Where the SDK publishes a plugin contract member, which plugin authors read outside the tree; null for any other.
   #published(info: DeclInfo): string | null {
-    return publishedAt(this.#graph.sdk, { file: info.file, home: info.surfacePath, member: info.name });
+    return publishedBy(this.#graph.sdk, { file: info.file, home: info.surfacePath, member: info.name });
   }
 
   #memberLabel(info: DeclInfo): string {

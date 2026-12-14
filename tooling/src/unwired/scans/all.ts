@@ -60,6 +60,8 @@ export interface GraphScan {
   readonly lostReads: readonly string[];
   /** Types whose member names spell a Drizzle table's columns that the checker ties to no table, as `file\ttype`. */
   readonly rowRefusals: readonly string[];
+  /** Guest calls no typed binding ties to a handler, as `type\tcall`. */
+  readonly untiedGuestCalls: readonly string[];
 }
 
 // The rows under `scope` alone, each judged over the whole build: a row's key starts with its file.
@@ -132,6 +134,7 @@ function* scanSteps({
     counts: [...graph.facts.counts].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => ({ name, count })),
     lostReads: graph.facts.lostReads,
     rowRefusals: graph.facts.rowRefusals,
+    untiedGuestCalls: graph.facts.untiedGuestCalls,
   };
 }
 

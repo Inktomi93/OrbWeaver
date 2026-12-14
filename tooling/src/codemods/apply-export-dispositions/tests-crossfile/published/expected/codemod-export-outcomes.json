@@ -1,0 +1,7 @@
+[
+  {
+    "key": "packages/contracts/src/plugin/guest.ts:guestOnly",
+    "outcome": "published",
+    "detail": "packages/contracts/src/plugin/guest.ts is on the published plugin surface (contract): the wire types and guest-callable tables the SDK mirrors"
+  }
+]

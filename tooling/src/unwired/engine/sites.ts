@@ -188,7 +188,7 @@ import {
 } from "./library-names.ts";
 import { childrenOf, hasFlag, nodeKey, sameNode, walkNodes, walkTree } from "./native.ts";
 import { isParseCall } from "./parse-reads.ts";
-import { keyText, unparenType, unwrapExpression } from "./resolve.ts";
+import { keyText, unparenType, unwrap, unwrapExpression } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import { accessRoles, discarded, inAssignmentPattern, referenceRoles, typeQueryRoles } from "./roles.ts";
 
@@ -863,6 +863,12 @@ export class FileSites {
   /** `value satisfies T` over a binding or a literal: the value fills `T`, and a read of its members reads `T`'s. A zod
    *  schema, a builder call, twins through build.ts `#zodTwinsOf` instead. */
   readonly checkedValues: { readonly value: Expression; readonly type: TypeNode }[] = [];
+  /** A product variable that holds an object literal under a type with type arguments: the first argument keys the
+   *  literal, so when it is a guest call type every property is a guest call's handler (build.ts `#guestCallsOf`). */
+  readonly keyedRecords: { readonly key: TypeNode; readonly holder: DeclKey }[] = [];
+  /** A string property of a product object literal beside the functions the literal passes: when the string's slot is a
+   *  guest call type, it names the guest call those functions handle (build.ts `#guestCallsOf`). */
+  readonly callSpecs: { readonly ref: StringLiteral | NoSubstitutionTemplateLiteral; readonly handlers: readonly Node[] }[] = [];
   /** Product `x as T` and `<T>x` assertions: the operand is handed to the asserted type (flows.ts `#assertionsOf`). */
   readonly assertions: (AsExpression | TypeAssertion)[] = [];
   /** `import(x)` or a createRequire function's call whose argument is not a literal path: a load no edge follows. */
@@ -1492,6 +1498,7 @@ class Walker {
       this.#moduleImport(node);
     }
     this.#callSites(node);
+    this.#guestBindings(node);
     const inType = typePosition || isTypePosition(node);
     this.#name(node, inType);
     this.#keyed(node, inType);
@@ -1518,6 +1525,33 @@ class Walker {
     }
     if (literal !== undefined) {
       this.#frame.literals.pop();
+    }
+  }
+
+  // The bindings that may tie a guest call to its handler: a keyed record literal and a literal that names a call beside
+  // the functions it passes. Only their types decide (build.ts `#guestCallsOf`).
+  #guestBindings(node: Node): void {
+    if (!this.#sites.product) {
+      return;
+    }
+    if (isVariableDeclaration(node) && node.initializer !== undefined && isObjectLiteralExpression(unwrap(node.initializer))) {
+      const type = node.type ?? (isSatisfiesExpression(node.initializer) ? node.initializer.type : undefined);
+      const key = type !== undefined && isTypeReferenceNode(type) ? type.typeArguments?.[0] : undefined;
+      if (key !== undefined) {
+        this.#sites.keyedRecords.push({ key, holder: this.#sink.keyOf(node) });
+      }
+    }
+    if (isObjectLiteralExpression(node)) {
+      this.#callSpecs(node);
+    }
+  }
+
+  #callSpecs(literal: ObjectLiteralExpression): void {
+    const handlers = literal.properties.flatMap(handlerOf);
+    for (const property of handlers.length === 0 ? [] : literal.properties) {
+      if (isPropertyAssignment(property) && (isStringLiteral(property.initializer) || isNoSubstitutionTemplateLiteral(property.initializer))) {
+        this.#sites.callSpecs.push({ ref: property.initializer, handlers });
+      }
     }
   }
 
@@ -2366,6 +2400,15 @@ const isDeferredMember = (node: Node): node is DeferredMember =>
   (isPropertyDeclaration(node) && !hasFlag(getCombinedModifierFlags(node), ModifierFlags.Static));
 
 const isFunctionBody = (node: Node): boolean => isArrowFunction(node) || isFunctionExpression(node) || isFunctionDeclaration(node);
+
+// A literal property that hands a function on: a method, or a value written in place or named.
+function handlerOf(property: Node): readonly Node[] {
+  if (isMethodDeclaration(property)) {
+    return [property];
+  }
+  const value = isPropertyAssignment(property) ? property.initializer : undefined;
+  return value !== undefined && (isArrowFunction(value) || isFunctionExpression(value) || isIdentifier(value)) ? [value] : [];
+}
 
 // Whether a node runs when its top-level statement does: nothing between them is a function or a deferred member's
 // body or initializer.

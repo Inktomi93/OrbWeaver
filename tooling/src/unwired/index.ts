@@ -7,6 +7,7 @@
 // and the lint rules' matcher load only inside the ports verb (D357).
 
 export type { Restatement } from "../eslint/index.ts";
+export { SHOWCASE_BUNDLES } from "../floor/shared-facts/plugin-surface.ts";
 export { convertBrowserRun, convertNodeRun, istanbulOf } from "./coverage/convert.ts";
 export { COVERAGE_RUN_DIR, INCOMPLETE_RUN, runCoverage } from "./coverage/coverage.ts";
 export { UNEXECUTED_KINDS } from "./coverage/kinds.ts";
@@ -69,7 +70,7 @@ export {
   STALL_WARNING,
   WATCH,
 } from "./engine/watch.ts";
-export { isProduction, MERGED_CONFIG, packageWorlds, SHOWCASE_BUNDLES, WORLDS_APART } from "./engine/worlds.ts";
+export { isProduction, MERGED_CONFIG, packageWorlds, WORLDS_APART } from "./engine/worlds.ts";
 export type { ConsumerReport, CoverRun } from "./ledger/covers.ts";
 export { excusedNothing, staleCovers } from "./ledger/covers.ts";
 export { spelledMembers, topLevelDeclarations } from "./ledger/declared-names.ts";

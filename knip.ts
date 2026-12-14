@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import type { KnipConfig, KnipConfiguration } from "knip";
 import type { WorkspacePackage } from "./tooling/src/floor/shared-facts/packages.ts";
 import { filesOnlyBridgesOf } from "./tooling/src/floor/shared-facts/packages.ts";
+import { PLUGIN_SURFACE } from "./tooling/src/floor/shared-facts/plugin-surface.ts";
 import { workspaceMembers } from "./tooling/src/floor/shared-facts/workspace.ts";
 
 const PACKAGE_NAMES = new Map(workspaceMembers(fileURLToPath(new URL(".", import.meta.url))).map(({ name, directory }) => [directory, name]));
@@ -257,6 +258,21 @@ function patternList(patterns: string | readonly string[] | undefined): readonly
   return typeof patterns === "string" ? [patterns] : patterns;
 }
 
+// Guests compile against and call the published plugin surface from outside the tree, so no in-tree use judges what
+// it exports: each entry's exports are ignored in the deepest workspace that holds it.
+function publishSurface(workspaces: Record<string, WorkspaceConfig>): void {
+  for (const entry of PLUGIN_SURFACE) {
+    const name = Object.keys(workspaces)
+      .filter((held) => entry.path.startsWith(`${held}/`))
+      .toSorted((a, b) => b.length - a.length)[0];
+    const workspace = name === undefined ? undefined : workspaces[name];
+    if (name !== undefined && workspace !== undefined) {
+      const published = { [`${entry.path.slice(name.length + 1)}**`]: ["exports", "types"] } satisfies NonNullable<WorkspaceConfig["ignoreIssues"]>;
+      workspaces[name] = { ...workspace, ignoreIssues: { ...workspace.ignoreIssues, ...published } };
+    }
+  }
+}
+
 function configFor({ production = false, strict = false, workspace: asked = [] }: KnipModeArgs): KnipConfiguration {
   if (!(production || strict)) {
     return config;
@@ -286,6 +302,7 @@ function configFor({ production = false, strict = false, workspace: asked = [] }
     }
     workspaces[name] = { ...workspace, ignoreIssues: { ...workspace.ignoreIssues, ...trusted } };
   }
+  publishSurface(workspaces);
   return { ...config, tags: [], includeEntryExports: true, ignoreExportsUsedInFile: true, workspaces };
 }
 

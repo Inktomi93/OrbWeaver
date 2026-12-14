@@ -6,6 +6,7 @@ import process from "node:process";
 import { compareSemver } from "@orb/kit/semver";
 import type { PluginAuthorArtifact, PluginAuthorCompilerObserver, PluginAuthorDiagnostic, PluginAuthorResult } from "@orb/plugin-toolchain";
 import { SHOWCASE_PLUGIN_SLUGS, showcaseBundleEntries } from "@orb/showcase-plugins";
+import { SHOWCASE_BUNDLES } from "../floor/shared-facts/plugin-surface.ts";
 
 export interface ShowcaseArtifact {
   readonly slug: (typeof SHOWCASE_PLUGIN_SLUGS)[number];
@@ -49,9 +50,10 @@ export function showcaseBundleDirectory(repoRoot: string): string {
   return join(repoRoot, "packages", "showcase-plugins", "dist", "bundles");
 }
 
-/** The authored bundle sources the release build packs, one directory per showcase slug. */
+/** The authored bundle sources the release build packs, one directory per showcase slug: the published surface's
+ *  showcase entry. */
 export function showcaseSourceDirectory(repoRoot: string): string {
-  return join(repoRoot, "packages", "showcase-plugins", "bundles");
+  return join(repoRoot, SHOWCASE_BUNDLES);
 }
 
 export async function compileShowcasePlugins(repoRoot: string, compilerObserver?: PluginAuthorCompilerObserver): Promise<ShowcaseAuthorResult> {

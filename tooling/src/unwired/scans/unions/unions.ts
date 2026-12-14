@@ -49,6 +49,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
+import { publishingEntry } from "../../../floor/shared-facts/plugin-surface.ts";
 import type { Site } from "../../engine/classify.ts";
 import type { DeclKey } from "../../engine/decl-key.ts";
 import type { LibraryNames } from "../../engine/library-names.ts";
@@ -135,6 +136,8 @@ export interface UnionsReport {
   /** Tuples a lib key selection names (`Omit<Props, (typeof KEYS)[number]>`): their members are property keys of a
    *  type, never values, so none is judged. */
   readonly keyLists: readonly string[];
+  /** Tuples the published plugin surface declares: guests build their members outside the tree, so none is judged. */
+  readonly published: readonly string[];
   /** Each tuple written `as const satisfies readonly P[]` with the tuples `P` derives from; its members are judged as theirs. */
   readonly subsets: Readonly<Record<string, readonly string[]>>;
   /** Unbuilt members: no production literal builds them and no outside input is parsed into their tuple. */
@@ -1156,7 +1159,8 @@ export function* scanUnionsOnGraph(
   const enumerated = all.filter((tuple) => lineage(tuple).some((key) => ownEnumerated.has(key))).map((tuple) => tuple.key);
   const enumeratedKeys = new Set(enumerated);
   const keyLists = [...new Set([...facts.keyLists, ...keyOnly])].filter((key) => entries.has(key) && !enumeratedKeys.has(key)).sort();
-  const listed = new Set([...enumerated, ...keyLists]);
+  const published = all.filter((tuple) => publishingEntry(tuple.site.file) !== null && !enumeratedKeys.has(tuple.key)).map((tuple) => tuple.key);
+  const listed = new Set([...enumerated, ...keyLists, ...published]);
   const judged = all.filter((tuple) => !listed.has(tuple.key));
   const literalsByText = Map.groupBy(facts.first.literals, (site) => site.text);
   const located = (site: Site, node: Node): string => `${site.file}:${String(lineOf(node))}`;
@@ -1204,6 +1208,7 @@ export function* scanUnionsOnGraph(
     scanned: entries.size,
     enumerated,
     keyLists,
+    published,
     subsets: Object.fromEntries([...subsets].sort(([a], [b]) => a.localeCompare(b))),
     ...split,
     parsed: findings.flatMap((row) => (row.kind === "parsed" ? [{ ...row, sources: parsedSources.get(row.key) ?? [] }] : [])),

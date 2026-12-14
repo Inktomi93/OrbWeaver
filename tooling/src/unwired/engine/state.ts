@@ -345,6 +345,11 @@ export interface GraphFacts {
   /** Each type whose member names spell a table's columns but that the checker ties to no table, as `file\ttype`
    *  (./drizzle-rows.ts). */
   readonly rowRefusals: readonly string[];
+  /** Each guest call no typed binding ties to a handler, as `type\tcall` (build.ts `#guestCallsOf`): a guest reaches its
+   *  handler through code the graph does not tie, so nothing keeps that handler for the guest. */
+  readonly untiedGuestCalls: readonly string[];
+  /** The declarations a typed binding ties to a guest call: a guest runs them from outside the tree. */
+  readonly guestHandled: ReadonlySet<DeclKey>;
   /** The package-root modules product source imports, at any depth: product code outside the packages' source trees. */
   readonly productModules: ReadonlySet<string>;
 }
@@ -472,6 +477,8 @@ export class GraphState implements GraphFacts {
   readonly lostCauses: LostCause[] = [];
   readonly libraryLandings: LibraryLanding[] = [];
   readonly rowRefusals: string[] = [];
+  readonly untiedGuestCalls: string[] = [];
+  readonly guestHandled = new Set<DeclKey>();
   readonly #product = new Map<string, boolean>();
   readonly #productModules = new Set<string>();
   readonly #origins = new Map<string, OriginWalk>();

@@ -4,10 +4,10 @@
 // Every tsconfig is read through the TypeScript 7.1 API session the caller already runs (WorldConfigs), so the unwired
 // tool loads no second compiler: the floor's test-worlds module reads configs on TypeScript 6 for the lint split alone.
 import { globSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import type { API, ParsedCommandLine } from "@typescript/native/sync";
 import { z } from "zod";
-import { showcaseSourceDirectory } from "../../plugin-author-showcase/index.ts";
+import { SHOWCASE_BUNDLES } from "../../floor/shared-facts/plugin-surface.ts";
 
 /** The package worlds, which hold every production file. */
 export function packageWorlds(root: string): readonly string[] {
@@ -254,10 +254,6 @@ export function browserFiles(configs: WorldConfigs): ReadonlySet<string> {
 }
 
 const PRODUCTION = /^packages\/[^/]+\/src\//u;
-
-/** The showcase plugins' sources, repository-relative with a trailing slash: the directory the release build packs
- *  them from, read from the release's own {@link showcaseSourceDirectory}, so this follows what ships. */
-export const SHOWCASE_BUNDLES = `${showcaseSourceDirectory("").replaceAll(sep, "/")}/`;
 
 /** A file the product ships, by its repository-relative path. */
 export function isProduction(relativePath: string): boolean {
