@@ -2,6 +2,9 @@
 // `#src/` and `#<module>` aliases, the root `#<package>/` aliases, and an `@orb/<package>` door through the package's
 // `exports` map. A specifier that names none of these is a library and keeps its spelling.
 //
+// The tooling package is the exception: its modules and its tests import each other by relative specifier with the
+// file's extension, as Node resolves its source directly, so a tooling file is never reached through a door or alias.
+//
 // Another package is entered only through a door its `exports` map declares, and the door must export the name: a door
 // that does not is refused here, before any file is written, never left for the typecheck.
 
@@ -16,6 +19,9 @@ import { stringText } from "../../lib/syntax.ts";
 import { readSource } from "./source.ts";
 
 const WORKSPACE_SCOPE = "@orb/";
+const TOOLING_SOURCE = "tooling/src/";
+// The files that import tooling source: tooling itself and its tests.
+const TOOLING_IMPORTERS = ["tooling/", "tests/tooling/"] as const;
 const PACKAGES = "packages/";
 const ROOT_MANIFEST = "package.json";
 const MODULE_FILES = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"] as const;
@@ -98,6 +104,22 @@ export function resolveModule(importer: string, specifier: string): string | nul
 
 const dirOf = (path: string): string => path.slice(0, path.lastIndexOf("/"));
 
+// The relative specifier `importer` writes for the tooling file `target`, its extension kept.
+function toolingSpecifier(importer: string, target: string): string {
+  if (!TOOLING_IMPORTERS.some((root) => importer.startsWith(root))) {
+    throw new Error(`${importer} sits outside tooling and its tests, the only importers of ${target}`);
+  }
+  const from = dirOf(importer).split("/");
+  const to = target.split("/");
+  let shared = 0;
+  while (shared < from.length && shared < to.length - 1 && from[shared] === to[shared]) {
+    shared += 1;
+  }
+  const up = from.slice(shared).map(() => "..");
+  const path = [...up, ...to.slice(shared)].join("/");
+  return up.length === 0 ? `./${path}` : path;
+}
+
 // The repository file a module statement's `from` names, or null for none or a library.
 function sourceTarget(door: string, statement: SgNode<TSX>): string | null {
   const source = statement.field("source");
@@ -173,7 +195,7 @@ function reexported(module: string, statement: SgNode<TSX>, name: string, seen: 
   const local = specifiers
     .find((specifier) => (specifier.field("alias")?.text() ?? specifier.field("name")?.text()) === name)
     ?.field("name")
-    .text();
+    ?.text();
   return local === undefined ? null : declaringFile(from, local, seen);
 }
 
@@ -249,6 +271,10 @@ export function namesOwnPackage(importer: string, specifier: string): boolean {
  * @throws Error naming the reason when no door opens on `target`, or its own package's specifier names no file.
  */
 export function spellThroughDoor(importer: string, target: string, name: string): DoorSpelling {
+  return target.startsWith(TOOLING_SOURCE) ? { specifier: toolingSpecifier(importer, target), reexport: null } : spellPackageDoor(importer, target, name);
+}
+
+function spellPackageDoor(importer: string, target: string, name: string): DoorSpelling {
   const pkg = packageOf(target);
   if (pkg === undefined) {
     throw new Error(`${target} sits outside every package's src`);
@@ -278,12 +304,15 @@ export function spellThroughDoor(importer: string, target: string, name: string)
 
 /**
  * The specifier an importer outside every package, a test, writes for `target`: the package door that opens on it, which
- * declares the name itself, else the root manifest's alias. A test never gains a door export; its reach is the
+ * declares the name itself, else the root manifest's alias; a tooling file by its relative path. A test never gains a door export; its reach is the
  * dependency policy's to grant.
  *
  * @throws Error when neither a door nor a root alias covers `target`.
  */
-export function spellForTest(target: string): string {
+export function spellForTest(test: string, target: string): string {
+  if (target.startsWith(TOOLING_SOURCE)) {
+    return toolingSpecifier(test, target);
+  }
   const pkg = packageOf(target);
   const door = pkg === undefined ? undefined : [...doorsOf(pkg)].find(([, opens]) => opens === target)?.[0];
   if (door !== undefined) {

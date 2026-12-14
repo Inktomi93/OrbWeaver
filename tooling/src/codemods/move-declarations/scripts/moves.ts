@@ -586,7 +586,7 @@ function importerPlan(
     }
     if (statement.file.startsWith(TESTS)) {
       suiteFor(group, statement.file, suites);
-      return [{ file: statement.file, specifier: statement.specifier, name, to: spellForTest(group.to) }];
+      return [{ file: statement.file, specifier: statement.specifier, name, to: spellForTest(statement.file, group.to) }];
     }
     // the destination's door gains the moved name, whether the importer reaches it from inside the package or across it,
     // and whether the move creates the destination module or joins an existing one
