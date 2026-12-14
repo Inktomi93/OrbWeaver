@@ -1,4 +1,16 @@
+import { fileURLToPath } from "node:url";
 import type { KnipConfig, KnipConfiguration } from "knip";
+import type { WorkspacePackage } from "./tooling/src/floor/shared-facts/packages.ts";
+import { filesOnlyBridgesOf } from "./tooling/src/floor/shared-facts/packages.ts";
+import { workspaceMembers } from "./tooling/src/floor/shared-facts/workspace.ts";
+
+const PACKAGE_NAMES = new Map(workspaceMembers(fileURLToPath(new URL(".", import.meta.url))).map(({ name, directory }) => [directory, name]));
+// The package names a package declares only to read their files.
+const filesOnlyDependencies = (pkg: WorkspacePackage): string[] =>
+  filesOnlyBridgesOf(pkg).flatMap((target) => {
+    const name = PACKAGE_NAMES.get(`packages/${target}`);
+    return name === undefined ? [] : [name];
+  });
 
 // The resolver owns public doors; Knip owns unused files, symbols and dependencies (D318).
 export const config = {
@@ -173,8 +185,8 @@ export const config = {
       // Public entries come from package.json exports.
       // The shipped script entries are added for the production view below (PRODUCTION_SCRIPT_ENTRIES).
       project: ["src/**/*.ts!"],
-      // The buddy workbench mounts read the SDK's files through `import.meta.resolve`, which knip does not credit.
-      ignoreDependencies: ["@orb/plugin-sdk"],
+      // A files bridge (PACKAGE_BRIDGES) is read through module resolution, which knip does not credit.
+      ignoreDependencies: filesOnlyDependencies("server"),
     },
     "packages/client": {
       includeEntryExports: true,

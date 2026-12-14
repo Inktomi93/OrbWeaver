@@ -8,7 +8,7 @@ import { Linter } from "eslint";
 import ts from "typescript";
 import tseslint from "typescript-eslint";
 import type { OrbRule } from "../../tooling/src/eslint/syntax.ts";
-import { WORKSPACE_MANIFEST } from "../../tooling/src/package-effects/index.ts";
+import { WORKSPACE_MANIFEST } from "../../tooling/src/floor/shared-facts/workspace.ts";
 
 export const LINKS = ["workspace", "dependency"] as const;
 export type Link = (typeof LINKS)[number];

@@ -5,10 +5,11 @@
 //   index door: the domain-tier rules judge a use edge by the ports file it names.
 
 import { INFERENCE_AREAS } from "./inference-tiers.ts";
+import { SERVER_TIERS } from "./placement.ts";
 
 /** The grouping directories under each package's `src`; `*` makes every top directory a grouping one. */
 export const GROUPING_DIRS = {
-  server: ["entry", "transport", "domain", "ports", "infra", "foundation", "primitives"],
+  server: SERVER_TIERS,
   inference: INFERENCE_AREAS.grouping,
   client: ["features"],
   ui: ["*"],

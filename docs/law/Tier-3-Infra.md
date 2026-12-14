@@ -88,7 +88,7 @@ NOT owned: identity RESOLUTION + the `users` upsert (→ `domain/sessions`); the
 
 > **infra reaches DOWN (foundation, kit, contracts) only. A domain import FROM infra source is RED. A `@orb/db` import from infra is RED.** Domains consume infra through handles injected at `entry/`; db-dependent steps arrive injected IN.
 
-The proof is `infra/auth`: it verifies forwarded JWTs yet imports neither `domain/sessions` nor `@orb/db` — the verifier arrives via `ResolveDeps` (`verifyForwardJwt`), wired at the seam. The OIDC PKCE/state transaction is a DB read, so its store stays with the entry routes (`OidcRoutesDeps`, `packages/server/src/entry/http/auth-routes.ts`). Same pattern for storage (the `assets` row upsert is the domain's, around `cas.putBytes`) and crypto (key from entry, AAD from the domain). *Enforcement: dep-cruiser `infra-below-domain` + `infra-no-db`.*
+The proof is `infra/auth`: it verifies forwarded JWTs yet imports neither `domain/sessions` nor `@orb/db` — the verifier arrives via `ResolveDeps` (`verifyForwardJwt`), wired at the seam. The OIDC PKCE/state transaction is a DB read, so its store stays with the entry routes (`OidcRoutesDeps`, `packages/server/src/entry/http/auth-routes.ts`). Same pattern for storage (the `assets` row upsert is the domain's, around `cas.putBytes`) and crypto (key from entry, AAD from the domain). *Enforcement: dep-cruiser `server-infra-below-ports` + `infra-no-db`.*
 
 Composition asymmetry: storage/crypto/network/image are *called by* domains via injected handles; `infra/auth` is *composed at the seam* and has its verification deps injected *into* it. All obey the same physics.
 
@@ -150,7 +150,7 @@ Composition asymmetry: storage/crypto/network/image are *called by* domains via 
 
 ## Invariants
 
-1. **infra reaches DOWN only — no domain import, no `@orb/db` import.** *(dep-cruiser `infra-below-domain` + `infra-no-db`; the oidc-store's db import is why it lives in `domain/sessions`.)*
+1. **infra reaches DOWN only — no domain import, no `@orb/db` import.** *(dep-cruiser `server-infra-below-ports` + `infra-no-db`; the oidc-store's db import is why it lives in `domain/sessions`.)*
 2. **Verification deps are INJECTED (`ResolveDeps`), never imported; the cookie→user step is the seam's direct `sessions.validate` call, never an infra port (D40).** *(compile-time + `infra-no-db`.)*
 3. **`ResolvedIdentity` carries NO `userId`.** *(compile-time; the seam adds it when building `Principal`.)*
 4. **`MODE_RESOLVERS` is exhaustive over `AuthConfig["mode"]`.** *(mapped-type `Record` — a missing case fails `tsc`.)*

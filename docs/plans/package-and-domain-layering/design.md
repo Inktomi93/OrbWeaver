@@ -50,9 +50,10 @@ Independent and fit any gap: 5132 (doors in every package), 5161 (the inference 
 
 - `docs/law/Core-0-Architecture-and-Structure.md` §1 to §4.
 - D367 (`docs/adr/0367-an-op-or-port-type-two-server-domains-read-lives-in-the-ports-tier.md`): op homes in the server ports tier.
-- `.dependency-cruiser.ts`: the generated `domain-tier-*` and `ports-file-*` rules, `domain-no-cross-feature`, `domain-contract-types-only`, and the server layer rules `server-primitives-reaches-up-to-nothing`, `foundation-reaches-up-to-nothing`, `infra-below-domain`, `domain-below-drivers`, `transport-below-entry`.
-- `tooling/src/floor/shared-facts/domain-tiers.ts` (the table and each tier's `enforced` flag), `placement.ts` (`SERVER_TIERS`), `module-shapes.ts`, `inference-tiers.ts`.
+- `.dependency-cruiser.ts`: the generated `domain-tier-*` and `ports-file-*` rules, `domain-no-cross-feature`, `domain-contract-types-only`, and the cake families it generates from shared facts: `<package>-cake`, `repo-*`, `server-*`, `entry-*`, `inference-backends-*`, `ui-*`, `contracts-*`, `db-*`, `folder-cycle-*` and `instability-*`.
+- `tooling/src/floor/shared-facts/domain-tiers.ts` (the table and each tier's `enforced` flag), `placement.ts` (`SERVER_TIERS`, `SERVER_ENTRY_LAYERS`), `packages.ts` (`PACKAGE_CAKE`, `PACKAGE_BRIDGES`, `REPO_LAYERS`), `package-layers.ts`, `cake-areas.ts`, `workspace.ts`, `module-shapes.ts`, `inference-tiers.ts`.
 - The compose census: `tooling/src/unwired/scans/shapes/compose-edges.ts`, run as `pnpm unwired all --lenses=shapes`.
+- The folder instability census: `pnpm depcruise:metrics`, which writes dependency-cruiser's metrics report to `reports/depcruise-metrics.txt`.
 - Items 5170 (contracts order), 5174 (composition in `service.ts`), 5176 (what contracts holds), 5179 (where shared server logic lives), 5164 (entry folder loops), 5486 (every move held), 5489 (one home for layout facts).
 
 ## Test plan

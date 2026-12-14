@@ -24,7 +24,7 @@ NOT owned: the AppSettings floor-merge (→ `domain/settings` `effective-config/
 
 ## The defining invariant — foundation reaches UP to NOTHING
 
-Foundation imports only `@orb/kit`, `@orb/contracts`, `@orb/db` (lower packages) and within-tier siblings. A `foundation → domain` or `foundation → infra` import is RED (dep-cruiser `foundation-reaches-up-to-nothing`). An up-stack constant it needs lives in a lower package and is imported DOWN (e.g. `DEFAULT_*_MODEL_ID` in `@orb/contracts/connection`).
+Foundation imports only `@orb/kit`, `@orb/contracts`, `@orb/db` (lower packages) and within-tier siblings. A `foundation → domain` or `foundation → infra` import is RED (dep-cruiser `server-foundation-below-infra`). An up-stack constant it needs lives in a lower package and is imported DOWN (e.g. `DEFAULT_*_MODEL_ID` in `@orb/contracts/connection`).
 
 Upward pressures resolve by **inversion of control**, never imports:
 
@@ -71,7 +71,7 @@ The DB probes need no port (`@orb/db` is a lower package). `wrapDbClient` is the
 ## Invariants
 
 1. **`foundation/env` is the ONLY `process.env` reader.** *(`orb/sole-env-reader` lint rule and Biome `noProcessEnv`.)*
-2. **Foundation reaches UP to nothing.** *(resolve-time deps + dep-cruiser `foundation-reaches-up-to-nothing`.)*
+2. **Foundation reaches UP to nothing.** *(resolve-time deps + dep-cruiser `server-foundation-below-infra`.)*
 3. **The `superRefine` boot-fatality holds.** *(test-time.)*
 4. **The best-effort audit write never throws to the caller; every `ALERT_EVERY`th drop warns.** *(test-time.)*
 5. **RP content never logged; redact + attr truncation hold.** *(lint + test-time.)*
