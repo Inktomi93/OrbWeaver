@@ -98,7 +98,7 @@ import { ATTRIBUTE_FILTER, DATASET, libraryNames, PLATFORM, PLAYWRIGHT, PLAYWRIG
 import { holds, meets, nameCount, selects } from "./patterns.ts";
 import { BARE_VARIANT_READ, DATA, NOT_SOURCE, SELECTOR_READ, SHEETS, VARIANT_READ } from "./selectors.ts";
 import { literalValues, productReader, testSource } from "./state.ts";
-import type { LensVisitor } from "./walk.ts";
+import type { LensVisitor, WalkRun } from "./walk.ts";
 import { LensWalk } from "./walk.ts";
 
 /** The DOM-hook buckets, in report order. */
@@ -219,6 +219,9 @@ interface Site {
   readonly value: readonly string[] | Expression | null;
 }
 
+/** The held-name passes, each a phase the heartbeat names. */
+export const HELD_PASSES = { names: "held-names", testIds: "held-test-ids", typed: "typed-values", filters: "held-filters" } as const;
+
 /** The kinds of held-name ask: a selector template, a test-id lookup, a script's name, a site's name, and the value a
  *  `data-testid` write holds. */
 export const ASK_KINDS = ["selector-template", "test-id-lookup", "script-name", "site-name", "test-id-value"] as const;
@@ -245,7 +248,7 @@ export interface HeldMeasures {
   }[];
 }
 
-const NO_COST: AskCost = { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0 };
+const NO_COST: AskCost = { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0, set: 0, rounds: 0 };
 const TOP_ASKS = 40;
 const HALF = 0.5;
 const P90 = 0.9;
@@ -287,8 +290,8 @@ export interface CollectedHooks {
 
 /** The hook sites of every program file, kept on the one walk of the merged program; the sheets and pages are read, and
  *  the held names followed, once the walk is done. */
-export const DOM_WALK = new LensWalk((world): LensVisitor<CollectedHooks> => {
-  const hooks = new Hooks(world);
+export const DOM_WALK = new LensWalk((world, run): LensVisitor<CollectedHooks> => {
+  const hooks = new Hooks(world, run);
   return { enter: (file) => hooks.fileVisit(file), done: () => settleHooks(world.root, hooks) };
 });
 
@@ -376,11 +379,14 @@ class Hooks {
   readonly #whole: { readonly node: StringLiteral | NoSubstitutionTemplateLiteral; readonly at: string; readonly world: World }[] = [];
 
   readonly #held: HeldTexts;
+  readonly #run: WalkRun;
 
-  constructor(world: NativeWorld) {
+  constructor(world: NativeWorld, run: WalkRun) {
     this.#world = world;
+    this.#run = run;
     this.#names = libraryNames(world);
     this.#held = new HeldTexts(world);
+    run.noted("held most at", () => this.#held.mostAt);
   }
 
   get followed(): number {
@@ -708,12 +714,12 @@ class Hooks {
       ...this.#scriptNames.map(({ node }) => node),
       ...this.#sites.flatMap((site) => (typeof site.name === "string" ? [] : [site.name])),
     ];
-    const answers = world.batch(asks.map((node) => this.#held.texts(node)));
+    const answers = this.#run.watched(HELD_PASSES.names, () => world.batch(asks.map((node) => this.#held.texts(node))));
     const textsOf = new Map<Expression, Texts>(asks.map((node, at) => [node, answers[at] ?? null]));
     const values = this.#sites.flatMap((site) => (isExpression(site.value) ? [{ value: site.value, testId: site.write && namesTestId(site, textsOf) }] : []));
     const held = values.filter(({ testId }) => testId).map(({ value }) => value);
     const typed = values.filter(({ testId }) => !testId).map(({ value }) => value);
-    const heldValues = world.batch(held.map((node) => this.#held.texts(node)));
+    const heldValues = this.#run.watched(HELD_PASSES.testIds, () => world.batch(held.map((node) => this.#held.texts(node))));
     for (const [at, node] of held.entries()) {
       textsOf.set(node, heldValues[at] ?? null);
     }
@@ -744,7 +750,7 @@ class Hooks {
   #readTyped(typed: readonly Expression[], textsOf: Map<Expression, Texts>): void {
     const world = this.#world;
     const values = world.batch(typed.map((node) => typedTexts(world, node)));
-    world.batch(typed.map((node) => this.#held.reachValue(node)));
+    this.#run.watched(HELD_PASSES.typed, () => world.batch(typed.map((node) => this.#held.reachValue(node))));
     for (const [at, node] of typed.entries()) {
       textsOf.set(node, values[at] ?? null);
     }
@@ -833,7 +839,7 @@ class Hooks {
   }
 
   #filterSites(): void {
-    const filters = this.#world.batch(this.#filterReads.map(({ node }) => this.#held.elements(node)));
+    const filters = this.#run.watched(HELD_PASSES.filters, () => this.#world.batch(this.#filterReads.map(({ node }) => this.#held.elements(node))));
     for (const [index, { node, at, world: reader }] of this.#filterReads.entries()) {
       const names = filters[index] ?? null;
       if (names === null) {
@@ -1146,7 +1152,7 @@ function codeFiles(dir: string): readonly string[] {
   return files;
 }
 
-// The names among `names` some installed dependency's own code writes, and how many of its files were read. A
+// The names among `names` some installed dependency's own code writes, and how many code files the dependencies list. A
 // dependency writes a name only as a whole token: a whole string (an attribute call's argument, a JSX key, a class), a
 // whole class in a class string, or a `dataset` member. A name inside a longer word is no spelling of it.
 function dependencySpelled(root: string, names: readonly string[]): { readonly spelled: ReadonlySet<string>; readonly files: number } {
@@ -1156,27 +1162,35 @@ function dependencySpelled(root: string, names: readonly string[]): { readonly s
   }
   const wanted = new Set(names);
   const take = (token: string): void => {
-    if (wanted.has(token)) {
+    if (wanted.delete(token)) {
       spelled.add(token);
     }
   };
   const files = dependencyDirs(root).flatMap(codeFiles);
   for (const path of files) {
-    const text = readFileSync(path, "utf8");
-    for (const match of text.matchAll(STRING)) {
-      const value = match[1] ?? match[2] ?? match[3] ?? "";
-      take(value);
-      for (const token of value.split(/\s+/u)) {
-        if (!token.startsWith(DATA)) {
-          take(token);
-        }
-      }
+    // a file can add only a name no earlier file spelled, so the read ends once every name is spelled
+    if (wanted.size === 0) {
+      break;
     }
-    for (const match of text.matchAll(SCRIPT_DATASET)) {
-      take(`${DATA}${kebab(match[1] ?? "")}`);
-    }
+    takeSpelled(readFileSync(path, "utf8"), take);
   }
   return { spelled, files: files.length };
+}
+
+// Each whole token a dependency file spells: a whole string, each class of a class string, each `dataset` member.
+function takeSpelled(text: string, take: (token: string) => void): void {
+  for (const match of text.matchAll(STRING)) {
+    const value = match[1] ?? match[2] ?? match[3] ?? "";
+    take(value);
+    for (const token of value.split(/\s+/u)) {
+      if (!token.startsWith(DATA)) {
+        take(token);
+      }
+    }
+  }
+  for (const match of text.matchAll(SCRIPT_DATASET)) {
+    take(`${DATA}${kebab(match[1] ?? "")}`);
+  }
 }
 
 const NAMESPACE: Text = { text: DATA, open: true };
@@ -1201,7 +1215,30 @@ function prefixed(text: Text): Text {
   };
 }
 
-const headed = (heads: ReadonlySet<string>, name: string): boolean => [...heads].some((head) => name.startsWith(head));
+// The heads among `heads` that `name` starts with: each of its own prefixes looked up, so the cost follows the name's
+// length, never the number of heads.
+function* headsOf<T>(heads: ReadonlyMap<string, T> | ReadonlySet<string>, name: string): Generator<string> {
+  for (let end = 0; end <= name.length; end += 1) {
+    const head = name.slice(0, end);
+    if (heads.has(head)) {
+      yield head;
+    }
+  }
+}
+
+const headed = (heads: ReadonlySet<string>, name: string): boolean => headsOf(heads, name).next().done !== true;
+
+// The fixed text every name a text can be starts with: a template's leading part, a plain text's own.
+function leadOf({ text, parts }: Text): string {
+  if (parts === undefined) {
+    return text;
+  }
+  const [first] = parts;
+  return typeof first === "string" ? first : "";
+}
+
+// Whether two texts' fixed leads leave room for one name: one lead starts the other. A cheap test before the automata.
+const leadsAgree = (a: string, b: string): boolean => a.startsWith(b) || b.startsWith(a);
 
 function ownerCssNames(root: string): ReadonlySet<string> {
   const text = readFileSync(join(root, OWNER_CSS_SURFACE), "utf8");
@@ -1211,16 +1248,14 @@ function ownerCssNames(root: string): ReadonlySet<string> {
 // The worlds that read a name, by the name itself or by a head a template leaves open.
 function readersOf(hooks: Hooks, name: string): ReadonlySet<World> {
   const worlds = new Set(hooks.reads.get(name));
-  for (const [head, readers] of hooks.readHeads) {
-    if (name.startsWith(head)) {
-      for (const world of readers) {
-        worlds.add(world);
-      }
+  for (const head of headsOf(hooks.readHeads, name)) {
+    for (const world of hooks.readHeads.get(head) ?? []) {
+      worlds.add(world);
     }
   }
   const exact: Text = { text: name, open: false };
   for (const { pattern, world } of hooks.readPatterns) {
-    if (holds(pattern, name)) {
+    if (name.startsWith(leadOf(pattern)) && holds(pattern, name)) {
       worlds.add(world);
     }
   }
@@ -1240,18 +1275,19 @@ function patternReaders(hooks: Hooks, pattern: Text): ReadonlySet<World> {
       worlds.add(world);
     }
   };
+  const lead = leadOf(pattern);
   for (const [name, readers] of hooks.reads) {
-    if (holds(pattern, name)) {
+    if (name.startsWith(lead) && holds(pattern, name)) {
       add(readers);
     }
   }
   for (const [head, readers] of hooks.readHeads) {
-    if (meets(pattern, { text: head, open: true })) {
+    if (leadsAgree(lead, head) && meets(pattern, { text: head, open: true })) {
       add(readers);
     }
   }
   for (const { pattern: read, world } of hooks.readPatterns) {
-    if (meets(pattern, read)) {
+    if (leadsAgree(lead, leadOf(read)) && meets(pattern, read)) {
       worlds.add(world);
     }
   }
@@ -1347,7 +1383,7 @@ function judgeTestIds(verdicts: Verdicts): void {
 }
 
 function judge(root: string, selectors: Selectors, hooks: Hooks, read: { readonly files: number; readonly sheets: number }): DomReport {
-  const classWritten = (name: string): boolean => hooks.tokens.has(name) || [...hooks.classHeads].some((head) => name.startsWith(head));
+  const classWritten = (name: string): boolean => hooks.tokens.has(name) || headed(hooks.classHeads, name);
   const unwrittenClasses = [...selectors.classes.keys()].filter((name) => !(SEALED_NAME.test(name) || classWritten(name)));
   const unwrittenAttributes = [...selectors.attributes.keys()].filter(
     (name) =>
@@ -1355,7 +1391,7 @@ function judge(root: string, selectors: Selectors, hooks: Hooks, read: { readonl
         SEALED_NAME.test(name) ||
         hooks.writes.get(name)?.values.has(ANY) === true ||
         headed(hooks.writeHeads, name) ||
-        hooks.writePatterns.some(({ pattern }) => holds(pattern, name))
+        hooks.writePatterns.some(({ pattern }) => name.startsWith(leadOf(pattern)) && holds(pattern, name))
       ),
   );
   const dependency = dependencySpelled(root, [...unwrittenClasses, ...unwrittenAttributes]);

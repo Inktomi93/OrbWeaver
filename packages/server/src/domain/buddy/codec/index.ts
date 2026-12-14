@@ -45,7 +45,6 @@ import {
   BUDDY_MOODS,
   BUDDY_PERSONALITY_MAX,
   BUDDY_PROPOSAL_KINDS,
-  BUDDY_REACTION_HISTORY_MAX,
   BUDDY_REACTION_LINE_MAX,
   BUDDY_REACTION_SOURCES,
   BUDDY_SNAPSHOT_KINDS,
@@ -54,7 +53,6 @@ import {
   BUDDY_TEMPERAMENTS,
   BUDDY_WORKSPACE_CAPS,
   buddyHatchFormSchema,
-  buddyLimitSchema,
   buddyPetSchema,
 } from "@orb/contracts/buddy";
 import { userIdSchema } from "@orb/contracts/identity";
@@ -228,6 +226,13 @@ type WireBody =
 
 // Bytes ride as base64 text; `fromWire` decodes them, so the schema checks the text and the value holds bytes.
 const base64Bytes = z.base64();
+
+/** How many reactions the buddy keeps; the oldest beyond this go. */
+export const BUDDY_REACTION_HISTORY_MAX = 30;
+
+export const buddyLimitSchema = z
+  .strictObject({ tokens: z.int().positive().nullable(), usd: z.number().positive().nullable() })
+  .refine((limit) => limit.tokens !== null || limit.usd !== null, { error: "set a token limit, a money limit or both" }) satisfies z.ZodType<BuddyLimit>;
 
 // A part's schema for a restore at `restoredAt`: every stamp the part carries is bounded by it, with the clock-skew
 // tolerance a backup from a box whose clock runs fast needs.

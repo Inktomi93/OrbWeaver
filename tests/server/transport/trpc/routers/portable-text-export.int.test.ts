@@ -1,11 +1,12 @@
 // @subject packages/server/src/transport/trpc/routers/persona.ts
 // @subject packages/server/src/transport/trpc/routers/regex.ts
 // @subject packages/server/src/transport/trpc/routers/world-info.ts
-import { personaBackupSchema } from "@orb/contracts/persona";
+
 import { portableTextFileSchema } from "@orb/contracts/portability";
 import { createRegexScriptSchema, portableRegexScriptSchema } from "@orb/contracts/regex";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
+import { personaBackupSchema } from "#server/domain/persona/codec/index.ts";
 
 test("persona download wrapper retains native backup contents and cannot export a stranger's persona", async ({ ownerCaller, otherCaller }) => {
   const persona = await ownerCaller.persona.create({ input: { name: "Owned export", description: "Only this owner's prose." } });

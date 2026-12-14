@@ -55,7 +55,7 @@
 // their floor withheld.
 
 import type { HandoffCardPair, MemoryItemKey, MemoryItemStrikeView, MemoryItemView, MemoryView, UnmatchedStrikeView } from "@orb/contracts/chat";
-import { memoryOffReason, memoryViewStatus, NO_HISTORY_FLOOR } from "@orb/contracts/chat";
+import { NO_HISTORY_FLOOR } from "@orb/contracts/chat";
 import type { BatchStmt } from "@orb/db/query";
 import type { CharacterId, ChatId, MessageId, UserId } from "@orb/kit/ids";
 import type { ResolvedStrike, StrikeMatch } from "@orb/kit/recall";
@@ -66,6 +66,7 @@ import { loadParticipants } from "#src/domain/chat/persistence/participants-read
 import { loadMaxMessageSeq } from "#src/domain/chat/persistence/queries.ts";
 import { loadPresentHostUserId } from "#src/domain/chat/persistence/reactions.ts";
 import { classifyParticipant } from "#src/domain/chat/substrate/participant-actor.ts";
+import { memoryOffReason, memoryViewStatus } from "../substrate/memory-view.ts";
 import { resolveCfg } from "./constants.ts";
 import { sliceBlocks } from "./generate/substrate/transcript.ts";
 import { loadIngestSlotIds } from "./persistence/queries.ts";

@@ -1,5 +1,6 @@
-import type { Principal, ResolveHostPrincipalOp } from "@orb/contracts/identity";
+import type { Principal } from "@orb/contracts/identity";
 import type { PluginId, UserId } from "@orb/kit/ids";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
 import type { ImportCharacterResult } from "./results.ts";
 import type { ImportContext } from "./service.ts";
 

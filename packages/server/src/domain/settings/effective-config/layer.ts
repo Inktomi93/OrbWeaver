@@ -5,17 +5,17 @@
 import type { HtmlTrustStep } from "@orb/contracts/chat";
 import type { AuthMode } from "@orb/contracts/identity";
 import type { AppSettings, EffectiveAppConfig, RateLimits, ResolvedRateLimits } from "@orb/contracts/settings";
+import { PROMPT_CACHE_MIN_DEPTH_FLOOR } from "@orb/contracts/settings";
+import { DATABANK_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
+import { MS_PER_DAY } from "@orb/kit/time";
+import type { SettingsEnvFloor } from "../contract/service.ts";
 import {
   DEFAULT_BUDDY_ENABLED,
   DEFAULT_BUDDY_IDLE_CEILING_MINUTES,
   DEFAULT_DISCREET_LOGIN,
   DEFAULT_LOCAL_MULTI_USER,
   DEFAULT_MAX_IMAGE_BYTES,
-  PROMPT_CACHE_MIN_DEPTH_FLOOR,
-} from "@orb/contracts/settings";
-import { DATABANK_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
-import { MS_PER_DAY } from "@orb/kit/time";
-import type { SettingsEnvFloor } from "../contract/service.ts";
+} from "../substrate/index.ts";
 
 // Born-in-DB floors (no env var; only an admin override moves them).
 const FORBID_EXTERNAL_MEDIA_FLOOR = true;

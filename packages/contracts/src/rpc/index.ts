@@ -6,9 +6,6 @@ import { z } from "zod";
 /** Maximum procedure calls in one HTTP request; client splitting and server admission share this value. */
 export const TRPC_BATCH_MAX_ITEMS = 22;
 
-/** Maximum encoded URL characters passed to the HTTP batch link, measured with the relative API base. */
-export const TRPC_BATCH_MAX_URL_LENGTH = 1334;
-
 // A modelled subscription fault is terminal data, not an instruction to retry the source.
 const subscriptionErrorFrameSchema = z.strictObject({
   __subscriptionError: z.literal(true),
@@ -18,11 +15,6 @@ const subscriptionErrorFrameSchema = z.strictObject({
 
 /** The transport can retain its native code vocabulary while clients consume the string wire field. */
 export type SubscriptionErrorFrame<Code extends string = string> = Readonly<z.infer<typeof subscriptionErrorFrameSchema>> & { readonly code: Code };
-
-/** Tells a subscription's terminal error frame from a data frame. Every consumer narrows through this, so the sentinel key has one spelling. */
-export function isSubscriptionErrorFrame(frame: unknown): frame is SubscriptionErrorFrame {
-  return typeof frame === "object" && frame !== null && "__subscriptionError" in frame && frame.__subscriptionError === true;
-}
 
 // The page directions TanStack Query hands an infinite query's page function.
 const INFINITE_QUERY_DIRECTIONS = ["forward", "backward"] as const;
@@ -48,3 +40,8 @@ export const trackedEventIdShape = {
 
 /** The acknowledgement a procedure returns when the write itself is the whole answer. */
 export const okResultSchema = z.strictObject({ ok: z.literal(true) });
+
+/** Tells a subscription's terminal error frame from a data frame. Every consumer narrows through this, so the sentinel key has one spelling. */
+export function isSubscriptionErrorFrame(frame: unknown): frame is SubscriptionErrorFrame {
+  return typeof frame === "object" && frame !== null && "__subscriptionError" in frame && frame.__subscriptionError === true;
+}

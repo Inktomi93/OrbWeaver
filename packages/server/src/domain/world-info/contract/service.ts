@@ -5,8 +5,6 @@
 // The chat scope is membership-scoped (D18 — no chats.ownerId); its guards (requireChatHost/Member) and
 // emit (emitWiEvent) arrive as injected ops from chat's own guards/bus, wired at the composition root.
 
-import type { RequireHostOp, RequireParticipantOp, ResolveChatHostOp } from "@orb/contracts/chat";
-import type { EmitDomainEvent } from "@orb/contracts/events";
 import type { Principal } from "@orb/contracts/identity";
 import type { PortableFile } from "@orb/contracts/portability";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
@@ -25,6 +23,9 @@ import type { Db } from "@orb/db";
 import type { ChatId, WorldBookId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring } from "#foundation/observability";
+import type { EmitDomainEvent } from "#src/ports/assets.ts";
+import type { RequireHostOp, ResolveChatHostOp } from "#src/ports/regex.needs.ts";
+import type { RequireParticipantOp } from "#src/ports/tag.needs.ts";
 import type { ImportWorldBookOutcome, WorldInfoImportContext } from "./import.ts";
 import type {
   ApplyEntryOrderParams,

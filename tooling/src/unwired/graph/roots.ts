@@ -359,19 +359,27 @@ const isTargetList = (target: ExportTarget): target is readonly ExportTarget[] =
 // knip's population: a file belongs to the deepest workspace that holds it, and to its project when the workspace's
 // `project` globs include it (a workspace with none takes knip's default, every source file).
 function projectMembership(root: string, view: KnipView): (file: string) => boolean {
+  // each workspace's globs split into its includes and its `!` excludes once, not per file asked
   const projects = Object.entries(view.workspaces)
-    .map(([name, workspace]) => ({ dir: relative(root, resolve(root, name)), patterns: list(workspace.project).map((pattern) => pattern.replace(/!$/u, "")) }))
+    .map(([name, workspace]) => {
+      const globs = list(workspace.project).map((pattern) => pattern.replace(/!$/u, ""));
+      return {
+        dir: relative(root, resolve(root, name)),
+        every: globs.length === 0,
+        includes: globs.filter((pattern) => !pattern.startsWith(PRODUCTION_MARK)),
+        excludes: globs.filter((pattern) => pattern.startsWith(PRODUCTION_MARK)).map((pattern) => pattern.slice(1)),
+      };
+    })
     .sort((a, b) => b.dir.length - a.dir.length);
   return (file: string): boolean => {
     const owner = projects.find(({ dir }) => dir === "" || file.startsWith(`${dir}/`));
     if (owner === undefined) {
       return false;
     }
-    if (owner.patterns.length === 0) {
+    if (owner.every) {
       return true;
     }
     const inner = owner.dir === "" ? file : relative(owner.dir, file);
-    const included = owner.patterns.filter((pattern) => !pattern.startsWith(PRODUCTION_MARK)).some((pattern) => matchesGlob(inner, pattern));
-    return included && !owner.patterns.filter((pattern) => pattern.startsWith(PRODUCTION_MARK)).some((pattern) => matchesGlob(inner, pattern.slice(1)));
+    return owner.includes.some((pattern) => matchesGlob(inner, pattern)) && !owner.excludes.some((pattern) => matchesGlob(inner, pattern));
   };
 }

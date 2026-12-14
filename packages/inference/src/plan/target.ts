@@ -3,9 +3,10 @@
 // features, so two servers on one wire that state different carriers each get their own target.
 
 import type { StructuredVehicle } from "@orb/contracts/inference";
-import { acceptsNamedToolChoice, acceptsNoneToolChoice, acceptsRequiredToolChoice, effectiveStructuredLimits } from "@orb/contracts/inference";
 import type { Resolved } from "../contract/resolved.ts";
 import type { StructuredTarget } from "../contract/structured.ts";
+import { acceptsNamedToolChoice, acceptsNoneToolChoice, acceptsRequiredToolChoice } from "./reads.ts";
+import { effectiveStructuredLimits } from "./wire-limits.ts";
 
 /** The structured target of a resolved connection. A non-generation model has no vehicle. */
 export function structuredTargetOf(connection: Pick<Resolved, "features" | "capability">): StructuredTarget {

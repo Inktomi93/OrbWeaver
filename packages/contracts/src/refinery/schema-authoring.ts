@@ -71,7 +71,7 @@ const RENDER_HINT_GROUP_MAX = 64;
 /** A hint `label` (display text — roomier than an identifier, still one line). */
 const RENDER_HINT_LABEL_MAX = 120;
 
-const renderHintSchema = z.strictObject({
+export const renderHintSchema = z.strictObject({
   role: z.enum(RENDER_HINT_ROLES).optional(),
   tone: z.record(z.string().max(REFINERY_SCHEMA_NAME_MAX), z.enum(RENDER_HINT_TONES)).optional(),
   group: z.string().max(RENDER_HINT_GROUP_MAX).optional(),
@@ -79,17 +79,6 @@ const renderHintSchema = z.strictObject({
   chart: z.enum(["bars", "radar"]).optional(),
 });
 export type RenderHint = z.infer<typeof renderHintSchema>;
-
-/** Read a node's hint the HEALING way (the render-side posture): a malformed hint is `null`, never a
- *  render failure — the save belt is where malformed hints REFUSE. */
-export function renderHintOf(node: Record<string, unknown>): RenderHint | null {
-  const raw = node[RENDER_HINT_KEY];
-  if (raw === undefined) {
-    return null;
-  }
-  const parsed = renderHintSchema.safeParse(raw);
-  return parsed.success ? parsed.data : null;
-}
 
 // ── the document belt ───────────────────────────────────────────────────────────────────────────────────
 

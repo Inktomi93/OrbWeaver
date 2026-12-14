@@ -80,10 +80,6 @@ const GROUP_COPY: Readonly<Record<NotificationDeliveryGroupId, { readonly label:
 /** The section id of one kind group in the config-section registry. */
 export type NotificationSectionId = `notification-delivery-${NotificationDeliveryGroupId}`;
 
-export function notificationSectionId(id: NotificationDeliveryGroupId): NotificationSectionId {
-  return `notification-delivery-${id}`;
-}
-
 /** The leaf id of one kind's row, also its search id and its row address. */
 export function notificationLeafId(type: NotificationType): string {
   return `delivery-${type}`;

@@ -1,6 +1,7 @@
-import type { Principal, ResolveHostPrincipalOp, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { AdmittedFunder } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
 import type { BundleImportDeps, BundleImportReport, StagedBundleImportDeps } from "./bundle.ts";
 import type { ImportReport } from "./results.ts";
 import type { ImportWorkloadDeps, SettleImportMemory } from "./workloads.ts";

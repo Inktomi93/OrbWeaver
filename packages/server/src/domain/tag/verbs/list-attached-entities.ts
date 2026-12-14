@@ -1,9 +1,10 @@
 // Reach returns only destinations authorized by their owning domains.
-import { TAG_REACH_PREVIEW_LIMIT } from "@orb/contracts/tag";
+
 import { DomainForbiddenError, DomainNotFoundError } from "@orb/kit/errors";
 import { TagNotFoundError } from "../contract/errors.ts";
 import type { TagContext, TagService } from "../contract/service.ts";
 import { listAdoptedTargetRefs, loadOwnedTag } from "../persistence/queries.ts";
+import { TAG_REACH_PREVIEW_LIMIT } from "../substrate/index.ts";
 
 export function createListAttachedEntities(ctx: TagContext): TagService["listAttachedEntities"] {
   return async ({ principal, tagId, targetType }) => {

@@ -4,18 +4,11 @@
 
 import type { TreeImportCaps, TreeImportPlan } from "@orb/client/data";
 import { importTree, planServedFolderImport, relativePathOf, skippedByReason } from "@orb/client/data";
+import { treeUploadFixedFramingBytes, treeUploadPartFramingBytes } from "@orb/client/lib";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { PersonaCollisionChoices, StProfileHandledEntry } from "@orb/contracts/import";
-import {
-  admitTreeBatch,
-  importStartedSchema,
-  ST_SECRETS_FILE,
-  ST_SETTINGS_FILE,
-  stProfileEntryDisposition,
-  treeUploadFixedFramingBytes,
-  treeUploadPartFramingBytes,
-} from "@orb/contracts/import";
+import { admitTreeBatch, importStartedSchema, ST_SECRETS_FILE, ST_SETTINGS_FILE, stProfileEntryDisposition } from "@orb/contracts/import";
 import type { PortableKind } from "@orb/contracts/portability";
 import { PORTABLE_DIRECTORIES, PORTABLE_IMPORT_ORDER } from "@orb/contracts/portability";
 import { DEFAULT_UPLOAD_CAPS } from "@orb/contracts/uploads";

@@ -25,7 +25,6 @@
 // replaces the whole draft during render. During the close the seed is already cleared, so an absent seed renders a
 // neutral rest state with Generate off rather than a crash (the modal is a shell singleton — it can paint mid-close).
 
-import { viewerGalleryCharacter } from "@orb/contracts/chat";
 import type { GeneratePicturePrompt, PromptTemplateMode, SizePresetName } from "@orb/contracts/imagery";
 import { EXTRACTION_MODES, isPortraitMode, MIN_IMAGE_COUNT } from "@orb/contracts/imagery";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
@@ -41,7 +40,7 @@ import type { inferOutput } from "@trpc/tanstack-react-query";
 import { useId, useRef, useState } from "react";
 import type { Trpc } from "#data";
 import { roomRosterOptions, useGatedQuery, useInvalidation, useOfferedSizePresets, useTRPC } from "#data";
-import { IMAGE_MODE_LABELS, rethrowUnlessTrpcFailure, useFocusOnSwap, viewerTimeZone } from "#lib";
+import { IMAGE_MODE_LABELS, rethrowUnlessTrpcFailure, useFocusOnSwap, viewerGalleryCharacter, viewerTimeZone } from "#lib";
 import type { ImagineSeed, ModalCommit } from "#state";
 import { closeModal, holdRoomForSend, useImagineSeed } from "#state";
 import { DoubleSpendNotice, GeneratingNotice, PendingLine, RoomPicturesNote } from "../components/imagine-body.tsx";

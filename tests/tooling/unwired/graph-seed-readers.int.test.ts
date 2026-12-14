@@ -6,6 +6,7 @@ import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
 import { graphScan, LIB, labelsIn, plantedKnip } from "./_planted.ts";
 
+const CONTRACT = "packages/server/src/entry/contract/services.ts";
 const COMPOSE = "packages/server/src/entry/compose/services.ts";
 const REPORT = "packages/server/src/entry/compose/report.ts";
 const SEED = "tooling/src/seed/ops/chat.ts";
@@ -26,12 +27,15 @@ const WITH_TOOLING = {
 test("a seed read credits the composition root's background join and nothing else", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
     ...WITH_TOOLING,
-    [COMPOSE]: [
+    [CONTRACT]: [
       "export interface ServicesResult {",
       "  readonly settleBackground: () => Promise<void>;",
       "  readonly detach: () => void;",
       "  readonly ingest: () => void;",
       "}",
+    ].join("\n"),
+    [COMPOSE]: [
+      'import type { ServicesResult } from "../contract/services.ts";',
       "export const createServices = (): ServicesResult => ({ settleBackground: async () => undefined, detach: () => undefined, ingest: () => undefined });",
     ].join("\n"),
     [REPORT]: [
@@ -55,7 +59,7 @@ test("a seed read credits the composition root's background join and nothing els
     ].join("\n"),
   });
   const rows = MEMBER_BUCKETS.flatMap((bucket) =>
-    [COMPOSE, REPORT].flatMap((file) => labelsIn(scan, bucket, file).map((label) => `${bucket} ${label.split("  ")[0] ?? label}`)),
+    [CONTRACT, REPORT].flatMap((file) => labelsIn(scan, bucket, file).map((label) => `${bucket} ${label.split("  ")[0] ?? label}`)),
   );
   expect(rows.toSorted()).toEqual(["member-write-only Report.hidden", "member-write-only ServicesResult.detach", "member-write-only ServicesResult.ingest"]);
 });

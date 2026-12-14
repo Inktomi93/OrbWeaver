@@ -18,7 +18,7 @@ import {
   DOMAIN_TRIGGER_TYPES,
   RULE_PRESET_IDS,
 } from "@orb/contracts/automation";
-import { BUDDY_OFFERED_TRIGGERS, BUDDY_REFUSAL_SUBJECT, buddyRuleProposalFieldSchemas, buddySettingsReference } from "@orb/contracts/buddy";
+import { BUDDY_OFFERED_TRIGGERS, BUDDY_REFUSAL_SUBJECT } from "@orb/contracts/buddy";
 import type { AgentAction, Principal, UserRole } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
@@ -43,6 +43,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { TOOL_RESULT_CHARS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { buddyRuleProposalFieldSchemas, buddySettingsReference } from "#server/domain/buddy/substrate/index.ts";
 import { requireSettingsPlaced } from "#server/domain/buddy/verbs/expert-tools.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";

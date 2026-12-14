@@ -1,4 +1,4 @@
-// Curated capability rows — openai. Re-parsed at load through `capabilityOverrideSchema`, the schema plugin and admin rows use.
+// Curated capability rows — openai. Re-parsed at load through `capabilityOverrideSchema`, the schema the curated and measured row modules and the serving-tag overlays parse through.
 // File order is composition order: a later row refines an earlier one.
 
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";

@@ -3,19 +3,12 @@
 // @subject packages/server/src/primitives/embedding-generation/binding.ts
 
 import { ownFunderOf } from "@orb/contracts/identity";
-import {
-  BUILT_IN_EMBED_DIMS,
-  CUSTOM_OPENAI_PROVIDER_ID,
-  ENCODER_IDENTITY_NO_API,
-  embedDtypeOf,
-  embedSpaceOf,
-  LOCAL_LIGHT_SEED_ROWS,
-  modelIdSchema,
-} from "@orb/contracts/inference";
+import { BUILT_IN_EMBED_DIMS, CUSTOM_OPENAI_PROVIDER_ID, ENCODER_IDENTITY_NO_API, LOCAL_LIGHT_SEED_ROWS, modelIdSchema } from "@orb/contracts/inference";
 import { userConnections } from "@orb/db";
 import { readSeedAvatar, SEED_MANIFEST } from "@orb/default-content";
 import type { LocalLightModelCache } from "@orb/inference";
 import { NoConnectionError, supportsManagedCompaction } from "@orb/inference";
+import { embedSpaceOf } from "@orb/kit/ids";
 import { createResolveEmbeddingConnection } from "@orb/server/domain/embeddings";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -27,6 +20,7 @@ import {
   SECRET_BOX_TEST_KEY,
   withheldTable,
 } from "@orb/testkit/node/composed";
+import { embedDtypeOf } from "#contracts/inference/capability/reads.ts";
 
 test("runtime operation capabilities retain stateful chat and concrete embedding route behavior", async () => {
   await using root = await createServerHarness({ secretBoxKey: SECRET_BOX_TEST_KEY });

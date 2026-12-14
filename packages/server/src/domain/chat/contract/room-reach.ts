@@ -1,10 +1,11 @@
 import type { LiveOnlyChatBusEvent, RoomEntityKind } from "@orb/contracts/chat";
-import type { CaptureDatabankRoomReachOp } from "@orb/contracts/databank";
 import type { DomainEvent } from "@orb/contracts/events";
-import type { CapturePersonaRoomReachOp } from "@orb/contracts/persona";
-import type { CaptureRegexRoomReachOp, ResolveRegexScriptRoomsOp } from "@orb/contracts/regex";
 import type { CharacterId, ChatId, DocumentId, PersonaId, RegexScriptId, UserId, WorldBookId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
+import type { CaptureDatabankRoomReachOp } from "#src/ports/databank.needs.ts";
+import type { CapturePersonaRoomReachOp } from "#src/ports/persona.needs.ts";
+import type { CaptureRegexRoomReachOp } from "#src/ports/regex.needs.ts";
+import type { ResolveRegexScriptRoomsOp } from "#src/ports/regex.ts";
 
 /** Reach is keyed by the entity's identity; the live event never carries that identity. */
 export interface RoomEntityIdOf {

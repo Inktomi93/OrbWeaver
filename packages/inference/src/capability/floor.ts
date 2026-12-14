@@ -28,9 +28,11 @@ import type {
   ResolvedRouteFeatures,
   ToolChoiceForm,
 } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, ESTIMABLE_TURNS, isTurnSuggestion, refusedToolCells, TOOL_CHOICE_CELLS, TURNS_FLOOR } from "@orb/contracts/inference";
+import { ESTIMABLE_TURNS, isTurnSuggestion, TURNS_FLOOR } from "@orb/contracts/inference";
 import type { LeafPick, ServedWindow, ServerToolChoice } from "../contract/capability.ts";
 import { LEAF_PICKS } from "../contract/capability.ts";
+import { refusedToolCells, TOOL_CHOICE_CELLS } from "./features.ts";
+import { acceptsAssistantPrefill } from "./reads.ts";
 import type { CapabilityRecord, Restatement } from "./record.ts";
 import { winnerAt } from "./record.ts";
 

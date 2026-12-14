@@ -2,7 +2,6 @@
 // so a host who left the room or was disabled since the sweep planned stops the write before it spends.
 
 import { createCharacterSchema } from "@orb/contracts/character";
-import type { MemoryDigestInput, StoreSegmentParams } from "@orb/contracts/chat";
 import { ownFunderOf } from "@orb/contracts/identity";
 import { createMemoryEmbeddingOps } from "@orb/server/domain/embeddings";
 import { sha256Hex } from "@orb/server/primitives/content-hash";
@@ -21,6 +20,7 @@ import {
   seedInvitedChatParticipant,
 } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
+import type { MemoryDigestInput, StoreSegmentParams } from "#server/ports/chat.needs.ts";
 
 const corpusProvider = (): ReturnType<typeof createCorpusProviderExecution> =>
   createCorpusProviderExecution({

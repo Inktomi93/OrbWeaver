@@ -4,7 +4,7 @@
 // the floor) and squash system notes (a Switch bound to `params.advanced.squashSystemMessages`).
 
 import type { GenerationRead, RoleHandling, UserRoleHandling } from "@orb/contracts/inference";
-import { isStricterRoleHandling, isTurnEstimated, ROLE_HANDLING, USER_ROLE_HANDLING, userRoleHandlingOptions } from "@orb/contracts/inference";
+import { isStricterRoleHandling, isTurnEstimated, ROLE_HANDLING, USER_ROLE_HANDLING } from "@orb/contracts/inference";
 import { Badge } from "@orb/ui/badge";
 import { Field } from "@orb/ui/field";
 import { Row, Section } from "@orb/ui/layout";
@@ -18,6 +18,7 @@ import type { AppFormInstance } from "#forms/editor";
 import { CLEAR_VALUE, clearItem } from "#forms/editor";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import { MODEL_DEFAULT_LABEL } from "../lib/preset-names.ts";
+import { userRoleHandlingOptions } from "../lib/reads.ts";
 
 type AssemblyForm = AppFormInstance<PresetEditorValues>;
 

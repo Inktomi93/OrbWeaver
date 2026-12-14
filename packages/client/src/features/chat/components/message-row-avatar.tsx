@@ -1,7 +1,6 @@
 // The row's identity art: the gutter chip, ripple's welded portrait and the full-size view they open. Apart from
 // message-row-parts.tsx; pure (args) => ReactElement like its sibling.
 
-import { blobPortraitUrl } from "@orb/contracts/assets";
 import type { MessageView } from "@orb/contracts/chat";
 import type { AppearanceSettings } from "@orb/contracts/settings";
 import { initialsFor } from "@orb/kit/initials";
@@ -10,6 +9,7 @@ import type { ReactElement } from "react";
 import { viewImageActionName } from "#lib";
 import type { ArtViewer } from "../hooks/art-viewer-context.tsx";
 import { artRequestWidth } from "../lib/art-decorations.ts";
+import { blobPortraitUrl } from "../lib/assets.ts";
 import type { RowAttribution } from "../lib/attribution.ts";
 import { messageNumberLabel } from "../lib/message-readout.ts";
 import type { RowSkin } from "../lib/message-row-variants.ts";

@@ -5,7 +5,7 @@
 
 import { spawn } from "node:child_process";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_REFUSAL_CODE, pluginManifestSchema } from "@orb/contracts/plugin";
+import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { messages, messageVariants } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -14,6 +14,7 @@ import { expect, test } from "@orb/testkit/node";
 import { makePluginBundle } from "@orb/testkit/node/composed";
 import { seedInstalledPluginRows, seedPluginGrantRows } from "@orb/testkit/node/rows";
 import { eq } from "drizzle-orm";
+import { PLUGIN_REFUSAL_CODE } from "#contracts/plugin/refusal-codes.ts";
 import { textRoom } from "../scenario-physical.ts";
 
 type Room = Awaited<ReturnType<typeof textRoom>>;

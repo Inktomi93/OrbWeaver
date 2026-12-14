@@ -1,7 +1,7 @@
 // Undo and revert of a private continuation round-trip the stored variant: its content, tool calls and the
 // continuationTools metadata, while the member projection never shows the hidden part.
 // @subject packages/server/src/domain/chat/verbs/turn.ts
-// @subject packages/contracts/src/chat/member-projection.ts
+// @subject packages/server/src/domain/chat/substrate/member-projection.ts
 
 import { messageVariants } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";

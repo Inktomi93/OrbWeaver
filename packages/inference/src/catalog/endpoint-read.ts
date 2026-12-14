@@ -3,10 +3,11 @@
 // does not answer it still lists, the reason goes to `warn`, and the facts stay unreported.
 
 import type { GenerationInputModality } from "@orb/contracts/inference";
-import { parseModalities, WIRE } from "@orb/contracts/inference";
+import { WIRE } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { z } from "zod";
 import { authHeaders, deadlineSignal, fetchJson, SERVER_READ_TIMEOUT_MS, scrubbedText, serverRootOf } from "#backends/http";
+import { parseModalities } from "#capability";
 import { ownText } from "#contract";
 import { sameModel } from "#identity";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";

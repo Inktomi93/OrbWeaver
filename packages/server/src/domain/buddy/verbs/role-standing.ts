@@ -2,8 +2,8 @@
 // of D60's switches can turn off between a bind and the next resolve. The connection domain asks it through its own
 // `buddyRoleStanding` op; the composition root only binds this to it.
 
-import type { BuddyRoleStanding } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
+import type { BuddyRoleStanding } from "#src/ports/connection.ts";
 import type { BuddyContext } from "../contract/service.ts";
 
 export function createBuddyRoleStanding(

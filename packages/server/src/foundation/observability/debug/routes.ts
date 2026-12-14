@@ -33,7 +33,7 @@ import type {
   WireCapturesResponse,
   WireOutcomesResponse,
 } from "@orb/contracts/debug";
-import { WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES, WIRE_CAPTURE_SCOPE_ROUTES, WIRE_CAPTURES_ROUTE, wireCaptureArmInputSchema } from "@orb/contracts/debug";
+import { WIRE_CAPTURE_SCOPE_ROUTES, WIRE_CAPTURES_ROUTE } from "@orb/contracts/debug";
 import { userIdSchema } from "@orb/contracts/identity";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { ChatRunnerEvent } from "@orb/inference";
@@ -48,6 +48,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { diagnosticsPostureInput, diagnosticsPostureWarnings, resolveDiagnosticsPosture } from "#foundation/env/record";
 import { versionIdentity } from "#foundation/version";
+import { WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES, wireCaptureArmInputSchema } from "#primitives/debug";
 import type { DebugAuthOptions, DebugRoutesOptions } from "../contract/debug.ts";
 import type { Logger } from "../contract/logging.ts";
 import type { WireCaptureFilter, WireOutcome } from "../contract/wire-capture.ts";

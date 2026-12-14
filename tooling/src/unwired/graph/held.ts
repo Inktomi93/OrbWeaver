@@ -13,10 +13,10 @@
 // - a function a record holds is also called through the record by a computed key, and a function a browser driver
 //   runs in the page (`evaluate`) is handed the driver call's second argument as its last parameter.
 //
-// A walk ends on its seen-set, never on a depth (Walk). A literal a walk reaches is marked reached, whether or not a
+// A walk ends when its strongly connected sets settle, never on a depth (Walk). A literal a walk reaches is marked reached, whether or not a
 // literal type already answered, so a whole data-* string no site reaches is known. A wide part answers null: it can
 // hold any name; an empty answer, and a literal that is not a string, hold none.
-import type { CallExpression, Expression, Node, NodeArray, PropertyAccessExpression } from "@typescript/native/ast";
+import type { CallExpression, ElementAccessExpression, Expression, Node, NodeArray, PropertyAccessExpression } from "@typescript/native/ast";
 import {
   isArrayBindingPattern,
   isArrayLiteralExpression,
@@ -48,7 +48,7 @@ import {
   isVariableDeclarationList,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
+import type { APIRequestGenerator, APIRequestGeneratorYield, Symbol as NativeSymbol } from "@typescript/native/sync";
 import type { FunctionLike, NativeWorld } from "../native.ts";
 import { isFunctionLike, nodeKey, resolvedSymbol, returnsOf, sameNode } from "../native.ts";
 import type { Library, LibraryNames } from "./library-names.ts";
@@ -70,87 +70,138 @@ type Part = string | readonly Text[];
 /** What an expression can hold, or null when the checker holds it only as a wide type. */
 export type Texts = readonly Text[] | null;
 
-// One step into a value: any element of a list, one index of a tuple, one property, the value of a Map's entries, or
-// the value of any property of an object.
+// One step into a value: any element of a list, one index of a tuple, one property, the value of a Map's entries, the
+// value of any property of an object, or any of `choices` taken any number of times in any order, none included.
 type Step =
   | { readonly kind: "element" }
   | { readonly kind: "index"; readonly at: number }
   | { readonly kind: "property"; readonly name: string }
   | { readonly kind: "map-value" }
-  | { readonly kind: "value" };
+  | { readonly kind: "value" }
+  | { readonly kind: "repeat"; readonly choices: readonly Path[] };
 type Path = readonly Step[];
 
 const ELEMENT: Step = { kind: "element" };
 const VALUE: Step = { kind: "value" };
 // A Map entry is a `[key, value]` pair.
 const ENTRY_VALUE: Step = { kind: "index", at: 1 };
-// One ask's walk. A node's answer depends on the node and the position asked inside its value, never on the route to
-// it, so each (node, position) is answered once and reused. A node asked again while its answer is open, at the same
-// position or one that only grew in front of it, and entered through the same call, is a cycle. A node reached again
-// through another call site is no recursion: the second call can hand it other values, so it is walked. Each ask owns
-// its walk: the asks of one batch run interleaved, so an open node of one ask is no cycle of another.
+// One ask's walk, a depth-first search of the (node, position) answers that settles each strongly connected set of them
+// once (Tarjan). An answer reads the answers its expression asks for; a set of answers that read each other in a cycle
+// is settled together, in rounds: every member starts with no texts, and each round computes every member again from
+// the members' values of the round before, for as many rounds as the set has members. So a text reaches a member along
+// every route through the set no longer than the set, whichever member the walk entered first and in whatever order the
+// branches ran, and each member's answer is final for every ask. A member none of whose reads changed keeps its value
+// without being computed again. A set no template builds texts in reaches the same answers without rounds: each member
+// is a union of what it reads, so every text reaches it along a route no longer than the set, and a worklist computes
+// a member again only when an answer it reads changed, against the answers as they stand. A set a template builds
+// texts in, round on round, keeps the rounds: they are what bound its texts.
 //
-// An answer is final (HeldTexts.#final, shared by every ask) when a fresh walk from its node would give it again: when
-// every cycle its walk cut was cut at a frame the answer's own walk opened, never at one an outer frame of the ask held
-// open (a frame's `low`, as in Tarjan's strongly connected components). An answer that leaned on an outer open frame, or
-// on such an answer, is partial: kept for its own ask alone. A final answer carries the nodes of its cycle, and a walk
-// that holds one of them open walks it afresh, whether this ask or an earlier one settled it: served whole, it would
-// unroll the walk's cycle one level past where the walk cuts, so an answer would depend on the order of the asks and of
-// the branches inside one.
+// A walk that returns to a node at a position that only grew in front of an open frame's, by steps X and entered
+// through the same call, is asked at X, then X taken any number of times, then the frame's position: a list walked by
+// `next` holds the name at every depth. X is the route back to the node, read off the position exactly as the route
+// built it, so no position is folded and a redirected position is never grown again: either would pass off part of a
+// route, or a set the repeat already holds, as a route. A growth over a position that is a run of its repeat's choices,
+// then that repeat, joins the repeat as one more choice, so such a position holds one repeat: a tree walked by `l` and
+// `r` in any order is asked at `(l|r)*`, and every growth comes back to finitely many positions. A route reads no step of
+// the position behind it, so any order of the choices is a route the walk can take; a structure they step into ends
+// where its literals end.
+//
+// The search visits the same expressions whatever the values: a template asks every span, a Map's `get` asks the callee
+// too, and a member read asks its object whatever its declarations hold, so a round reads only answers the search met. Each ask owns its walk: the asks of one batch run
+// interleaved, so an open frame of one ask is no cycle of another.
 interface Walk {
-  // The partial answers this ask settled.
-  readonly answers: Map<string, Texts>;
-  readonly open: Map<string, readonly Frame[]>;
-  // The open frames, outermost first.
-  readonly frames: Frame[];
-  // The nodes whose answers are computed and not yet closed into a kept answer's cycle, in the order they opened.
+  // The node the ask is of.
+  readonly asked: Node;
+  // The Tarjan index of each answer met and not yet settled.
+  readonly index: Map<string, number>;
   readonly stack: string[];
+  // The open frames, outermost first, and by node.
+  readonly frames: Frame[];
+  readonly open: Map<string, readonly Frame[]>;
   // The open call expressions, innermost last: the call a frame opened under is the one it was entered through.
   readonly calls: string[];
-  // The partial answers, each with the frame it leaned on: null when that frame has closed.
-  readonly partial: Map<string, Frame | null>;
+  // Each answer's node and position and the answers it reads, kept until its set settles.
+  readonly met: Map<string, Met>;
+  // While a set settles: the members' values of the round before, and the member a round computes.
+  settling: { readonly round: ReadonlyMap<string, Texts>; readonly member: Met } | null;
+  // How many answers the search has opened: the next one's Tarjan index.
+  searched: number;
+  // The lowest Tarjan index an answer leaned on since the innermost template began asking its spans.
+  lowest: number;
   readonly cost: AskCost;
 }
 
 interface Frame {
+  readonly key: string;
   readonly path: Path;
-  readonly depth: number;
-  // Where this frame's node sits on its walk's stack: the stack above it is its cycle once it closes as a root.
-  readonly stackAt: number;
+  readonly index: number;
   // The innermost open call this frame was entered through; null outside every call.
   readonly via: string | null;
-  // The shallowest open frame a cut below this one leaned on.
+  readonly reads: Set<string>;
+  readonly grown: Map<string, Path>;
   low: number;
+  // The set this answer settles in is no union of its reads, so it settles by its rounds: a template of the answer joins
+  // a span that reads an open answer, which builds texts round on round, or a `??` of it falls back when its left side,
+  // which reads an open answer, turns wide, which drops the texts that side held.
+  byRounds: boolean;
 }
 
-/** What one ask cost: the answers its walk computed, the cycles it cut, how many of its answers were final and how
- *  many partial, and how many answers an earlier ask had already kept. */
+// An answer the search met: where it is asked, the answers it reads, and the grown positions it asked repeated instead.
+interface Met {
+  readonly node: Node;
+  readonly path: Path;
+  readonly reads: ReadonlySet<string>;
+  readonly grown: ReadonlyMap<string, Path>;
+  readonly byRounds: boolean;
+  // The lowest Tarjan index the answer leaned on: a later read of it leans on its set that far down.
+  readonly low: number;
+}
+
+/** What one ask cost: the answers its walk computed, the cycles and grown positions it met, how many computations settled alone
+ *  (final) and how many settled with a set, and how many answers an earlier ask had already kept. */
 export interface AskCost {
   steps: number;
   cuts: number;
   final: number;
   partial: number;
   memoHits: number;
+  /** The most answers one strongly connected set of the ask held. */
+  set: number;
+  /** How many member computations its sets took to settle. */
+  rounds: number;
 }
 
-const newWalk = (): Walk => ({
-  answers: new Map(),
-  open: new Map(),
-  frames: [],
+const newWalk = (asked: Node): Walk => ({
+  asked,
+  index: new Map(),
   stack: [],
+  frames: [],
+  open: new Map(),
   calls: [],
-  partial: new Map(),
-  cost: { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0 },
+  met: new Map(),
+  settling: null,
+  searched: 0,
+  lowest: Number.POSITIVE_INFINITY,
+  cost: { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0, set: 0, rounds: 0 },
 });
 
-// The open frame's answer leaned on the frame at `depth`; -1 is a context no open frame holds now, so no answer above
-// it is final.
-function leanOn(walk: Walk, depth: number): void {
+// The open frame's answer reads the answer at Tarjan index `index`, which is not settled.
+function leanOn(walk: Walk, index: number): void {
   const top = walk.frames.at(-1);
   if (top !== undefined) {
-    top.low = Math.min(top.low, depth);
+    top.low = Math.min(top.low, index);
   }
+  walk.lowest = Math.min(walk.lowest, index);
 }
+
+// Two answers that hold the same texts.
+const textsKey = (texts: Texts): string =>
+  texts === null
+    ? "null"
+    : texts
+        .map(({ text, open }) => `${String(open)}:${text}`)
+        .toSorted()
+        .join("\n");
 
 const GET = "get";
 // The operators whose either operand may be the value: `&&`'s left when falsy, `||` and `??`'s right as the fallback.
@@ -246,6 +297,55 @@ function endsWith(path: Path, tail: Path): boolean {
   return offset >= 0 && tail.every((step, index) => JSON.stringify(step) === JSON.stringify(path[offset + index]));
 }
 
+const stepKey = (steps: Path): string => JSON.stringify(steps);
+
+// A repeat over `choices`, each held once, in one order, so equal sets give one key.
+function repeatOf(choices: readonly Path[]): Step {
+  return {
+    kind: "repeat",
+    choices: [...new Map(choices.map((choice) => [stepKey(choice), choice])).entries()].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([, choice]) => choice),
+  };
+}
+
+// The position a walk asks for `path` at node `at` when it grew in front of an open frame's there, entered through the
+// same call, by steps that hold no repeat: those steps, then a repeat of them, then the frame's position. When the frame's
+// position is its own choices then a repeat of them, the steps join that repeat instead. Null otherwise.
+function grownPath(walk: Walk, at: string, path: Path): Path | null {
+  const via = walk.calls.at(-1) ?? null;
+  const [earlier] = (walk.open.get(at) ?? [])
+    .filter((frame) => frame.via === via && frame.path.length < path.length && endsWith(path, frame.path))
+    .toSorted((a, b) => b.path.length - a.path.length);
+  if (earlier === undefined) {
+    return null;
+  }
+  const steps = path.slice(0, path.length - earlier.path.length);
+  if (steps.some(({ kind }) => kind === "repeat")) {
+    return null;
+  }
+  const held = earlier.path.findIndex(({ kind }) => kind === "repeat");
+  const repeat = earlier.path[held];
+  // steps in front of the repeat that are no run of its choices came from elsewhere, so the growth repeats on its own
+  if (repeat?.kind !== "repeat" || !isRun(earlier.path.slice(0, held), repeat.choices)) {
+    return [...steps, repeatOf([steps]), ...earlier.path];
+  }
+  return [...steps, repeatOf([...repeat.choices, steps]), ...earlier.path.slice(held + 1)];
+}
+
+// Whether `steps` is a run of `choices`, each taken whole, in any order.
+function isRun(steps: Path, choices: readonly Path[]): boolean {
+  const reached = new Set([0]);
+  for (let at = 0; at < steps.length; at += 1) {
+    if (reached.has(at)) {
+      for (const choice of choices) {
+        if (choice.length > 0 && stepKey(steps.slice(at, at + choice.length)) === stepKey(choice)) {
+          reached.add(at + choice.length);
+        }
+      }
+    }
+  }
+  return reached.has(steps.length);
+}
+
 // The head every name of an open template starts with: its fixed text up to the first span that holds a list, then a
 // lone open answer's own head.
 function headOf(parts: readonly Part[], answer: Texts): string {
@@ -259,6 +359,93 @@ function headOf(parts: readonly Part[], answer: Texts): string {
 function spelled(parts: readonly Part[]): string {
   return parts.map((part) => (typeof part === "string" ? part : `{${part.map(({ text }) => text).join("|")}}`)).join("");
 }
+
+// A walk step's generator: it yields the compiler's requests, and a nested step for the driver to run.
+type Deep<Return> = Generator<APIRequestGeneratorYield | Nested<unknown>, Return, unknown>;
+
+// A step the walk asks of a step: the driver runs it on its own stack, so how deep the walk goes costs no call stack,
+// and puts its answer here.
+class Nested<Return> {
+  readonly step: Deep<Return>;
+  answer: { readonly value: Return } | null = null;
+
+  constructor(step: Deep<Return>) {
+    this.step = step;
+  }
+}
+
+// `step`'s answer, run by the driver.
+function* nested<Return>(step: Deep<Return>): Deep<Return> {
+  const request = new Nested(step);
+  yield request;
+  if (request.answer === null) {
+    throw new Error("the driver resumed a step before the step it nested answered");
+  }
+  return request.answer.value;
+}
+
+// What a step is resumed with: nothing, a request's answer, or the error the step it nested threw.
+type Sent = { readonly value: unknown } | { readonly error: unknown };
+
+// What resuming a step gave: its next yield, what it threw, or null when it answered.
+type Resumed = { readonly yielded: APIRequestGeneratorYield | Nested<unknown> } | { readonly threw: unknown } | null;
+
+// Resume `top` with `sent`, keeping its answer in its slot.
+
+function resume<Return>(top: Nested<Return>, sent: Sent): Resumed {
+  try {
+    const step = "error" in sent ? top.step.throw(sent.error) : top.step.next(sent.value);
+    if (step.done === true) {
+      top.answer = { value: step.value };
+      return null;
+    }
+    return { yielded: step.value };
+  } catch (error) {
+    return { threw: error };
+  }
+}
+
+// Hand a request to the compiler: its answer, or the error it fails with.
+function* forward(request: APIRequestGeneratorYield): APIRequestGenerator<Sent> {
+  try {
+    return { value: yield request };
+  } catch (error) {
+    return { error };
+  }
+}
+
+// Run `root` and every step it nests on one stack of generators, in the order a call would run them, handing the
+// compiler's requests out and a step's answer, or its throw, back to the step that nested it.
+function* drive<Return>(step: Deep<Return>): APIRequestGenerator<Return> {
+  const root = new Nested(step);
+  const stack: Nested<unknown>[] = [root];
+  let sent: Sent = { value: undefined };
+  for (let top = stack.at(-1); top !== undefined; top = stack.at(-1)) {
+    const resumed: Resumed = resume(top, sent);
+    if (resumed === null || "threw" in resumed) {
+      stack.pop();
+      sent = resumed === null ? { value: undefined } : { error: resumed.threw };
+    } else if (resumed.yielded instanceof Nested) {
+      stack.push(resumed.yielded);
+      sent = { value: undefined };
+    } else {
+      sent = yield* forward(resumed.yielded);
+    }
+  }
+  if ("error" in sent) {
+    throw sent.error;
+  }
+  if (root.answer === null) {
+    throw new Error("the walk's stack emptied before its root answered");
+  }
+  return root.answer.value;
+}
+
+// One order for a set of texts.
+const byText = (a: Text, b: Text): number => {
+  const [left, right] = [`${String(a.open)}:${a.text}`, `${String(b.open)}:${b.text}`];
+  return Number(left > right) - Number(left < right);
+};
 
 // The union of several answers: null when any is wide, since a wide part can hold any name. No answers is no texts:
 // an empty list, or a branch that returns none.
@@ -277,10 +464,12 @@ function union(parts: readonly Texts[]): Texts {
 export class HeldTexts {
   readonly #world: NativeWorld;
   readonly #reached = new Set<string>();
-  // The answers a fresh walk from their node gives again, shared by every ask, each with the nodes of its cycle (Walk).
-  readonly #final = new Map<string, { readonly answer: Texts; readonly cycle: readonly string[] }>();
+  // The settled answers, shared by every ask (Walk).
+  readonly #final = new Map<string, Texts>();
   #steps = 0;
   #asks = 0;
+  // The ask that took the most steps so far, running or done.
+  #most: Walk | null = null;
   // Under measurement: each ask's cost by the node asked.
   readonly #measure: boolean;
   readonly #costs = new Map<Node, AskCost>();
@@ -290,6 +479,11 @@ export class HeldTexts {
     this.#measure = world.timed;
     world.gauges.set("held steps", () => this.#steps);
     world.gauges.set("held asks", () => this.#asks);
+    world.gauges.set("held steps/ask", () => (this.#asks === 0 ? 0 : Math.round(this.#steps / this.#asks)));
+    world.gauges.set("held most", () => this.#most?.cost.steps ?? 0);
+    world.gauges.set("held most set", () => this.#most?.cost.set ?? 0);
+    world.gauges.set("held most open", () => this.#most?.stack.length ?? 0);
+    world.gauges.set("held most rounds", () => this.#most?.cost.rounds ?? 0);
   }
 
   /** What the ask of `node` cost, when the world measures itself. */
@@ -297,12 +491,22 @@ export class HeldTexts {
     return this.#costs.get(node);
   }
 
+  /** Where the ask that took the most steps so far sits, as `file:line`, or `none`. */
+  get mostAt(): string {
+    const asked = this.#most?.asked;
+    if (asked === undefined) {
+      return "none";
+    }
+    const { file, position } = this.#world.siteOf(asked);
+    return `${file}:${String(asked.getSourceFile().getLineAndCharacterOfPosition(position).line + 1)}`;
+  }
+
   /** How many answers the asks kept for each other. */
   get finalAnswers(): number {
     return this.#final.size;
   }
 
-  /** How many (node, position) answers the asks computed: the work the walk did, which its memo bounds. */
+  /** How many (node, position) answers the asks computed, a settling set's rounds included. */
   get steps(): number {
     return this.#steps;
   }
@@ -345,48 +549,58 @@ export class HeldTexts {
   /** The texts `node` can take. */
   *texts(node: Node): APIRequestGenerator<Texts> {
     const walk = this.#ask(node);
-    return yield* this.#at(node, [], walk);
+    return yield* drive(this.#at(node, [], walk));
   }
 
   /** The texts any element of the list `node` holds; a shorthand property asks the binding it names. */
   *elements(node: Node): APIRequestGenerator<Texts> {
     const walk = this.#ask(node);
     if (isShorthandPropertyAssignment(node)) {
-      return yield* this.#symbol(yield* this.#world.checker.getShorthandAssignmentValueSymbol.gen(node), [ELEMENT], walk);
+      return yield* drive(this.#symbol(yield* this.#world.checker.getShorthandAssignmentValueSymbol.gen(node), [ELEMENT], walk));
     }
-    return yield* this.#at(node, [ELEMENT], walk);
+    return yield* drive(this.#at(node, [ELEMENT], walk));
   }
 
   #ask(node: Node): Walk {
     this.#asks += 1;
-    const walk = newWalk();
+    const walk = newWalk(node);
     if (this.#measure) {
       this.#costs.set(node, walk.cost);
     }
     return walk;
   }
 
-  *#at(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#at(node: Node, path: Path, walk: Walk): Deep<Texts> {
     if (isParenthesizedExpression(node) || isAsExpression(node) || isSatisfiesExpression(node) || isNonNullExpression(node)) {
-      return yield* this.#at(node.expression, path, walk);
+      return yield* nested(this.#at(node.expression, path, walk));
     }
     if (isConditionalExpression(node)) {
-      return union([yield* this.#at(node.whenTrue, path, walk), yield* this.#at(node.whenFalse, path, walk)]);
+      return union([yield* nested(this.#at(node.whenTrue, path, walk)), yield* nested(this.#at(node.whenFalse, path, walk))]);
     }
     if (isBinaryExpression(node) && (node.operatorToken.kind === SyntaxKind.QuestionQuestionToken || node.operatorToken.kind === SyntaxKind.BarBarToken)) {
-      return union([yield* this.#at(node.left, path, walk), yield* this.#at(node.right, path, walk)]);
+      return union([yield* nested(this.#at(node.left, path, walk)), yield* nested(this.#at(node.right, path, walk))]);
     }
     if (holdsNoText(node)) {
       return [];
     }
-    if (path.length === 0) {
-      return yield* this.#whole(node, walk);
+    return path.length === 0 ? yield* nested(this.#whole(node, walk)) : yield* nested(this.#inValue(node, path, walk));
+  }
+
+  // A value asked for at a position: a literal's part, a Map's entries, else what its declarations hold there.
+  *#inValue(node: Node, path: Path, walk: Walk): Deep<Texts> {
+    const [first, ...rest] = path;
+    if (first?.kind === "repeat") {
+      const found = [yield* nested(this.#at(node, rest, walk))];
+      for (const choice of first.choices) {
+        found.push(yield* nested(this.#at(node, [...choice, ...path], walk)));
+      }
+      return union(found);
     }
     if (isArrayLiteralExpression(node)) {
-      return yield* this.#inList(node.elements, path, walk);
+      return yield* nested(this.#inList(node.elements, path, walk));
     }
     if (isObjectLiteralExpression(node)) {
-      return yield* this.#inObject(node.properties, path, walk);
+      return yield* nested(this.#inObject(node.properties, path, walk));
     }
     if (
       isNewExpression(node) &&
@@ -396,32 +610,52 @@ export class HeldTexts {
       path[0]?.kind === "map-value"
     ) {
       const [entries] = node.arguments ?? [];
-      return entries === undefined ? null : yield* this.#at(entries, [ELEMENT, ENTRY_VALUE, ...path.slice(1)], walk);
+      return entries === undefined ? null : yield* nested(this.#at(entries, [ELEMENT, ENTRY_VALUE, ...path.slice(1)], walk));
     }
-    return yield* this.#follow(node, path, walk);
+    return yield* nested(this.#follow(node, path, walk));
   }
 
   // A value asked for whole: a literal, a template, a literal type, else what its declarations hold. The declarations
   // are walked even when the type answered, so the literals they hold are reached.
-  *#whole(node: Node, walk: Walk): APIRequestGenerator<Texts> {
+  *#whole(node: Node, walk: Walk): Deep<Texts> {
     if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
       this.#reached.add(nodeKey(node));
       return [{ text: node.text, open: false }];
     }
     if (isTemplateExpression(node)) {
-      return yield* this.#template(node.head.text, node.templateSpans, walk);
+      return yield* nested(this.#template(node.head.text, node.templateSpans, walk));
     }
     const { checker } = this.#world;
     const typed = yield* literalValues(yield* checker.getTypeAtLocation.gen(node));
-    const held = yield* this.#follow(node, [], walk);
+    const held = yield* nested(this.#follow(node, [], walk));
     return typed === null ? held : typed.map((text) => ({ text, open: false }));
   }
 
-  *#template(
-    head: string,
-    spans: readonly { readonly expression: Expression; readonly literal: { readonly text: string } }[],
-    walk: Walk,
-  ): APIRequestGenerator<Texts> {
+  // Every span's answer, asked whatever the others hold (Walk); a span that reads an open answer marks the open answer
+  // whose template this is as building texts.
+  *#spans(spans: readonly { readonly expression: Expression }[], walk: Walk): Deep<readonly Texts[]> {
+    const answers: Texts[] = [];
+    for (const span of spans) {
+      answers.push(yield* nested(this.#byRoundsIfOpen(this.#at(span.expression, [], walk), walk)));
+    }
+    return answers;
+  }
+
+  // `step`'s answer; when it reads an answer of the open set the innermost open answer settles in, that answer's set
+  // settles by its rounds (Frame).
+  *#byRoundsIfOpen<Return>(step: Deep<Return>, walk: Walk): Deep<Return> {
+    const lowest = walk.lowest;
+    walk.lowest = Number.POSITIVE_INFINITY;
+    const answer = yield* nested(step);
+    const top = walk.frames.at(-1);
+    if (top !== undefined && walk.lowest <= top.index) {
+      top.byRounds = true;
+    }
+    walk.lowest = Math.min(lowest, walk.lowest);
+    return answer;
+  }
+
+  *#template(head: string, spans: readonly { readonly expression: Expression; readonly literal: { readonly text: string } }[], walk: Walk): Deep<Texts> {
     const parts: Part[] = [head];
     const fixed = (text: string): void => {
       const last = parts.at(-1);
@@ -431,8 +665,9 @@ export class HeldTexts {
         parts.push(text);
       }
     };
-    for (const span of spans) {
-      const answer = yield* this.#at(span.expression, [], walk);
+    const answers = yield* nested(this.#spans(spans, walk));
+    for (const [at, span] of spans.entries()) {
+      const answer = answers[at] ?? null;
       if (answer === null || answer.some(({ open }) => open)) {
         return [{ text: headOf(parts, answer), open: true }];
       }
@@ -451,58 +686,60 @@ export class HeldTexts {
     return parts.length === 1 && typeof whole === "string" ? [{ text: whole, open: false }] : [{ text: spelled(parts), open: false, parts }];
   }
 
-  *#inList(elements: readonly Node[], [step, ...rest]: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#inList(elements: readonly Node[], [step, ...rest]: Path, walk: Walk): Deep<Texts> {
     if (step?.kind === "index") {
       const before = elements.slice(0, step.at + 1);
       const element = elements[step.at];
-      return element === undefined || before.some(isSpreadElement) ? null : yield* this.#at(element, rest, walk);
+      return element === undefined || before.some(isSpreadElement) ? null : yield* nested(this.#at(element, rest, walk));
     }
     if (step?.kind !== "element") {
       return null;
     }
     const found: Texts[] = [];
     for (const element of elements) {
-      found.push(isSpreadElement(element) ? yield* this.#at(element.expression, [ELEMENT, ...rest], walk) : yield* this.#at(element, rest, walk));
+      found.push(
+        isSpreadElement(element) ? yield* nested(this.#at(element.expression, [ELEMENT, ...rest], walk)) : yield* nested(this.#at(element, rest, walk)),
+      );
     }
     return union(found);
   }
 
   // A property of an object literal: its own assignment, a shorthand's value, else the spreads that may carry it.
-  *#inObject(properties: readonly Node[], [step, ...rest]: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#inObject(properties: readonly Node[], [step, ...rest]: Path, walk: Walk): Deep<Texts> {
     // An object read by a key the code computes reads any of its properties.
     if (step?.kind === "value" || step?.kind === "element") {
-      return yield* this.#everyValue(properties, rest, walk);
+      return yield* nested(this.#everyValue(properties, rest, walk));
     }
     if (step?.kind !== "property") {
       return null;
     }
     for (const property of properties.toReversed()) {
       if (isPropertyAssignment(property) && nameText(property.name) === step.name) {
-        return yield* this.#at(property.initializer, rest, walk);
+        return yield* nested(this.#at(property.initializer, rest, walk));
       }
       if (isShorthandPropertyAssignment(property) && nameText(property.name) === step.name) {
         const symbol = yield* this.#world.checker.getShorthandAssignmentValueSymbol.gen(property);
-        return yield* this.#symbol(symbol, rest, walk);
+        return yield* nested(this.#symbol(symbol, rest, walk));
       }
     }
     const spreads = properties.filter(isSpreadAssignment);
     const found: Texts[] = [];
     for (const spread of spreads) {
-      found.push(yield* this.#at(spread.expression, [step, ...rest], walk));
+      found.push(yield* nested(this.#at(spread.expression, [step, ...rest], walk)));
     }
     return union(found);
   }
 
   // Any property's value: each assignment, each shorthand's value and each spread's values.
-  *#everyValue(properties: readonly Node[], rest: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#everyValue(properties: readonly Node[], rest: Path, walk: Walk): Deep<Texts> {
     const found: Texts[] = [];
     for (const property of properties) {
       if (isPropertyAssignment(property)) {
-        found.push(yield* this.#at(property.initializer, rest, walk));
+        found.push(yield* nested(this.#at(property.initializer, rest, walk)));
       } else if (isShorthandPropertyAssignment(property)) {
-        found.push(yield* this.#symbol(yield* this.#world.checker.getShorthandAssignmentValueSymbol.gen(property), rest, walk));
+        found.push(yield* nested(this.#symbol(yield* this.#world.checker.getShorthandAssignmentValueSymbol.gen(property), rest, walk)));
       } else if (isSpreadAssignment(property)) {
-        found.push(yield* this.#at(property.expression, [VALUE, ...rest], walk));
+        found.push(yield* nested(this.#at(property.expression, [VALUE, ...rest], walk)));
       } else {
         // A method or an accessor holds a value only a call computes.
         return null;
@@ -512,45 +749,69 @@ export class HeldTexts {
   }
 
   // A name, a member or a call: its symbol's declarations, a member's object when no declaration holds a value, a
-  // call's returns.
-  //
-  // A walk ends on its seen-set, never on a depth: a cycle adds no text the walk's other branches do not already hold.
-  *#follow(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  // call's returns. Each (node, position) is computed once per settling round, and settled once for every ask (Walk).
+  *#follow(node: Node, path: Path, walk: Walk): Deep<Texts> {
     const at = nodeKey(node);
-    const key = `${at}|${JSON.stringify(path)}`;
-    const known = this.#known(walk, key);
-    if (known !== undefined) {
-      return known;
+    const asked = `${at}|${JSON.stringify(path)}`;
+    if (walk.settling !== null) {
+      const grownTo = walk.settling.member.grown.get(asked);
+      return this.#settled(walk.settling.round, grownTo === undefined ? asked : `${at}|${JSON.stringify(grownTo)}`);
     }
-    const open = walk.open.get(at) ?? [];
-    const via = walk.calls.at(-1) ?? null;
-    const cut = open.filter((earlier) => earlier.via === via && endsWith(path, earlier.path));
-    if (cut.length > 0) {
+    // a grown position is asked as it is: it is no route's position, so no growth is read off it again
+    const grown = grownPath(walk, at, path);
+    if (grown !== null) {
       walk.cost.cuts += 1;
-      leanOn(walk, Math.max(...cut.map(({ depth }) => depth)));
+      walk.frames.at(-1)?.grown.set(asked, grown);
+    }
+    const target = grown ?? path;
+    const key = grown === null ? asked : `${at}|${JSON.stringify(grown)}`;
+    walk.frames.at(-1)?.reads.add(key);
+    const kept = this.#final.get(key);
+    if (kept !== undefined) {
+      walk.cost.memoHits += 1;
+      return kept;
+    }
+    const met = walk.index.get(key);
+    if (met !== undefined) {
+      walk.cost.cuts += 1;
+      leanOn(walk, met);
+      walk.lowest = Math.min(walk.lowest, walk.met.get(key)?.low ?? met);
+      // the search's value of a member is never read: its set's rounds compute every member afresh
       return [];
     }
-    const frame: Frame = { path, depth: walk.frames.length, low: walk.frames.length, stackAt: walk.stack.length, via };
+    return yield* nested(this.#search(node, target, key, walk));
+  }
+
+  // A member's value from the round before, else a settled answer.
+  #settled(round: ReadonlyMap<string, Texts>, key: string): Texts {
+    if (round.has(key)) {
+      return round.get(key) ?? null;
+    }
+    const kept = this.#final.get(key);
+    if (kept !== undefined) {
+      return kept;
+    }
+    throw new Error(`a settling round read ${key}, which the search never met`);
+  }
+
+  *#search(node: Node, path: Path, key: string, walk: Walk): Deep<Texts> {
+    const at = nodeKey(node);
+    const open = walk.open.get(at) ?? [];
+    const index = walk.searched;
+    walk.searched += 1;
+    const frame: Frame = { key, path, index, low: index, via: walk.calls.at(-1) ?? null, reads: new Set(), grown: new Map(), byRounds: false };
     const call = isCallExpression(node);
+    walk.index.set(key, index);
+    walk.stack.push(key);
     walk.open.set(at, [...open, frame]);
     walk.frames.push(frame);
-    walk.stack.push(at);
     if (call) {
       walk.calls.push(at);
     }
-    this.#steps += 1;
-    walk.cost.steps += 1;
+    this.#step(walk);
+    let answer: Texts;
     try {
-      const answer = yield* this.#reach(node, path, walk);
-      if (frame.low >= frame.depth) {
-        walk.cost.final += 1;
-        this.#final.set(key, { answer, cycle: walk.stack.splice(frame.stackAt) });
-      } else {
-        walk.cost.partial += 1;
-        walk.answers.set(key, answer);
-        walk.partial.set(key, walk.frames[frame.low] ?? null);
-      }
-      return answer;
+      answer = yield* nested(this.#reach(node, path, walk));
     } finally {
       if (call) {
         walk.calls.pop();
@@ -559,51 +820,163 @@ export class HeldTexts {
       walk.open.set(at, open);
       leanOn(walk, frame.low);
     }
+    walk.met.set(key, { node, path, reads: frame.reads, grown: frame.grown, byRounds: frame.byRounds, low: frame.low });
+    if (frame.low < frame.index) {
+      walk.cost.partial += 1;
+      return answer;
+    }
+    const members = walk.stack.splice(walk.stack.indexOf(key));
+    for (const member of members) {
+      walk.index.delete(member);
+    }
+    if (members.length === 1 && !frame.reads.has(key)) {
+      walk.cost.final += 1;
+      walk.met.delete(key);
+      this.#final.set(key, answer);
+      return answer;
+    }
+    walk.cost.partial += 1;
+    const settled = yield* nested(this.#settle(members, walk));
+    return settled.get(key) ?? null;
   }
 
-  // A settled answer: a final one no open frame's node shares a cycle with, else a partial one this ask kept while the
-  // frame it leaned on is still open, which leans its reader on that frame. A partial answer whose frame closed was cut
-  // against a context that is gone, so it is walked afresh in the present one.
-  #known(walk: Walk, key: string): Texts | undefined {
-    const kept = this.#final.get(key);
-    if (kept !== undefined && !kept.cycle.some((node) => (walk.open.get(node)?.length ?? 0) > 0)) {
-      walk.cost.memoHits += 1;
-      return kept.answer;
+  // One strongly connected set's answers, from none (Walk).
+  *#settle(members: readonly string[], walk: Walk): Deep<ReadonlyMap<string, Texts>> {
+    walk.cost.set = Math.max(walk.cost.set, members.length);
+    const mets = new Map(
+      members.map((member) => {
+        const met = walk.met.get(member);
+        if (met === undefined) {
+          throw new Error(`${member} settles with a set the search never met it in`);
+        }
+        return [member, met] as const;
+      }),
+    );
+    const readers = new Map<string, string[]>(members.map((member) => [member, []]));
+    for (const [member, { reads }] of mets) {
+      for (const read of reads) {
+        readers.get(read)?.push(member);
+      }
     }
-    const leaned = walk.partial.get(key);
-    if (leaned === undefined || leaned === null || walk.frames[leaned.depth] !== leaned) {
-      return undefined;
+    const byRounds = [...mets.values()].some((met) => met.byRounds);
+    const computed = (byRounds ? null : yield* nested(this.#worked(mets, readers, walk))) ?? (yield* nested(this.#rounds(mets, readers, walk)));
+    // the order a member's texts arrive in follows the order its set was computed in, which follows the ask that entered
+    // it: each answer keeps one order, so a spelling built from it is the same whichever ask ran first
+    const settled = new Map([...computed].map(([member, texts]) => [member, texts === null ? null : texts.toSorted(byText)] as const));
+    for (const member of members) {
+      this.#final.set(member, settled.get(member) ?? null);
+      walk.met.delete(member);
     }
-    leanOn(walk, leaned.depth);
-    return walk.answers.get(key);
+    return settled;
   }
 
-  *#reach(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  // A set no template builds texts in: each member is a union of what it reads and holds, so its least answer is what
+  // the rounds reach, along routes no longer than the set. A member is computed again only when an answer it reads
+  // changed, with the answers as they stand, latest discovered first, so one pass carries a text round a ring. Null
+  // when the members computed more often than the rounds would compute them.
+  *#worked(mets: ReadonlyMap<string, Met>, readers: ReadonlyMap<string, readonly string[]>, walk: Walk): Deep<ReadonlyMap<string, Texts> | null> {
+    const values = new Map<string, Texts>([...mets.keys()].map((member) => [member, []]));
+    const queue = [...mets.keys()];
+    const queued = new Set(queue);
+    let budget = mets.size * mets.size;
+    for (let member = queue.pop(); member !== undefined; member = queue.pop()) {
+      queued.delete(member);
+      budget -= 1;
+      if (budget < 0) {
+        return null;
+      }
+      const before = values.get(member) ?? null;
+      const value = yield* nested(this.#computed(member, mets, values, walk));
+      if (textsKey(value) !== textsKey(before)) {
+        values.set(member, value);
+        for (const reader of readers.get(member) ?? []) {
+          if (!queued.has(reader)) {
+            queued.add(reader);
+            queue.push(reader);
+          }
+        }
+      }
+    }
+    return values;
+  }
+
+  // As many rounds as the set has members, each computing from the round before every member whose reads changed in it.
+  *#rounds(mets: ReadonlyMap<string, Met>, readers: ReadonlyMap<string, readonly string[]>, walk: Walk): Deep<ReadonlyMap<string, Texts>> {
+    let round: ReadonlyMap<string, Texts> = new Map([...mets.keys()].map((member) => [member, []]));
+    let dirty: ReadonlySet<string> = new Set(mets.keys());
+    for (let pass = 0; pass < mets.size && dirty.size > 0; pass += 1) {
+      const next = new Map(round);
+      const moved = new Set<string>();
+      for (const member of dirty) {
+        const value = yield* nested(this.#computed(member, mets, round, walk));
+        next.set(member, value);
+        if (textsKey(value) !== textsKey(round.get(member) ?? null)) {
+          for (const reader of readers.get(member) ?? []) {
+            moved.add(reader);
+          }
+        }
+      }
+      round = next;
+      dirty = moved;
+    }
+    return round;
+  }
+
+  // One member computed from `values`.
+  *#computed(member: string, mets: ReadonlyMap<string, Met>, values: ReadonlyMap<string, Texts>, walk: Walk): Deep<Texts> {
+    const met = mets.get(member);
+    if (met === undefined) {
+      throw new Error(`${member} is no member of the set it settles in`);
+    }
+    walk.settling = { round: values, member: met };
+    walk.cost.rounds += 1;
+    this.#step(walk);
+    walk.cost.partial += 1;
+    try {
+      return yield* nested(this.#reach(met.node, met.path, walk));
+    } finally {
+      walk.settling = null;
+    }
+  }
+
+  #step(walk: Walk): void {
+    this.#steps += 1;
+    walk.cost.steps += 1;
+    if (walk.cost.steps > (this.#most?.cost.steps ?? 0)) {
+      this.#most = walk;
+    }
+  }
+
+  *#reach(node: Node, path: Path, walk: Walk): Deep<Texts> {
     if (isCallExpression(node)) {
-      return yield* this.#call(node, path, walk);
+      return yield* nested(this.#call(node, path, walk));
     }
     if (!(isIdentifier(node) || isPropertyAccessExpression(node) || isElementAccessExpression(node))) {
       return null;
     }
     const symbol = yield* resolvedSymbol(this.#world, node);
-    const held = yield* this.#symbol(symbol, path, walk);
-    if (held !== null || isIdentifier(node)) {
-      return held;
+    if (isIdentifier(node)) {
+      return yield* nested(this.#symbol(symbol, path, walk));
     }
-    if (isPropertyAccessExpression(node)) {
-      return yield* this.#at(node.expression, [{ kind: "property", name: node.name.text }, ...path], walk);
-    }
-    const index = node.argumentExpression;
-    let step: Step = ELEMENT;
-    if (isNumericLiteral(index)) {
-      step = { kind: "index", at: Number(index.text) };
-    } else if (isStringLiteral(index)) {
-      step = { kind: "property", name: index.text };
-    }
-    return yield* this.#at(node.expression, [step, ...path], walk);
+    const held = yield* nested(this.#byRoundsIfOpen(this.#symbol(symbol, path, walk), walk));
+    // the object is asked whatever the declarations hold, so a settling round reads only answers the search met (Walk)
+    const object = yield* nested(this.#at(node.expression, [this.#memberStep(node), ...path], walk));
+    return held ?? object;
   }
 
-  *#symbol(symbol: NativeSymbol | undefined, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  // The step a member read takes into its object.
+  #memberStep(node: PropertyAccessExpression | ElementAccessExpression): Step {
+    if (isPropertyAccessExpression(node)) {
+      return { kind: "property", name: node.name.text };
+    }
+    const index = node.argumentExpression;
+    if (isNumericLiteral(index)) {
+      return { kind: "index", at: Number(index.text) };
+    }
+    return isStringLiteral(index) ? { kind: "property", name: index.text } : ELEMENT;
+  }
+
+  *#symbol(symbol: NativeSymbol | undefined, path: Path, walk: Walk): Deep<Texts> {
     if (symbol === undefined || symbol.declarations.length === 0) {
       return null;
     }
@@ -613,23 +986,23 @@ export class HeldTexts {
         return null;
       }
       const declaration = yield* handle.resolve.gen();
-      found.push(declaration === undefined ? null : yield* this.#declared(declaration, path, walk));
+      found.push(declaration === undefined ? null : yield* nested(this.#declared(declaration, path, walk)));
     }
     return union(found);
   }
 
-  *#declared(declaration: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#declared(declaration: Node, path: Path, walk: Walk): Deep<Texts> {
     if (isVariableDeclaration(declaration) && isVariableDeclarationList(declaration.parent) && isForOfStatement(declaration.parent.parent)) {
-      return yield* this.#at(declaration.parent.parent.expression, [ELEMENT, ...path], walk);
+      return yield* nested(this.#at(declaration.parent.parent.expression, [ELEMENT, ...path], walk));
     }
     if ((isVariableDeclaration(declaration) || isPropertyAssignment(declaration) || isEnumMember(declaration)) && declaration.initializer !== undefined) {
-      return yield* this.#at(declaration.initializer, path, walk);
+      return yield* nested(this.#at(declaration.initializer, path, walk));
     }
     if (isParameterDeclaration(declaration)) {
-      return yield* this.#parameter(declaration, path, walk);
+      return yield* nested(this.#parameter(declaration, path, walk));
     }
     if (isBindingElement(declaration)) {
-      return yield* this.#binding(declaration, path, walk);
+      return yield* nested(this.#binding(declaration, path, walk));
     }
     return null;
   }
@@ -639,7 +1012,7 @@ export class HeldTexts {
     element: Node & { readonly parent: Node; readonly propertyName?: Node | undefined; readonly name?: Node | undefined },
     path: Path,
     walk: Walk,
-  ): APIRequestGenerator<Texts> {
+  ): Deep<Texts> {
     const pattern = element.parent;
     let step: Step;
     if (isArrayBindingPattern(pattern)) {
@@ -652,43 +1025,43 @@ export class HeldTexts {
       step = { kind: "property", name };
     }
     const holder = pattern.parent;
-    return yield* this.#declared(holder, [step, ...path], walk);
+    return yield* nested(this.#declared(holder, [step, ...path], walk));
   }
 
   // A parameter holds its default and what each caller hands it at its index; a list method's callback is handed
   // each element of the receiver.
-  *#parameter(parameter: Node & { readonly parent: Node; readonly initializer?: Expression | undefined }, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#parameter(parameter: Node & { readonly parent: Node; readonly initializer?: Expression | undefined }, path: Path, walk: Walk): Deep<Texts> {
     const fn = parameter.parent;
     if (!isFunctionLike(fn)) {
       return null;
     }
     const index = fn.parameters.findIndex((candidate) => sameNode(candidate, parameter));
-    const found: Texts[] = parameter.initializer === undefined ? [] : [yield* this.#at(parameter.initializer, path, walk)];
+    const found: Texts[] = parameter.initializer === undefined ? [] : [yield* nested(this.#at(parameter.initializer, path, walk))];
     const handed = inPageArgument(fn, libraryNames(this.#world));
     if (handed !== undefined) {
-      return index === fn.parameters.length - 1 ? union([...found, yield* this.#at(handed, path, walk)]) : null;
+      return index === fn.parameters.length - 1 ? union([...found, yield* nested(this.#at(handed, path, walk))]) : null;
     }
     const receiver = callbackReceiver(fn, libraryNames(this.#world));
     if (receiver !== undefined) {
-      return index === 0 ? union([...found, yield* this.#at(receiver, [ELEMENT, ...path], walk)]) : null;
+      return index === 0 ? union([...found, yield* nested(this.#at(receiver, [ELEMENT, ...path], walk))]) : null;
     }
-    const held = [...found, ...(yield* this.#arguments(fn, index, path, walk))];
+    const held = [...found, ...(yield* nested(this.#arguments(fn, index, path, walk)))];
     // A parameter no caller hands a value and with no default holds what an outside caller passes.
     return held.length === 0 ? null : union(held);
   }
 
-  *#arguments(fn: FunctionLike, index: number, path: Path, walk: Walk): APIRequestGenerator<readonly Texts[]> {
+  *#arguments(fn: FunctionLike, index: number, path: Path, walk: Walk): Deep<readonly Texts[]> {
     const found: Texts[] = [];
     for (const { name, call: caller } of yield* this.#world.callUsagesOf(fn)) {
       const argument = handedAt({ name, caller }, fn, index, libraryNames(this.#world));
-      found.push(argument === undefined ? null : yield* this.#at(argument, path, walk));
+      found.push(argument === undefined ? null : yield* nested(this.#at(argument, path, walk)));
     }
-    return [...found, ...(yield* this.#recordCalls(fn, index, path, walk))];
+    return [...found, ...(yield* nested(this.#recordCalls(fn, index, path, walk)))];
   }
 
   // A function a record holds by key is also called through the record by a computed key (`READERS[kind](...)`), a
   // call no reference to the property names: each such call on the record's holder hands it its arguments.
-  *#recordCalls(fn: FunctionLike, index: number, path: Path, walk: Walk): APIRequestGenerator<readonly Texts[]> {
+  *#recordCalls(fn: FunctionLike, index: number, path: Path, walk: Walk): Deep<readonly Texts[]> {
     const holder = recordHolder(fn);
     if (holder === undefined) {
       return [];
@@ -709,7 +1082,7 @@ export class HeldTexts {
         sameNode(call.expression, access)
       ) {
         const argument = call.arguments[index];
-        found.push(argument === undefined ? null : yield* this.#at(argument, path, walk));
+        found.push(argument === undefined ? null : yield* nested(this.#at(argument, path, walk)));
       }
     }
     return found;
@@ -717,55 +1090,54 @@ export class HeldTexts {
 
   // A call: a list method carries the path through its receiver or its callback's returns, a Map's `get` asks the
   // values of the Map, any other call its callee's returns.
-  *#call(
-    call: Expression & { readonly expression: Expression; readonly arguments: NodeArray<Expression> },
-    path: Path,
-    walk: Walk,
-  ): APIRequestGenerator<Texts> {
+  *#call(call: Expression & { readonly expression: Expression; readonly arguments: NodeArray<Expression> }, path: Path, walk: Walk): Deep<Texts> {
     const callee = call.expression;
     if (isPropertyAccessExpression(callee)) {
-      const listed = yield* this.#listCall(callee, call.arguments[0], path, walk);
+      const listed = yield* nested(this.#listCall(callee, call.arguments[0], path, walk));
       if (listed !== undefined) {
         return listed;
       }
     }
-    return yield* this.#returns(callee, path, walk);
+    return yield* nested(this.#returns(callee, path, walk));
   }
 
   // A list method's answer, or undefined when the method is none of them or a `get` finds no Map.
-  *#listCall(callee: PropertyAccessExpression, callback: Expression | undefined, path: Path, walk: Walk): APIRequestGenerator<Texts | undefined> {
+  *#listCall(callee: PropertyAccessExpression, callback: Expression | undefined, path: Path, walk: Walk): Deep<Texts | undefined> {
     const method = callee.name.text;
     const receiver = callee.expression;
     const values =
       isIdentifier(receiver) && receiver.text === OBJECT && libraryNames(this.#world).declaredBy(receiver, PLATFORM) ? OBJECT_VALUES.get(method) : undefined;
     if (values !== undefined) {
-      return yield* this.#objectValues(values, callback, path, walk);
+      return yield* nested(this.#objectValues(values, callback, path, walk));
     }
     if (method === "map" || method === "flatMap") {
-      return yield* this.#mapped(callback, method === "map" ? path.slice(1) : path, path[0]?.kind === "element", walk);
+      return yield* nested(this.#mapped(callback, method === "map" ? path.slice(1) : path, path[0]?.kind === "element", walk));
     }
     if (SAME_ELEMENTS.has(method)) {
-      return yield* this.#at(receiver, path, walk);
+      return yield* nested(this.#at(receiver, path, walk));
     }
     if (ONE_ELEMENT.has(method)) {
-      return yield* this.#at(receiver, [ELEMENT, ...path], walk);
+      return yield* nested(this.#at(receiver, [ELEMENT, ...path], walk));
     }
     if (method === GET) {
-      return (yield* this.#at(receiver, [{ kind: "map-value" }, ...path], walk)) ?? undefined;
+      const held = yield* nested(this.#byRoundsIfOpen(this.#at(receiver, [{ kind: "map-value" }, ...path], walk), walk));
+      // asked whatever the Map holds, so a settling round reads only answers the search met (Walk)
+      const returned = yield* nested(this.#returns(callee, path, walk));
+      return held ?? returned;
     }
     return undefined;
   }
 
   // An `Object.entries` or `Object.values` list holds the object's property values where the path asks for one.
-  *#objectValues(values: Path, object: Expression | undefined, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#objectValues(values: Path, object: Expression | undefined, path: Path, walk: Walk): Deep<Texts> {
     const asksValue = values.every((step, index) => {
       const asked = path[index];
       return asked !== undefined && asked.kind === step.kind && (step.kind !== "index" || (asked.kind === "index" && asked.at === step.at));
     });
-    return object === undefined || !asksValue ? null : yield* this.#at(object, [VALUE, ...path.slice(values.length)], walk);
+    return object === undefined || !asksValue ? null : yield* nested(this.#at(object, [VALUE, ...path.slice(values.length)], walk));
   }
 
-  *#returns(callee: Expression, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#returns(callee: Expression, path: Path, walk: Walk): Deep<Texts> {
     const symbol = yield* resolvedSymbol(this.#world, callee);
     if (symbol === undefined || symbol.declarations.length === 0) {
       return null;
@@ -779,20 +1151,20 @@ export class HeldTexts {
         return null;
       }
       for (const returned of returnsOf(fn)) {
-        found.push(yield* this.#at(returned, path, walk));
+        found.push(yield* nested(this.#at(returned, path, walk)));
       }
     }
     return union(found);
   }
 
   // A list built by `map` or `flatMap` holds its callback's returns at the rest of the path.
-  *#mapped(callback: Expression | undefined, rest: Path, element: boolean, walk: Walk): APIRequestGenerator<Texts> {
+  *#mapped(callback: Expression | undefined, rest: Path, element: boolean, walk: Walk): Deep<Texts> {
     if (!element || callback === undefined || !isFunctionLike(callback)) {
       return null;
     }
     const found: Texts[] = [];
     for (const returned of returnsOf(callback)) {
-      found.push(yield* this.#at(returned, rest, walk));
+      found.push(yield* nested(this.#at(returned, rest, walk)));
     }
     return union(found);
   }

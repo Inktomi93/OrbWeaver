@@ -299,13 +299,14 @@ test("a dirty-tree run is kept apart from its commit's run, stamps no ledger, an
 // A commit that lands while a run reads the tree: the run is kept under the commit it started at, marked as moved so
 // `diff` never reads it as that commit's run, and the ledger is not stamped with the old tree's rows.
 const NODE_OPTIONS = "NODE_OPTIONS";
-const MOVE_MID_RUN = (root: string): string =>
+// The hook commits a removal the first time a stderr line matches the pattern `line`.
+const MOVE_MID_RUN = (root: string, line: string): string =>
   [
     'import { execFileSync } from "node:child_process";',
     "const write = process.stderr.write.bind(process.stderr);",
     "let moved = false;",
     "process.stderr.write = (chunk, ...rest) => {",
-    '  if (!moved && String(chunk).startsWith("files=")) {',
+    `  if (!moved && new RegExp(${JSON.stringify(line)}, "u").test(String(chunk))) {`,
     "    moved = true;",
     `    const git = (...args) => execFileSync("git", ["-C", ${JSON.stringify(root)}, "-c", "user.name=planted", "-c", "user.email=planted@example.invalid", ...args]);`,
     `    git("rm", "-q", ${JSON.stringify(NOTE)});`,
@@ -331,7 +332,7 @@ test("a run the tree moves under is kept under its starting commit as moved, sta
   execFixtureGit(root, ["commit", "-qm", "first"]);
   const started = execFixtureGit(root, ["rev-parse", "HEAD"]).trim();
   const before = readFileSync(join(root, LEDGER_FILE), "utf8");
-  const hooks = await plantedTree({ "move-mid-run.mjs": MOVE_MID_RUN(root) });
+  const hooks = await plantedTree({ "move-mid-run.mjs": MOVE_MID_RUN(root, "^files=") });
   const moving = await runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`], {
     env: { [STATE_HOME]: state, [NODE_OPTIONS]: `--import=${pathToFileURL(join(hooks, "move-mid-run.mjs")).href}` },
   });
@@ -350,6 +351,36 @@ test("a run the tree moves under is kept under its starting commit as moved, sta
   const refused = await runCli("unwired", ["diff", started, started, "graph", `--root=${root}`], { env: { [STATE_HOME]: state } });
   await expect(refused).toExitWith(EXIT.misuse);
   expect(refused.stderr).toContain("not a clean run of");
+});
+
+// Under `all`, a tree that moves after the one build, while a lens still reads the ledger and the tree, is caught by
+// the check made as each run is stored: the run is kept as moved, never as its commit's own.
+test("an all run the tree moves under after its build is kept as moved", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
+  const root = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...JUDGED_WORK, ...ledgerFile([itemRow("members", NOTE_KEY, OPEN_ITEM)]) }));
+  const state = join(scratch, "state");
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["config", "user.email", FIXTURE_GIT_IDENTITY.email],
+    ["config", "user.name", FIXTURE_GIT_IDENTITY.name],
+  ]) {
+    execFixtureGit(root, args);
+  }
+  execFixtureGit(root, ["add", "-A"]);
+  execFixtureGit(root, ["commit", "-qm", "first"]);
+  const started = execFixtureGit(root, ["rev-parse", "HEAD"]).trim();
+  // the graph lens logs where it wrote its report after the build and before its run is stored
+  const hooks = await plantedTree({ "move-mid-run.mjs": MOVE_MID_RUN(root, " written to .*graph\\.json") });
+  const moving = await runCli("unwired", ["all", "--lenses=graph", `--root=${root}`, `--out-dir=${join(scratch, "out")}`], {
+    env: { [STATE_HOME]: state, [NODE_OPTIONS]: `--import=${pathToFileURL(join(hooks, "move-mid-run.mjs")).href}` },
+  });
+  await expect(moving).toExitWith(EXIT.clean);
+  // the control: the hook committed during the run
+  expect(execFixtureGit(root, ["rev-parse", "HEAD"]).trim()).not.toBe(started);
+  const keptRun = z.object({ run: z.object({ commit: z.string(), moved: z.boolean() }) });
+  expect(keptRun.parse(JSON.parse(readFileSync(join(state, "orbweaver/unwired", started, "graph.json"), "utf8"))).run).toEqual({
+    commit: started,
+    moved: true,
+  });
 });
 
 // `--files` filters a whole-tree build's rows to its prefixes: a contracts member whose only reader sits in the server
@@ -384,6 +415,59 @@ test("a --files run gives a row outside-read the whole run's verdict, and report
   expect(nonEmpty(why(contracts.stderr)).filter((line) => line.includes(`\t${SERVER_READ}:2\t`))).toHaveLength(1);
   // the control: a row the whole run reports outside the scope is filtered out of the scoped run
   expect(contracts.stdout).not.toContain("packages/server/src/spare.ts:Spare.unread");
+});
+
+// An unreviewed entry whose row a cover excuses: the cover decides the row, and the row still reports, so a whole run
+// stamps the entry seen and never marks it gone. The control: the same entry with no cover over its row is seen too.
+test("a whole-tree run keeps an entry seen while a cover excuses its row", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
+  const seenBefore = { date: "2026-01-01", commit: "a".repeat(40) };
+  const unreviewed = {
+    ...itemRow("members", NOTE_KEY, OPEN_ITEM),
+    verdict: "unreviewed" as const,
+    item: undefined,
+    firstSeen: seenBefore,
+    lastSeen: seenBefore,
+  };
+  const stamped = async (entries: Ledger): Promise<unknown> => {
+    const root = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...ledgerFile(entries) }));
+    for (const args of [
+      ["init", "-q", "-b", "main"],
+      ["config", "user.email", FIXTURE_GIT_IDENTITY.email],
+      ["config", "user.name", FIXTURE_GIT_IDENTITY.name],
+      ["add", "-A"],
+      ["commit", "-qm", "first"],
+    ]) {
+      execFixtureGit(root, args);
+    }
+    const commit = execFixtureGit(root, ["rev-parse", "HEAD"]).trim();
+    const run = await runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`], { env: { [STATE_HOME]: join(scratch, "state") } });
+    await expect(run).toExitWith(EXIT.clean);
+    const entry = readLedger(root).find(({ key }) => key === NOTE_KEY);
+    return {
+      commit: entry !== undefined && "lastSeen" in entry ? entry.lastSeen?.commit === commit : null,
+      gone: entry !== undefined && "gone" in entry ? entry.gone : "no entry",
+    };
+  };
+  expect(await stamped([cover(coverKey(NOTE, "Note", null), "D266: a planted reason"), unreviewed])).toEqual({ commit: true, gone: null });
+  expect(await stamped([unreviewed])).toEqual({ commit: true, gone: null });
+});
+
+// The graph, the member scan and the fields lens all record the members family; each records a row's kind as its graph
+// bucket, so an entry's kind keeps one meaning whichever verb ran last. `Note.text` is written and never read.
+test("a whole-tree fields run records a member row's kind as its graph bucket", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
+  const root = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...ledgerFile([]) }));
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["config", "user.email", FIXTURE_GIT_IDENTITY.email],
+    ["config", "user.name", FIXTURE_GIT_IDENTITY.name],
+    ["add", "-A"],
+    ["commit", "-qm", "first"],
+  ]) {
+    execFixtureGit(root, args);
+  }
+  const run = await runCli("unwired", ["all", "--lenses=fields", `--root=${root}`, `--out-dir=${scratch}`], { env: { [STATE_HOME]: join(scratch, "state") } });
+  await expect(run).toExitWith(EXIT.clean);
+  expect(readLedger(root).find(({ key }) => key === NOTE_KEY)).toMatchObject({ scan: "members", kind: "member-write-only" });
 });
 
 // A cover names files of the tree whose ledger holds it, so a scan fails on a stale cover; a `--files` run reports only

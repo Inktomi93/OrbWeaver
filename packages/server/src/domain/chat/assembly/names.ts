@@ -32,11 +32,11 @@
 //
 // Measured by the matrix in `tests/.../shape.test.ts`: before this, 12 of 84 cells failed, ALL `completion`.
 
-import { inlineSpeaker } from "@orb/contracts/inference";
 import type { NamesBehavior } from "@orb/contracts/preset";
 import type { MessageId } from "@orb/kit/ids";
 import type { MessageKind } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
+import { inlineSpeaker } from "@orb/kit/speaker-label";
 import type { SquashRow } from "./role-squash.ts";
 
 /** The two axes beyond mode/speakers, bundled so the signature stays inside the parameter budget. NOT

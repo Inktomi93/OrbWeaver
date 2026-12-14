@@ -11,7 +11,7 @@
 // chunk/embed counts ARE the truth, so the surface can never show a phase the data does not support.
 
 import type { BankHealthView, CountedIngestPhase, DocOrigin, DocumentView, IngestPhase } from "@orb/contracts/databank";
-import { countedIngestPhase, INGEST_PHASES, ingestPhase } from "@orb/contracts/databank";
+import { INGEST_PHASES } from "@orb/contracts/databank";
 import type { DocFormat } from "@orb/contracts/extraction";
 import { DOC_FORMAT_EXTENSIONS, DOC_UPLOAD_FORMATS, docFormatForMime } from "@orb/contracts/extraction";
 // `formatBytes` moved to `@orb/kit/strings` when the per-chat rack became its THIRD consumer (it was
@@ -20,6 +20,7 @@ import { formatBytes, groupThousands } from "@orb/kit/strings";
 import type { LucideIcon } from "@orb/ui/icons";
 import { TriangleAlert } from "@orb/ui/icons";
 import type { Tone } from "@orb/ui/tokens";
+import { countedIngestPhase, ingestPhase } from "./databank.ts";
 
 const ORIGIN_LABELS: Record<DocOrigin, string> = {
   upload: "Upload",

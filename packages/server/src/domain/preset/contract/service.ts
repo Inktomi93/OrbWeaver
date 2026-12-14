@@ -5,16 +5,7 @@
 
 import type { ResolveVisibleRoomsOp } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import type {
-  EffectivePreset,
-  PresetDetail,
-  PresetFilePreview,
-  PresetImportOutcome,
-  PresetSummary,
-  PresetUsageView,
-  ResolvePresetPreviewOp,
-} from "@orb/contracts/preset";
-import type { ExportPresetScripts, ImportPresetScripts, ListPresetScriptKeys, PlanPresetScripts, RemoveUnattachedScripts } from "@orb/contracts/regex";
+import type { EffectivePreset, PresetDetail, PresetFilePreview, PresetImportOutcome, PresetSummary, PresetUsageView } from "@orb/contracts/preset";
 import type { LoadUserSettings } from "@orb/contracts/settings";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
@@ -22,6 +13,8 @@ import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { ChatId, PresetId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring, Logger } from "#foundation/observability";
+import type { ResolvePresetPreviewOp } from "#src/ports/preset.needs.ts";
+import type { ExportPresetScripts, ImportPresetScripts, ListPresetScriptKeys, PlanPresetScripts, RemoveUnattachedScripts } from "#src/ports/regex.ts";
 import type {
   CreatePresetParams,
   GetPresetParams,

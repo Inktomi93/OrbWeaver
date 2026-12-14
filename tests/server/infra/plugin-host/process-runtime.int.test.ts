@@ -1,11 +1,12 @@
 // @subject packages/server/src/infra/plugin-host/process-runtime.ts
 import { ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { HOST_FUNCTION_CAPABILITY, PLUGIN_QUIET_IMAGES_MAX, PLUGIN_SEARCH_RESULTS_MAX } from "@orb/contracts/plugin";
+import { HOST_FUNCTION_CAPABILITY } from "@orb/contracts/plugin";
 import type { JsonValue } from "@orb/kit/json";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { PLUGIN_QUIET_PROMPT_MAX_CHARS } from "#server/infra/plugin-host/budgets.ts";
+import { PLUGIN_QUIET_IMAGES_MAX, PLUGIN_SEARCH_RESULTS_MAX } from "#server/primitives/plugin-host/index.ts";
 import {
   bridgeRequest,
   createPluginProcessEdge,

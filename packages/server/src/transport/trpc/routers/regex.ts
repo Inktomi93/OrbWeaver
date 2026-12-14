@@ -31,17 +31,12 @@
 import { regexDisplayEntrySchema, regexDisplayInputSchema } from "@orb/contracts/chat";
 import { portableTextFileSchema } from "@orb/contracts/portability";
 import {
-  bulkAxesResultSchema,
-  bulkResultSchema,
   createRegexScriptSchema,
   importScriptFileResultSchema,
-  regexAttachScopeSchema,
-  regexAxesWriteSchema,
   regexCharacterInputSchema,
   regexChatInputSchema,
   regexPresetInputSchema,
   regexScriptIdInputSchema,
-  regexScriptIdsInputSchema,
   regexScriptUsageSchema,
   regexScriptViewSchema,
   updateRegexScriptSchema,
@@ -51,6 +46,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { bulkAxesResultSchema, bulkResultSchema, regexAttachScopeSchema, regexAxesWriteSchema, regexScriptIdsInputSchema } from "#domain/regex";
 import { authedProcedure, t } from "../trpc.ts";
 
 const DEC = new TextDecoder();

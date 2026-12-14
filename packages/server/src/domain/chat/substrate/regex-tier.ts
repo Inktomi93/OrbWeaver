@@ -39,10 +39,10 @@ import type {
   RegexTierKey,
   RegexTierRowView,
 } from "@orb/contracts/chat";
-import { characterRegexTierKey, isRegexEnabledInChat, isRegexTierAllowed } from "@orb/contracts/chat";
 import type { RegexScriptRow } from "@orb/contracts/regex";
 import type { RegexPass } from "@orb/kit/regex";
 import type { HostTierRegexSources, RegexTierLabels } from "../contract/regex.ts";
+import { characterRegexTierKey, isRegexEnabledInChat, isRegexTierAllowed } from "./regex-tiers.ts";
 
 /** The room's REGEX LEVERS, lifted off the parsed metadata blob for the pure resolver below — which
  *  must not know what a chat row looks like. Both members pass through VERBATIM: the absent-⇒-allowed rule

@@ -24,7 +24,6 @@ import {
   AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR,
   AUTOMATION_RULE_MAX_FIRES_PER_HOUR,
   AUTOMATION_RULE_REFUSAL_CODE,
-  automationActionsSchema,
   automationRuleEditableSchema,
   CHAT_KEYED_CEL_ROOTS,
   CHAT_LESS_CEL_ROOTS,
@@ -37,6 +36,7 @@ import type { ChatId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { BudgetValidationError, RuleValidationError } from "../contract/errors.ts";
 import type { AutomationOps, RuleConsentReads } from "../contract/ops.ts";
+import { automationActionsSchema } from "./index.ts";
 
 /** Direct service callers meet the same authored name bound as the wire and storage. */
 export function assertRuleName(name: string): void {

@@ -5,7 +5,6 @@
 // stage, so a `{{setvar}}` is visible everywhere within one turn; `renderHistoryMacros` never threads it.
 
 import type { AssembleCharacter, AssembleContext, AssembleMacroDiagnostic, AssemblePersona } from "@orb/contracts/chat";
-import { MACRO_DIAGNOSTICS_SHOWN } from "@orb/contracts/chat";
 import type { GuidedActionKind, GuidedImpersonatePerson } from "@orb/contracts/preset";
 import { DEFAULT_GUIDED_ACTIONS } from "@orb/contracts/preset";
 import { resolveGuidedInstruction } from "@orb/kit/guided";
@@ -24,6 +23,7 @@ import { createMacroContext, createVolatileOnlyRegistry, globalMacroRegistry, pr
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import type { FreezeVolatileMacrosArgs, MacroRefusal, RenderMacrosOptions, TurnMacroContextArgs } from "../contract/assembly-macros.ts";
 import type { HistoryMacroNames } from "../contract/results.ts";
+import { MACRO_DIAGNOSTICS_SHOWN } from "../substrate/assemble.ts";
 
 // Commit-time freeze registry: resolves ONLY the nondeterministic macros ({{roll}}/{{random}}/{{time}}/…),
 // re-emitting identity + everything else verbatim. Built once — a per-call rebuild would be pure waste.

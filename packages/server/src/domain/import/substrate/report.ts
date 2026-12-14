@@ -1,8 +1,9 @@
 import type { BulkImportRefusedRow } from "@orb/contracts/chat";
 import { MESSAGE_TEXT_MAX_CHARS } from "@orb/contracts/chat";
 import type { ImportPreviewKind } from "@orb/contracts/import";
-import { IMPORT_PREVIEW_KINDS, importNoteLine, ST_PROFILE_UNHANDLED_REASONS, ST_SETTINGS_UNHANDLED_REASONS } from "@orb/contracts/import";
+import { IMPORT_PREVIEW_KINDS, importNoteLine, ST_PROFILE_UNHANDLED_REASONS } from "@orb/contracts/import";
 import type { ImportBookNote, ImportReport, ImportSkippedCard } from "../contract/results.ts";
+import { ST_SETTINGS_UNHANDLED_REASONS } from "./index.ts";
 
 function unhandledReason(name: string): string | undefined {
   return ST_PROFILE_UNHANDLED_REASONS.get(name) ?? ST_SETTINGS_UNHANDLED_REASONS.get(name);

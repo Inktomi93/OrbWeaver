@@ -2664,12 +2664,13 @@ function* keyStep(world: NativeWorld, node: TypeNode, tuples: Set<string>): APIR
   return yield* keyNodes(world, node);
 }
 
-// The tuples a key position names: `(typeof T)[number]`, an alias of one, a union of them and a filter of them.
+// The tuples a key position names: `(typeof T)[number]`, an alias of one, a union of them and a filter of them. Each
+// type node is read once, and a program holds finitely many, so the walk ends without a cap that would drop tuples.
 function* keyTuples(world: NativeWorld, start: TypeNode): APIRequestGenerator<ReadonlySet<string>> {
   const tuples = new Set<string>();
   const seen = new Set<string>();
   const pending: TypeNode[] = [start];
-  for (let node = pending.pop(); node !== undefined && seen.size <= SPELLING_LIMIT; node = pending.pop()) {
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     if (!seen.has(nodeKey(node))) {
       seen.add(nodeKey(node));
       pending.push(...(yield* keyStep(world, node, tuples)));

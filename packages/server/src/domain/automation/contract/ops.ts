@@ -6,7 +6,6 @@ import type {
   AutomationRunOutcome,
   AutomationSuggestionKind,
   AutomationTrigger,
-  ChatAutomationReads,
   EmitAutomationEvent,
   FireView,
   RuleOrigin,
@@ -15,16 +14,14 @@ import type {
   SuggestibleAction,
   TriggerFact,
 } from "@orb/contracts/automation";
-import type { BuddyHatchFire } from "@orb/contracts/buddy";
-import type { RegisterPromptTransformOp, ResolveChatProseOp, ResolveViewerVisibility, UnregisterPromptTransformOp } from "@orb/contracts/chat";
-import type { Can, ResolveHostPrincipalOp, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { RegisterPromptTransformOp, ResolveChatProseOp, UnregisterPromptTransformOp } from "@orb/contracts/chat";
+import type { ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GeneratePicturePrompt, SizePresetName } from "@orb/contracts/imagery";
 import type { NotificationEvent, NotificationRecipient } from "@orb/contracts/notifications";
-import type { ExecutePluginSuggestion, PluginBridge, PluginSuggestedAct } from "@orb/contracts/plugin";
+import type { PluginBridge, PluginSuggestedAct } from "@orb/contracts/plugin";
 import type { SideGenKind } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ThemeBackground } from "@orb/contracts/theme";
-import type { IsToolDrivableByOp } from "@orb/contracts/tool-use";
 import type { UpsertEntriesOp } from "@orb/contracts/world-info";
 import type { automationRules, Db } from "@orb/db";
 import type {
@@ -46,6 +43,12 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { SerialLanes } from "@orb/kit/serial-lanes";
 import type { Clock, IanaTimeZone } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
+import type { ChatAutomationReads, ExecutePluginSuggestion } from "#src/ports/automation.needs.ts";
+import type { BuddyHatchFire } from "#src/ports/buddy.needs.ts";
+import type { Can } from "#src/ports/guards.ts";
+import type { ResolveViewerVisibility } from "#src/ports/search.needs.ts";
+import type { IsToolDrivableByOp } from "#src/ports/tool-use.ts";
 import type { AnalysisConfirmAct } from "./analysis.ts";
 import type { CreateRuleParams } from "./params.ts";
 import type { NewSuggestionId } from "./suggestion-id.ts";

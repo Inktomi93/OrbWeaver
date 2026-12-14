@@ -4,11 +4,12 @@
 
 import type { BuddyHumanReach, BuddyProposalItemOf, BuddyProposalKind } from "@orb/contracts/buddy";
 import { BUDDY_PROPOSAL_DEFS } from "@orb/contracts/buddy";
-import type { AgentStanding, Principal } from "@orb/contracts/identity";
+import type { Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel, GLOBAL_ACTIONS } from "@orb/contracts/identity";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
+import type { AgentStanding } from "#src/ports/guards.ts";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyProposalCard, BuddyViewRefusal } from "../contract/fork.ts";
 import type { BuddyContext } from "../contract/service.ts";

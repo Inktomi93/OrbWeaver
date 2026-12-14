@@ -6,7 +6,6 @@ import type {
   ChatBusEvent,
   HistoryFloorSeq,
   MessageView,
-  ParticipantData,
   ChatDetail as WireChatDetail,
   ChatLineageView as WireChatLineageView,
   ChatListPage as WireChatListPage,
@@ -16,6 +15,7 @@ import type { ParticipantRoleState } from "@orb/contracts/identity";
 import type { PluginMessageView } from "@orb/contracts/plugin";
 import type { CorpusSourceOutcome } from "@orb/contracts/search";
 import type { CharacterId, ChatTurnId, Handle } from "@orb/kit/ids";
+import type { ParticipantData } from "#src/ports/chat.ts";
 
 export type MessageWindowAnchor = Pick<MessageView, "id" | "seq">;
 export type MessageWindowResolution =

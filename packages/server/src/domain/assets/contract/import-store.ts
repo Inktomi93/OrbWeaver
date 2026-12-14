@@ -1,5 +1,5 @@
-import type { StoreAvatarAsset, StoreParams } from "@orb/contracts/assets";
 import type { AssetId } from "@orb/kit/ids";
+import type { StoreAvatarAsset, StoreParams } from "#src/ports/assets.ts";
 
 export interface ImportAssetPort {
   readonly store: StoreAvatarAsset;

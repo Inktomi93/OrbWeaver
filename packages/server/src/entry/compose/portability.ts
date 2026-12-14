@@ -1,9 +1,6 @@
-import type { StoreAvatarAsset } from "@orb/contracts/assets";
-import type { BulkImportChatsOp } from "@orb/contracts/chat";
 import type { BulkImportPersonas } from "@orb/contracts/persona";
 import type { PortabilityRegistry, PortableFile, PortableKind } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
-import type { ExportRegexScripts, ImportCardScripts, ImportRegexScript } from "@orb/contracts/regex";
 import type { AttachCardTagByNameOp } from "@orb/contracts/tag";
 import type { ImportStandaloneLorebooks, ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { SchemaTableName } from "@orb/db/wiring";
@@ -34,6 +31,9 @@ import type { WordListsService } from "#domain/word-lists";
 import type { WorldInfoExportAssemblyContext } from "#domain/world-info";
 import { createExportWorldBook, createImportWorldBook, createListOwnedBookIds } from "#domain/world-info";
 import { NEVER_ABORTED, soleResult } from "#primitives/abort";
+import type { StoreAvatarAsset } from "#src/ports/assets.ts";
+import type { BulkImportChatsOp } from "#src/ports/chat.ts";
+import type { ExportRegexScripts, ImportCardScripts, ImportRegexScript } from "#src/ports/regex.ts";
 import type { LifecycleDoors, NonPortableCanonRow } from "../contract/portability.ts";
 
 /** What the registry builder needs from the composition root to compose each descriptor. */

@@ -1,5 +1,7 @@
 // The Settings list is its own scroll box, so its skip link is a flex item of an overfull column: focused, it keeps its whole control height.
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { resolvedLength, seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

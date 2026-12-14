@@ -3,11 +3,12 @@
 // @subject packages/server/src/domain/import/loader/profile-directory.ts
 // @subject packages/server/src/domain/import/substrate/preview.ts
 
-import { IMPORT_PREVIEW_KINDS, mergeImportPreviews, ST_SETTINGS_FILE } from "@orb/contracts/import";
+import { IMPORT_PREVIEW_KINDS, ST_SETTINGS_FILE } from "@orb/contracts/import";
 import { createBookSchema, createEntrySchema } from "@orb/contracts/world-info";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { mergeImportPreviews } from "#contracts/import/preview.ts";
 import { admit, bothKindFolders, cardPng, chatOf, dryRun, finishRun, harness, settings } from "./_st-tree-door.ts";
 
 test("a folder's preview totals equal the real import's counts, kind by kind", async () => {

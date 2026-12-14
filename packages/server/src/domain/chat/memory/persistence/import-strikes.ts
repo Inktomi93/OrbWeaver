@@ -17,7 +17,6 @@
 // run), so a strike the host restored after the first import comes back. A room the app wrote and has not changed
 // since is matched by its current export and runs no overlay.
 
-import type { ImportedMemoryStrike, ImportMemoryStrikesOp } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
 import { chatMemoryStrikes, chatParticipants, messages } from "@orb/db";
 import { chunkBoundValues, chunkInsertRows } from "@orb/db/query";
@@ -26,6 +25,7 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { CharacterId, ChatId, MessageId } from "@orb/kit/ids";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { ImportMemoryStrikesContext } from "#src/domain/chat/contract/import.ts";
+import type { ImportedMemoryStrike, ImportMemoryStrikesOp } from "#src/ports/chat.ts";
 import { IMPORTED_STRIKE_HASH } from "./strikes.ts";
 
 type PlacedStrike = ImportedMemoryStrike & { readonly seqStart: number; readonly seqEnd: number };

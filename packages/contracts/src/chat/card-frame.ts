@@ -26,11 +26,6 @@ export const CARD_FRAME_ROUTE = "/api/card-frame";
  *  answers 429 past this and the client queues to it. */
 export const CARD_FRAME_MINTS_IN_FLIGHT = 2;
 
-/** Build the frame URL for a minted handle. One home so the client never re-spells the path. */
-export function cardFrameUrl(id: string): string {
-  return `${CARD_FRAME_ROUTE}/${id}`;
-}
-
 /** A minted document is a single handle on the same-origin frame route. */
 export function frameDocumentUrlSchema(route: string): z.ZodCustomStringFormat<"frame-document-url"> {
   return z.stringFormat("frame-document-url", new RegExp(`^${RegExp.escape(route)}/[A-Za-z0-9_-]+$`, "u"));
@@ -42,57 +37,19 @@ export function frameDocumentUrlSchema(route: string): z.ZodCustomStringFormat<"
 // display scripts: 74,258 chars for a reply with one tracker, and 204,544 for a long scene with six, the largest.
 const LARGEST_MEASURED_REPLY_HTML_CHARS = 204_544;
 const HTML_HEADROOM = 10;
-const MAX_HTML_CHARS = LARGEST_MEASURED_REPLY_HTML_CHARS * HTML_HEADROOM;
-/** The longest markup one mint takes. A framed reply's carried stylesheets sit inside it, so the client bounds them
- *  below it (`REPLY_FRAME_CARRY_BUDGET_CHARS`). */
-export const CARD_FRAME_HTML_MAX_CHARS = MAX_HTML_CHARS;
+export const MAX_HTML_CHARS = LARGEST_MEASURED_REPLY_HTML_CHARS * HTML_HEADROOM;
 /** The most other characters whose stylesheets one mint may carry (`carriedFrom`). A group room seats a handful. */
 export const CARD_FRAME_CARRIED_AUTHORS_MAX = 16;
 // A card's own CSS, or a framed reply's CSS: the app rules its markup can match, read from the page's own sheets.
 // Measured on the production build: 58,319 chars matched for that long scene. The whole app stylesheet is 388,191, so
 // a reply that sent it untrimmed is refused here.
-const MAX_CSS_CHARS = 256_000;
-const { count: MAX_THEME_TOKENS, nameChars: MAX_TOKEN_NAME_CHARS, valueChars: MAX_TOKEN_VALUE_CHARS } = CARD_FRAME_THEME_TOKEN_LIMITS;
-const MAX_FONT_FAMILY_CHARS = 120;
+export const MAX_CSS_CHARS = 256_000;
+export const { count: MAX_THEME_TOKENS, nameChars: MAX_TOKEN_NAME_CHARS, valueChars: MAX_TOKEN_VALUE_CHARS } = CARD_FRAME_THEME_TOKEN_LIMITS;
+export const MAX_FONT_FAMILY_CHARS = 120;
 // The appearance and skin channels the prose rules key on: a few dozen today.
-const MAX_ROOT_ATTRIBUTES = 256;
-const MAX_ROOT_ATTRIBUTE_NAME_CHARS = 69;
-const MAX_ROOT_ATTRIBUTE_VALUE_CHARS = 128;
-const STYLE_TOKEN_NAMES: readonly CardFrameStyleTokenName[] = Object.values(CARD_FRAME_STYLE_TOKEN);
-
-// `JSON.stringify` needs at most six UTF-8 bytes per UTF-16 code unit (a lone surrogate/control escape).
-// This is the largest wire body the strict schema can accept: all bounded strings at their maxima, every
-// theme-token and style-token slot populated, the longest accepted TypeID selectors, and the exact JSON
-// punctuation.
-const JSON_MAX_BYTES_PER_CODE_UNIT = 6;
-const TYPE_ID_SUFFIX_CHARS = 26;
-const JSON_OBJECT_ENTRY_PUNCTUATION_BYTES = 5;
-const MAX_CHAT_ID_CHARS = ID_PREFIX.chat.length + 1 + TYPE_ID_SUFFIX_CHARS;
-const MAX_CHARACTER_ID_CHARS = ID_PREFIX.character.length + 1 + TYPE_ID_SUFFIX_CHARS;
-const MAX_STRING_CODE_UNITS =
-  MAX_CHAT_ID_CHARS +
-  MAX_CHARACTER_ID_CHARS +
-  MAX_HTML_CHARS +
-  MAX_CSS_CHARS +
-  MAX_FONT_FAMILY_CHARS +
-  MAX_THEME_TOKENS * (MAX_TOKEN_NAME_CHARS + MAX_TOKEN_VALUE_CHARS) +
-  STYLE_TOKEN_NAMES.reduce((sum, name) => sum + name.length + MAX_FONT_FAMILY_CHARS, 0) +
-  MAX_ROOT_ATTRIBUTES * (MAX_ROOT_ATTRIBUTE_NAME_CHARS + MAX_ROOT_ATTRIBUTE_VALUE_CHARS) +
-  CARD_FRAME_CARRIED_AUTHORS_MAX * MAX_CHARACTER_ID_CHARS;
-const JSON_ENVELOPE_BYTES =
-  '{"chatId":"","characterId":"","html":"","css":"","themeTokens":{},"styleTokens":{},"fontFamily":"","rootAttributes":{},"forming":true,"carriedFrom":[]}'
-    .length;
-// Two quotes around each array item, and a comma between items.
-const ARRAY_ITEM_PUNCTUATION_BYTES = 3;
-const entryPunctuationBytes = (entries: number): number => entries * JSON_OBJECT_ENTRY_PUNCTUATION_BYTES + (entries - 1);
-/** Byte cap for the raw mint POST. Derived from the accepted schema so transport cannot reject a valid mint. */
-export const CARD_FRAME_MINT_BODY_MAX_BYTES =
-  MAX_STRING_CODE_UNITS * JSON_MAX_BYTES_PER_CODE_UNIT +
-  JSON_ENVELOPE_BYTES +
-  entryPunctuationBytes(MAX_THEME_TOKENS) +
-  entryPunctuationBytes(STYLE_TOKEN_NAMES.length) +
-  entryPunctuationBytes(MAX_ROOT_ATTRIBUTES) +
-  CARD_FRAME_CARRIED_AUTHORS_MAX * ARRAY_ITEM_PUNCTUATION_BYTES;
+export const MAX_ROOT_ATTRIBUTES = 256;
+export const MAX_ROOT_ATTRIBUTE_NAME_CHARS = 69;
+export const MAX_ROOT_ATTRIBUTE_VALUE_CHARS = 128;
 
 // One slice value: bounded for the parse, then refused unless the frame's own grammar for that name admits it.
 // The server still re-clamps at assembly, which is where an out-of-range root size is bounded.

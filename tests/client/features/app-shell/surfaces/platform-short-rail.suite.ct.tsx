@@ -1,7 +1,7 @@
 // The production rail keeps its brand/footer fixed while short desktop layouts scroll section navigation.
 
-import { YOU_TAB_LABEL } from "@orb/client/lib";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_APPEARANCE_SETTINGS, YOU_TAB_LABEL } from "@orb/client/lib";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { LAYOUT_SUBPIXEL_PX, resolvedLength, seedShellState, settledBox } from "@orb/testkit/browser/spec";
 import { channelName, createShellAmbientReads, routeTrpc, SECTION_LABELS, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";

@@ -1,7 +1,9 @@
 // D336: under ramp elevation each pane, the reading surface and the topbar names the surface it paints as the tone host, so
 // a tint inside it mixes over that fill and not over the page, in every seed palette and a custom ThemeScope.
+
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import type { AppearanceSettings } from "@orb/contracts/settings";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { oklabDistance, srgbToOklch, TONE_TINT_SEPARATION } from "@orb/kit/theme-derivation";
 import { pixelSurface, seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

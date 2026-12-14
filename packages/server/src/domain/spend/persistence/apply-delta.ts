@@ -18,7 +18,7 @@
 // character seats is +1 to the owner's library and +1 to EACH seat's census — and one shared field made the
 // second seat uncountable without inflating the owner. Same shape as the `daily*`/`model*` slices.
 
-import type { BumpStatsCanonVersion, StatsDelta } from "@orb/contracts/stats";
+import type { StatsDelta } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import { characterStats, dailyStats, modelStats, ownerStats, statsCanonVersions } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -27,6 +27,7 @@ import type { IdSource } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MODEL_PROVIDER_UNKNOWN } from "@orb/kit/stats-tally";
 import { sql } from "drizzle-orm";
+import type { BumpStatsCanonVersion } from "#src/ports/spend.ts";
 
 // The model_stats "(unknown)" provider sentinel. Not null so the (owner, model, provider) unique never
 // splits on a null; must match `@orb/kit/stats-tally.modelKey` and the read-side keys.

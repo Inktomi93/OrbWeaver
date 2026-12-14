@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
+import { SUBJECT_LINE } from "../../floor/shared-facts/subject-line.ts";
 import { classifyTestFilename, SEMANTIC_CORPUS_RESOURCE } from "../../floor/testing/test-kinds.ts";
 import { mirrorDir } from "./named-files.ts";
 
@@ -14,7 +15,6 @@ const VITEST_FILE = ".test.ts";
 // `vitest.stryker.config.ts` drops the tooling project from a mutation run, so a tooling test can never kill a mutant.
 const DROPPED_TREE = "tests/tooling/";
 const SKIPPED_DIRS: ReadonlySet<string> = new Set(["node_modules"]);
-const SUBJECT_LINE = /^[ \t]*(?:\/\/|\*)[ \t]*@subject[ \t]+(?<path>\S+)[ \t]*$/gmu;
 const IMPORT_SPECIFIER = /(?:\bfrom\s+|\bimport\s*\(\s*|^import[ \t]+)"(?<specifier>[^"]+)"/gmu;
 const PACKAGE_SPECIFIER = /^(?<name>@[^/]+\/[^/]+)(?<sub>\/.+)?$/u;
 

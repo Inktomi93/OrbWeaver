@@ -70,7 +70,7 @@ const INSTRUMENT_SOURCE = "tooling/src/floor/instrument/";
 // exits. That join is the one member of a seed read this tool credits as the product's; any other seed read only
 // annotates, since the seed is no outside reader D360 names (docs/law/unwired-graph-member-rows.md).
 const SEED_SOURCE = "tooling/src/seed/";
-const SEED_JOIN = { file: "packages/server/src/entry/compose/services.ts", home: "ServicesResult", member: "settleBackground" } as const;
+const SEED_JOIN = { file: "packages/server/src/entry/contract/services.ts", home: "ServicesResult", member: "settleBackground" } as const;
 
 /** Whether a read at a repository-relative file counts as the product's: the product's own, a showcase plugin's, or
  *  snap's. */

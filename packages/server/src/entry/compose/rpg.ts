@@ -40,8 +40,8 @@ import {
   rpgToolDefinitions,
 } from "#domain/rpg";
 import type { ToolUseService } from "#domain/tool-use";
+import { minter } from "../contract/minter.ts";
 import type { ChatComposeResult } from "./chat.ts";
-import { minter } from "./minter.ts";
 
 /** What the rpg seam needs from the composition root: the rounds' own DI bundle (minus the handle-conflict
  *  classifier, wired here off character's front door) plus the ops only `RpgContext` itself consumes. */

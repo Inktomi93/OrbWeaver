@@ -56,7 +56,7 @@ const streamRoomRefSchemas = {
   workloads: z.strictObject({ channel: z.literal(STREAM_CHANNELS[5]), workloadId: typeIdSchema(ID_PREFIX.workload) }),
 } satisfies { readonly [Channel in (typeof STREAM_CHANNELS)[number]]: z.ZodType<{ readonly channel: Channel }> };
 const [firstStreamChannel, ...remainingStreamChannels] = STREAM_CHANNELS;
-const streamRoomRefSchema = z.discriminatedUnion("channel", [
+export const streamRoomRefSchema = z.discriminatedUnion("channel", [
   streamRoomRefSchemas[firstStreamChannel],
   ...remainingStreamChannels.map((channel) => streamRoomRefSchemas[channel]),
 ]);
@@ -142,10 +142,4 @@ export const streamAttachInputSchema = z.strictObject({
   socketId: brandedId("SocketId"),
   ref: streamRoomRefSchema,
   sinceSeq: z.int().min(0).nullish(),
-});
-
-/** `stream.detach` — drop one room. Idempotent (detaching an unattached room is a no-op). */
-export const streamDetachInputSchema = z.strictObject({
-  socketId: brandedId("SocketId"),
-  ref: streamRoomRefSchema,
 });

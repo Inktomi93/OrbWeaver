@@ -8,9 +8,10 @@
 // row's provider, model and base-URL origin; a label, credential id, header, body field, model listing, capability
 // fact and test result never enter it.
 
-import type { AgentConnectionCatalog, AgentConnectionEntry, AgentProviderEntry, ConnectionDraftCheck, UserConnection } from "@orb/contracts/inference";
+import type { AgentConnectionEntry, AgentProviderEntry, ConnectionDraftCheck, UserConnection } from "@orb/contracts/inference";
 import { coherentApis, connectionDraftSchema, keyNeedOf, providerDisplayLabel, providerTasks, withOwnRoutes } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
+import type { AgentConnectionCatalog } from "#src/ports/connection.ts";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { listOwnedConnections } from "../persistence/connections.ts";
 import { requireBaseUrlShape, requireProvider } from "../substrate/admission.ts";

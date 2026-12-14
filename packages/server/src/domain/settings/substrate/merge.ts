@@ -3,9 +3,10 @@
 // A TAGGED object (a `kind` variant) replaces whole instead: its fields are one variant's, never independent keys.
 
 import type { AppSettings, UserSettings } from "@orb/contracts/settings";
-import { USER_SETTINGS_SCHEMA_VERSION, userSettingsConfig } from "@orb/contracts/settings";
+import { USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import { DomainOperationError } from "@orb/kit/errors";
 import { isPlainObject } from "@orb/kit/guards";
+import { userSettingsConfig } from "../codec/user-settings.ts";
 import { SETTINGS_OP_CODES } from "../contract/errors.ts";
 
 /** undefined skips a key, null clears a top-level override, \{\} resets a leaf, plain objects recurse, and a tagged

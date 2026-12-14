@@ -5,14 +5,7 @@
 // @subject packages/server/src/domain/export/verbs/export-st-profile.ts
 // @subject packages/server/src/entry/http/export.ts
 
-import {
-  ST_EXPORT_DOORS,
-  ST_EXPORT_PROFILE_DIR,
-  ST_EXPORT_REPORT_FILE,
-  ST_SETTINGS_FILE,
-  stExportReportSchema,
-  stProfileExportPath,
-} from "@orb/contracts/import";
+import { ST_EXPORT_DOORS, ST_EXPORT_PROFILE_DIR, ST_SETTINGS_FILE, stExportReportSchema } from "@orb/contracts/import";
 import { tryImportStChatCompletionPreset } from "@orb/contracts/preset";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -23,6 +16,8 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { makeAssetBytes } from "@orb/testkit/node/composed";
 import { strFromU8 } from "fflate";
 import { z } from "zod";
+import { stProfileExportPath } from "#contracts/import/st-export.ts";
+import { ST_EXPORT_REPORT_FILE } from "#server/domain/export/substrate/st-export.ts";
 import type { Files } from "./_st-tree-door.ts";
 import { admit, attachmentOf, cardPng, chatOf, exportDryRun, exportedZip, finishRun, harness, presetOf, tableContents, WORLD } from "./_st-tree-door.ts";
 

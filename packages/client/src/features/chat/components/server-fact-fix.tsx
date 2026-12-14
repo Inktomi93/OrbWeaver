@@ -8,7 +8,7 @@ import { InlineAction } from "@orb/ui/inline-action";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
-import { useInvalidation, useTRPC } from "#data";
+import { chatCapabilityOptions, useInvalidation, useTRPC } from "#data";
 import { useApplyServerFix } from "../hooks/use-server-fact-mutations.ts";
 import { RETRY_REPLY_NAME } from "../lib/send-failure-copy.ts";
 import { serverFactSavedLine } from "../lib/server-fact-copy.ts";
@@ -24,7 +24,7 @@ export function ServerFactFix({
   readonly retryable: boolean;
 }): ReactElement | null {
   const trpc = useTRPC();
-  const hostChat = useQuery(trpc.connection.resolveChatCapability.queryOptions());
+  const hostChat = useQuery(chatCapabilityOptions(trpc));
   const connections = useQuery(trpc.connection.list.queryOptions());
   const apply = useApplyServerFix({ trpc, invalidation: useInvalidation(), failureShownInline: undefined });
   const [saved, setSaved] = useState(false);

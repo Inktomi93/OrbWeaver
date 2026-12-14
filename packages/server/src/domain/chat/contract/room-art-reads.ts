@@ -1,5 +1,5 @@
-import type { AssetBlobRefHolder, HashHolderScope } from "@orb/contracts/assets";
 import type { AssetId, CharacterId, PersonaId, UserId } from "@orb/kit/ids";
+import type { AssetBlobRefHolder, HashHolderScope } from "#src/ports/assets.ts";
 
 /** The owner reads the co-participant art gate joins with its own room reads. Assets, character and persona each
  *  implement one and answer only for what they are given; the room scope (presence, consent, history floor, pin) is

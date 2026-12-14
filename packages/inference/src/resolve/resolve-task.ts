@@ -36,14 +36,13 @@ import {
   catalogReaderOf,
   connectionNotFoundMessage,
   connectionPromptCache,
-  connectionTasks,
-  DEFAULT_MODEL_KIND,
   routeTasks,
   taskDef,
   WARNING_CODE,
   WIRE_DEFS,
 } from "@orb/contracts/inference";
 import { explainOf, restate, valuesOf } from "#capability";
+import { DEFAULT_MODEL_KIND } from "#catalog";
 import type { ScrubbedText, ScrubbedWarning } from "#contract";
 import { ownText } from "#contract";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "#src/contract/abort-wait.ts";
@@ -60,6 +59,7 @@ import { selectRoute } from "./coherence.ts";
 import { connectionCapability, routeRequirement } from "./fact-fold.ts";
 import { endpointEntryFor, kindFactsHeld, statedKind } from "./fact-readers.ts";
 import { heldFacts, warmedOrCached, warmFacts } from "./fact-warm.ts";
+import { connectionTasks } from "./policy.ts";
 import { foldBindings } from "./precedence.ts";
 import { READER_FACTS, routerRowOf } from "./reader-facts.ts";
 import { NoServerUrlError, routeAddress } from "./route-address.ts";

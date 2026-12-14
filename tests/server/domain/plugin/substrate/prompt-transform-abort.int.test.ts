@@ -8,12 +8,7 @@
 // @subject packages/server/src/domain/chat/substrate/prompt-transforms.ts
 
 import { spawn } from "node:child_process";
-import {
-  PROMPT_TRANSFORM_ABORTED_OP_CODE,
-  PROMPT_TRANSFORM_MEMBER_REFUSAL_COPY,
-  PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS,
-  promptTransformRefusalSentence,
-} from "@orb/contracts/chat";
+import { PROMPT_TRANSFORM_ABORTED_OP_CODE } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { PluginId } from "@orb/kit/ids";
@@ -34,6 +29,8 @@ import {
   seedPluginGrant,
 } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
+import { PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS, promptTransformRefusalSentence } from "#contracts/chat/prompt-transform-refusal.ts";
+import { PROMPT_TRANSFORM_MEMBER_REFUSAL_COPY } from "#server/domain/chat/contract/errors.ts";
 
 const MANIFEST = pluginManifestSchema.parse({
   id: "gatekeeper",

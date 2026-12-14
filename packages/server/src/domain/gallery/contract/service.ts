@@ -2,13 +2,14 @@
 // and the staged-card avatar backfill. Every user-facing verb is owner-scoped off `principal.userId`; the backfill is
 // un-principal (workload callers only).
 
-import type { GalleryItemView, StoreStagedCard } from "@orb/contracts/assets";
+import type { GalleryItemView } from "@orb/contracts/assets";
 import type { CharacterOwnedOp, FindGalleryCharacterByHandleOp, LinkCharacterAvatars, ResolveGalleryCharacterHandleOp } from "@orb/contracts/character";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { GalleryItemId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { Cas } from "#infra/storage";
+import type { StoreStagedCard } from "#src/ports/assets.ts";
 import type { BackfillParams, BackfillResult } from "./maintenance.ts";
 import type { GalleryAddParams, GalleryListParams, RemoveFromGalleryParams } from "./params.ts";
 

@@ -33,7 +33,7 @@ import type { LocalLightSeedPolicyDeps } from "#domain/connection";
 import { createLocalLightUserSeed as createUserSeedPolicy, seedLocalLightAccounts, seedLocalLightConnections } from "#domain/connection";
 import { createListSeedAccountIds } from "#domain/sessions";
 import type { Logger } from "#foundation/observability";
-import { minter } from "../compose/minter.ts";
+import { minter } from "../contract/minter.ts";
 
 export interface SeedLocalLightDeps {
   readonly logger: Logger;

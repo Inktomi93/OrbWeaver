@@ -2,12 +2,12 @@
 // shared `NotificationsContext` (zero logic of its own — see contract/service.ts for the domain's D16
 // durable-inbox contract, the `emit` composition, and the one-directional edge from chat).
 
-import type { ResolveDeliveryPrefs, ResolveStandingAsks } from "@orb/contracts/notifications";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { IdSource } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
+import type { ResolveDeliveryPrefs, ResolveStandingAsks } from "#src/ports/notifications.needs.ts";
 import { createNotificationsContext } from "./context.ts";
 import type { NotificationsService } from "./contract/service.ts";
 import { createDelivery } from "./verbs/delivery.ts";

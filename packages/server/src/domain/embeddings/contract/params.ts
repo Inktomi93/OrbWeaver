@@ -1,8 +1,8 @@
 // The verb input shapes and vector-table registry for the embeddings write surface.
 
-import type { CardTextStoreInput, DocumentChunkStoreInput, EmbeddingTask } from "@orb/contracts/embeddings";
-
+import type { DocumentChunkStoreInput, EmbeddingTask } from "@orb/contracts/embeddings";
 import type { AdmittedFunder, AssetId, CharacterId, ChatId, UserId } from "@orb/kit/ids";
+import type { CardTextStoreInput } from "#src/ports/embeddings.ts";
 
 // Store params: a discriminated union on `lens`. `ownerId` is the entity OWNER — the FUNDER whose embed
 // connection produces the vector and whose binding defines the space (inference program §7.5-2, a vector task

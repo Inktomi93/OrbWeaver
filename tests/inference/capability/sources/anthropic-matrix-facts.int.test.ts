@@ -6,12 +6,13 @@
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { OPENROUTER_PROVIDER_ID, requireGenerationRead } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { statedOnRoutes, statesKnob } from "@orb/contracts/preset";
+import { statesKnob } from "@orb/contracts/preset";
 import type { ChatHistoryMessage } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { anthropicSse, anthropicTextReply, capabilityReadOf, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
 import { ADAPTIVE_DEFAULT_EFFORT } from "#inference/contract/resolve.ts";
+import { statedOnRoutes } from "#inference/contract/resolved.ts";
 import { attachmentVerdictOf } from "#inference/roles/attachment-fit.ts";
 import { routerHost, SONNET_5_5 } from "../../catalog/openrouter-upstreams.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY, wireConnection } from "../../roles/runtime.fixtures.ts";

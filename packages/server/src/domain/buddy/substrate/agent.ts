@@ -3,10 +3,10 @@
 // SECURITY: the standing is read fresh for every decision and never cached across one, because each of D60's three
 // switches can turn off while a run is in flight, and the next host command must meet it.
 
-import type { AgentStanding } from "@orb/contracts/identity";
 import { admitFunder } from "@orb/contracts/identity";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { AdmittedFunder, UserId } from "@orb/kit/ids";
+import type { AgentStanding } from "#src/ports/guards.ts";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyContext } from "../contract/service.ts";
 

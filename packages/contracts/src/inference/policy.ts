@@ -5,17 +5,10 @@
 
 import type { ConnectionApi } from "./connection.ts";
 import { CONNECTION_API_AUTO } from "./connection.ts";
-import type { ModelKind } from "./kinds.ts";
 import type { ProviderDef } from "./provider-schema.ts";
-import { coherentApis, providerTasks } from "./providers.ts";
+import { coherentApis } from "./providers.ts";
 import type { Task } from "./tasks.ts";
-import { TASK_DEFS, tasksOfKind } from "./tasks.ts";
-
-/** What ONE connection may serve: its provider's tasks ∩ the tasks of its model's kind. */
-export function connectionTasks(provider: ProviderDef, kind: ModelKind): readonly Task[] {
-  const ofKind = tasksOfKind(kind);
-  return providerTasks(provider).filter((task) => ofKind.includes(task));
-}
+import { TASK_DEFS } from "./tasks.ts";
 
 /** A foreground task spends any row; a background task spends a row only when its owner said so.
  *  Checked at BOTH sites: the binding slot refuses inline at bind time, and resolve re-checks because the
@@ -28,5 +21,3 @@ export function canFund(connection: { readonly allowBackground: boolean }, task:
 export function connectionApiAllowed(provider: ProviderDef, api: ConnectionApi): boolean {
   return api === CONNECTION_API_AUTO || coherentApis(provider).includes(api);
 }
-
-export const DIAGNOSTIC_TASK_BY_KIND = { generation: "chat", embedding: "embed", rerank: "rerank" } as const satisfies Record<ModelKind, Task>;

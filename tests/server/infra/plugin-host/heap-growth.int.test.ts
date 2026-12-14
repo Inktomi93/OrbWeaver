@@ -1,8 +1,8 @@
 // @subject packages/server/src/infra/plugin-host/module.ts
 import { createCharacterSchema } from "@orb/contracts/character";
-import { pluginCardStateKey } from "@orb/contracts/plugin";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, seedCharacter } from "@orb/testkit/node/composed";
+import { pluginCardStateKey } from "#server/domain/character/substrate/registrations.ts";
 import { createPluginProcessEdge, installGuest } from "./process-runtime.fixtures.ts";
 
 const GROWTH_MEBIBYTES = 24;

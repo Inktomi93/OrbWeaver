@@ -6,7 +6,6 @@
 // rejection so a failed write doesn't leak an unhandled page error — the mutation's own errorToast surfaces it.
 
 import type { RoomOverrides } from "@orb/contracts/chat";
-import { resolveCarriedBackground } from "@orb/contracts/chat";
 import type { ThemeBackground } from "@orb/contracts/theme";
 import type { ChatId } from "@orb/kit/ids";
 import { Stack } from "@orb/ui/layout";
@@ -18,6 +17,7 @@ import { roomRosterOptions, useInvalidation, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
 import { useSetChatBackground, useSetRoomOverrides } from "../hooks/use-context-panel-mutations.ts";
 import { ROOM_OVERRIDES_ENTITY_PREFIX } from "../lib/room-overrides-form-model.ts";
+import { resolveCarriedBackground } from "../lib/roster.ts";
 import { RoomOverridesForm } from "./room-overrides-form.tsx";
 
 export interface RoomOverridesTabProps {

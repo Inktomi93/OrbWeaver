@@ -18,8 +18,6 @@ import {
   declaredRouteKeyOf,
   declaredTwiceText,
   forbiddenBodyKeyText,
-  hostedServerParamsText,
-  leadingRouteKey,
   MAX_PARAM_KEY_LENGTH,
   MAX_PARAM_TEXT_LENGTH,
   OPENAI_PROVIDER_ID,
@@ -31,6 +29,8 @@ import { FORBIDDEN_KEYS } from "@orb/kit/custom-parameters";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { leadingRouteKey } from "#contracts/inference/providers.ts";
+import { hostedServerParamsText } from "#server/domain/connection/substrate/override.ts";
 
 const LOCAL_BASE = "http://127.0.0.1:9999/v1";
 const CUSTOM = CUSTOM_OPENAI_PROVIDER_ID;

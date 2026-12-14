@@ -5,15 +5,7 @@
 
 import type { LanguageModelV4ToolChoice } from "@ai-sdk/provider";
 import type { StructuredVehicle, WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
-import {
-  countWireSchemas,
-  describeWireSchemaViolation,
-  objectRootViolations,
-  scrubViolations,
-  scrubWireSchema,
-  WARNING_CODE,
-  WIRE_SUBSETS,
-} from "@orb/contracts/inference";
+import { countWireSchemas, objectRootViolations, scrubViolations, scrubWireSchema, WARNING_CODE, WIRE_SUBSETS } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { toolInputOf } from "@orb/kit/json-schema";
 import type { ScrubbedText, ScrubbedWarning } from "#contract";
@@ -25,6 +17,7 @@ import type { Resolved } from "../contract/resolved.ts";
 import type { PlannedTool, StructuredAsk, StructuredPlan, StructuredRefusal, StructuredTarget, StructuredVehicleRow } from "../contract/structured.ts";
 import { STRUCTURED_VEHICLE_ROWS } from "../contract/structured.ts";
 import { structuredTargetOf } from "./target.ts";
+import { describeWireSchemaViolation } from "./wire-limits.ts";
 
 // The description a structured tool carries when the caller gave none: the callers describe the schema, not
 // the act, and a tool with no description is a measurably worse prompt on every family.

@@ -13,7 +13,6 @@ import type { MessageView, ToolCallRecord } from "@orb/contracts/chat";
 import { CHAT_NOT_HOST_OP_CODE, MEMBER_CHARACTER_PICTURES_OFF_OP_CODE } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { GenerateImageToolResult } from "@orb/contracts/imagery";
-import { IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "@orb/contracts/imagery";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { assetIdsInContent } from "@orb/kit/content";
 import type { AssetId } from "@orb/kit/ids";
@@ -24,6 +23,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, createCorpusProviderExecution, createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "#server/domain/imagery/substrate/index.ts";
 import type { RPG_TOOL_ROUND_TOOL_NAMES } from "#server/domain/rpg/substrate/extraction.ts";
 import { HOST_MODEL, IMAGE_MODEL, policyRoom } from "./verbs/imagery-policy-room.fixtures.ts";
 

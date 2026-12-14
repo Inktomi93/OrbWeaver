@@ -55,25 +55,9 @@ export const wireCapturesResponseSchema = z.strictObject({
 });
 export type WireCapturesResponse = z.infer<typeof wireCapturesResponseSchema>;
 
-/** The route the wire-capture ring is read from. */
-export const WIRE_CAPTURES_ROUTE = "/api/_debug/wire/captures";
-
-/** The scoped capture's three routes: its armed state, and the two writes that arm and disarm it. */
-export const WIRE_CAPTURE_SCOPE_ROUTES = {
-  state: "/api/_debug/wire/capture",
-  arm: "/api/_debug/wire/capture/arm",
-  disarm: "/api/_debug/wire/capture/disarm",
-} as const;
-
-/** The cap on a scope write's body: an arm body is one target and a count, so anything near this is not one. */
-export const WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES = 4096;
-
-/** The most turns one scoped capture may be armed for: a scope is a bounded look at a route, never a standing tap. */
-const WIRE_CAPTURE_ARM_TURNS_MAX = 100;
-
 /** What a scoped capture is armed for: one connection, or every route that carries the members the match names. A
  *  member the match leaves out matches any route; a `null` member matches a route that states none. */
-const captureTargetSchema = z.union([
+export const captureTargetSchema = z.union([
   z.strictObject({ connectionId: typeIdSchema(ID_PREFIX.userConnection) }),
   z.strictObject({
     route: z.strictObject({
@@ -88,9 +72,6 @@ const captureTargetSchema = z.union([
 ]);
 
 export type CaptureTarget = z.infer<typeof captureTargetSchema>;
-
-/** The `POST /api/_debug/wire/capture/arm` body: capture the target's next `turns` turns. */
-export const wireCaptureArmInputSchema = z.strictObject({ target: captureTargetSchema, turns: z.int().min(1).max(WIRE_CAPTURE_ARM_TURNS_MAX) });
 
 /** The `GET /api/_debug/wire/capture` response, and the answer to an arm or a disarm: each armed target with the turns it
  *  still captures, so a spent target is not listed. `scoped` is false when the server runs the whole-server switch or no
@@ -261,3 +242,13 @@ export type WireOutcomeRow = z.infer<typeof wireOutcomeSchema>;
 /** The `GET /api/_debug/wire/outcomes` response. */
 export const wireOutcomesResponseSchema = z.strictObject({ enabled: z.boolean(), count: z.int(), outcomes: z.array(wireOutcomeSchema).readonly() });
 export type WireOutcomesResponse = z.infer<typeof wireOutcomesResponseSchema>;
+
+/** The route the wire-capture ring is read from. */
+export const WIRE_CAPTURES_ROUTE = "/api/_debug/wire/captures";
+
+/** The scoped capture's three routes: its armed state, and the two writes that arm and disarm it. */
+export const WIRE_CAPTURE_SCOPE_ROUTES = {
+  state: "/api/_debug/wire/capture",
+  arm: "/api/_debug/wire/capture/arm",
+  disarm: "/api/_debug/wire/capture/disarm",
+} as const;

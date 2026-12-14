@@ -16,28 +16,66 @@ import type {
   WorkloadParamsByKind,
 } from "@orb/contracts/workloads";
 import {
+  BUDDY_BUILD_WORKLOAD_KIND,
   DEFAULT_ADMISSION_KEY,
-  startWorkloadEnvelope,
+  importStWorkloadParams,
+  OPERATOR_TREE_WORKLOAD_KIND,
+  ROUTE_STARTED_WORKLOAD_KIND,
   WORKLOAD_ASKER_NOT_OWNER,
   WORKLOAD_KINDS,
   WORKLOAD_NOT_ADMISSIBLE,
-  WORKLOAD_OWNER_ONLY_REFUSAL,
-  WORKLOAD_REFUSAL_CODE,
   WORKLOAD_RUN_ACCOUNT_DISABLED,
   WORKLOAD_RUN_ACCOUNT_DISABLED_REFUSAL,
   WORKLOAD_RUN_ACCOUNT_NOT_OWNER,
   WORKLOAD_RUN_ACCOUNT_REFUSAL,
+  workloadKindSchema,
 } from "@orb/contracts/workloads";
 import { DomainForbiddenError, DomainOperationError } from "@orb/kit/errors";
 import type { AdmittedFunder, UserId } from "@orb/kit/ids";
+import { z } from "zod";
 import type { WorkloadContributions } from "../contract/contribution.ts";
 import type { RunAsker, WorkloadRunnerDeps, WorkloadServiceContext } from "../contract/service.ts";
 import type { WorkloadReads } from "../contract/workload-row.ts";
+import { WORKLOAD_OWNER_ONLY_REFUSAL, WORKLOAD_REFUSAL_CODE } from "./admission.ts";
 
 /** Parse ONE kind's params blob against its contribution schema. Throws the raw Zod error — callers that
  *  face a client wrap it (`parseKindParams`); the row read path catches it for poison tolerance. */
 function parseParamsForKind<K extends WorkloadKind>(contributions: WorkloadContributions, kind: K, params: unknown): WorkloadParamsByKind[K] {
   return contributions[kind].params.parse(params);
+}
+
+/**
+ * The envelope the domain door re-parses: a known `kind` + a params OBJECT, and nothing more. An upload route reaches
+ * that door with params it minted, so this form names every kind. The wire uses {@link wireStartWorkloadEnvelope}.
+ *
+ * It deliberately does NOT enforce the kind's own params shape — the per-kind schemas live with their
+ * owners (there is no central schema map to build a discriminated union from), so the
+ * AUTHORITATIVE validator is `contributions[kind].params.parse(...)` at the `start` door, which maps a parse
+ * failure to a BAD_REQUEST domain error. A malformed blob is still rejected — one layer later, never
+ * accepted.
+ */
+export const startWorkloadEnvelope = z.strictObject({ kind: workloadKindSchema, params: z.record(z.string(), z.unknown()) });
+
+/**
+ * What a client may send to `start`, `createSchedule`, `updateSchedule` and `estimateModelCalls` (D340). A staged handle
+ * and its digest are the server's: `import-bundle` has no wire form, and `import-st` has no wire spelling of either, so
+ * every wire `import-st` reads the operator's tree. `buddy-build` starts only through the buddy's own door. Any other
+ * kind keeps the plain envelope.
+ */
+export const wireStartWorkloadEnvelope = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: workloadKindSchema.exclude([ROUTE_STARTED_WORKLOAD_KIND, OPERATOR_TREE_WORKLOAD_KIND, BUDDY_BUILD_WORKLOAD_KIND]),
+    params: z.record(z.string(), z.unknown()),
+  }),
+  z.strictObject({ kind: z.literal(OPERATOR_TREE_WORKLOAD_KIND), params: importStWorkloadParams.pick({ dryRun: true, personaCollisions: true }).strict() }),
+]);
+
+type WireStartWorkloadInput = z.infer<typeof wireStartWorkloadEnvelope>;
+
+/** The ONE home of the wire→per-kind widening (the transport hands the domain door a not-yet-per-kind-validated input;
+ *  the door re-parses it). Contained here so no call site spells a bare cast. */
+export function asStartWorkloadInput(envelope: WireStartWorkloadInput): StartWorkloadInput {
+  return envelope as StartWorkloadInput;
 }
 
 function parseKindParams(contributions: WorkloadContributions, input: StartWorkloadInput): StartWorkloadInput {

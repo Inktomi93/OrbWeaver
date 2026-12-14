@@ -2,9 +2,9 @@
 // user owns it, else the account handle. Principal-less and
 // compose-built (the `resolvePersonasForParticipants` precedent); chat consumes it as an injected op.
 
-import type { ResolveUserPublicsOp } from "@orb/contracts/persona";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
+import type { ResolveUserPublicsOp } from "#src/ports/sessions.ts";
 import type { UserPublicsDeps } from "../contract/ops.ts";
 import type { PersonaContext } from "../contract/service.ts";
 import { loadOwnedPersonaPublic } from "../persistence/queries.ts";

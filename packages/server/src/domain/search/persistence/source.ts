@@ -1,10 +1,11 @@
 import type { HistoryFloorSeq } from "@orb/contracts/chat";
 import { HOST_ROLES } from "@orb/contracts/identity";
-import type { CorpusSource, CorpusSourceState } from "@orb/contracts/search";
+import type { CorpusSource } from "@orb/contracts/search";
 import type { ReadOnlyDb } from "@orb/db";
 import { characters, chatDigests, chatParticipants, chatSegments, chats, embedGenerations, messages } from "@orb/db";
 import type { ChatDigestId, ChatId, EmbedGenerationId, UserId } from "@orb/kit/ids";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, max, min, or } from "drizzle-orm";
+import type { CorpusSourceState } from "#src/ports/search.ts";
 import type { DigestSourceRow } from "../contract/results.ts";
 import { SOURCE_LINEAGE_LIMIT } from "../substrate/constants.ts";
 

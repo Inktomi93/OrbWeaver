@@ -1,17 +1,19 @@
 // Server-only role codecs preserve canonical wire shapes without making raw role values public to domains.
 import {
   chatDetailSchema as wireChatDetailSchema,
-  chatLineageViewSchema as wireChatLineageViewSchema,
   chatListPageSchema as wireChatListPageSchema,
   chatSummarySchema as wireChatSummarySchema,
-  forkResultSchema as wireForkResultSchema,
   participantViewSchema as wireParticipantViewSchema,
   redeemInviteResultSchema as wireRedeemInviteResultSchema,
-  startChatResultSchema as wireStartChatResultSchema,
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState, UserRoleState } from "@orb/contracts/identity";
 import { adminUserViewSchema as wireAdminUserViewSchema, viewerViewSchema as wireViewerViewSchema } from "@orb/contracts/identity";
 import { z } from "zod";
+import {
+  chatLineageViewSchema as wireChatLineageViewSchema,
+  forkResultSchema as wireForkResultSchema,
+  startChatResultSchema as wireStartChatResultSchema,
+} from "#domain/chat";
 import { isParticipantRoleState, isUserRoleState, participantRoleValue, userRoleValue } from "#primitives/role-data/decode";
 
 // Decoding checks the private registry, so fabricated objects and raw strings fail rather than becoming wire roles.

@@ -1,4 +1,5 @@
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

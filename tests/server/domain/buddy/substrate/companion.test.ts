@@ -6,8 +6,6 @@ import type { BuddyMood, BuddyPet, BuddyStats } from "@orb/contracts/buddy";
 import {
   BUDDY_BOND_TIER_XP,
   BUDDY_EVENT_DEFS,
-  BUDDY_MOOD_DECAY_MS,
-  BUDDY_MOOD_HOLD_MS,
   BUDDY_OWN_PET_PACK,
   BUDDY_OWN_SHEET_POSES,
   BUDDY_PET_DEFAULT,
@@ -16,7 +14,6 @@ import {
   BUDDY_TEMPERAMENT_DEFAULT,
   BUDDY_TEMPERAMENT_STATS,
   BUDDY_TEMPERAMENTS,
-  creaturePose,
 } from "@orb/contracts/buddy";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MS_PER_MINUTE } from "@orb/kit/time";
@@ -40,6 +37,7 @@ import {
   voicePersonalityLine,
   voiceText,
 } from "#server/domain/buddy/substrate/companion.ts";
+import { BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_HOLD_MS, creaturePose } from "#server/domain/buddy/substrate/index.ts";
 
 const VOICE: CompanionVoice = {
   name: "Pip",

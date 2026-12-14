@@ -54,7 +54,7 @@ export function useInboxStream({ invalidation }: InboxStreamDeps): void {
     },
     // The RE-connect / re-attach gap-heal (and a `roomLagged` shed): refetch the inbox, which subsumes every
     // frame missed while the room was down. Deliberately NOT fired on the room's first live edge of a page —
-    // the mount's own `list` read IS that page's fresh state (BOOT-4X, gated in `data/bus/room-registry.ts`).
+    // the mount's own `list` read IS that page's fresh state (BOOT-4X, gated in `data/stream/room-registry.ts`).
     onSocketLive: refetchInbox,
     onError: (message) => {
       notify.error(message);

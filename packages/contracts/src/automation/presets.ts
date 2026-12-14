@@ -23,7 +23,6 @@
 // proven end to end for one consumer before it generalizes.
 
 import type { WorldBookId } from "@orb/kit/ids";
-import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 
 /** The committed preset catalogue's ids. The domain holds an
@@ -103,28 +102,21 @@ export const rulePresetIdSchema = z.enum(RULE_PRESET_IDS) satisfies z.ZodType<Ru
 //  section offers only `chat` presets and the Automation settings pane only `global` ones. Without it the
 //  in-room picker would offer a preset whose mint refuses, which is the affordance-that-does-nothing this
 //  catalogue has already paid for once.
-const RULE_PRESET_SCOPES = ["chat", "global"] as const;
+export const RULE_PRESET_SCOPES = ["chat", "global"] as const;
 export type RulePresetScope = (typeof RULE_PRESET_SCOPES)[number];
 const rulePresetScopeSchema = z.enum(RULE_PRESET_SCOPES) satisfies z.ZodType<RulePresetScope>;
 
 // The knob editor kinds. A new kind fails every exhaustive descriptor dispatch (`tsc`).
-const RULE_PRESET_KNOB_KINDS = ["number", "text", "textList", "choice", "entityRef"] as const;
-type RulePresetKnobKind = (typeof RULE_PRESET_KNOB_KINDS)[number];
+export const RULE_PRESET_KNOB_KINDS = ["number", "text", "textList", "choice", "entityRef"] as const;
+export type RulePresetKnobKind = (typeof RULE_PRESET_KNOB_KINDS)[number];
 
 // The ENTITIES an `entityRef` knob may point at. ONE member, deliberately: the kind exists because the
 //  auto-add-lore rule preset needs a BOOK and no knob could reference one (a host was asked to type a
 //  TypeID from memory). It generalizes when a SECOND consumer exists — the axis is already the §5.5 shape
 //  (a tuple + mapped-type Records below), so widening it is adding a member and letting `tsc` name every
 //  site, not a redesign.
-const RULE_PRESET_ENTITY_KINDS = ["worldInfoBook"] as const;
+export const RULE_PRESET_ENTITY_KINDS = ["worldInfoBook"] as const;
 export type RulePresetEntityKind = (typeof RULE_PRESET_ENTITY_KINDS)[number];
-
-/** The id VALIDATOR per entity kind — a mapped-type Record, so a new entity kind without a schema fails
- *  `tsc`. This is what makes an `entityRef` knob's resolved value a BRANDED id rather than a hopeful cast:
- *  the mint substrate parses the caller's raw string through this before a preset builder ever reads it. */
-export const RULE_PRESET_ENTITY_REF_SCHEMAS = {
-  worldInfoBook: typeIdSchema(ID_PREFIX.worldBook),
-} as const satisfies { readonly [TEntity in RulePresetEntityKind]: z.ZodType<RulePresetEntityRefValueOf<TEntity>> };
 
 /** The NOUN a refusal names an entity by — host vocabulary, never the wire key ("world book", not
  *  "worldInfoBook"). Mapped over the axis for the same `tsc` reason as the schemas. */
@@ -262,35 +254,6 @@ export type RulePresetKnobValues = Readonly<Record<string, RulePresetKnobValue>>
 
 const rulePresetKnobValueSchema = z.union([z.number(), z.string(), z.array(z.string()).readonly()]) satisfies z.ZodType<RulePresetKnobValue>;
 export const rulePresetKnobOutputValuesSchema = z.record(z.string(), rulePresetKnobValueSchema).readonly() satisfies z.ZodType<RulePresetKnobValues>;
-
-/** A stored/resolved bag re-spelled as the WIRE INPUT bag (mutable arrays — the values schema takes
- *  `string[]`, and a `readonly string[]` will not assign into it). For surfaces that
- *  ECHO a view's bag back into a write (the saved-cast capture + the library editor's full-replace
- *  rename), so neither hand-rolls the readonly→mutable conversion or reaches for a cast. */
-export function rulePresetKnobBagToInputs(bag: RulePresetKnobValues): RulePresetKnobValueInputs {
-  return Object.fromEntries(Object.entries(bag).map(([key, value]) => [key, typeof value === "string" || typeof value === "number" ? value : [...value]]));
-}
-
-/** Deep equality over two resolved knob bags — the re-apply idempotency comparison (a saved cast's rule
- *  vs a room rule's stored provenance). The value union is closed (number | string | list-of-strings), so
- *  this is a total structural compare, not a generic deep-equal. */
-export function rulePresetKnobBagsEqual(a: RulePresetKnobValues, b: RulePresetKnobValues): boolean {
-  const aKeys = Object.keys(a);
-  if (aKeys.length !== Object.keys(b).length) {
-    return false;
-  }
-  return aKeys.every((key) => {
-    const left = a[key];
-    const right = b[key];
-    if (left === undefined || right === undefined) {
-      return left === right;
-    }
-    if (typeof left === "number" || typeof left === "string" || typeof right === "number" || typeof right === "string") {
-      return left === right;
-    }
-    return left.length === right.length && left.every((entry, index) => entry === right[index]);
-  });
-}
 
 /** One knob descriptor as the picker reads it — the descriptor plus the key it is addressed by (the domain
  *  holds knobs as a keyed schema; the projection flattens it). */

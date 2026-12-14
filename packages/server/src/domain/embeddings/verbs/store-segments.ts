@@ -16,8 +16,9 @@
 //
 // A one-element call is the live post-turn path — same code, batch of one.
 
-import type { StoreGenerationReceipt, StoreResult } from "@orb/contracts/embeddings";
+import type { StoreGenerationReceipt } from "@orb/contracts/embeddings";
 import type { UserId } from "@orb/kit/ids";
+import type { StoreResult } from "#src/ports/embeddings.ts";
 import { SpaceMismatchError } from "../contract/errors.ts";
 import type { SegmentStoreParams } from "../contract/params.ts";
 import type { EmbeddingsContext, EmbeddingsService, PinnedGeneration } from "../contract/service.ts";

@@ -9,12 +9,13 @@
 // library of hundreds. `sort` was already a server keyset; the filters now compose with it.
 
 import type { CharacterListCursor, CharacterListSort, ListCharactersResult } from "@orb/contracts/character";
-import { CHARACTER_LIST_DEFAULT_LIMIT, CURSOR_SORT_MISMATCH_OP_CODE } from "@orb/contracts/character";
+import { CURSOR_SORT_MISMATCH_OP_CODE } from "@orb/contracts/character";
 import { DomainInternalFaultError } from "@orb/kit/errors";
 import { CharacterOperationError } from "../contract/errors.ts";
 import type { ListCharactersParams } from "../contract/params.ts";
 import type { CharacterContext, CharacterService } from "../contract/service.ts";
 import { ambiguousNamesFor, canonicalTagsFor, countOwnedCharacters, listOwnedCharactersWithAvatar, summaryOf } from "../persistence/queries.ts";
+import { CHARACTER_LIST_DEFAULT_LIMIT } from "../substrate/index.ts";
 import { characterListLens } from "../substrate/list-lens.ts";
 
 const DEFAULT_SORT: CharacterListSort = "recent";

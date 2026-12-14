@@ -88,7 +88,7 @@ import type { WorldsCheck } from "./graph/worlds-check.ts";
 import { checkWorldsWatched } from "./graph/worlds-check.ts";
 import type { DeliberateMark, Ledger, LedgerSplit, RecordedRow, Rejudge, RowScan, Seen } from "./ledger.ts";
 import { coverOf, holdsLedger, identityOf, isCoverEntry, LEDGER_FILE, LEDGER_SCANS, readLedger, recordRun, seenAt, splitRows, writeLedger } from "./ledger.ts";
-import type { ConsumerReport, CoverRun } from "./ledger-covers.ts";
+import type { ConsumerReport, CoverRun, StaleCover } from "./ledger-covers.ts";
 import { excusedNothing, staleCovers } from "./ledger-covers.ts";
 import { JUDGE_USAGE, JUDGE_VERB, REVIEW_USAGE, REVIEW_VERB, runJudge, runReview } from "./ledger-verbs.ts";
 import type { LiteralStage } from "./literal-hits.ts";
@@ -179,6 +179,12 @@ interface SharedRun {
   readonly all: WithSession<AllReport>;
   /** The tree the one build read. */
   readonly start: RunStart;
+  /** Whether the tree moved while the one build read it: every lens's report comes from that build. */
+  readonly moved: boolean;
+  /** The one ledger read every lens splits its rows by. */
+  readonly ledger: Ledger;
+  /** The stale covers under each walk scope, found once and printed by each lens that reports them. */
+  readonly stale: Map<string, readonly StaleCover[]>;
   readonly stamps: FamilyRows[];
   readonly outDir: string | null;
 }
@@ -202,7 +208,11 @@ function fromShared<L extends LensName>(shared: SharedRun | undefined, name: L):
 }
 
 // Under `all`, the ledger rows a verb's run hands to the one ledger write.
-const deferred = (shared: SharedRun | undefined): { readonly stamps?: FamilyRows[] } => (shared === undefined ? {} : { stamps: shared.stamps });
+const deferred = (shared: SharedRun | undefined): { readonly stamps?: FamilyRows[]; readonly moved?: boolean } =>
+  shared === undefined ? {} : { stamps: shared.stamps, moved: shared.moved };
+
+// The ledger a verb's run splits by: under `all`, the one read every lens shares.
+const ledgerOf = (root: string, shared: SharedRun | undefined): Ledger => shared?.ledger ?? readLedger(root);
 
 interface Finding {
   readonly key: string;
@@ -229,8 +239,23 @@ interface FamilyRows {
 
 /** The rows a ledger split leaves as review work or under their own entry: a row a rule excuses is the rule's, and the
  *  ledger holds no entry for it. */
-const reviewRows = (split: Pick<LedgerSplit<{ readonly key: string; readonly kind: string }>, "unwired" | "judged" | "deliberate">): readonly RecordedRow[] =>
-  [...split.unwired, ...split.judged, ...split.deliberate.filter(({ rule }) => !rule)].map(({ key, kind }) => ({ key, kind }));
+// Every row a split placed, as the ledger records it; a row a cover excuses is still a row the run reports.
+const reviewRows = (split: ReviewSplit): readonly RecordedRow[] => [
+  ...[...split.unwired, ...split.judged].map(({ key, kind }) => ({ key, kind })),
+  ...split.deliberate.map(({ key, kind, rule }): RecordedRow => (rule ? { key, kind, covered: true } : { key, kind })),
+];
+
+type ReviewSplit = Pick<LedgerSplit<{ readonly key: string; readonly kind: string }>, "unwired" | "judged" | "deliberate">;
+
+// The members family's rows under their graph bucket, the one vocabulary the graph, scan and fields verbs share, so an
+// entry's kind keeps one meaning whichever verb ran last.
+function bucketed(split: Pick<LedgerSplit<{ readonly key: string; readonly bucket: MemberBucket }>, "unwired" | "judged" | "deliberate">): ReviewSplit {
+  const asBucket = <Row extends { readonly key: string; readonly bucket: MemberBucket }>(row: Row): Row & { readonly kind: string } => ({
+    ...row,
+    kind: row.bucket,
+  });
+  return { unwired: split.unwired.map(asBucket), judged: split.judged.map(asBucket), deliberate: split.deliberate.map(asBucket) };
+}
 
 /** A scan lens's report path, its ledger family, and its run with what its summary line adds to the bucket counts. */
 interface Scan {
@@ -256,6 +281,8 @@ function scan<Found extends Report>(
     readonly counts?: (report: Found) => string;
     readonly rows?: (report: Found) => readonly RecordedRow[];
     readonly sidecars?: (report: Found) => Readonly<Record<string, unknown>>;
+    /** The report's rows as the ledger records them, when they are not the report's own. */
+    readonly recorded?: (report: Found) => ReviewSplit;
   } = {},
 ): Scan {
   return {
@@ -267,7 +294,7 @@ function scan<Found extends Report>(
       return {
         report,
         counts: more.counts?.(report) ?? "",
-        rows: [...reviewRows(report), ...(more.rows?.(report) ?? [])],
+        rows: [...reviewRows(more.recorded?.(report) ?? report), ...(more.rows?.(report) ?? [])],
         sidecars: more.sidecars?.(report) ?? {},
       };
     },
@@ -340,8 +367,11 @@ const OUTSIDE_KIND = "outside-caller";
 
 const SCANS: Readonly<Record<ScanLens, Scan>> = {
   // the member scan reports only callable members, so a member row it misses is not gone
-  scan: scan({ out: "reports/unwired/unwired.json", family: "members", complete: false }, ({ shared }) => sharedReport(shared, "scan")),
+  scan: scan({ out: "reports/unwired/unwired.json", family: "members", complete: false }, ({ shared }) => sharedReport(shared, "scan"), {
+    recorded: (report) => bucketed(report),
+  }),
   fields: scan({ out: "reports/unwired/fields.json", family: "members" }, ({ shared }) => sharedReport(shared, "fields"), {
+    recorded: (report) => bucketed(report),
     counts: (report) =>
       ` stored=${String(report.unwired.filter(({ stored }) => stored.length > 0).length)} sent=${Object.entries(report.sentBy)
         .map(([destination, count]) => `${destination}:${String(count)}`)
@@ -351,7 +381,7 @@ const SCANS: Readonly<Record<ScanLens, Scan>> = {
   unions: scan({ out: "reports/unwired/unions.json", family: "unions" }, ({ shared }) => sharedReport(shared, "unions")),
   shapes: scan({ out: "reports/unwired/shapes.json", family: "shapes" }, ({ shared }) => sharedReport(shared, "shapes"), {
     counts: (report) =>
-      `\nfunctions: ${report.functionsScope}, blocked ${blockerCounts(report.functions)}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}\nports: ${portCounts(report.ports)}, D367 op-params credits ${String(report.opParamsCredits)}\nback edges:\n  ${backEdgeCounts(report.backEdges)}`,
+      `\nfunctions: ${report.functionsScope}, blocked ${blockerCounts(report.functions)}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}\nports: ${portCounts(report.ports)}\nback edges:\n  ${backEdgeCounts(report.backEdges)}`,
     sidecars: (report) => ({
       [FUNCTION_PLAN_OUT]: report.functionPlan,
       [PORT_PLAN_OUT]: report.portPlan,
@@ -436,11 +466,13 @@ const coverPath = (key: string): string => {
 
 // Each cover under `scope` whose file, home or member the tree no longer declares, one line each. A filtered run names
 // only the covers under its prefixes.
-function writeStaleDeliberate(root: string, ledger: Ledger, scope: WalkScope = null): number {
-  const stale = staleCovers(
-    root,
-    ledger.filter(isCoverEntry).filter((entry) => inScope(scope, coverPath(entry.key))),
-  );
+function writeStaleDeliberate(root: string, ledger: Ledger, scope: WalkScope = null, shared?: SharedRun): number {
+  const find = (): readonly StaleCover[] =>
+    staleCovers(
+      root,
+      ledger.filter(isCoverEntry).filter((entry) => inScope(scope, coverPath(entry.key))),
+    );
+  const stale = shared === undefined ? find() : shared.stale.getOrInsertComputed(JSON.stringify(scope), find);
   for (const { stale: kind, entry } of stale) {
     process.stdout.write(`stale-deliberate\t${kind}\t${entry}\n`);
   }
@@ -634,7 +666,13 @@ const storedRunSchema = z
       })
       .strip(),
     ledgerRows: z.array(
-      z.object({ scan: z.enum(LEDGER_SCANS), complete: z.boolean(), rows: z.array(z.object({ key: z.string(), kind: z.string() }).strip()) }).strip(),
+      z
+        .object({
+          scan: z.enum(LEDGER_SCANS),
+          complete: z.boolean(),
+          rows: z.array(z.object({ key: z.string(), kind: z.string(), covered: z.literal(true).optional() }).strip()),
+        })
+        .strip(),
     ),
   })
   .strip();
@@ -675,14 +713,18 @@ interface KeptRun {
   readonly filteredTo?: WalkScope;
   /** Under `all`, where each verb's ledger rows wait for the one ledger write. */
   readonly stamps?: FamilyRows[];
+  /** Under `all`, whether the tree moved while the one build read it. */
+  readonly moved?: boolean;
 }
 
-function keepRun({ root, verb, body, families, whole, start, filteredTo = null, stamps }: KeptRun): void {
+function keepRun({ root, verb, body, families, whole, start, filteredTo = null, stamps, moved: movedInBuild }: KeptRun): void {
   const { seen, checkout, dirty } = start;
   if (seen === null) {
     return;
   }
-  const moved = movedSince(root, start);
+  // checked again as the run is stored: a lens reads the board and the tree after the build, so a move then is the
+  // run's too, and a run marked clean is one `storedRuns` trusts as its commit's own
+  const moved = movedInBuild === true || movedSince(root, start);
   if (moved) {
     log(`the tree changed while the run read it: kept as no commit's own run, and the ledger is not stamped`);
   }
@@ -750,8 +792,14 @@ function stampLedger(root: string, families: readonly FamilyRows[], { whole, sta
     for (const key of recorded.ambiguous) {
       process.stdout.write(`ambiguous\t${family.scan}\t${key}\n`);
     }
+    for (const [from, to] of recorded.carried) {
+      process.stdout.write(`carried\t${family.scan}\t${from}\t${to}\n`);
+    }
+    for (const key of recorded.keptUnmapped) {
+      process.stdout.write(`kept-unmapped\t${family.scan}\t${key}\n`);
+    }
     log(
-      `ledger ${family.scan}: rows=${String(family.rows.length)} added=${String(recorded.added.length)} gone=${String(recorded.gone.length)} back=${String(recorded.back.length)} moved=${String(recorded.moved.length)} dropped=${String(recorded.dropped.length)} ambiguous=${String(recorded.ambiguous.length)}`,
+      `ledger ${family.scan}: rows=${String(family.rows.length)} added=${String(recorded.added.length)} gone=${String(recorded.gone.length)} back=${String(recorded.back.length)} moved=${String(recorded.moved.length)} dropped=${String(recorded.dropped.length)} ambiguous=${String(recorded.ambiguous.length)} carried=${String(recorded.carried.length)} kept-unmapped=${String(recorded.keptUnmapped.length)}`,
     );
   }
   writeLedger(root, entries);
@@ -792,9 +840,13 @@ function storedRuns(commit: string): ReadonlyMap<string, z.infer<typeof storedRu
   return new Map(runs.map(([name, run]) => [basename(name, JSON_FILE), run] as const));
 }
 
-// The rows of one stored run, each as `family key`.
+// The rows of one stored run, each as `family key`; a row a cover excuses is no finding, so the diff leaves it out.
 const familyKeys = (run: z.infer<typeof storedRunSchema>): ReadonlyMap<string, { readonly scan: string; readonly key: string }> =>
-  new Map(run.ledgerRows.flatMap(({ scan: family, rows }) => rows.map(({ key }) => [`${family} ${key}`, { scan: family, key }] as const)));
+  new Map(
+    run.ledgerRows.flatMap(({ scan: family, rows }) =>
+      rows.flatMap(({ key, covered }) => (covered === true ? [] : [[`${family} ${key}`, { scan: family, key }] as const])),
+    ),
+  );
 
 function runDiff(argv: readonly string[]): number {
   const { flags, positional } = splitFlags(argv, DIFF_USAGE);
@@ -1170,10 +1222,10 @@ function splitEntries<B extends string>(
   args: GraphArgs,
   family: RowScan,
   buckets: readonly B[],
-  { entries, rowOf }: { readonly entries: (bucket: B) => readonly string[]; readonly rowOf: (entry: string) => string },
+  { entries, rowOf, ledger }: { readonly entries: (bucket: B) => readonly string[]; readonly rowOf: (entry: string) => string; readonly ledger: Ledger },
 ): LedgerSplit<{ readonly key: string; readonly kind: B; readonly entry: string }> {
   const rows = buckets.flatMap((bucket) => entries(bucket).map((entry) => ({ key: rowOf(entry), kind: bucket, entry })));
-  return splitRows(rows, { ledger: readLedger(args.root), scan: family, root: args.root, scope: args.options.files });
+  return splitRows(rows, { ledger, scan: family, root: args.root, scope: args.options.files });
 }
 
 // The rows a split set apart under a verdict, one line each, and its stale verdicts.
@@ -1213,7 +1265,11 @@ const wholeGraph = (options: GraphOptions): boolean => options.files === null &&
 async function runGraphCss(args: GraphArgs, shared?: SharedRun): Promise<number> {
   const start = startOf(args.root, shared);
   const report = cssView(fromShared(shared, "css") ?? (await cssGraph(args.root, log, args.options)), args.options.files);
-  const split = splitEntries(args, "css", CSS_BUCKETS, { entries: (bucket) => report.buckets[bucket], rowOf: (entry) => entry });
+  const split = splitEntries(args, "css", CSS_BUCKETS, {
+    entries: (bucket) => report.buckets[bucket],
+    rowOf: (entry) => entry,
+    ledger: ledgerOf(args.root, shared),
+  });
   const body = { ...report, review: split };
   const path = write(args.root, args.out, body);
   for (const { kind, entry } of split.unwired) {
@@ -1241,7 +1297,11 @@ async function runGraphCss(args: GraphArgs, shared?: SharedRun): Promise<number>
 async function runGraphDom(args: GraphArgs, shared?: SharedRun): Promise<number> {
   const start = startOf(args.root, shared);
   const report = fromShared(shared, "dom") ?? (await domGraph(args.root, log, args.options));
-  const split = splitEntries(args, "dom", DOM_BUCKETS, { entries: (bucket) => report.buckets[bucket], rowOf: (entry) => report.rows[entry] ?? entry });
+  const split = splitEntries(args, "dom", DOM_BUCKETS, {
+    entries: (bucket) => report.buckets[bucket],
+    rowOf: (entry) => report.rows[entry] ?? entry,
+    ledger: ledgerOf(args.root, shared),
+  });
   const body = { ...report, review: split };
   const path = write(args.root, args.out, body);
   for (const { kind, entry } of split.unwired) {
@@ -1513,7 +1573,7 @@ const isMemberBucket = (bucket: Bucket): bucket is MemberBucket => MEMBER_BUCKET
 
 async function runGraphScan(args: GraphArgs, shared?: SharedRun): Promise<number> {
   const start = startOf(args.root, shared);
-  const ledger = readLedger(args.root);
+  const ledger = ledgerOf(args.root, shared);
   const graph = fromShared(shared, "graph") ?? (await scanGraph(args.root, log, args.options, { ledger }));
   // The buckets beside the member rows are the `graph` family's rows, each keyed by its line-free row key.
   const graphRows = BUCKETS.filter((bucket) => !(isMemberBucket(bucket) || UNREVIEWED_BUCKETS.has(bucket))).flatMap((bucket) =>
@@ -1559,7 +1619,7 @@ async function runGraphScan(args: GraphArgs, shared?: SharedRun): Promise<number
   }
   logSession(graph.session);
   log(literalLine(members.literalStage));
-  const staleDeliberateRows = writeStaleDeliberate(args.root, ledger, args.options.files);
+  const staleDeliberateRows = writeStaleDeliberate(args.root, ledger, args.options.files, shared);
   const ruled = `deliberate=${String(members.deliberate.length + reviewed.deliberate.length)} judged=${String(members.judged.length + reviewed.judged.length)} rejudge=${String(rejudge.length)} stale-deliberate=${String(staleDeliberateRows)}`;
   const apart = `acknowledged=${String(members.acknowledged.length)} observed=${String(members.observed.length)} received=${String(members.received.length)}`;
   log(
@@ -1569,12 +1629,7 @@ async function runGraphScan(args: GraphArgs, shared?: SharedRun): Promise<number
     {
       scan: "members",
       complete: true,
-      rows: reviewRows({
-        ...members,
-        unwired: members.unwired.map((row) => ({ ...row, kind: row.bucket })),
-        judged: members.judged.map((row) => ({ ...row, kind: row.bucket })),
-        deliberate: members.deliberate.map((row) => ({ ...row, kind: row.bucket })),
-      }),
+      rows: reviewRows(bucketed(members)),
     },
     { scan: "graph", complete: true, rows: reviewRows(reviewed) },
   ];
@@ -1584,7 +1639,7 @@ async function runGraphScan(args: GraphArgs, shared?: SharedRun): Promise<number
 
 async function runGraphCodes(args: GraphArgs, shared?: SharedRun): Promise<number> {
   const start = startOf(args.root, shared);
-  const ledger = readLedger(args.root);
+  const ledger = ledgerOf(args.root, shared);
   const report = codesView(fromShared(shared, "codes") ?? (await codesGraph(args.root, { root: args.root, ledger }, log, args.options)), args.options.files);
   const body = { ...report, deliberateRun: deliberateRun(args.root, report.deliberate) };
   const path = write(args.root, args.out, body);
@@ -1592,7 +1647,7 @@ async function runGraphCodes(args: GraphArgs, shared?: SharedRun): Promise<numbe
     process.stdout.write(`${finding.kind}\t${finding.file}:${finding.line}\t${finding.home}.${finding.member}\n`);
   }
   writeRejudge(report.rejudge);
-  const stale = writeStaleDeliberate(args.root, ledger, args.options.files);
+  const stale = writeStaleDeliberate(args.root, ledger, args.options.files, shared);
   logSession(report.session);
   log(`scanned=${report.scanned} ${bucketCounts(report)} stale-deliberate=${String(stale)} written to ${path}`);
   logLimits(report.limits);
@@ -1866,8 +1921,9 @@ function parseAllArgs(argv: readonly string[]): {
 async function runAll(argv: readonly string[]): Promise<number> {
   const { root, lenses, graph, outDir } = parseAllArgs(argv);
   const start = runStart(root);
-  const all = await allGraph({ root, ledger: readLedger(root), log }, lenses, graph.options);
-  const shared: SharedRun = { all, start, stamps: [], outDir };
+  const ledger = readLedger(root);
+  const all = await allGraph({ root, ledger, log }, lenses, graph.options);
+  const shared: SharedRun = { all, start, moved: movedSince(root, start), ledger, stale: new Map(), stamps: [], outDir };
   let exit: number = EXIT.clean;
   for (const name of lenses) {
     const code = await runLensVerb(name, root, graph, shared);
@@ -1991,7 +2047,6 @@ async function runPorts(args: Args): Promise<number> {
 
 async function runScan(root: string, lens: ScanLens, shared: SharedRun): Promise<number> {
   const chosen = SCANS[lens];
-  const ledger = readLedger(root);
   const { report, counts, rows, sidecars } = await chosen.execute({ shared });
   const body = { ...report, deliberateRun: deliberateRun(root, report.deliberate) };
   const path = write(root, placedOut(shared, chosen.out), body);
@@ -2002,7 +2057,7 @@ async function runScan(root: string, lens: ScanLens, shared: SharedRun): Promise
     process.stdout.write(`${finding.kind}\t${finding.file}:${finding.line}\t${finding.home}.${finding.member}\n`);
   }
   writeRejudge(report.rejudge);
-  const stale = writeStaleDeliberate(root, ledger);
+  const stale = writeStaleDeliberate(root, shared.ledger, null, shared);
   log(`scanned=${report.scanned} ${bucketCounts(report)} stale-deliberate=${String(stale)}${counts} written to ${path}`);
   if (report.limits !== undefined) {
     logLimits(report.limits);

@@ -5,7 +5,6 @@
 // the owning domains' own reads; the present-seat classification pre-read is chat's roster read, a pure
 // classification read whose subject the calling verb already host-gated.
 
-import type { Can } from "@orb/contracts/identity";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import type { IdSource } from "@orb/kit/ids";
@@ -20,7 +19,8 @@ import { createPersonaOwned } from "#domain/persona";
 import type { RosterPresetAssemblyContext, RosterPresetService } from "#domain/roster-preset";
 import { createRosterPresetService } from "#domain/roster-preset";
 import type { AuditWiring } from "#foundation/observability";
-import { minter } from "./minter.ts";
+import type { Can } from "#src/ports/guards.ts";
+import { minter } from "../contract/minter.ts";
 
 interface RosterPresetComposeInput {
   readonly idSource: IdSource;

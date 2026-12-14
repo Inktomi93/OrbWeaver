@@ -7,13 +7,13 @@
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import { credentialExecutionEvidenceOf } from "@orb/contracts/credentials";
 import type { Principal } from "@orb/contracts/identity";
-import { DIAGNOSTIC_TASK_BY_KIND } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection, VerifyAuthResult } from "@orb/contracts/providers";
 import type { Resolved } from "@orb/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { ConnectionNotFoundError } from "../contract/errors.ts";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { fetchOwnedConnection } from "../persistence/connections.ts";
+import { DIAGNOSTIC_TASK_BY_KIND } from "../substrate/policy.ts";
 
 /** Resolve the row for a diagnostic: its FIRST servable task (a diagnostic is wire-keyed, not task-keyed). */
 async function resolveRow(ctx: ConnectionContext, principal: Principal, connectionId: UserConnectionId, signal: AbortSignal): Promise<Resolved> {

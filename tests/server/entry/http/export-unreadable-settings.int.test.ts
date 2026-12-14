@@ -3,11 +3,12 @@
 // A whole-library export over an unreadable settings blob still delivers the library, and its report names the row it
 // left out. The blob's text is not JSON, so the asset reference scan cannot read its pins; the export passes over that
 // row because the settings entity leaves it out, while a sweep that deletes bytes keeps refusing on it.
-import { PORTABLE_EXPORT_CARRY, PORTABLE_USER_SETTINGS_ITEM } from "@orb/contracts/portability";
+import { PORTABLE_EXPORT_CARRY } from "@orb/contracts/portability";
 import { VERSIONED_PARSE_FAILURES } from "@orb/contracts/versioned-config";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { plantForeignSettingsBytes, readLibraryExport, signedInBox } from "@orb/testkit/node/composed";
+import { PORTABLE_USER_SETTINGS_ITEM } from "#server/domain/settings/substrate/index.ts";
 import { STORED_CONFIG_UNREADABLE } from "#server/primitives/stored-config/index.ts";
 
 const NOT_JSON = '{"profile": {"flankCol';

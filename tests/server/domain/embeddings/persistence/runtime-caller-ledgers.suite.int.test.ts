@@ -7,7 +7,6 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import { ownFunderOf } from "@orb/contracts/identity";
-import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import { assets, auditLogs, rpgSheets } from "@orb/db";
 import { loadAssetKinds } from "@orb/db/query";
 import { ProviderError } from "@orb/inference";
@@ -17,6 +16,7 @@ import { createServerHarness, makeAssetBytes, SECRET_BOX_TEST_KEY } from "@orb/t
 import { TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
 import { and, eq } from "drizzle-orm";
 import { vi } from "vitest";
+import { RPG_NO_CHANGES_TOOL } from "#server/domain/rpg/substrate/extraction.ts";
 import { RPG_STATE_CHANGES_FIELD } from "#server/domain/rpg/substrate/structured-round.ts";
 import { FUNDING_KEY, fundingConnection, fundingRoom, test } from "../verbs/runtime-funding.fixtures.ts";
 

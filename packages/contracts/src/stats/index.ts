@@ -1,7 +1,6 @@
-// `@orb/contracts/stats` — the chat↔stats economics WIRE: `StatsDelta` (the per-canon-write increment
-// payload chat produces every turn) + `ApplyStatsDelta` (the injected-op signature stats' write
-// substrate fulfils). Lives here (not `domain/stats`) because a feature home would force an illegal
-// chat→stats sideways import; the apply IMPL lives in `packages/server/src/domain/spend/persistence/apply-delta.ts`.
+// `@orb/contracts/stats` — the chat↔stats economics WIRE: `StatsDelta`, the per-canon-write increment payload chat
+// produces every turn. The op that applies it is `ApplyStatsDelta` in `packages/server/src/ports/spend.ts`, and its
+// implementation is `packages/server/src/domain/spend/persistence/apply-delta.ts`.
 
 import { DomainUnavailableError } from "@orb/kit/errors";
 import type { CharacterHandle, CharacterId, EmbeddingCallId, ModelId, PersonaId, UserId } from "@orb/kit/ids";
@@ -9,14 +8,12 @@ import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MODEL_PROVIDER_UNKNOWN, statsBucketStart } from "@orb/kit/stats-tally";
 import { z } from "zod";
 import type { GenerationUsageLeg, ProviderId, TokenDetails, Wire } from "#inference";
-import { isNotionalLeg, modelIdSchema, providerIdSchema, tokenDetailsSchema, wireSchema } from "#inference";
+import { isNotionalLeg, modelIdSchema, providerIdSchema } from "#inference";
 import { storedCharacterHandleSchema } from "../character/index.ts";
 import type { TokenProvenance } from "../chat/token-provenance.ts";
 import { tokenProvenanceSchema } from "../chat/token-provenance.ts";
 import type { EmbeddingCallTask, EmbeddingInvocationOutcome } from "../embeddings/accounting.ts";
-import { EMBEDDING_CALL_TASKS, EMBEDDING_INVOCATION_OUTCOMES } from "../embeddings/accounting.ts";
 import type { Modality } from "../inference/modalities.ts";
-import { modalitySchema } from "../inference/modalities.ts";
 import { pageDirectionShape } from "../rpc/index.ts";
 
 /** The page CEILING for the stats top-N reads (`leaderboard`, `byModel`), enforced at the transport trust
@@ -169,7 +166,7 @@ export type SpendDelta = Pick<StatsDelta, "ownerId" | "bucketStart" | "model" | 
 };
 
 /** The delta keys one priced sample's estimated share fills; empty when the provider reported the cost. */
-function estimatedCostSlice(costUsd: number, estimated: boolean, model: boolean): Pick<SpendDelta, "estimatedCostUsd" | "modelEstimatedCostUsd"> {
+export function estimatedCostSlice(costUsd: number, estimated: boolean, model: boolean): Pick<SpendDelta, "estimatedCostUsd" | "modelEstimatedCostUsd"> {
   if (!estimated) {
     return {};
   }
@@ -259,10 +256,6 @@ export const portableSpendLedgerSchema = z.strictObject({
 });
 export type PortableSpendLedger = z.infer<typeof portableSpendLedgerSchema>;
 
-/** The injected op that records ledger spend: the `spend_ledger` row and its stats delta, pushed into the caller's
- *  batch so the two commit together or neither does. Generic over `Batch`/`Db` like {@link ApplyStatsDelta}. */
-export type RecordLedgerSpend<Batch, Db> = (batch: Batch, db: Db, spend: LedgerSpend) => void;
-
 /** One priced ledger entry (a compaction pass, an image prompt's extraction or caption): the cost on the owner and
  *  timeline grains only (no character, no model rollup, no turn counters), so a quiet call's spend stays visible. */
 export function ledgerSpendDelta(args: Pick<LedgerSpend, "ownerId" | "costUsd" | "estimated" | "now">): SpendDelta {
@@ -277,27 +270,6 @@ export function ledgerSpendDelta(args: Pick<LedgerSpend, "ownerId" | "costUsd" |
     ...estimatedCostSlice(args.costUsd, args.estimated, false),
     lastAt: args.now,
     now: args.now,
-  };
-}
-
-/** One retired paid sample: the cost on the owner, timeline and model grains it was paid on, never a character or a turn.
- *  @remarks The rebuild folds a `retired-canon` ledger row with this builder, and a retirement keeps exactly these
- *  fields on the live rollups while it subtracts the rest of the canon, so the two writers agree on the kept spend. */
-export function retiredCanonSpendDelta(spend: RetiredSpend): SpendDelta {
-  const notional = spend.notional ? 1 : 0;
-  return {
-    ownerId: spend.ownerId,
-    characterId: null,
-    bucketStart: statsBucketStart(spend.now),
-    model: spend.model,
-    provider: spend.model === null ? null : spend.provider,
-    costUsd: spend.costUsd,
-    costSamples: 1,
-    ...(notional > 0 ? { notionalCostSamples: notional } : {}),
-    ...estimatedCostSlice(spend.costUsd, spend.estimated, spend.model !== null),
-    ...(spend.model === null ? {} : { modelCostUsd: spend.costUsd, modelCostSamples: 1, ...(notional > 0 ? { modelNotionalCostSamples: notional } : {}) }),
-    lastAt: spend.now,
-    now: spend.now,
   };
 }
 
@@ -424,23 +396,9 @@ export function variantUsageLegDelta(args: {
   return tokens;
 }
 
-/** The signature of the injected upsert op — chat receives this typed and calls it to enqueue the
- *  rollup-increment statements into the same canon-write batch, so chat never imports the stats
- *  schema-write at runtime. `@orb/contracts` may not import `@orb/db`/drizzle, so `Batch`/`Db` are
- *  generic, bound to concrete db types at the impl + injection sites. */
-export type ApplyStatsDelta<Batch, Db> = (batch: Batch, db: Db, delta: StatsDelta) => void;
-
-/** Append only the per-owner rebuild fence to an existing canon batch. Used when canon changes but no
- *  exact incremental rollup delta exists; the next reconcile must still detect the mutation. */
-export type BumpStatsCanonVersion<Batch, Db> = (batch: Batch, db: Db, ownerId: UserId) => void;
-
 /** How many times a delete prepares its retirement again after a live write moved the canon it read, before it
  *  refuses with retry later. */
 export const CANON_RETIREMENT_ATTEMPTS = 3;
-
-/** How many times a rebuild folds an owner again after a live write moved the canon it folded, before it refuses
- *  with retry later and leaves the live rollups as they are. */
-export const STATS_REBUILD_ATTEMPTS = 5;
 
 /** A rebuild that a live writer outran on every attempt: the live rollups stand, and a later rebuild settles them. A
  *  caller that rebuilds after its own durable write tells this refusal apart to defer the rebuild, never to fail the write. */
@@ -453,35 +411,6 @@ export class StatsRebuildStarvedError extends DomainUnavailableError {
 // The narrowed, already-aggregated economics results stats hands to a consumer (discovery's insights)
 // through an injected op — the raw `message_variants` economics row is unspellable outside stats, so a
 // consumer never re-sums a column itself.
-
-/** Per-character economics rollup (selected assistant-variant totals, owner-scoped). Absent characters
- *  (no assistant generation) simply don't appear. */
-export interface CharacterEconomics {
-  readonly characterId: CharacterId;
-  /** Output tokens summed over the selected variants — `null` when NOT ONE of them recorded a count.
-   *  ABSENT ACCOUNTING IS NOT ZERO: an imported library carries thousands of
-   *  real assistant turns whose `tokens_out` was never written, and coalescing that to 0 makes the corpus
-   *  surface print "0 tokens returned" beside a four-digit exchange count — a contradiction the reader can
-   *  only resolve as a bug. A genuine 0 (the provider reported it) still sums to 0 and stays distinguishable. */
-  readonly tokensOut: number | null;
-  readonly tokensOutProvenance: TokenProvenance;
-}
-
-/** Per-(character, model) economics rollup. `genTimeMs` is the sum of wall-clock durations over
- *  `genSamples` variants carrying both timestamps (so a consumer derives a mean without null-skew). */
-export interface CharacterModelEconomics {
-  readonly characterId: CharacterId;
-  readonly model: string;
-  readonly provider: string | null;
-  readonly generations: number;
-  readonly tokensOut: number | null;
-  readonly tokensOutProvenance: TokenProvenance;
-  readonly genTimeMs: number;
-  readonly genSamples: number;
-  readonly costUsd: number | null;
-  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
-  readonly estimatedCostUsd: number | null;
-}
 
 // ── The `reconcile-stats` workload's terminal result: authored by the OWNING domain. The same rebuild also
 //    runs awaited, in-request, off the import post-settle. ──
@@ -758,24 +687,6 @@ export const modelStatRowSchema = z.strictObject({
   estimatedCostUsd: z.number().nullable(),
 }) satisfies z.ZodType<ModelStatRow>;
 
-export const embeddingCallRowSchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.embeddingCall),
-  task: z.enum(EMBEDDING_CALL_TASKS),
-  model: z.string(),
-  servedModel: z.string().nullable(),
-  provider: providerIdSchema,
-  wire: wireSchema,
-  connectionLabel: z.string().nullable(),
-  inputCount: z.int(),
-  inputModalities: z.array(modalitySchema).readonly(),
-  totalTokens: z.int().nullable(),
-  tokenDetails: tokenDetailsSchema.nullable(),
-  costUsd: z.number().nullable(),
-  costProvenance: tokenProvenanceSchema,
-  outcome: z.enum(EMBEDDING_INVOCATION_OUTCOMES).nullable(),
-  at: z.number(),
-}) satisfies z.ZodType<EmbeddingCallRow>;
-
 export const statsFreshnessSchema = z.discriminatedUnion("hasData", [
   z.strictObject({ hasData: z.literal(false), computedAt: z.null() }),
   z.strictObject({ hasData: z.literal(true), computedAt: z.number() }),
@@ -825,12 +736,7 @@ export const latencyStatsSchema = z.strictObject({
   p90GenMs: z.number().nullable(),
 }) satisfies z.ZodType<LatencyStats>;
 
-export const reconcileStatsResultSchema = z.strictObject({
-  owners: z.number(),
-  characters: z.number(),
-}) satisfies z.ZodType<ReconcileStatsResult>;
-
-const LEADERBOARD_SORTS = ["assistantTurns", "totalGenTimeMs", "swipes", "lastActivityAt"] as const;
+export const LEADERBOARD_SORTS = ["assistantTurns", "totalGenTimeMs", "swipes", "lastActivityAt"] as const;
 export type LeaderboardSort = (typeof LEADERBOARD_SORTS)[number];
 
 export const latencyScopeSchema = z.discriminatedUnion("kind", [
@@ -839,34 +745,6 @@ export const latencyScopeSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("model"), model: z.string(), provider: z.string().nullable() }),
 ]);
 export type LatencyScope = z.infer<typeof latencyScopeSchema>;
-
-export const statsLeaderboardInputSchema = z
-  .strictObject({
-    sort: z.enum(LEADERBOARD_SORTS).optional(),
-    limit: z.int().positive().max(STATS_LIST_MAX_LIMIT).optional(),
-    // Narrows the ranked page and census without changing owner scope.
-    search: z.string().optional(),
-    // How many ranked rows an earlier page already returned, so a library past one page reads on in rank order.
-    cursor: z.int().nonnegative().optional(),
-    // `infiniteQueryOptions` sends the page direction beside the cursor, so the schema admits it as the other paged reads do.
-    ...pageDirectionShape,
-  })
-  .optional();
-
-export const statsTimeseriesInputSchema = z.strictObject({ from: z.int().optional(), to: z.int().optional() }).optional();
-
-export const statsByModelInputSchema = z.strictObject({ limit: z.int().positive().max(STATS_LIST_MAX_LIMIT).optional() }).optional();
-
-/** The newest-first window of embedding calls a read returns; the same positive, capped limit `byModel` takes. */
-export const statsEmbeddingCallsInputSchema = z.strictObject({ limit: z.int().positive().max(STATS_LIST_MAX_LIMIT).optional() }).optional();
-
-export const statsPersonaUsageInputSchema = z.strictObject({ characterId: typeIdSchema(ID_PREFIX.character).optional() }).optional();
-
-/** Per-character selected-variant economics, owner-scoped. */
-export type CharacterEconomicsOp = (ownerId: UserId) => Promise<CharacterEconomics[]>;
-
-/** Per-(character, model) selected-variant economics, owner-scoped. */
-export type CharacterModelEconomicsOp = (ownerId: UserId) => Promise<CharacterModelEconomics[]>;
 
 // The statements spend builds for the stats aggregator's writes to the rollup, timeline and ledger tables (D337): stats
 // folds canon and decides each value, spend builds every statement that writes its tables, and stats places them in its
@@ -945,38 +823,6 @@ export interface RollupShift<OwnerColumn extends string, CharacterColumn extends
   readonly recreateAt?: number;
 }
 
-export type ShiftStatsRollups<Batch, Db, OwnerColumn extends string, CharacterColumn extends string> = (
-  batch: Batch,
-  db: Db,
-  shift: RollupShift<OwnerColumn, CharacterColumn>,
-) => void;
-
-/** A retirement's paid samples enter the ledger as `retired-canon` rows; an admission takes one equal row out per sample. */
-export type MoveRetiredSpend<Batch, Db> = (batch: Batch, db: Db, moved: { readonly ownerId: UserId; readonly spends: readonly RetiredSpend[] }) => void;
-
-/** The guard a batch that replaces or moves an owner's rollups opens with: it rewrites the owner's canon version to
- *  itself while the version still equals `canonVersion`, and writes NULL into the NOT NULL column (rolling the batch
- *  back) once a live write has moved it. */
-export type GuardStatsCanon<Batch, Db> = (batch: Batch, db: Db, guard: { readonly ownerId: UserId; readonly canonVersion: number }) => void;
-
-/** An owner's four rollups replaced whole by a rebuild: the character rows of `characterIds`, then the owner, timeline
- *  and model rows. */
-export type ReplaceOwnerRollups<Batch, Db, Rows> = (
-  batch: Batch,
-  db: Db,
-  replace: { readonly ownerId: UserId; readonly characterIds: readonly CharacterId[]; readonly rows: Rows },
-) => void;
-
-/** An owner's timeline replaced whole, leaving every other rollup as it is. */
-export type ReplaceOwnerTimeline<Batch, Db, Row> = (batch: Batch, db: Db, replace: { readonly ownerId: UserId; readonly rows: readonly Row[] }) => void;
-
-/** Move the owner's character count by `direction` when `when`, read inside the batch, holds. */
-export type ShiftCharacterCount<Batch, Db, Operand> = (
-  batch: Batch,
-  db: Db,
-  shift: { readonly ownerId: UserId; readonly direction: 1 | -1; readonly when: Operand },
-) => void;
-
 /** The extrema a settle re-derives inside the batch, after its delete or rekey: each value is read there. A timeline or
  *  model row left all zero is deleted, and a character row is deleted when `gone` holds. */
 export interface RollupExtrema<Operand> {
@@ -994,12 +840,26 @@ export interface RollupExtrema<Operand> {
   }[];
 }
 
-export type SettleRollupExtrema<Batch, Db, Operand> = (batch: Batch, db: Db, extrema: RollupExtrema<Operand>) => void;
+export const reconcileStatsResultSchema = z.strictObject({
+  owners: z.number(),
+  characters: z.number(),
+}) satisfies z.ZodType<ReconcileStatsResult>;
 
-/** A rebuild's four row sets for one owner. */
-export interface OwnerRollupRows<OwnerRow, CharacterRow, BucketRow, ModelRow> {
-  readonly ownerRow: OwnerRow;
-  readonly charRows: readonly CharacterRow[];
-  readonly bucketRows: readonly BucketRow[];
-  readonly modelRows: readonly ModelRow[];
-}
+export const statsLeaderboardInputSchema = z
+  .strictObject({
+    sort: z.enum(LEADERBOARD_SORTS).optional(),
+    limit: z.int().positive().max(STATS_LIST_MAX_LIMIT).optional(),
+    // Narrows the ranked page and census without changing owner scope.
+    search: z.string().optional(),
+    // How many ranked rows an earlier page already returned, so a library past one page reads on in rank order.
+    cursor: z.int().nonnegative().optional(),
+    // `infiniteQueryOptions` sends the page direction beside the cursor, so the schema admits it as the other paged reads do.
+    ...pageDirectionShape,
+  })
+  .optional();
+
+export const statsTimeseriesInputSchema = z.strictObject({ from: z.int().optional(), to: z.int().optional() }).optional();
+
+export const statsByModelInputSchema = z.strictObject({ limit: z.int().positive().max(STATS_LIST_MAX_LIMIT).optional() }).optional();
+
+export const statsPersonaUsageInputSchema = z.strictObject({ characterId: typeIdSchema(ID_PREFIX.character).optional() }).optional();

@@ -11,7 +11,7 @@
 // spelling.
 
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
-import { isConfigGroupId } from "@orb/contracts/settings-catalog";
+import { isConfigGroupId } from "#lib";
 
 /** A parsed `to` target. `sub`/`setting` are undefined exactly where the link omitted them. */
 export interface ConfigLinkTarget {

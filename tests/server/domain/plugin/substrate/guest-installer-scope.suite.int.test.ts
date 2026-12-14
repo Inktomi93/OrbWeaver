@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { createCharacterSchema, parsePluginImportedFrom } from "@orb/contracts/character";
 import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import type { PluginBridge } from "@orb/contracts/plugin";
-import { PLUGIN_CARD_DATA_FIND_MAX, PluginCapabilityError } from "@orb/contracts/plugin";
+import { PluginCapabilityError } from "@orb/contracts/plugin";
 import { toError } from "@orb/kit/error-message";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { AssetId, CharacterId, PluginId } from "@orb/kit/ids";
@@ -32,6 +32,7 @@ import {
 import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
+import { PLUGIN_CARD_DATA_FIND_MAX } from "#server/primitives/plugin-host/index.ts";
 
 const SCOPE_OPS = {
   readAsset: "(h, room, a) => h.assets.read(a.assetId)",

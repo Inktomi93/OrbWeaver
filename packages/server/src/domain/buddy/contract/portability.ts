@@ -1,6 +1,5 @@
 // domain/buddy/contract/portability — the buddy's backup descriptor halves and what building them takes (D362).
 
-import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { PortableEntity } from "@orb/contracts/portability";
 import type {
   DeleteAgentPrincipalOp,
@@ -12,6 +11,7 @@ import type {
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import type { Clock } from "@orb/kit/time";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
 import type { BuddyContext } from "./service.ts";
 
 /** The buddy's backup descriptor halves; the registry at the composition root supplies the rest. */

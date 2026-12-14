@@ -5,12 +5,13 @@
 // ASSUMES(single-replica): the write chain is per-process.
 
 import type { AppSettings, AppSettingsView, EffectiveAppConfig, GetAppSettingsParams } from "@orb/contracts/settings";
-import { APP_SETTINGS_OWNER_GATED_FIELDS, APP_SETTINGS_SCHEMA_VERSION, parseAppSettings } from "@orb/contracts/settings";
+import { APP_SETTINGS_OWNER_GATED_FIELDS } from "@orb/contracts/settings";
 import type { JsonValue } from "@orb/kit/json";
 import { APP_SETTINGS_KEY } from "../contract/keys.ts";
 import type { UpdateAppSettingsParams } from "../contract/params.ts";
 import type { SettingsContext, SettingsService } from "../contract/service.ts";
 import { readAppOverrideRaw, writeAppOverride } from "../persistence/queries.ts";
+import { APP_SETTINGS_SCHEMA_VERSION, parseAppSettings } from "../substrate/index.ts";
 import { deepMergeAppSettings } from "../substrate/merge.ts";
 
 interface AppSettingsVerbs extends Readonly<Pick<SettingsService, "getAppSettingsWithOverrides" | "updateAppSettings">> {}

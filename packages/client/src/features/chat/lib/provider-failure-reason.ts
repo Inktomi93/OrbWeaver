@@ -4,10 +4,10 @@
 
 import { PROVIDER_FAILURE_REASON_PREFIX, UNCOMPOSABLE_FAILURE_REASON } from "@orb/contracts/chat";
 import type { UncomposableTurn } from "@orb/contracts/inference";
-import { uncomposableTurnOf } from "@orb/contracts/inference";
 import type { RefusalReason } from "@orb/contracts/refusal";
 import { trpcErrorDetailString, trpcErrorReason } from "#lib";
 import { HOST_CONNECTION_FAILED_COPY } from "./send-failure-copy.ts";
+import { uncomposableTurnOf } from "./uncomposable.ts";
 import { uncomposableCopy } from "./uncomposable-copy.ts";
 
 /** The turn an `uncomposable` failure states, or `null` for every other error. */

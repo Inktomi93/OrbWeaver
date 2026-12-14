@@ -6,8 +6,56 @@
 export * from "./admin-provider.ts";
 export * from "./apis.ts";
 export * from "./build-step.ts";
+export { BUILTIN_EXAMPLE_BASE_URLS, BUILTIN_IMAGE_BASE_URLS } from "./builtin-providers.ts";
 export * from "./cache-policy.ts";
+export type { Capability } from "./capability/capability.ts";
+export { capabilitySchema } from "./capability/capability.ts";
+export type { EmbeddingCapability, EmbedSpaceScope } from "./capability/embedding.ts";
+export { CARD_EMBED_WINDOW_TOKENS, embedLeafLabel, embedLeafReason } from "./capability/embedding.ts";
+export type { CapabilityExplanation } from "./capability/explain.ts";
+export type { AttemptCite, FactSource, GenerationLeaves, LeafKeys, NodeSpec } from "./capability/facts.ts";
+export { capabilityFactsSchema, FACT_SPECS, isGuessed, leafAt, winnerOf } from "./capability/facts.ts";
+export type {
+  EstimableTurn,
+  GenerationCapability,
+  ImageSizeTier,
+  ReasoningOffMode,
+  RoleHandling,
+  SamplerKnob,
+  SamplerStage,
+  SamplingRangeKnob,
+  TurnsCapability,
+  UserRoleHandling,
+} from "./capability/generation.ts";
+export {
+  EFFORT_LEVELS,
+  REASONING_DISPLAY_MODES,
+  REASONING_EXECUTION_MODES,
+  REASONING_OFF_DEFAULT,
+  SAMPLER_KNOBS,
+  SAMPLING_RANGE_KNOBS,
+  samplerOrderSchema,
+  USER_ROLE_HANDLING,
+  VERBOSITY_LEVELS,
+} from "./capability/generation.ts";
+export type { CapabilityBlockName } from "./capability/granularity.ts";
 export * from "./capability/index.ts";
+export type { DeclaredCapability, DeclaredParam, DeclaredParamValue } from "./capability/override.ts";
+export type { GenerationRead } from "./capability/reads.ts";
+export {
+  canEmbedImages,
+  embedDimsOf,
+  embedDtypeOf,
+  isStricterRoleHandling,
+  isTurnEstimated,
+  isTurnSuggestion,
+  maxInputTokensOf,
+  SETTABLE_WINDOW_FLOOR,
+  settableWindowMax,
+  turnSuggestionOf,
+  WINDOW_KEYS,
+  windowForPreset,
+} from "./capability/reads.ts";
 export * from "./catalog.ts";
 export * from "./compose-axes.ts";
 export * from "./connection.ts";
@@ -28,17 +76,9 @@ export * from "./model-delta.ts";
 export * from "./model-schema.ts";
 export * from "./modelled-knobs.ts";
 export type {
-  BindBuddyRoleOp,
-  BuddyRoleStanding,
   FactsReach,
-  JudgeBuddyModelOp,
-  ListOwnConnectionIdsOp,
-  OwnedCredentialProvider,
-  ReleaseBuddyRoleOp,
   ResolveChatCapabilityParams,
   ResolveTaskParams,
-  RuleOwnedBy,
-  TaskAvailabilityOp,
 } from "./owner-ops.ts";
 export { FACTS_REACHES } from "./owner-ops.ts";
 export * from "./policy.ts";

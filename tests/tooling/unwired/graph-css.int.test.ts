@@ -80,3 +80,42 @@ test("a class token past any fixed length still reads its property", { timeout: 
   // the other property is the positive control: the pass ran and reported what nothing reads
   expect(report.buckets["css-property-unread"]).toEqual([`${THEME}:--spare`]);
 });
+
+// Count each `String.prototype.startsWith` call while `run` runs: a prefix read is matched by a prefix test, so a scan
+// of every prefix per declared property shows as a count that grows with the square of the properties.
+async function prefixTests(run: () => Promise<unknown>): Promise<number> {
+  const original = String.prototype.startsWith;
+  let calls = 0;
+  Reflect.set(String.prototype, "startsWith", function (this: string, ...args: Parameters<typeof original>): boolean {
+    calls += 1;
+    return Reflect.apply(original, this, args);
+  });
+  try {
+    await run();
+  } finally {
+    Reflect.set(String.prototype, "startsWith", original);
+  }
+  return calls;
+}
+
+test("matching properties to prefix reads grows linearly with the properties", { timeout: 300_000 }, async ({ plantedTree }) => {
+  const costs: number[] = [];
+  for (const size of [40, 80, 160]) {
+    const at = Array.from({ length: size }, (_, index) => String(index));
+    const root = await plantedTree(
+      graphTree({
+        ...tailwindcss(),
+        [THEME]: [":root {", ...at.map((index) => `  --p${index}-x: 1px;`), "}"].join("\n"),
+        "packages/ui/src/tokens/tokens.json": "{}",
+        "packages/client/owner-css-surface.ts": "export const OWNER = [];",
+        "packages/ui/src/reads.ts": ["declare const v: string;", ...at.map((index) => `export const r${index} = \`var(--q${index}-\${v})\`;`)].join("\n"),
+      }),
+    );
+    costs.push(await prefixTests(() => cssGraph(root, () => undefined)));
+  }
+  const [small = 0, middle = 0, large = 0] = costs;
+  // the control: the work grows at all, so the counter counts the pass
+  expect(middle).toBeGreaterThan(small);
+  // a doubled list doubles a linear count's step; a quadratic one's step grows four times
+  expect(large - middle).toBeLessThanOrEqual(2.6 * (middle - small));
+});

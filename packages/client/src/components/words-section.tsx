@@ -5,7 +5,7 @@
 // D358), and nothing hides: an attachment outlives a connection switch.
 
 import type { WordEntry } from "@orb/contracts/word-lists";
-import { WORD_EFFECT_DEFAULT, WORD_EXTRAS_MAX, WORD_LISTS_ATTACHED_MAX, WORD_PHRASE_MAX, wordPhraseKey } from "@orb/contracts/word-lists";
+import { WORD_EFFECT_DEFAULT, WORD_LISTS_ATTACHED_MAX, WORD_PHRASE_MAX, wordPhraseKey } from "@orb/contracts/word-lists";
 import { Button } from "@orb/ui/button";
 import type { ComboboxChipDetail } from "@orb/ui/combobox";
 import { Combobox } from "@orb/ui/combobox";
@@ -25,6 +25,7 @@ import {
   antislopSlopLine,
   isRiskyEffect,
   notify,
+  WORD_EXTRAS_MAX,
   WORD_LISTS_GROUP_ID,
   WORD_MOVE_NEW_LIST_NAME,
   WORDS_ATTACH_EMPTY,

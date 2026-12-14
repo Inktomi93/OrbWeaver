@@ -199,3 +199,59 @@ test("the review counts each family's entries by state, rejudge and unmatched ap
   ]);
   expect(params).toMatchObject({ scan: "params", states: { gone: 0, "false-positive": 1, unreviewed: 0 }, unreviewed: [] });
 });
+
+test("a row a cover excuses is seen when it has an entry, and never adds one", () => {
+  const owned = row("Owned", "one").key;
+  const bare = row("Bare", "one").key;
+  const recorded = recordRun([{ ...base(owned), verdict: "unreviewed" }], {
+    scan: "members",
+    complete: true,
+    rows: [owned, bare].map((key) => ({ key, kind: "member-untouched", covered: true })),
+    seen: LATER,
+  });
+  expect(keyed(recorded.entries).get(owned)).toMatchObject({ lastSeen: LATER, gone: null });
+  expect({ added: recorded.added, held: recorded.entries.map(({ key }) => key) }).toEqual({ added: [], held: [owned] });
+});
+
+// A members key names its source file, so an entry keyed `unmapped:...` is one no run can report: a complete run drops
+// it. A never-seen entry keyed by a file waits, unmatched, and a partial run drops nothing.
+test("a complete run drops a never-seen entry whose key names no source file, and keeps every other never-seen one", () => {
+  const unmapped = "unmapped:Note.text";
+  const waiting = row("Note", "text").key;
+  const ledger: Ledger = [
+    { ...base(unmapped), verdict: "unreviewed", firstSeen: null, lastSeen: null },
+    { ...base(waiting), verdict: "unreviewed", firstSeen: null, lastSeen: null },
+  ];
+  const complete = recordRun(ledger, run([]));
+  expect({ dropped: complete.dropped, held: complete.entries.map(({ key }) => key) }).toEqual({ dropped: [unmapped], held: [waiting] });
+  expect(recordRun(ledger, run([], false)).dropped).toEqual([]);
+});
+
+// The scan learned the file of `healthResponseSchema.status` after a person judged its `unmapped:` key: the live rows it
+// reports now, one per variant, are that key's twins. A complete run carries the judgement onto every unreviewed twin
+// before the unmapped entry leaves; a judged entry with no twin, or whose twin is judged otherwise, stays for a person.
+test("a complete run carries a judged unmapped verdict onto its live twins and never drops a judged verdict", () => {
+  const judged = "unmapped:healthResponseSchema.status";
+  const twins = [0, 1, 2].map((at) => `packages/contracts/src/diagnostics/health.ts:healthResponseSchema[status=HEALTH_STATUSES[${String(at)}]].status`);
+  const lonely = "unmapped:WeaveGlyph.ink";
+  const disputed = "unmapped:Note.text";
+  const disputedTwin = row("Note", "text").key;
+  const ledger: Ledger = [
+    { ...base(judged), verdict: "deliberate", cite: REASON, reasoning: "kept", firstSeen: null, lastSeen: null },
+    ...twins.map((key): RowEntry => ({ ...base(key), verdict: "unreviewed" })),
+    { ...base(lonely), verdict: "delete", item: 3742, firstSeen: null, lastSeen: null },
+    { ...base(disputed), verdict: "deliberate", cite: REASON, firstSeen: null, lastSeen: null },
+    { ...base(disputedTwin), verdict: "wire", item: null },
+  ];
+  const recorded = recordRun(ledger, run([...twins, disputedTwin]));
+  const entries = keyed(recorded.entries);
+  for (const twin of twins) {
+    expect(entries.get(twin)).toMatchObject({ verdict: "deliberate", cite: REASON, reasoning: "kept", lastSeen: LATER });
+  }
+  expect(recorded.carried).toEqual(twins.map((twin) => [judged, twin]));
+  expect({ dropped: recorded.dropped, kept: recorded.keptUnmapped }).toEqual({ dropped: [judged], kept: [lonely, disputed] });
+  expect(entries.get(lonely)).toMatchObject({ verdict: "delete", item: 3742 });
+  expect(entries.get(disputedTwin)).toMatchObject({ verdict: "wire" });
+  // a partial run carries and drops nothing
+  expect(recordRun(ledger, run(twins, false))).toMatchObject({ carried: [], dropped: [], keptUnmapped: [] });
+});

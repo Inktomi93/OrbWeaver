@@ -46,7 +46,7 @@
 import { ownFunderOf } from "@orb/contracts/identity";
 import type { RolePresetParams } from "@orb/contracts/preset";
 import type { RefineryRun, RefinerySessionView, RefineryStage } from "@orb/contracts/refinery";
-import { REFINERY_STAGE_PAYLOADS, refineryRewriteParseSchema } from "@orb/contracts/refinery";
+import { REFINERY_STAGE_PAYLOADS } from "@orb/contracts/refinery";
 import type { ResponseFormat, RoleClients, StructuredOptions } from "@orb/contracts/role-clients";
 import { refineryRuns, refinerySessions } from "@orb/db";
 import { runStructuredTurn, StructuredOutputError, soleReplyOf } from "@orb/inference";
@@ -61,6 +61,7 @@ import type { StageEstimateSubject, StagePrompts, StageResolution } from "../con
 import type { ExecuteStage, RefineryContext, RefineryService, StageEngineDeps } from "../contract/service.ts";
 import { latestRunRowOf, loadOwnedSessionRow, loadSessionRewriteRunRow, sessionViewOf } from "../persistence/queries.ts";
 import { resolveStageResolution } from "../persistence/stage-resolution.ts";
+import { refineryRewriteParseSchema } from "../substrate/index.ts";
 import { resolveStageSampling, stageBudgetMisfitOf, stageSubjectOf } from "../substrate/output-budget.ts";
 import { buildAnalyzePrompt, buildRewritePrompt, buildScorePrompt, overlayRewrite } from "../substrate/refine-prompt.ts";
 import { buildStageParse } from "../substrate/stage-parse.ts";

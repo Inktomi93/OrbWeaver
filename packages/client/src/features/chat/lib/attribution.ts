@@ -15,7 +15,7 @@
 // carry a per-chat override the character-level producer doesn't).
 
 import type { CarriedAppearance, ChatIdentityKind, ChatIdentityKindPolicy, ParticipantView } from "@orb/contracts/chat";
-import { CHAT_IDENTITY_KIND_POLICY, GROUP_OUTPUT_LABELS, isNarratorVoiced, resolveCarriedTheme } from "@orb/contracts/chat";
+import { isNarratorVoiced } from "@orb/contracts/chat";
 import { cardEmbeddableSubset } from "@orb/contracts/theme";
 import type { CharacterId, PersonaId, UserId } from "@orb/kit/ids";
 import type { RowCharacterName, RowPersonaName } from "@orb/kit/macro";
@@ -24,6 +24,9 @@ import type { MessageRole } from "@orb/kit/message-role";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
 import { hueDistance, oklchHue } from "@orb/kit/safe-color";
 import type { ThemeScopeTokens } from "@orb/ui/theme-scope";
+import { GROUP_OUTPUT_LABELS } from "./metadata.ts";
+import { CHAT_IDENTITY_KIND_POLICY } from "./producers.ts";
+import { resolveCarriedTheme } from "./roster.ts";
 import { colorForCharacter } from "./speaker-color.ts";
 
 interface RowAttributionBase {

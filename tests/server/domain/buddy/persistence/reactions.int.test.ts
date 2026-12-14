@@ -5,7 +5,7 @@
 // notice goes out, the fault reaches the log, and the line falls back to the pool.
 
 import { spawn } from "node:child_process";
-import { BUDDY_FOODS, BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_HISTORY_MAX } from "@orb/contracts/buddy";
+import { BUDDY_FOODS, BUDDY_REACTION_COOLDOWN_MS } from "@orb/contracts/buddy";
 import type { LogLevel } from "@orb/contracts/settings";
 import { buddyReactions } from "@orb/db";
 import type { FiniteReplies } from "@orb/testkit/iso";
@@ -22,6 +22,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { count, sql } from "drizzle-orm";
 import { z } from "zod";
+import { BUDDY_REACTION_HISTORY_MAX } from "#server/domain/buddy/codec/index.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "../verbs/build-run.ts";
 

@@ -14,7 +14,6 @@
 // form type and the contribution's `owns` claim.
 
 import type { AppearanceSettings, BlurSurface } from "@orb/contracts/settings";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { pickKeys } from "@orb/kit/objects";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import type { ReactElement } from "react";
@@ -22,6 +21,7 @@ import { ConfigTeachScope, QueryBoundary, SettingRow, SettingRowGroup, SettingSw
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { AutosaveSession } from "#forms/editor";
 import { createAutosaveEntityForm, SectionSaveStatus } from "#forms/editor";
+import { DEFAULT_APPEARANCE_SETTINGS } from "#lib";
 import { configSettingLabel } from "#state";
 import { useUpdateEffects } from "../hooks/use-appearance-mutations.ts";
 import { APPEARANCE_EFFECTS_KEYS, APPEARANCE_EFFECTS_SUBCATEGORY } from "../lib/appearance-effects-model.ts";

@@ -2,8 +2,9 @@
 // A real guest's page hides and shows nodes through `when` and names its grid's empty line through a binding; the
 // production Extensions page renders what the guest last published, and an action's publish repaints it in place.
 import { spawn } from "node:child_process";
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginSurfaceSpecSchema } from "@orb/contracts/plugin";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness, makePluginBundle } from "@orb/testkit/node/composed";

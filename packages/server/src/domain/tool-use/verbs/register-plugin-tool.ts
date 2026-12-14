@@ -24,8 +24,8 @@
 // re-JSON-stringified), which is this set's `text` result format.
 
 import type { InvocationChat } from "@orb/contracts/plugin";
-import type { PluginToolHandle } from "@orb/contracts/tool-use";
 import { liftJsonSchema } from "@orb/kit/json-schema";
+import type { PluginToolHandle } from "#src/ports/tool-use.ts";
 import { ToolNameCollisionError } from "../contract/errors.ts";
 import type { PluginToolSpec, ToolExecutionContext } from "../contract/params.ts";
 import { TOOL_NAME_RE } from "../contract/params.ts";

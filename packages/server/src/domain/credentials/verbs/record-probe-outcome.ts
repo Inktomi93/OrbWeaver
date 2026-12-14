@@ -14,9 +14,10 @@
 // revoke and the clear also bind to that material in the statement itself, so a replace that lands between the read
 // and the write is left alone and the check answers `unchecked`.
 
-import type { CredentialHealth, RecordProbeOutcomeParams } from "@orb/contracts/credentials";
+import type { CredentialHealth } from "@orb/contracts/credentials";
 import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import { getLog } from "#foundation/observability";
+import type { RecordProbeOutcomeParams } from "#src/ports/credentials.ts";
 import type { CapturedCredentialExecution } from "../contract/execution-witness.ts";
 import type { CredentialContext, CredentialsService } from "../contract/service.ts";
 import { clearRevokedExecution, fetchOwnedCredential, holdsExecutionMaterial, setRevokedById, strikeCredentialExecution } from "../persistence/queries.ts";

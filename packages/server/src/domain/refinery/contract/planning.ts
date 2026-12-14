@@ -1,7 +1,7 @@
 import type { Principal } from "@orb/contracts/identity";
-import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { ResolveArgs, Resolved, ResolveOutcome, WordedIntentOp } from "@orb/inference";
 import type { AdmittedFunder } from "@orb/kit/ids";
+import type { ResolveUtilityPresetParams } from "#src/ports/preset.needs.ts";
 
 /** Cached editor facts may name a bound connection that background work cannot fund. */
 export type ResolveStructuredBinding = (ownerId: AdmittedFunder, signal: AbortSignal) => Promise<Resolved<"structured"> | null>;

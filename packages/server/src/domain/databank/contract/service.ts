@@ -12,17 +12,14 @@
 // scrapers. DB6's injected `{{databank}}` chat GATHER op and DB5's `search.documents` lens on the unified
 // `search()` are both BUILT (databank graduated D91).
 
-import type { LoadAssetBytes, StoredAsset } from "@orb/contracts/assets";
-import type { RequireHostOp, RequireParticipantOp, ResolveChatHostOp, ResolveVisibleRoomsOp } from "@orb/contracts/chat";
+import type { StoredAsset } from "@orb/contracts/assets";
+import type { ResolveVisibleRoomsOp } from "@orb/contracts/chat";
 import type {
   ActiveChatDocumentView,
   BankHealthView,
-  CaptureDatabankRoomReachOp,
-  CreateDocumentFromText,
   DocumentAttachmentsView,
   DocumentDetailView,
   DocumentView,
-  ImportAttachedDocument,
   IngestRunResult,
   ListDocumentsResult,
   ReindexMode,
@@ -37,20 +34,25 @@ import type {
   MemoryEmbedSpace,
   PruneDocumentChunksOp,
   PurgeDocumentVectorsOp,
-  StoreResult,
 } from "@orb/contracts/embeddings";
 import type { ExtractorVersions, ExtractTextOp } from "@orb/contracts/extraction";
-import type { Can, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { DigestSearchEvents, SearchDocumentsOp } from "@orb/contracts/search";
 import type { GetDatabankSettingsOp } from "@orb/contracts/settings";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
-import type { TargetSnapshotOp } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { AdmittedFunder, CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring, Logger } from "#foundation/observability";
 import type { ScopedEgress } from "#infra/network";
+import type { LoadAssetBytes } from "#src/ports/assets.ts";
+import type { CaptureDatabankRoomReachOp } from "#src/ports/databank.needs.ts";
+import type { CreateDocumentFromText, ImportAttachedDocument } from "#src/ports/databank.ts";
+import type { StoreResult, TargetSnapshotOp } from "#src/ports/embeddings.ts";
+import type { Can } from "#src/ports/guards.ts";
+import type { RequireHostOp, ResolveChatHostOp } from "#src/ports/regex.needs.ts";
+import type { RequireParticipantOp } from "#src/ports/tag.needs.ts";
 import type {
   BankHealthParams,
   CharacterAttachParams,

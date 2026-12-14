@@ -126,9 +126,16 @@ export function readLedger(root: string): Ledger {
       if (line === "") {
         return [];
       }
-      const parsed = entrySchema.safeParse(JSON.parse(line));
+      const where = `${LEDGER_FILE}:${String(at + 1)}`;
+      let value: unknown;
+      try {
+        value = JSON.parse(line);
+      } catch (error) {
+        throw new Error(`${where}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      }
+      const parsed = entrySchema.safeParse(value);
       if (!parsed.success) {
-        throw new Error(`${LEDGER_FILE}:${String(at + 1)}: ${parsed.error.message}`);
+        throw new Error(`${where}: ${parsed.error.message}`);
       }
       return [parsed.data];
     });
@@ -257,7 +264,7 @@ const FILE_END = ":";
 const MEMBER_DOT = ".";
 
 /** A cover key's parts: a directory, or a file with its home and member (null for every member). */
-type Cover = { readonly directory: string } | { readonly file: string; readonly home: string; readonly member: string | null };
+export type Cover = { readonly directory: string } | { readonly file: string; readonly home: string; readonly member: string | null };
 
 /** A cover key read as its parts. */
 export function coverOf(key: string): Cover {
@@ -288,14 +295,25 @@ function covers(cover: Extract<Cover, { readonly file: string }>, side: RowSide)
   );
 }
 
+/** Whether a cover, read as its parts, excuses one side of a row. */
+export const coverExcuses = (cover: Cover, side: RowSide): boolean => ("directory" in cover ? side.file.startsWith(cover.directory) : covers(cover, side));
+
 /** Whether a cover key excuses one side of a row. */
-export function coverApplies(key: string, side: RowSide): boolean {
-  const cover = coverOf(key);
-  return "directory" in cover ? side.file.startsWith(cover.directory) : covers(cover, side);
-}
+export const coverApplies = (key: string, side: RowSide): boolean => coverExcuses(coverOf(key), side);
 
 const WORK_DIR = "docs/work";
 const DONE: ItemState = "done";
+
+// The open items and the parsed covers of one ledger read: every scan of one `all` run splits its rows by the one read,
+// so the board and the covers are read once for it, and a fresh read reads them afresh.
+const OPEN_BY_READ = new WeakMap<Ledger, Map<string, ReadonlySet<number>>>();
+const COVERS_BY_READ = new WeakMap<Ledger, readonly (readonly [CoverEntry, Cover])[]>();
+
+const openItemsOf = (ledger: Ledger, root: string): ReadonlySet<number> =>
+  OPEN_BY_READ.getOrInsertComputed(ledger, () => new Map()).getOrInsertComputed(root, () => openItems(root));
+
+const coversOf = (ledger: Ledger): readonly (readonly [CoverEntry, Cover])[] =>
+  COVERS_BY_READ.getOrInsertComputed(ledger, () => ledger.filter(isCoverEntry).map((entry) => [entry, coverOf(entry.key)] as const));
 
 /** The ids of the items in `root`'s docs/work that are still open. */
 export function openItems(root: string): ReadonlySet<number> {
@@ -324,14 +342,19 @@ type Placed<Row> =
   | { readonly to: "deliberate"; readonly row: Row & DeliberateMark }
   | { readonly to: "judged"; readonly row: Row & Judged };
 
-function placeRow<Row extends KeyedRow>(row: Row, entry: RowEntry | undefined, rules: readonly CoverEntry[], sides: readonly RowSide[]): Placed<Row> {
+function placeRow<Row extends KeyedRow>(
+  row: Row,
+  entry: RowEntry | undefined,
+  rules: readonly (readonly [CoverEntry, Cover])[],
+  sides: readonly RowSide[],
+): Placed<Row> {
   if (entry?.verdict === "deliberate") {
     return { to: "deliberate", row: { ...row, reason: entry.cite, entry: entry.key, rule: false } };
   }
   if (entry !== undefined && entry.verdict !== "unreviewed") {
     return { to: "judged", row: { ...row, ruling: entry.verdict, item: itemOf(entry), reasoning: entry.reasoning } };
   }
-  const cover = rules.find((candidate) => sides.some((side) => coverApplies(candidate.key, side)));
+  const [cover] = rules.find(([, parts]) => sides.some((side) => coverExcuses(parts, side))) ?? [];
   return cover === undefined ? { to: "unwired", row } : { to: "deliberate", row: { ...row, reason: cover.cite, entry: cover.key, rule: true } };
 }
 
@@ -340,9 +363,9 @@ function placeRow<Row extends KeyedRow>(row: Row, entry: RowEntry | undefined, r
  *  @remarks A filtered run reports only the rows under its prefixes, so it names a stale verdict only under them. */
 export function splitRows<Row extends KeyedRow>(rows: readonly Row[], options: SplitOptions<Row>): LedgerSplit<Row> {
   const own = rowEntries(options.ledger, options.scan);
-  const rules = options.ledger.filter(isCoverEntry);
+  const rules = coversOf(options.ledger);
   const sides = options.sides ?? ((): readonly RowSide[] => []);
-  const open = [...own.values()].some((entry) => itemOf(entry) !== null) ? openItems(options.root) : new Set<number>();
+  const open = [...own.values()].some((entry) => itemOf(entry) !== null) ? openItemsOf(options.ledger, options.root) : new Set<number>();
   const unwired: Row[] = [];
   const deliberate: (Row & DeliberateMark)[] = [];
   const judged: (Row & Judged)[] = [];
@@ -390,10 +413,12 @@ export function pairSides(key: string): readonly [string, string] {
 
 // --- Recording a whole-tree run -------------------------------------------------------------------------------------
 
-/** A row a run reports, as the ledger records it: its key and the scanner's reason. */
+/** A row a run reports, as the ledger records it: its key and the scanner's reason. `covered` marks a row a cover
+ *  excuses: it is seen when it has an entry of its own, and never adds one. */
 export interface RecordedRow {
   readonly key: string;
   readonly kind: string;
+  readonly covered?: true;
 }
 
 /** What one whole-tree run of a verb reports into the ledger. `complete` is false for a verb that reports only part of
@@ -417,6 +442,10 @@ export interface Recorded {
   readonly moved: readonly (readonly [string, string])[];
   /** The gone keys whose rows reappear under more than one new file: no verdict moves, and a person points it. */
   readonly ambiguous: readonly string[];
+  /** Each judged key no run can report whose verdict a live twin took, `[old key, twin key]`. */
+  readonly carried: readonly (readonly [string, string])[];
+  /** The judged keys no run can report that stay: no live twin, or a twin judged otherwise. A person points or rules them. */
+  readonly keptUnmapped: readonly string[];
 }
 
 const PATH_KEY = /^[^\s:=]+\/[^\s:=]*:/u;
@@ -475,6 +504,79 @@ const unreviewed = (scan: RowScan, row: RecordedRow, seen: Seen): RowEntry => ({
   gone: null,
 });
 
+// The families whose every row a scan reports is keyed by the source file that declares it.
+const SOURCE_KEYED_SCANS: ReadonlySet<RowScan> = new Set<RowScan>(["members", "params", "unions", "codes", "columns"]);
+const SOURCE_KEY = /^[^\s:=]+\.[cm]?[jt]sx?:/u;
+
+// An entry of a source-keyed family whose key names no source file: no row of the family can ever report it.
+const unreportable = (entry: RowEntry): boolean => SOURCE_KEYED_SCANS.has(entry.scan) && entry.lastSeen === null && !SOURCE_KEY.test(entry.key);
+
+const UNMAPPED_PREFIX = "unmapped:";
+
+// A key's member path with its file, its `unmapped:` mark and every bracketed variant selector taken off:
+// `health.ts:healthResponseSchema[status=HEALTH_STATUSES[0]].status` and `unmapped:healthResponseSchema.status` are both
+// `healthResponseSchema.status`, the twins one member makes before and after the scan learned its file.
+function memberPath(key: string): string {
+  const bare = key.startsWith(UNMAPPED_PREFIX) ? key.slice(UNMAPPED_PREFIX.length) : identityOf(key).slice(FILE_END.length);
+  let depth = 0;
+  let path = "";
+  for (const char of bare) {
+    depth += char === "[" ? 1 : 0;
+    path += depth === 0 ? char : "";
+    depth -= char === "]" ? 1 : 0;
+  }
+  return path;
+}
+
+// An entry's verdict and what it carries: the fields a twin takes from it.
+function judgementOf(entry: RowEntry): Partial<RowEntry> {
+  const { scan: _scan, key: _key, kind: _kind, firstSeen: _first, lastSeen: _last, gone: _gone, ...judgement } = entry;
+  return judgement;
+}
+
+const sameJudgement = (a: RowEntry, b: RowEntry): boolean => JSON.stringify(judgementOf(a)) === JSON.stringify(judgementOf(b));
+
+// A complete run's judged entries no run can report, each carried onto the live file-keyed twins of its member: an
+// unreviewed twin takes its verdict and reasoning, a judged twin keeps its own. The entry leaves only when every twin
+// then holds its judgement; with no twin, or a twin judged otherwise, it stays for a person. No judged verdict is lost.
+function carryUnmapped(
+  entries: readonly RowEntry[],
+  reported: ReadonlyMap<string, RecordedRow>,
+): { readonly entries: readonly RowEntry[]; readonly carried: readonly (readonly [string, string])[]; readonly kept: readonly string[] } {
+  const judged = entries.filter((entry) => unreportable(entry) && entry.verdict !== "unreviewed");
+  const twins = Map.groupBy(
+    entries.filter((entry) => reported.has(entry.key) && SOURCE_KEY.test(entry.key)),
+    (entry) => memberPath(entry.key),
+  );
+  const taken = new Map<string, RowEntry>();
+  const carried: (readonly [string, string])[] = [];
+  const kept: string[] = [];
+  const leaving = new Set<string>();
+  for (const entry of judged) {
+    const live = twins.get(memberPath(entry.key)) ?? [];
+    const after = live.map((twin) => {
+      const now = taken.get(twin.key) ?? twin;
+      return now.verdict === "unreviewed" ? parseRowEntry({ ...now, ...judgementOf(entry) }) : now;
+    });
+    if (live.length === 0 || !after.every((twin) => sameJudgement(twin, entry))) {
+      kept.push(entry.key);
+      continue;
+    }
+    for (const twin of after) {
+      if ((taken.get(twin.key) ?? live.find(({ key }) => key === twin.key))?.verdict === "unreviewed") {
+        carried.push([entry.key, twin.key]);
+      }
+      taken.set(twin.key, twin);
+    }
+    leaving.add(entry.key);
+  }
+  return {
+    entries: entries.flatMap((entry) => (leaving.has(entry.key) ? [] : [taken.get(entry.key) ?? entry])),
+    carried,
+    kept,
+  };
+}
+
 // What one entry becomes after a run: seen again, newly gone (moved or not), one more missed run, or dropped (null).
 function sighted(
   entry: RowEntry,
@@ -499,6 +601,9 @@ function sighted(
   if (moved !== undefined || vanished.includes(entry)) {
     return { ...entry, gone: { ...seen, movedTo: moved?.key ?? null, runs: 1 } };
   }
+  if (run.complete && entry.verdict === "unreviewed" && unreportable(entry)) {
+    return null;
+  }
   if (!run.complete || entry.gone === null) {
     return entry;
   }
@@ -508,7 +613,9 @@ function sighted(
 
 /** Record one run into the ledger: every reported row is seen at `seen`, a new row is added unreviewed, and with a
  *  complete run every entry of the family that did not report is gone at `seen`, and one already gone counts one more
- *  missed run and falls off at {@link GONE_RUNS_TO_DROP}. An entry no run has seen is never marked gone. When every
+ *  missed run and falls off at {@link GONE_RUNS_TO_DROP}. An entry no run has seen is never marked gone; one whose key
+ *  names no source file in a family every row of which is keyed by its source file falls off when unreviewed, since no
+ *  run can see it, and a judged one leaves only once its live twins hold its judgement (`carryUnmapped`). When every
  *  seen row of a file goes gone and exactly one new file reports the same rows, each moves there: the new row takes its
  *  verdict, reasoning and first sighting, and the gone mark names the new key. No verdict or reasoning is ever
  *  rewritten. */
@@ -516,7 +623,7 @@ export function recordRun(ledger: Ledger, run: RunRecord): Recorded {
   const { scan, seen } = run;
   const own = rowEntries(ledger, scan);
   const reported = new Map(run.rows.map((row) => [row.key, row] as const));
-  const fresh = [...reported.values()].filter((row) => !own.has(row.key));
+  const fresh = [...reported.values()].filter((row) => !(own.has(row.key) || row.covered === true));
   // Only an entry a run has seen can go gone; one never seen waits, unmatched, for a person to point it at a live key.
   const vanished = run.complete ? [...own.values()].filter((entry) => entry.gone === null && entry.lastSeen !== null && !reported.has(entry.key)) : [];
   const stayed = new Set([...reported.keys()].flatMap((key) => fileOfKey(key) ?? []));
@@ -551,14 +658,24 @@ export function recordRun(ledger: Ledger, run: RunRecord): Recorded {
     const from = takenBy.get(row.key);
     return from === undefined ? unreviewed(scan, row, seen) : { ...from, key: row.key, kind: row.kind, lastSeen: seen, gone: null };
   });
+  const ours = (entry: LedgerEntry): entry is RowEntry => isRowEntry(entry) && entry.scan === scan;
+  const carry = run.complete ? carryUnmapped([...kept.filter(ours), ...added], reported) : { entries: [...kept.filter(ours), ...added], carried: [], kept: [] };
+  // each of this family's entries as the carry leaves it, an empty list when it left
+  const after = new Map<string, readonly RowEntry[]>(carry.entries.map((entry) => [entry.key, [entry]] as const));
+  dropped.push(...[...kept.filter(ours), ...added].filter(({ key }) => !after.has(key)).map(({ key }) => key));
   return {
-    entries: [...kept, ...added],
+    entries: [
+      ...kept.flatMap((entry): readonly LedgerEntry[] => after.get(entry.key) ?? (ours(entry) ? [] : [entry])),
+      ...added.flatMap((entry) => after.get(entry.key) ?? []),
+    ],
     added: fresh.filter((row) => !takenBy.has(row.key)).map(({ key }) => key),
     gone: vanished.filter((entry) => !movedTo.has(entry.key)).map(({ key }) => key),
     back,
     dropped,
     moved: [...movedTo].map(([from, row]) => [from, row.key] as const),
     ambiguous: vanished.filter((entry) => files.ambiguous.has(fileOfKey(entry.key) ?? "")).map(({ key }) => key),
+    carried: carry.carried,
+    keptUnmapped: carry.kept,
   };
 }
 

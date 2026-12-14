@@ -3,11 +3,11 @@
 
 import type { PortableImageryCall, PortableImageryImage } from "@orb/contracts/imagery";
 import type { PortableEntity } from "@orb/contracts/portability";
-import type { BumpStatsCanonVersion } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { ImageryCallId, ImageryGenerationId } from "@orb/kit/ids";
+import type { BumpStatsCanonVersion } from "#src/ports/spend.ts";
 
 export interface ImageryPortabilityContext {
   readonly db: Db;

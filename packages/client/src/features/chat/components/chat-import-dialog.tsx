@@ -11,7 +11,6 @@
 // live, so the offer's scope grows with each drop until a build starts, and a drop after that offers afresh.
 
 import type { ImportWindow } from "@orb/contracts/chat";
-import { mergeImportWindows } from "@orb/contracts/chat";
 import type { ChatImportResult } from "@orb/contracts/import";
 import { IMPORT_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
 import { FileDropzone } from "@orb/ui/file-dropzone";
@@ -27,6 +26,7 @@ import {
   DIALOG_VERBS,
   importedOfLead,
   inLibraryClause,
+  mergeImportWindows,
   notify,
   refuseOversizeFiles,
   rethrowUnlessTrpcFailure,

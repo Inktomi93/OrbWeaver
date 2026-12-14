@@ -2,15 +2,11 @@
 
 export type {
   BulkImportPersonas,
-  CapturePersonaRoomReachOp,
   DryRunPersonaInput,
   ExportPersonaOp,
   ImportPersonaOp,
   JoinerPersonaStatementParams,
   ListPersonasOp,
-  RequirePersonaRoomMemberOp,
   ResolveConnectedPersonaOp,
-  ResolveUserPublicsOp,
-  SetRoomActivePersonaOp,
 } from "./owner-ops.ts";
 export * from "./schemas.ts";

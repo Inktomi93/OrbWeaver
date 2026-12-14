@@ -1,7 +1,7 @@
 // @subject packages/client/src/features/automation/components/rule-row-state.tsx
 // A rule row says where its rule watches: a room's rule names this chat, and an owner-global rule names every chat.
 
-import { ruleScopeLabel } from "@orb/client/lib";
+import { ruleScopeLabel } from "@orb/contracts/automation";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { ChatId } from "@orb/kit/ids";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";

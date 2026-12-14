@@ -1,0 +1,7 @@
+[
+  {
+    "row": "packages/contracts/src/inference/dims.ts:embedDimsOf",
+    "outcome": "moved",
+    "detail": ""
+  }
+]

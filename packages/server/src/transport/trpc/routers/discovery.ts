@@ -11,12 +11,16 @@
 // produced nothing usable (SERVICE_UNAVAILABLE, retryable). `classifyDomainError` maps all three, and the
 // content verdicts are ordered AFTER the ownership belt so neither is an existence oracle.
 
+import { browseCursorSchema, THEME_LEVELS } from "@orb/contracts/discovery";
+import { ownFunderOf } from "@orb/contracts/identity";
+import { pageDirectionShape } from "@orb/contracts/rpc";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { z } from "zod";
 import {
   archetypeMemberSchema,
   archetypeSchema,
   askCardAnswerSchema,
   browseCharactersPageSchema,
-  browseCursorSchema,
   browseSortSchema,
   catalogStatsSchema,
   characterComparisonDeepSchema,
@@ -32,6 +36,7 @@ import {
   duplicateChatPairSchema,
   forgottenGemSchema,
   homeViewSchema,
+  IMAGE_FACET_KEYS,
   imageDuplicatePairSchema,
   imageFacetMemberSchema,
   imageFacetsSchema,
@@ -42,16 +47,10 @@ import {
   similarChatSchema,
   similarityGraphSchema,
   swipeHotspotSchema,
-  THEME_LEVELS,
   themeDetailSchema,
   themeDriftBucketSchema,
   visualArchetypeSchema,
-} from "@orb/contracts/discovery";
-import { ownFunderOf } from "@orb/contracts/identity";
-import { pageDirectionShape } from "@orb/contracts/rpc";
-import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { z } from "zod";
-import { IMAGE_FACET_KEYS } from "#domain/discovery";
+} from "#domain/discovery";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 export const discoveryRouter = t.router({

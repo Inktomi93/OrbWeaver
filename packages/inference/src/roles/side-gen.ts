@@ -5,7 +5,7 @@
 
 import type { StructuredVehicle } from "@orb/contracts/inference";
 import type { ReasoningTagPair } from "@orb/contracts/preset";
-import { rolePresetParamsOf, splittableTagPair, THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
+import { rolePresetParamsOf, THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
 import type { SummarizeResult, SummarizeResultItem } from "@orb/contracts/providers";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { toError } from "@orb/kit/error-message";
@@ -25,6 +25,7 @@ import type { SideGenDeps, SideGenItem, WireChatTurns } from "../contract/side-g
 import type { SentIntent, WordedIntent } from "../contract/words.ts";
 import { WORD_EXPANSION } from "../contract/words.ts";
 import { routedChatRequest } from "../route/index.ts";
+import { splittableTagPair } from "./preset.ts";
 
 // A prose item splits inline reasoning out of its reply, on a row with no native reasoning field, with the role
 // preset's tag pair, or this house pair where the role states none or one `splittableTagPair` cannot carry. A

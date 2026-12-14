@@ -5,11 +5,11 @@
 // A server names its row in `features.upstreamEcho` (`UPSTREAM_ECHOES` in `@orb/contracts/inference`).
 
 import type { EchoSpelling } from "@orb/contracts/inference";
-import { ECHO_SPELLINGS } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { sseDataPayload } from "#backends/http";
 import type { Resolved } from "#src/contract/resolved.ts";
+import { ECHO_SPELLINGS } from "#src/plan/features.ts";
 
 /** The echo row the route's server states, or `null` when it echoes nothing. */
 export function upstreamEchoOf(connection: Pick<Resolved, "features">): EchoSpelling | null {

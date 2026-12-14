@@ -1,21 +1,10 @@
 // Shared owner data and injected operations; implementations and authority resolution stay in server domains.
 
-import type { AssetId, CharacterId, ChatId, Handle, PersonaId, UserId } from "@orb/kit/ids";
+import type { CharacterId, PersonaId, UserId } from "@orb/kit/ids";
 import type { Principal } from "#identity";
 import type { ImportAnswer, PersonaCollisionChoices } from "#import";
 import type { PortableExportNotes, PortableFile } from "#portability";
 import type { BulkImportPersonaInput, BulkImportPersonasResult, JoinerPersona, PersonaDetail } from "./schemas.ts";
-
-/** Capture the rooms a persona reaches before junction teardown; call the thunk only after the owner-scoped write succeeds. */
-export type CapturePersonaRoomReachOp = (personaId: PersonaId) => Promise<() => void>;
-
-/** The room-membership gate persona's set-active verb asks before it writes: resolves for a present member of the room,
- *  throws for anyone else. Persona declares it; the room owner fills it. */
-export type RequirePersonaRoomMemberOp = (principal: Principal, chatId: ChatId) => Promise<void>;
-
-/** The seat write that makes a persona the member's active one in a room; a null persona clears it. Persona declares
- *  it; the room owner fills it. */
-export type SetRoomActivePersonaOp = (chatId: ChatId, userId: UserId, personaId: PersonaId | null) => Promise<void>;
 
 interface PersonaImportBatch<Persona> {
   readonly ownerId: UserId;
@@ -53,7 +42,7 @@ interface ExportPersonaParams {
 
 /** The FILE is the unit (the thin-arm law): the single-entity door and the bundle descriptor hand the same
  *  bytes to the same verb, so the two paths can never drift. Never carries avatarAssetId: the backup shape
- *  (personaBackupSchema) carries the avatar's content hash, which the import resolves against the caller's own
+ *  (`personaBackupSchema` in `packages/server/src/domain/persona/codec/index.ts`) carries the avatar's content hash, which the import resolves against the caller's own
  *  assets. */
 interface ImportPersonaParams {
   readonly principal: Principal;
@@ -80,16 +69,6 @@ export interface JoinerPersonaStatementParams {
   readonly persona: JoinerPersona;
   readonly at: number;
 }
-
-/** Resolves a human participant's display fields. */
-export type ResolveUserPublicsOp = (
-  userId: UserId,
-  personaId: PersonaId | null,
-) => Promise<{
-  displayName: string | null;
-  handle: Handle | null;
-  avatarAssetId: AssetId | null;
-} | null>;
 
 /** The persona to auto-anchor a new chat founded on exactly one character with exactly one connection.
  *  Ambiguity or a group founding falls through to the default persona. */

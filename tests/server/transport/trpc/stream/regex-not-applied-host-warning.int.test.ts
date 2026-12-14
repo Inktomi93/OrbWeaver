@@ -10,7 +10,7 @@
 // @subject packages/server/src/domain/chat/verbs/edit.ts
 
 import type { ChatBusEvent } from "@orb/contracts/chat";
-import { REGEX_NOT_APPLIED_NAMED_MAX, REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE } from "@orb/contracts/chat";
+import { REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE } from "@orb/contracts/chat";
 import type { CreateRegexScriptInput } from "@orb/contracts/regex";
 import { createRegexScriptSchema, MAX_REPLACE_LENGTH } from "@orb/contracts/regex";
 import { createBookSchema, createEntrySchema } from "@orb/contracts/world-info";
@@ -18,6 +18,7 @@ import type { RegexScriptId } from "@orb/kit/ids";
 import { SubstituteFindRegex } from "@orb/kit/regex";
 import { expect, test } from "@orb/testkit/node";
 import { readRoomCanon } from "@orb/testkit/node/composed";
+import { REGEX_NOT_APPLIED_NAMED_MAX } from "#server/domain/chat/substrate/bus.ts";
 import type { Device, Guest, Room } from "./_held-room.ts";
 import { ended, memberWatching, openDevice, openRoom, tokenCount } from "./_held-room.ts";
 

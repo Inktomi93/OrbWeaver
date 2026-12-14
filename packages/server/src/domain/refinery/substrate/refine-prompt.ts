@@ -29,8 +29,9 @@ import type {
   RefinerySelection,
   RefineryStage,
 } from "@orb/contracts/refinery";
-import { isAppendedRewrite, isClearedRewrite, REFINABLE_FIELDS, REFINERY_SHAPE_TOKEN, REFINERY_STAGE_SHAPES } from "@orb/contracts/refinery";
+import { isAppendedRewrite, isClearedRewrite, REFINABLE_FIELDS } from "@orb/contracts/refinery";
 import type { AnalyzePromptArgs, RewritePromptArgs, ScorePromptArgs, StagePrompts } from "../contract/prompts.ts";
+import { REFINERY_SHAPE_TOKEN, REFINERY_STAGE_SHAPES } from "./index.ts";
 
 // ── (stage, mode) → slot id — exhaustive mapped Records (spine §7.5; a new mode member fails tsc) ───────
 

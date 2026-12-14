@@ -47,27 +47,12 @@ export function pluginFrameAssetUrl(id: string, bundlePath: string): string {
   return `${pluginFrameUrl(id)}/asset?path=${encodeURIComponent(bundlePath)}`;
 }
 
-/** The DOCUMENT path prefix the app-CSP middleware must step aside for (`entry/http/security-headers.ts`).
- *
- *  IT IS EXPORTED, NOT RE-SPELLED, AND THAT IS LOAD-BEARING. `hono/secure-headers` writes its headers AFTER the
- *  handler with `.set()`, so it OVERWRITES a handler's own policy: a routed document only carries its own CSP
- *  because the middleware skips its path. A drifted copy of this string there does not fail loudly — it silently
- *  replaces the frame's policy with the APP's, which means `script-src 'self'`, no `sandbox` directive, and an
- *  isolated frame that is no longer isolated, with nothing red. The card-frame arm derives its prefix from
- *  `CARD_FRAME_ROUTE` for exactly this reason. */
-export const PLUGIN_FRAME_DOC_PREFIX = `${PLUGIN_FRAME_ROUTE}/`;
-
 // Theme bounds — the card-frame mint's, reused rather than re-guessed (the values are re-clamped server-side
 // regardless; these only bound the PARSE).
 const MAX_THEME_TOKENS = 24;
 const MAX_TOKEN_NAME_CHARS = 64;
 const MAX_TOKEN_VALUE_CHARS = 64;
 const MAX_FONT_FAMILY_CHARS = 120;
-
-/** Byte cap for the raw mint POST. The body is a selector plus the theme block, so this is small and fixed —
- *  unlike the card mint, no document bytes ride here at all. Derived from the accepted schema (generously) so
- *  transport can never reject a valid mint. */
-export const PLUGIN_FRAME_MINT_BODY_MAX_BYTES = 8192;
 
 /** The surface id's grammar — the `host.ui.registerFrame` id (`PLUGIN_SURFACE_ID_RE`), the same bounded
  *  plugin-local ident the router validates a `surfaceId` with. A named const (not an inline `z.string()`) both
@@ -110,31 +95,6 @@ export const pluginFrameMintResponseSchema = z.strictObject({
 
 // ── The postMessage BRIDGE ────────────────────────────────────────────────────────────────────────────────────
 
-/** The frame→embedder message key. A NAMESPACED key, not a bare `{fn, args}`, so a message meant for some other
- *  listener on the page can never be read as a host call — and so this channel is greppable. */
-const CALL_KEY = "orbPluginFrameCall";
-// The embedder→frame reply key.
-const PLUGIN_FRAME_RESULT_KEY = "orbPluginFrameResult";
-
-/** A call's correlation id, MINTED BY THE FRAME and echoed back verbatim. It is UNTRUSTED and carries no
- *  authority whatsoever — it never keys a host-side map, never selects a plugin, and never picks a capability;
- *  it exists so the frame's own code can match a reply to its own promise. The grammar is bounded anyway,
- *  because an unbounded string echoed back into a document is a needless amplification.
- *
- *  A named `*Schema` const (referenced by identifier below) rather than an inline `z.string()`: the `orb/no-raw-id`
- *  rule reads an inline `z.string()` under an `*Id` key as a dropped FK brand, and this is the opposite — a
- *  value the FRAME mints and we treat as opaque, which is exactly why it must NOT be branded (a brand would
- *  claim it is one of our ids). */
-const CALL_ID_MAX = 64;
-const callIdSchema = z.string().min(1).max(CALL_ID_MAX);
-/** The proxied host-function name, e.g. `"chat.listMessages"`. Bounded HERE and RE-GATED SERVER-SIDE against
- *  `UI_PROXYABLE ∩ grants` — this cap is a wire bound, never the authorization. */
-const CALL_FN_MAX = 64;
-/** The embedder's per-frame in-flight ceiling. A hostile frame can post as fast as it likes; without this its
- *  parent would queue an unbounded number of relayed calls. Mirrors the server membrane's
- *  `HOST_CALLS_IN_FLIGHT_MAX` posture at an order of magnitude smaller, because a frame is one surface. */
-export const PLUGIN_FRAME_CALLS_IN_FLIGHT_MAX = 4;
-
 /** One host call, as it arrives from the frame. `args` is `unknown` on purpose: this boundary bounds SHAPE and
  *  SIZE, and the server re-validates the arguments per function with the membrane's own schemas — a second,
  *  weaker arg validation here would be a place for the two to disagree. */
@@ -144,53 +104,9 @@ export interface PluginFrameCall {
   readonly args: unknown;
 }
 
-const frameCallSchema = z
-  .object({
-    [CALL_KEY]: z
-      .object({
-        callId: callIdSchema,
-        fn: z.string().min(1).max(CALL_FN_MAX),
-        args: z.unknown(),
-      })
-      .strip(),
-  })
-  .strip();
-
-/**
- * Parse ONE `MessageEvent.data` into a host call, or `undefined` for anything that is not one.
- *
- * `undefined` is the whole point of the return type: the embedder's listener sees EVERY message its own frame
- * sends, including the card-frame height report (`{orbCardFrameHeight}`) that rides the same window, plus
- * whatever a hostile document invents. A parser that threw, or that returned a partly-populated object, would
- * push the "is this even a call" decision back to the call site. It cannot: it returns a call or nothing.
- *
- * The SENDER check is NOT here and must not be moved here — it needs the embedder's iframe ref, which is DOM,
- * and this package is isomorphic. Both halves are required; see the file header.
- */
-export function parsePluginFrameCall(data: unknown): PluginFrameCall | undefined {
-  const parsed = frameCallSchema.safeParse(data);
-  if (!parsed.success) {
-    return;
-  }
-  const call = parsed.data[CALL_KEY];
-  return { callId: call.callId, fn: call.fn, args: call.args };
-}
-
 /** The embedder's reply to one call. `ok: false` carries a SHORT, plugin-facing reason — never a server error
  *  body: the frame is untrusted, and a refusal that echoed internals back into it would be a leak through the
  *  one channel we deliberately keep open. */
 export type PluginFrameResult =
   | { readonly callId: string; readonly ok: true; readonly value: unknown }
   | { readonly callId: string; readonly ok: false; readonly error: string };
-
-/** Wrap a result in the namespaced envelope the frame listens for. One home, so the key the embedder posts and
- *  the key a plugin author is promised are the same string by construction. */
-export function pluginFrameResultMessage(result: PluginFrameResult): Record<string, PluginFrameResult> {
-  return { [PLUGIN_FRAME_RESULT_KEY]: result };
-}
-
-/** The refusal a frame gets when no relay is wired, when the named function is not proxyable, or when the call
- *  is refused server-side. ONE sentence for every refusal arm, deliberately: a frame learns that its call did
- *  not happen and learns nothing about WHY, because the difference between "you lack this grant" and "that
- *  function does not exist" is an oracle a hostile document should not get for free. */
-export const PLUGIN_FRAME_CALL_REFUSED = "refused";

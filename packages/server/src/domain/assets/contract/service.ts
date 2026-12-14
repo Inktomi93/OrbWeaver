@@ -2,26 +2,16 @@
 // (upload/fetch/variant core and maintenance/DR verbs). Every surface is owner-scoped off
 // `principal.userId`; maintenance verbs are un-principal (CLI/workload/DR callers only).
 
-import type {
-  AssetBlobRef,
-  AssetCasRefByIdOp,
-  AssetListItem,
-  GalleryHeldAssetIds,
-  LoadAssetBytesOp,
-  LoadChatAssetRefsOp,
-  LoadCoParticipantOwnerOp,
-  ReadOwnedAssetBytes,
-  StoreAsset,
-  StoreStagedCard,
-} from "@orb/contracts/assets";
-import type { ListImageAssetIds } from "@orb/contracts/embeddings";
-import type { EmitDomainEvent } from "@orb/contracts/events";
+import type { AssetBlobRef, AssetListItem } from "@orb/contracts/assets";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { AssetId, ChatId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { ImageAdapter } from "#infra/image";
 import type { Cas, VariantCache } from "#infra/storage";
+import type { GalleryHeldAssetIds, LoadChatAssetRefsOp, LoadCoParticipantOwnerOp } from "#src/ports/assets.needs.ts";
+import type { AssetCasRefByIdOp, EmitDomainEvent, LoadAssetBytesOp, ReadOwnedAssetBytes, StoreAsset, StoreStagedCard } from "#src/ports/assets.ts";
+import type { ListImageAssetIds } from "#src/ports/embeddings.needs.ts";
 import type { FsckOptions, FsckResult, GcOptions, GcResult, RebuildOptions, RebuildResult } from "./maintenance.ts";
 import type { AdoptAsBackgroundParams, GetMetadataParams, ListOwnedParams, ResolveVariantParams } from "./params.ts";
 import type { AssetMetadata } from "./results.ts";

@@ -1,4 +1,4 @@
-// @subject packages/contracts/src/chat/member-projection.ts
+// @subject packages/server/src/domain/chat/substrate/member-projection.ts
 // @subject packages/server/src/domain/chat/verbs/fork.ts
 // The provider's rate-limit state belongs to the host's connection: the host reads it on the history page and the
 // turn outcome, a member reads none of it on the page, in the durable replay or in a copy of the room they fork.

@@ -1,5 +1,5 @@
-import { renameActionName } from "@orb/client/lib";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_APPEARANCE_SETTINGS, renameActionName } from "@orb/client/lib";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { AppearanceSettings } from "@orb/contracts/settings/appearance";
 import { actionGroupGeometry, resolvedLength, seedShellState } from "@orb/testkit/browser/spec";
 import type { TrpcRecorder } from "@orb/testkit/ct";

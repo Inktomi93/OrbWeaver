@@ -1,11 +1,11 @@
-import type { CopyAssetToOwner } from "@orb/contracts/assets";
 import type { HandoffCardCopy } from "@orb/contracts/chat";
-import type { BumpStatsCanonVersion } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
+import type { CopyAssetToOwner } from "#src/ports/assets.ts";
+import type { BumpStatsCanonVersion } from "#src/ports/spend.ts";
 
 // domain/character/contract/handoff-copy — the `CharacterHandoffCopyContext` DI bundle + op type for the
 // character-OWNED card copy the host handoff's property offer executes.

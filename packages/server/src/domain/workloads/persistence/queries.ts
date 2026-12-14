@@ -20,7 +20,6 @@
 // only read by id, and is deleted once terminal: when the owner's next row of the kind ends, and at boot.
 
 import type {
-  ActiveWorkloadRow,
   CancelWorkloadResult,
   WorkloadError,
   WorkloadKind,
@@ -30,7 +29,7 @@ import type {
   WorkloadRunnableRow,
   WorkloadStatus,
 } from "@orb/contracts/workloads";
-import { ACTIVE_WORKLOAD_STATUSES, WORKLOAD_KINDS, WORKLOAD_LIST_MAX_LIMIT, workloadResultSchemaOf, workloadRowBaseSchema } from "@orb/contracts/workloads";
+import { ACTIVE_WORKLOAD_STATUSES, WORKLOAD_KINDS, WORKLOAD_LIST_MAX_LIMIT, workloadRowBaseSchema } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import { workloads } from "@orb/db";
 import type { UserId, WorkloadId } from "@orb/kit/ids";
@@ -40,6 +39,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
+import type { ActiveWorkloadRow } from "#src/ports/workloads.ts";
 import type { WorkloadContributions } from "../contract/contribution.ts";
 import type { ListWorkloadsParams } from "../contract/params.ts";
 import type {
@@ -54,6 +54,7 @@ import type {
   WorkloadTextRow,
 } from "../contract/workload-row.ts";
 import { releaseUnrun } from "../substrate/params.ts";
+import { workloadResultSchemaOf } from "../substrate/views.ts";
 
 // The terminal states `markTerminal` may stamp (an in-flight → terminal flip).
 const TERMINAL_STATUSES = ["succeeded", "failed", "cancelled", "worker_died"] as const satisfies readonly WorkloadStatus[];

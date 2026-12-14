@@ -4,13 +4,9 @@
 // two spellings.
 
 import type { RefinerySchemaDocument } from "@orb/contracts/refinery";
-import {
-  REFINERY_SCHEMA_NAME_TAKEN_REASON,
-  REFINERY_SCHEMA_REFUSED_REASON,
-  REFINERY_SCHEMA_STALE_PATCH_REASON,
-  refinerySchemaDocumentSchema,
-} from "@orb/contracts/refinery";
+import { refinerySchemaDocumentSchema } from "@orb/contracts/refinery";
 import { DomainOperationError } from "@orb/kit/errors";
+import { REFINERY_SCHEMA_NAME_TAKEN_REASON, REFINERY_SCHEMA_REFUSED_REASON, REFINERY_SCHEMA_STALE_PATCH_REASON } from "./index.ts";
 
 export function schemaNameTakenError(name: string): DomainOperationError {
   return new DomainOperationError(

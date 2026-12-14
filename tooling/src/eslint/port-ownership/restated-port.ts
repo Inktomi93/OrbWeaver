@@ -448,9 +448,9 @@ export function rulingKeysOf(checker: ts.TypeChecker, member: PortMember): reado
   return [member.name.getText(), memberLabel(member), ...aliasChain(checker, member).map((alias) => alias.name.text)];
 }
 
-const CONTRACT_FILE = /\/packages\/(?:contracts|kit)\/|\/contract\/|[/.-]contract\.ts$/u;
+const CONTRACT_FILE = /\/packages\/(?:contracts|kit)\/|\/packages\/server\/src\/ports\/|\/contract\/|[/.-]contract\.ts$/u;
 
-/** A contract file is a shape's home: a domain's `contract/`, a `*-contract.ts`, contracts or kit. */
+/** A contract file is a shape's home: a domain's `contract/`, a `*-contract.ts`, a server ports file, contracts or kit. */
 export const isContractFile = (fileName: string): boolean => CONTRACT_FILE.test(fileName.replaceAll("\\", "/"));
 
 /** A value flowing into a member slot: a property assignment, a forward, or one member of a whole object. */

@@ -18,12 +18,13 @@
 // preset literally called `Default.json`; qualifying the name keeps SillyTavern's apart from an owner's own
 // preset of that name instead of numbering it "Default 2".
 
-import { ST_CHAT_PRESET_FAMILY, stChatPresetName } from "@orb/contracts/import";
+import { ST_CHAT_PRESET_FAMILY } from "@orb/contracts/import";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import type { ParsedStPreset } from "#domain/preset/codec";
 import { parseStPresetJson } from "#domain/preset/codec";
 import { ST_POWER_USER_KEY } from "#domain/settings/codec";
+import { stChatPresetName } from "./index.ts";
 
 /** The ST profile SUBDIRECTORY holding the chat-completion family's saved presets. */
 export const ST_PRESET_DIR = "OpenAI Settings";

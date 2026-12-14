@@ -7,11 +7,11 @@
 import type { CharacterCardV3 } from "@orb/contracts/character";
 import { CHARACTER_HANDLE_WIRE_KEY, characterCardV3Schema } from "@orb/contracts/character";
 import { importNoteLine } from "@orb/contracts/import";
-import { exportCharacterPath } from "@orb/contracts/portability";
 import type { CharacterId } from "@orb/kit/ids";
 import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { exportCharacterPath } from "#contracts/portability/routes.ts";
 import { harness, importThroughDialog } from "./_st-tree-door.ts";
 
 const BOOK_NAME = "Harbor Lore";

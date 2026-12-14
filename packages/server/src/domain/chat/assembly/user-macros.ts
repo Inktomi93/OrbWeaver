@@ -22,7 +22,6 @@
 // prior turn's frozen draw for the same name — one question per name, whoever owns it this turn.
 
 import type { MacroSliceEntry, MacroSliceRejection, UserMacroDraws } from "@orb/contracts/chat";
-import type { PluginMacroNames } from "@orb/contracts/plugin";
 import type { MacroRegistry, MacroSourceKind, UserMacroDef } from "@orb/kit/macro";
 import {
   createDefaultRegistry,
@@ -31,6 +30,7 @@ import {
   resolveUserMacroInputs,
   USER_MACRO_NAME_COLLISION_REASON,
 } from "@orb/kit/macro";
+import type { PluginMacroNames } from "#src/ports/plugin.needs.ts";
 import type { BuildTurnUserMacrosArgs, TurnUserMacros, UserMacroDefGroup } from "../contract/assembly-macros.ts";
 import { shadowPresetUserMacros } from "../substrate/user-macros.ts";
 

@@ -1,8 +1,8 @@
 import type { Principal } from "@orb/contracts/identity";
-import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { LoadUserSettings } from "@orb/contracts/settings";
 import type { InferenceRuntime, ProviderExecutor, RoleClientsWithSignal } from "@orb/inference";
 import type { AdmittedFunder } from "@orb/kit/ids";
+import type { ResolveUtilityPresetParams } from "#src/ports/preset.needs.ts";
 import type { ImageryContext } from "./service.ts";
 
 export interface ImageProviderDeps {

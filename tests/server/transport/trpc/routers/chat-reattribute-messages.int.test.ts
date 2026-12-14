@@ -5,12 +5,13 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
-import { REATTRIBUTE_MESSAGES_MAX, TURN_ABORTED_OP_CODE } from "@orb/contracts/chat";
+import { TURN_ABORTED_OP_CODE } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER, handleSchema } from "@orb/contracts/identity";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { CharacterId, ChatId, MessageId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { REATTRIBUTE_MESSAGES_MAX } from "@orb/server/domain/chat";
 import { decodeStreamChunk, forged, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { signInWithPassword } from "@orb/testkit/node/auth";

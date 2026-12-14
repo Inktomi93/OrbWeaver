@@ -1,5 +1,4 @@
 import type { HistoryFloorSeq, MessageView, MessageWindow } from "@orb/contracts/chat";
-import { projectViewForMember } from "@orb/contracts/chat";
 import type { CorpusSource, CorpusSourceOutcome } from "@orb/contracts/search";
 import type { ChatId } from "@orb/kit/ids";
 import type { ChatContext, LoadParticipantViewsOp } from "../contract/context.ts";
@@ -12,6 +11,7 @@ import { loadWindowAnchor, loadWindowRange } from "../persistence/message-window
 import { loadPageCursors } from "../persistence/page-cursors.ts";
 import { loadMessagesPage } from "../persistence/queries.ts";
 import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
+import { projectViewForMember } from "../substrate/member-projection.ts";
 import { viewerReadsHidden } from "../substrate/member-visibility.ts";
 
 const WINDOW_SIZE = 40;

@@ -1,8 +1,8 @@
-import type { LoadOptionalPreset } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import type { LoadUserSettings } from "@orb/contracts/settings";
 import type { ChatId, PresetId, UserId } from "@orb/kit/ids";
 import type { DebugRoutesOptions } from "#foundation/observability";
+import type { LoadOptionalPreset } from "#src/ports/preset.ts";
 import type { ChatContext, ChatServiceDeps } from "./context.ts";
 import type { ResolveTurnPersonas } from "./foreign.ts";
 import type { ResolveBackfillMemoryConfig } from "./memory.ts";

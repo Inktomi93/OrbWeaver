@@ -29,11 +29,10 @@ import type {
   TurnKind,
   ViewerVisibility,
 } from "@orb/contracts/chat";
-import type { Can, ParticipantRoleState } from "@orb/contracts/identity";
+import type { ParticipantRoleState } from "@orb/contracts/identity";
 import type { CopyPresetToUser, PresetReadable } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import type {
-  CancelStateRoundsOp,
   EmitRpgEvent,
   HandDoorResult,
   PopulateResult,
@@ -84,6 +83,8 @@ import type {
   UserId,
 } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
+import type { Can } from "#src/ports/guards.ts";
+import type { CancelStateRoundsOp } from "#src/ports/rpg.needs.ts";
 import type { RpgTurnContext } from "./chat-turn.ts";
 import type {
   AddJournalEntryParams,

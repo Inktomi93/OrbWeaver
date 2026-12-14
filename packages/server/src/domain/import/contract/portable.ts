@@ -1,10 +1,11 @@
-import type { ImportDocument } from "@orb/contracts/databank";
-import type { Principal, ResolveHostPrincipalOp } from "@orb/contracts/identity";
+import type { Principal } from "@orb/contracts/identity";
 import type { ImportPersonaOp } from "@orb/contracts/persona";
 import type { PortableEntity } from "@orb/contracts/portability";
-import type { ImportRegexScript } from "@orb/contracts/regex";
-import type { TagLibraryImportResult } from "@orb/contracts/tag";
 import type { UserId } from "@orb/kit/ids";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
+import type { ImportDocument } from "#src/ports/databank.ts";
+import type { ImportRegexScript } from "#src/ports/regex.ts";
+import type { TagLibraryImportResult } from "#src/ports/tag.ts";
 import type { ImportContextWiring } from "./build-context.ts";
 import type { ImportProfileDeps } from "./service.ts";
 

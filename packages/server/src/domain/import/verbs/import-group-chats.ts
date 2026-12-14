@@ -19,9 +19,10 @@
 // ISOLATION IS PER GROUP AND PER MEMBER: a member card its profile does not carry is SKIPPED with a report note (the room still forms around the members that did resolve); a group
 // whose members ALL fail to resolve is skipped with a note. Neither aborts the wave.
 
-import type { BulkImportChatInput, ChatMetadata } from "@orb/contracts/chat";
+import type { ChatMetadata } from "@orb/contracts/chat";
 import { DEFAULT_GROUP_CONFIG, narratorPolicyOf } from "@orb/contracts/chat";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
+import type { BulkImportChatInput } from "#src/ports/chat.ts";
 import type { CollectedChat, CollectedGroup } from "../contract/collection.ts";
 import type { ImportGroupsInput, ImportProfileGroups } from "../contract/params.ts";
 import type {

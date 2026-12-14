@@ -16,6 +16,7 @@ import type { ChatApi } from "../apis.ts";
 import { chatApiSchema } from "../apis.ts";
 import { apiFeaturesSchema, declaredPathSchema, endpointFeaturesSchema, NATIVE_CHAT_APIS, SAMPLER_ENVELOPES, serverFeaturesSchema } from "../features.ts";
 import { modelKindSchema } from "../kinds.ts";
+import { modelIdSchema } from "../model-schema.ts";
 import type { ProviderId } from "../provider-id.ts";
 import { PROVIDER_ORIGINS, providerIdSchema } from "../provider-id.ts";
 import type { ConnectionRoute, Dialect, ProviderDef } from "../provider-schema.ts";
@@ -67,7 +68,7 @@ export function matchesModelAlone(match: CapabilityOverride["match"]): boolean {
 const capabilityMatchSchema = z.union(
   [
     z.object({ ...matchRouteFields, model: z.string().min(1), ids: z.never().optional() }).strip(),
-    z.object({ ...matchRouteFields, model: z.never().optional(), ids: z.array(z.string().min(1)).min(1) }).strip(),
+    z.object({ ...matchRouteFields, model: z.never().optional(), ids: z.array(modelIdSchema).min(1) }).strip(),
   ],
   { error: "a match names `model` (a regex) or `ids`, not both" },
 );
@@ -234,12 +235,6 @@ export function bodyKeyNameIssue(key: string): string | undefined {
     return BODY_KEY_SHAPE_TEXT;
   }
   return isForbiddenKey(key) ? forbiddenBodyKeyText(key) : undefined;
-}
-
-/** Why a connection on the hosted service `providerLabel` declares no server parameters: its server is the vendor's, not
- *  the user's, so only the fields the app sends reach it. */
-export function hostedServerParamsText(providerLabel: string): string {
-  return `${providerLabel} is a hosted service, so it takes no server parameters. Only your own server does`;
 }
 
 const declaredParamBase = {
@@ -423,25 +418,6 @@ export const declaredParamValuesWriteSchema = declaredParamValuesSchema.superRef
     }
   }
 });
-
-/** The value a turn sends for `param`: the stored one when it fits the control (a number clamped into the range, a select
- *  value that is still an option), else the default. A value stored under another connection's parameter of the same key
- *  and a different type never reaches the wire. */
-export function declaredParamValueOf(param: DeclaredParam, stored: DeclaredParamValue | undefined): DeclaredParamValue {
-  switch (param.type) {
-    case "number":
-    case "slider":
-      return typeof stored === "number" ? Math.min(param.max ?? stored, Math.max(param.min ?? stored, stored)) : param.default;
-    case "toggle":
-      return typeof stored === "boolean" ? stored : param.default;
-    case "select":
-      return stored !== undefined && param.options.some((option) => option.value === stored) ? stored : param.default;
-    case "text":
-      return typeof stored === "string" ? stored : param.default;
-    default:
-      return param satisfies never;
-  }
-}
 
 /** A protocol a connection may state its own server answers: the wire that speaks it, the transport package on that wire,
  *  and the model list and diagnostics of a server that answers it first. `null`: the api is no protocol a user's server is declared

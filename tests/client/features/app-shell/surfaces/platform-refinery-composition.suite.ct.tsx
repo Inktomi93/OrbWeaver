@@ -1,8 +1,8 @@
-import { contextToggleLabel, testId } from "@orb/client/lib";
+import { contextToggleLabel, DEFAULT_APPEARANCE_SETTINGS, testId } from "@orb/client/lib";
 import type { CreateCharacterInput } from "@orb/contracts/character";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { RefinableField } from "@orb/contracts/refinery";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { resolvedLength, seedShellState } from "@orb/testkit/browser/spec";
 import {

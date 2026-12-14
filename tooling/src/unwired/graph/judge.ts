@@ -56,6 +56,7 @@ import type { LiteralEvidence, LiteralStage } from "../literal-hits.ts";
 import { literalStageOf, ownSiteKey, searchedWord } from "../literal-hits.ts";
 import type { NativeWorld } from "../native.ts";
 import { childrenOf, walkNodes } from "../native.ts";
+import type { PluginSources } from "../plugin-surface.ts";
 import { isProduction, programsApart } from "../worlds.ts";
 import type { Analysis, Finding, MemberBucket } from "./analyse.ts";
 import { isMember, MEMBER_BUCKETS, memberHome, memberKey } from "./analyse.ts";
@@ -516,6 +517,8 @@ export interface MemberJudging {
   readonly analysis: Analysis;
   readonly world: NativeWorld;
   readonly scope?: WalkScope;
+  /** The run's one read of the plugin sources, when a run made one. */
+  readonly plugins?: () => PluginSources;
 }
 
 /** Judge the member buckets of `analysis`: split them by `rulings` (reading which items are open from `root`'s
@@ -532,7 +535,7 @@ export function judgeMembers(judging: MemberJudging, rulings: MemberRulings): Ju
 /** {@link judgeMembers} inside a request generator, resolving through `resolver`, which the caller builds before its
  *  batch. */
 export function* judgeMembersOf(
-  { root, graph, analysis, world, scope = null, resolver }: MemberJudging & { readonly resolver: Resolver },
+  { root, graph, analysis, world, scope = null, plugins, resolver }: MemberJudging & { readonly resolver: Resolver },
   rulings: MemberRulings,
 ): APIRequestGenerator<JudgedMembers> {
   const { facts } = graph;
@@ -616,7 +619,7 @@ export function* judgeMembersOf(
   const staged =
     control === undefined
       ? { rows: searched.map((row) => ({ ...row, literal: null })), stage: null }
-      : yield* literalStageOf(root, world, { rows: searched, control }, resolver);
+      : yield* literalStageOf({ root, world, ...(plugins === undefined ? {} : { readPlugins: plugins }) }, { rows: searched, control }, resolver);
   const literals = new Map(searched.map((row, at) => [row.key, staged.rows[at]] as const));
   const rows = sorted.map(({ known: _known, neverWritten: _neverWritten, word: _word, ...row }): MemberRow => {
     const searchedRow = literals.get(row.key);

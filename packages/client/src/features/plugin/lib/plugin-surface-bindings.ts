@@ -21,19 +21,18 @@ import type {
   PluginSelectOption,
   PluginSurfaceNode,
 } from "@orb/contracts/plugin";
+import { PLUGIN_UI_ASSETS_DIR, pluginChildNodes } from "@orb/contracts/plugin";
+import type { AssetId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { PLUGIN_GRID_EMPTY_DEFAULT } from "./plugin-surface-names.ts";
 import {
-  PLUGIN_UI_ASSETS_DIR,
-  pluginChildNodes,
   resolvePluginBoundAssetId,
   resolvePluginBoundBoolean,
   resolvePluginBoundKeyValueRows,
   resolvePluginBoundSelectOptions,
   resolvePluginBoundTabOptions,
   resolvePluginBoundTiles,
-} from "@orb/contracts/plugin";
-import type { AssetId } from "@orb/kit/ids";
-import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { PLUGIN_GRID_EMPTY_DEFAULT } from "./plugin-surface-names.ts";
+} from "./ui.ts";
 
 /** A `meter` with no explicit `max` scales to 100 (the house percentage default). */
 export const METER_DEFAULT_MAX = 100;

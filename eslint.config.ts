@@ -823,7 +823,7 @@ const STREAM_READER_HOMES = [
   SHARED_STREAM_READER_HOME,
   { path: "packages/server/src/infra/network/egress.ts", reason: ABORTED_READ_REASON },
   { path: "packages/server/src/infra/network/response-body.ts", reason: ABORTED_READ_REASON },
-  { path: "packages/client/src/data/bus/post-event-source.ts", reason: ABORTED_READ_REASON },
+  { path: "packages/client/src/data/stream/post-event-source.ts", reason: ABORTED_READ_REASON },
 ];
 // kit and contracts compile with no stream lib, so their reader methods are the ones the shared reader's source shape
 // declares: its `getReader`, and `releaseLock` on the reader that returns.

@@ -1,8 +1,10 @@
 import type { GetCharacterCardOp } from "@orb/contracts/character";
-import type { CallerInChatOp, ResolveRoomRunAsOp, ResolveViewerVisibility } from "@orb/contracts/chat";
-import type { Principal, ResolveHostPrincipalOp } from "@orb/contracts/identity";
+import type { CallerInChatOp, ResolveRoomRunAsOp } from "@orb/contracts/chat";
+import type { Principal } from "@orb/contracts/identity";
 import type { RoleClientsWithSignal } from "@orb/inference";
 import type { AdmittedFunder, CharacterId, ChatId, ConsentingHostId, UserId } from "@orb/kit/ids";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
+import type { ResolveViewerVisibility } from "#src/ports/search.needs.ts";
 import type { ExtractQuiet, ExtractQuietDeps, ExtractQuietParams } from "./context.ts";
 
 export interface ImageryRoomAccessDeps {

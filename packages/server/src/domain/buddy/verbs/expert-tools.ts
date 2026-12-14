@@ -34,7 +34,6 @@ import {
   AUTOMATION_CEL_ROOTS,
   AUTOMATION_TRIGGER_FACT_SHAPE,
   armLabel,
-  automationBudgetTeaching,
   automationRuleEditableOf,
   automationRuleFingerprint,
   automationTriggerFor,
@@ -42,31 +41,25 @@ import {
   CHAT_LESS_CEL_ROOTS,
   CHAT_TRIGGER_TYPES,
   DOMAIN_TRIGGER_TYPES,
-  RULE_ACTION_TEACHING,
-  RULE_TRIGGER_TEACHING,
   ruleActsLine,
   ruleScopeLabel,
   triggerLabel,
 } from "@orb/contracts/automation";
 import type { BuddyProposalKind, BuddySettingReference } from "@orb/contracts/buddy";
-import {
-  BUDDY_INSTANCE_SETTINGS_TOOL,
-  BUDDY_LINK_SETTING_TOOL,
-  BUDDY_OFFERED_TRIGGERS,
-  buddyRuleProposalFieldSchemas,
-  buddyRuleProposalFields,
-  buddySettingsReference,
-  buddySettingsSectionSchema,
-} from "@orb/contracts/buddy";
-import { CONFIG_CATALOG, catalogKeyGaps, catalogServedGaps } from "@orb/contracts/settings-catalog";
-import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
+import { BUDDY_INSTANCE_SETTINGS_TOOL, BUDDY_LINK_SETTING_TOOL, BUDDY_OFFERED_TRIGGERS } from "@orb/contracts/buddy";
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
+import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { DomainInternalFaultError } from "@orb/kit/errors";
 import { z } from "zod";
+import type { AgentToolExecutionData } from "#src/ports/tool-use.ts";
 import { TOOL_RESULT_CHARS_MAX } from "../contract/loop.ts";
 import type { BuddyContext, BuddyHostedRule, BuddyService, RegisterAgentTool } from "../contract/service.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import type { AllowsGlobal } from "../substrate/catalog.ts";
 import { visibleKeyedLeaves, visiblePane, visiblePanes, visiblePlace, visiblePlaceOf } from "../substrate/catalog.ts";
+import { catalogKeyGaps, catalogServedGaps } from "../substrate/check.ts";
+import { buddyRuleProposalFieldSchemas, buddyRuleProposalFields, buddySettingsReference, buddySettingsSectionSchema } from "../substrate/index.ts";
+import { automationBudgetTeaching, RULE_ACTION_TEACHING, RULE_TRIGGER_TEACHING } from "../substrate/teaching.ts";
 
 // The kinds draft_proposal writes. Every other kind has its own drafting tool, so each kind has one way in.
 const DRAFT_PROPOSAL_KINDS = ["rule", "settings"] as const satisfies readonly BuddyProposalKind[];

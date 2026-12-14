@@ -1,9 +1,8 @@
-import type { StoreAvatarAsset } from "@orb/contracts/assets";
 import type { ImportedDocumentScopes } from "@orb/contracts/databank";
 import type { Principal } from "@orb/contracts/identity";
 import type { ImportDirectory, ImportFieldNote, ImportFsPort, ImportKindCounts, ImportPreview } from "@orb/contracts/import";
 import { clipImportText, IMPORT_PREVIEW_KINDS } from "@orb/contracts/import";
-import type { ImportCardScriptsResult, ImportGlobalScripts, RegexScriptCard } from "@orb/contracts/regex";
+import type { RegexScriptCard } from "@orb/contracts/regex";
 import type { BackgroundLibraryEntry } from "@orb/contracts/settings";
 import { ASSET_UPLOAD_MAX_BYTES, IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
 import type { AttachOwnedBooksByName } from "@orb/contracts/world-info";
@@ -11,6 +10,8 @@ import { DomainOperationError } from "@orb/kit/errors";
 import type { CharacterId, ChatId, UserId, WorldBookId } from "@orb/kit/ids";
 import { SNIFFED_IMAGE_MIMES, sniffMime } from "@orb/kit/image-sniff";
 import { inertFieldCounts, seatlessSlotCounts } from "@orb/kit/world-info";
+import type { StoreAvatarAsset } from "#src/ports/assets.ts";
+import type { ImportCardScriptsResult, ImportGlobalScripts } from "#src/ports/regex.ts";
 import type {
   CollectedBackground,
   CollectedCard,

@@ -5,7 +5,7 @@
 // every-author spelling is the absent field. The shared ephemeral-scope rule also drops both: a body whose passes
 // leave depth or authors nothing to apply to (`substrate/ephemeral-scope`).
 
-import { REGEX_SCRIPT_INCOHERENT_OP_CODE, regexScriptBehaviorSchema, regexScriptBehaviorWriteSchema } from "@orb/contracts/regex";
+import { regexScriptBehaviorSchema, regexScriptBehaviorWriteSchema } from "@orb/contracts/regex";
 import { regexScripts } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
 import { and, eq } from "drizzle-orm";
@@ -15,6 +15,7 @@ import { requireOwnedScript } from "#src/domain/regex/persistence/ownership.ts";
 import { toRow } from "#src/domain/regex/persistence/queries.ts";
 import { settleEphemeralScope } from "#src/domain/regex/substrate/ephemeral-scope.ts";
 import { requireFindAdmitted } from "#src/domain/regex/substrate/find-door.ts";
+import { REGEX_SCRIPT_INCOHERENT_OP_CODE } from "#src/domain/regex/substrate/schemas.ts";
 
 export function createUpdate(ctx: RegexContext): RegexService["updateScript"] {
   return async ({ principal, scriptId, input }: UpdateScriptParams) => {

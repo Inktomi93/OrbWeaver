@@ -40,6 +40,19 @@ const NAMED_KINDS: ReadonlySet<string> = new Set([
 ]);
 // The declarations that bind a type and no value: an importer of one must import it as a type.
 const TYPE_KINDS: ReadonlySet<string> = new Set(["interface_declaration", "type_alias_declaration"]);
+// The node kinds whose every name is read as a type: a name read only inside them can be imported as a type.
+const TYPE_CONTEXTS: ReadonlySet<string> = new Set([
+  "type_annotation",
+  "type_arguments",
+  "type_query",
+  "type_parameters",
+  "interface_declaration",
+  "type_alias_declaration",
+  "implements_clause",
+  "extends_type_clause",
+  "type_predicate_annotation",
+  "asserts_annotation",
+]);
 // The node kinds that spell a name another declaration may bind: a value, a type and a shorthand member's value.
 const NAME_KINDS = [{ kind: "identifier" }, { kind: "type_identifier" }, { kind: "shorthand_property_identifier" }] as const;
 
@@ -82,6 +95,8 @@ export interface SourceFile {
   readonly exportLists: ReadonlyMap<string, readonly Node[]>;
   /** The names each top-level statement reads, by the statement's node id. */
   readonly reads: ReadonlyMap<number, ReadonlySet<string>>;
+  /** The names each top-level statement reads at least once as a value, outside every type, by its node id. */
+  readonly valueReads: ReadonlyMap<number, ReadonlySet<string>>;
 }
 
 // `declare` and a top-level `namespace` wrap the declaration they hold.
@@ -224,16 +239,34 @@ function ownNames(statement: TopStatement): ReadonlySet<number> {
   );
 }
 
-function namesRead(statement: TopStatement, top: ReadonlySet<string>): ReadonlySet<string> {
+// Whether `site` reads its name as a type: a type name, or any name inside a type up to its statement.
+function readAsType(site: Node, statement: Node): boolean {
+  if (site.kind() === "type_identifier") {
+    return true;
+  }
+  for (let at = site.parent(); at !== null && at.id() !== statement.id(); at = at.parent()) {
+    if (TYPE_CONTEXTS.has(at.kind())) {
+      return true;
+    }
+  }
+  return TYPE_CONTEXTS.has(statement.kind());
+}
+
+// The top-level names `statement` reads, and those of them it reads at least once as a value.
+function namesRead(statement: TopStatement, top: ReadonlySet<string>): { readonly all: ReadonlySet<string>; readonly values: ReadonlySet<string> } {
   const own = ownNames(statement);
-  const reads = new Set<string>();
+  const all = new Set<string>();
+  const values = new Set<string>();
   for (const site of statement.node.findAll({ rule: { any: [...NAME_KINDS] } })) {
     const name = site.text();
     if (top.has(name) && !own.has(site.id()) && readsTopLevel(site, statement.node)) {
-      reads.add(name);
+      all.add(name);
+      if (!readAsType(site, statement.node)) {
+        values.add(name);
+      }
     }
   }
-  return reads;
+  return { all, values };
 }
 
 // The specifiers of a local `export { a, b as c }` list, by the name each reads.
@@ -263,10 +296,18 @@ export function readSource(top: Node): SourceFile {
   }
   const names = new Set([...statements.flatMap(({ declared }) => declared), ...imports.keys()]);
   // `export { a } from "./x.ts"` names `a` in another module and reads no binding of this file.
-  const reads = new Map(
-    statements.map((statement) => [statement.node.id(), statement.node.field("source") === null ? namesRead(statement, names) : new Set<string>()] as const),
+  const read = new Map(
+    statements.map(
+      (statement) =>
+        [
+          statement.node.id(),
+          statement.node.field("source") === null ? namesRead(statement, names) : { all: new Set<string>(), values: new Set<string>() },
+        ] as const,
+    ),
   );
-  return { top, statements, imports, exportLists, reads };
+  const reads = new Map([...read].map(([id, { all }]) => [id, all] as const));
+  const valueReads = new Map([...read].map(([id, { values }]) => [id, values] as const));
+  return { top, statements, imports, exportLists, reads, valueReads };
 }
 
 /** One planned declaration in its file. */
@@ -293,6 +334,8 @@ export interface Departure {
    *  with the staying declarations that read each. */
   readonly readBack: readonly { readonly name: string; readonly typeOnly: boolean; readonly readers: readonly string[] }[];
   readonly text: string;
+  /** The leaving names a value declaration binds. */
+  readonly values: readonly string[];
   readonly imports: readonly NeededImport[];
   /** Helpers that stay and that the destination imports from the source, a type-only one as a type; `exported` when the
    *  source already exports it, so a door may name it. */
@@ -454,6 +497,7 @@ export function departureOf(source: SourceFile, rows: readonly PlannedName[]): D
       exported: [],
       readBack: [],
       text: "",
+      values: [],
       imports: [],
       kept: [],
       shared: [],
@@ -472,9 +516,11 @@ export function departureOf(source: SourceFile, rows: readonly PlannedName[]): D
     .map((row) => row.name);
   const names = ordered.flatMap(({ declared }) => declared);
   const read = new Set(ordered.flatMap((statement) => [...(source.reads.get(statement.node.id()) ?? [])]));
+  // a name the moving text reads only as a type, `typeof` included, is imported as a type
+  const readAsValue = new Set([...moving].flatMap((statement) => [...(source.valueReads.get(statement.node.id()) ?? [])]));
   const imports = [...source.imports.values()]
     .filter((binding) => read.has(binding.local))
-    .map(({ specifier, imported, local, typeOnly }) => ({ specifier, imported, local, typeOnly }));
+    .map(({ specifier, imported, local, typeOnly }) => ({ specifier, imported, local, typeOnly: typeOnly || !readAsValue.has(local) }));
   return {
     rows: rows.map((row) => ({ row: row.row, refusal: null, detail: "" })),
     names,
@@ -482,9 +528,10 @@ export function departureOf(source: SourceFile, rows: readonly PlannedName[]): D
     readBack,
     text: joinedText(source, ordered, exported),
     imports,
+    values: ordered.filter((statement) => !statement.typeOnly).flatMap(({ declared }) => declared),
     kept: [...kept].map((name) => ({
       name,
-      typeOnly: statementsOf(source, name).every((statement) => statement.typeOnly),
+      typeOnly: statementsOf(source, name).every((statement) => statement.typeOnly) || !readAsValue.has(name),
       exported: statementsOf(source, name).some((statement) => isExported(source, statement)),
     })),
     shared: [...shared],
@@ -508,6 +555,7 @@ export function joinedDepartures(departures: readonly Departure[]): Departure {
     exported: [...new Set(departures.flatMap(({ exported }) => exported))],
     readBack: byName(departures.flatMap(({ readBack }) => readBack)),
     text: "",
+    values: [...new Set(departures.flatMap(({ values }) => values))],
     imports: [...new Map(departures.flatMap(({ imports }) => imports).map((each) => [each.local, each])).values()],
     kept: byName(departures.flatMap(({ kept }) => kept)),
     shared: [...new Set(departures.flatMap(({ shared }) => shared))],

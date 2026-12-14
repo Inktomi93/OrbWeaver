@@ -20,7 +20,6 @@ import {
   updateEntrySchema,
   worldBookIdInputSchema,
   worldBookRoleSchema,
-  worldEntryIdInputSchema,
   worldInfoCharacterInputSchema,
   worldInfoChatInputSchema,
   worldInfoPersonaInputSchema,
@@ -29,6 +28,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { worldEntryIdInputSchema } from "#domain/world-info";
 import { authedProcedure, t } from "../trpc.ts";
 
 // A lorebook is the biggest orb-native JSON artifact people share; the cap (`IMPORT_FILE_TEXT_MAX_CHARS.worldBook`) only

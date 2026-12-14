@@ -31,6 +31,37 @@ export type { DiscoveryAssemblyContext, DiscoveryService, DiscoveryWorkloadDeps 
 export { distinctCorpusOwners } from "./persistence/embed-store-reads.ts";
 
 export { createDiscoveryService } from "./service.ts";
+export { archetypeMemberSchema, archetypeSchema, modelRoutingRowSchema, visualArchetypeSchema } from "./substrate/artifacts.ts";
+export {
+  askCardAnswerSchema,
+  browseCharactersPageSchema,
+  browseSortSchema,
+  catalogStatsSchema,
+  characterComparisonDeepSchema,
+  characterComparisonSchema,
+  characterDossierSchema,
+  characterFacetsSchema,
+  characterSummaryViewSchema,
+  corpusPointSchema,
+  DISCOVERY_GRAPH_MAX_NODES,
+  DISCOVERY_LIST_MAX_LIMIT,
+  distillStatsSchema,
+  duplicateCharacterPairSchema,
+  duplicateChatPairSchema,
+  forgottenGemSchema,
+  homeViewSchema,
+  imageDuplicatePairSchema,
+  imageFacetMemberSchema,
+  imageFacetsSchema,
+  imageSkipSchema,
+  keywordCountSchema,
+  portraitAlignmentReportSchema,
+  similarChatSchema,
+  similarityGraphSchema,
+  swipeHotspotSchema,
+  themeDetailSchema,
+  themeDriftBucketSchema,
+} from "./substrate/index.ts";
 export { createDossierNeighbors } from "./verbs/dossier-neighbors.ts";
 export { createResolveOwnedDistillates } from "./verbs/resolve-owned-distillates.ts";
 export { createDiscoveryWorkloadContributions } from "./workload-contributions.ts";

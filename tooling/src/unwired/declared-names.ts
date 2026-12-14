@@ -44,10 +44,6 @@ export function topLevelDeclarations(source: SourceFile): readonly (readonly [st
   });
 }
 
-/** The top-level declarations of a file under a name. */
-export const declarationsNamed = (source: SourceFile, name: string): readonly Node[] =>
-  topLevelDeclarations(source).flatMap(([bound, declaration]) => (bound === name ? [declaration] : []));
-
 /** The names a file's export lists carry: `export { name }`, `export { other as name }` and the same from a module. */
 export function exportedNames(source: SourceFile): readonly string[] {
   return source.statements.flatMap((statement) =>

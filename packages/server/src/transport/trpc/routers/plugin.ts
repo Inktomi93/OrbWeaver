@@ -40,7 +40,6 @@ import {
   PLUGIN_CAPABILITIES,
   PLUGIN_COMMAND_ARG_NAME_RE,
   PLUGIN_COMMAND_ARGS_DECLARED_MAX,
-  PLUGIN_COMMAND_ARGS_MAX,
   PLUGIN_COMMAND_NAME_RE,
   PLUGIN_PROVIDERS_MAX,
   PLUGIN_SURFACE_ID_RE,
@@ -69,6 +68,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
 import {
+  PLUGIN_COMMAND_ARGS_MAX,
   pluginDisplayTransformResultSchema,
   pluginGitPreviewSchema,
   pluginStoredUpgradePreviewSchema,

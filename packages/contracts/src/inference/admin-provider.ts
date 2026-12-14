@@ -7,7 +7,7 @@ import { brandedId } from "@orb/kit/ids";
 import { z } from "zod";
 import { CHAT_APIS } from "./apis.ts";
 import { apiFeaturesSchema, declaredPathSchema, serverFeaturesSchema } from "./features.ts";
-import type { ProviderDef, ProviderDefInput, ProviderRoute } from "./provider-schema.ts";
+import type { ProviderRoute } from "./provider-schema.ts";
 import { DIALECTS, providerDefFlatInputSchema, providerDefSchema } from "./provider-schema.ts";
 import { WIRES } from "./wires.ts";
 
@@ -21,22 +21,6 @@ const def = providerDefFlatInputSchema.shape;
 export const ADMIN_PROVIDER_LABEL_MAX_CHARS = 120;
 
 const adminLabelSchema = def.label.max(ADMIN_PROVIDER_LABEL_MAX_CHARS);
-
-/** A row as an admin create sends it: either authored spelling, with its label bounded. The editor drafts a routed
- *  document, one entry per route, so one server, one credential and several wires is reachable through the one door. The
- *  bound is a `too_big` string issue, the code the pane's refusal reads. */
-export const adminProviderCreateSchema: z.ZodType<ProviderDef, ProviderDefInput> = providerDefSchema.superRefine((row, ctx) => {
-  if (row.label.length > ADMIN_PROVIDER_LABEL_MAX_CHARS) {
-    ctx.addIssue({
-      code: "too_big",
-      origin: "string",
-      maximum: ADMIN_PROVIDER_LABEL_MAX_CHARS,
-      inclusive: true,
-      path: ["label"],
-      message: `an admin provider label carries at most ${ADMIN_PROVIDER_LABEL_MAX_CHARS} characters`,
-    });
-  }
-});
 
 /** Which stored route a route patch edits, by the identity the row stored it under when the editor read it: its wire,
  *  dialect, path and api set. A row reordered or changed between the read and the save never has the wrong route
@@ -52,16 +36,6 @@ export type AdminRouteMatch = z.infer<typeof adminRouteMatchSchema>;
 /** The match for one stored route. */
 export function adminRouteMatchOf(route: ProviderRoute): AdminRouteMatch {
   return { wire: route.wire, dialect: route.dialect ?? null, path: route.path ?? null, apis: route.apis };
-}
-
-/** Do two matches name one route? */
-export function sameRouteMatch(a: AdminRouteMatch, b: AdminRouteMatch): boolean {
-  return a.wire === b.wire && a.dialect === b.dialect && a.path === b.path && a.apis.length === b.apis.length && a.apis.every((api, at) => b.apis[at] === api);
-}
-
-/** Does this stored route answer the match? */
-export function routeAnswers(route: ProviderRoute, match: AdminRouteMatch): boolean {
-  return sameRouteMatch(adminRouteMatchOf(route), match);
 }
 
 /** One route's edit: its api set, its tasks (`null` back to the whole wire set) and its api-level quirks (`null` clears
@@ -91,11 +65,10 @@ export type AdminProviderPatchInput = z.input<typeof adminProviderPatchSchema>;
 
 /** One admin row as the Admin pane lists it. `originUserId` is the admin who added it, `null` once that account is
  *  gone; `connectionCount` is how many connections, across every user, name the row. */
-const adminProviderViewObjectSchema = z.strictObject({
+export const adminProviderViewObjectSchema = z.strictObject({
   provider: providerDefSchema,
   originUserId: brandedId("UserId").nullable(),
   createdAt: z.int().nonnegative(),
   connectionCount: z.int().nonnegative(),
 });
 export interface AdminProviderView extends z.output<typeof adminProviderViewObjectSchema> {}
-export const adminProviderViewSchema: z.ZodType<AdminProviderView> = adminProviderViewObjectSchema;

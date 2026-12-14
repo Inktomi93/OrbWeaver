@@ -1,12 +1,12 @@
 // @subject packages/server/src/domain/databank/verbs/scrape/scrape-web.ts
 // A user-supplied URL reaches the network only through the composed egress guard, never the ambient fetch.
 
-import { SCRAPE_FAILED_OP_CODE } from "@orb/contracts/databank";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { afterEach, vi } from "vitest";
 import { z } from "zod";
+import { SCRAPE_FAILED_OP_CODE } from "#server/domain/databank/contract/errors.ts";
 
 const PRIVATE_ADDRESS = "192.168.1.50";
 const PRIVATE_HOST = "private-scrape.test";

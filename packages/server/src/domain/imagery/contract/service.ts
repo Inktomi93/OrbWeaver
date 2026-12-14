@@ -2,7 +2,6 @@
 // ImageryService (the 1-verb interface). Every cross-feature dependency is a declared op type; the runtime
 // value is wired at the composition root.
 
-import type { GeneratedAssetStore, ImageryGalleryAdd, ReadOwnedAssetBytes } from "@orb/contracts/assets";
 import type { CharacterCard, CharacterOwnedOp } from "@orb/contracts/character";
 import type { CallerInChatOp, ResolveRoomRunAsOp } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
@@ -18,13 +17,15 @@ import type {
   PromptTemplateMode,
 } from "@orb/contracts/imagery";
 import type { BindingActor, GenerationCapability, ImageGenerationUsage } from "@orb/contracts/inference";
-import type { ApplyStatsDelta, RecordLedgerSpend } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { GeneratedImage, ImageGenerateRequest, Resolved } from "@orb/inference";
 import type { AdmittedFunder, CharacterId, ChatId, ImageryCallId, ImageryGenerationId, ModelId } from "@orb/kit/ids";
 import type { Clock, IanaTimeZone } from "@orb/kit/time";
+import type { ImageryGalleryAdd } from "#src/ports/assets.needs.ts";
+import type { GeneratedAssetStore, ReadOwnedAssetBytes } from "#src/ports/assets.ts";
+import type { ApplyStatsDelta, RecordLedgerSpend } from "#src/ports/spend.ts";
 import type { EditImageParams, ExtractPromptParams, ReadProvenanceParams } from "./params.ts";
 
 // ── Internal verb-wiring op types (verb-to-verb factory injection, wired at service.ts) ──

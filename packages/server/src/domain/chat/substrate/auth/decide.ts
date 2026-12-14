@@ -12,10 +12,11 @@
 // chat-coded error VOCAB (`not_host`/`not_author`) — admin's `can()` throws `DomainForbiddenError`, and chat
 // re-expresses that verdict as its known-existence coded refusal. `can` is INJECTED (never an admin import).
 
-import type { Can, ParticipantRoleState, Principal } from "@orb/contracts/identity";
+import type { ParticipantRoleState, Principal } from "@orb/contracts/identity";
 import { DomainForbiddenError } from "@orb/kit/errors";
 import type { ChatId, UserId } from "@orb/kit/ids";
 import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "#src/domain/chat/contract/errors.ts";
+import type { Can } from "#src/ports/guards.ts";
 
 /**
  * Present-membership gate (`requireParticipant`'s leak-free DATA half). A `loadMemberChat` MISS (`undefined` —

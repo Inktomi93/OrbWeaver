@@ -4,7 +4,7 @@
 
 import type { KnobDropCause } from "@orb/contracts/chat";
 import type { EndpointFeatures, TokenizeApi, WordTokens } from "@orb/contracts/inference";
-import { TOKEN_ID_KEY, WARNING_CODE, WIRE } from "@orb/contracts/inference";
+import { WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { WordStatusReason } from "@orb/contracts/word-lists";
 import { errorMessage } from "@orb/kit/error-message";
 import { parseJsonText } from "@orb/kit/json";
@@ -16,6 +16,7 @@ import { embedRequestTimeoutMs, ownText, ProviderError } from "#contract";
 import { endpointTokensKey, endpointTokensPrefix } from "#src/contract/catalog-keys.ts";
 import type { SnapshotStore } from "#src/contract/runtime.ts";
 import type { MeasureTokens, TokenizeEndpoint } from "#src/contract/token-count.ts";
+import { TOKEN_ID_KEY } from "#src/plan/tokenize.ts";
 import { planTokenCount } from "#src/plan/tokens.ts";
 import type { TokenAnswer, TokenLexicon, TokenQuery, TokenTarget } from "./contract.ts";
 

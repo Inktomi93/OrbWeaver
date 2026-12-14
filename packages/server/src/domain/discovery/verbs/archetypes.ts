@@ -10,7 +10,6 @@
 // legitimately a member of — the member set comes from the EMBEDDINGS, which cover every indexed card.
 
 import type { Archetype, ArchetypeMember } from "@orb/contracts/discovery";
-import { mintPassId } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
@@ -20,6 +19,7 @@ import type { DiscoveryContext, DiscoveryService } from "../contract/service.ts"
 import { readOwnedCardDisplay } from "../persistence/card-reads.ts";
 import { readOwnedCharacterVectors } from "../persistence/embed-store-reads.ts";
 import { readOwnedCardFacets } from "../persistence/summary-reads.ts";
+import { mintPassId } from "../substrate/artifacts.ts";
 import { collapseByHash } from "../substrate/collapse.ts";
 import { kmeans } from "../substrate/kmeans.ts";
 

@@ -18,7 +18,7 @@ import type { ProviderId } from "../inference/provider-id.ts";
 import { providerIdSchema } from "../inference/provider-id.ts";
 import type { ReasoningItemOrigin, RouteOrigin } from "../inference/route-key.ts";
 import { reasoningItemOriginSchema, routeOriginSchema } from "../inference/route-key.ts";
-import type { ProviderGenerationId, TokenDetails, UnpricedReason } from "../inference/usage.ts";
+import type { ProviderGenerationId, UnpricedReason } from "../inference/usage.ts";
 import {
   isNotionalWire,
   modalityTokensSchema,
@@ -30,7 +30,7 @@ import {
 import type { Wire } from "../inference/wires.ts";
 import { WIRE } from "../inference/wires.ts";
 import type { WordCutCounts } from "../word-lists/index.ts";
-import { wordCutCountsOf, wordCutCountsSchema, wordCutSchema } from "../word-lists/index.ts";
+import { wordCutCountsSchema, wordCutSchema } from "../word-lists/index.ts";
 import { messageKindSchema, messageRoleSchema } from "./participants.ts";
 import type { TokenProvenance } from "./token-provenance.ts";
 import { tokenProvenanceSchema } from "./token-provenance.ts";
@@ -50,12 +50,6 @@ const SEQ_MIN = 0;
  *  no default — every writer stamps it. */
 export const MESSAGE_ASSET_ORIGINS = ["attached", "illustration", "generated-post", "inline-reply"] as const;
 export type MessageAssetOrigin = (typeof MESSAGE_ASSET_ORIGINS)[number];
-
-/** The ONE origin `substrate/wire-history` rides back to the model as an assistant image part —
- *  named because three sites must agree on it exactly: the commit that STAMPS it (the turn's inline-reply
- *  asset rows), the loader that reads the origin set, and the predicate that admits it. A fourth spelling of
- *  the literal is how a fence silently widens to every assistant-row asset. */
-export const INLINE_REPLY_ORIGIN: MessageAssetOrigin = "inline-reply";
 
 /** The role a reply's cue went out in (`message_variants.cue_role`): a user row, or a system row that clears at the
  *  next user message. A prefix-bound carry replays the stored role, never a role re-derived from today's settings
@@ -83,19 +77,6 @@ export const CHAT_MESSAGE_LIST_MAX_LIMIT = 100;
  *  row over 50,000 is a user message in an imported SillyTavern chat. A real row over the cap moves this number;
  *  it never shortens the row. */
 export const MESSAGE_TEXT_MAX_CHARS = 4_000_000;
-/** The `message_variants` columns, by their drizzle names, that {@link MESSAGE_TEXT_MAX_CHARS} caps. The canon writers
- *  check each one, and `orb/canon-text-write` refuses a write of one outside them. */
-export const MESSAGE_TEXT_CAPPED_COLUMNS = [
-  "content",
-  "rawContent",
-  "reasoning",
-  "preContinueContent",
-  "preContinueReasoning",
-  "lastContinuationContent",
-  "lastContinuationReasoning",
-] as const;
-/** The longest file name a sent attachment is named by in the transcript and to the model. */
-export const ATTACHMENT_NAME_MAX_CHARS = 200;
 /** The alt a sent attachment carries when no file name came with it: the transcript names it by its kind instead. */
 export const ATTACHMENT_FALLBACK_ALT = "attachment";
 
@@ -229,7 +210,7 @@ export interface MessageRateLimit {
   status: MessageRateLimitStatus;
   resetsAt: number | null;
 }
-const messageRateLimitSchema = z
+export const messageRateLimitSchema = z
   .object({ status: z.enum(MESSAGE_RATE_LIMIT_STATUSES), resetsAt: z.number().nullable() })
   .strip() satisfies z.ZodType<MessageRateLimit>;
 
@@ -249,17 +230,12 @@ export const VARIANT_METADATA_OUTPUT_CAP_KEY = "output_cap_reached";
  *  and clears while it is undone, the way a revert brings it back. */
 export const OUTPUT_CAP_REACH = { carried: "carried", lastContinue: "last-continue" } as const;
 
-const modalitySplitSchema = z.strictObject({ input: z.array(modalityTokensSchema).readonly(), output: z.array(modalityTokensSchema).readonly() });
+export const modalitySplitSchema = z.strictObject({ input: z.array(modalityTokensSchema).readonly(), output: z.array(modalityTokensSchema).readonly() });
 /** {@link TokenDetails} as a view states it: both sides present, so a reader never tells an absent side from an empty one. */
 export type ModalitySplit = z.infer<typeof modalitySplitSchema>;
 
-/** The view's split of a stored {@link TokenDetails}. */
-export function modalitySplitOf(details: TokenDetails | null): ModalitySplit | null {
-  return details === null ? null : { input: details.input ?? [], output: details.output ?? [] };
-}
-
 /** How full the session's context window was after a turn, as the Claude runtime itself reported it. */
-const reportedContextFillSchema = z.strictObject({ used: z.int().nonnegative(), window: z.int().positive() });
+export const reportedContextFillSchema = z.strictObject({ used: z.int().nonnegative(), window: z.int().positive() });
 export type ReportedContextFill = z.infer<typeof reportedContextFillSchema>;
 
 /** The closed list of response headers a provider names its request id in: Anthropic's `request-id`, and the
@@ -352,33 +328,6 @@ const variantProviderMetadataSchema = z.discriminatedUnion("wire", [
 export type VariantProviderMetadata = z.infer<typeof variantProviderMetadataSchema>;
 /** The arm a wire's builder writes: {@link VariantProviderMetadata} narrowed to one wire. */
 export type WireProviderMetadata<W extends Wire> = Extract<VariantProviderMetadata, { readonly wire: W }>;
-
-/** The run facts a message view reads off its selected variant's sidecar: whether a model call stopped on the output
- *  cap and the reply was continued past it (the runtime's own continue, or a domain continue the engine stamped), and
- *  the context the last call left. `continuationUndone` is whether the variant's last continue is undone, its body back
- *  to the pre-continue snapshot. The one projection the read seam and the commit seam share. */
-export function variantRunFactsOf(
-  metadata: VariantMetadata | null | undefined,
-  continuationUndone = false,
-): {
-  readonly outputCapReached: boolean;
-  readonly reportedContextFill: ReportedContextFill | null;
-} {
-  const provider = metadata?.providerMetadata;
-  const sdk = provider?.wire === WIRE.agentSdk ? provider : null;
-  const reach = metadata?.[VARIANT_METADATA_OUTPUT_CAP_KEY];
-  return {
-    outputCapReached: reach === OUTPUT_CAP_REACH.carried || (reach === OUTPUT_CAP_REACH.lastContinue && !continuationUndone) || sdk?.outputCapReached === true,
-    reportedContextFill: sdk?.contextFill ?? null,
-  };
-}
-
-/** The room's part of the native phrase ban's record on a variant: the cut counts, absent when it cut nothing. The one
- *  projection the read seam and the commit seam share, so no member view ever carries a phrase. */
-export function variantWordCutsOf(metadata: VariantMetadata | null | undefined): Pick<MessageView, "wordCuts"> {
-  const counts = wordCutCountsOf(metadata?.wordCuts);
-  return counts === undefined ? {} : { wordCuts: counts };
-}
 
 // Strip mode: also reads stored rows.
 /** Host-only replay provenance, matched against the selected variant's exact canonical content. */
@@ -640,12 +589,7 @@ export interface VariablePrecondition {
   readonly key: string;
   readonly expected: string | null;
 }
-// Strip mode: also reads plugin guest data.
-const variablePreconditionSchema = z.object({ key: z.string(), expected: z.string().nullable() }).strip() satisfies z.ZodType<VariablePrecondition>;
 export type VariablePreconditions = readonly VariablePrecondition[];
-export const variablePreconditionsSchema = z
-  .array(variablePreconditionSchema)
-  .transform((preconditions): VariablePreconditions => preconditions) satisfies z.ZodType<VariablePreconditions>;
 
 /** What a runtime-variable write answers. `applied` = the ops landed. `stale` = at least one
  *  {@link VariablePrecondition} did not hold, NOTHING was written, and `actual` carries the live value of every
@@ -662,10 +606,9 @@ export type VariableWriteResult = { readonly outcome: "applied" } | { readonly o
 // One standalone (out-of-turn) delta batch (`chats.standalone_variable_deltas`) —
 //  a seq-stamped `applyVariableOps` write made with no turn in flight. Parsed at the read seam; folded into
 //  `chats.runtime_variables` interleaved with the message-variant deltas by `seq`.
-const standaloneVariableDeltaSchema = z.object({ seq: z.number(), delta: variableDeltaSchema }).strip();
+export const standaloneVariableDeltaSchema = z.object({ seq: z.number(), delta: variableDeltaSchema }).strip();
 export type StandaloneVariableDelta = z.infer<typeof standaloneVariableDeltaSchema>;
 export type StandaloneVariableDeltas = StandaloneVariableDelta[];
-export const standaloneVariableDeltasSchema = z.array(standaloneVariableDeltaSchema) satisfies z.ZodType<StandaloneVariableDeltas>;
 
 /** The per-turn user-macro random-pick draw record — the read-parse boundary for
  *  `message_variants.macro_draws`: macro name → input name → the drawn option value (a bare string per
@@ -734,7 +677,7 @@ export interface ToolCallRecord {
 }
 
 // Strip mode: also reads stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-const toolCallRecordInputSchema = z
+export const toolCallRecordInputSchema = z
   .object({
     turnId: typeIdSchema(ID_PREFIX.chatTurn).optional(),
     callOrdinal: z.int().nonnegative().optional(),
@@ -758,7 +701,7 @@ const toolCallRecordInputSchema = z
   })
   .strip();
 
-function toolCallRecordOf(record: z.output<typeof toolCallRecordInputSchema>): ToolCallRecord {
+export function toolCallRecordOf(record: z.output<typeof toolCallRecordInputSchema>): ToolCallRecord {
   return {
     ...(record.turnId === undefined ? {} : { turnId: record.turnId }),
     ...(record.callOrdinal === undefined ? {} : { callOrdinal: record.callOrdinal }),
@@ -786,7 +729,7 @@ export const TOOL_CALL_EDIT_ACTIONS = ["hide", "show", "delete"] as const;
 export type ToolCallEditAction = (typeof TOOL_CALL_EDIT_ACTIONS)[number];
 
 // The selected run's token counts the view shows, in the one usage spelling.
-const MESSAGE_TOKEN_COUNTS = tokenUsageSchema.pick({ tokensIn: true, tokensOut: true, cacheReadTokens: true, cacheWriteTokens: true });
+export const MESSAGE_TOKEN_COUNTS = tokenUsageSchema.pick({ tokensIn: true, tokensOut: true, cacheReadTokens: true, cacheWriteTokens: true });
 type MessageTokenCounts = z.infer<typeof MESSAGE_TOKEN_COUNTS>;
 
 /** The client read-model: the SLOT joined with its SELECTED variant (D26). The slot owns attribution + the
@@ -910,9 +853,6 @@ export const reattributeScopeSchema = z.discriminatedUnion("kind", [
 
 export type ReattributeScope = z.infer<typeof reattributeScopeSchema>;
 
-/** The most slots one `reattributeMessages` call may re-voice. Each slot writes per-variant rollup deltas in one batch. */
-export const REATTRIBUTE_MESSAGES_MAX = 100;
-
 // The STATE-ANCHOR selectors (`isStateAnchorSlot` / `lastVisibleRow` / `lastVisibleAssistant`) are GONE
 // (D124). They existed because rpg minted empty-body assistant slots to key hand-written snapshots, so
 // "the tail" and "the last assistant" had to mean "skipping the rows that are not messages". Those rows no
@@ -982,3 +922,42 @@ export function isSeededGreetingRow<T extends Pick<MessageView, "role" | "charac
 ): view is T & { readonly characterId: NonNullable<T["characterId"]> } {
   return view.role === "assistant" && view.characterId !== null && !view.hasGeneratedVariant;
 }
+
+/** The `message_variants` columns, by their drizzle names, that {@link MESSAGE_TEXT_MAX_CHARS} caps. The canon writers
+ *  check each one, and `orb/canon-text-write` refuses a write of one outside them. */
+export const MESSAGE_TEXT_CAPPED_COLUMNS = [
+  "content",
+  "rawContent",
+  "reasoning",
+  "preContinueContent",
+  "preContinueReasoning",
+  "lastContinuationContent",
+  "lastContinuationReasoning",
+] as const;
+
+/** The run facts a message view reads off its selected variant's sidecar: whether a model call stopped on the output
+ *  cap and the reply was continued past it (the runtime's own continue, or a domain continue the engine stamped), and
+ *  the context the last call left. `continuationUndone` is whether the variant's last continue is undone, its body back
+ *  to the pre-continue snapshot. The one projection the read seam and the commit seam share. */
+export function variantRunFactsOf(
+  metadata: VariantMetadata | null | undefined,
+  continuationUndone = false,
+): {
+  readonly outputCapReached: boolean;
+  readonly reportedContextFill: ReportedContextFill | null;
+} {
+  const provider = metadata?.providerMetadata;
+  const sdk = provider?.wire === WIRE.agentSdk ? provider : null;
+  const reach = metadata?.[VARIANT_METADATA_OUTPUT_CAP_KEY];
+  return {
+    outputCapReached: reach === OUTPUT_CAP_REACH.carried || (reach === OUTPUT_CAP_REACH.lastContinue && !continuationUndone) || sdk?.outputCapReached === true,
+    reportedContextFill: sdk?.contextFill ?? null,
+  };
+}
+
+// Strip mode: also reads plugin guest data.
+const variablePreconditionSchema = z.object({ key: z.string(), expected: z.string().nullable() }).strip() satisfies z.ZodType<VariablePrecondition>;
+
+export const variablePreconditionsSchema = z
+  .array(variablePreconditionSchema)
+  .transform((preconditions): VariablePreconditions => preconditions) satisfies z.ZodType<VariablePreconditions>;

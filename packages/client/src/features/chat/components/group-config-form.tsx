@@ -8,7 +8,6 @@
 import type { GroupConfig, GroupPolicy } from "@orb/contracts/chat";
 import {
   DEFAULT_GROUP_CONFIG,
-  GROUP_OUTPUT_LABELS,
   GROUP_POLICIES,
   GROUP_POLICY_LABELS,
   MEMBER_CARD_VISIBILITY_LEVELS,
@@ -47,6 +46,7 @@ import {
   GROUP_VISIBILITY_LABELS,
   toGroupConfigForm,
 } from "../lib/group-config-model.ts";
+import { GROUP_OUTPUT_LABELS } from "../lib/metadata.ts";
 import type { GroupBehaviorScope } from "../lib/roster.ts";
 
 type GroupOutput = GroupConfig["output"];

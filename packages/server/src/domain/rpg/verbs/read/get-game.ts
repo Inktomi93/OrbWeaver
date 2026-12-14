@@ -3,13 +3,13 @@
 // the structured writer the host born-state round needs — one resolve, both answers). The read-only flag itself is
 // the tracker view's. Member-gated.
 
-import { NEXT_TURN_PREVIEW } from "@orb/contracts/chat";
 import type { RpgGameView } from "@orb/contracts/rpg";
 import type { ReadGameVerdictParams } from "#src/domain/rpg/contract/params.ts";
 import type { RpgContext, RpgService } from "#src/domain/rpg/contract/service.ts";
 import { resolveMember } from "#src/domain/rpg/guard.ts";
 import { currentSnapshotState } from "#src/domain/rpg/snapshot-edit.ts";
 import { deriveEffectiveDelivery } from "#src/domain/rpg/substrate/readonly-axis.ts";
+import { NEXT_TURN_PREVIEW } from "#src/domain/rpg/substrate/rpg-ops.ts";
 
 export function createGetGame(ctx: RpgContext): Pick<RpgService, "getGame"> {
   async function getGame(params: ReadGameVerdictParams): Promise<RpgGameView> {

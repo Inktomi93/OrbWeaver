@@ -1,11 +1,11 @@
 import { canFund } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import { schemaPlanReasonOf } from "@orb/contracts/refinery";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { Resolved, WordedIntentOp } from "@orb/inference";
 import { generationReadOf, NoConnectionError, resolveChat, sideGenAsk, structuredFitFor, turnRouteOf } from "@orb/inference";
 import type { ResolveStructuredBinding, SchemaPlanDeps, StructuredBindingDeps } from "../contract/planning.ts";
 import type { RefineryContext } from "../contract/service.ts";
+import { schemaPlanReasonOf } from "../substrate/schema-plan.ts";
 
 /** The owner's bound `structured` row as the resolver folds it, before the background-work check. It reads only the
  *  server facts already cached: the editor asks on every settled draft, and a dead endpoint must not be dialed each time. */

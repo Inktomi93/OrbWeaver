@@ -2,9 +2,8 @@
 // A Refinery result has one primary control. While the apply outcome is on screen its exit is the step's finishing
 // act, and the apply row under it stays usable without competing for the same emphasis. The workbench is the
 // production refinery surface over a real server's session, and the copy goes through the server's own verb.
-import { testId } from "@orb/client/lib";
+import { DEFAULT_APPEARANCE_SETTINGS, testId } from "@orb/client/lib";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { auditSurface } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";

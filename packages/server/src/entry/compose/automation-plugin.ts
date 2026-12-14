@@ -2,7 +2,6 @@
 // Author and installer Principals are row-derived through the injected entry resolver.
 
 import { mintToolCallId } from "@orb/contracts/chat";
-import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import type { IdSource } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -71,11 +70,12 @@ import type { ScopedEgress } from "#infra/network";
 import { createNetworkPluginGitSource } from "#infra/network";
 import type { PluginHostSeamDeps, ProcessPluginHost } from "#infra/plugin-host";
 import { createPluginCascadeScope, createPluginHost } from "#infra/plugin-host";
+import type { ResolveUtilityPresetParams } from "#src/ports/preset.needs.ts";
 import type { LiveBuses } from "#transport/trpc";
+import { minter } from "../contract/minter.ts";
 import { createAutomationOps } from "./automation-watcher.ts";
 import type { ChatComposeResult } from "./chat.ts";
 import { createChatOwnerReads } from "./chat-owner-reads.ts";
-import { minter } from "./minter.ts";
 import { loadPluginCharacterSeats, loadPluginMessages, namePluginMessages, pluginCharacterViews } from "./plugin-chat-reads.ts";
 import { createVisibleRoomsReader } from "./visible-rooms.ts";
 

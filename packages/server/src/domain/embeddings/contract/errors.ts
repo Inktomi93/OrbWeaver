@@ -1,4 +1,3 @@
-import { ASSET_FILE_CORRUPT_OP_CODE } from "@orb/contracts/embeddings";
 import { DomainInternalFaultError, DomainOperationError, DomainUnavailableError } from "@orb/kit/errors";
 import type { AssetId } from "@orb/kit/ids";
 
@@ -12,6 +11,9 @@ export class AssetFileMissingError extends DomainUnavailableError {
     }
   }
 }
+
+/** A stored image asset whose file is not a readable image. */
+export const ASSET_FILE_CORRUPT_OP_CODE = "asset_file_corrupt" as const;
 
 /** The stored file of an asset row is not a readable image: its bytes carry no known image signature, or the
  *  format they carry ends past the last byte (cut short). The sweep fails that asset alone, like

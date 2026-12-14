@@ -1,18 +1,12 @@
 // domain/buddy/contract/fork — the shapes of a fork and its upstream merge (D365). A fork is a session whose root is an
 // import snapshot of the source plugin's files; the merge is a file-level three-way merge against a fresh import.
 
-import type {
-  BUDDY_PLUGIN_ITEM,
-  BuddyInstanceSettingChange,
-  BuddyMergeChoice,
-  BuddyProposalKind,
-  BuddyRuleProposalView,
-  BuddySettingsSection,
-} from "@orb/contracts/buddy";
+import type { BuddyInstanceSettingChange, BuddyMergeChoice, BuddyProposalKind, BuddyRuleProposalView, BuddySettingsSection } from "@orb/contracts/buddy";
 import type { ConnectionDraftCheck } from "@orb/contracts/inference";
 import type { PluginBundleReview, PluginView } from "@orb/contracts/plugin";
 import type { BuddyBranchId, BuddyDraftId, BuddySnapshotId, PluginId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
+import type { BUDDY_PLUGIN_ITEM } from "../substrate/index.ts";
 import type { BuddySession } from "./workspace.ts";
 
 /** Which upstream a merge reads. `source` is what the fork started from: the install it forked, or the showcase plugin

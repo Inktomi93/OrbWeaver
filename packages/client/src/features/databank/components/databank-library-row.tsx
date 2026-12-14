@@ -30,7 +30,6 @@
 // INSIDE the subtitle's own span, so its text rides the row's `aria-describedby` and the phase is spoken.
 
 import type { DocumentView } from "@orb/contracts/databank";
-import { ingestPhase } from "@orb/contracts/databank";
 import type { DocumentId } from "@orb/kit/ids";
 import { Globe, Icon, RefreshCw } from "@orb/ui/icons";
 import { InlineToken } from "@orb/ui/inline-token";
@@ -38,6 +37,7 @@ import { MenuItem } from "@orb/ui/menu";
 import type { ReactElement } from "react";
 import type { RowDeleteFocus } from "#components";
 import { LibraryRow, RowToggleAction } from "#components";
+import { ingestPhase } from "../lib/databank.ts";
 import { documentSubtitle, ingestBadge, ingestEmptyHint, ingestStallHint, showsPhaseChip } from "../lib/databank-model.ts";
 import { DATABANK_USE_IN_EVERY_CHAT_NAME } from "../lib/databank-names.ts";
 

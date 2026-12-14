@@ -7,7 +7,7 @@ import type { AutomationRuleId } from "@orb/kit/ids";
 import { Stack } from "@orb/ui/layout";
 import type { ReactElement } from "react";
 import { ConnectionRoleSlot, QueryBoundary } from "#components";
-import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
+import { connectionBindingsOptions, QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { ROLE_ROWS_ORDERED } from "#lib";
 import { ruleSlotFollowsRoleLabel } from "../lib/automation-names.ts";
 import { RULE_UNSET_EFFECTS } from "../lib/rule-copy.ts";
@@ -35,7 +35,7 @@ function RuleConnectionsBody({ ruleId, tasks }: RuleConnectionsProps): ReactElem
   const invalidation = useInvalidation();
   const actor = { kind: "automation-rule", ruleId } as const;
   const { data: connections } = useSuspenseQuery(trpc.connection.list.queryOptions());
-  const { data: bindings } = useSuspenseQuery(trpc.connection.listBindings.queryOptions({ actor }));
+  const { data: bindings } = useSuspenseQuery(connectionBindingsOptions(trpc, { actor }));
   return (
     <Stack data-slot="rule-connections" gap="block">
       {ROLE_ROWS_ORDERED.filter((row) => tasks.includes(row.task)).map((row) => (

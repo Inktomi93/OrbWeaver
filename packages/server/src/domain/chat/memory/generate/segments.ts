@@ -20,7 +20,6 @@
 // SELF-HEAL on the content hash (a swipe/edit at the protected tip never touches a settled segment).
 // DETERMINISM (D46): blockIdx order; injected embed; no clock/random. NO ownerId (D20 — chat FK derives owner).
 
-import type { StoreSegmentParams } from "@orb/contracts/chat";
 import type { MemoryEmbedSpace } from "@orb/contracts/embeddings";
 import type { ChatId, ConsentingHostId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
@@ -28,6 +27,7 @@ import { GenerationSupersededError } from "#primitives/embedding-generation";
 import type { ChatContext } from "#src/domain/chat/contract/context.ts";
 import type { MemoryConfig, MsgRow, SegmentPassCounts } from "#src/domain/chat/contract/memory.ts";
 import { loadTranscriptNames } from "#src/domain/chat/substrate/chat-identity.ts";
+import type { StoreSegmentParams } from "#src/ports/chat.needs.ts";
 import { resolveCfg } from "../constants.ts";
 import { loadCanonThroughSeq, loadChatMeta, loadSegmentHashes } from "../persistence/queries.ts";
 

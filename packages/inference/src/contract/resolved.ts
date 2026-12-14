@@ -30,8 +30,8 @@ import type {
   WiresServing,
 } from "@orb/contracts/inference";
 import { requireGenerationRead, windowForPreset } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
-import { statedOnRoutes } from "@orb/contracts/preset";
+import type { PresetControlField, UserIntent } from "@orb/contracts/preset";
+import { controlApplies, PRESET_CONTROLS } from "@orb/contracts/preset";
 import type { ModelId, UserId } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import { ProviderError } from "./errors.ts";
@@ -161,6 +161,51 @@ export function routesOf<T extends Task>(connection: Resolved<T>): readonly [Res
   }
   const [first, ...rest] = routes;
   return [onRoute(connection, first), ...rest.map((route) => onRoute(connection, route))];
+}
+
+// The Reasoning switch stores its off as `effort: "none"`; every other effort value is the level select.
+const EFFORT_OFF = "none";
+
+/** Every preset setting `UserIntent` holds, the `advanced` group's fields flattened. */
+type IntentField = Exclude<keyof UserIntent, "advanced"> | keyof NonNullable<UserIntent["advanced"]>;
+
+// The registry as `statedOnRoutes` reads it, checked against `UserIntent`: an entry for a field the intent does not have
+// is typed `never` here, so a stale entry of any kind fails `tsc`.
+const INTENT_CONTROLS = PRESET_CONTROLS satisfies Readonly<Record<Exclude<PresetControlField, IntentField>, never>>;
+
+// An own key of `source` that the registry names, read as that control field of `source`.
+const isHeldControl = <T extends object>(source: T, key: string): key is Extract<keyof T, string> & PresetControlField =>
+  Object.hasOwn(source, key) && Object.hasOwn(PRESET_CONTROLS, key);
+
+// Every key of `source` must be a registry field: an intent field with no `PRESET_CONTROLS` entry is typed `never`
+// here, so `statedOnRoutes` fails `tsc` until the field is registered.
+function statedFields<T extends object>(
+  source: T & Readonly<Record<Exclude<keyof T, PresetControlField>, never>>,
+  capabilities: readonly GenerationCapability[],
+): Partial<T> {
+  const kept: Partial<T> = {};
+  for (const key of Object.keys(source)) {
+    if (isHeldControl(source, key) && capabilities.some((capability) => controlApplies(capability, key))) {
+      kept[key] = source[key];
+    }
+  }
+  return kept;
+}
+
+/** The params a turn on a connection runs with, given each offered route's model: `intent` minus every value no route's
+ *  model takes. A value some route takes rides the turn, so the selector can send it to that route, and the route it is
+ *  sent on drops what its own model does not take, with that drop's warning. The stored preset is untouched, so a model
+ *  that takes the control uses the value again. */
+export function statedOnRoutes(intent: UserIntent, capabilities: readonly [GenerationCapability, ...GenerationCapability[]]): UserIntent {
+  const { effort, advanced, ...rest } = intent;
+  const stated: UserIntent = statedFields(rest, capabilities);
+  const effortStated = effort === EFFORT_OFF ? INTENT_CONTROLS.effort.off : INTENT_CONTROLS.effort.states;
+  const statedAdvanced = advanced === undefined ? undefined : statedFields(advanced, capabilities);
+  return {
+    ...stated,
+    ...(effort !== undefined && capabilities.some(effortStated) ? { effort } : {}),
+    ...(statedAdvanced === undefined || Object.keys(statedAdvanced).length === 0 ? {} : { advanced: statedAdvanced }),
+  };
 }
 
 /** The params a turn on `connection` carries: `intent` minus every value no offered route's model takes (D68). The

@@ -13,20 +13,26 @@
 //   `DOMAIN_TIERS` into a ports file of the same or a higher rank, when a server importer at or below the domain tier
 //   would reach a domain, when the destination already binds a moving name or a name its arriving imports bind, when an
 //   importer would import its own importer back, or when a dynamic import names it.
+// - A move is refused as `ports-import` when any import it writes into a server ports file breaks D367: "A ports file
+//   imports types only from `@orb/contracts`, `@orb/kit`, `packages/server/src/primitives/` and a ports file of a
+//   strictly lower `DOMAIN_TIERS` rank, use or needs." A ports file is its own module, so a domain imports it as
+//   `#src/ports/<domain>.ts`. A move that puts a value declaration into a ports file is refused as `ports-value`: the
+//   tier holds types only (Core-0 §3). A name the moving text reads only as a type, `typeof` included, is imported as one.
 // - A planned name the source still reads is imported back from the destination, spelled as any importer of that
 //   package spells it. It is refused as `kept-reader` when the source may not import the destination, or when the
 //   destination imports the source, since the two would import each other.
 // - A move never founds a db schema module: the schema barrel and the producer-domain naming rule (Tier-1-DB.md) own
 //   that layout, so the run refuses before it writes a module neither knows.
 
+import type { DomainRank } from "../../../floor/shared-facts/domain-tiers.ts";
 import { domainFolderOf, domainRankOf, ranksBelow } from "../../../floor/shared-facts/domain-tiers.ts";
 import { placementOf, tierRank } from "../../../floor/shared-facts/placement.ts";
 import type { PlanReader } from "../../lib/plan.ts";
 import { PlanError, planField, planList, planObject, planText, readPlan } from "../../lib/plan.ts";
 import { splitRowKey } from "../../lib/site-key.ts";
-import { packageOf } from "../../lib/specifier.ts";
+import { packageOf, planTarget } from "../../lib/specifier.ts";
 import type { DoorExport } from "./modules.ts";
-import { resolveModule, spellForTest, spellThroughDoor } from "./modules.ts";
+import { bindsName, declaringFile, namesOwnPackage, resolveModule, spellForTest, spellThroughDoor, suiteSubjects } from "./modules.ts";
 import type { Departure, NeededImport, SourceRefusal } from "./source.ts";
 
 /** One planned move. */
@@ -100,6 +106,8 @@ export const JOIN_REFUSALS = [
   "new-schema-module",
   "private-crossing",
   "kept-reader",
+  "ports-import",
+  "ports-value",
 ] as const;
 export type JoinRefusal = (typeof JOIN_REFUSALS)[number];
 
@@ -110,14 +118,24 @@ export interface RowOutcome {
   readonly detail: string;
 }
 
+/** A specifier of a moved name a file drops. */
+export interface DropOrder {
+  readonly name: string;
+  readonly sources: readonly string[];
+  readonly from: "import" | "export";
+}
+
 /** One file's orders for the edit pass. */
 export interface FileOrders {
   /** Source groups that leave this file, by destination. */
   readonly departs: readonly string[];
   /** Text this file gains, with the import lines it needs. */
   readonly arrives: { readonly text: string; readonly imports: readonly ImportLine[]; readonly names: readonly string[] } | null;
-  /** Re-export or import specifiers of a moved name to drop: the name, and the files their specifier may name. */
-  readonly drops: readonly { readonly name: string; readonly sources: readonly string[] }[];
+  /**
+   * Re-export or import specifiers of a moved name to drop: the name, the files their specifier may name, and the
+   * statement kind, so a file's re-export leaves without its own import of the same name.
+   */
+  readonly drops: readonly DropOrder[];
   /** Import lines this file gains beside any arriving text: the moved names its own staying code reads back. */
   readonly imports: readonly ImportLine[];
   /** Re-exports this door barrel gains, so moved code in another package can import a name through it. */
@@ -159,6 +177,17 @@ export interface Joined {
 }
 
 const PORTS = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)\.ts$/u;
+// Any server ports file: a domain's use ports or its needs.
+const PORTS_FILE = /^packages\/server\/src\/ports\/[^/]+\.ts$/u;
+// D367's import clause, quoted whole in each refusal.
+const PORTS_IMPORT_RULE =
+  "D367: A ports file imports types only from `@orb/contracts`, `@orb/kit`, `packages/server/src/primitives/` and a ports file of a strictly lower `DOMAIN_TIERS` rank, use or needs.";
+// The domain a server ports file serves, its use ports or its needs.
+const PORTS_DOMAIN = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)(?:\.needs)?\.ts$/u;
+// Core-0 §3's line for the ports tier, quoted whole in each refusal of a value.
+const PORTS_HOLD_RULE = "Core-0 §3: ports/ holds op and port TYPES passed between domains, one file per domain in DOMAIN_TIERS order (D367)";
+const PORTS_READ_PACKAGES = ["@orb/contracts", "@orb/kit"] as const;
+const PORTS_READ_FILES = ["packages/contracts/src/", "packages/kit/src/", "packages/server/src/primitives/"] as const;
 const SCHEMA_MODULE = /^packages\/db\/src\/schema\/[^/]+\.ts$/u;
 
 // The name `statement` re-exports `exposed` as, when it re-exports it.
@@ -190,7 +219,7 @@ interface GroupPlan {
   readonly importLines: readonly ImportLine[];
   /** The lines the source imports its read-back names with. */
   readonly readBackLines: readonly ImportLine[];
-  readonly drops: readonly { readonly file: string; readonly name: string; readonly sources: readonly string[] }[];
+  readonly drops: readonly (DropOrder & { readonly file: string })[];
   readonly importers: readonly { readonly file: string; readonly specifier: string; readonly name: string; readonly to: string }[];
   readonly keyed: readonly { readonly file: string; readonly order: KeyOrder }[];
   readonly doorExports: readonly (DoorExport & { readonly typeOnly: boolean })[];
@@ -229,6 +258,71 @@ function edgeRefusal(to: string, target: string): { readonly outcome: JoinRefusa
     : null;
 }
 
+// The file a written specifier names from `importer`: a module this run creates resolves by its path alone. Null for a
+// package specifier no file of the tree answers.
+const writtenTarget = (importer: string, specifier: string): string | null =>
+  resolveModule(importer, specifier) ?? (specifier.startsWith(".") || specifier.startsWith("#") ? planTarget(importer, specifier) : null);
+
+// The DOMAIN_TIERS rank of the domain a ports file serves, or null for any other file or an unplaced domain.
+function portsRank(file: string): DomainRank | null {
+  const domain = PORTS_DOMAIN.exec(file)?.groups?.["domain"];
+  return domain === undefined ? null : domainRankOf(`packages/server/src/domain/${domain}/index.ts`);
+}
+
+// Whether `target` is a ports file of a strictly lower rank than ports file `importer`.
+function portsBelow(target: string, importer: string): boolean {
+  const [below, above] = [portsRank(target), portsRank(importer)];
+  return below !== null && above !== null && ranksBelow(below, above);
+}
+
+// The refusal an import written into a server ports file earns under D367, or null for any other importer.
+function portsImportRefusal(
+  importer: string,
+  line: Pick<ImportLine, "specifier" | "imported" | "typeOnly">,
+  target: string | null,
+): { readonly outcome: JoinRefusal; readonly detail: string } | null {
+  if (!PORTS_FILE.test(importer)) {
+    return null;
+  }
+  const lawful =
+    target === null
+      ? PORTS_READ_PACKAGES.some((pkg) => line.specifier === pkg || line.specifier.startsWith(`${pkg}/`))
+      : PORTS_READ_FILES.some((dir) => target.startsWith(dir)) || portsBelow(target, importer);
+  if (lawful && line.typeOnly) {
+    return null;
+  }
+  const what = lawful ? `the value ${line.imported}` : line.imported;
+  return { outcome: "ports-import", detail: `${importer} would import ${what} from ${target ?? line.specifier}; ${PORTS_IMPORT_RULE}` };
+}
+
+// Where a needed import points from the destination: the moved name's new home, the declaring file of a name reached
+// through a door of the destination's own package or one the destination only forwards with `export … from`, else the
+// file the specifier names. Null target: the name is already bound in the destination.
+function neededTarget(
+  group: SurveyedGroup,
+  needed: NeededImport,
+  movedTo: MutablePlan["movedTo"],
+): { readonly from: string | null; readonly target: string | null; readonly imported: string; readonly followed: boolean } | null {
+  const from = resolveModule(group.file, needed.specifier);
+  const moved = from === null ? undefined : movedTo.get(`${from}:${needed.imported}`);
+  if (moved !== undefined) {
+    return moved.to === group.to ? null : { from, target: moved.to, imported: moved.name, followed: false };
+  }
+  if (from === null) {
+    return { from, target: null, imported: needed.imported, followed: false };
+  }
+  const declared = declaringFile(from, needed.imported);
+  // a name whose re-exports end at the destination's own declaration under the same local name is already bound there
+  if (declared?.file === group.to && declared.name === needed.local) {
+    return null;
+  }
+  const forwarded = from === group.to && !bindsName(group.to, needed.imported);
+  if (declared !== null && (forwarded || namesOwnPackage(group.to, needed.specifier))) {
+    return { from, target: declared.file, imported: declared.name, followed: true };
+  }
+  return from === group.to ? null : { from, target: from, imported: needed.imported, followed: false };
+}
+
 // One import the moved text needs, spelled from the destination; null when it lands beside it or cannot be spelled. A
 // name that leaves in this run is imported from where it lands, under its own name, whichever module exposed it.
 function neededLine(
@@ -237,20 +331,25 @@ function neededLine(
   plan: Pick<MutablePlan, "refusals" | "movedTo">,
   spell: (target: string, name: string, typeOnly: boolean) => string | null,
 ): ImportLine | null {
-  const from = resolveModule(group.file, needed.specifier);
-  const moved = from === null ? undefined : plan.movedTo.get(`${from}:${needed.imported}`);
-  const target = moved?.to ?? from;
-  const imported = moved?.name ?? needed.imported;
-  if (target === group.to) {
+  const resolved = neededTarget(group, needed, plan.movedTo);
+  if (resolved === null) {
     return null;
   }
+  const { from, target, imported, followed } = resolved;
   const edge = target === null ? null : edgeRefusal(group.to, target);
   if (edge !== null) {
     plan.refusals.push(edge);
   }
   // a package or alias specifier that still names the same file from the destination stays as written: respelling it
-  // through a door would widen that door with a name it never offered
-  const kept = target !== null && target === from && !needed.specifier.startsWith(".") && resolveModule(group.to, needed.specifier) === target;
+  // through a door would widen that door with a name it never offered. A door of the destination's own package is the
+  // exception: a package imports its own files by its own policy, never through its doors
+  const kept =
+    target !== null &&
+    target === from &&
+    !followed &&
+    !needed.specifier.startsWith(".") &&
+    !namesOwnPackage(group.to, needed.specifier) &&
+    resolveModule(group.to, needed.specifier) === target;
   const specifier = target === null || kept ? needed.specifier : spell(target, imported, needed.typeOnly);
   return specifier === null ? null : { ...needed, imported, specifier };
 }
@@ -357,13 +456,28 @@ function statementPlan(
   if (statement.kind === "dynamic") {
     plan.refusals.push({ outcome: "dynamic-importer", detail: `${statement.file} imports ${exposed.name} with import(), which no import rewrite reaches` });
   } else if (statement.kind === "export" || statement.file === group.to) {
-    plan.drops.push({ file: statement.file, name: exposed.as, sources: exposed.sources });
+    plan.drops.push({ file: statement.file, name: exposed.as, sources: exposed.sources, from: statement.kind === "export" ? "export" : "import" });
   } else if (!named.every(({ local }) => plan.dropping.get(statement.file)?.has(local) === true)) {
     plan.importers.push(...importerPlan(group, statement, exposed.as, plan));
   }
 }
 
 type MutablePlan = { -readonly [K in keyof GroupPlan]: GroupPlan[K] extends readonly (infer T)[] ? T[] : GroupPlan[K] };
+
+// What D367 and Core-0 §3 refuse in a move into or out of a ports file: a value it would hold, an import it would write.
+function portsRefusals(group: SurveyedGroup, plan: Pick<GroupPlan, "importLines" | "readBackLines">): GroupPlan["refusals"] {
+  const value =
+    PORTS_FILE.test(group.to) && group.departure.values.length > 0
+      ? [{ outcome: "ports-value" as const, detail: `${group.to} would hold the value ${group.departure.values.join(", ")}; ${PORTS_HOLD_RULE}` }]
+      : [];
+  const imports = (
+    [
+      [group.to, plan.importLines],
+      [group.file, plan.readBackLines],
+    ] as const
+  ).flatMap(([importer, lines]) => lines.flatMap((line) => portsImportRefusal(importer, line, writtenTarget(importer, line.specifier)) ?? []));
+  return [...value, ...imports];
+}
 
 function planGroup(group: SurveyedGroup, scanned: readonly ScannedStatement[], run: Pick<GroupPlan, "dropping" | "movedTo">): GroupPlan {
   const refusals: MutablePlan["refusals"] = [];
@@ -383,6 +497,7 @@ function planGroup(group: SurveyedGroup, scanned: readonly ScannedStatement[], r
       order: { row: group.departure.rows.find((each) => each.row.endsWith(`:${name}`))?.row ?? name, local: name, declares: true },
     })),
   };
+  refusals.push(...portsRefusals(group, plan));
   for (const [name, modules] of exposures(group.file, group.departure.exported, scanned)) {
     const sources = [...modules.keys()];
     for (const statement of scanned) {
@@ -408,12 +523,17 @@ const mirrorDir = (path: string): string | null => {
 };
 
 // A suite under the source package's mirror travels with the code it tests, to the destination's mirror directory. A
-// suite elsewhere tests something else that reads the moved code, and stays.
+// suite elsewhere tests something else that reads the moved code, and stays; so does one whose `@subject` names a file
+// other than the source: it tests that file, which stays, and only its import of the moved name is repointed.
 function suiteFor(group: SurveyedGroup, test: string, suites: MutablePlan["suites"]): void {
   const sourceMirror = mirrorDir(group.file);
   const destinationMirror = mirrorDir(group.to);
   const pkg = PACKAGE_SOURCE.exec(group.file)?.groups?.["pkg"];
   if (sourceMirror === null || destinationMirror === null || pkg === undefined || !test.startsWith(`${TESTS}${pkg}/`)) {
+    return;
+  }
+  const subjects = suiteSubjects(test);
+  if (subjects.length > 0 && !subjects.includes(group.file)) {
     return;
   }
   suites.push({ file: test, to: `${destinationMirror}${test.slice(test.lastIndexOf("/") + 1)}` });
@@ -447,7 +567,9 @@ function importerPlan(
     });
     return [];
   }
-  const edge = edgeRefusal(statement.file, group.to);
+  const typeOnly = statement.names.every((each) => each.imported !== name || each.typeOnly);
+  const edge =
+    edgeRefusal(statement.file, group.to) ?? portsImportRefusal(statement.file, { specifier: statement.specifier, imported: name, typeOnly }, group.to);
   if (edge !== null) {
     refusals.push(edge);
     return [];
@@ -466,7 +588,6 @@ function importerPlan(
       suiteFor(group, statement.file, suites);
       return [{ file: statement.file, specifier: statement.specifier, name, to: spellForTest(group.to) }];
     }
-    const typeOnly = statement.names.every((each) => each.imported !== name || each.typeOnly);
     // the destination's door gains the moved name, whether the importer reaches it from inside the package or across it,
     // and whether the move creates the destination module or joins an existing one
     const { specifier, reexport } = spellThroughDoor(statement.file, group.to, name);
@@ -545,11 +666,14 @@ function addGroup(group: SurveyedGroup, plan: GroupPlan, building: Building): vo
     headers: [...(arriving.arrives?.headers ?? []), ...(group.departure.header === "" ? [] : [group.departure.header])],
     names: [...(arriving.arrives?.names ?? []), ...group.departure.names],
   };
-  for (const { file, name, sources } of plan.drops) {
-    orderOf(file).drops.push({ name, sources });
+  for (const { file, ...drop } of plan.drops) {
+    orderOf(file).drops.push(drop);
   }
   for (const { file, specifier, name, to } of plan.importers) {
-    const key = `${specifier}\n${to}`;
+    // one specifier names different files from different importers (a sibling file of one name in each directory), and
+    // so does one spelling, so a move is keyed by the file its names leave and the file they land in too: else one
+    // importer's names would follow another's, and a staying name of the same spelling would be repointed with them
+    const key = `${group.file}\n${specifier}\n${group.to}\n${to}`;
     const move = building.moves.get(key) ?? { from: specifier, to, names: {}, files: [] };
     move.names[name] = name;
     move.files.push(file);

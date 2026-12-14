@@ -27,9 +27,9 @@
 // soul becomes the character section here exactly the way a character's card does — one turn path.
 
 import type { AssembleCharacter, AssembleContext, GroupConfig, SpeakerRef } from "@orb/contracts/chat";
-import { speakerKey } from "@orb/contracts/chat";
 import { resolveProseText } from "@orb/contracts/prose";
 import { CHAT_OP_CODES, ChatOperationError } from "../contract/errors.ts";
+import { speakerKey } from "../substrate/participants.ts";
 import { charForSpeaker } from "./macros.ts";
 
 /** The output axis — what ONE generation voices. Derived, never re-spelled (spine §5.5). */

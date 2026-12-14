@@ -6,7 +6,6 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { WorkloadRef } from "@orb/contracts/workloads";
-import { workloadResultSchemaOf } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import { workloads } from "@orb/db";
 import { databaseHandle } from "@orb/db/wiring-driver";
@@ -17,6 +16,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { workloadResultSchemaOf } from "#server/domain/workloads/substrate/views.ts";
 
 const QUEUE_DELAY_MS = 10_000;
 const LOG_SCAN_LIMIT = 200;

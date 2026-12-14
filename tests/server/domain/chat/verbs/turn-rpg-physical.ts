@@ -1,12 +1,13 @@
 // Real room authoring and finite native bytes; the production graph owns RPG state and tool attachment.
 
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
-import { RPG_LITE_TOOL_NAMES, RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
+import { RPG_LITE_TOOL_NAMES } from "@orb/contracts/rpg";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import type { ChatRoot, ChatRootOptions } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
+import { RPG_NO_CHANGES_TOOL } from "#server/domain/rpg/substrate/extraction.ts";
 import type { CoreWireReply } from "../engine/core-physical.ts";
 import { CORE_ROOM_GROUP, coreFrame, coreHttpRoom, coreSse } from "../engine/core-physical.ts";
 

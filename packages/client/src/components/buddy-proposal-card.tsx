@@ -13,7 +13,7 @@
 // description.
 
 import type { AutomationActionType } from "@orb/contracts/automation";
-import { SPEND_ARM_TYPES } from "@orb/contracts/automation";
+import { ruleScopeLabel, SPEND_ARM_TYPES } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import type { UserSettings } from "@orb/contracts/settings";
 import type { CatalogGroup } from "@orb/contracts/settings-catalog";
@@ -47,7 +47,6 @@ import {
   buddyCardSpendLine,
   buddyCardToolLine,
   ruleActsLine,
-  ruleScopeLabel,
 } from "#lib";
 import type { ConfigSectionContribution } from "#state";
 import { configSectionRegistryContext } from "#state";

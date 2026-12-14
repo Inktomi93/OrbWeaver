@@ -9,7 +9,6 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
-import type { ServerRestartPort } from "@orb/contracts/admin";
 import { authConfigSchema } from "@orb/contracts/auth-config";
 import {
   AUTH_FALLBACK_KEY,
@@ -19,7 +18,6 @@ import {
   LOOPBACK_BIND_HOST,
   MIN_PASSWORD_LENGTH,
   OWNER_FALLBACK,
-  SIGN_IN_SWITCH_CODES,
 } from "@orb/contracts/identity";
 import { settings } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -28,6 +26,8 @@ import { expect, test } from "@orb/testkit/node";
 import { signInWithPassword } from "@orb/testkit/node/auth";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, refuseWrites } from "@orb/testkit/node/composed";
+import { SIGN_IN_SWITCH_CODES } from "#server/domain/share/substrate/index.ts";
+import type { ServerRestartPort } from "#server/ports/admin.needs.ts";
 
 const OWNER_PASSWORD = "enable-sign-in-password";
 const LOOPBACK_PEER = "127.0.0.1";

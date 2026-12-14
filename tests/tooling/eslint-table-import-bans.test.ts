@@ -1,9 +1,9 @@
 // Exercise the effective native identity-root and vector-substrate boundaries through the real flat config.
 import { join } from "node:path";
-import { MESSAGE_TEXT_CAPPED_COLUMNS } from "@orb/contracts/chat";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
+import { MESSAGE_TEXT_CAPPED_COLUMNS } from "#contracts/chat/messages.ts";
 import { VECTOR_TABLES } from "../../tooling/src/eslint/security-policy.ts";
 import { resolvedConfig } from "./_eslint-config.ts";
 import { scaledBudget } from "./_load-budget.ts";

@@ -50,21 +50,7 @@ export function agentRefusalLabel(refusal: AgentRefusal, action: AgentAction): s
   return refusal === "not-granted" ? `${AGENT_REFUSALS[refusal]} ${action}` : AGENT_REFUSALS[refusal];
 }
 
-/** What `canAgent` decides over, read fresh per decision: the three switches and the grants the user approved. */
-export interface AgentStanding {
-  /** `users.enabled` on the agent row. */
-  readonly agentEnabled: boolean;
-  /** `users.enabled` on the row its `ownerUserId` names. */
-  readonly ownerEnabled: boolean;
-  /** `EffectiveAppConfig.buddyEnabled`. */
-  readonly instanceEnabled: boolean;
-  readonly grants: ReadonlySet<AgentAction>;
-}
-
 export type AgentVerdict = { readonly allowed: true } | { readonly allowed: false; readonly refusal: AgentRefusal };
-
-/** The one agent gate (D60): every agent action is decided here. Pure; the caller reads the standing. */
-export type CanAgent = (standing: AgentStanding, action: AgentAction) => AgentVerdict;
 
 /** The brand parsers for identity strings that arrive raw: a form field, a forwarded header, a token claim, a config value. */
 export const handleSchema = brandedId("Handle");
@@ -299,16 +285,6 @@ export const SHARE_MODE_REFUSAL = {
   local: null,
 } as const satisfies Record<AuthMode, ShareRefusal | null>;
 
-/** The coded refusals and failures of the owner's Start sharing switch (`share.enableSignIn`, the wire's `cause.code`). */
-export const SIGN_IN_SWITCH_CODES = {
-  notSingleUser: "sign_in_not_single_user",
-  container: "sign_in_container",
-  unsupervised: "sign_in_unsupervised",
-  ownerFallbackExported: "sign_in_owner_fallback_exported",
-  passwordUnconfirmed: "sign_in_password_unconfirmed",
-  envWriteFailed: "sign_in_env_write_failed",
-} as const;
-
 /** The coded refusals of the relay binary: nothing runs unless the downloaded bytes match the pinned sha256. */
 export const RELAY_BINARY_REFUSALS = ["relay_platform_unsupported", "relay_binary_download_failed", "relay_binary_checksum_mismatch"] as const;
 export type RelayBinaryRefusal = (typeof RELAY_BINARY_REFUSALS)[number];
@@ -505,10 +481,8 @@ export const authMeSchema = z.strictObject({
 export type AuthMe = z.infer<typeof authMeSchema>;
 
 /** The host allowlist's 421 body for an `/api/*` request: the refusal sentence and the host it refused. */
-const misdirectedHostResponseSchema = z.strictObject({ error: z.string(), host: z.string() });
+export const misdirectedHostResponseSchema = z.strictObject({ error: z.string(), host: z.string() });
 export type MisdirectedHostResponse = z.infer<typeof misdirectedHostResponseSchema>;
-/** Optional HTTP error-body content, or the host allowlist's refusal; malformed bodies still receive the caller's status fallback. */
-export const authErrorResponseSchema = z.union([z.strictObject({ error: z.string().optional() }), misdirectedHostResponseSchema]);
 /** The upstream sign-out destination, or no destination for local sign-out. */
 export const authLogoutResultSchema = z.strictObject({ endSessionUrl: z.string().nullable() });
 export type AuthLogoutResult = z.infer<typeof authLogoutResultSchema>;
@@ -551,14 +525,33 @@ export function userRoleSatisfies(role: UserRole, action: GlobalAction): boolean
 /** The participant roles that hold room authority, read from {@link isHostRole}: the list a SQL predicate on a role column takes. */
 export const HOST_ROLES: readonly ParticipantRole[] = PARTICIPANT_ROLES.filter(isHostRole);
 
-/** The participant roles that share `role`'s room authority, read from {@link isHostRole}: the list a fence takes to hold a
- *  seat to the standing it was admitted with. */
-export function sameStandingRoles(role: ParticipantRole): readonly ParticipantRole[] {
-  return PARTICIPANT_ROLES.filter((other) => isHostRole(other) === isHostRole(role));
-}
-
 /** The user roles that satisfy the `owner` action, read from {@link userRoleSatisfies}: the list a SQL predicate on a role column takes. */
 export const OWNER_ROLES: readonly UserRole[] = USER_ROLES.filter((role) => userRoleSatisfies(role, "owner"));
+
+/** The membership data chat feeds `can()` for a chat-resource decision. `can()` makes the verdict —
+ *  chat never compares `role === 'host'` itself. */
+export interface ChatMembership {
+  readonly role: ParticipantRoleState;
+}
+
+// GLOBAL scope — the global-role axis (admin/owner).
+export interface GlobalResource {
+  readonly kind: "global";
+}
+// CHAT scope — carries the {@link ChatMembership} chat loaded + fed in.
+export interface ChatResource {
+  readonly kind: "chat";
+  readonly membership: ChatMembership;
+}
+export type ResourceRef = GlobalResource | ChatResource;
+
+/** The exact handle to user id lookup; an unknown or disabled handle collapses to null. */
+export type ResolveHandleOp = (handle: Handle) => Promise<UserId | null>;
+
+/** The disabled-account containment read: whether a user's backing row is enabled. Read fresh per call and
+ *  fail-closed: a vanished row answers `false`, never "assume enabled". Sessions owns the `users` table, so
+ *  every other domain takes this as an injected op. */
+export type ResolveUserEnabled = (userId: UserId) => Promise<boolean>;
 
 // The global action a caller needs to grant each role: a regular account is delegated-admin work, an elevated one is
 // the owner's. A mapped record over the closed tuple, so a new role must name its gate here.
@@ -569,6 +562,14 @@ export function roleGrantAction(role: UserRole): GlobalAction {
   return GRANT_ACTION_OF_ROLE[role];
 }
 
+/** Whether a re-derived user role differs from the stored one; a change, not a meaning (invariant 6). */
+export function userRoleChanged(from: UserRole, to: UserRole): boolean {
+  return from !== to;
+}
+
+/** Optional HTTP error-body content, or the host allowlist's refusal; malformed bodies still receive the caller's status fallback. */
+export const authErrorResponseSchema = z.union([z.strictObject({ error: z.string().optional() }), misdirectedHostResponseSchema]);
+
 // Each user role's standing in a list ordered by authority, owner first. A mapped record over the closed tuple, so a new
 // role must name its place here.
 const USER_ROLE_RANK = { owner: 0, admin: 1, user: 2 } as const satisfies Record<UserRole, number>;
@@ -577,43 +578,3 @@ const USER_ROLE_RANK = { owner: 0, admin: 1, user: 2 } as const satisfies Record
 export function compareUserRoleRank(a: UserRole, b: UserRole): number {
   return USER_ROLE_RANK[a] - USER_ROLE_RANK[b];
 }
-
-/** Whether a re-derived user role differs from the stored one; a change, not a meaning (invariant 6). */
-export function userRoleChanged(from: UserRole, to: UserRole): boolean {
-  return from !== to;
-}
-
-/** The membership data chat feeds `can()` for a chat-resource decision. `can()` makes the verdict —
- *  chat never compares `role === 'host'` itself. */
-export interface ChatMembership {
-  readonly role: ParticipantRoleState;
-}
-
-// GLOBAL scope — the global-role axis (admin/owner).
-interface GlobalResource {
-  readonly kind: "global";
-}
-// CHAT scope — carries the {@link ChatMembership} chat loaded + fed in.
-interface ChatResource {
-  readonly kind: "chat";
-  readonly membership: ChatMembership;
-}
-export type ResourceRef = GlobalResource | ChatResource;
-
-/** The ONE privilege-decision primitive: throws `DomainForbiddenError` on deny, void on allow. The
- *  overload couples each action set to its resource kind so a mismatch is a compile error. */
-export interface Can {
-  (principal: Principal, action: GlobalAction, resource: GlobalResource): void;
-  (principal: Principal, action: ChatAction, resource: ChatResource): void;
-}
-
-/** The exact handle to user id lookup; an unknown or disabled handle collapses to null. */
-export type ResolveHandleOp = (handle: Handle) => Promise<UserId | null>;
-
-/** The principal a user's own authority resolves to when the caller acts on their behalf. */
-export type ResolveHostPrincipalOp = (userId: UserId) => Promise<Principal>;
-
-/** The disabled-account containment read: whether a user's backing row is enabled. Read fresh per call and
- *  fail-closed: a vanished row answers `false`, never "assume enabled". Sessions owns the `users` table, so
- *  every other domain takes this as an injected op. */
-export type ResolveUserEnabled = (userId: UserId) => Promise<boolean>;

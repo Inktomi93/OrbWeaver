@@ -12,7 +12,7 @@ import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import type { BuiltinRowId } from "./builtin-providers.ts";
-import { BUILTIN_EXAMPLE_BASE_URLS, BUILTIN_IMAGE_BASE_URLS, BUILTIN_PROVIDER_ROWS } from "./builtin-providers.ts";
+import { BUILTIN_PROVIDER_ROWS } from "./builtin-providers.ts";
 import type { DeclaredPath, EndpointFeatures, ServerFeatures } from "./features.ts";
 import { foldFeatures, foldRouteFeatures } from "./features.ts";
 import type { ProviderId, ProviderOrigin } from "./provider-id.ts";
@@ -25,7 +25,7 @@ import type { Task } from "./tasks.ts";
 import { taskDef } from "./tasks.ts";
 import { parseUrl } from "./url-parse.ts";
 import type { CatalogReader, OwnCatalogSource, ServerDiagnostics, Wire } from "./wires.ts";
-import { CATALOG_READER_DEFS, catalogReadersImpliedBy, DIAGNOSTICS_ROUTES, inspectsOnRoute, SERVER_DIAGNOSTICS, WIRE_DEFS } from "./wires.ts";
+import { catalogReadersImpliedBy, DIAGNOSTICS_ROUTES, SERVER_DIAGNOSTICS, WIRE_DEFS } from "./wires.ts";
 
 // A built-in row's id is bare and a plugin row's is namespaced. The parse refuses the other spelling in each place, so
 //  the two populations can never cross.
@@ -110,23 +110,8 @@ function qualifiedLabel(provider: Pick<ProviderDef, "id" | "label" | "baseUrl">,
 }
 
 // A row with no value holds null, which the lookups answer as absent.
-const presentUrls = (table: Readonly<Record<string, string | null>>): ReadonlyMap<string, string> =>
+export const presentUrls = (table: Readonly<Record<string, string | null>>): ReadonlyMap<string, string> =>
   new Map(Object.entries(table).flatMap(([id, url]): [string, string][] => (url === null ? [] : [[id, url]])));
-
-const EXAMPLE_BASE_BY_ID = presentUrls(BUILTIN_EXAMPLE_BASE_URLS);
-
-/** The placeholder Server URL for a built-in endpoint row; `undefined` for any other row. */
-export function exampleBaseUrl(providerId: ProviderId): string | undefined {
-  return EXAMPLE_BASE_BY_ID.get(providerId);
-}
-
-const IMAGE_BASE_BY_ID = presentUrls(BUILTIN_IMAGE_BASE_URLS);
-
-/** The base URL a connection's image generation is sent to when its built-in row names one apart from the chat base
- *  URL; `undefined` for every other row, a plugin, admin or Custom row included. */
-export function builtinImageBaseUrl(providerId: LookupText<ProviderId>): string | undefined {
-  return IMAGE_BASE_BY_ID.get(providerId);
-}
 
 /** The base URL one route dials: the server's base, with the route's own path resolved against its ORIGIN, so
  *  `/beta` on `https://api.deepseek.com` reads `https://api.deepseek.com/beta`. No base stays none. */
@@ -147,15 +132,6 @@ export function primaryRoute(provider: ProviderDef): ProviderRoute {
 
 /** A provider definition's identity: two definitions are the same provider exactly when their keys are equal. */
 export type ProviderDefinitionKey = Branded<"ProviderDefinitionKey">;
-const providerDefinitionKeySchema = brandedId("ProviderDefinitionKey");
-
-/** The one spelling of a definition's identity, which the owner's provider claim hashes and a plugin upgrade compares.
- *  Object keys are sorted at every depth, because a record leaf (`samplerKeys`, a price's `inputByModality`) keeps the
- *  order its author wrote, and a reordered release is the same provider; route and list order stay part of the
- *  definition. */
-export function providerDefinitionKey(def: ProviderDef): ProviderDefinitionKey {
-  return providerDefinitionKeySchema.parse(stableStringify(def));
-}
 
 /** The wire a row-wide reader names: the leading route's. */
 export function providerWire(provider: ProviderDef): Wire {
@@ -179,10 +155,6 @@ export function catalogWire(provider: ProviderDef): Wire {
  *  list is read over ({@link catalogWire}). A `modelInfoApi` refines the `openai-compat` list one stage further. */
 export type CatalogSource = Wire | OwnCatalogSource;
 
-export function catalogSourceOf(provider: ProviderDef): CatalogSource {
-  return CATALOG_READER_DEFS[catalogReaderOf(provider)].ownSource ?? catalogWire(provider);
-}
-
 /** The one reader a row's routes imply, or `undefined` when they imply none or two. */
 function impliedCatalogReader(routes: readonly Pick<ProviderRoute, "wire">[]): CatalogReader | undefined {
   const [only, ...rest] = catalogReadersImpliedBy(routes);
@@ -198,12 +170,6 @@ export function diagnosticsOf(provider: Pick<ProviderDef, "features" | "routes">
   }
   const [only, ...rest] = diagnosticsOnRoutes(provider.routes);
   return rest.length > 0 ? undefined : (only ?? "none");
-}
-
-/** Whether some route answers on a wire that implements inspect ({@link inspectsOnRoute}): the editor offers a test
- *  request only to a connection one of whose routes can carry it. */
-export function inspectsOnRoutes(routes: readonly Pick<ProviderRoute, "wire" | "apis">[]): boolean {
-  return routes.some((route) => (route.apis.length === 0 ? inspectsOnRoute(route.wire, null) : route.apis.some((api) => inspectsOnRoute(route.wire, api))));
 }
 
 /** The diagnostics protocols a row's routes' wires speak, in {@link SERVER_DIAGNOSTICS} order. */
@@ -252,14 +218,6 @@ export function declaredRouteKeysOf(
   return keys.filter((key, index) => keys.findIndex((other) => sameDeclaredRoute(other, key)) === index);
 }
 
-/** The key of the row's leading route and api: where a draft, which pins no api, reads its list. Like {@link routeKeysOf}
- *  it folds the row layers only, since a draft has no detected server or declaration yet. */
-export function leadingRouteKey(provider: ProviderDef): RouteKey {
-  const route = primaryRoute(provider);
-  const api = route.apis[0] ?? null;
-  return routeKeyOf({ provider: provider.id, wire: route.wire, api, path: route.path, features: foldRouteFeatures(api, provider.features, route.features) });
-}
-
 /** The transport package the row's server speaks; `undefined` for a row with no route on a wire that takes one.
  *  Dialect is a property of the wire's transport (`WIRE_DEFS[wire].takesDialect`), so only such a route carries one. */
 export function providerDialect(provider: ProviderDef): Dialect | undefined {
@@ -297,4 +255,22 @@ export function providerTasks(provider: ProviderDef): readonly Task[] {
     }
   }
   return tasks;
+}
+
+/** The key of the row's leading route and api: where a draft, which pins no api, reads its list. Like {@link routeKeysOf}
+ *  it folds the row layers only, since a draft has no detected server or declaration yet. */
+export function leadingRouteKey(provider: ProviderDef): RouteKey {
+  const route = primaryRoute(provider);
+  const api = route.apis[0] ?? null;
+  return routeKeyOf({ provider: provider.id, wire: route.wire, api, path: route.path, features: foldRouteFeatures(api, provider.features, route.features) });
+}
+
+const providerDefinitionKeySchema = brandedId("ProviderDefinitionKey");
+
+/** The one spelling of a definition's identity, which the owner's provider claim hashes and a plugin upgrade compares.
+ *  Object keys are sorted at every depth, because a record leaf (`samplerKeys`, a price's `inputByModality`) keeps the
+ *  order its author wrote, and a reordered release is the same provider; route and list order stay part of the
+ *  definition. */
+export function providerDefinitionKey(def: ProviderDef): ProviderDefinitionKey {
+  return providerDefinitionKeySchema.parse(stableStringify(def));
 }

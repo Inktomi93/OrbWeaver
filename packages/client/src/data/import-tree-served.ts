@@ -3,7 +3,7 @@
 // own framing: a fixed part once, and each file's part as the file joins it.
 
 import type { PersonaCollision } from "@orb/contracts/import";
-import { treeUploadFixedFramingBytes, treeUploadPartFramingBytes } from "@orb/contracts/import";
+import { treeUploadFixedFramingBytes, treeUploadPartFramingBytes } from "#lib";
 import { relativePathOf, reviewTreePersonas } from "./import-tree.ts";
 import type { TreeImportCaps, TreeImportPlan } from "./import-tree-plan.ts";
 import { plannedFiles, planTreeImport } from "./import-tree-plan.ts";

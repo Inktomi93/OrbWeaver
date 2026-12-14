@@ -4,12 +4,6 @@
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { z } from "zod";
 
-/** The most words one editor read may ask about; the editor sends one bias list at a time. */
-export const TOKENIZE_WORDS_MAX = 64;
-
-/** The longest word or phrase one lookup takes; a bias phrase is a few tokens, never a passage. */
-export const TOKENIZE_WORD_CHARS_MAX = 64;
-
 const wordTokensSchema = z.discriminatedUnion("ok", [
   z.strictObject({ ok: z.literal(true), word: z.string(), ids: z.array(z.int().nonnegative()), pieces: z.array(z.string()).optional() }),
   z.strictObject({ ok: z.literal(false), word: z.string(), reason: z.string() }),
@@ -20,9 +14,6 @@ export type WordTokens = z.infer<typeof wordTokensSchema>;
  *  entries only where it does), and each asked word's tokens. An empty word list asks only the first. */
 export const tokenizeResultSchema = z.strictObject({ available: z.boolean(), words: z.array(wordTokensSchema) });
 export type TokenizeResult = z.infer<typeof tokenizeResultSchema>;
-
-/** A logit-bias key that names a token id rather than a word. */
-export const TOKEN_ID_KEY = /^\d+$/u;
 
 /** Why a route cannot measure its tokens, each a fact the route states or lacks. */
 export const UNMEASURED_CAUSES = ["no-tokenize-endpoint", "no-server-url"] as const;

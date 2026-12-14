@@ -4,16 +4,15 @@
 
 import { CURSOR_SORT_MISMATCH_OP_CODE } from "@orb/contracts/character";
 import type { BrowseCharacter, BrowseCharactersPage, BrowseCursor, BrowseSort, CharacterFacets, FacetCount } from "@orb/contracts/discovery";
-import { BROWSE_DEFAULT_LIMIT } from "@orb/contracts/discovery";
 import type { Db } from "@orb/db";
 import { assets, characterSummaries, characters } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { and, asc, desc, eq, gt, isNotNull, lt, ne, or, sql } from "drizzle-orm";
 import type { BrowseFilter } from "../contract/params.ts";
-
 import type { DiscoveryContext, DiscoveryService } from "../contract/service.ts";
 import { ownedRealCharacters } from "../persistence/character-scope.ts";
+import { BROWSE_DEFAULT_LIMIT } from "../substrate/index.ts";
 
 // KEYSET, NOT A CEILING (A8). This verb used to answer one array capped
 // at 200 and call the truncation deliberate, on the reasoning that "the row set is a browse page, not a

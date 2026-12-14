@@ -27,12 +27,6 @@ export const importWindowSchema = storedImportWindowSchema.refine(
   "an import window ends at or after it starts",
 ) satisfies z.ZodType<ImportWindow>;
 
-/** The span covering both windows. Two imports' spans merge into one offer; any other chat the same owner imported
- *  in between is in scope too, which is the owner's own library. */
-export function mergeImportWindows(a: ImportWindow, b: ImportWindow): ImportWindow {
-  return { from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) };
-}
-
 /** memory-backfill: `importWindow` narrows the sweep to the chats an import wrote, intersected with the row's
  *  enumeration scope (absent = every chat in scope); the sweep never widens. `segmentsOnly` builds the free
  *  verbatim-segment embeddings and no digest, so it makes no Utility-model call: an import enqueues that pass

@@ -2,11 +2,11 @@
 // write for one event is a no-op. The newest row is the user's cooldown clock. A line is read only for the Den.
 
 import type { BuddyEvent, BuddyReactionSource, BuddyReactionView } from "@orb/contracts/buddy";
-import { BUDDY_REACTION_HISTORY_MAX } from "@orb/contracts/buddy";
 import type { Db } from "@orb/db";
 import { buddyReactions } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
 import { and, desc, eq, notInArray, sql } from "drizzle-orm";
+import { BUDDY_REACTION_HISTORY_MAX } from "../codec/index.ts";
 
 // Two reactions at one instant (a failure that skips the cooldown) read newest-written first.
 const WRITE_ORDER = sql`rowid`;

@@ -169,12 +169,6 @@ export const groupConfigSchema = z.discriminatedUnion("output", [
 ]);
 export type GroupConfig = z.infer<typeof groupConfigSchema>;
 
-/** The output names a person reads, beside {@link GROUP_POLICY_LABELS}. */
-export const GROUP_OUTPUT_LABELS: Record<GroupConfig["output"], string> = {
-  "per-speaker": "Per-speaker",
-  narrator: "Narrator",
-};
-
 /** Keys a STORED group blob may still carry from a retired field (above: `groupCharacterId`). Finite and
  *  non-growing BY CONSTRUCTION — every WRITE door refuses a retired key against the strict arms, so the only
  *  way one exists is that it was written before the retirement. */

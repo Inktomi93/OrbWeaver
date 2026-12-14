@@ -32,6 +32,7 @@ export { cardTokenSize } from "./substrate/card-tokens.ts";
 export { buildCardEmbedText } from "./substrate/embed-text.ts";
 // rpg promotion recovers from a handle-uniqueness refusal through this, injected at the composition root.
 export { isCharacterHandleConflict } from "./substrate/handle-conflict.ts";
+export { characterAvatarNamesInputSchema, generatedGreetingSchema, listCharacterTagGroupsResultSchema } from "./substrate/index.ts";
 export { createEmbeddableCardText } from "./verbs/embeddable-card-text.ts";
 export { createGalleryCharacterOps } from "./verbs/gallery-character-ops.ts";
 export { createGreetingCompletion, createGreetingTemplate } from "./verbs/greeting-ops.ts";

@@ -1,6 +1,6 @@
 // A turn may survive a missing or rebuilding index, never an unrelated query/provider failure.
 
-import type { RetrievalDegrade } from "@orb/contracts/search";
+import type { RetrievalDegrade } from "#src/ports/search.ts";
 import { SEARCH_NO_SPACE, SEARCH_SPACE_INDEXING, SEARCH_SPACE_REINDEXING, SearchError } from "../contract/errors.ts";
 
 function isSpaceRefusal(err: unknown): boolean {

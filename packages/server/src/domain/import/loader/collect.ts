@@ -10,7 +10,7 @@
 import { characterHandleSchema, deriveCharacterHandle } from "@orb/contracts/character";
 import { DATABANK_NAME_MAX } from "@orb/contracts/databank";
 import type { ImportDirectory, ImportFieldNote, ImportFsPort, StProfileHandledEntry } from "@orb/contracts/import";
-import { chatDirCardCandidates, ST_DATABANK_PLANE, ST_GALLERY_PLANE, ST_SETTINGS_FILE, ST_USER_DIR, stProfileEntryDisposition } from "@orb/contracts/import";
+import { chatDirCardCandidates, ST_SETTINGS_FILE, ST_USER_DIR, stProfileEntryDisposition } from "@orb/contracts/import";
 import { THEME_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { RegexScriptCard } from "@orb/contracts/regex";
 import { ASSET_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
@@ -42,6 +42,7 @@ import { ST_BACKGROUND_DIR } from "../substrate/background.ts";
 import { importFileHash, parseCardPng, parsedCardImportHash, parsedCardTextHash } from "../substrate/card.ts";
 import { stGalleryFolders } from "../substrate/gallery.ts";
 import { parseStGroupFile } from "../substrate/group.ts";
+import { ST_DATABANK_PLANE, ST_GALLERY_PLANE } from "../substrate/index.ts";
 import { stMediaMime, stMediaName } from "../substrate/media.ts";
 import { parseStPersonas } from "../substrate/persona.ts";
 import { parseStPresetFile, parseStSettingsPreset, ST_PRESET_DIR, ST_PRESET_SETTINGS_KEY } from "../substrate/preset.ts";

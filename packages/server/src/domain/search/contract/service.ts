@@ -1,5 +1,5 @@
-import type { HistoryFloorSeq, ResolveViewerVisibility } from "@orb/contracts/chat";
-import type { EmbeddingConnectionFacts, EmbeddingTask, ResolveEmbeddingConnectionOp } from "@orb/contracts/embeddings";
+import type { HistoryFloorSeq } from "@orb/contracts/chat";
+import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import type { ImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, RoleClients, RoleClientsFor } from "@orb/contracts/role-clients";
 import type {
@@ -9,8 +9,6 @@ import type {
   DocumentSearchParams,
   FieldSearchResult,
   ImageSearchHit,
-  ResolveActiveDocumentIdsOp,
-  ResolveCorpusSourceState,
   SearchCorpusHitsOp,
   SearchDigestHitsOp,
   SearchDocumentsOp,
@@ -18,8 +16,6 @@ import type {
   SearchSpaceStatus,
   SearchSuggestion,
   SimilarArtHit,
-  SimilarCharactersOp,
-  Tier0RangeOp,
   UnifiedSearchResult,
 } from "@orb/contracts/search";
 import type { ReadOnlyDb } from "@orb/db";
@@ -27,6 +23,9 @@ import type { AdmittedFunder, EmbedGenerationId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { SQL } from "drizzle-orm";
 import type { Logger } from "#foundation/observability";
+import type { EmbeddingConnectionFacts, ResolveEmbeddingConnectionOp } from "#src/ports/embeddings.needs.ts";
+import type { ResolveActiveDocumentIdsOp, ResolveViewerVisibility } from "#src/ports/search.needs.ts";
+import type { ResolveCorpusSourceState, SimilarCharactersOp, Tier0RangeOp } from "#src/ports/search.ts";
 import type { FieldIndexCache } from "./field-index.ts";
 import type {
   DiscoverParams,

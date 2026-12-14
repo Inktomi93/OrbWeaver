@@ -15,7 +15,7 @@
 import type { AnthropicLanguageModelOptions, AnthropicSystemMessageProviderOptions } from "@ai-sdk/anthropic";
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { GenerationCapability } from "@orb/contracts/inference";
-import { acceptsTurnScopedSystem, reasoningUsageOf, WARNING_CODE, WIRE } from "@orb/contracts/inference";
+import { reasoningUsageOf, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { IntentEffortLevel } from "@orb/contracts/preset";
 import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -75,6 +75,7 @@ import { isJsonObject } from "#src/contract/wire.ts";
 import { PROVIDER_OPTIONS_KEY } from "#src/contract/wire-vocabulary.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { composeAskOf, composeRefusalError, composeTurn, floorHistoryOf } from "#src/plan/compose.ts";
+import { acceptsTurnScopedSystem } from "#src/plan/reads.ts";
 import { ANTHROPIC_OFF_THINKING } from "#src/plan/reasoning.ts";
 import type { SpelledSampling } from "#src/plan/sampling.ts";
 import { spellSampling } from "#src/plan/sampling.ts";

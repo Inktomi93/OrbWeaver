@@ -23,7 +23,6 @@
 //   5. Dedupe, then cap — `maxSpeakers` (optional) truncates the ordered result; default = all activated.
 
 import type { GroupConfig, SpeakerRef } from "@orb/contracts/chat";
-import { speakerKey } from "@orb/contracts/chat";
 import type { CharacterId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { AddressCandidate, LineAddress } from "@orb/kit/speaker-address";
@@ -31,6 +30,7 @@ import { addressedGroups as kitAddressedGroups, nameMentionsOf } from "@orb/kit/
 import { NAME_END_BOUNDARY } from "@orb/kit/speaker-label";
 import type { ArbiterCandidate, SpeakerCandidate, TranscriptLine } from "../contract/arbitration.ts";
 import { isArbiterEligible } from "../substrate/participant-actor.ts";
+import { speakerKey } from "../substrate/participants.ts";
 
 /** The arbitration inputs (file-local — callers pass a literal). */
 interface SelectSpeakersParams {

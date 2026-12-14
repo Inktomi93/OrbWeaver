@@ -3,6 +3,7 @@ import {
   CHAT_PLUGINS_TAB_LABEL,
   contextPaneLabel,
   contextToggleLabel,
+  DEFAULT_APPEARANCE_SETTINGS,
   DETAILS_PANEL_NOUN,
   DIALOG_VERBS,
   MESSAGE_TOOLS_LABEL,
@@ -11,7 +12,7 @@ import {
   SIDECAR_PANELS_NOUN,
 } from "@orb/client/lib";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import type { TrpcRecorder } from "@orb/testkit/ct";
 import { createShellAmbientReads, ROOM_PROCEDURES, routeTrpc, SECTION_LABELS, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

@@ -1,0 +1,4 @@
+{"moves": [
+  {"row": "packages/contracts/src/inference/reads.ts:rolesRead", "to": "packages/inference/src/roles/reads.ts"},
+  {"row": "packages/contracts/src/inference/reads.ts:planRead", "to": "packages/inference/src/plan/reads.ts"}
+]}

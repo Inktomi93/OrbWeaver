@@ -16,24 +16,31 @@ export interface LensVisitor<C> extends FileVisitor {
   readonly done: () => C;
 }
 
+/** The run a walk rides: `watched` runs a step as a named phase, which the run's heartbeat shows. */
+export interface WalkRun {
+  readonly watched: <R>(name: string, work: () => R) => R;
+  /** Show `read`'s text as `name` on every heartbeat: a place a counter cannot carry. */
+  readonly noted: (name: string, read: () => string) => void;
+}
+
 /** A walk a lens rides: the build's walk where one runs, else a walk of its own over the merged program's files. */
 export interface AnyWalk {
-  readonly begin: (run: object, world: NativeWorld) => FileVisitor;
+  readonly begin: (run: WalkRun, world: NativeWorld) => FileVisitor;
 }
 
 /** What one lens keeps from the walk, read back by the run that began it. A walk has one visitor per run, so sessions
  *  running side by side keep their own. */
 export class LensWalk<C> implements AnyWalk {
-  readonly #start: (world: NativeWorld) => LensVisitor<C>;
+  readonly #start: (world: NativeWorld, run: WalkRun) => LensVisitor<C>;
   readonly #visitors = new WeakMap<object, LensVisitor<C>>();
   readonly #kept = new WeakMap<object, { readonly value: C }>();
 
-  constructor(start: (world: NativeWorld) => LensVisitor<C>) {
+  constructor(start: (world: NativeWorld, run: WalkRun) => LensVisitor<C>) {
     this.#start = start;
   }
 
-  begin(run: object, world: NativeWorld): FileVisitor {
-    const visitor = this.#start(world);
+  begin(run: WalkRun, world: NativeWorld): FileVisitor {
+    const visitor = this.#start(world, run);
     this.#visitors.set(run, visitor);
     return visitor;
   }

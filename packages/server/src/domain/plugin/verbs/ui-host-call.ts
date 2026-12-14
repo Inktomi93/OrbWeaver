@@ -39,13 +39,15 @@
 // server guest, so there is exactly one implementation of each and this file cannot drift from it.
 
 import type { UiProxyableHostFunction } from "@orb/contracts/plugin";
-import { HOST_FUNCTION_CAPABILITY, isUiProxyableHostFunction, PLUGIN_UI_HOST_CALL_CODES, PLUGIN_UI_HOST_CALL_RESULT_MAX_BYTES } from "@orb/contracts/plugin";
+import { HOST_FUNCTION_CAPABILITY, PLUGIN_UI_HOST_CALL_CODES } from "@orb/contracts/plugin";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { PluginNotFoundError, PluginUiHostCallRefusedError } from "../contract/errors.ts";
 import type { UiHostCallParams } from "../contract/params.ts";
 import type { PluginContext, PluginService } from "../contract/service.ts";
 import { getById } from "../persistence/plugins.ts";
 import { buildPluginBridge } from "../substrate/bridge.ts";
+import { isUiProxyableHostFunction } from "../substrate/host-v1.ts";
+import { PLUGIN_UI_HOST_CALL_RESULT_MAX_BYTES } from "../substrate/ui.ts";
 import { runUiHostCall } from "../substrate/ui-host-dispatch.ts";
 
 /** Gates 1-5, in order, returning the row + the narrowed function name once every one has passed. Extracted so

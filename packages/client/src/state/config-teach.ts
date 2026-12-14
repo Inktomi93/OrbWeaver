@@ -10,8 +10,9 @@
 // a build failure, never a silent null door).
 
 import type { CatalogSettingRef } from "@orb/contracts/settings-catalog";
-import { CONFIG_CATALOG, catalogTeachingGaps, isConfigGroupId } from "@orb/contracts/settings-catalog";
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { ContributorRegistry } from "#lib";
+import { catalogTeachingGaps, isConfigGroupId } from "#lib";
 import type { SettingTeach } from "./config-group-registry.ts";
 import { isTeachNone } from "./config-group-registry.ts";
 import type { ConfigSectionContribution } from "./config-section-registry.ts";

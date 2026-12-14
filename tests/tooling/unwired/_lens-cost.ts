@@ -362,8 +362,8 @@ export function settledTree(copies: number): Readonly<Record<string, string>> {
   return { ...scaledLensTree(copies), ...Object.fromEntries(products.map((product, at) => [`${product}src/settled.ts`, settledFile(at)])) };
 }
 
-// The dom scan's end line: its rounds among its fields.
-const DOM_SCAN_LINE = new RegExp(`^${WATCH} scan dom end .*\\brounds=(\\d+)\\b`, "v");
+// The dom scan's end line: the scan's own rounds, its first `rounds=` field; a held gauge after it carries its own.
+const DOM_SCAN_LINE = new RegExp(`^${WATCH} scan dom end .*? rounds=(\\d+)\\b`, "v");
 
 /** The rounds the dom scan asks over the tree at `root`, read off its watch line. */
 export async function domRounds(root: string, profileDir: string): Promise<number> {

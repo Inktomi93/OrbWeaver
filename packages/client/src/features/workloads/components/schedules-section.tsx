@@ -19,7 +19,6 @@
 // retired pane surface used to hand down as props) and its own suspense boundary.
 
 import { userRoleSatisfies } from "@orb/contracts/identity";
-import { WORKLOAD_RUN_ACCOUNT_REFUSAL_SENTENCES } from "@orb/contracts/workloads";
 import { Badge } from "@orb/ui/badge";
 import { Button } from "@orb/ui/button";
 import { EmptyState } from "@orb/ui/empty-state";
@@ -35,6 +34,7 @@ import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useGatedQuery, useInvalidation, useSuspenseQueries, useTRPC } from "#data";
 import { DIALOG_VERBS, testId, timeLib } from "#lib";
 import { useDeleteSchedule, useSetScheduleEnabled } from "../hooks/use-workload-mutations.ts";
+import { WORKLOAD_RUN_ACCOUNT_REFUSAL_SENTENCES } from "../lib/admission.ts";
 import { OTHERS_CONTROLS_HIDDEN_TEXT } from "../lib/workloads-failure-copy.ts";
 import { UNRESOLVED_OWNER_HANDLE, viewerActsOnRow, WORKLOAD_KIND_LABELS } from "../lib/workloads-model.ts";
 import { SCHEDULE_DELETE_CONFIRM_NAME, SCHEDULE_NEW_NAME, scheduleLastRunLine, scheduleNextRunLine, WORKLOAD_BULK_BADGE } from "../lib/workloads-names.ts";

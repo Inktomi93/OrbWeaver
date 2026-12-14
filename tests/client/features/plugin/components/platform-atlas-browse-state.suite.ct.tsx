@@ -1,7 +1,8 @@
 // These cases render the installed guest's publications, not a reconstructed Atlas view. Remounts read
 // settled server state; continuous cross-device socket delivery and HTTP authentication are separate proofs.
 import { spawn } from "node:child_process";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { PluginId } from "@orb/kit/ids";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";

@@ -5,7 +5,6 @@
 // A sleeping server on a row whose folded `features.sleep` is set reads available, because it wakes on the turn; without
 // that feature a sleeping server is down.
 
-import { revokedKeyCause } from "@orb/contracts/credentials";
 import type { SendAvailability, UnavailableCause, Wire } from "@orb/contracts/inference";
 import { canFund, WIRE_DEFS } from "@orb/contracts/inference";
 import { DomainNoCredentialError } from "@orb/kit/errors";
@@ -17,6 +16,7 @@ import type { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { LocalLightModelCache, ReachabilityProbe } from "../contract/runtime.ts";
 import type { ResolveArgs, ResolverContext } from "../contract/task-resolution.ts";
+import { revokedKeyCause } from "./credentials.ts";
 import { isResolveRefusal, isUnservedDtype, NoConnectionError, resolveTask } from "./resolve-task.ts";
 import { NoServerUrlError } from "./route-address.ts";
 

@@ -4,7 +4,6 @@
 // @subject packages/server/src/domain/character/persistence/plugin-card-data.ts
 
 import { createCharacterSchema, PLUGIN_CARD_DATA_WRITES } from "@orb/contracts/character";
-import { pluginCardStateKey } from "@orb/contracts/plugin";
 import { characters } from "@orb/db";
 import { databaseHandle } from "@orb/db/wiring-driver";
 import type { CharacterId } from "@orb/kit/ids";
@@ -13,6 +12,7 @@ import { readPluginCardData, writePluginCardData } from "@orb/server/domain/char
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { eq, sql } from "drizzle-orm";
+import { pluginCardStateKey } from "#server/domain/character/substrate/registrations.ts";
 
 const [WRITTEN, ABSENT, UNWRITABLE] = PLUGIN_CARD_DATA_WRITES;
 // Past the depth the database's JSON functions accept.

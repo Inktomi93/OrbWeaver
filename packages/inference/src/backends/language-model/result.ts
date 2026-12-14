@@ -15,16 +15,7 @@ import type {
   ReasoningItemOrigin,
   ResponseCache,
 } from "@orb/contracts/inference";
-import {
-  cacheMinTokensOf,
-  estimatedCostOf,
-  foldNestedUsage,
-  foldTokenUsage,
-  reasoningItemOriginOf,
-  routeOriginOf,
-  unpricedCost,
-  WARNING_CODE,
-} from "@orb/contracts/inference";
+import { cacheMinTokensOf, estimatedCostOf, reasoningItemOriginOf, routeOriginOf, unpricedCost, WARNING_CODE } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import type { InferenceTurnId, ModelId } from "@orb/kit/ids";
 import { z } from "zod";
@@ -47,6 +38,7 @@ import type { ChosenAxes } from "#src/contract/compose.ts";
 import type { CallApi, ProviderLogger } from "#src/contract/http.ts";
 import type { SentIntent } from "#src/contract/words.ts";
 import { adjustedKnobOf } from "#src/plan/sampling.ts";
+import { foldNestedUsage, foldTokenUsage } from "#src/plan/usage.ts";
 import type { ResultContext } from "./contract.ts";
 import { cutCallLabel } from "./stream.ts";
 

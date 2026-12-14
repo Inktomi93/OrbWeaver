@@ -27,11 +27,9 @@ import {
   BUDDY_STATS,
   buddyAskArgumentsSchema,
   buddyBashResultSchema,
-  buddyLinkedSettingSchema,
 } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
-import { isConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { BuddyFailedCheck, WorkloadStatus } from "@orb/contracts/workloads";
 import type { BuddyBranchId, BuddyDraftId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -40,6 +38,8 @@ import type { CozyPixelIllustration } from "@orb/ui/cozy-pixel";
 import type { LogLine } from "@orb/ui/log-viewer";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
+import { isConfigGroupId } from "#lib";
+import { buddyLinkedSettingSchema } from "./buddy.ts";
 import type { DenAwayNews } from "./buddy-copy.ts";
 import {
   BUDDY_HOST,

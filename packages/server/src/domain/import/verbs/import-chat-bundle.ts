@@ -32,15 +32,7 @@
 // than no room, and the outcome still reports `ok`.
 
 import { assetIdSchema } from "@orb/contracts/assets";
-import type {
-  BulkImportChatInput,
-  BulkImportMessageInput,
-  ContentSignatures,
-  ImportedChatRemap,
-  ImportedMemoryStrike,
-  OwnedCharacter,
-  VariantMetadata,
-} from "@orb/contracts/chat";
+import type { BulkImportMessageInput, ContentSignatures, ImportedChatRemap, VariantMetadata } from "@orb/contracts/chat";
 import type { PortableFile } from "@orb/contracts/portability";
 import { CHAT_BUNDLE_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { RpgPortableGame } from "@orb/contracts/rpg";
@@ -52,6 +44,7 @@ import type { PortableChat, PortableChatVariant, PortableRpgGame } from "#domain
 import { parseChatBundleFile } from "#domain/chat/codec";
 import { sha256Hex } from "#primitives/content-hash";
 import { portableParseError } from "#primitives/serde/lib";
+import type { BulkImportChatInput, ImportedMemoryStrike, OwnedCharacter } from "#src/ports/chat.ts";
 import type { CardIdentityHashes, RestoredSeat } from "../contract/identity.ts";
 import type { ImportChatFileOutcome } from "../contract/results.ts";
 import type { ImportContext, ImportProfileDeps, ImportService } from "../contract/service.ts";

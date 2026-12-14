@@ -6,12 +6,10 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { CardImportResult, ImportPreview, ImportPreviewKind, PersonaCollisionChoices, StExportReport } from "@orb/contracts/import";
 import {
   cardImportResultSchema,
-  encodePersonaCollisionChoices,
   importStartedSchema,
   PERSONA_COLLISION_FIELD,
   ST_SETTINGS_FILE,
   stExportReportSchema,
-  stProfileExportPath,
   TREE_DRY_RUN_FIELD,
   TREE_DRY_RUN_VALUE,
   TREE_FILE_FIELD,
@@ -27,6 +25,8 @@ import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/
 import { createServerHarness, makeAssetBytes, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
 import { sql } from "drizzle-orm";
 import { unzipSync } from "fflate";
+import { encodePersonaCollisionChoices } from "#contracts/import/persona-collision.ts";
+import { stProfileExportPath } from "#contracts/import/st-export.ts";
 import { CSRF_HEADERS } from "../../../entry/http/_body-limit-inputs.ts";
 
 const WRAPPER = "default-user";

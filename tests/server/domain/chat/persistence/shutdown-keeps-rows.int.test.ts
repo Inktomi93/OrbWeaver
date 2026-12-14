@@ -63,3 +63,29 @@ test("a shutdown after streamed text keeps it as the reply, marked shutdown and 
   expect(types.indexOf("messageCommitted")).toBeLessThan(types.indexOf("turnAborted"));
   expect(events.filter((event) => event.type === "turnAborted")).toMatchObject([{ reason: SHUTDOWN }]);
 });
+
+test("a turn run under detached work, as an automation or plugin turn is, keeps its streamed text when a shutdown cuts it", async () => {
+  using held = await freshHeldDb();
+  const partial = corePartialReply([coreFrame({ choices: [{ delta: { content: KEPT } }] })]);
+  await using h = await coreHttpRoom([partial.respond], { server: { db: held.db } });
+  const seen = Promise.withResolvers<void>();
+  using subscription = new DisposableStack();
+  subscription.defer(
+    h.root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
+      if (event.chatId === h.chatId && event.type === "delta" && event.delta.kind === "text" && event.delta.text.includes(KEPT)) {
+        seen.resolve();
+      }
+    }),
+  );
+  const outcome = Promise.withResolvers<Awaited<ReturnType<typeof h.root.services.chat.send>>>();
+  // The automation trigger and a plugin's requested turn both await the turn inside the root's detached work.
+  h.root.app.supervise("shutdown-turn", "test.detached-turn", {}, () =>
+    h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Tell me what you see." }).then(outcome.resolve, outcome.reject),
+  );
+  await seen.promise;
+  await h[Symbol.asyncDispose]();
+  expect(await outcome.promise).toMatchObject({ aborted: true, abortReason: SHUTDOWN });
+  expect(await held.db.select().from(messageVariants).where(eq(messageVariants.content, KEPT))).toMatchObject([
+    { content: KEPT, finishReason: null, terminalReason: SHUTDOWN },
+  ]);
+});

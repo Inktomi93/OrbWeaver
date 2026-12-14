@@ -2,8 +2,9 @@
 // Resolved principals carry ownership; verbs scope by principal.userId.
 
 import type { Principal } from "@orb/contracts/identity";
-import type { CreatePersonaInput, IncomingPersona, UpdatePersonaInput } from "@orb/contracts/persona";
+import type { CreatePersonaInput, UpdatePersonaInput } from "@orb/contracts/persona";
 import type { CharacterId, ChatId, PersonaId } from "@orb/kit/ids";
+import type { IncomingPersona } from "#src/ports/persona.ts";
 
 interface PersonaActorParams {
   readonly principal: Principal;

@@ -3,10 +3,10 @@
 // the injected `embeddings.writeHubScores` seam — discovery computes the values, embeddings owns the write.
 // OWNER-SCOPED always: csls never compares one owner's vectors against another's.
 
-import type { HubScoreUpdate, VectorTable } from "@orb/contracts/embeddings";
 import type { EveryOwnerRun, WorkloadRunScope } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import type { UserId } from "@orb/kit/ids";
+import type { HubScoreUpdate, VectorTable } from "#src/ports/embeddings.ts";
 import type { ComputeHubScoresOptions } from "../contract/params.ts";
 import type { HubStats, HubVector } from "../contract/results.ts";
 import type { ComputeHubScoresDeps, DiscoveryContext, DiscoveryService } from "../contract/service.ts";

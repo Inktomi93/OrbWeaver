@@ -91,6 +91,25 @@ test("a class selector no product string writes is reported; a sealed, dependenc
   expect(report.buckets["css-class-owner-css-only"]).toEqual([`${SHEET}:.shell-grid`]);
 });
 
+// The dependency read ends only once every unwritten name is spelled: each of two packages spells one name, so a read
+// that stops a name early leaves the second package's name reported.
+test("each name some dependency spells is kept, however many dependency files spell them", TIMEOUT, async ({ plantedTree }) => {
+  const libs = (packages: readonly string[]): Record<string, string> =>
+    Object.fromEntries(
+      packages.flatMap((name) => [
+        [`packages/a/node_modules/${name}-lib/package.json`, JSON.stringify({ name: `${name}-lib`, main: "index.js" })],
+        [`packages/a/node_modules/${name}-lib/index.js`, `export const skin = "${name}-skin";`],
+      ]),
+    );
+  const sheet = { [SHEET]: ".first-skin { color: red; } .second-skin { color: red; }" };
+  const both = await dom(plantedTree, { ...sheet, ...libs(["first", "second"]) });
+  expect(both.buckets["css-class-unwritten"]).toEqual([]);
+  expect(both.counts.dependencyFiles).toBe(2);
+  // the control: with the second package gone, its name is reported
+  const one = await dom(plantedTree, { ...sheet, ...libs(["first"]) });
+  expect(one.buckets["css-class-unwritten"]).toEqual([`${SHEET}:.second-skin`]);
+});
+
 test("an attribute selector is written through a constant, an import, a table, a list, a template head and a parameter", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, {
     [SHEET]: [
@@ -593,6 +612,44 @@ test("a name reached by many routes is answered once per position, so a diamond 
   expect(report.counts.steps).toBeLessThan(levels * STEPS_PER_LEVEL);
 });
 
+// `copies` cliques of `width` wrappers that each return a call of every other, each clique reaching the next through two
+// call sites, a diamond; the last returns the name. Each wrapper is reached again through every call site of its clique,
+// so a walk that walks a call afresh per entering call walks every route through a clique.
+function cliqueTree(copies: number, width: number): Record<string, string> {
+  const wrappers = Array.from({ length: width }, (_, at) => `w${String(at)}x`);
+  const clique = (copy: number): readonly string[] =>
+    wrappers.map((name, at) => {
+      const others = wrappers.filter((other) => other !== name).map((other) => `${other}${String(copy)}(n - 1)`);
+      const next = copy + 1 < copies ? `w0x${String(copy + 1)}(n)` : '"data-clique-seed"';
+      const onward = at < 2 ? [next] : [];
+      return `function ${name}${String(copy)}(n: number): string { return n > 0 ? ${[...others, ...onward].join(" || ")} : "data-clique-seed"; }`;
+    });
+  return {
+    [SHEET]: "[data-clique-seed] { color: red; } [data-clique-dead] { color: red; }",
+    [`${GRAPH_SOURCE}/cliques.ts`]: [
+      'import type { El } from "./el.ts";',
+      ...Array.from({ length: copies }, (_, copy) => clique(copy)).flat(),
+      'export const stamp = (el: El): void => { el.setAttribute(w0x0(3), ""); };',
+    ].join("\n"),
+  };
+}
+
+// The steps of a clique tree's walk, with the control that its name reached the stamp.
+async function cliqueSteps(plantedTree: (tree: Record<string, string>) => Promise<string>, copies: number, width: number): Promise<number> {
+  const report = await dom(plantedTree, cliqueTree(copies, width));
+  expect(placed(report.unresolved)).toEqual([]);
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-clique-dead]`]);
+  return report.counts.steps;
+}
+
+test("dense cliques of wrappers cost the walk steps linear in their call sites and in their copies", TIMEOUT, async ({ plantedTree }) => {
+  const sites = (width: number): number => width * (width - 1);
+  const [narrow, wide, twice] = [await cliqueSteps(plantedTree, 1, 4), await cliqueSteps(plantedTree, 1, 6), await cliqueSteps(plantedTree, 2, 4)];
+  // the steps per call site hold as the clique widens; a walk of every route grows them with the routes
+  expect(wide / sites(6)).toBeLessThanOrEqual((narrow / sites(4)) * 1.5);
+  expect(twice).toBeLessThanOrEqual(narrow * 2 + STEPS_PER_LEVEL);
+});
+
 test("a dependency writes a name only as a whole string, a whole class token or a dataset member", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, {
     [SHEET]: [
@@ -904,8 +961,9 @@ test("a typed write's own value literals are reached and hide no dead row", TIME
   expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-panel]`]);
 });
 
-// `g` calls itself with a longer name. The site-name ask on `k` runs first and leaves `k`'s answer partial, since its
-// cycle runs through `x`, which the ask opened from outside; the later test-id ask on `x` must still hold both names.
+// `g` calls itself with a longer name: the argument `k` and the template's `x` read each other, one set of answers
+// settled in two rounds, so each holds the names one trip around the set builds. The site-name ask on `k` runs first;
+// the later test-id ask on `x` reads the set it settled and still holds both names.
 const RECURSIVE = (name: string, written: string): Record<string, string> => ({
   [`${GRAPH_SOURCE}/cyc.tsx`]: [
     'import type { El } from "./el.ts";',
@@ -921,14 +979,14 @@ const RECURSIVE = (name: string, written: string): Record<string, string> => ({
   ].join("\n"),
 });
 
-test("an answer one ask left partial is never another ask's answer", TIMEOUT, async ({ plantedTree }) => {
+test("an ask that reads a cycle another ask settled holds every name the cycle hands it", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, RECURSIVE("k", "x"));
   expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=seed ${GRAPH_SOURCE}/cyc.tsx:6`, `data-testid=seed-pre ${GRAPH_SOURCE}/cyc.tsx:6`]);
 });
 
-// The site-name ask on `x` keeps `x`'s answer for later asks. The test-id ask on `k` opens `k`, which `x`'s cycle runs
-// through, so it walks `x` afresh and cuts where a first ask would: `k` holds `seed-pre` alone, whichever ask ran first.
-test("an ask inside a kept answer's cycle walks it afresh, so its answer does not depend on ask order", TIMEOUT, async ({ plantedTree }) => {
+// The site-name ask on `x` settles the cycle first. The test-id ask on `k` reads the template of the settled `x`:
+// `k` holds `seed-pre` alone, as it does when no ask ran before it.
+test("an answer a cycle settles does not depend on the ask that entered the cycle first", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, RECURSIVE("x", "k"));
   expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=seed-pre ${GRAPH_SOURCE}/cyc.tsx:6`]);
   // the control: with no earlier ask the same answer
@@ -988,9 +1046,9 @@ test("a test id's answer does not depend on the asks before it, within an ask or
 });
 
 // `pick` is reached through two call sites, the second while the first's parameter is open at a shorter position: a
-// second call site is no recursion, so it is walked and its value held. The control: `deep` re-enters itself through one
-// call site, and its walk still ends.
-test("a function reached again through another call site is walked, and real recursion still ends", TIMEOUT, async ({ plantedTree }) => {
+// position that grew through another call site is no recursion, so it is walked and its value held. The control: `deep`
+// re-enters itself through one call site, and its walk still ends.
+test("a function reached again through another call site holds both sites' values, and real recursion still ends", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, {
     [`${GRAPH_SOURCE}/sites.tsx`]: [
       "function pick(v: any): any { return v; }",
@@ -1008,10 +1066,10 @@ test("a function reached again through another call site is walked, and real rec
   ]);
 });
 
-// `b`'s initializer is first reached through `g(k, on)`'s argument while `k`'s frame is open, so its answer is cut
-// against that frame. The template reaches the same node after the frame closed: a cut answer of a context that is gone
-// is walked afresh, so the branch order of `pick` decides nothing.
-test("a partial answer whose cut context closed is walked afresh, in either branch order", TIMEOUT, async ({ plantedTree }) => {
+// `b`'s initializer is first reached through `g(k, on)`'s argument, inside the cycle `k` and `b` close. The template
+// reaches the same node from outside the cycle: the cycle settles as one set before either reads it, so the branch
+// order of `pick` decides nothing.
+test("a cycle's answers hold every name it hands round, in either branch order", TIMEOUT, async ({ plantedTree }) => {
   const shared = (value: string): string =>
     [
       "export function g(x: string, on: boolean): unknown {",
@@ -1035,4 +1093,380 @@ test("a partial answer whose cut context closed is walked afresh, in either bran
     `data-testid=seed ${GRAPH_SOURCE}/shared.tsx:6`,
     `data-testid=seed-s ${GRAPH_SOURCE}/shared.tsx:6`,
   ]);
+});
+
+// `b` holds `seed` and, round the cycle `x`, `k` and `b` close, `kay`. The branch order of `pick` decides where the
+// walk enters the cycle and so which text a round reaches first. A settled answer keeps one order of its texts, so the
+// cycle's alternatives spell `{kay|seed}` in both; only `pick`'s own branches keep their source order.
+test("a settled answer's texts spell a name the same whichever branch enters its set first", TIMEOUT, async ({ plantedTree }) => {
+  const spelled = async (pick: string): Promise<readonly string[]> => {
+    const report = await dom(plantedTree, {
+      [`${GRAPH_SOURCE}/shared.ts`]: [
+        'import type { El } from "./el.ts";',
+        "declare const el0: El;",
+        "export function g(x: string, on: boolean, el: El): void {",
+        "  const b = x;",
+        '  const k = b || "kay";',
+        "  g(k, on, el);",
+        `  const pick = (): string => ${pick};`,
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+        '  el.setAttribute(`data-p-${pick()}`, "");',
+        "}",
+        'g("seed", true, el0);',
+      ].join("\n"),
+    });
+    return names(report.buckets["dom-attr-unread"]);
+  };
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+  expect(await spelled("on ? x : `${b}-s`")).toEqual(["data-p-{kay|seed|{kay|seed}-s}"]);
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+  expect(await spelled("on ? `${b}-s` : x")).toEqual(["data-p-{{kay|seed}-s|kay|seed}"]);
+});
+
+// `o.p`'s declarations read only `readN()`, which the search meets open, so they answer no texts there; once the cycle
+// settles they answer a wide value, and `o.p` is read through its object instead. The search asked the object too, so
+// the settling round reads an answer it met, in a site's name and in a test id alike.
+const WIDENED = (use: string): Record<string, string> => ({
+  [SHEET]: "[data-x] { color: red; }",
+  [`${GRAPH_SOURCE}/widened.tsx`]: [
+    'import type { El } from "./el.ts";',
+    "declare const wide: string;",
+    "declare const cond: boolean;",
+    "function readN(): string { return cond ? o.p : wide; }",
+    "const o = { p: readN() };",
+    use,
+  ].join("\n"),
+});
+
+test("a member read whose declarations turn wide as its cycle settles is read through its object", TIMEOUT, async ({ plantedTree }) => {
+  const site = await dom(plantedTree, WIDENED('export const stamp = (el: El): void => { el.setAttribute(o.p, ""); };'));
+  expect(placed(site.unresolved).map(({ text }) => text)).toEqual(["o.p"]);
+  expect(site.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-x]`]);
+  const testId = await dom(plantedTree, WIDENED("export const Row = () => <div data-testid={o.p} />;"));
+  expect(testId.buckets["dom-value-unread"]).toEqual([]);
+});
+
+// `last` walks a list by `next`, a position that grows through one call site: the walk asks `next` repeated, which
+// ends where the list's literals end, so every name the list holds is a written test id. A site-name ask on
+// `n.next?.name` before the test-id ask settles a position of the same walk, and the test ids are the same either way.
+const CHAIN = (site: string): Record<string, string> => ({
+  [`${GRAPH_SOURCE}/chain.tsx`]: [
+    'import type { El } from "./el.ts";',
+    "interface Chain { readonly next?: Chain; readonly name: string }",
+    'const ROOT: Chain = { name: "id-a", next: { name: "id-b", next: { name: "id-c", next: { name: "id-d" } } } };',
+    "export function last(el: El, n: Chain): string {",
+    `  el.setAttribute(${site}, "");`,
+    "  return n.next ? last(el, n.next) : n.name;",
+    "}",
+    "declare const el0: El;",
+    "export const Row = () => <div data-testid={last(el0, ROOT)} />;",
+  ].join("\n"),
+});
+
+test("a list walked by a growing position holds every name to its end, whichever ask ran first", TIMEOUT, async ({ plantedTree }) => {
+  const alone = await dom(plantedTree, CHAIN('"data-other"'));
+  const after = await dom(plantedTree, CHAIN('n.next?.name ?? ""'));
+  expect(after.buckets["dom-value-unread"]).toEqual(alone.buckets["dom-value-unread"]);
+  expect(alone.buckets["dom-value-unread"]).toEqual(["id-a", "id-b", "id-c", "id-d"].map((id) => `data-testid=${id} ${GRAPH_SOURCE}/chain.tsx:9`));
+});
+
+// The control: a list `grow` builds without end, every node a call deeper, is walked by `next` repeated too; the walk
+// meets its own repeated position again and ends, holding the one name every node has.
+test("a list built without end and walked by a growing position still ends", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/endless.tsx`]: [
+      'import type { El } from "./el.ts";',
+      "interface Chain { readonly next?: Chain; readonly name: string }",
+      'function grow(depth: number): Chain { return { name: "id-node", next: grow(depth + 1) }; }',
+      "export function last(el: El, n: Chain): string {",
+      "  return n.next ? last(el, n.next) : n.name;",
+      "}",
+      "declare const el0: El;",
+      "export const Row = () => <div data-testid={last(el0, grow(0))} />;",
+    ].join("\n"),
+  });
+  expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=id-node ${GRAPH_SOURCE}/endless.tsx:8`]);
+});
+
+// `leaf` walks a tree by `l` and by `r`, in any order: two growths of one position. The walk asks `(l|r)` repeated, so
+// it ends, and every name the tree holds is a written test id; a site-name ask on `n.r?.name` first changes nothing.
+const ALTERNATING = (site: string): Record<string, string> => ({
+  [`${GRAPH_SOURCE}/alt.tsx`]: [
+    'import type { El } from "./el.ts";',
+    "interface Bin { readonly l?: Bin; readonly r?: Bin; readonly name: string }",
+    'const ROOT: Bin = { name: "id-0", l: { name: "id-l", r: { name: "id-lr" } }, r: { name: "id-r", l: { name: "id-rl", l: { name: "id-rll" } } } };',
+    "export function leaf(el: El, n: Bin): string {",
+    `  el.setAttribute(${site}, "");`,
+    "  return n.l ? leaf(el, n.l) : n.r ? leaf(el, n.r) : n.name;",
+    "}",
+    "declare const el0: El;",
+    "export const Row = () => <div data-testid={leaf(el0, ROOT)} />;",
+  ].join("\n"),
+});
+
+test("a tree walked by two alternating growths ends and holds every name, whichever ask ran first", TIMEOUT, async ({ plantedTree }) => {
+  const alone = await dom(plantedTree, ALTERNATING('"data-other"'));
+  const after = await dom(plantedTree, ALTERNATING('n.r?.name ?? ""'));
+  expect(after.buckets["dom-value-unread"]).toEqual(alone.buckets["dom-value-unread"]);
+  expect(names(alone.buckets["dom-value-unread"])).toEqual(["id-0", "id-l", "id-lr", "id-r", "id-rl", "id-rll"].map((id) => `data-testid=${id}`));
+});
+
+// `f` steps `a` into `g`, `g` steps `b` back into `f` and also hands `f` its own node: the routes back to `f` are `ab`
+// and `a`, so the walk holds the names at every run of those and none off them. `id-decoy-aa` is on a run (`a a`): a
+// parameter holds what every caller hands it, so `f(el, n)` hands `f` the node at `a`. `id-decoy-b` and
+// `id-decoy-abb` are on none, and a walk that took `b` alone for a route would hold `id-decoy-abb`.
+test("two growths through two functions hold the names on their runs and none off them", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/mutual.tsx`]: [
+      'import type { El } from "./el.ts";',
+      "interface T { readonly a?: T; readonly b?: T; readonly name: string }",
+      'const ROOT: T = { name: "id-0", b: { name: "id-decoy-b" }, a: { name: "id-1", a: { name: "id-decoy-aa" }, b: { name: "id-2", b: { name: "id-decoy-abb" }, a: { name: "id-3" } } } };',
+      "export function f(el: El, n: T): string { return n.a ? g(el, n.a) : n.name; }",
+      'export function g(el: El, n: T): string { el.setAttribute(f(el, n), ""); return n.b ? f(el, n.b) : n.name; }',
+      "declare const el0: El;",
+      "export const Row = () => <div data-testid={f(el0, ROOT)} />;",
+    ].join("\n"),
+  });
+  expect(names(report.buckets["dom-value-unread"])).toEqual(["id-0", "id-1", "id-2", "id-3", "id-decoy-aa"].map((id) => `data-testid=${id}`));
+});
+
+// The control: `skip` steps two at a time, one route of two steps, so only the even depths are names; a repeat of
+// single steps would hold `id-f`.
+test("a walk that steps two at a time holds only the even depths", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/skip.tsx`]: [
+      "interface Chain { readonly next?: Chain; readonly name: string }",
+      'const ROOT: Chain = { name: "id-a", next: { name: "id-b", next: { name: "id-c", next: { name: "id-d", next: { name: "id-e", next: { name: "id-f", next: { name: "id-g" } } } } } } };',
+      "export function skip(n: Chain): string { return n.next?.next ? skip(n.next.next) : n.name; }",
+      "export const Row = () => <div data-testid={skip(ROOT)} />;",
+    ].join("\n"),
+  });
+  expect(names(report.buckets["dom-value-unread"])).toEqual(["id-a", "id-c", "id-e", "id-g"].map((id) => `data-testid=${id}`));
+});
+
+// `readN`'s template opens on `o.p`, which the search meets only through `readN()`, open, so it holds no texts there;
+// the third settling round fills it. The search asked the template's later span too, so that round reads `TAIL` as met.
+test("a template's later span is asked even where its first holds nothing yet", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [SHEET]: "[data-seed] { color: red; } [data-seed-t] { color: red; } [data-dead] { color: red; }",
+    [`${GRAPH_SOURCE}/spans.ts`]: [
+      'import type { El } from "./el.ts";',
+      "declare const cond: boolean;",
+      'const TAIL = "-t";',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      'function readN(): string { return cond ? "data-seed" : `${o.p}${TAIL}`; }',
+      "const o = { p: readN() };",
+      'export const stamp = (el: El): void => { el.setAttribute(o.p, ""); };',
+    ].join("\n"),
+  });
+  expect(placed(report.unresolved)).toEqual([]);
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+});
+
+// `make()` is the Map `o.m` holds, wide on one branch; the `get` inside it reads `o.m` through `make()`, open, so its
+// receiver holds no texts in the search and a wide value once the cycle settles, when `get` answers by `Store.get`'s
+// returns. The search asked those returns too, so the settling round reads `SUFFIX` as met.
+test("a get on a receiver that turns wide as its cycle settles answers by the callee's returns", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [SHEET]: "[data-suffix] { color: red; } [data-dead] { color: red; }",
+    [`${GRAPH_SOURCE}/store.ts`]: [
+      'import type { El } from "./el.ts";',
+      'const SUFFIX = "data-suffix";',
+      "class Store { get(_key: string): string { return SUFFIX; } }",
+      "declare const cond: boolean;",
+      "declare const wideStore: Store;",
+      "const o: { readonly m: Store } = { m: make() };",
+      'function make(): Store { return cond ? wideStore : (new Map([["k", o.m.get("k")]]) as unknown as Store); }',
+      'export const stamp = (el: El): void => { el.setAttribute(o.m.get("k"), ""); };',
+    ].join("\n"),
+  });
+  expect(placed(report.unresolved)).toEqual([]);
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+});
+
+// A ring of wrappers, each returning the next one's call, the last one the name: one text crosses the ring, and each
+// round computes only the member whose read changed, so the rounds cost the ring's length, never its square.
+test("a set whose texts change in one member per round computes only that member", TIMEOUT, async ({ plantedTree }) => {
+  const size = 40;
+  const ring = Array.from({ length: size }, (_, at) =>
+    at + 1 < size
+      ? `function r${String(at)}(): string { return r${String(at + 1)}(); }`
+      : `function r${String(at)}(): string { return cond ? "data-ring" : r0(); }`,
+  );
+  const report = await dom(plantedTree, {
+    [SHEET]: "[data-ring] { color: red; } [data-dead] { color: red; }",
+    [`${GRAPH_SOURCE}/ring.ts`]: [
+      'import type { El } from "./el.ts";',
+      "declare const cond: boolean;",
+      ...ring,
+      'export const stamp = (el: El): void => { el.setAttribute(r0(), ""); };',
+    ].join("\n"),
+  });
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+  expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
+});
+
+// A ring of wrappers each adding its own name: every member holds every name, so each one changes on every round of a
+// round-by-round settle, which costs the ring's square. A member computed again only when an answer it reads changed,
+// against the answers as they stand, costs a small multiple of the ring.
+test("a set whose every member adds a name settles in steps linear in the set", TIMEOUT, async ({ plantedTree }) => {
+  const size = 400;
+  const ring = Array.from(
+    { length: size },
+    (_, at) => `function r${String(at)}(): string { return cond ? "data-ring-${String(at)}" : r${String((at + 1) % size)}(); }`,
+  );
+  const report = await dom(plantedTree, {
+    [SHEET]: `[data-ring-${String(size - 1)}] { color: red; } [data-dead] { color: red; }`,
+    [`${GRAPH_SOURCE}/ring.ts`]: [
+      'import type { El } from "./el.ts";',
+      "declare const cond: boolean;",
+      ...ring,
+      'export const stamp = (el: El): void => { el.setAttribute(r0(), ""); };',
+    ].join("\n"),
+  });
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+  expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
+});
+
+// A chain of wrappers deeper than the call stack holds frames for: the walk keeps its own stack, so it ends, one answer a
+// link.
+test("a name held at the end of a chain thousands of calls deep is reached", TIMEOUT, async ({ plantedTree }) => {
+  const depth = 2000;
+  const chain = Array.from({ length: depth }, (_, at) =>
+    at + 1 < depth ? `function c${String(at)}(): string { return c${String(at + 1)}(); }` : `function c${String(at)}(): string { return "data-deep"; }`,
+  );
+  const report = await dom(plantedTree, {
+    [SHEET]: "[data-deep] { color: red; } [data-dead] { color: red; }",
+    [`${GRAPH_SOURCE}/deep.ts`]: [
+      'import type { El } from "./el.ts";',
+      ...chain,
+      'export const stamp = (el: El): void => { el.setAttribute(c0(), ""); };',
+    ].join("\n"),
+  });
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+  expect(report.counts.steps).toBeLessThanOrEqual(depth * STEPS_PER_LEVEL);
+});
+
+// `x.p` answers what `o.p` holds, and `o`'s object (`o2`) only once `o.p` turns wide: a `??` that drops texts when its
+// left side widens, so its set is no union of its reads and settles by its rounds. `S1` and `S2` keep every text they
+// see, so the rounds keep `id-h` from the round before `o.p` widened. The answer is the rounds' whichever site is
+// asked first.
+const NON_MONOTONE = (useFirst: boolean, pre: string): Record<string, string> => ({
+  [`${GRAPH_SOURCE}/mono.tsx`]: [
+    'import type { El } from "./el.ts";',
+    "declare const el0: El;",
+    "declare const cond: boolean;",
+    "declare const wide: string;",
+    'const o = { p: cond ? "id-h" : w1() };',
+    'const o2: typeof o = { p: "id-obj" };',
+    "function use(x: typeof o): string { return x.p; }",
+    "function w1(): string { return w2(); }",
+    "function w2(): string { return w3(); }",
+    "function w3(): string { return cond ? wide : S1(); }",
+    useFirst ? "function S1(): string { return cond ? use(o2) : S2(); }" : "function S1(): string { return cond ? S2() : use(o2); }",
+    "function S2(): string { return S1(); }",
+    pre,
+    "export const Row = () => <div data-testid={S1()} />;",
+  ].join("\n"),
+});
+
+test("a set whose member falls back when a read turns wide settles by its rounds, whichever site is asked first", TIMEOUT, async ({ plantedTree }) => {
+  const asks = ['export const a = (el: El): void => { el.setAttribute(w1(), ""); };', ""];
+  for (const useFirst of [true, false]) {
+    for (const pre of asks) {
+      const report = await dom(plantedTree, NON_MONOTONE(useFirst, pre));
+      expect(names(report.buckets["dom-value-unread"])).toEqual(["data-testid=id-h", "data-testid=id-obj"]);
+    }
+  }
+});
+
+// `h`'s template reads `k`, which the set reached once already: the second read leans on the set through an answer
+// that closed unsettled, so the template still marks its set as one its rounds settle, and a worklist spends nothing.
+test("a template that reads its set through an answer already met settles by its rounds alone", TIMEOUT, async ({ plantedTree }) => {
+  const size = 30;
+  const ring = Array.from({ length: size }, (_, at) => `function q${String(at)}(): string { return q${String(at + 1)}(); }`);
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/twice.tsx`]: [
+      "declare const cond: boolean;",
+      'function g(): string { return cond ? "data-s" : h(); }',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "function h(): string { const k = q0(); return cond ? k : `${k}-t`; }",
+      ...ring,
+      `function q${String(size)}(): string { return g(); }`,
+      "export const Row = () => <div data-testid={g()} />;",
+    ].join("\n"),
+  });
+  expect(names(report.buckets["dom-value-unread"])).toEqual(["data-testid=data-s", "data-testid=data-s-t"]);
+  expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
+});
+
+// A ring whose one template builds a longer name each time round: the set's answer is what its rounds build, so it
+// settles by rounds from the start, never first spending a worklist's budget on texts that grow without end.
+test("a set a template builds names in settles by its rounds alone", TIMEOUT, async ({ plantedTree }) => {
+  const size = 20;
+  const ring = Array.from({ length: size }, (_, at) =>
+    at === 0
+      ? // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+        'function r0(): string { return cond ? "data-t" : `${r1()}-`; }'
+      : `function r${String(at)}(): string { return r${String((at + 1) % size)}(); }`,
+  );
+  const report = await dom(plantedTree, {
+    [SHEET]: "[data-t] { color: red; } [data-t-] { color: red; } [data-dead] { color: red; }",
+    [`${GRAPH_SOURCE}/grow.ts`]: [
+      'import type { El } from "./el.ts";',
+      "declare const cond: boolean;",
+      ...ring,
+      'export const stamp = (el: El): void => { el.setAttribute(r0(), ""); };',
+    ].join("\n"),
+  });
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+  // one member changes a round, so the rounds cost the ring; a worklist spends the set's square before it gives up
+  expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
+});
+
+// A tree whose sheet, class templates, attribute writes and open selector reads each hold `n` names: every sheet name
+// is checked against the open heads, every written name against the read heads.
+function headTree(n: number): Record<string, string> {
+  const at = Array.from({ length: n }, (_, index) => String(index));
+  return {
+    [SHEET]: at.map((index) => `.k${index}-on {} [data-h${index}-on] {}`).join("\n"),
+    [`${GRAPH_SOURCE}/heads.tsx`]: [
+      'import type { El } from "./el.ts";',
+      "declare const v: string;",
+      `export const Heads = (): unknown => <div>${at.map((index) => `<i className={\`k${index}-\${v}\`} />`).join("")}</div>;`,
+      "export function paint(el: El): void {",
+      ...at.map((index) => `  el.setAttribute(\`data-h${index}-\${v}\`, "");\n  el.setAttribute("data-w${index}", "");`),
+      ...at.map((index) => `  el.querySelector(\`[data-w${index}-\${v}\`);`),
+      "}",
+    ].join("\n"),
+  };
+}
+
+// Count each `String.prototype.startsWith` call while `run` runs: the pass's head match is a prefix test, so a scan of
+// every head per name shows as a count that grows with the square of the names.
+async function prefixTests(run: () => Promise<unknown>): Promise<number> {
+  const original = String.prototype.startsWith;
+  let calls = 0;
+  Reflect.set(String.prototype, "startsWith", function (this: string, ...args: Parameters<typeof original>): boolean {
+    calls += 1;
+    return Reflect.apply(original, this, args);
+  });
+  try {
+    await run();
+  } finally {
+    Reflect.set(String.prototype, "startsWith", original);
+  }
+  return calls;
+}
+
+test("matching names to open heads grows linearly with the names", { timeout: 300_000 }, async ({ plantedTree }) => {
+  const costs: number[] = [];
+  for (const size of [40, 80, 160]) {
+    costs.push(await prefixTests(() => dom(plantedTree, headTree(size))));
+  }
+  const [small = 0, middle = 0, large = 0] = costs;
+  // the control: the work grows at all, so the counter counts the pass
+  expect(middle).toBeGreaterThan(small);
+  // a doubled list doubles a linear count's step; a quadratic one's step grows four times
+  expect(large - middle).toBeLessThanOrEqual(2.6 * (middle - small));
 });

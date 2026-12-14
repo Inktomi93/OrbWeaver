@@ -1,5 +1,5 @@
 // Curated capability rows — google. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
-// `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
+// `satisfies` and re-parsed at load through `capabilityOverrideSchema`, the schema the curated and measured row modules and the serving-tag overlays parse through. File order is
 // composition order (a later row refines an earlier one). A closed id set reads the model table (`../models/google.ts`), where a
 // new model is one key that states every fact.
 

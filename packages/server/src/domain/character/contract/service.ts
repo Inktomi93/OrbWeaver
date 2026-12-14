@@ -1,7 +1,6 @@
 // domain/character/contract/service — typed API surface: CharacterContext (DI bundle) + CharacterService
 // (verb interface) + cross-feature injected-op types (character never sideways-imports assets or tag).
 
-import type { ReapAssetsOp } from "@orb/contracts/assets";
 import type {
   CharacterAvatarNames,
   CharacterBulkResult,
@@ -19,19 +18,14 @@ import type {
   ListCharacterTagGroupsResult,
   LoadCharacterCardTextOp,
   MintSyntheticGroupCharacterOp,
-  PrepareCharacterCanonRetirement,
   SnapshotCharacterOp,
   SnapshotSummary,
   SnapshotView,
   UpdateCharacterOp,
 } from "@orb/contracts/character";
-import type { ListCharacterIds } from "@orb/contracts/embeddings";
-import type { EmitDomainEvent } from "@orb/contracts/events";
 import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import type { ProseOverrides } from "@orb/contracts/prose";
-import type { BumpStatsCanonVersion } from "@orb/contracts/stats";
-import type { AttachCardTagByNameOp, DetachCardTagOp } from "@orb/contracts/tag";
-import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
+import type { AttachCardTagByNameOp } from "@orb/contracts/tag";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { CopyCharacterBooks } from "@orb/contracts/world-info";
 import type { Db } from "@orb/db";
@@ -40,6 +34,12 @@ import type { BatchHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wirin
 import type { CharacterId, CharacterSnapshotId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring, Logger } from "#foundation/observability";
+import type { EmitDomainEvent, ReapAssetsOp } from "#src/ports/assets.ts";
+import type { PrepareCharacterCanonRetirement } from "#src/ports/character.needs.ts";
+import type { ListCharacterIds } from "#src/ports/embeddings.needs.ts";
+import type { MaterializeBackgroundOp } from "#src/ports/settings.needs.ts";
+import type { BumpStatsCanonVersion } from "#src/ports/spend.ts";
+import type { DetachCardTagOp } from "#src/ports/tag.ts";
 import type {
   AdmitsImportedArtParams,
   AttachImportedArtParams,

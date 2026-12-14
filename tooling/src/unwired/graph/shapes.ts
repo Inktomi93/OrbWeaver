@@ -8,18 +8,9 @@
 //   engine can disagree with it.
 // - Only product source (worlds.ts `isProduction`) declares a home. Shapes judges declarations, never uses, so nothing
 //   is credited.
-import type {
-  ExportSpecifier,
-  FunctionTypeNode,
-  Identifier,
-  InterfaceDeclaration,
-  Node,
-  TypeAliasDeclaration,
-  TypeReferenceNode,
-} from "@typescript/native/ast";
+import type { ExportSpecifier, Identifier, InterfaceDeclaration, Node, TypeAliasDeclaration, TypeReferenceNode } from "@typescript/native/ast";
 import {
   isExportSpecifier,
-  isFunctionTypeNode,
   isIdentifier,
   isIndexedAccessTypeNode,
   isInterfaceDeclaration,
@@ -74,9 +65,6 @@ interface UnwiredShape {
   /** A verb's `…Params` in a domain's `contract/params.ts` or `…Result` in its `contract/results.ts` (both sides of a
    *  restated pair), the per-verb names Core-0 §4 keeps. */
   readonly perVerb: boolean;
-  /** Both sides are the params of an injected op two server domains read, or a base of such params: D367 keeps each in
-   *  contracts as the one home of its own op's shape, so two ops whose params coincide are no second home. */
-  readonly opParams: boolean;
 }
 
 export interface ShapesReport {
@@ -104,8 +92,6 @@ export interface ShapesReport {
   readonly ports: PortsCensus["rows"];
   /** The keyed plan of the port types the census places in a file, for `move-declarations`. */
   readonly portPlan: PortsCensus["plan"];
-  /** The contracts types D367 credits as an injected op's one params home, which the ports tier retires (5183). */
-  readonly opParamsCredits: number;
   /** Each ruled folder scope's import edges up its order and the plan that moves what they carry (./back-edges.ts). */
   readonly backEdges: readonly ScopeCensus[];
   readonly limits: readonly string[];
@@ -133,8 +119,6 @@ const isPerVerb = (name: string, file: string): boolean => PER_VERB_HOMES.some((
 // The label the per-verb ruling excuses its rows under, beside the ledger's covers.
 const PER_VERB_ENTRY = "per-verb restatement";
 const PER_VERB_REASON = "docs/law/Core-0-Architecture-and-Structure.md §4: every verb keeps its own *Params and *Result";
-const OP_PARAMS_ENTRY = "injected-op params";
-const OP_PARAMS_REASON = "D367: each side is the one contracts home of its injected op's params";
 // Type operators whose result is computed from a schema or a value, so the type is the schema's own shape, by the
 // package that declares them (`null` for the platform's): a local `ReturnType` or a `z` namespace of our own computes
 // nothing.
@@ -225,48 +209,24 @@ interface Declared {
   readonly form: Form;
 }
 
-// A contracts op: a function type alias, with its file.
-interface Op {
-  readonly file: string;
-  readonly node: TypeAliasDeclaration & { readonly type: FunctionTypeNode };
-}
-
 /** What the shapes scan keeps from the walk of the product files, in walk order. */
 export interface ShapeNodes {
   /** Named types without type parameters. */
   readonly named: readonly Named[];
   readonly specifiers: readonly ExportSpecifier[];
-  readonly ops: readonly Op[];
-  /** A server domain's type references by a bare name, which may read an op. */
-  readonly domainReads: readonly { readonly name: Identifier; readonly domain: string }[];
 }
 
 function shapesVisitor(): LensVisitor<ShapeNodes> {
-  const into = { named: [] as Named[], specifiers: [] as ExportSpecifier[], ops: [] as Op[], domainReads: [] as ShapeNodes["domainReads"][number][] };
-  // `contracts` is the file when it holds contracts ops, else null
-  const keepNamed = (node: InterfaceDeclaration | TypeAliasDeclaration, contracts: string | null): void => {
-    if (node.typeParameters === undefined) {
+  const into = { named: [] as Named[], specifiers: [] as ExportSpecifier[] };
+  const visit = (node: Node): void => {
+    if ((isTypeAliasDeclaration(node) || isInterfaceDeclaration(node)) && node.typeParameters === undefined) {
       into.named.push(node);
+    } else if (isExportSpecifier(node)) {
+      into.specifiers.push(node);
     }
-    if (contracts !== null && isTypeAliasDeclaration(node) && isFunctionTypeNode(node.type)) {
-      into.ops.push({ file: contracts, node: node as Op["node"] });
-    }
-  };
-  const visit = (file: string): ((node: Node) => void) => {
-    const domain = DOMAIN_FILE.exec(file)?.[1];
-    const contracts = file.startsWith(CONTRACTS_FILE);
-    return (node) => {
-      if (isTypeAliasDeclaration(node) || isInterfaceDeclaration(node)) {
-        keepNamed(node, contracts ? file : null);
-      } else if (isExportSpecifier(node)) {
-        into.specifiers.push(node);
-      } else if (domain !== undefined && isTypeReferenceNode(node) && isIdentifier(node.typeName)) {
-        into.domainReads.push({ name: node.typeName, domain });
-      }
-    };
   };
   return {
-    enter: (file) => (isProduction(file) ? visit(file) : null),
+    enter: (file) => (isProduction(file) ? visit : null),
     done: () => into,
   };
 }
@@ -368,8 +328,6 @@ interface Side {
   readonly line: number;
   readonly name: string;
   readonly perVerb: boolean;
-  /** `file:name`, the key the op-params credit names a declaration by. */
-  readonly key: string;
 }
 
 const sideOf = (type: Declared): Side => ({
@@ -377,7 +335,6 @@ const sideOf = (type: Declared): Side => ({
   line: type.line,
   name: nameOf(type.node),
   perVerb: isPerVerb(nameOf(type.node), type.site.file),
-  key: `${type.site.file}:${type.node.name.text}`,
 });
 
 interface Pair {
@@ -493,7 +450,6 @@ function* synonyms(world: NativeWorld, types: readonly Declared[]): APIRequestGe
       kind: "synonym",
       at: [world.fileOf(handle) ?? "external"],
       perVerb: isPerVerb(nameOf(node), site.file),
-      opParams: false,
     };
     return [finding];
   });
@@ -539,7 +495,6 @@ function* reexports(world: NativeWorld, { specifiers }: ShapeNodes): APIRequestG
       member: walk.target,
       at: files,
       perVerb: false,
-      opParams: false,
     };
     if (files.length >= 2) {
       return [{ ...base, kind: "reexport-chain" }];
@@ -549,73 +504,13 @@ function* reexports(world: NativeWorld, { specifiers }: ShapeNodes): APIRequestG
   });
 }
 
-// D367: a contracts op, a function type alias, that two server domains read keeps its params in contracts. The credit
-// covers each params type the op's parameters name and every base those extend, as `file:name` keys of the types.
-const CONTRACTS_FILE = "packages/contracts/src/";
-const DOMAIN_FILE = /^packages\/server\/src\/domain\/([^/]+)\//u;
-const OP_READERS = 2;
-
-function keyOfSymbol(world: NativeWorld, symbol: NativeSymbol | undefined): string | null {
-  const handle = symbol?.declarations[0];
-  const file = handle === undefined ? null : world.fileOf(handle);
-  return symbol === undefined || file === null ? null : `${file}:${symbol.name}`;
-}
-
-// The identifier a heritage clause entry names: its first identifier child, since the native tree reads an entry as a
-// type reference with no `expression`.
-function baseIdentifier(entry: Node): readonly Identifier[] {
-  let name: Identifier | undefined;
-  entry.forEachChild((child) => {
-    name ??= isIdentifier(child) ? child : undefined;
-  });
-  return name === undefined ? [] : [name];
-}
-
-function* opParams(world: NativeWorld, types: readonly Declared[], nodes: ShapeNodes): APIRequestGenerator<ReadonlySet<string>> {
-  const ops = new Map<string, readonly Identifier[]>(
-    nodes.ops.map(({ file, node }) => [
-      `${file}:${node.name.text}`,
-      node.type.parameters.flatMap(({ type }) => (type !== undefined && isTypeReferenceNode(type) && isIdentifier(type.typeName) ? [type.typeName] : [])),
-    ]),
-  );
-  const opNames = new Set(nodes.ops.map(({ node }) => node.name.text));
-  const readers = nodes.domainReads.filter(({ name }) => opNames.has(name.text));
-  const symbols = yield* symbolsAtOf(
-    world,
-    readers.map(({ name }) => name),
-  );
-  const domainsOf = new Map<string, Set<string>>();
-  for (const [at, reader] of readers.entries()) {
-    const key = keyOfSymbol(world, symbols[at]);
-    if (key !== null && ops.has(key)) {
-      domainsOf.set(key, (domainsOf.get(key) ?? new Set()).add(reader.domain));
-    }
-  }
-  const named = [...domainsOf].filter(([, domains]) => domains.size >= OP_READERS).flatMap(([key]) => ops.get(key) ?? []);
-  const credited = new Set((yield* symbolsAtOf(world, named)).flatMap((symbol) => keyOfSymbol(world, symbol) ?? []));
-  const declarations = new Map<string, Named>(types.map(({ node, site }) => [`${site.file}:${node.name.text}`, node]));
-  for (let pending = [...credited]; pending.length > 0; ) {
-    const bases = pending.flatMap((key) => {
-      const node = declarations.get(key);
-      return node !== undefined && isInterfaceDeclaration(node)
-        ? (node.heritageClauses ?? []).flatMap((clause) => [...clause.types].flatMap(baseIdentifier))
-        : [];
-    });
-    pending = [...new Set((yield* symbolsAtOf(world, bases)).flatMap((symbol) => keyOfSymbol(world, symbol) ?? []))].filter((key) => !credited.has(key));
-    for (const key of pending) {
-      credited.add(key);
-    }
-  }
-  return credited;
-}
-
 /** The repository and the review ledger, whose `ports` family holds the look-alikes judged two concepts. */
 export interface ShapesOptions {
   readonly root: string;
   readonly ledger: Ledger;
 }
 
-const restatement = ({ key, first, second }: Pair, credited: ReadonlySet<string>): UnwiredShape => ({
+const restatement = ({ key, first, second }: Pair): UnwiredShape => ({
   key,
   file: first.site.file,
   line: first.line,
@@ -624,7 +519,6 @@ const restatement = ({ key, first, second }: Pair, credited: ReadonlySet<string>
   kind: "restated",
   at: [`${second.site.file}:${second.line}`],
   perVerb: first.perVerb && second.perVerb,
-  opParams: [first.key, second.key].every((side) => credited.has(side)),
 });
 
 // The file and name of each side of a restated pair, so a deliberate cover naming either side covers the pair.
@@ -633,8 +527,7 @@ const sidesOf = ({ first, second }: Pair): readonly [RowSide, RowSide] => [
   { file: second.site.file, home: second.name, member: first.name },
 ];
 
-// The ledger first, then Core-0 §4's per-verb names, D367's op params and the distinct look-alikes; the rest is review
-// work.
+// The ledger first, then Core-0 §4's per-verb names and the distinct look-alikes; the rest is review work.
 function bucket(
   findings: readonly UnwiredShape[],
   options: ShapesOptions,
@@ -648,8 +541,6 @@ function bucket(
   for (const finding of split.unwired) {
     if (finding.perVerb) {
       deliberate.push({ ...finding, reason: PER_VERB_REASON, entry: PER_VERB_ENTRY, rule: true });
-    } else if (finding.opParams) {
-      deliberate.push({ ...finding, reason: OP_PARAMS_REASON, entry: OP_PARAMS_ENTRY, rule: true });
     } else if (sides.has(finding.key) && pairs.has(finding.key)) {
       distinct.push(finding);
     } else {
@@ -665,8 +556,7 @@ export function* shapesPass(world: NativeWorld, options: ShapesOptions, walked: 
   const nodes = walked ?? walkedAlone(world);
   const types = yield* declared(world, nodes);
   const pairs = yield* restated(world, types);
-  const credited = yield* opParams(world, types, nodes);
-  const findings = [...pairs.map((pair) => restatement(pair, credited)), ...(yield* synonyms(world, types)), ...(yield* reexports(world, nodes))];
+  const findings = [...pairs.map((pair) => restatement(pair)), ...(yield* synonyms(world, types)), ...(yield* reexports(world, nodes))];
   const sides = new Map(pairs.map((pair) => [pair.key, sidesOf(pair)] as const));
   const census = yield* functionsPass(world);
   const edges = yield* composeEdgesPass(world);
@@ -682,7 +572,6 @@ export function* shapesPass(world: NativeWorld, options: ShapesOptions, walked: 
     composeEdges: edges.edges,
     ports: ports.rows,
     portPlan: ports.plan,
-    opParamsCredits: credited.size,
     backEdges: yield* backEdgesPass(world),
     limits: SHAPE_LIMITS,
   };

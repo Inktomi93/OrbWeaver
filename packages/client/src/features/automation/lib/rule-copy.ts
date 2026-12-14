@@ -20,10 +20,11 @@
 // this feature through `#lib`, where the buddy's approval cards read them too.
 
 import type { AutomationActionType, AutomationRunOutcome, ChatTriggerType, DomainTriggerType, RuleOrigin } from "@orb/contracts/automation";
-import { AUTOMATION_ACTION_TYPES, AUTOMATION_ARM_BINDING_TASK, automationRuleClockZone, RULE_ORIGINS, SPEND_ARM_TYPES } from "@orb/contracts/automation";
+import { AUTOMATION_ACTION_TYPES, automationRuleClockZone, RULE_ORIGINS, SPEND_ARM_TYPES } from "@orb/contracts/automation";
 import type { RoutableTask } from "@orb/contracts/inference";
 import type { Notify } from "#lib";
 import { armLabel, ITEM_ENABLED_SETTING, itemSwitchName, timeLib } from "#lib";
+import { AUTOMATION_ARM_BINDING_TASK } from "./automation.ts";
 
 /** The trigger picker's groups, in display order; every trigger belongs to exactly one (`TRIGGER_GROUP_OF`). */
 const TRIGGER_GROUPS = ["chat", "messages", "replies", "worldBooks", "library"] as const;

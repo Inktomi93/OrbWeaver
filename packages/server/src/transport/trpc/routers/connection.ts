@@ -8,19 +8,14 @@
 // `baseUrl` is an SSRF surface; the F12 admission + the egress guard judge it) or spends a tiny generation, so
 // they keep the CSRF gate tRPC applies to mutations. Do NOT demote to `.query()`.
 
-import { credentialHealthSchema } from "@orb/contracts/credentials";
 import {
-  adminProviderCreateSchema,
   adminProviderPatchSchema,
-  adminProviderViewSchema,
   bindingActorSchema,
   bindingViewSchema,
-  capabilityExplanationSchema,
   capabilityTargetSchema,
   catalogRefreshOutcomeSchema,
   connectionBindingSchema,
   connectionFieldsSchema,
-  connectionRefSchema,
   connectionViewSchema,
   declaredCapabilitySchema,
   embedSpaceChangePreviewSchema,
@@ -32,8 +27,6 @@ import {
   resolvedConnectionViewSchema,
   routableTaskSchema,
   serverFactFixSchema,
-  TOKENIZE_WORD_CHARS_MAX,
-  TOKENIZE_WORDS_MAX,
   taskSchema,
   tokenizeResultSchema,
 } from "@orb/contracts/inference";
@@ -41,7 +34,16 @@ import { accountCreditsSchema, endpointInspectionSchema, verifyAuthResultSchema 
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
-import { connectionCapabilityViewSchema } from "#domain/connection";
+import {
+  adminProviderCreateSchema,
+  adminProviderViewSchema,
+  capabilityExplanationSchema,
+  connectionCapabilityViewSchema,
+  connectionRefSchema,
+  TOKENIZE_WORD_CHARS_MAX,
+  TOKENIZE_WORDS_MAX,
+} from "#domain/connection";
+import { credentialHealthSchema } from "#domain/credentials";
 import { adminProcedure, authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const connectionId = connectionRefSchema.shape.connectionId;

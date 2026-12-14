@@ -7,10 +7,8 @@
 import { spawn } from "node:child_process";
 import { RETRY_NAME } from "@orb/client/lib";
 import { CSRF_HEADER } from "@orb/contracts/identity";
-import type { pluginFrameResultMessage } from "@orb/contracts/plugin";
 import {
   HOST_FUNCTION_CAPABILITY,
-  PLUGIN_FRAME_CALL_REFUSED,
   PLUGIN_FRAME_ROUTE,
   PLUGIN_HOST_VERSIONS,
   PLUGIN_MAIN_ENTRY,
@@ -28,6 +26,8 @@ import type { FrameMintFault } from "@orb/ui/frame-fault";
 import { RETRYABLE_FRAME_FAULTS } from "@orb/ui/frame-fault";
 import type { Page, Route } from "@playwright/test";
 import { strToU8 } from "fflate";
+import type { pluginFrameResultMessage } from "#client/features/plugin/lib/frame.ts";
+import { PLUGIN_FRAME_CALL_REFUSED } from "#client/features/plugin/lib/frame.ts";
 import type { PluginFrameTextScaleStory } from "./_consent-layout-stories.tsx";
 
 const STORY = "tests/client/features/plugin/components/_consent-layout-stories/PluginFrameTextScaleStory";

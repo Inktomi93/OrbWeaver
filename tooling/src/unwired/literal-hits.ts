@@ -135,6 +135,7 @@ import { looksLikeTestFilename } from "../floor/testing/test-kinds.ts";
 import { editorLineOf, lineStartsOf } from "../floor/typescript/editor-lines.ts";
 import { moduleSpecifiers } from "../floor/typescript/import-graph.ts";
 import { showcaseSourceDirectory } from "../plugin-author-showcase/index.ts";
+import { siteKey } from "./classify.ts";
 import type { Verdict } from "./field-sort.ts";
 import { openGraphWorld } from "./graph/build.ts";
 import { allOf, Resolver, symbolsAtOf } from "./graph/resolve.ts";
@@ -555,8 +556,12 @@ export function searchLiterals(
 
 /** {@link searchLiterals} inside a request generator, resolving through `resolver`, which the caller builds before its
  *  batch. */
-export function searchLiteralsOf(root: string, world: NativeWorld, names: readonly string[], resolver: Resolver): APIRequestGenerator<LiteralSearch | null> {
-  return literalSession(root, world).search(names, resolver);
+export function searchLiteralsOf(
+  { root, world, readPlugins }: StageAt,
+  names: readonly string[],
+  resolver: Resolver,
+): APIRequestGenerator<LiteralSearch | null> {
+  return literalSession(root, world, readPlugins).search(names, resolver);
 }
 
 /** One name's search, kept by its session: the name's hits and what each held hit resolves to. */
@@ -1328,12 +1333,12 @@ function parsedHits(source: SourceFile, file: string, found: readonly Found[], g
 const SAVING: ReadonlySet<HitKind> = new Set<HitKind>(["read", "write", "call", "import-export", "string", "template", "config-key", "generated", "other"]);
 const savesRow = (hit: LiteralHit): boolean => SAVING.has(hit.kind) || (hit.kind === "type" && hit.scope === "test");
 
-const siteKey = (file: string, site: number): string => `${file}:${String(site)}`;
-const offsetKey = (hit: LiteralHit): string | null => (hit.site === null ? null : siteKey(hit.file, hit.site));
+const offsetKey = (hit: LiteralHit): string | null => (hit.site === null ? null : siteKey({ file: hit.file, position: hit.site }));
 
 /** The key a row's own site is known by, the one a hit there carries: the name starting at `pos` past its trivia, a
  *  private name at its `#` and a quoted name at its quote. `pos` may be a node's full start. */
-export const ownSiteKey = (source: SourceFile, file: string, pos: number): string => siteKey(file, nameStart(source, skipTrivia(source.text, pos)));
+export const ownSiteKey = (source: SourceFile, file: string, pos: number): string =>
+  siteKey({ file, position: nameStart(source, skipTrivia(source.text, pos)) });
 
 /** The word a string, a JSON key or a plugin reads a declaration by, the one to search its name as: an identifier's
  *  text, a quoted or numeric name's value, and for a computed name the member symbol's name, which is the key's value
@@ -1503,14 +1508,22 @@ function countKinds(hits: readonly LiteralHit[]): Partial<Record<HitKind, number
 /** Search every dead row's member name over the tracked tree and move a row with a hit that can be a read to ask. A
  *  row's own known sites are no hit: the stage looks for what the scan missed. A dead row whose member spans lines
  *  moves to ask unsearched, since no search can clear it. Null stage for a root with no
- *  git index, which leaves every row as it was. */
-export function literalStage<Row extends StageRow>(root: string, world: NativeWorld, rows: readonly Row[], control: StageControl): Staged<Row> {
-  const resolver = literalSession(root, world).resolver();
-  const [staged] = world.batch([literalStageOf(root, world, { rows, control }, resolver)]);
+ *  git index, which leaves every row as it was. `readPlugins` is the run's one read of the plugin sources, when it made
+ *  one. */
+export function literalStage<Row extends StageRow>(place: StageAt, rows: readonly Row[], control: StageControl): Staged<Row> {
+  const resolver = literalSession(place.root, place.world, place.readPlugins).resolver();
+  const [staged] = place.world.batch([literalStageOf(place, { rows, control }, resolver)]);
   if (staged === undefined) {
     throw new Error("literal stage: the batch settled no stage");
   }
   return staged;
+}
+
+/** Where a {@link literalStage} searches: the tree, its program, and the run's one read of the plugin sources. */
+interface StageAt {
+  readonly root: string;
+  readonly world: NativeWorld;
+  readonly readPlugins?: () => PluginSources;
 }
 
 /** The wired row a {@link literalStage} proves its search on: a hit outside its declaration must turn up. */
@@ -1529,14 +1542,14 @@ interface Staged<Row extends StageRow> {
 /** {@link literalStage} inside a request generator, resolving through `resolver`, which the caller builds before its
  *  batch. */
 export function* literalStageOf<Row extends StageRow>(
-  root: string,
-  world: NativeWorld,
+  place: StageAt,
   { rows, control }: { readonly rows: readonly Row[]; readonly control: StageControl },
   resolver: Resolver,
 ): APIRequestGenerator<Staged<Row>> {
+  const { world } = place;
   const unsearchable = new Set(rows.filter((row) => row.verdict === DEAD && !isLiteralName(row.member)));
   const dead = rows.filter((row) => row.verdict === DEAD && !unsearchable.has(row));
-  const search = yield* searchLiteralsOf(root, world, [control.member, ...dead.map((row) => row.member)], resolver);
+  const search = yield* searchLiteralsOf(place, [control.member, ...dead.map((row) => row.member)], resolver);
   if (search === null) {
     return { rows: rows.map((row) => ({ ...row, literal: null })), stage: null };
   }

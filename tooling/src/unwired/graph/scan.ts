@@ -246,7 +246,7 @@ class Session implements Disposable, AsyncDisposable {
   #within<R>(step: string, work: () => R): R {
     this.#steps.push(step);
     try {
-      return this.#watched(step, work);
+      return this.watched(step, work);
     } catch (error) {
       this.#failedIn ??= this.#profile?.failedIn ?? step;
       throw error;
@@ -269,10 +269,11 @@ class Session implements Disposable, AsyncDisposable {
 
   /** Run `work` as `phase`: watched, and timed when the session profiles. The build's own phases run here too. */
   phase<R>(phase: ProfilePhase, work: () => R): R {
-    return this.#watched(phase, () => (this.#profile === null ? work() : this.#profile.time(phase, work)));
+    return this.watched(phase, () => (this.#profile === null ? work() : this.#profile.time(phase, work)));
   }
 
-  #watched<R>(name: string, work: () => R): R {
+  /** Run `work` as a watched phase `name`, untimed: a lens's own step inside a timed phase. */
+  watched<R>(name: string, work: () => R): R {
     const depth = this.#depth;
     this.#depth += 1;
     try {
@@ -284,6 +285,10 @@ class Session implements Disposable, AsyncDisposable {
 
   scan<R>(name: string, work: () => Promise<R>): Promise<R> {
     return this.#watch.scan(name, work);
+  }
+
+  noted(name: string, read: () => string): void {
+    this.#watch.note(name, read);
   }
 
   world(): NativeWorld {
@@ -649,24 +654,43 @@ function viewOf(analysis: Analysis, members: JudgedMembers, scope: WalkScope): {
   };
 }
 
+// What the member scan judges by: the review rulings, the prefixes the run reports, and the run's one plugin read,
+// which its literal search reads, else its own.
+interface MemberJudgingPlan {
+  readonly rulings: MemberRulings;
+  readonly scope: WalkScope;
+  readonly plugins?: () => PluginSources;
+}
+
 // The member scan in one batch of its own.
-const scanOf = (root: string, work: SessionWork, rulings: MemberRulings, scope: WalkScope): GraphScan =>
+const scanOf = (root: string, work: SessionWork, judging: MemberJudgingPlan): GraphScan =>
   work.time("analyse", () => {
     const world = work.world();
-    const [scan] = world.batch([scanSteps({ root, work, scope, resolver: new Resolver(world) }, rulings)]);
+    const [scan] = world.batch([scanSteps({ root, work, judging, resolver: new Resolver(world) })]);
     if (scan === undefined) {
       throw new Error("the member scan's batch settled no scan");
     }
     return scan;
   });
 
-function* scanSteps(
-  { root, work, scope, resolver }: { readonly root: string; readonly work: SessionWork; readonly scope: WalkScope; readonly resolver: Resolver },
-  rulings: MemberRulings,
-): APIRequestGenerator<GraphScan> {
+function* scanSteps({
+  root,
+  work,
+  judging: { rulings, scope, plugins },
+  resolver,
+}: {
+  readonly root: string;
+  readonly work: SessionWork;
+  readonly judging: MemberJudgingPlan;
+  readonly resolver: Resolver;
+}): APIRequestGenerator<GraphScan> {
   const { graph, carried, world } = work;
   const whole = analyse(graph, carried);
-  const { analysis, members } = viewOf(whole, yield* judgeMembersOf({ root, graph, analysis: whole, world: world(), scope, resolver }, rulings), scope);
+  const judged = yield* judgeMembersOf(
+    { root, graph, analysis: whole, world: world(), scope, resolver, ...(plugins === undefined ? {} : { plugins }) },
+    rulings,
+  );
+  const { analysis, members } = viewOf(whole, judged, scope);
   return {
     files: graph.files.length,
     analysis,
@@ -820,16 +844,16 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
   },
 };
 
-// The session's work with the member scan made once, judged over `scope`: the first member lens to join it in a batch
-// makes it, and every other waits for it.
-const lensWork = (root: string, work: SessionWork, rulings: MemberRulings, scope: WalkScope): GraphLensWork => {
+// The session's work with the member scan made once, judged over `scope`, its literal search reading the lens
+// context's one plugin read: the first member lens to join it in a batch makes it, and every other waits for it.
+const lensWork = (root: string, work: SessionWork, judging: MemberJudgingPlan): GraphLensWork => {
   let scanned: Flight<GraphScan> | null = null;
   return {
     ...work,
     scanned: (): APIRequestGenerator<GraphScan> => {
       if (scanned === null) {
         const resolver = new Resolver(work.world());
-        scanned = new Flight(() => scanSteps({ root, work, scope, resolver }, rulings));
+        scanned = new Flight(() => scanSteps({ root, work, judging, resolver }));
       }
       return scanned.join();
     },
@@ -855,7 +879,10 @@ function lensSession<L extends LensName>(name: L, ask: LensAsk, options: GraphOp
     );
   }
   return session(ask.root, ask.log, { options, ...lens.sites, walks: lens.walks ?? [] }, (work) =>
-    work.scan(name, async () => await computed(lens, lensWork(ask.root, work, { ledger: ask.ledger }, options.files), context)),
+    work.scan(
+      name,
+      async () => await computed(lens, lensWork(ask.root, work, { rulings: { ledger: ask.ledger }, scope: options.files, plugins: context.plugins }), context),
+    ),
   );
 }
 
@@ -924,7 +951,7 @@ export function allGraph(ask: LensAsk, names: readonly LensName[], options: Pick
     return worldSession(ask.root, ask.log, { profile: options.profile, walks }, (work) => lensesOver(asked, work, null, context));
   }
   return session(ask.root, ask.log, { options: { ...FRESH_BUILD, profile: options.profile }, ...sitesOf(lenses), walks }, (work) =>
-    lensesOver(asked, work, lensWork(ask.root, work, { ledger: ask.ledger }, null), context),
+    lensesOver(asked, work, lensWork(ask.root, work, { rulings: { ledger: ask.ledger }, scope: null, plugins: context.plugins }), context),
   );
 }
 
@@ -982,7 +1009,7 @@ export function scanGraph(
   options: GraphOptions = FRESH_BUILD,
   rulings: MemberRulings = NO_RULINGS,
 ): Promise<WithSession<GraphScan>> {
-  return session(root, log, { options, ...MEMBER_SITES }, (work) => scanOf(root, work, rulings, options.files));
+  return session(root, log, { options, ...MEMBER_SITES }, (work) => scanOf(root, work, { rulings, scope: options.files }));
 }
 
 /** Build and analyse the graph, then check an even sample of one member bucket against find-references. */
@@ -994,7 +1021,7 @@ export function verifyGraph(
 ): Promise<WithSession<{ readonly scan: GraphScan; readonly verification: GraphVerification }>> {
   const { bucket, sample } = check;
   return session(root, log, { options, ...MEMBER_SITES }, (work) => {
-    const scan = scanOf(root, work, NO_RULINGS, options.files);
+    const scan = scanOf(root, work, { rulings: NO_RULINGS, scope: options.files });
     const findings = scan.analysis[bucket];
     const chains = tracing(options, "verify-chain") !== undefined;
     const entries = work.time("verify", () => verifyFindings(work.world(), evenSample(findings, sample), chains));

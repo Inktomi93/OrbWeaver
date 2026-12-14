@@ -11,7 +11,6 @@ import type {
 } from "@orb/contracts/inference";
 import {
   BUILTIN_PROVIDERS,
-  builtinImageBaseUrl,
   declaredCapabilitySchema,
   declaredRouteKeysOf,
   endpointFeaturesSchema,
@@ -28,6 +27,7 @@ import { createControlledTimers, createFrozenClock, makeCapability, makeGenerati
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness as composeServerRoot } from "@orb/testkit/node/composed";
 import { resolvedFor, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import { builtinImageBaseUrl } from "#inference/plan/providers.ts";
 
 type ConnectionFields = Omit<Parameters<ServerTestHarness["services"]["connection"]["create"]>[0], "principal">;
 

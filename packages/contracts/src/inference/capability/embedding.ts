@@ -4,9 +4,6 @@
 // the tag. Which leaves define the vector space is declared here, per leaf, in `EMBED_LEAF_DEFINES_SPACE`; the server's
 // `packages/server/src/primitives/embedding-generation/index.ts` hashes what it selects. A vector is never padded. An MRL model is asked for exactly `dims` and only its longer vector is
 // cut to that width; any other width mismatch is refused, which is how a declared shorter width is honoured.
-
-// Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-import type { ModelId } from "@orb/kit/ids";
 import { z } from "zod";
 import type { EndpointFeatures } from "../features.ts";
 import { modalitySchema } from "../modalities.ts";
@@ -27,13 +24,6 @@ export const LOCAL_TEXT_ENCODING = { version: 1, maxTokens: NATIVE_TEXT_WINDOW_T
 
 /** The window a card's embed text is cut to before any embedder sees it: `buildCardEmbedText` budgets against it. */
 export const CARD_EMBED_WINDOW_TOKENS = 8192;
-
-/**
- * An embedder whose input window is under this keeps less than half of a long card's embed text, so the card is
- * indexed from its opening only. Half the card window, so a hosted embedder one token under the card window
- * is not flagged.
- */
-export const SMALL_EMBED_WINDOW_TOKENS = CARD_EMBED_WINDOW_TOKENS / 2;
 
 /** The forms an image item takes in an embeddings `input` array ({@link EmbeddingCapability.imageItem}). */
 export const EMBEDDING_IMAGE_ITEMS = ["content-object", "part-array"] as const;
@@ -151,6 +141,28 @@ export function embedLeafLabel(leaf: string): string | undefined {
   return Object.entries(EMBED_LEAF_DEFINES_SPACE).find(([name]) => name === leaf)?.[1].label;
 }
 
+/** The connection-row fields a vector space's identity is derived from. A patch touching none of them cannot move
+ *  an owner to a new embedding generation, so neither the server preview nor the pane's confirm needs to ask. */
+export const EMBED_SPACE_FIELDS = ["providerId", "baseUrl", "model", "api", "declared", "transport"] as const;
+
+/** The dtypes the built-in encoder publishes an ONNX file for: the deployment knob's vocabulary, narrower than the
+ *  runtime library's own union, because a dtype with no artifact bricks embeddings at first use. `auto` is absent on
+ *  purpose: it resolves per device, so the space tag could name a dtype that is not the one on disk. */
+export const LOCAL_LIGHT_EMBED_DTYPES = ["fp32", "fp16", "q8", "q4", "q4f16"] as const;
+export type LocalLightEmbedDtype = (typeof LOCAL_LIGHT_EMBED_DTYPES)[number];
+
+/** The dtype a deployment serves when it states none: quantized, to bound the encoder's memory. */
+export const LOCAL_LIGHT_EMBED_DTYPE_DEFAULT = "q8" as const satisfies LocalLightEmbedDtype;
+
+export const EMBEDDING_FLOOR: EmbeddingCapability = {
+  dims: BUILT_IN_EMBED_DIMS,
+  mrl: false,
+  maxInputTokens: NATIVE_TEXT_WINDOW_TOKENS,
+  input: ["text"],
+  output: ["vector"],
+  instructionAware: false,
+};
+
 const LEAF_SPACE_ROLES: ReadonlyMap<string, LeafSpaceRole> = new Map(Object.entries(EMBED_LEAF_DEFINES_SPACE));
 
 function leafDefinesSpace(role: LeafSpaceRole | undefined, scope: EmbedSpaceScope): boolean {
@@ -169,38 +181,3 @@ function leafDefinesSpace(role: LeafSpaceRole | undefined, scope: EmbedSpaceScop
 export function embedSpaceFactsOf(embedding: EmbeddingCapability, scope: EmbedSpaceScope = {}): Readonly<Record<string, unknown>> {
   return Object.fromEntries(Object.entries(embedding).filter(([leaf]) => leafDefinesSpace(LEAF_SPACE_ROLES.get(leaf), scope)));
 }
-
-/** The connection-row fields a vector space's identity is derived from. A patch touching none of them cannot move
- *  an owner to a new embedding generation, so neither the server preview nor the pane's confirm needs to ask. */
-export const EMBED_SPACE_FIELDS = ["providerId", "baseUrl", "model", "api", "declared", "transport"] as const;
-
-/** The dtypes the built-in encoder publishes an ONNX file for: the deployment knob's vocabulary, narrower than the
- *  runtime library's own union, because a dtype with no artifact bricks embeddings at first use. `auto` is absent on
- *  purpose: it resolves per device, so the space tag could name a dtype that is not the one on disk. */
-export const LOCAL_LIGHT_EMBED_DTYPES = ["fp32", "fp16", "q8", "q4", "q4f16"] as const;
-export type LocalLightEmbedDtype = (typeof LOCAL_LIGHT_EMBED_DTYPES)[number];
-
-/** The dtype a deployment serves when it states none: quantized, to bound the encoder's memory. */
-export const LOCAL_LIGHT_EMBED_DTYPE_DEFAULT = "q8" as const satisfies LocalLightEmbedDtype;
-
-/** The vector-space identity of an embedding, `<model>` or `<model>@<dtype>`: the one derivation of the space tag every
- *  vector row is keyed on, every retrieval scan filters on, and a generation's identity is minted from.
- *
- *  @remarks Both sides must spell it identically. The backend stamps the tag on its `EmbedResult.model` and the read side
- *  derives it from the owner's resolved connection; two private copies of `${model}@${dtype}` drift without an error on
- *  any path: the write stamps one tag and the read derives another, so search answers empty forever and an old-space
- *  purge reclaims the live rows. The dtype rides inside the tag because a re-quantised encoder produces different
- *  vectors, so a flip must re-index through the model-change machinery. `@` cannot occur in a HuggingFace repo id, so
- *  the tag never collides with a real model id. */
-export function embedSpaceOf(model: ModelId, dtype: string | undefined): string {
-  return dtype === undefined ? model : `${model}@${dtype}`;
-}
-
-export const EMBEDDING_FLOOR: EmbeddingCapability = {
-  dims: BUILT_IN_EMBED_DIMS,
-  mrl: false,
-  maxInputTokens: NATIVE_TEXT_WINDOW_TOKENS,
-  input: ["text"],
-  output: ["vector"],
-  instructionAware: false,
-};

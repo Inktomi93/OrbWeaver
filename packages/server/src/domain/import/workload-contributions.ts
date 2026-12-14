@@ -3,9 +3,8 @@
 // A database failure ends an import run stored as its code, which the client words; the driver's text goes to the log only.
 
 import type { ImportFsPort, ImportPreview } from "@orb/contracts/import";
-import { IMPORT_REFUSAL_CODE, IMPORT_STORAGE_FAILED, STAGED_UPLOAD_OUTDATED } from "@orb/contracts/import";
+import { IMPORT_STORAGE_FAILED } from "@orb/contracts/import";
 import type {
-  ActiveWorkloadRow,
   BundleImportWorkloadResult,
   ImportTokenUsageBackfillResult,
   MaintenanceResult,
@@ -23,7 +22,10 @@ import type { WorkloadContribution } from "#domain/workloads";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import { listStagedEntries, openVerifiedArchive, removeContained, resolveStagedPath, ZIP_STAGING_PREFIX } from "#infra/storage";
+import type { ActiveWorkloadRow } from "#src/ports/workloads.ts";
+import { IMPORT_REFUSAL_CODE } from "./contract/errors.ts";
 import type { ImportStatsSettlement, ImportWorkloadDeps } from "./contract/workloads.ts";
+import { STAGED_UPLOAD_OUTDATED } from "./substrate/index.ts";
 import { STAGED_BUNDLE_PREFIX, STAGED_TREE_PREFIX, stagedOwnerRoot } from "./substrate/staging.ts";
 import { createBackfillTokenUsage } from "./verbs/backfill-token-usage.ts";
 

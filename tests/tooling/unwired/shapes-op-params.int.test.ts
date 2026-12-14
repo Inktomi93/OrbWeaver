@@ -1,7 +1,6 @@
-// D367: a params type a contracts op names, and a base such a type extends, is the one home of its op's shape once two
-// server domains read the op. Two ops whose params coincide are two homes of two concepts, so that pair is deliberate. A
-// domain's own type that restates one of them is the second copy the Decision forbids, and an op one domain alone reads
-// has no credit: each stays reported, the controls this case holds.
+// An injected op's params earn no exception from the shapes scan: an op two server domains read lives in the server
+// ports tier with its params (D367), so a contracts params type that coincides with another is a second home like any
+// other. Pairs of two ops' params, their `extends` bases and a domain's restatement are all reported.
 import { expect, test } from "@orb/testkit/tooling";
 
 import { graphTree, lensReport } from "./_planted.ts";
@@ -18,16 +17,14 @@ const imports = (ops: Readonly<Record<string, string>>): string =>
     .map(([path, name]) => `import type { ${name} } from "${FROM}/${path}";`)
     .join("\n");
 
-test("two ops' coinciding params are deliberate; a domain's restatement and a one-domain op's params are reported", { timeout: 120_000 }, async ({
-  plantedTree,
-}) => {
+test("two ops' coinciding params, their bases and a domain's restatement are all reported", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(
     graphTree({
       [`${CONTRACTS}/automation/index.ts`]: [`export interface ListRulesParams ${body("principal", "chatId")}`, opOver("ListRulesOp", "ListRulesParams")].join(
         "\n",
       ),
       [`${CONTRACTS}/automation/other.ts`]: [`export interface OtherParams ${body("principal", "chatId")}`, opOver("OtherOp", "OtherParams")].join("\n"),
-      // the base of each seat params is credited through `extends`
+      // the base of each seat params is a second home too
       [`${CONTRACTS}/chat/seat-ops.ts`]: [
         `export interface ScopedParams ${body("room", "actor")}`,
         "export interface SeatParams extends ScopedParams {\n  seat: string;\n}",
@@ -38,9 +35,9 @@ test("two ops' coinciding params are deliberate; a domain's restatement and a on
         "export interface Seat2Params extends Scoped2Params {\n  seat: string;\n}",
         opOver("Seat2Op", "Seat2Params"),
       ].join("\n"),
-      // read by one domain alone, so no credit
+      // read by one domain alone
       [`${CONTRACTS}/automation/lone.ts`]: [`export interface LoneParams ${body("user", "game")}`, opOver("LoneOp", "LoneParams")].join("\n"),
-      // the look-alikes sit outside any per-verb home, so only a credit could excuse their pairs
+      // the look-alikes sit outside any per-verb home, so nothing excuses their pairs
       [`${DOMAIN}/rpg/contract/context.ts`]: [
         `export interface RulesContext ${body("principal", "chatId")}`,
         `export interface RoomContext ${body("room", "actor")}`,
@@ -72,16 +69,15 @@ test("two ops' coinciding params are deliberate; a domain's restatement and a on
     }),
   );
   const report = await lensReport("shapes", root);
-  expect(report.deliberate.map(PAIR).toSorted()).toEqual([
-    "restated ListRulesParams~OtherParams",
-    "restated ScopedParams~Scoped2Params",
-    "restated SeatParams~Seat2Params",
-  ]);
+  expect(report.deliberate.map(PAIR)).toEqual([]);
   expect(report.unwired.map(PAIR).toSorted()).toEqual([
+    "restated ListRulesParams~OtherParams",
     "restated ListRulesParams~RulesContext",
     "restated LoneParams~LoneContext",
     "restated OtherParams~RulesContext",
     "restated Scoped2Params~RoomContext",
     "restated ScopedParams~RoomContext",
+    "restated ScopedParams~Scoped2Params",
+    "restated SeatParams~Seat2Params",
   ]);
 });

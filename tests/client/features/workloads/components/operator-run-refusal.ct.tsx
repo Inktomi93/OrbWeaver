@@ -2,7 +2,7 @@
 // and in the toast the box owner reads when Retry on a member's row is refused. A member's own save of such a schedule
 // is refused as owner-only, and the toast says so before any write. A disabled owner's schedule names the disabled
 // account on its row.
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { WORKLOAD_RUN_ACCOUNT_DISABLED_REFUSAL, WORKLOAD_RUN_ACCOUNT_REFUSAL } from "@orb/contracts/workloads";

@@ -20,7 +20,7 @@
 
 import type { DocumentDestination, DocumentScopeSource, IngestOutcome, ScraperKind, UploadOutcome } from "@orb/contracts/databank";
 import { DOCUMENT_SCOPE_SOURCES } from "@orb/contracts/databank";
-import { DOC_UPLOAD_ACCEPT, docUploadMime } from "@orb/contracts/extraction";
+import { docUploadMime } from "@orb/contracts/extraction";
 import type { DocumentId } from "@orb/kit/ids";
 import { Field } from "@orb/ui/field";
 import type { FileDropzoneResult } from "@orb/ui/file-dropzone";
@@ -56,6 +56,7 @@ import {
   databankFetchAddLabel,
 } from "../lib/databank-names.ts";
 import { documentUploadFailureLine } from "../lib/databank-upload-copy.ts";
+import { DOC_UPLOAD_ACCEPT } from "../lib/extraction.ts";
 import type { ScrapeFormValues } from "../lib/scrape-form-model.ts";
 import { DEFAULT_CAPTION_LANG, SCRAPE_FAILURE, SCRAPER_OPTIONS } from "../lib/scrape-form-model.ts";
 import { useCreateDocumentFromText, useScrapeWeb, useScrapeWiki, useScrapeYoutube } from "./use-databank-mutations.ts";

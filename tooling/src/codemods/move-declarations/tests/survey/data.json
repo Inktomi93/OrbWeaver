@@ -37,7 +37,11 @@
               }
             ],
             "shared": [],
-            "text": "const helper = (value: string): string => shared(value).trim();\n\nexport type Parsed = { readonly text: string };\n\nexport function parse(value: string): Parsed {\n  return { text: helper(value) };\n}"
+            "text": "const helper = (value: string): string => shared(value).trim();\n\nexport type Parsed = { readonly text: string };\n\nexport function parse(value: string): Parsed {\n  return { text: helper(value) };\n}",
+            "values": [
+              "helper",
+              "parse"
+            ]
           },
           "file": "packages/a/src/engine.ts",
           "to": "packages/a/src/parse.ts"

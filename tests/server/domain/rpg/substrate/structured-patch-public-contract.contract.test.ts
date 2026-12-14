@@ -1,4 +1,4 @@
-import { checkWireSchema, countWireSchemas, effectiveStructuredLimits, WIRE_SCHEMA_MODES } from "@orb/contracts/inference";
+import { countWireSchemas, WIRE_SCHEMA_MODES } from "@orb/contracts/inference";
 import type {
   AddJournalEntryArgs,
   ExtractionRefs,
@@ -9,11 +9,13 @@ import type {
   UpdateSceneArgs,
   UpsertQuestArgs,
 } from "@orb/contracts/rpg";
-import { RPG_NO_CHANGES_TOOL, rpgGameConfigSchema } from "@orb/contracts/rpg";
+import { rpgGameConfigSchema } from "@orb/contracts/rpg";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import { RPG_TOOL_ROUND_TOOL_NAMES, recordToolCalls, toolCallsToExtraction } from "#server/domain/rpg/substrate/extraction.ts";
+import { checkWireSchema } from "#client/features/refinery/lib/wire-limits.ts";
+import { effectiveStructuredLimits } from "#inference/plan/wire-limits.ts";
+import { RPG_NO_CHANGES_TOOL, RPG_TOOL_ROUND_TOOL_NAMES, recordToolCalls, toolCallsToExtraction } from "#server/domain/rpg/substrate/extraction.ts";
 import { buildToolRoundWireTools } from "#server/domain/rpg/substrate/extraction-prompt.ts";
 import { patchChangesToToolCalls, stateRoundPatchSchema } from "#server/domain/rpg/substrate/structured-patch.ts";
 

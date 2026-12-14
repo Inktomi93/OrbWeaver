@@ -9,7 +9,6 @@
 // and each end of a build raises its own ids-only notification to the buddy's user, and none while the instance is off.
 
 import { spawn } from "node:child_process";
-import { BUDDY_PLUGIN_ITEM, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import { characterHandleSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
@@ -36,6 +35,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { BUDDY_PLUGIN_ITEM, BUDDY_REACTION_FORMAT_NAME } from "#server/domain/buddy/substrate/index.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
 

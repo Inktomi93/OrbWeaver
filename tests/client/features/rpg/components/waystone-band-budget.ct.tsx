@@ -7,9 +7,9 @@
 // `waystone-populated-band.ct.tsx` for the room mount and `platform-text-scale.suite.ct.tsx` for the app font scale; the scale
 // is the appearance setting, because the satellite row leaves the band on that setting and not on the root property alone.
 
-import { contextToggleLabel } from "@orb/client/lib";
+import { contextToggleLabel, DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { rpgTrackerDefSchema } from "@orb/contracts/rpg";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { ChatId } from "@orb/kit/ids";
 import { resolvedLength, seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, ROOM_PROCEDURES, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

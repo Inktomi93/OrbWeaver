@@ -9,7 +9,7 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { vi } from "vitest";
-import { ASK_KINDS } from "../../../tooling/src/unwired/graph/dom.ts";
+import { ASK_KINDS, HELD_PASSES } from "../../../tooling/src/unwired/graph/dom.ts";
 import { HEARTBEAT_MS } from "../../../tooling/src/unwired/graph/options.ts";
 import { PassSpans } from "../../../tooling/src/unwired/graph/pass-watch.ts";
 import { OFF_HEAP_WARNING, OPEN_PASSES, RunWatch, STALL_INTERVALS, STALL_WARNING, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
@@ -28,7 +28,14 @@ test("a profiled scan logs its phases and itself, and records its steps and comp
   const lines: string[] = [];
   const dom = await domGraph(await plantedTree(hookedLensTree(0)), (line) => lines.push(line), PROFILED(join(scratch, "profile")));
   const starts = lines.filter((line) => line.includes(" start ")).map((line) => line.split(" ").slice(0, 3).join(" "));
-  expect(starts).toEqual([`${WATCH} scan build`, `${WATCH} phase open`, `${WATCH} phase walk`, `${WATCH} scan dom`, `${WATCH} phase analyse`]);
+  expect(starts).toEqual([
+    `${WATCH} scan build`,
+    `${WATCH} phase open`,
+    `${WATCH} phase walk`,
+    `${WATCH} scan dom`,
+    `${WATCH} phase analyse`,
+    ...[HELD_PASSES.names, HELD_PASSES.testIds, HELD_PASSES.typed, HELD_PASSES.filters].map((pass) => `${WATCH} phase ${pass}`),
+  ]);
   expect(lines.filter((line) => line.startsWith(`${WATCH} phase walk end`))).toEqual([expect.stringMatching(/compiler requests=\d+ .* program nodes=\d+/u)]);
   // the held names are followed when the dom scan first reads the walk's hooks, so the scan carries their steps
   expect(dom.session.scans.map(({ name, steps, compiler }) => ({ name, held: steps["held steps"], compiler: (compiler?.requests ?? 0) > 0 }))).toEqual([
@@ -48,7 +55,8 @@ test("an unprofiled scan still records its cost, with no compiler totals", { tim
 
 // The compiler API is synchronous, so a world batch runs no timer: the heartbeat beats from inside the batch's rounds,
 // and writes Node's CPU profile so far, so a run killed mid-batch has it on disk. The dom scan's analyse phase is the
-// held-name follow, one world batch.
+// held-name follow, whose first pass is one world batch the heartbeat names with each ask's steps and the place of
+// the ask that took the most.
 test("--heartbeat beats inside the dom scan's synchronous batch and leaves the CPU profile on disk", { timeout: 120_000 }, async ({ plantedTree, scratch }) => {
   const root = await plantedTree(hookedLensTree(0));
   const out = join(scratch, "dom.json");
@@ -63,8 +71,16 @@ test("--heartbeat beats inside the dom scan's synchronous batch and leaves the C
     write.mockRestore();
   }
   const lines = written.split("\n");
-  const beats = lines.filter((line) => line.startsWith(`${WATCH} heartbeat phase=analyse scan=dom`));
-  expect(nonEmpty(beats).every((line) => / rounds=\d+ .* held steps=\d+/u.test(line))).toBe(true);
+  const beats = lines.filter((line) => line.startsWith(`${WATCH} heartbeat phase=${HELD_PASSES.names} scan=dom`));
+  expect(
+    nonEmpty(beats).every((line) =>
+      / rounds=\d+ .* held steps=\d+ held asks=\d+ held steps\/ask=\d+ held most=\d+ held most set=\d+ held most open=\d+ held most rounds=\d+ .*held most at=\S+$/u.test(
+        line,
+      ),
+    ),
+  ).toBe(true);
+  // the largest ask so far is named by its place, so a run that never ends still names the ask that climbs
+  expect(beats.filter((line) => /held most at=packages\/\S+\.tsx?:\d+$/u.test(line))).not.toEqual([]);
   await expect(async () => await runUnwired(["graph-dom", `--root=${root}`, "--heartbeat=0"])).rejects.toThrow("--heartbeat=0: expected a positive");
   // one part on disk however many beats wrote one, and a summary that folds them all
   const dir = join(scratch, "dom.profile");
@@ -75,6 +91,35 @@ test("--heartbeat beats inside the dom scan's synchronous batch and leaves the C
     path: join(dir, parts[0] ?? ""),
     parts: lines.filter((line) => line.startsWith(`${WATCH} heartbeat`)).length + 1,
   });
+});
+
+// A ring of wrappers costs its ask many steps, and a name read once, asked after it, costs a few: the gauge after both
+// holds the ring's ask, since the largest ask is kept, never the latest.
+const RING_SIZE = 40;
+const RING_FILE = "packages/a/src/ring.ts";
+const RING_TREE = {
+  ...hookedLensTree(0),
+  [RING_FILE]: [
+    "declare const cond: boolean;",
+    ...Array.from(
+      { length: RING_SIZE },
+      (_, at) => `function r${String(at)}(): string { return cond ? "data-ring-${String(at)}" : r${String((at + 1) % RING_SIZE)}(); }`,
+    ),
+    'export const stampRing = (el: HTMLElement): void => { el.setAttribute(r0(), ""); };',
+  ].join("\n"),
+  // a test id's value is asked in a pass after the names, so its small ask runs after the ring's
+  ...Object.fromEntries(
+    ["packages/a/src/aa-small.ts", "packages/a/src/zz-small.ts"].map((file) => [
+      file,
+      'declare const cond: boolean;\nfunction small(): string { return cond ? "data-small" : "data-tiny"; }\nexport const stampSmall = (el: HTMLElement): void => { el.setAttribute("data-testid", small()); };',
+    ]),
+  ),
+};
+
+test("the held most gauge keeps the ask that took the most steps, not the latest one", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const dom = await domGraph(await plantedTree(RING_TREE), () => undefined);
+  const scan = dom.session.scans.find(({ name }) => name === "dom");
+  expect(scan?.steps["held most"] ?? 0).toBeGreaterThanOrEqual(RING_SIZE);
 });
 
 // A generator that asks one warm request again and again steps without a round: no page goes out, so only the world's
@@ -291,9 +336,9 @@ test("a profiled dom scan measures its held-name asks by kind, and computes each
   expect({ steps: dom.counts.steps, most: Math.max(...nonEmpty(held?.top ?? []).map(({ steps }) => steps)) }).toEqual({ steps: HOOK_LEVELS * 2 - 1, most: 2 });
 });
 
-// Inside the cycle each answer leaned on the frame that cut it, outside its own: those answers are partial, kept for
-// their ask alone.
-test("a held name handed around a cycle leaves answers that lean on an outer frame", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
+// The answers inside the cycle read each other, so they settle together in rounds: every computation of them is partial,
+// and the rest settle alone.
+test("a held name handed around a cycle settles its answers together, in rounds", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
   const dom = await domGraph(await plantedTree(cycledLensTree()), () => undefined, PROFILED(join(scratch, "cycle")));
   expect(dom.held?.cuts).toBeGreaterThan(0);
   expect(dom.held?.partial).toBeGreaterThan(0);

@@ -5,13 +5,14 @@
 // model whose row lists one ratio: the planner, the imagery verb, the executor and the error mapping are production, and
 // the provider's transport is never reached.
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
-import { IMAGE_REFUSAL_DETAIL_KEY, imageRefusalCausesOf, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
+import { IMAGE_REFUSAL_DETAIL_KEY, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createChatRoot, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { imageRefusalCausesOf } from "#client/features/imagery/lib/image-refusal.ts";
 
 const GENERATE_IMAGE_ROUTE = "/api/trpc/chat.generateImage";
 const LISTED_RATIO = "1:1";

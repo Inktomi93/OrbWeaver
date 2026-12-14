@@ -2,8 +2,9 @@
 // last jointly-complete corpus; missing or drifted provenance takes the named reindex refusal.
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
-import { embedDtypeOf, embedSpaceOf, servesImageVectors } from "@orb/contracts/inference";
+import { embedDtypeOf, servesImageVectors } from "@orb/contracts/inference";
 import type { AdmittedFunder, UserConnectionId } from "@orb/kit/ids";
+import { embedSpaceOf } from "@orb/kit/ids";
 import { acceptedFingerprints, isUnresolvableBinding, storedGenerationServes } from "#primitives/embedding-generation";
 import { SEARCH_NO_SPACE, SEARCH_SPACE_INDEXING, SEARCH_SPACE_REINDEXING, SearchError } from "../contract/errors.ts";
 import type { ActiveQuerySpace, QueryEmbedConnection, SearchContext } from "../contract/service.ts";

@@ -808,11 +808,6 @@ class Trials {
     return diagnostic.fileName === undefined ? "" : relative(this.#root, diagnostic.fileName);
   }
 
-  /** How many throwaway snapshots the trial has made. */
-  get snapshots(): number {
-    return this.#snapshots;
-  }
-
   /** Whether tsc reports each declaration name unused in the base program: a reportsUnnecessary suggestion or error
    *  that starts at it. One round reads both lists for every named file, and the semantic list seeds the base errors. */
   tsUnused(names: readonly (Node | undefined)[]): readonly boolean[] {
