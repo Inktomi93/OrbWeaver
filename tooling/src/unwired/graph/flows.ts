@@ -688,22 +688,24 @@ export class Flows {
   /** A file's hand-offs and flow sites, linked to a fixpoint of member pairs; a value `held` answers true for is a
    *  message door's send, paired later (message-doors.ts). */
   file(sites: FileSites, held: HeldSends, flowSites: FlowSiteAsks): void {
+    const { spans } = this.#state;
     this.#heldTypes = held.types;
     this.#siteNodes = siteNodesOf(sites);
     this.#walking = true;
-    this.#assignedThrough(sites);
-    this.#parameterArguments(sites);
-    this.#listWrites(sites);
-    const handed = this.#handedWhole(sites, held.node);
+    spans.pass("flows.assignedThrough", () => this.#assignedThrough(sites));
+    spans.pass("flows.parameterArguments", () => this.#parameterArguments(sites));
+    spans.pass("flows.listWrites", () => this.#listWrites(sites));
+    const handed = spans.pass("flows.handedWhole", () => this.#handedWhole(sites, held.node));
     // a literal a library takes by identity holds values nothing reads, so its elements fill no slot either
     const taken = (node: Node): boolean => held.node(node) || handed.taken.some((whole) => node.pos >= whole.pos && node.end <= whole.end);
-    const checked = this.#checkedPairs(sites);
+    const checked = spans.pass("flows.checkedPairs", () => this.#checkedPairs(sites));
     this.#checkSites = new Set(checked.map(({ site }) => site));
-    const narrowed = this.#typePairs(sites.narrowings);
+    const narrowed = spans.pass("flows.typePairs", () => this.#typePairs(sites.narrowings));
     this.#narrowSites = new Set(narrowed.map(({ site }) => site));
-    this.link([...handed.pairs, ...this.#flowPairs(flowSites, taken), ...this.#typePairs(sites.typePairs), ...checked, ...narrowed], sites.file);
-    this.#assertions(sites);
-    this.#predicateStandIns(sites);
+    const typed = spans.pass("flows.typePairs", () => this.#typePairs(sites.typePairs));
+    spans.pass("flows.link", () => this.link([...handed.pairs, ...this.#flowPairs(flowSites, taken), ...typed, ...checked, ...narrowed], sites.file));
+    spans.pass("flows.assertions", () => this.#assertions(sites));
+    spans.pass("flows.predicateStandIns", () => this.#predicateStandIns(sites));
     this.#walking = false;
     this.#heldTypes = NO_HELD_TYPES;
     this.#checkSites = NO_CHECK_SITES;
@@ -868,7 +870,7 @@ export class Flows {
    * awaited return, as a published door's reader calls what it finds.
    */
   deepMembers(start: Type, throughCalls: boolean): readonly DeclKey[] {
-    return this.#deepMembers(start, reachOf(throughCalls));
+    return this.#state.spans.pass("flows.deepMembers", () => this.#deepMembers(start, reachOf(throughCalls)));
   }
 
   #deepMembers(start: Type, reach: DeepReach): readonly DeclKey[] {
@@ -2030,9 +2032,9 @@ export class Flows {
   // pair too (a port's op filled by another service's op), so the next level is returned until no pair is new.
   #linkLevel(raw: readonly FlowPair[], file: string): readonly FlowPair[] {
     const { state } = this;
-    const leaves = state.batch(raw.map((pair) => this.#operands(pair, file)));
+    const leaves = state.spans.pass("flows.link.operands", () => state.batch(raw.map((pair) => this.#operands(pair, file))));
     const unwrapped = leaves.flat();
-    const modelRead = this.#modelReadLeaves(raw, leaves);
+    const modelRead = state.spans.pass("flows.link.modelReadLeaves", () => this.#modelReadLeaves(raw, leaves));
     // a value landing, after unwrapping, in a slot that names none of its members escapes whole, as an opaque argument does
     this.#opaqueOf(unwrapped.map(({ slot }) => slot));
     const pairs: FlowPair[] = [];
@@ -2044,9 +2046,11 @@ export class Flows {
         escaping.push(pair);
       }
     }
-    this.#settleEscapes(
-      escaping.filter((pair) => !modelRead.has(pair)),
-      file,
+    state.spans.pass("flows.link.settleEscapes", () =>
+      this.#settleEscapes(
+        escaping.filter((pair) => !modelRead.has(pair)),
+        file,
+      ),
     );
     for (const pair of escaping.filter((leaf) => modelRead.has(leaf))) {
       state.roleAll(this.deepMembers(pair.value, false), "read", file, pair.site);
@@ -2065,7 +2069,7 @@ export class Flows {
     for (const pair of fresh) {
       this.#done.add(claim(pair));
     }
-    return this.#memberPairs(fresh, file);
+    return state.spans.pass("flows.link.memberPairs", () => this.#memberPairs(fresh, file));
   }
 
   // Each escaping pair's value, and the type a `satisfies` checks it against, settled where its chase decides.

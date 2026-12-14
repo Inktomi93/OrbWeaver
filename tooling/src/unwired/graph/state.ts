@@ -28,6 +28,7 @@ import { isProduction, isProductSource } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import type { GraphOptions } from "./options.ts";
+import { PassSpans } from "./pass-watch.ts";
 import type { GraphProfile, ProfilePhase } from "./profile.ts";
 import type { OriginWalk } from "./resolve.ts";
 import { allOf, answer, EXHAUSTED, Resolver } from "./resolve.ts";
@@ -414,6 +415,8 @@ export class GraphState implements GraphFacts {
   readonly roots: Roots;
   readonly session: BuildSession;
   readonly why: WhyTracker | null;
+  /** What each pass of the walk costs, on whichever program the build walks now. */
+  readonly spans = new PassSpans(() => this.world);
   readonly decls = new Map<DeclKey, DeclInfo>();
   readonly run: Edges = new Map();
   readonly typ: Edges = new Map();

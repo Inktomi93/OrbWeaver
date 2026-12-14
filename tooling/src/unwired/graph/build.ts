@@ -425,23 +425,9 @@ class Builder {
     for (let start = 0; start < order.length; start += WALK_CHUNK) {
       const chunk = order.slice(start, start + WALK_CHUNK);
       const began = performance.now();
-      const sites = chunk.flatMap((file) => {
-        const source = world.source(file);
-        const visit = nodeVisits(visitors, file);
-        if (source === undefined) {
-          return [];
-        }
-        if (judged.has(file)) {
-          return [collectSites(source, file, sink, { product: state.product(file), visit })];
-        }
-        if (!DECLARATION_FILE.test(file)) {
-          return [collectSites(source, file, readerSink, { product: state.product(file), visit })];
-        }
-        if (visit !== null) {
-          eachDescendant([source], visit);
-        }
-        return [];
-      });
+      const sites = state.spans.pass("collectSites", () =>
+        chunk.flatMap((file) => this.#collect(file, judged.has(file) ? { sink, judged: true } : { sink: readerSink, judged: false }, visitors)),
+      );
       this.#chunk(sites);
       this.#fileReaders.clear();
       world.releaseAnswers();
@@ -457,6 +443,26 @@ class Builder {
         session.log(`walked ${String(walked)}/${String(files.length)} files`);
       }
     }
+    for (const line of state.spans.drain()) {
+      session.log(line);
+    }
+  }
+
+  // One file's sites, gathered through `sink`; a declaration file outside the judged population only rides the visitors.
+  #collect(file: string, { sink, judged }: { readonly sink: WalkSink; readonly judged: boolean }, visitors: readonly FileVisitor[]): readonly FileSites[] {
+    const state = this.#state;
+    const source = state.world.source(file);
+    const visit = nodeVisits(visitors, file);
+    if (source === undefined) {
+      return [];
+    }
+    if (judged || !DECLARATION_FILE.test(file)) {
+      return [collectSites(source, file, sink, { product: state.product(file), visit })];
+    }
+    if (visit !== null) {
+      eachDescendant([source], visit);
+    }
+    return [];
   }
 
   #sink(): WalkSink {
@@ -487,44 +493,52 @@ class Builder {
   // chunk before the next pass starts, and each file meets the passes in the same order a lone file would.
   #chunk(chunk: readonly FileSites[]): void {
     const state = this.#state;
-    const each = (pass: (sites: FileSites) => void): void => {
-      for (const sites of chunk) {
-        pass(sites);
-      }
+    const spans = state.spans;
+    const each = (name: string, pass: (sites: FileSites) => void): void => {
+      spans.pass(name, () => {
+        for (const sites of chunk) {
+          pass(sites);
+        }
+      });
     };
     // the chunk's name symbols and their declarations settle together: one round for all its files, not one per file
-    const named = state.batch(chunk.map((sites) => this.#resolvedNames(sites)));
-    chunk.forEach((sites, at) => {
-      this.#names(sites, named[at] ?? NO_NAMES);
+    const named = spans.pass("resolvedNames", () => state.batch(chunk.map((sites) => this.#resolvedNames(sites))));
+    spans.pass("names", () => {
+      chunk.forEach((sites, at) => {
+        this.#names(sites, named[at] ?? NO_NAMES);
+      });
     });
-    each((sites) => this.#stores(sites));
-    each((sites) => rawSqlWrites(state, sites.file));
-    each((sites) => fileSlotWrites(state, this.#variants, sites));
-    each((sites) => this.#narrowingAssertions(sites));
+    each("stores", (sites) => this.#stores(sites));
+    each("rawSqlWrites", (sites) => rawSqlWrites(state, sites.file));
+    each("fileSlotWrites", (sites) => fileSlotWrites(state, this.#variants, sites));
+    each("narrowingAssertions", (sites) => this.#narrowingAssertions(sites));
     // the chunk's flow sites are asked of the checker together; each file then links them alone, in file order
-    for (const { sites, held, flowSites } of state.batch(chunk.map((file) => this.#flowSitesOf(file)))) {
-      this.#flows.file(sites, held, flowSites);
-    }
-    each((sites) => this.#variants.readTables(state, sites.tvCalls, sites.file));
-    each((sites) => this.#keys.file(sites, this.#flows));
-    each((sites) => this.#zodTwins(sites));
-    each((sites) => this.#overrides(sites));
-    each((sites) => this.#links.file(sites.file));
-    each((sites) => this.#parses(sites));
-    each((sites) => this.#literalInputKeys(sites));
-    each((sites) => this.#parameterHomes(sites));
-    each((sites) => this.#memberKeyNames(sites));
-    each((sites) => this.#hookTuples(sites));
-    each((sites) => this.#docs(sites));
-    each((sites) => this.#shorthands(sites));
-    each((sites) => this.#bindings(sites));
-    each((sites) => this.#patterns(sites));
-    each((sites) => this.#specifiers(sites));
-    each((sites) => this.#classFacts(sites));
-    each((sites) => this.#literals(sites));
-    each((sites) => this.#tags(sites));
-    each((sites) => fileSpellings(state, sites));
-    each((sites) => this.#fileEdges(sites));
+    const flowSites = spans.pass("flowSites", () => state.batch(chunk.map((file) => this.#flowSitesOf(file))));
+    spans.pass("flows.file", () => {
+      for (const { sites, held, flowSites: asked } of flowSites) {
+        this.#flows.file(sites, held, asked);
+      }
+    });
+    each("variants.readTables", (sites) => this.#variants.readTables(state, sites.tvCalls, sites.file));
+    each("keys.file", (sites) => this.#keys.file(sites, this.#flows));
+    each("zodTwins", (sites) => this.#zodTwins(sites));
+    each("overrides", (sites) => this.#overrides(sites));
+    each("links.file", (sites) => this.#links.file(sites.file));
+    each("parses", (sites) => this.#parses(sites));
+    each("literalInputKeys", (sites) => this.#literalInputKeys(sites));
+    each("parameterHomes", (sites) => this.#parameterHomes(sites));
+    each("memberKeyNames", (sites) => this.#memberKeyNames(sites));
+    each("hookTuples", (sites) => this.#hookTuples(sites));
+    each("docs", (sites) => this.#docs(sites));
+    each("shorthands", (sites) => this.#shorthands(sites));
+    each("bindings", (sites) => this.#bindings(sites));
+    each("patterns", (sites) => this.#patterns(sites));
+    each("specifiers", (sites) => this.#specifiers(sites));
+    each("classFacts", (sites) => this.#classFacts(sites));
+    each("literals", (sites) => this.#literals(sites));
+    each("tags", (sites) => this.#tags(sites));
+    each("fileSpellings", (sites) => fileSpellings(state, sites));
+    each("fileEdges", (sites) => this.#fileEdges(sites));
   }
 
   // What a file's sites hand on as they are: CSS names, modules loaded by path, and computed loads.
@@ -595,30 +609,35 @@ class Builder {
   // Each name resolves to its declarations: an edge from the declaration it sits in, and the roles its syntax gives.
   #names(sites: FileSites, { symbols, resolved }: ResolvedNames): void {
     const state = this.#state;
+    const spans = state.spans;
     for (const [at, site] of sites.names.entries()) {
       this.#use(site, resolved[at] ?? [], sites.file);
     }
-    this.#doorReads(sites, symbols, resolved);
-    this.#bindingReads(sites, resolved);
-    this.#doors.file(sites, symbols, resolved);
-    this.#routes.file(sites.routeCalls, sites.file);
-    this.#constraints.file(sites, sites.file);
-    this.#flows.link(this.#constraints.inferredPairs(sites.inferredCalls), sites.file);
-    this.#bareReads(sites, symbols, resolved);
-    this.#anyReceiverReads(sites, symbols);
+    spans.pass("names.doorReads", () => this.#doorReads(sites, symbols, resolved));
+    spans.pass("names.bindingReads", () => this.#bindingReads(sites, resolved));
+    spans.pass("names.doors.file", () => this.#doors.file(sites, symbols, resolved));
+    spans.pass("names.routes.file", () => this.#routes.file(sites.routeCalls, sites.file));
+    spans.pass("names.constraints.file", () => this.#constraints.file(sites, sites.file));
+    spans.pass("names.inferredPairs", () => this.#flows.link(this.#constraints.inferredPairs(sites.inferredCalls), sites.file));
+    spans.pass("names.bareReads", () => this.#bareReads(sites, symbols, resolved));
+    spans.pass("names.anyReceiverReads", () => this.#anyReceiverReads(sites, symbols));
     // a namespace binding used whole (`typeof schema`, `f(schema)`) uses every export; `ns.member` resolves alone
-    this.#wholeModule(
-      sites.names.flatMap((site, at) => {
-        const symbol = symbols[at];
-        return symbol !== undefined && !namesAMember(site.node) && (resolved[at] ?? []).some(isModuleDecl)
-          ? [{ symbol, from: site.from, type: site.inType }]
-          : [];
-      }),
+    spans.pass("names.wholeModule", () =>
+      this.#wholeModule(
+        sites.names.flatMap((site, at) => {
+          const symbol = symbols[at];
+          return symbol !== undefined && !namesAMember(site.node) && (resolved[at] ?? []).some(isModuleDecl)
+            ? [{ symbol, from: site.from, type: site.inType }]
+            : [];
+        }),
+      ),
     );
     const classValues = sites.names.flatMap(({ node, handed }, at) =>
       handed && isIdentifier(node) && (resolved[at] ?? []).some(isClassKey) ? [{ node, decls: (resolved[at] ?? []).filter(isClassKey) }] : [],
     );
-    const slots = state.slotTypes(state.batch(classValues.map(({ node }) => state.world.checker.getContextualType.gen(node))));
+    const slots = spans.pass("names.classValues", () =>
+      state.slotTypes(state.batch(classValues.map(({ node }) => state.world.checker.getContextualType.gen(node)))),
+    );
     this.#pendingValues.push(...classValues.map(({ decls }, at) => ({ slot: slots[at], decls })));
   }
 

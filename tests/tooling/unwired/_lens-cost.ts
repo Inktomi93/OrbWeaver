@@ -189,6 +189,12 @@ export async function lensCosts(root: string, profileDir: string): Promise<Pick<
   return { buildStats, lensStats };
 }
 
+/** The compiler requests the graph build alone sends over the tree at `root`, profiled into `profileDir`. */
+export async function buildRequests(root: string, profileDir: string): Promise<number> {
+  const { buildStats } = await allGraph({ root, ledger: [], log: () => undefined }, ["graph"], { profile: { kinds: ["wall"], dir: profileDir } });
+  return buildStats.requests;
+}
+
 /** Each named lens that sent the compiler more requests than its bound, with its count. A request is one round trip, a
  *  batch's page or a call outside any batch, so a walker that asks once per node grows it with the tree. */
 export function requestsOverBound(costs: Pick<AllReport, "lensStats">, bounds: Readonly<Partial<Record<LensName, number>>>): readonly string[] {
