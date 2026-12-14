@@ -219,11 +219,11 @@ interface Site {
   readonly value: readonly string[] | Expression | null;
 }
 
+/** The held-name passes, each a phase the heartbeat names. */
+export const HELD_PASSES = { names: "held-names", testIds: "held-test-ids", typed: "typed-values", filters: "held-filters" } as const;
+
 /** The kinds of held-name ask: a selector template, a test-id lookup, a script's name, a site's name, and the value a
  *  `data-testid` write holds. */
-/** The held-name passes, each a phase the heartbeat names. */
-export const HELD_PASSES = { names: "held-names", testIds: "held-test-ids", typed: "typed-values" } as const;
-
 export const ASK_KINDS = ["selector-template", "test-id-lookup", "script-name", "site-name", "test-id-value"] as const;
 export type AskKind = (typeof ASK_KINDS)[number];
 
@@ -838,7 +838,7 @@ class Hooks {
   }
 
   #filterSites(): void {
-    const filters = this.#world.batch(this.#filterReads.map(({ node }) => this.#held.elements(node)));
+    const filters = this.#run.watched(HELD_PASSES.filters, () => this.#world.batch(this.#filterReads.map(({ node }) => this.#held.elements(node))));
     for (const [index, { node, at, world: reader }] of this.#filterReads.entries()) {
       const names = filters[index] ?? null;
       if (names === null) {

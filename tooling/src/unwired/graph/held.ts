@@ -16,7 +16,7 @@
 // A walk ends when its strongly connected sets settle, never on a depth (Walk). A literal a walk reaches is marked reached, whether or not a
 // literal type already answered, so a whole data-* string no site reaches is known. A wide part answers null: it can
 // hold any name; an empty answer, and a literal that is not a string, hold none.
-import type { CallExpression, Expression, Node, NodeArray, PropertyAccessExpression } from "@typescript/native/ast";
+import type { CallExpression, ElementAccessExpression, Expression, Node, NodeArray, PropertyAccessExpression } from "@typescript/native/ast";
 import {
   isArrayBindingPattern,
   isArrayLiteralExpression,
@@ -93,11 +93,12 @@ const ENTRY_VALUE: Step = { kind: "index", at: 1 };
 // without being computed again.
 //
 // A walk that returns to a node at a position that only grew in front of an open frame's, entered through the same
-// call, is cut there with no texts: the growth would repeat without end. That cut leans on the open frame, so every
-// answer it reaches is settled with that frame's set, and the set's rounds cut it again.
+// call, is cut there with no texts: the growth would repeat without end. The cut is checked before a kept answer, and a
+// round reads each answer as its member's search did, a cut it met before a kept answer, so an answer an earlier ask
+// kept changes no later one. The cut leans on the open frame, so every answer it reaches settles with that frame's set.
 //
-// The search visits the same expressions whatever the values: a template asks every span and a Map's `get` asks the
-// callee too, so a round reads only answers the search met. Each ask owns its walk: the asks of one batch run
+// The search visits the same expressions whatever the values: a template asks every span, a Map's `get` asks the callee
+// too, and a member read asks its object whatever its declarations hold, so a round reads only answers the search met. Each ask owns its walk: the asks of one batch run
 // interleaved, so an open frame of one ask is no cycle of another.
 interface Walk {
   // The Tarjan index of each answer met and not yet settled.
@@ -109,11 +110,9 @@ interface Walk {
   // The open call expressions, innermost last: the call a frame opened under is the one it was entered through.
   readonly calls: string[];
   // Each answer's node and position and the answers it reads, kept until its set settles.
-  readonly met: Map<string, { readonly node: Node; readonly path: Path; readonly reads: ReadonlySet<string> }>;
-  // The answers a grown position cut.
-  readonly cut: Set<string>;
-  // While a set settles: the members' values of the round before.
-  settling: ReadonlyMap<string, Texts> | null;
+  readonly met: Map<string, Met>;
+  // While a set settles: the members' values of the round before, and the member a round computes.
+  settling: { readonly round: ReadonlyMap<string, Texts>; readonly member: Met } | null;
   // How many answers the search has opened: the next one's Tarjan index.
   searched: number;
   readonly cost: AskCost;
@@ -126,7 +125,16 @@ interface Frame {
   // The innermost open call this frame was entered through; null outside every call.
   readonly via: string | null;
   readonly reads: Set<string>;
+  readonly cuts: Set<string>;
   low: number;
+}
+
+// An answer the search met: where it is asked, the answers it reads, and those of them a grown position cut.
+interface Met {
+  readonly node: Node;
+  readonly path: Path;
+  readonly reads: ReadonlySet<string>;
+  readonly cuts: ReadonlySet<string>;
 }
 
 /** What one ask cost: the answers its walk computed, the cycles and grown positions it met, how many computations settled alone
@@ -146,7 +154,6 @@ const newWalk = (): Walk => ({
   open: new Map(),
   calls: [],
   met: new Map(),
-  cut: new Set(),
   settling: null,
   searched: 0,
   cost: { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0 },
@@ -541,7 +548,7 @@ export class HeldTexts {
     const at = nodeKey(node);
     const key = `${at}|${JSON.stringify(path)}`;
     if (walk.settling !== null) {
-      return this.#settled(walk, walk.settling, key);
+      return this.#settled(walk.settling, key);
     }
     walk.frames.at(-1)?.reads.add(key);
     const open = walk.open.get(at) ?? [];
@@ -549,7 +556,7 @@ export class HeldTexts {
     const grown = open.filter((earlier) => earlier.via === via && earlier.path.length < path.length && endsWith(path, earlier.path));
     if (grown.length > 0) {
       walk.cost.cuts += 1;
-      walk.cut.add(key);
+      walk.frames.at(-1)?.cuts.add(key);
       leanOn(walk, Math.min(...grown.map(({ index }) => index)));
       return [];
     }
@@ -568,17 +575,18 @@ export class HeldTexts {
     return yield* this.#search(node, path, key, walk);
   }
 
-  // A member's value from the round before, a settled answer, or a cut; the search met every answer a round reads.
-  #settled(walk: Walk, round: ReadonlyMap<string, Texts>, key: string): Texts {
+  // A member's value from the round before, else what the member's own search read: a cut it met, else a settled
+  // answer, in the search's own order, so a round reads what the search did whichever asks ran before.
+  #settled({ round, member }: { readonly round: ReadonlyMap<string, Texts>; readonly member: Met }, key: string): Texts {
     if (round.has(key)) {
       return round.get(key) ?? null;
+    }
+    if (member.cuts.has(key)) {
+      return [];
     }
     const kept = this.#final.get(key);
     if (kept !== undefined) {
       return kept;
-    }
-    if (walk.cut.has(key)) {
-      return [];
     }
     throw new Error(`a settling round read ${key}, which the search never met`);
   }
@@ -588,7 +596,7 @@ export class HeldTexts {
     const open = walk.open.get(at) ?? [];
     const index = walk.searched;
     walk.searched += 1;
-    const frame: Frame = { key, path, index, low: index, via: walk.calls.at(-1) ?? null, reads: new Set() };
+    const frame: Frame = { key, path, index, low: index, via: walk.calls.at(-1) ?? null, reads: new Set(), cuts: new Set() };
     const call = isCallExpression(node);
     walk.index.set(key, index);
     walk.stack.push(key);
@@ -609,7 +617,7 @@ export class HeldTexts {
       walk.open.set(at, open);
       leanOn(walk, frame.low);
     }
-    walk.met.set(key, { node, path, reads: frame.reads });
+    walk.met.set(key, { node, path, reads: frame.reads, cuts: frame.cuts });
     if (frame.low < frame.index) {
       walk.cost.partial += 1;
       return answer;
@@ -662,7 +670,7 @@ export class HeldTexts {
         next.set(member, before);
         continue;
       }
-      walk.settling = round;
+      walk.settling = { round, member: met };
       this.#step(walk);
       walk.cost.partial += 1;
       const value = yield* this.#reach(met.node, met.path, walk);
@@ -690,20 +698,24 @@ export class HeldTexts {
     }
     const symbol = yield* resolvedSymbol(this.#world, node);
     const held = yield* this.#symbol(symbol, path, walk);
-    if (held !== null || isIdentifier(node)) {
+    if (isIdentifier(node)) {
       return held;
     }
+    // the object is asked whatever the declarations hold, so a settling round reads only answers the search met (Walk)
+    const object = yield* this.#at(node.expression, [this.#memberStep(node), ...path], walk);
+    return held ?? object;
+  }
+
+  // The step a member read takes into its object.
+  #memberStep(node: PropertyAccessExpression | ElementAccessExpression): Step {
     if (isPropertyAccessExpression(node)) {
-      return yield* this.#at(node.expression, [{ kind: "property", name: node.name.text }, ...path], walk);
+      return { kind: "property", name: node.name.text };
     }
     const index = node.argumentExpression;
-    let step: Step = ELEMENT;
     if (isNumericLiteral(index)) {
-      step = { kind: "index", at: Number(index.text) };
-    } else if (isStringLiteral(index)) {
-      step = { kind: "property", name: index.text };
+      return { kind: "index", at: Number(index.text) };
     }
-    return yield* this.#at(node.expression, [step, ...path], walk);
+    return isStringLiteral(index) ? { kind: "property", name: index.text } : ELEMENT;
   }
 
   *#symbol(symbol: NativeSymbol | undefined, path: Path, walk: Walk): APIRequestGenerator<Texts> {
