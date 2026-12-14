@@ -1,7 +1,8 @@
-// A model's own sampler refusals read the same on every route that serves it. Each Claude model the Anthropic table
-// keys is folded on the direct Messages wire and on each route an OpenRouter connection offers for it, the router's
-// list stating every sampler OpenRouter relays to Anthropic, so a refusal a route's list can erase or widen shows up as
-// a difference from the direct wire. A route may carry fewer samplers than the model takes (its SDK or the router drops
+// A model's own sampler refusals read the same on every route that serves it. Each Claude model the direct Anthropic
+// row lists (the recorded Models API answer, read through the connection's own model list) is folded on the direct
+// Messages wire and on each route an OpenRouter connection offers for it, the router's list stating every sampler
+// OpenRouter relays to Anthropic, so a refusal a route's list can erase or widen shows up as a difference from the
+// direct wire. The recording holds a model that refuses the temperature and top-p pair and one that takes no sampler. A route may carry fewer samplers than the model takes (its SDK or the router drops
 // one), never one the model refuses; the pair the model refuses together and the samplers it refuses while thinking are
 // the model's, so they are equal on every route.
 // @subject packages/inference/src/capability/sources/curated/anthropic.ts
@@ -11,7 +12,7 @@ import type { GenerationCapability, ProviderId } from "@orb/contracts/inference"
 import { OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { resolvedFor } from "@orb/testkit/node/helpers";
-import { ANTHROPIC_SPELLING, anthropicIds } from "#inference/capability/sources/models/anthropic.ts";
+import { anthropicModelsPage, RECORDED_ANTHROPIC_ROWS } from "../../catalog/anthropic-models.fixtures.ts";
 import { routerHost } from "../../catalog/openrouter-upstreams.fixtures.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../../roles/runtime.fixtures.ts";
 
@@ -56,21 +57,52 @@ async function routesOf(
   );
 }
 
-const CLAUDE_KEYS = anthropicIds(() => true, ANTHROPIC_SPELLING.direct);
+const ANTHROPIC_LIST_PATH = "/v1/models";
+const ANTHROPIC_PAGE = anthropicModelsPage(Object.values(RECORDED_ANTHROPIC_ROWS));
 
-test.for(CLAUDE_KEYS)("%s refuses the same samplers on every OpenRouter route as on the direct wire", async (key) => {
-  const routed = `anthropic/${key}`;
-  const host = routerHost([{ row: { id: routed, ["supported_parameters"]: RELAYED, ["context_length"]: 200_000 }, endpoints: [] }]);
-  await using root = await createRuntimeRoot({ providerFetch: (input, init) => host.fetch(input, init) });
-  const [direct] = (await routesOf(root, ANTHROPIC, key.replaceAll(".", "-"))).values();
-  if (direct === undefined) {
-    throw new Error(`the direct wire folded no generation model for ${key}`);
+// OpenRouter's id for a direct Claude id: the same name under its `anthropic/` namespace.
+const routedIdOf = (id: string): string => `anthropic/${id}`;
+
+test("each Claude model the direct row lists refuses the same samplers on every OpenRouter route as on the direct wire", async () => {
+  const listedIds = Object.keys(RECORDED_ANTHROPIC_ROWS);
+  const router = routerHost(
+    listedIds.map((id) => ({ row: { id: routedIdOf(id), ["supported_parameters"]: RELAYED, ["context_length"]: 200_000 }, endpoints: [] })),
+  );
+  await using root = await createRuntimeRoot({
+    providerFetch: (input, init) => {
+      const url = new URL(new Request(input, init).url);
+      return url.hostname === "api.anthropic.com" && url.pathname === ANTHROPIC_LIST_PATH
+        ? Promise.resolve(Response.json(ANTHROPIC_PAGE))
+        : router.fetch(input, init);
+    },
+  });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: ANTHROPIC, key: RUNTIME_KEY });
+  const lister = await root.services.connection.create({
+    principal,
+    providerId: ANTHROPIC,
+    credentialId: credential.id,
+    baseUrl: null,
+    model: listedIds[0] ?? "",
+  });
+  const listing = await root.services.connection.catalogModels({ principal, connectionId: lister.id, signal: new AbortController().signal });
+  if (!listing.listed) {
+    throw new Error(`the direct row listed no models: ${listing.reason}`);
   }
-  const routes = await routesOf(root, OPENROUTER, routed);
-  expect(routes.size).toBeGreaterThan(1);
-  for (const [api, generation] of routes) {
-    expect({ api, refusals: refusalsOf(generation, takenOf(direct)) }).toEqual({ api, refusals: refusalsOf(direct, takenOf(direct)) });
-    // A route may carry fewer samplers than the model takes, never one the model refuses.
-    expect({ api, beyond: takenOf(generation).filter((knob) => !takenOf(direct).includes(knob)) }).toEqual({ api, beyond: [] });
+  const models = listing.models.map((entry) => entry.id);
+  // The control: the list names every recorded row, so no model the case covers is skipped.
+  expect(models.toSorted()).toEqual(listedIds.toSorted());
+  for (const model of models) {
+    const [direct] = (await routesOf(root, ANTHROPIC, model)).values();
+    if (direct === undefined) {
+      throw new Error(`the direct wire folded no generation model for ${model}`);
+    }
+    const routes = await routesOf(root, OPENROUTER, routedIdOf(model));
+    expect({ model, routes: routes.size }).toEqual({ model, routes: 3 });
+    for (const [api, generation] of routes) {
+      expect({ model, api, refusals: refusalsOf(generation, takenOf(direct)) }).toEqual({ model, api, refusals: refusalsOf(direct, takenOf(direct)) });
+      // A route may carry fewer samplers than the model takes, never one the model refuses.
+      expect({ model, api, beyond: takenOf(generation).filter((knob) => !takenOf(direct).includes(knob)) }).toEqual({ model, api, beyond: [] });
+    }
   }
 });

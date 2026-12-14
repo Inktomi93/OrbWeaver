@@ -14,6 +14,9 @@ const CLAUDE_FAMILY = "^(anthropic/)?claude[-/]";
 
 const OPUS_4_8 = "opus-4[-.]8";
 
+// What `@ai-sdk/anthropic` reads as a Claude id: any id holding this text (`modelId.includes("claude-")`).
+const SDK_CLAUDE_ID = "claude-";
+
 // The Claude ids that continue a trailing assistant row: 4.5 and older, optionally an OpenRouter `:variant`; a dated
 // snapshot reads its generation through the model key. 4.6 and later refuse it with a 400 and stay on the family cell.
 const PREFILL_MODELS = "^(anthropic/)?claude[-/](sonnet-4([-.]5)?|opus-4[-.][15]|haiku-4[-.]5)(:[a-z-]+)?$";
@@ -885,10 +888,11 @@ export const anthropicRows = [
       cite: "docs/law/anthropic-api-surface.md, sampler probe: temperature with top_p -> 400 'cannot both be specified for this model' on claude-sonnet-4-6 (req_011Chj2kA6UkA16QGAyLnZL6), each knob alone 200 on claude-sonnet-4-6, claude-opus-4-6, claude-opus-4-5-20251101 and claude-haiku-4-5-20251001; Claude 3.x, Sonnet 4 and Opus 4 took the pair and are retired, and Opus 4.1 and Sonnet 4.5 refused it and are retired (platform.claude.com/docs/en/release-notes/overview, read 2026-12-13)",
     },
   },
-  // The Messages SDK's own rule, not the model's: it drops `top_p` beside `temperature` on every id it reads as Claude,
-  // so on that wire a Claude id that takes both still sends one, and the funnel names the drop before the SDK hides it.
+  // The Messages SDK's own rule, not the model's: it drops `top_p` beside `temperature` on every id holding `claude-`,
+  // a vendor prefix included, so on that wire such an id that takes both still sends one, and the funnel names the drop
+  // before the SDK hides it.
   {
-    match: { model: CLAUDE_FAMILY, wire: WIRE.anthropicMessages },
+    match: { model: SDK_CLAUDE_ID, wire: WIRE.anthropicMessages },
     generation: { exclusiveSamplers: EXCLUSIVE_SAMPLER_SETS["temperature-or-top-p"] },
     evidence: {
       dated: "2026-12-13",

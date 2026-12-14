@@ -197,6 +197,11 @@ test("a Claude 3.x id states no pair of its own on a route whose SDK sends both,
   // Claude 3.7 Sonnet took temperature beside top_p; the Messages SDK drops top_p beside temperature on any `claude-` id.
   const onMessages = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-3-7-sonnet-20250219" })).capability);
   expect(onMessages.exclusiveSamplers).toEqual([["temperature", "topP"]]);
+  // The SDK reads any id holding `claude-` as Claude, a Bedrock-style prefix included.
+  const prefixed = generation(
+    (await wireConnection(root, { task: "chat", providerId: "anthropic", model: "us.anthropic.claude-3-7-sonnet-20250219-v1:0" })).capability,
+  );
+  expect(prefixed.exclusiveSamplers).toEqual([["temperature", "topP"]]);
   const onChat = generation(
     (await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: "anthropic/claude-3.7-sonnet", api: "chat-completions" }))
       .capability,
