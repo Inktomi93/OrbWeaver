@@ -219,14 +219,14 @@ export const ASK_KINDS = ["selector-template", "test-id-lookup", "script-name", 
 export type AskKind = (typeof ASK_KINDS)[number];
 
 /** What the held-name asks cost under a measured world: by kind, the spread of steps per ask, the cuts, the answers the
- *  low-link test keeps or discards, the steps a memo across asks would answer, and the costliest asks. */
+ *  low-link test keeps for every ask or for one, the answers an ask read from an earlier one, and the costliest asks. */
 export interface HeldMeasures {
   readonly byKind: Readonly<Record<AskKind, { readonly asks: number; readonly steps: number }>>;
   readonly spread: { readonly p50: number; readonly p90: number; readonly p99: number; readonly max: number };
   readonly cuts: number;
   readonly final: number;
   readonly partial: number;
-  readonly reusable: number;
+  readonly memoHits: number;
   readonly finalAnswers: number;
   readonly top: readonly {
     readonly kind: AskKind;
@@ -235,10 +235,11 @@ export interface HeldMeasures {
     readonly cuts: number;
     readonly final: number;
     readonly partial: number;
+    readonly memoHits: number;
   }[];
 }
 
-const NO_COST: AskCost = { steps: 0, cuts: 0, final: 0, partial: 0, reusable: 0 };
+const NO_COST: AskCost = { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0 };
 const TOP_ASKS = 40;
 const HALF = 0.5;
 const P90 = 0.9;
@@ -765,12 +766,12 @@ class Hooks {
       cuts: total("cuts"),
       final: total("final"),
       partial: total("partial"),
-      reusable: total("reusable"),
+      memoHits: total("memoHits"),
       finalAnswers: this.#held.finalAnswers,
       top: costed
         .toSorted((a, b) => b.cost.steps - a.cost.steps)
         .slice(0, TOP_ASKS)
-        .map(({ kind, at, cost }) => ({ kind, at, steps: cost.steps, cuts: cost.cuts, final: cost.final, partial: cost.partial })),
+        .map(({ kind, at, cost }) => ({ kind, at, ...cost })),
     };
   }
 

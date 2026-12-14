@@ -164,9 +164,9 @@ test("a gc profile records the collector's passes beside Node's CPU profile summ
   expect(existsSync(nodeCpu?.path ?? "")).toBe(true);
 });
 
-// The hook chain's asks each walk up the callers the asks before them walked: an answer one ask proved final is one a
-// later ask computes again, and the profile counts those.
-test("a profiled dom scan measures its held-name asks by kind, with the answers a memo across asks would keep", { timeout: 240_000 }, async ({
+// The hook chain's asks each walk up the callers the asks before them walked: an answer one ask proved final is kept for
+// the later asks, so each (node, position) is computed once over the whole chain and the later asks read it.
+test("a profiled dom scan measures its held-name asks by kind, and computes each final answer once across them", { timeout: 240_000 }, async ({
   plantedTree,
   scratch,
 }) => {
@@ -175,8 +175,10 @@ test("a profiled dom scan measures its held-name asks by kind, with the answers 
   expect(Object.keys(held?.byKind ?? {})).toEqual([...ASK_KINDS]);
   expect(held?.byKind["site-name"]).toEqual({ asks: HOOK_LEVELS, steps: dom.counts.steps });
   expect({ final: held?.final, partial: held?.partial }).toEqual({ final: dom.counts.steps, partial: 0 });
-  expect(held?.reusable).toBe(dom.counts.steps - (held?.finalAnswers ?? 0));
-  expect(held?.top[0]?.at).toMatch(/hooks\.ts:24$/u);
+  expect({ finalAnswers: held?.finalAnswers, memoHits: (held?.memoHits ?? 0) > 0 }).toEqual({ finalAnswers: dom.counts.steps, memoHits: true });
+  // each ask computes its own level, its parameter and the argument its caller hands it, and reads the rest of the chain
+  // from the asks beside it: the chain costs its length, never its length squared
+  expect({ steps: dom.counts.steps, most: Math.max(...nonEmpty(held?.top ?? []).map(({ steps }) => steps)) }).toEqual({ steps: HOOK_LEVELS * 2 - 1, most: 2 });
 });
 
 // Inside the cycle each answer leaned on the frame that cut it, outside its own: those answers are partial, kept for
