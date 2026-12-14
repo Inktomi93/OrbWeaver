@@ -209,7 +209,7 @@ type Built = ReadonlyMap<string, readonly Origins[]>;
 function builtInto(constructions: Iterable<Construction>): Built {
   const built = new Map<string, Origins[]>();
   for (const { text, origins } of constructions) {
-    built.set(text, [...(built.get(text) ?? []), origins]);
+    built.getOrInsertComputed(text, () => []).push(origins);
   }
   return built;
 }
@@ -224,7 +224,7 @@ interface Vocabulary {
 // A slot whose tuple cannot be read names none: crediting every tuple there would let one literal build a same-text
 // member of any vocabulary.
 const belongsTo = (origins: Origins, vocabulary: Vocabulary): boolean =>
-  origins !== null && (vocabulary.lineage.some((key) => origins.tuples.has(key)) || [...origins.literals.keys()].some((key) => vocabulary.respelled.has(key)));
+  origins !== null && (vocabulary.lineage.some((key) => origins.tuples.has(key)) || origins.literals.keys().some((key) => vocabulary.respelled.has(key)));
 
 const buildsMember = (built: Built, vocabulary: Vocabulary, text: string): boolean => (built.get(text) ?? []).some((origins) => belongsTo(origins, vocabulary));
 
@@ -321,7 +321,7 @@ function tuples(world: NativeWorld, resolver: Resolver): readonly UnionTuple[] {
   const credit = (names: readonly Node[], keys: readonly (readonly DeclKey[])[]): void => {
     for (const [at, name] of names.entries()) {
       for (const key of (keys[at] ?? []).filter((candidate) => homes.has(candidate))) {
-        references.set(key, [...(references.get(key) ?? []), name]);
+        references.getOrInsertComputed(key, () => []).push(name);
       }
     }
   };
@@ -372,7 +372,7 @@ function elementConstructions(world: NativeWorld, resolver: Resolver, local: rea
   const declared = resolver.declarations(world.symbolsAt(elements.map(({ name }) => name)));
   for (const [at, { text }] of elements.entries()) {
     for (const key of declared[at] ?? []) {
-      texts.set(key, new Set([...(texts.get(key) ?? []), text]));
+      texts.getOrInsertComputed(key, () => new Set()).add(text);
     }
   }
   const spellings = new Set(elements.map(({ name }) => name.text));
@@ -668,7 +668,7 @@ function guardedTuples(world: NativeWorld, guards: readonly Node[]): ReadonlyMap
       continue;
     }
     for (const key of keys) {
-      guarded.set(key, [...(guarded.get(key) ?? []), guard]);
+      guarded.getOrInsertComputed(key, () => []).push(guard);
     }
   }
   return guarded;
@@ -966,7 +966,14 @@ interface Reading {
   readonly keyOnly: ReadonlySet<string>;
 }
 
+// One reading per world: the unions lens and the codes lens read the same tuples off one session.
+const READINGS = new WeakMap<NativeWorld, Reading>();
+
 function readTuples(world: NativeWorld, log: GraphLog): Reading {
+  return READINGS.getOrInsertComputed(world, () => readTuplesOf(world, log));
+}
+
+function readTuplesOf(world: NativeWorld, log: GraphLog): Reading {
   const resolver = new Resolver(world);
   const local = tuples(world, resolver);
   const facts = readFacts(world, local);
@@ -1040,8 +1047,11 @@ export function scanUnionsOnGraph(world: NativeWorld, options: UnionsOptions): U
   const all = [...entries.values()].map(({ tuple }) => tuple);
   // A subset of an enumerated tuple holds members production may build by enumerating the parent.
   const enumerated = all.filter((tuple) => lineage(tuple).some((key) => ownEnumerated.has(key))).map((tuple) => tuple.key);
-  const keyLists = [...new Set([...facts.keyLists, ...keyOnly])].filter((key) => entries.has(key) && !enumerated.includes(key)).sort();
-  const judged = all.filter((tuple) => !(enumerated.includes(tuple.key) || keyLists.includes(tuple.key)));
+  const enumeratedKeys = new Set(enumerated);
+  const keyLists = [...new Set([...facts.keyLists, ...keyOnly])].filter((key) => entries.has(key) && !enumeratedKeys.has(key)).sort();
+  const listed = new Set([...enumerated, ...keyLists]);
+  const judged = all.filter((tuple) => !listed.has(tuple.key));
+  const literalsByText = Map.groupBy(facts.first.literals, (site) => site.text);
   const located = (site: Site, node: Node): string => `${site.file}:${String(lineOf(node))}`;
   const referencesOf = new Map(all.map((tuple) => [tuple.key, tuple.references]));
   // Where outside input enters a tuple: each production z.enum or membership test on its references, and each guard.
@@ -1058,7 +1068,7 @@ export function scanUnionsOnGraph(world: NativeWorld, options: UnionsOptions): U
     for (const member of tuple.members.filter((candidate) => !buildsMember(built, vocabulary(tuple, candidate.text), candidate.text))) {
       const key = `${tuple.key}.${member.text}`;
       const members = vocabulary(tuple, member.text);
-      const sites = facts.first.literals.filter((site) => site.text === member.text && site.holds && belongsTo(site.origins, members));
+      const sites = (literalsByText.get(member.text) ?? []).filter((site) => site.holds && belongsTo(site.origins, members));
       const of = (role: UnionLiteral["role"]): readonly string[] => sites.filter((site) => site.role === role).map((site) => located(site.site, site.node));
       const entered = lineage(tuple).flatMap(narrowings);
       if (entered.length > 0) {

@@ -50,6 +50,7 @@ import type { Graph } from "./build.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
 import type { GraphLog } from "./options.ts";
+import { allOf } from "./resolve.ts";
 import type { LiteralRole } from "./roles.ts";
 import { valueRole, valueUse } from "./roles.ts";
 import { productReader } from "./state.ts";
@@ -659,11 +660,11 @@ function* explore(world: NativeWorld, type: Type, framed: boolean): APIRequestGe
 
 // Every refusal field inside the sent types, breadth first, each type explored once, so a recursive type ends the walk. `framed` reads the
 // sent types as a subscription's frames too.
-function sentFields(
+function* sentFields(
   world: NativeWorld,
   roots: readonly Type[],
   framed: boolean,
-): { readonly fields: ReadonlySet<string>; readonly frames: ReadonlySet<string> } {
+): APIRequestGenerator<{ readonly fields: ReadonlySet<string>; readonly frames: ReadonlySet<string> }> {
   const seen = new Set<number>();
   const fields = new Set<string>();
   const frames = new Set<string>();
@@ -673,7 +674,7 @@ function sentFields(
     for (const type of fresh) {
       seen.add(type.id);
     }
-    const explored = world.batch(fresh.map((type) => explore(world, type, framed)));
+    const explored = yield* allOf(fresh.map((type) => explore(world, type, framed)));
     for (const step of explored) {
       for (const field of step.fields) {
         fields.add(field);
@@ -685,6 +686,12 @@ function sentFields(
     level = explored.flatMap((step) => step.next);
   }
   return { fields, frames };
+}
+
+/** One send's coded body and the refusal fields inside its sent type. */
+interface SendRead {
+  readonly body: string | null;
+  readonly found: { readonly fields: ReadonlySet<string>; readonly frames: ReadonlySet<string> };
 }
 
 // (c) The one vocabulary field at the top of a body sent with a status whose type is client and server error literals
@@ -747,18 +754,28 @@ function gatherSends(run: CodesRun): Sends {
     const send = sends.find((candidate) => paths.some((path) => path.includes(candidate.module)));
     return send === undefined ? [] : [{ call, argument, status, send }];
   });
-  const types = world.batch(declared.map(({ argument, send }) => sentType(world, send, argument)));
-  const bodies = world.batch(declared.map(({ status, send }, at) => refusalBody(world, types[at], send.value === "argument" ? status : undefined)));
+  // every send's walk settles in one batch, a round per depth across them all
+  const read = world.batch(
+    declared.map(function* ({ argument, status, send }): APIRequestGenerator<SendRead | null> {
+      const type = yield* sentType(world, send, argument);
+      if (type === undefined) {
+        return null;
+      }
+      const [body, found] = yield* all(
+        refusalBody(world, type, send.value === "argument" ? status : undefined),
+        sentFields(world, [type], send.value === "frames"),
+      );
+      return { body, found };
+    }),
+  );
   const sentBy = new Map<string, Set<string>>();
   const framedBy = new Map<string, Set<string>>();
-  for (const [at, { call, send }] of declared.entries()) {
-    const type = types[at];
-    if (type !== undefined) {
+  for (const [at, { call }] of declared.entries()) {
+    const sent = read[at];
+    if (sent !== null && sent !== undefined) {
       const where = run.where(call);
-      const body = bodies[at];
-      const found = sentFields(world, [type], send.value === "frames");
-      addSends(sentBy, [...found.fields, ...(body === null || body === undefined ? [] : [body])], where);
-      addSends(framedBy, found.frames, where);
+      addSends(sentBy, [...sent.found.fields, ...(sent.body === null ? [] : [sent.body])], where);
+      addSends(framedBy, sent.found.frames, where);
     }
   }
   return { sentBy, framedBy };
@@ -792,7 +809,7 @@ function gatherLookups(run: CodesRun): ReadonlyMap<string, readonly string[]> {
   for (const [at, access] of accesses.entries()) {
     const texts = tables[at];
     if (texts !== null && texts !== undefined) {
-      lookups.set(texts, [...(lookups.get(texts) ?? []), run.where(access)]);
+      lookups.getOrInsertComputed(texts, () => []).push(run.where(access));
     }
   }
   return lookups;
@@ -888,6 +905,8 @@ const memberSet = (vocabulary: Vocabulary): string => [...new Set(vocabulary.mem
 /** What judging a member reads, gathered once for the run. */
 interface Gathered {
   readonly reading: UnionReading;
+  /** The reading's literals by their text, in reading order. */
+  readonly literalsByText: ReadonlyMap<string, readonly UnionLiteral[]>;
   readonly vocabularyRefs: ReadonlyMap<string, readonly Node[]>;
   /** The references to each member's read name, by the read's key. */
   readonly memberRefs: ReadonlyMap<string, readonly Node[]>;
@@ -911,7 +930,7 @@ function judge(run: CodesRun, gathered: Gathered, vocabulary: Vocabulary, member
   const { tuple } = vocabulary;
   const { reading } = gathered;
   const literals: readonly UnionLiteral[] =
-    tuple === null ? [] : reading.literals.filter((literal) => literal.text === member.text && reading.names(literal, tuple));
+    tuple === null ? [] : (gathered.literalsByText.get(member.text) ?? []).filter((literal) => reading.names(literal, tuple));
   const reads = (member.read === null ? [] : (gathered.memberRefs.get(run.key(member.read)) ?? [])).map((node) => ({
     node,
     role: readRole(node, libraryNames(run.world)),
@@ -1035,6 +1054,7 @@ export function codesPass(graph: Graph, world: NativeWorld, judging: CodesJudgin
   const { sentBy, framedBy } = gatherSends(run);
   const gathered: Gathered = {
     reading,
+    literalsByText: Map.groupBy(reading.literals, (literal) => literal.text),
     vocabularyRefs: vocabularyReferences(run, vocabularies),
     memberRefs,
     thrown: thrown ?? new Map<string, boolean>(),

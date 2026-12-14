@@ -325,7 +325,7 @@ function restated(world: NativeWorld, types: readonly Declared[]): readonly Pair
     const home = homes[index];
     if (shape !== null && home !== undefined) {
       const key = shape.names.join(",");
-      groups.set(key, [...(groups.get(key) ?? []), { declared: home, shape }]);
+      groups.getOrInsertComputed(key, () => []).push({ declared: home, shape });
     }
   }
   const candidates = [...groups.entries()].flatMap(([key, group]) =>
