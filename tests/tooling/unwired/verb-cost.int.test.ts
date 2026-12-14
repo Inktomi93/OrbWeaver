@@ -26,7 +26,7 @@ type Verb = (typeof VERBS)[number];
 
 // The requests each verb's own work sends over the scaled tree, after its build.
 const BOUNDS: Readonly<Record<Verb, number>> = {
-  trial: 21,
+  trial: 19,
   census: 1,
   query: 0,
   sites: 19,

@@ -869,11 +869,10 @@ export function domGraph(root: string, log: GraphLog, options: Pick<GraphOptions
   return lensSession("dom", { root, ledger: [], log }, { ...FRESH_BUILD, profile: options.profile });
 }
 
-/** Build and analyse the graph, then delete each finding of the named buckets in a throwaway snapshot and run the
- *  unused-diagnostics control (./trial.ts); `limit` takes an even sample of the findings instead of all of them,
- *  `verdicts` keeps only the member findings the judge sorted to one of them (the build then keeps member sites, which the
- *  sort reads) and `ledger` keeps each trial as it lands and
- *  skips the ones an earlier run kept. */
+/** Build and analyse the graph, then delete each finding of the named buckets in a throwaway snapshot, and with
+ *  `control` run the unused-diagnostics control (./trial.ts); `limit` takes an even sample of the findings instead of
+ *  all of them, `verdicts` keeps only the member findings the judge sorted to one of them (the build then keeps member
+ *  sites, which the sort reads) and `ledger` keeps each trial as it lands and skips the ones an earlier run kept. */
 export function trialGraph(
   root: string,
   ask: {
@@ -881,6 +880,8 @@ export function trialGraph(
     readonly limit: number | null;
     readonly verdicts?: readonly Verdict[];
     readonly ledger?: TrialLedger;
+    /** Run the unused-diagnostics control beside the trials. */
+    readonly control?: boolean;
   },
   log: GraphLog,
   options: GraphOptions = FRESH_BUILD,
@@ -897,6 +898,7 @@ export function trialGraph(
         buckets: ask.buckets,
         limit: ask.limit,
         verdicts,
+        control: ask.control === true,
         ...(ask.ledger === undefined ? {} : { ledger: ask.ledger }),
       },
       log,

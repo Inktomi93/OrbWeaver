@@ -113,7 +113,7 @@ const COVERAGE_VERB = "coverage";
 const POSITIVE_COUNT = /^[1-9]\d*$/u;
 /** The verb that deletes each finding in a throwaway snapshot. */
 const TRIAL_VERB = "graph-trial";
-const TRIAL_SYNOPSIS = `pnpm unwired ${TRIAL_VERB} --bucket=<${TRIAL_BUCKETS.join("|")}> [--bucket=<name>]... [--verdict=<${SORT_VERDICTS.join("|")}>]... [--limit=<n>] [--profile=<${PROFILES.join("|")}>[,...]] [--root=<dir>] [--out=<file>]`;
+const TRIAL_SYNOPSIS = `pnpm unwired ${TRIAL_VERB} --bucket=<${TRIAL_BUCKETS.join("|")}> [--bucket=<name>]... [--verdict=<${SORT_VERDICTS.join("|")}>]... [--limit=<n>] [--control] [--profile=<${PROFILES.join("|")}>[,...]] [--root=<dir>] [--out=<file>]`;
 const HITS_VERB = "hits";
 /** The verb that plans every site of a symbol or a type for a codemod. */
 const SITES_VERB = "graph-sites";
@@ -1687,6 +1687,8 @@ const TRIAL_USAGE = `usage: ${TRIAL_SYNOPSIS}`;
 // Beside the out file: each trial as its group lands, which a rerun of the same commit skips.
 const TRIAL_LEDGER_SUFFIX = ".trials.jsonl";
 const TRIAL_FLAG = /^--(root|out|bucket|verdict|limit|profile)=(.+)$/u;
+// A whole-product diagnostics pass that cross-checks the graph's dead units, off unless asked.
+const TRIAL_CONTROL_FLAG = "--control";
 
 interface TrialArgs {
   readonly root: string;
@@ -1698,6 +1700,7 @@ interface TrialArgs {
   readonly limit: number | null;
   /** The profiles asked for beside the wall timing every trial keeps; the compiler ones are written beside the report. */
   readonly profile: readonly ProfileKind[];
+  readonly control: boolean;
 }
 
 function trialLimit(limit: string | null): number | null {
@@ -1736,7 +1739,7 @@ function parseTrialArgs(argv: readonly string[]): TrialArgs {
   const buckets: TrialBucket[] = [];
   const verdicts: SortVerdict[] = [];
   const flags = new Map<string, string>();
-  for (const arg of argv) {
+  for (const arg of argv.filter((each) => each !== TRIAL_CONTROL_FLAG)) {
     takeTrialFlag(arg, { buckets, verdicts, flags });
   }
   if (buckets.length === 0) {
@@ -1750,6 +1753,7 @@ function parseTrialArgs(argv: readonly string[]): TrialArgs {
     verdicts,
     limit: trialLimit(flags.get("limit") ?? null),
     profile: profileKinds(flags.get(PROFILE_FLAG) ?? null) ?? [],
+    control: argv.includes(TRIAL_CONTROL_FLAG),
   };
 }
 
@@ -1768,7 +1772,7 @@ async function runGraphTrial(args: TrialArgs): Promise<number> {
   };
   let report: Awaited<ReturnType<typeof trialGraph>>;
   try {
-    report = await trialGraph(args.root, { buckets: args.buckets, verdicts: args.verdicts, limit: args.limit, ledger }, tracked, timed);
+    report = await trialGraph(args.root, { buckets: args.buckets, verdicts: args.verdicts, limit: args.limit, ledger, control: args.control }, tracked, timed);
   } catch (error) {
     // The trials that landed are kept with the failure, and a rerun of this commit skips them. They never met the literal
     // and blind passes, so the file names them `unsettled`: no count of a failed run's verdicts can pass for a result.
@@ -1825,7 +1829,9 @@ async function runGraphTrial(args: TrialArgs): Promise<number> {
       ? "literal search: no git index, so confirmed is the compile's word alone and no blind read is looked for"
       : `literal search scanned=${String(report.literalFiles)} tracked files`,
   );
-  log(`control ${sides.join(" ")} written to ${path}`);
+  const via = Object.entries(report.reach.via).map(([file, count]) => `${file}=${String(count)}`);
+  log(`snapshots=${String(report.reach.snapshots)} everywhere=${String(report.reach.everywhere)}${via.length === 0 ? "" : ` via ${via.join(" ")}`}`);
+  log(args.control ? `control ${sides.join(" ")} written to ${path}` : `written to ${path}; no control (--control runs it)`);
   return EXIT.clean;
 }
 

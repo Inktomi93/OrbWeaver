@@ -7,9 +7,9 @@
 
 import type { Node } from "@typescript/native/ast";
 import type { NativeWorld } from "../native.ts";
-import { eachDescendant } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
+import { nodeAt } from "./declared.ts";
 import type { GraphFacts } from "./state.ts";
 
 /** The pair relations the walk follows. `twin`: a zod schema key and its type's member. `override`: an interface
@@ -47,8 +47,15 @@ interface Edge {
   readonly relation: CoupledRelation;
 }
 
+// A built graph's facts never change, so its edges are made once however many targets a plan asks.
+const adjacencies = new WeakMap<GraphFacts, ReadonlyMap<DeclKey, readonly Edge[]>>();
+
 // Each pair relation as edges both ways, in COUPLED_RELATIONS order.
 function adjacency(facts: GraphFacts): ReadonlyMap<DeclKey, readonly Edge[]> {
+  return adjacencies.getOrInsertComputed(facts, () => pairEdges(facts));
+}
+
+function pairEdges(facts: GraphFacts): ReadonlyMap<DeclKey, readonly Edge[]> {
   const edges = new Map<DeclKey, Edge[]>();
   const tie = (a: DeclKey, b: DeclKey, relation: CoupledRelation): void => {
     for (const [from, to] of [
@@ -78,17 +85,9 @@ function adjacency(facts: GraphFacts): ReadonlyMap<DeclKey, readonly Edge[]> {
 
 // The declaration node a key names, found by its span and kind in the program's own tree.
 function declarationAt(world: NativeWorld, key: DeclKey): Node | undefined {
-  const { file, pos, end, kind } = declKeyParts(key);
-  const source = world.source(file);
-  let found: Node | undefined;
-  if (source !== undefined) {
-    eachDescendant([source], (node) => {
-      if (found === undefined && node.pos === pos && node.end === end && node.kind === kind) {
-        found = node;
-      }
-    });
-  }
-  return found;
+  const parts = declKeyParts(key);
+  const source = world.source(parts.file);
+  return source === undefined ? undefined : nodeAt(source, parts);
 }
 
 /** The graph's key for a declaration node of the program's own tree. */

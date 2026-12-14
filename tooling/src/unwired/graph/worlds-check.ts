@@ -418,9 +418,10 @@ function statementOf(node: Node): Node {
 // For each site, the specifiers whose import bindings its statement names: an identifier there whose own symbol is an
 // import alias the site's file declares.
 function statementImports(world: NativeWorld, asks: readonly { readonly node: Node }[]): readonly (readonly string[])[] {
+  const bindingsOf = new Map<SourceFile, ReturnType<typeof importBindings>>();
   const names = asks.map(({ node }) => {
     const source = node.getSourceFile();
-    const bindings = importBindings(source);
+    const bindings = bindingsOf.getOrInsertComputed(source, () => importBindings(source));
     const identifiers: Identifier[] = [];
     const visit = (child: Node): void => {
       if (isIdentifier(child) && bindings.has(child.text)) {
@@ -790,7 +791,8 @@ function judgeErrors(
         }),
       ),
     );
-    pending = pending.filter((error) => !byOptions.includes(error));
+    const explainedHere = new Set(byOptions);
+    pending = pending.filter((error) => !explainedHere.has(error));
   }
   return {
     matched,

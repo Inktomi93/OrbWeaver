@@ -91,8 +91,18 @@ function compile(text: Text): Automaton {
   return made;
 }
 
+// A plain name's automaton, kept by its text: a name is matched against every template.
+const nameAutomata = new Map<string, Automaton>();
+const nameAutomaton = (name: string): Automaton => nameAutomata.getOrInsertComputed(name, () => compile({ text: name, open: false }));
+
+const selecting = new WeakMap<Text, Automaton>();
+
 // A selector a template spells reads a name when it can hold `[`, the name, then a character that ends the name.
 function inSelector(name: Text): Automaton {
+  return selecting.getOrInsertComputed(name, () => selectorAutomaton(name));
+}
+
+function selectorAutomaton(name: Text): Automaton {
   const builder = new Builder();
   const start = builder.node();
   builder.edge(start, null, start);
@@ -103,6 +113,13 @@ function inSelector(name: Text): Automaton {
   builder.edge(named, SELECTOR_END, accept);
   builder.edge(accept, null, accept);
   return builder.done(start, accept);
+}
+
+// Each automaton's empty-move closure of one node, made on first ask: a meet asks it for every pair it visits.
+const closures = new WeakMap<Automaton, Map<number, ReadonlySet<number>>>();
+
+function nodeClosure(machine: Automaton, node: number): ReadonlySet<number> {
+  return closures.getOrInsertComputed(machine, () => new Map()).getOrInsertComputed(node, () => closure(machine, [node]));
 }
 
 function closure(machine: Automaton, nodes: Iterable<number>): Set<number> {
@@ -132,8 +149,8 @@ function meet(a: Automaton, b: Automaton): boolean {
   const seen = new Set<string>();
   const todo: [number, number][] = [];
   const visit = (x: number, y: number): void => {
-    for (const p of closure(a, [x])) {
-      for (const r of closure(b, [y])) {
+    for (const p of nodeClosure(a, x)) {
+      for (const r of nodeClosure(b, y)) {
         const key = `${String(p)}:${String(r)}`;
         if (!seen.has(key)) {
           seen.add(key);
@@ -164,7 +181,7 @@ export function holds(text: Text, name: string): boolean {
   if (text.parts === undefined) {
     return text.open ? name.startsWith(text.text) : name === text.text;
   }
-  return meet(compile(text), compile({ text: name, open: false }));
+  return meet(compile(text), nameAutomaton(name));
 }
 
 /** Whether two texts can be one name. */

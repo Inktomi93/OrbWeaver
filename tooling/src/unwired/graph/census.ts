@@ -140,13 +140,25 @@ function slotAmong(parent: Node, child: Node, names: readonly string[]): Slot | 
         return { name, index: null };
       }
     } else if (isList(held)) {
-      const index = [...held].findIndex((entry) => isNode(entry) && sameNode(entry, child));
+      const index = indexIn(held, child);
       if (index !== -1) {
         return { name, index };
       }
     }
   }
   return undefined;
+}
+
+// Where a list holds a child, read in place: a slot is asked for every step of every reference's climb.
+function indexIn(list: Iterable<unknown>, child: Node): number {
+  let index = 0;
+  for (const entry of list) {
+    if (isNode(entry) && sameNode(entry, child)) {
+      return index;
+    }
+    index += 1;
+  }
+  return -1;
 }
 
 const slotText = ({ name, index }: Slot): string => (index !== null && INDEXED_SLOTS.has(name) ? `${name}[${String(index)}]` : name);
@@ -370,9 +382,13 @@ class Census {
     }
     const groups = world.batch(asked.map(({ name }) => (name === undefined ? answer<ReferencedSymbolEntry[]>([]) : world.referencedSymbolsOf(name))));
     const flat = groups.flatMap((entries, x) => entries.map((entry) => ({ x, entry })));
-    const declared = this.#resolver.declarations(flat.map(({ entry }) => entry.symbol));
-    const handles = flat.flatMap(({ x, entry }, y) => {
-      const mine = entry.symbol === undefined || (declared[y] ?? []).includes(asked[x]?.key ?? NO_KEY);
+    // A family's members each answer with their siblings' groups too, so each symbol is resolved once per batch.
+    const symbols = [...new Map(flat.flatMap(({ entry }) => (entry.symbol === undefined ? [] : [[entry.symbol.id, entry.symbol] as const]))).values()];
+    const resolved = this.#resolver.declarations(symbols);
+    const declaredBy = new Map(symbols.map((symbol, at) => [symbol.id, resolved[at] ?? []]));
+    const handles = flat.flatMap(({ x, entry }) => {
+      const declared = entry.symbol === undefined ? [] : (declaredBy.get(entry.symbol.id) ?? []);
+      const mine = entry.symbol === undefined || declared.includes(asked[x]?.key ?? NO_KEY);
       const held = entry.references.filter((handle) => world.fileOf(handle) !== null);
       if (!mine) {
         this.#relative += held.length;
@@ -406,7 +422,7 @@ class Census {
       }),
     );
     const named = new Set([...sites.keys(), ...(name === undefined ? [] : [placeOf(info.file, name.pos)])]);
-    const loose = roleSites.filter(({ file, at }) => !named.has(placeOf(file, at)));
+    const loose = looseByFile(roleSites.filter(({ file, at }) => !named.has(placeOf(file, at))));
     const label = this.#label(info);
     this.#own += sites.size;
     for (const [place, { node, file }] of sites) {
@@ -423,11 +439,11 @@ class Census {
 
   // A site with no role of its own: the member's roles no reference names decide whether the graph read it from a
   // node around it.
-  #unplaced({ node, file, statement }: { readonly node: Node; readonly file: string; readonly statement: Node }, loose: readonly RoleSite[]): SiteClass {
+  #unplaced({ node, file, statement }: { readonly node: Node; readonly file: string; readonly statement: Node }, loose: LooseSites): SiteClass {
     if (!this.#walked.has(file)) {
       return "unwalked";
     }
-    const near = loose.filter((site) => site.file === file && site.at >= statement.pos && site.at < statement.end);
+    const near = within(loose.get(file) ?? [], statement);
     if (near.length > 0) {
       const edges = enclosingEdges(node, statement);
       if (near.some(({ at }) => edges.has(at))) {
@@ -513,6 +529,33 @@ class Census {
       limits: CENSUS_LIMITS,
     };
   }
+}
+
+// A member's role sites no reference names, by file and in `at` order.
+type LooseSites = ReadonlyMap<string, readonly RoleSite[]>;
+
+function looseByFile(sites: readonly RoleSite[]): LooseSites {
+  const byFile = Map.groupBy(sites, ({ file }) => file);
+  return new Map([...byFile].map(([file, list]) => [file, list.toSorted((a, b) => a.at - b.at)]));
+}
+
+// The sites of one file's sorted list that start inside a statement.
+function within(sorted: readonly RoleSite[], statement: Node): readonly RoleSite[] {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if ((sorted[middle]?.at ?? 0) < statement.pos) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  let end = low;
+  while (end < sorted.length && (sorted[end]?.at ?? 0) < statement.end) {
+    end += 1;
+  }
+  return sorted.slice(low, end);
 }
 
 // The start of every node from a site's parent out to its statement: where a pass that reads a whole construct (a
