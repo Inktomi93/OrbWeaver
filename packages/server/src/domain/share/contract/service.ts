@@ -24,7 +24,8 @@ import type { RelayHostWriter } from "#infra/auth";
 import type { TlsTerminator, TlsTerminatorOptions } from "#infra/network";
 import type { RelayLauncher } from "#infra/relay";
 import type { EditEnvFile } from "#infra/storage";
-import type { RequireAdmin, RequireOwner, ServerRestartPort } from "#src/ports/admin.needs.ts";
+import type { ServerRestartPort } from "#src/ports/admin.needs.ts";
+import type { RequireAdmin, RequireOwner } from "#src/ports/guards.ts";
 import type { EnableIpCertificateParams, EnableSignInParams, ShareParams } from "./params.ts";
 
 /** The one relay this process runs. It admits the relay's host the moment the relay reports its URL and drops it when

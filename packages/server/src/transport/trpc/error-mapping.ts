@@ -94,7 +94,7 @@ import {
   DomainUnavailableError,
 } from "@orb/kit/errors";
 import { TRPCError } from "@trpc/server";
-import { serverFactDetail, uncomposableDetail } from "#primitives/inference";
+import { serverFactDetail, uncomposableDetail } from "#domain/connection";
 import { UNCLASSIFIED_FAULT_MESSAGE } from "./fault-copy.ts";
 
 /**

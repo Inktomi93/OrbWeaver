@@ -13,13 +13,13 @@ import type {
   PersonaDetail,
   RemovePersonaResult,
 } from "@orb/contracts/persona";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { PersonaId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring } from "#foundation/observability";
 import type { EmitDomainEvent } from "#src/ports/assets.ts";
-import type { EmitUserEvent } from "#src/ports/character.needs.ts";
 import type { CapturePersonaRoomReachOp, RequirePersonaRoomMemberOp, SetRoomActivePersonaOp } from "#src/ports/persona.needs.ts";
 import type { PersonaSeedRepointPlan, ReseatPersonaSeatsStatementOp } from "./delete-seeds.ts";
 import type {

@@ -14,6 +14,7 @@ import type { CapabilityFacts, EmbedInputType, SpaceMove, UserConnection } from 
 import type { EmbedResult, ImageEmbedResult, SoleEmbedResult, SoleImageEmbedResult } from "@orb/contracts/providers";
 import type { ImageEmbedInput, SoleImageTextInput } from "@orb/contracts/role-clients";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { ListCorpusOwners } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
@@ -38,7 +39,6 @@ import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { SQL } from "drizzle-orm";
 import type { Logger } from "#foundation/observability";
 import type { AssetEmbeddingReads, LoadAssetBytes } from "#src/ports/assets.ts";
-import type { EmitUserEvent } from "#src/ports/character.needs.ts";
 import type { PreviewTargetMoveOp, SyncTargetGenerationsOp } from "#src/ports/connection.needs.ts";
 import type { EmbeddingConnectionFacts, ListCharacterIds, ListImageAssetIds, ResolveEmbeddingConnectionOp } from "#src/ports/embeddings.needs.ts";
 import type { StoreResult, TargetSnapshotOp, WriteHubScoresOp } from "#src/ports/embeddings.ts";

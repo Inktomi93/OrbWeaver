@@ -3,8 +3,8 @@
 import type { Principal } from "@orb/contracts/identity";
 import type { LoadUserByIdOp } from "@orb/contracts/session";
 import type { UserId } from "@orb/kit/ids";
-import type { IsAdmin } from "#src/ports/admin.needs.ts";
 import type { SignupMinterCheckOp } from "#src/ports/chat.needs.ts";
+import type { IsAdmin } from "#src/ports/guards.ts";
 
 /** D259 — the minter re-check a signup redeem runs before its batch: the live row must be enabled, and its
  *  row-derived Principal (invariant 1) must pass the same global-admin `can()` the mint asked. */

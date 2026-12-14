@@ -43,6 +43,7 @@ import type { RoleClientsFor } from "@orb/contracts/role-clients";
 import type { CorpusDigestSource } from "@orb/contracts/search";
 import type { LoadUserSettings } from "@orb/contracts/settings";
 import type { AttachCardTagByNameOp } from "@orb/contracts/tag";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { ListCorpusOwners, WorkloadEstimateScope, WorkloadRunScope } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
@@ -59,7 +60,6 @@ import type {
   UserId,
 } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
-import type { EmitUserEvent } from "#src/ports/character.needs.ts";
 import type { CharacterEconomicsOp, CharacterModelEconomicsOp } from "#src/ports/discovery.needs.ts";
 import type { WriteHubScoresOp } from "#src/ports/embeddings.ts";
 import type { ResolveUtilityPresetParams } from "#src/ports/preset.needs.ts";

@@ -17,7 +17,7 @@ import type { WorkloadKind, WorkloadMode } from "@orb/contracts/workloads";
 import { WORKLOAD_KIND_MODES, WORKLOAD_KINDS } from "@orb/contracts/workloads";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
-import type { IsAdmin, RequireOwner } from "#src/ports/admin.needs.ts";
+import type { IsAdmin, RequireOwner } from "#src/ports/guards.ts";
 import type { StartWorkloadParams } from "#src/ports/workloads.ts";
 import type { WorkloadContributions } from "../contract/contribution.ts";
 import type { WorkloadServiceContext } from "../contract/service.ts";

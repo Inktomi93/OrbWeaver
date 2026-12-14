@@ -48,7 +48,7 @@
 // optional branded id (`chatsChanged.chatId`, `firesChanged.ruleId`) — no `unknown`/`Record`/index field a secret could ride in; no caller id (a subscriber only ever
 // receives its OWN userId channel, derived server-side from the principal, never from client input).
 
-import type { ChatId } from "@orb/kit/ids";
+import type { ChatId, UserId } from "@orb/kit/ids";
 import type { AutomationFiresChanged } from "#automation";
 
 /** One coarse "a thing you own in domain X changed" event. The client invalidation map path-invalidates the whole
@@ -128,3 +128,9 @@ export const USER_BUS_EVENT_TYPES = {
   workloadsChanged: true,
   firesChanged: true,
 } satisfies Record<UserBusEvent["type"], true>;
+
+/** The INJECTED emit op every mutating domain verb closes over (the house cross-feature-op pattern — the verb
+ *  declares this TYPE in its `contract/`, the entry root wires the runtime to transport's `publishUserEvent`).
+ *  Fire-and-forget (`void`) — LIVE-ONLY, so a dead live path costs at most a stale read the next reconnect
+ *  heals; called by the verb AFTER its durable write commits, with the acting principal's `userId`. */
+export type EmitUserEvent = (userId: UserId, event: UserBusEvent) => void;

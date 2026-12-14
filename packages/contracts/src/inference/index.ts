@@ -10,8 +10,8 @@ export { BUILTIN_EXAMPLE_BASE_URLS, BUILTIN_IMAGE_BASE_URLS } from "./builtin-pr
 export * from "./cache-policy.ts";
 export type { Capability } from "./capability/capability.ts";
 export { capabilitySchema } from "./capability/capability.ts";
-export type { EmbeddingCapability, EmbedSpaceScope, LeafSpaceRole } from "./capability/embedding.ts";
-export { CARD_EMBED_WINDOW_TOKENS, EMBED_LEAF_DEFINES_SPACE, embedLeafLabel, embedLeafReason } from "./capability/embedding.ts";
+export type { EmbeddingCapability, EmbedSpaceScope } from "./capability/embedding.ts";
+export { CARD_EMBED_WINDOW_TOKENS, embedLeafLabel, embedLeafReason } from "./capability/embedding.ts";
 export type { CapabilityExplanation } from "./capability/explain.ts";
 export type { AttemptCite, FactSource, GenerationLeaves, LeafKeys, NodeSpec } from "./capability/facts.ts";
 export { capabilityFactsSchema, FACT_SPECS, isGuessed, leafAt, winnerOf } from "./capability/facts.ts";
@@ -44,6 +44,7 @@ export type { DeclaredCapability, DeclaredParam, DeclaredParamValue } from "./ca
 export type { GenerationRead } from "./capability/reads.ts";
 export {
   canEmbedImages,
+  embedDimsOf,
   embedDtypeOf,
   isStricterRoleHandling,
   isTurnEstimated,

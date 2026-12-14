@@ -1,12 +1,11 @@
 // A provider definition's identity is its content, not the order an author wrote a record's keys in: a plugin release
 // that only reorders `samplerKeys` is the same provider, so an owner's claim on it still holds at activation. Route and
 // list order stay part of the definition, and a changed spelling is a different provider.
-// @subject packages/server/src/primitives/inference/index.ts
+// @subject packages/contracts/src/inference/providers.ts
 
 import type { ChatApi, ProviderDefInput, SamplerKnob } from "@orb/contracts/inference";
-import { DIALECT, providerDefSchema, WIRE } from "@orb/contracts/inference";
+import { DIALECT, providerDefinitionKey, providerDefSchema, WIRE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
-import { providerDefinitionKey } from "#server/primitives/inference/index.ts";
 
 function routedWith(samplerKeys: Partial<Record<SamplerKnob, string>>, apis: ChatApi[] = ["chat-completions", "responses"]): ProviderDefInput {
   return {

@@ -17,14 +17,12 @@
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import type { Capability, EmbedIdentityFact, EmbedSpaceFacts, EmbedSpaceScope, EndpointFeatures } from "@orb/contracts/inference";
-import { EMBED_LEAF_FACT_PREFIX } from "@orb/contracts/inference";
+import { EMBED_LEAF_FACT_PREFIX, embedDimsOf, embedSpaceFactsOf } from "@orb/contracts/inference";
 import type { EmbedGenerationId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { sha256Hex } from "#primitives/content-hash";
-import { embedSpaceFactsOf } from "./embedding.ts";
 import { NARROWING_BUILD_FEATURES, RELEASE_0_7_1_FEATURES } from "./legacy-features.ts";
-import { embedDimsOf } from "./reads.ts";
 
 export { isUnresolvableBinding } from "./binding.ts";
 export { GenerationSupersededError, runUntilSettled } from "./settle.ts";
@@ -318,4 +316,3 @@ export function generationIdOf(params: {
     ),
   );
 }
-export { embedDimsOf } from "./reads.ts";

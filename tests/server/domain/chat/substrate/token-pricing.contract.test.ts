@@ -1,6 +1,5 @@
 // @subject packages/contracts/src/inference/usage.ts
 // @subject packages/server/src/domain/chat/substrate/usage.ts
-// @subject packages/server/src/primitives/inference/index.ts
 // The route price is one schema three readers share: the stored parser of `message_variants.cost_details.pricing`, the
 // connection's declared price and the cost fold. A price with no steps is still the price it was, a step parses and
 // round-trips, and the fold's choice of step is strictly-greater on the prompt length. A dated step takes over from its
@@ -16,6 +15,7 @@ import {
   projectGenerationUsage,
   ratesFor,
   routeKeySchema,
+  storedGenerationUsageSchema,
   tokenPricingSchema,
   unpricedCost,
   WIRE,
@@ -23,7 +23,6 @@ import {
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { costUsageOf } from "#server/domain/chat/substrate/usage.ts";
-import { storedGenerationUsageSchema } from "#server/primitives/inference/index.ts";
 
 const FLAT: TokenPricing = { inputPerMTok: 1, outputPerMTok: 4, cacheReadPerMTok: 0.1 };
 const STEPPED: TokenPricing = {

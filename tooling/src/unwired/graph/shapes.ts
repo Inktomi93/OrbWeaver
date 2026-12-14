@@ -327,8 +327,6 @@ interface Side {
   readonly line: number;
   readonly name: string;
   readonly perVerb: boolean;
-  /** `file:name`, the key the op-params credit names a declaration by. */
-  readonly key: string;
 }
 
 const sideOf = (type: Declared): Side => ({
@@ -336,7 +334,6 @@ const sideOf = (type: Declared): Side => ({
   line: type.line,
   name: nameOf(type.node),
   perVerb: isPerVerb(nameOf(type.node), type.site.file),
-  key: `${type.site.file}:${type.node.name.text}`,
 });
 
 interface Pair {

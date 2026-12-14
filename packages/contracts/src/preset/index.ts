@@ -25,7 +25,7 @@ import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import { readOwnKey } from "@orb/kit/objects";
 import type { RegexPass, RegexTarget } from "@orb/kit/regex";
 import { z } from "zod";
-import type { GenerationCapability, RouteKey } from "#inference";
+import type { RouteKey } from "#inference";
 import {
   capabilityTargetSchema,
   EFFORT_LEVELS,
@@ -65,8 +65,8 @@ import {
 } from "../word-lists/index.ts";
 import type { PresetCarriage } from "./carriage.ts";
 import { presetCarriageSchema } from "./carriage.ts";
-import type { PresetControlField, RolePresetField } from "./controls.ts";
-import { controlApplies, PRESET_CONTROLS, ROLE_PRESET_FIELDS } from "./controls.ts";
+import type { RolePresetField } from "./controls.ts";
+import { ROLE_PRESET_FIELDS } from "./controls.ts";
 import { PRESET_COMPACTION_SLOT_ID, PRESET_PROSE_SLOTS } from "./prose.ts";
 import { responseCacheSettingsSchema } from "./response-cache.ts";
 
@@ -772,7 +772,7 @@ export const userIntentSchema = z.strictObject({
 export type UserIntent = z.infer<typeof userIntentSchema>;
 
 // A generation runs only on the controls its model takes (D68). The editor hides every control no offered route's model
-// takes and the preset keeps its value, so `statedOnRoutes` removes the value where a generation forms its params, and
+// takes and the preset keeps its value, so `statedOnRoutes` in `packages/inference/src/contract/resolved.ts` removes the value where a generation forms its params, and
 // no reader downstream ever sees it: no body field, no clamp, no warning, no recorded param.
 
 /** Folds the EFFECTIVE generation params at the ONE seam — the value every resolver and fit-budget reads: the preset's
@@ -4392,47 +4392,5 @@ export function buildPresetFile(name: string, config: PromptConfig, regexScripts
     ...(regexScripts === undefined ? {} : { regexScripts }),
   };
 }
-export type { ControlCarrier } from "./controls.ts";
-export { isSamplerKnob, PRESET_CONTROLS, REASONING_SWITCH } from "./controls.ts";
-
-// The Reasoning switch stores its off as `effort: "none"`; every other effort value is the level select.
-const EFFORT_OFF = "none";
-
-/** Every preset setting `UserIntent` holds, the `advanced` group's fields flattened. */
-type IntentField = Exclude<keyof UserIntent, "advanced"> | keyof NonNullable<UserIntent["advanced"]>;
-
-// The registry as `statedOnRoutes` reads it, checked against `UserIntent`: an entry for a field the intent does not have
-// is typed `never` here, so a stale entry of any kind fails `tsc`.
-const INTENT_CONTROLS = PRESET_CONTROLS satisfies Readonly<Record<Exclude<PresetControlField, IntentField>, never>>;
-
-// Every key of `source` must be a registry field: an intent field with no `PRESET_CONTROLS` entry is typed `never`
-// here, so `statedOnRoutes` fails `tsc` until the field is registered.
-function statedFields<T extends object>(
-  source: T & Readonly<Record<Exclude<keyof T, PresetControlField>, never>>,
-  capabilities: readonly GenerationCapability[],
-): Partial<T> {
-  const kept: Partial<T> = {};
-  // `Object.keys` is typed `string[]`; the keys of `source` are exactly its control fields (the `stripUndefined` posture).
-  for (const key of Object.keys(source) as (keyof T & PresetControlField)[]) {
-    if (capabilities.some((capability) => controlApplies(capability, key))) {
-      kept[key] = source[key];
-    }
-  }
-  return kept;
-}
-
-/** The params a turn on a connection runs with, given each offered route's model: `intent` minus every value no route's
- *  model takes. A value some route takes rides the turn, so the selector can send it to that route, and the route it is
- *  sent on drops what its own model does not take, with that drop's warning. The stored preset is untouched, so a model
- *  that takes the control uses the value again. */
-export function statedOnRoutes(intent: UserIntent, capabilities: readonly [GenerationCapability, ...GenerationCapability[]]): UserIntent {
-  const { effort, advanced, ...rest } = intent;
-  const stated: UserIntent = statedFields(rest, capabilities);
-  const effortStated = effort === EFFORT_OFF ? INTENT_CONTROLS.effort.off : INTENT_CONTROLS.effort.states;
-  const statedAdvanced = advanced === undefined ? undefined : statedFields(advanced, capabilities);
-  return {
-    ...stated,
-    ...(effort !== undefined && capabilities.some(effortStated) ? { effort } : {}),
-    ...(statedAdvanced === undefined || Object.keys(statedAdvanced).length === 0 ? {} : { advanced: statedAdvanced }),
-  };
-}
+export type { ControlCarrier, PresetControlField } from "./controls.ts";
+export { controlApplies, isSamplerKnob, PRESET_CONTROLS, REASONING_SWITCH } from "./controls.ts";

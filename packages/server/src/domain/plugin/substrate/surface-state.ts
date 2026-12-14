@@ -14,11 +14,11 @@
 // serving the shared row to a room-scoped read would turn the second claim into a lie the first time a plugin
 // did both. A miss reads `null`, which the anchored fan-out already renders as SILENCE (§4.9).
 
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import { DomainConflictError } from "@orb/kit/errors";
 import type { ChatId, PluginId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
-import type { EmitUserEvent } from "#src/ports/character.needs.ts";
 import type { PluginHostOps } from "../contract/ops.ts";
 import type { PluginSurfaceStateStore } from "../contract/service.ts";
 

@@ -4,6 +4,7 @@
 
 import type { RequestPrincipal, UserRole } from "@orb/contracts/identity";
 import type { IsReservedSignupHandleOp, ListSessionsForUserOp, RevokeAllSessionsForUserOp, SettleUnclaimedLink } from "@orb/contracts/session";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { AwaitableBatchStmt, BatchStmt } from "@orb/db/query";
 import type { DbAssemblyInput } from "@orb/db/wiring";
@@ -11,9 +12,8 @@ import type { CharacterId, ExternalId, Handle, SessionId, UserId } from "@orb/ki
 import type { Clock } from "@orb/kit/time";
 import type { AuditEntry, AuditWiring } from "#foundation/observability";
 import type { PasswordHasher } from "#infra/auth";
-import type { IsBootstrapOwnerRole, IsBootstrapOwnerRoleCode, IsOwner, RequireAdmin, RequireOwner, ServerRestartPort } from "#src/ports/admin.needs.ts";
-import type { EmitUserEvent } from "#src/ports/character.needs.ts";
-import type { Can } from "#src/ports/guards.ts";
+import type { ServerRestartPort } from "#src/ports/admin.needs.ts";
+import type { Can, IsBootstrapOwnerRole, IsBootstrapOwnerRoleCode, IsOwner, RequireAdmin, RequireOwner } from "#src/ports/guards.ts";
 import type {
   CreateUserParams,
   EmbedCharacterCardParams,

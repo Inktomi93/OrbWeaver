@@ -32,6 +32,7 @@ import type {
 } from "@orb/contracts/inference";
 import type { AccountCredits, EndpointInspection, VerifyAuthResult } from "@orb/contracts/providers";
 import type { SettingsKvPort } from "@orb/contracts/settings";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { WordStatusResult } from "@orb/contracts/word-lists";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
@@ -40,11 +41,10 @@ import type { ConnectionBindingId, PluginId, UserConnectionId, UserCredentialId,
 import type { Clock } from "@orb/kit/time";
 import type { AuditEntry, Logger } from "#foundation/observability";
 import type { ScopedEgress } from "#infra/network";
-import type { RequireAdmin } from "#src/ports/admin.needs.ts";
-import type { EmitUserEvent } from "#src/ports/character.needs.ts";
 import type { PreviewTargetMoveOp, RuleOwnedBy, SyncTargetGenerationsOp } from "#src/ports/connection.needs.ts";
 import type { AgentConnectionCatalog, BuddyRoleStanding, JudgeBuddyModelOp, ReleaseBuddyRoleOp, TaskAvailabilityOp } from "#src/ports/connection.ts";
 import type { OwnedCredentialProvider, RecordProbeOutcomeOp, RelabelCredentialOp } from "#src/ports/credentials.ts";
+import type { RequireAdmin } from "#src/ports/guards.ts";
 import type { ResolveChatRolePresetParams, ResolvePresetPreviewOp } from "#src/ports/preset.needs.ts";
 import type {
   AgentConnectionCatalogParams,

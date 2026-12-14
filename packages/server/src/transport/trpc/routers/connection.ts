@@ -34,16 +34,16 @@ import { accountCreditsSchema, endpointInspectionSchema, verifyAuthResultSchema 
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
-import { connectionCapabilityViewSchema } from "#domain/connection";
-import { credentialHealthSchema } from "#domain/credentials";
 import {
   adminProviderCreateSchema,
   adminProviderViewSchema,
   capabilityExplanationSchema,
+  connectionCapabilityViewSchema,
   connectionRefSchema,
   TOKENIZE_WORD_CHARS_MAX,
   TOKENIZE_WORDS_MAX,
-} from "#primitives/inference";
+} from "#domain/connection";
+import { credentialHealthSchema } from "#domain/credentials";
 import { adminProcedure, authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const connectionId = connectionRefSchema.shape.connectionId;

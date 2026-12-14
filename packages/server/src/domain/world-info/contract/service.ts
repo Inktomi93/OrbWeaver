@@ -7,6 +7,7 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { PortableFile } from "@orb/contracts/portability";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type {
   BackfillResult,
   BookAttachmentTargets,
@@ -23,7 +24,6 @@ import type { ChatId, WorldBookId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring } from "#foundation/observability";
 import type { EmitDomainEvent } from "#src/ports/assets.ts";
-import type { EmitUserEvent } from "#src/ports/character.needs.ts";
 import type { RequireHostOp, ResolveChatHostOp } from "#src/ports/regex.needs.ts";
 import type { RequireParticipantOp } from "#src/ports/tag.needs.ts";
 import type { ImportWorldBookOutcome, WorldInfoImportContext } from "./import.ts";

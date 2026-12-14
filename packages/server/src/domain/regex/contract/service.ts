@@ -6,14 +6,14 @@
 // The chat scope is membership-scoped (D18 — no chats.ownerId); its guards (requireChatHost/Member) arrive
 // as injected ops from chat's own guards, wired at the composition root (the world-info shape).
 
+import type { ResolveVisibleRoomsOp } from "@orb/contracts/chat";
 import type { PortableFile } from "@orb/contracts/portability";
 import type { BulkAxesResult, BulkResult, ImportScriptFileResult, RegexScriptRow, RegexScriptUsage } from "@orb/contracts/regex";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { ChatId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring } from "#foundation/observability";
-import type { EmitUserEvent } from "#src/ports/character.needs.ts";
-import type { ResolveVisibleRoomsOp } from "#src/ports/chat.needs.ts";
 import type { CaptureRegexRoomReachOp, RequireHostOp, ResolveChatHostOp, RoomTierForMemberOp } from "#src/ports/regex.needs.ts";
 import type { RequireParticipantOp } from "#src/ports/tag.needs.ts";
 import type {

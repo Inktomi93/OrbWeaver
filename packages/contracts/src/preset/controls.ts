@@ -1,7 +1,7 @@
 // The preset control registry: one entry per preset setting, keyed by its `UserIntent` field (the `advanced` group's
 // fields flattened), each stating its kind and its scope. Every list a reader needs derives from it: the capability
 // knobs and `statesKnob`, the knobs a dropped-setting warning may name, and the fields a background task's preset
-// carries. A new intent field fails `tsc` in `statedOnRoutes` (`./index.ts`) until it has an entry, and a sampler knob
+// carries. A new intent field fails `tsc` in `statedOnRoutes` (`packages/inference/src/contract/resolved.ts`) until it has an entry, and a sampler knob
 // fails here until its entry is a sampler.
 //
 // A control is keyed to the capability fact that gates it, never to a provider: a custom connection states its facts
@@ -10,7 +10,7 @@
 //
 // This file imports neither `./index.ts` nor the `#inference` barrel, not even for a type: `../inference/warnings.ts`
 // reads the adjusted list derived from this table, and `./index.ts` reads `../inference/warnings.ts`, so either import
-// closes an import cycle. The registry is typed by its own keys, and `./index.ts` checks them against `UserIntent` both
+// closes an import cycle. The registry is typed by its own keys, and `statedOnRoutes` checks them against `UserIntent` both
 // ways: an intent field with no entry fails `tsc` in `statedOnRoutes`, and so does an entry for a field the intent does
 // not have. The axis tuple is read as a type only, so no runtime edge leaves this file but the capability reads.
 

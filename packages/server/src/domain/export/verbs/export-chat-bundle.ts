@@ -20,7 +20,13 @@
 import { portableCharacterHandle } from "@orb/contracts/character";
 import type { PendingGenerationObservationInput } from "@orb/contracts/chat";
 import { HOST_ROLES } from "@orb/contracts/identity";
-import { costDetailsSchema, responseCacheSchema, storedGenerationUsageLegSchema, tokenDetailsSchema } from "@orb/contracts/inference";
+import {
+  costDetailsSchema,
+  responseCacheSchema,
+  storedGenerationUsageLegSchema,
+  storedGenerationUsageSchema,
+  tokenDetailsSchema,
+} from "@orb/contracts/inference";
 import type { PortableFile } from "@orb/contracts/portability";
 import type { RpgPortableGame } from "@orb/contracts/rpg";
 import {
@@ -51,7 +57,6 @@ import type {
   PortableSeatCard,
 } from "#domain/chat/codec";
 import { buildChatBundleFile, CHAT_BUNDLE_EXT } from "#domain/chat/codec";
-import { storedGenerationUsageSchema } from "#primitives/inference";
 import { identityOnlyExportNote } from "#primitives/stored-config";
 import type { ExportChatBundleParams, SeatCardIdentity } from "../contract/params.ts";
 import type { ExportContext, ExportService } from "../contract/service.ts";

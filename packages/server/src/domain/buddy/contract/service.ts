@@ -52,7 +52,7 @@ import type { ImageAdapter } from "#infra/image";
 import type { ProcessPluginHost } from "#infra/plugin-host";
 import type { ReadOwnedAssetBytes, StoreAsset } from "#src/ports/assets.ts";
 import type { CheckRuleCondition } from "#src/ports/buddy.needs.ts";
-import type { AgentConnectionCatalog, BindBuddyRoleOp, JudgeBuddyModelOp, ListOwnConnectionIdsOp, ReleaseBuddyRoleOp } from "#src/ports/connection.ts";
+import type { AgentConnectionCatalog, JudgeBuddyModelOp, ReleaseBuddyRoleOp } from "#src/ports/connection.ts";
 import type { CanAgent } from "#src/ports/guards.ts";
 import type { EmitNotification } from "#src/ports/notifications.ts";
 import type { PluginTrialOutcome } from "#src/ports/plugin.needs.ts";
@@ -600,3 +600,11 @@ export interface BuddyService {
   /** Compose-time only: the `buddy-build` kind the workloads registry runs builds through. */
   readonly workloadContribution: WorkloadContribution<"buddy-build">;
 }
+
+/** The caller's own connection ids, every kind. Answered by connection, asked by the buddy's hatch picker, which judges
+ *  each with {@link JudgeBuddyModelOp}. */
+export type ListOwnConnectionIdsOp = (principal: Principal) => Promise<readonly UserConnectionId[]>;
+
+/** Bind the caller's buddy role to a connection through the binding write. Answered by connection, asked by the
+ *  buddy's hatch once the buddy exists. */
+export type BindBuddyRoleOp = (principal: Principal, connectionId: UserConnectionId) => Promise<void>;

@@ -1520,9 +1520,6 @@ const SERVER_TEST_REACHES = {
   "tests/server/transport/trpc/stream/regex-not-applied-host-warning.int.test.ts": {
     "domain/chat": "REGEX_NOT_APPLIED_NAMED_MAX: the constant the case asserts",
   },
-  "tests/server/primitives/inference/token-pricing.contract.test.ts": {
-    "domain/chat": "costUsageOf: the function the case asserts",
-  },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
 
 // From the first dot of the last segment, so `.int.test.ts` goes whole: generated rule names read the bare suite.
@@ -3053,6 +3050,34 @@ const PORTS_FILE_RULES = PLACED_FOLDERS.map((rank): IForbiddenRuleType => {
     to: { path: `${PORTS}[^/]+\\.ts$`, ...(lower.length > 0 ? { pathNot: portsFileOf(lower) } : {}) },
   };
 });
+// The rest of D367's ports clauses: a ports file imports only contracts, kit, server primitives and other ports files,
+// never infra, foundation, a domain, `@orb/db` or a platform module; and every ports file is named for a placed folder,
+// so the tier rules above judge it.
+const PORTS_FILE = `${PORTS}[^/]+\\.ts$`;
+const PLACED_PORTS_FILE = portsFileOf(PLACED_FOLDERS.map(({ folder }) => folder));
+const PORTS_SHAPE_RULES: readonly IForbiddenRuleType[] = [
+  {
+    name: "ports-file-imports-shared-homes",
+    comment: "A ports file imports only @orb/contracts, @orb/kit, server primitives and ports files (D367).",
+    severity: "error",
+    from: { path: PORTS_FILE },
+    to: { pathNot: `^packages/(?:contracts|kit)/src/|${SRV}primitives/|${PORTS}` },
+  },
+  {
+    name: "ports-file-placed-folder",
+    comment: "A ports file is named for a DOMAIN_TIERS folder, `<folder>.ts` or `<folder>.needs.ts` (D367).",
+    severity: "error",
+    from: { path: PORTS_FILE, pathNot: PLACED_PORTS_FILE },
+    to: {},
+  },
+  {
+    name: "ports-file-placed-folder-reader",
+    comment: "A module imports only a ports file named for a DOMAIN_TIERS folder (D367).",
+    severity: "error",
+    from: {},
+    to: { path: PORTS_FILE, pathNot: PLACED_PORTS_FILE },
+  },
+];
 // The codec door rules (D376), generated from DOMAIN_TIERS like the tier rules: a file a row places imports another
 // domain's codec door only when that domain ranks strictly below the row, so a codec that embeds another entity, and
 // an aggregator that calls each codec, use only lower codecs. They are errors at once: codec edges started at zero.
@@ -3525,6 +3550,7 @@ const config = {
     ...DOMAIN_AUTHORITY,
     ...DOMAIN_TIER_RULES,
     ...PORTS_FILE_RULES,
+    ...PORTS_SHAPE_RULES,
     ...DOMAIN_CODEC_DOOR_RULES,
     ...CODEC_PLACEMENT,
     DOMAIN_PLACEMENT,

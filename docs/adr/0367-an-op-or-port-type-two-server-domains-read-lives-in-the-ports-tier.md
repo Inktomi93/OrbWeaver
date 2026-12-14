@@ -23,6 +23,9 @@ Constraints that hold the ruling:
 
 - `domain-no-cross-feature` in `.dependency-cruiser.ts` refuses an import from one server domain into another, so the consuming domain cannot read the op from the implementing domain's `contract/`.
 - The generated `domain-tier-<tier>-<row>` rules in `.dependency-cruiser.ts` refuse a use-port import at the same or a higher rank (`tooling/src/floor/shared-facts/domain-tiers.ts` holds the table).
+- The generated `ports-file-imports-lower-ports-<folder>` rules in `.dependency-cruiser.ts` refuse a ports file that imports a ports file of its own rank or a higher one.
+- policy `ports-file-imports-shared-homes` refuses a ports file that imports anything but `@orb/contracts`, `@orb/kit`, server primitives and ports files.
+- policy `ports-file-placed-folder` and policy `ports-file-placed-folder-reader` refuse a ports file named for no `DOMAIN_TIERS` folder, and any import of one.
 - One home per shape: declaring the op in the consumer and the params again in the implementer makes two copies of one shape.
 
 The unwired ports census (`tooling/src/unwired/graph/ports.ts`) plans each server-to-server type still in contracts into its ports file.

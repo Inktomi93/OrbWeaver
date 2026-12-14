@@ -12,11 +12,10 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { BindingActorKey, BindingView, ConnectionBinding, RoutableTask, UserConnection } from "@orb/contracts/inference";
-import { BUDDY_TASK, CONNECTION_OP_CODES, canFund, ROUTABLE_TASKS, taskDef } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, canFund, isWindowGuessed, ROUTABLE_TASKS, taskDef } from "@orb/contracts/inference";
 import { generationReadOf, routesOf } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
-import { isWindowGuessed } from "#primitives/inference";
 import { ConnectionNotFoundError, EmbedUnreachableError } from "../contract/errors.ts";
 import type { BindingActorInput, SetBindingParams } from "../contract/params.ts";
 

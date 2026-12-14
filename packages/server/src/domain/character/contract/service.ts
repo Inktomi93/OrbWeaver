@@ -26,6 +26,7 @@ import type {
 import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import type { AttachCardTagByNameOp } from "@orb/contracts/tag";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { CopyCharacterBooks } from "@orb/contracts/world-info";
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -34,7 +35,7 @@ import type { CharacterId, CharacterSnapshotId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring, Logger } from "#foundation/observability";
 import type { EmitDomainEvent, ReapAssetsOp } from "#src/ports/assets.ts";
-import type { EmitUserEvent, PrepareCharacterCanonRetirement } from "#src/ports/character.needs.ts";
+import type { PrepareCharacterCanonRetirement } from "#src/ports/character.needs.ts";
 import type { ListCharacterIds } from "#src/ports/embeddings.needs.ts";
 import type { MaterializeBackgroundOp } from "#src/ports/settings.needs.ts";
 import type { BumpStatsCanonVersion } from "#src/ports/spend.ts";

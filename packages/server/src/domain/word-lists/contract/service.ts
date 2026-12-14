@@ -5,6 +5,7 @@
 // two injected ops.
 
 import type { PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { ImportWordsPreview, ImportWordsResult, WordListSummary, WordListUsage, WordListView } from "@orb/contracts/word-lists";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput, StatementToken } from "@orb/db/wiring";
@@ -12,7 +13,6 @@ import type { InferenceDeps } from "@orb/inference";
 import type { UserId, WordListId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring } from "#foundation/observability";
-import type { EmitUserEvent } from "#src/ports/character.needs.ts";
 import type { PresetsNamingWordListOp } from "#src/ports/word-lists.needs.ts";
 import type {
   CountWordListsParams,

@@ -18,9 +18,10 @@ import type {
   TestRunResult,
   TriggerFact,
 } from "@orb/contracts/automation";
-import type { ChatBusEvent } from "@orb/contracts/chat";
+import type { ChatBusEvent, ResolveVisibleRoomsOp } from "@orb/contracts/chat";
 import type { DomainEvent } from "@orb/contracts/events";
 import type { ResolveUserEnabled } from "@orb/contracts/identity";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { AutomationFireId, AutomationRuleId, ChatId, IdSource, UserId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
@@ -31,8 +32,6 @@ import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
 import type { ExecutePluginSuggestion } from "#src/ports/automation.needs.ts";
 import type { PluginSubscriberRegistry } from "#src/ports/automation.ts";
 import type { CheckRuleCondition } from "#src/ports/buddy.needs.ts";
-import type { EmitUserEvent } from "#src/ports/character.needs.ts";
-import type { ResolveVisibleRoomsOp } from "#src/ports/chat.needs.ts";
 import type { Can } from "#src/ports/guards.ts";
 import type { CreateRuleFromPresetOp, DeleteRuleOp, ListRulePresetsOp, ListRulesOp, SetRuleEnabledOp } from "#src/ports/roster-preset.needs.ts";
 import type { AnalysisConfirmAct } from "./analysis.ts";

@@ -122,7 +122,7 @@ export type Range = z.infer<typeof rangeSchema>;
 /** THE HOME of the NUMERIC sampling knobs: each is a preset field (`UserIntent`), a capability `Range`, a
  *  resolved value and a drop-warning knob name under the same key. The hosted-API set leads; the rest are the
  *  local-server samplers (llama.cpp, KoboldCpp) a model reaches only through a row that states them. A new member fails `tsc` at the capability shape below, the funnel, the editor catalog and the
- *  wire spelling table until each names it; the wire's body list ({@link BODY_SAMPLER_KNOBS}) derives from it. */
+ *  wire spelling table until each names it; the wire's body list (`BODY_SAMPLER_KNOBS` in `packages/inference/src/plan/generation.ts`) derives from it. */
 export const SAMPLING_RANGE_KNOBS = [
   "temperature",
   "topP",

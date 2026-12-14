@@ -7,6 +7,8 @@
 // orphans the credentials sealed under the old id by construction; the pane says so.
 
 import type { Branded, LookupText } from "@orb/kit/ids";
+import { brandedId } from "@orb/kit/ids";
+import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import type { BuiltinRowId } from "./builtin-providers.ts";
@@ -261,4 +263,14 @@ export function leadingRouteKey(provider: ProviderDef): RouteKey {
   const route = primaryRoute(provider);
   const api = route.apis[0] ?? null;
   return routeKeyOf({ provider: provider.id, wire: route.wire, api, path: route.path, features: foldRouteFeatures(api, provider.features, route.features) });
+}
+
+const providerDefinitionKeySchema = brandedId("ProviderDefinitionKey");
+
+/** The one spelling of a definition's identity, which the owner's provider claim hashes and a plugin upgrade compares.
+ *  Object keys are sorted at every depth, because a record leaf (`samplerKeys`, a price's `inputByModality`) keeps the
+ *  order its author wrote, and a reordered release is the same provider; route and list order stay part of the
+ *  definition. */
+export function providerDefinitionKey(def: ProviderDef): ProviderDefinitionKey {
+  return providerDefinitionKeySchema.parse(stableStringify(def));
 }

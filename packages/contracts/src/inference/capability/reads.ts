@@ -583,3 +583,25 @@ export function maxInputTokensOf(capability: GenerationCapability): number | und
 export function embedDtypeOf(capability: Capability): string | undefined {
   return capability.kind === "embedding" ? capability.embedding.dtype : undefined;
 }
+
+/** The width of the vectors a resolved connection writes — the owner's space width, taken from the bound
+ *  embedder rather than fixed by the deployment. `undefined` for a non-embedding capability, which has no space. */
+export function embedDimsOf(capability: Capability): number | undefined {
+  return capability.kind === "embedding" ? capability.embedding.dims : undefined;
+}
+
+/** Is the window itself a guess? Unlike {@link contextLimitSource}, a route that sends the window still answers yes:
+ *  it runs whatever it sends, but nobody stated that number. The buddy refusal and the preview's unknown-window flag
+ *  read this, because both ask whether anyone stated the window. A preset's window is a stated attempt. */
+export function isWindowGuessed(read: GenerationRead): boolean {
+  return isGuessed(leafAt(read.leaves, WINDOW_KEYS));
+}
+
+/** May this resolved capability produce IMAGE vectors at all? `null` (the task has no connection bound), a
+ *  non-embedding kind, or an embedder that does not take an `image` input all answer `false`, which is not an error: it
+ *  is the signal to fall back to the captioned text in the `embed` space. `embed` and `imageEmbed` are one model or
+ *  `imageEmbed` falls to the caption, so the indexer's write arm and search's read arm cannot disagree about which space
+ *  an owner's pictures live in. */
+export function servesImageVectors(capability: Capability | null): boolean {
+  return capability !== null && capability.kind === "embedding" && canEmbedImages(capability.embedding);
+}

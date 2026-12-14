@@ -21,8 +21,7 @@ import type {
 import { isHostRole, userRoleSatisfies } from "@orb/contracts/identity";
 import { DomainForbiddenError } from "@orb/kit/errors";
 import { participantRoleValue, userRoleValue } from "#primitives/role-data/decode";
-import type { IsAdmin, IsOwner, RequireAdmin, RequireOwner } from "#src/ports/admin.needs.ts";
-import type { AgentStanding, Can, CanAgent } from "#src/ports/guards.ts";
+import type { AgentStanding, Can, CanAgent, IsAdmin, IsOwner, RequireAdmin, RequireOwner } from "#src/ports/guards.ts";
 
 /** Target validity for the immutable bootstrap owner, not a caller-privilege decision. */
 export function isBootstrapOwnerRole(role: UserRoleState): boolean {

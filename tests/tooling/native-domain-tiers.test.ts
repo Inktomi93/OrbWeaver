@@ -80,6 +80,43 @@ test("the ports file rules admit only a strictly lower ports file", async ({ pla
   ).toEqual(PORTS_FILE_CASES.map(({ name, refused: expected }) => ({ name, refused: expected })));
 });
 
+const SHAPE_RULES = ["ports-file-imports-shared-homes", "ports-file-placed-folder", "ports-file-placed-folder-reader"];
+const SHARED_HOME_CASES = [
+  { name: "a contracts type", target: "packages/contracts/src/chat/index.ts", refused: false },
+  { name: "a kit type", target: "packages/kit/src/ids/index.ts", refused: false },
+  { name: "a server primitive", target: "packages/server/src/primitives/abort/index.ts", refused: false },
+  { name: "a lower ports file", target: "packages/server/src/ports/settings.ts", refused: false },
+  { name: "an infra module", target: "packages/server/src/infra/storage/index.ts", refused: true },
+  { name: "a foundation module", target: "packages/server/src/foundation/env/index.ts", refused: true },
+  { name: "a domain door", target: "packages/server/src/domain/settings/index.ts", refused: true },
+  { name: "the db package", target: "packages/db/src/wiring.ts", refused: true },
+];
+
+// A ports file reads only the shared homes (D367), and a ports file named for no placed folder is refused both ways.
+test("a ports file imports only the shared homes and is named for a placed folder", async ({ plantedTree }) => {
+  const port = "packages/server/src/ports/character.ts";
+  const unplaced = "packages/server/src/ports/zz-probe.ts";
+  const reader = `${DOMAIN}/chat/verbs/probe.ts`;
+  const relative = (target: string): string => `../../../../${target}`;
+  const root = await plantedTree({
+    ...Object.fromEntries(SHARED_HOME_CASES.map(({ target }) => [target, "export type Op = () => void;\n"])),
+    [port]: SHARED_HOME_CASES.map(
+      ({ target }, at) => `import type { Op as Op${String(at)} } from "${relative(target)}";\nexport type Uses${String(at)} = Op${String(at)};\n`,
+    ).join(""),
+    [unplaced]: `import type { Op } from "./settings.ts";\nexport type Uses = Op;\n`,
+    [reader]: `import type { Uses } from "../../../ports/zz-probe.ts";\nexport type Read = Uses;\n`,
+  });
+  const violations = await cruiseRules(root, [port, unplaced, reader], SHAPE_RULES);
+  expect(unresolvable(violations)).toEqual([]);
+  const refused = new Set(violations.map(({ rule, from, to }) => `${rule}:${from}>${to}`));
+  expect(SHARED_HOME_CASES.map(({ name, target }) => ({ name, refused: refused.has(`${SHAPE_RULES[0]}:${port}>${target}`) }))).toEqual(
+    SHARED_HOME_CASES.map(({ name, refused: expected }) => ({ name, refused: expected })),
+  );
+  expect([...refused].filter((key) => !key.startsWith(`${SHAPE_RULES[0]}:`)).toSorted()).toEqual(
+    [`${SHAPE_RULES[1]}:${unplaced}>packages/server/src/ports/settings.ts`, `${SHAPE_RULES[2]}:${reader}>${unplaced}`].toSorted(),
+  );
+});
+
 const SUBPATH_RULE = "package-subpath-crossing";
 
 // `ports/` groups one module per file (module-shapes.ts `GROUPING_DIRS`): a domain imports a use port and a need by

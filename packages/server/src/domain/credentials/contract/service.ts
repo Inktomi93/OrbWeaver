@@ -11,6 +11,7 @@
 
 import type { CredentialStorageStatus, CredentialView, ResolvedSecret } from "@orb/contracts/credentials";
 import type { ProviderId } from "@orb/contracts/inference";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { ClaudeRuntimeScope, InferenceDeps, InferenceRuntime, ProviderRegistry } from "@orb/inference";
 import type { UserCredentialId, UserId } from "@orb/kit/ids";
@@ -18,7 +19,6 @@ import type { Clock } from "@orb/kit/time";
 import type { AuditEntry, Logger } from "#foundation/observability";
 import type { SecretBox } from "#infra/crypto";
 import type { UserRuntimeDirs } from "#infra/storage";
-import type { EmitUserEvent } from "#src/ports/character.needs.ts";
 import type { RecordProbeOutcomeOp, RelabelCredentialOp } from "#src/ports/credentials.ts";
 import type { CredentialHealthThrottle } from "./health.ts";
 import type {

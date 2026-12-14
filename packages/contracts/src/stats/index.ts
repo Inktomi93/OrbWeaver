@@ -1,7 +1,6 @@
-// `@orb/contracts/stats` — the chat↔stats economics WIRE: `StatsDelta` (the per-canon-write increment
-// payload chat produces every turn) + `ApplyStatsDelta` (the injected-op signature stats' write
-// substrate fulfils). Lives here (not `domain/stats`) because a feature home would force an illegal
-// chat→stats sideways import; the apply IMPL lives in `packages/server/src/domain/spend/persistence/apply-delta.ts`.
+// `@orb/contracts/stats` — the chat↔stats economics WIRE: `StatsDelta`, the per-canon-write increment payload chat
+// produces every turn. The op that applies it is `ApplyStatsDelta` in `packages/server/src/ports/spend.ts`, and its
+// implementation is `packages/server/src/domain/spend/persistence/apply-delta.ts`.
 
 import { DomainUnavailableError } from "@orb/kit/errors";
 import type { CharacterHandle, CharacterId, EmbeddingCallId, ModelId, PersonaId, UserId } from "@orb/kit/ids";

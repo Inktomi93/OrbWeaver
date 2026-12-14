@@ -86,7 +86,7 @@ type ImageEmbedRoute = NonNullable<EndpointFeatures["imageEmbedApi"]>;
 
 /** The tasks whose vector space a leaf defines: every task, or only the named ones; no task for a leaf that moves no vector.
  *  `imageRoute` narrows it to requests sent on that image route, because another route never sends the leaf. */
-export interface LeafSpaceRole {
+interface LeafSpaceRole {
   /** The leaf's name as a person reads it, where a change of it is told. */
   readonly label: string;
   readonly via: "every-task" | readonly EmbedSpaceTask[];
@@ -104,7 +104,7 @@ export interface EmbedSpaceScope {
 /** What each embedding leaf does to a request or its reply. A leaf that can change what geometry a reply lands in rides the
  *  generation identity of the tasks it names; the rest say how much a call may carry, so a cold catalogue flips them
  *  without moving a vector. A new leaf fails `tsc` until it states its role and reason. */
-export const EMBED_LEAF_DEFINES_SPACE = {
+const EMBED_LEAF_DEFINES_SPACE = {
   dims: { label: "vector width", via: "every-task", reason: "every vector is written at this width, and a request asks for it" },
   mrl: { label: "width cutting", via: "every-task", reason: "it decides whether a longer vector is cut to the width or the width is refused" },
   maxInputTokens: { label: "input limit", via: [], reason: "it limits how much text one call may carry, and no input it admits changes its vector" },
@@ -162,3 +162,22 @@ export const EMBEDDING_FLOOR: EmbeddingCapability = {
   output: ["vector"],
   instructionAware: false,
 };
+
+const LEAF_SPACE_ROLES: ReadonlyMap<string, LeafSpaceRole> = new Map(Object.entries(EMBED_LEAF_DEFINES_SPACE));
+
+function leafDefinesSpace(role: LeafSpaceRole | undefined, scope: EmbedSpaceScope): boolean {
+  if (role === undefined) {
+    return false;
+  }
+  if (role.via === "every-task") {
+    return true;
+  }
+  const { via, imageEmbedApi } = scope;
+  return via !== undefined && role.via.includes(via) && (role.imageRoute === undefined || imageEmbedApi === role.imageRoute);
+}
+
+/** The embedding leaves that define the vector space of `scope`'s generations, with their values; every other leaf is dropped.
+ *  Without `via`, only the leaves that define every task's space. */
+export function embedSpaceFactsOf(embedding: EmbeddingCapability, scope: EmbedSpaceScope = {}): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(embedding).filter(([leaf]) => leafDefinesSpace(LEAF_SPACE_ROLES.get(leaf), scope)));
+}

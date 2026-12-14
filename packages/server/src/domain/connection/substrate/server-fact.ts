@@ -1,5 +1,6 @@
 import type { DeclaredCapability, GenerationCapability, ServerFactFix } from "@orb/contracts/inference";
-import { isStricterRoleHandling } from "@orb/contracts/inference";
+import { isStricterRoleHandling, SERVER_FACT_DETAIL_KEYS } from "@orb/contracts/inference";
+import type { DomainOperationDetail } from "@orb/kit/errors";
 
 function withParallelControlOff(base: DeclaredCapability, generation: GenerationCapability): DeclaredCapability | null {
   const stated = base.generation ?? {};
@@ -31,6 +32,22 @@ export function withServerFix(declared: DeclaredCapability | null, generation: G
     case "tools-off":
       // `null` is the statement that the server takes no tools.
       return stated.tools === null ? null : { ...base, generation: { ...stated, tools: null } };
+    default:
+      return fix satisfies never;
+  }
+}
+
+/** The fact as `data.detail`. */
+export function serverFactDetail(fix: ServerFactFix): DomainOperationDetail {
+  switch (fix.kind) {
+    case "sampler":
+      return { [SERVER_FACT_DETAIL_KEYS.kind]: fix.kind, [SERVER_FACT_DETAIL_KEYS.knob]: fix.knob };
+    case "parallel-control":
+      return { [SERVER_FACT_DETAIL_KEYS.kind]: fix.kind };
+    case "roles":
+      return { [SERVER_FACT_DETAIL_KEYS.kind]: fix.kind, [SERVER_FACT_DETAIL_KEYS.floor]: fix.floor };
+    case "tools-off":
+      return { [SERVER_FACT_DETAIL_KEYS.kind]: fix.kind };
     default:
       return fix satisfies never;
   }

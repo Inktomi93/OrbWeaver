@@ -3,7 +3,7 @@
 
 import { createHash } from "node:crypto";
 import type { ProviderDef, ProviderId } from "@orb/contracts/inference";
-import { providerDefinitionKey } from "#primitives/inference";
+import { providerDefinitionKey } from "@orb/contracts/inference";
 
 /** An owner's existing claim on a provider id: the definition that id is bound to for them. */
 interface ClaimedDefinition {

@@ -706,3 +706,6 @@ export interface NestedUsage {
 export function unpricedReasonOf(details: CostDetails | null): UnpricedReason | null {
   return details !== null && "unpricedReason" in details ? details.unpricedReason : null;
 }
+
+/** Database rows include private identity columns; project the normalized fields without widening wire output. */
+export const storedGenerationUsageSchema = storedWithCost(generationUsageShape) satisfies z.ZodType<GenerationUsage>;

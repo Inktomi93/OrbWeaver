@@ -588,7 +588,7 @@ export const serverFeaturesSchema = z
     creditsReply: z.enum(CREDITS_REPLIES).optional(),
     /** The error spellings this server answers with ({@link ERROR_SPELLINGS}); absent ⇒ none is read. */
     errorSpellings: z.array(z.enum(ERROR_SPELLINGS)).readonly().optional(),
-    /** How this server echoes its upstream body on request ({@link ECHO_SPELLINGS}); absent ⇒ it echoes none. */
+    /** How this server echoes its upstream body on request (`ECHO_SPELLINGS` in `packages/inference/src/plan/features.ts`); absent ⇒ it echoes none. */
     upstreamEcho: z.enum(UPSTREAM_ECHOES).optional(),
     /** The route an image embeds through ({@link IMAGE_EMBED_APIS}); absent ⇒ the server embeds no image. */
     imageEmbedApi: z.enum(IMAGE_EMBED_APIS).optional(),

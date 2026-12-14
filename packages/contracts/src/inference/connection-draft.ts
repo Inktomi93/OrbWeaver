@@ -78,7 +78,7 @@ type ResolvingField = {
   [Field in keyof typeof CONNECTION_RESOLUTION_EFFECT]: (typeof CONNECTION_RESOLUTION_EFFECT)[Field] extends "resolves" ? Field : never;
 }[keyof typeof CONNECTION_RESOLUTION_EFFECT];
 
-/** A field whose patch can move an owner's vector space: a member of {@link SPACE_PATCH_FIELDS}. */
+/** A field whose patch can move an owner's vector space: a member of `SPACE_PATCH_FIELDS` in `packages/server/src/domain/connection/substrate/embed-space.ts`. */
 export type SpacePatchField = SpaceIdentityField | ResolvingField;
 
 const PRINTABLE_ASCII = /^[\x21-\x7e]+$/u;

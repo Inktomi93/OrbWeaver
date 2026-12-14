@@ -67,8 +67,8 @@ import {
   buddySettingsSectionSchema,
   buddyTraceReadSchema,
 } from "#domain/buddy";
+import { connectionDraftCheckSchema } from "#domain/connection";
 import { pluginBundleReviewSchema } from "#domain/plugin";
-import { connectionDraftCheckSchema } from "#primitives/inference";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);

@@ -1,16 +1,7 @@
 // The retained parent a generation-observation session records under.
 
 import type { ProseOverrides } from "@orb/contracts";
-import type {
-  CharacterRegexSlice,
-  ChatInjection,
-  ChatRpgGatherData,
-  SeatRenderPolicy,
-  TeachingIdentity,
-  TeachingKnobs,
-  VisibleRoomRef,
-} from "@orb/contracts/chat";
-import type { Principal } from "@orb/contracts/identity";
+import type { CharacterRegexSlice, ChatInjection, ChatRpgGatherData, SeatRenderPolicy, TeachingIdentity, TeachingKnobs } from "@orb/contracts/chat";
 import type { RegexScriptRow } from "@orb/contracts/regex";
 import type { TagView } from "@orb/contracts/tag";
 import type { ThemeBackground, ThemeOverride } from "@orb/contracts/theme";
@@ -186,13 +177,3 @@ export interface TeachingContribution {
   readonly order: number;
   readonly collect: (tctx: TeachingContext) => Promise<TeachingCollection>;
 }
-
-/**
- * The injected reverse-roster filter: of these CANDIDATE rooms, the ones this caller may see.
- *
- * It takes candidates rather than answering "every room this user is in": the candidates are the rooms an
- * attachment already points at, so the op filters a bounded set instead of enumerating a library. Rooms
- * come back NEWEST-FIRST (`chats.updatedAt` DESC, id breaking the tie) — a name sort is not available
- * (the server does not know the names) and recency is the order the user already reads their rooms in.
- */
-export type ResolveVisibleRoomsOp = (principal: Principal, chatIds: readonly ChatId[]) => Promise<readonly VisibleRoomRef[]>;

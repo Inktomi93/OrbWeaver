@@ -8,12 +8,12 @@
 import type { RulePresetId, RulePresetKnobValues } from "@orb/contracts/automation";
 import type { PresentCharacterSeat } from "@orb/contracts/chat";
 import type { ApplyRosterPresetResult, RosterPresetMemberView, RosterPresetSummary, RosterPresetView } from "@orb/contracts/roster-preset";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { CharacterId, ChatId, PersonaId, RosterPresetId, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditWiring } from "#foundation/observability";
-import type { EmitUserEvent } from "#src/ports/character.needs.ts";
 import type { AddCharacterToChatOp, SetGroupConfigOp, SetSeatKnobsOp } from "#src/ports/chat.ts";
 import type { RequireHostOp } from "#src/ports/regex.needs.ts";
 import type { CreateRuleFromPresetOp, DeleteRuleOp, ListRulePresetsOp, ListRulesOp, SetRuleEnabledOp } from "#src/ports/roster-preset.needs.ts";

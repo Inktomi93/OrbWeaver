@@ -961,5 +961,5 @@ type DroppedAppendFanType = {
 export type DroppedAppendFanEvent = Extract<DurableChatBusEvent, { type: DroppedAppendFanType }>;
 
 /** The provider failure of a turn no route of the connection composes: its `data.detail` states the turn
- *  (`uncomposableDetail` in `@orb/contracts/inference`), and the host's client words it from there. */
+ *  (`uncomposableDetail` in `packages/server/src/domain/connection/substrate/uncomposable.ts`), and the host's client words it from there. */
 export const UNCOMPOSABLE_FAILURE_REASON = "provider_uncomposable" satisfies ProviderFailureReason;
