@@ -1,6 +1,6 @@
 // Google's Gemini models, keyed by model key, with each fact a curated or measured row's id set reads. A row reads its
-// ids from this table through `googleIds`; a family pattern row (`gemini-3`, the Gemini 4 line, the media families)
-// stays in the row file.
+// ids from this table through `googleIds`; a family pattern row (the Gemini 4 line, the media families) stays in the row
+// file.
 
 import type { IdPrefixes, ModelTableId } from "./ids.ts";
 import { idsOfKeys, idsWhere } from "./ids.ts";
@@ -47,6 +47,8 @@ const GOOGLE_MODEL_KEYS = [
 export type GoogleModelKey = (typeof GOOGLE_MODEL_KEYS)[number];
 
 // The image line's aspect-ratio set: the standard ten, or the extended set with the 1:4, 4:1, 1:8 and 8:1 strips.
+// Gemini 3's text models take top-k up to 64 and a seed beside the family's samplers; the rest take the family's.
+const SAMPLER_SETS = ["gemini-3", "family"] as const;
 const IMAGE_GEN = ["standard-ratios", "extended-ratios", "none"] as const;
 // The output sizes an image model takes.
 const IMAGE_SIZES = ["1k-to-4k", "512-to-4k", "1k", "none"] as const;
@@ -75,16 +77,18 @@ const PREFILL = ["any-route", "native-and-router", "native", "router", "refused"
 
 /** What one Gemini model states, each fact one row reads. */
 export interface GoogleModelFacts {
-  /** A current text model or an id that serves one, which takes Google's implicit cache on every route; the Gemini 4
-   *  line and Gemma 4 take it through a family row. */
+  /** A current text model or an id that serves one, which takes Google's implicit cache on every route; Gemma 4 and an
+   *  unlisted Gemini 4 id take it through a family row. */
   readonly implicitCacheText: boolean;
   /** The Gemini API no longer serves it. */
   readonly retired: boolean;
   /** `@ai-sdk/google`'s model table marks its penalties Vertex-only, so the SDK sends neither on the Gemini API; Gemini
    *  2.5 is a family row. */
   readonly vertexOnlyPenalties: boolean;
-  /** Ignores temperature, top-p and top-k on every route; the Gemini 4 line is a family row. */
+  /** Ignores temperature, top-p and top-k on every route; an unlisted Gemini 4 id takes it through a family row. */
   readonly ignoresSamplers: boolean;
+  /** The sampler set every route states for the model before a route's own row narrows it: Gemini 3's, or the family's. */
+  readonly samplerSet: (typeof SAMPLER_SETS)[number];
   readonly imageGen: (typeof IMAGE_GEN)[number];
   readonly imageSizes: (typeof IMAGE_SIZES)[number];
   readonly window: (typeof WINDOW)[number];
@@ -105,6 +109,7 @@ const GOOGLE_MODELS = {
     retired: true,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -121,6 +126,7 @@ const GOOGLE_MODELS = {
     retired: true,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -137,6 +143,7 @@ const GOOGLE_MODELS = {
     retired: true,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -153,6 +160,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "standard-ratios",
     imageSizes: "none",
     window: "65k",
@@ -169,6 +177,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "standard-ratios",
     imageSizes: "none",
     window: "65k",
@@ -185,6 +194,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: true,
     ignoresSamplers: false,
+    samplerSet: "gemini-3",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -201,6 +211,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "gemini-3",
     imageGen: "none",
     imageSizes: "none",
     window: "unstated",
@@ -217,6 +228,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "standard-ratios",
     imageSizes: "1k-to-4k",
     window: "65k",
@@ -233,6 +245,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: true,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "standard-ratios",
     imageSizes: "1k-to-4k",
     window: "65k",
@@ -249,6 +262,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "gemini-3",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -265,6 +279,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: true,
     ignoresSamplers: false,
+    samplerSet: "gemini-3",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -281,6 +296,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: true,
     ignoresSamplers: false,
+    samplerSet: "gemini-3",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -297,6 +313,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "gemini-3",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -313,6 +330,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "extended-ratios",
     imageSizes: "512-to-4k",
     window: "131k",
@@ -329,6 +347,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: true,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "extended-ratios",
     imageSizes: "512-to-4k",
     window: "131k",
@@ -345,6 +364,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "extended-ratios",
     imageSizes: "1k",
     window: "65k-4k-output",
@@ -361,6 +381,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "extended-ratios",
     imageSizes: "1k",
     window: "65k-4k-output",
@@ -377,6 +398,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: true,
     ignoresSamplers: true,
+    samplerSet: "gemini-3",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -393,6 +415,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: true,
     ignoresSamplers: false,
+    samplerSet: "gemini-3",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -409,6 +432,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: true,
     ignoresSamplers: true,
+    samplerSet: "gemini-3",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -425,6 +449,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: true,
     ignoresSamplers: true,
+    samplerSet: "gemini-3",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -441,6 +466,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: true,
     ignoresSamplers: true,
+    samplerSet: "gemini-3",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -453,10 +479,11 @@ const GOOGLE_MODELS = {
     openRouterParallelTools: true,
   },
   "gemini-4-argon": {
-    implicitCacheText: false,
+    implicitCacheText: true,
     retired: true,
     vertexOnlyPenalties: true,
-    ignoresSamplers: false,
+    ignoresSamplers: true,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "1m",
@@ -465,14 +492,15 @@ const GOOGLE_MODELS = {
     latestAlias: "none",
     efforts: "unstated",
     defaultEffort: "unstated",
-    prefill: "none",
+    prefill: "refused",
     openRouterParallelTools: false,
   },
   "gemini-4-carbon": {
-    implicitCacheText: false,
+    implicitCacheText: true,
     retired: false,
     vertexOnlyPenalties: true,
-    ignoresSamplers: false,
+    ignoresSamplers: true,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "1m",
@@ -481,14 +509,15 @@ const GOOGLE_MODELS = {
     latestAlias: "none",
     efforts: "unstated",
     defaultEffort: "unstated",
-    prefill: "none",
+    prefill: "refused",
     openRouterParallelTools: false,
   },
   "gemini-4-hydrogen": {
-    implicitCacheText: false,
+    implicitCacheText: true,
     retired: false,
     vertexOnlyPenalties: true,
-    ignoresSamplers: false,
+    ignoresSamplers: true,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "1m",
@@ -497,14 +526,15 @@ const GOOGLE_MODELS = {
     latestAlias: "none",
     efforts: "unstated",
     defaultEffort: "unstated",
-    prefill: "none",
+    prefill: "refused",
     openRouterParallelTools: false,
   },
   "gemini-4-neon": {
-    implicitCacheText: false,
+    implicitCacheText: true,
     retired: false,
     vertexOnlyPenalties: true,
-    ignoresSamplers: false,
+    ignoresSamplers: true,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "1m",
@@ -513,7 +543,7 @@ const GOOGLE_MODELS = {
     latestAlias: "none",
     efforts: "unstated",
     defaultEffort: "unstated",
-    prefill: "none",
+    prefill: "refused",
     openRouterParallelTools: false,
   },
   "gemini-nano-banana-2.1": {
@@ -521,6 +551,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: true,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "extended-ratios",
     imageSizes: "1k-to-4k",
     window: "131k",
@@ -537,6 +568,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "extended-ratios",
     imageSizes: "1k-to-4k",
     window: "131k",
@@ -553,6 +585,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: true,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -569,6 +602,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -585,6 +619,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "1m-input",
@@ -601,6 +636,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "131k-input",
@@ -617,6 +653,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "131k-input",
@@ -633,6 +670,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "unstated",
@@ -649,6 +687,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "unstated",
@@ -665,6 +704,7 @@ const GOOGLE_MODELS = {
     retired: false,
     vertexOnlyPenalties: false,
     ignoresSamplers: false,
+    samplerSet: "family",
     imageGen: "none",
     imageSizes: "none",
     window: "unstated",

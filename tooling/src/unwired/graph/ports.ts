@@ -257,12 +257,68 @@ function candidatesOf(types: readonly ContractsType[], leaving: ReadonlySet<stri
   return types.filter(({ row }) => rows.has(row));
 }
 
+// The unplaced candidates, each loop of them that reads each other planned as one: every member takes the placement its
+// loop's readers decide together, since none of them keeps another in contracts. A loop is a strongly connected set of
+// the reads: a one-way chain is no loop, so its head stays with its own readers. A loop a staying declaration holds is
+// planned too, and `keep` then holds every member back, since each reads, through the loop, the one held.
+function planLoops(types: readonly ContractsType[], placed: Map<string, Placement>): void {
+  const free = new Map(types.filter(({ row }) => !placed.has(row)).map((type) => [type.row, type] as const));
+  for (const loop of readLoops(free)) {
+    if (loop.length > 1) {
+      planLoop(loop, placed);
+    }
+  }
+}
+
+// The strongly connected sets of `free` under "is read by" (Tarjan), each in the order its members were met.
+function readLoops(free: ReadonlyMap<string, ContractsType>): readonly ContractsType[][] {
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: ContractsType[] = [];
+  const loops: ContractsType[][] = [];
+  const visit = (type: ContractsType): void => {
+    index.set(type.row, index.size);
+    low.set(type.row, index.get(type.row) ?? 0);
+    stack.push(type);
+    for (const next of type.readers.flatMap((row) => free.get(row) ?? [])) {
+      if (!index.has(next.row)) {
+        visit(next);
+        low.set(type.row, Math.min(low.get(type.row) ?? 0, low.get(next.row) ?? 0));
+      } else if (stack.includes(next)) {
+        low.set(type.row, Math.min(low.get(type.row) ?? 0, index.get(next.row) ?? 0));
+      }
+    }
+    if (low.get(type.row) === index.get(type.row)) {
+      const at = stack.indexOf(type);
+      loops.push(stack.splice(at));
+    }
+  };
+  for (const type of free.values()) {
+    if (!index.has(type.row)) {
+      visit(type);
+    }
+  }
+  return loops;
+}
+
+// One loop's placement: from the union of its members' reading domains, under the owner every member shares.
+function planLoop(loop: readonly ContractsType[], placed: Map<string, Placement>): void {
+  const domains = [...new Set(loop.flatMap((member) => member.domains))].toSorted();
+  const owners = new Set(loop.map((member) => member.owner));
+  const [owner = null] = owners.size === 1 ? owners : [];
+  for (const type of loop) {
+    const together = { ...type, owner, domains };
+    placed.set(type.row, domains.length >= MIN_DOMAINS ? readPlacement(together) : ownHome(together));
+  }
+}
+
 // A candidate nothing above placed: what holds it, or its one reader's own home, or a ruling.
 function lastPlacement(type: ContractsType, placed: ReadonlyMap<string, Placement>, leaving: ReadonlySet<string>): Placement {
-  const held = heldBy(type, placed, leaving);
-  if (held !== null) {
-    return held;
-  }
+  return heldBy(type, placed, leaving) ?? ownHome(type);
+}
+
+// The home of a type at most one domain reads: that domain's own contract file, or its areas'.
+function ownHome(type: ContractsType): Placement {
   const [domain] = type.domains;
   if (type.domains.length === 1 && domain !== undefined) {
     // a door file's row takes its contracts area's name, as the function census names it
@@ -306,6 +362,8 @@ export function portsPass(allTypes: readonly ContractsType[], edges: readonly Co
       placed.set(type.row, readPlacement(type));
     }
   }
+  travel(types, placed);
+  planLoops(types, placed);
   keep(types, placed, leaving);
   // One row per candidate by construction: a type the rules above leave unplaced takes its last placement, never no row.
   const rows = types.map(

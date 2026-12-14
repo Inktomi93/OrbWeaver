@@ -2,55 +2,38 @@
 // lens the rows its own verb gives, and each lens reports a row to compare. What a build keeps must change no row: a
 // schema file's own read of its column, which the columns lens's declaring home drops and every other lens counts, and
 // a shipped build script's read, which the analysis credits as the product's whatever sites the build kept (D357).
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { z } from "zod";
 import { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, runBrandFlow } from "../../../tooling/src/brand-flow/index.ts";
 import type { LensName } from "../../../tooling/src/unwired/index.ts";
-import {
-  allGraph,
-  codesGraph,
-  columnsGraph,
-  cssGraph,
-  domGraph,
-  fieldsGraph,
-  LENSES,
-  memberScanGraph,
-  optionalPairsGraph,
-  paramsGraph,
-  proceduresGraph,
-  runUnwired,
-  scanGraph,
-  shapesGraph,
-  trialGraph,
-  unionsGraph,
-} from "../../../tooling/src/unwired/index.ts";
+import { allGraph, codesGraph, cssGraph, domGraph, LENSES, runUnwired, scanGraph, trialGraph } from "../../../tooling/src/unwired/index.ts";
 import { LENS_TREE } from "./_lens-cost.ts";
-import { graphTree, LIB, labelsIn, plantedKnip, WORLD } from "./_planted.ts";
+import { graphTree, LIB, labelsIn, lensReport, plantedKnip, WORLD } from "./_planted.ts";
 
 // Each lens's report, its session record aside: the session names how the build ran, which differs by design.
 const rows = (report: object): unknown => JSON.parse(JSON.stringify({ ...report, session: undefined }));
 
-test("each lens gives the same rows over the one shared build as its own verb gives", { timeout: 300_000 }, async ({ plantedTree }) => {
+test("each lens gives the same rows over the one shared build as it gives asked alone", { timeout: 300_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(LENS_TREE);
   const log = (): undefined => undefined;
   const ask = { root, ledger: [], log };
   const all = await allGraph(ask, LENSES);
   const alone: { readonly [L in LensName]: () => Promise<object> } = {
-    scan: () => memberScanGraph(root, { ledger: [] }, log),
-    fields: () => fieldsGraph(root, { ledger: [] }, log),
+    scan: () => lensReport("scan", root),
+    fields: () => lensReport("fields", root),
     graph: () => scanGraph(root, log),
-    params: () => paramsGraph({ root, ledger: [] }, log),
-    unions: () => unionsGraph(root, { ledger: [] }, log),
-    shapes: () => shapesGraph({ root, ledger: [] }, log),
-    procedures: () => proceduresGraph({ root, ledger: [] }, log),
-    columns: () => columnsGraph({ root, ledger: [] }, log),
+    params: () => lensReport("params", root),
+    unions: () => lensReport("unions", root),
+    shapes: () => lensReport("shapes", root),
+    procedures: () => lensReport("procedures", root),
+    columns: () => lensReport("columns", root),
     codes: () => codesGraph(root, { root, ledger: [] }, log),
     css: () => cssGraph(root, log),
     dom: () => domGraph(root, log),
-    "optional-pairs": () => optionalPairsGraph(root, log),
-    "brand-flow": async () => (await allGraph(ask, ["brand-flow"])).reports["brand-flow"] ?? {},
+    "optional-pairs": () => lensReport("optional-pairs", root),
+    "brand-flow": () => lensReport("brand-flow", root),
   };
   for (const name of LENSES) {
     const shared = all.reports[name];
@@ -68,16 +51,26 @@ test("each lens gives the same rows over the one shared build as its own verb gi
   expect(Object.keys(all.lensTimes).toSorted()).toEqual([...LENSES].toSorted());
 });
 
-// The verb writes each asked lens's report where its own verb writes it, with the same rows.
-test("`all --lenses` writes each asked lens's report as its own verb writes it", { timeout: 300_000 }, async ({ plantedTree }) => {
+// The verb runs exactly the asked lenses on one build and writes each report where that lens's report lives; the scan
+// verbs it replaced, and the bare invocation that ran the member scan, are refused.
+test("`all --lenses` runs exactly the asked lenses and writes each one's report", { timeout: 300_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(LENS_TREE);
   const written = (out: string): unknown => rows(z.record(z.string(), z.unknown()).parse(JSON.parse(readFileSync(join(root, out), "utf8"))));
   expect(await runUnwired(["all", "--lenses=columns,params", `--root=${root}`])).toBe(0);
-  const shared = { columns: written("reports/unwired/columns.json"), params: written("reports/unwired/params.json") };
-  expect(await runUnwired(["columns", `--root=${root}`])).toBe(0);
-  expect(await runUnwired(["params", `--root=${root}`])).toBe(0);
-  expect(shared).toEqual({ columns: written("reports/unwired/columns.json"), params: written("reports/unwired/params.json") });
+  expect(written("reports/unwired/columns.json")).toMatchObject({ unwired: [expect.objectContaining({ member: "slug" })] });
+  expect(existsSync(join(root, "reports/unwired/params.json"))).toBe(true);
+  // the control: a lens not asked writes nothing
+  expect(existsSync(join(root, "reports/unwired/fields.json"))).toBe(false);
   await expect(async () => await runUnwired(["all", "--lenses=nope", `--root=${root}`])).rejects.toThrow("--lenses=nope");
+  // --out-dir moves every report the asked lenses write, sidecars with them, and leaves the default home alone
+  const outDir = join(root, "elsewhere");
+  expect(await runUnwired(["all", "--lenses=shapes", `--root=${root}`, `--out-dir=${outDir}`])).toBe(0);
+  expect([existsSync(join(outDir, "shapes.json")), existsSync(join(outDir, "contracts-function-moves.json"))]).toEqual([true, true]);
+  expect(existsSync(join(root, "reports/unwired/shapes.json"))).toBe(false);
+  for (const verb of ["scan", "fields", "params", "unions", "shapes", "procedures", "columns"]) {
+    await expect(async () => await runUnwired([verb, `--root=${root}`]), verb).rejects.toThrow(`${verb}: unknown argument`);
+  }
+  await expect(async () => await runUnwired([`--root=${root}`])).rejects.toThrow("unknown argument");
 });
 
 // The brand-flow reports `all` writes from its shared build are the ones `pnpm brand-flow` writes from its own, file for
@@ -115,4 +108,16 @@ test("a shipped build script's read is credited whatever sites the build keeps",
   expect(labelsIn(await scanGraph(root, log), "member-write-only", BUILT)).toEqual(["Built.spare"]);
   const trial = await trialGraph(root, { buckets: ["member-write-only"], limit: null }, log);
   expect(trial.trials.map(({ label }) => label)).toEqual([`${BUILT}:Built.spare`]);
+});
+
+// Lenses that read the merged program alone run in a session that builds no graph: its build costs the world only the
+// open and the walk, where a graph lens's build asks the compiler for every reference.
+test("`all` builds no graph when no asked lens reads one", { timeout: 300_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(LENS_TREE);
+  const ask = { root, ledger: [], log: (): undefined => undefined };
+  const alone = await allGraph(ask, ["shapes", "unions"]);
+  const built = await allGraph(ask, ["shapes", "unions", "columns"]);
+  expect(alone.session.buildStats.batches).toBeLessThan(built.session.buildStats.batches);
+  // the control: the world-only session still ran both lenses
+  expect(Object.keys(alone.reports).toSorted()).toEqual(["shapes", "unions"]);
 });

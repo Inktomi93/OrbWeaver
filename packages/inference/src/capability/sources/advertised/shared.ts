@@ -57,11 +57,17 @@ function statesModelSamplers(row: CapabilityOverride): boolean {
 }
 
 /** A list's sampler set bounded by the model's own: a listed knob stays only where the last model-table row for the
- *  model alone states it, at that row's range. A list names what a router relays, never what the model refuses, so it
- *  cannot grant a knob the model refuses, and a model that takes no sampler keeps none. With no such row, the list
- *  stands. */
-export function samplingWithinCurated(listed: SamplingCapability, curated: readonly CapabilityOverride[]): SamplingCapability {
-  const model = curated.findLast(statesModelSamplers)?.generation?.sampling;
+ *  model alone states it, at that row's range, or for an id no model table names, where the last of `family` (a
+ *  family's fail-closed set) does. A list names what a router relays, never what the model refuses, so it cannot grant a knob the model
+ *  refuses, and a model that takes no sampler keeps none. With neither, the list stands. */
+export function samplingWithinCurated(
+  listed: SamplingCapability,
+  curated: readonly CapabilityOverride[],
+  family: readonly CapabilityOverride[],
+): SamplingCapability {
+  // A family's set bounds only an id no model table names: a named model's own rows decide, or its list stands.
+  const named = curated.some((row) => row.match?.ids !== undefined);
+  const model = (named ? curated.findLast(statesModelSamplers) : family.findLast((row) => row.generation?.sampling !== undefined))?.generation?.sampling;
   if (model === undefined) {
     return listed;
   }

@@ -214,12 +214,18 @@ export function spellThroughDoor(importer: string, target: string, name: string)
 }
 
 /**
- * The specifier an importer outside every package, a test, writes for `target`: the root manifest's alias. A test
- * never gains a door export; its reach is the dependency policy's to grant.
+ * The specifier an importer outside every package, a test, writes for `target`: the package door that opens on it, which
+ * declares the name itself, else the root manifest's alias. A test never gains a door export; its reach is the
+ * dependency policy's to grant.
  *
- * @throws Error when no root alias covers `target`.
+ * @throws Error when neither a door nor a root alias covers `target`.
  */
 export function spellForTest(target: string): string {
+  const pkg = packageOf(target);
+  const door = pkg === undefined ? undefined : [...doorsOf(pkg)].find(([, opens]) => opens === target)?.[0];
+  if (door !== undefined) {
+    return door === "." ? `${WORKSPACE_SCOPE}${pkg ?? ""}` : `${WORKSPACE_SCOPE}${pkg ?? ""}/${door.slice(2)}`;
+  }
   const aliases = parsePlan(JSON.stringify(manifest(ROOT_MANIFEST) ?? {}), planImports);
   for (const [key, value] of aliases) {
     const [head = key, tail = ""] = key.split("*");

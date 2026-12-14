@@ -1,4 +1,4 @@
-// `pnpm unwired fields` reports dead data from the graph's member rows: a field production writes and never reads, an
+// `pnpm unwired all --lenses=fields` reports dead data from the graph's member rows: a field production writes and never reads, an
 // optional field it reads and never writes, and one it never names. Each read and write form the query must see has a
 // wired control beside it.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";

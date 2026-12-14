@@ -351,7 +351,7 @@ export interface ChatSettingsAdjustedWarning {
   wordListId?: WordListId | undefined;
   /** Where the response prefill the tools stood down was written (`tail_prefill_suppressed_by_tools`): the host's door. */
   prefillHome?: PrefillHome | undefined;
-  /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`). */
+  /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`, `tools_withheld_by_route`). */
   autoApi?: ChatApi | undefined;
   /** The setting a `sampling_knob_conflict` kept, beside the `knob` it dropped. */
   keptKnob?: AdjustedKnob | undefined;
@@ -768,7 +768,8 @@ export type ChatBusEvent =
       wordListId?: WordListId | undefined;
       /** Where the response prefill the tools stood down was written: an enum literal, never the section's key. */
       prefillHome?: PrefillHome | undefined;
-      /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`): an enum literal, never a URL. */
+      /** The route `auto` would have sent a pinned turn on (`pinned_route_fell_back`, `tools_withheld_by_route`): an enum
+       *  literal, never a URL. */
       autoApi?: ChatApi | undefined;
       /** The setting a `sampling_knob_conflict` kept, beside the `knob` it dropped. */
       keptKnob?: AdjustedKnob | undefined;

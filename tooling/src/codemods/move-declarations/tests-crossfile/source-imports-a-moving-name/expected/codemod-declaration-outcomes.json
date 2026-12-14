@@ -1,0 +1,12 @@
+[
+  {
+    "row": "packages/a/src/dep.ts:a",
+    "outcome": "moved",
+    "detail": ""
+  },
+  {
+    "row": "packages/a/src/engine.ts:useAB",
+    "outcome": "moved",
+    "detail": ""
+  }
+]

@@ -33,6 +33,7 @@ import { ownText } from "#contract";
 import { plausiblePerMillion } from "#src/catalog/endpoint-hosted.ts";
 import type { LimitField, UnknownModalities } from "#src/catalog/rows.ts";
 import {
+  overWindowCaps,
   refusedLimits,
   reportNoPriceMarkers,
   reportRefusedLimits,
@@ -121,7 +122,8 @@ const rowSchema = z.looseObject({
 const catalogSchema = z.looseObject({ data: z.array(z.unknown()) });
 
 const OUTPUT_CAP_FIELD: LimitField = ["top_provider", "max_completion_tokens"];
-const LIMIT_FIELDS: readonly LimitField[] = [["context_length"], OUTPUT_CAP_FIELD];
+const WINDOW_FIELD: LimitField = ["context_length"];
+const LIMIT_FIELDS: readonly LimitField[] = [WINDOW_FIELD, OUTPUT_CAP_FIELD];
 
 function toNumberOrNull(value: string | undefined): number | null {
   if (value === undefined || value.trim().length === 0) {
@@ -420,15 +422,8 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
     list.label,
     decoded.filter((row) => !isServed(row, served)).map((row) => row.id),
   );
-  reportRefusedLimits(sink, list.label, [
-    ...refusedLimits(listed, LIMIT_FIELDS),
-    ...rows.flatMap((row) => {
-      const cap = row.top_provider?.max_completion_tokens;
-      return cap !== null && cap !== undefined && statedLimits(row.context_length, cap).output === undefined
-        ? [`${row.id}: ${OUTPUT_CAP_FIELD.join(".")}`]
-        : [];
-    }),
-  ]);
+  // An over-window cap is named only on a served row: an unserved one is reported as unserved, never read.
+  reportRefusedLimits(sink, list.label, [...refusedLimits(listed, LIMIT_FIELDS), ...overWindowCaps(rows, WINDOW_FIELD, OUTPUT_CAP_FIELD)]);
   reportUnknownModalities(sink, list.label, rows.flatMap(unknownModalitiesOf));
   reportNoPriceMarkers(
     sink,

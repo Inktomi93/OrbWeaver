@@ -1,4 +1,4 @@
-// `pnpm unwired shapes` as a query over the graph session: named object types in different files with the same members
+// `pnpm unwired all --lenses=shapes` as a query over the graph session: named object types in different files with the same members
 // that are assignable both ways (a second home for one concept), type aliases that only rename another type, and
 // re-exports of re-exports.
 //

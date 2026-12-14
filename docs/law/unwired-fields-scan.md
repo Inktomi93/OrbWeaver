@@ -6,7 +6,7 @@ updated: 2026-11-29
 
 # What the unwired fields scan reads, writes and sends
 
-The fields scan's rulings: what `pnpm unwired fields` reads as a read, a write or a send, and the forms it leaves for a person to judge. The plan that builds the scan is docs/plans/unwired-code/design.md. The rulings for each class of graph member row are in docs/law/unwired-graph-member-rows.md.
+The fields scan's rulings: what `pnpm unwired all --lenses=fields` reads as a read, a write or a send, and the forms it leaves for a person to judge. The plan that builds the scan is docs/plans/unwired-code/design.md. The rulings for each class of graph member row are in docs/law/unwired-graph-member-rows.md.
 
 ## Limits of the fields scan
 

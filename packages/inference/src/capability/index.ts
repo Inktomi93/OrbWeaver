@@ -19,7 +19,16 @@ export { advertisedFromOpenAiCompat, advertisedStatesInput } from "./sources/adv
 export { advertisedFromOpenRouter } from "./sources/advertised/openrouter.ts";
 export { effortLevelsOf, samplingWithinCurated } from "./sources/advertised/shared.ts";
 export { NANOGPT_SAMPLER_SPANS } from "./sources/curated/hosted-routers.ts";
-export { curatedIdsFor, curatedKind, curatedOutputModalities, curatedPricing, curatedRows, curatedUnlisted } from "./sources/curated/loader.ts";
+export {
+  curatedFamilySamplers,
+  curatedIdsFor,
+  curatedKind,
+  curatedOutputModalities,
+  curatedPricing,
+  curatedRows,
+  curatedUnlisted,
+} from "./sources/curated/loader.ts";
 export { measuredRows } from "./sources/measured/loader.ts";
+export { LITEROUTER_VARIANT_WINDOWS, servingOf } from "./sources/serving-tags.ts";
 export { siblingFromOpenRouter } from "./sources/sibling-route/openrouter.ts";
 export { synthesizeCapability } from "./synthesize.ts";

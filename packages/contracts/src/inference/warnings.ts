@@ -67,7 +67,8 @@ export const WARNING_CODE = {
   // forcing was withdrawn.
   toolChoiceDowngraded: "tool_choice_downgraded",
   // The turn's tools did not ride: no route it may take carries them as written, such as a strict-tool ceiling the
-  // list exceeds, and the turn composes without them. The message names the route's refusal.
+  // list exceeds, and the turn composes without them. The message names the route's refusal. On a pin, `autoApi` names
+  // the route `auto` would carry the lists on, when one would; the pin still sends.
   toolsWithheldByRoute: "tools_withheld_by_route",
   // A `conversation` reasoning carry ran as `tool-chain`: the model binds thinking to its prefix and this route
   // cannot keep a prefix edit from failing the turn (`capability.reasoning.prefixEditSafe`), so thinking rides
@@ -104,6 +105,9 @@ export const WARNING_CODE = {
   // A metered provider's connection declared a feature meant for the user's own server (`OWN_SERVER_FEATURES`):
   // the turn sent the stock body without it. Carries `features`, the ones it dropped.
   ownServerFeaturesIgnored: "own_server_features_ignored",
+  // The model id carries a router serving tag the router's tag table does not say serves the base model, so no model
+  // table fact reached it: the turn runs on the route's own facts. Carries `key`, the tag.
+  servingTagUnknown: "serving_tag_unknown",
   // ── the SDK's OWN drops ──────────────────────────────────────────────────────────────────────────────
   // These three carry what the Vercel provider strips AFTER our funnel runs, a SECOND gate the capability
   // fold does not model: the funnel can resolve `temperature` from a measured range and the
@@ -199,7 +203,8 @@ export const resolvedWarningSchema = z.strictObject({
   wordListId: typeIdSchema(ID_PREFIX.wordList).optional(),
   /** Where the response prefill the turn's tools stood down was written ({@link WARNING_CODE.tailPrefillSuppressedByTools}). */
   prefillHome: z.enum(PREFILL_HOMES).optional(),
-  /** The route `auto` would have sent a pinned turn on ({@link WARNING_CODE.pinnedRouteFellBack}). */
+  /** The route `auto` would have sent a pinned turn on ({@link WARNING_CODE.pinnedRouteFellBack},
+   *  {@link WARNING_CODE.toolsWithheldByRoute}). */
   autoApi: chatApiSchema.optional(),
   /** The setting a conflict kept, beside the `knob` it dropped ({@link WARNING_CODE.samplingKnobConflict}). */
   keptKnob: z.enum(ADJUSTED_KNOBS).optional(),
@@ -214,7 +219,7 @@ const LEAF_CODES = [WARNING_CODE.declaredOverridesMeasured] as const;
 
 const DETAIL_CODES = {
   knob: [WARNING_CODE.samplingKnobDropped, WARNING_CODE.samplingKnobClamped, WARNING_CODE.samplingKnobConflict, ...KNOB_ONLY_CODES],
-  key: [WARNING_CODE.customParametersIgnored, WARNING_CODE.toolCallCutByOutputCap],
+  key: [WARNING_CODE.customParametersIgnored, WARNING_CODE.toolCallCutByOutputCap, WARNING_CODE.servingTagUnknown],
   route: [WARNING_CODE.unmodelledWireField, WARNING_CODE.requestFieldDropped, WARNING_CODE.serviceTierPricedStandard],
   field: [WARNING_CODE.imageFeatureDropped, WARNING_CODE.requestFieldDropped],
   leaf: LEAF_CODES,
@@ -227,7 +232,7 @@ const DETAIL_CODES = {
   cause: [WARNING_CODE.samplingKnobDropped],
   wordListId: [WARNING_CODE.samplingKnobDropped],
   prefillHome: [WARNING_CODE.tailPrefillSuppressedByTools],
-  autoApi: [WARNING_CODE.pinnedRouteFellBack],
+  autoApi: [WARNING_CODE.pinnedRouteFellBack, WARNING_CODE.toolsWithheldByRoute],
   keptKnob: [WARNING_CODE.samplingKnobConflict],
   features: [WARNING_CODE.ownServerFeaturesIgnored],
 } as const satisfies Record<WarningDetail, readonly WarningCode[]>;
@@ -246,6 +251,7 @@ type UnmodelledField = typeof WARNING_CODE.unmodelledWireField;
 type RequestFieldDropped = typeof WARNING_CODE.requestFieldDropped;
 type ContextWindowClamped = typeof WARNING_CODE.contextWindowClamped;
 type ServiceTierPricedStandard = typeof WARNING_CODE.serviceTierPricedStandard;
+type ServingTagUnknown = typeof WARNING_CODE.servingTagUnknown;
 // The codes that carry several details: the knob drop (`knob`, `partial`, `cause` and `wordListId`), the image feature drop
 // (`field` and `value`), the unmodelled wire field (`key` and `route`), the dropped request field (`field` and
 // `route`), the standard-priced tier (`value` and `route`), the clamped window (`askedWindow` and `appliedWindow`) and the
@@ -273,7 +279,7 @@ type ImageFeatureDroppedWarning = {
 type DetailedWarning =
   | {
       [Field in SingleDetail]: WarningShape<
-        Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | KnobClamped | KnobConflict | ImageFeatureDropped | RequestFieldDropped>,
+        Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | KnobClamped | KnobConflict | ImageFeatureDropped | RequestFieldDropped | ServingTagUnknown>,
         Field
       >;
     }[SingleDetail]
@@ -285,7 +291,9 @@ type DetailedWarning =
   | OwnServerFeaturesIgnoredWarning
   | WarningShape<UnmodelledField, "key" | "route">
   | WarningShape<RequestFieldDropped, "field" | "route">
-  | WarningShape<ServiceTierPricedStandard, "value" | "route">;
+  | WarningShape<ServiceTierPricedStandard, "value" | "route">
+  // Its own arm, so a reader can set the code apart from the other `key` codes.
+  | WarningShape<ServingTagUnknown, "key">;
 
 /** A resolver emits only the structured detail its code describes. Wire readers preserve already-stored fields. */
 export type ResolvedWarning = DetailedWarning | WarningShape<Exclude<WarningCode, DetailedCode>, never>;
@@ -342,6 +350,7 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.literal(WARNING_CODE.contextWindowClamped), message, askedWindow, appliedWindow }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedEffort), message, appliedEffort }),
   z.strictObject({ code: z.literal(WARNING_CODE.pinnedRouteFellBack), message, autoApi }),
+  z.strictObject({ code: z.literal(WARNING_CODE.toolsWithheldByRoute), message, autoApi }),
   z.strictObject({ code: z.literal(WARNING_CODE.tailPrefillSuppressedByTools), message, prefillHome }),
   z.strictObject({ code: z.literal(WARNING_CODE.ownServerFeaturesIgnored), message, features }),
 ]) satisfies z.ZodType<ResolvedWarning>;

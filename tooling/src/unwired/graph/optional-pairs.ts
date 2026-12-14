@@ -23,11 +23,13 @@ import type {
   SourceFile,
 } from "@typescript/native/ast";
 import {
+  isArrayLiteralExpression,
   isAsExpression,
   isBinaryExpression,
   isBindingElement,
   isComputedPropertyName,
   isConditionalExpression,
+  isExpressionStatement,
   isFunctionDeclaration,
   isIdentifier,
   isIfStatement,
@@ -41,6 +43,7 @@ import {
   isLiteralTypeNode,
   isMethodDeclaration,
   isMethodSignatureDeclaration,
+  isNoSubstitutionTemplateLiteral,
   isObjectBindingPattern,
   isObjectLiteralExpression,
   isParameterDeclaration,
@@ -67,7 +70,7 @@ import type { Site } from "../classify.ts";
 import { siteKey } from "../classify.ts";
 import { rowTables, rowTablesOf } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
-import { constituents, declarationKeys, hasFlag, nameAt } from "../native.ts";
+import { constituents, declarationKeys, hasFlag, sameNode } from "../native.ts";
 import type { PluginSources } from "../plugin-surface.ts";
 import { isPluginProduction } from "../plugin-surface.ts";
 import { isProduction as isAppSource } from "../worlds.ts";
@@ -128,6 +131,18 @@ export interface OptionalInventory {
 
 // Rows reference one witness inventory: repeating an owner's unknown writes per pair grows the JSON with pairs times
 // constructions.
+
+// One witness's identity, field by field: a site, a construction with its guards, or a key a site was named by.
+function witnessKey(item: Witness): string {
+  if (typeof item === "string") {
+    return `key ${item}`;
+  }
+  const at = `${item.file}:${String(item.position)}`;
+  return "branches" in item
+    ? `construction ${at} ${item.branches.map(({ condition, positive }) => `${String(condition)}${positive ? "+" : "-"}`).join(",")}`
+    : `site ${at}`;
+}
+
 class OptionalEvidence {
   readonly groups: OptionalGroup[] = [];
   readonly pairs: OptionalPair[] = [];
@@ -139,7 +154,7 @@ class OptionalEvidence {
   record(items: Iterable<Witness>): number {
     const ids = new Set<number>();
     for (const item of items) {
-      ids.add(this.#witnessIds.getOrInsertComputed(JSON.stringify(item), () => this.#witnesses.push(item) - 1));
+      ids.add(this.#witnessIds.getOrInsertComputed(witnessKey(item), () => this.#witnesses.push(item) - 1));
     }
     const members = [...ids].sort((left, right) => left - right);
     return this.#setIds.getOrInsertComputed(members.join(","), () => this.#sets.push(members) - 1);
@@ -201,10 +216,28 @@ interface Construction {
   readonly uncertain: boolean;
 }
 
+// The name a write site starts: the deepest node holding `position` whose own text starts there, or a string literal
+// whose span starts inside its quote. The rule of native.ts `nameAt`, with a node's full span tested before its start:
+// `getStart` scans leading trivia, and asking it of every sibling on the path, per write site, rescans every doc comment.
+function writtenNameAt(source: SourceFile, position: number): Node | undefined {
+  let found: Node | undefined;
+  const visit = (node: Node): void => {
+    if (node.pos <= position && position < node.end && position >= node.getStart(source)) {
+      found = node;
+      node.forEachChild(visit);
+    }
+  };
+  source.forEachChild(visit);
+  const start = found?.getStart(source);
+  return start === position || (found !== undefined && (isStringLiteral(found) || isNoSubstitutionTemplateLiteral(found)) && start === position - 1)
+    ? found
+    : undefined;
+}
+
 // The object a write's key sits in, followed out through the spreads that carry it into an enclosing object.
 function construction(world: NativeWorld, site: Site): Construction | undefined {
   const source = world.source(site.file);
-  const start = source === undefined ? undefined : nameAt(source, site.position)?.parent.parent;
+  const start = source === undefined ? undefined : writtenNameAt(source, site.position)?.parent.parent;
   if (source === undefined || !isContainer(start)) {
     return;
   }
@@ -254,10 +287,13 @@ function containsBranches(left: readonly Branch[], right: readonly Branch[]): bo
   return left.every((one) => right.some((two) => one.condition === two.condition && one.positive === two.positive));
 }
 
+// Each field's writes by construction, grouped once: a field is the right side of a pair with every field before it.
+const BY_CONSTRUCTION = new WeakMap<ReadonlyMap<string, ConstructionSite>, ReadonlyMap<string, readonly ConstructionSite[]>>();
+
 // When one write's guards imply the other's, supplying the narrower field supplies both. Unrelated tests on nearby
 // spreads might be correlated by a producer outside the expression.
-function coSets(left: Iterable<ConstructionSite>, right: Iterable<ConstructionSite>): { proven: ConstructionSite[]; possible: ConstructionSite[] } {
-  const byConstruction = Map.groupBy(right, siteKey);
+function coSets(left: Iterable<ConstructionSite>, right: ReadonlyMap<string, ConstructionSite>): { proven: ConstructionSite[]; possible: ConstructionSite[] } {
+  const byConstruction = BY_CONSTRUCTION.getOrInsertComputed(right, () => Map.groupBy(right.values(), siteKey));
   const proven: ConstructionSite[] = [];
   const possible: ConstructionSite[] = [];
   for (const one of left) {
@@ -480,10 +516,39 @@ interface Contexts {
   readonly columns: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
+// A TypeScript source, where only syntax types a value: a JavaScript file's JSDoc can type an unannotated binding.
+const TYPED_SOURCE = /\.[cm]?tsx?$/u;
+
+// Whether syntax alone shows the checker gives an object literal no contextual type: it sits, through parentheses and
+// the properties and elements of literals that have none either, in an expression statement or as the initializer of
+// an unannotated identifier binding. Any other position (an argument, a return, an assertion, a `satisfies`, a spread,
+// an assignment, `export default`) may type it, so it is asked.
+function contextFree(container: Container): boolean {
+  if (!(isObjectLiteralExpression(container) && TYPED_SOURCE.test(container.getSourceFile().fileName))) {
+    return false;
+  }
+  let at: Node = container;
+  while (true) {
+    const { parent } = at;
+    if (isParenthesizedExpression(parent) || isArrayLiteralExpression(parent)) {
+      at = parent;
+    } else if (isPropertyAssignment(parent) && sameNode(parent.initializer, at) && isObjectLiteralExpression(parent.parent)) {
+      at = parent.parent;
+    } else {
+      return (
+        isExpressionStatement(parent) ||
+        (isVariableDeclaration(parent) && sameNode(parent.initializer, at) && parent.type === undefined && isIdentifier(parent.name))
+      );
+    }
+  }
+}
+
 // Every construction's contextual type, its arms and their identities, then each optional key it writes: one batch per
 // step across every construction, never a round trip per literal.
-function contextWrites(scope: Scope, resolver: Resolver, containers: readonly Container[]): Contexts {
+function contextWrites(scope: Scope, resolver: Resolver, every: readonly Container[]): Contexts {
   const { world } = scope;
+  // a construction with no contextual type writes into no context, so it is never asked about
+  const containers = every.filter((container) => !contextFree(container));
   const contextual = world.contextualTypes(containers);
   const arms = world.batch(
     contextual.map(function* (type): APIRequestGenerator<readonly Type[]> {
@@ -721,7 +786,7 @@ function alternatives(fields: readonly ObservedField[], readers: ReadonlyMap<Dec
       if (settled(observed, sibling, group)) {
         continue;
       }
-      const overlap = coSets(writes.sites.values(), sibling.writes.sites.values());
+      const overlap = coSets(writes.sites.values(), sibling.writes.sites);
       const evidence = jointReaders(field, sibling.field, readers, group.context);
       if (overlap.proven.length > 0 || (group.readerOnly === true && evidence.length === 0)) {
         continue;
@@ -730,7 +795,7 @@ function alternatives(fields: readonly ObservedField[], readers: ReadonlyMap<Dec
         group: index,
         left: field.member,
         right: sibling.field.member,
-        testCoSets: output.record(coSets(writes.tests.values(), sibling.writes.tests.values()).proven),
+        testCoSets: output.record(coSets(writes.tests.values(), sibling.writes.tests).proven),
         possibleCoSets: output.record(overlap.possible),
         fallbackReaders: output.record(evidence.filter((reader) => reader.kind === "fallback").map((reader) => reader.site)),
         jointDomReads: output.record(evidence.filter((reader) => reader.kind === "dom").map((reader) => reader.site)),

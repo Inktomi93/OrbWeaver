@@ -8,6 +8,7 @@
 //   property read inside a table definition defines an index or a foreign key and reads no stored value.
 
 import type {
+  ArrayLiteralExpression,
   AsExpression,
   BindingElement,
   CallExpression,
@@ -18,7 +19,6 @@ import type {
   ExpressionWithTypeArguments,
   FunctionDeclaration,
   GetAccessorDeclaration,
-  Identifier,
   ImportDeclaration,
   InterfaceDeclaration,
   JsxAttributes,
@@ -48,6 +48,7 @@ import type {
   TypeReferenceNode,
   UnionTypeNode,
   VariableDeclaration,
+  VariableStatement,
 } from "@typescript/native/ast";
 import {
   getCombinedModifierFlags,
@@ -73,6 +74,7 @@ import {
   isEnumMember,
   isExportDeclaration,
   isExportSpecifier,
+  isExpression,
   isExpressionWithTypeArguments,
   isExternalModuleReference,
   isForInStatement,
@@ -153,7 +155,7 @@ import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { StoreWrite } from "../boundaries.ts";
 import { copiedReads, insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
 import { isParseCall } from "../handoffs.ts";
-import { hasFlag, sameNode } from "../native.ts";
+import { hasFlag, nodeKey, sameNode } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
@@ -209,8 +211,15 @@ function stepUp(at: Node): { readonly step: PatternStep; readonly up: Node } | n
     const key = keyText(parent.name);
     return key === undefined ? null : { step: key, up: parent.parent };
   }
-  return isArrayLiteralExpression(parent) ? { step: parent.elements.findIndex((element) => sameNode(element, at)), up: parent } : null;
+  return isArrayLiteralExpression(parent) ? { step: elementIndex(parent, at), up: parent } : null;
 }
+
+// Each array literal's elements by position, read in one pass and keyed by each element's start, which no two elements
+// of one list share: a route climbs from every target of a pattern, so a search per target costs the square of its length.
+const ELEMENT_INDEXES = new WeakMap<ArrayLiteralExpression, ReadonlyMap<number, number>>();
+
+const elementIndex = (literal: ArrayLiteralExpression, element: Node): number =>
+  ELEMENT_INDEXES.getOrInsertComputed(literal, () => new Map([...literal.elements].map((item, at) => [item.pos, at] as const))).get(element.pos) ?? -1;
 
 // The route from an assignment pattern's literal up to the expression it destructures; null where no expression is
 // destructured (a default value, a spread, a for-in target, which reads keys, not members).
@@ -520,48 +529,70 @@ function isPhantomKey(node: PropertySignatureDeclaration): boolean {
   if (!(isComputedPropertyName(name) && isIdentifier(name.expression))) {
     return false;
   }
-  const key = name.expression.text;
-  const source = node.getSourceFile();
-  return source.statements.some(
-    (statement) =>
-      isVariableStatement(statement) &&
-      statement.declarationList.declarations.some((declaration) => {
-        if (!(isIdentifier(declaration.name) && declaration.name.text === key)) {
-          return false;
-        }
-        const modifiers = statement.modifiers ?? [];
-        if (modifiers.some(({ kind }) => kind === SyntaxKind.DeclareKeyword)) {
-          return declaration.type !== undefined && isTypeOperatorNode(declaration.type) && declaration.type.operator === SyntaxKind.UniqueKeyword;
-        }
-        const created =
-          declaration.initializer !== undefined &&
-          isCallExpression(declaration.initializer) &&
-          isIdentifier(declaration.initializer.expression) &&
-          declaration.initializer.expression.text === SYMBOL_CONSTRUCTOR;
-        const exported = modifiers.some(({ kind }) => kind === SyntaxKind.ExportKeyword) || handsOut(source, declaration.name);
-        return created && !exported && holdsNoData(node);
-      }),
-  );
+  const symbol = keySymbolsOf(node.getSourceFile()).get(name.expression.text);
+  return symbol !== undefined && (symbol.unique || (symbol.private && holdsNoData(node)));
 }
 
 const SYMBOL_CONSTRUCTOR = "Symbol";
 
-// Whether the file names `local` anywhere but its own declaration and a computed key: an `export { key }` or
-// `export default key`, or a value such as `{ key }` or a call argument, any of which can carry the symbol out.
-function handsOut(source: SourceFile, local: Identifier): boolean {
-  let found = false;
-  const visit = (node: Node): void => {
-    if (found) {
-      return;
+// What a file's top-level variables make of a name a computed key may spell: a `declare const` of a `unique symbol`, or
+// a symbol the file creates with `Symbol()` and never hands out. Read once per file: a type with many brand keys would
+// otherwise rescan the statements and the whole file once per key.
+interface KeySymbol {
+  readonly unique: boolean;
+  readonly private: boolean;
+}
+
+const KEY_SYMBOLS = new WeakMap<SourceFile, ReadonlyMap<string, KeySymbol>>();
+
+function keySymbolsOf(source: SourceFile): ReadonlyMap<string, KeySymbol> {
+  return KEY_SYMBOLS.getOrInsertComputed(source, () => {
+    const named = namedOutsideKeys(source);
+    const symbols = new Map<string, KeySymbol>();
+    const declarations = source.statements.flatMap((statement) =>
+      isVariableStatement(statement) ? statement.declarationList.declarations.map((declaration) => ({ statement, declaration })) : [],
+    );
+    for (const { statement, declaration } of declarations) {
+      const key = isIdentifier(declaration.name) ? declaration.name.text : undefined;
+      if (key !== undefined) {
+        const symbol = keySymbol(statement, declaration, (named.get(key) ?? 0) > 1);
+        const earlier = symbols.get(key);
+        symbols.set(key, { unique: (earlier?.unique ?? false) || symbol.unique, private: (earlier?.private ?? false) || symbol.private });
+      }
     }
-    if (isIdentifier(node) && node.text === local.text && !sameNode(node, local) && !isComputedPropertyName(node.parent)) {
-      found = true;
-      return;
+    return symbols;
+  });
+}
+
+// What one top-level variable declaration makes of its name; `namedElsewhere` when the file names it beside its own
+// declaration, which can hand the symbol out.
+function keySymbol(statement: VariableStatement, declaration: VariableDeclaration, namedElsewhere: boolean): KeySymbol {
+  const modifiers = statement.modifiers ?? [];
+  if (modifiers.some(({ kind }) => kind === SyntaxKind.DeclareKeyword)) {
+    const unique = declaration.type !== undefined && isTypeOperatorNode(declaration.type) && declaration.type.operator === SyntaxKind.UniqueKeyword;
+    return { unique, private: false };
+  }
+  const created =
+    declaration.initializer !== undefined &&
+    isCallExpression(declaration.initializer) &&
+    isIdentifier(declaration.initializer.expression) &&
+    declaration.initializer.expression.text === SYMBOL_CONSTRUCTOR;
+  const exported = modifiers.some(({ kind }) => kind === SyntaxKind.ExportKeyword) || namedElsewhere;
+  return { unique: false, private: created && !exported };
+}
+
+// How often the file names each identifier anywhere but a computed key: its declarations, an `export { key }` or
+// `export default key`, or a value such as `{ key }` or a call argument, any of which can carry a symbol out.
+function namedOutsideKeys(source: SourceFile): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  const visit = (node: Node): void => {
+    if (isIdentifier(node) && !isComputedPropertyName(node.parent)) {
+      counts.set(node.text, (counts.get(node.text) ?? 0) + 1);
     }
     node.forEachChild(visit);
   };
   source.forEachChild(visit);
-  return found;
+  return counts;
 }
 
 // A `true` flag, or an optional member whose type is a bare type parameter of the interface or alias that holds it.
@@ -1299,7 +1330,8 @@ const escapeName = (name: string): string => name.replaceAll("$", "\\$");
 
 // The published globals a script's text reads by name, with each read's member chain.
 function scriptGlobalReads(text: string, at: number): readonly ScriptGlobalRead[] {
-  if (!text.includes(".")) {
+  // both patterns read a member off a global object, so a text that names none holds no read
+  if (!GLOBAL_OBJECTS.some((global) => text.includes(`${global}.`))) {
     return [];
   }
   const out: ScriptGlobalRead[] = [...text.matchAll(GLOBAL_READ)].map((match) => ({
@@ -1380,6 +1412,7 @@ class Walker {
   readonly #sink: WalkSink;
   readonly #frame: Frame;
   readonly #lensVisit: ((node: Node) => void) | null;
+  readonly #overloadTables = new Map<string, ReadonlyMap<string, readonly (FunctionDeclaration | MethodDeclaration)[]>>();
 
   constructor(
     source: SourceFile,
@@ -1491,10 +1524,7 @@ class Walker {
   // the implementation's at the same index.
   #overloads(implementation: FunctionDeclaration | MethodDeclaration): void {
     const name = keyText(implementation.name);
-    const overloads = siblingsOf(implementation).filter(
-      (sibling): sibling is FunctionDeclaration | MethodDeclaration =>
-        (isFunctionDeclaration(sibling) || isMethodDeclaration(sibling)) && sibling.body === undefined && name !== undefined && keyText(sibling.name) === name,
-    );
+    const overloads = name === undefined ? [] : (this.#overloadsIn(implementation).get(name) ?? []);
     for (const overload of overloads) {
       for (const [at, parameter] of overload.parameters.entries()) {
         const target = implementation.parameters[at];
@@ -1503,6 +1533,24 @@ class Walker {
         }
       }
     }
+  }
+
+  // The bodiless function and method declarations among a declaration's siblings, by name, read once per container: an
+  // implementation asks for its own, and a search of the siblings per implementation costs the square of their count.
+  #overloadsIn(implementation: Node): ReadonlyMap<string, readonly (FunctionDeclaration | MethodDeclaration)[]> {
+    const { parent } = implementation;
+    return this.#overloadTables.getOrInsertComputed(nodeKey(parent), () => {
+      const table = new Map<string, (FunctionDeclaration | MethodDeclaration)[]>();
+      for (const sibling of siblingsOf(implementation)) {
+        if ((isFunctionDeclaration(sibling) || isMethodDeclaration(sibling)) && sibling.body === undefined) {
+          const name = keyText(sibling.name);
+          if (name !== undefined) {
+            table.getOrInsert(name, []).push(sibling);
+          }
+        }
+      }
+      return table;
+    });
   }
 
   // A type literal that matches another type by shape keys that type's members: the extends pattern of a conditional
@@ -2362,7 +2410,7 @@ export function handedToColumn(name: Node, isTable: (node: Node) => boolean, nam
 
 // The store call's own argument when it is the array literal that holds the stored values.
 const storesArgument = (store: Node, name: Node): boolean =>
-  isCallExpression(store) && isArrayLiteralExpression(name) && store.arguments.some((argument) => sameNode(argument, name));
+  isCallExpression(store) && isArrayLiteralExpression(name) && sameNode(name.parent, store) && !sameNode(store.expression, name);
 
 // A stored value no literal spells key by key, holding the name.
 const storedWhole = (value: Node, name: Node): boolean => !isObjectLiteralExpression(value) && value.pos <= name.pos && name.end <= value.end;
@@ -2437,8 +2485,8 @@ function valueFlowSite(node: Node): FlowSite | undefined {
   if (assigned !== undefined) {
     return { value: assigned, slot: "contextual" };
   }
-  // a source file is the one node with no parent
-  const element = !isSourceFile(node) && isArrayLiteralExpression(node.parent) ? node.parent.elements.find((item) => sameNode(item, node)) : undefined;
+  // a source file is the one node with no parent; an array literal's only children are its elements
+  const element = !isSourceFile(node) && isArrayLiteralExpression(node.parent) && isExpression(node) ? node : undefined;
   if (element !== undefined && !isSpreadElement(element) && !isOmittedExpression(element) && !isLiteralValue(element)) {
     return { value: element, slot: "contextual" };
   }

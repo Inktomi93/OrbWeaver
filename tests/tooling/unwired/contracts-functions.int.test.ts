@@ -1,9 +1,8 @@
-// The contracts function census in `pnpm unwired shapes` (tooling/src/unwired/graph/functions.ts header): each exported
+// The contracts function census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/graph/functions.ts header): each exported
 // contracts function's consumer packages, server domains and server areas, from find-references over the whole merged
 // program, and the one home the five-home rule gives it. Each planted function below is the control for one rule.
-import { expect, test } from "@orb/testkit/tooling";
-import { shapesGraph } from "../../../tooling/src/unwired/index.ts";
-import { graphTree } from "./_planted.ts";
+import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
+import { graphTree, LIB, lensReport, WORLD } from "./_planted.ts";
 
 const RPG = "packages/contracts/src/rpg";
 const TEXT = "packages/contracts/src/text";
@@ -230,7 +229,7 @@ test("each contracts function gets its home from its whole-program consumers, an
   plantedTree,
 }) => {
   const root = await plantedTree(graphTree(TREE));
-  const report = await shapesGraph({ root, ledger: [] }, () => undefined);
+  const report = await lensReport("shapes", root);
   expect(report.functionsScope).toMatch(/^whole merged program: \d+ production files of \d+$/u);
   expect(
     report.functions
@@ -343,5 +342,129 @@ test("each contracts function gets its home from its whole-program consumers, an
     // two domains' codecs read it and no domain names its area: the shared serde lib (D376)
     "packages/contracts/src/versioned/index.ts:liftForward -> packages/server/src/primitives/serde/lib/versioned.ts",
     "packages/contracts/src/world-info/codec.ts:entryFields -> packages/server/src/domain/world-info/codec/codec.ts",
+  ]);
+});
+
+// The tool workspaces read contracts as a package does: a function the server and `tooling/` or `scripts/` read has two
+// consumer packages and stays shared. The testkit reads through doors a move keeps, so its read keeps nothing: it is
+// listed apart, and a function only the server and the testkit read still leaves.
+const OUTSIDE = "packages/contracts/src/auth";
+const OUTSIDE_TREE = {
+  [WORLD]: plantedTsconfig({ lib: LIB, include: ["../*/src", "../../tooling", "../../scripts", "../../tests"] }),
+  [`${OUTSIDE}/cookies.ts`]: [
+    'export const cookieNameOf = (name: string): string => "orb." + name;',
+    "export const bindHostOf = (host: string): string => host.trim();",
+    "export const admitFunder = (id: string): string => id.toLowerCase();",
+  ].join("\n"),
+  [`${DOMAIN}/rpg/cookies.ts`]: [
+    reads(FROM_MODULE, { "auth/cookies.ts": ["admitFunder", "bindHostOf", "cookieNameOf"] }),
+    "export const rpgCookies = [cookieNameOf('a'), bindHostOf('h'), admitFunder('f')];",
+  ].join("\n"),
+  "tooling/src/snap/cookies.ts": [
+    reads("../../../packages/contracts/src", { "auth/cookies.ts": ["cookieNameOf"] }),
+    "export const snapCookie = cookieNameOf('s');",
+  ].join("\n"),
+  "scripts/bind.ts": [reads("../packages/contracts/src", { "auth/cookies.ts": ["bindHostOf"] }), "export const bound = bindHostOf(' h ');"].join("\n"),
+  "tests/support/node/funder.ts": [
+    reads("../../../packages/contracts/src", { "auth/cookies.ts": ["admitFunder"] }),
+    "export const funder = admitFunder('t');",
+  ].join("\n"),
+};
+
+test("tooling and scripts readers are consumer packages; a testkit reader is listed apart and keeps nothing", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const report = await lensReport("shapes", await plantedTree(graphTree(OUTSIDE_TREE)));
+  expect(
+    report.functions
+      .map(({ name, packages, home, tests, testkit }) => `${name} ${packages.join()} ${home} tests=${tests.join()} testkit=${testkit.join()}`)
+      .toSorted(),
+  ).toEqual([
+    "admitFunder server package tests= testkit=tests/support/node/funder.ts",
+    "bindHostOf scripts,server kit tests= testkit=",
+    "cookieNameOf server,tooling kit tests= testkit=",
+  ]);
+});
+
+// A module `let` two functions assign is one piece of state: an import is a read-only binding, so a writer can never
+// leave the module that declares it. The client and the server call the reset, which stays, so the state and the other
+// writer, which only the server calls, stay with it.
+const VERSIONED = "packages/contracts/src/versioned";
+const STATE_TREE = {
+  [`${VERSIONED}/index.ts`]: [
+    "export let droppedNames: readonly string[] = [];",
+    "export function tolerantArray(items: readonly string[]): readonly string[] {\n  droppedNames = [];\n  return items;\n}",
+    "export function defineVersionedConfig(version: number): number {\n  droppedNames = [String(version)];\n  return version;\n}",
+    // the control: a function that only reads the state still follows its one reader package
+    "export const droppedCount = (): number => droppedNames.length;",
+  ].join("\n"),
+  // the control: state only the server's writers touch keeps nothing, so it leaves with them
+  [`${VERSIONED}/seen.ts`]: [
+    "export let seenCount = 0;",
+    "export function markSeen(): void {\n  seenCount += 1;\n}",
+    "export function markRead(): void {\n  seenCount++;\n}",
+  ].join("\n"),
+  // a compound and an update write are writers too: the client keeps this state, so its writers stay with it
+  [`${VERSIONED}/kept.ts`]: [
+    "export let keptTotal = 0;",
+    "export function addKept(n: number): void {\n  keptTotal += n;\n}",
+    "export function bumpKept(): void {\n  keptTotal++;\n}",
+  ].join("\n"),
+  [`${DOMAIN}/rpg/config.ts`]: [
+    reads(FROM_MODULE, {
+      "versioned/index.ts": ["defineVersionedConfig", "droppedCount", "tolerantArray"],
+      "versioned/seen.ts": ["markRead", "markSeen"],
+      "versioned/kept.ts": ["addKept", "bumpKept"],
+    }),
+    "export const rpgConfig = [defineVersionedConfig(1), tolerantArray([]), droppedCount(), markSeen(), markRead(), addKept(1), bumpKept()];",
+  ].join("\n"),
+  "packages/client/src/config.ts": [
+    reads(FROM_CLIENT, { "versioned/index.ts": ["tolerantArray"], "versioned/kept.ts": ["keptTotal"] }),
+    "export const clientConfig = [tolerantArray([]), keptTotal];",
+  ].join("\n"),
+};
+
+test("a function that assigns a module `let` stays where the state stays", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const report = await lensReport("shapes", await plantedTree(graphTree(STATE_TREE)));
+  expect(report.functions.map(({ name, home, keptBy }) => `${name} ${home} ${keptBy.map(keptName).join()}`).toSorted()).toEqual([
+    "addKept contracts kept.ts:keptTotal",
+    "bumpKept contracts kept.ts:keptTotal",
+    "defineVersionedConfig contracts index.ts:droppedNames",
+    "droppedCount package ",
+    "droppedNames contracts index.ts:defineVersionedConfig,index.ts:tolerantArray",
+    "keptTotal contracts kept.ts:addKept,kept.ts:bumpKept",
+    "markRead package ",
+    "markSeen package ",
+    "seenCount package ",
+    "tolerantArray contracts index.ts:droppedNames",
+  ]);
+});
+
+// A caller's share is where it lands, not its home's name: a one-domain function a primitives file reads lands in
+// primitives, below the domain door, so what it calls is read from primitives too and lands there with it, never in
+// the domain a primitives file cannot import.
+const PROSE = "packages/contracts/src/prose";
+const LANDING_TREE = {
+  [`${PROSE}/index.ts`]: [
+    "export const resolveFrom = (text: string): string => text.trim();",
+    "export const resolveText = (text: string): string => resolveFrom(text);",
+    // the control: a caller that lands in the domain takes what it calls there
+    "export const landFrom = (text: string): string => text.toLowerCase();",
+    "export const landText = (text: string): string => landFrom(text);",
+  ].join("\n"),
+  [`${DOMAIN}/rpg/prose.ts`]: [
+    reads(FROM_MODULE, { "prose/index.ts": ["landText", "resolveFrom", "resolveText"] }),
+    "export const rpgProse = [resolveText('a'), resolveFrom('b'), landText('c')];",
+  ].join("\n"),
+  "packages/server/src/primitives/prose/read.ts": [reads(FROM_MODULE, { "prose/index.ts": ["resolveText"] }), "export const read = resolveText('p');"].join(
+    "\n",
+  ),
+};
+
+test("what a caller calls is read from where the caller lands", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const report = await lensReport("shapes", await plantedTree(graphTree(LANDING_TREE)));
+  expect(report.functions.map(({ name, to }) => `${name} -> ${to ?? ""}`).toSorted()).toEqual([
+    "landFrom -> packages/server/src/domain/rpg/substrate/index.ts",
+    "landText -> packages/server/src/domain/rpg/substrate/index.ts",
+    "resolveFrom -> packages/server/src/primitives/prose/prose.ts",
+    "resolveText -> packages/server/src/primitives/prose/prose.ts",
   ]);
 });

@@ -23,7 +23,7 @@
 // takes only a `TurnAsk`, which a send family's builder makes from the family's raw ingredients (`turn-ask.ts`), so a
 // preview and the send it describes ask with one value and no caller assembles the needs by hand.
 
-import type { ResolvedWarning, StructuredVehicle } from "@orb/contracts/inference";
+import type { ChatApi, ResolvedWarning, StructuredVehicle } from "@orb/contracts/inference";
 import {
   acceptsAssistantPrefill,
   acceptsHistorySystemRows,
@@ -49,7 +49,7 @@ import { mintTurnRoute } from "../contract/turn-route.ts";
 import type { SentIntent } from "../contract/words.ts";
 import { composeRefusalReason, prefillFitFor } from "../plan/compose.ts";
 import { structuredTargetOf } from "../plan/target.ts";
-import { composedTurnOf, selectChatRequest } from "../route/index.ts";
+import { autoRouteOf, composedTurnOf, selectChatRequest } from "../route/index.ts";
 import type { AttachmentVerdict } from "./attachment-fit.ts";
 import { attachableTypesOf, attachmentVerdictOf } from "./attachment-fit.ts";
 import { carriesOfferedTools, FORCED_TOOL_CHOICE, forcedRoundConnection } from "./chat-rounds.ts";
@@ -160,14 +160,19 @@ function refusalOn(sent: Resolved<ChatTurnTask>, needs: TurnNeeds, asked: Asked)
 }
 
 // The tool needs whose drop lets the route compose the turn, where the asked lists refuse it, each with its notice. A
-// refusal no drop of tools cures is the send's own, and stays for the send to raise.
-function withheldOn(sent: Resolved<ChatTurnTask>, needs: TurnNeeds, asked: Asked): ProbeStep["notices"] {
+// refusal no drop of tools cures is the send's own, and stays for the send to raise. A withheld list is a fallback, so on a
+// pin its notice names the route `auto` would carry the lists on, when one would; the pin still sends.
+function withheldOn(sent: Resolved<ChatTurnTask>, needs: TurnNeeds, asked: Asked, reaches: RouteReach): ProbeStep["notices"] {
   const refusal = refusalOn(sent, needs, asked);
-  if (refusal === null) {
+  if (refusal === null || !holdsTranscript(sent)) {
     return {};
   }
   const cure = WITHHELD_ORDER.find((drop) => drop.every((need) => asked[need]) && refusalOn(sent, needs, without(asked, drop)) === null) ?? [];
-  return Object.fromEntries(cure.map((need) => [need, withheldWarning(need, refusal)]));
+  if (cure.length === 0) {
+    return {};
+  }
+  const autoApi = autoRouteOf(probeTurn(sent, needs, asked), reaches);
+  return Object.fromEntries(cure.map((need) => [need, withheldWarning(need, refusal, autoApi)]));
 }
 
 // The asked needs with these tool needs stood down.
@@ -180,7 +185,7 @@ function probeStep(connection: Resolved<ChatTurnTask>, needs: TurnNeeds, asked: 
   const carriesTools = carriesOfferedTools(sent);
   const coEmitsProse = coEmitsProseWithTools(generationOf(sent));
   const carried: Asked = { ...asked, tools: asked.tools && carriesTools, terminal: asked.terminal && carriesTools && coEmitsProse };
-  const notices = withheldOn(sent, needs, carried);
+  const notices = withheldOn(sent, needs, carried, reaches);
   const { tools, terminal } = without(
     carried,
     TOOL_NEEDS.filter((need) => notices[need] !== undefined),
@@ -191,9 +196,12 @@ function probeStep(connection: Resolved<ChatTurnTask>, needs: TurnNeeds, asked: 
 }
 
 // The notice a withheld list raises: which list stood down, and the route's refusal.
-function withheldWarning(need: ToolNeed, refusal: ComposeRefusal): ResolvedWarning {
+function withheldWarning(need: ToolNeed, refusal: ComposeRefusal, autoApi: ChatApi | null): ResolvedWarning {
   const list = need === "tools" ? "the turn's tools" : "the turn's terminal declarations";
-  return { code: WARNING_CODE.toolsWithheldByRoute, message: `${list} did not ride: ${composeRefusalReason(refusal)}` };
+  const message = `${list} did not ride: ${composeRefusalReason(refusal)}`;
+  return autoApi === null
+    ? { code: WARNING_CODE.toolsWithheldByRoute, message }
+    : { code: WARNING_CODE.toolsWithheldByRoute, message: `${message}; auto would send them on ${autoApi}`, autoApi };
 }
 
 function sameAsked(a: Asked, b: Asked): boolean {

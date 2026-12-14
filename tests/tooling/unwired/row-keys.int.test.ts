@@ -4,8 +4,8 @@
 
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { BUCKETS, paramsGraph, scanGraph, shapesGraph, unionsGraph } from "../../../tooling/src/unwired/index.ts";
-import { graphTree } from "./_planted.ts";
+import { BUCKETS, scanGraph } from "../../../tooling/src/unwired/index.ts";
+import { graphTree, lensReport } from "./_planted.ts";
 
 const MODEL = "packages/a/src/model.ts";
 const ROW = "packages/a/src/row.ts";
@@ -50,9 +50,9 @@ const quiet = (): undefined => undefined;
 async function rowKeys(root: string): Promise<Readonly<Record<string, readonly string[]>>> {
   const graph = await scanGraph(root, quiet);
   const { unwired, judged, deliberate, validated, acknowledged, observed } = graph.members;
-  const params = await paramsGraph({ root, ledger: [] }, quiet);
-  const shapes = await shapesGraph({ root, ledger: [] }, quiet);
-  const unions = await unionsGraph(root, { ledger: [] }, quiet);
+  const params = await lensReport("params", root);
+  const shapes = await lensReport("shapes", root);
+  const unions = await lensReport("unions", root);
   const sorted = (keys: readonly string[]): readonly string[] => [...new Set(keys)].toSorted();
   return {
     members: sorted([...unwired, ...judged, ...deliberate, ...validated, ...acknowledged, ...observed].map(({ key }) => key)),

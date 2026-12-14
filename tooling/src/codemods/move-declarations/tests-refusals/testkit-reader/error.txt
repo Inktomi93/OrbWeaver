@@ -1,0 +1,1 @@
+importer-needs-door: tests/support/node/helper.ts: no door of packages/b opens on packages/b/src/inner.ts

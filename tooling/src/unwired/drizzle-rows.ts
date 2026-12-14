@@ -204,11 +204,16 @@ export function schemaTables(world: NativeWorld): readonly SchemaTable[] {
 
 /** Whether a node is one of the world's table definitions, by span. Settles the tables, so ask it outside any batch. */
 export function tableCalls(world: NativeWorld): (node: Node) => boolean {
-  const spans = new Set(schemaTables(world).map(({ definition }) => spanKey(definition)));
-  return (node) => isCallExpression(node) && spans.has(spanKey(node));
+  // each file's definition spans, start to end: the walk asks this of every call, so it builds no key per ask
+  const spans = new Map<string, Map<number, Set<number>>>();
+  for (const { definition } of schemaTables(world)) {
+    spans
+      .getOrInsertComputed(definition.getSourceFile().fileName, () => new Map())
+      .getOrInsertComputed(definition.pos, () => new Set())
+      .add(definition.end);
+  }
+  return (node) => isCallExpression(node) && spans.get(node.getSourceFile().fileName)?.get(node.pos)?.has(node.end) === true;
 }
-
-const spanKey = (node: Node): string => `${node.getSourceFile().fileName}#${String(node.pos)}-${String(node.end)}`;
 
 /** A schema table a row type can be tied to: its binding and each column's symbols by name. */
 export interface RowTable {

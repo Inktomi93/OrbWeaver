@@ -1,4 +1,4 @@
-// `pnpm unwired fields`: the graph's member rows (./judge.ts) as the dead-data report. A member production writes and
+// `pnpm unwired all --lenses=fields`: the graph's member rows (./judge.ts) as the dead-data report. A member production writes and
 // never reads, reads and never writes (an optional member always at its default), or never names at all, with the
 // rows a ruling, an acknowledgement or an outside receiver sorts out of review work. The rows are the member scan's
 // own, so a fields row and a graph row of one key always agree.

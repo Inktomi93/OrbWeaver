@@ -1,0 +1,12 @@
+{
+  "moves": [
+    {
+      "row": "packages/a/src/schemas/script.ts:regexScriptViewSchema",
+      "to": "packages/a/src/next/script.ts"
+    },
+    {
+      "row": "packages/a/src/view.ts:viewOf",
+      "to": "packages/a/src/next/view.ts"
+    }
+  ]
+}

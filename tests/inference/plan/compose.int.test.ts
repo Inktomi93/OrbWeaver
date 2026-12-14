@@ -2,7 +2,7 @@
 // walks the product of routes and asks to show that every turn either composes to a combination no row matches, with
 // each fallback named by the row that required it, or refuses naming what collided.
 // @subject packages/inference/src/plan/compose.ts
-import type { ChatApi, ConflictRowId } from "@orb/contracts/inference";
+import type { ChatApi, ConflictRowId, GenerationCapability } from "@orb/contracts/inference";
 import {
   COMPOSE_AXES,
   CUSTOM_OPENAI_PROVIDER_ID,
@@ -581,6 +581,33 @@ test("a custom row a user sets up composes from its route data alone: bare chat,
     composeTurn("responses", responses.connection, responses.generation, askOf(responses, { params: HIGH, tools: [LOOKUP_TOOL], formats: [ANSWER_FORMAT] })),
   );
   expect(onResponses.chosen.reasoning).toEqual({ tag: "demanded", trait: "on" });
+});
+
+// Claude's own API refuses a response format beside a prefill whichever route forwards the turn: OpenRouter's
+// chat-completions route relays Anthropic's 400 (docs/law/model-matrix-anthropic.md, Combinations). So a Claude
+// that takes a prefill gives the native format up there too, while another model on the same route keeps it.
+test("a prefilled Claude turn on OpenRouter's chat route gives its response format up, as on Anthropic's own wire", async () => {
+  await using root = await createRuntimeRoot();
+  const ask = { endsOnAssistant: true, params: OFF, formats: [ANSWER_FORMAT] } as const;
+  const output: GenerationCapability["output"] = { maxTokens: { min: 1, max: 8192 }, structured: ["schema"], modalities: ["text"] };
+  const claudeRoute = await planRoute(root, {
+    providerId: OPENROUTER_PROVIDER_ID,
+    model: "anthropic/claude-haiku-4.5",
+    capability: { turns: PREFILL_TURNS, output },
+    api: "chat-completions",
+  });
+  const turn = composed(composeTurn("chat-completions", claudeRoute.connection, claudeRoute.generation, askOf(claudeRoute, ask)));
+  expect(turn.fallbacks.map(({ row }) => row)).toEqual(["prefill-native-format"]);
+  expect(turn.structured.responseFormat?.vehicle).toBe("forced-tool");
+  // The control: another model that takes a prefill keeps the native format on the same route.
+  const other = await planRoute(root, {
+    providerId: OPENROUTER_PROVIDER_ID,
+    model: "openai/gpt-4o",
+    capability: { turns: PREFILL_TURNS, output },
+    api: "chat-completions",
+  });
+  const kept = composed(composeTurn("chat-completions", other.connection, other.generation, askOf(other, ask)));
+  expect([kept.structured.responseFormat?.vehicle, kept.fallbacks]).toEqual(["response-format", []]);
 });
 
 test("the structured fit previews the carrier a payload would ride through the same rows a turn composes", async () => {
