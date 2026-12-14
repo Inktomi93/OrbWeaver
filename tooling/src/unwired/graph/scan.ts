@@ -19,6 +19,7 @@ import { Session as InspectorSession } from "node:inspector/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { errorMessage } from "@orb/kit/error-message";
+import { BRAND_WALK } from "../../brand-flow/collect.ts";
 import type { BrandEdgeReport } from "../../brand-flow/scan.ts";
 import { brandFlowOf } from "../../brand-flow/scan.ts";
 import type { Verdict } from "../field-sort.ts";
@@ -680,7 +681,12 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
     sites: MEMBER_SITES,
     compute: ({ graph, world, time }, { plugins }) => time("analyse", () => optionalPairsOf(graph.facts, world(), plugins())),
   },
-  "brand-flow": { graph: false, compute: ({ world, time }, { root, log, plugins }) => time("analyse", () => brandFlowOf(root, world(), plugins(), log)) },
+  "brand-flow": {
+    graph: false,
+    walks: [BRAND_WALK],
+    compute: ({ world, time, walked }, { root, log, plugins }) =>
+      time("analyse", () => brandFlowOf(root, world(), { plugins: plugins(), log, syntax: walked(BRAND_WALK) })),
+  },
 };
 
 // The session's work with the member scan made on first ask and kept, judged over `scope`.

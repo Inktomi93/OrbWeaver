@@ -1,6 +1,6 @@
 // The syntax half of the brand-flow scan: which nodes might carry a brand into or out of a slot, found without asking the
 // checker anything. The checker half (`collect.ts`) judges only these.
-import type { Node, SourceFile } from "@typescript/native/ast";
+import type { Node } from "@typescript/native/ast";
 import {
   isArrayBindingPattern,
   isArrayLiteralExpression,
@@ -198,18 +198,24 @@ function noteDeclarations(found: Gathered, node: Node): void {
   }
 }
 
-/** Everything in a file that might mint a brand, widen one or re-narrow one. */
-export function gather(files: readonly SourceFile[]): Gathered {
-  const found: Gathered = { casts: [], mintCalls: [], asExpressions: [], handed: [], literals: [], comparisons: [], declarations: [], states: [] };
-  const visit = (node: Node): void => {
+/** Nothing gathered yet. */
+export const emptyGathered = (): Gathered => ({
+  casts: [],
+  mintCalls: [],
+  asExpressions: [],
+  handed: [],
+  literals: [],
+  comparisons: [],
+  declarations: [],
+  states: [],
+});
+
+/** The visit that adds each node that might mint a brand, widen one or re-narrow one to `found`. */
+export function gatherVisit(found: Gathered): (node: Node) => void {
+  return (node) => {
     noteUses(found, node);
     noteDeclarations(found, node);
-    node.forEachChild(visit);
   };
-  for (const file of files) {
-    file.forEachChild(visit);
-  }
-  return found;
 }
 
 /** The expression a value was read from, past parentheses, `!`, `as` and a text-preserving string method. */
