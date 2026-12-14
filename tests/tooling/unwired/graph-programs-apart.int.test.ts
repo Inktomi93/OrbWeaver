@@ -4,9 +4,9 @@
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { FRESH_BUILD, MEMBER_BUCKETS, scanGraph } from "../../../tooling/src/unwired/index.ts";
+import { FRESH_BUILD, MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
 import { WORLDS_APART } from "../../../tooling/src/unwired/worlds.ts";
-import { graphScan, graphTree, LIB, labelsIn, plantedKnip, WORLD } from "./_planted.ts";
+import { graphScan, graphTree, LIB, labelsIn, lensRun, plantedKnip, WORLD } from "./_planted.ts";
 
 // The world the merge leaves out because its global collides: the plugin author ui realm.
 const UI_WORLD = Object.entries(WORLDS_APART).find(([, reason]) => reason === "global-collision")?.[0] ?? "";
@@ -66,7 +66,7 @@ test("a package-root module an apart program's product imports is product code",
 test("the memory peak read after an apart program is named for Node", { timeout: 120_000 }, async ({ plantedTree, scratch }) => {
   const root = await plantedTree(graphTree(FILES, { entries: [HOST, UI] }));
   const profile = { kinds: ["wall"], dir: join(scratch, "profile") } as const;
-  const scan = await scanGraph(root, () => undefined, { ...FRESH_BUILD, profile });
+  const scan = await lensRun("graph", root, { options: { ...FRESH_BUILD, profile } });
   const peaks = Object.keys(scan.session.profile?.peaks ?? {});
   expect(peaks).toContain(`node rss MB after apart program ${UI_WORLD}`);
   expect(nonEmpty(peaks).filter((name) => name.startsWith("apart program"))).toEqual([]);

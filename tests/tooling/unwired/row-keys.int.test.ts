@@ -4,8 +4,8 @@
 
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { BUCKETS, scanGraph } from "../../../tooling/src/unwired/index.ts";
-import { graphTree, lensReport } from "./_planted.ts";
+import { BUCKETS } from "../../../tooling/src/unwired/index.ts";
+import { graphTree, lensReport, lensRun } from "./_planted.ts";
 
 const MODEL = "packages/a/src/model.ts";
 const ROW = "packages/a/src/row.ts";
@@ -44,11 +44,9 @@ const AFTER = {
   [ROW]: "\n\nexport interface TurnRow {\n  label: string;\n  id: string;\n}",
 };
 
-const quiet = (): undefined => undefined;
-
 // Each scan's row keys over one planted tree.
 async function rowKeys(root: string): Promise<Readonly<Record<string, readonly string[]>>> {
-  const graph = await scanGraph(root, quiet);
+  const graph = await lensRun("graph", root);
   const { unwired, judged, deliberate, validated, acknowledged, observed } = graph.members;
   const params = await lensReport("params", root);
   const shapes = await lensReport("shapes", root);
@@ -93,7 +91,7 @@ const SIBLINGS: Readonly<Record<string, readonly [string, string]>> = {
 
 test.for(Object.entries(SIBLINGS))("%s leaves the existing options' keys", { timeout: 300_000 }, async ([, [before, after]], { plantedTree }) => {
   const keysOf = async (source: string): Promise<readonly string[]> => {
-    const { unwired, judged, deliberate, validated, acknowledged, observed } = (await scanGraph(await plantedTree(graphTree({ [MODEL]: source })), quiet))
+    const { unwired, judged, deliberate, validated, acknowledged, observed } = (await lensRun("graph", await plantedTree(graphTree({ [MODEL]: source }))))
       .members;
     return [...new Set([...unwired, ...judged, ...deliberate, ...validated, ...acknowledged, ...observed].map(({ key }) => key))].toSorted();
   };

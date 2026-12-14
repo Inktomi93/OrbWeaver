@@ -35,13 +35,9 @@ export type { AllReport, GraphScan, GraphSessionReport, GraphVerification, LensC
 export {
   allGraph,
   censusGraph,
-  codesGraph,
-  cssGraph,
-  domGraph,
   LENSES,
   queryGraph,
   removedKeysGraph,
-  scanGraph,
   trialGraph,
   verifyGraph,
 } from "./graph/scan.ts";

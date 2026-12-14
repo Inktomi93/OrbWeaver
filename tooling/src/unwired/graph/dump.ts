@@ -23,6 +23,8 @@ export interface DumpStamp {
   readonly head: string | null;
 }
 
+const DumpFormat = z.object({ format: z.number() }).strip();
+
 const DumpEnvelope = z.strictObject({
   format: z.number(),
   builtAt: z.string(),
@@ -106,10 +108,13 @@ function sitesNotKept(wanted: KeptSites, kept: KeptSites): readonly string[] {
 /** The graph a dump holds, its role sets interned again as a build interns them.
  *  @throws When the dump was written in another format, or its build kept fewer role sites than `wanted`. */
 export function readDump(path: string, wanted: KeptSites): { readonly graph: Graph; readonly stamp: DumpStamp } {
-  const { format, builtAt, head, sites, graph } = DumpEnvelope.parse(deserialize(readFileSync(path)));
+  const stored: unknown = deserialize(readFileSync(path));
+  // the format is read first: a dump another format wrote need not have this envelope's shape
+  const { format } = DumpFormat.parse(stored);
   if (format !== GRAPH_DUMP_FORMAT) {
     throw new Error(`${path}: a graph dump in format ${String(format)}; this build reads format ${String(GRAPH_DUMP_FORMAT)}. Build it again with --dump.`);
   }
+  const { builtAt, head, sites, graph } = DumpEnvelope.parse(stored);
   const missing = sitesNotKept(wanted, sites);
   if (missing.length > 0) {
     throw new Error(

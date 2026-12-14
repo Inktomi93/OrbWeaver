@@ -3,9 +3,9 @@
 // builds it or no client branch names it. Each rule's guards have a twin that must stay out of the report.
 import { expect, test } from "@orb/testkit/tooling";
 import type { CodesReport } from "../../../tooling/src/unwired/index.ts";
-import { codesGraph } from "../../../tooling/src/unwired/index.ts";
+
 import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
-import { graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, plantJudged } from "./_planted.ts";
+import { graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, lensRun, plantJudged } from "./_planted.ts";
 
 const HOME = "packages/contracts/src/codes.ts";
 
@@ -51,7 +51,7 @@ const BASE = {
 };
 
 // One graph session over a planted tree, split by `ledger` when a case plants one.
-const codesOf = async (root: string, ledger: Ledger = []): Promise<CodesReport> => await codesGraph(root, { root, ledger }, () => undefined);
+const codesOf = async (root: string, ledger: Ledger = []): Promise<CodesReport> => await lensRun("codes", root, { ledger, log: () => undefined });
 
 const scan = async (plantedTree: (tree: Readonly<Record<string, string>>) => Promise<string>, tree: Readonly<Record<string, string>>): Promise<CodesReport> =>
   await codesOf(await plantedTree(graphTree(tree)));

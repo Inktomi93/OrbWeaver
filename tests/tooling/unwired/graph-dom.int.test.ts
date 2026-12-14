@@ -10,8 +10,8 @@ import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import { OWNER_CSS_SURFACE } from "../../../tooling/src/unwired/graph/css.ts";
 import type { DomReport, Unresolved } from "../../../tooling/src/unwired/index.ts";
-import { domGraph } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, WORLD } from "./_planted.ts";
+
+import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, lensRun, WORLD } from "./_planted.ts";
 
 const SHEET = `${GRAPH_SOURCE}/hooks.css`;
 const TIMEOUT = { timeout: 120_000 };
@@ -69,7 +69,7 @@ async function dom(plantedTree: (tree: Record<string, string>) => Promise<string
       { jsx: true },
     ),
   );
-  return await domGraph(root, () => undefined);
+  return await lensRun("dom", root);
 }
 
 // Where each unresolved mention sits; its reason is the pass's own wording, which a case does not pin.

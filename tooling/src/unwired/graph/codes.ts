@@ -180,8 +180,8 @@ export interface CodesReport {
   readonly limits: readonly string[];
 }
 
-/** The ledger a codes run splits its rows by, read against `root`'s board. */
-export type CodesJudging = ScanLedger;
+// The ledger a codes run splits its rows by, read against `root`'s board.
+type CodesJudging = ScanLedger;
 
 const inContracts = (file: string): boolean => file.startsWith(CONTRACTS) && isProduction(file);
 const inClient = (file: string): boolean => file.startsWith(CLIENT);

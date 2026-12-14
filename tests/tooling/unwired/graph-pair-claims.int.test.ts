@@ -1,8 +1,8 @@
 // A slot and value pair is walked once for every file that hands it on (flows.ts `Flows`), so a file that reaches the
 // pair first cannot hide the roles or the sites another file gives it, whether or not the two files are of one kind.
 import { expect, test } from "@orb/testkit/tooling";
-import { FRESH_BUILD, scanGraph } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphTree, libraryModule } from "./_planted.ts";
+import { FRESH_BUILD } from "../../../tooling/src/unwired/index.ts";
+import { GRAPH_SOURCE, graphTree, lensRun, libraryModule } from "./_planted.ts";
 
 const NOTE = `${GRAPH_SOURCE}/note.ts`;
 const SENDER = `${GRAPH_SOURCE}/send.ts`;
@@ -30,7 +30,7 @@ const SAME_KIND_TREE = graphTree({
 });
 
 const readFiles = async (root: string): Promise<readonly string[]> => {
-  const scan = await scanGraph(root, () => undefined, { ...FRESH_BUILD, why: [{ kind: "member", owner: "Note", name: "title" }] });
+  const scan = await lensRun("graph", root, { options: { ...FRESH_BUILD, why: [{ kind: "member", owner: "Note", name: "title" }] } });
   return scan.session.why.filter(({ role }) => role === "read").map(({ site }) => site.slice(0, site.lastIndexOf(":")));
 };
 

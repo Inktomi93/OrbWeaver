@@ -4,8 +4,8 @@
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { readDump } from "../../../tooling/src/unwired/graph/dump.ts";
-import { FRESH_BUILD, scanGraph } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphTree } from "./_planted.ts";
+import { FRESH_BUILD } from "../../../tooling/src/unwired/index.ts";
+import { GRAPH_SOURCE, graphTree, lensRun } from "./_planted.ts";
 
 const NOTE = `${GRAPH_SOURCE}/note.ts`;
 const WRITER = `${GRAPH_SOURCE}/a-write.ts`;
@@ -34,7 +34,7 @@ async function recorded(
 ): Promise<{ why: Placed; sites: Placed }> {
   const root = await plantedTree(graphTree(files));
   const dump = join(root, "graph.dump");
-  const scan = await scanGraph(root, () => undefined, { ...FRESH_BUILD, why: [TITLE], dump });
+  const scan = await lensRun("graph", root, { options: { ...FRESH_BUILD, why: [TITLE], dump } });
   const { facts } = readDump(dump, { siteFiles: [], memberSites: false, declaringHomes: [] }).graph;
   const [title] = [...facts.decls].filter(([, info]) => info.file === NOTE && info.name === TITLE.name).map(([key]) => key);
   return {

@@ -16,8 +16,8 @@ const TREE = graphTree({
 });
 const RUN = { timeout: 180_000 };
 const BRAND_LENSES = `--lenses=${BRAND_FLOW_LENSES.join(",")}`;
-// Where an `all` run writes its profiles, under the tree it reads.
-const PROFILE_DIR = "reports/unwired/graph.profile";
+// Where an `all` run given --out-dir writes its profiles, inside that directory.
+const PROFILE_DIR = "graph.profile";
 
 const escaped = (text: string): string => text.replaceAll(/[.()]/gu, "\\$&");
 const linesOf = (stderr: string, prefix: string): string[] => stderr.split("\n").filter((line) => line.startsWith(prefix));
@@ -47,7 +47,7 @@ test("a multi-kind profile measures one session: one build, the merged compiler'
   // a cpu and a heap profile of the compiler, and one Node heap profile
   expect(files).toHaveLength(3);
   for (const path of files) {
-    expect(path.startsWith(join(root, PROFILE_DIR))).toBe(true);
+    expect(path.startsWith(join(out, PROFILE_DIR))).toBe(true);
     expect(existsSync(path)).toBe(true);
   }
   expect(existsSync(join(out, "brand-flow.json"))).toBe(true);

@@ -37,7 +37,7 @@ import type { Graph } from "./build.ts";
 import { buildGraph, openGraphWorld } from "./build.ts";
 import type { CensusReport } from "./census.ts";
 import { censusPass } from "./census.ts";
-import type { CodesJudging, CodesReport } from "./codes.ts";
+import type { CodesReport } from "./codes.ts";
 import { CODES_WALK, codesOf } from "./codes.ts";
 import type { ColumnsReport } from "./columns.ts";
 import { COLUMN_HOMES, columnsPass } from "./columns.ts";
@@ -866,23 +866,6 @@ function* fieldsSteps(work: GraphLensWork, scanned: APIRequestGenerator<GraphSca
   return fieldsOf(work.graph.facts, (yield* scanned).members);
 }
 
-// One lens over its own session: a build that keeps its sites, or the merged program alone.
-function lensSession<L extends LensName>(name: L, ask: LensAsk, options: GraphOptions): Promise<WithSession<LensReports[L]>> {
-  const lens: Lens<LensReports[L]> = LENS[name];
-  const context = contextOf(ask);
-  if (!lens.graph) {
-    return worldSession(ask.root, ask.log, { profile: options.profile, heartbeatMs: options.heartbeatMs, walks: lens.walks ?? [] }, (work) =>
-      work.scan(name, async () => await computed(lens, work, context)),
-    );
-  }
-  return session(ask.root, ask.log, { options, ...lens.sites, walks: lens.walks ?? [] }, (work) =>
-    work.scan(
-      name,
-      async () => await computed(lens, lensWork(ask.root, work, { rulings: { ledger: ask.ledger }, scope: options.files, plugins: context.plugins }), context),
-    ),
-  );
-}
-
 // The sites every asked lens keeps, together.
 const sitesOf = (lenses: readonly Lens<unknown>[]): SitePlan => {
   const plans = lenses.flatMap((lens) => (lens.graph ? [lens.sites] : []));
@@ -1004,16 +987,6 @@ async function lensesOver(asked: readonly LensName[], work: WorldWork, shared: G
   return { reports, lensTimes, buildStats, lensStats, lensesStats: costSince(buildStats, costOf(work.world())) };
 }
 
-/** Build and analyse the graph of the tree at `root`, its member rows split by `rulings`. */
-export function scanGraph(
-  root: string,
-  log: GraphLog,
-  options: GraphOptions = FRESH_BUILD,
-  rulings: MemberRulings = NO_RULINGS,
-): Promise<WithSession<GraphScan>> {
-  return session(root, log, { options, ...MEMBER_SITES }, (work) => scanOf(root, work, { rulings, scope: options.files }));
-}
-
 /** Build and analyse the graph, then check an even sample of one member bucket against find-references. */
 export function verifyGraph(
   root: string,
@@ -1041,21 +1014,6 @@ export function queryGraph(
   return session(root, log, { options, ...NO_SITES }, ({ graph, time }) => ({
     answers: time("analyse", () => new GraphQueries(graph).answer(ask.query, ask.names)),
   }));
-}
-
-/** Build the graph, then report the custom properties nothing reads. */
-export function cssGraph(root: string, log: GraphLog, options: GraphOptions = FRESH_BUILD): Promise<WithSession<CssReport>> {
-  return lensSession("css", { root, ledger: [], log }, options);
-}
-
-/** Build the graph, then report the error and refusal codes nothing throws or no client branch names. */
-export function codesGraph(root: string, judging: CodesJudging, log: GraphLog, options: GraphOptions = FRESH_BUILD): Promise<WithSession<CodesReport>> {
-  return lensSession("codes", { root, ledger: judging.ledger, log }, options);
-}
-
-/** Report the class and data-* hooks with no partner over the merged program's source; no graph is built. */
-export function domGraph(root: string, log: GraphLog, options: WorldOptions = FRESH_BUILD): Promise<WithSession<DomReport>> {
-  return lensSession("dom", { root, ledger: [], log }, { ...FRESH_BUILD, ...options });
 }
 
 /** Build and analyse the graph, then delete each finding of the named buckets in a throwaway snapshot, and with

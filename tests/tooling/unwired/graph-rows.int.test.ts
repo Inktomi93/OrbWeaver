@@ -7,9 +7,9 @@ import type { Node } from "@typescript/native/ast";
 import { isPropertyAccessExpression } from "@typescript/native/ast";
 import { ROW_COUNTS, rowTablesOf, takeRowTally } from "../../../tooling/src/unwired/drizzle-rows.ts";
 import { DRIZZLE_PACKAGE } from "../../../tooling/src/unwired/graph/library-names.ts";
-import { FRESH_BUILD, scanGraph } from "../../../tooling/src/unwired/index.ts";
+import { FRESH_BUILD } from "../../../tooling/src/unwired/index.ts";
 import { constituents, NativeWorld } from "../../../tooling/src/unwired/native.ts";
-import { GRAPH_SOURCE, graphScan, graphTree, libraryModule, WORLD } from "./_planted.ts";
+import { GRAPH_SOURCE, graphScan, graphTree, lensRun, libraryModule, WORLD } from "./_planted.ts";
 
 const SCHEMA = "packages/db/src/schema/tables.ts";
 const FILE = `${GRAPH_SOURCE}/rows.ts`;
@@ -140,7 +140,7 @@ test("a conflict set stores its value into the columns, in the shorthand form to
 // the read's own line, and the record names the column it came through.
 test("why names a column-carried read at the read back of the column", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree({ ...STORES, [SCHEMA]: STORED_TABLES, [FILE]: STORE_LINES.join("\n") }));
-  const scan = await scanGraph(root, () => undefined, { ...FRESH_BUILD, why: [{ kind: "member", owner: "NoteWrite", name: "title" }] });
+  const scan = await lensRun("graph", root, { options: { ...FRESH_BUILD, why: [{ kind: "member", owner: "NoteWrite", name: "title" }] } });
   const readBack = STORE_LINES.findIndex((line) => line.startsWith("export const titles")) + 1;
   const column = STORED_TABLES.split("\n").findIndex((line) => line.includes('sqliteTable("notes"')) + 1;
   expect(scan.session.why.filter(({ role }) => role === "read").map(({ site, via }) => [site, via])).toEqual([
@@ -294,7 +294,7 @@ async function realRowsTree(plantedTree: (tree: Record<string, string>) => Promi
 test("a stored member is read back only through a row type the checker ties to its table, never by matching names", { timeout: 180_000 }, async ({
   plantedTree,
 }) => {
-  const scan = await scanGraph(await realRowsTree(plantedTree), () => undefined);
+  const scan = await lensRun("graph", await realRowsTree(plantedTree));
   expect({
     unwired: scan.members.unwired.map(({ key, bucket }) => `${key.slice(REAL_FILE.length + 1)} ${bucket}`),
     refused: scan.rowRefusals,

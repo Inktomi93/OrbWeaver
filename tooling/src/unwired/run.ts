@@ -1936,13 +1936,11 @@ function parseAllArgs(argv: readonly string[]): {
   }
   refuseUnreadFlags(lenses, flags);
   const root = resolve(own.get("root") ?? process.cwd());
-  const outDir = own.get("out-dir");
-  return {
-    root,
-    lenses,
-    options: graphOptions(flags, profileDirOf(resolve(checkoutOf(root), LENS_RUNS.graph.out)), ALL_USAGE),
-    outDir: outDir === undefined ? null : resolve(outDir),
-  };
+  const given = own.get("out-dir");
+  const outDir = given === undefined ? null : resolve(given);
+  // the profiles go beside the graph report, wherever --out-dir places the reports
+  const report = outDir === null ? resolve(checkoutOf(root), LENS_RUNS.graph.out) : join(outDir, basename(LENS_RUNS.graph.out));
+  return { root, lenses, options: graphOptions(flags, profileDirOf(report), ALL_USAGE), outDir };
 }
 
 // A flag no asked lens acts on is refused: a graph flag when no lens reads the graph, `--files` beside a lens whose rows
