@@ -32,7 +32,7 @@ Core-0 §1 states that a relative import obeys the same door as an aliased one, 
 
 ## Done when
 
-The table lists every package or its out-of-scope ruling, every module has a front door, and `pnpm depcruise` passes with the one shared rule. dep-cruiser rules `inference-sibling-door`, `client-feature-front-door` and `domain-feature-front-door` are gone or keep only what the shared rule lacks. A planted type-only sibling import is refused. Core-0 §1 names the table, not a package list or this item.
+The table lists every package or its out-of-scope ruling, every module has a front door, and `pnpm depcruise` passes with the one shared rule, which also judges each package's root `index.ts` reaching into a module. A check refuses a module the tables declare that has no `index.ts`, and goes red when a door is deleted. dep-cruiser rules `inference-sibling-door`, `client-feature-front-door` and `domain-feature-front-door` are gone or keep only what the shared rule lacks. A planted type-only sibling import is refused. Core-0 §1 names the table, not a package list or this item.
 
 ## Evidence
 
