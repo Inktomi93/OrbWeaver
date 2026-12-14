@@ -21,6 +21,7 @@ import { GCProfiler, getHeapStatistics, setHeapSnapshotNearHeapLimit, startCpuPr
 import type { ProgramStatisticsResponse, TimingAccumulators } from "@typescript/native/sync";
 import { z } from "zod";
 import type { NativeWorld } from "../native.ts";
+import { NO_TIMING } from "../native.ts";
 import type { GraphLog } from "./options.ts";
 
 /** The word every line of the watch starts with, so a reader can tell them from the run's own lines. */
@@ -83,19 +84,6 @@ const PERCENT = 100;
 const CPU_TOP = 30;
 const USR2 = "SIGUSR2";
 const WRITING = ".writing";
-
-// The compiler's totals before a world opens: a span that opened the world counts from these.
-const NO_TIMING: TimingAccumulators = {
-  requestCount: 0,
-  roundTripMs: 0,
-  bytesSent: 0,
-  bytesReceived: 0,
-  serverTimeMs: 0,
-  transportOverheadMs: 0,
-  nodesMaterialized: 0,
-  sourceFilesFetched: 0,
-  nodesFetched: 0,
-};
 
 const megabytes = (bytes: number): string => `${String(Math.round(bytes / MB))}MB`;
 const seconds = (ms: number): string => `${(ms / SECOND).toFixed(1)}s`;

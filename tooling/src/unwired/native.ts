@@ -366,6 +366,49 @@ export interface WorldStats {
   readonly ms: number;
 }
 
+const NO_STATS: WorldStats = { batches: 0, rounds: 0, sent: 0, memoHits: 0, ms: 0 };
+/** The compiler's totals before a world opens: a span that opened the world counts from these. */
+export const NO_TIMING: TimingAccumulators = {
+  requestCount: 0,
+  roundTripMs: 0,
+  bytesSent: 0,
+  bytesReceived: 0,
+  serverTimeMs: 0,
+  transportOverheadMs: 0,
+  nodesMaterialized: 0,
+  sourceFilesFetched: 0,
+  nodesFetched: 0,
+};
+
+const total = <K extends string>(parts: readonly Readonly<Record<K, number>>[], key: K): number => parts.reduce((sum, part) => sum + part[key], 0);
+
+const sumStats = (parts: readonly WorldStats[]): WorldStats => ({
+  batches: total(parts, "batches"),
+  rounds: total(parts, "rounds"),
+  sent: total(parts, "sent"),
+  memoHits: total(parts, "memoHits"),
+  ms: total(parts, "ms"),
+});
+
+const sumTiming = (parts: readonly TimingAccumulators[]): TimingAccumulators => ({
+  requestCount: total(parts, "requestCount"),
+  roundTripMs: total(parts, "roundTripMs"),
+  bytesSent: total(parts, "bytesSent"),
+  bytesReceived: total(parts, "bytesReceived"),
+  serverTimeMs: total(parts, "serverTimeMs"),
+  transportOverheadMs: total(parts, "transportOverheadMs"),
+  nodesMaterialized: total(parts, "nodesMaterialized"),
+  sourceFilesFetched: total(parts, "sourceFilesFetched"),
+  nodesFetched: total(parts, "nodesFetched"),
+});
+
+// What the worlds opened beside one did, kept past their close.
+interface BesideTotals {
+  stats: WorldStats;
+  compilerMs: number;
+  timing: TimingAccumulators;
+}
+
 /** One world's program in its own TypeScript 7.1 process. */
 export class NativeWorld implements Disposable {
   readonly config: string;
@@ -399,6 +442,11 @@ export class NativeWorld implements Disposable {
   #statisticsAsked = 0;
   readonly #timed: boolean;
   #steps = 0;
+  // The world that opened this one beside itself, the ones open beside this one now, and what closed ones did: a scan
+  // over this world counts every program it opened.
+  #opener: NativeWorld | null = null;
+  readonly #beside = new Set<NativeWorld>();
+  readonly #closed: BesideTotals = { stats: NO_STATS, compilerMs: 0, timing: NO_TIMING };
   /** Live sizes a run's heartbeat reads, by name: the world's own memos, and what a pass over the world registers. */
   readonly gauges = new Map<string, () => number>([
     ["answers", (): number => this.#answers.size],
@@ -450,10 +498,13 @@ export class NativeWorld implements Disposable {
   }
 
   /** A program apart from this one over the same root (worlds.ts WORLDS_APART), whose batches beat this world's
-   *  {@link NativeWorld.onTick}: a run's heartbeat reaches every program it walks. */
+   *  {@link NativeWorld.onTick}: a run's heartbeat reaches every program it walks. Its work counts in this world's
+   *  {@link NativeWorld.stats}, {@link NativeWorld.compilerMs} and {@link NativeWorld.timing}, while open and after. */
   openBeside(config: string): NativeWorld {
-    const world = NativeWorld.open(this.#root, config);
+    const world = NativeWorld.open(this.#root, config, new Set(), this.#timed);
     world.onTick = this.onTick;
+    world.#opener = this;
+    this.#beside.add(world);
     return world;
   }
 
@@ -504,15 +555,18 @@ export class NativeWorld implements Disposable {
     return this.#root;
   }
 
+  /** This world's batch totals, with every world opened beside it. */
   get stats(): WorldStats {
-    return { ...this.#stats };
+    return sumStats([this.#stats, this.#closed.stats, ...[...this.#beside].map((world) => world.stats)]);
   }
 
-  /** The compiler's own request totals; zero unless the world was opened with timing. The requests
-   *  {@link NativeWorld.statistics} sent for a run's progress lines are left out: they are the watch's, not the work's. */
+  /** The compiler's request totals, with every world opened beside it; zero unless the world was opened with timing.
+   *  The requests {@link NativeWorld.statistics} sent for a run's progress lines are left out: they are the watch's,
+   *  not the work's. */
   timing(): TimingAccumulators {
     const { totals } = this.#api.getTimingInfo();
-    return { ...totals, requestCount: totals.requestCount - this.#statisticsAsked };
+    const own = { ...totals, requestCount: totals.requestCount - this.#statisticsAsked };
+    return sumTiming([own, this.#closed.timing, ...[...this.#beside].map((world) => world.timing())]);
   }
 
   /** Whether the world was opened with timing: a profiled run, whose passes may also measure themselves. */
@@ -522,7 +576,7 @@ export class NativeWorld implements Disposable {
 
   /** The milliseconds batches spent waiting on the compiler, out of {@link WorldStats.ms}: the rest is Node's own work. */
   get compilerMs(): number {
-    return this.#compilerMs;
+    return [...this.#beside].reduce((sum, world) => sum + world.compilerMs, this.#compilerMs + this.#closed.compilerMs);
   }
 
   /** The program's node, symbol, type, instantiation and relation-cache counts, asked of the compiler now. */
@@ -950,7 +1004,19 @@ export class NativeWorld implements Disposable {
   }
 
   [Symbol.dispose](): void {
+    // the totals fold into the opener before the compiler goes, while its timing can still be read
+    this.#opener?.foldClosed(this);
     this.#api[Symbol.dispose]();
+  }
+
+  /** Keep what `world`, opened beside this one, did as it closes. */
+  private foldClosed(world: NativeWorld): void {
+    if (!this.#beside.delete(world)) {
+      return;
+    }
+    this.#closed.stats = sumStats([this.#closed.stats, world.stats]);
+    this.#closed.compilerMs += world.compilerMs;
+    this.#closed.timing = sumTiming([this.#closed.timing, world.timing()]);
   }
 
   /** The answers to `requests`, asked of the program of a throwaway snapshot where each absolute file in `files` reads

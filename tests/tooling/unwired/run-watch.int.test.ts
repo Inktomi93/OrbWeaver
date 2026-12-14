@@ -142,6 +142,28 @@ test("a beat names the open passes, and an outermost pass logs its memory as it 
   expect(ends[0]).toMatch(/ rss=\d+MB\([+-]\d+\) heap=\d+MB\([+-]\d+\) external=\d+MB\([+-]\d+\) array-buffers=\d+MB\([+-]\d+\)$/u);
 });
 
+// A scan that opens a program beside its own (the build's apart worlds, the judge's) counts that program's work: its
+// rounds and its compiler's requests reach the scan's record though the program is closed before the scan ends.
+test("a scan's totals count the work of a world opened beside its own and closed inside it", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(hookedLensTree(0));
+  using merged = NativeWorld.open(root, WORLD, new Set(), true);
+  using watch = new RunWatch(() => undefined, { cpuDir: null, gcDir: null, reportDir: root, heartbeatMs: HEARTBEAT_MS, compilerCpu: NO_COMPILER });
+  watch.attach(merged);
+  const done = await watch.scan("apart", async () => {
+    using beside = merged.openBeside(WORLD);
+    const [file] = beside.files;
+    if (file === undefined) {
+      throw new Error("the planted world holds no file");
+    }
+    beside.batch([beside.checker.getTypeAtLocation.gen(file)]);
+    return await Promise.resolve({ rounds: beside.stats.rounds, requests: beside.timing().requestCount });
+  });
+  const [record] = watch.scans;
+  expect(done.rounds).toBeGreaterThan(0);
+  expect(done.requests).toBeGreaterThan(0);
+  expect({ rounds: record?.rounds, requests: record?.compiler?.requests }).toEqual(done);
+});
+
 // A SIGUSR2 mid-run writes the profiles so far and goes on: the compiler's profile is handed over and started again, so
 // the session's own stop at the end finds it running.
 test("SIGUSR2 mid-run writes both CPU profiles so far and a report, and the run ends whole", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
