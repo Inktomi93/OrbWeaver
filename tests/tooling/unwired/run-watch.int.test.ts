@@ -92,6 +92,35 @@ test("--heartbeat beats inside the dom scan's synchronous batch and leaves the C
   });
 });
 
+// A ring of wrappers costs its ask many steps, and a name read once, asked after it, costs a few: the gauge after both
+// holds the ring's ask, since the largest ask is kept, never the latest.
+const RING_SIZE = 40;
+const RING_FILE = "packages/a/src/ring.ts";
+const RING_TREE = {
+  ...hookedLensTree(0),
+  [RING_FILE]: [
+    "declare const cond: boolean;",
+    ...Array.from(
+      { length: RING_SIZE },
+      (_, at) => `function r${String(at)}(): string { return cond ? "data-ring-${String(at)}" : r${String((at + 1) % RING_SIZE)}(); }`,
+    ),
+    'export const stampRing = (el: HTMLElement): void => { el.setAttribute(r0(), ""); };',
+  ].join("\n"),
+  // a test id's value is asked in a pass after the names, so its small ask runs after the ring's
+  ...Object.fromEntries(
+    ["packages/a/src/aa-small.ts", "packages/a/src/zz-small.ts"].map((file) => [
+      file,
+      'declare const cond: boolean;\nfunction small(): string { return cond ? "data-small" : "data-tiny"; }\nexport const stampSmall = (el: HTMLElement): void => { el.setAttribute("data-testid", small()); };',
+    ]),
+  ),
+};
+
+test("the held most gauge keeps the ask that took the most steps, not the latest one", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const dom = await domGraph(await plantedTree(RING_TREE), () => undefined);
+  const scan = dom.session.scans.find(({ name }) => name === "dom");
+  expect(scan?.steps["held most"] ?? 0).toBeGreaterThanOrEqual(RING_SIZE);
+});
+
 // A generator that asks one warm request again and again steps without a round: no page goes out, so only the world's
 // step count can beat. The count is far past the world's tick interval.
 const MEMO_HITS = 100_000;

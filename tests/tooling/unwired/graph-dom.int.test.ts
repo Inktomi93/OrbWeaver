@@ -1319,6 +1319,59 @@ test("a name held at the end of a chain thousands of calls deep is reached", TIM
   expect(report.counts.steps).toBeLessThanOrEqual(depth * STEPS_PER_LEVEL);
 });
 
+// `x.p` answers what `o.p` holds, and `o`'s object (`o2`) only once `o.p` turns wide: a `??` that drops texts when its
+// left side widens, so its set is no union of its reads and settles by its rounds. `S1` and `S2` keep every text they
+// see, so the rounds keep `id-h` from the round before `o.p` widened. The answer is the rounds' whichever site is
+// asked first.
+const NON_MONOTONE = (useFirst: boolean, pre: string): Record<string, string> => ({
+  [`${GRAPH_SOURCE}/mono.tsx`]: [
+    'import type { El } from "./el.ts";',
+    "declare const el0: El;",
+    "declare const cond: boolean;",
+    "declare const wide: string;",
+    'const o = { p: cond ? "id-h" : w1() };',
+    'const o2: typeof o = { p: "id-obj" };',
+    "function use(x: typeof o): string { return x.p; }",
+    "function w1(): string { return w2(); }",
+    "function w2(): string { return w3(); }",
+    "function w3(): string { return cond ? wide : S1(); }",
+    useFirst ? "function S1(): string { return cond ? use(o2) : S2(); }" : "function S1(): string { return cond ? S2() : use(o2); }",
+    "function S2(): string { return S1(); }",
+    pre,
+    "export const Row = () => <div data-testid={S1()} />;",
+  ].join("\n"),
+});
+
+test("a set whose member falls back when a read turns wide settles by its rounds, whichever site is asked first", TIMEOUT, async ({ plantedTree }) => {
+  const asks = ['export const a = (el: El): void => { el.setAttribute(w1(), ""); };', ""];
+  for (const useFirst of [true, false]) {
+    for (const pre of asks) {
+      const report = await dom(plantedTree, NON_MONOTONE(useFirst, pre));
+      expect(names(report.buckets["dom-value-unread"])).toEqual(["data-testid=id-h", "data-testid=id-obj"]);
+    }
+  }
+});
+
+// `h`'s template reads `k`, which the set reached once already: the second read leans on the set through an answer
+// that closed unsettled, so the template still marks its set as one its rounds settle, and a worklist spends nothing.
+test("a template that reads its set through an answer already met settles by its rounds alone", TIMEOUT, async ({ plantedTree }) => {
+  const size = 30;
+  const ring = Array.from({ length: size }, (_, at) => `function q${String(at)}(): string { return q${String(at + 1)}(); }`);
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/twice.tsx`]: [
+      "declare const cond: boolean;",
+      'function g(): string { return cond ? "data-s" : h(); }',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "function h(): string { const k = q0(); return cond ? k : `${k}-t`; }",
+      ...ring,
+      `function q${String(size)}(): string { return g(); }`,
+      "export const Row = () => <div data-testid={g()} />;",
+    ].join("\n"),
+  });
+  expect(names(report.buckets["dom-value-unread"])).toEqual(["data-testid=data-s", "data-testid=data-s-t"]);
+  expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
+});
+
 // A ring whose one template builds a longer name each time round: the set's answer is what its rounds build, so it
 // settles by rounds from the start, never first spending a worklist's budget on texts that grow without end.
 test("a set a template builds names in settles by its rounds alone", TIMEOUT, async ({ plantedTree }) => {

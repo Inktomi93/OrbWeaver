@@ -140,8 +140,10 @@ interface Frame {
   readonly reads: Set<string>;
   readonly grown: Map<string, Path>;
   low: number;
-  // A template of this answer joins a span that reads an open answer: the set it settles in builds texts round on round.
-  composes: boolean;
+  // The set this answer settles in is no union of its reads, so it settles by its rounds: a template of the answer joins
+  // a span that reads an open answer, which builds texts round on round, or a `??` of it falls back when its left side,
+  // which reads an open answer, turns wide, which drops the texts that side held.
+  byRounds: boolean;
 }
 
 // An answer the search met: where it is asked, the answers it reads, and the grown positions it asked repeated instead.
@@ -150,7 +152,9 @@ interface Met {
   readonly path: Path;
   readonly reads: ReadonlySet<string>;
   readonly grown: ReadonlyMap<string, Path>;
-  readonly composes: boolean;
+  readonly byRounds: boolean;
+  // The lowest Tarjan index the answer leaned on: a later read of it leans on its set that far down.
+  readonly low: number;
 }
 
 /** What one ask cost: the answers its walk computed, the cycles and grown positions it met, how many computations settled alone
@@ -437,6 +441,12 @@ function* drive<Return>(step: Deep<Return>): APIRequestGenerator<Return> {
   return root.answer.value;
 }
 
+// One order for a set of texts.
+const byText = (a: Text, b: Text): number => {
+  const [left, right] = [`${String(a.open)}:${a.text}`, `${String(b.open)}:${b.text}`];
+  return Number(left > right) - Number(left < right);
+};
+
 // The union of several answers: null when any is wide, since a wide part can hold any name. No answers is no texts:
 // an empty list, or a branch that returns none.
 function union(parts: readonly Texts[]): Texts {
@@ -625,17 +635,24 @@ export class HeldTexts {
   // whose template this is as building texts.
   *#spans(spans: readonly { readonly expression: Expression }[], walk: Walk): Deep<readonly Texts[]> {
     const answers: Texts[] = [];
+    for (const span of spans) {
+      answers.push(yield* nested(this.#byRoundsIfOpen(this.#at(span.expression, [], walk), walk)));
+    }
+    return answers;
+  }
+
+  // `step`'s answer; when it reads an answer of the open set the innermost open answer settles in, that answer's set
+  // settles by its rounds (Frame).
+  *#byRoundsIfOpen<Return>(step: Deep<Return>, walk: Walk): Deep<Return> {
     const lowest = walk.lowest;
     walk.lowest = Number.POSITIVE_INFINITY;
-    for (const span of spans) {
-      answers.push(yield* nested(this.#at(span.expression, [], walk)));
-    }
+    const answer = yield* nested(step);
     const top = walk.frames.at(-1);
     if (top !== undefined && walk.lowest <= top.index) {
-      top.composes = true;
+      top.byRounds = true;
     }
     walk.lowest = Math.min(lowest, walk.lowest);
-    return answers;
+    return answer;
   }
 
   *#template(head: string, spans: readonly { readonly expression: Expression; readonly literal: { readonly text: string } }[], walk: Walk): Deep<Texts> {
@@ -758,6 +775,7 @@ export class HeldTexts {
     if (met !== undefined) {
       walk.cost.cuts += 1;
       leanOn(walk, met);
+      walk.lowest = Math.min(walk.lowest, walk.met.get(key)?.low ?? met);
       // the search's value of a member is never read: its set's rounds compute every member afresh
       return [];
     }
@@ -781,7 +799,7 @@ export class HeldTexts {
     const open = walk.open.get(at) ?? [];
     const index = walk.searched;
     walk.searched += 1;
-    const frame: Frame = { key, path, index, low: index, via: walk.calls.at(-1) ?? null, reads: new Set(), grown: new Map(), composes: false };
+    const frame: Frame = { key, path, index, low: index, via: walk.calls.at(-1) ?? null, reads: new Set(), grown: new Map(), byRounds: false };
     const call = isCallExpression(node);
     walk.index.set(key, index);
     walk.stack.push(key);
@@ -802,7 +820,7 @@ export class HeldTexts {
       walk.open.set(at, open);
       leanOn(walk, frame.low);
     }
-    walk.met.set(key, { node, path, reads: frame.reads, grown: frame.grown, composes: frame.composes });
+    walk.met.set(key, { node, path, reads: frame.reads, grown: frame.grown, byRounds: frame.byRounds, low: frame.low });
     if (frame.low < frame.index) {
       walk.cost.partial += 1;
       return answer;
@@ -840,8 +858,11 @@ export class HeldTexts {
         readers.get(read)?.push(member);
       }
     }
-    const composes = [...mets.values()].some(({ composes: builds }) => builds);
-    const settled = (composes ? null : yield* nested(this.#worked(mets, readers, walk))) ?? (yield* nested(this.#rounds(mets, readers, walk)));
+    const byRounds = [...mets.values()].some((met) => met.byRounds);
+    const computed = (byRounds ? null : yield* nested(this.#worked(mets, readers, walk))) ?? (yield* nested(this.#rounds(mets, readers, walk)));
+    // the order a member's texts arrive in follows the order its set was computed in, which follows the ask that entered
+    // it: each answer keeps one order, so a spelling built from it is the same whichever ask ran first
+    const settled = new Map([...computed].map(([member, texts]) => [member, texts === null ? null : texts.toSorted(byText)] as const));
     for (const member of members) {
       this.#final.set(member, settled.get(member) ?? null);
       walk.met.delete(member);
@@ -934,10 +955,10 @@ export class HeldTexts {
       return null;
     }
     const symbol = yield* resolvedSymbol(this.#world, node);
-    const held = yield* nested(this.#symbol(symbol, path, walk));
     if (isIdentifier(node)) {
-      return held;
+      return yield* nested(this.#symbol(symbol, path, walk));
     }
+    const held = yield* nested(this.#byRoundsIfOpen(this.#symbol(symbol, path, walk), walk));
     // the object is asked whatever the declarations hold, so a settling round reads only answers the search met (Walk)
     const object = yield* nested(this.#at(node.expression, [this.#memberStep(node), ...path], walk));
     return held ?? object;
@@ -1099,7 +1120,7 @@ export class HeldTexts {
       return yield* nested(this.#at(receiver, [ELEMENT, ...path], walk));
     }
     if (method === GET) {
-      const held = yield* nested(this.#at(receiver, [{ kind: "map-value" }, ...path], walk));
+      const held = yield* nested(this.#byRoundsIfOpen(this.#at(receiver, [{ kind: "map-value" }, ...path], walk), walk));
       // asked whatever the Map holds, so a settling round reads only answers the search met (Walk)
       const returned = yield* nested(this.#returns(callee, path, walk));
       return held ?? returned;
