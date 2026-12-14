@@ -74,8 +74,6 @@ import type { ShapesOptions, ShapesReport } from "./shapes.ts";
 import { shapesPass } from "./shapes.ts";
 import type { SitesAsk, SitesReport } from "./site-plan.ts";
 import { sitesPass, withProvenance } from "./site-plan.ts";
-import type { AnyWalk, LensWalk } from "./sites.ts";
-import { walkVisitors } from "./sites.ts";
 import type { BuildSession } from "./state.ts";
 import { productReader } from "./state.ts";
 import type { TrialBucket, TrialLedger, TrialReport } from "./trial.ts";
@@ -84,6 +82,8 @@ import type { UnionsOptions, UnionsReport } from "./unions.ts";
 import { scanUnionsOnGraph } from "./unions.ts";
 import type { Verified } from "./verify.ts";
 import { evenSample, verifyFindings } from "./verify.ts";
+import type { AnyWalk, LensWalk } from "./walk.ts";
+import { walkVisitors } from "./walk.ts";
 import type { WhyEntry } from "./why.ts";
 import { carriedEntries } from "./why.ts";
 

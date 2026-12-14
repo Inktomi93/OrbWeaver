@@ -69,9 +69,22 @@ import { declaredNameOf, nodeAt } from "./declared.ts";
 import { Flows, insideGlobalScope, parseUses } from "./flows.ts";
 import { Keys } from "./keys.ts";
 import type { LibraryNames } from "./library-names.ts";
-import { DRIZZLE_PACKAGE, libraryNames, PLATFORM, REACT_TYPES, TRPC_INPUT, TRPC_SERVER, ZOD_LITERAL, ZOD_PACKAGE, ZOD_SAFE_PARSES } from "./library-names.ts";
+import {
+  DRIZZLE_PACKAGE,
+  libraryNames,
+  libraryNameVisitor,
+  PLATFORM,
+  REACT_TYPES,
+  settleLibraryNames,
+  TRPC_INPUT,
+  TRPC_SERVER,
+  ZOD_LITERAL,
+  ZOD_PACKAGE,
+  ZOD_SAFE_PARSES,
+} from "./library-names.ts";
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
-import { MemberLinks } from "./member-links.ts";
+import type { Spellings } from "./member-links.ts";
+import { MemberLinks, spellingsVisitor } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
 import { rawSqlWrites } from "./raw-sql.ts";
 import { addAll, allOf, answer, keyText, unwrap } from "./resolve.ts";
@@ -80,14 +93,16 @@ import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
 import type { ValueSelector } from "./selectors.ts";
 import { DATA, stringSelectorVisitor, valueSelectors } from "./selectors.ts";
-import type { ClassFacts, FileSites, FileVisitor, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
-import { collectSites, moduleKey, nodeVisits } from "./sites.ts";
+import type { ClassFacts, FileSites, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
+import { collectSites, moduleKey } from "./sites.ts";
 import { fileSlotWrites, schemaInput, settleOpaqueWrites } from "./slots.ts";
 import { fileSpellings } from "./spellings.ts";
 import type { BuildSession, ComputedLoad, DanglingDoc, GraphFacts, LostCause, LostSlot } from "./state.ts";
 import { computedKeyNames, GraphState, isPrimitive } from "./state.ts";
 import type { VariantAxis } from "./variants.ts";
 import { Variants } from "./variants.ts";
+import type { FileVisitor } from "./walk.ts";
+import { nodeVisits, walkVisitors } from "./walk.ts";
 import type { WhyEntry } from "./why.ts";
 
 const ZOD_TYPE = "ZodType";
@@ -219,7 +234,7 @@ export function buildGraph(
   { visitors = [], ...session }: BuildSession & { readonly visitors?: readonly FileVisitor[] },
 ): BuiltGraph {
   // the walk, the resolver and the role readers read library names from any file, so they settle before any of them
-  libraryNames(world);
+  const spellings = prePass(world);
   const state = new GraphState(root, world, roots, session);
   const configsApart = programsApart(world.worldConfigs);
   for (const config of configsApart) {
@@ -228,7 +243,7 @@ export function buildGraph(
     state.includeProductModules(apartWorld);
   }
   const strings = stringSelectorVisitor();
-  const merged = new Builder(state).build(judgedFiles(state), [...visitors, strings]);
+  const merged = new Builder(state).build(judgedFiles(state), { spellings, visitors: [...visitors, strings] });
   const apart = (): readonly WorldGraph[] => configsApart.map((config) => buildApart(state, config, new Set(merged.files)));
   const parts = session.profile === null ? apart() : session.profile.time("apart", apart);
   state.enter(world);
@@ -264,11 +279,28 @@ function judgedFiles(state: GraphState): readonly string[] {
 // the merged program does not hold, so a file both hold is walked once, in the merged program.
 function buildApart(state: GraphState, config: string, merged: ReadonlySet<string>): WorldGraph {
   using world = NativeWorld.open(state.root, config);
-  libraryNames(world);
+  const spellings = prePass(world);
   state.enter(world);
-  const graph = new Builder(state).build(judgedFiles(state).filter((file) => !merged.has(file)));
+  const graph = new Builder(state).build(
+    judgedFiles(state).filter((file) => !merged.has(file)),
+    { spellings, visitors: [] },
+  );
   state.peak(`node rss MB after apart program ${config}`, Math.round(process.memoryUsage().rss / MB));
   return graph;
+}
+
+// The first walk of a program's files, syntax alone: the library-name positions, settled into the world's library names
+// in one batch, and the spellings member links match. Every later step reads both, so they settle before the build's
+// own walk.
+function prePass(world: NativeWorld): Spellings {
+  const names = libraryNameVisitor();
+  const spellings = spellingsVisitor();
+  walkVisitors(
+    world.files.map((source) => ({ file: world.fileOfSource(source), source })),
+    [names, spellings],
+  );
+  settleLibraryNames(world, names.done());
+  return spellings.done();
 }
 
 const MB = 1e6;
@@ -352,10 +384,11 @@ class Builder {
 
   /** Walk `files` into the graph and settle it. `visitors` ride the same walk over every file of the program, a file
    *  the graph does not judge included, in the program's order. */
-  build(files: readonly string[], visitors: readonly FileVisitor[] = []): WorldGraph {
+  build(files: readonly string[], { spellings, visitors }: { readonly spellings: Spellings; readonly visitors: readonly FileVisitor[] }): WorldGraph {
     const state = this.#state;
     const { profile } = state.session;
-    const walk = (): void => this.#walk(files, visitors);
+    this.#links.spell(spellings);
+    const walk = (): void => this.#walk(files, [...visitors, this.#links.visitor(new Set(files))]);
     const settle = (): readonly VariantAxis[] => {
       this.#doors.settle(this.#flows);
       state.unpairedReceivers.push(...this.#doors.unpaired);

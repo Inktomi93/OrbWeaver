@@ -91,9 +91,9 @@ import type { LibraryNames } from "./library-names.ts";
 import { ATTRIBUTE_FILTER, DATASET, libraryNames, PLATFORM, PLAYWRIGHT, PLAYWRIGHT_CORE, RECORD_NAME } from "./library-names.ts";
 import { holds, meets, nameCount, selects } from "./patterns.ts";
 import { BARE_VARIANT_READ, DATA, NOT_SOURCE, SELECTOR_READ, SHEETS, VARIANT_READ } from "./selectors.ts";
-import type { LensVisitor } from "./sites.ts";
-import { LensWalk } from "./sites.ts";
 import { productReader, testSource } from "./state.ts";
+import type { LensVisitor } from "./walk.ts";
+import { LensWalk } from "./walk.ts";
 
 /** The DOM-hook buckets, in report order. */
 export const DOM_BUCKETS = [
