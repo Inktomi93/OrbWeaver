@@ -32,7 +32,7 @@ import { PlanError, planField, planList, planObject, planText, readPlan } from "
 import { splitRowKey } from "../../lib/site-key.ts";
 import { packageOf, planTarget } from "../../lib/specifier.ts";
 import type { DoorExport } from "./modules.ts";
-import { declaringFile, namesOwnPackage, resolveModule, spellForTest, spellThroughDoor } from "./modules.ts";
+import { bindsName, declaringFile, namesOwnPackage, resolveModule, spellForTest, spellThroughDoor } from "./modules.ts";
 import type { Departure, NeededImport, SourceRefusal } from "./source.ts";
 
 /** One planned move. */
@@ -295,8 +295,10 @@ function neededLine(
 ): ImportLine | null {
   const from = resolveModule(group.file, needed.specifier);
   const moved = from === null ? undefined : plan.movedTo.get(`${from}:${needed.imported}`);
-  // a name reached through a door of the destination's own package is imported from the file that declares it
-  const own = moved === undefined && from !== null && namesOwnPackage(group.to, needed.specifier) ? declaringFile(from, needed.imported) : null;
+  // a name reached through a door of the destination's own package, or one the destination only forwards with
+  // `export … from`, is imported from the file that declares it
+  const forwarded = moved === undefined && from === group.to && !bindsName(group.to, needed.imported);
+  const own = moved === undefined && from !== null && (forwarded || namesOwnPackage(group.to, needed.specifier)) ? declaringFile(from, needed.imported) : null;
   const target = moved?.to ?? own?.file ?? from;
   const imported = moved?.name ?? own?.name ?? needed.imported;
   if (target === group.to) {

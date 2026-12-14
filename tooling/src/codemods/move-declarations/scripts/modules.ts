@@ -144,6 +144,15 @@ export function exportsName(door: string, name: string, target: string): boolean
   });
 }
 
+/** Whether the file `file` declares `name` or imports it: a name it only forwards with `export … from` is bound nowhere in it. */
+export function bindsName(file: string, name: string): boolean {
+  if (!files.exists(file)) {
+    return false;
+  }
+  const source = readSource(parse<TSX>("tsx", files.read(file)).root());
+  return source.imports.has(name) || source.statements.some(({ declared }) => declared.includes(name));
+}
+
 // Where the export line `statement` of `module` takes `name` from, followed to its declaring file: an `export *` line
 // may hold it, a named line only when it exports `name`.
 function reexported(module: string, statement: SgNode<TSX>, name: string, seen: ReadonlySet<string>): { readonly file: string; readonly name: string } | null {
