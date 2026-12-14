@@ -299,6 +299,14 @@ function endsWith(path: Path, tail: Path): boolean {
 
 const stepKey = (steps: Path): string => JSON.stringify(steps);
 
+// The most distinct positions one node is searched at, across every ask of a scan. A member path that grows through
+// several call sites in turn reaches positions without end: each growth folds only into a frame entered through its own
+// call, so the prefix in front of a repeat keeps growing, and the positions within any size are exponential in it. Past
+// this many a node answers wide (the walk cannot say what it holds, and wide claims nothing), so a scan's held walk
+// costs at most this many searches per node. Which positions came first depends on the ask order, so only a node past
+// the bound can answer differently in another order.
+const POSITIONS_PER_NODE = 256;
+
 // A repeat over `choices`, each held once, in one order, so equal sets give one key.
 function repeatOf(choices: readonly Path[]): Step {
   return {
@@ -324,11 +332,14 @@ function grownPath(walk: Walk, at: string, path: Path): Path | null {
   }
   const held = earlier.path.findIndex(({ kind }) => kind === "repeat");
   const repeat = earlier.path[held];
-  // steps in front of the repeat that are no run of its choices came from elsewhere, so the growth repeats on its own
-  if (repeat?.kind !== "repeat" || !isRun(earlier.path.slice(0, held), repeat.choices)) {
+  if (repeat?.kind !== "repeat") {
     return [...steps, repeatOf([steps]), ...earlier.path];
   }
-  return [...steps, repeatOf([...repeat.choices, steps]), ...earlier.path.slice(held + 1)];
+  const prefix = earlier.path.slice(0, held);
+  // a prefix that is no run of the repeat's choices came in through another call site; it joins the repeat as a choice
+  // of its own, so a position never holds a repeat behind another
+  const choices = isRun(prefix, repeat.choices) ? [...repeat.choices, steps] : [...repeat.choices, prefix, steps];
+  return [...steps, repeatOf(choices), ...earlier.path.slice(held + 1)];
 }
 
 // Whether `steps` is a run of `choices`, each taken whole, in any order.
@@ -468,6 +479,9 @@ export class HeldTexts {
   readonly #final = new Map<string, Texts>();
   #steps = 0;
   #asks = 0;
+  // How many positions each node was searched at across every ask, and how many asks past POSITIONS_PER_NODE answered wide.
+  readonly #positions = new Map<string, number>();
+  #bounded = 0;
   // The ask that took the most steps so far, running or done.
   #most: Walk | null = null;
   // Under measurement: each ask's cost by the node asked.
@@ -484,6 +498,7 @@ export class HeldTexts {
     world.gauges.set("held most set", () => this.#most?.cost.set ?? 0);
     world.gauges.set("held most open", () => this.#most?.stack.length ?? 0);
     world.gauges.set("held most rounds", () => this.#most?.cost.rounds ?? 0);
+    world.gauges.set("held bounded", () => this.#bounded);
   }
 
   /** What the ask of `node` cost, when the world measures itself. */
@@ -779,6 +794,14 @@ export class HeldTexts {
       // the search's value of a member is never read: its set's rounds compute every member afresh
       return [];
     }
+    const searched = this.#positions.get(at) ?? 0;
+    if (searched >= POSITIONS_PER_NODE) {
+      // settled wide for every ask, so a settling round reads it as the search answered it
+      this.#bounded += 1;
+      this.#final.set(key, null);
+      return null;
+    }
+    this.#positions.set(at, searched + 1);
     return yield* nested(this.#search(node, target, key, walk));
   }
 

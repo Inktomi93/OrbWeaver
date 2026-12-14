@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import { OWNER_CSS_SURFACE } from "../../../tooling/src/unwired/graph/css.ts";
-import type { DomReport, Unresolved } from "../../../tooling/src/unwired/index.ts";
+import type { Unresolved } from "../../../tooling/src/unwired/index.ts";
 import { domGraph } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, WORLD } from "./_planted.ts";
 
@@ -17,6 +17,8 @@ const SHEET = `${GRAPH_SOURCE}/hooks.css`;
 const TIMEOUT = { timeout: 120_000 };
 // A ceiling on the (node, position) answers one diamond level may cost: the memo answers each level's calls once.
 const STEPS_PER_LEVEL = 4;
+// The steps the trace reader's scan takes with its walk bounded per node: about 8,200 today.
+const TRACE_STEPS = 20_000;
 // A ceiling on the (node, position) answers one list element may cost.
 const STEPS_PER_LIST = 8;
 
@@ -48,7 +50,7 @@ const RUNNER_TYPES = [`export * from "${DRIVER}";`, `export * from "${MATCHERS}"
 
 const owner = (lines: readonly string[]): string => [...lines, "export const OWNER_CSS_SURFACE = [];"].join("\n");
 
-async function dom(plantedTree: (tree: Record<string, string>) => Promise<string>, files: Readonly<Record<string, string>>): Promise<DomReport> {
+async function dom(plantedTree: (tree: Record<string, string>) => Promise<string>, files: Readonly<Record<string, string>>): ReturnType<typeof domGraph> {
   const root = await plantedTree(
     graphTree(
       {
@@ -1378,6 +1380,42 @@ test("a set whose member falls back when a read turns wide settles by its rounds
       expect(names(report.buckets["dom-value-unread"])).toEqual(["data-testid=id-h", "data-testid=id-obj"]);
     }
   }
+});
+
+// snap's React trace reader (tooling/src/snap/lib/react-profile-trace.ts): a page-script template's spans are held
+// names, and `args` reaches `recordOf`'s parameter through three call sites, each adding its own member step. The
+// parameter's position grows through them in turn, a new repeat in front of the last each time, so it never meets
+// itself. The scan ends, its walk bounded per node, and the positions past the bound answer wide.
+const TRACE_READER = [
+  "export function isPlainObject(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null; }",
+  "export function recordOf(value: unknown): Readonly<Record<string, unknown>> | null { return isPlainObject(value) ? value : null; }",
+  "function stringOf(value: unknown): string { return typeof value === 'string' ? value : ''; }",
+  "export function rows(events: readonly unknown[]): string[] {",
+  "  const out: string[] = [];",
+  "  const origin = events.map(recordOf).find((event) => event?.['name'] === 'T' && recordOf(recordOf(event['args'])?.['data'])?.['wallTime'] !== undefined);",
+  "  const originData = recordOf(recordOf(origin?.['args'])?.['data']);",
+  "  out.push(stringOf(originData?.['x']));",
+  "  for (const raw of events) {",
+  "    const event = recordOf(raw);",
+  "    if (event === null) { continue; }",
+  "    const name = stringOf(event['name']);",
+  "    const args = recordOf(event['args']);",
+  "    const data = recordOf(args?.['data']);",
+  "    const message = stringOf(data?.['message']);",
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+  "    const detailText = `${name} ${message} ${JSON.stringify(args ?? {})}`;",
+  "    if (!detailText.includes('Components')) { continue; }",
+  "    out.push(name);",
+  "  }",
+  "  return out;",
+  "}",
+].join("\n");
+
+test("a member path that grows through several call sites in turn ends, its walk bounded per node", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, { "tooling/src/snap/lib/trace.ts": TRACE_READER });
+  const scan = report.session.scans.find(({ name }) => name === "dom");
+  expect(scan?.steps["held bounded"] ?? 0).toBeGreaterThan(0);
+  expect(report.counts.steps).toBeLessThan(TRACE_STEPS);
 });
 
 // `h`'s template reads `k`, which the set reached once already: the second read leans on the set through an answer
