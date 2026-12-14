@@ -9,8 +9,10 @@
 // malformed row is a boot failure, never a runtime one.
 
 import type { CapabilityOverride, CatalogUnlisted, Modality, ProviderId, TokenPricing } from "@orb/contracts/inference";
+import { modelKeyOf } from "#identity";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";
 import { compileRows, matchingRows } from "../rows.ts";
+import { overlayRows } from "../serving-tags.ts";
 import { anthropicRows } from "./anthropic.ts";
 import { deepseekRows } from "./deepseek.ts";
 import { embeddersRows } from "./embedders.ts";
@@ -48,9 +50,11 @@ const CURATED: readonly CompiledRow[] = [
   ...compileRows("curated/local-servers.ts", localServerRows),
 ];
 
-/** Every curated row that matches, in composition order. Empty ⇒ nothing curated for this model. */
+/** Every curated row that matches, in composition order, then the row a router's overlay tag states over them. Empty ⇒
+ *  nothing curated for this model. */
 export function curatedRows(query: RowQuery): readonly CapabilityOverride[] {
-  return matchingRows(CURATED, query);
+  const rows = matchingRows(CURATED, query);
+  return [...rows, ...overlayRows(modelKeyOf(query.model), query.route.provider, rows)];
 }
 
 /** The curated KIND for a model id, when any matching row states one (the `kindOf` fallback). The LAST row

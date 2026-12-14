@@ -1,12 +1,33 @@
 // Anthropic's models, keyed by model key, with each fact a curated or measured row's id set reads. A row reads its ids
 // from this table through `anthropicIds`; a family pattern row (`claude-opus-5`, a generation and its point releases)
-// stays in the row file.
+// stays in the row file. The retired generations are keys too (platform.claude.com/docs/en/about-claude/model-deprecations,
+// read 2026-12-13), so a fact every later model has sits on a family row that a key's own row withdraws, and an id no key
+// names keeps the family's fail-closed fact.
 
 import type { SamplerKnob } from "@orb/contracts/inference";
 import type { IdPrefixes, ModelTableId } from "./ids.ts";
-import { idsOfKeys, idsWhere } from "./ids.ts";
+import { idsWhere } from "./ids.ts";
 
 const ANTHROPIC_MODEL_KEYS = [
+  "claude-instant-1.0",
+  "claude-instant-1.1",
+  "claude-instant-1.2",
+  "claude-1.0",
+  "claude-1.1",
+  "claude-1.2",
+  "claude-1.3",
+  "claude-2.0",
+  "claude-2.1",
+  "claude-3-haiku",
+  "claude-3-sonnet",
+  "claude-3-opus",
+  "claude-3.5-haiku",
+  "claude-3.5-sonnet",
+  "claude-3.7-sonnet",
+  "claude-sonnet-4",
+  "claude-opus-4",
+  "claude-opus-4.1",
+  "claude-sonnet-4.5",
   "claude-haiku-4.5",
   "claude-haiku-5.5",
   "claude-sonnet-4.6",
@@ -33,19 +54,22 @@ export type AnthropicModelKey = (typeof ANTHROPIC_MODEL_KEYS)[number];
 // with 200 and ignores its instruction more often than not (its trailing rows fold to user text). An unmeasured point
 // release stays on the fail-closed family cell, and haiku-4.5 400s any system row.
 const SYSTEM_ROW = ["obeys", "accepts", "unmeasured"] as const;
-// The model's sampler set: the measured 4.x set, the measured stop list alone, or the docs' stop list alone.
-const SAMPLERS = ["full-measured", "stop-measured", "stop-stated"] as const;
+// The model's sampler set: the measured 4.x set, the docs' full set on a model retired before any probe, the measured
+// stop list alone, or the docs' stop list alone.
+const SAMPLERS = ["full-measured", "full-stated", "stop-measured", "stop-stated"] as const;
 
 /** The sampler pairs a model refuses together, by name: the field a model's entry states and the pairs its row sends. */
 export const EXCLUSIVE_SAMPLER_SETS = {
   "temperature-or-top-p": [["temperature", "topP"]],
   none: [],
+  unstated: [],
 } satisfies Record<string, [SamplerKnob, SamplerKnob][]>;
 
 /** The samplers a model refuses on a turn that thinks, by name. */
 export const OFF_ONLY_SAMPLER_SETS = {
   "temperature-and-top-k": ["temperature", "topK"],
   none: [],
+  unstated: [],
 } as const satisfies Record<string, readonly SamplerKnob[]>;
 
 /** What one Anthropic model states, each fact one row reads. */
@@ -62,9 +86,285 @@ export interface AnthropicModelFacts {
   readonly openRouterDropsHistorySystemRows: boolean;
   /** A limited-access id the probe key cannot reach, stated from the docs alone. */
   readonly limitedPreview: boolean;
+  /** Continues a trailing assistant row instead of refusing it. */
+  readonly prefill: boolean;
+  /** Runs the preserved-thinking prefix check, so a replayed thinking block is valid only behind an unchanged prefix. */
+  readonly prefixCheck: boolean;
+  /** Takes `inference_geo`, a pinned inference region. */
+  readonly inferenceRegion: boolean;
+  /** Caches a prompt from 1,024 tokens, a minimum no other row restates. */
+  readonly smallCacheMinimum: boolean;
+  /** Runs fast mode (`speed: "fast"`) on the direct API. */
+  readonly fastMode: boolean;
 }
 
 const ANTHROPIC_MODELS = {
+  "claude-instant-1.0": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "unstated",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-instant-1.1": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "unstated",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-instant-1.2": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "unstated",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-1.0": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "unstated",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-1.1": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "unstated",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-1.2": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "unstated",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-1.3": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "unstated",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-2.0": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "unstated",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-2.1": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "unstated",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-3-haiku": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-3-sonnet": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-3-opus": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-3.5-haiku": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-3.5-sonnet": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-3.7-sonnet": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
+  "claude-sonnet-4": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: true,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: true,
+    fastMode: false,
+  },
+  "claude-opus-4": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "none",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: true,
+    fastMode: false,
+  },
+  "claude-opus-4.1": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "temperature-or-top-p",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: true,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: true,
+    fastMode: false,
+  },
+  "claude-sonnet-4.5": {
+    systemRow: "unmeasured",
+    displayUpdates: false,
+    exclusiveSamplers: "temperature-or-top-p",
+    offOnlySamplers: "unstated",
+    samplers: "full-stated",
+    openRouterDropsHistorySystemRows: false,
+    limitedPreview: false,
+    prefill: true,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
+  },
   "claude-haiku-4.5": {
     systemRow: "unmeasured",
     displayUpdates: false,
@@ -73,6 +373,11 @@ const ANTHROPIC_MODELS = {
     samplers: "full-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: true,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-haiku-5.5": {
     systemRow: "accepts",
@@ -82,6 +387,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: true,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-sonnet-4.6": {
     systemRow: "unmeasured",
@@ -91,6 +401,11 @@ const ANTHROPIC_MODELS = {
     samplers: "full-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-sonnet-5": {
     systemRow: "accepts",
@@ -100,6 +415,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-sonnet-5.5": {
     systemRow: "obeys",
@@ -109,6 +429,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: true,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-opus-4.5": {
     systemRow: "unmeasured",
@@ -118,6 +443,11 @@ const ANTHROPIC_MODELS = {
     samplers: "full-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: true,
+    prefixCheck: false,
+    inferenceRegion: false,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-opus-4.6": {
     systemRow: "unmeasured",
@@ -127,6 +457,11 @@ const ANTHROPIC_MODELS = {
     samplers: "full-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-opus-4.7": {
     systemRow: "unmeasured",
@@ -136,6 +471,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-opus-4.8": {
     systemRow: "obeys",
@@ -145,6 +485,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-opus-5": {
     systemRow: "obeys",
@@ -154,6 +499,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-measured",
     openRouterDropsHistorySystemRows: true,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: true,
   },
   "claude-opus-5.5": {
     systemRow: "obeys",
@@ -163,6 +513,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: true,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: true,
   },
   "claude-fable-5": {
     systemRow: "obeys",
@@ -172,6 +527,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-fable-5.1": {
     systemRow: "obeys",
@@ -181,6 +541,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: true,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-fable-5.2": {
     systemRow: "obeys",
@@ -190,6 +555,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-measured",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: true,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: true,
   },
   "claude-mythos-5": {
     systemRow: "unmeasured",
@@ -199,6 +569,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-stated",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-mythos-5.1": {
     systemRow: "unmeasured",
@@ -208,6 +583,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-stated",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: false,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
   "claude-mythos-5.2": {
     systemRow: "unmeasured",
@@ -217,6 +597,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-stated",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: false,
+    prefill: false,
+    prefixCheck: true,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: true,
   },
   "claude-mythos-preview": {
     systemRow: "unmeasured",
@@ -226,6 +611,11 @@ const ANTHROPIC_MODELS = {
     samplers: "stop-stated",
     openRouterDropsHistorySystemRows: false,
     limitedPreview: true,
+    prefill: false,
+    prefixCheck: true,
+    inferenceRegion: true,
+    smallCacheMinimum: false,
+    fastMode: false,
   },
 } as const satisfies Record<AnthropicModelKey, AnthropicModelFacts>;
 
@@ -242,14 +632,18 @@ export const ANTHROPIC_SPELLING = {
 
 const CLAUDE_DASH = "claude-";
 
-/** The Anthropic ids whose facts `keep` accepts, in `spelling`. */
-export function anthropicIds(keep: (facts: AnthropicModelFacts) => boolean, spelling: AnthropicSpelling): ModelTableId[] {
-  return idsWhere({ keys: ANTHROPIC_MODEL_KEYS, facts: ANTHROPIC_MODELS }, keep, spelling.prefixes, (key) =>
-    spelling.routerSlash ? [key, `claude/${key.slice(CLAUDE_DASH.length)}`] : [key],
-  );
+// The names a spelling gives a key: the key, and OpenRouter's `claude/<model>` slash form where the spelling takes it.
+function namesOf(spelling: AnthropicSpelling): (key: AnthropicModelKey) => readonly string[] {
+  return (key) => (spelling.routerSlash ? [key, `claude/${key.slice(CLAUDE_DASH.length)}`] : [key]);
 }
 
-/** The bare ids of `keys`: the rows that state one model's own value, such as its price. */
-export function anthropicIdsOf(keys: readonly AnthropicModelKey[]): ModelTableId[] {
-  return idsOfKeys(ANTHROPIC_MODEL_KEYS, keys, [""]);
+/** The Anthropic ids whose facts `keep` accepts, in `spelling`. */
+export function anthropicIds(keep: (facts: AnthropicModelFacts) => boolean, spelling: AnthropicSpelling): ModelTableId[] {
+  return idsWhere({ keys: ANTHROPIC_MODEL_KEYS, facts: ANTHROPIC_MODELS }, keep, spelling.prefixes, namesOf(spelling));
+}
+
+/** The ids of `keys`, in `spelling`: the rows that state one model's own facts, such as its price or a point release's
+ *  thinking. */
+export function anthropicIdsOf(keys: readonly AnthropicModelKey[], spelling: AnthropicSpelling = ANTHROPIC_SPELLING.direct): ModelTableId[] {
+  return idsWhere({ keys, facts: ANTHROPIC_MODELS }, () => true, spelling.prefixes, namesOf(spelling));
 }

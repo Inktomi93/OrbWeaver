@@ -13,6 +13,7 @@ import { z } from "zod";
 import { modelKeyOf, routeMatches } from "#identity";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";
 import type { ModelTableId } from "./models/ids.ts";
+import { servedBase, servingOf } from "./serving-tags.ts";
 
 type WithBuiltinProvider<Match> = Match extends unknown ? Omit<Match, "provider"> & { readonly provider?: BuiltinProviderId } : never;
 type WithTableIds<Match> = Match extends { readonly ids: readonly string[] } ? Omit<Match, "ids"> & { readonly ids: readonly ModelTableId[] } : Match;
@@ -42,7 +43,7 @@ export function compileRows(file: string, raw: unknown): readonly CompiledRow[] 
   }));
 }
 
-function rowMatches(compiled: CompiledRow, key: ModelId, query: RowQuery): boolean {
+function rowMatches(compiled: CompiledRow, key: ModelId, base: ModelId | undefined, query: RowQuery): boolean {
   const match = compiled.row.match;
   if (match === undefined) {
     return false;
@@ -50,7 +51,8 @@ function rowMatches(compiled: CompiledRow, key: ModelId, query: RowQuery): boole
   if (compiled.model !== null && !compiled.model.test(key)) {
     return false;
   }
-  if (compiled.ids !== null && !compiled.ids.has(key.toLowerCase())) {
+  // A table id row also reaches the base model under a router tag that serves it (`./serving-tags.ts`).
+  if (compiled.ids !== null && !compiled.ids.has(key.toLowerCase()) && (base === undefined || !compiled.ids.has(base.toLowerCase()))) {
     return false;
   }
   return routeMatches(match, query.route);
@@ -60,5 +62,6 @@ function rowMatches(compiled: CompiledRow, key: ModelId, query: RowQuery): boole
  *  pattern is tested against the model KEY, so a dated, dashed or dotted spelling reads its generation's rows. */
 export function matchingRows(compiled: readonly CompiledRow[], query: RowQuery): readonly CapabilityOverride[] {
   const key = modelKeyOf(query.model);
-  return compiled.filter((candidate) => rowMatches(candidate, key, query)).map((candidate) => candidate.row);
+  const base = servedBase(servingOf(key, query.route.provider));
+  return compiled.filter((candidate) => rowMatches(candidate, key, base, query)).map((candidate) => candidate.row);
 }

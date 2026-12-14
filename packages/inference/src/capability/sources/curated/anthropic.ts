@@ -6,31 +6,14 @@
 import { CLAUDE_DISPLAY_MODES, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES, WIRE } from "@orb/contracts/inference";
 import type { AnthropicModelKey } from "../models/anthropic.ts";
 import { ANTHROPIC_SPELLING, anthropicIds, anthropicIdsOf, EXCLUSIVE_SAMPLER_SETS, OFF_ONLY_SAMPLER_SETS } from "../models/anthropic.ts";
-import { PROBABILITY } from "../ranges.ts";
+import { ANTHROPIC_TEMPERATURE, ANTHROPIC_TOP_K, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 // Every Claude id, direct or under an `anthropic/` router prefix: the family rows match this alone.
 const CLAUDE_FAMILY = "^(anthropic/)?claude[-/]";
 
-const OPUS_4_8 = "opus-4[-.]8";
-
 // What `@ai-sdk/anthropic` reads as a Claude id: any id holding this text (`modelId.includes("claude-")`).
 const SDK_CLAUDE_ID = "claude-";
-
-// The Claude ids that continue a trailing assistant row: 4.5 and older, optionally an OpenRouter `:variant`; a dated
-// snapshot reads its generation through the model key. 4.6 and later refuse it with a 400 and stay on the family cell.
-const PREFILL_MODELS = "^(anthropic/)?claude[-/](sonnet-4([-.]5)?|opus-4[-.][15]|haiku-4[-.]5)(:[a-z-]+)?$";
-
-// The Claude generations released before preserved thinking became the rule for new models, which run no prefix
-// check: an exact generation, optionally an OpenRouter `:variant`. A dated snapshot is its generation at a fixed
-// version, so it reads this list through the model key and inherits the generation's behaviour. Every other Claude
-// id is prefix-bound by the row that reads this, so a later release fails closed to `drop_block`. Opus 5.5, Fable 5.1
-// and Sonnet 5.5 are absent: they run the check and state it on their own rows.
-const UNCHECKED_GENERATIONS = "(instant|[123])([-.].*)?|opus-4([-.][015678])?|sonnet-4([-.][056])?|haiku-4[-.]5|(opus|sonnet|fable|mythos)-5";
-const UNCHECKED_MODELS = `(${UNCHECKED_GENERATIONS})(:[a-z-]+)?$`;
-
-const HAIKU_5_5 = "^(anthropic/)?claude[-/].*haiku-5[-.]5(?![0-9])";
-const SONNET_5_5 = "^(anthropic/)?claude[-/].*sonnet-5[-.]5(?![0-9])";
 
 interface FlatPrice {
   readonly model: AnthropicModelKey;
@@ -277,8 +260,8 @@ export const anthropicRows = [
         replay: "signed",
       },
       turns: {
-        // False on the family: 4.6 and later 400 a trailing assistant row. The PREFILL_MODELS rows below turn it on
-        // for the 4.5-and-older ids, which continue one.
+        // False on the family: 4.6 and later 400 a trailing assistant row. The rows that read the table's `prefill` turn
+        // it on for the 4.5-and-older ids, which continue one.
         assistantPrefill: false,
         midConversationSystem: false,
         historySystemRows: false,
@@ -326,7 +309,7 @@ export const anthropicRows = [
     },
     generation: {
       sampling: {
-        temperature: { min: 0, max: 1 },
+        temperature: ANTHROPIC_TEMPERATURE,
         topP: PROBABILITY,
         stop: true,
       },
@@ -334,6 +317,48 @@ export const anthropicRows = [
     evidence: {
       dated: "2026-10-04",
       cite: "platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk (fetched 2026-10-04): temperature 0 to 1, top_p and stop supported; presence_penalty, frequency_penalty, seed and logit_bias ignored; no top_k. the hosted-families probe sweep, OpenRouter anthropic (2026-10-03): min_p, repetition_penalty and top_a dropped upstream on every Claude id, top_k dropped on 4.6 and later",
+    },
+  },
+  // What the Messages surface takes, for each model the table says takes the full sampler set, on any route that speaks
+  // it: a router's Messages route with no model list loaded still carries a sampler. An id the table lacks stays on the
+  // family's empty set, because Claude 4.7 and later answer a non-default sampler with a 400. The direct wire's measured
+  // rows outrank it, and a router's advertised list replaces it within the id rows.
+  {
+    match: {
+      ids: anthropicIds(({ samplers }) => samplers === "full-measured" || samplers === "full-stated", ANTHROPIC_SPELLING.any),
+      wire: WIRE.anthropicMessages,
+    },
+    generation: {
+      sampling: {
+        temperature: ANTHROPIC_TEMPERATURE,
+        topP: PROBABILITY,
+        topK: ANTHROPIC_TOP_K,
+        stop: true,
+      },
+    },
+    evidence: {
+      dated: "2026-12-13",
+      cite: "platform.claude.com/docs/en/api/messages/create: temperature 0 to 1, top_p, top_k and stop_sequences; openrouter.ai/docs/api/api-reference/anthropic-messages/create-a-message (fetched 2026-12-13): the Messages request takes temperature, top_p, top_k and stop_sequences",
+    },
+  },
+  // FAIL CLOSED for an unmeasured Claude id: every Claude id is prefix-bound, and a table key that runs no prefix check
+  // withdraws it. Without the family row a later point release (opus-5-6, sonnet-5-6, fable-5-3) inherits its family
+  // row's adaptive thinking but no `prefixBound`, so a `conversation` carry replays thinking with no `drop_block` and a
+  // prefix edit is a 400. A model's own row below may restate `prefixBound` against its key's `prefixCheck`.
+  {
+    match: { model: CLAUDE_FAMILY },
+    generation: { reasoning: { prefixBound: true } },
+    evidence: {
+      dated: "2026-09-27",
+      cite: 'docs-derived, not live-probed (no post-2026-10-01 id exists to probe). Anthropic notice (support.claude.com article 16761192): "For models released after October 1, 2026, preserved thinking will apply to all API accounts". platform.claude.com/docs/en/build-with-claude/preserved-thinking (fetched 2026-09-27): "Claude Mythos 5.1 and models before Claude Fable 5.1 don\'t run the prefix check" (the table\'s `prefixCheck`), and "Models that don\'t run the prefix check accept the object and report only model-check drops, so one request body works across models", so drop_block on an id that turns out unchecked costs nothing on the direct wire',
+    },
+  },
+  {
+    match: { ids: anthropicIds(({ prefixCheck }) => !prefixCheck, ANTHROPIC_SPELLING.any) },
+    generation: { reasoning: { prefixBound: false } },
+    evidence: {
+      dated: "2026-12-13",
+      cite: "platform.claude.com/docs/en/build-with-claude/preserved-thinking (fetched 2026-09-27): \"Claude Mythos 5.1 and models before Claude Fable 5.1 don't run the prefix check\"; the table's retired keys come from platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-13)",
     },
   },
   {
@@ -370,7 +395,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*opus-5[-.]5(?![0-9])",
+      ids: anthropicIdsOf(["claude-opus-5.5"], ANTHROPIC_SPELLING.any),
     },
     generation: {
       reasoning: {
@@ -397,7 +422,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: `^(anthropic/)?claude[-/].*${OPUS_4_8}`,
+      ids: anthropicIdsOf(["claude-opus-4.8"], ANTHROPIC_SPELLING.any),
     },
     generation: {
       reasoning: {
@@ -427,7 +452,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*opus-4[-.]7",
+      ids: anthropicIdsOf(["claude-opus-4.7"], ANTHROPIC_SPELLING.any),
     },
     generation: {
       reasoning: {
@@ -457,7 +482,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*opus-4[-.](5|6)",
+      ids: anthropicIdsOf(["claude-opus-4.5", "claude-opus-4.6"], ANTHROPIC_SPELLING.any),
     },
     generation: {
       reasoning: {
@@ -476,9 +501,31 @@ export const anthropicRows = [
       cite: "thinking default Off for Opus 4.5 and Opus 4.6: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Opus 4.6 effort low to max, no xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
     },
   },
+  // The Sonnet 5 family and the two 4.x Sonnets share these facts.
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*sonnet-(5|4[-.]6|4[-.]5)",
+      model: "^(anthropic/)?claude[-/].*sonnet-5",
+    },
+    generation: {
+      reasoning: {
+        mode: "adaptive",
+        enabled: true,
+        effortLevels: ["low", "medium", "high", "max"],
+        // Thinking is off unless the request turns it on (Sonnet 5 restates its own default below).
+        defaultEnabled: false,
+      },
+      turns: {
+        cacheMinTokens: 1024,
+      },
+    },
+    evidence: {
+      dated: "2026-09-19",
+      cite: "thinking default Off for Sonnet 4.5 and Sonnet 4.6: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 4.6 effort low to max, no xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
+    },
+  },
+  {
+    match: {
+      ids: anthropicIdsOf(["claude-sonnet-4.5", "claude-sonnet-4.6"], ANTHROPIC_SPELLING.any),
     },
     generation: {
       reasoning: {
@@ -501,7 +548,7 @@ export const anthropicRows = [
   // 200k / 64k.
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*(opus|sonnet)-4[-.]6(?![0-9])",
+      ids: anthropicIdsOf(["claude-opus-4.6", "claude-sonnet-4.6"], ANTHROPIC_SPELLING.any),
     },
     generation: {
       output: {
@@ -547,7 +594,7 @@ export const anthropicRows = [
     },
   },
   {
-    match: { model: SONNET_5_5, provider: "anthropic", wire: WIRE.anthropicMessages },
+    match: { ids: anthropicIdsOf(["claude-sonnet-5.5"], ANTHROPIC_SPELLING.any), provider: "anthropic", wire: WIRE.anthropicMessages },
     generation: { reasoning: { offMode: "between-tools", displayModes: [...REASONING_DISPLAY_MODES] } },
     evidence: {
       dated: "2026-11-09",
@@ -558,7 +605,7 @@ export const anthropicRows = [
   // effort ladder, no sampling knobs, 1M / 128k). This row states what differs; anchored so `sonnet-5` keeps its own.
   {
     match: {
-      model: SONNET_5_5,
+      ids: anthropicIdsOf(["claude-sonnet-5.5"], ANTHROPIC_SPELLING.any),
     },
     generation: {
       reasoning: {
@@ -583,7 +630,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*(opus|sonnet)-4[-.]5(?![0-9])",
+      ids: anthropicIdsOf(["claude-opus-4.5", "claude-sonnet-4.5"], ANTHROPIC_SPELLING.any),
     },
     generation: {
       // Extended thinking only: `thinking: {type: "enabled", budget_tokens}`; `adaptive` is a 400. The budget stays
@@ -605,7 +652,7 @@ export const anthropicRows = [
   // model has been read sending it.
   {
     match: {
-      model: "^claude-opus-4[-.]5(?![0-9])",
+      ids: anthropicIdsOf(["claude-opus-4.5"], ANTHROPIC_SPELLING.direct),
       provider: "anthropic",
     },
     generation: {
@@ -620,7 +667,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: HAIKU_5_5,
+      ids: anthropicIdsOf(["claude-haiku-5.5"], ANTHROPIC_SPELLING.any),
     },
     generation: {
       // Adaptive thinking runs unless a turn turns it off, and `disabled` is accepted, so it is not mandatory.
@@ -652,7 +699,7 @@ export const anthropicRows = [
   // The prompt-cache minimums of ids no other row restates, which would otherwise read the 4096 family default.
   {
     match: {
-      model: "^(anthropic/)?claude[-/](sonnet-4|opus-4([-.]1)?)(:[a-z-]+)?$",
+      ids: anthropicIds(({ smallCacheMinimum }) => smallCacheMinimum, ANTHROPIC_SPELLING.any),
     },
     generation: {
       turns: {
@@ -666,7 +713,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*haiku-4[-.]5",
+      ids: anthropicIdsOf(["claude-haiku-4.5"], ANTHROPIC_SPELLING.any),
     },
     generation: {
       // Extended thinking with a token budget (`thinking: {type: "enabled", budget_tokens}`) and no effort. The
@@ -730,7 +777,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*(fable|mythos)-5[-.]1(?![0-9])",
+      ids: anthropicIdsOf(["claude-fable-5.1", "claude-mythos-5.1"], ANTHROPIC_SPELLING.any),
     },
     generation: {
       // Replayed thinking is bound to the conversation prefix on the 5.1 point releases (preserved thinking).
@@ -756,7 +803,7 @@ export const anthropicRows = [
   // A `tools` cell restates `parallel`: a sub-fact alone is refused at parse (the cell means "accepts tools[]").
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*(fable|mythos)-5[-.]2(?![0-9])",
+      ids: anthropicIdsOf(["claude-fable-5.2", "claude-mythos-5.2"], ANTHROPIC_SPELLING.any),
     },
     generation: {
       tools: {
@@ -786,7 +833,7 @@ export const anthropicRows = [
   // The direct API runs fast mode on these ids only; every other model answers `speed` with a 400.
   {
     match: {
-      model: "^(anthropic/)?claude[-/].*(opus-5([-.]5)?|fable-5[-.]2|mythos-5[-.]2)(?![-.]?[0-9])",
+      ids: anthropicIds(({ fastMode }) => fastMode, ANTHROPIC_SPELLING.any),
       provider: "anthropic",
       wire: WIRE.anthropicMessages,
     },
@@ -796,41 +843,31 @@ export const anthropicRows = [
       cite: 'https://platform.claude.com/docs/en/about-claude/pricing#fast-mode-pricing: fast mode is available for Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5 and Claude Opus 5; live claude-opus-5-5 speed fast -> 200 usage.speed "fast" (req_011ChkwzfUNwLQTDLx5MZXCy), claude-haiku-5-5 -> 400 "does not support the `speed` parameter" (req_011Chkwzh1eVHbzLQc7p9FTF), docs/law/anthropic-api-surface-replies.md',
     },
   },
-  // Every Claude id from 4.6 on takes a pinned region. The exclusion names the generations before 4.6, a set that cannot
-  // grow, so a new id keeps the user's residency choice instead of dropping it.
+  // Every Claude id from 4.6 on takes a pinned region, and the models before it are table keys that withdraw it, so a new
+  // id keeps the user's residency choice instead of dropping it.
   {
-    match: {
-      model: "^claude-(?!(instant|[123])([-.].*)?$|(opus|sonnet)-4([-.][015])?$|haiku-4[-.]5$)",
-      provider: "anthropic",
-      wire: WIRE.anthropicMessages,
-    },
+    match: { model: "^claude-", provider: "anthropic", wire: WIRE.anthropicMessages },
     generation: { inferenceGeo: true },
     evidence: {
       dated: "2026-12-07",
       cite: "docs/law/anthropic-api-surface.md, request fields: inference_geo defaults to the workspace's default_inference_geo, and models before Claude 4.6 answer 400. docs/law/anthropic-api-surface-replies.md, Probe capture: claude-haiku-5-5 inference_geo us -> 200 (req_011ChkwzhZ9FpKSz66AVNqwU); claude-haiku-4-5 -> 400 'does not support inference_geo' (req_011Chkwzo3YFNSZpaJthYSHA)",
     },
   },
-  // FAIL CLOSED for an unmeasured Claude id: every id outside UNCHECKED_GENERATIONS is prefix-bound. Without this
-  // row a later point release (opus-5-6, sonnet-5-6, fable-5-3) inherits its family row's adaptive thinking but no
-  // `prefixBound`, so a `conversation` carry replays thinking with no `drop_block` and a prefix edit is a 400.
-  // A new id measured to run no prefix check states `prefixBound: false` on its own row below this one.
   {
     match: {
-      model: `^(anthropic/)?claude[-/](?!${UNCHECKED_MODELS})`,
+      ids: anthropicIds(({ inferenceRegion }) => !inferenceRegion, ANTHROPIC_SPELLING.direct),
+      provider: "anthropic",
+      wire: WIRE.anthropicMessages,
     },
-    generation: {
-      reasoning: {
-        prefixBound: true,
-      },
-    },
+    generation: { inferenceGeo: false },
     evidence: {
-      dated: "2026-09-27",
-      cite: 'docs-derived, not live-probed (no post-2026-10-01 id exists to probe). Anthropic notice (support.claude.com article 16761192): "For models released after October 1, 2026, preserved thinking will apply to all API accounts". platform.claude.com/docs/en/build-with-claude/preserved-thinking (fetched 2026-09-27): "Claude Mythos 5.1 and models before Claude Fable 5.1 don\'t run the prefix check" (the UNCHECKED_GENERATIONS list), and "Models that don\'t run the prefix check accept the object and report only model-check drops, so one request body works across models", so drop_block on an id that turns out unchecked costs nothing on the direct wire',
+      dated: "2026-12-07",
+      cite: "docs/law/anthropic-api-surface.md, request fields: inference_geo defaults to the workspace's default_inference_geo, and models before Claude 4.6 answer 400. docs/law/anthropic-api-surface-replies.md, Probe capture: claude-haiku-5-5 inference_geo us -> 200 (req_011ChkwzhZ9FpKSz66AVNqwU); claude-haiku-4-5 -> 400 'does not support inference_geo' (req_011Chkwzo3YFNSZpaJthYSHA)",
     },
   },
   {
     match: {
-      model: `^(anthropic/)?claude[-/].*${OPUS_4_8}`,
+      ids: anthropicIdsOf(["claude-opus-4.8"], ANTHROPIC_SPELLING.any),
       wire: WIRE.agentSdk,
     },
     generation: {
@@ -865,7 +902,7 @@ export const anthropicRows = [
   // The Claude runtime cannot spell Sonnet 5.5's off: an off turn there clamps up instead of sending `disabled`.
   {
     match: {
-      model: SONNET_5_5,
+      ids: anthropicIdsOf(["claude-sonnet-5.5"], ANTHROPIC_SPELLING.any),
       wire: WIRE.agentSdk,
     },
     generation: {
@@ -910,7 +947,7 @@ export const anthropicRows = [
   // The models that take the stop list and refuse every other sampler, on every route that serves them: a router's
   // list that names temperature cannot grant it. The measured rows restate the direct wire's set with its receipts.
   {
-    match: { ids: anthropicIds(({ samplers }) => samplers !== "full-measured", ANTHROPIC_SPELLING.any) },
+    match: { ids: anthropicIds(({ samplers }) => samplers === "stop-measured" || samplers === "stop-stated", ANTHROPIC_SPELLING.any) },
     generation: {
       sampling: {
         stop: true,
@@ -1054,7 +1091,7 @@ export const anthropicRows = [
   // The Claude runtime builds its own requests and carries no prefill, so only the two request-building routes take it.
   {
     match: {
-      model: PREFILL_MODELS,
+      ids: anthropicIds(({ prefill }) => prefill, ANTHROPIC_SPELLING.any),
       provider: "anthropic",
       wire: WIRE.anthropicMessages,
     },
@@ -1070,7 +1107,7 @@ export const anthropicRows = [
   },
   {
     match: {
-      model: PREFILL_MODELS,
+      ids: anthropicIds(({ prefill }) => prefill, ANTHROPIC_SPELLING.any),
       provider: OPENROUTER_PROVIDER_ID,
     },
     generation: {
@@ -1102,7 +1139,7 @@ export const anthropicRows = [
     },
   },
   {
-    match: { model: HAIKU_5_5, provider: "anthropic", wire: WIRE.anthropicMessages },
+    match: { ids: anthropicIdsOf(["claude-haiku-5.5"], ANTHROPIC_SPELLING.any), provider: "anthropic", wire: WIRE.anthropicMessages },
     features: {
       pricing: {
         inputPerMTok: 0.1,
