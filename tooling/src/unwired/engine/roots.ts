@@ -7,6 +7,7 @@ import { existsSync, globSync, readFileSync } from "node:fs";
 import { dirname, join, matchesGlob, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
+import { PLUGIN_SURFACE } from "../../floor/shared-facts/plugin-surface.ts";
 import { PACKAGE_EFFECT_CLASS } from "../../package-effects/index.ts";
 
 // How a root module runs: in the shipped product, by an operator, as a consumer of production, as a published door
@@ -117,17 +118,17 @@ const list = (value: string | readonly string[] | undefined): readonly string[] 
 };
 
 class RootTable {
-  readonly #root: string;
+  readonly root: string;
   readonly modules = new Map<string, RootReason>();
   readonly exportsKept = new Map<string, RootReason>();
 
   constructor(root: string) {
-    this.#root = root;
+    this.root = root;
   }
 
-  glob(dir: string, pattern: string): readonly string[] {
-    return globSync(pattern, { cwd: dir })
-      .map((path) => relative(this.#root, resolve(dir, path)))
+  glob(dir: string, pattern: string, exclude: readonly string[] = []): readonly string[] {
+    return globSync(pattern, { cwd: dir, exclude })
+      .map((path) => relative(this.root, resolve(dir, path)))
       .filter((path) => CODE.test(path));
   }
 
@@ -156,6 +157,7 @@ export async function loadRoots(root: string): Promise<Roots> {
   for (const [name, workspace] of Object.entries(production.workspaces)) {
     workspaceRoots(root, table, { name, workspace, operators: knip.operators[name] ?? [], manifest: manifests.get(name), shipped: shipped.get(name) ?? NONE });
   }
+  pluginSurfaceRoots(table);
   const all = knipSchema.parse(knip.default({ production: false }));
   return {
     modules: table.modules,
@@ -201,6 +203,20 @@ function workspaceRoots(root: string, table: RootTable, { name, workspace, opera
     manifestRoots(root, table, { name, dir, workspace, consumerWorkspace, isConsumer, isOperator, manifest, shipped });
   }
   htmlRoots(root, table, name, dir);
+}
+
+// The published plugin surface is a door guests compile against and call from outside the tree: each of its modules
+// is a published root, and every export it declares is kept.
+const INSTALLED = ["**/node_modules/**", "**/dist/**"];
+
+function pluginSurfaceRoots(table: RootTable): void {
+  for (const entry of PLUGIN_SURFACE) {
+    for (const file of table.glob(table.root, `${entry.path}**/*`, INSTALLED)) {
+      const reason = { kind: "published", why: `published plugin surface ${entry.id}: ${entry.why}` } as const;
+      table.add(table.modules, file, reason);
+      table.add(table.exportsKept, file, reason);
+    }
+  }
 }
 
 // A workspace's index.html loads its module scripts in the browser: each one ships.

@@ -7,6 +7,7 @@
 // - A delete keeps only the declaration's own sites and its export sites, which go with it. An unexport also keeps the
 //   sites in its own file. Any other site the checker plans is a reader the review did not see.
 
+import { publishingEntry } from "../../../floor/shared-facts/plugin-surface.ts";
 import type { PlanReader } from "../../lib/plan.ts";
 import {
   memberAt,
@@ -29,6 +30,7 @@ export type Disposition = (typeof DISPOSITIONS)[number];
 /** Why a row stays as it is. */
 export const REFUSALS = [
   "not-an-export-row",
+  "published",
   "moved",
   "default-export",
   "not-exported",
@@ -198,6 +200,16 @@ function readersOf(row: Row, sites: readonly PlannedSite[]): readonly PlannedSit
 
 const refused = (row: Row, outcome: Refusal, detail: string): RowOutcome => ({ key: row.key, outcome, detail });
 
+// A row settled before any survey: a keep, and a row on the published plugin surface, which guests import and call
+// from outside the tree, where no review sees a reader.
+function settledRow(row: Row): RowOutcome | null {
+  if (row.disposition === "keep") {
+    return { key: row.key, outcome: APPLIED.keep, detail: "" };
+  }
+  const entry = publishingEntry(row.path);
+  return entry === null ? null : refused(row, "published", `${row.path} is on the published plugin surface (${entry.id}): ${entry.why}`);
+}
+
 // The checker's verdict on a row the survey found whole: refused, or the export sites that go with it.
 function judged(row: Row, target: TargetSites | undefined): { readonly refusal: RowOutcome } | { readonly exports: readonly PlannedSite[] } {
   if (target === undefined || target.control !== FOUND) {
@@ -241,8 +253,9 @@ export function joinRows(rows: readonly Row[], surveyed: ReadonlyMap<string, Sur
     if (row.name === null) {
       return refused(row, "not-an-export-row", "the key names no top-level declaration as <path>:<Name>");
     }
-    if (row.disposition === "keep") {
-      return { key: row.key, outcome: APPLIED.keep, detail: "" };
+    const settled = settledRow(row);
+    if (settled !== null) {
+      return settled;
     }
     const survey = surveyed.get(row.key);
     if (survey === undefined) {

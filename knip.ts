@@ -1,4 +1,5 @@
 import type { KnipConfig, KnipConfiguration } from "knip";
+import { PLUGIN_SURFACE } from "./tooling/src/floor/shared-facts/plugin-surface.ts";
 
 // The resolver owns public doors; Knip owns unused files, symbols and dependencies (D318).
 export const config = {
@@ -236,6 +237,21 @@ function patternList(patterns: string | readonly string[] | undefined): readonly
   return typeof patterns === "string" ? [patterns] : patterns;
 }
 
+// Guests compile against and call the published plugin surface from outside the tree, so no in-tree use judges what
+// it exports: each entry's exports are ignored in the deepest workspace that holds it.
+function publishSurface(workspaces: Record<string, WorkspaceConfig>): void {
+  for (const entry of PLUGIN_SURFACE) {
+    const name = Object.keys(workspaces)
+      .filter((held) => entry.path.startsWith(`${held}/`))
+      .toSorted((a, b) => b.length - a.length)[0];
+    const workspace = name === undefined ? undefined : workspaces[name];
+    if (name !== undefined && workspace !== undefined) {
+      const published = { [`${entry.path.slice(name.length + 1)}**`]: ["exports", "types"] } satisfies NonNullable<WorkspaceConfig["ignoreIssues"]>;
+      workspaces[name] = { ...workspace, ignoreIssues: { ...workspace.ignoreIssues, ...published } };
+    }
+  }
+}
+
 function configFor({ production = false, strict = false }: KnipModeArgs): KnipConfiguration {
   if (!(production || strict)) {
     return config;
@@ -262,6 +278,7 @@ function configFor({ production = false, strict = false }: KnipModeArgs): KnipCo
     }
     workspaces[name] = { ...workspace, ignoreIssues: { ...workspace.ignoreIssues, ...trusted } };
   }
+  publishSurface(workspaces);
   return { ...config, tags: [], includeEntryExports: true, ignoreExportsUsedInFile: true, workspaces };
 }
 

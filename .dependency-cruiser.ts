@@ -26,6 +26,7 @@ import { INFERENCE_AREAS, INFERENCE_TIERS } from "./tooling/src/floor/shared-fac
 import { GROUPING_DIRS } from "./tooling/src/floor/shared-facts/module-shapes.ts";
 import type { ServerTier } from "./tooling/src/floor/shared-facts/placement.ts";
 import { SERVER_TIERS } from "./tooling/src/floor/shared-facts/placement.ts";
+import { PLUGIN_SURFACE } from "./tooling/src/floor/shared-facts/plugin-surface.ts";
 import { BROWSER_TEST_SUFFIXES, TEST_KIND_DEFINITIONS, TEST_KIND_SUFFIXES } from "./tooling/src/floor/testing/test-kinds.ts";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -3537,12 +3538,13 @@ const HYGIENE = [
   },
   {
     name: "no-orphans",
-    comment: "Knip owns full liveness; showcase guest entries are consumed as source bytes by compilePluginDirectory.",
+    comment:
+      "Knip owns full liveness; guests reach the published plugin surface from outside the tree, and showcase guest entries are consumed as source bytes by compilePluginDirectory.",
     severity: "warn",
     from: {
       path: "^(?:packages|tooling)/",
       orphan: true,
-      pathNot: ["\\.d\\.ts$", "/index\\.ts$", "^packages/showcase-plugins/bundles/[^/]+/(main|ui|frame)\\.ts$"],
+      pathNot: ["\\.d\\.ts$", "/index\\.ts$", ...PLUGIN_SURFACE.map((entry) => `^${RegExp.escape(entry.path)}`)],
     },
     to: {},
   },

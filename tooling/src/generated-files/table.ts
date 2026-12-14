@@ -8,6 +8,7 @@
 // Out of the table, since no staged source can leave them stale: the corpus fixture (`pnpm corpus:publish` writes a new
 // directory), drizzle snapshots (generated on main only), and packages/default-content/embeddings.json, whose rows are
 // keyed by content hash, so a stale copy is a cache miss (packages/default-content/src/embeddings.ts).
+import { PLUGIN_CONTRACT, PLUGIN_SDK, SHOWCASE_BUNDLES } from "../floor/shared-facts/plugin-surface.ts";
 import type { CurrencyProof } from "./currency.ts";
 import { docIndexesCurrent } from "./currency.ts";
 
@@ -195,7 +196,7 @@ export const GENERATED_FILES: readonly GeneratedFileRow[] = [
       ...PLUGIN_REGISTRY_IMPORTS,
     ],
     // The skill set and the declaration files whose names every skill must cover.
-    reads: ["packages/plugin-sdk/skills/**", "packages/plugin-sdk/*.d.ts", LOCKFILE],
+    reads: [`${PLUGIN_SDK}skills/**`, `${PLUGIN_SDK}*.d.ts`, LOCKFILE],
     command: ["pnpm", "plugin:author-support"],
     freshness: "pnpm check:plugin-author-support",
   },
@@ -215,12 +216,13 @@ export const GENERATED_FILES: readonly GeneratedFileRow[] = [
     // The plugin contracts carry the entry names and the zip entry time the packer stamps, so they move the bytes.
     imports: [
       "tooling/src/plugin-author-showcase/**",
+      "tooling/src/floor/shared-facts/plugin-surface.ts",
       "packages/plugin-toolchain/src/**",
       "packages/showcase-plugins/src/**",
-      "packages/contracts/src/plugin/**",
+      `${PLUGIN_CONTRACT}**`,
     ],
     // The bundle sources and the SDK the toolchain compiles them against.
-    reads: ["packages/showcase-plugins/bundles/**", "packages/showcase-plugins/package.json", "packages/plugin-sdk/**", LOCKFILE],
+    reads: [`${SHOWCASE_BUNDLES}**`, "packages/showcase-plugins/package.json", `${PLUGIN_SDK}**`, LOCKFILE],
     command: ["pnpm", "--filter", "@orb/showcase-plugins", "build"],
     // The bundle bytes are the transpiled sources, the raw manifest, the assets and the plugin contracts above; the rest of
     // contracts and kit reach the compile only through manifest and registration validation.

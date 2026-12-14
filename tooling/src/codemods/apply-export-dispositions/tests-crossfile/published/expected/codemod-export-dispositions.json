@@ -1,0 +1,6 @@
+[
+  {
+    "key": "packages/contracts/src/plugin/guest.ts:guestOnly",
+    "disposition": "delete"
+  }
+]

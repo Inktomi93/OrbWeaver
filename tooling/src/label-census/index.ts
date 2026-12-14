@@ -60,6 +60,7 @@ import { dirname, join } from "node:path";
 import ts from "typescript";
 import { z } from "zod";
 import { execNicedSync } from "../floor/process/proc.ts";
+import { SHOWCASE_BUNDLES } from "../floor/shared-facts/plugin-surface.ts";
 import type { OracleJudgement } from "./judged-oracles.ts";
 import { JUDGED_ORACLES } from "./judged-oracles.ts";
 import type { SiteJudgement, SiteReason } from "./judged-sites.ts";
@@ -120,7 +121,7 @@ const GUEST_ROOT = "packages/showcase-plugins/";
 // The packages that render a name; a server, contracts or content template writes logs, paths and queries.
 const RENDERER_ROOTS = ["packages/client/", "packages/ui/"] as const;
 // Guest bundles build their markup as one string, so the text between tags is read from each string and template piece.
-const GUEST_GLOBS = ["packages/showcase-plugins/bundles/*.ts"] as const;
+const GUEST_GLOBS = [`${SHOWCASE_BUNDLES}*.ts`] as const;
 // Run over a decoded string piece, never over source text: a comparison such as `a > b && c < d` is no markup.
 const MARKUP_TEXT = />([^<>{}$]+)</gu;
 // Test files whose strings are the test's own content: stories, fixtures, the corpus and shared support.

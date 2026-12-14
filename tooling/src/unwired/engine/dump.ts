@@ -11,7 +11,7 @@ import { NO_ROLES, withRoles } from "./roles.ts";
 import type { BuildSession, GraphFacts, MemberRoles } from "./state.ts";
 
 /** The dump format this build writes and reads. Raise it with any change to {@link Graph}, {@link GraphFacts} or {@link KeptSites}. */
-export const GRAPH_DUMP_FORMAT = 24;
+export const GRAPH_DUMP_FORMAT = 25;
 
 /** Which role sites a build keeps: every site of a declaration under a prefix, every production member's, and the homes
  *  whose own sites only declare. */
@@ -76,6 +76,8 @@ const plainFacts = (facts: GraphFacts): GraphFacts => ({
   lostCauses: facts.lostCauses,
   libraryLandings: facts.libraryLandings,
   rowRefusals: facts.rowRefusals,
+  untiedGuestCalls: facts.untiedGuestCalls,
+  guestHandled: facts.guestHandled,
   productModules: facts.productModules,
 });
 

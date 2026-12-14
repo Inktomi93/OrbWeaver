@@ -41,6 +41,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all, SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
+import { publishingEntry } from "../../../floor/shared-facts/plugin-surface.ts";
 import type { LibraryNames } from "../../engine/library-names.ts";
 import { libraryNames } from "../../engine/library-names.ts";
 import type { NativeWorld } from "../../engine/native.ts";
@@ -171,6 +172,8 @@ export interface CodesReport {
   readonly scanned: number;
   readonly vocabularies: readonly CodeVocabulary[];
   readonly codes: readonly Code[];
+  /** Findings the published plugin surface declares: guests send and handle those codes outside the tree, so none is a row. */
+  readonly published: readonly string[];
   readonly unwired: readonly CodeFinding[];
   readonly deliberate: readonly (CodeFinding & DeliberateMark)[];
   /** Rows the review ledger gives a verdict, with it. */
@@ -1099,12 +1102,18 @@ export function* codesOf(
       const sites = (by: ReadonlyMap<string, ReadonlySet<string>>): readonly string[] => [...(by.get(memberSet(vocabulary)) ?? [])].sort();
       return judgeVocabulary(run, gathered, vocabulary, { sends: sites(sentBy), frames: sites(framedBy) }) ?? [];
     });
-  const findings = judged.flatMap((entry) => entry.findings);
+  const [published, findings] = Map.groupBy(
+    judged.flatMap((entry) => entry.findings),
+    (finding) => publishingEntry(finding.file) !== null,
+  )
+    .entries()
+    .reduce<[CodeFinding[], CodeFinding[]]>(([on, off], [guest, rows]) => (guest ? [[...on, ...rows], off] : [on, [...off, ...rows]]), [[], []]);
   log(`codes: vocabularies=${String(vocabularies.length)} code vocabularies=${String(judged.length)} reason carrier ${thrown === null ? "absent" : "read"}`);
   return {
     scanned: vocabularies.length,
     vocabularies: judged.map(({ vocabulary }) => vocabulary),
     codes: judged.flatMap((entry) => entry.codes),
+    published: published.map(({ key }) => key),
     ...splitScan(findings, "codes", judging),
     limits: CODE_LIMITS,
   };
