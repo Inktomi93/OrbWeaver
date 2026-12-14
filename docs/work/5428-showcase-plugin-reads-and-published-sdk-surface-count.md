@@ -13,15 +13,15 @@ plan: package-and-domain-layering
 
 ## What
 
-The unwired build now records reads in merged files outside the judged set, such as `packages/showcase-plugins/bundles/*/main.ts`, as reader-only role sites. `memberBucket` in `tooling/src/unwired/graph/analyse.ts` buckets on product roles only. A member that only a showcase bundle reads therefore stays `member-write-only`, with an outside-read note. Two readers disagree on plugin sources: brand-flow ranks them as non-production, and the graph counts plugin files as production through `isPluginProduction` in `tooling/src/unwired/plugin-surface.ts`.
+Owner ruling: anything a showcase plugin reads, and anything a published SDK reads or exposes, counts as a use. We build those surfaces for plugin makers, so a member can be unused inside the product and still needed. Today the unwired build records reads from `packages/showcase-plugins/bundles/*` as reader-only role sites. `memberBucket` in `tooling/src/unwired/graph/analyse.ts` counts only product roles, so a member that only a bundle reads stays `member-write-only`. brand-flow ranks plugin sources as non-production. The graph counts plugin files as production through `isPluginProduction` in `tooling/src/unwired/plugin-surface.ts`.
 
 ## Why
 
-A member read only by a shipped showcase bundle is reported as write-only, and the two tools give opposite answers on the same files.
+A member that a shipped showcase plugin reads, or that a published SDK keeps ready for plugin makers, is reported as unused or write-only. The two tools also disagree on the same files.
 
 ## Done when
 
-One recorded ruling says whether showcase bundle reads are product reads. `productReader` and brand-flow's production ranking both follow it, and a planted bundle-only read lands in the bucket the ruling names.
+Showcase bundle reads count as product reads (`productReader`). Every member the published SDK surface exposes counts as used. brand-flow ranks plugin sources as production. A planted bundle-only read and a planted SDK-only member each produce no unused or write-only row.
 
 ## Evidence
 
