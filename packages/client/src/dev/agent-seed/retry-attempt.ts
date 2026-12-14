@@ -2,6 +2,7 @@ import type { RpgRuleset } from "@orb/contracts/rpg";
 import { toError } from "@orb/kit/error-message";
 import type { ChatId } from "@orb/kit/ids";
 import type { OrbSeedHandle } from "#src/lib/agent-bridge-handles.ts";
+import { surfaceDeferredFailure } from "#src/lib/deferred-failure.ts";
 
 type SeedStep = () => Promise<void>;
 // What `__orb.seed.game` resolves with: the handle's own result, which snap and browser agents read.
@@ -47,10 +48,10 @@ export class GameSeedFlights {
     const result = Promise.withResolvers<GameSeedResult>();
     const flight = new GameSeedFlight(ruleset, title, result.promise);
     this.inFlight = flight;
-    void flight.promise.then(
-      () => this.release(flight),
-      () => this.release(flight),
-    );
+    // The caller awaits `flight.promise` and owns its failure; the slot frees once it settles either way.
+    Promise.allSettled([flight.promise])
+      .then(() => this.release(flight))
+      .catch(surfaceDeferredFailure);
     // feeds the deferred's resolve/reject, which settles `result.promise` — the same object as the returned `flight.promise` the caller awaits. Ends if `result`/`flight.promise` stop being the same object.
     void Promise.resolve().then(start).then(result.resolve, result.reject);
     return flight.promise;

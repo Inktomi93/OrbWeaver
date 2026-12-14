@@ -4,11 +4,11 @@
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
+import { CLIENT_SOURCE_ROOT, UI_SOURCE_ROOT } from "../../floor/shared-facts/react-roots.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import { posixPath } from "../syntax.ts";
 
-const UI_SCAN_ROOT = "packages/ui/src";
-const SCAN_ROOTS = ["packages/client/src", UI_SCAN_ROOT] as const;
+const SCAN_ROOTS = [CLIENT_SOURCE_ROOT, UI_SOURCE_ROOT] as const;
 
 const LAYERS = ["client", "ui"] as const;
 export type Layer = (typeof LAYERS)[number];
@@ -45,9 +45,9 @@ function parse(relative: string, text: string, kind: FileKind): ts.SourceFile | 
 }
 
 function sourcesUnder(root: string, scanRoot: string, kind: FileKind): readonly Source[] {
-  const layer: Layer = scanRoot.includes("client") ? "client" : "ui";
+  const layer: Layer = scanRoot === CLIENT_SOURCE_ROOT ? "client" : "ui";
   // The file is read by the name the glob returned; the inventory keys and orders it by its POSIX path.
-  return globSync(`${scanRoot}/**/*.${kind}`, { cwd: root })
+  return globSync(`${scanRoot}**/*.${kind}`, { cwd: root })
     .map((found) => ({ found, path: posixPath(found) }))
     .sort((a, b) => Number(a.path > b.path) - Number(a.path < b.path))
     .filter(({ path }) => !SKIPPED.test(path))
@@ -63,7 +63,7 @@ export function loadSources(root: string): readonly Source[] {
 
 /** The ui layer alone, which is everything the recipe tables are read from. */
 export function loadUiSources(root: string): readonly Source[] {
-  return FILE_KINDS.flatMap((kind) => sourcesUnder(root, UI_SCAN_ROOT, kind));
+  return FILE_KINDS.flatMap((kind) => sourcesUnder(root, UI_SOURCE_ROOT, kind));
 }
 
 export const lineOf = (sf: ts.SourceFile, node: ts.Node): number => editorLineOf(sf, node.getStart(sf));

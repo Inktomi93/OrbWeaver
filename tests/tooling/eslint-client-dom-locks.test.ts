@@ -310,9 +310,9 @@ test.for(CASES)("%s: %s", { timeout: 120_000 }, async ([rule, , source, path, co
   expect(await findings(rule, source, path)).toHaveLength(count);
 });
 
-test("the locks judge the client only, and the render read lock also judges @orb/ui", { timeout: 120_000 }, async () => {
+test("the locks judge the client, and the render read and class list locks also judge @orb/ui", { timeout: 120_000 }, async () => {
   const severity = async (rule: string, path: string): Promise<unknown> => levelOf((await resolvedConfig(eslint, join(ROOT, scopePath(path)))).rules[rule]);
-  for (const rule of [STYLE, LOOKUP, CLASS_LIST, SEALED]) {
+  for (const rule of [STYLE, LOOKUP, SEALED]) {
     expect(await severity(rule, UI), rule).toBeUndefined();
   }
   expect(await severity(LOOKUP, COMPONENT)).toBe(2);
@@ -321,6 +321,7 @@ test("the locks judge the client only, and the render read lock also judges @orb
   expect(await severity(CLASS_LIST, CLIENT_LIB)).toBe(2);
   expect(await severity(SEALED, CLIENT_LIB)).toBe(2);
   expect(await severity(RENDER_READ, UI)).toBe(2);
+  expect(await severity(CLASS_LIST, UI)).toBe(2);
 });
 
 test("an approved boundary call does not permit another lookup in its file", { timeout: 120_000 }, async () => {

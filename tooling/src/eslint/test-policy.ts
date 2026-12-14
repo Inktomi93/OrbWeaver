@@ -22,9 +22,6 @@ const leadingCallStatements = (calls: readonly string[]): string =>
 
 export const CT_SPEC_RESTRICTIONS = [
   {
-    id: "testid-typed-only-stories",
-  },
-  {
     id: "route-trpc-lifo-order",
     selectors: [
       {

@@ -4,6 +4,7 @@
 
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
+import { UI_SOURCE_ROOT, underRoot } from "../floor/shared-facts/react-roots.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { posixPath } from "./syntax.ts";
 
@@ -20,9 +21,6 @@ const APPEARANCE_NAME = /--appearance-[a-z0-9-]+|data-appearance-[a-z0-9-]+|(?<!
 // `motion-safe` is the negation of `motion-reduce`, which a two-arm resolved variant cannot express.
 const OS_ONLY_VARIANT = /(?<![\w-])(?:not-)?(motion-safe|motion-reduce|transparency-reduce|contrast-more)(?=:)/gu;
 const MOTION_SAFE = "motion-safe";
-
-// @orb/ui compiles without the client's resolved variants, so a ui file is pointed at the guarded sheet form instead.
-const UI_SOURCE = "/packages/ui/src/";
 
 function osOnlyMessage(name: string, osVariants: AppearanceVocabulary["osVariants"], inUi: boolean): string {
   const resolved = osVariants[name];
@@ -42,7 +40,8 @@ export function appearanceNameRule(vocabulary: AppearanceVocabulary): OrbRule {
   return {
     meta: { type: "problem", schema: [] },
     create(context: OrbRuleContext): RuleVisitor {
-      const inUi = posixPath(context.filename).includes(UI_SOURCE);
+      // @orb/ui compiles without the client's resolved variants, so a ui file is pointed at the guarded sheet form instead.
+      const inUi = underRoot(posixPath(context.filename), UI_SOURCE_ROOT);
       const check = (node: TSESTree.Node, text: string): void => {
         for (const match of text.matchAll(APPEARANCE_NAME)) {
           if (!known.has(match[0])) {

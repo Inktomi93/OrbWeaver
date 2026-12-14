@@ -3,6 +3,7 @@ import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 import ts from "typescript";
+import { UI_SOURCE_ROOT, underRoot } from "../floor/shared-facts/react-roots.ts";
 import type { TypeServices } from "./checker.ts";
 import { requireTypeServices } from "./checker.ts";
 import { lexicalVariable } from "./general.ts";
@@ -10,6 +11,7 @@ import {
   accessedName,
   constantInitializer,
   importedSymbol,
+  isObjectGlobal,
   isStyleMember,
   isValueWrapper,
   jsxProperties,
@@ -107,6 +109,8 @@ const RAW_STYLE_COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch|oklab|
 
 const RAW_STYLE_EASING = /\b(?:ease-in-out|ease-in|ease-out|ease|linear|cubic-bezier)(?![\w-])/u;
 const RAW_STYLE_HEX = /#[0-9a-fA-F]{3,8}\b/u;
+
+const CSS_TEXT = "cssText";
 
 const BARE_STYLE_NUMBER = /^-?\d+(?:\.\d+)?$/u;
 
@@ -234,7 +238,7 @@ function importedUiElement(context: OrbRuleContext, element: TSESTree.JSXOpening
   return (
     imported !== undefined &&
     (imported.source.startsWith("@orb/ui/") ||
-      (imported.source.startsWith(".") && posixPath(resolve(dirname(context.filename), imported.source)).includes("/packages/ui/src/")))
+      (imported.source.startsWith(".") && underRoot(posixPath(resolve(dirname(context.filename), imported.source)), UI_SOURCE_ROOT)))
   );
 }
 
@@ -255,6 +259,22 @@ export const offTokenInlineStyleRule: OrbRule = {
       }
     };
     const tokenBacked = (name: string | number | undefined): boolean => name !== undefined && TOKEN_BACKED_STYLE_PROPS.has(name as string);
+    // CSS text (`el.style.cssText = "padding: 7px"`) declares each property in its kebab spelling.
+    const judgeCssText = (node: TSESTree.Node, value: TSESTree.Node): void => {
+      const raw = styleTexts(context, value).some((text) =>
+        String(text.value)
+          .split(";")
+          .some((declaration) => {
+            const [property = "", ...rest] = declaration.split(":");
+            const name = property.trim().replaceAll(/-([a-z])/gu, (_, letter: string) => letter.toUpperCase());
+            return tokenBacked(name) && isRawStyleValue(name, rest.join(":"));
+          }),
+      );
+      if (raw && !reported.has(node)) {
+        reported.add(node);
+        context.report({ node, message: OFF_TOKEN_STYLE_MESSAGE });
+      }
+    };
     const judgeObject = (node: TSESTree.Node): void => {
       for (const property of staticObjectProperties(context, node)) {
         const name = staticKeyName(context, property);
@@ -296,8 +316,11 @@ export const offTokenInlineStyleRule: OrbRule = {
       "AssignmentExpression[operator='='][left.type='MemberExpression']": (
         assignment: TSESTree.AssignmentExpression & { left: TSESTree.MemberExpression },
       ): void => {
-        if (tokenBacked(accessedName(context, assignment.left)) && isStyleMember(context, assignment.left.object)) {
-          flagWhenRaw(assignment, assignment.right, accessedName(context, assignment.left) ?? "");
+        const name = accessedName(context, assignment.left);
+        if (tokenBacked(name) && isStyleMember(context, assignment.left.object)) {
+          flagWhenRaw(assignment, assignment.right, name ?? "");
+        } else if (name === CSS_TEXT && isStyleMember(context, assignment.left.object)) {
+          judgeCssText(assignment, assignment.right);
         }
       },
       "CallExpression[callee.type='MemberExpression']": (call: TSESTree.CallExpression & { callee: TSESTree.MemberExpression }): void => {
@@ -305,7 +328,14 @@ export const offTokenInlineStyleRule: OrbRule = {
         if (property !== undefined && editorThemeFactory(context, call.callee)) {
           judgeTheme(property);
         }
-        const setsStyle = accessedName(context, call.callee) === "setProperty" && isStyleMember(context, call.callee.object);
+        const method = accessedName(context, call.callee);
+        // `Object.assign(el.style, { ... })` writes each key as a style property.
+        if (method === "assign" && isObjectGlobal(context, call.callee.object) && property !== undefined && isStyleMember(context, property)) {
+          for (const source of call.arguments.slice(1)) {
+            judgeObject(source);
+          }
+        }
+        const setsStyle = method === "setProperty" && isStyleMember(context, call.callee.object);
         if (setsStyle && value !== undefined && tokenBacked(staticTextValue(context, property as TSESTree.Node))) {
           flagWhenRaw(call, value, String(staticTextValue(context, property as TSESTree.Node)));
         }

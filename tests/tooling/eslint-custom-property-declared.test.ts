@@ -80,6 +80,8 @@ test.for([
 test.for([
   ["a setProperty of a deleted property", 'document.documentElement.style.setProperty("--font-scale", "2");', "--font-scale"],
   ["a template-literal setProperty", "document.documentElement.style.setProperty(`--font-scale`, '2');", "--font-scale"],
+  ["a computed setProperty", 'document.documentElement.style["setProperty"]("--font-scale", "2");', "--font-scale"],
+  ["a template-keyed getPropertyValue", "document.documentElement.style[`getPropertyValue`]('--font-scale');", "--font-scale"],
   ["a getPropertyValue of a deleted property", 'export const A = getComputedStyle(document.body).getPropertyValue("--probe-gone");', "--probe-gone"],
   ["a stylesheet injected with a deleted property", 'export const A = ":root { --font-scale: 2 !important; }";', "--font-scale"],
 ] as const)("%s is refused in a CT", async ([, source, name]) => {

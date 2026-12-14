@@ -2752,13 +2752,13 @@ const PRINCIPAL_SCOPE = rootSources("@server", "@inference", "@workbench");
 
 // Hand-rolled DOM and style work in the client (docs/law/client-architecture-lockdown.md §0 and §4, motion-and-animation-guide.md §5.3).
 const CLIENT_DOM_LOCK_BLOCKS: FlatConfig.Config[] = [
-  { files: ["packages/client/src/**/*.{ts,tsx}"], rules: { "orb/no-static-style-prop": "error" } },
+  { files: [CLIENT_SRC], rules: { "orb/no-static-style-prop": "error", "orb/no-sealed-library-internals": "error" } },
   {
-    files: ["packages/client/src/**/*.{ts,tsx}"],
+    files: [CLIENT_SRC],
     rules: { "orb/no-dom-lookup-in-features": "error" },
   },
-  { files: ["packages/client/src/**/*.{ts,tsx}"], rules: { "orb/no-class-list-write": "error", "orb/no-sealed-library-internals": "error" } },
-  { files: ["packages/client/src/**/*.{ts,tsx}", "packages/ui/src/**/*.{ts,tsx}"], rules: { "orb/no-render-layout-read": "error" } },
+  { files: REACT_SOURCE, rules: { "orb/no-class-list-write": "error" } },
+  { files: REACT_SOURCE, rules: { "orb/no-render-layout-read": "error" } },
 ];
 
 export default [
@@ -2989,7 +2989,21 @@ export default [
       "orb/no-native-callback-narrowing": "error",
       "orb/no-floorless-control-in-wrap": "error",
       "orb/browser-no-node-globals": "error",
+      "orb/no-same-then-handlers": "error",
+      "orb/no-describing-tooltip-on-disabled-trigger": "error",
     },
+  },
+  {
+    files: rootSources("@client", "@ui"),
+    ignores: ["packages/ui/src/primitives/field/**"],
+    plugins: { orb: localPlugin },
+    rules: { "orb/no-field-state-variant": "error" },
+  },
+  {
+    files: rootSources("@client", "@ui"),
+    ignores: homes("packages/client/src/data/trpc.ts", "packages/client/src/data/stream/post-event-source.ts"),
+    plugins: { orb: localPlugin },
+    rules: { "orb/event-source-home": "error" },
   },
   {
     // The packages the client bundle ships; plugin bundles run in the WASM sandbox, not the browser's main realm.
@@ -3141,6 +3155,7 @@ export default [
     rules: { "orb/no-direct-row-reads": "error" },
   },
   {
+    // A nested files entry matches only when every glob in it matches: an authored source that is a context.ts.
     files: AUTHORED_SRC.map((glob) => [glob, "**/context.ts"]),
     plugins: { orb: localPlugin },
     rules: { "orb/no-context-returntype": "error" },

@@ -5,7 +5,7 @@ import { stringsIn } from "./browser-support-classes.ts";
 import { contextDirectArgument, contextLiteral } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext, Source } from "./syntax.ts";
 import { restrictionRule } from "./syntax.ts";
-import { CLIENT_CONTEXT_RESTRICTIONS, STATE_FILES_SELECTORS, STATE_MINT, STATE_MINT_NAMES } from "./ui-policy.ts";
+import { REGISTER_API_MESSAGE, REGISTER_API_SELECTORS, STATE_FILES_SELECTORS, STATE_MINT, STATE_MINT_NAMES } from "./ui-policy.ts";
 
 const REGISTRY_CONTEXT_MESSAGE =
   "A createContext typed over a registry belongs in the createRegistryContext mint (packages/client/src/lib/create-registry-context.tsx); a hand-rolled context, hook and provider trio drifts from the one shape.";
@@ -279,15 +279,87 @@ export function baseUiBindings(program: TSESTree.Program): { local: string; expo
 export const registerApiRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
-    const entry = CLIENT_CONTEXT_RESTRICTIONS.find(({ id }) => id === "no-mutating-register-api");
     return {
-      ...restrictionRule(entry as (typeof CLIENT_CONTEXT_RESTRICTIONS)[number]).create(context),
+      ...restrictionRule({ selectors: REGISTER_API_SELECTORS }).create(context),
       "VariableDeclarator[id.type='Identifier'][id.name='register']:exit"(node: TSESTree.VariableDeclarator): void {
         if (
           (node.init?.type === AST_NODE_TYPES.ArrowFunctionExpression || node.init?.type === AST_NODE_TYPES.FunctionExpression) &&
           (context.sourceCode.getTokenBefore(node.init) as TSESTree.Token).value === "="
         ) {
-          context.report({ node: node.id, message: "Export definition values for door assembly, not a mutating register API." });
+          context.report({ node: node.id, message: REGISTER_API_MESSAGE });
+        }
+      },
+    };
+  },
+};
+
+const TOOLTIP = "Tooltip";
+const TOOLTIP_TRIGGER = "TooltipTrigger";
+const DISABLED_ATTRIBUTES = new Set(["disabled", "aria-disabled"]);
+
+function jsxAttribute(element: TSESTree.JSXOpeningElement, name: string): TSESTree.JSXAttribute | undefined {
+  return element.attributes.find(
+    (attribute): attribute is TSESTree.JSXAttribute => attribute.type === AST_NODE_TYPES.JSXAttribute && attribute.name.name === name,
+  );
+}
+
+// `disabled={false}` states the enabled default; any other value disables the trigger on some render.
+function literalFalse(attribute: TSESTree.JSXAttribute): boolean {
+  const value = attribute.value?.type === AST_NODE_TYPES.JSXExpressionContainer ? attribute.value.expression : attribute.value;
+  return value?.type === AST_NODE_TYPES.Literal && value.value === false;
+}
+
+// The trigger element, the element its `render` prop hands it, and that element's own `render`, to any depth.
+function disablesTrigger(element: TSESTree.JSXElement): boolean {
+  const opening = element.openingElement;
+  if (
+    opening.attributes.some(
+      (attribute) =>
+        attribute.type === AST_NODE_TYPES.JSXAttribute &&
+        attribute.name.type === AST_NODE_TYPES.JSXIdentifier &&
+        DISABLED_ATTRIBUTES.has(attribute.name.name) &&
+        !literalFalse(attribute),
+    )
+  ) {
+    return true;
+  }
+  const rendered = jsxAttribute(opening, "render")?.value;
+  const renderedElement = rendered?.type === AST_NODE_TYPES.JSXExpressionContainer ? rendered.expression : rendered;
+  if (renderedElement?.type === AST_NODE_TYPES.JSXElement && disablesTrigger(renderedElement)) {
+    return true;
+  }
+  return element.children.some((child) => child.type === AST_NODE_TYPES.JSXElement && disablesTrigger(child));
+}
+
+function jsxName(element: TSESTree.JSXOpeningElement): string | undefined {
+  return element.name.type === AST_NODE_TYPES.JSXIdentifier ? element.name.name : undefined;
+}
+
+function triggersIn(node: TSESTree.JSXElement): TSESTree.JSXElement[] {
+  return node.children.flatMap((child) => {
+    if (child.type !== AST_NODE_TYPES.JSXElement) {
+      return [];
+    }
+    return jsxName(child.openingElement) === TOOLTIP_TRIGGER ? [child] : triggersIn(child);
+  });
+}
+
+/** A describing tooltip around a disabled trigger: the reason belongs in `aria-describedby` with visible copy. */
+export const disabledTriggerTooltipRule: OrbRule = {
+  meta: { type: "problem", schema: [] },
+  create(context: OrbRuleContext): RuleVisitor {
+    return {
+      ["JSXElement"](node: TSESTree.JSXElement): void {
+        const describes = jsxAttribute(node.openingElement, "describesTrigger");
+        if (jsxName(node.openingElement) !== TOOLTIP || (describes !== undefined && literalFalse(describes))) {
+          return;
+        }
+        for (const trigger of triggersIn(node).filter(disablesTrigger)) {
+          context.report({
+            node: trigger.openingElement,
+            message:
+              "A describing tooltip around a disabled trigger: explain the disabled state with `aria-describedby` and visible copy. A name-only tooltip (`describesTrigger={false}`) may stay, with `data-disabled:pointer-events-auto` on the trigger.",
+          });
         }
       },
     };

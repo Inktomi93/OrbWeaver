@@ -1,6 +1,4 @@
 // infra/plugin-host/broker-entry — inherited parent channel and physical Worker owner.
-// ASSUMES(single-replica): these maps own live Workers inside one broker; a multi-replica replacement is a
-// DB-backed runtime lease and command queue, while each Worker remains owned by exactly one broker process.
 //
 // A STUCK WORKER ENDS ALONE (D347). One native call or one interrupt poll period has a length the guest picks, so the
 // guest-CPU window cannot end it, and nothing in that Worker's thread runs until it returns. The broker's thread
@@ -140,6 +138,8 @@ type PendingBridge =
   | { readonly kind: "async"; readonly runtimeId: string; readonly worker: Worker }
   | { readonly kind: "sync"; readonly runtimeId: string; readonly control: Int32Array; readonly result: Uint8Array; readonly timer: NodeJS.Timeout };
 
+// ASSUMES(single-replica): these maps own live Workers inside one broker; a multi-replica replacement is a
+// DB-backed runtime lease and command queue, while each Worker remains owned by exactly one broker process.
 const runtimes = new Map<string, Runtime>();
 const shares = new PluginIpcShares();
 // What still keeps a runtime's share from the next runtime: its Worker, until it exits and can send nothing more, and
@@ -147,6 +147,7 @@ const shares = new PluginIpcShares();
 // share has crossed every hop, and the next holder inherits no bytes (D348).
 const SHARE_HOLDERS = ["worker", "parent"] as const;
 type ShareHolder = (typeof SHARE_HOLDERS)[number];
+// ASSUMES(single-replica): as `runtimes`.
 const shareHolds = new Map<string, Set<ShareHolder>>();
 
 function dropShareHold(runtimeId: string, holder: ShareHolder): void {
@@ -160,6 +161,7 @@ function dropShareHold(runtimeId: string, holder: ShareHolder): void {
     shares.release(runtimeId);
   }
 }
+// ASSUMES(single-replica): as `runtimes`.
 const pendingBridge = new Map<string, PendingBridge>();
 let physicalWorkerCount = 0;
 let peakPhysicalWorkers = 0;

@@ -1,11 +1,6 @@
 // The per-request Hono middleware. Assigns/echoes X-Request-Id, opens the request-root tracing span (the
 // parent for every downstream span), binds the request-scoped logger, and logs one structured `request`
 // line + records the request ring. Skips /api/_debug/* so introspection traffic doesn't evict real traces.
-//
-// ASSUMES(single-replica): `OBSERVED` holds THIS process's live Hono contexts, and a context never leaves
-// the process that built it — there is no cross-replica question to answer and therefore no DB-backed
-// replacement seam to name (unlike the rings it feeds, whose replica scope `rings.ts` declares). The
-// entries are request-lifetime and collected with the context.
 
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
@@ -27,6 +22,10 @@ const INTERNAL_ERROR_TEXT = "Internal Server Error";
 // It is the discriminator `observabilityErrorHandler` needs: a throw from a middleware mounted ABOVE this
 // one never reaches the scope, the span or the ring, and "no active span" alone cannot say so (the
 // /api/_debug/* skip below also has none, deliberately).
+// ASSUMES(single-replica): `OBSERVED` holds THIS process's live Hono contexts, and a context never leaves
+// the process that built it — there is no cross-replica question to answer and therefore no DB-backed
+// replacement seam to name (unlike the rings it feeds, whose replica scope `rings.ts` declares). The
+// entries are request-lifetime and collected with the context.
 const OBSERVED = new WeakSet<object>();
 
 // Caps reuse-from-header to 128 chars + a conservative charset so a client can't inject log-line content

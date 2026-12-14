@@ -1,6 +1,4 @@
 // infra/plugin-host/worker-runtime — one isolated guest runtime and its broker bridge.
-// ASSUMES(single-replica): pending calls are promises owned by this Worker; multi-replica coordination belongs
-// at the broker's DB-backed runtime lease and command queue, never inside a Worker-local promise table.
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import process from "node:process";
@@ -97,6 +95,8 @@ interface PendingBridgeCall {
   readonly reject: (error: Error) => void;
   unsubscribe?: () => void;
 }
+// ASSUMES(single-replica): pending calls are promises owned by this Worker; multi-replica coordination belongs
+// at the broker's DB-backed runtime lease and command queue, never inside a Worker-local promise table.
 const pending = new Map<string, PendingBridgeCall>();
 
 // A command authority stays live in the parent until this Worker can no longer post a bridge call under it:
@@ -116,9 +116,11 @@ interface AuthorityLease {
   /** The rule-cascade depth the command runs at, which every child write posted under its authority stamps + 1. */
   automationDepth: number;
 }
+// ASSUMES(single-replica): as `pending`.
 const authorityLeases = new Map<string, AuthorityLease>();
 // Each running or queued invoke or snippet command's cancel, keyed by command id: its caller's `cancel-command` ends that
 // invocation in the sandbox, or refuses it before the guest is touched when it is still queued behind another.
+// ASSUMES(single-replica): as `pending`.
 const commandCancels = new Map<string, AbortController>();
 
 function post(message: WorkerBrokerMessage): void {

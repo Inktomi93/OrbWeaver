@@ -43,8 +43,10 @@ export interface ComposerSendControlProps {
 export function ComposerSendControl(props: ComposerSendControlProps): ReactElement {
   const ownReasonId = useId();
   if (props.showStop) {
+    // The tooltip is the name's visible twin, so it names the trigger and describes nothing; it stays reachable
+    // while the control is disabled by stopping.
     return (
-      <Tooltip>
+      <Tooltip describesTrigger={false}>
         <TooltipTrigger
           render={
             <GlyphButton
@@ -53,6 +55,7 @@ export function ComposerSendControl(props: ComposerSendControlProps): ReactEleme
               glyph="lg"
               loading={props.stopping}
               disabled={props.stopping}
+              explainsDisabled={true}
               aria-label={props.stopping ? CHAT_STOPPING_NAME : CHAT_STOP_NAME}
               onClick={props.onStop}
               shape="pill"

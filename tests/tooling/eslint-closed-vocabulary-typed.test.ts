@@ -1,7 +1,9 @@
 // `orb/closed-vocabulary` through the repository's resolved config: a kind, status or role projection that copies a
 // closed string-literal union into a plain `string` slot is refused; a slot typed by the source vocabulary passes. The
 // lookup-table, loose-read, absorbing-branch and hand-predicate shapes are refused beside the forms that keep the
-// vocabulary.
+// vocabulary. The fix cases run the rule's autofixes, the mechanical edits the fixes module builds.
+// @subject tooling/src/eslint/closed-vocabulary.ts
+// @subject tooling/src/eslint/closed-vocabulary-fixes.ts
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";

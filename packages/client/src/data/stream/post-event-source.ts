@@ -9,7 +9,7 @@ import { parseJsonText } from "@orb/kit/json";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock } from "@orb/kit/time";
 import { MS_PER_SECOND } from "@orb/kit/time";
-import { timeLib } from "#lib";
+import { surfaceDeferredFailure, timeLib } from "#lib";
 
 /** The reconnect delay before the stream sends a `retry:` field, near what browsers use natively. */
 const DEFAULT_RETRY_MS = 3000;
@@ -196,11 +196,11 @@ export class PostEventSource extends EventTarget {
     };
     this.#attempt = attempt;
     this.#cancelReconnect = null;
-    // both arms call #scheduleReconnect, which dispatches an `error` event on each retry and `#fail`'s StreamFailureEvent once retries are spent or reconnect is off; tRPC's subscription link reads that error. Ends if #scheduleReconnect stops dispatching them.
-    this.#connect(attempt).then(
-      () => this.#scheduleReconnect(attempt),
-      () => this.#scheduleReconnect(attempt),
-    );
+    // A settled attempt reconnects either way: #scheduleReconnect dispatches an `error` event on each retry and `#fail`'s
+    // StreamFailureEvent once retries are spent or reconnect is off, and tRPC's subscription link reads that error.
+    Promise.allSettled([this.#connect(attempt)])
+      .then(() => this.#scheduleReconnect(attempt))
+      .catch(surfaceDeferredFailure);
   }
 
   #owns(attempt: ConnectionAttempt): boolean {

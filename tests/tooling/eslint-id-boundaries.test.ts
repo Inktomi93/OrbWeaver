@@ -244,6 +244,17 @@ rows(SANDBOX_WIRE_ID, SERVER, [["the rule judges only the plugin contracts", "ex
 const ROW_TYPE = "interface Row { readonly id: string }\n";
 
 rows(WIRE_JSON, CLIENT, [
+  [
+    "an annotated binding of the body",
+    `${ROW_TYPE}export async function read(res: Response): Promise<Row> {\n  const body: Row = await res.json();\n  return body;\n}\n`,
+    1,
+  ],
+  ["an angle-bracket cast of the body", `${ROW_TYPE}export async function read(res: Response): Promise<Row> {\n  return <Row>await res.json();\n}\n`, 1],
+  [
+    "a body bound as unknown",
+    `${ROW_TYPE}export async function read(res: Response): Promise<unknown> {\n  const body: unknown = await res.json();\n  return body;\n}\n`,
+    0,
+  ],
   ["an awaited body cast to a hand-spelled shape", `${ROW_TYPE}export const read = async (res: Response): Promise<Row> => (await res.json()) as Row;\n`, 1],
   ["a satisfies over the body", `${ROW_TYPE}export const read = async (res: Response) => (await res.json()) satisfies Row;\n`, 1],
   ["an unawaited Promise cast", `${ROW_TYPE}export const read = (res: Response): Promise<Row> => res.json() as Promise<Row>;\n`, 1],

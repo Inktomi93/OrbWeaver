@@ -91,6 +91,12 @@ export function accessedName(context: OrbRuleContext, member: TSESTree.MemberExp
   return spelledName(staticTextValue(context, property));
 }
 
+/** The `Object` global, bare or read off `globalThis`. */
+export const isObjectGlobal = (context: OrbRuleContext, node: TSESTree.Node): boolean =>
+  node.type === AST_NODE_TYPES.MemberExpression
+    ? node.object.type === AST_NODE_TYPES.Identifier && node.object.name === "globalThis" && accessedName(context, node) === "Object"
+    : node.type === AST_NODE_TYPES.Identifier && node.name === "Object";
+
 export function isStyleMember(context: OrbRuleContext, node: TSESTree.Node): boolean {
   const member = unwrapTsValue(node);
   return member.type === AST_NODE_TYPES.MemberExpression && accessedName(context, member) === "style";

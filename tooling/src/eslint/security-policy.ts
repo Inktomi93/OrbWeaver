@@ -739,15 +739,6 @@ export const SERVER_SCOPE_RESTRICTIONS = [
 
 export const AMBIENT_GLOBAL_RESTRICTIONS = [
   {
-    id: "no-raw-egress",
-  },
-  {
-    id: "no-raw-http-client",
-  },
-  {
-    id: "sole-env-reader",
-  },
-  {
     id: "scrubber-home",
     selectors: [
       {
