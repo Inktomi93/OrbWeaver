@@ -6,10 +6,10 @@
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentSdkModel, ModelCatalogEntry } from "@orb/contracts/inference";
-import { modelIdSchema, WIRE } from "@orb/contracts/inference";
+import { agentSdkModelSchema, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
-import { bareCatalogEntry, createWitnessLog } from "#backends/wire";
-import type { AgentSdkChatRequest, Backend, ChatResult, Resolved, ScrubbedVerifyAuth, StructuredRequest, SummarizeRequest } from "#contract";
+import { bareCatalogEntry, createWitnessLog, decodeRows, reportSkipped } from "#backends/wire";
+import type { AgentSdkChatRequest, Backend, ChatResult, ListReportSink, Resolved, ScrubbedVerifyAuth, StructuredRequest, SummarizeRequest } from "#contract";
 import type { SpawnIdentity } from "#src/contract/runtime.ts";
 import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { imageNormalizerFor } from "#src/plan/media.ts";
@@ -21,13 +21,17 @@ import { createAgentSdkLog } from "./log.ts";
 import { runChatTurn } from "./runner.ts";
 import { SessionCache } from "./session/index.ts";
 
-/** A daemon catalog row as a catalog entry: the alias, its display name and the daemon's own description of it. Nothing
- *  else about the model is known here. A row whose alias is blank names no model and yields none. */
-export function agentSdkCatalogEntry(row: AgentSdkModel): ModelCatalogEntry[] {
-  const alias = modelIdSchema.safeParse(row.alias);
-  return alias.success
-    ? [bareCatalogEntry({ id: alias.data, name: row.displayName, ...(row.description.length === 0 ? {} : { description: row.description }) })]
-    : [];
+// A daemon row the catalog can list: one whose alias names a model.
+const listedAgentSdkModelSchema = agentSdkModelSchema.extend({ alias: modelIdSchema });
+
+/** The daemon's catalog rows as catalog entries: each alias, its display name and the daemon's own description of it.
+ *  Nothing else about a model is known here. A row whose alias names no model is skipped and reported on `door`. */
+export function agentSdkCatalogEntries(rows: readonly AgentSdkModel[], door: ListReportSink & { readonly label: string }): ModelCatalogEntry[] {
+  const { rows: listed, skipped } = decodeRows(rows, listedAgentSdkModelSchema);
+  reportSkipped(door, door.label, rows.length, skipped);
+  return listed.map((row) =>
+    bareCatalogEntry({ id: row.alias, name: row.displayName, ...(row.description.length === 0 ? {} : { description: row.description }) }),
+  );
 }
 
 export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBackend {

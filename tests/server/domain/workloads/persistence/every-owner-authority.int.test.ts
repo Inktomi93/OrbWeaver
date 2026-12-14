@@ -6,6 +6,7 @@
 // @subject packages/server/src/domain/discovery/persistence/card-reads.ts
 
 import { createCharacterSchema } from "@orb/contracts/character";
+import { DEFAULT_MEMORY_DEFAULTS } from "@orb/contracts/settings";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import { characterEmbeddings, characterSummaries, characters, embedGenerations, themeClusters, workloads } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
@@ -207,7 +208,8 @@ test("theme estimates use the same seeded clustering as real owned execution wit
     summarizeConnectionId: connections.text.id,
   });
   const caller = await root.internalCallerFor(owner.userId);
-  for (let index = 0; index < 16; index += 1) {
+  // A block of new messages completes at least one new digest block, wherever the corpus left the open one.
+  for (let index = 0; index < DEFAULT_MEMORY_DEFAULTS.blockSize; index += 1) {
     await caller.chat.commitMessage({
       chatId: recall.chatId,
       timeZone: UTC_TIME_ZONE,

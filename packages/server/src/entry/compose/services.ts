@@ -175,7 +175,7 @@ import { createExtractText, EXTRACTOR_VERSIONS } from "#infra/extraction";
 import { createImageAdapter } from "#infra/image";
 import { createVideoPreparer } from "#infra/media";
 import type { ScopedEgress } from "#infra/network";
-import { createScopedEgress } from "#infra/network";
+import { createScopedEgress, SHUTDOWN_DRAIN_MS } from "#infra/network";
 import { createCas, createEnvFileEditor, createUserRuntimeDirs, createVariantCache } from "#infra/storage";
 import type { BackgroundWork } from "#infra/tasks";
 import { createBackgroundWork } from "#infra/tasks";
@@ -272,6 +272,9 @@ function inferenceSpanOf(deps: ServicesDeps): InferenceDeps["span"] {
   );
 }
 
+// The warn line a shutdown writes for detached work it stopped waiting on.
+const SHUTDOWN_ABANDONED_WORK = "compose: shutdown left detached work running past the drain deadline";
+
 // The kernel's verdict for each global action, so a role-gated catalog row asks exactly what that action's doors ask.
 const GLOBAL_ACTION_VERDICTS = { admin: isAdmin, owner: isOwner } as const satisfies Record<GlobalAction, typeof isAdmin>;
 
@@ -315,17 +318,22 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   let jobsLifetime: ServiceJobs | undefined;
   let stopAutomationWatcher: (() => void) | undefined;
   construction.defer(async () => {
-    // Detached work, such as a sign-in's queued seeds, runs on the domains below, so it settles before any of them
-    // closes; cancellation has already run, so work that heeds the signal ends early.
-    await background.settle();
-    const results = await Promise.allSettled([
+    // These closes cut work that ignores the cancel signal: chat marks each live turn cut by the shutdown, so a reply
+    // keeps its streamed text (D332), and local-light rejects a pending model load. They run before the settle below.
+    const cut = await Promise.allSettled([
       jobsLifetime?.[Symbol.asyncDispose](),
       chatLifetime?.[Symbol.asyncDispose](),
       rpgLifetime?.[Symbol.asyncDispose](),
-      pluginLifetime?.[Symbol.asyncDispose](),
       localLightLifetime?.close(),
       agentSdkLifetime?.settle(),
     ]);
+    // Detached work, such as a sign-in's queued seeds, runs on the plugin lifecycle, so it settles before that closes.
+    // The wait has the HTTP drain's deadline; work still running past it ignored cancellation and is left behind.
+    const abandoned = await background.settleWithin(timers.timeoutUnref, SHUTDOWN_DRAIN_MS);
+    if (abandoned.length > 0) {
+      deps.logger.warn({ abandoned }, SHUTDOWN_ABANDONED_WORK);
+    }
+    const results = [...cut, ...(await Promise.allSettled([pluginLifetime?.[Symbol.asyncDispose]()]))];
     const failures: Error[] = [];
     for (const result of results) {
       if (result.status === "rejected") {
