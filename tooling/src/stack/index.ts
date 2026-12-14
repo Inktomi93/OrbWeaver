@@ -4,6 +4,7 @@ import type { doDevStatus as DoDevStatus } from "./ops/dev-status.ts";
 import type { doDevUp as DoDevUp } from "./ops/dev-up.ts";
 import type { runFixture as RunFixture } from "./ops/fixture.ts";
 import type { runStackProd as RunStackProd } from "./ops/prod.ts";
+import type { doDown as DoDown } from "./ops/prod-down.ts";
 import type { runStack as RunStack } from "./ops/run.ts";
 import type { probeServedTransform as ProbeServedTransform, runServedProbe as RunServedProbe } from "./ops/served-probe.ts";
 import type { runStart as RunStart } from "./ops/start.ts";
@@ -140,6 +141,7 @@ export {
   servedCarriesDiskBytes,
   valueExportNames,
 } from "./lib/verdicts.ts";
+export type { DevPortDeps } from "./ops/dev-down.ts";
 export { runSetup } from "./ops/setup.ts";
 
 // The commands below load on first call, not with the index: the snap CLI imports this index for its port and fixture
@@ -153,6 +155,9 @@ export async function doDevStatus(...args: Parameters<typeof DoDevStatus>): Retu
 }
 export async function doDevUp(...args: Parameters<typeof DoDevUp>): ReturnType<typeof DoDevUp> {
   return await (await import("./ops/dev-up.ts")).doDevUp(...args);
+}
+export async function doDown(...args: Parameters<typeof DoDown>): ReturnType<typeof DoDown> {
+  return await (await import("./ops/prod-down.ts")).doDown(...args);
 }
 export async function runFixture(...args: Parameters<typeof RunFixture>): ReturnType<typeof RunFixture> {
   return await (await import("./ops/fixture.ts")).runFixture(...args);

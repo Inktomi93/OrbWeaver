@@ -1,7 +1,7 @@
 import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { newestSourceEntries } from "../../../../tooling/src/stack/lib/source-scan.ts";
+import { newestSourceEntries } from "../../../../tooling/src/stack/index.ts";
 
 test("an unreadable source directory fails loud instead of fabricating a partial newest-source time", ({ scratch }) => {
   const readable = join(scratch, "readable.ts");
