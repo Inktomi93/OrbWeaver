@@ -52,7 +52,7 @@ A component handed on through a dynamic import's namespace, as `lazy(() => impor
 
 ## One engine
 
-tooling/src/unwired/graph/ is the one core (D357). Every verb is a query over one graph build of the merged program, and the ports census is the one unwired module on TypeScript 6. The optional-pair inventory `pnpm brand-flow` reports is a graph query too (tooling/src/unwired/graph/optional-pairs.ts). Its fields are the graph's optional member declarations and its writes are the graph's role sites. Production there is product source plus the plugin author and SDK sources the author programs hold. The graph does not walk a bundle, so the query reads a bundle's constructions itself, and a bundle that sets both fields cancels a pair.
+tooling/src/unwired/graph/ is the one core (D357). Every verb is a query over one graph build of the merged program, and the ports census is the one unwired module on TypeScript 6. The optional-pair inventory the brand-flow report lists is a graph query too (tooling/src/unwired/graph/optional-pairs.ts). Its fields are the graph's optional member declarations and its writes are the graph's role sites. Production there is product source plus the plugin author and SDK sources the author programs hold. The graph does not walk a bundle, so the query reads a bundle's constructions itself, and a bundle that sets both fields cancels a pair.
 
 ## One pass for the member scan
 
@@ -127,7 +127,7 @@ A key it cannot place is `unresolved` and reports in its own list. A key that la
 
 ## Error codes nothing throws or handles
 
-`pnpm unwired codes` lists each error and refusal code from the closed code vocabularies in `packages/contracts` with its throw sites, its wire crossing and its client handlers. `CODE_LIMITS` in `tooling/src/unwired/graph/codes.ts` is the one list of what it cannot see.
+The `codes` scan of `pnpm unwired all` lists each error and refusal code from the closed code vocabularies in `packages/contracts` with its throw sites, its wire crossing and its client handlers. `CODE_LIMITS` in `tooling/src/unwired/graph/codes.ts` is the one list of what it cannot see.
 
 - A vocabulary holds codes when production hands a member to the code parameter that `domainReason` in `packages/server/src/transport/trpc/error-mapping.ts` reads, or when a refusal field of a tRPC answer or an HTTP route's JSON body is typed by it.
 - A member is thrown when the code parameter's value comes from it. A helper argument counts only when it names one parameter, so `tag(code, level)` makes neither a code.

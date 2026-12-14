@@ -150,7 +150,7 @@ function plainAliasOf(checker: ts.TypeChecker, name: ts.Node): boolean {
   );
 }
 
-// A trailing-word match guesses (a foreign `providerMessageId` is no `MessageId`), so pnpm brand-flow reports it and the rule does not.
+// A trailing-word match guesses (a foreign `providerMessageId` is no `MessageId`), so the brand-flow lens reports it and the rule does not.
 const ENFORCED_MATCHES: ReadonlySet<NameMatch["match"]> = new Set<NameMatch["match"]>(["exact", "qualified", "alias"]);
 
 // `any` and `never` are assignable to every brand, so neither counts as one.
@@ -503,7 +503,7 @@ export const rawIdRule: OrbRule = {
       const declaration = toTs.get(node).parent;
       const named = table.brandOf(name);
       // The name picks the declarations the rule judges; the type names the brand they hold, or clears a library's
-      // handle. A string no name claims is left to `pnpm brand-flow`: a comparator's `a` fed a brand is no id slot.
+      // handle. A string no name claims is left to the brand-flow lens: a comparator's `a` fed a brand is no id slot.
       if (named === null || !ENFORCED_MATCHES.has(named.match) || !visible.has(named.brand)) {
         return;
       }

@@ -59,14 +59,13 @@ test("an unprofiled scan still records its cost, with no compiler totals", { tim
 // the ask that took the most.
 test("--heartbeat beats inside the dom scan's synchronous batch and leaves the CPU profile on disk", { timeout: 120_000 }, async ({ plantedTree, scratch }) => {
   const root = await plantedTree(hookedLensTree(0));
-  const out = join(scratch, "dom.json");
   let written = "";
   const write = vi.spyOn(process.stderr, "write").mockImplementation((chunk: string | Uint8Array) => {
     written += chunk.toString();
     return true;
   });
   try {
-    expect(await runUnwired(["graph-dom", `--root=${root}`, `--out=${out}`, "--profile=cpu", "--heartbeat=0.001"])).toBe(0);
+    expect(await runUnwired(["all", "--lenses=dom", `--root=${root}`, `--out-dir=${scratch}`, "--profile=cpu", "--heartbeat=0.001"])).toBe(0);
   } finally {
     write.mockRestore();
   }
@@ -81,9 +80,10 @@ test("--heartbeat beats inside the dom scan's synchronous batch and leaves the C
   ).toBe(true);
   // the largest ask so far is named by its place, so a run that never ends still names the ask that climbs
   expect(beats.filter((line) => /held most at=packages\/\S+\.tsx?:\d+$/u.test(line))).not.toEqual([]);
-  await expect(async () => await runUnwired(["graph-dom", `--root=${root}`, "--heartbeat=0"])).rejects.toThrow("--heartbeat=0: expected a positive");
+  await expect(async () => await runUnwired(["all", "--lenses=dom", `--root=${root}`, "--heartbeat=0"])).rejects.toThrow("--heartbeat=0: expected a positive");
   // one part on disk however many beats wrote one, and a summary that folds them all
-  const dir = join(scratch, "dom.profile");
+  // an all run profiles into the graph report's profile directory under the tree it reads
+  const dir = join(root, "reports/unwired/graph.profile");
   const parts = readdirSync(dir).filter((name) => name.endsWith(".cpuprofile"));
   expect(parts).toHaveLength(1);
   const [summary] = readdirSync(dir).filter((name) => name.endsWith(".summary.json"));

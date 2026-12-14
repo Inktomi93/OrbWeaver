@@ -1,4 +1,4 @@
-// `pnpm brand-flow --profile` through the spawned CLI over a planted tree: the brand-flow and optional-pairs lenses run
+// `pnpm unwired all --profile` with the brand lenses through the spawned CLI over a planted tree: the brand-flow and optional-pairs lenses run
 // on one reference graph session, so the run prints one session's profile lines, with one build and the merged
 // program's compiler among the peaks. A multi-kind profile adds the compiler's profiles and Node's heap by allocating
 // function, a bare `--profile` stays wall-only, and a kind outside the tuple is refused before any world opens.
@@ -6,9 +6,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { BRAND_FLOW_OUT } from "../../../tooling/src/brand-flow/index.ts";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import { PROFILES } from "../../../tooling/src/unwired/index.ts";
+import { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, PROFILES } from "../../../tooling/src/unwired/index.ts";
 import { MERGED_CONFIG } from "../../../tooling/src/unwired/worlds.ts";
 import { graphTree } from "../unwired/_planted.ts";
 
@@ -16,6 +15,9 @@ const TREE = graphTree({
   "packages/a/src/ids.ts": "export type Branded<B extends string> = string & { readonly brand: B };\nexport const id = (raw: string): string => raw;",
 });
 const RUN = { timeout: 180_000 };
+const BRAND_LENSES = `--lenses=${BRAND_FLOW_LENSES.join(",")}`;
+// Where an `all` run writes its profiles, under the tree it reads.
+const PROFILE_DIR = "reports/unwired/graph.profile";
 
 const escaped = (text: string): string => text.replaceAll(/[.()]/gu, "\\$&");
 const linesOf = (stderr: string, prefix: string): string[] => stderr.split("\n").filter((line) => line.startsWith(prefix));
@@ -29,7 +31,9 @@ const pathsOf = (found: readonly string[], word: number): string[] => found.map(
 test("a multi-kind profile measures one session: one build, the merged compiler's peak and its profiles", RUN, async ({ plantedTree, runCli, scratch }) => {
   const root = await plantedTree(TREE);
   const out = join(scratch, "out");
-  const result = await runCli("brand-flow", [`--root=${root}`, `--out=${out}`, `--profile=${PROFILES.join(",")}`], { timeoutMs: RUN.timeout });
+  const result = await runCli("unwired", ["all", BRAND_LENSES, `--root=${root}`, `--out-dir=${out}`, `--profile=${PROFILES.join(",")}`], {
+    timeoutMs: RUN.timeout,
+  });
   await expect(result).toExitWith(EXIT.clean);
   const phases = linesOf(result.stderr, "profile phases ");
   // one session: one build's walk, and the lenses' analysis after it
@@ -43,7 +47,7 @@ test("a multi-kind profile measures one session: one build, the merged compiler'
   // a cpu and a heap profile of the compiler, and one Node heap profile
   expect(files).toHaveLength(3);
   for (const path of files) {
-    expect(path.startsWith(join(out, "profile"))).toBe(true);
+    expect(path.startsWith(join(root, PROFILE_DIR))).toBe(true);
     expect(existsSync(path)).toBe(true);
   }
   expect(existsSync(join(out, "brand-flow.json"))).toBe(true);
@@ -63,13 +67,13 @@ test("`unwired all` with the brand lenses profiles one build", RUN, async ({ pla
 
 test("a bare profile measures wall time alone, and a kind outside the tuple is refused", RUN, async ({ plantedTree, runCli, scratch }) => {
   const root = await plantedTree(TREE);
-  const base = [`--root=${root}`, `--out=${join(scratch, "out")}`];
-  const wall = await runCli("brand-flow", [...base, "--profile"], { timeoutMs: RUN.timeout });
+  const base = ["all", BRAND_LENSES, `--root=${root}`, `--out-dir=${join(scratch, "out")}`];
+  const wall = await runCli("unwired", [...base, "--profile"], { timeoutMs: RUN.timeout });
   await expect(wall).toExitWith(EXIT.clean);
   expect(linesOf(wall.stderr, "profile memory ")).toHaveLength(1);
   expect(linesOf(wall.stderr, "profile heap ")).toEqual([]);
   expect(linesOf(wall.stderr, "profile node heap ")).toEqual([]);
-  const refused = await runCli("brand-flow", [...base, "--profile=wall,leak"]);
+  const refused = await runCli("unwired", [...base, "--profile=wall,leak"]);
   await expect(refused).toExitWith(EXIT.misuse);
   expect(refused.stderr).toContain("--profile=leak");
   expect(nonEmpty(refused.stderr.split("\n")).filter((line) => line.startsWith("profile "))).toEqual([]);

@@ -1,10 +1,10 @@
-// Retypes id-named plain `string` declarations as the brand `pnpm brand-flow` saw flow into them.
+// Retypes id-named plain `string` declarations as the brand the brand-flow lens saw flow into them.
 // The row list is the proof: this transform has no type information, so it rewrites only the listed declarations, and
 // `pnpm typecheck` then judges every site the new type reaches. A row whose declaration is not a parameter, property or
 // variable with a `string` in its type, or that names no declaration, is skipped and counted.
 //
 // Plan, `codemod-brand-rows.json`: `[{ "row": "<path>:Home.member", "brand": "UserId", "module": "@orb/kit/ids" | null }]`,
-// each declaration by its row key. The `positions` param keys `pnpm brand-flow`'s rows, `[{ file, line, name, brand,
+// each declaration by its row key. The `positions` param keys the brand-flow lens's rows, `[{ file, line, name, brand,
 // module }]`, into that plan in a run that rewrites nothing: a row keys the declaration of its name on its line.
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode, TransformData } from "codemod/ast-grep";
@@ -61,7 +61,7 @@ function readRows(rowsFile: string): ReadonlyMap<string, Row> {
   );
 }
 
-/** One `pnpm brand-flow` row a keying run reads. */
+/** One brand-flow lens row a keying run reads. */
 export interface BrandFlowRow {
   readonly file: string;
   readonly line: number;
@@ -70,7 +70,7 @@ export interface BrandFlowRow {
   readonly module: string | null;
 }
 
-/** The `pnpm brand-flow` rows a keying run reads. */
+/** The brand-flow lens rows a keying run reads. */
 export function readBrandFlowRows(path: string): readonly BrandFlowRow[] {
   return readPlan(
     path,

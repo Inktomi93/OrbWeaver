@@ -1,4 +1,4 @@
-// One planted workspace both brand readers judge, so `orb/no-raw-id` and `pnpm brand-flow` hold one contract for what a
+// One planted workspace both brand readers judge, so `orb/no-raw-id` and the brand-flow lens hold one contract for what a
 // library is (`isLibrarySource` in tooling/src/floor/shared-facts/id-brands.ts): a workspace package pnpm links through
 // node_modules is the tree's own, and a dependency is a library even where its files sit outside any node_modules
 // directory, as a store-linked package's do.

@@ -9,8 +9,6 @@
 // closes (native.ts COMPILER_ENDING_CHANNEL) and before the report; other
 // platforms leave it unmeasured and never fail. A run's combined peak lies between the largest sampled sum of the live
 // processes' resident memory and the sum of every process's own peak, so the report gives both.
-//
-// `pnpm brand-flow --profile` is a graph session too, so it measures and prints these lines.
 import type { ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import type { HeapProfiler } from "node:inspector";

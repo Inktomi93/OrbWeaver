@@ -1,4 +1,4 @@
-// `pnpm brand-flow` over a planted tree: one case per class (mint, widen, re-narrow, missing, cross-brand), each with a
+// The brand-flow lens of `pnpm unwired all` over a planted tree: one case per class (mint, widen, re-narrow, missing, cross-brand), each with a
 // control the scan must leave alone. The kit ids module is a stub at the real path; the scan reads brands from the checker.
 
 import { join } from "node:path";
@@ -6,8 +6,8 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import type { BrandEdgeReport } from "../../../tooling/src/brand-flow/index.ts";
 import { optionalAlternativesRule } from "../../../tooling/src/eslint/optional-alternatives.ts";
+import type { BrandEdgeReport } from "../../../tooling/src/unwired/index.ts";
 import { graphTree, JSX_NAMESPACE, LIB, WORLD } from "../unwired/_planted.ts";
 import { brandEdges } from "./_lens.ts";
 
