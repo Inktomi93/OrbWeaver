@@ -22,15 +22,13 @@ const TREE: Readonly<Record<string, string>> = {
   ].join("\n"),
 };
 
-// The bundle's read lands as a read outside the product, so `label` keeps its product bucket with that read beside it;
-// whether a bundle counts as a product reader is a separate ruling. The bundle's own member is no row at all.
-test("a member only an unjudged bundle reads carries the bundle's read, and the bundle's own members get no row", { timeout: 120_000 }, async ({
-  plantedTree,
-}) => {
+// A showcase bundle's read is a product read: plugin makers build on what the bundles use, so `label` is used,
+// while `spare`, which nothing reads, stays write-only. The bundle's own member is no row at all.
+test("a member only an unjudged showcase bundle reads is used, and the bundle's own members get no row", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await scanGraph(await plantedTree(TREE), () => undefined, { ...FRESH_BUILD, why: [{ kind: "member", owner: "Shown", name: "label" }] });
   expect(scan.session.why.map(({ role, site }) => [role, site.slice(0, site.lastIndexOf(":"))])).toEqual([
     ["write", SHOWN],
     ["read", BUNDLE],
   ]);
-  expect(scan.members.unwired.map(({ key }) => key)).toEqual([`${SHOWN}:Shown.label`, `${SHOWN}:Shown.spare`]);
+  expect(scan.members.unwired.map(({ key }) => key)).toEqual([`${SHOWN}:Shown.spare`]);
 });

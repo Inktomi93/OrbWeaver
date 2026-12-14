@@ -199,11 +199,11 @@ test("an author program's constructions count as production writes", { timeout: 
       ].join("\n"),
     }),
     "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }, { path: author }] }),
-    [author]: plantedTsconfig({ lib: LIB, include: ["bundles/*/main.ts", "plugins/*/main.ts", "../plugin-sdk/main.d.ts"] }),
+    [author]: plantedTsconfig({ lib: LIB, include: ["bundles/*/main.ts", "../plugin-sdk/main.d.ts"] }),
     "packages/plugin-sdk/package.json": JSON.stringify({ name: "@orb/plugin-sdk", files: ["main.d.ts"] }),
     "packages/plugin-sdk/main.d.ts": "export declare const sdkVersion: string;",
     "packages/showcase-plugins/bundles/demo/main.ts": writer("ByFile", 'export const both: ByFile = { file: "a", url: "b" };'),
-    "packages/showcase-plugins/plugins/other/main.ts": writer("ByPath", 'export const one: ByPath = fileMode ? { path: "a" } : { href: "b" };'),
+    "packages/showcase-plugins/bundles/other/main.ts": writer("ByPath", 'export const one: ByPath = fileMode ? { path: "a" } : { href: "b" };'),
   };
   expect(readPairs(await optionalPairsGraph(await plantedTree(tree), () => undefined))).toEqual([["ByPath", "path", "href"]]);
   const { [author]: _authorWorld, ...unauthored } = tree;

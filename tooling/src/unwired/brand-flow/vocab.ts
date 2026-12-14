@@ -19,7 +19,7 @@ import {
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import type { NativeWorld } from "../native.ts";
 import { propertiesNamed } from "../native.ts";
-import { isProduction } from "../worlds.ts";
+import { isProductSource } from "../worlds.ts";
 import type { DeclInfo } from "./decl.ts";
 import { declInfo, shortText, siteKey, symbolInfo, whereOf } from "./decl.ts";
 import { fieldDeclared } from "./declared.ts";
@@ -137,10 +137,10 @@ export function joinVocab(records: readonly VocabRecords[]): VocabField[] {
   const fields = new Map(records.flatMap((record) => record.declarations).map((field) => [field.site, field]));
   const distinct = (values: Iterable<string>): string[] => [...new Set(values)].sort((a, b) => a.localeCompare(b));
   return [...fields.values()]
-    .filter((field) => isProduction(field.file))
+    .filter((field) => isProductSource(field.file))
     .map((field): VocabField => {
       const seen = observed.get(field.site) ?? [];
-      const production = distinct(seen.filter((site) => isProduction(site.file)).map((site) => site.value));
+      const production = distinct(seen.filter((site) => isProductSource(site.file)).map((site) => site.value));
       const inProduction = new Set(production);
       const testValues = distinct(seen.map((site) => site.value).filter((value) => !inProduction.has(value)));
       const counts = Map.groupBy(seen, (site) => site.how);

@@ -456,8 +456,8 @@ test("a trial run leaves no compiler process unreaped", TIMEOUT, async ({ plante
 // them once, however many targets it plans.
 const AUTHOR_TREE = {
   ...SYMBOL_TREE,
-  "packages/showcase-plugins/plugins/main/main.ts": "export const authored = 1;\n",
-  "packages/showcase-plugins/tsconfig.author-main.json": plantedTsconfig({ lib: LIB, include: ["plugins/*/main.ts"] }),
+  "packages/showcase-plugins/bundles/main/main.ts": "export const authored = 1;\n",
+  "packages/showcase-plugins/tsconfig.author-main.json": plantedTsconfig({ lib: LIB, include: ["bundles/*/main.ts"] }),
 };
 
 async function childrenOf(run: () => Promise<unknown>): Promise<number> {

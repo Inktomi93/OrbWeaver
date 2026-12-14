@@ -24,7 +24,7 @@ import { takeRowTally } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
 import { constituents, hasFlag, slotProperties, symbolMemberName } from "../native.ts";
 import type { Destination } from "../open-sends.ts";
-import { isProduction } from "../worlds.ts";
+import { isProduction, isProductSource } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import type { GraphOptions } from "./options.ts";
@@ -70,8 +70,9 @@ const INSTRUMENT_SOURCE = "tooling/src/floor/instrument/";
 const SEED_SOURCE = "tooling/src/seed/";
 const SEED_JOIN = { file: "packages/server/src/entry/compose/services.ts", home: "ServicesResult", member: "settleBackground" } as const;
 
-/** Whether a read at a repository-relative file counts as the product's: the product's own, or snap's. */
-export const productReader = (file: string): boolean => isProduction(file) || file.startsWith(SNAP_SOURCE);
+/** Whether a read at a repository-relative file counts as the product's: the product's own, a showcase plugin's, or
+ *  snap's. */
+export const productReader = (file: string): boolean => isProductSource(file) || file.startsWith(SNAP_SOURCE);
 
 // A file in a package outside its source tree, such as packages/client/owner-css-surface.ts.
 const PACKAGE_ROOT_FILE = /^packages\/[^/]+\/(?!src\/|node_modules\/)/u;

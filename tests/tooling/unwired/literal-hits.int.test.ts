@@ -221,15 +221,15 @@ test("only a hit in parsed product source or loaded data holds a row, and those 
   ]);
 });
 
-// Plugin author source is product source wherever its tsconfig puts it, the file the author program holds and no other: a
-// read in it holds a row, and the same read in a tool file the author program leaves out does not.
-test("a read in a plugin author file holds a row, wherever the author tsconfig puts it", { timeout: TIMEOUT }, async ({ plantedTree }) => {
+// A showcase bundle's source is product source: a read in it holds a row, and the same read in a tool file outside the
+// bundles does not.
+test("a read in a showcase bundle file holds a row, and one in a stray tool file does not", { timeout: TIMEOUT }, async ({ plantedTree }) => {
   const root = await plantedTree({
     ...graphTree({
-      "packages/showcase-plugins/plugins/other/main.ts": "export const picked = (o: { readonly zqAuthored: number }): number => o.zqAuthored;\n",
+      "packages/showcase-plugins/bundles/other/main.ts": "export const picked = (o: { readonly zqAuthored: number }): number => o.zqAuthored;\n",
       "packages/showcase-plugins/tools/stray.ts": "export const picked = (o: { readonly zqStray: number }): number => o.zqStray;\n",
     }),
-    "packages/showcase-plugins/tsconfig.author-main.json": plantedTsconfig({ lib: LIB, include: ["plugins/*/main.ts"] }),
+    "packages/showcase-plugins/tsconfig.author-main.json": plantedTsconfig({ lib: LIB, include: ["bundles/*/main.ts"] }),
   });
   execFixtureGit(root, ["init", "-q"]);
   execFixtureGit(root, ["add", "-A"]);

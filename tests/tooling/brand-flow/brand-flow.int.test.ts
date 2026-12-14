@@ -481,10 +481,11 @@ test("the optional-alternatives rule flags a fallback over fields its receiver's
   ]);
 });
 
-// The author tsconfigs' programs say which files are plugin author source and which are the SDK's declarations, so an
-// author file counts wherever its tsconfig puts it. The bundle at the conventional path is the control, and a stray
-// file the author programs do not hold is no author source.
-test("plugin author and SDK sources are the files the author tsconfigs' programs hold, wherever they sit", { timeout: 120_000 }, async ({ plantedTree }) => {
+// A showcase plugin's source is what the release packs, every file under the showcase bundles, and the SDK's
+// declarations are what the author programs keep; a package's own file outside src is neither.
+test("showcase bundle sources and the SDK's declarations count as production, and a stray package file does not", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
   const author = "packages/showcase-plugins/tsconfig.author-main.json";
   const writer = (input: string, first: string, second: string): string =>
     [
@@ -497,7 +498,7 @@ test("plugin author and SDK sources are the files the author tsconfigs' programs
     ...graphTree({}),
     "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }, { path: author }] }),
     [WORLD]: plantedTsconfig({ lib: LIB, include: ["src", "tools"] }),
-    [author]: plantedTsconfig({ lib: LIB, include: ["bundles/*/main.ts", "plugins/*/main.ts", "../plugin-sdk/main.d.ts"] }),
+    [author]: plantedTsconfig({ lib: LIB, include: ["bundles/*/main.ts", "../plugin-sdk/main.d.ts"] }),
     "packages/plugin-sdk/package.json": JSON.stringify({ name: "@orb/plugin-sdk", files: ["main.d.ts"] }),
     "packages/plugin-sdk/main.d.ts": "export declare const sdkVersion: string;",
     "packages/a/src/choice.ts": [
@@ -507,10 +508,10 @@ test("plugin author and SDK sources are the files the author tsconfigs' programs
     // A file of a package's own, outside src and outside every author program: no product or plugin source.
     "packages/a/tools/stray.ts": "export const stray = 1;",
     "packages/showcase-plugins/bundles/demo/main.ts": writer("ByFile", "file", "url"),
-    "packages/showcase-plugins/plugins/other/main.ts": writer("ByPath", "path", "href"),
+    "packages/showcase-plugins/bundles/other/main.ts": writer("ByPath", "path", "href"),
   });
   const report = await brandEdges(root);
   const { production, optionalProduction } = report.scanned;
-  // The two author entries and the SDK declaration; the stray tool file is neither.
-  expect(optionalProduction - production).toBe(3);
+  // the SDK declaration is plugin production only; both bundles are production, and the stray tool file is neither
+  expect(optionalProduction - production).toBe(1);
 });

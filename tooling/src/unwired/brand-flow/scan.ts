@@ -12,7 +12,7 @@ import type { OptionalInventory } from "../graph/optional-pairs.ts";
 import { NativeWorld } from "../native.ts";
 import type { PluginSources } from "../plugin-surface.ts";
 import { isPluginProduction, pluginAuthorWorlds, publishedSdkSources } from "../plugin-surface.ts";
-import { isProduction, mergedWorlds, packageWorlds } from "../worlds.ts";
+import { isProductSource, mergedWorlds, packageWorlds } from "../worlds.ts";
 import type { BrandedDeclaration, BrandSyntax, CompareCandidate, DeclarationCandidate, PlainFeed, WorldRecords } from "./collect.ts";
 import { collectWorld } from "./collect.ts";
 import { layerOf } from "./slots.ts";
@@ -68,7 +68,7 @@ function renarrowsOf(mints: readonly MintSite[], compares: readonly CompareCandi
   const bySlot = new Map<string, string[]>();
   for (const widen of widens) {
     // A test that hands a brand to a production slot is no evidence production launders it.
-    if (widen.slot.declSite !== null && isProduction(widen.file)) {
+    if (widen.slot.declSite !== null && isProductSource(widen.file)) {
       bySlot.getOrInsertComputed(widen.slot.declSite, () => []).push(`${widen.file}:${widen.line} ${widen.slot.name}`);
     }
   }
@@ -113,7 +113,7 @@ function renarrowsOf(mints: readonly MintSite[], compares: readonly CompareCandi
 function inflowOf(widens: readonly WidenSite[]): ReadonlyMap<string, readonly string[]> {
   const bySite = new Map<string, Set<string>>();
   for (const { slot, file, brands } of widens) {
-    if (slot.declSite === null || (isProduction(slot.declFile ?? "") && !isProduction(file))) {
+    if (slot.declSite === null || (isProductSource(slot.declFile ?? "") && !isProductSource(file))) {
       continue;
     }
     const held = bySite.get(slot.declSite) ?? new Set<string>();
@@ -130,7 +130,7 @@ function libraryHandlesOf(feeds: readonly PlainFeed[]): ReadonlySet<string> {
   const library = new Set<string>();
   const own = new Set<string>();
   for (const { declSite, declFile, file, library: fromLibrary } of feeds) {
-    if (!isProduction(declFile ?? "") || isProduction(file)) {
+    if (!isProductSource(declFile ?? "") || isProductSource(file)) {
       (fromLibrary ? library : own).add(declSite);
     }
   }
@@ -398,7 +398,7 @@ function joinWorlds({
 function scannedFiles(homed: readonly string[], plugins: PluginSources): Omit<BrandFlowReport["scanned"], "doubleCounted"> {
   return {
     files: homed.length,
-    production: homed.filter(isProduction).length,
+    production: homed.filter(isProductSource).length,
     optionalProduction: homed.filter((file) => isPluginProduction(file, plugins)).length,
     byPackage: count(
       homed.map((file) =>

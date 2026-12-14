@@ -1,6 +1,6 @@
 // The ranked view of a brand-flow scan and the readable report. Ranking follows how real a site is: a brand laundered
 // through a string first, then contract and port slots, then client state, then local helpers.
-import { isProduction } from "../worlds.ts";
+import { isProductSource } from "../worlds.ts";
 import type { BrandFlowReport } from "./scan.ts";
 import type { Layer, MintSite, Provenance, VocabField, Where, WidenSite } from "./types.ts";
 
@@ -63,7 +63,7 @@ function rankedWiden(widen: WidenSite): RankedSite {
 
 /** Production sites only, worst first. A test or tooling file is counted in the report but never ranked. */
 export function rank(report: BrandFlowReport): RankedSite[] {
-  const production = <T extends Where>(sites: readonly T[]): T[] => sites.filter((site) => isProduction(site.file));
+  const production = <T extends Where>(sites: readonly T[]): T[] => sites.filter((site) => isProductSource(site.file));
   const ranked: RankedSite[] = [
     ...production(report.renarrows).map(
       (site): RankedSite => ({
@@ -159,7 +159,7 @@ function vocabLines(fields: readonly VocabField[]): string[] {
 }
 
 export function renderReport(report: BrandFlowReport, ranked: readonly RankedSite[]): string {
-  const production = <T extends Where>(sites: readonly T[]): T[] => sites.filter((site) => isProduction(site.file));
+  const production = <T extends Where>(sites: readonly T[]): T[] => sites.filter((site) => isProductSource(site.file));
   const castIds = report.mints.filter((mint) => mint.via === "castId");
   const castByClass = tally(castIds, (mint) => mint.mintClass);
   const rawByShape = tally(
