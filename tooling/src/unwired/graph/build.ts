@@ -224,8 +224,8 @@ export interface Graph {
   readonly files: readonly string[];
 }
 
-// What one program's build yields; the tree's sheets are read once, beside the programs.
-type WorldGraph = Omit<Graph, "variantSelectors" | "readAttributes">;
+// What one program's build yields; the tree's sheets and the SDK's texts are read once, beside the programs.
+type WorldGraph = Omit<Graph, "variantSelectors" | "readAttributes" | "sdk">;
 
 // The type a destructuring pattern's keys read: its source's, the element type for a for-of target, then down each step
 // (a tuple's element by its index, else the list's element type).
@@ -291,6 +291,7 @@ export function buildGraph(
   const all = [merged, ...parts];
   const graph: Graph = {
     ...merged,
+    sdk: sdkSurface(root, world),
     variantSelectors: valueSelectors(root, strings.done()),
     readAttributes: session.phase("dom", () => readAttributes(() => session.attributes(root, world), state)),
     variants: all.flatMap(({ variants }) => variants),
@@ -427,10 +428,10 @@ class Builder {
     const settle = (): readonly VariantAxis[] => {
       this.#doors.settle(this.#flows);
       state.unpairedReceivers.push(...this.#doors.unpaired);
-      this.#settleClasses();
-      this.#keys.finish(this.#flows);
+      state.spans.pass("fixpoint.classes", () => this.#settleClasses());
+      state.spans.pass("fixpoint.keys", () => this.#keys.finish(this.#flows));
       this.#settleTwins();
-      this.#typedDocs();
+      state.spans.pass("fixpoint.typedDocs", () => this.#typedDocs());
       this.#links.settle();
       this.#flows.settle();
       settleOpaqueWrites(state, this.#variants);
@@ -438,7 +439,10 @@ class Builder {
     };
     state.session.phase("walk", walk);
     const variants = state.session.phase("fixpoint", settle);
-    return { facts: state, variants, kept: this.#kept(files), sdk: sdkSurface(state.root, state.world), urlSpawns: this.#urlSpawns, files };
+    for (const line of state.spans.drain()) {
+      state.session.log(line);
+    }
+    return { facts: state, variants, kept: this.#kept(files), urlSpawns: this.#urlSpawns, files };
   }
 
   #walk(files: readonly string[], visitors: readonly FileVisitor[]): void {
@@ -1477,24 +1481,23 @@ class Builder {
         return name === undefined ? [] : [{ at, name, rest: doc.path.slice(1) }];
       }),
     );
-    const symbols = state.world.symbolsAt(asks.map(({ name }) => name));
+    const { world } = state;
     const ends = state.batch(
-      asks.map(function* ({ rest }, x): APIRequestGenerator<NativeSymbol | undefined> {
-        let symbol = symbols[x];
+      asks.map(function* ({ name, rest }): APIRequestGenerator<readonly DeclKey[]> {
+        let [symbol] = yield* symbolsAtOf(world, [name]);
         for (const [step, member] of rest.entries()) {
           if (symbol === undefined) {
-            return undefined;
+            return [];
           }
-          const type = step === 0 ? yield* checker.getDeclaredTypeOfSymbol.gen(symbol) : yield* checker.getTypeOfSymbol.gen(symbol);
-          symbol = yield* propertyNamed(checker, type, member);
+          const type = step === 0 ? yield* checker.getDeclaredTypeOfSymbol.gen(symbol) : yield* world.typeOfSymbolOf(symbol);
+          symbol = yield* world.propertyNamedOf(type, member);
         }
-        return symbol;
+        return (yield* state.declarationsOf([symbol]))[0] ?? [];
       }),
     );
-    const decls = state.declarations(ends);
     const targets = this.#qualifiedDocs.map((): Set<DeclKey> => new Set());
     for (const [x, { at }] of asks.entries()) {
-      for (const decl of decls[x] ?? []) {
+      for (const decl of ends[x] ?? []) {
         targets[at]?.add(decl);
       }
     }
@@ -1657,10 +1660,6 @@ class Builder {
   // A class member that fills a member of these types is used through it, and supplies that member as a literal's key
   // does; one whose filled member is the platform's (declared outside the tree), or a generic slot inferred from the class
   // itself, is called by code we do not see.
-  #dispatch(types: readonly (Type | undefined)[], facts: ClassFacts, side: "instance" | "static"): void {
-    this.#state.batch([this.#dispatchOf(types, facts, side)]);
-  }
-
   *#dispatchOf(types: readonly (Type | undefined)[], facts: ClassFacts, side: "instance" | "static"): APIRequestGenerator<void> {
     const state = this.#state;
     const members = [...(side === "instance" ? facts.members : facts.statics)];
@@ -1729,26 +1728,22 @@ class Builder {
   #settleClasses(): void {
     const state = this.#state;
     const { checker } = state.world;
-    for (const { slot, decls } of this.#pendingSlots) {
-      for (const facts of decls.flatMap((decl) => this.#classes.get(decl) ?? [])) {
-        this.#dispatch([slot], facts, "instance");
-      }
-    }
+    const factsOf = (decls: readonly DeclKey[]): readonly ClassFacts[] => decls.flatMap((decl) => this.#classes.get(decl) ?? []);
+    state.batch(this.#pendingSlots.flatMap(({ slot, decls }) => factsOf(decls).map((facts) => this.#dispatchOf([slot], facts, "instance"))));
     const typed = this.#pendingValues.filter(({ slot }) => slot !== undefined);
     const constructs = state.batch(typed.map(({ slot }) => (slot === undefined ? answer([]) : checker.getSignaturesOfType.gen(slot, SignatureKind.Construct))));
     const instances = state.batch(
       constructs.map(([signature]) => (signature === undefined ? answer(undefined) : checker.getReturnTypeOfSignature.gen(signature))),
     );
-    const routed = new Set<PendingClass>();
-    for (const [at, pending] of typed.entries()) {
-      for (const facts of pending.decls.flatMap((decl) => this.#classes.get(decl) ?? [])) {
-        this.#dispatch([pending.slot], facts, "static");
-        if (instances[at] !== undefined) {
-          this.#dispatch([instances[at]], facts, "instance");
-          routed.add(pending);
-        }
-      }
-    }
+    const routed = new Set(typed.filter((pending, at) => instances[at] !== undefined && factsOf(pending.decls).length > 0));
+    state.batch(
+      typed.flatMap((pending, at) =>
+        factsOf(pending.decls).flatMap((facts) => [
+          this.#dispatchOf([pending.slot], facts, "static"),
+          ...(instances[at] === undefined ? [] : [this.#dispatchOf([instances[at]], facts, "instance")]),
+        ]),
+      ),
+    );
     for (const pending of this.#pendingValues.filter((entry) => !routed.has(entry))) {
       for (const facts of pending.decls.flatMap((decl) => this.#classes.get(decl) ?? [])) {
         for (const member of [...facts.members.values(), ...facts.statics.values()]) {

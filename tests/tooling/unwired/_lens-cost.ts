@@ -238,7 +238,8 @@ export function requestsOverBound(costs: Pick<AllReport, "lensStats">, bounds: R
 
 // One site for each walk pass that asks the compiler: a door read of a global, a route parameter, a whole module handed
 // on, a type predicate, a raw SQL write, a variant table, a zod twin and parse, an override, a hook tuple, a doc link, a
-// shorthand, a destructuring, a literal filling a typed slot, a tagged declaration and a string union spelled inline.
+// shorthand, a destructuring, a literal filling a typed slot, a tagged declaration, a string union spelled inline, a class
+// handed to a typed slot, a qualified doc link and a lookup keyed by a parameter.
 const PASSES = [
   'import { Hono } from "hono";',
   'import { useState } from "react";',
@@ -280,6 +281,15 @@ const PASSES = [
   "export const runner: Runner = { run() { return twice(1); } };",
   "export interface Extra { readonly extra: boolean }",
   'export type Trio = Pick<Shape & Extra, "label" | "size" | "extra">;',
+  'export class Animal { speak(): string { return "a"; } }',
+  "export interface Speaker { speak(): string }",
+  "export const pet: Speaker = new Animal();",
+  "export interface Maker { readonly made: new () => Speaker }",
+  "export const maker: Maker = { made: Animal };",
+  "/** Reads {@link Mixed.label} and {@link Sized.measure.toFixed}. */",
+  "export const sized = 1;",
+  "const byKey = <K extends keyof Shape>(row: Shape, key: K): Shape[K] => row[key];",
+  'export const keyedSize = byKey(shape, "size");',
 ].join("\n");
 
 /** {@link scaledLensTree} with a file in the product package and each copy that gives every walk pass a site to ask

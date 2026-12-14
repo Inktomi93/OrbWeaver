@@ -781,29 +781,35 @@ export class Keys {
   /** Settle the parameter-keyed lookups and the script reads, once every file is walked. */
   finish(flows: Flows): void {
     const state = this.#state;
-    for (const keyed of this.#parameterKeyed) {
-      const ends = this.#keysOf(keyed.fn, keyed.index, keyed.path);
-      const whole = ends.some((end) => end.names === null);
-      // the callers narrow the key; failing that, the key's own literal type does
-      const names = whole ? keyed.allowed : [...new Set(ends.flatMap((end) => end.names ?? []))];
-      if (whole) {
-        this.#traceUnnarrowed(keyed);
-      }
-      state.count(names === null ? "parameter-keyed lookups read whole" : "parameter-keyed lookups narrowed");
-      for (const role of keyed.roles) {
-        if (names === null) {
-          state.roleWhole([{ type: keyed.table, at: keyed.at }], role, keyed.file);
-        } else {
-          state.roleNamed(
-            names.map((name) => ({ type: keyed.table, name, at: keyed.at })),
-            role,
-            keyed.file,
-          );
-        }
-      }
-    }
+    const keyed = this.#parameterKeyed;
+    // every keyed parameter's callers are walked together, then every lookup's roles are written in one batch
+    const [ends] = state.batch([this.#keysWalkOf(keyed.map(({ fn, index, path }) => this.#keysNode(fn, index, path)))]);
+    state.batch(keyed.map((entry, at) => this.#keyedRolesOf(entry, ends?.[at] ?? [WIDE])));
     this.#scriptGlobals(flows);
     this.#settleTraces(flows);
+  }
+
+  // A parameter-keyed lookup's roles: the members its callers' keys name, else what the key's own literal type allows,
+  // else the table whole.
+  *#keyedRolesOf(keyed: ParameterKeyed, ends: CallerKeys): APIRequestGenerator<void> {
+    const state = this.#state;
+    const whole = ends.some((end) => end.names === null);
+    const names = whole ? keyed.allowed : [...new Set(ends.flatMap((end) => end.names ?? []))];
+    if (whole) {
+      this.#traceUnnarrowed(keyed);
+    }
+    state.count(names === null ? "parameter-keyed lookups read whole" : "parameter-keyed lookups narrowed");
+    for (const role of keyed.roles) {
+      if (names === null) {
+        yield* state.roleWholeOf([{ type: keyed.table, at: keyed.at }], role, keyed.file);
+      } else {
+        yield* state.roleNamedOf(
+          names.map((name) => ({ type: keyed.table, name, at: keyed.at })),
+          role,
+          keyed.file,
+        );
+      }
+    }
   }
 
   // `--trace=param-key`: a lookup its callers could not narrow, at the function that keys it, with what it reads instead.
@@ -821,12 +827,6 @@ export class Keys {
     const line = source.getLineAndCharacterOfPosition(keyed.fn.getStart(source)).line + 1;
     const reads = keyed.allowed === null ? "its table whole" : `what its key type names: ${keyed.allowed.join(", ")}`;
     state.session.log(`trace param-key ${file}:${String(line)} ${name} keyed by parameter ${String(keyed.index)} reads ${reads}`);
-  }
-
-  // The keys a function's parameter takes across its callers, at a member path off it.
-  #keysOf(fn: Node, index: number, path: readonly string[]): CallerKeys {
-    const [keys] = this.#state.batch([this.#keysWalkOf([this.#keysNode(fn, index, path)])]);
-    return keys?.[0] ?? [WIDE];
   }
 
   #keysNode(fn: Node, index: number, path: readonly string[]): KeysNode {
