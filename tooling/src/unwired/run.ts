@@ -1535,11 +1535,10 @@ async function runGraphScan(args: GraphArgs, shared?: SharedRun): Promise<number
   const body = { ...graph, reviewed, deliberateRun: deliberateRun(args.root, graph.members.deliberate) };
   const path = write(args.root, args.out, body);
   const { members } = graph;
-  const open = new Set(reviewed.unwired);
   // A bucket lists only the rows no ruling names; the deliberate and judged rows follow it apart.
   const shown = (bucket: Bucket): readonly { readonly label: string; readonly note: string | null }[] => {
     if (!isMemberBucket(bucket)) {
-      return UNREVIEWED_BUCKETS.has(bucket) ? graph.analysis[bucket] : reviewed.unwired.filter((row) => row.kind === bucket && open.has(row));
+      return UNREVIEWED_BUCKETS.has(bucket) ? graph.analysis[bucket] : reviewed.unwired.filter((row) => row.kind === bucket);
     }
     const rows = bucket === "member-validated" ? members.validated : members.unwired.filter((row) => row.bucket === bucket);
     return rows.map(({ key, verdict, stored, note }) => ({ label: `${key}\t${verdict}${stored.length === 0 ? "" : `\tstored ${stored.join(",")}`}`, note }));

@@ -624,6 +624,7 @@ function siteNodesOf(sites: FileSites): ReadonlyMap<number, Node> {
   return out;
 }
 const CHECKED_MARK = "!checked";
+const NO_TALLY = { add: (): void => undefined, counts: new Map<string, number>() } as const;
 const NARROWED_MARK = "!narrowed";
 
 export class Flows {
@@ -1728,7 +1729,7 @@ export class Flows {
     const part = partOf(whole, path);
     const own = new Map<number, number>(tracksOwn(whole, part) ? [[((yield* checker.getAwaitedType.gen(value)) ?? value).id, 0]] : []);
     const seen = new Set<string>();
-    const visits = new Map<string, number>();
+    const visits = this.#visitTally();
     const out: FlowPair[] = [];
     const work: Step[] = [{ slot, value, at: ROOT_STEP }];
     let widest = 0;
@@ -1749,7 +1750,7 @@ export class Flows {
         continue;
       }
       seen.add(pair);
-      visits.set(slotDeclaration, (visits.get(slotDeclaration) ?? 0) + 1);
+      visits.add(slotDeclaration);
       // the binding holds the list only while the walk stays on the value itself: a list reached through an element or a
       // member is held by something else
       const inner = yield* this.#innerOperands(a, b, heldBy(next.at.kind, holder));
@@ -1761,7 +1762,7 @@ export class Flows {
       }
       widest = Math.max(widest, work.length);
     }
-    this.#traceWalk(file, seen.size, widest, visits);
+    this.#traceWalk(file, seen.size, widest, visits.counts);
     return out;
   }
 
@@ -1774,6 +1775,18 @@ export class Flows {
       this.#pushedInto.push({ holder: step.holder ?? [], slot: step.slot, value: step.value, site, file });
       return false;
     });
+  }
+
+  // How often a walk meets each slot declaration, counted only for the flow-walk trace.
+  #visitTally(): { readonly add: (key: string) => void; readonly counts: ReadonlyMap<string, number> } {
+    if (this.#walkTrace === null) {
+      return NO_TALLY;
+    }
+    const counts = new Map<string, number>();
+    const add = (key: string): void => {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    };
+    return { add, counts };
   }
 
   // The flow-walk trace logs each walk that visits more pairs than any before it, with the declarations it met most.

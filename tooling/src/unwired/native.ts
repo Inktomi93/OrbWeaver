@@ -853,8 +853,6 @@ export function declarationKeys(symbol: NativeSymbol): readonly string[] {
   return symbol.declarations.map((handle) => `${handle.path}#${handle.index}`);
 }
 
-/** Whether every declaration of a symbol sits under a package path, as a library's own members do. */
-
 /** A name in a property position: an identifier or a plain string key. */
 export type PropertyName = Identifier | StringLiteral | NoSubstitutionTemplateLiteral;
 
