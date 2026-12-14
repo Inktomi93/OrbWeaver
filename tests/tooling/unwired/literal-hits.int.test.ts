@@ -544,6 +544,32 @@ test("a name that is not one word is searched as its own text; only a name that 
   expect([stage?.unsearchable, stage?.deadBefore, stage?.deadAfter]).toEqual([1, 3, 1]);
 });
 
+// Two dead names where one sits inside the other on a line, `zqtype` inside a `"content-zqtype"` key: each is found as a
+// search of it alone finds it, so the inner name's key write saves its row. A session answers a name it searched before
+// with the same hits, whatever names were searched beside it.
+test("a name inside another searched name on one line is still found, and a session repeats its answer", { timeout: TIMEOUT }, async ({ plantedTree }) => {
+  const root = await plantedTree(
+    graphTree({ [DECLARATION]: DECLARED, "packages/a/src/headers.ts": 'export const headers = { "content-zqtype": 1, "zqtype-content": 2 };' }),
+  );
+  execFixtureGit(root, ["init", "-q"]);
+  execFixtureGit(root, ["add", "-A"]);
+  using world = openGraphWorld(root);
+  const rows = ["content-zqtype", "zqtype", "zqtype-content"].map((member) => ({ member, verdict: "dead" as const, known: [], neverWritten: false }));
+  const { rows: staged } = literalStage(root, world, rows, CONTROL);
+  expect(staged.map(({ member, verdict, literal }) => [member, verdict, literal?.hits.map(({ at, kind }) => `${at} ${kind}`)])).toEqual([
+    ["content-zqtype", "ask", ["packages/a/src/headers.ts:1 write"]],
+    ["zqtype", "ask", ["packages/a/src/headers.ts:1 write", "packages/a/src/headers.ts:1 write"]],
+    ["zqtype-content", "ask", ["packages/a/src/headers.ts:1 write"]],
+  ]);
+  const placed = (search: ReturnType<typeof searchLiterals>): readonly (number | null)[] => (search?.hits.get("zqtype") ?? []).map(({ offset }) => offset);
+  const again = placed(searchLiterals(root, world, ["zqtype"]));
+  using alone = openGraphWorld(root);
+  expect([again, placed(searchLiterals(root, alone, ["zqtype"]))]).toEqual([
+    [34, 47],
+    [34, 47],
+  ]);
+});
+
 const INPUT = "packages/a/src/input.ts";
 const INPUT_TEXT = [
   'import { z } from "zod";',

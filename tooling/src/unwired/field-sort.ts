@@ -101,29 +101,50 @@ function homeNames(home: string, aliases: ReadonlyMap<string, ReadonlySet<string
 const removedNames = (line: string): readonly string[] =>
   line.startsWith("-") && !line.startsWith("---") && !COMMENT_LINE.test(line.slice(1)) ? [...line.matchAll(READ_NAME)].map(([, name = ""]) => name) : [];
 
-// Each member's removed reads, newest first, one per commit and file.
+// Each member's removed reads, newest first, one per commit and file. The history runs to hundreds of megabytes, so it
+// is read in place: only a header line or a removed line is cut out of it, and a removal is made only for a member.
 function removedReads(root: string, members: ReadonlySet<string>): ReadonlyMap<string, readonly Removal[]> {
   const text = execGit(root, HISTORY_ARGS, { maxBuffer: HISTORY_BUFFER });
   const found = new Map<string, Removal[]>();
   const seen = new Set<string>();
-  let commit = "";
-  let file = "";
-  for (const line of text.split("\n")) {
-    if (line.startsWith(COMMIT_MARK)) {
-      commit = line.slice(COMMIT_MARK.length);
-    } else if (line.startsWith(OLD_FILE)) {
-      file = line.slice(OLD_FILE.length);
+  const at = { commit: "", file: "" };
+  for (let start = 0; start < text.length; ) {
+    const newline = text.indexOf("\n", start);
+    const end = newline === -1 ? text.length : newline;
+    const lead = text.charCodeAt(start);
+    if (lead === COMMIT_LEAD || lead === REMOVED_LEAD) {
+      const line = text.slice(start, end);
+      if (line.startsWith(COMMIT_MARK)) {
+        at.commit = line.slice(COMMIT_MARK.length);
+      } else if (line.startsWith(OLD_FILE)) {
+        at.file = line.slice(OLD_FILE.length);
+      }
+      recordRemoved(line, at, members, { found, seen });
     }
-    const removal: Removal = { commit, file };
-    for (const name of removedNames(line).filter((candidate) => members.has(candidate) && !seen.has(`${candidate} ${blobId(removal)}`))) {
-      seen.add(`${name} ${blobId(removal)}`);
-      const list = found.get(name) ?? [];
-      list.push(removal);
-      found.set(name, list);
-    }
+    start = end + 1;
   }
   return found;
 }
+
+// Record each member a removed line reads, once per member, commit and file.
+function recordRemoved(
+  line: string,
+  { commit, file }: Removal,
+  members: ReadonlySet<string>,
+  into: { readonly found: Map<string, Removal[]>; readonly seen: Set<string> },
+): void {
+  for (const name of removedNames(line)) {
+    const key = `${name} ${commit}^:${file}`;
+    if (members.has(name) && !into.seen.has(key)) {
+      into.seen.add(key);
+      into.found.getOrInsert(name, []).push({ commit, file });
+    }
+  }
+}
+
+// The first character of the only lines removedReads reads: a commit mark, and a removed line or its file header.
+const COMMIT_LEAD = COMMIT_MARK.charCodeAt(0);
+const REMOVED_LEAD = "-".charCodeAt(0);
 
 // The parent-commit text of each removal's file, by its index in `removals`, one bounded batch at a time.
 function parentBlobs(root: string, removals: readonly Removal[]): Generator<readonly [number, string]> {
@@ -226,7 +247,7 @@ function docTokens(root: string): DocTokens {
         }
       }
       for (const token of tokens) {
-        lines.set(token, [...(lines.get(token) ?? []), { at, tokens }]);
+        lines.getOrInsert(token, []).push({ at, tokens });
       }
     }
   }
@@ -265,9 +286,11 @@ function carriedFrom(keys: Iterable<string>, carriesInto: ReadonlyMap<string, Re
   const seen = new Set(keys);
   const queue = [...seen];
   for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
-    for (const into of [...(carriesInto.get(next) ?? [])].filter((key) => !seen.has(key))) {
-      seen.add(into);
-      queue.push(into);
+    for (const into of carriesInto.get(next) ?? []) {
+      if (!seen.has(into)) {
+        seen.add(into);
+        queue.push(into);
+      }
     }
   }
   return seen;

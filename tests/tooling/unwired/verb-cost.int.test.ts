@@ -6,10 +6,16 @@
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
+import type { Node } from "@typescript/native/ast";
+import { isCallExpression, isPropertyAccessExpression } from "@typescript/native/ast";
+import { openGraphWorld } from "../../../tooling/src/unwired/graph/build.ts";
+import { answer } from "../../../tooling/src/unwired/graph/resolve.ts";
 import { sitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
 import type { GraphSessionReport } from "../../../tooling/src/unwired/index.ts";
 import { censusGraph, FRESH_BUILD, MEMBER_BUCKETS, queryGraph, trialGraph } from "../../../tooling/src/unwired/index.ts";
+import { providerReach, sendChase } from "../../../tooling/src/unwired/open-sends.ts";
 import { scaledLensTree } from "./_lens-cost.ts";
+import { graphTree } from "./_planted.ts";
 
 const COPIES = 8;
 const TIMEOUT = { timeout: 300_000 };
@@ -59,4 +65,62 @@ test.for(VERBS)("%s's own compiler requests do not grow with the tree", TIMEOUT,
   execFixtureGit(root, ["add", "-A"]);
   const { session } = await RUNS[verb](root, join(scratch, "profile"));
   expect(session.verbStats.requests, `${verb}: ${JSON.stringify(session.verbStats)}`).toBeLessThanOrEqual(BOUNDS[verb]);
+});
+
+// A provider backend port every copy fills by key and takes as a parameter: a send chase into `log.info` asks for the
+// member's key-writes and the interface's fills, whose references grow with the copies. Each reference's follow-up asks
+// share one round, so the chase's rounds stay flat; a loop that asks per reference adds rounds with every copy.
+const BACKENDS = "packages/inference/src/backends";
+const PORT = [
+  "export interface Log { readonly info: (message: string, fields?: unknown) => void }",
+  "export interface Call { readonly prompt: string }",
+  'export const ask = (log: Log, call: Call): string => { log.info("asking", call); return call.prompt; };',
+].join("\n");
+const filler = (at: number): string =>
+  [
+    'import type { Log } from "./port.ts";',
+    'import { ask } from "./port.ts";',
+    `const sink${String(at)} = (message: string, fields?: unknown): void => { void message; void fields; };`,
+    `export const log${String(at)}: Log = { info: sink${String(at)} };`,
+    `export const asked${String(at)} = ask(log${String(at)}, { prompt: "p" });`,
+  ].join("\n");
+const providerTree = (copies: number): Record<string, string> =>
+  graphTree({
+    [`${BACKENDS}/port.ts`]: PORT,
+    ...Object.fromEntries(Array.from({ length: copies }, (_, at) => [`${BACKENDS}/fill${String(at)}.ts`, filler(at)])),
+  });
+
+// The rounds one send chase of `call`, handed to `log.info`, and the provider reach of the backends cost the world.
+function chaseRounds(root: string): number {
+  using world = openGraphWorld(root);
+  const port = world.source(`${BACKENDS}/port.ts`);
+  let sent: Node | undefined;
+  const visit = (node: Node): void => {
+    if (isCallExpression(node) && isPropertyAccessExpression(node.expression) && node.expression.name.text === "info") {
+      sent = node.arguments[1];
+    }
+    node.forEachChild(visit);
+  };
+  port?.forEachChild(visit);
+  if (sent === undefined) {
+    throw new Error("the planted port sends no value to log.info");
+  }
+  const before = world.stats.rounds;
+  const value = sent;
+  world.batch([
+    sendChase(world, value, {
+      doors: {
+        sendOf: () => answer(false),
+      },
+      count: () => undefined,
+    }),
+  ]);
+  providerReach(world, new Set(world.files.map((source) => world.fileOfSource(source))));
+  return world.stats.rounds - before;
+}
+
+test("a send chase through a port's fills asks in rounds that do not grow with the fills", TIMEOUT, async ({ plantedTree }) => {
+  const one = chaseRounds(await plantedTree(providerTree(1)));
+  const many = chaseRounds(await plantedTree(providerTree(COPIES)));
+  expect({ one, many }).toEqual({ one, many: one });
 });

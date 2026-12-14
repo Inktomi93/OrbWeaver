@@ -48,7 +48,7 @@
 //   file a product module imports; each showcase bundle's manifest, which the release build packs into the shipped
 //   zip; and source under snap, which drives the real app as its user does (D357, ./graph/state.ts productReader). A
 //   hit in a test, the rest of the tooling or any other config is evidence to list, never to keep a row by.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
@@ -500,8 +500,7 @@ function docKind(text: string, chain: readonly Node[], position: number): HitKin
   return range === undefined || text.startsWith("/**", range.pos) ? "jsdoc" : "comment";
 }
 
-function parsedKind(source: SourceFile, position: number): HitKind {
-  const token = getTokenAtPosition(source, position);
+function parsedKind(source: SourceFile, position: number, token: Node): HitKind {
   const chain = ancestors(token);
   if (chain.some((node) => isJSDocNodeKind(node.kind))) {
     return docKind(source.text, chain, position);
@@ -541,8 +540,8 @@ interface Found {
 }
 
 /** Search the working tree's tracked files for each name as its own text, bounded where it ends in a word character,
- *  or null for a root with no git index. Parsed files are read on `world`, the graph program the caller owns. A caller
- *  that searches many times passes the plugin sources it read once: each read opens every author world's program.
+ *  or null for a root with no git index. Parsed files are read on `world`, the graph program the caller owns. The search
+ *  runs in the world's {@link literalSession}, so a name any earlier search of the world asked is answered from there.
  *  @throws Error when a name is not {@link isLiteralName} text on one line, before any search. */
 export function searchLiterals(
   root: string,
@@ -550,72 +549,196 @@ export function searchLiterals(
   names: readonly string[],
   readPlugins: () => PluginSources = () => readPluginSources(root),
 ): LiteralSearch | null {
-  const wanted = [...new Set(names)];
-  const refused = wanted.filter((name) => !isLiteralName(name));
-  if (refused.length > 0) {
-    throw new Error(`literal hits: ${refused.map((name) => JSON.stringify(name)).join(", ")} not text on one line`);
+  return literalSession(root, world, readPlugins).search(names);
+}
+
+/** One name's search, kept by its session: the name's hits and what each held hit resolves to. */
+interface NameSearch {
+  readonly hits: readonly LiteralHit[];
+  readonly resolved: ReadonlyMap<LiteralHit, readonly string[]>;
+  readonly keyed: ReadonlySet<LiteralHit>;
+  readonly owned: ReadonlyMap<LiteralHit, readonly string[]>;
+  /** The data files among the name's hits that the program holds. */
+  readonly heldData: ReadonlySet<string>;
+}
+
+/** The literal searches of one world, which share what does not change with the names asked: the plugin sources, the
+ *  bundle manifests, the files the product imports, the manifest type, the resolver, which held files differ on disk,
+ *  and each name's answer. The tracked-file counts are read on every search; a name is searched once per session. */
+class LiteralSession {
+  readonly #root: string;
+  readonly #world: NativeWorld;
+  readonly #readPlugins: () => PluginSources;
+  readonly #names = new Map<string, NameSearch>();
+  readonly #drift = new Map<string, { readonly stamp: string; readonly same: boolean }>();
+  #plugins: PluginSources | undefined;
+  #manifests: ReadonlySet<string> | undefined;
+  #imported: ReadonlySet<string> | undefined;
+  #manifestType: { readonly type: Type | undefined } | undefined;
+  #resolver: Resolver | undefined;
+
+  constructor(root: string, world: NativeWorld, readPlugins: () => PluginSources) {
+    this.#root = root;
+    this.#world = world;
+    this.#readPlugins = readPlugins;
   }
-  if (!existsSync(join(root, ".git"))) {
-    return null;
+
+  get #pluginSources(): PluginSources {
+    this.#plugins ??= this.#readPlugins();
+    return this.#plugins;
   }
-  const tracked = execGit(root, ["ls-files", "-z"]).split("\0").filter(Boolean);
-  const files = tracked.length;
-  const ignored = execGit(root, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]).split("\0").filter(Boolean).length;
-  const byFile = heldTextHits(root, world, wanted, { tracked: new Set(tracked), grepped: grepNames(root, wanted) });
-  const patterns = patternParts(wanted).map(wordsOf);
-  const { classified, alone } = classifyHeld(root, world, byFile);
-  for (let at = 0; at < alone.length; at += PARSE_PAGE) {
-    // git grep read the disk earlier, so the parse is searched in its own text: an edit between the two moves no hit
-    parsePage(world, alone.slice(at, at + PARSE_PAGE), (file, source) => {
-      classified.set(file, parsedHits(source, file, textHits(source.text, file, patterns), false));
-    });
+
+  get #bundleManifests(): ReadonlySet<string> {
+    this.#manifests ??= bundleManifests(this.#root);
+    return this.#manifests;
   }
-  const hits = new Map<string, LiteralHit[]>(wanted.map((name) => [name, []]));
-  for (const file of byFile.keys()) {
-    for (const hit of classified.get(file) ?? []) {
-      hits.get(hit.name)?.push(hit);
+
+  /** See {@link searchLiterals}. */
+  search(names: readonly string[]): LiteralSearch | null {
+    const root = this.#root;
+    const wanted = [...new Set(names)];
+    const refused = wanted.filter((name) => !isLiteralName(name));
+    if (refused.length > 0) {
+      throw new Error(`literal hits: ${refused.map((name) => JSON.stringify(name)).join(", ")} not text on one line`);
+    }
+    if (!existsSync(join(root, ".git"))) {
+      return null;
+    }
+    const tracked = execGit(root, ["ls-files", "-z"]).split("\0").filter(Boolean);
+    const ignored = execGit(root, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]).split("\0").filter(Boolean).length;
+    const fresh = wanted.filter((name) => !this.#names.has(name));
+    if (fresh.length > 0) {
+      this.#searchFresh(fresh, new Set(tracked));
+    }
+    const found = wanted.map((name) => this.#names.get(name) as NameSearch);
+    const heldData = new Set(found.flatMap((each) => [...each.heldData]));
+    return {
+      files: tracked.length,
+      ignored,
+      hits: new Map(wanted.map((name, at) => [name, found[at]?.hits ?? []])),
+      productData: heldData.size === 0 ? this.#bundleManifests : this.#productData(heldData),
+      resolved: new Map(found.flatMap((each) => [...each.resolved])),
+      keyed: new Set(found.flatMap((each) => [...each.keyed])),
+      owned: new Map(found.flatMap((each) => [...each.owned])),
+      plugins: this.#pluginSources,
+    };
+  }
+
+  #searchFresh(names: readonly string[], tracked: ReadonlySet<string>): void {
+    const root = this.#root;
+    const world = this.#world;
+    const scanner = nameScanner(names);
+    const byFile = this.#heldTextHits(scanner, { tracked, grepped: grepNames(root, names, scanner) });
+    const { classified, alone } = classifyHeld(root, world, byFile);
+    for (let at = 0; at < alone.length; at += PARSE_PAGE) {
+      // git grep read the disk earlier, so the parse is searched in its own text: an edit between the two moves no hit
+      parsePage(world, alone.slice(at, at + PARSE_PAGE), (file, source) => {
+        classified.set(file, parsedHits(source, file, textHits(source.text, file, scanner), false));
+      });
+    }
+    const hits = new Map<string, LiteralHit[]>(names.map((name) => [name, []]));
+    for (const file of byFile.keys()) {
+      for (const hit of classified.get(file) ?? []) {
+        hits.get(hit.name)?.push(hit);
+      }
+    }
+    const all = [...hits.values()].flat();
+    const plugins = this.#pluginSources;
+    this.#resolver ??= new Resolver(world);
+    const resolver = this.#resolver;
+    const resolved = resolvedHits(world, resolver, all);
+    const keyed = keyedHits(world, all, plugins);
+    const owned = new Map([...ownedHits(world, resolver, all, resolved), ...this.#manifestOwned(resolver, all)]);
+    for (const [name, list] of hits) {
+      this.#names.set(name, {
+        hits: list,
+        resolved: new Map(list.flatMap((hit) => (resolved.has(hit) ? [[hit, resolved.get(hit) ?? []] as const] : []))),
+        keyed: new Set(list.filter((hit) => keyed.has(hit))),
+        owned: new Map(list.flatMap((hit) => (owned.has(hit) ? [[hit, owned.get(hit) ?? []] as const] : []))),
+        heldData: new Set(list.flatMap(({ file }) => (fileType(file) === "config" && world.has(file) ? [file] : []))),
+      });
     }
   }
-  const all = [...hits.values()].flat();
-  const plugins = readPlugins();
-  const manifests = bundleManifests(root);
-  const resolver = new Resolver(world);
-  const resolved = resolvedHits(world, resolver, all);
-  return {
-    files,
-    ignored,
-    hits,
-    productData: loadedData(root, world, all, { plugins, manifests }),
-    resolved,
-    keyed: keyedHits(world, all, plugins),
-    owned: new Map([...ownedHits(world, resolver, all, resolved), ...manifestOwned({ root, world, resolver }, all, manifests)]),
-    plugins,
-  };
+
+  // The data files among `held` that the product loads: a JSON file the program holds that a product module imports
+  // (its import resolved by the program, so a JSON a test or a script imports stays out), and every manifest.
+  #productData(held: ReadonlySet<string>): ReadonlySet<string> {
+    if (this.#imported === undefined) {
+      const world = this.#world;
+      const plugins = this.#pluginSources;
+      const table = world.resolvedImports();
+      this.#imported = new Set(
+        world.files
+          .filter((source) => isProduction(world.fileOfSource(source), plugins))
+          .flatMap((source) => (table.get(source.fileName) ?? []).flatMap((file) => (file === undefined ? [] : [relative(this.#root, file)]))),
+      );
+    }
+    const imported = this.#imported;
+    return new Set([...this.#bundleManifests, ...[...held].filter((file) => imported.has(file))]);
+  }
+
+  // What each bundle manifest key names on the host's manifest type, along its path.
+  #manifestOwned(resolver: Resolver, hits: readonly LiteralHit[]): ReadonlyMap<LiteralHit, readonly string[]> {
+    const manifests = this.#bundleManifests;
+    const keys = hits.filter((hit) => hit.kind === "config-key" && manifests.has(hit.file));
+    if (keys.length === 0) {
+      return new Map();
+    }
+    this.#manifestType ??= { type: manifestType(this.#root, this.#world) };
+    return manifestOwned({ world: this.#world, resolver, type: this.#manifestType.type }, keys);
+  }
+
+  // git grep reads the disk, but a held file's hits are placed on the program's text. A whole-tree run lasts hours while
+  // the worktree changes under it, so each tracked file the program holds whose disk text differs is searched in the
+  // program's text instead, by LF lines as git counts them. A file is read again only when its stat moved since the
+  // session last compared it.
+  #heldTextHits(
+    scanner: NameScanner,
+    { tracked, grepped }: { readonly tracked: ReadonlySet<string>; readonly grepped: ReadonlyMap<string, readonly Found[]> },
+  ): ReadonlyMap<string, readonly Found[]> {
+    const byFile = new Map(grepped);
+    const world = this.#world;
+    for (const source of world.files) {
+      const file = world.fileOfSource(source);
+      if (!tracked.has(file) || this.#sameOnDisk(file, source.text)) {
+        continue;
+      }
+      const found = textHits(source.text, file, scanner);
+      if (found.length === 0) {
+        byFile.delete(file);
+      } else {
+        byFile.set(file, found);
+      }
+    }
+    return byFile;
+  }
+
+  #sameOnDisk(file: string, text: string): boolean {
+    const stats = statSync(join(this.#root, file), { bigint: true, throwIfNoEntry: false });
+    const stamp = stats === undefined ? "" : `${String(stats.ino)}:${String(stats.size)}:${String(stats.mtimeNs)}:${String(stats.ctimeNs)}`;
+    const known = this.#drift.get(file);
+    if (known?.stamp === stamp) {
+      return known.same;
+    }
+    const same = diskText(this.#root, file) === text;
+    this.#drift.set(file, { stamp, same });
+    return same;
+  }
+}
+
+// One session per world and root: a world's program never changes, so what a search learned of it holds for the world's
+// life.
+const SESSIONS = new WeakMap<NativeWorld, Map<string, LiteralSession>>();
+
+/** The literal session of `world` over `root`'s tracked tree, made on first use. `readPlugins` is read once, when a
+ *  search first needs the plugin sources; a later caller's reader is not asked. */
+function literalSession(root: string, world: NativeWorld, readPlugins: () => PluginSources = () => readPluginSources(root)): LiteralSession {
+  return SESSIONS.getOrInsertComputed(world, () => new Map()).getOrInsertComputed(root, () => new LiteralSession(root, world, readPlugins));
 }
 
 // Every showcase bundle's manifest under the source directory the release build packs from.
 const bundleManifests = (root: string): ReadonlySet<string> =>
   new Set(SHOWCASE_PLUGIN_SLUGS.map((slug) => relative(root, join(showcaseSourceDirectory(root), slug, PLUGIN_MANIFEST_ENTRY))));
-
-// The data files among the hits' files that the product loads: a JSON file the program holds that a product module
-// imports (its import resolved by the program, so a JSON a test or a script imports stays out), and every manifest.
-function loadedData(
-  root: string,
-  world: NativeWorld,
-  hits: readonly LiteralHit[],
-  { plugins, manifests }: { readonly plugins: PluginSources; readonly manifests: ReadonlySet<string> },
-): ReadonlySet<string> {
-  const held = new Set(hits.flatMap(({ file }) => (fileType(file) === "config" && world.has(file) ? [file] : [])));
-  if (held.size === 0) {
-    return manifests;
-  }
-  const specifiers = world.files
-    .filter((source) => isProduction(world.fileOfSource(source), plugins))
-    .flatMap((source) => moduleSpecifiers(source).map((specifier) => ({ specifier, from: source.fileName })));
-  const resolved = world.batch(specifiers.map(({ specifier, from }) => world.program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)));
-  const imported = resolved.flatMap((module) => (module?.resolvedFileName === undefined ? [] : [relative(root, module.resolvedFileName)]));
-  return new Set([...manifests, ...imported.filter((file) => held.has(file))]);
-}
 
 // The type the host parses a bundle manifest into (pluginManifestSchema's output): the contracts export specifier the
 // host imports it by, and the alias's name there.
@@ -737,14 +860,11 @@ function* dataMembers(
   return keys;
 }
 
-// What each bundle manifest key names on the host's manifest type, along its path.
+// What each bundle manifest key names on the host's manifest type `type`, along its path.
 function manifestOwned(
-  { root, world, resolver }: { readonly root: string; readonly world: NativeWorld; readonly resolver: Resolver },
-  hits: readonly LiteralHit[],
-  manifests: ReadonlySet<string>,
+  { world, resolver, type }: { readonly world: NativeWorld; readonly resolver: Resolver; readonly type: Type | undefined },
+  keys: readonly LiteralHit[],
 ): ReadonlyMap<LiteralHit, readonly string[]> {
-  const keys = hits.filter((hit) => hit.kind === "config-key" && manifests.has(hit.file));
-  const type = keys.length === 0 ? undefined : manifestType(root, world);
   if (type === undefined) {
     return new Map();
   }
@@ -773,7 +893,7 @@ function keyedHits(world: NativeWorld, hits: readonly LiteralHit[], plugins: Plu
   return new Set(
     hits.filter((hit) => {
       const token =
-        hit.graph && hit.offset !== null && KEY_KINDS.has(hit.kind) && isProduction(hit.file, plugins) ? heldNodeAt(world, hit.file, hit.offset) : undefined;
+        hit.graph && hit.offset !== null && KEY_KINDS.has(hit.kind) && isProduction(hit.file, plugins) ? heldNodeAt(world, hit, hit.offset) : undefined;
       return token !== undefined && isWholeKey(token, hit.name);
     }),
   );
@@ -818,9 +938,16 @@ const isNamedMember = (
   isMethodDeclaration(node) ||
   isMethodSignatureDeclaration(node);
 
-// The node a held file's hit or known site starts, by its `file:offset`.
-function heldNodeAt(world: NativeWorld, file: string, offset: number): Node | undefined {
-  const source = world.source(file);
+// The token each hit in a held file starts at, found once when the hit is classified.
+const HELD_TOKENS = new WeakMap<LiteralHit, Node>();
+
+// The token a held file's hit starts at.
+function heldNodeAt(world: NativeWorld, hit: LiteralHit, offset: number): Node | undefined {
+  const kept = HELD_TOKENS.get(hit);
+  if (kept !== undefined) {
+    return kept;
+  }
+  const source = world.source(hit.file);
   return source === undefined ? undefined : getTokenAtPosition(source, offset);
 }
 
@@ -839,7 +966,7 @@ function sendable(query: string, asked: readonly { readonly node: Node; readonly
 // the local it declares, never the member it reads, so it stays unresolved for the receiver test.
 function resolvedHits(world: NativeWorld, resolver: Resolver, hits: readonly LiteralHit[]): ReadonlyMap<LiteralHit, readonly string[]> {
   const asked = hits.flatMap((hit) => {
-    const node = hit.graph && hit.offset !== null && CODE_KINDS.has(hit.kind) ? heldNodeAt(world, hit.file, hit.offset) : undefined;
+    const node = hit.graph && hit.offset !== null && CODE_KINDS.has(hit.kind) ? heldNodeAt(world, hit, hit.offset) : undefined;
     return node === undefined || isShorthandBinding(node) ? [] : [{ hit, node }];
   });
   sendable(
@@ -877,7 +1004,7 @@ function ownedHits(
 ): ReadonlyMap<LiteralHit, readonly string[]> {
   const reads = hits.flatMap((hit) => {
     const asked = (CODE_KINDS.has(hit.kind) && !resolved.has(hit)) || TEXT_KINDS.has(hit.kind);
-    const token = asked && hit.graph && hit.offset !== null ? heldNodeAt(world, hit.file, hit.offset) : undefined;
+    const token = asked && hit.graph && hit.offset !== null ? heldNodeAt(world, hit, hit.offset) : undefined;
     const receiver = token === undefined ? undefined : receiverOf(token, hit.name);
     return receiver === undefined ? [] : [{ hit, receiver }];
   });
@@ -990,17 +1117,78 @@ function classifyHeld(
   return { classified, alone };
 }
 
-// Each part's lines are read for that part's names alone, so a line two parts find gives each name's hit once.
-function grepNames(root: string, names: readonly string[]): ReadonlyMap<string, readonly Found[]> {
-  const byFile = new Map<string, Found[]>();
-  for (const part of patternParts(names)) {
-    const words = wordsOf(part);
-    for (const line of gitGrep(root, null, [...WORD_GREP_FLAGS, wordPattern(part)])) {
-      const found = byFile.getOrInsert(line.file, []);
-      found.push(...[...line.text.matchAll(words)].map((match) => ({ name: match[0], line, index: match.index })));
+/** Finds each name on a line as a search of that name alone would: one alternation finds every place some name
+ *  starts, and each name is tried there with its own boundaries, so `type` inside `content-type` is found beside
+ *  `content-type` and a name's own matches never overlap. */
+interface NameScanner {
+  readonly parts: readonly {
+    readonly words: RegExp;
+    /** The part's names by their first UTF-16 unit, with whether each takes a word boundary before and after. */
+    readonly byFirst: ReadonlyMap<string, readonly { readonly name: string; readonly before: boolean; readonly after: boolean }[]>;
+  }[];
+}
+
+function nameScanner(names: readonly string[]): NameScanner {
+  return {
+    parts: patternParts(names).map((part) => {
+      const byFirst = new Map<string, { readonly name: string; readonly before: boolean; readonly after: boolean }[]>();
+      for (const name of part) {
+        const [before, after] = endsInWord(name);
+        byFirst.getOrInsert(name.charAt(0), []).push({ name, before, after });
+      }
+      return { words: wordsOf(part), byFirst };
+    }),
+  };
+}
+
+// Each name's matches on one line, as `matchAll` of that name's pattern alone finds them, in the order of position.
+function scanLine(scanner: NameScanner, text: string): readonly { readonly name: string; readonly index: number }[] {
+  const found: { readonly name: string; readonly index: number }[] = [];
+  const next = new Map<string, number>();
+  for (const { words, byFirst } of scanner.parts) {
+    words.lastIndex = 0;
+    for (let match = words.exec(text); match !== null; match = words.exec(text)) {
+      const at = match.index;
+      for (const { name, before, after } of byFirst.get(text.charAt(at)) ?? []) {
+        const end = at + name.length;
+        if (
+          at >= (next.get(name) ?? 0) &&
+          text.startsWith(name, at) &&
+          !(before && IS_WORD_CHAR.test(text.charAt(at - 1))) &&
+          !(after && IS_WORD_CHAR.test(text.charAt(end)))
+        ) {
+          found.push({ name, index: at });
+          next.set(name, end);
+        }
+      }
+      words.lastIndex = at + 1;
     }
   }
-  return byFile;
+  return found.toSorted((a, b) => a.index - b.index);
+}
+
+// Each part's lines are read for the names alone, so a line two parts find gives each name's hit once. Files come in
+// path order whatever parts the names fell into, so a name's hits never depend on the names searched beside it.
+function grepNames(root: string, names: readonly string[], scanner: NameScanner): ReadonlyMap<string, readonly Found[]> {
+  const byFile = new Map<string, Found[]>();
+  const lines = new Map<string, Set<number>>();
+  for (const part of patternParts(names)) {
+    for (const line of gitGrep(root, null, [...WORD_GREP_FLAGS, wordPattern(part)])) {
+      // a line another part found already holds every name's hit on it
+      const read = lines.getOrInsertComputed(line.file, () => new Set());
+      if (read.has(line.line)) {
+        continue;
+      }
+      read.add(line.line);
+      byFile.getOrInsert(line.file, []).push(...scanLine(scanner, line.text).map(({ name, index }) => ({ name, line, index })));
+    }
+  }
+  return new Map(
+    [...byFile]
+      .toSorted(([a], [b]) => (a < b ? -1 : 1))
+      .map(([file, found]) => [file, found.toSorted((a, b) => a.line.line - b.line.line)] as const)
+      .filter(([, found]) => found.length > 0),
+  );
 }
 
 // The text a tracked file holds on disk, without the byte-order mark the program's text drops; null when it is gone.
@@ -1013,37 +1201,11 @@ function diskText(root: string, file: string): string | null {
   return text.startsWith(BYTE_ORDER_MARK) ? text.slice(BYTE_ORDER_MARK.length) : text;
 }
 
-// git grep reads the disk, but a held file's hits are placed on the program's text. A whole-tree run lasts hours while
-// the worktree changes under it, so each tracked file the program holds whose disk text differs is searched in the
-// program's text instead, by LF lines as git counts them.
-function heldTextHits(
-  root: string,
-  world: NativeWorld,
-  names: readonly string[],
-  { tracked, grepped }: { readonly tracked: ReadonlySet<string>; readonly grepped: ReadonlyMap<string, readonly Found[]> },
-): ReadonlyMap<string, readonly Found[]> {
-  const byFile = new Map(grepped);
-  const patterns = patternParts(names).map(wordsOf);
-  for (const source of world.files) {
-    const file = world.fileOfSource(source);
-    if (!tracked.has(file) || diskText(root, file) === source.text) {
-      continue;
-    }
-    const found = textHits(source.text, file, patterns);
-    if (found.length === 0) {
-      byFile.delete(file);
-    } else {
-      byFile.set(file, found);
-    }
-  }
-  return byFile;
-}
-
-// The hits of `patterns` in a file's text, by LF lines as git counts them.
-function textHits(text: string, file: string, patterns: readonly RegExp[]): readonly Found[] {
+// The hits of the scanner's names in a file's text, by LF lines as git counts them.
+function textHits(text: string, file: string, scanner: NameScanner): readonly Found[] {
   return text.split("\n").flatMap((lineText, at) => {
     const line = { file, line: at + 1, text: lineText };
-    return patterns.flatMap((words) => [...lineText.matchAll(words)].map((match) => ({ name: match[0], line, index: match.index })));
+    return scanLine(scanner, lineText).map(({ name, index }) => ({ name, line, index }));
   });
 }
 
@@ -1118,7 +1280,8 @@ function parsedHits(source: SourceFile, file: string, found: readonly Found[], g
   return found.map((hit) => {
     const { name, line } = hit;
     const offset = hitOffset(source, starts, hit);
-    return {
+    const token = getTokenAtPosition(source, offset);
+    const parsed: LiteralHit = {
       name,
       file,
       line: line.line,
@@ -1127,8 +1290,13 @@ function parsedHits(source: SourceFile, file: string, found: readonly Found[], g
       site: nameStart(source, offset),
       graph,
       scope,
-      kind: parsedKind(source, offset),
+      kind: parsedKind(source, offset, token),
     };
+    // a held file's tree outlives the search, so its hits keep the token the checker is later asked about
+    if (graph) {
+      HELD_TOKENS.set(parsed, token);
+    }
+    return parsed;
   });
 }
 
