@@ -39,7 +39,7 @@ export interface WorkloadSubscriptionHandlers {
    * The gap-heal edge: this room went live again after having been live before (a socket reconnect, or a
    * re-attach after a detach). It replaces the old `onConnectionPending` and is deliberately NARROWER — it
    * does NOT fire on the room's first live edge of a page, because the mount's own `workloads.list` read IS
-   * that page's fresh state (BOOT-4X, gated in `data/bus/room-registry.ts`).
+   * that page's fresh state (BOOT-4X, gated in `data/stream/room-registry.ts`).
    */
   readonly onSocketLive?: (() => void) | undefined;
 }

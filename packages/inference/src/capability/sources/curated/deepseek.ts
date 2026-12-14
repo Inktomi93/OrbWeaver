@@ -1,5 +1,5 @@
 // Curated capability rows — deepseek. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
-// `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
+// `satisfies` and re-parsed at load through `capabilityOverrideSchema`, the schema the curated and measured row modules and the serving-tag overlays parse through. File order is
 // composition order (a later row refines an earlier one). The direct API's ids read the model table
 // (`../models/deepseek.ts`), where a new model is one key that states every fact.
 //

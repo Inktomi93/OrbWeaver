@@ -19,7 +19,7 @@ import type { SettingsService } from "#domain/settings";
 import { createResolveUserProse } from "#domain/settings";
 import type { Logger } from "#foundation/observability";
 import type { LiveBuses } from "#transport/trpc";
-import { minter } from "./minter.ts";
+import { minter } from "../contract/minter.ts";
 
 /** Graph inputs; the refinery owns draft planning and settings owns the prose projection. */
 export interface RefineryComposeDeps {

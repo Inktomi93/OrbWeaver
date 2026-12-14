@@ -1572,7 +1572,7 @@ const PACKAGE_TEST_REACHES = {
       "ipCertificateFailureGuidance: the per-code guidance the failed card shows, which only that card reads and no door forwards; the case asserts each code lands its own line",
   },
   "tests/client/data/bus/room-failed-notice.ct.tsx": {
-    "packages/client/src/data/bus/room-failure-notice.ts":
+    "packages/client/src/data/stream/room-failure-notice.ts":
       "roomFailureNotice: the words the room hook toasts per refusal code, which only the room registry reads and no door forwards",
   },
   "tests/client/lib/bug-report-bundle.dom.test.ts": {
@@ -2256,6 +2256,29 @@ const TEST_WORLDS = [
 
 const CLIENT_BOUNDARIES = [
   {
+    name: "client-data-no-folder-cycle",
+    comment: "The data layer's folders form a chain; a folder cycle names no owner for the shared half.",
+    severity: "error",
+    scope: "folder",
+    from: { path: "^packages/client/src/data/" },
+    to: { circular: true },
+  },
+  {
+    name: "client-data-root-below-bus",
+    comment:
+      "The bus reads the tRPC client and the invalidation seam, so the data root files sit below it; only the door re-exports the bus. A folder rule cannot see a parent folder and its child.",
+    severity: "error",
+    from: { path: "^packages/client/src/data/[^/]+$", pathNot: "^packages/client/src/data/index\\.ts$" },
+    to: { path: "^packages/client/src/data/bus/" },
+  },
+  {
+    name: "client-data-stream-floor",
+    comment: "The stream transport (the socket event source and the room registry) is the data layer's floor.",
+    severity: "error",
+    from: { path: "^packages/client/src/data/stream/" },
+    to: { path: "^packages/client/src/data/(?!stream/)" },
+  },
+  {
     name: "browser-and-iso-no-node-builtins",
     severity: "error",
     from: { path: [KIT, CONTRACTS, CLIENT, UI, "^tests/support/iso/"] },
@@ -2453,6 +2476,21 @@ const CLIENT_BOUNDARIES = [
 ] satisfies IForbiddenRuleType[];
 
 const SERVER_AUTHORITY = [
+  {
+    name: "server-entry-no-folder-cycle",
+    comment: "Compose builds boot and http, and all three read the contract folder; a folder cycle names no owner for the shared half.",
+    severity: "error",
+    scope: "folder",
+    from: { path: "^packages/server/src/entry/" },
+    to: { circular: true },
+  },
+  {
+    name: "server-entry-edge-below-root",
+    comment: "The root app wires the HTTP registrars, so http and contract never read a root file. A folder rule cannot see a parent folder and its child.",
+    severity: "error",
+    from: { path: "^packages/server/src/entry/(http|contract)/" },
+    to: { path: "^packages/server/src/entry/[^/]+$" },
+  },
   {
     name: "process-env-composition-root-only",
     comment:

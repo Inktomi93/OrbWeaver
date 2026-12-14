@@ -47,7 +47,7 @@ import {
 import type { AuditWiring, Logger } from "#foundation/observability";
 import { createFindCompileProbe } from "#primitives/regex";
 import type { LiveBuses } from "#transport/trpc";
-import { minter } from "./minter.ts";
+import { minter } from "../contract/minter.ts";
 import { createDeleteReachCapture, createEmitRoomRegexChanged, createFanRegexScriptRooms } from "./room-reach.ts";
 import { createVisibleRoomsReader } from "./visible-rooms.ts";
 

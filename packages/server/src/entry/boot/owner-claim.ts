@@ -10,7 +10,7 @@ import type { Logger, TraceRing } from "#foundation/observability";
 import { createDetachedSupervision } from "#foundation/observability";
 import type { OwnerClaimCode } from "#infra/auth";
 import { removeSecretFile, writeSecretFile } from "#infra/crypto";
-import { ownerClaimLoginUrl } from "../http/index.ts";
+import { ownerClaimLoginUrl } from "../contract/owner-claim-url.ts";
 
 /** What {@link announceOwnerClaim} reads, where it writes the URL, and where it prints the read command. */
 export interface OwnerClaimAnnouncement {
@@ -39,7 +39,7 @@ export async function announceOwnerClaim(step: OwnerClaimAnnouncement): Promise<
     return;
   }
   const code = step.ownerClaim.issue();
-  const ownerClaimUrl = ownerClaimLoginUrl(step.redirectAllowlist, code) ?? `/api/auth/oidc/login?ownerClaim=${code}`;
+  const ownerClaimUrl = ownerClaimLoginUrl(step.redirectAllowlist, code);
   await writeSecretFile(step.claimUrlFile, `${ownerClaimUrl}\n`);
   const ownerClaimFile = resolve(step.claimUrlFile);
   step.log.warn(

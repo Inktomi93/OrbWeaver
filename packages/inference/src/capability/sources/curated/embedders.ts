@@ -1,5 +1,5 @@
 // Curated capability rows — embedders. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
-// `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
+// `satisfies` and re-parsed at load through `capabilityOverrideSchema`, the schema the curated and measured row modules and the serving-tag overlays parse through. File order is
 // composition order (a later row refines an earlier one). A vendor's embedding ids read its model table (`../models/`).
 
 import { NANOGPT_PROVIDER_ID } from "@orb/contracts/inference";

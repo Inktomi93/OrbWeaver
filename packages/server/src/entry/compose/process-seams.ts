@@ -8,7 +8,7 @@ import { authModeSource, childProcessEnv, env, envFilePath, hostEnvAllowlist, ow
 import { createLogger, createObservabilityRings } from "#foundation/observability";
 import { systemConnector, systemFetch, systemResolver } from "#infra/network";
 import { systemTimers } from "#infra/timers";
-import type { ServicesDeps } from "./services.ts";
+import type { ServicesDeps } from "../contract/services.ts";
 
 /** The seams {@link createServices} requires instead of reading the ambient process. */
 export type ProcessSeams = Pick<

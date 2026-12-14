@@ -31,9 +31,9 @@ import { createBulkImportLorebook, createHasPrimaryBook, createLinkCarriedBooks,
 import type { AuditWiring, Logger } from "#foundation/observability";
 import type { LiveBuses } from "#transport/trpc";
 import { createHostPrincipalResolver } from "../auth/index.ts";
+import { minter } from "../contract/minter.ts";
 import type { ChatComposeResult } from "./chat.ts";
 import { createChatOwnerReads } from "./chat-owner-reads.ts";
-import { minter } from "./minter.ts";
 import { createDeleteReachCapture } from "./room-reach.ts";
 
 /** What the world-info seam needs from the composition root. */

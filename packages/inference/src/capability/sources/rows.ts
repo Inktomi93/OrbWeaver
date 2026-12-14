@@ -1,7 +1,7 @@
 // The ONE row compiler + matcher the curated AND measured tiers share. A capability row (`capabilityOverrideSchema`)
 // names its subjects by `match` — a model-id regex source OR an explicit id list, both read against the model key
 // (`packages/inference/src/identity/model-key.ts`), optionally narrowed by route-key members (`packages/inference/src/identity/route-key.ts`) — because two live cells are functions of (id × wire-shape), not of id alone. Rows are
-// parsed at load through the SAME zod a plugin/admin row goes through (a malformed row is a boot failure, never
+// parsed at load through `capabilityOverrideSchema`, the schema the curated and measured row modules and the serving-tag overlays parse through (a malformed row is a boot failure, never
 // a runtime one) and matched in FILE ORDER (a later row refines an earlier one). This file is the only place a
 // row's `match.model` regex is compiled; both tiers match per model,
 // never per family, or a per-model measurement is unrepresentable.
@@ -20,8 +20,8 @@ type WithTableIds<Match> = Match extends { readonly ids: readonly string[] } ? O
 
 /** The authoring shape of a curated or measured row: `CapabilityOverrideInput` with `match.provider` narrowed to a shipped
  *  row's id, so a misspelt provider fails `tsc` where a plain string would parse and match nothing, and `match.ids` narrowed
- *  to ids read from a model table (`./models/ids.ts`). A connection's declared rows and a plugin's keep the open shape,
- *  because their providers are not shipped. */
+ *  to ids read from a model table (`./models/ids.ts`). A connection's declared block keeps the open shape,
+ *  because its provider need not be shipped. */
 export type ShippedRowInput = Omit<CapabilityOverrideInput, "match"> & {
   readonly match?: WithTableIds<WithBuiltinProvider<NonNullable<CapabilityOverrideInput["match"]>>>;
 };

@@ -1,4 +1,4 @@
-// @subject packages/server/src/entry/http/app.ts
+// @subject packages/server/src/entry/compose/http-app.ts
 import process from "node:process";
 import { WIRE_CAPTURES_ROUTE } from "@orb/contracts/debug";
 import { AUTH_FALLBACK_KEY, AUTH_FALLBACK_TRUSTED_PEERS_KEY, AUTH_MODE_KEY, BIND_HOST_KEY, OWNER_HANDLES_KEY } from "@orb/contracts/identity";

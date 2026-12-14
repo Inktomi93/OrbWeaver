@@ -16,7 +16,7 @@ import { createTRPCClient, httpBatchLink, httpLink, httpSubscriptionLink, logger
 import type { inferInput, inferOutput, TRPCOptionsProxy, TRPCQueryKey, TRPCQueryOptionsResult } from "@trpc/tanstack-react-query";
 import { createTRPCContext, createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { formatTrpcOp, IS_DEV, refusalOfAnswer } from "#lib";
-import { PostEventSource } from "./bus/post-event-source.ts";
+import { PostEventSource } from "./stream/post-event-source.ts";
 
 declare module "@trpc/client" {
   interface OperationContext {

@@ -1,5 +1,5 @@
 // Curated capability rows — local-light. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
-// `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
+// `satisfies` and re-parsed at load through `capabilityOverrideSchema`, the schema the curated and measured row modules and the serving-tag overlays parse through. File order is
 // composition order (a later row refines an earlier one). Each row reads its model's id from `../models/local-light.ts`.
 
 import { BUILT_IN_EMBED_DIMS, LOCAL_LIGHT_EMBED_DTYPE_DEFAULT, LOCAL_LIGHT_MODELS, LOCAL_TEXT_ENCODING, WIRE } from "@orb/contracts/inference";

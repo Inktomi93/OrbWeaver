@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-12-14
 priority: P3
 challenge: C
 scores: 1,1,0,1,0
 area: workloads
+lane: wt/agent-a7d058fb772a52417
 ---
 
 # The funded tenant rows suite's bulk memory case finishes inside its budget

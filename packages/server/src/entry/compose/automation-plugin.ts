@@ -72,10 +72,10 @@ import { createNetworkPluginGitSource } from "#infra/network";
 import type { PluginHostSeamDeps, ProcessPluginHost } from "#infra/plugin-host";
 import { createPluginCascadeScope, createPluginHost } from "#infra/plugin-host";
 import type { LiveBuses } from "#transport/trpc";
+import { minter } from "../contract/minter.ts";
 import { createAutomationOps } from "./automation-watcher.ts";
 import type { ChatComposeResult } from "./chat.ts";
 import { createChatOwnerReads } from "./chat-owner-reads.ts";
-import { minter } from "./minter.ts";
 import { loadPluginCharacterSeats, loadPluginMessages, namePluginMessages, pluginCharacterViews } from "./plugin-chat-reads.ts";
 import { createVisibleRoomsReader } from "./visible-rooms.ts";
 
