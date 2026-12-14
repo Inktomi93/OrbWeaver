@@ -13,7 +13,7 @@ plan: test-foundation
 
 ## What
 
-The follow-up code review (reports/code-reviewer) found: no test pins the beforeClose subscriptions in tooling/src/unwired/graph/scan.ts and tooling/src/brand-flow/profile.ts; the reduced-transparency switch's save has no CT; the app-shell-modals density case has no check of its own that the theme is applied; --held-inset in packages/ui/src/layout/variants.ts is inherited, so a section bleed nested in an uncramped section box would read the wrong inset; the stored-update review JSDoc in plugin-row-leaves.tsx omits the standing-refusal line.
+The follow-up code review (reports/code-reviewer) found: no test pins the beforeClose subscriptions in tooling/src/unwired/scans/all.ts and tooling/src/brand-flow/profile.ts; the reduced-transparency switch's save has no CT; the app-shell-modals density case has no check of its own that the theme is applied; --held-inset in packages/ui/src/layout/variants.ts is inherited, so a section bleed nested in an uncramped section box would read the wrong inset; the stored-update review JSDoc in plugin-row-leaves.tsx omits the standing-refusal line.
 
 ## Why
 
