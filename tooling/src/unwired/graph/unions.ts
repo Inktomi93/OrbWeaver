@@ -145,7 +145,7 @@ export interface UnionsReport {
   readonly judged: LedgerSplit<UnwiredUnionMember>["judged"];
   /** Verdicts whose item closed while their row still reports. */
   readonly rejudge: LedgerSplit<UnwiredUnionMember>["rejudge"];
-  /** Always empty: one engine reads the unions, so there is nothing to disagree with. */
+  /** What the unions scan cannot see, printed with every run. */
   readonly limits: readonly string[];
 }
 
