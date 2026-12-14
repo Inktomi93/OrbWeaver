@@ -645,7 +645,7 @@ export function denStatScale(stats: BuddyStats): number {
 }
 
 /** The newest build of one session among the caller's buddy builds, newest first by creation. */
-export function sessionBuild(rows: readonly WorkloadRow[], sessionId: string): BuddyBuildRow | null {
+export function sessionBuild(rows: readonly WorkloadRow[], sessionId: BuddyBranchId): BuddyBuildRow | null {
   const builds = rows.filter((row): row is BuddyBuildRow => row.kind === "buddy-build" && !row.poison && row.params.sessionId === sessionId);
   return builds.toSorted((a, b) => b.createdAt - a.createdAt)[0] ?? null;
 }

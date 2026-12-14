@@ -6,6 +6,7 @@ import type { SessionKey, SessionStore, SessionStoreEntry } from "@anthropic-ai/
 import type { ChatId, UserConnectionId } from "@orb/kit/ids";
 import { NO_PROVIDER_SECRETS, scrubbedCause } from "#backends/http";
 import type { AgentSdkSessionId, AgentSdkSessionTotals, AgentSeedTurn, SessionEntryWriter } from "#contract";
+import { agentSdkSessionIdSchema } from "#contract";
 import type { ReplaceableSessionStore } from "#src/contract/agent-sdk-native.ts";
 import type { InferenceLog } from "#src/contract/runtime.ts";
 import type { AnthropicCacheDirective } from "#src/contract/wire.ts";
@@ -305,7 +306,9 @@ export class SessionCache {
     let marked = false;
     const load = async (key: SessionKey): Promise<SessionStoreEntry[] | null> => {
       const rows = await store.load(key);
-      if (rows === null || key.sessionId !== sessionId || (key.subpath ?? MAIN_TRANSCRIPT_SUBPATH) !== MAIN_TRANSCRIPT_SUBPATH) {
+      // The SDK hands its key back as plain text: decode it before comparing, so only this turn's own session takes the pin.
+      const keyed = agentSdkSessionIdSchema.safeParse(key.sessionId);
+      if (rows === null || !keyed.success || keyed.data !== sessionId || (key.subpath ?? MAIN_TRANSCRIPT_SUBPATH) !== MAIN_TRANSCRIPT_SUBPATH) {
         return rows;
       }
       const view = withCachePin(rows, run === null ? null : { run, directive });

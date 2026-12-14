@@ -81,8 +81,10 @@ export function useRewriteDecisions(args: {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const save = useDecideRefineryRewrite({ trpc, invalidation });
-  const [pressedByRun, setPressedByRun] = useState<Readonly<Record<string, readonly CompareDecision[]>>>({});
-  const sheet: readonly CompareDecision[] = rewriteRunId === null ? [] : (pressedByRun[rewriteRunId] ?? persisted[rewriteRunId] ?? []);
+  const [pressedByRun, setPressedByRun] = useState<ReadonlyMap<RefineryRunId, readonly CompareDecision[]>>(
+    () => new Map<RefineryRunId, readonly CompareDecision[]>(),
+  );
+  const sheet: readonly CompareDecision[] = rewriteRunId === null ? [] : (pressedByRun.get(rewriteRunId) ?? persisted[rewriteRunId] ?? []);
   const decided = entries.map((entry) => sheet[entry.payloadIndex] ?? null);
   const decideEach = (indexes: readonly number[], decision: CompareDecision): void => {
     const targets = indexes.flatMap((i) => (entries[i] === undefined ? [] : [entries[i].payloadIndex]));
@@ -93,13 +95,13 @@ export function useRewriteDecisions(args: {
     for (const target of targets) {
       next[target] = decision;
     }
-    setPressedByRun((prev) => ({ ...prev, [rewriteRunId]: next }));
+    setPressedByRun((prev) => new Map(prev).set(rewriteRunId, next));
     send({ sessionId, rewriteRunId, decisions: next });
   };
   const send = (sheetWrite: SheetWrite): void =>
     enqueueSheetWrite(sheetWrite, save.mutateAsync, (): void =>
       // A refused write drops the overlay back to the server's copy, so no phantom decision shows.
-      setPressedByRun((prev) => Object.fromEntries(Object.entries(prev).filter(([runId]) => runId !== sheetWrite.rewriteRunId))),
+      setPressedByRun((prev) => new Map([...prev].filter(([runId]) => runId !== sheetWrite.rewriteRunId))),
     );
   return { decided, decide: (index, decision): void => decideEach([index], decision), decideEach };
 }
