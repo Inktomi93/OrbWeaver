@@ -82,6 +82,38 @@ test("a generator that runs many asks the batch answers at once settles without 
   expect(world.batch([sequential()])).toEqual([steps]);
 });
 
+// A batch settles one hop of every generator per round, its requests paged under the wire's limit, so a batch of more
+// generators than one page holds still costs its chain's depth in rounds. Each generator asks the same two-hop chain at
+// its own position of a long file, so no first hop comes from the memo.
+const ASKED_POSITIONS = 12_000;
+const LONG_FILE = {
+  [WORLD]: plantedTsconfig({ lib: LIB }),
+  "packages/a/src/long.ts": Array.from({ length: ASKED_POSITIONS / 10 }, (_, at) => `export const value${String(at)} = ${String(at)};`).join("\n"),
+};
+
+test("a batch's rounds follow its chain's depth, not how many generators it holds", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(LONG_FILE);
+  using world = NativeWorld.open(root, WORLD);
+  const [file] = world.files;
+  if (file === undefined || file.end < ASKED_POSITIONS) {
+    throw new Error("the planted long file is missing or shorter than the positions asked");
+  }
+  const { fileName } = file;
+  function* twoHops(position: number): APIRequestGenerator<number> {
+    const type = yield* world.checker.getTypeAtPosition.gen(fileName, position);
+    return type === undefined ? 0 : (yield* world.checker.getNonNullableType.gen(type)).id;
+  }
+  const roundsOf = (positions: readonly number[]): number => {
+    world.releaseAnswers();
+    const before = world.stats.rounds;
+    world.batch(positions.map((position) => twoHops(position)));
+    return world.stats.rounds - before;
+  };
+  const one = roundsOf([0]);
+  expect(one).toBeGreaterThan(1);
+  expect(roundsOf(Array.from({ length: ASKED_POSITIONS }, (_, at) => at))).toBe(one);
+});
+
 test("each file is homed in the first world that names it a root, else the first that holds it", { timeout: 120_000 }, async ({ plantedTree }) => {
   const worlds = ["packages/b/tsconfig.json", WORLD, "tsconfig.json"];
   const root = await plantedTree({

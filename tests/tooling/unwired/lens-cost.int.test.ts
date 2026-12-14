@@ -3,9 +3,11 @@
 // asks once per node or per file, a `batch([one])` inside a recursion, multiplies them and fails its bound. Lower a
 // bound when a lens gets cheaper; never raise one to pass.
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { LensName } from "../../../tooling/src/unwired/index.ts";
-import { buildRequests, lensCosts, passRounds, requestsOverBound, scaledLensTree } from "./_lens-cost.ts";
+import { buildRequests, lensCosts, passCounts, passesTree, passRounds, requestsOverBound, scaledLensTree } from "./_lens-cost.ts";
+import { GRAPH_SOURCE, graphTree, libraryModule } from "./_planted.ts";
 
 const COPIES = 8;
 
@@ -36,11 +38,16 @@ test("no lens's compiler requests grow with the tree", { timeout: 300_000 }, asy
 const FEW = 2;
 const MANY = 40;
 
+// The passes that ask the compiler nothing on any tree: collecting sites and linking bindings and file edges read syntax,
+// and a door read resolves declarations of ours off the sources the session already holds.
+const COMPILER_FREE = new Set(["collectSites", "names.doorReads", "bindings", "fileEdges"]);
+
 test("every walk pass asks across the whole tree: its rounds do not grow with the files", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
-  const few = await passRounds(await plantedTree(scaledLensTree(FEW)), join(scratch, "few"));
-  const many = await passRounds(await plantedTree(scaledLensTree(MANY)), join(scratch, "many"));
-  // the name and flow passes ask about every copy's sites, so a walk that asked nothing would prove nothing
-  expect([...few].filter(([pass, rounds]) => pass.startsWith("names.") && rounds > 0).length).toBeGreaterThan(0);
+  const few = await passRounds(await plantedTree(passesTree(FEW)), join(scratch, "few"));
+  const many = await passRounds(await plantedTree(passesTree(MANY)), join(scratch, "many"));
+  // a pass that asked nothing would hold its rounds flat however it asked
+  expect(nonEmpty([...few]).filter(([pass, rounds]) => rounds === 0 && !COMPILER_FREE.has(pass))).toStrictEqual([]);
+  expect([...COMPILER_FREE].filter((pass) => few.has(pass))).toStrictEqual([...COMPILER_FREE]);
   expect(Object.fromEntries(many)).toStrictEqual(Object.fromEntries(few));
 });
 
@@ -48,4 +55,52 @@ test("the graph build's compiler requests do not grow with the files", { timeout
   const few = await buildRequests(await plantedTree(scaledLensTree(FEW)), join(scratch, "few"));
   const many = await buildRequests(await plantedTree(scaledLensTree(MANY)), join(scratch, "many"));
   expect(many).toBeLessThanOrEqual(few);
+});
+
+// A clique of wrappers that each index a key list and hand it to every other: each wrapper's callers are every other
+// wrapper, so the walk over a parameter's callers meets every cycle among them. The keys walk keeps one answer per
+// strongly connected set of wrappers, so its asks grow with the wrappers and their calls, never with the paths through
+// them.
+const cliqueTree = (size: number): Record<string, string> => {
+  const names = Array.from({ length: size }, (_, at) => `wrap${String(at)}`);
+  const wrapper = (name: string): string =>
+    [
+      `export const ${name} = <T,>(opts: Opts<T>): void => {`,
+      '  new MiniSearch<T>({ idField: "id", fields: opts.fields as string[] }).addAll(opts.items);',
+      "  if (opts.depth > 0) {",
+      ...names.filter((other) => other !== name).map((other) => `    ${other}({ items: opts.items, fields: opts.fields, depth: opts.depth - 1 });`),
+      "  }",
+      "};",
+    ].join("\n");
+  return graphTree({
+    ...libraryModule(
+      [
+        "export interface Options<T = unknown> { readonly fields: string[]; readonly idField?: string }",
+        "export default class MiniSearch<T = unknown> { constructor(options: Options<T>); addAll(documents: readonly T[]): void }",
+      ],
+      "minisearch",
+    ),
+    [`${GRAPH_SOURCE}/clique.ts`]: [
+      'import MiniSearch from "minisearch";',
+      "export interface Row { readonly id: string; readonly alpha: string; readonly spare: string }",
+      'const ROWS: readonly Row[] = [{ id: "r", alpha: "a", spare: "s" }];',
+      "interface Opts<T> { readonly items: readonly T[]; readonly fields: readonly (keyof T & string)[]; readonly depth: number }",
+      ...names.map(wrapper),
+      `export const start = (): void => ${names[0] ?? "wrap0"}({ items: ROWS, fields: ["alpha"], depth: 1 });`,
+    ].join("\n"),
+  });
+};
+
+test("the keys walk over a clique of wrappers handing each other a key list grows with the calls, not the paths", { timeout: 300_000 }, async ({
+  plantedTree,
+  scratch,
+}) => {
+  const keysAt = async (size: number): Promise<number> => {
+    const counts = await passCounts(await plantedTree(cliqueTree(size)), join(scratch, String(size)));
+    return counts.get("keys.file")?.memoHits ?? 0;
+  };
+  const small = await keysAt(4);
+  const large = await keysAt(8);
+  expect(small).toBeGreaterThan(0);
+  expect(large).toBeLessThan(small * 16);
 });

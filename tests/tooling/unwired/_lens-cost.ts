@@ -6,7 +6,7 @@ import { plantedTsconfig } from "@orb/testkit/tooling";
 import { WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
 import type { AllReport, LensName } from "../../../tooling/src/unwired/index.ts";
 import { allGraph, LENSES } from "../../../tooling/src/unwired/index.ts";
-import { graphTree, LIB, tailwindcss, WORLD } from "./_planted.ts";
+import { graphTree, hono, LIB, REACT_TYPES, tailwindcss, tailwindVariants, WORLD, ZOD_MODULE } from "./_planted.ts";
 
 const DRIZZLE = [
   "export interface Column { primaryKey(): Column }",
@@ -190,21 +190,34 @@ export async function lensCosts(root: string, profileDir: string): Promise<Pick<
   return { buildStats, lensStats };
 }
 
-// A walk pass's watch line: its name, then its fields, its rounds among them.
-const PASS_LINE = new RegExp(`^${WATCH} pass (\\S+) .*\\brounds=(\\d+)\\b`, "v");
+// A walk pass's watch line: its name, then its `field=count` fields.
+const PASS_LINE = new RegExp(`^${WATCH} pass (\\S+) (.*)$`, "v");
 
-/** The rounds each walk pass of the graph build asked over the tree at `root`, by pass name, read off the build's
- *  watch lines. */
-export async function passRounds(root: string, profileDir: string): Promise<ReadonlyMap<string, number>> {
-  const rounds = new Map<string, number>();
+/** A walk pass's counts: the rounds it took and the asks the batch runner served from its memo. */
+export interface PassCounts {
+  readonly rounds: number;
+  readonly memoHits: number;
+}
+
+/** The counts of each walk pass of the graph build over the tree at `root`, by pass name, read off the build's watch
+ *  lines. */
+export async function passCounts(root: string, profileDir: string): Promise<ReadonlyMap<string, PassCounts>> {
+  const passes = new Map<string, PassCounts>();
   const log = (line: string): void => {
-    const [, name, count] = PASS_LINE.exec(line) ?? [];
-    if (name !== undefined && count !== undefined) {
-      rounds.set(name, Number(count));
+    const [, name, fields] = PASS_LINE.exec(line) ?? [];
+    if (name === undefined || fields === undefined) {
+      return;
     }
+    const counts = new Map(fields.split(" ").map((field) => [field.slice(0, field.indexOf("=")), Number(field.slice(field.indexOf("=") + 1))]));
+    passes.set(name, { rounds: counts.get("rounds") ?? 0, memoHits: counts.get("memo-hits") ?? 0 });
   };
   await allGraph({ root, ledger: [], log }, ["graph"], { profile: { kinds: ["wall"], dir: profileDir } });
-  return rounds;
+  return passes;
+}
+
+/** The rounds each walk pass of the graph build asked over the tree at `root`, by pass name. */
+export async function passRounds(root: string, profileDir: string): Promise<ReadonlyMap<string, number>> {
+  return new Map([...(await passCounts(root, profileDir))].map(([name, { rounds }]) => [name, rounds]));
 }
 
 /** The compiler requests the graph build alone sends over the tree at `root`, profiled into `profileDir`. */
@@ -221,4 +234,64 @@ export function requestsOverBound(costs: Pick<AllReport, "lensStats">, bounds: R
     const requests = costs.lensStats[name]?.requests;
     return bound === undefined || (requests !== undefined && requests <= bound) ? [] : [`${name}: ${String(requests)} requests, bound ${String(bound)}`];
   });
+}
+
+// One site for each walk pass that asks the compiler: a door read of a global, a route parameter, a whole module handed
+// on, a type predicate, a raw SQL write, a variant table, a zod twin and parse, an override, a hook tuple, a doc link, a
+// shorthand, a destructuring, a literal filling a typed slot, a tagged declaration and a string union spelled inline.
+const PASSES = [
+  'import { Hono } from "hono";',
+  'import { useState } from "react";',
+  'import { tv } from "tailwind-variants";',
+  'import { z } from "zod";',
+  'import * as ids from "./ids-use.ts";',
+  "export interface Door { readonly opened: number }",
+  "declare global { var __passDoor: Door | undefined }",
+  "export const opened = globalThis.__passDoor?.opened;",
+  "export const app = new Hono();",
+  'app.get("/rows/:rowId", (c) => c.text(c.req.param("rowId")));',
+  "export const handed = { ids };",
+  "export interface Base { readonly label: string }",
+  "export interface Shape extends Base { readonly label: string; readonly size: number }",
+  "export type Mixed = { readonly label: string } & Base;",
+  'export const isShape = (value: unknown): value is Shape => typeof value === "object" && value !== null && "size" in value;',
+  'const tag = (parts: TemplateStringsArray): string => parts.join("");',
+  "export const statement = tag`UPDATE tags SET kind = 'k'`;",
+  'const button = tv({ variants: { size: { sm: "s", md: "m" } } });',
+  'export const small = button({ size: "sm" });',
+  "export interface Input { readonly title: string }",
+  "export const inputSchema = z.strictObject({ title: z.string() }) satisfies z.ZodType<Input>;",
+  "export const parsed = (raw: unknown): Input => inputSchema.parse(raw);",
+  "export const useCount = (): number => { const [count, setCount] = useState(0); setCount(count + 1); return count; };",
+  "/** Builds a {@link Shape}. */",
+  'export const label = "l";',
+  "export const labelled = { label };",
+  'const shape: Shape = { label: "a", size: 1 };',
+  "export const { size } = shape;",
+  "/** @deprecated read `size` */",
+  "export const width = shape.size;",
+  'export const pick = (mode: "near" | "far" | "gone"): number => (mode === "near" ? 1 : 2);',
+  'export const near = pick("near");',
+  "export const checked = (raw: unknown): number => (isShape(raw) ? raw.size : 0);",
+  "export const whole = ids;",
+  'export interface Sized { readonly measure: Shape["size"] }',
+  "export function twice(value: number): number { return value * 2; }",
+  "export interface Runner { run(): number }",
+  "export const runner: Runner = { run() { return twice(1); } };",
+  "export interface Extra { readonly extra: boolean }",
+  'export type Trio = Pick<Shape & Extra, "label" | "size" | "extra">;',
+].join("\n");
+
+/** {@link scaledLensTree} with a file in the product package and each copy that gives every walk pass a site to ask
+ *  about, and the libraries those sites name. */
+export function passesTree(copies: number): Readonly<Record<string, string>> {
+  const products = [PRODUCT, ...Array.from({ length: copies }, (_, at) => `packages/copy${String(at)}/`)];
+  return {
+    ...scaledLensTree(copies),
+    ...hono(),
+    ...REACT_TYPES,
+    ...tailwindVariants(),
+    ...ZOD_MODULE,
+    ...Object.fromEntries(products.map((product) => [`${product}src/passes.ts`, PASSES])),
+  };
 }

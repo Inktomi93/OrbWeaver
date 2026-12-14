@@ -554,21 +554,14 @@ class Builder {
         write();
       });
     };
-    // every file's name symbols and their declarations settle together: one round per hop for the whole tree
-    const named = spans.pass("resolvedNames", () => state.batch(all.map((sites) => this.#resolvedNames(sites))));
-    world.releaseAnswers();
-    this.#names(
-      all.map((sites, at) => ({ sites, ...(named[at] ?? NO_NAMES) })),
-      settled,
-    );
+    // A pass's own inputs and answers are locals of a function that returns when the pass ends: V8 keeps a dead local
+    // of a running frame reachable, so one held in this frame would live until the last pass.
+    this.#names(all, settled);
     batched("stores", (sites) => this.#storesOf(sites));
     batched("rawSqlWrites", (sites) => rawSqlWritesOf(state, sites.file));
     batched("fileSlotWrites", (sites) => fileSlotWritesOf(state, this.#variants, sites));
     batched("narrowingAssertions", (sites) => this.#narrowingAssertionsOf(sites));
-    // every file's flow sites are asked together, then every file's pairs link together, level by level
-    const flowSites = spans.pass("flowSites", () => state.batch(all.map((file) => this.#flowSitesOf(file))));
-    spans.pass("flows.files", () => this.#flows.files(flowSites));
-    world.releaseAnswers();
+    this.#flowPasses(all);
     deferred("variants.readTables", (sites) => this.#variants.readTablesOf(state, sites.tvCalls, sites.file));
     batched("keys.file", (sites) => this.#keys.fileOf(sites, this.#flows));
     deferred("zodTwins", (sites) => this.#zodTwinsOf(sites));
@@ -670,9 +663,21 @@ class Builder {
     state.count("drizzle stores", stores.length);
   }
 
-  // Every file's name sites: each sub-pass settles across the whole tree before the next starts.
-  #names(files: readonly NamedFile[], settled: Settled): void {
+  // Every file's flow sites are asked together, then every file's pairs link together, level by level.
+  #flowPasses(all: readonly FileSites[]): void {
     const state = this.#state;
+    const flowSites = state.spans.pass("flowSites", () => state.batch(all.map((file) => this.#flowSitesOf(file))));
+    state.spans.pass("flows.files", () => this.#flows.files(flowSites));
+    state.world.releaseAnswers();
+  }
+
+  // Every file's name sites: their symbols and declarations settle together, one round per hop for the whole tree, then
+  // each sub-pass settles across the whole tree before the next starts.
+  #names(all: readonly FileSites[], settled: Settled): void {
+    const state = this.#state;
+    const named = state.spans.pass("resolvedNames", () => state.batch(all.map((sites) => this.#resolvedNames(sites))));
+    state.world.releaseAnswers();
+    const files: readonly NamedFile[] = all.map((sites, at) => ({ sites, ...(named[at] ?? NO_NAMES) }));
     for (const { sites, resolved } of files) {
       for (const [at, site] of sites.names.entries()) {
         this.#use(site, resolved[at] ?? [], sites.file);

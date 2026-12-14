@@ -78,7 +78,8 @@ import { workspacePackageRoots } from "../package-effects/index.ts";
 import type { Site } from "./classify.ts";
 import { bridgedConfigText, MERGED_CONFIG, mergedConfigText, WorldConfigs } from "./worlds.ts";
 
-// Far under the server's batch page and V8's spread-argument ceiling.
+// The most requests one array-form ask or one round's wire page holds: far under the server's batch page and V8's
+// spread-argument ceiling.
 const BATCH = 5000;
 // The generator steps between two heartbeat checks inside a batch.
 const TICK_STEPS = 4096;
@@ -495,17 +496,16 @@ export class NativeWorld implements Disposable {
     );
   }
 
-  /** Run request generators in pages of {@link BATCH}, keeping their order.
+  /** Run request generators together, keeping their order: each round settles one hop of every generator, its
+   *  distinct requests sent in pages of {@link BATCH}, so a batch costs the rounds of its deepest chain however many
+   *  generators it holds.
    *  @throws When a request generator runs a batch of its own: the outer round's answers would be read around it. */
   batch<T>(requests: readonly APIRequestGenerator<T>[]): T[] {
     if (this.#settling) {
       throw new Error("NativeWorld.batch ran inside a request generator: ask through yield, or settle the data before the batch");
     }
     const began = performance.now();
-    const results: T[] = [];
-    for (let start = 0; start < requests.length; start += BATCH) {
-      results.push(...this.#settle(requests.slice(start, start + BATCH)));
-    }
+    const results = this.#settle(requests);
     this.#stats.batches += 1;
     this.#stats.ms += performance.now() - began;
     return results;
@@ -578,7 +578,12 @@ export class NativeWorld implements Disposable {
         run(child, landing(at), undefined);
       }
     };
-    joined(generators, (answers) => results.push(...(answers as T[])));
+    // a loop, not a spread: a whole-tree batch holds more answers than V8 takes as call arguments
+    joined(generators, (answers) => {
+      for (const answer of answers as readonly T[]) {
+        results.push(answer);
+      }
+    });
     while (waiting.length > 0) {
       const round = waiting;
       waiting = [];

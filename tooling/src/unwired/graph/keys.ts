@@ -84,13 +84,63 @@ type CallerKeys = readonly KeyEnd[];
 /** The end of a hand-off the walk cannot narrow. */
 const WIDE: KeyEnd = { names: null, anchor: null, path: [] };
 
-// A caller-keys walk's answer, with the parameters still being asked that a revisit cut it short at.
-interface KeysWalk {
-  readonly keys: CallerKeys;
-  readonly cuts: ReadonlySet<string>;
+// A parameter the caller-keys walk asks about: a function's parameter at a member path off it, keyed for the memo.
+interface KeysNode {
+  readonly fn: Node;
+  readonly index: number;
+  readonly path: readonly string[];
+  readonly memo: string;
 }
 
-const NO_CUTS: ReadonlySet<string> = new Set();
+// What one value hands the caller-keys walk: the ends it spells, and the parameters whose callers it hands on to.
+interface KeysStep {
+  readonly ends: CallerKeys;
+  readonly next: readonly KeysNode[];
+}
+
+const WIDE_STEP: KeysStep = { ends: [WIDE], next: [] };
+
+// The strongly connected sets of the graph `next` draws over `nodes` (Tarjan's walk), each set after every set it reaches.
+function stronglyConnected(nodes: readonly string[], next: (node: string) => readonly string[]): readonly (readonly string[])[] {
+  const order = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const sets: string[][] = [];
+  // the set rooted at `node`: every node above it on the stack
+  const close = (node: string): void => {
+    const at = stack.lastIndexOf(node);
+    const set = stack.splice(at);
+    for (const member of set) {
+      onStack.delete(member);
+    }
+    sets.push(set);
+  };
+  const visit = (node: string): void => {
+    const at = order.size;
+    order.set(node, at);
+    low.set(node, at);
+    stack.push(node);
+    onStack.add(node);
+    for (const target of next(node)) {
+      if (!order.has(target)) {
+        visit(target);
+      }
+      if (onStack.has(target)) {
+        low.set(node, Math.min(low.get(node) ?? at, low.get(target) ?? at));
+      }
+    }
+    if (low.get(node) === at) {
+      close(node);
+    }
+  };
+  for (const node of nodes) {
+    if (!order.has(node)) {
+      visit(node);
+    }
+  }
+  return sets;
+}
 
 /** Where a key value comes from: the enclosing function's parameter, at a member path off it. */
 interface ParameterPath {
@@ -653,8 +703,9 @@ export class Keys {
   // anchor's contextual type binds to the `keyof T` the path's last member is declared with. A hand-off the walk cannot
   // narrow reads nothing.
   *#handedFieldReadsOf(value: Node): APIRequestGenerator<readonly { readonly type: Type; readonly name: string; readonly at: number }[]> {
-    const { keys } = yield* this.#argumentKeysOf(value, [], { anchor: value, path: [] }, new Set());
-    const ends = keys.filter((end) => end.names !== null && end.anchor !== null);
+    const step = yield* this.#argumentStepOf(value, [], { anchor: value, path: [] });
+    const handed = yield* this.#keysWalkOf(step.next);
+    const ends = [...step.ends, ...handed.flat()].filter((end) => end.names !== null && end.anchor !== null);
     const documents = yield* allOf(ends.map(({ anchor, path }) => (anchor === null ? answer(undefined) : this.#documentAt(anchor, path))));
     return ends.flatMap(({ names }, y) => {
       const document = documents[y];
@@ -774,77 +825,103 @@ export class Keys {
 
   // The keys a function's parameter takes across its callers, at a member path off it.
   #keysOf(fn: Node, index: number, path: readonly string[]): CallerKeys {
-    const [walk] = this.#state.batch([this.#keysWalkOf(fn, index, path, new Set())]);
-    return walk?.keys ?? [WIDE];
+    const [keys] = this.#state.batch([this.#keysWalkOf([this.#keysNode(fn, index, path)])]);
+    return keys?.[0] ?? [WIDE];
   }
 
-  // The memo holds only answers no revisit cut short: a chain that comes back to a parameter still being asked answers a
-  // wide end there, and every answer above that cut depends on where the chain entered the cycle, so it is not kept. Two
-  // files asking in one batch then get the same answer, whichever asks first.
-  *#keysWalkOf(fn: Node, index: number, path: readonly string[], visiting: ReadonlySet<string>): APIRequestGenerator<KeysWalk> {
-    const memo = `${this.#state.resolver.keyOf(fn)}:${String(index)}:${path.join(".")}`;
-    const known = this.#memo.get(memo);
-    if (known !== undefined) {
-      return { keys: known, cuts: NO_CUTS };
-    }
-    if (visiting.has(memo)) {
-      return { keys: [WIDE], cuts: new Set([memo]) };
-    }
-    const walk = yield* this.#callerKeysOf(fn, index, path, new Set([...visiting, memo]));
-    const cuts = new Set([...walk.cuts].filter((cut) => cut !== memo));
-    if (cuts.size === 0) {
-      this.#memo.set(memo, walk.keys);
-    }
-    return { keys: walk.keys, cuts };
+  #keysNode(fn: Node, index: number, path: readonly string[]): KeysNode {
+    return { fn, index, path, memo: `${this.#state.resolver.keyOf(fn)}:${String(index)}:${path.join(".")}` };
   }
 
-  *#callerKeysOf(fn: Node, index: number, path: readonly string[], visiting: ReadonlySet<string>): APIRequestGenerator<KeysWalk> {
+  // The caller keys of each root. The walk first gathers every parameter the roots' callers hand on to, a level of asks
+  // at a time, then settles them all at once (`#settleKeys`): the memo holds only whole answers, one per parameter.
+  *#keysWalkOf(roots: readonly KeysNode[]): APIRequestGenerator<CallerKeys[]> {
+    const steps = new Map<string, KeysStep>();
+    const fresh = (nodes: readonly KeysNode[]): readonly KeysNode[] => [
+      ...new Map(nodes.filter(({ memo }) => !(this.#memo.has(memo) || steps.has(memo))).map((node) => [node.memo, node])).values(),
+    ];
+    for (let level = fresh(roots); level.length > 0; ) {
+      const found = yield* allOf(level.map((node) => this.#callerStepOf(node)));
+      for (const [at, node] of level.entries()) {
+        steps.set(node.memo, found[at] ?? WIDE_STEP);
+      }
+      level = fresh(found.flatMap(({ next }) => next));
+    }
+    this.#settleKeys(steps);
+    return roots.map(({ memo }) => this.#memo.get(memo) ?? [WIDE]);
+  }
+
+  // Each gathered parameter's keys: every end its callers spell, and every end of the parameters they hand on to. The
+  // parameters that hand on to each other in a cycle share one answer, with a wide end, as a walk that comes back to a
+  // parameter still being asked cannot narrow it: one answer per strongly connected set, so a dense cycle of wrappers
+  // costs its calls, never its paths, and the answer is the same whichever parameter was asked first.
+  #settleKeys(steps: ReadonlyMap<string, KeysStep>): void {
+    const open = (memo: string): readonly string[] =>
+      (steps.get(memo)?.next ?? []).map((next) => next.memo).filter((next) => steps.has(next) && !this.#memo.has(next));
+    for (const members of stronglyConnected(
+      [...steps.keys()].filter((memo) => !this.#memo.has(memo)),
+      open,
+    )) {
+      const inSet = new Set(members);
+      const cyclic = members.length > 1 || members.some((memo) => open(memo).includes(memo));
+      const keys = new Set<KeyEnd>(cyclic ? [WIDE] : []);
+      for (const member of members) {
+        const step = steps.get(member) ?? WIDE_STEP;
+        const handed = step.next.filter((next) => !inSet.has(next.memo)).flatMap((next) => this.#memo.get(next.memo) ?? [WIDE]);
+        for (const end of [...step.ends, ...handed]) {
+          keys.add(end);
+        }
+      }
+      for (const member of members) {
+        this.#memo.set(member, [...keys]);
+      }
+    }
+  }
+
+  *#callerStepOf({ fn, index, path }: KeysNode): APIRequestGenerator<KeysStep> {
     const usages = yield* this.#state.world.callUsagesOf(fn);
     const calls = usages.map(({ call }) => call);
     if (calls.length === 0 || calls.some((call) => call === undefined)) {
-      return { keys: [WIDE], cuts: NO_CUTS };
+      return WIDE_STEP;
     }
-    const walks = yield* allOf(
+    const steps = yield* allOf(
       calls.map((call) => {
         const argument = argumentAt(call, index);
-        return argument === undefined
-          ? answer<KeysWalk>({ keys: [WIDE], cuts: NO_CUTS })
-          : this.#argumentKeysOf(argument, path, { anchor: argument, path }, visiting);
+        return argument === undefined ? answer(WIDE_STEP) : this.#argumentStepOf(argument, path, { anchor: argument, path });
       }),
     );
-    return { keys: walks.flatMap(({ keys }) => keys), cuts: new Set(walks.flatMap(({ cuts }) => [...cuts])) };
+    return { ends: steps.flatMap(({ ends }) => ends), next: steps.flatMap(({ next }) => next) };
   }
 
   // The keys a value spells at a member path: a parameter's hands the walk to its callers, an object literal or a
   // `const`'s literal initializer steps down the path, and at the path's end the literals it spells, or for a single key
   // the literals its type allows. A key list the source does not spell is wide: its declared type names every key.
-  *#argumentKeysOf(
+  *#argumentStepOf(
     argument: Node,
     path: readonly string[],
     anchor: { readonly anchor: Node; readonly path: readonly string[] },
-    visiting: ReadonlySet<string>,
-  ): APIRequestGenerator<KeysWalk> {
+  ): APIRequestGenerator<KeysStep> {
     const state = this.#state;
     const at = unwrap(argument);
     const [parameter] = yield* this.#parameterKeysOf([at]);
     if (parameter !== undefined) {
-      return yield* this.#keysWalkOf(parameter.fn, parameter.index, [...parameter.path, ...path], visiting);
+      return { ends: [], next: [this.#keysNode(parameter.fn, parameter.index, [...parameter.path, ...path])] };
     }
     const initializer = yield* this.#constInitializerOf(at);
     if (initializer !== undefined) {
-      return yield* this.#argumentKeysOf(initializer, path, anchor, visiting);
+      return yield* this.#argumentStepOf(initializer, path, anchor);
     }
     const [step, ...rest] = path;
     if (step !== undefined) {
       const held = propertyValue(at, step);
-      return held === undefined ? { keys: [WIDE], cuts: NO_CUTS } : yield* this.#argumentKeysOf(held, rest, anchor, visiting);
+      return held === undefined ? WIDE_STEP : yield* this.#argumentStepOf(held, rest, anchor);
     }
     const literals = spelledKeys(at);
     if (literals !== null) {
-      return { keys: [{ ...anchor, names: literals }], cuts: NO_CUTS };
+      return { ends: [{ ...anchor, names: literals }], next: [] };
     }
     const typed = isArrayLiteralExpression(at) ? null : yield* literalValues((yield* typesAtOf(state.world, [at]))[0]);
-    return { keys: typed === null ? [WIDE] : [{ ...anchor, names: typed }], cuts: NO_CUTS };
+    return typed === null ? WIDE_STEP : { ends: [{ ...anchor, names: typed }], next: [] };
   }
 
   // The literal initializer of a `const` an identifier names, or undefined for any other value.
