@@ -1394,7 +1394,7 @@ function runGraphDom(args: LensArgs, shared: SharedRun): number {
 async function runGraphVerify(args: GraphArgs, bucket: MemberBucket): Promise<number> {
   const { verification, session } = await verifyGraph(args.root, { bucket, sample: args.sample }, log, args.options);
   const path = write(args.root, args.out, { ...verification, session });
-  for (const entry of verification.entries.filter(({ verdict }) => verdict !== "confirmed")) {
+  for (const entry of verification.entries.filter(({ verdict }) => verdict !== "no-read-found")) {
     process.stdout.write(`${entry.verdict}\t${entry.label}\t${entry.reads.join(",")}${entry.chains === undefined ? "" : `\t${entry.chains.join(" | ")}`}\n`);
   }
   logSession(session);
