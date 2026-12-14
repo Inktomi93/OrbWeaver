@@ -185,6 +185,9 @@ export interface ServicesResult extends AsyncDisposable {
   readonly trpcContext: ContextForRequest;
   readonly multiHumanCapable: ReturnType<typeof createMultiHumanCapability>;
   readonly settleBackground: BackgroundWork["settle"];
+  /** Close the graph as its async dispose does, waiting on detached work for at most `detachedWaitMs`: the process's
+   *  shutdown passes its own drain budget, so a hangup's shorter drain bounds this wait too. */
+  readonly closeWithin: (detachedWaitMs: number) => Promise<void>;
   readonly supervise: BackgroundWork["supervise"];
   /** The root's opaque nonce, for the supervised work the HTTP app starts on this graph. */
   readonly newOpaqueId: IdSource["uuid"];
