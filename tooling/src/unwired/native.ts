@@ -542,6 +542,13 @@ export class NativeWorld implements Disposable {
     return results;
   }
 
+  /** Drop every remembered answer once there are more than `limit` of them. */
+  releaseAnswersPast(limit: number): void {
+    if (this.#answers.size > limit) {
+      this.releaseAnswers();
+    }
+  }
+
   /** Drop every remembered answer. A whole-program walk calls this as it moves on from a file: each answer holds the
    *  compiler's decoded response, and a walk's answers kept for the world's life outgrow the walk's own facts many times
    *  over. The facts a later file needs again live in the callers' id-keyed tables; a repeat ask crosses again. */
