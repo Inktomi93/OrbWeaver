@@ -49,6 +49,7 @@ import {
   aliasTarget,
   constituents,
   declarationKeys,
+  eachDescendant,
   hasFlag,
   isPropertyName,
   NativeWorld,
@@ -79,8 +80,8 @@ import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
 import type { ValueSelector } from "./selectors.ts";
 import { DATA, valueSelectors } from "./selectors.ts";
-import type { ClassFacts, FileSites, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
-import { collectSites, moduleKey } from "./sites.ts";
+import type { ClassFacts, FileSites, FileVisitor, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
+import { collectSites, moduleKey, nodeVisits } from "./sites.ts";
 import { fileSlotWrites, schemaInput, settleOpaqueWrites } from "./slots.ts";
 import { fileSpellings } from "./spellings.ts";
 import type { BuildSession, ComputedLoad, DanglingDoc, GraphFacts, LostCause, LostSlot } from "./state.ts";
@@ -209,8 +210,14 @@ export interface BuiltGraph {
   readonly why: readonly WhyEntry[];
 }
 
-/** Build the graph of every judged file in the world under the session's options, logging how far the walk has come. */
-export function buildGraph(root: string, world: NativeWorld, roots: Roots, session: BuildSession): BuiltGraph {
+/** Build the graph of every judged file in the world under the session's options, logging how far the walk has come.
+ *  The session's `visitors` ride the merged program's walk. */
+export function buildGraph(
+  root: string,
+  world: NativeWorld,
+  roots: Roots,
+  { visitors = [], ...session }: BuildSession & { readonly visitors?: readonly FileVisitor[] },
+): BuiltGraph {
   // the walk, the resolver and the role readers read library names from any file, so they settle before any of them
   libraryNames(world);
   const state = new GraphState(root, world, roots, session);
@@ -220,7 +227,7 @@ export function buildGraph(root: string, world: NativeWorld, roots: Roots, sessi
     using apartWorld = NativeWorld.open(root, config);
     state.includeProductModules(apartWorld);
   }
-  const merged = new Builder(state).build(judgedFiles(state));
+  const merged = new Builder(state).build(judgedFiles(state), visitors);
   const apart = (): readonly WorldGraph[] => configsApart.map((config) => buildApart(state, config, new Set(merged.files)));
   const parts = session.profile === null ? apart() : session.profile.time("apart", apart);
   state.enter(world);
@@ -342,10 +349,12 @@ class Builder {
     this.#links = new MemberLinks(this.#state, this.#flows);
   }
 
-  build(files: readonly string[]): WorldGraph {
+  /** Walk `files` into the graph and settle it. `visitors` ride the same walk over every file of the program, a file
+   *  the graph does not judge included, in the program's order. */
+  build(files: readonly string[], visitors: readonly FileVisitor[] = []): WorldGraph {
     const state = this.#state;
     const { profile } = state.session;
-    const walk = (): void => this.#walk(files);
+    const walk = (): void => this.#walk(files, visitors);
     const settle = (): readonly VariantAxis[] => {
       this.#doors.settle(this.#flows);
       state.unpairedReceivers.push(...this.#doors.unpaired);
@@ -367,28 +376,42 @@ class Builder {
     return { facts: state, variants, kept: this.#kept(files), sdk: sdkSurface(state.root, state.world), urlSpawns: this.#urlSpawns, files };
   }
 
-  #walk(files: readonly string[]): void {
+  #walk(files: readonly string[], visitors: readonly FileVisitor[]): void {
     const state = this.#state;
     const { world, session } = state;
     const sink = this.#sink();
+    const judged = new Set(files);
+    // with no visitor riding the walk, only the judged files are walked
+    const order = visitors.length === 0 ? files : world.files.map((source) => world.fileOfSource(source));
     let walked = 0;
-    for (let start = 0; start < files.length; start += WALK_CHUNK) {
-      const chunk = files.slice(start, start + WALK_CHUNK);
+    for (let start = 0; start < order.length; start += WALK_CHUNK) {
+      const chunk = order.slice(start, start + WALK_CHUNK);
       const began = performance.now();
       const sites = chunk.flatMap((file) => {
         const source = world.source(file);
-        return source === undefined ? [] : [collectSites(source, file, state.product(file), sink)];
+        const visit = nodeVisits(visitors, file);
+        if (source === undefined) {
+          return [];
+        }
+        if (!judged.has(file)) {
+          if (visit !== null) {
+            eachDescendant([source], visit);
+          }
+          return [];
+        }
+        return [collectSites(source, file, sink, { product: state.product(file), visit })];
       });
       this.#chunk(sites);
       this.#fileReaders.clear();
       world.releaseAnswers();
+      const walkedHere = chunk.filter((file) => judged.has(file));
       // a chunk's files are walked together, so each takes an even share of the chunk's time
-      const share = (performance.now() - began) / chunk.length;
-      for (const file of chunk) {
+      const share = (performance.now() - began) / Math.max(walkedHere.length, 1);
+      for (const file of walkedHere) {
         session.profile?.file(file, share);
       }
       const before = walked;
-      walked += chunk.length;
+      walked += walkedHere.length;
       if (Math.floor(walked / PROGRESS_EVERY) > Math.floor(before / PROGRESS_EVERY)) {
         session.log(`walked ${String(walked)}/${String(files.length)} files`);
       }
