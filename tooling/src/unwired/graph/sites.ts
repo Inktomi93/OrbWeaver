@@ -1348,8 +1348,8 @@ interface Frame {
   tables: number;
 }
 
-/** Walk one file: every site its checker passes need, with the declarations and syntax-decided edges told to `sink`. */
-/** Collect a file's sites, handing every node below its root to `visit` on the same walk. */
+/** Walk one file: every site its checker passes need, with the declarations and syntax-decided edges told to `sink`,
+ *  handing every node below its root to `visit` on the same walk. */
 export function collectSites(
   source: SourceFile,
   file: string,

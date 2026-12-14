@@ -794,7 +794,6 @@ function contextualAlternatives(scope: Scope, contexts: Contexts, readers: Reado
   }
 }
 
-/** The optional-pair inventory of a built graph over the merged program it was built from. */
 /** Each file's object literals and JSX attribute lists, and the reads that join two members, in walk order. */
 export interface PairSyntax {
   readonly files: readonly { readonly file: string; readonly containers: readonly Container[]; readonly groups: readonly ReadGroup[] }[];
@@ -822,6 +821,7 @@ export const OPTIONAL_PAIRS_WALK = new LensWalk((): LensVisitor<PairSyntax> => {
   };
 });
 
+/** The optional-pair inventory of a built graph over the merged program it was built from. */
 export function optionalPairsOf(
   facts: GraphFacts,
   world: NativeWorld,

@@ -634,6 +634,7 @@ export class Flows {
   readonly #deep = new Map<string, readonly DeclKey[]>();
   // The pairs and member pairs walked, each once per class of file that hands it on ({@link GraphState.fileClass}): a
   // file of another class records other roles for the same pair, so one class reaching it first must not hide them.
+  // Within a class the first file to reach a pair keeps its sites; a later file's sites for it are not recorded.
   readonly #done = new Set<string>();
   // The member pairs a walk went below, by their declarations: another instantiation of one pair adds no new member.
   readonly #doneMembers = new Set<string>();

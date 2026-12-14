@@ -230,13 +230,13 @@ export function hasFlag(flags: number, flag: number): boolean {
   return (flags & flag) !== 0;
 }
 
-/** A world's source files, and the root files its config names rather than reaches through imports. */
 /** One reference to a function of ours: the name, and the call it is the callee of, when it is one. */
 export interface CallUsage {
   readonly name: Node;
   readonly call: Node | undefined;
 }
 
+/** A world's source files, and the root files its config names rather than reaches through imports. */
 export interface WorldFiles {
   readonly held: ReadonlySet<string>;
   readonly roots: ReadonlySet<string>;

@@ -104,6 +104,20 @@ test("a file edited on disk after the program loaded is searched as the program 
   expect(hits.map(({ at, kind }) => `${at} ${kind}`)).toEqual([`${moved}:1 write`, `${moved}:2 read`]);
 });
 
+// The session compares a held file with the disk once per stat, so a file edited between two searches of one session is
+// compared again: the later search places its hit on the program's text, not on the edited disk's.
+test("a file edited between two searches of one session is searched as the program holds it", { timeout: TIMEOUT }, async ({ plantedTree }) => {
+  const file = "packages/a/src/edited.ts";
+  const root = await plantedTree(graphTree({ [file]: "export const bag = { zqBefore: 1, zqAfter: 2 };\nexport const read = bag.zqAfter;" }));
+  execFixtureGit(root, ["init", "-q"]);
+  execFixtureGit(root, ["add", "-A"]);
+  using world = openGraphWorld(root);
+  const placed = (name: string): readonly string[] => (searchLiterals(root, world, [name])?.hits.get(name) ?? []).map(({ at, kind }) => `${at} ${kind}`);
+  expect(placed("zqBefore")).toEqual([`${file}:1 write`]);
+  writeFileSync(join(root, file), "// a line the program never saw\n\nexport const bag = { zqBefore: 1, zqAfter: 2 };\nexport const read = bag.zqAfter;");
+  expect(placed("zqAfter")).toEqual([`${file}:1 write`, `${file}:2 read`]);
+});
+
 // A parsed file the program does not hold is parsed alone after git grep has read the disk, so its hits are found in the
 // parsed text itself: each lands on its word, after a byte-order mark and a line separator too.
 test("a hit in a parsed file the program does not hold lands on its word in the parsed text", { timeout: TIMEOUT }, async ({ plantedTree }) => {

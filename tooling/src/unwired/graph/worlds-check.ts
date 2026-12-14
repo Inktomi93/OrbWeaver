@@ -82,13 +82,13 @@ interface ShapeDifference extends DifferenceBase {
 
 type Difference = LoadDifference | ShapeDifference;
 
-/** One world against the merged program: its types compared, and every difference. */
 /** A package whose declaration files only the merged program loads, with how many files. */
 interface LibraryPackage {
   readonly name: string;
   readonly files: number;
 }
 
+/** One world against the merged program: its types compared, and every difference. */
 interface WorldReport {
   readonly config: string;
   readonly libraries: readonly LibraryPackage[];

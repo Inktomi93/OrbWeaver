@@ -31,6 +31,39 @@ test("a lookup keyed by a parameter reads the keys its callers pass, through a c
   expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Labels.c"]);
 });
 
+// A function an object literal holds is called through its property: those calls narrow the lookup as a direct call does.
+test("a lookup keyed by a parameter of a property-held function reads the keys its calls through the property pass", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Labels { readonly a: string; readonly b: string; readonly c: string }",
+      "declare const LABELS: Labels;",
+      "const lookups = { label: (key: keyof Labels): string => LABELS[key] };",
+      'export const shown = (): string => lookups.label("a") + lookups.label("b");',
+    ]),
+  );
+  expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Labels.c"]);
+});
+
+// A function a typed record holds is listed among its own usages by the property that names it: that name hands the
+// function nothing, so the calls through the property still narrow the lookup.
+test("a lookup keyed by a parameter of a typed record's function reads the keys its calls through the property pass", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Labels { readonly a: string; readonly b: string; readonly c: string }",
+      "declare const LABELS: Labels;",
+      'const lookups: Record<"label", (key: keyof Labels) => string> = { label: (key) => LABELS[key] };',
+      'export const shown = (): string => lookups.label("a") + lookups.label("b");',
+    ]),
+  );
+  expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Labels.c"]);
+});
+
 // A key typed as a symbol names the one member declared under it, so the table's other members stay unread.
 test("a symbol-typed key reads the member declared under that symbol, never the table whole", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(

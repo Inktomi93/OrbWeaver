@@ -515,7 +515,6 @@ function collectDeclarations(
   return { plain, branded };
 }
 
-/** One world's records, over the files it is home to. */
 /** Everything a brand scan reads from syntax alone, gathered on one walk. */
 export interface BrandSyntax {
   readonly found: Gathered;

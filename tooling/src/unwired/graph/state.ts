@@ -36,7 +36,7 @@ import { NO_ROLES, READS, withRoles } from "./roles.ts";
 import type { Roots } from "./roots.ts";
 import type { DeclInfo, GraphKey, LocalBinding } from "./sites.ts";
 import { isDeclKey, MEMBER_KINDS } from "./sites.ts";
-import { siteLine, WhyTracker } from "./why.ts";
+import { siteLine, textOrder, WhyTracker } from "./why.ts";
 
 /** What the code does to one member: the product's roles, every other world's, the product's first write and the first
  *  read outside the product, each `file:line`. */
@@ -74,6 +74,7 @@ const SEED_JOIN = { file: "packages/server/src/entry/compose/services.ts", home:
  *  snap's. */
 export const productReader = (file: string): boolean => isProductSource(file) || file.startsWith(SNAP_SOURCE);
 
+const EMPTY_ARGUMENTS: ReadonlyMap<string, readonly Expression[]> = new Map();
 // A file in a package outside its source tree, such as packages/client/owner-css-surface.ts.
 const PACKAGE_ROOT_FILE = /^packages\/[^/]+\/(?!src\/|node_modules\/)/u;
 
@@ -381,7 +382,6 @@ export const isPrimitive = (type: Type): boolean => PRIMITIVE_FLAGS.some((flag) 
 
 // Sites order by file path, then position, then role, so a key's kept sites and its first write or outside read name the
 // same place whatever order the build reached them in.
-const textOrder = (a: string, b: string): number => Number(a > b) - Number(a < b);
 const siteOrder = (a: { readonly file: string; readonly at: number; readonly role: Role }, b: typeof a): number =>
   textOrder(a.file, b.file) || a.at - b.at || textOrder(a.role, b.role);
 
@@ -420,9 +420,9 @@ export class GraphState implements GraphFacts {
   readonly homeFreeRoles = new Map<DeclKey, MemberRoles | null>();
   readonly buildReads = new Map<DeclKey, Set<string>>();
   readonly roleSites = new Map<DeclKey, RoleSite[]>();
-  /** Every argument our product calls hand each parameter, by the parameter's declaration keys: the parameter of the
-   *  signature the call resolves to, so a call through a member a signature types reaches the function it holds. */
-  readonly parameterArguments = new Map<string, Expression[]>();
+  // Per program, the arguments its calls hand each parameter: an argument is a node of the program that walked it, which
+  // another program's checker cannot read.
+  readonly #parameterArguments = new Map<NativeWorld, Map<string, Expression[]>>();
   // Per declaration, once: whether its sites are kept, and the declaring home that holds it.
   readonly #keeps = new Map<DeclKey, boolean>();
   readonly #homes = new Map<DeclKey, string | null>();
@@ -563,7 +563,8 @@ export class GraphState implements GraphFacts {
 
   /** What a role recorded in `file` depends on about the file, as one key: whether the file is the product's, whether its
    *  reads count as the product's, whether it is an instrument or the seed, whether it is a test, and the declaring home
-   *  it sits in. Two files of one class record the same roles for one pair, so a walk keyed by it runs once per class. */
+   *  it sits in. Two files of one class record the same role kinds for one pair, so a walk keyed by it runs once per
+   *  class; the sites, why notes and earliest places stay the first file's (walking per file doubled the walk). */
   fileClass(file: string): string {
     const home = this.session.declaringHomes.findIndex((each) => file.startsWith(each));
     const driven = file.startsWith(INSTRUMENT_SOURCE) || file.startsWith(SEED_SOURCE);
@@ -703,9 +704,19 @@ export class GraphState implements GraphFacts {
     return this.resolver.declarations(symbols);
   }
 
-  /** Note an argument a call hands the parameter whose declaration keys are `parameter`. */
+  /** Every argument the current program's product calls hand each parameter, by the parameter's declaration keys: the
+   *  parameter of the signature the call resolves to, so a call through a member a signature types reaches the function
+   *  it holds. */
+  get parameterArguments(): ReadonlyMap<string, readonly Expression[]> {
+    return this.#parameterArguments.get(this.#world) ?? EMPTY_ARGUMENTS;
+  }
+
+  /** Note an argument a call in the current program hands the parameter whose declaration keys are `parameter`. */
   parameterArgument(parameter: string, node: Expression): void {
-    this.parameterArguments.getOrInsertComputed(parameter, () => []).push(node);
+    this.#parameterArguments
+      .getOrInsertComputed(this.#world, () => new Map())
+      .getOrInsertComputed(parameter, () => [])
+      .push(node);
   }
 
   /** {@link GraphState.declarations} inside a request generator. */
