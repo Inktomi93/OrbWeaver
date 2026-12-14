@@ -1,13 +1,15 @@
-// The one matcher for a port member that hand-restates the member flowing into it. The lint rule
-// `orb/derived-port-member` and the `pnpm unwired ports` census both call `restatementsAt`, so they agree.
+// The TypeScript 6 facts behind a port member that hand-restates the member flowing into it: the flows a node
+// carries, each side's member facts and the relation between their types. The decisions are
+// tooling/src/floor/shared-facts/port-restatement.ts's, which the unwired `port-members` scan shares.
 // A hop the checker accepts structurally leaves no symbol link, which is why reference searches lose it.
 import ts from "typescript";
 import type { Placement } from "../../floor/shared-facts/placement.ts";
 import { placementOf, tierRank } from "../../floor/shared-facts/placement.ts";
+import type { JudgedMember, MemberFacts, Relation, RestatementVerdict } from "../../floor/shared-facts/port-restatement.ts";
+import { RELATION, restatementVerdict, restatingSide } from "../../floor/shared-facts/port-restatement.ts";
 import type { LibrarySources } from "../library-source.ts";
-import type { ForeignTypes } from "./foreign-types.ts";
-import { foreignTypes, isSplitSignature, passesDbHandle } from "./foreign-types.ts";
-import { jointBatchRulingOf } from "./ruled-ops.ts";
+import { posixPath } from "../syntax.ts";
+import { foreignTypes } from "./foreign-types.ts";
 
 const MAX_INDEXED_HOPS = 8;
 
@@ -148,29 +150,10 @@ export function derivedMembers(sources: LibrarySources, checker: ts.TypeChecker,
   return found;
 }
 
-/** `identical`: each type fits the other. `params`: the parameters are identical and only the return narrows.
- *  `narrowed`: the owner's type fits the port's and the parameters differ too. */
-export const RELATION = { identical: "identical", params: "params", narrowed: "narrowed" } as const;
-type Relation = (typeof RELATION)[keyof typeof RELATION];
-
 /** One hand-typed member restating another member's function type at a flow site. */
-export interface Restatement {
+export interface Restatement extends RestatementVerdict<PortMember> {
   /** The node where the value flows into the slot. */
   readonly site: ts.Node;
-  /** The member to rewrite: the hand-typed one in the higher tier, the slot side on a tie. */
-  readonly restating: PortMember;
-  /** The member it should derive from. */
-  readonly owner: PortMember;
-  /** See {@link RELATION}. */
-  readonly relation: Relation;
-  /** Both sit in server domains, and different ones: no domain imports another, so the shape moves to contracts. */
-  readonly crossDomain: boolean;
-  /** For a cross-domain pair, the types in the restating signature packages/contracts cannot hold; else null. */
-  readonly foreign: ForeignTypes | null;
-  /** The member the value comes from, whichever of the two is restating: the implemented side of the hop. */
-  readonly source: PortMember;
-  /** For a cross-domain pair passing a db handle, the ledger row that rules its joint batch; else null. */
-  readonly ruling: string | null;
 }
 
 const nonNullable = (checker: ts.TypeChecker, type: ts.Type): ts.Type => checker.getNonNullableType(type);
@@ -339,34 +322,34 @@ export const rankOfSource = (sources: LibrarySources, file: ts.SourceFile): numb
   return placement === null ? Number.MAX_SAFE_INTEGER : tierRank(placement);
 };
 
-// Two aliases of one shape are two homes for one concept; a member typed by one alias is already named.
-function isAliasPair(checker: ts.TypeChecker, port: PortMember, owner: PortMember): boolean {
-  const portAlias = isHandTyped(port) ? null : rootAlias(checker, port);
-  const ownerAlias = isHandTyped(owner) ? null : rootAlias(checker, owner);
-  return portAlias !== null && ownerAlias !== null && portAlias !== ownerAlias;
+// An alias declaration's identity across the program, for {@link MemberFacts.rootAlias}.
+const aliasKey = (alias: ts.TypeAliasDeclaration): string => `${alias.getSourceFile().fileName}:${String(alias.pos)}`;
+
+/** The facts the shared decisions read about one port member. */
+export function memberFacts(sources: LibrarySources, checker: ts.TypeChecker, member: PortMember): MemberFacts {
+  const handTyped = isHandTyped(member);
+  const alias = handTyped ? null : rootAlias(checker, member);
+  const home = homeSourceOf(checker, member);
+  return {
+    handTyped,
+    conceptFree: isConceptFreeCallback(member),
+    rootAlias: alias === null ? null : aliasKey(alias),
+    homeFile: posixPath(home.fileName),
+    homeRank: rankOfSource(sources, home),
+    domain: placementOfSource(sources, home)?.domain ?? null,
+    rulingKeys: rulingKeysOf(checker, member),
+  };
 }
 
-// Does the slot side restate? The hand-typed side restates a named one; else the higher tier; a tie goes to the
-// contract file as the home, since a hook or a service beside it restates the contract.
-function slotRestates(sources: LibrarySources, checker: ts.TypeChecker, { port, owner, aliasPair }: Candidate): boolean {
-  if (!(aliasPair || isHandTyped(owner))) {
-    return true;
-  }
-  if (!(aliasPair || isHandTyped(port))) {
-    return false;
-  }
-  const [portFile, ownerFile] = [homeSourceOf(checker, port), homeSourceOf(checker, owner)];
-  const [portRank, ownerRank] = [rankOfSource(sources, portFile), rankOfSource(sources, ownerFile)];
-  if (ownerRank !== portRank) {
-    return ownerRank <= portRank;
-  }
-  return !(isContractFile(portFile.fileName) && !isContractFile(ownerFile.fileName));
-}
+const judged = (sources: LibrarySources, checker: ts.TypeChecker, member: PortMember): JudgedMember<PortMember> => ({
+  member,
+  facts: memberFacts(sources, checker, member),
+  foreign: () => foreignTypes(sources, checker, member),
+});
 
 interface Candidate {
   readonly port: PortMember;
   readonly owner: PortMember;
-  readonly aliasPair: boolean;
 }
 
 /** The two members a flow joins, each seen through its derived forms; null when one already derives from the other. */
@@ -381,14 +364,7 @@ export function flowMembers(sources: LibrarySources, checker: ts.TypeChecker, { 
   if (port === owner || derivedMembers(sources, checker, port).has(owner) || derivedMembers(sources, checker, owner).has(port)) {
     return null;
   }
-  return { port, owner, aliasPair: isAliasPair(checker, port, owner) };
-}
-
-// The cross-domain foreign types of a restating member, or null when both sides share a domain or neither has one.
-function crossDomainForeign(sources: LibrarySources, checker: ts.TypeChecker, restating: PortMember, home: PortMember): ForeignTypes | null {
-  const fromDomain = placementOfSource(sources, homeSourceOf(checker, restating))?.domain ?? null;
-  const toDomain = placementOfSource(sources, homeSourceOf(checker, home))?.domain ?? null;
-  return fromDomain !== null && toDomain !== null && fromDomain !== toDomain ? foreignTypes(sources, checker, restating) : null;
+  return { port, owner };
 }
 
 /** The restatement a member flow carries, or null. */
@@ -398,38 +374,17 @@ export function restatementOf(sources: LibrarySources, checker: ts.TypeChecker, 
   if (candidate === null) {
     return null;
   }
-  const { port, owner, aliasPair } = candidate;
-  if (!(isHandTyped(port) || isHandTyped(owner) || aliasPair)) {
+  const [port, owner] = [judged(sources, checker, candidate.port), judged(sources, checker, candidate.owner)];
+  const side = restatingSide(port.facts, owner.facts);
+  if (side === null) {
     return null;
   }
   const slotType = nonNullable(checker, checker.getTypeOfSymbolAtLocation(slot, site));
   const valueType = nonNullable(checker, checker.getTypeOfSymbolAtLocation(value, site));
-  const fromSlot = slotRestates(sources, checker, candidate);
-  const [restating, home] = fromSlot ? [port, owner] : [owner, port];
   // Judged in the rewrite's direction: the home's whole member type must fit where the restating one stands.
-  const relation = fromSlot ? relationOf(checker, slotType, valueType) : relationOf(checker, valueType, slotType);
-  // A narrowing is judged against the member's owner, the value it is built from. A member that is only passed into a
-  // wider slot (`points: () => deps.resolveLoginLimit()`) is its own op, not a restatement of that slot.
-  if (relation === null || (relation !== RELATION.identical && !fromSlot)) {
-    return null;
-  }
-  if (isConceptFreeCallback(restating)) {
-    return null;
-  }
-  const foreign = crossDomainForeign(sources, checker, restating, home);
-  if (foreign === null) {
-    return { site, restating, owner: home, relation, crossDomain: false, foreign, source: owner, ruling: null };
-  }
-  // Across domains the slot is the consumer's: a split signature there (contracts data plus runtime types) is the
-  // consumer's own contract, which the owner's verb satisfies at the composition root.
-  const consumer = foreignTypes(sources, checker, port);
-  if (isSplitSignature(consumer)) {
-    return null;
-  }
-  const passesHandle = passesDbHandle(foreign) || passesDbHandle(consumer);
-  const domains = [port, owner].map((member) => placementOfSource(sources, homeSourceOf(checker, member))?.domain ?? null);
-  const ruling = passesHandle ? jointBatchRulingOf([...rulingKeysOf(checker, port), ...rulingKeysOf(checker, owner)], domains) : null;
-  return { site, restating, owner: home, relation, crossDomain: true, foreign, source: owner, ruling };
+  const relation: Relation | null = side.fromSlot ? relationOf(checker, slotType, valueType) : relationOf(checker, valueType, slotType);
+  const verdict = restatementVerdict(port, owner, side, relation);
+  return verdict === null ? null : { site, ...verdict };
 }
 
 /** The alias a member is typed by, then each alias that alias renames, nearest first. */
@@ -447,11 +402,6 @@ export function aliasChain(checker: ts.TypeChecker, member: PortMember): readonl
 export function rulingKeysOf(checker: ts.TypeChecker, member: PortMember): readonly string[] {
   return [member.name.getText(), memberLabel(member), ...aliasChain(checker, member).map((alias) => alias.name.text)];
 }
-
-const CONTRACT_FILE = /\/packages\/(?:contracts|kit)\/|\/packages\/server\/src\/ports\/|\/contract\/|[/.-]contract\.ts$/u;
-
-/** A contract file is a shape's home: a domain's `contract/`, a `*-contract.ts`, a server ports file, contracts or kit. */
-export const isContractFile = (fileName: string): boolean => CONTRACT_FILE.test(fileName.replaceAll("\\", "/"));
 
 /** A value flowing into a member slot: a property assignment, a forward, or one member of a whole object. */
 export interface Flow {

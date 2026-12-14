@@ -13,6 +13,7 @@ import type {
   BindingElement,
   CallExpression,
   ClassDeclaration,
+  ConstructorDeclaration,
   EnumDeclaration,
   EnumMember,
   Expression,
@@ -69,6 +70,7 @@ import {
   isConditionalExpression,
   isConditionalTypeNode,
   isConstructorDeclaration,
+  isDecorator,
   isElementAccessExpression,
   isEnumDeclaration,
   isEnumMember,
@@ -132,11 +134,13 @@ import {
   isSpreadAssignment,
   isSpreadElement,
   isStringLiteral,
+  isTaggedTemplateExpression,
   isTemplateExpression,
   isTupleTypeNode,
   isTypeAliasDeclaration,
   isTypeAssertion,
   isTypeLiteralNode,
+  isTypeNode,
   isTypeOperatorNode,
   isTypeParameterDeclaration,
   isTypePredicateNode,
@@ -184,7 +188,7 @@ import {
 } from "./library-names.ts";
 import { childrenOf, hasFlag, nodeKey, sameNode, walkNodes, walkTree } from "./native.ts";
 import { isParseCall } from "./parse-reads.ts";
-import { keyText, unparenType, unwrap, unwrapExpression } from "./resolve.ts";
+import { keyText, unparenType, unwrapExpression } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import { accessRoles, discarded, inAssignmentPattern, referenceRoles, typeQueryRoles } from "./roles.ts";
 
@@ -268,7 +272,8 @@ export interface DeclInfo {
   readonly surfacePath: string;
   readonly top: boolean;
   readonly line: number;
-  /** A variable whose initializer runs a call, a construction or an await when its module loads. */
+  /** A variable whose initializer, or a class whose definition, does work when its module loads: deleting it drops
+   *  that work though nothing reads it. */
   readonly effect: boolean;
   readonly shapeOnly: ShapeOnly | null;
   /** A `?` member, or a schema key whose builder chain makes it optional or defaulted: a reader may see its default. */
@@ -664,6 +669,9 @@ export interface NameSite {
   readonly roles: readonly Role[];
   /** The name a declaration, binding, parameter or import introduces: it uses nothing. */
   readonly declares: boolean;
+  /** A value its module evaluates on load inside a top-level declaration that does work there: it runs with the
+   *  module whether or not anything reads the declaration. */
+  readonly loads: boolean;
 }
 
 /** What a binding is: the kinds binding-unread names. */
@@ -1384,6 +1392,8 @@ interface Frame {
   readonly stored: Set<Node>;
   /** How many Drizzle table definitions enclose the walk. */
   tables: number;
+  /** The top-level declarations whose definition does work on load, a pin left out: a pin keeps by its own ruling. */
+  readonly loading: Set<GraphKey>;
 }
 
 /** Walk one file: every site its checker passes need, with the declarations and syntax-decided edges told to `sink`,
@@ -1397,6 +1407,7 @@ export function collectSites(
   const sites = new FileSites(source, file, product);
   const frame: Frame = {
     stack: [moduleKey(file)],
+    loading: new Set(),
     literals: [],
     classes: [],
     createRequire: new Set(),
@@ -1721,6 +1732,7 @@ class Walker {
     const holder = this.#holder;
     const key = this.#sink.keyOf(node);
     const line = editorLineOf(this.#source, name.getStart(this.#source));
+    const effect = definedWithEffect(node);
     this.#sink.declare(key, {
       file: this.#sites.file,
       kind: node.kind,
@@ -1729,7 +1741,7 @@ class Walker {
       surfacePath: surfacePathOf(node),
       top,
       line,
-      effect: isVariableDeclaration(node) && runsOnLoad(node.initializer),
+      effect,
       shapeOnly: shapeOnlyOf(node),
       via: [],
       option: isTypeLiteralNode(node.parent) ? unionOption(node.parent, this.#sink.names) : null,
@@ -1745,7 +1757,7 @@ class Walker {
     if (hasJsDoc(node) && (top || isClassDeclaration(node.parent))) {
       this.#sites.tagged.push(node);
     }
-    this.#declarationEdges(node, key, top);
+    this.#declarationEdges(node, key, { top, effect });
     this.#member(node, key);
     this.#heritage(node, key);
     // a class field's initializer runs when the class is constructed, not when the field is read: its uses are the class's
@@ -1798,9 +1810,9 @@ class Walker {
     }
   }
 
-  // The edges that keep a declaration and its holder alive together, a pin on a binding unread on purpose, and a field
-  // initializer's write.
-  #declarationEdges(node: UnitDeclaration, key: DeclKey, top: boolean): void {
+  // The edges that keep a declaration and its holder alive together, a pin on a binding unread on purpose, a top-level
+  // effect's load, and a field initializer's write.
+  #declarationEdges(node: UnitDeclaration, key: DeclKey, { top, effect }: { readonly top: boolean; readonly effect: boolean }): void {
     const holder = this.#holder;
     // a used declaration keeps what holds it alive
     this.#sink.edge("run", key, holder);
@@ -1812,8 +1824,11 @@ class Walker {
       // a used type keeps its members' types
       this.#sink.edge("typ", holder, key);
     }
-    if (isVariableDeclaration(node) && top && bindingText(node.name).startsWith(UNREAD_ON_PURPOSE)) {
+    const pinned = isVariableDeclaration(node) && top && bindingText(node.name).startsWith(UNREAD_ON_PURPOSE);
+    if (pinned) {
       this.#sink.pin(key);
+    } else if (top && effect) {
+      this.#frame.loading.add(key);
     }
     if (isPropertyDeclaration(node) && node.initializer !== undefined) {
       this.#sink.role(key, "write", this.#sites.file, node.pos);
@@ -1964,6 +1979,7 @@ class Walker {
         handed: !inType && handsOn(node),
         roles: declares ? [] : this.#rolesOf(node, inType),
         declares,
+        loads: !(inType || declares) && this.#loads(node),
       });
       if (isShorthandPropertyAssignment(node.parent)) {
         this.#sites.shorthands.push({ node: node.parent, from: this.#holder });
@@ -1975,8 +1991,22 @@ class Walker {
       isElementAccessExpression(node.parent) &&
       sameNode(node.parent.argumentExpression, node)
     ) {
-      this.#sites.names.push({ node, from: this.#holder, inType: false, handed: false, roles: referenceRoles(node), declares: false });
+      this.#sites.names.push({
+        node,
+        from: this.#holder,
+        inType: false,
+        handed: false,
+        roles: referenceRoles(node),
+        declares: false,
+        loads: this.#loads(node),
+      });
     }
+  }
+
+  // Whether the module evaluates `node` on load inside a top-level declaration that does work there.
+  #loads(node: Node): boolean {
+    const top = this.#frame.stack[1];
+    return top !== undefined && this.#frame.loading.has(top) && evaluatedOnLoad(node);
   }
 
   // `table[cond ? "a" : "b"]` reads each literal the key can be; `table[k]` with a computed key is resolved later.
@@ -2321,11 +2351,61 @@ function computedText(name: Node | undefined): string | undefined {
   return isIdentifier(at) ? `[${[at.text, ...parts].join(".")}]` : undefined;
 }
 
-// An initializer that does work when it runs: a call, a construction or an await, through parentheses and assertions.
-function runsOnLoad(initializer: Node | undefined): boolean {
-  const at = unwrap(initializer);
-  return at !== undefined && (isCallExpression(at) || isNewExpression(at) || isAwaitExpression(at));
+// What a member evaluates when its class is defined, though its body or initializer waits: its decorators and a
+// computed name.
+const definedWithClass = (member: DeferredMember): readonly Node[] => [...(member.modifiers ?? []), ...(isConstructorDeclaration(member) ? [] : [member.name])];
+
+type DeferredMember = MethodDeclaration | GetAccessorDeclaration | SetAccessorDeclaration | ConstructorDeclaration | PropertyDeclaration;
+
+// A class member whose body or initializer runs only when the class is constructed or the member called.
+const isDeferredMember = (node: Node): node is DeferredMember =>
+  isMethodDeclaration(node) ||
+  isGetAccessorDeclaration(node) ||
+  isSetAccessorDeclaration(node) ||
+  isConstructorDeclaration(node) ||
+  (isPropertyDeclaration(node) && !hasFlag(getCombinedModifierFlags(node), ModifierFlags.Static));
+
+const isFunctionBody = (node: Node): boolean => isArrowFunction(node) || isFunctionExpression(node) || isFunctionDeclaration(node);
+
+// Whether a node runs when its top-level statement does: nothing between them is a function or a deferred member's
+// body or initializer.
+function evaluatedOnLoad(node: Node): boolean {
+  for (let child = node, at = node.parent; !isSourceFile(at); child = at, at = at.parent) {
+    if (isFunctionBody(at) || (isDeferredMember(at) && !definedWithClass(at).some((part) => sameNode(part, child)))) {
+      return false;
+    }
+  }
+  return true;
 }
+
+// Whether evaluating a definition when its module loads does work: a call, a construction, an await, a tagged template
+// or a decorator anywhere it evaluates. A function's body runs only when called, a method's and an instance field's
+// only when the class is constructed or the method called, and a type runs nothing; a static field and a static block
+// run with the class.
+function runsOnLoad(definition: Node | undefined): boolean {
+  let runs = false;
+  const evaluates = (node: Node): boolean => {
+    if (runs || isTypeNode(node) || isFunctionBody(node)) {
+      return false;
+    }
+    if (isCallExpression(node) || isNewExpression(node) || isAwaitExpression(node) || isTaggedTemplateExpression(node) || isDecorator(node)) {
+      runs = true;
+      return false;
+    }
+    if (isDeferredMember(node)) {
+      walkNodes(definedWithClass(node), evaluates);
+      return false;
+    }
+    return true;
+  };
+  if (definition !== undefined) {
+    walkNodes([definition], evaluates);
+  }
+  return runs;
+}
+
+// A variable whose initializer, or a class whose definition, does work when its module loads.
+const definedWithEffect = (node: Node): boolean => (isVariableDeclaration(node) ? runsOnLoad(node.initializer) : isClassDeclaration(node) && runsOnLoad(node));
 
 type JudgedBinding = { readonly name: Node; readonly kind: BindingKind } | null;
 
