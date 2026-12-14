@@ -28,7 +28,7 @@ import { isProduction, isProductSource } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import type { GraphOptions } from "./options.ts";
-import type { GraphProfile } from "./profile.ts";
+import type { GraphProfile, ProfilePhase } from "./profile.ts";
 import type { OriginWalk } from "./resolve.ts";
 import { allOf, answer, EXHAUSTED, Resolver } from "./resolve.ts";
 import type { Role, RoleSet } from "./roles.ts";
@@ -351,6 +351,8 @@ export interface BuildSession {
   readonly options: GraphOptions;
   readonly log: (line: string) => void;
   readonly profile: GraphProfile | null;
+  /** Run `work` as a phase of the session: its start and end logged, and timed under {@link BuildSession.profile}. */
+  readonly phase: <T>(phase: ProfilePhase, work: () => T) => T;
   /** The file prefixes whose declarations keep every role site. */
   readonly siteFiles: readonly string[];
   /** Keep every role site of each production member too: the sites a member row's sort and literal search read. */
@@ -799,7 +801,7 @@ export class GraphState implements GraphFacts {
    *  name asked of it, since the names share the type's expansion. */
   origins(asks: readonly { readonly type: Type; readonly name: string }[]): OriginWalk[] {
     const ask = (): OriginWalk[] => this.#settled(this.originsOf(asks));
-    return this.session.profile === null ? ask() : this.session.profile.time("origin", ask);
+    return this.session.phase("origin", ask);
   }
 
   /** {@link GraphState.origins} inside a request generator. */

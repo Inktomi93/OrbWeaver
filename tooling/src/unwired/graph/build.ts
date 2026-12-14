@@ -255,16 +255,13 @@ export function buildGraph(
   const strings = stringSelectorVisitor();
   const merged = new Builder(state).build(judgedFiles(state), { spellings, visitors: [...visitors, strings] });
   const apart = (): readonly WorldGraph[] => configsApart.map((config) => buildApart(state, config, new Set(merged.files)));
-  const parts = session.profile === null ? apart() : session.profile.time("apart", apart);
+  const parts = session.phase("apart", apart);
   state.enter(world);
   const all = [merged, ...parts];
   const graph: Graph = {
     ...merged,
     variantSelectors: valueSelectors(root, strings.done()),
-    readAttributes:
-      session.profile === null
-        ? readAttributes(() => session.attributes(root, world), state)
-        : session.profile.time("dom", () => readAttributes(() => session.attributes(root, world), state)),
+    readAttributes: session.phase("dom", () => readAttributes(() => session.attributes(root, world), state)),
     variants: all.flatMap(({ variants }) => variants),
     kept: all.flatMap(({ kept }) => kept),
     urlSpawns: all.flatMap(({ urlSpawns }) => urlSpawns),
@@ -396,7 +393,6 @@ class Builder {
    *  the graph does not judge included, in the program's order. */
   build(files: readonly string[], { spellings, visitors }: { readonly spellings: Spellings; readonly visitors: readonly FileVisitor[] }): WorldGraph {
     const state = this.#state;
-    const { profile } = state.session;
     this.#links.spell(spellings);
     const walk = (): void => this.#walk(files, [...visitors, this.#links.visitor(new Set(files))]);
     const settle = (): readonly VariantAxis[] => {
@@ -411,12 +407,8 @@ class Builder {
       settleOpaqueWrites(state, this.#variants);
       return this.#variants.finish();
     };
-    if (profile === null) {
-      walk();
-    } else {
-      profile.time("walk", walk);
-    }
-    const variants = profile === null ? settle() : profile.time("fixpoint", settle);
+    state.session.phase("walk", walk);
+    const variants = state.session.phase("fixpoint", settle);
     return { facts: state, variants, kept: this.#kept(files), sdk: sdkSurface(state.root, state.world), urlSpawns: this.#urlSpawns, files };
   }
 

@@ -111,7 +111,8 @@ test.skipIf(process.platform !== "linux")(
         child.kill();
         await exited;
         return (
-          profile.report({ counts: new Map(), peaks: new Map(), dynamicAxes: [] }, null, { compilers: [], nodeHeap: null }).memory.compilers[0]?.peakMb ?? null
+          profile.report({ counts: new Map(), peaks: new Map(), dynamicAxes: [] }, null, { compilers: [], nodeHeap: null, nodeCpu: null, gc: null }).memory
+            .compilers[0]?.peakMb ?? null
         );
       } finally {
         child.kill();

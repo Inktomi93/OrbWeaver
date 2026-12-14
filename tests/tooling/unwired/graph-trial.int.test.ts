@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
 import { SHOWCASE_PLUGIN_SLUGS } from "@orb/showcase-plugins";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import type { TestOptions } from "vitest";
@@ -16,6 +17,7 @@ import { VERDICTS } from "../../../tooling/src/unwired/field-sort.ts";
 import { PROFILES } from "../../../tooling/src/unwired/graph/options.ts";
 import { SNAP_SOURCE } from "../../../tooling/src/unwired/graph/state.ts";
 import { BLIND_SHAPES, TRIAL_BUCKETS, TRIAL_NO_VERDICT, TRIAL_VERDICTS } from "../../../tooling/src/unwired/graph/trial.ts";
+import { WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
 import type { TrialReport } from "../../../tooling/src/unwired/index.ts";
 import { BUCKETS, trialGraph } from "../../../tooling/src/unwired/index.ts";
 import { DEAD_CHANNEL_MESSAGES, GRAPH_SOURCE, graphScan, graphTree, JSX_NAMESPACE, LIB as LIBS, STORE_PACKAGE, STORES, WORLD, ZOD_MODULE } from "./_planted.ts";
@@ -177,7 +179,7 @@ test("a product read find-references names refutes the finding with no snapshot"
     [{ label: `${LIB}:DEFAULTS`, verdict: REFUTED_REFERENCES, references: [`${SHAPE}:3`], checked: [], errors: [], compiles: 0 }],
   );
   // A refutation by references snapshots nothing, so the trial prints no progress line at all.
-  expect(lines).toEqual([]);
+  expect(nonEmpty(lines).filter((line) => !line.startsWith(WATCH))).toEqual([]);
 });
 
 // One file's candidates share a snapshot. A conditional type's check reads `b` where neither find-references nor the base

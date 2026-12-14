@@ -18,6 +18,17 @@ const DRIZZLE = [
   "};",
 ].join("\n");
 
+// A hook name handed down a chain of wrappers that each write it and nothing reads: every write's name is an ask of the
+// dom lens, and each walks up the callers the asks before it walked to the one literal.
+const HOOK_LEVELS = 24;
+const HOOKS = [
+  ...Array.from({ length: HOOK_LEVELS }, (_, at) => {
+    const next = at + 1 < HOOK_LEVELS ? ` stamp${String(at + 1)}(el, name);` : "";
+    return `export function stamp${String(at)}(el: HTMLElement, name: string): void { el.setAttribute(name, "");${next} }`;
+  }),
+  'export const stamped = (el: HTMLElement): void => { stamp0(el, "data-lens"); };',
+].join("\n");
+
 const AUTHOR = "packages/showcase-plugins/tsconfig.author-main.json";
 const FILES: Readonly<Record<string, string>> = {
   // the css lens loads the design system and reads a sheet: one property nothing reads
@@ -132,6 +143,8 @@ const FILES: Readonly<Record<string, string>> = {
 // relative imports resolve as the original's do
 const PRODUCT = "packages/a/";
 const SOLUTION = { "tsconfig.json": JSON.stringify({ files: [], references: [{ path: WORLD }, { path: AUTHOR }] }) };
+// The merged program takes its options from the browser world's config, so the DOM library resolves the hook calls.
+const DOM_LIB = [...LIB, "DOM"];
 
 /** The tree every lens reports a row over: the product, a schema, a router, codes, ids and a plugin bundle. */
 export const LENS_TREE: Readonly<Record<string, string>> = { ...graphTree(FILES), ...SOLUTION };
@@ -144,6 +157,18 @@ export function scaledLensTree(copies: number): Readonly<Record<string, string>>
     product.map(([file, text]): [string, string] => [`packages/copy${String(at)}/${file.slice(PRODUCT.length)}`, text]),
   );
   return { ...graphTree({ ...FILES, ...Object.fromEntries(copied.flat()) }), ...SOLUTION };
+}
+
+/** {@link scaledLensTree} with a hook chain in the product package and each copy, under the DOM library: the dom lens
+ *  asks the name of every write in it, and every ask walks up the same callers. */
+export function hookedLensTree(copies: number): Readonly<Record<string, string>> {
+  const products = [PRODUCT, ...Array.from({ length: copies }, (_, at) => `packages/copy${String(at)}/`)];
+  return {
+    ...scaledLensTree(copies),
+    ...Object.fromEntries(products.map((product) => [`${product}src/hooks.ts`, HOOKS])),
+    "tsconfig.world-browser.json": plantedTsconfig({ lib: DOM_LIB, include: [] }),
+    [WORLD]: plantedTsconfig({ lib: DOM_LIB, include: ["../*/src"] }),
+  };
 }
 
 /** Each lens's compiler cost over the tree at `root`, every lens on one shared build in the `all` order. The session

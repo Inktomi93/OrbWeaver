@@ -86,6 +86,8 @@ import type { Verified } from "./verify.ts";
 import { evenSample, verifyFindings } from "./verify.ts";
 import type { AnyWalk, LensWalk } from "./walk.ts";
 import { walkVisitors } from "./walk.ts";
+import type { ScanRecord } from "./watch.ts";
+import { RunWatch } from "./watch.ts";
 import type { WhyEntry } from "./why.ts";
 import { carriedEntries } from "./why.ts";
 
@@ -126,6 +128,8 @@ export interface GraphSessionReport {
   readonly buildStats: LensCost;
   /** What the verb's own work cost the world after the build. */
   readonly verbStats: LensCost;
+  /** Each scan the session ran: its wall time, steps and compiler totals. */
+  readonly scans: readonly ScanRecord[];
 }
 
 /** A stretch of a world's work: its batches, and every request that crossed to the compiler, a call outside a batch
@@ -161,10 +165,12 @@ interface SessionWork {
   readonly time: <R>(phase: ProfilePhase, work: () => R) => R;
   /** What a walk the session's plan names kept from the one walk of the merged program's files. */
   readonly walked: <C>(walk: LensWalk<C>) => C;
+  /** Run one scan, its start and end logged and its cost recorded in the session report. */
+  readonly scan: <R>(name: string, work: () => Promise<R>) => Promise<R>;
 }
 
 // What the work of a verb that reads only the merged program is handed: no graph is built for it.
-type WorldWork = Pick<SessionWork, "world" | "time" | "walked">;
+type WorldWork = Pick<SessionWork, "world" | "time" | "walked" | "scan">;
 
 // What a session without a build measured: no graph counted anything.
 const NO_MEASURES: BuildMeasures = { counts: new Map(), peaks: new Map(), dynamicAxes: [] };
@@ -183,6 +189,8 @@ const CPU_SAMPLES = "cpu";
 const NODE_HEAP_INTERVAL = 32_768;
 // The steps outside a profile phase: the build's own work, and what the verb does with the graph after it.
 const BUILD_STEP = "build";
+// Where a run's diagnostic report goes when it profiles nothing.
+const REPORT_DIR = "reports/unwired";
 const WORK_STEP = "work";
 
 class Session implements Disposable, AsyncDisposable {
@@ -200,6 +208,9 @@ class Session implements Disposable, AsyncDisposable {
   #failedIn: string | null = null;
   #inspector: InspectorSession | null = null;
   readonly #compilerWatch: CompilerWatch;
+  readonly #watch: RunWatch;
+  // How many phases and steps enclose the one running: the watch logs the outer ones.
+  #depth = 0;
 
   constructor(root: string, log: GraphLog, { options, walks = [], ...sites }: SessionPlan) {
     this.#root = root;
@@ -208,6 +219,12 @@ class Session implements Disposable, AsyncDisposable {
     this.#sites = sites;
     this.#walks = walks;
     this.#profile = options.profile === null ? null : new GraphProfile();
+    const dir = options.profile?.dir ?? null;
+    this.#watch = new RunWatch(log, {
+      cpuDir: profiling(options, "cpu") ? dir : null,
+      gcDir: profiling(options, "gc") ? dir : null,
+      reportDir: dir ?? join(root, REPORT_DIR),
+    });
     this.#compilerWatch = new CompilerWatch(
       () => this.#step(),
       (start) => this.#profile?.watch(start),
@@ -224,7 +241,7 @@ class Session implements Disposable, AsyncDisposable {
   #within<R>(step: string, work: () => R): R {
     this.#steps.push(step);
     try {
-      return work();
+      return this.#watched(step, work);
     } catch (error) {
       this.#failedIn ??= this.#profile?.failedIn ?? step;
       throw error;
@@ -234,7 +251,34 @@ class Session implements Disposable, AsyncDisposable {
   }
 
   time<R>(phase: ProfilePhase, work: () => R): R {
-    return this.#within(phase, () => (this.#profile === null ? work() : this.#profile.time(phase, work)));
+    this.#steps.push(phase);
+    try {
+      return this.phase(phase, work);
+    } catch (error) {
+      this.#failedIn ??= this.#profile?.failedIn ?? phase;
+      throw error;
+    } finally {
+      this.#steps.pop();
+    }
+  }
+
+  /** Run `work` as `phase`: watched, and timed when the session profiles. The build's own phases run here too. */
+  phase<R>(phase: ProfilePhase, work: () => R): R {
+    return this.#watched(phase, () => (this.#profile === null ? work() : this.#profile.time(phase, work)));
+  }
+
+  #watched<R>(name: string, work: () => R): R {
+    const depth = this.#depth;
+    this.#depth += 1;
+    try {
+      return this.#watch.phase(name, work, depth);
+    } finally {
+      this.#depth = depth;
+    }
+  }
+
+  scan<R>(name: string, work: () => Promise<R>): Promise<R> {
+    return this.#watch.scan(name, work);
   }
 
   world(): NativeWorld {
@@ -248,6 +292,7 @@ class Session implements Disposable, AsyncDisposable {
       world.debug.startCPUProfile(this.#options.profile.dir);
     }
     this.#world = world;
+    this.#watch.attach(world);
     return world;
   }
 
@@ -267,6 +312,7 @@ class Session implements Disposable, AsyncDisposable {
       const failedAt = new Date();
       await this.#compilerWatch.noteEnds(failedAt, this.#failedIn ?? this.#profile?.failedIn ?? this.#step(), this.#log);
       this.#saveProfilesAtFailure();
+      this.#watch.finish();
       throw error;
     }
   }
@@ -314,7 +360,7 @@ class Session implements Disposable, AsyncDisposable {
 
   async #run<T>(use: (work: SessionWork) => T | Promise<T>): Promise<WithSession<T>> {
     const options = this.#options;
-    const source = options.from === null ? await this.#build() : this.#read(options.from);
+    const source = options.from === null ? await this.scan(BUILD_STEP, () => this.#build()) : this.#read(options.from);
     const { graph } = source;
     const steps: CarryStep[] = [];
     // only a session that asks why keeps the carry's steps
@@ -326,7 +372,14 @@ class Session implements Disposable, AsyncDisposable {
           };
     const buildStats = this.#cost();
     const value = await this.#working(() =>
-      use({ graph, carried, world: () => this.world(), time: (phase, work) => this.time(phase, work), walked: (walk) => walk.read(this) }),
+      use({
+        graph,
+        carried,
+        world: () => this.world(),
+        time: (phase, work) => this.time(phase, work),
+        walked: (walk) => walk.read(this),
+        scan: (name, work) => this.scan(name, work),
+      }),
     );
     const verbStats = costSince(buildStats, this.#cost());
     this.#stopCpu();
@@ -348,6 +401,7 @@ class Session implements Disposable, AsyncDisposable {
       profile: this.#profileReport(measures),
       buildStats,
       verbStats,
+      scans: this.#watch.scans,
     };
     return { ...value, session: report };
   }
@@ -355,10 +409,20 @@ class Session implements Disposable, AsyncDisposable {
   // The heap profiles cover the work itself here, since no build runs before it.
   async #runOnWorld<T>(use: (work: WorldWork) => T | Promise<T>): Promise<WithSession<T>> {
     const heap = await this.#startHeap();
-    const world = this.world();
-    this.#walkAlone(world);
+    const world = await this.scan(BUILD_STEP, () => {
+      const opened = this.world();
+      this.#walkAlone(opened);
+      return Promise.resolve(opened);
+    });
     const buildStats = costOf(world);
-    const value = await this.#working(() => use({ world: () => world, time: (phase, work) => this.time(phase, work), walked: (walk) => walk.read(this) }));
+    const value = await this.#working(() =>
+      use({
+        world: () => world,
+        time: (phase, work) => this.time(phase, work),
+        walked: (walk) => walk.read(this),
+        scan: (name, work) => this.scan(name, work),
+      }),
+    );
     const verbStats = costSince(buildStats, costOf(world));
     await this.#saveHeap(heap, world);
     this.#stopCpu();
@@ -372,6 +436,7 @@ class Session implements Disposable, AsyncDisposable {
       profile: this.#profileReport(NO_MEASURES),
       buildStats,
       verbStats,
+      scans: this.#watch.scans,
     };
     return { ...value, session: report };
   }
@@ -383,10 +448,13 @@ class Session implements Disposable, AsyncDisposable {
 
   #profileReport(measures: BuildMeasures): GraphProfileReport | null {
     const world = this.#world;
+    const { cpu, gc } = this.#watch.finish();
     return (
       this.#profile?.report(measures, world === null ? null : { stats: world.stats, timing: world.timing() }, {
         compilers: this.#compilers,
         nodeHeap: this.#nodeHeap,
+        nodeCpu: cpu,
+        gc,
       }) ?? null
     );
   }
@@ -424,6 +492,7 @@ class Session implements Disposable, AsyncDisposable {
         options,
         log: this.#log,
         profile: this.#profile,
+        phase: (phase, work) => this.phase(phase, work),
         ...this.#sites,
         // the build's data-* reads come from the DOM hook walk, which rides the build whether or not the dom lens is asked
         attributes: () => attributeReads(DOM_WALK.read(this)),
@@ -487,6 +556,7 @@ class Session implements Disposable, AsyncDisposable {
   }
 
   [Symbol.dispose](): void {
+    this.#watch[Symbol.dispose]();
     this.#compilerWatch[Symbol.dispose]();
     this.#inspector?.disconnect();
     try {
@@ -716,10 +786,12 @@ function lensSession<L extends LensName>(name: L, ask: LensAsk, options: GraphOp
   const lens: Lens<LensReports[L]> = LENS[name];
   const context = contextOf(ask);
   if (!lens.graph) {
-    return worldSession(ask.root, ask.log, { profile: options.profile, walks: lens.walks ?? [] }, (work) => lens.compute(work, context));
+    return worldSession(ask.root, ask.log, { profile: options.profile, walks: lens.walks ?? [] }, (work) =>
+      work.scan(name, async () => await lens.compute(work, context)),
+    );
   }
   return session(ask.root, ask.log, { options, ...lens.sites, walks: lens.walks ?? [] }, (work) =>
-    lens.compute(lensWork(ask.root, work, { ledger: ask.ledger }, options.files), context),
+    work.scan(name, async () => await lens.compute(lensWork(ask.root, work, { ledger: ask.ledger }, options.files), context)),
   );
 }
 
@@ -769,7 +841,7 @@ export function allGraph(ask: LensAsk, names: readonly LensName[], options: Pick
     const into = async <L extends LensName>(name: L): Promise<LensReports[L]> => {
       const started = performance.now();
       const before = costOf(work.world());
-      const report = await runLens(name, shared, context);
+      const report = await work.scan(name, () => runLens(name, shared, context));
       reports[name] = report;
       lensTimes[name] = performance.now() - started;
       lensStats[name] = costSince(before, costOf(work.world()));

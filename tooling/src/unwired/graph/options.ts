@@ -12,7 +12,7 @@ export const ABLATIONS = ["literal-keys", "escape", "zod-twins", "spelling"] as 
 export type Ablation = (typeof ABLATIONS)[number];
 
 /** What `--profile` collects, any of them in one run: phase wall times and counts, the compiler's CPU profile, its heap profile. */
-export const PROFILES = ["wall", "cpu", "heap"] as const;
+export const PROFILES = ["wall", "cpu", "heap", "gc"] as const;
 export type ProfileKind = (typeof PROFILES)[number];
 
 // `--profile` takes a comma-separated list of kinds, each one of the PROFILES tuple, in every verb that profiles.

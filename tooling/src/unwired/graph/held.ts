@@ -91,9 +91,66 @@ const ENTRY_VALUE: Step = { kind: "index", at: 1 };
 interface Walk {
   readonly answers: Map<string, Texts>;
   readonly open: Map<string, readonly Path[]>;
+  // What the ask cost, kept only when the world measures itself.
+  readonly measured: Measured | null;
 }
 
-const newWalk = (): Walk => ({ answers: new Map(), open: new Map() });
+/** What one ask cost: the answers its walk computed, the cycles it cut, and how its answers would fare kept across asks:
+ *  an answer is final when no cut below it leaned on an outer open frame (a frame's low-link), partial otherwise, and
+ *  reusable when an earlier ask already proved it final. */
+export interface AskCost {
+  steps: number;
+  cuts: number;
+  final: number;
+  partial: number;
+  reusable: number;
+}
+
+// The low-link bookkeeping of a measured walk: each open frame's depth and the shallowest frame a cut below it leaned on,
+// and each partial answer with the frame it leaned on.
+interface Frame {
+  readonly depth: number;
+  low: number;
+}
+
+interface Measured {
+  readonly cost: AskCost;
+  readonly frames: Frame[];
+  readonly depths: Map<string, readonly { readonly path: Path; readonly frame: Frame }[]>;
+  readonly partial: Map<string, Frame>;
+}
+
+const newWalk = (measure: boolean): Walk => ({
+  answers: new Map(),
+  open: new Map(),
+  measured: measure ? { cost: { steps: 0, cuts: 0, final: 0, partial: 0, reusable: 0 }, frames: [], depths: new Map(), partial: new Map() } : null,
+});
+
+// The frame a partial answer leans on once no open frame holds its context.
+const CLOSED: Frame = { depth: -1, low: -1 };
+
+// The open frame's answer leaned on the frame at `depth`; -1 is a frame that has closed, so no answer above is final.
+function leanOn(measured: Measured, depth: number): void {
+  const top = measured.frames.at(-1);
+  if (top !== undefined) {
+    top.low = Math.min(top.low, depth);
+  }
+}
+
+// A reused answer of this ask that was partial leans its reader on the frame it leaned on.
+function reusePartial(measured: Measured, key: string): void {
+  const leaned = measured.partial.get(key);
+  if (leaned !== undefined) {
+    leanOn(measured, measured.frames[leaned.depth] === leaned ? leaned.depth : -1);
+  }
+}
+
+// A cut leans on the deepest open frame of its node whose position it grew from.
+function cut(measured: Measured, at: string, path: Path): void {
+  measured.cost.cuts += 1;
+  const matched = (measured.depths.get(at) ?? []).filter((open) => endsWith(path, open.path));
+  leanOn(measured, Math.max(...matched.map(({ frame }) => frame.depth)));
+}
 const GET = "get";
 const UNDEFINED = "undefined";
 const NO_TEXT: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.NullKeyword, SyntaxKind.TrueKeyword, SyntaxKind.FalseKeyword]);
@@ -218,9 +275,27 @@ export class HeldTexts {
   readonly #world: NativeWorld;
   readonly #reached = new Set<string>();
   #steps = 0;
+  #asks = 0;
+  // Under measurement: each ask's cost by the node asked, and the answers some ask proved final.
+  readonly #measure: boolean;
+  readonly #costs = new Map<Node, AskCost>();
+  readonly #finalKeys = new Set<string>();
 
   constructor(world: NativeWorld) {
     this.#world = world;
+    this.#measure = world.timed;
+    world.gauges.set("held steps", () => this.#steps);
+    world.gauges.set("held asks", () => this.#asks);
+  }
+
+  /** What the ask of `node` cost, when the world measures itself. */
+  costOf(node: Node): AskCost | undefined {
+    return this.#costs.get(node);
+  }
+
+  /** How many distinct answers some ask proved final: what a memo kept across asks would hold. */
+  get finalAnswers(): number {
+    return this.#finalKeys.size;
   }
 
   /** How many (node, position) answers the asks computed: the work the walk did, which its memo bounds. */
@@ -235,15 +310,26 @@ export class HeldTexts {
 
   /** The texts `node` can take. */
   *texts(node: Node): APIRequestGenerator<Texts> {
-    return yield* this.#at(node, [], newWalk());
+    const walk = this.#ask(node);
+    return yield* this.#at(node, [], walk);
   }
 
   /** The texts any element of the list `node` holds; a shorthand property asks the binding it names. */
   *elements(node: Node): APIRequestGenerator<Texts> {
+    const walk = this.#ask(node);
     if (isShorthandPropertyAssignment(node)) {
-      return yield* this.#symbol(yield* this.#world.checker.getShorthandAssignmentValueSymbol.gen(node), [ELEMENT], newWalk());
+      return yield* this.#symbol(yield* this.#world.checker.getShorthandAssignmentValueSymbol.gen(node), [ELEMENT], walk);
     }
-    return yield* this.#at(node, [ELEMENT], newWalk());
+    return yield* this.#at(node, [ELEMENT], walk);
+  }
+
+  #ask(node: Node): Walk {
+    this.#asks += 1;
+    const walk = newWalk(this.#measure);
+    if (walk.measured !== null) {
+      this.#costs.set(node, walk.measured.cost);
+    }
+    return walk;
   }
 
   *#at(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
@@ -398,23 +484,68 @@ export class HeldTexts {
   *#follow(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
     const at = nodeKey(node);
     const key = `${at}|${JSON.stringify(path)}`;
+    const { measured } = walk;
     const known = walk.answers.get(key);
     if (known !== undefined) {
+      if (measured !== null) {
+        reusePartial(measured, key);
+      }
       return known;
     }
     const open = walk.open.get(at) ?? [];
     if (open.some((earlier) => endsWith(path, earlier))) {
+      if (measured !== null) {
+        cut(measured, at, path);
+      }
       return [];
     }
     walk.open.set(at, [...open, path]);
     this.#steps += 1;
+    const frame = measured === null ? null : this.#enter(measured, at, key, path);
     try {
       const answer = yield* this.#reach(node, path, walk);
       walk.answers.set(key, answer);
+      if (measured !== null && frame !== null) {
+        this.#settled(measured, key, frame);
+      }
       return answer;
     } finally {
       walk.open.set(at, open);
+      if (measured !== null && frame !== null) {
+        this.#leave(measured, at, frame);
+      }
     }
+  }
+
+  #enter(measured: Measured, at: string, key: string, path: Path): Frame {
+    measured.cost.steps += 1;
+    if (this.#finalKeys.has(key)) {
+      measured.cost.reusable += 1;
+    }
+    const frame: Frame = { depth: measured.frames.length, low: measured.frames.length };
+    measured.frames.push(frame);
+    measured.depths.set(at, [...(measured.depths.get(at) ?? []), { path, frame }]);
+    return frame;
+  }
+
+  // An answer is final when every cut below it leaned on its own frame or a deeper one.
+  #settled(measured: Measured, key: string, frame: Frame): void {
+    if (frame.low >= frame.depth) {
+      measured.cost.final += 1;
+      this.#finalKeys.add(key);
+      return;
+    }
+    measured.cost.partial += 1;
+    measured.partial.set(key, measured.frames[frame.low] ?? CLOSED);
+  }
+
+  #leave(measured: Measured, at: string, frame: Frame): void {
+    measured.frames.pop();
+    measured.depths.set(
+      at,
+      (measured.depths.get(at) ?? []).filter((open) => open.frame !== frame),
+    );
+    leanOn(measured, frame.low);
   }
 
   *#reach(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
