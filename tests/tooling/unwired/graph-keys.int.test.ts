@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { TRIAL_VERDICTS } from "../../../tooling/src/unwired/graph/trial.ts";
-import { MEMBER_BUCKETS, scanGraph, trialGraph } from "../../../tooling/src/unwired/index.ts";
+import { FRESH_BUILD, MEMBER_BUCKETS, scanGraph, trialGraph } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, graphTree, JSX_NAMESPACE, labelsIn, libraryModule, ZOD_MODULE } from "./_planted.ts";
 
 const [CONFIRMED] = TRIAL_VERDICTS;
@@ -760,6 +760,62 @@ test("a wrapper's key list reads the literals each caller spells, per hand-off p
     "member-write-only Item.spare",
     "member-write-only Row.spare",
   ]);
+});
+
+// `ping` and `pong` hand a key list to each other across two files, so each one's callers run in a cycle through the
+// other, and `pong` hands it on down a chain of relays to a second index. A walk that enters the cycle at `ping` cuts
+// `pong` short where it comes back to `ping`; that cut-short answer lacks `ping`'s outside caller, and it must not stand
+// in for `pong`'s own answer (keys.ts `Keys`), or the chain's index loses `alpha`, depending on which walk asks first.
+// The chain makes the second index ask about `pong` after the walk from `ping` has cut it short.
+const PING = `${GRAPH_SOURCE}/ping.ts`;
+const RELAYS = `${GRAPH_SOURCE}/relays.ts`;
+const CYCLE_TREE = {
+  ...MINISEARCH,
+  [`${GRAPH_SOURCE}/rows.ts`]: [
+    "export interface Row { readonly id: string; readonly alpha: string; readonly beta: string; readonly spare: string }",
+    'export const ROWS: readonly Row[] = [{ id: "r", alpha: "a", beta: "b", spare: "s" }];',
+    "export interface Opts<T> { readonly items: readonly T[]; readonly fields: readonly (keyof T & string)[]; readonly depth: number }",
+  ].join("\n"),
+  [PING]: [
+    'import MiniSearch from "minisearch";',
+    'import { pong } from "./pong.ts";',
+    'import { type Opts, ROWS } from "./rows.ts";',
+    "export const ping = <T,>(opts: Opts<T>): void => {",
+    '  new MiniSearch<T>({ idField: "id", fields: opts.fields as string[] }).addAll(opts.items);',
+    "  if (opts.depth > 0) pong({ items: opts.items, fields: opts.fields, depth: opts.depth - 1 });",
+    "};",
+    'export const fromPing = (): void => ping({ items: ROWS, fields: ["alpha"], depth: 1 });',
+  ].join("\n"),
+  [`${GRAPH_SOURCE}/pong.ts`]: [
+    'import { ping } from "./ping.ts";',
+    'import { first } from "./relays.ts";',
+    'import { type Opts, ROWS } from "./rows.ts";',
+    "export const pong = <T,>(opts: Opts<T>): void => {",
+    "  first({ items: opts.items, fields: opts.fields, depth: 0 });",
+    "  if (opts.depth > 0) ping({ items: opts.items, fields: opts.fields, depth: opts.depth - 1 });",
+    "};",
+    'export const fromPong = (): void => pong({ items: ROWS, fields: ["beta"], depth: 1 });',
+  ].join("\n"),
+  [RELAYS]: [
+    'import MiniSearch from "minisearch";',
+    'import type { Opts } from "./rows.ts";',
+    "const last = <T,>(opts: Opts<T>): void => {",
+    '  new MiniSearch<T>({ idField: "id", fields: opts.fields as string[] }).addAll(opts.items);',
+    "};",
+    "const third = <T,>(opts: Opts<T>): void => last({ items: opts.items, fields: opts.fields, depth: 0 });",
+    "const second = <T,>(opts: Opts<T>): void => third({ items: opts.items, fields: opts.fields, depth: 0 });",
+    "export const first = <T,>(opts: Opts<T>): void => second({ items: opts.items, fields: opts.fields, depth: 0 });",
+  ].join("\n"),
+};
+
+test("a key list two wrappers hand each other in a cycle reaches an index past the cycle whole", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(graphTree(CYCLE_TREE));
+  const readAt = async (name: string): Promise<readonly string[]> => {
+    const scan = await scanGraph(root, () => undefined, { ...FRESH_BUILD, why: [{ kind: "member", owner: "Row", name }] });
+    return scan.session.why.filter(({ role }) => role === "read").map(({ site }) => site.slice(0, site.lastIndexOf(":")));
+  };
+  expect(await readAt("alpha")).toEqual([PING, RELAYS]);
+  expect(await readAt("beta")).toEqual([PING, RELAYS]);
 });
 
 // The package a form instance's field methods are declared by, as TanStack Form's are.
