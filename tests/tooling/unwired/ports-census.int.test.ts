@@ -216,6 +216,43 @@ test("each server-to-server contracts type gets the ports-tier file its compose 
   ]);
 });
 
+// Two ports preset needs, each filled into preset by character and used through regex, which ranks below both users: a
+// user at preset's rank would import preset's needs file at its own rank, so `ReadDeck` is held, and `ReadShelf`, whose
+// user ranks above preset, plans into it.
+const NEED_USE_TREE = {
+  [`${CONTRACTS}/preset/deck.ts`]: "export type ReadDeck = (id: string) => string;\nexport type ReadShelf = (id: string) => string;",
+  [`${DOMAIN}/character/service.ts`]: service("character", { readDeck: "ReadDeck", readShelf: "ReadShelf" }, "preset/deck.ts"),
+  [`${DOMAIN}/regex/service.ts`]: service("regex", { readDeck: "ReadDeck", readShelf: "ReadShelf" }, "preset/deck.ts"),
+  [`${DOMAIN}/preset/context.ts`]: context("PresetContext", { readDeck: "ReadDeck", readShelf: "ReadShelf" }, "preset/deck.ts"),
+  [`${DOMAIN}/character/context.ts`]: context("CharacterContext", { readDeck: "ReadDeck" }, "preset/deck.ts"),
+  [`${DOMAIN}/rpg/context.ts`]: context("RpgContext", { readShelf: "ReadShelf" }, "preset/deck.ts"),
+  [`${COMPOSE}/root.ts`]: [
+    ...["preset", "character", "rpg"].map(
+      (domain) => `import type { ${domain.charAt(0).toUpperCase()}${domain.slice(1)}Context } from "../../domain/${domain}/context.ts";`,
+    ),
+    ...["character", "regex"].map((domain) => `import { ${domain}Service } from "../../domain/${domain}/service.ts";`),
+    "export const preset: PresetContext = { readDeck: characterService.readDeck, readShelf: characterService.readShelf };",
+    "export const character: CharacterContext = { readDeck: regexService.readDeck };",
+    "export const rpg: RpgContext = { readShelf: regexService.readShelf };",
+  ].join("\n"),
+};
+
+test("a need is planned only when every consumer that uses it ranks strictly above its owner", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(graphTree(NEED_USE_TREE));
+  const report = await lensReport("shapes", root);
+  expect(
+    report.ports
+      .map(
+        ({ name, to, blockedBy, options, edges }) =>
+          `${name} ${to ?? blockedBy ?? ""}${options.length > 0 ? ` ${options.join(" | ")}` : ""} [${edges.join("; ")}]`,
+      )
+      .toSorted(),
+  ).toEqual([
+    "ReadDeck refused-edge character | packages/server/src/ports/preset.needs.ts [character:readDeck <- regex use; preset:readDeck <- character implement]",
+    "ReadShelf packages/server/src/ports/preset.needs.ts [preset:readShelf <- character implement; rpg:readShelf <- regex use]",
+  ]);
+});
+
 // Server-only types that read each other, which nothing outside the server and no staying contracts declaration reads:
 // none keeps another in contracts, so each loop is planned as one group from every member's readers.
 const CYCLE_TREE = {

@@ -5,6 +5,10 @@
 // - The op's type decides the edge's direction. A type the consumer declares is a port the provider implements, allowed
 //   at any rank, a peer's included. Any other type is the provider's own op, which the consumer uses: allowed only when
 //   the provider ranks below it.
+// - A type in a ports needs file, `ports/<owner>.needs.ts`, is the owner's port. Its owner fills slots of it from any rank;
+//   another consumer that uses it imports the owner's needs file, so the use is refused unless the owner ranks strictly
+//   below the consumer: an import of a needs file is exempt from the domain tier rules, and the fill and the use are one
+//   import edge, so only the compose wiring tells a lower domain's use of a higher need apart.
 // - A domain with no DOMAIN_TIERS row is `unplaced`, a report state the table must resolve.
 import type { Expression, Node, ObjectLiteralElementLike, ObjectLiteralExpression } from "@typescript/native/ast";
 import {
@@ -30,11 +34,22 @@ const COMPOSE = "packages/server/src/entry/compose/";
 const DOMAIN_ROOT = "packages/server/src/domain/";
 const DOMAIN_FILE = /^packages\/server\/src\/domain\/([^/]+)\//u;
 const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
+// A server ports file, `ports/<domain>.ts` or `ports/<domain>.needs.ts`: the domain, and whether it is a needs file.
+const PORTS_FILE = /^packages\/server\/src\/ports\/([^/.]+)(\.needs)?\.ts$/u;
 // The slot label of an argument to a callee that is no plain name, such as `deps.build(x)`.
 const CALL_LABEL = "call";
 
 /** An edge's verdict against DOMAIN_TIERS. */
-export const EDGE_VERDICTS = ["use", "implement", "event", "refused-upward", "refused-same-rank", "refused-until-split", "unplaced"] as const;
+export const EDGE_VERDICTS = [
+  "use",
+  "implement",
+  "event",
+  "refused-upward",
+  "refused-same-rank",
+  "refused-upward-need",
+  "refused-until-split",
+  "unplaced",
+] as const;
 export type EdgeVerdict = (typeof EDGE_VERDICTS)[number];
 
 /** One op a compose file hands from one domain to another. */
@@ -54,6 +69,8 @@ export interface ComposeEdge {
   readonly verdict: EdgeVerdict;
   /** For `refused-until-split`: the DOMAIN_TIERS sub-path rows the endpoint's folder awaits being split into. */
   readonly awaits: readonly string[];
+  /** For `refused-upward-need`: the needs file the op's type sits in, and `<owner tier>/<band> -> <consumer tier>/<band>`. */
+  readonly need: { readonly file: string; readonly tiers: string } | null;
 }
 
 /** The census and its walk. */
@@ -73,7 +90,7 @@ interface Candidate {
 
 // A file's domain: a server domain's file, or a contracts area named after a domain folder.
 function domainOfFile(file: string | null, domainNames: ReadonlySet<string>): string | null {
-  const domain = file === null ? undefined : (DOMAIN_FILE.exec(file)?.[1] ?? CONTRACTS_AREA.exec(file)?.[1]);
+  const domain = file === null ? undefined : (DOMAIN_FILE.exec(file)?.[1] ?? PORTS_FILE.exec(file)?.[1] ?? CONTRACTS_AREA.exec(file)?.[1]);
   return domain !== undefined && domainNames.has(domain) ? domain : null;
 }
 
@@ -235,6 +252,18 @@ function awaitedSplits(from: DomainRank | null, to: DomainRank | null, kind: { r
 // A domain's rank at the file that speaks for it there, or at its folder when the file is a contracts area's.
 const rankAt = (file: string, domain: string): DomainRank | null => domainRankOf(file.startsWith(DOMAIN_ROOT) ? file : `${DOMAIN_ROOT}${domain}/index.ts`);
 
+// A use of another domain's need: the needs file and the two ranks when its owner does not rank strictly below the
+// consumer, null for any other edge.
+function upwardNeed(type: SlotType, typeDomain: string | null, consumer: string, to: DomainRank | null): ComposeEdge["need"] {
+  if (type.file === null || typeDomain === null || typeDomain === consumer || PORTS_FILE.exec(type.file)?.[2] === undefined) {
+    return null;
+  }
+  const owner = domainRankOf(`${DOMAIN_ROOT}${typeDomain}/index.ts`);
+  return owner !== null && to !== null && ranksBelow(owner, to)
+    ? null
+    : { file: type.file, tiers: `${rankLabel(owner, typeDomain)} -> ${rankLabel(to, consumer)}` };
+}
+
 // The edges one value makes: one per other domain its text names, judged at the two ranks.
 function edgesOf(
   { label }: Candidate,
@@ -266,8 +295,10 @@ function edgesOf(
     const from = rankAt(providerFile, provider);
     const to = rankAt(consumerFile, consumer);
     const kind = { implement: typeDomain === consumer, event: EVENT_EMITTER.test(type.alias ?? "") };
-    const verdict = verdictOf(from, to, kind);
-    const awaits = LAWFUL.has(verdict) ? [] : awaitedSplits(from, to, kind);
+    const judged = verdictOf(from, to, kind);
+    const need = judged === "use" ? upwardNeed(type, typeDomain, consumer, to) : null;
+    const verdict = need === null ? judged : "refused-upward-need";
+    const awaits = LAWFUL.has(judged) ? [] : awaitedSplits(from, to, kind);
     return {
       at,
       slot: `${consumer}:${label}`,
@@ -278,6 +309,7 @@ function edgesOf(
       tiers: `${rankLabel(from, provider)} -> ${rankLabel(to, consumer)}`,
       verdict: awaits.length > 0 ? "refused-until-split" : verdict,
       awaits,
+      need,
     };
   });
 }

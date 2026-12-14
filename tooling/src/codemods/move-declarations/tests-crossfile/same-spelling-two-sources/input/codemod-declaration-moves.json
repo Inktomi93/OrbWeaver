@@ -1,0 +1,1 @@
+{"moves": [{"row": "packages/a/src/x/reads.ts:moved", "to": "packages/a/src/shared/reads.ts"}, {"row": "packages/a/src/y/reads.ts:other", "to": "packages/a/src/shared/reads.ts"}]}

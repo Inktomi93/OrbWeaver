@@ -1,0 +1,1 @@
+{"moves": [{"row": "packages/server/src/domain/chat/label.ts:chatLabel", "to": "packages/contracts/src/chat/label.ts"}]}

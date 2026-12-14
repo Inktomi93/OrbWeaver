@@ -168,6 +168,7 @@ export class RunWatch implements Disposable {
   readonly #gc: GCProfiler | null = null;
   readonly #timer: NodeJS.Timeout;
   readonly #onUsr2 = (): void => this.#signalled();
+  readonly #notes = new Map<string, () => string>();
 
   constructor(log: GraphLog, plan: WatchPlan) {
     this.#log = log;
@@ -191,6 +192,11 @@ export class RunWatch implements Disposable {
   attach(world: NativeWorld): void {
     this.#world = world;
     world.onTick = (): void => this.tick();
+  }
+
+  /** Show `read`'s text as `name` on every heartbeat, after the world's counters. */
+  note(name: string, read: () => string): void {
+    this.#notes.set(name, read);
   }
 
   /** The scans finished so far, in the order they ran. */
@@ -264,6 +270,7 @@ export class RunWatch implements Disposable {
       parts.push(`rounds=${String(rounds)} sent=${String(sent)} memo-hits=${String(memoHits)}`);
       parts.push(...[...world.gauges].map(([name, read]) => `${name}=${String(read())}`));
     }
+    parts.push(...[...this.#notes].map(([name, read]) => `${name}=${read()}`));
     // the part is on disk before the line says the beat happened
     this.#cpuPart();
     this.#log(`${WATCH} ${parts.join(" ")}`);

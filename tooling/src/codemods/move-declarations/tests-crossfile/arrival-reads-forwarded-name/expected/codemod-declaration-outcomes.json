@@ -1,0 +1,7 @@
+[
+  {
+    "row": "packages/contracts/src/preset/count.ts:controlCount",
+    "outcome": "moved",
+    "detail": ""
+  }
+]

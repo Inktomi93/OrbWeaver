@@ -63,6 +63,61 @@ test("the port census splits runtime-typed shapes and sends db handles to ledger
   );
 });
 
+// The census reads every package world twice, once to collect pairs and once to plan them, and the worlds share files:
+// each file is parsed once under its settings, and every later ask for it reuses that parse.
+test("the port census parses each source file once across its worlds and both its passes", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(TREE);
+  const lines: string[] = [];
+  portCensus(root, (line) => lines.push(line));
+  const counts = /^source files: parsed=(\d+) reused=(\d+)$/u.exec(lines.find((line) => line.startsWith("source files: ")) ?? "");
+  const [parsed, reused] = [Number(counts?.[1] ?? 0), Number(counts?.[2] ?? 0)];
+  expect(parsed).toBeGreaterThan(0);
+  // the plan pass asks again for every file the collect pass parsed in the worlds it plans
+  expect(reused).toBeGreaterThanOrEqual(parsed);
+});
+
+// Under nodenext an ES module's imports resolve with the `import` condition. A dependency whose `import` types restate
+// the sessions service's `lookup` and whose `require` types do not shows which one the census read: the route's
+// `lookup` derives only when the shared parse kept each file's module format.
+const NODENEXT_TREE = {
+  ...TREE,
+  "packages/server/package.json": JSON.stringify({ name: "@orb/server", type: "module" }),
+  "packages/server/tsconfig.json": JSON.stringify({
+    compilerOptions: {
+      strict: true,
+      target: "ESNext",
+      module: "nodenext",
+      moduleResolution: "nodenext",
+      allowImportingTsExtensions: true,
+      noEmit: true,
+      types: [],
+      paths: { "#*": ["./src/*/index.ts"] },
+    },
+    include: ["src"],
+  }),
+  "packages/server/node_modules/@planted/lookup/package.json": JSON.stringify({
+    name: "@planted/lookup",
+    exports: { ".": { import: "./esm.d.ts", require: "./cjs.d.cts" } },
+  }),
+  "packages/server/node_modules/@planted/lookup/esm.d.ts": "export type Id = string;",
+  "packages/server/node_modules/@planted/lookup/cjs.d.cts": "export type Id = number;",
+  [`${SERVER}/entry/http/routes.ts`]: [
+    'import { sessions } from "#domain/sessions";',
+    'import type { Id } from "@planted/lookup";',
+    "export interface RoutePort {",
+    "  readonly lookup: (id: Id) => Promise<string | null>;",
+    "}",
+    "export const port: RoutePort = { lookup: sessions.lookup };",
+  ].join("\n"),
+};
+
+test("the port census reads an ES module's imports with the import condition", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(NODENEXT_TREE);
+  const { targets } = portCensus(root, () => undefined);
+  const routes = targets.filter(({ file }) => file === `${SERVER}/entry/http/routes.ts`);
+  expect(routes.map(({ kind, members }) => ({ kind, members }))).toContainEqual({ kind: "derive", members: ["lookup"] });
+});
+
 test("the port census plans derive, concept, cross-domain and import targets", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
   const { targets } = portCensus(root, () => undefined);

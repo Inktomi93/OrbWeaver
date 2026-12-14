@@ -54,7 +54,8 @@ test("an unprofiled scan still records its cost, with no compiler totals", { tim
 
 // The compiler API is synchronous, so a world batch runs no timer: the heartbeat beats from inside the batch's rounds,
 // and writes Node's CPU profile so far, so a run killed mid-batch has it on disk. The dom scan's analyse phase is the
-// held-name follow, whose first pass is one world batch the heartbeat names with each ask's steps.
+// held-name follow, whose first pass is one world batch the heartbeat names with each ask's steps and the place of
+// the ask that took the most.
 test("--heartbeat beats inside the dom scan's synchronous batch and leaves the CPU profile on disk", { timeout: 120_000 }, async ({ plantedTree, scratch }) => {
   const root = await plantedTree(hookedLensTree(0));
   const out = join(scratch, "dom.json");
@@ -70,7 +71,15 @@ test("--heartbeat beats inside the dom scan's synchronous batch and leaves the C
   }
   const lines = written.split("\n");
   const beats = lines.filter((line) => line.startsWith(`${WATCH} heartbeat phase=${HELD_PASSES.names} scan=dom`));
-  expect(nonEmpty(beats).every((line) => / rounds=\d+ .* held steps=\d+ held asks=\d+ held steps\/ask=\d+ held most=\d+/u.test(line))).toBe(true);
+  expect(
+    nonEmpty(beats).every((line) =>
+      / rounds=\d+ .* held steps=\d+ held asks=\d+ held steps\/ask=\d+ held most=\d+ held most set=\d+ held most open=\d+ held most rounds=\d+ .*held most at=\S+$/u.test(
+        line,
+      ),
+    ),
+  ).toBe(true);
+  // the largest ask so far is named by its place, so a run that never ends still names the ask that climbs
+  expect(beats.filter((line) => /held most at=packages\/\S+\.tsx?:\d+$/u.test(line))).not.toEqual([]);
   await expect(async () => await runUnwired(["graph-dom", `--root=${root}`, "--heartbeat=0"])).rejects.toThrow("--heartbeat=0: expected a positive");
   // one part on disk however many beats wrote one, and a summary that folds them all
   const dir = join(scratch, "dom.profile");
@@ -81,6 +90,35 @@ test("--heartbeat beats inside the dom scan's synchronous batch and leaves the C
     path: join(dir, parts[0] ?? ""),
     parts: lines.filter((line) => line.startsWith(`${WATCH} heartbeat`)).length + 1,
   });
+});
+
+// A ring of wrappers costs its ask many steps, and a name read once, asked after it, costs a few: the gauge after both
+// holds the ring's ask, since the largest ask is kept, never the latest.
+const RING_SIZE = 40;
+const RING_FILE = "packages/a/src/ring.ts";
+const RING_TREE = {
+  ...hookedLensTree(0),
+  [RING_FILE]: [
+    "declare const cond: boolean;",
+    ...Array.from(
+      { length: RING_SIZE },
+      (_, at) => `function r${String(at)}(): string { return cond ? "data-ring-${String(at)}" : r${String((at + 1) % RING_SIZE)}(); }`,
+    ),
+    'export const stampRing = (el: HTMLElement): void => { el.setAttribute(r0(), ""); };',
+  ].join("\n"),
+  // a test id's value is asked in a pass after the names, so its small ask runs after the ring's
+  ...Object.fromEntries(
+    ["packages/a/src/aa-small.ts", "packages/a/src/zz-small.ts"].map((file) => [
+      file,
+      'declare const cond: boolean;\nfunction small(): string { return cond ? "data-small" : "data-tiny"; }\nexport const stampSmall = (el: HTMLElement): void => { el.setAttribute("data-testid", small()); };',
+    ]),
+  ),
+};
+
+test("the held most gauge keeps the ask that took the most steps, not the latest one", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const dom = await domGraph(await plantedTree(RING_TREE), () => undefined);
+  const scan = dom.session.scans.find(({ name }) => name === "dom");
+  expect(scan?.steps["held most"] ?? 0).toBeGreaterThanOrEqual(RING_SIZE);
 });
 
 // A generator that asks one warm request again and again steps without a round: no page goes out, so only the world's

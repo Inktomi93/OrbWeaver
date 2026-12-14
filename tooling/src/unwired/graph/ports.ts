@@ -10,7 +10,8 @@
 //   and result go with the op.
 // - Edges that offer one op from two providers put it with the lower-ranked provider, so both reach it downward. When
 //   any edge is a need, the type is the need of the lowest-ranked needing consumer, a tie broken by domain name: the
-//   provider fills it, and every other consumer imports it downward.
+//   provider fills it, and every other consumer imports it downward. A consumer that uses it and ranks at or below that
+//   holder would import a need upward, so the type is held, `refused-edge`, naming the needs file and those users.
 // - A type two domains read with no edge belongs to the domain its contracts area is named for (5179). Readers all
 //   above that owner use it, `ports/<owner>.ts`; a reader below it can only implement it, so it is the owner's need,
 //   `ports/<owner>.needs.ts`, which a higher reader also imports downward. An owner that does not read it but ranks
@@ -113,6 +114,7 @@ function edgeFile({ verdict, provider, consumer }: ComposeEdge): string | null {
     case "refused-upward":
     case "refused-same-rank":
       return portFile(consumer, NEEDS_SUFFIX);
+    case "refused-upward-need":
     case "refused-until-split":
     case "unplaced":
       return null;
@@ -155,10 +157,21 @@ function carriedPlacement(carried: readonly ComposeEdge[]): Placement {
     return lowest === null ? blocked("needs-ruling", distinct) : planned(portFile(lowest, USE_SUFFIX));
   }
   const needing = carried.filter((edge) => edgeFile(edge)?.endsWith(NEEDS_SUFFIX) === true).map(({ consumer }) => consumer);
-  // a using consumer ranks above the provider, which a needing consumer of a refused use ranks at or below, so it
-  // reaches the holder downward
   const holder = lowestByName(needing);
-  return holder === null ? blocked("needs-ruling", distinct) : planned(portFile(holder, NEEDS_SUFFIX));
+  if (holder === null) {
+    return blocked("needs-ruling", distinct);
+  }
+  // a using consumer imports the holder's needs file, which it may only when the holder ranks strictly below it: a
+  // needing consumer of a refused use ranks at or below the provider, but one that implements or listens may rank above
+  // the user
+  const holderRank = domainRank(holder);
+  const upward = carried.filter(({ verdict, consumer }) => {
+    const user = domainRank(consumer);
+    return verdict === "use" && (holderRank === null || user === null || !ranksBelow(holderRank, user));
+  });
+  return upward.length > 0
+    ? blocked("refused-edge", [portFile(holder, NEEDS_SUFFIX), ...upward.map(({ consumer }) => consumer)].toSorted())
+    : planned(portFile(holder, NEEDS_SUFFIX));
 }
 
 // The lowest-ranked of the domains, a tie broken by domain name; null when one is unplaced.

@@ -1,0 +1,1 @@
+{"name": "orbweaver", "type": "module", "imports": {"#contracts/*": "./packages/contracts/src/*", "#inference/*": "./packages/inference/src/*"}}
