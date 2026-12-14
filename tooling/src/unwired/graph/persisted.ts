@@ -12,6 +12,7 @@
 //   nothing a cleanup could delete.
 
 import type { Node } from "@typescript/native/ast";
+import { isCallExpression } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
 import { insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
@@ -88,7 +89,10 @@ function storedValues(world: NativeWorld, columns: readonly JsonColumn[]): reado
   const stores: { readonly table: Node; readonly value: Node }[] = [];
   for (const file of world.files.filter((source) => isProduction(world.fileOfSource(source)))) {
     const visit = (node: Node): void => {
-      stores.push(...storeWritesAt(node, names), ...insertSelectWritesAt(node, names));
+      // only a call can be a store; testing first spares the two empty lists every other node would allocate
+      if (isCallExpression(node)) {
+        stores.push(...storeWritesAt(node, names), ...insertSelectWritesAt(node, names));
+      }
       node.forEachChild(visit);
     };
     file.forEachChild(visit);
@@ -189,7 +193,10 @@ export function persistedMembers(world: NativeWorld): ReadonlyMap<DeclKey, reado
   const persisted = new Map<DeclKey, Set<string>>();
   for (const [at, id] of ids.entries()) {
     for (const decl of decls[at] ?? []) {
-      persisted.set(decl, new Set([...(persisted.get(decl) ?? []), ...(labelsOf.get(id) ?? [])]));
+      const labels = persisted.getOrInsertComputed(decl, () => new Set());
+      for (const label of labelsOf.get(id) ?? []) {
+        labels.add(label);
+      }
     }
   }
   return new Map([...persisted].map(([decl, labels]) => [decl, [...labels].sort()]));

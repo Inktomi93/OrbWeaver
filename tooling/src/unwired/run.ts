@@ -25,6 +25,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { z } from "zod";
+import { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, writeBrandFlow } from "../brand-flow/run.ts";
 import { EXIT } from "../floor/cli/exit-contract.ts";
 import { describeThrown, UsageError } from "../floor/cli/run-tool.ts";
 import { execGit, runGit } from "../floor/git/git.ts";
@@ -1852,6 +1853,10 @@ function parseAllArgs(argv: readonly string[]): { readonly root: string; readonl
   }
   const named = flags.get("lenses")?.split(",") ?? [...LENSES];
   const lenses = named.map((name) => oneOf("lenses", name, LENSES) ?? name).filter((name): name is LensName => LENSES.some((lens) => lens === name));
+  const paired = BRAND_FLOW_LENSES.filter((name) => lenses.includes(name));
+  if (paired.length === 1) {
+    throw new UsageError(`--lenses=${named.join(",")}: ${BRAND_FLOW_LENSES.join(" and ")} write one report together; ask both\n${ALL_USAGE}`);
+  }
   const root = resolve(flags.get("root") ?? process.cwd());
   const profile = flags.get("profile");
   const graph = parseGraphArgs("graph", [`--root=${root}`, ...(profile === undefined ? [] : [profile === "" ? "--profile" : `--profile=${profile}`])]);
@@ -1896,7 +1901,22 @@ function runLensVerb(name: LensName, root: string, graph: GraphArgs, shared: Sha
     case "procedures":
     case "columns":
       return runScan(parseArgs([name, `--root=${root}`]), name, shared);
+    case "brand-flow":
+      return Promise.resolve(writeBrandFlowLenses(root, shared));
+    case "optional-pairs":
+      // its rows are written with brand-flow's, into one report
+      return Promise.resolve(EXIT.clean);
   }
+}
+
+// The brand-flow reports from the shared run's two lenses, written as `pnpm brand-flow` writes them.
+function writeBrandFlowLenses(root: string, shared: SharedRun): number {
+  const { "brand-flow": edges, "optional-pairs": inventory } = shared.all.reports;
+  if (edges === undefined || inventory === undefined) {
+    throw new Error(`the shared run holds no ${BRAND_FLOW_LENSES.join(" and ")} reports`);
+  }
+  writeBrandFlow(join(root, BRAND_FLOW_OUT), edges, inventory, log);
+  return EXIT.clean;
 }
 
 // The verbs that read their own flags or run asynchronously: `hits` takes names, `coverage` runs the test suites with

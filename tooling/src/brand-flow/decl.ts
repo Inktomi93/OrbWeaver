@@ -3,7 +3,7 @@
 import type { Node, SyntaxKind } from "@typescript/native/ast";
 import { isBindingElement, isVariableDeclaration } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
-import type { NativeWorld } from "../unwired/index.ts";
+import type { NativeWorld } from "../unwired/native.ts";
 import { nameOf, ownerOf } from "./syntax.ts";
 import type { Where } from "./types.ts";
 

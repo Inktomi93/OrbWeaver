@@ -28,7 +28,8 @@ import {
   sharedConstants,
   shellOwnedSlots,
 } from "@orb/tooling/eslint";
-import { TEST_WORLDS, worldSpecs } from "@orb/tooling/floor/testing/test-worlds";
+import { TEST_WORLDS } from "@orb/tooling/floor/testing/test-world-names";
+import { worldSpecs } from "@orb/tooling/floor/testing/test-worlds";
 import { BUTTON_BOX_OVERFLOW } from "@orb/ui/button/box-hit-area";
 import { MEDIA_QUERIES, TOKENS, TONES } from "@orb/ui/tokens";
 import pluginQuery from "@tanstack/eslint-plugin-query";

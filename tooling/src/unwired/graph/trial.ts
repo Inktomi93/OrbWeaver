@@ -101,7 +101,7 @@ import {
   ModifierFlags,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { Diagnostic, NodeHandle, ProjectId } from "@typescript/native/sync";
+import type { APIRequestGenerator, Diagnostic, NodeHandle, ProjectId } from "@typescript/native/sync";
 import { editorLineOf, readEditorText } from "../../floor/typescript/editor-lines.ts";
 import type { AddedError, Splice } from "../../floor/typescript/import-graph.ts";
 import { addedErrors, ImportGraph, spliced } from "../../floor/typescript/import-graph.ts";
@@ -110,7 +110,7 @@ import type { Verdict } from "../field-sort.ts";
 import type { LiteralEvidence, LiteralSearch } from "../literal-hits.ts";
 import { isLiteralName, ownSiteKey, rowsEvidence, searchedWord, searchLiterals } from "../literal-hits.ts";
 import type { NativeWorld } from "../native.ts";
-import { declarationKeys, hasFlag, nameAt, TRIAL_STEPS } from "../native.ts";
+import { aliasTarget, declarationKeys, hasFlag, nameAt, TRIAL_STEPS } from "../native.ts";
 import type { Analysis, Bucket, Finding } from "./analyse.ts";
 import { BUCKETS, MEMBER_BUCKETS } from "./analyse.ts";
 import type { Graph } from "./build.ts";
@@ -120,7 +120,7 @@ import { nodeAt } from "./declared.ts";
 import { judgeMembers, NO_RULINGS, verdictsByDecl } from "./judge.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
-import { Resolver } from "./resolve.ts";
+import { allOf, Resolver } from "./resolve.ts";
 import { READS, referenceRoles } from "./roles.ts";
 import type { GraphKey } from "./sites.ts";
 import { declarationNameOf, handedToColumn, isDeclKey } from "./sites.ts";
@@ -630,7 +630,7 @@ const unresolvedTrial = (
 function mergeEdits(all: readonly Edits[]): Edits {
   const byFile = new Map<string, Splice[]>();
   for (const [file, splices] of all.flatMap((edits) => [...edits])) {
-    byFile.set(file, [...(byFile.get(file) ?? []), ...splices]);
+    byFile.getOrInsert(file, []).push(...splices);
   }
   return new Map(
     [...byFile].map(([file, splices]) => {
@@ -662,7 +662,7 @@ const isTopLevel = (node: Node): boolean => isSourceFile(node.parent) || (isVari
 function grouped(pairs: readonly (readonly [DeclKey, DeclKey])[]): ReadonlyMap<DeclKey, readonly DeclKey[]> {
   const out = new Map<DeclKey, DeclKey[]>();
   for (const [from, to] of pairs) {
-    out.set(from, [...(out.get(from) ?? []), to]);
+    out.getOrInsert(from, []).push(to);
   }
   return out;
 }
@@ -694,7 +694,7 @@ class Trials {
   constructor(graph: Graph, world: NativeWorld, { root, analysis }: { readonly root: string; readonly analysis: Analysis }, phases: Phases) {
     this.#graph = graph;
     for (const [schema, member] of graph.facts.twins) {
-      this.#twinKeys.set(member, [...(this.#twinKeys.get(member) ?? []), schema]);
+      this.#twinKeys.getOrInsert(member, []).push(schema);
     }
     this.#checked = grouped(graph.facts.checks);
     this.#checksOf = grouped(graph.facts.checks.map(([schema, member]) => [member, schema]));
@@ -703,7 +703,7 @@ class Trials {
     for (const [slot, values] of graph.facts.flows) {
       for (const value of findings.has(slot) ? values : []) {
         if (value !== slot && findings.has(value)) {
-          this.#findingSlots.set(value, [...(this.#findingSlots.get(value) ?? []), slot]);
+          this.#findingSlots.getOrInsert(value, []).push(slot);
         }
       }
     }
@@ -797,24 +797,13 @@ class Trials {
     }
     const written = this.#writtenMembers(outcome.added, outcome.owners);
     const deleted = items.map(({ key }) => ({ name: memberName(this.nodeOf(key)), emptied: this.#empties(key) }));
-    const owned = items.map((_, at) =>
-      this.#cascades(
-        outcome.added.flatMap((added, x) =>
-          outcome.owners[x] === at
-            ? [
-                {
-                  added,
-                  error: this.#error(
-                    added,
-                    written.some((member) => member.owner === at && member.holds(added)),
-                    deleted[at] ?? NO_MEMBER,
-                  ),
-                },
-              ]
-            : [],
-        ),
-        deleted[at] ?? NO_MEMBER,
-      ),
+    // Every candidate's errors and cascades settle in shared rounds, not a round trip per error or per candidate.
+    const owned = this.#world.batch(
+      items.map((_, at) => {
+        const mine = outcome.added.filter((_added, x) => outcome.owners[x] === at);
+        const inWrite = mine.map((added) => written.some((member) => member.owner === at && member.holds(added)));
+        return this.#ownErrors(mine, inWrite, deleted[at] ?? NO_MEMBER);
+      }),
     );
     const errorsOf = (at: number): readonly TrialError[] => owned[at] ?? [];
     const quiet = items.filter((_, at) => errorsOf(at).length === 0);
@@ -1005,9 +994,21 @@ class Trials {
     return copies.length > 0 && [key, ...copies].every((member) => soleMember(this.nodeOf(member)));
   }
 
+  // One candidate's errors, each placed and then marked when it is a cascade of the candidate's writes.
+  *#ownErrors(added: readonly AddedError[], inWrite: readonly boolean[], member: DeletedMember): APIRequestGenerator<readonly TrialError[]> {
+    const errors = yield* allOf(added.map((error, at) => this.#error(error, inWrite[at] === true, member)));
+    return yield* this.#cascades(
+      added.flatMap((error, at) => {
+        const placed = errors[at];
+        return placed === undefined ? [] : [{ added: error, error: placed }];
+      }),
+      member,
+    );
+  }
+
   // A new error, placed at the reader when an import's own file reads the binding it breaks; `inWrite` says it sits in a
   // literal member that writes the deleted member; `member` is its name, and whether its delete empties its holder.
-  #error({ diagnostic, pos }: AddedError, inWrite: boolean, member: DeletedMember): TrialError {
+  *#error({ diagnostic, pos }: AddedError, inWrite: boolean, member: DeletedMember): APIRequestGenerator<TrialError> {
     const file = this.#relative(diagnostic);
     const base = { code: diagnostic.code, product: productReader(file), text: firstLine(diagnostic.text), cause: null };
     const at = `${file}:${String(this.#line(file, pos, diagnostic))}`;
@@ -1019,7 +1020,7 @@ class Trials {
       const kind = writes || spelledByLiteral(named, member.name) ? "write" : unstoredKind(named);
       return { ...base, at, kind: kind === "read" && member.emptied && member.name !== null && !spells(named, member.name) ? "emptied" : kind };
     }
-    const reader = source === undefined ? undefined : this.#bindingReader(source, site, pos);
+    const reader = source === undefined ? undefined : yield* this.#bindingReader(source, site, pos);
     return reader === undefined
       ? { ...base, at, kind: "binding" }
       : { ...base, at: `${file}:${String(this.#line(file, reader.getStart(source), diagnostic))}`, kind: "read" };
@@ -1028,7 +1029,7 @@ class Trials {
   // A candidate's errors with each read that is a write's cascade marked: the read's site uses, by the checker's symbol, a
   // binding whose literal initializer holds one of the candidate's writes, and names nothing that spells the member. The
   // failed write widened the binding to its declared type, which is the only reason that site no longer fits.
-  #cascades(errors: readonly { readonly added: AddedError; readonly error: TrialError }[], member: DeletedMember): readonly TrialError[] {
+  *#cascades(errors: readonly { readonly added: AddedError; readonly error: TrialError }[], member: DeletedMember): APIRequestGenerator<readonly TrialError[]> {
     const sourceOf = (added: AddedError): SourceFile | undefined => this.#world.source(this.#relative(added.diagnostic));
     const bound = errors.flatMap(({ added, error }) => {
       const source = error.kind === "write" ? sourceOf(added) : undefined;
@@ -1048,7 +1049,9 @@ class Trials {
         name.getSourceFile().path === site.getSourceFile().path ? namesUnder(site, name.text).map((node) => ({ node, binding })) : [],
       );
     });
-    const symbols = this.#world.symbolsAt([...bound.map(({ name }) => name), ...uses.flat().map(({ node }) => node)]);
+    const { checker } = this.#world;
+    const found = yield* checker.getSymbolAtLocation.gen([...bound.map(({ name }) => name), ...uses.flat().map(({ node }) => node)]);
+    const symbols = yield* allOf(found.map((symbol) => aliasTarget(checker, symbol)));
     const keysOf = (at: number): readonly string[] => {
       const symbol = symbols[at];
       return symbol === undefined ? [] : declarationKeys(symbol);
@@ -1067,14 +1070,14 @@ class Trials {
 
   // The first use, in its own file, of an import binding the delete breaks: the one specifier the error sits on, else
   // every binding of its import. An export binds nothing in its file, so it has none.
-  #bindingReader(source: SourceFile, statement: Node, pos: number): Node | undefined {
+  *#bindingReader(source: SourceFile, statement: Node, pos: number): APIRequestGenerator<Node | undefined> {
     let specifier: Node | undefined = touching(source, pos);
     while (specifier !== undefined && !isImportSpecifier(specifier) && specifier !== statement && !isSourceFile(specifier)) {
       specifier = specifier.parent;
     }
     const names = specifier !== undefined && isImportSpecifier(specifier) ? [specifier.name] : importBindings(statement);
-    const groups = this.#world.batch(names.map((name) => this.#world.referencedSymbolsOf(name)));
-    const nodes = this.#world.batch(
+    const groups = yield* allOf(names.map((name) => this.#world.referencedSymbolsOf(name)));
+    const nodes = yield* allOf(
       groups
         .flat()
         .flatMap(({ references }) => references)
@@ -1545,7 +1548,7 @@ export function runTrials(
       const kept = run.ledger?.recorded(pick.bucket, outcome.candidate.key);
       if (kept === undefined) {
         const { file } = declKeyParts(outcome.candidate.key);
-        groups.set(file, [...(groups.get(file) ?? []), outcome.candidate]);
+        groups.getOrInsert(file, []).push(outcome.candidate);
       } else {
         decided.set(pick.finding, kept);
         resumed += 1;

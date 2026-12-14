@@ -132,7 +132,7 @@ import { UsageError } from "../floor/cli/run-tool.ts";
 import { execGit, runGit } from "../floor/git/git.ts";
 import { isGeneratedFile } from "../floor/paths/generated-file.ts";
 import { looksLikeTestFilename } from "../floor/testing/test-kinds.ts";
-import { lineStartsOf } from "../floor/typescript/editor-lines.ts";
+import { editorLineOf, lineStartsOf } from "../floor/typescript/editor-lines.ts";
 import { moduleSpecifiers } from "../floor/typescript/import-graph.ts";
 import { showcaseSourceDirectory } from "../plugin-author-showcase/index.ts";
 import type { Verdict } from "./field-sort.ts";
@@ -658,14 +658,12 @@ type DataStep = string | typeof ITEM;
 
 // The path of each key of a parsed data file, by the key's git line and name.
 function dataPaths(source: SourceFile): ReadonlyMap<string, readonly (readonly DataStep[])[]> {
-  const starts = lineStartsOf(source.text);
   const paths = new Map<string, DataStep[][]>();
   const visit = (node: Node): void => {
     if (isPropertyAssignment(node) && isStringLiteral(node.name)) {
-      const start = node.name.getStart(source);
-      const line = starts.findLastIndex((at) => at <= start) + 1;
+      const line = editorLineOf(source, node.name.getStart(source));
       const key = `${String(line)}:${node.name.text}`;
-      paths.set(key, [...(paths.get(key) ?? []), pathOf(node)]);
+      paths.getOrInsert(key, []).push(pathOf(node));
     }
     node.forEachChild(visit);
   };

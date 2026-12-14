@@ -1,36 +1,23 @@
 // brand-flow: where a branded id is minted, widened to a plain string, laundered back into a brand, or never branded at
-// all. Read-only and never a gate. Every world is scanned over the files it is home to, so no file is counted twice.
+// all. Read-only and never a gate. The scan reads the reference graph session's programs: the merged program, which
+// types every world's files as their own world does (graph-worlds-check holds it to that), and each brand-flow world the
+// merge leaves out (WORLDS_APART), over only the files the merged program does not hold. No file is counted twice.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { SourceFile } from "@typescript/native/ast";
 import type { BrandVerdict, Inflow } from "../brand-names/index.ts";
 import { BrandTable, sharesBrand, siteBrand } from "../brand-names/index.ts";
-import { TEST_WORLDS } from "../floor/testing/test-worlds.ts";
-import type { OptionalInventory, PluginSources } from "../unwired/index.ts";
-import {
-  homeFiles,
-  isPluginProduction,
-  isProduction,
-  NativeWorld,
-  packageWorlds,
-  pluginAuthorWorlds,
-  pluginSources,
-  publishedSdkSources,
-} from "../unwired/index.ts";
+import { TEST_WORLDS } from "../floor/testing/test-world-names.ts";
+import type { OptionalInventory } from "../unwired/graph/optional-pairs.ts";
+import { NativeWorld } from "../unwired/native.ts";
+import type { PluginSources } from "../unwired/plugin-surface.ts";
+import { isPluginProduction, pluginAuthorWorlds, publishedSdkSources } from "../unwired/plugin-surface.ts";
+import { isProduction, mergedWorlds, packageWorlds } from "../unwired/worlds.ts";
 import type { BrandedDeclaration, CompareCandidate, DeclarationCandidate, PlainFeed, WorldRecords } from "./collect.ts";
 import { collectWorld } from "./collect.ts";
-import type { BrandFlowProfile } from "./profile.ts";
 import { layerOf } from "./slots.ts";
 import type { BrandDisagreement, CrossBrandSite, GenericId, MintSite, MissingSite, RenarrowSite, VocabField, Where, WidenSite } from "./types.ts";
 import { joinVocab } from "./vocab.ts";
-
-export interface BrandFlowOptions {
-  readonly root: string;
-  /** The worlds to scan; defaults to every package world, the tooling world and the test worlds. */
-  readonly worlds?: readonly string[];
-  readonly log: (line: string) => void;
-  /** Measures the run under `--profile`. */
-  readonly profile?: BrandFlowProfile | null;
-}
 
 /** The worlds that hold repository code: every package, the tooling program, and the test programs. */
 export function brandFlowWorlds(root: string): readonly string[] {
@@ -337,37 +324,33 @@ export function scanBrandEdgesAt(root: string, config: string, files: readonly s
   return { widens: records.widens, renarrows: renarrowsOf(records.mints, records.compares, records.widens) };
 }
 
-/** Scan the worlds of `options.root`, one TypeScript 7.1 process at a time. */
-export function scanBrandFlow(options: BrandFlowOptions): BrandEdgeReport {
-  const profile = options.profile ?? null;
-  const time = <T>(phase: "open" | "walk" | "analyse", work: () => T): T => (profile === null ? work() : profile.time(phase, work));
-  const configs = options.worlds ?? brandFlowWorlds(options.root);
-  const sdk = publishedSdkSources(options.root);
-  const lists = time("open", () => NativeWorld.fileLists(options.root, configs, sdk));
-  const homes = homeFiles(configs, lists);
-  const authorWorlds = pluginAuthorWorlds(options.root);
-  const plugins = pluginSources(
-    lists,
-    configs.filter((config) => authorWorlds.includes(config)),
-  );
+/** The brand edges of `root` over the session's merged program `world`: its own files and the published SDK declarations
+ *  it loads, then each brand-flow world the merge leaves out, opened one at a time over the files the merge does not
+ *  hold. `plugins` are the plugin sources the optional inventory counts as production. */
+export function brandFlowOf(root: string, world: NativeWorld, plugins: PluginSources, log: (line: string) => void): BrandEdgeReport {
+  const sdk = publishedSdkSources(root);
+  const merged = new Set(mergedWorlds(world.worldConfigs));
+  const declarations = world.programSources([...sdk].filter((file) => !world.has(file)));
   const worlds: WorldRecords[] = [];
-  for (const config of configs) {
-    {
-      using world = time("open", () => NativeWorld.open(options.root, config, sdk, profile !== null));
-      profile?.opened(world);
-      const home = homes.get(config) ?? new Set<string>();
-      const records = time("walk", () => collectWorld(world, home));
-      profile?.closing(world);
-      options.log(
-        `${config}: files=${records.files} mints=${records.mints.length} widens=${records.widens.length} declarations=${records.declarations.length}`,
-      );
-      worlds.push(records);
+  const homes = new Map<string, ReadonlySet<string>>();
+  const walk = (on: NativeWorld, home: ReadonlySet<string>, kept: readonly SourceFile[] = []): void => {
+    const records = collectWorld(on, home, kept);
+    log(`${on.config}: files=${records.files} mints=${records.mints.length} widens=${records.widens.length} declarations=${records.declarations.length}`);
+    worlds.push(records);
+    homes.set(on.config, home);
+  };
+  const mergedHome = new Set([...world.files, ...declarations].map((source) => world.siteOf(source).file));
+  walk(world, mergedHome, declarations);
+  const covered = new Set(mergedHome);
+  for (const config of brandFlowWorlds(root).filter((each) => !merged.has(each))) {
+    using apart = NativeWorld.open(root, config, sdk);
+    const home = new Set(apart.files.map((source) => apart.siteOf(source).file).filter((file) => !covered.has(file)));
+    for (const file of home) {
+      covered.add(file);
     }
-    if (profile !== null) {
-      options.log(`${config}: node heap after close=${String(profile.closed(config))}MB`);
-    }
+    walk(apart, home);
   }
-  return time("analyse", () => joinWorlds({ worlds, homes, plugins }));
+  return joinWorlds({ worlds, homes, plugins });
 }
 
 // Every world's records joined into the report: the name table, the inflow each declaration receives, and the rows
