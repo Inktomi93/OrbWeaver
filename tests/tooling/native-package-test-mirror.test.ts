@@ -1,9 +1,9 @@
 // A client, inference, kit, contracts or db suite reaches production only from its package's cake and through
 // exported doors, a client feature suite only through its own feature; every other reach is a native finding.
-import { dirname, relative } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import type { IRegularForbiddenRuleType } from "dependency-cruiser";
 import dependencyCruiser from "../../.dependency-cruiser.ts";
+import { dirOf, relativePath } from "../../tooling/src/floor/shared-facts/import-specifier.ts";
 import { cruiseRules, fires, unresolvable } from "./_native-cruise.ts";
 
 // A listed suite and its listed leaf come from the config's own per-suite rule copies, which `PACKAGE_TEST_REACHES`
@@ -104,12 +104,6 @@ const SUITE = {
   // On the closed reach list, which may run exactly the leaf its line names.
   clientListed: LISTED.suite,
 } as const;
-
-// A sibling path needs its `./`, or the resolver reads it as a package name.
-function relativeSpecifier(from: string, to: string): string {
-  const path = relative(dirname(from), to);
-  return path.startsWith(".") ? path : `./${path}`;
-}
 
 test.for([
   { name: "a kit suite running its own door", entry: SUITE.kit, target: MODULES.kitDoor, typeOnly: false, rule: null },
@@ -228,7 +222,7 @@ test.for([
 ] as const)("the native package test mirror judges $name", async (row, { plantedTree }) => {
   const modules = Object.fromEntries(Object.values(MODULES).map((path) => [path, "export const probe = 1;\nexport type Probe = number;\n"]));
   const reexport = row.typeOnly ? "export type { Probe as Read }" : "export { probe as read }";
-  const root = await plantedTree({ ...modules, [row.entry]: `${reexport} from ${JSON.stringify(relativeSpecifier(row.entry, row.target))};\n` });
+  const root = await plantedTree({ ...modules, [row.entry]: `${reexport} from ${JSON.stringify(relativePath(dirOf(row.entry), row.target))};\n` });
   const violations = await cruiseRules(root, [row.entry], Object.values(RULE));
   expect(unresolvable(violations)).toEqual([]);
   expect(Object.values(RULE).filter((rule) => fires(violations, rule, [row.entry]))).toEqual(row.rule === null ? [] : [row.rule]);

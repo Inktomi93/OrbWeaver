@@ -1,13 +1,17 @@
 // The import specifier a file writes for a target module, spelled the way Core-0 §1 and the module table want it. It
 // imports no file system, compiler or schema library, so the codemods' sandbox and the unwired tool spell alike.
 //
-// - Inside one module a relative import climbs at most one directory (policy `package-parent-climb`); a deeper target is
-//   named by `#src/`.
-// - Another module is entered only through its door (policy `package-subpath-crossing`): a file module by `#src/<file>`,
-//   a directory module by its front door `#<dir>`, which the package's `#*` import map resolves to its `index.ts`. A
-//   target inside another directory module is named by that door, so a door that does not export the binding fails the
-//   typecheck instead of crossing the boundary.
-// - An alias form is written only when the package's `imports` map declares it; with no form left the target is refused.
+// The forms follow the dependency policy, in this order:
+// - A target in the importer's own module, a file module, or a module's own door file is named by a relative path when
+//   it climbs at most one directory (policy `package-parent-climb`), else by `#src/<path>` (policy
+//   `package-subpath-crossing` allows `#src/` within one module), which always resolves.
+// - A target inside another directory module is never reached by a path, however short: the front-door rules
+//   (`domain-feature-front-door`, `client-feature-front-door`, `inference-sibling-door`) refuse it. It is named by a
+//   front door `#<dir>`, which the package's `#*` import map resolves to `<dir>/index.ts`: the shallowest door from the
+//   module's directory down to the target's that exists and carries the imported binding. Only the caller can see the
+//   tree, so it answers that per door ({@link DoorOpens}).
+// - An alias form is written only when the package's `imports` map declares it; with no form left the target is refused,
+//   and the caller plans that import by hand.
 // - A tooling module is imported by its relative path with the file's extension, at any depth: Node runs tooling source
 //   directly, and only tooling and its tests import it.
 // - A specifier that is not a repository path, such as `@orb/kit/ids`, is already a package door and is kept as written.
@@ -25,9 +29,17 @@ const DOOR_ALIAS = "#";
 // The `imports` map keys that make each alias form resolve.
 const SUBPATH_KEY = `${SUBPATH_ALIAS}*`;
 const DOOR_KEY = `${DOOR_ALIAS}*`;
-const INDEX_FILE = /^index\.tsx?$/u;
 const ALL_GROUPING = "*";
 const CLIMB = "..";
+
+/** Whether the front door file `door`, `packages/<pkg>/src/<dir>/index.ts`, exists and carries the binding the import
+ *  names, as the caller's change leaves the tree. */
+export type DoorOpens = (door: string) => boolean;
+
+/** The answer for a caller with no tree to ask: no door opens, so a target that needs one is refused. */
+export const NO_DOOR: DoorOpens = () => false;
+
+const DOOR_FILE = "index.ts";
 
 interface Located {
   readonly pkg: string;
@@ -85,21 +97,34 @@ function shallowRelative(from: string, to: string): string | undefined {
   return spelled.startsWith(`${CLIMB}/${CLIMB}/`) ? undefined : spelled;
 }
 
+// The shallowest front door from the target's module directory down to its own directory that is the target itself or
+// that `opens` answers for, as `#<dir>`.
+function doorOf(to: Located, module: string, opens: DoorOpens): string | undefined {
+  const dirs = to.rest.split("/").slice(0, -1);
+  for (let depth = module.split("/").length; depth <= dirs.length; depth += 1) {
+    const dir = dirs.slice(0, depth).join("/");
+    const door = `${dir}/${DOOR_FILE}`;
+    if (to.rest === door || opens(`${PACKAGES}${to.pkg}/src/${door}`)) {
+      return `${DOOR_ALIAS}${dir}`;
+    }
+  }
+  return undefined;
+}
+
 // The specifier between two files of one package, or undefined when no form the policy allows resolves there.
-function samePackageSpecifier(from: Located, to: Located, aliases: readonly string[]): string | undefined {
-  const fromModule = moduleOf(from.pkg, from.rest).module;
+function samePackageSpecifier(from: Located, to: Located, aliases: readonly string[], opens: DoorOpens): string | undefined {
   const toModule = moduleOf(to.pkg, to.rest);
-  const inModule = fromModule === toModule.module;
-  const toSegments = to.rest.split("/");
-  const isIndexDoor = INDEX_FILE.test(toSegments.at(-1) ?? "") && toSegments.slice(0, -1).join("/") === toModule.module;
-  const relative = inModule || toModule.isFile || isIndexDoor ? shallowRelative(from.rest, to.rest) : undefined;
-  if (relative !== undefined) {
-    return relative;
+  const own = moduleOf(from.pkg, from.rest).module === toModule.module || toModule.isFile;
+  if (own || to.rest === `${toModule.module}/${DOOR_FILE}`) {
+    const relative = shallowRelative(from.rest, to.rest);
+    if (relative !== undefined) {
+      return relative;
+    }
   }
-  if ((inModule || toModule.isFile) && aliases.includes(SUBPATH_KEY)) {
-    return `${SUBPATH_ALIAS}${to.rest}`;
+  if (own) {
+    return aliases.includes(SUBPATH_KEY) ? `${SUBPATH_ALIAS}${to.rest}` : undefined;
   }
-  return !(inModule || toModule.isFile) && aliases.includes(DOOR_KEY) ? `${DOOR_ALIAS}${toModule.module}` : undefined;
+  return aliases.includes(DOOR_KEY) ? doorOf(to, toModule.module, opens) : undefined;
 }
 
 // The relative specifier a tooling file or test writes for the tooling file `target`, its extension kept.
@@ -111,13 +136,14 @@ function toolingSpecifier(importer: string, target: string): string {
 }
 
 /**
- * The specifier `importer` writes to import `target`, given the keys of their package's `imports` map. Both are
- * repository paths; a `target` that is not one is a package specifier and comes back unchanged.
+ * The specifier `importer` writes to import `target`, given the keys of their package's `imports` map and which front
+ * doors open on the import. Both are repository paths; a `target` that is not one is a package specifier and comes back
+ * unchanged.
  *
  * @throws Error when `target` is a path in another package, which an importer reaches only through that package's door,
  * when no form the policy allows resolves in this package, or when a file outside tooling and its tests imports tooling.
  */
-export function importSpecifier(importer: string, target: string, aliases: readonly string[]): string {
+export function importSpecifier(importer: string, target: string, aliases: readonly string[], opens: DoorOpens): string {
   if (target.startsWith(TOOLING_SOURCE)) {
     return toolingSpecifier(importer, target);
   }
@@ -132,9 +158,11 @@ export function importSpecifier(importer: string, target: string, aliases: reado
   if (from?.pkg !== to.pkg) {
     throw new Error(`${importer} imports ${target} from another package: name the package's door, such as @orb/${to.pkg}`);
   }
-  const specifier = samePackageSpecifier(from, to, aliases);
+  const specifier = samePackageSpecifier(from, to, aliases, opens);
   if (specifier === undefined) {
-    throw new Error(`${importer} cannot import ${target}: packages/${to.pkg}/package.json maps no alias the import policy allows`);
+    throw new Error(
+      `${importer} cannot import ${target}: no relative path within one module, \`#src/\` path or front door that carries the import resolves under packages/${to.pkg}/package.json`,
+    );
   }
   return specifier;
 }

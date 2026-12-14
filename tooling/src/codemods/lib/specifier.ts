@@ -6,7 +6,12 @@
 // copied: one spelling in every planned file climbs or crosses a boundary in some of them. The target it names is
 // unambiguous, so a rewrite loses nothing a refusal would keep.
 
+import { parse } from "codemod/ast-grep";
+import type TSX from "codemod/ast-grep/langs/tsx";
+import { files } from "codemod/files";
+import type { DoorOpens } from "../../floor/shared-facts/import-specifier.ts";
 import { importSpecifier, packageOf, planTarget } from "../../floor/shared-facts/import-specifier.ts";
+import { exportsName } from "./exports.ts";
 import type { PlanReader } from "./plan.ts";
 import { optionalField, parsePlan, planEntries, planObject, planValue } from "./plan.ts";
 
@@ -23,10 +28,21 @@ export const importAliases = (packageJson: string): readonly string[] => [...par
 /**
  * The specifier `importer` writes for a plan's `from`: a repository path, or a relative or `#` specifier read against
  * `importer`, becomes the policy's form, read against its package's `imports` map through `readPackageJson`; a package
- * specifier comes back unchanged.
+ * specifier comes back unchanged. `opens` says which front doors carry the import.
  */
-export function planSpecifier(importer: string, planned: string, readPackageJson: (pkg: string) => string): string {
+export function planSpecifier(importer: string, planned: string, readPackageJson: (pkg: string) => string, opens: DoorOpens): string {
   const from = planTarget(importer, planned);
   const pkg = packageOf(from);
-  return pkg === undefined ? importSpecifier(importer, from, []) : importSpecifier(importer, from, importAliases(readPackageJson(pkg)));
+  return importSpecifier(importer, from, pkg === undefined ? [] : importAliases(readPackageJson(pkg)), opens);
+}
+
+/**
+ * The front doors whose own export lines name `name`, each read at the file path `at` gives its repository path. A door
+ * that may forward it only through a bare `export *` is not counted, since its syntax does not say the name is there.
+ */
+export function doorsNaming(at: (path: string) => string, name: string): DoorOpens {
+  return (door) => {
+    const path = at(door);
+    return files.exists(path) && exportsName(parse<TSX>("tsx", files.read(path)).root(), name, ({ exported }) => exported === name);
+  };
 }

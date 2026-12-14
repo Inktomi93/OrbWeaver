@@ -1,7 +1,7 @@
 // A server suite reaches production only through its mirror's own module door, the primitives and a type-only
 // import of another door; every other runtime reach is a native dependency-cruiser finding.
-import { dirname, relative } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
+import { dirOf, relativePath } from "../../tooling/src/floor/shared-facts/import-specifier.ts";
 import { cruiseRules, fires, unresolvable } from "./_native-cruise.ts";
 
 const OWN_MODULE = "tests-server-mirror-own-module";
@@ -34,12 +34,6 @@ const ENTRY_CONTRACT = "tests/server/entry/compose/probe.test-d.ts";
 const TIER_CONTRACT = "tests/server/infra/probe.test-d.ts";
 // A suite on the closed constant list, which may import exactly the module its line names.
 const REACHER = "tests/server/entry/compose/share-graph.int.test.ts";
-
-// A sibling path needs its `./`, or the resolver reads it as a package name.
-function relativeSpecifier(from: string, to: string): string {
-  const path = relative(dirname(from), to);
-  return path.startsWith(".") ? path : `./${path}`;
-}
 
 test.for([
   { name: "a domain suite running its own module's door", entry: DOMAIN_SUITE, target: MODULES.ownDoor, typeOnly: false, rule: null },
@@ -80,7 +74,7 @@ test.for([
 ] as const)("the native server test mirror judges $name", async (row, { plantedTree }) => {
   const modules = Object.fromEntries(Object.values(MODULES).map((path) => [path, "export const probe = 1;\nexport type Probe = number;\n"]));
   const reexport = row.typeOnly ? "export type { Probe as Read }" : "export { probe as read }";
-  const root = await plantedTree({ ...modules, [row.entry]: `${reexport} from ${JSON.stringify(relativeSpecifier(row.entry, row.target))};\n` });
+  const root = await plantedTree({ ...modules, [row.entry]: `${reexport} from ${JSON.stringify(relativePath(dirOf(row.entry), row.target))};\n` });
   const violations = await cruiseRules(root, [row.entry], RULES);
   expect(unresolvable(violations)).toEqual([]);
   for (const rule of RULES) {

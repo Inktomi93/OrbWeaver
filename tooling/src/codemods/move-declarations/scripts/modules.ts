@@ -12,7 +12,8 @@ import type { SgNode } from "codemod/ast-grep";
 import { parse } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
 import { files } from "codemod/files";
-import { importSpecifier, packageOf, planTarget } from "../../../floor/shared-facts/import-specifier.ts";
+import type { DoorOpens } from "../../../floor/shared-facts/import-specifier.ts";
+import { importSpecifier, NO_DOOR, packageOf, planTarget } from "../../../floor/shared-facts/import-specifier.ts";
 import type { PackageDoor } from "../../../floor/shared-facts/package-doors.ts";
 import { doorsOpeningOn, packageDoors } from "../../../floor/shared-facts/package-doors.ts";
 import { SUBJECT_LINE } from "../../../floor/shared-facts/subject-line.ts";
@@ -193,25 +194,8 @@ export interface DoorSpelling {
   readonly reexport: DoorExport | null;
 }
 
-// A directory module the import policy names by `#<dir>` that has no door of its own groups modules one level down, as
-// `primitives/serde/` does: the shallowest directory between it and `target` that holds a door is the module.
-function nestedDoor(specifier: string, target: string): { readonly specifier: string; readonly door: string } | null {
-  const pkg = packageOf(target);
-  if (pkg === undefined || !specifier.startsWith("#") || specifier.startsWith("#src/")) {
-    return null;
-  }
-  const source = `${PACKAGES}${pkg}/src/`;
-  const dirs = target.slice(source.length).split("/").slice(0, -1);
-  const from = specifier.slice(1).split("/").length + 1;
-  for (let depth = from; depth <= dirs.length; depth += 1) {
-    const dir = dirs.slice(0, depth).join("/");
-    const door = existing(`${source}${dir}/index`);
-    if (door !== null) {
-      return { specifier: `#${dir}`, door };
-    }
-  }
-  return null;
-}
+// A front door that exists carries the moved name once the move writes: the move plans the re-export a door lacks.
+const doorExists: DoorOpens = (door) => files.exists(door);
 
 /** Whether `specifier` names `importer`'s own package by its workspace name: a door a package never imports itself through. */
 export function namesOwnPackage(importer: string, specifier: string): boolean {
@@ -228,7 +212,9 @@ export function namesOwnPackage(importer: string, specifier: string): boolean {
  * @throws Error naming the reason when no door opens on `target`, or its own package's specifier names no file.
  */
 export function spellThroughDoor(importer: string, target: string, name: string): DoorSpelling {
-  return target.startsWith(TOOLING_SOURCE) ? { specifier: importSpecifier(importer, target, []), reexport: null } : spellPackageDoor(importer, target, name);
+  return target.startsWith(TOOLING_SOURCE)
+    ? { specifier: importSpecifier(importer, target, [], NO_DOOR), reexport: null }
+    : spellPackageDoor(importer, target, name);
 }
 
 function spellPackageDoor(importer: string, target: string, name: string): DoorSpelling {
@@ -237,16 +223,15 @@ function spellPackageDoor(importer: string, target: string, name: string): DoorS
     throw new Error(`${target} sits outside every package's src`);
   }
   if (packageOf(importer) === pkg) {
-    const planned = planSpecifier(importer, target, packageManifest);
+    const specifier = planSpecifier(importer, target, packageManifest, doorExists);
     // the target itself may be a file this run creates, which no existence check finds
-    const named = planTarget(importer, planned) === target ? target : resolveModule(importer, planned);
-    const { specifier, door } = named === null ? (nestedDoor(planned, target) ?? { specifier: planned, door: null }) : { specifier: planned, door: named };
+    const door = planTarget(importer, specifier) === target ? target : resolveModule(importer, specifier);
     if (door === null) {
-      throw new Error(`${planned} from ${importer} names no module file: ${target} sits in a directory with no door`);
+      throw new Error(`${specifier} from ${importer} names no module file`);
     }
     return {
       specifier,
-      reexport: door === target || exportsName(door, name, target) ? null : { door, name, from: planSpecifier(door, target, packageManifest) },
+      reexport: door === target || exportsName(door, name, target) ? null : { door, name, from: planSpecifier(door, target, packageManifest, doorExists) },
     };
   }
   const [door]: readonly (PackageDoor | undefined)[] = doorsOpeningOn(pkg, exportsOf(pkg), target);
@@ -254,7 +239,7 @@ function spellPackageDoor(importer: string, target: string, name: string): DoorS
     throw new Error(`no door of packages/${pkg} opens on ${target}`);
   }
   const { specifier, file } = door;
-  return { specifier, reexport: exportsName(file, name, target) ? null : { door: file, name, from: planSpecifier(file, target, packageManifest) } };
+  return { specifier, reexport: exportsName(file, name, target) ? null : { door: file, name, from: planSpecifier(file, target, packageManifest, doorExists) } };
 }
 
 /**
@@ -266,7 +251,7 @@ function spellPackageDoor(importer: string, target: string, name: string): DoorS
  */
 export function spellForTest(test: string, target: string): string {
   if (target.startsWith(TOOLING_SOURCE)) {
-    return importSpecifier(test, target, []);
+    return importSpecifier(test, target, [], NO_DOOR);
   }
   const pkg = packageOf(target);
   const door = pkg === undefined ? undefined : packageDoors(pkg, exportsOf(pkg)).find((each) => each.file === target);

@@ -2,8 +2,8 @@
 // through reachable rules. Each row plants a tree, runs the production config over it, and names the rule and file
 // that refuse it. A refusal row lists every attribution the config may use, because the reach is reported on the
 // file that starts the chain.
-import { dirname, relative } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
+import { dirOf, relativePath } from "../../tooling/src/floor/shared-facts/import-specifier.ts";
 import { cruiseRules } from "./_native-cruise.ts";
 
 const NODE_TEST = "tests/tooling/native-testkit-rows-boundary.test.ts";
@@ -39,12 +39,6 @@ interface Row {
   readonly files: Planted;
   // Any one pair refuses the row; an empty list means no owned rule may fire.
   readonly refusedBy: readonly (readonly [rule: (typeof OWNED_RULES)[number], source: string])[];
-}
-
-// A sibling path needs its `./`, or the resolver reads it as a package name.
-function relativeSpecifier(from: string, to: string): string {
-  const path = relative(dirname(from), to);
-  return path.startsWith(".") ? path : `./${path}`;
 }
 
 test.for<Row>([
@@ -207,7 +201,7 @@ test.for<Row>([
   },
 ] as const)("the native test reach boundary judges $name", async (row, { plantedTree }) => {
   const sources = Object.keys(row.files);
-  const specifier = (source: string, target: string): string => (target.startsWith("node:") ? target : relativeSpecifier(source, target));
+  const specifier = (source: string, target: string): string => (target.startsWith("node:") ? target : relativePath(dirOf(source), target));
   const targets = [...new Set(Object.values(row.files).flat())].filter((target) => !(target in row.files || target.startsWith("node:")));
   const root = await plantedTree({
     ...Object.fromEntries(targets.map((target) => [target, "export const probe = 1;"])),

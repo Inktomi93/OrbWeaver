@@ -545,6 +545,43 @@ test("a component that forwards every prop to a child shares the child's props c
   });
 });
 
+// The door export a forgotten-door-export plans is spelled by the import policy: the package's front door reaches a
+// file inside the `features/preset` module through that module's own door, which the checker says carries the name,
+// never a relative path into it. With no such door the target keeps no export and says why.
+const DOOR_TREE = {
+  ...JSX_TREE,
+  [`${CLIENT}/index.ts`]: 'export type { ParamsDeckProps } from "./params-deck.tsx";',
+  "packages/client/package.json": JSON.stringify({
+    name: "@orb/client",
+    type: "module",
+    exports: { ".": "./src/index.ts" },
+    imports: { "#src/*": "./src/*", "#*": "./src/*/index.ts" },
+  }),
+  "packages/client/src/index.ts": "export {};",
+};
+
+const deckTarget = (targets: readonly PortTarget[]): PortTarget | undefined =>
+  targets.find((row) => row.form === "type" && row.file === `${CLIENT}/params-deck.tsx` && row.members[0] === "ParamsDeckProps");
+
+test("a forgotten door export is spelled as the import policy spells the door's import", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(DOOR_TREE);
+  const target = deckTarget(portCensus(root, () => undefined).targets);
+  expect({ kind: target?.kind, exports: target?.exports }).toEqual({
+    kind: "forgotten-door-export",
+    exports: [{ file: "packages/client/src/index.ts", name: "ParamsDeckProps", from: "#features/preset" }],
+  });
+});
+
+test("a forgotten door export no front door carries keeps no export and says why", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree({ ...DOOR_TREE, [`${CLIENT}/index.ts`]: "export {};" });
+  const target = deckTarget(portCensus(root, () => undefined).targets);
+  expect({ kind: target?.kind, exports: target?.exports, note: target?.note }).toEqual({
+    kind: "forgotten-door-export",
+    exports: [],
+    note: expect.stringContaining("no relative path within one module, `#src/` path or front door that carries the import resolves"),
+  });
+});
+
 // A value passed to a parameter typed by a bounded type parameter flows into the bound, through any generic in between.
 // The rows, bounds and calls are the chat assembly's own: shape's runSquash forwards the names pass's rows to the squash.
 const ASSEMBLY = `${SERVER}/domain/chat/assembly`;

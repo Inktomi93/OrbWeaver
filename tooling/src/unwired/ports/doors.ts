@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
 import { aliased } from "../../eslint/index.ts";
+import type { DoorOpens } from "../../floor/shared-facts/import-specifier.ts";
 import { importSpecifier, packageOf } from "../../floor/shared-facts/import-specifier.ts";
 import { doorsOpeningOn } from "../../floor/shared-facts/package-doors.ts";
 import { manifestExports, manifestImportKeys } from "../../floor/shared-facts/package-names.ts";
@@ -65,12 +66,17 @@ export function exportsOtherAs(world: LoadedWorld, file: string, name: string, t
   return named !== undefined && aliased(world.program.getTypeChecker(), named) !== target;
 }
 
+/** The front doors that carry `target` under `name`: a door file the world does not hold carries nothing. */
+export function doorsCarrying(world: LoadedWorld, target: ts.Symbol, name: string): DoorOpens {
+  return (door: string): boolean => exportNameOf(world, door, target) === name;
+}
+
 /** The specifier `importer` writes for `target` in their package, by the import policy, or the reason no form resolves. */
-export function specifierIn(root: string, importer: string, target: string): string | Error {
+export function specifierIn(root: string, importer: string, target: string, opens: DoorOpens): string | Error {
   const pkg = packageOf(target);
   const manifestPath = join(root, "packages", pkg ?? "", MANIFEST);
   try {
-    return importSpecifier(importer, target, pkg !== undefined && existsSync(manifestPath) ? manifestImportKeys(manifestPath) : []);
+    return importSpecifier(importer, target, pkg !== undefined && existsSync(manifestPath) ? manifestImportKeys(manifestPath) : [], opens);
   } catch (error) {
     // importSpecifier throws only its refusal, an Error naming the import it cannot spell.
     return error instanceof Error ? error : new Error(String(error));

@@ -8,7 +8,7 @@ import { derivedMembers, foreignTypes, isHandTyped, librarySources, placementOf 
 import { walkTree } from "../engine/native.ts";
 import { isProduction } from "../engine/worlds.ts";
 import type { LoadedWorld } from "./doors.ts";
-import { doorsOf, exportNameOf } from "./doors.ts";
+import { doorsCarrying, doorsOf, exportNameOf, specifierIn } from "./doors.ts";
 import { lineOf } from "./targets.ts";
 
 // A node's children in `ts.forEachChild`'s order.
@@ -40,6 +40,9 @@ export interface ForgottenExport {
   readonly name: string;
   readonly door: string | null;
   readonly doorFile: string | null;
+  /** The specifier the door re-exports the name from, by the import policy, with this world's front doors asked; the
+   *  reason no form resolves; or null with no door. */
+  readonly doorFrom: string | Error | null;
   /** The census key of the declaration: `file:line:Name`. */
   readonly key: string;
   /** `file:line Label` of each same-shape copy. */
@@ -164,6 +167,7 @@ export function forgottenDoorExports(world: LoadedWorld): readonly ForgottenExpo
       name: shape.declaration.name.text,
       door: door?.specifier ?? null,
       doorFile: door?.file ?? null,
+      doorFrom: door === undefined ? null : specifierIn(world.root, door.file, shape.file, doorsCarrying(world, symbol, shape.declaration.name.text)),
       key: shape.id,
       copies: copies.map((copy) => copy.at),
       copyKeys: copies.map((copy) => copy.id),

@@ -14,7 +14,7 @@ import { join } from "path";
 import type { PlanReader } from "../../lib/plan.ts";
 import { isRecord, optionalField, PlanError, planField, planList, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
 import { KEYED, keyPositions, shapeKeys, UNKEYED } from "../../lib/positions.ts";
-import { planSpecifier } from "../../lib/specifier.ts";
+import { doorsNaming, planSpecifier } from "../../lib/specifier.ts";
 import { attach, withCounts } from "../../tally.ts";
 import { DEFAULT_PLAN_FILE } from "./plan-file.ts";
 
@@ -299,11 +299,17 @@ const codemod: Codemod<TS> = withCounts((root, options) => {
   if (rewrites.length === 0) {
     return Promise.resolve(null);
   }
-  const specifier = (from: string): string => planSpecifier(file, from, (pkg) => targetFiles.read(join(options.targetDir, "packages", pkg, "package.json")));
+  const specifier = (from: string, name: string): string =>
+    planSpecifier(
+      file,
+      from,
+      (pkg) => targetFiles.read(join(options.targetDir, "packages", pkg, "package.json")),
+      doorsNaming((path) => join(options.targetDir, path), name),
+    );
   const located = rewrites.map((rewrite) => ({
     ...rewrite,
-    from: specifier(rewrite.from),
-    also: (rewrite.also ?? []).map((extra) => ({ ...extra, from: specifier(extra.from) })),
+    from: specifier(rewrite.from, rewrite.binding),
+    also: (rewrite.also ?? []).map((extra) => ({ ...extra, from: specifier(extra.from, extra.binding) })),
   }));
   const planned: Planned = { edits: [], needed: new Map() };
   literalEdits(rootNode, located, plannedIds(rootNode, file, located), planned);

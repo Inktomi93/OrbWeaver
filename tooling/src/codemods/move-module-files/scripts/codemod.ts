@@ -8,10 +8,13 @@
 // move as `./cites.ts` reads them, and so does a string literal that holds a moved file's rooted path.
 
 import type { Codemod, Edit, GetSelector, Rule, RuleConfig, SgNode } from "codemod/ast-grep";
+import { parse } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files } from "codemod/files";
 import { join } from "path";
-import { dirOf, importSpecifier, packageOf, relativePath } from "../../../floor/shared-facts/import-specifier.ts";
+import type { DoorOpens } from "../../../floor/shared-facts/import-specifier.ts";
+import { dirOf, importSpecifier, NO_DOOR, packageOf, relativePath } from "../../../floor/shared-facts/import-specifier.ts";
+import { exportsName } from "../../lib/exports.ts";
 import { parsePlan, planEntries, planField, planObject, planString, readPlan } from "../../lib/plan.ts";
 import { planImports } from "../../lib/specifier.ts";
 import { recite, resolvePath, respellPath } from "./cites.ts";
@@ -60,13 +63,48 @@ export const readMoves = (path: string): ReadonlyMap<string, string> =>
 
 // A file's module spelling from `moved` when no alias carries it: inside one package's source, the import policy's form
 // through the package's `imports` map; anywhere else, the relative path.
-function spellRelative(context: MoveContext, next: string): string {
+function spellRelative(context: MoveContext, next: string, opens: DoorOpens): string {
   const pkg = packageOf(next);
   if (pkg === undefined || packageOf(context.moved) !== pkg) {
     return relativePath(dirOf(context.moved), next);
   }
   const aliases = scopeOf(context.moved, context.scopes)?.entries.map(({ key }) => key) ?? [];
-  return importSpecifier(context.moved, next, aliases);
+  return importSpecifier(context.moved, next, aliases, opens);
+}
+
+// The names an import or re-export statement takes from its module; empty for one that takes the module whole or for
+// its effect, which only the file itself can stand for.
+function takenNames(statement: SgNode<TS> | null): readonly string[] {
+  const kind = statement?.kind();
+  if (statement === null || (kind !== "import_statement" && kind !== "export_statement")) {
+    return [];
+  }
+  const clause = statement.find({ rule: { kind: kind === "import_statement" ? "named_imports" : "export_clause" } });
+  const whole = statement.find({ rule: { any: [{ kind: "namespace_import" }, { kind: "namespace_export" }] } });
+  const bare = kind === "import_statement" && statement.find({ rule: { kind: "import_clause", has: { kind: "identifier" } } }) !== null;
+  if (clause === null || whole !== null || bare) {
+    return [];
+  }
+  const specifiers = clause.findAll({ rule: { kind: kind === "import_statement" ? "import_specifier" : "export_specifier" } });
+  return specifiers.flatMap((specifier) => specifier.field("name")?.text() ?? []);
+}
+
+// The front doors that carry every name the specifier's statement takes once the moves land: a door's file is read
+// where it sits before the moves, and only its own export lines count.
+function doorsTaking(node: SgNode<TS>, plan: ReadonlyMap<string, string>): DoorOpens {
+  const names = takenNames(node.parent());
+  if (names.length === 0) {
+    return NO_DOOR;
+  }
+  const before = new Map([...plan].map(([from, to]) => [to, from]));
+  return (door) => {
+    const file = before.get(door) ?? (plan.has(door) ? null : door);
+    if (file === null || !files.exists(file)) {
+      return false;
+    }
+    const top = parse<TS>("typescript", files.read(file)).root();
+    return names.every((name) => exportsName(top, name, ({ exported }) => exported === name));
+  };
 }
 
 /** One `imports` entry: the alias pattern and the target-relative path pattern it maps to, each split at its `*`. */
@@ -182,7 +220,7 @@ interface MoveContext {
 
 // An alias specifier keeps its alias while the scope the moved importer lands in can spell the target; otherwise it
 // becomes relative. A bare package name resolves through no alias and stays.
-function respellAlias(specifier: string, context: MoveContext): string | null {
+function respellAlias(specifier: string, context: MoveContext, opens: DoorOpens): string | null {
   const scope = scopeOf(context.importer, context.scopes);
   if (scope === null) {
     return null;
@@ -194,19 +232,19 @@ function respellAlias(specifier: string, context: MoveContext): string | null {
   const next = context.plan.get(resolved.path) ?? resolved.path;
   const movedScope = scopeOf(context.moved, context.scopes);
   if (movedScope === null) {
-    return spellRelative(context, next);
+    return spellRelative(context, next, opens);
   }
   if (next === resolved.path && movedScope.dir === scope.dir) {
     return null;
   }
-  return aliasFor(movedScope, next, resolved.entry) ?? spellRelative(context, next);
+  return aliasFor(movedScope, next, resolved.entry) ?? spellRelative(context, next, opens);
 }
 
 // The new spelling of one specifier, or null when neither the importer nor the file it names moves.
-function respell(specifier: string, context: MoveContext): string | null {
+function respell(specifier: string, context: MoveContext, opens: DoorOpens): string | null {
   const { plan, importer, moved } = context;
   if (!specifier.startsWith(".")) {
-    const final = respellAlias(specifier, context);
+    const final = respellAlias(specifier, context, opens);
     return final === specifier ? null : final;
   }
   const target = resolvePath(dirOf(importer), specifier);
@@ -214,7 +252,7 @@ function respell(specifier: string, context: MoveContext): string | null {
   if (next === target && moved === importer) {
     return null;
   }
-  const final = spellRelative(context, next);
+  const final = spellRelative(context, next, opens);
   return final === specifier ? null : final;
 }
 
@@ -226,7 +264,7 @@ function editOf(node: SgNode<TS>, context: MoveContext): Edit | null {
   }
   const quote = text[0] ?? '"';
   const content = text.slice(1, -1);
-  const next = node.matches(SPECIFIER) ? respell(content, context) : respellPath(content, context.plan);
+  const next = node.matches(SPECIFIER) ? respell(content, context, doorsTaking(node, context.plan)) : respellPath(content, context.plan);
   return next === null || next === content ? null : node.replace(`${quote}${next}${quote}`);
 }
 

@@ -18,7 +18,7 @@ import {
   rulingKeysOf,
 } from "../../eslint/index.ts";
 import type { Door, ImportGraph, LoadedWorld } from "./doors.ts";
-import { areaOf, doorsOf, exportNameOf, exportsOtherAs, lowerHome, specifierIn } from "./doors.ts";
+import { areaOf, doorsCarrying, doorsOf, exportNameOf, exportsOtherAs, lowerHome, specifierIn } from "./doors.ts";
 import type { Indexed, Pair, PlannedTarget, PortTarget, TargetExport, TargetImport, TargetKind } from "./targets.ts";
 import { conceptOf, crossDomainKind, crossDomainNote, legOf, lineOf, placementOfKey } from "./targets.ts";
 
@@ -125,7 +125,7 @@ function importThrough(
   if (exportsOtherAs(context.world, door.file, name, symbol)) {
     return plain("hand", `${door.specifier} already exports another ${name}`);
   }
-  const from = specifierIn(context.world.root, door.file, ownerFile);
+  const from = specifierIn(context.world.root, door.file, ownerFile, doorsCarrying(context.world, symbol, name));
   if (from instanceof Error) {
     return plain("hand", from.message);
   }
@@ -148,7 +148,7 @@ function importWithin(
   if (context.graph.reaches(ownerFile, importer)) {
     return plain("move-down", `${ownerFile} already imports ${importer}: name the shape in ${lowerHome(importer, ownerFile)} and derive both`);
   }
-  const from = specifierIn(context.world.root, importer, ownerFile);
+  const from = specifierIn(context.world.root, importer, ownerFile, doorsCarrying(context.world, symbol, name));
   if (from instanceof Error) {
     return plain("hand", from.message);
   }
