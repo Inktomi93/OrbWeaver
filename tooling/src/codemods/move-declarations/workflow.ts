@@ -15,7 +15,7 @@ import { parse } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
 import { createFile, deleteFile, files } from "codemod/files";
 import type { WorkflowContext } from "codemod/workflow";
-import { commitChanges, fail, forEachFile, step } from "codemod/workflow";
+import { commitChanges, fail, forEachFile, shell, step } from "codemod/workflow";
 import { clearedFiles } from "../keyed-plan.ts";
 import importCodemod, { getSelector as importSelector } from "../move-import-names/scripts/codemod.ts";
 import { runTransform } from "../run-transform.ts";
@@ -153,17 +153,25 @@ async function applyMoves(joined: Joined, { plan, target }: { readonly plan: str
     }
   }
   const sources = Object.entries(joined.orders).flatMap(([file, { departs }]) => (departs.length > 0 ? [file] : []));
-  await step("Delete the sources a move left empty", () => {
+  const emptied = await step("Delete the sources a move left empty", () => {
     // A source left with only its header comment is empty too: the header travelled with its declarations.
-    const emptied = sources.filter((file) => {
+    const empty = sources.filter((file) => {
       const left = readSource(parse<TSX>("tsx", files.read(file)).root());
       return left.statements.length === 0 && left.imports.size === 0;
     });
-    if (emptied.length > 0) {
-      commitChanges(emptied.map((file) => deleteFile(file)));
+    if (empty.length > 0) {
+      commitChanges(empty.map((file) => deleteFile(file)));
     }
-    return null;
+    return empty;
   });
+  if (emptied.length > 0) {
+    // A deleted source the index still lists breaks every check that walks `git ls-files`, so the deletion is staged. A
+    // target outside a work tree, such as a fixture copy, has no index to stage it in.
+    await step(
+      "Stage the deleted sources",
+      shell`if git rev-parse --is-inside-work-tree > /dev/null 2>&1; then git rm --cached --quiet --ignore-unmatch -- ${emptied}; fi`,
+    );
+  }
   const creates = Object.entries(joined.creates);
   if (creates.length > 0) {
     await step("Create the new destinations", () => {
