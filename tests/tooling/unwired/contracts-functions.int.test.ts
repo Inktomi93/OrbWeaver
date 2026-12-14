@@ -423,3 +423,34 @@ test("a function that assigns a module `let` stays where the state stays", { tim
     "tolerantArray contracts index.ts:droppedNames",
   ]);
 });
+
+// A caller's share is where it lands, not its home's name: a one-domain function a primitives file reads lands in
+// primitives, below the domain door, so what it calls is read from primitives too and lands there with it, never in
+// the domain a primitives file cannot import.
+const PROSE = "packages/contracts/src/prose";
+const LANDING_TREE = {
+  [`${PROSE}/index.ts`]: [
+    "export const resolveFrom = (text: string): string => text.trim();",
+    "export const resolveText = (text: string): string => resolveFrom(text);",
+    // the control: a caller that lands in the domain takes what it calls there
+    "export const landFrom = (text: string): string => text.toLowerCase();",
+    "export const landText = (text: string): string => landFrom(text);",
+  ].join("\n"),
+  [`${DOMAIN}/rpg/prose.ts`]: [
+    reads(FROM_MODULE, { "prose/index.ts": ["landText", "resolveFrom", "resolveText"] }),
+    "export const rpgProse = [resolveText('a'), resolveFrom('b'), landText('c')];",
+  ].join("\n"),
+  "packages/server/src/primitives/prose/read.ts": [reads(FROM_MODULE, { "prose/index.ts": ["resolveText"] }), "export const read = resolveText('p');"].join(
+    "\n",
+  ),
+};
+
+test("what a caller calls is read from where the caller lands", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const report = await lensReport("shapes", await plantedTree(graphTree(LANDING_TREE)));
+  expect(report.functions.map(({ name, to }) => `${name} -> ${to ?? ""}`).toSorted()).toEqual([
+    "landFrom -> packages/server/src/domain/rpg/substrate/index.ts",
+    "landText -> packages/server/src/domain/rpg/substrate/index.ts",
+    "resolveFrom -> packages/server/src/primitives/prose/prose.ts",
+    "resolveText -> packages/server/src/primitives/prose/prose.ts",
+  ]);
+});

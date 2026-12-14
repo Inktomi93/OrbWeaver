@@ -471,15 +471,19 @@ function placed(
 }
 
 const samePlace = (a: Placed | undefined, b: Placed | undefined): boolean =>
-  a !== undefined && b !== undefined && a.home === b.home && a.target.join() === b.target.join() && a.files.join() === b.files.join();
+  a !== undefined && b !== undefined && a.home === b.home && a.target.join() === b.target.join() && a.files.join() === b.files.join() && a.lands === b.lands;
 
-// What a caller's home makes of the functions it calls: the package, domain or area it leaves for, `kept` while it
-// stays, or nothing when it is unread or not yet settled.
+// What a caller's home makes of the functions it calls: the package, domain or area it lands in, `kept` while it stays,
+// or nothing when it is unread or not yet settled. A caller's home before the move cannot say which edge the move
+// writes, so a one-domain caller that lands below the domain door shares that area, not its domain.
 function callerShare(
   home: Placed | undefined,
   domainNames: ReadonlySet<string>,
 ): { readonly package?: string; readonly domain?: string; readonly area?: string; readonly kept?: true } {
   const [target] = home?.target ?? [];
+  if (home?.lands !== undefined) {
+    return { package: SERVER_PACKAGE, area: home.lands };
+  }
   switch (home?.home) {
     case undefined:
     case "unread":
@@ -557,7 +561,10 @@ function homeOf({ row, kind, exported }: Declared, census: Census, homes: Readon
   }
   const consumers = consumersOf(read, homes, census.domainNames);
   const facts = { kind, vocabulary: census.vocabulary.get(row) ?? [], form: census.forms.get(row) ?? NO_FORM };
-  return { ...placed(consumers, facts), files: consumers.files };
+  const home = placed(consumers, facts);
+  const [target] = home.target;
+  const lands = home.home === "package" && target !== undefined && census.domainNames.has(target) ? belowDoor(consumers) : undefined;
+  return { ...home, files: consumers.files, ...(lands === undefined ? {} : { lands }) };
 }
 
 function settle(declared: readonly Declared[], census: Census): ReadonlyMap<string, Placed> {
