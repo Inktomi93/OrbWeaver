@@ -324,6 +324,24 @@ function requestKey(request: Request): string {
   return `${request.method}(${fields.map(([field, value]) => `${field}=${paramKey(value)}`).join(";")})`;
 }
 
+// The requests whose answer is a binary syntax tree, a source file's whole text among them. The answer memo never keeps
+// one: a whole-tree pass that resolves declarations in many library files would hold every file's buffer until the
+// pass ends, outside the heap.
+const BINARY_ANSWERS: ReadonlySet<string> = new Set([
+  "getSourceFile",
+  "getCachedSourceFile",
+  "getConfigSourceFile",
+  "createSourceFile",
+  "createSourceFileFromFile",
+  "typeToTypeNode",
+  "signatureToSignatureDeclaration",
+  "symbolToEntityName",
+  "symbolToExpression",
+  "symbolToParameterDeclaration",
+  "typeParameterToDeclaration",
+  "indexInfoToIndexSignatureDeclaration",
+] satisfies readonly Extract<Request, { readonly method: string }>["method"][]);
+
 const isAll = (request: Request): request is Extract<Request, { readonly method: "__all" }> => "method" in request && request.method === "__all";
 
 function* ask(request: Request): APIRequestGenerator<unknown> {
@@ -381,6 +399,8 @@ export class NativeWorld implements Disposable {
     ["answers", (): number => this.#answers.size],
     ["usages", (): number => this.#usages.size],
   ]);
+  /** Live text a run's heartbeat reads, by name: what a pass over the world is doing now. */
+  readonly activity = new Map<string, () => string>();
   /** Called while a batch settles, every {@link TICK_STEPS} generator steps and after every round: a synchronous batch
    *  runs no timer, so a run's heartbeat rides here. */
   onTick: (() => void) | null = null;
@@ -530,6 +550,23 @@ export class NativeWorld implements Disposable {
     );
   }
 
+  // Send a round's distinct requests a page at a time and keep their answers. A binary source-file answer serves its
+  // round only, so it comes back apart: the client's source-file cache owns the file past the round.
+  #send(distinct: readonly (readonly [string, Request])[]): ReadonlyMap<string, unknown> {
+    const unkept: Map<string, unknown> = new Map();
+    for (const start of pageStarts(distinct.length)) {
+      const page = distinct.slice(start, start + BATCH);
+      const sent = performance.now();
+      const answers = this.#api.batch(...page.map(([, request]) => ask(request)));
+      this.#compilerMs += performance.now() - sent;
+      this.onTick?.();
+      for (const [at, [key, request]] of page.entries()) {
+        ("method" in request && BINARY_ANSWERS.has(request.method) ? unkept : this.#answers).set(key, answers[at]);
+      }
+    }
+    return unkept;
+  }
+
   /** Run request generators together, keeping their order: each round settles one hop of every generator, its
    *  distinct requests sent in pages of {@link BATCH}, so a batch costs the rounds of its deepest chain however many
    *  generators it holds.
@@ -625,18 +662,9 @@ export class NativeWorld implements Disposable {
       this.#stats.rounds += 1;
       this.#stats.sent += distinct.length;
       this.#stats.memoHits += round.length - distinct.length;
-      for (const start of pageStarts(distinct.length)) {
-        const page = distinct.slice(start, start + BATCH);
-        const sent = performance.now();
-        const answers = this.#api.batch(...page.map(([, request]) => ask(request)));
-        this.#compilerMs += performance.now() - sent;
-        this.onTick?.();
-        for (const [at, [key]] of page.entries()) {
-          this.#answers.set(key, answers[at]);
-        }
-      }
+      const unkept = this.#send(distinct);
       for (const { generator, finish, key } of round) {
-        run(generator, finish, this.#answers.get(key));
+        run(generator, finish, unkept.has(key) ? unkept.get(key) : this.#answers.get(key));
       }
     }
     return results;

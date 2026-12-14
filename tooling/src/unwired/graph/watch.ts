@@ -263,6 +263,7 @@ export class RunWatch implements Disposable {
       parts.push(`compiler-wait=${String(Math.round((PERCENT * waited) / Math.max(span, 1)))}%`);
       parts.push(`rounds=${String(rounds)} sent=${String(sent)} memo-hits=${String(memoHits)}`);
       parts.push(...[...world.gauges].map(([name, read]) => `${name}=${String(read())}`));
+      parts.push(...[...world.activity].map(([name, read]) => `${name}=${read()}`));
     }
     // the part is on disk before the line says the beat happened
     this.#cpuPart();

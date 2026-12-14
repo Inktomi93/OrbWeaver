@@ -98,6 +98,25 @@ test("a type's properties, a named property and a symbol's type asked again in a
   expect(reaching(() => world.batch([asks()]))).toBeGreaterThan(0);
 });
 
+// A source file's answer is its whole syntax tree in one buffer. The answer memo never keeps one, so a pass that
+// resolves declarations in many library files holds no file's buffer past the round that fetched it.
+test("a source file fetched through a batch is not kept in the answer memo", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(SPREADS);
+  using world = NativeWorld.open(root, WORLD);
+  const own = new Set(world.files.map(({ fileName }) => fileName));
+  const library = world.program.getSourceFileNames().filter((name) => !own.has(name));
+  const kept = (): number => world.gauges.get("answers")?.() ?? 0;
+  world.releaseAnswers();
+  const before = world.stats.sent;
+  world.batch(library.map((name) => world.program.getSourceFile.gen(name)));
+  expect(world.stats.sent - before).toBeGreaterThan(0);
+  expect(kept()).toBe(0);
+  // positive control: a type answer is kept
+  const [file] = world.files;
+  world.batch([world.checker.getTypeAtLocation.gen(file?.statements[0] as Node)]);
+  expect(kept()).toBe(1);
+});
+
 // The whole-tree params run overflowed the stack here: an `all` whose children settle without a round trip (a memo hit,
 // or a request generator that asks nothing, as `handleKey` on a library handle does) resumed its parent inside the
 // child's frame, so a loop of such asks nested frames per iteration.

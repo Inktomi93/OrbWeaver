@@ -113,3 +113,30 @@ test("the dom scan's held-name asks take the rounds of the deepest chain, not of
   expect(few).toBeGreaterThan(0);
   expect(many).toBe(few);
 });
+
+// One file holding many sites of one kind: a pass that walks a file's sites in turn grows its rounds with the biggest
+// file, though it settles every file together. Each hand-off below escapes through a library's own inferred slot, and
+// each class dispatches through its heritage.
+const crowdedTree = (items: number): Record<string, string> =>
+  graphTree({
+    ...libraryModule(["export declare function keep<T>(value: T): T;"]),
+    [`${GRAPH_SOURCE}/crowded.ts`]: [
+      'import { keep } from "lib";',
+      "export interface Inner { readonly a: string; readonly deep: { readonly b: number } }",
+      "export class Base { speak(): string { return 'b'; } }",
+      ...Array.from({ length: items }, (_, at) => [
+        `const inner${String(at)}: Inner = { a: "a", deep: { b: ${String(at)} } };`,
+        `export const kept${String(at)} = keep({ inner: inner${String(at)} });`,
+        `export class Child${String(at)} extends Base { override speak(): string { return "c"; } }`,
+      ]).flat(),
+    ].join("\n"),
+  });
+
+test("a pass asks a file's sites together: its rounds do not grow with the sites in one file", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
+  const roundsAt = async (items: number): Promise<ReadonlyMap<string, number>> =>
+    await passRounds(await plantedTree(crowdedTree(items)), join(scratch, String(items)));
+  const few = await roundsAt(FEW);
+  const many = await roundsAt(MANY);
+  expect(nonEmpty([...few]).filter(([pass, rounds]) => (pass === "flows.files" || pass === "classFacts") && rounds > 0)).toHaveLength(2);
+  expect(Object.fromEntries(many)).toStrictEqual(Object.fromEntries(few));
+});

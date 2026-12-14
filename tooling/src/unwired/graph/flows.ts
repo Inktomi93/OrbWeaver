@@ -794,22 +794,23 @@ export class Flows {
     });
     const chases = yield* allOf(handedOn.map(({ assertion }) => sendChase(state.world, assertion, this.#scope)));
     this.#countStops(chases);
+    // every assertion settles together: in turn, a file's rounds would grow with its assertions
+    const settles: APIRequestGenerator<void>[] = [];
     for (const [at, assertion] of assertions.entries()) {
       const [library, type] = [libraries[at], asserted[at]];
       if (library !== null && library !== undefined && type !== undefined) {
-        yield* this.escapeOf(type, false, { file: sites.file, at: assertion.pos }, library);
+        settles.push(this.escapeOf(type, false, { file: sites.file, at: assertion.pos }, library));
       }
     }
     for (const [y, { assertion, operand }] of handedOn.entries()) {
       const site = { file: sites.file, at: assertion.pos };
-      for (const send of this.#assertionSends(assertion, chases[y])) {
-        yield* this.escapeOf(operand, false, site, send);
-      }
+      settles.push(...this.#assertionSends(assertion, chases[y]).map((send) => this.escapeOf(operand, false, site, send)));
       const crossed = chases[y]?.crossed ?? [];
       if (crossed.length > 0) {
-        this.#crossings.push({ members: yield* this.deepMembersOf(operand, false), site, crossed });
+        settles.push(this.#crossedOf(operand, site, crossed));
       }
     }
+    yield* allOf(settles);
   }
 
   // Each stand-in type's members, at any depth through signatures, as the platform's or a library's: only a member
@@ -820,11 +821,15 @@ export class Flows {
     const symbols = yield* allOf(named.flat().map((name) => state.world.checker.getSymbolAtLocation.gen(name)));
     const files = (yield* state.declarationsOf(symbols)).map((keys) => keys.map((key) => declKeyParts(key).file));
     let next = 0;
-    for (const [y, { type, file }] of found.entries()) {
+    const standIns = found.map(({ file }, y) => {
       const count = named[y]?.length ?? 0;
       const standIn = new Set([file, ...files.slice(next, next + count).flat()]);
       next += count;
-      state.hostSupply((yield* this.#deepMembersOf(type, "signatures")).filter((key) => standIn.has(declKeyParts(key).file)));
+      return standIn;
+    });
+    const members = yield* allOf(found.map(({ type }) => this.#deepMembersOf(type, "signatures")));
+    for (const [y, standIn] of standIns.entries()) {
+      state.hostSupply((members[y] ?? []).filter((key) => standIn.has(declKeyParts(key).file)));
     }
   }
 
@@ -1159,16 +1164,18 @@ export class Flows {
       state.world,
       held.map(({ node }) => node),
     );
-    for (const [y, { x, node }] of held.entries()) {
+    const keyed = held.flatMap(({ x, node }, y) => {
       const slot = slots.get(x);
       const key = keys[y];
-      if (slot === undefined || key === undefined) {
-        continue;
-      }
-      // only a restated key type is held to the key by tsc alone; the key's own members keep their own roles
-      const own = new Set(yield* this.deepMembersOf(key, false));
+      return slot === undefined || key === undefined ? [] : [{ node, slot, key }];
+    });
+    // only a restated key type is held to the key by tsc alone; the key's own members keep their own roles
+    const owns = yield* allOf(keyed.map(({ key }) => this.deepMembersOf(key, false)));
+    const slotMembers = yield* allOf(keyed.map(({ slot }) => this.deepMembersOf(slot, false)));
+    for (const [y, { node }] of keyed.entries()) {
+      const own = new Set(owns[y]);
       state.roleAll(
-        (yield* this.deepMembersOf(slot, false)).filter((member) => !own.has(member)),
+        (slotMembers[y] ?? []).filter((member) => !own.has(member)),
         "key",
         file,
         node.pos,
@@ -1229,17 +1236,16 @@ export class Flows {
   ): APIRequestGenerator<void> {
     const outcomes = yield* this.#destinationsOf(escaping.map(({ node }) => node));
     const checked = yield* this.#checkedTypesOf(escaping.map(({ node }) => node));
-    for (const [y, { node, value, door, contract }] of escaping.entries()) {
-      const site = { file, at: node?.pos ?? 0 };
-      const outcome = door ? DEV_BRIDGE_READ : outcomes[y];
-      for (const type of [value, ...(checked[y] === undefined ? [] : [checked[y]])]) {
-        yield* this.#settleOf(type, door, site, outcome);
-      }
-      if (contract !== undefined) {
-        yield* this.#settleOf(contract, door, site, DEV_BRIDGE_READ);
-        yield* this.#bridgeUsesOf(node, contract, site);
-      }
-    }
+    yield* allOf(
+      escaping.flatMap(({ node, value, door, contract }, y) => {
+        const site = { file, at: node?.pos ?? 0 };
+        const outcome = door ? DEV_BRIDGE_READ : outcomes[y];
+        return [
+          ...[value, ...(checked[y] === undefined ? [] : [checked[y]])].map((type) => this.#settleOf(type, door, site, outcome)),
+          ...(contract === undefined ? [] : [this.#settleOf(contract, door, site, DEV_BRIDGE_READ), this.#bridgeUsesOf(node, contract, site)]),
+        ];
+      }),
+    );
   }
 
   // The rest of what the dev bridge publishes counts as used too (D360). Each argument a published method takes is the
@@ -1380,12 +1386,15 @@ export class Flows {
     if (read) {
       this.#state.roleAll(yield* this.deepMembersOf(value, door), "read", site.file, site.at);
     }
-    for (const send of sends) {
-      yield* this.escapeOf(value, door, site, send);
-    }
+    yield* allOf(sends.map((send) => this.escapeOf(value, door, site, send)));
     if (crossed.length > 0) {
-      this.#crossings.push({ members: yield* this.deepMembersOf(value, door), site, crossed });
+      yield* this.#crossedOf(value, site, crossed, door);
     }
+  }
+
+  // Keep the members a value carried across door sends for the crossing settle.
+  *#crossedOf(value: Type, site: { readonly file: string; readonly at: number }, crossed: readonly Crossing[], door = false): APIRequestGenerator<void> {
+    this.#crossings.push({ members: yield* this.deepMembersOf(value, door), site, crossed });
   }
 
   // Keep the members a chase carried into door sends for the crossing settle.
@@ -1817,6 +1826,8 @@ export class Flows {
   // whole there.
   *#flowPairsOf({ file, sites, values, slots, inferred, holders }: FlowSiteAsks, taken: (node: Node) => boolean): APIRequestGenerator<readonly FlowPair[]> {
     const pairs: FlowPair[] = [];
+    // every inferred site escapes together: in turn, a file's rounds would grow with its sites
+    const escapes: APIRequestGenerator<void>[] = [];
     for (const [at, site] of sites.entries()) {
       const slot = slots.get(at);
       const value = values[at];
@@ -1824,11 +1835,12 @@ export class Flows {
         continue;
       }
       if (value !== undefined && inferred.has(at) && !isPrimitive(value)) {
-        yield* this.escapeOf(value, false, { file, at: site.value.pos }, UNCLASSIFIED);
+        escapes.push(this.escapeOf(value, false, { file, at: site.value.pos }, UNCLASSIFIED));
       } else if (slot !== undefined && value !== undefined) {
         pairs.push({ slot, value, site: site.value.pos, holder: holders.get(at) ?? [] });
       }
     }
+    yield* allOf(escapes);
     return pairs;
   }
 
@@ -2165,8 +2177,10 @@ export class Flows {
       escaping.filter((pair) => !modelRead.has(pair)),
       scope,
     );
-    for (const pair of escaping.filter((leaf) => modelRead.has(leaf))) {
-      state.roleAll(yield* this.deepMembersOf(pair.value, false), "read", file, pair.site);
+    const modelLeaves = escaping.filter((leaf) => modelRead.has(leaf));
+    const modelMembers = yield* allOf(modelLeaves.map((pair) => this.deepMembersOf(pair.value, false)));
+    for (const [y, pair] of modelLeaves.entries()) {
+      state.roleAll(modelMembers[y] ?? [], "read", file, pair.site);
     }
     // a union value fills the slot arm by arm: each object arm pairs its own members with the slot's
     const unions = pairs.filter(({ value }) => value.isUnionType());
@@ -2197,11 +2211,11 @@ export class Flows {
     const outcomes = yield* this.#pairDestinationsOf(escaping, scope);
     const checked = yield* this.#pairCheckedTypesOf(escaping, scope);
     yield* this.#recordSinksOf(file, escaping);
-    for (const [y, pair] of escaping.entries()) {
-      for (const type of [pair.value, ...(checked[y] === undefined ? [] : [checked[y]])]) {
-        yield* this.#settleOf(type, false, { file, at: pair.site }, outcomes[y]);
-      }
-    }
+    yield* allOf(
+      escaping.flatMap((pair, y) =>
+        [pair.value, ...(checked[y] === undefined ? [] : [checked[y]])].map((type) => this.#settleOf(type, false, { file, at: pair.site }, outcomes[y])),
+      ),
+    );
   }
 
   // The leaves of the pairs that fill a member the model reads whole: a member pair the member holds, or a site's own
@@ -2455,8 +2469,11 @@ export class Flows {
       file,
       open.map(({ pair }) => pair),
     );
+    const helds = yield* allOf(
+      escaping.map(({ y }) => allOf((types[y] ?? []).filter((type) => !isPrimitive(type)).map((type) => this.deepMembersOf(type, false)))),
+    );
     for (const [z, { pair, y }] of escaping.entries()) {
-      const held = (yield* allOf((types[y] ?? []).filter((type) => !isPrimitive(type)).map((type) => this.deepMembersOf(type, false)))).flat();
+      const held = (helds[z] ?? []).flat();
       const { read, sends, crossed } = outcomes[z] ?? UNCLASSIFIED_OUTCOME;
       const members = [...(decls[y] ?? []), ...held];
       if (read) {

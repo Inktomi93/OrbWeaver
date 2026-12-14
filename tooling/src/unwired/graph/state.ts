@@ -416,7 +416,10 @@ export class GraphState implements GraphFacts {
   readonly session: BuildSession;
   readonly why: WhyTracker | null;
   /** What each pass of the walk costs, on whichever program the build walks now. */
-  readonly spans = new PassSpans(() => this.world);
+  readonly spans = new PassSpans(
+    () => this.world,
+    (line) => this.session.log(line),
+  );
   readonly decls = new Map<DeclKey, DeclInfo>();
   readonly run: Edges = new Map();
   readonly typ: Edges = new Map();

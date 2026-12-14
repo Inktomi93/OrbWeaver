@@ -492,12 +492,9 @@ export class Keys {
   // or a variable, rides the line whole.
   *#logSpreadsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
-    const built: Node[] = [];
-    for (const spread of sites.logSpreads) {
-      if (yield* this.#builtForLineOf(spread, new Set())) {
-        built.push(spread);
-      }
-    }
+    // every spread is judged together: in turn, a file's rounds would grow with its log lines
+    const judged = yield* allOf(sites.logSpreads.map((spread) => this.#builtForLineOf(spread, new Set())));
+    const built = sites.logSpreads.filter((_, at) => judged[at] === true);
     const types = yield* typesAtOf(state.world, built);
     yield* state.roleWholeOf(
       built.flatMap((spread, y) => (types[y] === undefined ? [] : [{ type: types[y], at: spread.pos }])),

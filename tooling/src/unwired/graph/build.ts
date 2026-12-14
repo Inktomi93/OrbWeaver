@@ -1606,16 +1606,9 @@ class Builder {
     const state = this.#state;
     for (const facts of sites.classes) {
       this.#classes.set(facts.key, facts);
-      if (facts.heritage.length > 0) {
-        yield* this.#dispatchOf(yield* typesAtOf(state.world, facts.heritage), facts, "instance");
-        const bases = yield* typesAtOf(
-          state.world,
-          facts.bases.map(({ expression }) => expression),
-        );
-        yield* this.#dispatchOf(bases, facts, "static");
-        yield* this.#dispatchOf((yield* allOf(bases.map((base) => this.#staticSides(base)))).flat(), facts, "static");
-      }
     }
+    // every class with heritage dispatches together: in turn, a file's rounds would grow with its classes
+    yield* allOf(sites.classes.filter(({ heritage }) => heritage.length > 0).map((facts) => this.#heritageOf(facts)));
     const slots = yield* state.contextualTypesOf(sites.newExpressions);
     const targets = yield* state.declarationsOf(
       yield* symbolsAtOf(
@@ -1630,6 +1623,19 @@ class Builder {
         }
       }
     };
+  }
+
+  // A class's members filled through its heritage: the instance side's types, the bases' constructors and the library
+  // interfaces that type a base's static side.
+  *#heritageOf(facts: ClassFacts): APIRequestGenerator<void> {
+    const state = this.#state;
+    yield* this.#dispatchOf(yield* typesAtOf(state.world, facts.heritage), facts, "instance");
+    const bases = yield* typesAtOf(
+      state.world,
+      facts.bases.map(({ expression }) => expression),
+    );
+    yield* this.#dispatchOf(bases, facts, "static");
+    yield* this.#dispatchOf((yield* allOf(bases.map((base) => this.#staticSides(base)))).flat(), facts, "static");
   }
 
   // The library interfaces that type a library class's static side: each one in the class's own declaration file with a

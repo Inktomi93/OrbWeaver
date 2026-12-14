@@ -11,6 +11,7 @@ import type { APIRequestGenerator } from "@typescript/native/sync";
 import { vi } from "vitest";
 import { ASK_KINDS } from "../../../tooling/src/unwired/graph/dom.ts";
 import { HEARTBEAT_MS } from "../../../tooling/src/unwired/graph/options.ts";
+import { OPEN_PASSES, PassSpans } from "../../../tooling/src/unwired/graph/pass-watch.ts";
 import { RunWatch, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
 import { domGraph, runUnwired } from "../../../tooling/src/unwired/index.ts";
 import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
@@ -109,6 +110,36 @@ test("a batch that only hits the world's memo still beats, from its step count, 
     return { rounds: world.stats.rounds - rounds, beat: lines.some((line) => line.startsWith(`${WATCH} heartbeat phase=${phase}`)) };
   };
   expect({ merged: beats(merged, "walk"), beside: beats(beside, "apart") }).toEqual({ merged: { rounds: 0, beat: true }, beside: { rounds: 0, beat: true } });
+});
+
+// A run killed mid-walk shows what it was doing: each beat names the passes open now, and each outermost pass logs its
+// end line with the process memory and its change over the pass as soon as it ends.
+test("a beat names the open passes, and an outermost pass logs its memory as it ends", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(hookedLensTree(0));
+  using world = NativeWorld.open(root, WORLD);
+  const lines: string[] = [];
+  using watch = new RunWatch((line) => lines.push(line), { cpuDir: null, gcDir: null, reportDir: root, heartbeatMs: 1, compilerCpu: NO_COMPILER });
+  watch.attach(world);
+  const spans = new PassSpans(
+    () => world,
+    (line) => lines.push(line),
+  );
+  const [file] = world.files;
+  if (file === undefined) {
+    throw new Error("the planted world holds no file");
+  }
+  function* asked(): APIRequestGenerator<number> {
+    let hits = 0;
+    for (; hits < MEMO_HITS; hits += 1) {
+      yield* world.checker.getTypeAtLocation.gen(file);
+    }
+    return hits;
+  }
+  watch.phase("walk", () => spans.pass("outer", () => spans.pass("inner", () => world.batch([asked()]))), 0);
+  expect(nonEmpty(lines.filter((line) => line.startsWith(`${WATCH} heartbeat`))).some((line) => line.includes(` ${OPEN_PASSES}=outer>inner`))).toBe(true);
+  const ends = lines.filter((line) => line.startsWith(`${WATCH} pass-end`));
+  expect(ends.map((line) => line.split(" ")[2])).toEqual(["outer"]);
+  expect(ends[0]).toMatch(/ rss=\d+MB\([+-]\d+\) heap=\d+MB\([+-]\d+\) external=\d+MB\([+-]\d+\) array-buffers=\d+MB\([+-]\d+\)$/u);
 });
 
 // A SIGUSR2 mid-run writes the profiles so far and goes on: the compiler's profile is handed over and started again, so
