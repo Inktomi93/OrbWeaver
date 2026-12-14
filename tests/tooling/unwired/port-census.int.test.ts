@@ -574,7 +574,7 @@ const deckTarget = (targets: readonly PortTarget[]): PortTarget | undefined =>
 
 test("a forgotten door export is spelled as the import policy spells the door's import", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(DOOR_TREE);
-  const target = deckTarget(portCensus(root, () => undefined).targets);
+  const target = deckTarget((await loadedPortCensus(root, () => undefined)).targets);
   expect({ kind: target?.kind, exports: target?.exports }).toEqual({
     kind: "forgotten-door-export",
     exports: [{ file: "packages/client/src/index.ts", name: "ParamsDeckProps", from: "#features/preset" }],
@@ -583,7 +583,7 @@ test("a forgotten door export is spelled as the import policy spells the door's 
 
 test("a forgotten door export no front door carries keeps no export and says why", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree({ ...DOOR_TREE, [`${CLIENT}/index.ts`]: "export {};" });
-  const target = deckTarget(portCensus(root, () => undefined).targets);
+  const target = deckTarget((await loadedPortCensus(root, () => undefined)).targets);
   expect({ kind: target?.kind, exports: target?.exports, note: target?.note }).toEqual({
     kind: "forgotten-door-export",
     exports: [],

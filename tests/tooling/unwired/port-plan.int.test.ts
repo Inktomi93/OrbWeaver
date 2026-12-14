@@ -158,7 +158,7 @@ test("a same-area derive two directories below its owner imports it by the polic
       "export const deep: DeepPort = { revokeAll: sessions.revokeAll };",
     ].join("\n"),
   });
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   expect(targets.filter((target) => target.file === deep && target.members.includes("revokeAll")).map(({ imports }) => imports)).toEqual([
     [{ name: "SessionsService", from: "#src/domain/sessions/contract/service.ts" }],
   ]);
