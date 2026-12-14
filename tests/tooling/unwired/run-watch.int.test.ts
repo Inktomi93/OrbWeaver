@@ -9,7 +9,7 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { vi } from "vitest";
-import { ASK_KINDS } from "../../../tooling/src/unwired/graph/dom.ts";
+import { ASK_KINDS, HELD_PASSES } from "../../../tooling/src/unwired/graph/dom.ts";
 import { HEARTBEAT_MS } from "../../../tooling/src/unwired/graph/options.ts";
 import { RunWatch, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
 import { domGraph, runUnwired } from "../../../tooling/src/unwired/index.ts";
@@ -27,7 +27,14 @@ test("a profiled scan logs its phases and itself, and records its steps and comp
   const lines: string[] = [];
   const dom = await domGraph(await plantedTree(hookedLensTree(0)), (line) => lines.push(line), PROFILED(join(scratch, "profile")));
   const starts = lines.filter((line) => line.includes(" start ")).map((line) => line.split(" ").slice(0, 3).join(" "));
-  expect(starts).toEqual([`${WATCH} scan build`, `${WATCH} phase open`, `${WATCH} phase walk`, `${WATCH} scan dom`, `${WATCH} phase analyse`]);
+  expect(starts).toEqual([
+    `${WATCH} scan build`,
+    `${WATCH} phase open`,
+    `${WATCH} phase walk`,
+    `${WATCH} scan dom`,
+    `${WATCH} phase analyse`,
+    ...[HELD_PASSES.names, HELD_PASSES.testIds, HELD_PASSES.typed].map((pass) => `${WATCH} phase ${pass}`),
+  ]);
   expect(lines.filter((line) => line.startsWith(`${WATCH} phase walk end`))).toEqual([expect.stringMatching(/compiler requests=\d+ .* program nodes=\d+/u)]);
   // the held names are followed when the dom scan first reads the walk's hooks, so the scan carries their steps
   expect(dom.session.scans.map(({ name, steps, compiler }) => ({ name, held: steps["held steps"], compiler: (compiler?.requests ?? 0) > 0 }))).toEqual([
@@ -47,7 +54,7 @@ test("an unprofiled scan still records its cost, with no compiler totals", { tim
 
 // The compiler API is synchronous, so a world batch runs no timer: the heartbeat beats from inside the batch's rounds,
 // and writes Node's CPU profile so far, so a run killed mid-batch has it on disk. The dom scan's analyse phase is the
-// held-name follow, one world batch.
+// held-name follow, whose first pass is one world batch the heartbeat names with each ask's steps.
 test("--heartbeat beats inside the dom scan's synchronous batch and leaves the CPU profile on disk", { timeout: 120_000 }, async ({ plantedTree, scratch }) => {
   const root = await plantedTree(hookedLensTree(0));
   const out = join(scratch, "dom.json");
@@ -62,8 +69,8 @@ test("--heartbeat beats inside the dom scan's synchronous batch and leaves the C
     write.mockRestore();
   }
   const lines = written.split("\n");
-  const beats = lines.filter((line) => line.startsWith(`${WATCH} heartbeat phase=analyse scan=dom`));
-  expect(nonEmpty(beats).every((line) => / rounds=\d+ .* held steps=\d+/u.test(line))).toBe(true);
+  const beats = lines.filter((line) => line.startsWith(`${WATCH} heartbeat phase=${HELD_PASSES.names} scan=dom`));
+  expect(nonEmpty(beats).every((line) => / rounds=\d+ .* held steps=\d+ held asks=\d+ held steps\/ask=\d+ held most=\d+/u.test(line))).toBe(true);
   await expect(async () => await runUnwired(["graph-dom", `--root=${root}`, "--heartbeat=0"])).rejects.toThrow("--heartbeat=0: expected a positive");
   // one part on disk however many beats wrote one, and a summary that folds them all
   const dir = join(scratch, "dom.profile");
@@ -181,9 +188,9 @@ test("a profiled dom scan measures its held-name asks by kind, and computes each
   expect({ steps: dom.counts.steps, most: Math.max(...nonEmpty(held?.top ?? []).map(({ steps }) => steps)) }).toEqual({ steps: HOOK_LEVELS * 2 - 1, most: 2 });
 });
 
-// Inside the cycle each answer leaned on the frame that cut it, outside its own: those answers are partial, kept for
-// their ask alone.
-test("a held name handed around a cycle leaves answers that lean on an outer frame", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
+// The answers inside the cycle read each other, so they settle together in rounds: every computation of them is partial,
+// and the rest settle alone.
+test("a held name handed around a cycle settles its answers together, in rounds", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
   const dom = await domGraph(await plantedTree(cycledLensTree()), () => undefined, PROFILED(join(scratch, "cycle")));
   expect(dom.held?.cuts).toBeGreaterThan(0);
   expect(dom.held?.partial).toBeGreaterThan(0);
