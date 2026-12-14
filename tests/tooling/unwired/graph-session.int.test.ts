@@ -10,17 +10,22 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import type { MemoryPeaks, NodeHeapProfile } from "../../../tooling/src/unwired/graph/profile.ts";
+import { coupledSitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
 import { MEMORY_AT_FAILURE, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
-import type { Ablation, GraphOptions, GraphScan, WithSession } from "../../../tooling/src/unwired/index.ts";
+import type { Ablation, GraphOptions, GraphScan, GraphSessionReport, WithSession } from "../../../tooling/src/unwired/index.ts";
 import {
   ABLATIONS,
+  allGraph,
   COMPILER_CHANNEL,
+  censusGraph,
   compilerStartOf,
   FRESH_BUILD,
   GRAPH_DUMP_FORMAT,
   PROFILE_PHASES,
+  queryGraph,
   scanGraph,
   trialGraph,
+  verifyGraph,
 } from "../../../tooling/src/unwired/index.ts";
 import { MERGED_CONFIG } from "../../../tooling/src/unwired/worlds.ts";
 import {
@@ -128,6 +133,47 @@ test("a dumped graph read back analyses to the fresh build's buckets; a dump in 
   const stale = join(scratch, "stale.dump");
   writeFileSync(stale, serialize({ ...deserialize(readFileSync(dump)), format: GRAPH_DUMP_FORMAT + 1 }));
   await expect(scanGraph(root, quiet, options({ from: stale }))).rejects.toThrow(String(GRAPH_DUMP_FORMAT + 1));
+});
+
+// The side verbs read the graph `all --dump` built instead of building their own: each answers as its fresh build does,
+// spending no build round, and a dump whose build kept fewer role sites than a verb reads is refused by name.
+test("census, verify, trial, the coupled site plan and a query answer from an all dump as from a fresh build, with no build round", {
+  timeout: 240_000,
+}, async ({ plantedTree, scratch }) => {
+  const root = await plantedTree(graphTree({ [FILE]: SESSION, [OTHER]: OTHER_SOURCE }));
+  const dump = join(scratch, "all.dump");
+  await allGraph({ root, ledger: [], log: quiet }, ["graph"], { dump });
+  const sides = async (
+    from: string | null,
+  ): Promise<readonly { readonly answer: unknown; readonly found: boolean; readonly session: GraphSessionReport }[]> => {
+    const asked = options({ from });
+    const census = await censusGraph(root, { sample: null }, quiet, asked);
+    const verify = await verifyGraph(root, { bucket: "member-write-only", sample: null }, quiet, asked);
+    const trial = await trialGraph(root, { buckets: ["member-write-only"], limit: null }, quiet, asked);
+    const ask = { root, symbols: [`${OTHER}#Note`], types: [], files: null, inScope: [], check: null, trial: null, reconcile: null, provenance: null };
+    const coupled = await coupledSitesGraph(root, ask, quiet, asked);
+    const queried = await queryGraph(root, { query: "users", names: ["Note.text"] }, quiet, asked);
+    return [
+      { answer: [census.members, census.sites, census.gaps], found: census.members.asked > 0, session: census.session },
+      { answer: verify.verification, found: verify.verification.total > 0, session: verify.session },
+      { answer: trial.trials, found: trial.trials.length > 0, session: trial.session },
+      { answer: coupled.targets, found: coupled.targets.some(({ sites }) => sites.length > 0), session: coupled.session },
+      { answer: queried.answers, found: queried.answers.some(({ starts }) => starts.length > 0), session: queried.session },
+    ];
+  };
+  const fresh = await sides(null);
+  // each verb answers something: the census asks members, verify and the trial take Note.text, the plan places Note,
+  // and the query finds Note.text
+  expect(fresh.map(({ found }) => found)).toEqual([true, true, true, true, true]);
+  const read = await sides(dump);
+  expect(read.map(({ answer }) => answer)).toEqual(fresh.map(({ answer }) => answer));
+  expect(read.map(({ session }) => session.buildStats.rounds)).toEqual([0, 0, 0, 0, 0]);
+  // the control: each fresh build asks the compiler in rounds of its own
+  expect(nonEmpty(fresh).filter(({ session }) => session.buildStats.rounds === 0)).toEqual([]);
+  // a build for the params lens alone keeps only its homes' sites, and no member's, which the census reads
+  const memberless = join(scratch, "params.dump");
+  await allGraph({ root, ledger: [], log: quiet }, ["params"], { dump: memberless });
+  await expect(censusGraph(root, { sample: null }, quiet, options({ from: memberless }))).rejects.toThrow("did not keep every production member's sites");
 });
 
 test("why names the site that gave each role to the asked member and to no other", { timeout: 120_000 }, async ({ plantedTree }) => {
@@ -446,7 +492,8 @@ test("a compiler that dies mid-run by SIGKILL leaves the run's own error thrown 
 });
 
 test("the graph verbs refuse a build's options and a compiler profile on a dump before any world loads", { timeout: 120_000 }, async ({ runCli, scratch }) => {
-  const onDump = (flag: string): ReturnType<typeof runCli> => runCli("unwired", ["graph", `--root=${scratch}`, `--from=${join(scratch, "graph.dump")}`, flag]);
+  const onDump = (flag: string): ReturnType<typeof runCli> =>
+    runCli("unwired", ["all", "--lenses=graph", `--root=${scratch}`, `--from=${join(scratch, "graph.dump")}`, flag]);
   for (const [flag, reason] of [
     ["--ablate=escape", "--ablate act on a build"],
     ["--profile=heap", "--profile=heap profiles the compiler's build"],

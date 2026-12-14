@@ -46,7 +46,7 @@ import type { CssReport } from "./css.ts";
 import { cssPass } from "./css.ts";
 import type { DomReport } from "./dom.ts";
 import { attributeReads, DOM_WALK, domPass } from "./dom.ts";
-import type { DumpStamp } from "./dump.ts";
+import type { DumpStamp, KeptSites } from "./dump.ts";
 import { readDump, writeDump } from "./dump.ts";
 import type { FieldsReport } from "./fields.ts";
 import { fieldsOf } from "./fields.ts";
@@ -78,7 +78,6 @@ import type { ShapesReport } from "./shapes.ts";
 import { SHAPES_WALK, shapesPass } from "./shapes.ts";
 import type { SitesAsk, SitesReport } from "./site-plan.ts";
 import { sitesPass, withProvenance } from "./site-plan.ts";
-import type { BuildSession } from "./state.ts";
 import { productReader } from "./state.ts";
 import type { TrialBucket, TrialLedger, TrialReport } from "./trial.ts";
 import { runTrials } from "./trial.ts";
@@ -494,7 +493,7 @@ class Session implements Disposable, AsyncDisposable {
   }
 
   #read(path: string): GraphSource {
-    const { graph, stamp } = readDump(path);
+    const { graph, stamp } = readDump(path, this.#sites);
     if (this.#walks.length > 0) {
       this.#walkAlone(this.world());
     }
@@ -520,7 +519,7 @@ class Session implements Disposable, AsyncDisposable {
       }),
     );
     await this.#saveHeap(heap, world);
-    const dumped = options.dump === null ? null : writeDump(options.dump, this.#root, graph, new Date());
+    const dumped = options.dump === null ? null : writeDump(options.dump, this.#root, graph, { at: new Date(), sites: this.#sites });
     return { graph, why, dumped, from: null };
   }
 
@@ -601,9 +600,7 @@ class Session implements Disposable, AsyncDisposable {
   }
 }
 
-// Which role sites a build keeps: every site of a declaration under a prefix, and every production member's; and the
-// homes whose own sites only declare.
-type SitePlan = Pick<BuildSession, "siteFiles" | "memberSites" | "declaringHomes">;
+type SitePlan = KeptSites;
 
 // What a session builds under: its options, the role sites it keeps and the walks its lenses ride.
 interface SessionPlan extends SitePlan {
@@ -951,18 +948,23 @@ function lensSteps<L extends LensName>(name: L, work: WorldWork, graph: GraphLen
 // A stepped lens's share as a lens cost.
 const shareCost = ({ steps, requests, sent, memoHits, ms }: ShareCost): LensCost => ({ batches: 1, rounds: steps, sent, memoHits, ms, requests });
 
-/** Build the graph once with every asked lens's sites kept, then run each lens over that one session's state. When no
+/** Whether the lens reads a built graph; the others read the merged program alone. */
+export const readsGraph = (name: LensName): boolean => LENS[name].graph;
+
+/** Build the graph once with every asked lens's sites kept, or read it from `options.from`, then run each lens over that
+ *  one session's state; the member rows are judged over the whole build and reported under `options.files`. When no
  *  asked lens reads the graph, the session reads the merged program alone and builds none. */
-export function allGraph(ask: LensAsk, names: readonly LensName[], options: Pick<GraphOptions, "profile"> = FRESH_BUILD): Promise<WithSession<AllReport>> {
+export function allGraph(ask: LensAsk, names: readonly LensName[], options: Partial<GraphOptions> = FRESH_BUILD): Promise<WithSession<AllReport>> {
   const asked = LENSES.filter((name) => names.includes(name));
   const lenses = asked.map((name): Lens<unknown> => LENS[name]);
   const walks = [...new Set(lenses.flatMap((lens) => lens.walks ?? []))];
   const context = contextOf(ask);
+  const built: GraphOptions = { ...FRESH_BUILD, ...options };
   if (lenses.every((lens) => !lens.graph)) {
-    return worldSession(ask.root, ask.log, { profile: options.profile, walks }, (work) => lensesOver(asked, work, null, context));
+    return worldSession(ask.root, ask.log, { profile: built.profile, heartbeatMs: built.heartbeatMs, walks }, (work) => lensesOver(asked, work, null, context));
   }
-  return session(ask.root, ask.log, { options: { ...FRESH_BUILD, profile: options.profile }, ...sitesOf(lenses), walks }, (work) =>
-    lensesOver(asked, work, lensWork(ask.root, work, { rulings: { ledger: ask.ledger }, scope: null, plugins: context.plugins }), context),
+  return session(ask.root, ask.log, { options: built, ...sitesOf(lenses), walks }, (work) =>
+    lensesOver(asked, work, lensWork(ask.root, work, { rulings: { ledger: ask.ledger }, scope: built.files, plugins: context.plugins }), context),
   );
 }
 
@@ -1104,16 +1106,16 @@ export function trialGraph(
   });
 }
 
-/** Build and analyse the graph with every product member's role sites kept, then count the compiler's references to
- *  each product member, or to an even sample of them, by the context each sits in and the role the graph gave it
- *  (./census.ts). The role sites come from this session's own build, so it takes no `from`. */
+/** Build and analyse the graph with every product member's role sites kept, or read a dump that kept them, then count
+ *  the compiler's references to each product member, or to an even sample of them, by the context each sits in and the
+ *  role the graph gave it (./census.ts). */
 export function censusGraph(
   root: string,
   ask: { readonly sample: number | null },
   log: GraphLog,
-  options: Omit<GraphOptions, "from"> = FRESH_BUILD,
+  options: GraphOptions = FRESH_BUILD,
 ): Promise<WithSession<CensusReport>> {
-  return session(root, log, { options: { ...options, from: null }, ...MEMBER_SITES }, (work) => {
+  return session(root, log, { options, ...MEMBER_SITES }, (work) => {
     const analysis = work.time("analyse", () => analyse(work.graph, work.carried));
     return work.time("verify", () => censusPass(work.graph, work.world(), { analysis, sample: ask.sample }, log));
   });
@@ -1148,9 +1150,15 @@ export function sitesGraph(root: string, ask: SitesAsk, log: GraphLog, options: 
   );
 }
 
-/** Build the graph, then plan the sites of each asked symbol and type with the declarations the graph ties each to
- *  (./coupled.ts). The closure reads relations across the whole tree, so the build walks all of it. */
-export function coupledSitesGraph(root: string, ask: SitesAsk, log: GraphLog, options: WorldOptions = FRESH_BUILD): Promise<WithSession<SitesReport>> {
+/** Build the graph, or read it from `options.from`, then plan the sites of each asked symbol and type with the
+ *  declarations the graph ties each to (./coupled.ts). The closure reads relations across the whole tree, so the build
+ *  walks all of it. */
+export function coupledSitesGraph(
+  root: string,
+  ask: SitesAsk,
+  log: GraphLog,
+  options: WorldOptions & Partial<Pick<GraphOptions, "from">> = FRESH_BUILD,
+): Promise<WithSession<SitesReport>> {
   return session(root, log, { options: { ...FRESH_BUILD, ...options }, ...NO_SITES }, ({ graph, world, time }) =>
     withProvenance(
       world(),

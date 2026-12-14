@@ -267,9 +267,13 @@ test("a lost key set is followed to the tree's spelling or to the library that s
   expect(await users("DEFAULTS")).toContain(`${hops}:${lineOf("fromSpread")} fromSpread`);
 });
 
-test("a query verb with no name to ask about is refused before any world loads", { timeout: 120_000 }, async ({ runCli, scratch }) => {
-  await expect(await runCli("unwired", ["graph-why", `--root=${scratch}`])).toExitWith(EXIT.misuse);
-  await expect(await runCli("unwired", ["graph", "base", `--root=${scratch}`])).toExitWith(EXIT.misuse);
+test("graph-query with no name to ask about, or no query, is refused before any world loads", { timeout: 120_000 }, async ({ runCli, scratch }) => {
+  const nameless = await runCli("unwired", ["graph-query", "why", `--root=${scratch}`]);
+  await expect(nameless).toExitWith(EXIT.misuse);
+  expect(nameless.stderr).toContain(`graph-query needs a query (${QUERIES.join(", ")}) and a name to ask about`);
+  const unasked = await runCli("unwired", ["graph-query", "base", "f", `--root=${scratch}`]);
+  await expect(unasked).toExitWith(EXIT.misuse);
+  expect(unasked.stderr).toContain(`base: not a query; graph-query asks one of ${QUERIES.join(", ")}`);
 });
 
 // A chain twice as deep as any walk cap the prototype had: the walks run until their seen-set is spent.

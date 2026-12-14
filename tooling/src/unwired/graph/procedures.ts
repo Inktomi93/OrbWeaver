@@ -97,7 +97,7 @@ export const outsideCallers = (ledger: Ledger): readonly OutsideCaller[] =>
 const PROCEDURE_LIMITS: readonly string[] = [
   "A procedure reached through a computed key (trpc[name]) is not placed; a key the resolver cannot place reaches no procedure.",
   "A procedure value read whole (stored, passed on, destructured) counts as called; a queryKey, queryFilter or mutationKey alone does not.",
-  "A proxy read the graph's origin walk cannot place is a lost read of the graph (pnpm unwired graph --explain-lost) and reaches no procedure.",
+  "A proxy read the graph's origin walk cannot place is a lost read of the graph (pnpm unwired all --lenses=graph --explain-lost) and reaches no procedure.",
   "A URL counts where a platform request takes it, or where an in-tree URL builder's value reaches a URL slot (a request's URL, the URL constructor, an href, src or action write, a router's to) or a response the server sends. The value is followed through templates, concatenations and branches, builders, variables, in-tree parameters, returns and in-tree members or props; a URL in a Map or an array, or built by a function passed as a value, is not followed.",
   "A product file outside snap whose own world loads no DOM library sends no request to our routes: its fetch is outbound. A URL builder's call in that file counts only in a response it sends (c.json, c.redirect).",
   "A URL part the checker gives no literal type is one wildcard segment; a caller whose URL starts with a wildcard is unplaced and listed, never matched.",

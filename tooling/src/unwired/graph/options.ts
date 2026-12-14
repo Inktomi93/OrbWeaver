@@ -1,6 +1,6 @@
 // The options of one graph session, parsed once by the `pnpm unwired` graph verbs (tooling/src/unwired/run.ts) and
 // threaded whole through the build, the analysis and the report. An ablated run's buckets are not the tree's: every
-// report names the ablations it ran under. The `--profile` reader is shared with `pnpm brand-flow`.
+// report names the ablations it ran under.
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { UsageError } from "../../floor/cli/run-tool.ts";
 import type { WalkScope } from "../files-scope.ts";

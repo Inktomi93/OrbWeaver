@@ -1,4 +1,4 @@
-// `pnpm unwired codes`: each error and refusal code of a closed code vocabulary in `packages/contracts`, with the sites that
+// The `codes` lens of `pnpm unwired all`: each error and refusal code of a closed code vocabulary in `packages/contracts`, with the sites that
 // throw or build it, where it crosses the wire, and the client branches that name it, read off the graph session's one
 // merged program (D357). A vocabulary is one of codes when production hands a member to the code parameter the transport
 // reads onto `data.reason`, or when a refusal field of a tRPC procedure's answer or an HTTP route's JSON body is typed by

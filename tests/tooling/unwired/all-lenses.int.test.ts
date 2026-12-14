@@ -7,7 +7,6 @@ import { join } from "node:path";
 import process from "node:process";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { z } from "zod";
-import { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, runBrandFlow } from "../../../tooling/src/brand-flow/index.ts";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import type { LensName } from "../../../tooling/src/unwired/index.ts";
 import { allGraph, codesGraph, cssGraph, domGraph, LENSES, runUnwired, scanGraph, trialGraph } from "../../../tooling/src/unwired/index.ts";
@@ -71,25 +70,33 @@ test("`all --lenses` runs exactly the asked lenses and writes each one's report"
   expect(await runUnwired(["all", "--lenses=shapes", `--root=${root}`, `--out-dir=${outDir}`])).toBe(0);
   expect([existsSync(join(outDir, "shapes.json")), existsSync(join(outDir, "contracts-function-moves.json"))]).toEqual([true, true]);
   expect(existsSync(join(root, "reports/unwired/shapes.json"))).toBe(false);
-  for (const verb of ["scan", "fields", "params", "unions", "shapes", "procedures", "columns"]) {
+  for (const verb of [
+    "scan",
+    "fields",
+    "params",
+    "unions",
+    "shapes",
+    "procedures",
+    "columns",
+    "graph",
+    "codes",
+    "css",
+    "dom",
+    "graph-css",
+    "graph-dom",
+    "graph-why",
+    "graph-users",
+    "graph-impact",
+    "graph-reach",
+  ]) {
     await expect(async () => await runUnwired([verb, `--root=${root}`]), verb).rejects.toThrow(`${verb}: unknown argument`);
   }
   await expect(async () => await runUnwired([`--root=${root}`])).rejects.toThrow("unknown argument");
 });
 
-// The brand-flow reports `all` writes from its shared build are the ones `pnpm brand-flow` writes from its own, file for
-// file; one brand lens without the other writes no half report.
-test("`all` writes the brand-flow reports as `pnpm brand-flow` writes them", { timeout: 300_000 }, async ({ plantedTree }) => {
+// One brand lens without the other writes no half report.
+test("`all` refuses one brand lens without the other", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(LENS_TREE);
-  const files = ["brand-flow.json", "optional-summary.json", "brand-flow.md"];
-  const written = (): readonly string[] => files.map((file) => readFileSync(join(root, BRAND_FLOW_OUT, file), "utf8"));
-  expect(await runUnwired(["all", `--lenses=columns,${BRAND_FLOW_LENSES.join(",")}`, `--root=${root}`])).toBe(0);
-  const shared = written();
-  expect(await runBrandFlow([`--root=${root}`])).toBe(0);
-  expect(shared).toEqual(written());
-  // the control: the report carries the planted widen and an optional pair
-  expect(shared[0]).toContain('"plain(chatId)"');
-  expect(z.object({ pairs: z.number() }).parse(JSON.parse(shared[1] ?? "")).pairs).toBeGreaterThan(0);
   await expect(async () => await runUnwired(["all", "--lenses=brand-flow", `--root=${root}`])).rejects.toThrow("--lenses=brand-flow");
 });
 
