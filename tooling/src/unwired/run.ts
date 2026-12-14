@@ -20,7 +20,7 @@
 //   report under the state directory by commit, outside the repository, so `diff` compares two commits' runs and
 //   `review` prints what is left to judge.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import process from "node:process";
@@ -91,7 +91,7 @@ import { FileLedger } from "./graph/trial-ledger.ts";
 import { VERDICTS } from "./graph/verify.ts";
 import type { WorldsCheck } from "./graph/worlds-check.ts";
 import { checkWorldsWatched } from "./graph/worlds-check.ts";
-import type { DeliberateMark, Ledger, LedgerSplit, RecordedRow, Rejudge, RowScan } from "./ledger.ts";
+import type { DeliberateMark, Ledger, LedgerSplit, RecordedRow, Rejudge, RowScan, Seen } from "./ledger.ts";
 import { coverOf, holdsLedger, identityOf, isCoverEntry, LEDGER_FILE, LEDGER_SCANS, readLedger, recordRun, seenAt, splitRows, writeLedger } from "./ledger.ts";
 import type { ConsumerReport, CoverRun } from "./ledger-covers.ts";
 import { excusedNothing, staleCovers } from "./ledger-covers.ts";
@@ -180,6 +180,8 @@ interface ScanOptions {
 /** Under `all`: the one session's lens reports, and the ledger rows each verb's run defers to the one ledger write. */
 interface SharedRun {
   readonly all: WithSession<AllReport>;
+  /** The tree the one build read. */
+  readonly start: RunStart;
   readonly stamps: FamilyRows[];
 }
 
@@ -635,7 +637,14 @@ const stateDir = (): string => join(processEnvValue(STATE_HOME) ?? join(homedir(
 const storedRunSchema = z
   .object({
     run: z
-      .object({ commit: z.string(), date: z.string(), whole: z.boolean(), checkout: z.string().optional(), dirty: z.string().nullable().optional() })
+      .object({
+        commit: z.string(),
+        date: z.string(),
+        whole: z.boolean(),
+        checkout: z.string().optional(),
+        dirty: z.string().nullable().optional(),
+        moved: z.boolean().optional(),
+      })
       .strip(),
     ledgerRows: z.array(
       z.object({ scan: z.enum(LEDGER_SCANS), complete: z.boolean(), rows: z.array(z.object({ key: z.string(), kind: z.string() }).strip()) }).strip(),
@@ -643,35 +652,61 @@ const storedRunSchema = z
   })
   .strip();
 
-// After a run at a commit: keep its report under the commit, and on a whole-tree run over a tree that holds a ledger,
-// record its rows there. A run outside any commit keeps nothing: no commit names it.
+// The tree a run read, taken before it builds: its commit, its checkout, and the hash of its uncommitted changes. A run
+// files and stamps by this, never by the tree at its end.
+interface RunStart {
+  readonly seen: Seen | null;
+  readonly checkout: string;
+  readonly dirty: string | null;
+}
+
+function runStart(root: string): RunStart {
+  const seen = seenAt(root);
+  const checkout = checkoutOf(root);
+  return { seen, checkout, dirty: seen === null ? null : dirtyHash(root, checkout) };
+}
+
+// The tree a verb's run starts from: under `all`, the tree its one build read.
+const startOf = (root: string, shared: SharedRun | undefined): RunStart => shared?.start ?? runStart(root);
+
+// Whether the tree moved while the run read it: a commit landed, or the uncommitted changes differ from the start's.
+function movedSince(root: string, start: RunStart): boolean {
+  const now = runStart(root);
+  return now.seen?.commit !== start.seen?.commit || now.dirty !== start.dirty;
+}
+
+// After a run at a commit: keep its report under the commit it started at, and on a whole-tree run over a clean tree
+// that holds a ledger, record its rows there. A run outside any commit keeps nothing: no commit names it.
 interface KeptRun {
   readonly root: string;
   readonly verb: string;
   readonly body: object;
   readonly families: readonly FamilyRows[];
   readonly whole: boolean;
+  readonly start: RunStart;
   /** The `--files` prefixes a filtered view kept its rows under; its build walked the whole tree. */
   readonly filteredTo?: WalkScope;
   /** Under `all`, where each verb's ledger rows wait for the one ledger write. */
   readonly stamps?: FamilyRows[];
 }
 
-function keepRun({ root, verb, body, families, whole, filteredTo = null, stamps }: KeptRun): void {
-  const seen = seenAt(root);
+function keepRun({ root, verb, body, families, whole, start, filteredTo = null, stamps }: KeptRun): void {
+  const { seen, checkout, dirty } = start;
   if (seen === null) {
     return;
   }
-  const checkout = checkoutOf(root);
-  const dirty = dirtyHash(root, checkout);
+  const moved = movedSince(root, start);
+  if (moved) {
+    log(`the tree changed while the run read it: kept as no commit's own run, and the ledger is not stamped`);
+  }
   const kept = writeAt(join(stateDir(), storeKey(seen.commit, dirty), `${verb}${whole ? "" : SCOPED_SUFFIX}${JSON_FILE}`), {
     ...body,
-    run: { ...seen, whole, filteredTo, checkout, dirty },
+    run: { ...seen, whole, filteredTo, checkout, dirty, moved },
     ledgerRows: families,
   });
   log(`run kept at ${kept}`);
   if (stamps === undefined) {
-    stampLedger(root, families, whole);
+    stampLedger(root, families, { whole, start });
   } else {
     stamps.push(...families);
   }
@@ -684,7 +719,8 @@ const DIRTY_SEPARATOR = "+";
 const DIRTY_HASH_LENGTH = 16;
 
 // A hash of the checkout's uncommitted changes, tracked and untracked, or null on a clean tree. The ledger a run itself
-// writes is left out: stamping it must not make the next run dirty.
+// writes is left out: stamping it must not make the next run dirty. An untracked symlink hashes as its target's path,
+// which may dangle, and an untracked directory (a nested repository) as its name alone.
 function dirtyHash(root: string, checkout: string): string | null {
   const ledger = `:(exclude)${relative(checkout, join(root, LEDGER_FILE))}`;
   const status = execGit(checkout, ["status", "--porcelain", "-z", "--untracked-files=all", "--", ".", ledger]);
@@ -695,16 +731,23 @@ function dirtyHash(root: string, checkout: string): string | null {
   for (const file of execGit(checkout, ["ls-files", "--others", "--exclude-standard", "-z", "--", ".", ledger])
     .split("\0")
     .filter((name) => name !== "")) {
-    hash.update(`\0${file}\0`).update(readFileSync(join(checkout, file)));
+    const path = join(checkout, file);
+    const entry = lstatSync(path);
+    hash.update(`\0${file}\0`);
+    if (entry.isSymbolicLink()) {
+      hash.update(readlinkSync(path));
+    } else if (entry.isFile()) {
+      hash.update(readFileSync(path));
+    }
   }
   return hash.digest("hex").slice(0, DIRTY_HASH_LENGTH);
 }
 
-// A whole-tree run on a clean tree that holds a ledger records each family's rows there, in one write. A filtered, dumped,
-// ablated or dirty-tree run leaves the ledger byte for byte.
-function stampLedger(root: string, families: readonly FamilyRows[], whole: boolean): void {
-  const seen = seenAt(root);
-  if (seen === null || !(whole && holdsLedger(root)) || dirtyHash(root, checkoutOf(root)) !== null) {
+// A whole-tree run on a tree that held a ledger, was clean when the run started and did not change while it ran records
+// each family's rows there, in one write. A filtered, dumped, ablated, dirty or moved run leaves the ledger byte for byte.
+function stampLedger(root: string, families: readonly FamilyRows[], { whole, start }: { readonly whole: boolean; readonly start: RunStart }): void {
+  const { seen } = start;
+  if (seen === null || !(whole && holdsLedger(root)) || start.dirty !== null || movedSince(root, start)) {
     return;
   }
   let entries = readLedger(root);
@@ -753,10 +796,10 @@ function storedRuns(commit: string): ReadonlyMap<string, z.infer<typeof storedRu
   const runs = readdirSync(dir)
     .filter((name) => name.endsWith(JSON_FILE) && !name.endsWith(`${SCOPED_SUFFIX}${JSON_FILE}`))
     .map((name) => [name, storedRunSchema.parse(JSON.parse(readFileSync(join(dir, name), "utf8")))] as const);
-  const unclean = runs.filter(([, { run }]) => run.checkout === undefined || run.dirty !== null);
+  const unclean = runs.filter(([, { run }]) => run.checkout === undefined || run.dirty !== null || run.moved !== false);
   if (unclean.length > 0) {
     throw new UsageError(
-      `${unclean.map(([name]) => join(dir, name)).join(", ")}: not a clean run of ${commit} (a dirty tree, or no checkout recorded); rerun it on a clean checkout`,
+      `${unclean.map(([name]) => join(dir, name)).join(", ")}: not a clean run of ${commit} (a dirty tree, a tree that changed during the run, or no checkout recorded); rerun it on a clean checkout`,
     );
   }
   return new Map(runs.map(([name, run]) => [basename(name, JSON_FILE), run] as const));
@@ -913,8 +956,8 @@ const WORLD_FLAGS: Readonly<Partial<Record<GraphVerb, ReadonlySet<string>>>> = {
   "graph-dom": new Set(["root", "out", "profile", "from"]),
   [SITES_VERB]: new Set(["root", "out", "profile", FILES_FLAG, ...SITES_FLAGS]),
 };
-// The verbs `--files` scopes: graph-sites walks only those files, and each usage verb reports only the rows whose site
-// falls in them from its whole-tree build. A census and a query answer from the whole build with no per-site rows.
+// The verbs `--files` scopes: graph-sites plans and checks sites only in those files, and each usage verb reports only
+// the rows whose site falls in them from its whole-tree build. A census and a query answer from the whole build with no per-site rows.
 const FILES_VERBS: ReadonlySet<GraphVerb> = new Set<GraphVerb>(["graph", "graph-verify", "graph-css", "codes", SITES_VERB]);
 // The flags a run may repeat; every other flag takes one value.
 const REPEATED_FLAGS: ReadonlySet<string> = new Set(["why", "trace", "ablate", TYPE_FLAG]);
@@ -984,7 +1027,7 @@ function parsed<T>(flag: string, values: readonly string[], read: (value: string
   });
 }
 
-function graphOptions(verb: GraphVerb, flags: ReadonlyMap<string, readonly string[]>, profileDir: string): GraphOptions {
+function graphOptions(flags: ReadonlyMap<string, readonly string[]>, profileDir: string): GraphOptions {
   const from = single(flags, "from");
   const traces = parsed("trace", flags.get("trace") ?? [], traceOf);
   const built = [...BUILD_FLAGS.filter((name) => flags.has(name)), ...traces.filter(({ kind }) => kind !== "verify-chain").map(() => "trace")];
@@ -1001,7 +1044,6 @@ function graphOptions(verb: GraphVerb, flags: ReadonlyMap<string, readonly strin
     profile: kinds === null ? null : { kinds, dir: profileDir },
     why: parsed("why", flags.get("why") ?? [], whyTarget),
     files,
-    walk: verb === SITES_VERB ? files : null,
     traces,
     ablate: new Set(parsed("ablate", flags.get("ablate") ?? [], (value) => oneOf("ablate", value, ABLATIONS))),
     dump: single(flags, "dump"),
@@ -1048,7 +1090,7 @@ function parseGraphArgs(verb: GraphVerb, argv: readonly string[]): GraphArgs {
     reconcile: single(flags, RECONCILE_FLAG),
     explained: single(flags, EXPLAINED_FLAG),
     provenance: provenanceArgs(flags),
-    options: graphOptions(verb, flags, `${at.slice(0, at.length - extname(at).length)}${PROFILE_DIR_SUFFIX}`),
+    options: graphOptions(flags, `${at.slice(0, at.length - extname(at).length)}${PROFILE_DIR_SUFFIX}`),
   };
 }
 
@@ -1180,6 +1222,7 @@ function cssView<R extends CssReport>(report: R, scope: WalkScope): R {
 const wholeGraph = (options: GraphOptions): boolean => options.files === null && options.from === null && options.ablate.size === 0;
 
 async function runGraphCss(args: GraphArgs, shared?: SharedRun): Promise<number> {
+  const start = startOf(args.root, shared);
   const report = cssView(fromShared(shared, "css") ?? (await cssGraph(args.root, log, args.options)), args.options.files);
   const split = splitEntries(args, "css", CSS_BUCKETS, { entries: (bucket) => report.buckets[bucket], rowOf: (entry) => entry });
   const body = { ...report, review: split };
@@ -1200,12 +1243,14 @@ async function runGraphCss(args: GraphArgs, shared?: SharedRun): Promise<number>
     families: [{ scan: "css", complete: true, rows: reviewRows(split) }],
     whole: wholeGraph(args.options),
     filteredTo: args.options.files,
+    start,
     ...deferred(shared),
   });
   return ruledExit(args.root, 0);
 }
 
 async function runGraphDom(args: GraphArgs, shared?: SharedRun): Promise<number> {
+  const start = startOf(args.root, shared);
   const report = fromShared(shared, "dom") ?? (await domGraph(args.root, log, args.options));
   const split = splitEntries(args, "dom", DOM_BUCKETS, { entries: (bucket) => report.buckets[bucket], rowOf: (entry) => report.rows[entry] ?? entry });
   const body = { ...report, review: split };
@@ -1229,6 +1274,7 @@ async function runGraphDom(args: GraphArgs, shared?: SharedRun): Promise<number>
     families: [{ scan: "dom", complete: true, rows: reviewRows(split) }],
     whole: wholeGraph(args.options),
     filteredTo: args.options.files,
+    start,
     ...deferred(shared),
   });
   return ruledExit(args.root, 0);
@@ -1477,6 +1523,7 @@ const MEMBER_BUCKET_SET: ReadonlySet<Bucket> = new Set(MEMBER_BUCKETS);
 const isMemberBucket = (bucket: Bucket): bucket is MemberBucket => MEMBER_BUCKET_SET.has(bucket);
 
 async function runGraphScan(args: GraphArgs, shared?: SharedRun): Promise<number> {
+  const start = startOf(args.root, shared);
   const ledger = readLedger(args.root);
   const graph = fromShared(shared, "graph") ?? (await scanGraph(args.root, log, args.options, { ledger }));
   // The buckets beside the member rows are the `graph` family's rows, each keyed by its line-free row key.
@@ -1543,11 +1590,12 @@ async function runGraphScan(args: GraphArgs, shared?: SharedRun): Promise<number
     },
     { scan: "graph", complete: true, rows: reviewRows(reviewed) },
   ];
-  keepRun({ root: args.root, verb: args.verb, body, families, whole: wholeGraph(args.options), filteredTo: args.options.files, ...deferred(shared) });
+  keepRun({ root: args.root, verb: args.verb, body, families, whole: wholeGraph(args.options), filteredTo: args.options.files, start, ...deferred(shared) });
   return ruledExit(args.root, staleDeliberateRows);
 }
 
 async function runGraphCodes(args: GraphArgs, shared?: SharedRun): Promise<number> {
+  const start = startOf(args.root, shared);
   const ledger = readLedger(args.root);
   const report = codesView(fromShared(shared, "codes") ?? (await codesGraph(args.root, { root: args.root, ledger }, log, args.options)), args.options.files);
   const body = { ...report, deliberateRun: deliberateRun(args.root, report.deliberate) };
@@ -1567,6 +1615,7 @@ async function runGraphCodes(args: GraphArgs, shared?: SharedRun): Promise<numbe
     families: [{ scan: "codes", complete: true, rows: reviewRows(report) }],
     whole: wholeGraph(args.options),
     filteredTo: args.options.files,
+    start,
     ...deferred(shared),
   });
   return ruledExit(args.root, stale);
@@ -1813,14 +1862,15 @@ function parseAllArgs(argv: readonly string[]): { readonly root: string; readonl
 // takes every lens's rows in one write.
 async function runAll(argv: readonly string[]): Promise<number> {
   const { root, lenses, graph } = parseAllArgs(argv);
+  const start = runStart(root);
   const all = await allGraph({ root, ledger: readLedger(root), log }, lenses, graph.options);
-  const shared: SharedRun = { all, stamps: [] };
+  const shared: SharedRun = { all, start, stamps: [] };
   let exit: number = EXIT.clean;
   for (const name of lenses) {
     const code = await runLensVerb(name, root, graph, shared);
     exit = Math.max(exit, code);
   }
-  stampLedger(root, shared.stamps, true);
+  stampLedger(root, shared.stamps, { whole: true, start });
   logSession(all.session);
   log(`lens times ${lenses.map((name) => `${name}=${ms(all.lensTimes[name] ?? 0)}`).join(" ")}`);
   return exit;
@@ -1925,6 +1975,7 @@ async function runPorts(args: Args): Promise<number> {
 }
 
 async function runScan(args: Args, verb: ScanVerb, shared?: SharedRun): Promise<number> {
+  const start = startOf(args.root, shared);
   const chosen = SCANS[verb];
   const ledger = readLedger(args.root);
   const { report, counts, rows, sidecars } = await chosen.execute({ root: args.root, ledger, log, ...(shared === undefined ? {} : { shared }) });
@@ -1949,6 +2000,7 @@ async function runScan(args: Args, verb: ScanVerb, shared?: SharedRun): Promise<
     body,
     families: [{ scan: chosen.family, complete: chosen.complete, rows }],
     whole: true,
+    start,
     ...deferred(shared),
   });
   return ruledExit(args.root, stale);

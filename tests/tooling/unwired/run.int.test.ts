@@ -1,8 +1,9 @@
 // The `pnpm unwired` verb parser through the real CLI. The scans build the graph, which reads its roots from the tree's
 // knip config, so each runs over an empty planted graph tree in a second and still writes its report where its verb
 // writes it.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
@@ -81,7 +82,7 @@ test(
   },
 );
 
-// A `--files` build walks only the files under its prefix, so it names a rejudge only under its prefix.
+// A `--files` run reports only the rows under its prefix, so it names a rejudge only under its prefix.
 test("unwired graph names a rejudge only under its --files prefix", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
   const root = await plantedTree(
     graphTree({ [NOTE]: NOTE_SOURCE, "packages/b/src/kept.ts": "export const kept = 1;\n", ...ledgerFile([itemRow("members", NOTE_KEY, CLOSED_ITEM)]) }),
@@ -270,8 +271,11 @@ test("a dirty-tree run is kept apart from its commit's run, stamps no ledger, an
   const stamped = readFileSync(join(root, LEDGER_FILE), "utf8");
   expect(readLedger(root).find((entry) => entry.key === NOTE_KEY)).toMatchObject({ lastSeen: { commit } });
   // an uncommitted edit adds a row a stamp would record: the run goes under commit+hash, and the ledger stays as the
-  // clean run left it
+  // clean run left it. A dangling symlink and a nested repository sit untracked beside it, and the hash reads neither.
   writeFileSync(join(root, NOTE), `${NOTE_SOURCE}export interface Extra { readonly spare: string }\nexport const extra: Extra = { spare: "s" };\n`);
+  symlinkSync("missing-target", join(root, "dangling"));
+  mkdirSync(join(root, "nested"));
+  execFixtureGit(join(root, "nested"), ["init", "-q"]);
   await expect(await graph()).toExitWith(EXIT.clean);
   const [dirtyDir = "", ...others] = readdirSync(join(state, "orbweaver/unwired")).filter((dir) => dir.startsWith(`${commit}+`));
   expect(others).toEqual([]);
@@ -284,6 +288,62 @@ test("a dirty-tree run is kept apart from its commit's run, stamps no ledger, an
   const refused = await runCli("unwired", ["diff", commit, commit, "graph", `--root=${root}`], { env });
   await expect(refused).toExitWith(EXIT.misuse);
   expect(refused.stderr).toContain(`${filed}: not a clean run of ${commit}`);
+});
+
+// A commit that lands while a run reads the tree: the run is kept under the commit it started at, marked as moved so
+// `diff` never reads it as that commit's run, and the ledger is not stamped with the old tree's rows.
+const NODE_OPTIONS = "NODE_OPTIONS";
+const MOVE_MID_RUN = (root: string): string =>
+  [
+    'import { execFileSync } from "node:child_process";',
+    "const write = process.stderr.write.bind(process.stderr);",
+    "let moved = false;",
+    "process.stderr.write = (chunk, ...rest) => {",
+    '  if (!moved && String(chunk).startsWith("files=")) {',
+    "    moved = true;",
+    `    const git = (...args) => execFileSync("git", ["-C", ${JSON.stringify(root)}, "-c", "user.name=planted", "-c", "user.email=planted@example.invalid", ...args]);`,
+    `    git("rm", "-q", ${JSON.stringify(NOTE)});`,
+    '    git("commit", "-qm", "removed mid-run");',
+    "  }",
+    "  return write(chunk, ...rest);",
+    "};",
+  ].join("\n");
+
+test("a run the tree moves under is kept under its starting commit as moved, stamps no ledger, and diff refuses it", {
+  timeout: 300_000,
+}, async ({ runCli, scratch, plantedTree }) => {
+  const root = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...JUDGED_WORK, ...ledgerFile([itemRow("members", NOTE_KEY, OPEN_ITEM)]) }));
+  const state = join(scratch, "state");
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["config", "user.email", FIXTURE_GIT_IDENTITY.email],
+    ["config", "user.name", FIXTURE_GIT_IDENTITY.name],
+  ]) {
+    execFixtureGit(root, args);
+  }
+  execFixtureGit(root, ["add", "-A"]);
+  execFixtureGit(root, ["commit", "-qm", "first"]);
+  const started = execFixtureGit(root, ["rev-parse", "HEAD"]).trim();
+  const before = readFileSync(join(root, LEDGER_FILE), "utf8");
+  const hooks = await plantedTree({ "move-mid-run.mjs": MOVE_MID_RUN(root) });
+  const moving = await runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`], {
+    env: { [STATE_HOME]: state, [NODE_OPTIONS]: `--import=${pathToFileURL(join(hooks, "move-mid-run.mjs")).href}` },
+  });
+  await expect(moving).toExitWith(EXIT.clean);
+  const landed = execFixtureGit(root, ["rev-parse", "HEAD"]).trim();
+  // the control: the hook committed during the run
+  expect(landed).not.toBe(started);
+  expect(readdirSync(join(state, "orbweaver/unwired"))).toEqual([started]);
+  const keptRun = z.object({ run: z.object({ commit: z.string(), dirty: z.string().nullable(), moved: z.boolean() }) });
+  expect(keptRun.parse(JSON.parse(readFileSync(join(state, "orbweaver/unwired", started, "graph.json"), "utf8"))).run).toEqual({
+    commit: started,
+    dirty: null,
+    moved: true,
+  });
+  expect(readFileSync(join(root, LEDGER_FILE), "utf8")).toBe(before);
+  const refused = await runCli("unwired", ["diff", started, started, "graph", `--root=${root}`], { env: { [STATE_HOME]: state } });
+  await expect(refused).toExitWith(EXIT.misuse);
+  expect(refused.stderr).toContain("not a clean run of");
 });
 
 // `--files` filters a whole-tree build's rows to its prefixes: a contracts member whose only reader sits in the server
@@ -320,8 +380,8 @@ test("a --files run gives a row outside-read the whole run's verdict, and report
   expect(contracts.stdout).not.toContain("packages/server/src/spare.ts:Spare.unread");
 });
 
-// A cover names files of the tree whose ledger holds it, so a scan fails on a stale cover; a scoped build judges only the
-// covers under its prefixes.
+// A cover names files of the tree whose ledger holds it, so a scan fails on a stale cover; a `--files` run reports only
+// the covers under its prefixes.
 const GONE_COVER = coverKey("packages/z/src/gone.ts", "Gone", null);
 const COVER_TREE = ledgerFile([cover(GONE_COVER, "D266: a planted reason")]);
 
@@ -332,7 +392,7 @@ test("a scan over a tree whose ledger holds a stale cover fails and names it", S
   expect(run.stdout).toContain(`stale-deliberate\tfile-gone\t${GONE_COVER}\n`);
 });
 
-test("a scoped graph build fails only on a stale cover under its prefixes", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
+test("a --files graph run fails only on a stale cover under its prefixes", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
   const root = await plantedTree(graphTree({ ...COVER_TREE, "packages/a/src/kept.ts": "export const kept = 1;\n" }));
   const graph = (files: string): ReturnType<typeof runCli> =>
     runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, `--files=${files}`]);

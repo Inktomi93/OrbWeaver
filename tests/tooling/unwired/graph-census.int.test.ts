@@ -4,12 +4,12 @@
 // literal's key writes nothing.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@orb/testkit/tooling";
+import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { TestOptions } from "vitest";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import type { Ablation, CensusReport, SiteClass } from "../../../tooling/src/unwired/index.ts";
 import { censusGraph, FRESH_BUILD } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphTree, STORE_PACKAGE, STORES, ZOD_MODULE } from "./_planted.ts";
+import { GRAPH_SOURCE, graphTree, LIB, STORE_PACKAGE, STORES, WORLD, ZOD_MODULE } from "./_planted.ts";
 
 // Each case spawns the CLI, which loads the tool's module graph: past the 5 s default under load.
 const SPAWNS_CLI: TestOptions = { tags: ["slow"] };
@@ -223,16 +223,17 @@ test("a doc link beside a role at another node of its statement declares, and th
   expect(handledAt(report, destructured)).toEqual({ shape: destructured, sites: 1, classes: counted({ enclosing: 1 }), roles: [] });
 });
 
+// The merged program holds `packages/a/away.ts`, but knip's population does not, so the build never walks it.
 test("a reference in a file the build did not walk is unwalked, not a gap", TIMEOUT, async ({ plantedTree }) => {
-  const walked = `${GRAPH_SOURCE}/home/`;
-  const home = `${walked}a.ts`;
+  const home = `${GRAPH_SOURCE}/home/a.ts`;
   const root = await plantedTree(
     graphTree({
+      [WORLD]: plantedTsconfig({ lib: LIB, include: ["../*/src", "*.ts"] }),
       [home]: ["export interface A { readonly x: string }", 'export const made: A = { x: "1" };', "export const xOf = (a: A): string => a.x;"].join("\n"),
-      [`${GRAPH_SOURCE}/away/use.ts`]: ['import type { A } from "../home/a.ts";', "export const awayOf = (a: A): string => a.x;"].join("\n"),
+      "packages/a/away.ts": ['import type { A } from "./src/home/a.ts";', "export const awayOf = (a: A): string => a.x;"].join("\n"),
     }),
   );
-  const report = await censusGraph(root, { sample: null }, () => undefined, { ...FRESH_BUILD, walk: [walked] });
+  const report = await censusGraph(root, { sample: null }, () => undefined);
   expect(report.gaps).toEqual([]);
   expect(report.sites).toEqual(counted({ placed: 2, unwalked: 1 }));
 });
