@@ -404,7 +404,8 @@ test("a compiler that dies mid-run by SIGKILL leaves the run's own error thrown 
   subscribe(COMPILER_CHANNEL, watch);
   let failed: unknown;
   try {
-    failed = await trialGraph(root, { buckets: ["member-write-only"], limit: null }, (line) => {
+    // the control asks the compiler after the last trial group, so the run meets the killed compiler
+    failed = await trialGraph(root, { buckets: ["member-write-only"], limit: null, control: true }, (line) => {
       lines.push(line);
       if (!killed && line.startsWith("trial groups ")) {
         killed = true;

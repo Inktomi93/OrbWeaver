@@ -474,11 +474,13 @@ test("a receiver file the merged program does not load is searched as text and l
 }) => {
   const report = await check(
     await deletionBranch(plantedTree, {
-      "tests/e2e/fixture.json": '{ "guidedPick": "g" }\n',
+      "tests/e2e/fixture.json": '{ "guidedPick": "g" }\n{ "pageLimit": 1, "guidedPicks": 2 }\n',
       "tests/e2e/notes.md": "// guidedPick is gone\n",
     }),
   );
+  // one search for every key: each line is listed under the keys it spells as a whole word, and only those
   expect(entry(report, "guidedPick")?.unresolved.map(({ at, reason }) => `${at} ${reason}`)).toEqual([`tests/e2e/fixture.json:1 ${OUTSIDE_PROGRAM}`]);
+  expect(entry(report, "pageLimit")?.unresolved.map(({ at, reason }) => `${at} ${reason}`)).toEqual([`tests/e2e/fixture.json:2 ${OUTSIDE_PROGRAM}`]);
   expect(report.failed).toBe(false);
 });
 

@@ -114,11 +114,17 @@ function importerSets(edges: readonly { readonly from: string; readonly target: 
   return importers;
 }
 
+/** Each source's module specifiers resolved, by the source's file name, in {@link moduleSpecifiers} order: a table a
+ *  caller already holds, so {@link ImportGraph.build} asks the program nothing for them. */
+export type ResolvedImports = ReadonlyMap<string, readonly (string | undefined)[]>;
+
 /** Which source files import which, in one program. */
 export class ImportGraph {
   readonly #importers: ReadonlyMap<string, ReadonlySet<string>>;
   readonly #reach: ReadonlyMap<string, Reach>;
   readonly #files: readonly string[];
+  readonly #closures = new Map<string, readonly string[]>();
+  readonly #everywhere = new Map<string, string | undefined>();
 
   private constructor(importers: ReadonlyMap<string, ReadonlySet<string>>, reach: ReadonlyMap<string, Reach>, files: readonly string[]) {
     this.#importers = importers;
@@ -126,10 +132,17 @@ export class ImportGraph {
     this.#files = files;
   }
 
-  /** The graph over `sources`, each specifier resolved by the program. */
-  static build(program: Program, batch: Batch, sources: readonly SourceFile[]): ImportGraph {
-    const edges = sources.flatMap((source) => moduleSpecifiers(source).map((specifier) => ({ from: source.fileName, specifier })));
-    const resolved = batch(edges.map(({ from, specifier }) => program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)));
+  /** The graph over `sources`, each specifier resolved by the program, or read from `resolved` when the caller holds
+   *  the table. */
+  static build(program: Program, batch: Batch, sources: readonly SourceFile[], resolved?: ResolvedImports): ImportGraph {
+    const edges = sources.flatMap((source) => {
+      const held = resolved?.get(source.fileName);
+      return moduleSpecifiers(source).map((specifier, at) => ({ from: source.fileName, specifier, target: held?.[at] }));
+    });
+    const targetsOf =
+      resolved === undefined
+        ? batch(edges.map(({ from, specifier }) => program.getResolvedModuleFromModuleSpecifier.gen(specifier, from))).map((module) => module?.resolvedFileName)
+        : edges.map(({ target }) => target);
     // A `declare global` block's name is an identifier; a module augmentation's is the module's specifier.
     const augmenting = sources.filter((source) => source.statements.some(exports) && source.moduleAugmentations.length > 0);
     const named = augmenting.flatMap((source) =>
@@ -137,7 +150,7 @@ export class ImportGraph {
     );
     const targets = batch(named.map(({ from, specifier }) => program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)));
     const importers = importerSets([
-      ...edges.map(({ from }, at) => ({ from, target: resolved[at]?.resolvedFileName })),
+      ...edges.map(({ from }, at) => ({ from, target: targetsOf[at] })),
       ...named.map(({ from }, at) => ({ from, target: targets[at]?.resolvedFileName })),
     ]);
     const reach = new Map<string, Reach>(sources.filter((source) => !source.statements.some(exports)).map((source) => [source.fileName, "everywhere"]));
@@ -163,11 +176,17 @@ export class ImportGraph {
     );
   }
 
-  /** Every file that imports `file`, directly or through a chain; `file` itself excluded. */
+  /** Every file that imports `file`, directly or through a chain, breadth first; `file` itself excluded. Each file's
+   *  closure is walked once and kept. */
   importers(file: string): readonly string[] {
+    const known = this.#closures.get(file);
+    if (known !== undefined) {
+      return known;
+    }
     const seen = new Set([file]);
     const queue = [file];
-    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    // An array's iterator reads its length at each step, so the files pushed below are walked too, in order.
+    for (const next of queue) {
       for (const importer of this.#importers.get(next) ?? []) {
         if (!seen.has(importer)) {
           seen.add(importer);
@@ -175,8 +194,19 @@ export class ImportGraph {
         }
       }
     }
-    seen.delete(file);
-    return [...seen];
+    const closure = queue.slice(1);
+    this.#closures.set(file, closure);
+    return closure;
+  }
+
+  /** The file through which an edit of `file` reaches every other source, or undefined when it reaches fewer: `file`
+   *  itself when the edit augments (`augmenting`), else the first of `file` and its import closure that is a script file
+   *  or augments with a reach no narrower answer names. */
+  everywhereVia(file: string, augmenting: boolean): string | undefined {
+    if (augmenting) {
+      return file;
+    }
+    return this.#everywhere.getOrInsertComputed(file, () => [file, ...this.importers(file)].find((at) => this.#reach.get(at) === "everywhere"));
   }
 
   /** The files besides `file` an edit of it can break: its importers, directly or through a chain, and the reach of
@@ -185,14 +215,14 @@ export class ImportGraph {
    *  @remarks Transitive, never direct only: a file can read a type through an inferred value or alias another file
    *  exports, so a reader two imports away names nothing `file` declares and still breaks. */
   readers(file: string, augmenting: boolean): readonly string[] {
+    if (this.everywhereVia(file, augmenting) !== undefined) {
+      return this.#files.filter((name) => name !== file);
+    }
     const importers = this.importers(file);
     const reaches = [file, ...importers].flatMap((at) => {
       const reach = this.#reach.get(at);
       return reach === undefined ? [] : [reach];
     });
-    if (augmenting || reaches.includes("everywhere")) {
-      return this.#files.filter((name) => name !== file);
-    }
     const reached = reaches.flatMap((reach) => (reach === "everywhere" ? [] : reach));
     const readers = new Set([...importers, ...reached, ...reached.flatMap((at) => this.importers(at))]);
     readers.delete(file);

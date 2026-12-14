@@ -980,7 +980,14 @@ test("pnpm unwired graph-trial takes each --bucket, prints every trial with its 
   timeout: 120_000,
 }, async ({ plantedTree, runCli, scratch }) => {
   const root = await plantedTree(graphTree(READER_TREE(["export const DEFAULTS = { a: 1 };", "export const SPARE = 2;"].join("\n")), { entries: [MAIN] }));
-  const run = await runCli("unwired", ["graph-trial", `--bucket=${TYPE_ONLY}`, `--bucket=${DEAD}`, `--root=${root}`, `--out=${join(scratch, "trial.json")}`]);
+  const run = await runCli("unwired", [
+    "graph-trial",
+    `--bucket=${TYPE_ONLY}`,
+    `--bucket=${DEAD}`,
+    "--control",
+    `--root=${root}`,
+    `--out=${join(scratch, "trial.json")}`,
+  ]);
   await expect(run).toExitWith(EXIT.clean);
   expect(run.stdout.split("\n").filter((line) => !line.startsWith("control-") && line !== "")).toEqual([
     `${REFUTED_REFERENCES}\t${TYPE_ONLY}\t${LIB}:DEFAULTS\t${SHAPE}:3`,
@@ -1454,7 +1461,7 @@ test("the control lists where TypeScript's unused-code diagnostics and the graph
       { entries: [MAIN] },
     ),
   );
-  const report = await trialGraph(root, { buckets: [DEAD], limit: null }, () => undefined);
+  const report = await trialGraph(root, { buckets: [DEAD], limit: null, control: true }, () => undefined);
   expect(report.control.map(({ side, at, name, graph }) => [side, at, name, graph].join(" ")).sort((a, b) => a.localeCompare(b))).toEqual([
     `agree ${LIB}:1 unusedHelper ${DEAD}`,
     `agree ${LIB}:4 #spare ${MEMBER_WRITE_ONLY}`,
@@ -1466,6 +1473,8 @@ test("the control lists where TypeScript's unused-code diagnostics and the graph
     [`${LIB}:unusedHelper`, true],
     [`${LIB}:chained`, false],
   ]);
+  // the control is a whole-product diagnostics pass, run only when asked
+  expect((await trialGraph(root, { buckets: [DEAD], limit: null }, () => undefined)).control).toEqual([]);
 });
 
 // The world reaches the tests folder too, so a test file is a planted importer like any product file.
@@ -1525,7 +1534,7 @@ test("a reader under snap refutes the finding as a product read, and the control
       { entries: [MAIN] },
     ),
   );
-  const report = await trialGraph(root, { buckets: [MEMBER_UNTOUCHED, DEAD], limit: null }, () => undefined);
+  const report = await trialGraph(root, { buckets: [MEMBER_UNTOUCHED, DEAD], limit: null, control: true }, () => undefined);
   expect(
     report.trials
       .filter(({ label }) => label === `${LIB}:Shape.snapped`)
@@ -1626,8 +1635,41 @@ test.for([
         .filter(({ label }) => label === `${LIB}:Shape.gone`)
         .map(({ verdict, checked: files, errors }) => ({ verdict, checked: files, errors: errors.map(({ at, kind }) => `${at} ${kind}`) })),
     ).toEqual([{ verdict: REFUTED, checked, errors: [`${READER}:${String(line)} read`] }]);
+    // a reach the import graph names checks only the reached files, so no snapshot counts as reaching everywhere
+    expect(report.reach.everywhere).toBe(0);
+    expect(report.reach.via).toEqual({});
   },
 );
+
+// A script file's declarations are global, so a file whose import closure holds one is read by every file: each
+// snapshot that edits it checks the whole program, and the report counts it under the script that reached that far.
+// `other.ts` and `main.ts` import nothing a script reads, so their deletes check no file but their own.
+test("a script file in a delete's import closure makes its snapshot check every file, counted under that script", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const root = await plantedTree(
+    graphTree(
+      {
+        [LIB]: [REACH_LIB, "export const spare = 2;"].join("\n"),
+        [READER]: 'type ScriptShape = import("./lib.ts").Shape;\nconst scriptHeld: ScriptShape | undefined = undefined;',
+        [OTHER]: "export const alone = 1;",
+        [MAIN]: [
+          'import type { Shape } from "./lib.ts";',
+          'import { keptOf } from "./lib.ts";',
+          "export const read = (shape: Shape): string => keptOf(shape);",
+        ].join("\n"),
+      },
+      { entries: [MAIN] },
+    ),
+  );
+  const report = await trialGraph(root, { buckets: [DEAD], limit: null }, () => undefined);
+  const checkedOf = (label: string): readonly string[] | undefined => report.trials.find((trial) => trial.label === label)?.checked;
+  expect(checkedOf(`${LIB}:spare`)).toContain(OTHER);
+  expect(checkedOf(`${OTHER}:alone`)).not.toContain(LIB);
+  // three snapshots: lib's delete and the script's own dead binding reach everywhere through the script; other's and
+  // main's share the third, which checks only their own files
+  expect(report.reach).toEqual({ snapshots: 3, everywhere: 2, via: { [READER]: 2 } });
+});
 
 // A computed member's find-references is the member's own, never the constant its brackets read: the constant is read
 // in another file and the member nowhere, so the member stays confirmed.

@@ -240,7 +240,7 @@ class EditTrial {
   constructor(world: NativeWorld, root: string) {
     this.#world = world;
     this.#root = root;
-    this.#imports = ImportGraph.build(world.program, (requests) => world.batch(requests), world.files);
+    this.#imports = ImportGraph.build(world.program, (requests) => world.batch(requests), world.files, world.resolvedImports());
   }
 
   #absolute(file: string): string {
@@ -346,9 +346,9 @@ const statementOf = (node: Node): Node => {
   return at;
 };
 
-// The planned site an error sits on, else one in the error's own statement.
-function plannedSite(planned: readonly PlannedPlace[], file: string, pos: number, node: Node | undefined): string | null {
-  const own = planned.filter((place) => place.file === file);
+// The planned site an error sits on, else one in the error's own statement; `planned` holds each file's places.
+function plannedSite(planned: ReadonlyMap<string, readonly PlannedPlace[]>, file: string, pos: number, node: Node | undefined): string | null {
+  const own = planned.get(file) ?? [];
   const on = own.find(({ start, end }) => start <= pos && pos < end);
   if (on !== undefined || node === undefined) {
     return on?.key ?? null;
@@ -424,7 +424,11 @@ function errorRow(
     scopeOf,
     cause,
     created,
-  }: Pick<EditTrialAsk, "root" | "planned" | "scopeOf"> & { readonly cause: string; readonly created: ReadonlyMap<string, string> },
+  }: Pick<EditTrialAsk, "root" | "scopeOf"> & {
+    readonly planned: ReadonlyMap<string, readonly PlannedPlace[]>;
+    readonly cause: string;
+    readonly created: ReadonlyMap<string, string>;
+  },
 ): EditError {
   const file = relative(root, error.diagnostic.fileName ?? "");
   const source = world.source(file);
@@ -455,13 +459,20 @@ export function editTrial(world: NativeWorld, { root, edits, planned, scopeOf }:
   const syntax: Outcome["syntax"][number][] = [];
   const errors: EditError[] = [];
   const created = new Map(loaded.filter((each) => each.created).map(({ file, text }) => [file, text] as const));
+  const plannedByFile = Map.groupBy(planned, ({ file }) => file);
   for (let start = 0; start < loaded.length; start += EDITS_PER_SNAPSHOT) {
     const run = parsedRun(trial, loaded.slice(start, start + EDITS_PER_SNAPSHOT));
     syntax.push(...run.syntax);
     const owned = run.outcome.added.length === 0 ? new Map<string, string>() : owners(trial, run.pack, run.outcome);
     errors.push(
       ...run.outcome.added.map((error) =>
-        errorRow(world, error, { root, planned, scopeOf, created, cause: createdOwner(root, created, error) ?? owned.get(keyOf(error)) ?? COMBINED }),
+        errorRow(world, error, {
+          root,
+          planned: plannedByFile,
+          scopeOf,
+          created,
+          cause: createdOwner(root, created, error) ?? owned.get(keyOf(error)) ?? COMBINED,
+        }),
       ),
     );
   }

@@ -8,9 +8,10 @@
 import { isProduction } from "../worlds.ts";
 import { keptByRuling } from "./analyse.ts";
 import type { Graph } from "./build.ts";
+import type { DeclKey } from "./decl-key.ts";
 import { whyTarget } from "./options.ts";
 import type { RootKind } from "./roots.ts";
-import type { GraphKey } from "./sites.ts";
+import type { DeclInfo, GraphKey } from "./sites.ts";
 import { isDeclKey, moduleKey } from "./sites.ts";
 import type { ReadonlyEdges } from "./state.ts";
 
@@ -50,6 +51,8 @@ export type QueryAnswer =
   | (Asked & { readonly query: "impact"; readonly files: readonly ImpactFile[]; readonly roots: readonly string[] })
   | (Asked & { readonly query: "why"; readonly chains: readonly LiveChain[] });
 
+type Decl = readonly [DeclKey, DeclInfo];
+
 type Adjacency = ReadonlyMap<GraphKey, readonly { readonly to: GraphKey; readonly via: EdgeKind }[]>;
 
 function adjacency(edges: Readonly<Record<EdgeKind, ReadonlyEdges>>, reverse: boolean): Adjacency {
@@ -58,7 +61,7 @@ function adjacency(edges: Readonly<Record<EdgeKind, ReadonlyEdges>>, reverse: bo
     for (const [from, targets] of edges[via]) {
       for (const to of targets) {
         const [at, next] = reverse ? [to, from] : [from, to];
-        out.set(at, [...(out.get(at) ?? []), { to: next, via }]);
+        out.getOrInsert(at, []).push({ to: next, via });
       }
     }
   }
@@ -99,6 +102,12 @@ export class GraphQueries {
   readonly #forward: Adjacency;
   readonly #backward: Adjacency;
   readonly #files: ReadonlySet<string>;
+  // The declarations by name and by `file:line`, in the graph's order, made on the first name asked.
+  #byName: ReadonlyMap<string, readonly Decl[]> | null = null;
+  #byLine: ReadonlyMap<string, readonly Decl[]> | null = null;
+  // `why`'s tiers and each one's forward walk, made once for every name asked.
+  #tiers: readonly ReadonlyMap<GraphKey, string>[] | null = null;
+  readonly #reached: ReturnType<typeof walk>[] = [];
 
   constructor(graph: Graph) {
     this.#graph = graph;
@@ -151,13 +160,20 @@ export class GraphQueries {
     if (target === null) {
       return [];
     }
-    return [...this.#graph.facts.decls]
-      .filter(([, info]) =>
-        target.kind === "site"
-          ? info.file === target.file && info.line === target.line
-          : info.name === target.name && (target.owner === null || this.#owner(info.holder) === target.owner),
-      )
+    const entries = target.kind === "site" ? this.#declsByLine().get(`${target.file}:${String(target.line)}`) : this.#declsByName().get(target.name);
+    return (entries ?? [])
+      .filter(([, info]) => target.kind === "site" || target.owner === null || this.#owner(info.holder) === target.owner)
       .map(([key]) => key);
+  }
+
+  #declsByName(): ReadonlyMap<string, readonly Decl[]> {
+    this.#byName ??= Map.groupBy(this.#graph.facts.decls, ([, info]) => info.name);
+    return this.#byName;
+  }
+
+  #declsByLine(): ReadonlyMap<string, readonly Decl[]> {
+    this.#byLine ??= Map.groupBy(this.#graph.facts.decls, ([, info]) => `${info.file}:${String(info.line)}`);
+    return this.#byLine;
   }
 
   #closure(starts: readonly GraphKey[], next: Adjacency): readonly QueryNode[] {
@@ -179,10 +195,13 @@ export class GraphQueries {
     };
   }
 
-  #why(starts: readonly GraphKey[]): readonly LiveChain[] {
+  #whyTiers(): readonly ReadonlyMap<GraphKey, string>[] {
+    if (this.#tiers !== null) {
+      return this.#tiers;
+    }
     const { modules } = this.#graph.facts.roots;
     const kept = keptByRuling(this.#graph);
-    const tiers: readonly ReadonlyMap<GraphKey, string>[] = [
+    this.#tiers = [
       ...ROOT_TIERS.map(
         (at) =>
           new Map<GraphKey, string>([
@@ -194,13 +213,18 @@ export class GraphQueries {
       ),
       new Map(this.#graph.files.filter((file) => !isProduction(file)).map((file) => [moduleKey(file), "outside the product"] as const)),
     ];
+    return this.#tiers;
+  }
+
+  #why(starts: readonly GraphKey[]): readonly LiveChain[] {
     let left = [...starts];
     const chains: LiveChain[] = [];
-    for (const roots of tiers) {
+    for (const [tier, roots] of this.#whyTiers().entries()) {
       if (left.length === 0) {
         break;
       }
-      const reached = walk([...roots.keys()], this.#forward);
+      this.#reached[tier] ??= walk([...roots.keys()], this.#forward);
+      const reached = this.#reached[tier];
       for (const target of left.filter((key) => reached.has(key))) {
         const path: { readonly label: string; readonly via: EdgeKind }[] = [];
         let at = target;

@@ -749,14 +749,34 @@ export function removedKeysPlan({ root, base, head }: RemovedKeysOptions): Remov
 const emptyTallies = (plan: RemovedKeysPlan): ReadonlyMap<string, Tally> =>
   new Map([...plan.removed].map(([key, homes]) => [key, { homes, senders: [], loose: [], unresolved: [], other: 0 }]));
 
+// git grep's word constituents: `-w` takes a match only where no neighbour is one, and tries the next match otherwise.
+const GREP_WORD_CHAR = /[A-Za-z0-9_]/u;
+// Keys asked of one git grep, far under the argument list's limit.
+const KEYS_PER_GREP = 512;
+
+// Whether a line spells `key` as git grep's `-w -F` matches it.
+function spellsWord(text: string, key: string): boolean {
+  for (let at = text.indexOf(key); at !== -1; at = text.indexOf(key, at + 1)) {
+    if (!(GREP_WORD_CHAR.test(text.charAt(at - 1)) || GREP_WORD_CHAR.test(text.charAt(at + key.length)))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // A receiver file the merged program does not load (a JSON fixture, a script outside every world) is searched as text
-// and listed.
+// and listed: one git grep per receiver for every key, each line then given to each key it spells.
 function outsideProgram(plan: RemovedKeysPlan, held: ReadonlySet<string>, tallies: ReadonlyMap<string, Tally>): void {
-  for (const [key, tally] of tallies) {
-    for (const receiver of RECEIVERS) {
-      for (const { file, line, text } of gitGrep(plan.root, plan.head, ["-w", "-F", key], RECEIVER_PATHS[receiver])) {
-        if (!(held.has(file) || COMMENT_LINE.test(text))) {
-          tally.unresolved.push({ receiver, at: `${file}:${String(line)}`, text: text.trim(), reason: OUTSIDE_PROGRAM });
+  const keys = [...tallies.keys()];
+  for (const receiver of RECEIVERS) {
+    for (let start = 0; start < keys.length; start += KEYS_PER_GREP) {
+      const asked = keys.slice(start, start + KEYS_PER_GREP);
+      const lines = gitGrep(plan.root, plan.head, ["-w", "-F", ...asked.flatMap((key) => ["-e", key])], RECEIVER_PATHS[receiver]).filter(
+        ({ file, text }) => !(held.has(file) || COMMENT_LINE.test(text)),
+      );
+      for (const key of asked) {
+        for (const { file, line, text } of lines.filter((each) => spellsWord(each.text, key))) {
+          tallies.get(key)?.unresolved.push({ receiver, at: `${file}:${String(line)}`, text: text.trim(), reason: OUTSIDE_PROGRAM });
         }
       }
     }
