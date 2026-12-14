@@ -13,7 +13,7 @@ plan: test-foundation
 
 ## What
 
-Amend Spine-Testing §9 so its call-production and no-test-door rules cover tests under `tests/tooling`: a tool test calls the entry the tool's CLI or verb runs, and no tooling export exists only for a test. Hold it with a check, such as knip's production mode over `tooling/` with test files excluded, at zero hits.
+Hold tooling tests to the front door the CLI already uses: add a dependency-cruiser rule beside `tooling-cli-via-index` that lets `tests/tooling/<tool>/**` import a tool only through `tooling/src/<tool>/index.ts` (the floor stays open), and a check, such as knip's production mode over `tooling/` with tests excluded, that flags an export on a tool's `index.ts` that only tests reach. Amend Spine-Testing §9 to state this tooling scope.
 
 ## Why
 
@@ -21,7 +21,7 @@ Amend Spine-Testing §9 so its call-production and no-test-door rules cover test
 
 ## Done when
 
-§9 states the tooling scope, the check reports no tooling export reached only by tests, and every tooling suite it flagged now calls the production entry or is deleted.
+Both checks hold at zero hits, §9 states the tooling scope, and every suite they flagged now calls the tool's front door or is deleted.
 
 ## Evidence
 
