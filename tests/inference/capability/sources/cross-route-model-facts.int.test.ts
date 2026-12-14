@@ -9,7 +9,7 @@
 // @subject packages/inference/src/capability/sources/advertised/openrouter.ts
 
 import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
-import { OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { resolvedFor } from "@orb/testkit/node/helpers";
 import { anthropicModelsPage, RECORDED_ANTHROPIC_ROWS } from "../../catalog/anthropic-models.fixtures.ts";
@@ -18,6 +18,7 @@ import { createRuntimeRoot, RUNTIME_KEY } from "../../roles/runtime.fixtures.ts"
 
 const OPENROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
 const ANTHROPIC: ProviderId = providerIdSchema.parse("anthropic");
+const OPENAI: ProviderId = providerIdSchema.parse(OPENAI_PROVIDER_ID);
 
 // What OpenRouter's model row lists for a Claude model that takes samplers (GET /api/v1/models, the 4.x rows).
 const RELAYED = ["max_tokens", "temperature", "top_p", "top_k", "stop", "tools", "tool_choice", "reasoning", "include_reasoning"];
@@ -63,12 +64,10 @@ const ANTHROPIC_PAGE = anthropicModelsPage(Object.values(RECORDED_ANTHROPIC_ROWS
 // OpenRouter's id for a direct Claude id: the same name under its `anthropic/` namespace.
 const routedIdOf = (id: string): string => `anthropic/${id}`;
 
-test("each Claude model the direct row lists refuses the same samplers on every OpenRouter route as on the direct wire", async () => {
-  const listedIds = Object.keys(RECORDED_ANTHROPIC_ROWS);
-  const router = routerHost(
-    listedIds.map((id) => ({ row: { id: routedIdOf(id), ["supported_parameters"]: RELAYED, ["context_length"]: 200_000 }, endpoints: [] })),
-  );
-  await using root = await createRuntimeRoot({
+// A root whose Anthropic list answers the recorded page, and whose OpenRouter list holds `routed`.
+function anthropicListedRoot(routed: readonly string[]): ReturnType<typeof createRuntimeRoot> {
+  const router = routerHost(routed.map((id) => ({ row: { id, ["supported_parameters"]: RELAYED, ["context_length"]: 200_000 }, endpoints: [] })));
+  return createRuntimeRoot({
     providerFetch: (input, init) => {
       const url = new URL(new Request(input, init).url);
       return url.hostname === "api.anthropic.com" && url.pathname === ANTHROPIC_LIST_PATH
@@ -76,6 +75,11 @@ test("each Claude model the direct row lists refuses the same samplers on every 
         : router.fetch(input, init);
     },
   });
+}
+
+// The ids the direct row's model list names.
+async function directListedIds(root: Awaited<ReturnType<typeof createRuntimeRoot>>): Promise<readonly string[]> {
+  const listedIds = Object.keys(RECORDED_ANTHROPIC_ROWS);
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: ANTHROPIC, key: RUNTIME_KEY });
   const lister = await root.services.connection.create({
@@ -90,13 +94,23 @@ test("each Claude model the direct row lists refuses the same samplers on every 
     throw new Error(`the direct row listed no models: ${listing.reason}`);
   }
   const models = listing.models.map((entry) => entry.id);
-  // The control: the list names every recorded row, so no model the case covers is skipped.
+  // The control: the list names every recorded row, so no model a case covers is skipped.
   expect(models.toSorted()).toEqual(listedIds.toSorted());
-  for (const model of models) {
-    const [direct] = (await routesOf(root, ANTHROPIC, model)).values();
-    if (direct === undefined) {
-      throw new Error(`the direct wire folded no generation model for ${model}`);
-    }
+  return models;
+}
+
+async function directOf(root: Awaited<ReturnType<typeof createRuntimeRoot>>, model: string): Promise<GenerationCapability> {
+  const [direct] = (await routesOf(root, ANTHROPIC, model)).values();
+  if (direct === undefined) {
+    throw new Error(`the direct wire folded no generation model for ${model}`);
+  }
+  return direct;
+}
+
+test("each Claude model the direct row lists refuses the same samplers on every OpenRouter route as on the direct wire", async () => {
+  await using root = await anthropicListedRoot(Object.keys(RECORDED_ANTHROPIC_ROWS).map(routedIdOf));
+  for (const model of await directListedIds(root)) {
+    const direct = await directOf(root, model);
     const routes = await routesOf(root, OPENROUTER, routedIdOf(model));
     expect({ model, routes: routes.size }).toEqual({ model, routes: 3 });
     for (const [api, generation] of routes) {
@@ -104,5 +118,34 @@ test("each Claude model the direct row lists refuses the same samplers on every 
       // A route may carry fewer samplers than the model takes, never one the model refuses.
       expect({ model, api, beyond: takenOf(generation).filter((knob) => !takenOf(direct).includes(knob)) }).toEqual({ model, api, beyond: [] });
     }
+  }
+});
+
+test("with no OpenRouter list loaded, OpenRouter's Messages route takes each Claude model's own samplers, as the direct wire does", async () => {
+  await using root = await anthropicListedRoot([]);
+  const models = await directListedIds(root);
+  // The control: some listed model takes samplers, so an empty set on every route cannot pass.
+  const takers = await Promise.all(models.map(async (model) => takenOf(await directOf(root, model)).length > 0));
+  expect(takers).toContain(true);
+  for (const model of models) {
+    const direct = await directOf(root, model);
+    const messages = (await routesOf(root, OPENROUTER, routedIdOf(model))).get("anthropic-messages");
+    expect({ model, taken: messages === undefined ? "no Messages route" : takenOf(messages) }).toEqual({ model, taken: takenOf(direct) });
+  }
+});
+
+test("GPT-5, which refuses every sampler at every effort, takes none on any OpenRouter route either", async () => {
+  // OpenRouter's row for a model that relays the samplers lists them, whatever the model refuses upstream.
+  const router = routerHost([{ row: { id: "openai/gpt-5", ["supported_parameters"]: RELAYED, ["context_length"]: 400_000 }, endpoints: [] }]);
+  await using root = await createRuntimeRoot({ providerFetch: (input, init) => router.fetch(input, init) });
+  const [direct] = (await routesOf(root, OPENAI, "gpt-5")).values();
+  if (direct === undefined) {
+    throw new Error("the direct wire folded no generation model for gpt-5");
+  }
+  expect(takenOf(direct)).toEqual([]);
+  const routes = await routesOf(root, OPENROUTER, "openai/gpt-5");
+  expect(routes.size).toBeGreaterThan(1);
+  for (const [api, generation] of routes) {
+    expect({ api, taken: takenOf(generation) }).toEqual({ api, taken: [] });
   }
 });

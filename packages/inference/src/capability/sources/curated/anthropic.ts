@@ -6,7 +6,7 @@
 import { CLAUDE_DISPLAY_MODES, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES, WIRE } from "@orb/contracts/inference";
 import type { AnthropicModelKey } from "../models/anthropic.ts";
 import { ANTHROPIC_SPELLING, anthropicIds, anthropicIdsOf, EXCLUSIVE_SAMPLER_SETS, OFF_ONLY_SAMPLER_SETS } from "../models/anthropic.ts";
-import { PROBABILITY } from "../ranges.ts";
+import { ANTHROPIC_TEMPERATURE, ANTHROPIC_TOP_K, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
 // Every Claude id, direct or under an `anthropic/` router prefix: the family rows match this alone.
@@ -326,7 +326,7 @@ export const anthropicRows = [
     },
     generation: {
       sampling: {
-        temperature: { min: 0, max: 1 },
+        temperature: ANTHROPIC_TEMPERATURE,
         topP: PROBABILITY,
         stop: true,
       },
@@ -334,6 +334,27 @@ export const anthropicRows = [
     evidence: {
       dated: "2026-10-04",
       cite: "platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk (fetched 2026-10-04): temperature 0 to 1, top_p and stop supported; presence_penalty, frequency_penalty, seed and logit_bias ignored; no top_k. the hosted-families probe sweep, OpenRouter anthropic (2026-10-03): min_p, repetition_penalty and top_a dropped upstream on every Claude id, top_k dropped on 4.6 and later",
+    },
+  },
+  // What the Messages surface takes, on any route that speaks it, so a router's Messages route with no model list
+  // loaded still carries a sampler. The id rows below restate each model's own set and refusals, the direct wire's
+  // measured rows outrank it, and a router's advertised list replaces it within those id rows.
+  {
+    match: {
+      model: CLAUDE_FAMILY,
+      wire: WIRE.anthropicMessages,
+    },
+    generation: {
+      sampling: {
+        temperature: ANTHROPIC_TEMPERATURE,
+        topP: PROBABILITY,
+        topK: ANTHROPIC_TOP_K,
+        stop: true,
+      },
+    },
+    evidence: {
+      dated: "2026-12-13",
+      cite: "platform.claude.com/docs/en/api/messages/create: temperature 0 to 1, top_p, top_k and stop_sequences; openrouter.ai/docs/api/api-reference/anthropic-messages/create-a-message (fetched 2026-12-13): the Messages request takes temperature, top_p, top_k and stop_sequences",
     },
   },
   {

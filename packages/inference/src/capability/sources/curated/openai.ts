@@ -692,11 +692,6 @@ export const openaiRows = [
       model: `^(?!.*-chat)(openai/)?(gpt-[56]|${O_SERIES_FAMILY})([.:-]|$)`,
     },
     generation: {
-      // The reasoning models take temperature at its default only (`unsupported_value: 'temperature' does not
-      // support 0.7 with this model. Only the default (1) value is supported`, measured on gpt-5-mini), so the
-      // stated set is empty. On the direct `openai` row that is already the floor (an apiKey row advertises no
-      // sampling); via OpenRouter the advertised set replaces it, and OR's own list omits temperature for gpt-5.4.
-      sampling: {},
       // The REASONING ids only: via OpenRouter these route to the Responses API with
       // `include: ["reasoning.encrypted_content"]` (measured), which is the same signed-replay contract.
       // The broader non-reasoning GPT row below deliberately does NOT carry it — there is nothing to replay.
@@ -750,11 +745,21 @@ export const openaiRows = [
       cite: "developers.openai.com/api/docs/models/gpt-5.2-codex 'supports low, medium, high, and xhigh reasoning effort settings'; OpenRouter models list 2026-12-08, openai/gpt-5.1-codex-max and gpt-5.2-codex: mandatory, supported_efforts xhigh/high/medium/low, default_effort medium; (docs/law/model-matrix-openai.md, Efforts of o3-pro and the codex ids)",
     },
   },
+  // The reasoning models that take temperature at its default only, at every effort, on every route that serves them:
+  // a router's list that names temperature cannot grant it. The ids that take it with reasoning off are the next row's.
+  {
+    match: { ids: openAiIds(({ samplers }) => samplers === "refused", OPENAI_SPELLING.eitherWithHealthcare) },
+    generation: { sampling: {} },
+    evidence: {
+      dated: "2026-12-13",
+      cite: "Per id, the ids whose table entry states `samplers: \"refused\"`. gpt-6.2-astra, gpt-6.2-sol, gpt-6.1-sol, gpt-6-astra: PROBE chat-temp-low-gpt-6.2-sol (docs/law/model-matrix-openai.md, Samplers, G1 to G3). gpt-5, gpt-5-mini, gpt-5-nano, o3, gpt-5-pro, gpt-5.2-pro, gpt-5.4-pro, gpt-5.5-pro, gpt-5.3-codex: PROBE chat-temp-gpt-5-nano-minimal (same section, G11 to G14); gpt-5 and gpt-5-mini measured 2026-10-04 on direct chat completions, 400 'Only the default (1) value is supported'. gpt-5-codex, gpt-5.2-codex, o1, o3-mini, o4-mini: @ai-sdk/openai 4.0.133 model table, temperature false and topP false. gpt-5.1-codex, gpt-5.1-codex-mini, gpt-5.1-codex-max: the same table takes them only at effort none, which no route offers (docs/law/model-matrix-openai.md, Efforts of o3-pro and the codex ids). o3-pro, o1-pro: not in the SDK table; reasoning is mandatory with no off effort (same section), and developers.openai.com/api/docs/guides/latest-model 'When reasoning effort is not none, remove temperature, top_p, and top_logprobs'",
+    },
+  },
   // On OpenAI's own API the ids that take effort `none` take temperature and top_p with it, and only with it. OpenRouter
   // strips both upstream at every effort and advertises neither, so this row is the direct route's alone.
   {
     match: {
-      ids: openAiIds(({ reasoningOffOnly }) => reasoningOffOnly, OPENAI_SPELLING.direct),
+      ids: openAiIds(({ samplers }) => samplers === "reasoning-off-only", OPENAI_SPELLING.direct),
       provider: OPENAI_PROVIDER_ID,
     },
     generation: {
@@ -1056,7 +1061,7 @@ export const openaiRows = [
   },
   {
     match: {
-      ids: openAiIds(({ reasoningOffOnly }) => reasoningOffOnly, OPENAI_SPELLING.direct),
+      ids: openAiIds(({ samplers }) => samplers === "reasoning-off-only", OPENAI_SPELLING.direct),
       provider: OPENAI_PROVIDER_ID,
       wire: WIRE.openaiCompat,
       api: "chat-completions",
@@ -1066,7 +1071,7 @@ export const openaiRows = [
   },
   {
     match: {
-      ids: openAiIds(({ reasoningOffOnly }) => reasoningOffOnly, OPENAI_SPELLING.direct),
+      ids: openAiIds(({ samplers }) => samplers === "reasoning-off-only", OPENAI_SPELLING.direct),
       provider: OPENAI_PROVIDER_ID,
       wire: WIRE.openaiCompat,
       api: "responses",
