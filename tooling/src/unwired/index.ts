@@ -29,7 +29,7 @@ export { PROFILE_PHASES, profileLines } from "./graph/profile.ts";
 export type { Query, QueryAnswer } from "./graph/query.ts";
 export { QUERIES } from "./graph/query.ts";
 export type { RemovedKeysReport } from "./graph/removed-keys.ts";
-export type { AllReport, GraphScan, GraphSessionReport, GraphVerification, LensName, LensReports, WithSession } from "./graph/scan.ts";
+export type { AllReport, GraphScan, GraphSessionReport, GraphVerification, LensCost, LensName, LensReports, WithSession } from "./graph/scan.ts";
 export {
   allGraph,
   censusGraph,

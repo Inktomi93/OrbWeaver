@@ -1,0 +1,164 @@
+// The fixed planted tree every lens reports a row over, and what each lens costs the compiler on it: the shared guard
+// that a lens walking the tree one request round per node (a `batch([one])` inside a recursion) cannot come back.
+// tests/tooling/unwired/all-lenses.int.test.ts proves each lens's rows over this tree; lens-cost.int.test.ts bounds
+// each lens's batches over it.
+import { plantedTsconfig } from "@orb/testkit/tooling";
+import type { AllReport, LensName } from "../../../tooling/src/unwired/index.ts";
+import { allGraph, LENSES } from "../../../tooling/src/unwired/index.ts";
+import { graphTree, LIB, tailwindcss, WORLD } from "./_planted.ts";
+
+const DRIZZLE = [
+  "export interface Column { primaryKey(): Column }",
+  "export declare const text: () => Column;",
+  "export declare function sqliteTable<C>(name: string, columns: C, extra?: (table: C) => readonly unknown[]): C & { readonly $inferSelect: { [K in Extract<keyof C, string>]: string } };",
+  "export declare function index(name: string): { on(column: unknown): unknown };",
+  "export declare const db: {",
+  "  insert(table: unknown): { values(value: unknown): void };",
+  '  select(): { from<T extends { readonly $inferSelect: unknown }>(table: T): T["$inferSelect"][] };',
+  "};",
+].join("\n");
+
+const AUTHOR = "packages/showcase-plugins/tsconfig.author-main.json";
+const FILES: Readonly<Record<string, string>> = {
+  // the css lens loads the design system and reads a sheet: one property nothing reads
+  ...tailwindcss(),
+  "packages/ui/src/styles/theme.css": ":root {\n  --spare: 2px;\n}",
+  "packages/ui/src/tokens/tokens.json": "{}",
+  "packages/client/owner-css-surface.ts": "export const OWNER = [];",
+  "node_modules/drizzle-orm/package.json": JSON.stringify({ name: "drizzle-orm", types: "index.d.ts" }),
+  "node_modules/drizzle-orm/index.d.ts": DRIZZLE,
+  // the index callback names `slug` in the schema file: no read for the columns lens, a read for every other lens
+  "packages/db/src/schema/tables.ts": [
+    'import { index, sqliteTable, text } from "drizzle-orm";',
+    'export const tags = sqliteTable("tags", { slug: text(), kind: text() }, (table) => [index("tags_slug").on(table.slug)]);',
+  ].join("\n"),
+  // a schema file's reference to a column declares it: no read for the columns lens, a read for every other lens
+  "packages/db/src/schema/relations.ts": 'import { tags } from "./tables.ts";\nexport const tagRelations = { fields: [tags.slug] };',
+  "packages/db/src/x.ts": "",
+  "packages/a/src/product.ts": [
+    'import { db } from "drizzle-orm";',
+    'import * as schema from "../../db/src/schema/tables.ts";',
+    'import { SURFACE } from "../surface.ts";',
+    // a stored member whose only read is the column's: a read of the column carries to it
+    "interface TagInput { readonly slug: string; readonly kind: string }",
+    "const save = (input: TagInput): void => { db.insert(schema.tags).values(input); };",
+    'export const write = (): void => { save({ slug: "s", kind: "k" }); };',
+    "export const kinds = db.select().from(schema.tags).map((row) => row.kind);",
+    // an optional parameter no call supplies, and a union member nothing builds
+    "const greet = (name: string, suffix?: string): string => name + (suffix ?? '');",
+    "export const greeted = greet('a');",
+    'export type Mode = "on" | "off";',
+    'export const mode: Mode = "on";',
+    // a callable member no production code calls
+    "export interface Service { readonly run: () => number; readonly idle: () => number }",
+    "const service: Service = { run: () => 1, idle: () => 2 };",
+    "export const ran = service.run();",
+  ].join("\n"),
+  // a procedure nothing calls beside one the server's caller calls
+  "node_modules/@trpc/server/package.json": JSON.stringify({ name: "@trpc/server", types: "index.d.ts" }),
+  "node_modules/@trpc/server/index.d.ts": [
+    "export interface Procedure<T extends string> { readonly _def: { readonly type: T } }",
+    "export interface Router<R> { readonly _def: { readonly record: R } }",
+    "export declare function router<T>(record: T): Router<T>;",
+    "export declare const procedure: { query(run: () => unknown): Procedure<'query'> };",
+    "export type Caller<R> = { [K in keyof R]: R[K] extends Procedure<string> ? () => Promise<unknown> : Caller<R[K]> };",
+    "export declare function createCaller<R>(router: Router<R>): Caller<R>;",
+  ].join("\n"),
+  "packages/server/src/transport/trpc/router.ts": [
+    'import { procedure, router } from "@trpc/server";',
+    "export const appRouter = router({ ping: procedure.query(() => true), idle: procedure.query(() => true) });",
+  ].join("\n"),
+  "packages/server/src/entry/caller.ts": [
+    'import { createCaller } from "@trpc/server";',
+    'import { appRouter } from "../transport/trpc/router.ts";',
+    "export const pinged = (): Promise<unknown> => createCaller(appRouter).ping();",
+  ].join("\n"),
+  // a code the server throws and no client branch names, and one nothing throws
+  "packages/server/src/kit-errors.ts": [
+    "export class DomainOperationError extends Error {",
+    "  readonly code: string;",
+    "  constructor(code: string, message: string) {",
+    "    super(message);",
+    "    this.code = code;",
+    "  }",
+    "}",
+  ].join("\n"),
+  "packages/server/src/transport/trpc/error-mapping.ts": [
+    'import { DomainOperationError } from "../../kit-errors.ts";',
+    "export function domainReason(error: { readonly cause?: unknown }): string | undefined {",
+    "  return error.cause instanceof DomainOperationError ? error.cause.code : undefined;",
+    "}",
+  ].join("\n"),
+  "packages/contracts/src/codes.ts": 'export const OP_CODES = { found: "op_found", idle: "op_idle" } as const;',
+  "packages/server/src/verbs.ts": [
+    'import { OP_CODES } from "../../contracts/src/codes.ts";',
+    'import { DomainOperationError } from "./kit-errors.ts";',
+    'export const fail = (): never => { throw new DomainOperationError(OP_CODES.found, "Not found."); };',
+  ].join("\n"),
+  // brand edges: a minted id handed to a plain string slot, and an id-named string no brand types
+  "packages/kit/src/ids/index.ts": [
+    "declare const brand: unique symbol;",
+    "export type Branded<B extends string> = string & { readonly [brand]: B };",
+    'export type ChatId = Branded<"ChatId">;',
+    "export function castId<T extends Branded<string>>(raw: string): T {",
+    "  return raw as T;",
+    "}",
+  ].join("\n"),
+  "packages/a/src/ids-use.ts": [
+    'import type { ChatId } from "../../kit/src/ids/index.ts";',
+    'import { castId } from "../../kit/src/ids/index.ts";',
+    "export const chat = (raw: string): ChatId => castId<ChatId>(raw);",
+    "export const plain = (chatId: string): number => chatId.length;",
+    'export const widened = plain(chat("c"));',
+    "export interface Lookup { readonly chatId: string }",
+  ].join("\n"),
+  // optional fields a plugin bundle sets at separate constructions, which the build keeps sites for only under `all`
+  [AUTHOR]: plantedTsconfig({ lib: LIB, include: ["bundles/*/main.ts", "../plugin-sdk/main.d.ts"] }),
+  "packages/plugin-sdk/package.json": JSON.stringify({ name: "@orb/plugin-sdk", files: ["main.d.ts"] }),
+  "packages/plugin-sdk/main.d.ts": "export declare const sdkVersion: string;",
+  "packages/showcase-plugins/bundles/demo/main.ts": [
+    'import type { Ask } from "../../../a/src/ask.ts";',
+    "declare const fileMode: boolean;",
+    'export const asked: Ask = fileMode ? { file: "f" } : { url: "u" };',
+  ].join("\n"),
+  "packages/a/src/ask.ts": [
+    "export interface Ask { readonly file?: string; readonly url?: string }",
+    "declare const fileMode: boolean;",
+    'const local: Ask = fileMode ? { file: "a" } : { url: "b" };',
+    "export const where = local.file ?? local.url;",
+  ].join("\n"),
+};
+// the product package, copied into sibling packages to scale the tree: each copy sits at the same depth, so its
+// relative imports resolve as the original's do
+const PRODUCT = "packages/a/";
+const SOLUTION = { "tsconfig.json": JSON.stringify({ files: [], references: [{ path: WORLD }, { path: AUTHOR }] }) };
+
+/** The tree every lens reports a row over: the product, a schema, a router, codes, ids and a plugin bundle. */
+export const LENS_TREE: Readonly<Record<string, string>> = { ...graphTree(FILES), ...SOLUTION };
+
+/** {@link LENS_TREE} with its product package copied `copies` more times: a lens whose compiler rounds grow with the
+ *  copies walks the tree a round per node. */
+export function scaledLensTree(copies: number): Readonly<Record<string, string>> {
+  const product = Object.entries(FILES).filter(([file]) => file.startsWith(PRODUCT));
+  const copied = Array.from({ length: copies }, (_, at) =>
+    product.map(([file, text]): [string, string] => [`packages/copy${String(at)}/${file.slice(PRODUCT.length)}`, text]),
+  );
+  return { ...graphTree({ ...FILES, ...Object.fromEntries(copied.flat()) }), ...SOLUTION };
+}
+
+/** Each lens's compiler cost over the tree at `root`, every lens on one shared build in the `all` order. The session
+ *  profiles wall time into `profileDir`, which turns on the compiler's own request count. */
+export async function lensCosts(root: string, profileDir: string): Promise<Pick<AllReport, "buildStats" | "lensStats">> {
+  const { buildStats, lensStats } = await allGraph({ root, ledger: [], log: () => undefined }, LENSES, { profile: { kinds: ["wall"], dir: profileDir } });
+  return { buildStats, lensStats };
+}
+
+/** Each named lens that sent the compiler more requests than its bound, with its count. A request is one round trip, a
+ *  batch's page or a call outside any batch, so a walker that asks once per node grows it with the tree. */
+export function requestsOverBound(costs: Pick<AllReport, "lensStats">, bounds: Readonly<Partial<Record<LensName, number>>>): readonly string[] {
+  return LENSES.flatMap((name) => {
+    const bound = bounds[name];
+    const requests = costs.lensStats[name]?.requests;
+    return bound === undefined || (requests !== undefined && requests <= bound) ? [] : [`${name}: ${String(requests)} requests, bound ${String(bound)}`];
+  });
+}

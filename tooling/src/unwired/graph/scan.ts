@@ -25,7 +25,7 @@ import type { Verdict } from "../field-sort.ts";
 import type { WalkScope } from "../files-scope.ts";
 import { inScope } from "../files-scope.ts";
 import type { Ledger } from "../ledger.ts";
-import type { NativeWorld } from "../native.ts";
+import type { NativeWorld, WorldStats } from "../native.ts";
 import type { PluginSources } from "../plugin-surface.ts";
 import { readPluginSources } from "../plugin-surface.ts";
 import type { Analysis, Bucket, Finding, MemberBucket } from "./analyse.ts";
@@ -628,11 +628,33 @@ const sitesOf = (lenses: readonly Lens<unknown>[]): SitePlan => {
   };
 };
 
-/** Every asked lens's rows, and the milliseconds each took, from one build. */
+/** Every asked lens's rows, and the milliseconds and compiler batches each took, from one build. */
 export interface AllReport {
   readonly reports: { readonly [L in LensName]?: LensReports[L] };
   readonly lensTimes: Readonly<Partial<Record<LensName, number>>>;
+  /** What the build cost the world before any lens ran. */
+  readonly buildStats: LensCost;
+  /** What each lens cost the world, the first member lens carrying the member scan the others share. */
+  readonly lensStats: Readonly<Partial<Record<LensName, LensCost>>>;
 }
+
+/** A stretch of a world's work: its batches, and every request that crossed to the compiler, a call outside a batch
+ *  included. The request count is the compiler's own and reads zero unless the session profiles. */
+export interface LensCost extends WorldStats {
+  readonly requests: number;
+}
+
+const costOf = (world: NativeWorld): LensCost => ({ ...world.stats, requests: world.timing().requestCount });
+
+// The world's cost between two readings of its counters.
+const costSince = (before: LensCost, after: LensCost): LensCost => ({
+  batches: after.batches - before.batches,
+  rounds: after.rounds - before.rounds,
+  sent: after.sent - before.sent,
+  memoHits: after.memoHits - before.memoHits,
+  ms: after.ms - before.ms,
+  requests: after.requests - before.requests,
+});
 
 // One lens over the shared session's state.
 async function runLens<L extends LensName>(name: L, shared: GraphLensWork, ask: LensContext): Promise<LensReports[L]> {
@@ -648,18 +670,22 @@ export function allGraph(ask: LensAsk, names: readonly LensName[], options: Pick
     const context = contextOf(ask);
     const reports: { -readonly [L in LensName]?: LensReports[L] } = {};
     const lensTimes: Partial<Record<LensName, number>> = {};
-    // each lens's report goes in under its own name, timed apart
+    const lensStats: Partial<Record<LensName, LensCost>> = {};
+    const buildStats = costOf(work.world());
+    // each lens's report goes in under its own name, timed and counted apart
     const into = async <L extends LensName>(name: L): Promise<LensReports[L]> => {
       const started = performance.now();
+      const before = costOf(work.world());
       const report = await runLens(name, shared, context);
       reports[name] = report;
       lensTimes[name] = performance.now() - started;
+      lensStats[name] = costSince(before, costOf(work.world()));
       return report;
     };
     for (const name of asked) {
       await into(name);
     }
-    return { reports, lensTimes };
+    return { reports, lensTimes, buildStats, lensStats };
   });
 }
 
