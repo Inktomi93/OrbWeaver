@@ -16,7 +16,8 @@ const EXCLUDE = ["**/node_modules/**", "**/codemods/*/tests*/**"];
 
 export default async function main({ params, target }: WorkflowContext<Params>): Promise<void> {
   const plan = params["plan"] ?? "codemod-module-moves.json";
-  const moves = await step("Read the plan", () => [...readMoves(plan)]);
+  // A record, since a step's output and a callback's captures are JSON, which keeps no pair's tuple type.
+  const moves = Object.entries(await step("Read the plan", () => Object.fromEntries(readMoves(plan))));
   const listed = await step(
     "List the tree's files",
     forEachFile({ include: ["**/*"], exclude: EXCLUDE }, (file) => file.path),

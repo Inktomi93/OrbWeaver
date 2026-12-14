@@ -1,11 +1,13 @@
 // How one area imports another's type: its front door (a server area's index.ts, or any package `exports` entry,
 // the root `.` included), the name the door exports it under, and whether the import would close a cycle.
 import { existsSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
-import { isPlainObject } from "@orb/kit/guards";
+import { join, relative } from "node:path";
 import ts from "typescript";
 import { aliased } from "../../eslint/index.ts";
-import { manifestExports } from "../../floor/shared-facts/package-names.ts";
+import { importSpecifier, packageOf } from "../../floor/shared-facts/import-specifier.ts";
+import { doorsOpeningOn } from "../../floor/shared-facts/package-doors.ts";
+import { manifestExports, manifestImportKeys } from "../../floor/shared-facts/package-names.ts";
+import { placementOf } from "../../floor/shared-facts/placement.ts";
 import { isProduction } from "../engine/worlds.ts";
 
 /** A module another area imports through: its specifier and its repository-relative file. */
@@ -15,38 +17,17 @@ export interface Door {
 }
 
 const SERVER_AREA = /^packages\/server\/src\/([^/]+\/[^/]+)\//u;
-const PACKAGE_FILE = /^packages\/([^/]+)\/(.+)$/u;
+const PACKAGE_FILE = /^packages\/([^/]+)\//u;
+const MANIFEST = "package.json";
 
 /** The server area (`domain/chat`), else the package, a file belongs to. */
 export const areaOf = (file: string): string => SERVER_AREA.exec(file)?.[1] ?? /^packages\/([^/]+)\//u.exec(file)?.[1] ?? file;
 
-function exportTarget(entry: unknown): string | null {
-  if (typeof entry === "string") {
-    return entry;
-  }
-  if (isPlainObject(entry)) {
-    return exportTarget(entry["import"] ?? entry["default"] ?? entry["types"]);
-  }
-  return null;
-}
-
-// Every `exports` entry whose file is an index.ts above `ownerFile`, nearest first. Subpath and root doors alike.
+// Every `exports` entry that opens on `ownerFile`, nearest first. Subpath and root doors alike.
 function packageDoors(root: string, ownerFile: string): readonly Door[] {
-  const [, pkg = "", inner = ""] = PACKAGE_FILE.exec(ownerFile) ?? [];
-  const manifestPath = join(root, "packages", pkg, "package.json");
-  if (!existsSync(manifestPath)) {
-    return [];
-  }
-  const doors: (Door & { readonly depth: number })[] = [];
-  for (const [key, entry] of Object.entries(manifestExports(manifestPath))) {
-    const target = exportTarget(entry)?.replace(/^\.\//u, "") ?? null;
-    if (target === null || !target.endsWith("index.ts") || !(inner === target || inner.startsWith(`${dirname(target)}/`))) {
-      continue;
-    }
-    const specifier = key === "." ? `@orb/${pkg}` : `@orb/${pkg}/${key.replace(/^\.\//u, "")}`;
-    doors.push({ specifier, file: `packages/${pkg}/${target}`, depth: target.split("/").length });
-  }
-  return doors.sort((a, b) => b.depth - a.depth).map(({ specifier, file }) => ({ specifier, file }));
+  const pkg = PACKAGE_FILE.exec(ownerFile)?.[1] ?? "";
+  const manifestPath = join(root, "packages", pkg, MANIFEST);
+  return existsSync(manifestPath) ? doorsOpeningOn(pkg, manifestExports(manifestPath), ownerFile).map(({ specifier, file }) => ({ specifier, file })) : [];
 }
 
 /** The doors a file in another area can import `ownerFile`'s exports through, nearest first. */
@@ -84,9 +65,16 @@ export function exportsOtherAs(world: LoadedWorld, file: string, name: string, t
   return named !== undefined && aliased(world.program.getTypeChecker(), named) !== target;
 }
 
-export function relativeSpecifier(fromFile: string, toFile: string): string {
-  const path = relative(dirname(fromFile), toFile).replaceAll("\\", "/");
-  return path.startsWith(".") ? path : `./${path}`;
+/** The specifier `importer` writes for `target` in their package, by the import policy, or the reason no form resolves. */
+export function specifierIn(root: string, importer: string, target: string): string | Error {
+  const pkg = packageOf(target);
+  const manifestPath = join(root, "packages", pkg ?? "", MANIFEST);
+  try {
+    return importSpecifier(importer, target, pkg !== undefined && existsSync(manifestPath) ? manifestImportKeys(manifestPath) : []);
+  } catch (error) {
+    // importSpecifier throws only its refusal, an Error naming the import it cannot spell.
+    return error instanceof Error ? error : new Error(String(error));
+  }
 }
 
 /** The import graph of production files, walked lazily, for the cycle check. */
@@ -135,12 +123,10 @@ export class ImportGraph {
   }
 }
 
-const tierOf = (file: string): string | null => /^packages\/server\/src\/([^/]+)\//u.exec(file)?.[1] ?? null;
-
 /** Where a shape goes when its consumer cannot import its current home: `entry/contract/` between two entry files,
  *  else the contract directory of the owner's area. */
 export function lowerHome(importer: string, ownerFile: string): string {
-  if (tierOf(importer) === "entry" && tierOf(ownerFile) === "entry") {
+  if (placementOf(importer)?.tier === "entry" && placementOf(ownerFile)?.tier === "entry") {
     return "packages/server/src/entry/contract/";
   }
   return `packages/server/src/${areaOf(ownerFile)}/contract/`;

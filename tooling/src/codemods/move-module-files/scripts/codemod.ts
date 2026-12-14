@@ -11,15 +11,13 @@ import type { Codemod, Edit, GetSelector, Rule, RuleConfig, SgNode } from "codem
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files } from "codemod/files";
 import { join } from "path";
+import { dirOf, importSpecifier, packageOf, relativePath } from "../../../floor/shared-facts/import-specifier.ts";
 import { parsePlan, planEntries, planField, planObject, planString, readPlan } from "../../lib/plan.ts";
 import { planImports } from "../../lib/specifier.ts";
-import { dirOf, recite, relativeSpecifier, resolvePath, respellPath } from "./cites.ts";
+import { recite, resolvePath, respellPath } from "./cites.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own.
 const DEFAULT_PLAN_FILE = "codemod-module-moves.json";
-// `#src/<path>` names a file inside the importer's own package source (Core-0 §1, principle 2).
-const SRC_ALIAS = "#src/";
-const PACKAGE_SRC = /^(packages\/[^/]+\/src)\//u;
 const PACKAGE_MANIFEST = "package.json";
 // The Vitest calls whose first argument names a module.
 const MOCK_CALLS = "^(?:mock|doMock|unmock|doUnmock|importActual|importMock)$";
@@ -60,13 +58,15 @@ export const getSelector: GetSelector<TS> = () => MODULE_SPECIFIER;
 export const readMoves = (path: string): ReadonlyMap<string, string> =>
   readPlan(path, (value, at) => planField(planObject(value, at), at, "moves", planEntries(planString)));
 
-// A file's module spelling relative to `moved`. Inside one package's source a relative import climbs at most one
-// directory (`package-parent-climb`); a deeper target is spelled through the package's own alias instead.
-function spellRelative(moved: string, next: string): string {
-  const spelled = relativeSpecifier(dirOf(moved), next);
-  const movedSrc = PACKAGE_SRC.exec(moved)?.[1];
-  const deepInSrc = spelled.startsWith("../../") && movedSrc !== undefined && next.startsWith(`${movedSrc}/`);
-  return deepInSrc ? `${SRC_ALIAS}${next.slice(movedSrc.length + 1)}` : spelled;
+// A file's module spelling from `moved` when no alias carries it: inside one package's source, the import policy's form
+// through the package's `imports` map; anywhere else, the relative path.
+function spellRelative(context: MoveContext, next: string): string {
+  const pkg = packageOf(next);
+  if (pkg === undefined || packageOf(context.moved) !== pkg) {
+    return relativePath(dirOf(context.moved), next);
+  }
+  const aliases = scopeOf(context.moved, context.scopes)?.entries.map(({ key }) => key) ?? [];
+  return importSpecifier(context.moved, next, aliases);
 }
 
 /** One `imports` entry: the alias pattern and the target-relative path pattern it maps to, each split at its `*`. */
@@ -194,12 +194,12 @@ function respellAlias(specifier: string, context: MoveContext): string | null {
   const next = context.plan.get(resolved.path) ?? resolved.path;
   const movedScope = scopeOf(context.moved, context.scopes);
   if (movedScope === null) {
-    return spellRelative(context.moved, next);
+    return spellRelative(context, next);
   }
   if (next === resolved.path && movedScope.dir === scope.dir) {
     return null;
   }
-  return aliasFor(movedScope, next, resolved.entry) ?? spellRelative(context.moved, next);
+  return aliasFor(movedScope, next, resolved.entry) ?? spellRelative(context, next);
 }
 
 // The new spelling of one specifier, or null when neither the importer nor the file it names moves.
@@ -214,7 +214,7 @@ function respell(specifier: string, context: MoveContext): string | null {
   if (next === target && moved === importer) {
     return null;
   }
-  const final = spellRelative(moved, next);
+  const final = spellRelative(context, next);
   return final === specifier ? null : final;
 }
 

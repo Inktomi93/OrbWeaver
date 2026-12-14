@@ -10,10 +10,10 @@
 
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
+import { planTarget } from "../../../floor/shared-facts/import-specifier.ts";
 import { deleteMembers, statementDeletion } from "../../lib/members.ts";
 import { parsePlan, readPlan } from "../../lib/plan.ts";
 import { KEYED } from "../../lib/positions.ts";
-import { planTarget } from "../../lib/specifier.ts";
 import { stringText } from "../../lib/syntax.ts";
 import { attach, count, withCounts } from "../../tally.ts";
 import type { EditOrder, Matched, Refusal, Row, Surveyed } from "./dispositions.ts";

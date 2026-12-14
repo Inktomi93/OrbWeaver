@@ -45,3 +45,13 @@ export function tierRank(placement: Placement): number {
   }
   return PACKAGE_RANK[placement.pkg] ?? SERVER_BASE_RANK + SERVER_TIERS.length;
 }
+
+// A server ports file: `ports/<domain>.ts`, the domain's use ports, or `ports/<domain>.needs.ts`, its needs (D367).
+const PORTS_FILE = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)(?<needs>\.needs)?\.ts$/u;
+
+/** The ports file a repository path is: the domain it serves and whether it holds the domain's needs; null for any other path. */
+export function portsFileOf(path: string): { readonly domain: string; readonly needs: boolean } | null {
+  const groups = PORTS_FILE.exec(path)?.groups;
+  const domain = groups?.["domain"];
+  return domain === undefined ? null : { domain, needs: groups?.["needs"] !== undefined };
+}

@@ -4,6 +4,8 @@
 // when exactly one file of the tree ends in it, so it cannot have meant another file; it takes as many trailing
 // segments of the new path as it had, and a bare name changes only when the move renames the file.
 
+import { dirOf, relativePath } from "../../../floor/shared-facts/import-specifier.ts";
+
 /** One planned move's paths, both relative to the target. */
 export type Move = readonly [from: string, to: string];
 
@@ -22,12 +24,6 @@ const CITE_START = String.raw`(?<![\w@./*"'-])`;
 const CITE_END = String.raw`(?![\w@/-]|\.[\w@-])`;
 const RELATIVE_CITE = new RegExp(String.raw`${CITE_START}\.\.?/${PATH_CHAR}*[\w@-]`, "gu");
 
-/** The directory part of a target-relative path; empty at the root. */
-export function dirOf(path: string): string {
-  const slash = path.lastIndexOf("/");
-  return slash === -1 ? "" : path.slice(0, slash);
-}
-
 /** POSIX join and normalize over target-relative paths; a climb above the target root keeps its `..` segments. */
 export function resolvePath(dir: string, relative: string): string {
   const parts: string[] = [];
@@ -42,19 +38,6 @@ export function resolvePath(dir: string, relative: string): string {
     }
   }
   return parts.join("/");
-}
-
-/** The relative spelling of `to` from the directory `fromDir`, `./` first when it climbs nothing. */
-export function relativeSpecifier(fromDir: string, to: string): string {
-  const from = fromDir === "" ? [] : fromDir.split("/");
-  const target = to.split("/");
-  let shared = 0;
-  while (shared < from.length && shared < target.length - 1 && from[shared] === target[shared]) {
-    shared += 1;
-  }
-  const climb = from.slice(shared).map(() => "..");
-  const path = [...climb, ...target.slice(shared)].join("/");
-  return climb.length === 0 ? `./${path}` : path;
 }
 
 const tail = (path: string, segments: number): string => path.split("/").slice(-segments).join("/");
@@ -86,7 +69,7 @@ export function recite(text: string, { plan, file, moved, partials }: CiteContex
   const relative = text.replaceAll(RELATIVE_CITE, (cite) => {
     const target = resolvePath(dirOf(file), cite);
     const next = plan.get(target) ?? target;
-    return next === target && moved === file ? cite : relativeSpecifier(dirOf(moved), next);
+    return next === target && moved === file ? cite : relativePath(dirOf(moved), next);
   });
   // One pass over every rooted and partial cite, the longest first, so a rewritten cite is never read again; a rooted
   // or partial cite never follows a path character, so the relative cites above hold none.

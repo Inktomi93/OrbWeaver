@@ -27,7 +27,7 @@ interface LiteralRewrite {
   readonly expression: string;
   /** The name the expression needs in scope. */
   readonly binding: string;
-  /** The module that exports the binding: a package specifier, or the module's repository path, which each file imports in the form `importSpecifier` in `tooling/src/codemods/lib/specifier.ts` picks. */
+  /** The module that exports the binding: a package specifier, or the module's repository path, which each file imports in the form `importSpecifier` in `tooling/src/floor/shared-facts/import-specifier.ts` picks. */
   readonly from: string;
   /** Paths relative to the target directory; the rewrite is a decision per file, never a sweep. */
   readonly files: readonly string[];

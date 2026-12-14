@@ -9,6 +9,7 @@
 import type { Codemod, Edit, GetSelector, RuleConfig, SgNode, TransformData } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
 import { join } from "path";
+import { exportsName } from "../../lib/exports.ts";
 import type { PlanReader } from "../../lib/plan.ts";
 import { isRecord, optionalField, planField, planList, planNumber, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
 import { KEYED, positionText, UNKEYED } from "../../lib/positions.ts";
@@ -257,12 +258,6 @@ function importEdits(rootNode: SgNode<TS>, imports: readonly { readonly name: st
   return edits;
 }
 
-// A door that already exports the name, directly or as an alias (`X as Name`), gets no second export: TS2300.
-function exportsName(rootNode: SgNode<TS>, name: string): boolean {
-  const spelled = new RegExp(`(?:[{,]\\s*(?:type\\s+)?|\\bas\\s+)${name}\\s*[,}]`, "u");
-  return rootNode.children().some((child) => child.is("export_statement") && spelled.test(child.text()));
-}
-
 // `export` on a local declaration, or `export type { Name } from "…"` on a door.
 function exportEdits(rootNode: SgNode<TS>, entries: readonly TargetExport[]): Edit[] {
   const edits: Edit[] = [];
@@ -282,7 +277,8 @@ function exportEdits(rootNode: SgNode<TS>, entries: readonly TargetExport[]): Ed
       }
       continue;
     }
-    if (!exportsName(rootNode, entry.name)) {
+    // A door that already exports the name, by any declaration or list entry, gets no second export: TS2300.
+    if (!exportsName(rootNode, entry.name, ({ exported }) => exported !== null)) {
       lines.push(`export type { ${entry.name} } from "${entry.from}";`);
     }
   }
