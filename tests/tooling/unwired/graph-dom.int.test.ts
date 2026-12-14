@@ -1118,9 +1118,9 @@ test("a member read whose declarations turn wide as its cycle settles is read th
   expect(testId.buckets["dom-value-unread"]).toEqual([]);
 });
 
-// `last` walks a list by `next`, a position that grows through one call site, so the walk cuts it. A site-name ask on
-// `n.next?.name` before the test-id ask keeps the answer at that grown position; the test-id ask still cuts there, so
-// the test ids are the same whichever ask ran first.
+// `last` walks a list by `next`, a position that grows through one call site: the walk asks `next` repeated, which
+// ends where the list's literals end, so every name the list holds is a written test id. A site-name ask on
+// `n.next?.name` before the test-id ask settles a position of the same walk, and the test ids are the same either way.
 const CHAIN = (site: string): Record<string, string> => ({
   [`${GRAPH_SOURCE}/chain.tsx`]: [
     'import type { El } from "./el.ts";',
@@ -1135,11 +1135,29 @@ const CHAIN = (site: string): Record<string, string> => ({
   ].join("\n"),
 });
 
-test("an answer an earlier ask kept at a grown position is cut as the later ask's own search cuts it", TIMEOUT, async ({ plantedTree }) => {
+test("a list walked by a growing position holds every name to its end, whichever ask ran first", TIMEOUT, async ({ plantedTree }) => {
   const alone = await dom(plantedTree, CHAIN('"data-other"'));
   const after = await dom(plantedTree, CHAIN('n.next?.name ?? ""'));
   expect(after.buckets["dom-value-unread"]).toEqual(alone.buckets["dom-value-unread"]);
-  expect(alone.buckets["dom-value-unread"]).toEqual([`data-testid=id-a ${GRAPH_SOURCE}/chain.tsx:9`, `data-testid=id-b ${GRAPH_SOURCE}/chain.tsx:9`]);
+  expect(alone.buckets["dom-value-unread"]).toEqual(["id-a", "id-b", "id-c", "id-d"].map((id) => `data-testid=${id} ${GRAPH_SOURCE}/chain.tsx:9`));
+});
+
+// The control: a list `grow` builds without end, every node a call deeper, is walked by `next` repeated too; the walk
+// meets its own repeated position again and ends, holding the one name every node has.
+test("a list built without end and walked by a growing position still ends", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/endless.tsx`]: [
+      'import type { El } from "./el.ts";',
+      "interface Chain { readonly next?: Chain; readonly name: string }",
+      'function grow(depth: number): Chain { return { name: "id-node", next: grow(depth + 1) }; }',
+      "export function last(el: El, n: Chain): string {",
+      "  return n.next ? last(el, n.next) : n.name;",
+      "}",
+      "declare const el0: El;",
+      "export const Row = () => <div data-testid={last(el0, grow(0))} />;",
+    ].join("\n"),
+  });
+  expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=id-node ${GRAPH_SOURCE}/endless.tsx:8`]);
 });
 
 // `readN`'s template opens on `o.p`, which the search meets only through `readN()`, open, so it holds no texts there;

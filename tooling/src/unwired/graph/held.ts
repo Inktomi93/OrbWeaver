@@ -70,14 +70,15 @@ type Part = string | readonly Text[];
 /** What an expression can hold, or null when the checker holds it only as a wide type. */
 export type Texts = readonly Text[] | null;
 
-// One step into a value: any element of a list, one index of a tuple, one property, the value of a Map's entries, or
-// the value of any property of an object.
+// One step into a value: any element of a list, one index of a tuple, one property, the value of a Map's entries, the
+// value of any property of an object, or `steps` taken any number of times, none included.
 type Step =
   | { readonly kind: "element" }
   | { readonly kind: "index"; readonly at: number }
   | { readonly kind: "property"; readonly name: string }
   | { readonly kind: "map-value" }
-  | { readonly kind: "value" };
+  | { readonly kind: "value" }
+  | { readonly kind: "repeat"; readonly steps: Path };
 type Path = readonly Step[];
 
 const ELEMENT: Step = { kind: "element" };
@@ -92,10 +93,10 @@ const ENTRY_VALUE: Step = { kind: "index", at: 1 };
 // branches ran, and each member's answer is final for every ask. A member none of whose reads changed keeps its value
 // without being computed again.
 //
-// A walk that returns to a node at a position that only grew in front of an open frame's, entered through the same
-// call, is cut there with no texts: the growth would repeat without end. The cut is checked before a kept answer, and a
-// round reads each answer as its member's search did, a cut it met before a kept answer, so an answer an earlier ask
-// kept changes no later one. The cut leans on the open frame, so every answer it reaches settles with that frame's set.
+// A walk that returns to a node at a position that only grew in front of an open frame's, by steps X and entered
+// through the same call, is asked at X taken one or more times, then the frame's position: a list walked by `next`
+// holds the name at every depth. A position holds two or more X before their repeat as one, so the grown walk meets
+// its own position again and settles as a cycle; a structure X steps into ends where its literals end.
 //
 // The search visits the same expressions whatever the values: a template asks every span, a Map's `get` asks the callee
 // too, and a member read asks its object whatever its declarations hold, so a round reads only answers the search met. Each ask owns its walk: the asks of one batch run
@@ -125,16 +126,16 @@ interface Frame {
   // The innermost open call this frame was entered through; null outside every call.
   readonly via: string | null;
   readonly reads: Set<string>;
-  readonly cuts: Set<string>;
+  readonly grown: Map<string, Path>;
   low: number;
 }
 
-// An answer the search met: where it is asked, the answers it reads, and those of them a grown position cut.
+// An answer the search met: where it is asked, the answers it reads, and the grown positions it asked repeated instead.
 interface Met {
   readonly node: Node;
   readonly path: Path;
   readonly reads: ReadonlySet<string>;
-  readonly cuts: ReadonlySet<string>;
+  readonly grown: ReadonlyMap<string, Path>;
 }
 
 /** What one ask cost: the answers its walk computed, the cycles and grown positions it met, how many computations settled alone
@@ -268,6 +269,35 @@ const holdsNoText = (node: Node): boolean => NO_TEXT.has(node.kind) || isNumeric
 function endsWith(path: Path, tail: Path): boolean {
   const offset = path.length - tail.length;
   return offset >= 0 && tail.every((step, index) => JSON.stringify(step) === JSON.stringify(path[offset + index]));
+}
+
+// The position a walk asks for `path` at node `at` when it grew in front of an open frame's there, entered through the
+// same call, by steps that hold no repeat: those steps one or more times, then the frame's position. Null otherwise.
+function grownPath(walk: Walk, at: string, path: Path): Path | null {
+  const via = walk.calls.at(-1) ?? null;
+  const [earlier] = (walk.open.get(at) ?? [])
+    .filter((frame) => frame.via === via && frame.path.length < path.length && endsWith(path, frame.path))
+    .toSorted((a, b) => b.path.length - a.path.length);
+  if (earlier === undefined) {
+    return null;
+  }
+  const steps = path.slice(0, path.length - earlier.path.length);
+  return steps.some(({ kind }) => kind === "repeat") ? null : [...steps, { kind: "repeat", steps }, ...earlier.path];
+}
+
+// `path` with the copies of a repeat's steps just before it held as one: X X X* is within X X*.
+function oneBeforeRepeat(path: Path): Path {
+  const at = path.findIndex(({ kind }) => kind === "repeat");
+  const repeat = path[at];
+  if (repeat?.kind !== "repeat" || repeat.steps.length === 0) {
+    return path;
+  }
+  const width = repeat.steps.length;
+  let from = at;
+  while (from >= width && endsWith(path.slice(0, from), repeat.steps)) {
+    from -= width;
+  }
+  return at - from > width ? [...path.slice(0, from), ...repeat.steps, ...path.slice(at)] : path;
 }
 
 // The head every name of an open template starts with: its fixed text up to the first span that holds a list, then a
@@ -406,8 +436,14 @@ export class HeldTexts {
     if (holdsNoText(node)) {
       return [];
     }
-    if (path.length === 0) {
-      return yield* this.#whole(node, walk);
+    return path.length === 0 ? yield* this.#whole(node, walk) : yield* this.#inValue(node, path, walk);
+  }
+
+  // A value asked for at a position: a literal's part, a Map's entries, else what its declarations hold there.
+  *#inValue(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+    const [first, ...rest] = path;
+    if (first?.kind === "repeat") {
+      return union([yield* this.#at(node, rest, walk), yield* this.#at(node, [...first.steps, ...path], walk)]);
     }
     if (isArrayLiteralExpression(node)) {
       return yield* this.#inList(node.elements, path, walk);
@@ -546,20 +582,19 @@ export class HeldTexts {
   // call's returns. Each (node, position) is computed once per settling round, and settled once for every ask (Walk).
   *#follow(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
     const at = nodeKey(node);
-    const key = `${at}|${JSON.stringify(path)}`;
+    const asked = oneBeforeRepeat(path);
+    const key = `${at}|${JSON.stringify(asked)}`;
     if (walk.settling !== null) {
-      return this.#settled(walk.settling, key);
+      const grownTo = walk.settling.member.grown.get(key);
+      return grownTo === undefined ? this.#settled(walk.settling.round, key) : yield* this.#follow(node, grownTo, walk);
+    }
+    const grown = grownPath(walk, at, asked);
+    if (grown !== null) {
+      walk.cost.cuts += 1;
+      walk.frames.at(-1)?.grown.set(key, grown);
+      return yield* this.#follow(node, grown, walk);
     }
     walk.frames.at(-1)?.reads.add(key);
-    const open = walk.open.get(at) ?? [];
-    const via = walk.calls.at(-1) ?? null;
-    const grown = open.filter((earlier) => earlier.via === via && earlier.path.length < path.length && endsWith(path, earlier.path));
-    if (grown.length > 0) {
-      walk.cost.cuts += 1;
-      walk.frames.at(-1)?.cuts.add(key);
-      leanOn(walk, Math.min(...grown.map(({ index }) => index)));
-      return [];
-    }
     const kept = this.#final.get(key);
     if (kept !== undefined) {
       walk.cost.memoHits += 1;
@@ -572,17 +607,13 @@ export class HeldTexts {
       // the search's value of a member is never read: its set's rounds compute every member afresh
       return [];
     }
-    return yield* this.#search(node, path, key, walk);
+    return yield* this.#search(node, asked, key, walk);
   }
 
-  // A member's value from the round before, else what the member's own search read: a cut it met, else a settled
-  // answer, in the search's own order, so a round reads what the search did whichever asks ran before.
-  #settled({ round, member }: { readonly round: ReadonlyMap<string, Texts>; readonly member: Met }, key: string): Texts {
+  // A member's value from the round before, else a settled answer.
+  #settled(round: ReadonlyMap<string, Texts>, key: string): Texts {
     if (round.has(key)) {
       return round.get(key) ?? null;
-    }
-    if (member.cuts.has(key)) {
-      return [];
     }
     const kept = this.#final.get(key);
     if (kept !== undefined) {
@@ -596,7 +627,7 @@ export class HeldTexts {
     const open = walk.open.get(at) ?? [];
     const index = walk.searched;
     walk.searched += 1;
-    const frame: Frame = { key, path, index, low: index, via: walk.calls.at(-1) ?? null, reads: new Set(), cuts: new Set() };
+    const frame: Frame = { key, path, index, low: index, via: walk.calls.at(-1) ?? null, reads: new Set(), grown: new Map() };
     const call = isCallExpression(node);
     walk.index.set(key, index);
     walk.stack.push(key);
@@ -617,7 +648,7 @@ export class HeldTexts {
       walk.open.set(at, open);
       leanOn(walk, frame.low);
     }
-    walk.met.set(key, { node, path, reads: frame.reads, cuts: frame.cuts });
+    walk.met.set(key, { node, path, reads: frame.reads, grown: frame.grown });
     if (frame.low < frame.index) {
       walk.cost.partial += 1;
       return answer;
