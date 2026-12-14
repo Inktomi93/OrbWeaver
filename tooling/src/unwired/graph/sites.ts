@@ -1349,7 +1349,13 @@ interface Frame {
 }
 
 /** Walk one file: every site its checker passes need, with the declarations and syntax-decided edges told to `sink`. */
-export function collectSites(source: SourceFile, file: string, product: boolean, sink: WalkSink): FileSites {
+/** Collect a file's sites, handing every node below its root to `visit` on the same walk. */
+export function collectSites(
+  source: SourceFile,
+  file: string,
+  sink: WalkSink,
+  { product, visit = null }: { readonly product: boolean; readonly visit?: ((node: Node) => void) | null },
+): FileSites {
   const sites = new FileSites(source, file, product);
   const frame: Frame = {
     stack: [moduleKey(file)],
@@ -1363,7 +1369,7 @@ export function collectSites(source: SourceFile, file: string, product: boolean,
     stored: new Set(),
     tables: 0,
   };
-  const walker = new Walker(source, sites, sink, frame);
+  const walker = new Walker(source, sites, sink, { frame, lensVisit: visit });
   walker.visit(source, false);
   return sites;
 }
@@ -1373,12 +1379,19 @@ class Walker {
   readonly #sites: FileSites;
   readonly #sink: WalkSink;
   readonly #frame: Frame;
+  readonly #lensVisit: ((node: Node) => void) | null;
 
-  constructor(source: SourceFile, sites: FileSites, sink: WalkSink, frame: Frame) {
+  constructor(
+    source: SourceFile,
+    sites: FileSites,
+    sink: WalkSink,
+    { frame, lensVisit }: { readonly frame: Frame; readonly lensVisit: ((node: Node) => void) | null },
+  ) {
     this.#source = source;
     this.#sites = sites;
     this.#sink = sink;
     this.#frame = frame;
+    this.#lensVisit = lensVisit;
   }
 
   get #holder(): GraphKey {
@@ -1386,6 +1399,9 @@ class Walker {
   }
 
   visit(node: Node, typePosition: boolean): void {
+    if (this.#lensVisit !== null && node !== this.#source) {
+      this.#lensVisit(node);
+    }
     this.#binding(node);
     const pushed = this.#declaration(node) || this.#schemaKey(node);
     this.#parameterType(node);

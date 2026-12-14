@@ -381,6 +381,11 @@ export class NativeWorld implements Disposable {
     return world;
   }
 
+  /** The tree the world's program reads, as an absolute directory. */
+  get root(): string {
+    return this.#root;
+  }
+
   get stats(): WorldStats {
     return { ...this.#stats };
   }

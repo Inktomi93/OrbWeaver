@@ -92,6 +92,8 @@ import { ATTRIBUTE_FILTER, DATASET, libraryNames, PLATFORM, PLAYWRIGHT, PLAYWRIG
 import { holds, meets, nameCount, selects } from "./patterns.ts";
 import { BARE_VARIANT_READ, DATA, NOT_SOURCE, SELECTOR_READ, SHEETS, VARIANT_READ } from "./selectors.ts";
 import { productReader, testSource } from "./state.ts";
+import type { LensVisitor } from "./walk.ts";
+import { LensWalk } from "./walk.ts";
 
 /** The DOM-hook buckets, in report order. */
 export const DOM_BUCKETS = [
@@ -218,11 +220,9 @@ interface Selectors {
   readonly reads: Set<string>;
 }
 
-/** Every class and data-* hook of the tree at `root` with no partner, with `world`'s checker following the names held
- *  in constants. */
-export function domPass(root: string, world: NativeWorld): DomReport {
-  const { sheets, selectors, hooks } = collectHooks(root, world);
-  return judge(root, selectors, hooks, { files: world.files.length, sheets: sheets.length });
+/** Every class and data-* hook of the tree with no partner, from what the hook walk kept. */
+export function domPass(world: NativeWorld, { sheets, selectors, hooks }: CollectedHooks): DomReport {
+  return judge(world.root, selectors, hooks, { files: world.files.length, sheets: sheets.length });
 }
 
 /**
@@ -230,22 +230,31 @@ export function domPass(root: string, world: NativeWorld): DomReport {
  * a product or snap string spells, an attribute call, a `dataset` read or an observer filter there, or for a test id a
  * test's lookup too. The member graph credits a written data-* member through it (./analyse.ts `memberBucket`).
  */
-export function attributeReads(root: string, world: NativeWorld): (name: string) => boolean {
-  const { hooks } = collectHooks(root, world);
+export function attributeReads({ hooks }: CollectedHooks): (name: string) => boolean {
   return (name) => {
     const uses = name === TEST_ID ? TEST_ID_USES : USES;
     return [...readersOf(hooks, name)].some((reader) => uses.has(reader));
   };
 }
 
-// Every sheet's selectors and every hook site the program's source and the pages hold, each held name followed.
-function collectHooks(root: string, world: NativeWorld): { readonly sheets: readonly string[]; readonly selectors: Selectors; readonly hooks: Hooks } {
+/** Every sheet's selectors and every hook site the program's source and the pages hold, each held name followed. */
+export interface CollectedHooks {
+  readonly sheets: readonly string[];
+  readonly selectors: Selectors;
+  readonly hooks: Hooks;
+}
+
+/** The hook sites of every program file, kept on the one walk of the merged program; the sheets and pages are read, and
+ *  the held names followed, once the walk is done. */
+export const DOM_WALK = new LensWalk((world): LensVisitor<CollectedHooks> => {
+  const hooks = new Hooks(world);
+  return { enter: (file) => hooks.fileVisit(file), done: () => settleHooks(world.root, hooks) };
+});
+
+// The sheets and pages read, and every name a walked hook holds followed.
+function settleHooks(root: string, hooks: Hooks): CollectedHooks {
   const sheets = globSync(SHEETS, { cwd: root, exclude: NOT_SOURCE });
   const selectors = readSheets(root, sheets);
-  const hooks = new Hooks(world);
-  for (const source of world.files) {
-    hooks.walkFile(world.fileOfSource(source), source);
-  }
   for (const file of globSync(HTML, { cwd: root, exclude: NOT_SOURCE })) {
     hooks.readHtml(file, readFileSync(join(root, file), "utf8"));
   }
@@ -340,7 +349,9 @@ class Hooks {
     return this.#held.steps;
   }
 
-  walkFile(file: string, source: Node): void {
+  /** The callback for every node below `file`'s root. A type, an interface, a type alias and an import or export
+   *  declaration hold no hook, so nothing inside one is read. */
+  fileVisit(file: string): (node: Node) => void {
     let world: World = "tooling";
     if (isProduction(file)) {
       world = "product";
@@ -351,14 +362,18 @@ class Hooks {
     } else if (testSource(file)) {
       world = "tests";
     }
-    const visit = (node: Node): void => {
+    // the walk hands every node over, parents first, so a skipped node's descendants are the nodes inside its span
+    let skipped: Node | null = null;
+    return (node): void => {
+      if (skipped !== null && node.pos >= skipped.pos && node.end <= skipped.end) {
+        return;
+      }
       if (isTypeNode(node) || isInterfaceDeclaration(node) || isTypeAliasDeclaration(node) || isImportDeclaration(node) || isExportDeclaration(node)) {
+        skipped = node;
         return;
       }
       this.#node(node, file, world);
-      node.forEachChild(visit);
     };
-    visit(source);
   }
 
   readHtml(file: string, text: string): void {
