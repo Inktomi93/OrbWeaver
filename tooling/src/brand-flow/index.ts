@@ -3,6 +3,6 @@
 
 export type { RankedSite } from "./report.ts";
 export { rank, renderReport } from "./report.ts";
-export { runBrandFlow } from "./run.ts";
-export type { BrandFlowReport } from "./scan.ts";
-export { brandFlowWorlds, scanBrandEdgesAt, scanBrandFlow } from "./scan.ts";
+export { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, runBrandFlow, writeBrandFlow } from "./run.ts";
+export type { BrandEdgeReport, BrandFlowReport } from "./scan.ts";
+export { scanBrandEdgesAt } from "./scan.ts";

@@ -3,11 +3,7 @@
 // and a fallback or DOM read of both is the evidence a pair is an alternative.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { optionalPairsGraph } from "../../../tooling/src/unwired/index.ts";
-import { pluginSources, readPluginSources } from "../../../tooling/src/unwired/plugin-surface.ts";
 import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, libraryModule, ZOD_MODULE } from "./_planted.ts";
-
-// No author world: product source alone is production.
-const NO_PLUGINS = pluginSources(new Map(), []);
 
 type Inventory = Awaited<ReturnType<typeof optionalPairsGraph>>;
 
@@ -59,7 +55,7 @@ test("optional alternatives report separate writes and reject a co-set control",
       { jsx: true },
     ),
   );
-  const inventory = await optionalPairsGraph(root, () => undefined, NO_PLUGINS);
+  const inventory = await optionalPairsGraph(root, () => undefined);
   expect(readPairs(inventory)).toEqual([
     ["Input", "file", "url"],
     ["Inherited", "path", "address"],
@@ -167,7 +163,7 @@ test("a group the types already settle leaves the inventory, and its twin on an 
       ].join("\n"),
     }),
   );
-  const inventory = await optionalPairsGraph(root, () => undefined, NO_PLUGINS);
+  const inventory = await optionalPairsGraph(root, () => undefined);
   expect(
     groupsWith(inventory, ["listSize", "inPopover", "glyph", "clamp", "percent", "file", "theme", "inline", "rss", "title", "id", "fromFile", "fromDisk"]),
   ).toEqual([
@@ -187,12 +183,12 @@ test("a group the types already settle leaves the inventory, and its twin on an 
 });
 
 // Plugin author source the author programs hold is production: a bundle's co-set cancels a pair the product writes
-// apart, and a bundle's separate writes make a pair. A tree with no plugin sources is the control.
+// apart, and a bundle's separate writes make a pair. The same tree with no author world is the control.
 test("an author program's constructions count as production writes", { timeout: 120_000 }, async ({ plantedTree }) => {
   const author = "packages/showcase-plugins/tsconfig.author-main.json";
   const writer = (input: string, setter: string): string =>
     [`import type { ${input} } from "../../../a/src/choice.ts";`, "declare const fileMode: boolean;", setter].join("\n");
-  const root = await plantedTree({
+  const tree = {
     ...graphTree({
       [`${GRAPH_SOURCE}/choice.ts`]: [
         "export interface ByFile { readonly file?: string; readonly url?: string }",
@@ -208,8 +204,9 @@ test("an author program's constructions count as production writes", { timeout: 
     "packages/plugin-sdk/main.d.ts": "export declare const sdkVersion: string;",
     "packages/showcase-plugins/bundles/demo/main.ts": writer("ByFile", 'export const both: ByFile = { file: "a", url: "b" };'),
     "packages/showcase-plugins/plugins/other/main.ts": writer("ByPath", 'export const one: ByPath = fileMode ? { path: "a" } : { href: "b" };'),
-  });
-  const plugins = readPluginSources(root);
-  expect(readPairs(await optionalPairsGraph(root, () => undefined, plugins))).toEqual([["ByPath", "path", "href"]]);
-  expect(readPairs(await optionalPairsGraph(root, () => undefined, NO_PLUGINS))).toEqual([["ByFile", "file", "url"]]);
+  };
+  expect(readPairs(await optionalPairsGraph(await plantedTree(tree), () => undefined))).toEqual([["ByPath", "path", "href"]]);
+  const { [author]: _authorWorld, ...unauthored } = tree;
+  const control = await plantedTree({ ...unauthored, "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }] }) });
+  expect(readPairs(await optionalPairsGraph(control, () => undefined))).toEqual([["ByFile", "file", "url"]]);
 });

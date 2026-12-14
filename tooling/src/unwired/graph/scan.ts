@@ -19,12 +19,15 @@ import { Session as InspectorSession } from "node:inspector/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { errorMessage } from "@orb/kit/error-message";
+import type { BrandEdgeReport } from "../../brand-flow/scan.ts";
+import { brandFlowOf } from "../../brand-flow/scan.ts";
 import type { Verdict } from "../field-sort.ts";
 import type { WalkScope } from "../files-scope.ts";
 import { inScope } from "../files-scope.ts";
 import type { Ledger } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import type { PluginSources } from "../plugin-surface.ts";
+import { readPluginSources } from "../plugin-surface.ts";
 import type { Analysis, Bucket, Finding, MemberBucket } from "./analyse.ts";
 import { analyse, BUCKETS } from "./analyse.ts";
 import type { Graph } from "./build.ts";
@@ -488,7 +491,21 @@ const scanOf = (root: string, { graph, carried, time, world }: SessionWork, ruli
 };
 
 /** The usage lenses `all` runs over one build; each usage verb runs one of them alone. */
-export const LENSES = ["scan", "fields", "graph", "params", "unions", "shapes", "procedures", "columns", "codes", "css", "dom"] as const;
+export const LENSES = [
+  "scan",
+  "fields",
+  "graph",
+  "params",
+  "unions",
+  "shapes",
+  "procedures",
+  "columns",
+  "codes",
+  "css",
+  "dom",
+  "optional-pairs",
+  "brand-flow",
+] as const;
 export type LensName = (typeof LENSES)[number];
 
 /** What each lens computes. */
@@ -504,6 +521,8 @@ export interface LensReports {
   readonly codes: CodesReport;
   readonly css: CssReport;
   readonly dom: DomReport;
+  readonly "optional-pairs": OptionalInventory;
+  readonly "brand-flow": BrandEdgeReport;
 }
 
 /** What every lens is asked with: the tree, its review ledger and the progress log. */
@@ -513,6 +532,22 @@ export interface LensAsk {
   readonly log: GraphLog;
 }
 
+// What a lens computes with beyond the ask: the plugin sources of the tree's author worlds, read once on first need.
+interface LensContext extends LensAsk {
+  readonly plugins: () => PluginSources;
+}
+
+function contextOf(ask: LensAsk): LensContext {
+  let plugins: PluginSources | null = null;
+  return {
+    ...ask,
+    plugins: (): PluginSources => {
+      plugins ??= readPluginSources(ask.root);
+      return plugins;
+    },
+  };
+}
+
 // A lens's work over a built graph: the session's, and the analysed scan the member lenses share, made once.
 interface GraphLensWork extends SessionWork {
   readonly scanned: () => GraphScan;
@@ -520,8 +555,8 @@ interface GraphLensWork extends SessionWork {
 
 // A lens over a built graph, with the sites its build keeps; or one over the merged program alone.
 type Lens<T> =
-  | { readonly graph: true; readonly sites: SitePlan; readonly compute: (work: GraphLensWork, ask: LensAsk) => T | Promise<T> }
-  | { readonly graph: false; readonly compute: (work: WorldWork, ask: LensAsk) => T | Promise<T> };
+  | { readonly graph: true; readonly sites: SitePlan; readonly compute: (work: GraphLensWork, ask: LensContext) => T | Promise<T> }
+  | { readonly graph: false; readonly compute: (work: WorldWork, ask: LensContext) => T | Promise<T> };
 
 const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
   scan: { graph: true, sites: MEMBER_SITES, compute: (work) => memberScanOf(work.world(), work.graph.facts, work.scanned().members) },
@@ -551,6 +586,12 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
   },
   css: { graph: true, sites: NO_SITES, compute: ({ graph, time }, { root }) => time("analyse", () => cssPass(root, graph)) },
   dom: { graph: false, compute: ({ world, time }, { root }) => time("analyse", () => domPass(root, world())) },
+  "optional-pairs": {
+    graph: true,
+    sites: MEMBER_SITES,
+    compute: ({ graph, world, time }, { plugins }) => time("analyse", () => optionalPairsOf(graph.facts, world(), plugins())),
+  },
+  "brand-flow": { graph: false, compute: ({ world, time }, { root, log, plugins }) => time("analyse", () => brandFlowOf(root, world(), plugins(), log)) },
 };
 
 // The session's work with the member scan made on first ask and kept, judged over `scope`.
@@ -568,10 +609,13 @@ const lensWork = (root: string, work: SessionWork, rulings: MemberRulings, scope
 // One lens over its own session: a build that keeps its sites, or the merged program alone.
 function lensSession<L extends LensName>(name: L, ask: LensAsk, options: GraphOptions): Promise<WithSession<LensReports[L]>> {
   const lens: Lens<LensReports[L]> = LENS[name];
+  const context = contextOf(ask);
   if (!lens.graph) {
-    return worldSession(ask.root, ask.log, options, (work) => lens.compute(work, ask));
+    return worldSession(ask.root, ask.log, options, (work) => lens.compute(work, context));
   }
-  return session(ask.root, ask.log, { options, ...lens.sites }, (work) => lens.compute(lensWork(ask.root, work, { ledger: ask.ledger }, options.files), ask));
+  return session(ask.root, ask.log, { options, ...lens.sites }, (work) =>
+    lens.compute(lensWork(ask.root, work, { ledger: ask.ledger }, options.files), context),
+  );
 }
 
 // The sites every asked lens keeps, together.
@@ -591,7 +635,7 @@ export interface AllReport {
 }
 
 // One lens over the shared session's state.
-async function runLens<L extends LensName>(name: L, shared: GraphLensWork, ask: LensAsk): Promise<LensReports[L]> {
+async function runLens<L extends LensName>(name: L, shared: GraphLensWork, ask: LensContext): Promise<LensReports[L]> {
   const lens: Lens<LensReports[L]> = LENS[name];
   return await (lens.graph ? lens.compute(shared, ask) : lens.compute(shared, ask));
 }
@@ -601,12 +645,13 @@ export function allGraph(ask: LensAsk, names: readonly LensName[], options: Pick
   const asked = LENSES.filter((name) => names.includes(name));
   return session(ask.root, ask.log, { options: { ...FRESH_BUILD, profile: options.profile }, ...sitesOf(asked.map((name) => LENS[name])) }, async (work) => {
     const shared = lensWork(ask.root, work, { ledger: ask.ledger }, null);
+    const context = contextOf(ask);
     const reports: { -readonly [L in LensName]?: LensReports[L] } = {};
     const lensTimes: Partial<Record<LensName, number>> = {};
     // each lens's report goes in under its own name, timed apart
     const into = async <L extends LensName>(name: L): Promise<LensReports[L]> => {
       const started = performance.now();
-      const report = await runLens(name, shared, ask);
+      const report = await runLens(name, shared, context);
       reports[name] = report;
       lensTimes[name] = performance.now() - started;
       return report;
@@ -633,14 +678,10 @@ export function fieldsGraph(root: string, rulings: MemberRulings, log: GraphLog)
   return lensSession("fields", { root, ledger: rulings.ledger, log }, FRESH_BUILD);
 }
 
-/** Build the graph, then read the optional fields production supplies at separate constructions (`pnpm brand-flow`). */
-export function optionalPairsGraph(
-  root: string,
-  log: GraphLog,
-  plugins: PluginSources,
-  options: GraphOptions = FRESH_BUILD,
-): Promise<WithSession<OptionalInventory>> {
-  return session(root, log, { options, ...MEMBER_SITES }, (work) => optionalPairsOf(work.graph.facts, work.world(), plugins));
+/** Build the graph, then read the optional fields production supplies at separate constructions (`pnpm brand-flow`); the
+ *  plugin author sources the tree's author worlds hold count as production. */
+export function optionalPairsGraph(root: string, log: GraphLog, options: GraphOptions = FRESH_BUILD): Promise<WithSession<OptionalInventory>> {
+  return lensSession("optional-pairs", { root, ledger: [], log }, options);
 }
 
 /** Build and analyse the graph, then report its judged rows of callable members as the member scan, split by `rulings`. */

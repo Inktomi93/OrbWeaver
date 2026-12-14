@@ -1,6 +1,6 @@
 // The ranked view of a brand-flow scan and the readable report. Ranking follows how real a site is: a brand laundered
 // through a string first, then contract and port slots, then client state, then local helpers.
-import { isProduction } from "../unwired/index.ts";
+import { isProduction } from "../unwired/worlds.ts";
 import type { BrandFlowReport } from "./scan.ts";
 import type { Layer, MintSite, Provenance, VocabField, Where, WidenSite } from "./types.ts";
 

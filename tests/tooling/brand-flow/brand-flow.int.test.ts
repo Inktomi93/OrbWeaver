@@ -6,9 +6,10 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { scanBrandFlow } from "../../../tooling/src/brand-flow/index.ts";
+import type { BrandEdgeReport } from "../../../tooling/src/brand-flow/index.ts";
 import { optionalAlternativesRule } from "../../../tooling/src/eslint/optional-alternatives.ts";
-import { JSX_NAMESPACE, LIB, WORLD } from "../unwired/_planted.ts";
+import { graphTree, JSX_NAMESPACE, LIB, WORLD } from "../unwired/_planted.ts";
+import { brandEdges } from "./_lens.ts";
 
 const IDS = [
   "declare const brand: unique symbol;",
@@ -202,8 +203,8 @@ const BRAND_DISAGREEMENTS = [
 ];
 
 const flow = <T extends { readonly file: string }>(sites: readonly T[]): T[] => sites.filter(({ file }) => file === "packages/a/src/flow.ts");
-const scanFlow = async (plantedTree: (files: Record<string, string>) => Promise<string>): Promise<ReturnType<typeof scanBrandFlow>> =>
-  scanBrandFlow({ root: await plantedTree(TREE), worlds: [WORLD], log: () => undefined });
+const scanFlow = async (plantedTree: (files: Record<string, string>) => Promise<string>): Promise<BrandEdgeReport> =>
+  await brandEdges(await plantedTree(graphTree(TREE)));
 const SCAN = { timeout: 120_000 };
 
 test("the brand-flow scan reports each mint with its class and shape", SCAN, async ({ plantedTree }) => {
@@ -401,8 +402,7 @@ const WIRE_TREE = {
 test("a brand handed to a brand schema field is no contract defect, and a closed vocabulary lists its values", { timeout: 120_000 }, async ({
   plantedTree,
 }) => {
-  const root = await plantedTree(WIRE_TREE);
-  const report = scanBrandFlow({ root, worlds: [WORLD], log: () => undefined });
+  const report = await brandEdges(await plantedTree(graphTree(WIRE_TREE)));
   const use = report.widens.filter(({ file }) => file === "packages/a/src/wire-use.ts");
   expect(use.map(({ slot, layer }) => ({ slot: slot.name, declared: slot.declared, layer }))).toEqual(
     expect.arrayContaining([
@@ -494,6 +494,8 @@ test("plugin author and SDK sources are the files the author tsconfigs' programs
       `export const selected = input.${first} ?? input.${second};`,
     ].join("\n");
   const root = await plantedTree({
+    ...graphTree({}),
+    "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }, { path: author }] }),
     [WORLD]: plantedTsconfig({ lib: LIB, include: ["src", "tools"] }),
     [author]: plantedTsconfig({ lib: LIB, include: ["bundles/*/main.ts", "plugins/*/main.ts", "../plugin-sdk/main.d.ts"] }),
     "packages/plugin-sdk/package.json": JSON.stringify({ name: "@orb/plugin-sdk", files: ["main.d.ts"] }),
@@ -507,7 +509,7 @@ test("plugin author and SDK sources are the files the author tsconfigs' programs
     "packages/showcase-plugins/bundles/demo/main.ts": writer("ByFile", "file", "url"),
     "packages/showcase-plugins/plugins/other/main.ts": writer("ByPath", "path", "href"),
   });
-  const report = scanBrandFlow({ root, worlds: [WORLD, author], log: () => undefined });
+  const report = await brandEdges(root);
   const { production, optionalProduction } = report.scanned;
   // The two author entries and the SDK declaration; the stray tool file is neither.
   expect(optionalProduction - production).toBe(3);

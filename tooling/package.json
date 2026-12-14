@@ -93,6 +93,7 @@
     "./floor/testing/fast-check-setup": "./src/floor/testing/fast-check-setup.ts",
     "./floor/testing/test-kinds": "./src/floor/testing/test-kinds.ts",
     "./floor/testing/test-tags": "./src/floor/testing/test-tags.ts",
+    "./floor/testing/test-world-names": "./src/floor/testing/test-world-names.ts",
     "./floor/testing/test-worlds": "./src/floor/testing/test-worlds.ts",
     "./floor/testing/working-tree-guard": "./src/floor/testing/working-tree-guard.ts",
     "./floor/variant-matrix/variant-matrix": "./src/floor/variant-matrix/variant-matrix.ts",

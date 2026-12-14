@@ -1,6 +1,6 @@
 // The checker half of the brand-flow scan: one world, its home files, every question batched. A record is `measured`
 // when a type settled it and `heuristic` when a name or a text shape did.
-import type { Expression, IndexedAccessTypeNode, Node, TypeReferenceNode } from "@typescript/native/ast";
+import type { Expression, IndexedAccessTypeNode, Node, SourceFile, TypeReferenceNode } from "@typescript/native/ast";
 import {
   isArrayTypeNode,
   isBinaryExpression,
@@ -21,8 +21,8 @@ import {
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
 import { sharesBrand } from "../brand-names/index.ts";
-import type { NativeWorld } from "../unwired/index.ts";
-import { propertiesNamed } from "../unwired/index.ts";
+import type { NativeWorld } from "../unwired/native.ts";
+import { propertiesNamed } from "../unwired/native.ts";
 import type { DeclInfo } from "./decl.ts";
 import { declInfo, shortText, siteKey, symbolInfo, variableOf, whereOf } from "./decl.ts";
 import type { TypeFacts } from "./facts.ts";
@@ -510,8 +510,8 @@ function collectDeclarations(
 }
 
 /** One world's records, over the files it is home to. */
-export function collectWorld(world: NativeWorld, home: ReadonlySet<string>): WorldRecords {
-  const files = world.files.filter((file) => home.has(world.siteOf(file).file));
+export function collectWorld(world: NativeWorld, home: ReadonlySet<string>, declarations: readonly SourceFile[] = []): WorldRecords {
+  const files = [...world.files.filter((file) => home.has(world.siteOf(file).file)), ...declarations];
   const constraint = brandConstraint(world);
   const base = { config: world.config, files: files.length };
   const reader = new TypeReader(world, constraint, constraint === null ? new Set() : brandDeclarations(world));

@@ -24,14 +24,12 @@ export type { OptionalInventory } from "./graph/optional-pairs.ts";
 export type { Ablation, GraphOptions, ProfileKind, Trace, WhyTarget } from "./graph/options.ts";
 export { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds } from "./graph/options.ts";
 export type { ParamsReport } from "./graph/params.ts";
-export { readPprof } from "./graph/pprof.ts";
 export type { ProceduresReport } from "./graph/procedures.ts";
-export type { CompilerProfile, GraphProfileReport } from "./graph/profile.ts";
-export { GraphProfile, PROFILE_PHASES, profileLines, summarizeNodeHeap } from "./graph/profile.ts";
+export { PROFILE_PHASES, profileLines } from "./graph/profile.ts";
 export type { Query, QueryAnswer } from "./graph/query.ts";
 export { QUERIES } from "./graph/query.ts";
 export type { RemovedKeysReport } from "./graph/removed-keys.ts";
-export type { AllReport, GraphScan, GraphSessionReport, GraphVerification, LensName, WithSession } from "./graph/scan.ts";
+export type { AllReport, GraphScan, GraphSessionReport, GraphVerification, LensName, LensReports, WithSession } from "./graph/scan.ts";
 export {
   allGraph,
   censusGraph,
@@ -60,7 +58,6 @@ export type { Verdict, Verified } from "./graph/verify.ts";
 export { VERDICTS } from "./graph/verify.ts";
 export {
   COMPILER_CHANNEL,
-  COMPILER_ENDING_CHANNEL,
   compilerStartOf,
   constituents,
   DEFAULT_LIBRARY,
