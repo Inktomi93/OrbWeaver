@@ -1,8 +1,9 @@
 // Two reads of a role call's result that tsc accepts and that lose what the result says, each judged by the checker's
 // type, never by a spelling, so an aliased import, a local alias or a destructure is judged the same as the plain form.
 // A cast to a resolution (`Resolved<task>`, or an outcome that carries one) names a task kind the resolve never
-// checked; `resolve<T>` returns the kind its task names. A one-input batch's first item read by index or destructure
-// skips the one read that tells an empty reply from text (`soleReplyOf` in `packages/inference/src/roles/sole-item.ts`).
+// checked; `resolve<T>` returns the kind its task names. A one-input batch's item read at a fixed position or by
+// destructure skips the one read that tells an empty reply from text (`soleReplyOf` in
+// `packages/inference/src/roles/sole-item.ts`).
 
 import { join } from "node:path";
 import type { RuleVisitor } from "@eslint/core";
@@ -56,7 +57,7 @@ export const noResolutionCastRule: OrbRule = {
   },
 };
 
-/** Refuses an index-0 read, an `.at(0)` read or an array destructure of a summarize or structured batch's items. */
+/** Refuses a fixed-position index or `.at` read, or an array destructure, of a summarize or structured batch's items. */
 export const soleItemReadRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
@@ -85,15 +86,28 @@ export const soleItemReadRule: OrbRule = {
         });
       }
     };
-    const isZero = (node: TSESTree.Node | undefined): boolean => node?.type === AST_NODE_TYPES.Literal && node.value === 0;
+    // A position the source fixes: any index the checker types as one number (`0`, `-1`, a `const`), or the last index
+    // (`items.length - 1`). A one-input batch holds one item, so each reads that item past its door. A loop index is a
+    // `number` and passes.
+    const isFixed = (node: TSESTree.Node | undefined): boolean => {
+      if (node === undefined || node.type === AST_NODE_TYPES.SpreadElement) {
+        return false;
+      }
+      const lastIndex =
+        node.type === AST_NODE_TYPES.BinaryExpression &&
+        node.operator === "-" &&
+        node.left.type === AST_NODE_TYPES.MemberExpression &&
+        staticMemberName(node.left) === "length";
+      return lastIndex || checker.getTypeAtLocation(toTs.get(node)).isNumberLiteral();
+    };
     return {
       MemberExpression: (node: TSESTree.MemberExpression): void => {
-        if (node.computed && isZero(node.property)) {
+        if (node.computed && isFixed(node.property)) {
           judge(node, node.object);
         }
       },
       CallExpression: (node: TSESTree.CallExpression): void => {
-        if (node.callee.type === AST_NODE_TYPES.MemberExpression && staticMemberName(node.callee) === "at" && isZero(node.arguments[0])) {
+        if (node.callee.type === AST_NODE_TYPES.MemberExpression && staticMemberName(node.callee) === "at" && isFixed(node.arguments[0])) {
           judge(node, node.callee.object);
         }
       },

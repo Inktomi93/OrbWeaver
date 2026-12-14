@@ -11,7 +11,8 @@
 //
 // The legal dispatch on a closed axis is total, so a new member fails `tsc` where it must be handled (type law 3 in
 // docs/law/Spine-TypeScript-and-Patterns.md): a keyed read of a table typed by the axis, or a switch whose default is a `never` check
-// (`assertNever`, `satisfies never`). A switch with any other default absorbs the next member silently and is refused.
+// on its own discriminant (`assertNever`, `satisfies never`). A switch with any other default, a nested switch's own
+// `never` check included, absorbs the next member silently and is refused.
 // A union that adds a sentinel to a closed axis (`ConnectionApi`, a `ChatApi` or `"auto"`) may be compared with the
 // sentinel; compared with a member of the axis it is the same branch.
 //
@@ -142,15 +143,29 @@ function axisTypes(program: ts.Program, checker: ts.TypeChecker): readonly AxisT
   return found;
 }
 
+// The schema requires the scope, so a mount that leaves it out is a config error and never takes the strictest or the
+// loosest scope by default.
 function scopeOf(options: readonly unknown[]): Scope {
   const [option] = options;
   const scope: unknown = typeof option === "object" && option !== null ? readMember(option, "scope") : undefined;
-  return SCOPES.find((member) => member === scope) ?? "planner";
+  const found = SCOPES.find((member) => member === scope);
+  if (found === undefined) {
+    throw new Error(`orb/no-route-identity-branch needs a scope option, one of ${SCOPES.join(", ")}`);
+  }
+  return found;
 }
 
 /** Refuses a branch on a route's identity in inference and the server. */
 export const routeIdentityRule: OrbRule = {
-  meta: { type: "problem", schema: [{ type: "object", properties: { scope: { enum: [...SCOPES] } }, additionalProperties: false }] },
+  meta: {
+    type: "problem",
+    schema: {
+      type: "array",
+      minItems: 1,
+      maxItems: 1,
+      items: [{ type: "object", properties: { scope: { enum: [...SCOPES] } }, required: ["scope"], additionalProperties: false }],
+    },
+  },
   create(context: OrbRuleContext): RuleVisitor {
     const scope = scopeOf(context.options);
     const filename = context.filename.replaceAll("\\", "/");
@@ -347,23 +362,37 @@ export const routeIdentityRule: OrbRule = {
       // A part of an open id compared with a constant is a prefix or a family sniff on its spelling.
       return (openIdAxis(left) !== undefined && isConstant(right)) || (openIdAxis(right) !== undefined && isConstant(left));
     };
-    // Whether a statement holds a `never` check: `x satisfies never`, or a call that hands a value to a `never` parameter.
-    const checksNever = (node: ts.Node): boolean => {
-      if (ts.isSatisfiesExpression(node) && node.type.kind === ts.SyntaxKind.NeverKeyword) {
+    const spelling = (node: ts.Node): string => {
+      let value = node;
+      while (ts.isParenthesizedExpression(value)) {
+        value = value.expression;
+      }
+      return value.getText();
+    };
+    // Whether a statement holds a `never` check on the switch's own discriminant: `x satisfies never`, or a call that
+    // hands it to a `never` parameter. A check on another value (a nested switch's own default) proves nothing here.
+    const checksNever = (node: ts.Node, discriminant: string): boolean => {
+      if (ts.isSatisfiesExpression(node) && node.type.kind === ts.SyntaxKind.NeverKeyword && spelling(node.expression) === discriminant) {
         return true;
       }
       if (ts.isCallExpression(node)) {
         const parameters = checker.getResolvedSignature(node)?.parameters ?? [];
-        // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
-        if (parameters.some((parameter, index) => index < node.arguments.length && (checker.getTypeOfSymbol(parameter).flags & ts.TypeFlags.Never) !== 0)) {
+        const fed = (parameter: ts.Symbol, index: number): boolean => {
+          const argument = node.arguments[index];
+          // biome-ignore lint/suspicious/noBitwiseOperators: TypeScript TypeFlags is a compiler-owned bitfield.
+          return argument !== undefined && (checker.getTypeOfSymbol(parameter).flags & ts.TypeFlags.Never) !== 0 && spelling(argument) === discriminant;
+        };
+        if (parameters.some(fed)) {
           return true;
         }
       }
-      return ts.forEachChild(node, checksNever) === true;
+      return ts.forEachChild(node, (child) => checksNever(child, discriminant)) === true;
     };
-    // A switch is total when its default checks `never`: a case left out then fails `tsc` at the check.
-    const isTotal = (node: TSESTree.SwitchStatement): boolean =>
-      node.cases.some(({ test, consequent }) => test === null && consequent.some((statement) => checksNever(toTs.get(statement))));
+    // A switch is total when its default checks `never` on its discriminant: a case left out then fails `tsc` there.
+    const isTotal = (node: TSESTree.SwitchStatement): boolean => {
+      const discriminant = spelling(toTs.get(node.discriminant));
+      return node.cases.some(({ test, consequent }) => test === null && consequent.some((statement) => checksNever(toTs.get(statement), discriminant)));
+    };
     // Whether a widened union's switch names a member of its axis in a case.
     const switchesWidened = (node: TSESTree.SwitchStatement): boolean => {
       const found = widenedAxis(node.discriminant);

@@ -1,7 +1,9 @@
 // What a privilege role means is decided once, in `@orb/contracts/identity` (Spine-Identity-and-Auth.md invariant 6). The
 // rule refuses, by the checker's type and never by the operand's name, a comparison, switch, membership test or keyed
 // lookup whose operand is a role: a `UserRole` or a `ParticipantRole`, an alias, a branded, optional or nullable form, the
-// same closed union inferred from the role schema, or a narrowed role such as `Exclude<UserRole, "owner">`.
+// same closed union inferred from the role schema, or a narrowed role such as `Exclude<UserRole, "owner">`. A membership
+// test over a collection of roles is refused whatever it probes with (`roles.includes("host")`,
+// `Object.values(seats).includes("host")`), because the collection's member is the role.
 //
 // A role is recognised by its literal set, read from the role tuples this module imports from their homes, so the rule
 // holds in every program, one that never loads the identity contracts included, and a moved tuple fails `tsc` here. The
@@ -35,7 +37,7 @@ import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import ts from "typescript";
 import { requireTypeServices } from "./checker.ts";
 import { DRIZZLE_PACKAGE, librarySources } from "./library-source.ts";
-import { targetOf } from "./literal-types.ts";
+import { probedMemberType, targetOf } from "./literal-types.ts";
 import { staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { posixPath } from "./syntax.ts";
@@ -366,6 +368,13 @@ export const roleComparisonRule: OrbRule = {
       return symbol !== undefined && roleType(checker.getTypeOfSymbol(symbol));
     };
     const grantAction = (node: TSESTree.Node): boolean => holdsGrantAction(checker, toTs.get(node));
+    // A membership read over a role collection probes a role whatever its argument is. The collection's member type
+    // decides, not the method's parameter, which `reset.d.ts` widens past the member (ts-reset).
+    const probedAsRole = (call: TSESTree.CallExpression): boolean => {
+      const member =
+        call.callee.type === AST_NODE_TYPES.MemberExpression ? probedMemberType(checker, checker.getTypeAtLocation(toTs.get(call.callee.object))) : undefined;
+      return member !== undefined && roleType(member);
+    };
     // A role a read holds is a value; one fixed in the source is a literal type the read's own declaration also states.
     const fixedRole = (node: TSESTree.Node): boolean => {
       const tsNode = skipWrappers(toTs.get(node));
@@ -428,7 +437,7 @@ export const roleComparisonRule: OrbRule = {
         }
         if (grantAction(probe)) {
           report(node, GRANT_COMPARISON_MESSAGE);
-        } else if (isRole(probe)) {
+        } else if (isRole(probe) || probedAsRole(node)) {
           report(node);
         }
       },

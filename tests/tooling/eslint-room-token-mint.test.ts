@@ -144,6 +144,46 @@ test.for([
   expect(lint(scratch, VERB, [`export function narrow${signature} {`, `  ${body}`, "}"].join("\n"))).toEqual(found);
 });
 
+// Each helper casts inside its own body to a type built from its parameter, so no cast names a token; the caller's
+// instantiation does.
+const FORGES = [
+  "function forgeBare<T>(value: unknown): T {\n  return value as T;\n}",
+  "function forgeList<T>(value: unknown): readonly T[] {\n  return [value] as readonly T[];\n}",
+  "function forgePromise<T>(value: unknown): Promise<T> {\n  return Promise.resolve(value) as Promise<T>;\n}",
+  "function forgeHeld<T>(value: unknown): { readonly held: T } {\n  return { held: value } as { readonly held: T };\n}",
+].join("\n");
+
+test.for([
+  { name: "a bare type parameter inferred from the return", use: "export const forged = (id: ChatId): RoomClaim => forgeBare({ chatId: id });" },
+  {
+    name: "a list of the type parameter",
+    use: "export const forged = (id: ChatId): RoomAdmission | undefined => forgeList<RoomAdmission>({ chatId: id })[0];",
+  },
+  { name: "a promise of the type parameter", use: "export const forged = async (id: ChatId): Promise<RoomClaim> => forgePromise<RoomClaim>({ chatId: id });" },
+  { name: "an object holding the type parameter", use: "export const forged = (id: ChatId): ClaimExempt => forgeHeld<ClaimExempt>({ chatId: id }).held;" },
+])("a generic helper instantiated as a token through $name is refused at the call", ({ use }, { scratch }) => {
+  expect(lint(scratch, VERB, `${FORGES}\nexport const helpers = [forgeBare, forgeList, forgePromise, forgeHeld];\n${use}`)).toEqual([RULE]);
+});
+
+test.for([
+  {
+    name: "a passthrough of a token the caller holds",
+    use: "const keep = <T,>(value: T): T => value;\nexport const kept = (admission: RoomAdmission): RoomAdmission => keep(admission);",
+  },
+  { name: "a promise of a token the caller holds", use: "export const kept = (claim: RoomClaim): Promise<RoomClaim> => Promise.resolve(claim);" },
+  { name: "a list method over held tokens", use: "export const kept = (claims: readonly RoomClaim[]): RoomClaim | undefined => claims.at(0);" },
+  {
+    name: "a callback that returns a token from its gate",
+    use: "declare function gate(id: ChatId): RoomAdmission;\nconst run = <T,>(work: () => T): T => work();\nexport const kept = (id: ChatId): RoomAdmission => run(() => gate(id));",
+  },
+  {
+    name: "a helper instantiated as a plain room shape",
+    use: `${FORGES}\nexport const helpers = [forgeBare, forgeList, forgePromise, forgeHeld];\nexport const plain = (id: ChatId) => forgePromise<{ readonly chatId: ChatId }>({ chatId: id });`,
+  },
+])("$name is not a forge", ({ use }, { scratch }) => {
+  expect(lint(scratch, VERB, use)).toEqual([]);
+});
+
 test.for([
   {
     name: "Object.assign over a real admission",

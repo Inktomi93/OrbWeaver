@@ -1,9 +1,10 @@
 // `orb/room-token-mint`: a room token proves the step that mints it ran (D166). A `RoomAdmission` proves a membership
 // gate loaded the caller's seat, a `RoomClaim` proves the room's claim settled, and a `ClaimExempt` proves a write needs
 // no claim of its own. The compiler refuses a literal, a spread and `satisfies` by the tokens' private members. This rule
-// refuses a mint called outside its listed sites, a cast to a token type, and a type predicate or assertion signature
-// that names one. `orb/principal-literal` refuses `Object.assign` and `orb/principal-brand-launder` refuses `as never`.
-// Still open: a generic helper that casts to its own type parameter (`value as T`) forges a token past every rule.
+// refuses a mint called outside its listed sites, a cast to a token type, a type predicate or assertion signature that
+// names one, and a generic call that makes a token through a type parameter (`forgesThroughTypeParameter` in
+// `type-parameter-forge.ts` states the shape and the one it leaves open). `orb/principal-literal` refuses
+// `Object.assign` and `orb/principal-brand-launder` refuses `as never`.
 
 import { relative } from "node:path";
 import type { RuleVisitor } from "@eslint/core";
@@ -15,6 +16,7 @@ import type { FunctionSite } from "./function-site.ts";
 import { inFunctionSite } from "./function-site.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { posixPath } from "./syntax.ts";
+import { forgesThroughTypeParameter } from "./type-parameter-forge.ts";
 
 /** The one module that builds the tokens' runtime values; its declarations and casts are the mint itself. */
 export const ROOM_TOKEN_HOME = "packages/server/src/domain/chat/substrate/room-tokens.ts";
@@ -76,11 +78,15 @@ const predicateMessage =
 const castMessage =
   "D166: a cast cannot prove a room token. Receive the RoomAdmission from a membership gate, the RoomClaim from the claim op, or mint at a site ROOM_TOKEN_MINT_SITES lists with its reason.";
 
+const forgeMessage =
+  "D166: a generic call that makes a room token from a type parameter no argument carries casts the token into being inside its callee. Receive the token from its gate or the claim op, or pass the token you hold.";
+
 const mintMessage = (mint: string): string =>
   `D166: only the sites ROOM_TOKEN_MINT_SITES lists for ${mint} may call it. Receive the token from the gate or the claim, or list the site with the reason it may mint.`;
 
 /** Refuses, outside {@link ROOM_TOKEN_HOME}, a room-token mint read outside its listed sites, a cast to a room-token type,
- *  and a type predicate or assertion signature that names one. */
+ *  a type predicate or assertion signature that names one, and a generic call that makes a token from a type parameter
+ *  no argument carries. */
 export const roomTokenMintRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
@@ -122,6 +128,11 @@ export const roomTokenMintRule: OrbRule = {
     };
     visitors[AST_NODE_TYPES.TSAsExpression] = cast;
     visitors[AST_NODE_TYPES.TSTypeAssertion] = cast;
+    visitors[AST_NODE_TYPES.CallExpression] = (node: TSESTree.CallExpression): void => {
+      if (forgesThroughTypeParameter(checker, toTs.get(node), namesToken)) {
+        context.report({ node, message: forgeMessage });
+      }
+    };
     return visitors;
   },
 };

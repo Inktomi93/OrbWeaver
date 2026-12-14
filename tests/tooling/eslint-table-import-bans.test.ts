@@ -76,19 +76,19 @@ const USERS_GATE_ROWS: readonly Row[] = [
   [
     "packages/server/src/entry/auth/identity.ts",
     `import * as schema from "${USERS_SCHEMA}";\nexport const identity = schema["users"];\n`,
-    { [USERS]: 1, [VECTOR]: 1, [VECTOR_WRITE]: 1, [INBOX]: 1, [SETTINGS_KV]: 1 },
+    { [USERS]: 1, [VECTOR]: 1, [VECTOR_WRITE]: 1, [INBOX]: 1, [SETTINGS_KV]: 1, [CANON_TEXT]: 1 },
   ],
   ["packages/server/src/domain/billing/x.ts", `import { users } from "${USERS_SCHEMA}";\nexport const u = users;\n`, { [USERS]: 1 }],
   ["packages/server/src/domain/billing/barrel.ts", 'import { users } from "../../../../db/src/index.ts";\nexport const u = users;\n', { [USERS]: 1 }],
   [
     "packages/server/src/domain/billing/ns.ts",
     `import * as schema from "${USERS_SCHEMA}";\nexport const u = schema.users;\n`,
-    { [USERS]: 1, [VECTOR]: 1, [VECTOR_WRITE]: 1, [INBOX]: 1, [SETTINGS_KV]: 1 },
+    { [USERS]: 1, [VECTOR]: 1, [VECTOR_WRITE]: 1, [INBOX]: 1, [SETTINGS_KV]: 1, [CANON_TEXT]: 1 },
   ],
   [
     "packages/server/src/domain/billing/bracket.ts",
     `import * as schema from "${USERS_SCHEMA}";\nexport const u = schema["users"];\n`,
-    { [USERS]: 1, [VECTOR]: 1, [VECTOR_WRITE]: 1, [INBOX]: 1, [SETTINGS_KV]: 1 },
+    { [USERS]: 1, [VECTOR]: 1, [VECTOR_WRITE]: 1, [INBOX]: 1, [SETTINGS_KV]: 1, [CANON_TEXT]: 1 },
   ],
   [
     "packages/server/src/domain/billing/twice.ts",
@@ -200,12 +200,12 @@ const VECTOR_GATE_ROWS: readonly Row[] = [
   [
     "packages/server/src/domain/hub/namespace-write.ts",
     `import * as schema from "${VECTOR_SCHEMA}";\nexport const w = (db: { insert: (t: unknown) => void }): void => db.insert(schema.chatDigests);\n`,
-    { [USERS]: 1, [VECTOR]: 1, [VECTOR_WRITE]: 2, [INBOX]: 1, [SETTINGS_KV]: 1 },
+    { [USERS]: 1, [VECTOR]: 1, [VECTOR_WRITE]: 2, [INBOX]: 1, [SETTINGS_KV]: 1, [CANON_TEXT]: 1 },
   ],
   [
     "packages/server/src/domain/hub/bracket-write.ts",
     `import * as schema from "${VECTOR_SCHEMA}";\nexport const w = (db: Record<string, (t: unknown) => void>): void => db["insert"](schema["chatDigests"]);\n`,
-    { [USERS]: 1, [VECTOR]: 1, [VECTOR_WRITE]: 2, [INBOX]: 1, [SETTINGS_KV]: 1 },
+    { [USERS]: 1, [VECTOR]: 1, [VECTOR_WRITE]: 2, [INBOX]: 1, [SETTINGS_KV]: 1, [CANON_TEXT]: 1 },
   ],
   [
     "packages/server/src/domain/search/persistence/aliased-write.ts",
@@ -577,11 +577,21 @@ const CANON_WRITE_SHAPES: readonly (readonly [source: string, findings: number])
   // A helper spelled like a query-builder read method, off a receiver that is not a select chain.
   ['export const w = (h: H) => h.from(messageVariants).set({ content: "x" });', 1],
   ['export const w = (h: H) => h.innerJoin(messageVariants).set({ content: "x" });', 1],
-  // The table held in, read off, or destructured out of a holder.
+  // The table held in, read off, or destructured out of a holder. A namespace import is refused as well, so each
+  // namespace row finds the import and the read.
   ["export const tables = { messages, messageVariants };", 1],
-  ['import * as schema from "@orb/db";\nexport const t = schema.messageVariants;', 1],
-  ['import * as schema from "@orb/db";\nconst { messageVariants: t } = schema;\nexport const w = (db: D) => db.update(t).set({ content: "x" });', 1],
-  ['import * as schema from "@orb/db";\nexport const { messageVariants } = schema;', 1],
+  ['import * as schema from "@orb/db";\nexport const t = schema.messageVariants;', 2],
+  ['import * as schema from "@orb/db";\nconst { messageVariants: t } = schema;\nexport const w = (db: D) => db.update(t).set({ content: "x" });', 2],
+  ['import * as schema from "@orb/db";\nexport const { messageVariants } = schema;', 2],
+  // The db module taken whole: a computed key or a helper handed the namespace reaches the table under no name.
+  ['import * as schema from "@orb/db";\nexport const pick = (key: keyof typeof schema) => schema[key];', 1],
+  ['import * as schema from "@orb/db";\nexport const w = (db: D) => writeEvery(db, schema);', 1],
+  ['export * from "@orb/db";', 1],
+  ['export const load = () => import("@orb/db");', 1],
+  // A helper spelled `delete` that is not drizzle's: it takes a second argument, or a `.set` or `.values` follows it.
+  ["export const w = (h: H, text: string) => h.delete(messageVariants, { content: text });", 1],
+  ['export const w = (h: H) => h.delete(messageVariants).set({ content: "x" });', 1],
+  ["export const w = (h: H, row: R) => h.delete(messageVariants).values(row);", 1],
   // The keys of a `.set(variable)` are not in the source; the rule does not judge it.
   ["export const w = (db: D, values: V) => db.update(messageVariants).set(values).where(w);", 0],
 ];
@@ -615,8 +625,8 @@ test("only the canon writers insert a message variant or write its text, whateve
     for (const [source, findings] of CANON_WRITE_SHAPES) {
       rows.push([path, source, { [CANON_TEXT]: findings }]);
     }
-    // The read positions: a query source, a join, a select map, the read helpers, a `sql` interpolation, a member read
-    // off a namespace in a read position and a type query.
+    // The read positions: a query source, a join, a select map, the read helpers, a `sql` interpolation, drizzle's
+    // one-argument delete and a type query.
     for (const source of [
       "export const w = (db: D) => db.update(messageVariants).set({ tokensIn: 1, costUsd: null }).where(w);",
       "export const w = (db: D) => db.update(messageVariants).set({ toolCalls: sql`json_set(tool_calls, path, name)` });",
@@ -631,7 +641,7 @@ test("only the canon writers insert a message variant or write its text, whateve
       "export const w = (db: D) => db.delete(messageVariants).where(w);",
       'export const other = alias(messageVariants, "mv_other");',
       "export const n = (db: D, where: W) => db.$count(messageVariants, where);",
-      'import * as schema from "@orb/db";\nexport const r = (db: D) => db.selectDistinct().from(schema.messageVariants).leftJoin(messages, w);',
+      "export const r = (db: D) => db.selectDistinct().from(tables.messageVariants).leftJoin(messages, w);",
       "export const r = (db: D) => db.query.messageVariants.findMany();",
       "export const w = (db: D) => db.update(messageVariants).set({ tokensIn: 1 } satisfies Patch);",
       'import { messageVariants } from "@orb/db";\nexport type Variant = typeof messageVariants.$inferSelect;',
