@@ -6,8 +6,8 @@ import { parse, walk } from "@eslint/css-tree";
 import type { Node, SourceFile } from "@typescript/native/ast";
 import { isNoSubstitutionTemplateLiteral, isStringLiteral } from "@typescript/native/ast";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import type { NativeWorld } from "../native.ts";
 import { isProduction } from "../worlds.ts";
+import type { LensVisitor } from "./sites.ts";
 
 /** The author sheets of every package. */
 export const SHEETS = "packages/*/src/**/*.css";
@@ -29,8 +29,8 @@ export interface ValueSelector {
 // The match of an operator that selects more than one value: `^=`, `~=` and their kin.
 const PARTIAL_MATCH = /[~|^$*]=/u;
 
-/** Every exact value selector the tree's sheets spell, and every one a product string spells. */
-export function valueSelectors(root: string, world: NativeWorld): readonly ValueSelector[] {
+/** Every exact value selector the tree's sheets spell, then every one a product string spells, as `strings` kept them. */
+export function valueSelectors(root: string, strings: readonly ValueSelector[]): readonly ValueSelector[] {
   const out: ValueSelector[] = [];
   for (const sheet of globSync(SHEETS, { cwd: root, exclude: NOT_SOURCE })) {
     walk(parse(readFileSync(join(root, sheet), "utf8"), { parseAtrulePrelude: false, parseValue: false, positions: true }), {
@@ -42,25 +42,28 @@ export function valueSelectors(root: string, world: NativeWorld): readonly Value
       },
     });
   }
-  for (const source of world.files) {
-    const file = world.fileOfSource(source);
-    if (isProduction(file)) {
-      out.push(...stringValueSelectors(file, source));
-    }
-  }
+  out.push(...strings);
   return out;
 }
 
-function stringValueSelectors(file: string, source: SourceFile): readonly ValueSelector[] {
+/** The exact value selectors every production string spells, kept on the one walk of the merged program. */
+export function stringSelectorVisitor(): LensVisitor<readonly ValueSelector[]> {
   const out: ValueSelector[] = [];
-  const visit = (node: Node): void => {
-    if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
-      out.push(...textValueSelectors(node.text, `${file}:${String(editorLineOf(source, node.getStart(source)))}`));
-    }
-    node.forEachChild(visit);
+  return {
+    enter: (file): ((node: Node) => void) | null => {
+      if (!isProduction(file)) {
+        return null;
+      }
+      let source: SourceFile | null = null;
+      return (node): void => {
+        if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
+          source ??= node.getSourceFile();
+          out.push(...textValueSelectors(node.text, `${file}:${String(editorLineOf(source, node.getStart(source)))}`));
+        }
+      };
+    },
+    done: () => out,
   };
-  visit(source);
-  return out;
 }
 
 // The exact value selectors a string spells: a selector, or a Tailwind data variant.
