@@ -36,7 +36,7 @@ import { buildGraph, openGraphWorld } from "./build.ts";
 import type { CensusReport } from "./census.ts";
 import { censusPass } from "./census.ts";
 import type { CodesJudging, CodesReport } from "./codes.ts";
-import { codesPass } from "./codes.ts";
+import { CODES_WALK, codesOf } from "./codes.ts";
 import type { ColumnsOptions, ColumnsReport } from "./columns.ts";
 import { COLUMN_HOMES, columnsPass } from "./columns.ts";
 import { CompilerWatch } from "./compiler-watch.ts";
@@ -62,7 +62,7 @@ import type { ParamsLists, ParamsReport } from "./params.ts";
 import { PARAMS_HOMES, paramsPass } from "./params.ts";
 import { readPprof } from "./pprof.ts";
 import type { ProceduresOptions, ProceduresReport } from "./procedures.ts";
-import { PROCEDURE_HOMES, proceduresOf } from "./procedures.ts";
+import { PROCEDURE_HOMES, PROCEDURES_WALK, proceduresOf } from "./procedures.ts";
 import type { BuildMeasures, CompilerProfile, GraphProfileReport, NodeHeapProfile, ProfilePhase } from "./profile.ts";
 import { GraphProfile, summarizeNodeHeap } from "./profile.ts";
 import type { Query, QueryAnswer } from "./query.ts";
@@ -666,7 +666,9 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
   procedures: {
     graph: true,
     sites: { ...NO_SITES, siteFiles: PROCEDURE_HOMES },
-    compute: ({ graph, world, time }, { root, ledger }) => time("analyse", () => proceduresOf(graph, world(), { root, ledger })),
+    walks: [PROCEDURES_WALK],
+    compute: ({ graph, world, time, walked }, { root, ledger }) =>
+      time("analyse", () => proceduresOf(graph, world(), { root, ledger }, walked(PROCEDURES_WALK))),
   },
   columns: {
     graph: true,
@@ -674,9 +676,10 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
     compute: ({ graph, world, time }, { root, ledger }) => time("analyse", () => columnsPass(graph, world(), { root, ledger })),
   },
   codes: {
-    graph: true,
-    sites: NO_SITES,
-    compute: ({ graph, world, time }, { root, ledger, log }) => time("analyse", () => codesPass(graph, world(), { root, ledger }, log)),
+    graph: false,
+    walks: [CODES_WALK, UNIONS_WALK],
+    compute: ({ world, time, walked }, { root, ledger, log }) =>
+      time("analyse", () => codesOf(world(), { root, ledger, walked: { codes: walked(CODES_WALK), unions: walked(UNIONS_WALK) } }, log)),
   },
   css: { graph: true, sites: NO_SITES, compute: ({ graph, time }, { root }) => time("analyse", () => cssPass(root, graph)) },
   dom: { graph: false, walks: [DOM_WALK], compute: ({ world, time, walked }) => time("analyse", () => domPass(world(), walked(DOM_WALK))) },
