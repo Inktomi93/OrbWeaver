@@ -1,0 +1,12 @@
+[
+  {
+    "row": "packages/contracts/src/inference/reads.ts:rolesRead",
+    "outcome": "moved",
+    "detail": ""
+  },
+  {
+    "row": "packages/contracts/src/inference/reads.ts:planRead",
+    "outcome": "moved",
+    "detail": ""
+  }
+]

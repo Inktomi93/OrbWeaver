@@ -144,6 +144,14 @@ export function exportsName(door: string, name: string, target: string): boolean
   });
 }
 
+// A suite's `@subject` header line, as the mutation run reads it (tooling/src/mutation-run/lib/target-tests.ts).
+const SUBJECT_LINE = /^[ \t]*(?:\/\/|\*)[ \t]*@subject[ \t]+(?<path>\S+)[ \t]*$/gmu;
+
+/** The files a suite's `@subject` headers name; empty when it names none. */
+export function suiteSubjects(test: string): readonly string[] {
+  return files.exists(test) ? [...files.read(test).matchAll(SUBJECT_LINE)].flatMap((match) => match.groups?.["path"] ?? []) : [];
+}
+
 /** Whether the file `file` declares `name` or imports it: a name it only forwards with `export … from` is bound nowhere in it. */
 export function bindsName(file: string, name: string): boolean {
   if (!files.exists(file)) {

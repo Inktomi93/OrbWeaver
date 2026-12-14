@@ -32,7 +32,7 @@ import { PlanError, planField, planList, planObject, planText, readPlan } from "
 import { splitRowKey } from "../../lib/site-key.ts";
 import { packageOf, planTarget } from "../../lib/specifier.ts";
 import type { DoorExport } from "./modules.ts";
-import { bindsName, declaringFile, namesOwnPackage, resolveModule, spellForTest, spellThroughDoor } from "./modules.ts";
+import { bindsName, declaringFile, namesOwnPackage, resolveModule, spellForTest, spellThroughDoor, suiteSubjects } from "./modules.ts";
 import type { Departure, NeededImport, SourceRefusal } from "./source.ts";
 
 /** One planned move. */
@@ -523,12 +523,17 @@ const mirrorDir = (path: string): string | null => {
 };
 
 // A suite under the source package's mirror travels with the code it tests, to the destination's mirror directory. A
-// suite elsewhere tests something else that reads the moved code, and stays.
+// suite elsewhere tests something else that reads the moved code, and stays; so does one whose `@subject` names a file
+// other than the source: it tests that file, which stays, and only its import of the moved name is repointed.
 function suiteFor(group: SurveyedGroup, test: string, suites: MutablePlan["suites"]): void {
   const sourceMirror = mirrorDir(group.file);
   const destinationMirror = mirrorDir(group.to);
   const pkg = PACKAGE_SOURCE.exec(group.file)?.groups?.["pkg"];
   if (sourceMirror === null || destinationMirror === null || pkg === undefined || !test.startsWith(`${TESTS}${pkg}/`)) {
+    return;
+  }
+  const subjects = suiteSubjects(test);
+  if (subjects.length > 0 && !subjects.includes(group.file)) {
     return;
   }
   suites.push({ file: test, to: `${destinationMirror}${test.slice(test.lastIndexOf("/") + 1)}` });
@@ -665,7 +670,9 @@ function addGroup(group: SurveyedGroup, plan: GroupPlan, building: Building): vo
     orderOf(file).drops.push(drop);
   }
   for (const { file, specifier, name, to } of plan.importers) {
-    const key = `${specifier}\n${to}`;
+    // one spelling names different files from different importers (`./reads.ts` beside each destination), so a move is
+    // keyed by the file it lands in too: else one importer's names would follow another's spelling
+    const key = `${specifier}\n${group.to}\n${to}`;
     const move = building.moves.get(key) ?? { from: specifier, to, names: {}, files: [] };
     move.names[name] = name;
     move.files.push(file);
