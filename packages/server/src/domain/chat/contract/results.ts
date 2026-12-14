@@ -48,9 +48,9 @@ import type { WordCut } from "@orb/contracts/word-lists";
 import type {
   ChatHistoryMessage,
   ChatRunnerEvent,
+  ChatSendAsk,
   ChatTool,
   ChatToolOffer,
-  ChatTurnAsk,
   ChatTurnInput,
   GeneratedImage,
   GenerationObservationCallback,
@@ -174,7 +174,7 @@ export interface TurnRequest {
   /** The turn's question to its route door: the connection it asked on, the params it sends (`intent` with its word
    *  lists expanded once) and the tools it offers. The request sends these params and these tools, the values its route
    *  was asked with, so a request cannot carry a tool its route never weighed. */
-  readonly ask: ChatTurnAsk["ask"];
+  readonly ask: ChatSendAsk;
   readonly kind: TurnKind;
   /** The rolling-pair cache breakpoint offset from the tail; null means no safe boundary this round. */
   readonly cacheBreakpointFromEnd: number | null;

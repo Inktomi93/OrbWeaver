@@ -8,11 +8,11 @@
 // handed and the answers they gave; the wire capture the runner sank is read through the debug door.
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatHistoryMessage, ChatTool, ChatToolDefinition, ChatToolExecution } from "@orb/inference";
+import { ProviderError } from "@orb/inference";
 import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import { TerminalToolUnliftableError } from "#inference/backends/agent-sdk/terminal-tools.ts";
 import { MCP_NAMESPACE, PROMPT_BOUNDARY_SENTINEL, TERMINAL_MCP_NAMESPACE } from "#inference/backends/agent-sdk/translate.ts";
 import type { TurnSpec } from "./turn.fixtures.ts";
 import { assistantFrame, attemptedTurn, flagValue, INIT, REPLY, resultFrame, runTurn } from "./turn.fixtures.ts";
@@ -229,8 +229,8 @@ test("a terminal tool mounts the schema the structured plan sends, the wire subs
 // without its tool channel. Red on a mount that skips the surface: the turn runs and reports no channel.
 test("a terminal surface with a tool the lifter cannot shape fails the turn by name, and mounts nothing", { tags: "slow" }, async () => {
   const run = await attemptedTurn({ request: { tools: { terminal: [RECORD_SCENE, UNLIFTABLE] } } });
-  expect(run.outcome).toBeInstanceOf(TerminalToolUnliftableError);
-  expect(run.outcome).toMatchObject({ kind: "invalid", message: expect.stringContaining(UNLIFTABLE.name) });
+  expect(run.outcome).toBeInstanceOf(ProviderError);
+  expect(run.outcome).toMatchObject({ name: "TerminalToolUnliftableError", kind: "invalid", message: expect.stringContaining(UNLIFTABLE.name) });
 });
 
 test("a mounted terminal surface the model answers in prose states an empty tool channel", { tags: "slow" }, async () => {

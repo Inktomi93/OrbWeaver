@@ -44,7 +44,7 @@ import type { ComposeRefusal } from "../contract/compose.ts";
 import type { OfferedRoute, Resolved } from "../contract/resolved.ts";
 import { generationOf, generationReadOf, onRoute, statedSentOnConnection } from "../contract/resolved.ts";
 import type { SideGenTask } from "../contract/side-gen.ts";
-import type { ToolListing, TurnAsk, TurnNeeds, TurnPrefill, TurnRoute, TurnRouteFacts } from "../contract/turn-route.ts";
+import type { ToolListing, TurnAsk, TurnAskFamily, TurnNeeds, TurnPrefill, TurnRoute, TurnRouteFacts } from "../contract/turn-route.ts";
 import { mintTurnRoute } from "../contract/turn-route.ts";
 import type { SentIntent } from "../contract/words.ts";
 import { composeRefusalReason, prefillFitFor } from "../plan/compose.ts";
@@ -250,11 +250,11 @@ function settled<E extends ToolListing, M extends ToolListing>(
 }
 
 // The fixed point over the routes the turn may reach.
-function routeAmong<E extends ToolListing, M extends ToolListing>(
+function routeAmong<E extends ToolListing, M extends ToolListing, F extends TurnAskFamily>(
   connection: Resolved<ChatTurnTask>,
   needs: TurnNeeds<E, M>,
   reaches: RouteReach,
-): TurnRoute<ChatTurnTask, E, M> {
+): TurnRoute<ChatTurnTask, E, M, F> {
   let asked: Asked = { tools: asksFor(needs.tools), terminal: asksFor(needs.terminal), continues: needs.continues };
   // The drop a continuation's stand-down reports, from the probe that stood it down.
   let stoodDown: ResolvedWarning | undefined;
@@ -278,18 +278,20 @@ function routeAmong<E extends ToolListing, M extends ToolListing>(
  *  connection's own, so it serves the connection's task. A summarize or structured role's connection answers for its
  *  item: a `side-gen` turn among its own wire's routes, as {@link sideGenReach} sends it. Only a send family's builder
  *  makes the ask (`roles/turn-ask.ts`), so the door never answers a hand-built question. */
-export function turnRouteOf<E extends ToolListing, M extends ToolListing>(ask: TurnAsk<"buddy", SentIntent, E, M>): TurnRoute<"buddy", E, M>;
-export function turnRouteOf<E extends ToolListing, M extends ToolListing>(
-  ask: TurnAsk<"chat", SentIntent, E, M> | TurnAsk<SideGenTask, SentIntent, E, M>,
-): TurnRoute<"chat", E, M>;
-export function turnRouteOf<E extends ToolListing, M extends ToolListing>(
-  ask: TurnAsk<ChatTurnTask, SentIntent, E, M> | TurnAsk<SideGenTask, SentIntent, E, M>,
-): TurnRoute<ChatTurnTask, E, M> {
+export function turnRouteOf<E extends ToolListing, M extends ToolListing, F extends TurnAskFamily>(
+  ask: TurnAsk<"buddy", SentIntent, E, M, F>,
+): TurnRoute<"buddy", E, M, F>;
+export function turnRouteOf<E extends ToolListing, M extends ToolListing, F extends TurnAskFamily>(
+  ask: TurnAsk<"chat", SentIntent, E, M, F> | TurnAsk<SideGenTask, SentIntent, E, M, F>,
+): TurnRoute<"chat", E, M, F>;
+export function turnRouteOf<E extends ToolListing, M extends ToolListing, F extends TurnAskFamily>(
+  ask: TurnAsk<ChatTurnTask, SentIntent, E, M, F> | TurnAsk<SideGenTask, SentIntent, E, M, F>,
+): TurnRoute<ChatTurnTask, E, M, F> {
   const { connection, needs } = ask;
   if (isSideGenTask(connection)) {
-    return routeAmong({ ...connection, task: "chat" }, { ...needs, posture: SIDE_GEN_POSTURE }, sideGenReach(connection));
+    return routeAmong<E, M, F>({ ...connection, task: "chat" }, { ...needs, posture: SIDE_GEN_POSTURE }, sideGenReach(connection));
   }
-  return routeAmong(connection, needs, EVERY_ROUTE);
+  return routeAmong<E, M, F>(connection, needs, EVERY_ROUTE);
 }
 
 function isSideGenTask(connection: Resolved<ChatTurnTask> | Resolved<SideGenTask>): connection is Resolved<SideGenTask> {

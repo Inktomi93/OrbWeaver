@@ -10,7 +10,15 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import type { ExtractionRefs, RpgGameConfig, RpgStateRoundTool, RpgStructuredRoundShape } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
-import type { GenerationObservationCallback, InferenceRuntime, ProviderExecutor, Resolved, StructuredRoundSend, TurnAsk, WordedIntentOp } from "@orb/inference";
+import type {
+  ChatSendAsk,
+  GenerationObservationCallback,
+  InferenceRuntime,
+  ProviderExecutor,
+  Resolved,
+  StructuredRoundSend,
+  WordedIntentOp,
+} from "@orb/inference";
 import type { ChatId, IdSource, UserId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import type { OwnedRpgFlushBarrier, RpgContext } from "./service.ts";
@@ -32,7 +40,7 @@ export interface RpgRoundsChatOps {
   readonly resolveChatPresetProse: (chatId: ChatId) => Promise<ProseOverrides>;
   readonly resolveChatPresetParams: (chatId: ChatId) => Promise<UserIntent>;
   /** Chat's next turn's ask, which the fold verdict asks its route with before the turn exists. */
-  readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, TurnAsk>;
+  readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, ChatSendAsk>;
 }
 
 export interface RpgRoundsDeps {

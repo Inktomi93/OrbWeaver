@@ -51,6 +51,20 @@ export interface TurnNeeds<E extends ToolListing = ToolListing, M extends ToolLi
 /** The tasks whose connection the turn-route door asks: a chat-shaped turn, or a summarize or structured item. */
 export type TurnAskTask = ChatTurnTask | SideGenTask;
 
+const TURN_ASK_FAMILIES = ["chat-turn", "quiet", "side-gen", "fold", "familiar-turn", "familiar-item", "forced-round", "structured-round"] as const;
+
+/**
+ * The send family a builder mints an ask for (`roles/turn-ask.ts`), one per builder. It lives in the type alone: an ask
+ * and the route asked with it carry their family as a phantom, and a send names the families it takes, so an ask of one
+ * family cannot reach another family's send even when its tools and params match.
+ */
+export type TurnAskFamily = (typeof TURN_ASK_FAMILIES)[number];
+
+// The phantom's key: declared, never defined, so the family exists only in the type. The member keyed by it is
+// optional because no value ever holds it; `tsc` still compares its type, so one family's ask is refused at another's
+// send. A required member would also make the class a branded witness, which the door's task-narrowing overloads are not.
+declare const SEND_FAMILY: unique symbol;
+
 // The ask's constructor key. It never leaves this module, so only {@link mintTurnAsk} constructs an ask.
 const TURN_ASK_KEY = Symbol("turn-ask");
 
@@ -68,7 +82,10 @@ export class TurnAsk<
   P extends SentIntent = SentIntent,
   E extends ToolListing = readonly ChatTool[],
   M extends ToolListing = readonly ChatTool[],
+  F extends TurnAskFamily = TurnAskFamily,
 > {
+  /** The send family that minted the ask ({@link TurnAskFamily}): a type with no runtime value. */
+  declare readonly [SEND_FAMILY]?: F;
   readonly #connection: Resolved<T>;
   readonly #needs: TurnNeeds<E, M> & { readonly params: P };
 
@@ -105,7 +122,7 @@ export class TurnAsk<
 /** A structured round's send: the ask its route is asked with, and the format the request sends. The ask holds the
  *  round's params, its connection and the vehicles it withholds, so a probe and the send read one value. */
 export interface StructuredRoundSend {
-  readonly ask: TurnAsk<"chat", WordFreeIntent>;
+  readonly ask: TurnAsk<"chat", WordFreeIntent, readonly [], readonly [], "structured-round">;
   readonly format: ResponseFormat;
 }
 
@@ -124,10 +141,10 @@ export interface StructuredChatInput {
 }
 
 /** The turn-ask builders' mint; the package door does not export it. */
-export function mintTurnAsk<T extends TurnAskTask, P extends SentIntent, E extends ToolListing, M extends ToolListing>(
+export function mintTurnAsk<T extends TurnAskTask, P extends SentIntent, E extends ToolListing, M extends ToolListing, F extends TurnAskFamily>(
   connection: Resolved<T>,
   needs: TurnNeeds<E, M> & { readonly params: P },
-): TurnAsk<T, P, E, M> {
+): TurnAsk<T, P, E, M, F> {
   return new TurnAsk(TURN_ASK_KEY, connection, needs);
 }
 
@@ -198,7 +215,14 @@ const TURN_ROUTE_KEY = Symbol("turn-route");
  * The constructor takes a key only this module holds, so a call through `route.constructor` throws. A route the door
  * never chose cannot reach a request input that demands one.
  */
-export class TurnRoute<T extends ChatTurnTask = "chat", E extends ToolListing = readonly ChatTool[], M extends ToolListing = readonly ChatTool[]> {
+export class TurnRoute<
+  T extends ChatTurnTask = "chat",
+  E extends ToolListing = readonly ChatTool[],
+  M extends ToolListing = readonly ChatTool[],
+  F extends TurnAskFamily = TurnAskFamily,
+> {
+  /** The send family of the ask the route was asked with ({@link TurnAskFamily}): a type with no runtime value. */
+  declare readonly [SEND_FAMILY]?: F;
   readonly #facts: TurnRouteFacts<T, E, M>;
 
   constructor(key: typeof TURN_ROUTE_KEY, facts: TurnRouteFacts<T, E, M>) {
@@ -289,7 +313,7 @@ export interface ForcedToolRoundInput {
   /** The route the round is sent on: the turn route asked with the round's own ask (`forcedRoundAsk`). The round sends
    *  the params and the tools that ask holds. The round runs under the chat posture: an effort left unset rides the
    *  model's default, so a caller that must not think states `effort: "none"`. */
-  readonly route: TurnRoute;
+  readonly route: TurnRoute<"chat", readonly ChatTool[], readonly ChatTool[], "forced-round">;
   readonly chatId: ChatId;
   readonly systemPrompt: string;
   readonly history: readonly ChatHistoryMessage[];
@@ -297,6 +321,8 @@ export interface ForcedToolRoundInput {
 }
 
 /** The turn-route door's mint; the package door does not export it. */
-export function mintTurnRoute<T extends ChatTurnTask, E extends ToolListing, M extends ToolListing>(facts: TurnRouteFacts<T, E, M>): TurnRoute<T, E, M> {
+export function mintTurnRoute<T extends ChatTurnTask, E extends ToolListing, M extends ToolListing, F extends TurnAskFamily>(
+  facts: TurnRouteFacts<T, E, M>,
+): TurnRoute<T, E, M, F> {
   return new TurnRoute(TURN_ROUTE_KEY, facts);
 }

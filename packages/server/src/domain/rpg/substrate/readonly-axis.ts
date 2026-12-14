@@ -29,7 +29,7 @@ import type {
   RpgStructuredRoundShape,
   RpgToolCall,
 } from "@orb/contracts/rpg";
-import type { ChatTool, Resolved, SentIntent, ToolListing, TurnAsk, TurnRoute, WordFreeIntent } from "@orb/inference";
+import type { ChatSendFamily, ChatTool, Resolved, SentIntent, ToolListing, TurnAsk, TurnRoute, WordFreeIntent } from "@orb/inference";
 import { foldedTurnAsk, forcedRoundAsk, structuredRoundAsk, turnRouteOf } from "@orb/inference";
 import type { RpgStateParams, StateRoundPlans } from "../contract/params.ts";
 import { isUsableToolCall } from "./extraction.ts";
@@ -49,9 +49,17 @@ export const STATE_ROUND_WITHHELD: readonly StructuredVehicle[] = ["offered-tool
 /** The route a forced state-tool round with the round's own params is sent on, asked with the tools the round sends: a
  *  strict-tool ceiling they break stands the round down or refuses its forced choice, and the round is built on it.
  *  Asked without tools, it is the gate's question, whether a forced round rides at all, and builds no round. */
-export function toolRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent): TurnRoute<"chat", null, readonly []>;
-export function toolRoundRoute<E extends readonly ChatTool[]>(conn: Resolved<"chat">, roundParams: WordFreeIntent, tools: E): TurnRoute<"chat", E, readonly []>;
-export function toolRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent, tools: ToolListing = null): TurnRoute<"chat", ToolListing, readonly []> {
+export function toolRoundRoute(conn: Resolved<"chat">, roundParams: WordFreeIntent): TurnRoute<"chat", null, readonly [], "forced-round">;
+export function toolRoundRoute<E extends readonly ChatTool[]>(
+  conn: Resolved<"chat">,
+  roundParams: WordFreeIntent,
+  tools: E,
+): TurnRoute<"chat", E, readonly [], "forced-round">;
+export function toolRoundRoute(
+  conn: Resolved<"chat">,
+  roundParams: WordFreeIntent,
+  tools: ToolListing = null,
+): TurnRoute<"chat", ToolListing, readonly [], "forced-round"> {
   return turnRouteOf(forcedRoundAsk(conn, { params: roundParams, tools }));
 }
 
@@ -71,14 +79,14 @@ function hasToolWriter(conn: Resolved<"chat"> | null, roundParams: WordFreeInten
 
 /** Does the route a folded character turn is sent on silence the model's prose once tools ride (D112)? There the fold
  *  would trade the narrative for the state calls, so the fold stands down. `turn` is the character turn's own ask. */
-export function silencesProseOnFold(turn: TurnAsk<"chat", SentIntent, ToolListing, ToolListing>): boolean {
+export function silencesProseOnFold(turn: TurnAsk<"chat", SentIntent, ToolListing, ToolListing, ChatSendFamily>): boolean {
   return !turnRouteOf(foldedTurnAsk(turn, null)).coEmitsProse;
 }
 
 /** Does the route a folded character turn is sent on refuse the fold's state tools as written (a strict-tool ceiling)?
  *  There the turn's door stands the fold down with a notice and every beat takes the post-commit round. `terminal` is
  *  the list the gather mounts. */
-export function withholdsFold(turn: TurnAsk<"chat", SentIntent, ToolListing, ToolListing>, terminal: readonly ChatTool[]): boolean {
+export function withholdsFold(turn: TurnAsk<"chat", SentIntent, ToolListing, ToolListing, ChatSendFamily>, terminal: readonly ChatTool[]): boolean {
   return turnRouteOf(foldedTurnAsk(turn, terminal)).terminalWithheld !== null;
 }
 
