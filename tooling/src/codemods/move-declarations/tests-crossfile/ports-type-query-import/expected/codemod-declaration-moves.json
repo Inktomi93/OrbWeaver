@@ -1,0 +1,1 @@
+{"moves": [{"row": "packages/contracts/src/chat/kinds.ts:ChatKind", "to": "packages/server/src/ports/chat.ts"}]}

@@ -23,8 +23,9 @@
 // - A ports file imports only a strictly lower-ranked ports file, use or needs (D367), and a use file is read only by its
 //   own domain and strictly higher ones. A type other planned types read settles in the one lowest file, its own or a
 //   reader's, that every other reader file imports downward and every reading domain may use; with no such file it is
-//   held, `low-reader` when its own file fails only its reading domains and `needs-ruling` otherwise. Settling runs
-//   until no type moves.
+//   held, `needs-ruling`, unless its own file fails only its reading domains. Then a use file a domain of its own rank
+//   reads becomes that caller's need, `ports/<caller>.needs.ts`, which the provider fills (D367); a reader below the
+//   file holds it, `low-reader`. Settling runs until no type moves.
 // - A ports file serves only the domain tier: a type infra, foundation or primitives reads stays, `read-below-ports`.
 import type { DomainRank } from "../../floor/shared-facts/domain-tiers.ts";
 import { domainRankOf, ranksBelow } from "../../floor/shared-facts/domain-tiers.ts";
@@ -412,6 +413,17 @@ function lowReaders(type: ContractsType, file: string): readonly string[] {
   });
 }
 
+// The caller whose need a use file's same-rank readers make of its type (D367: a call into a domain of the same rank
+// becomes the caller's need, which the other domain fills), the first by name; null when a reader ranks below the file.
+function sameRankCaller(readers: readonly string[], file: string): string | null {
+  const rank = rankOf(file);
+  const same = readers.every((domain) => {
+    const reader = domainRank(domain);
+    return rank !== null && reader !== null && !ranksBelow(reader, rank);
+  });
+  return same ? (readers.toSorted()[0] ?? null) : null;
+}
+
 // One type's settled placement under the import rules, or null when it already holds.
 function settled(type: ContractsType, at: Placement, placed: ReadonlyMap<string, Placement>): Placement | null {
   const below = belowPorts(type.areas);
@@ -430,7 +442,10 @@ function settled(type: ContractsType, at: Placement, placed: ReadonlyMap<string,
     return planned(target);
   }
   if (at.to !== null && reachedBy(at.to)) {
-    return blocked("low-reader", lowReaders(type, at.to));
+    const low = lowReaders(type, at.to);
+    const caller = sameRankCaller(low, at.to);
+    const needs = caller === null ? null : portFile(caller, NEEDS_SUFFIX);
+    return needs !== null && reachedBy(needs) ? planned(needs) : blocked("low-reader", low);
   }
   return blocked("needs-ruling", candidates);
 }

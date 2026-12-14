@@ -1095,6 +1095,189 @@ test("a cycle's answers hold every name it hands round, in either branch order",
   ]);
 });
 
+// `o.p`'s declarations read only `readN()`, which the search meets open, so they answer no texts there; once the cycle
+// settles they answer a wide value, and `o.p` is read through its object instead. The search asked the object too, so
+// the settling round reads an answer it met, in a site's name and in a test id alike.
+const WIDENED = (use: string): Record<string, string> => ({
+  [SHEET]: "[data-x] { color: red; }",
+  [`${GRAPH_SOURCE}/widened.tsx`]: [
+    'import type { El } from "./el.ts";',
+    "declare const wide: string;",
+    "declare const cond: boolean;",
+    "function readN(): string { return cond ? o.p : wide; }",
+    "const o = { p: readN() };",
+    use,
+  ].join("\n"),
+});
+
+test("a member read whose declarations turn wide as its cycle settles is read through its object", TIMEOUT, async ({ plantedTree }) => {
+  const site = await dom(plantedTree, WIDENED('export const stamp = (el: El): void => { el.setAttribute(o.p, ""); };'));
+  expect(placed(site.unresolved).map(({ text }) => text)).toEqual(["o.p"]);
+  expect(site.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-x]`]);
+  const testId = await dom(plantedTree, WIDENED("export const Row = () => <div data-testid={o.p} />;"));
+  expect(testId.buckets["dom-value-unread"]).toEqual([]);
+});
+
+// `last` walks a list by `next`, a position that grows through one call site: the walk asks `next` repeated, which
+// ends where the list's literals end, so every name the list holds is a written test id. A site-name ask on
+// `n.next?.name` before the test-id ask settles a position of the same walk, and the test ids are the same either way.
+const CHAIN = (site: string): Record<string, string> => ({
+  [`${GRAPH_SOURCE}/chain.tsx`]: [
+    'import type { El } from "./el.ts";',
+    "interface Chain { readonly next?: Chain; readonly name: string }",
+    'const ROOT: Chain = { name: "id-a", next: { name: "id-b", next: { name: "id-c", next: { name: "id-d" } } } };',
+    "export function last(el: El, n: Chain): string {",
+    `  el.setAttribute(${site}, "");`,
+    "  return n.next ? last(el, n.next) : n.name;",
+    "}",
+    "declare const el0: El;",
+    "export const Row = () => <div data-testid={last(el0, ROOT)} />;",
+  ].join("\n"),
+});
+
+test("a list walked by a growing position holds every name to its end, whichever ask ran first", TIMEOUT, async ({ plantedTree }) => {
+  const alone = await dom(plantedTree, CHAIN('"data-other"'));
+  const after = await dom(plantedTree, CHAIN('n.next?.name ?? ""'));
+  expect(after.buckets["dom-value-unread"]).toEqual(alone.buckets["dom-value-unread"]);
+  expect(alone.buckets["dom-value-unread"]).toEqual(["id-a", "id-b", "id-c", "id-d"].map((id) => `data-testid=${id} ${GRAPH_SOURCE}/chain.tsx:9`));
+});
+
+// The control: a list `grow` builds without end, every node a call deeper, is walked by `next` repeated too; the walk
+// meets its own repeated position again and ends, holding the one name every node has.
+test("a list built without end and walked by a growing position still ends", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/endless.tsx`]: [
+      'import type { El } from "./el.ts";',
+      "interface Chain { readonly next?: Chain; readonly name: string }",
+      'function grow(depth: number): Chain { return { name: "id-node", next: grow(depth + 1) }; }',
+      "export function last(el: El, n: Chain): string {",
+      "  return n.next ? last(el, n.next) : n.name;",
+      "}",
+      "declare const el0: El;",
+      "export const Row = () => <div data-testid={last(el0, grow(0))} />;",
+    ].join("\n"),
+  });
+  expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=id-node ${GRAPH_SOURCE}/endless.tsx:8`]);
+});
+
+// `leaf` walks a tree by `l` and by `r`, in any order: two growths of one position. The walk asks `(l|r)` repeated, so
+// it ends, and every name the tree holds is a written test id; a site-name ask on `n.r?.name` first changes nothing.
+const ALTERNATING = (site: string): Record<string, string> => ({
+  [`${GRAPH_SOURCE}/alt.tsx`]: [
+    'import type { El } from "./el.ts";',
+    "interface Bin { readonly l?: Bin; readonly r?: Bin; readonly name: string }",
+    'const ROOT: Bin = { name: "id-0", l: { name: "id-l", r: { name: "id-lr" } }, r: { name: "id-r", l: { name: "id-rl", l: { name: "id-rll" } } } };',
+    "export function leaf(el: El, n: Bin): string {",
+    `  el.setAttribute(${site}, "");`,
+    "  return n.l ? leaf(el, n.l) : n.r ? leaf(el, n.r) : n.name;",
+    "}",
+    "declare const el0: El;",
+    "export const Row = () => <div data-testid={leaf(el0, ROOT)} />;",
+  ].join("\n"),
+});
+
+test("a tree walked by two alternating growths ends and holds every name, whichever ask ran first", TIMEOUT, async ({ plantedTree }) => {
+  const alone = await dom(plantedTree, ALTERNATING('"data-other"'));
+  const after = await dom(plantedTree, ALTERNATING('n.r?.name ?? ""'));
+  expect(after.buckets["dom-value-unread"]).toEqual(alone.buckets["dom-value-unread"]);
+  expect(names(alone.buckets["dom-value-unread"])).toEqual(["id-0", "id-l", "id-lr", "id-r", "id-rl", "id-rll"].map((id) => `data-testid=${id}`));
+});
+
+// `f` steps `a` into `g`, `g` steps `b` back into `f` and also hands `f` its own node: the routes back to `f` are `ab`
+// and `a`, so the walk holds the names at every run of those and none off them. `id-decoy-aa` is on a run (`a a`): a
+// parameter holds what every caller hands it, so `f(el, n)` hands `f` the node at `a`. `id-decoy-b` and
+// `id-decoy-abb` are on none, and a walk that took `b` alone for a route would hold `id-decoy-abb`.
+test("two growths through two functions hold the names on their runs and none off them", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/mutual.tsx`]: [
+      'import type { El } from "./el.ts";',
+      "interface T { readonly a?: T; readonly b?: T; readonly name: string }",
+      'const ROOT: T = { name: "id-0", b: { name: "id-decoy-b" }, a: { name: "id-1", a: { name: "id-decoy-aa" }, b: { name: "id-2", b: { name: "id-decoy-abb" }, a: { name: "id-3" } } } };',
+      "export function f(el: El, n: T): string { return n.a ? g(el, n.a) : n.name; }",
+      'export function g(el: El, n: T): string { el.setAttribute(f(el, n), ""); return n.b ? f(el, n.b) : n.name; }',
+      "declare const el0: El;",
+      "export const Row = () => <div data-testid={f(el0, ROOT)} />;",
+    ].join("\n"),
+  });
+  expect(names(report.buckets["dom-value-unread"])).toEqual(["id-0", "id-1", "id-2", "id-3", "id-decoy-aa"].map((id) => `data-testid=${id}`));
+});
+
+// The control: `skip` steps two at a time, one route of two steps, so only the even depths are names; a repeat of
+// single steps would hold `id-f`.
+test("a walk that steps two at a time holds only the even depths", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/skip.tsx`]: [
+      "interface Chain { readonly next?: Chain; readonly name: string }",
+      'const ROOT: Chain = { name: "id-a", next: { name: "id-b", next: { name: "id-c", next: { name: "id-d", next: { name: "id-e", next: { name: "id-f", next: { name: "id-g" } } } } } } };',
+      "export function skip(n: Chain): string { return n.next?.next ? skip(n.next.next) : n.name; }",
+      "export const Row = () => <div data-testid={skip(ROOT)} />;",
+    ].join("\n"),
+  });
+  expect(names(report.buckets["dom-value-unread"])).toEqual(["id-a", "id-c", "id-e", "id-g"].map((id) => `data-testid=${id}`));
+});
+
+// `readN`'s template opens on `o.p`, which the search meets only through `readN()`, open, so it holds no texts there;
+// the third settling round fills it. The search asked the template's later span too, so that round reads `TAIL` as met.
+test("a template's later span is asked even where its first holds nothing yet", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [SHEET]: "[data-seed] { color: red; } [data-seed-t] { color: red; } [data-dead] { color: red; }",
+    [`${GRAPH_SOURCE}/spans.ts`]: [
+      'import type { El } from "./el.ts";',
+      "declare const cond: boolean;",
+      'const TAIL = "-t";',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      'function readN(): string { return cond ? "data-seed" : `${o.p}${TAIL}`; }',
+      "const o = { p: readN() };",
+      'export const stamp = (el: El): void => { el.setAttribute(o.p, ""); };',
+    ].join("\n"),
+  });
+  expect(placed(report.unresolved)).toEqual([]);
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+});
+
+// `make()` is the Map `o.m` holds, wide on one branch; the `get` inside it reads `o.m` through `make()`, open, so its
+// receiver holds no texts in the search and a wide value once the cycle settles, when `get` answers by `Store.get`'s
+// returns. The search asked those returns too, so the settling round reads `SUFFIX` as met.
+test("a get on a receiver that turns wide as its cycle settles answers by the callee's returns", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [SHEET]: "[data-suffix] { color: red; } [data-dead] { color: red; }",
+    [`${GRAPH_SOURCE}/store.ts`]: [
+      'import type { El } from "./el.ts";',
+      'const SUFFIX = "data-suffix";',
+      "class Store { get(_key: string): string { return SUFFIX; } }",
+      "declare const cond: boolean;",
+      "declare const wideStore: Store;",
+      "const o: { readonly m: Store } = { m: make() };",
+      'function make(): Store { return cond ? wideStore : (new Map([["k", o.m.get("k")]]) as unknown as Store); }',
+      'export const stamp = (el: El): void => { el.setAttribute(o.m.get("k"), ""); };',
+    ].join("\n"),
+  });
+  expect(placed(report.unresolved)).toEqual([]);
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+});
+
+// A ring of wrappers, each returning the next one's call, the last one the name: one text crosses the ring, and each
+// round computes only the member whose read changed, so the rounds cost the ring's length, never its square.
+test("a set whose texts change in one member per round computes only that member", TIMEOUT, async ({ plantedTree }) => {
+  const size = 40;
+  const ring = Array.from({ length: size }, (_, at) =>
+    at + 1 < size
+      ? `function r${String(at)}(): string { return r${String(at + 1)}(); }`
+      : `function r${String(at)}(): string { return cond ? "data-ring" : r0(); }`,
+  );
+  const report = await dom(plantedTree, {
+    [SHEET]: "[data-ring] { color: red; } [data-dead] { color: red; }",
+    [`${GRAPH_SOURCE}/ring.ts`]: [
+      'import type { El } from "./el.ts";',
+      "declare const cond: boolean;",
+      ...ring,
+      'export const stamp = (el: El): void => { el.setAttribute(r0(), ""); };',
+    ].join("\n"),
+  });
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+  expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
+});
+
 // A tree whose sheet, class templates, attribute writes and open selector reads each hold `n` names: every sheet name
 // is checked against the open heads, every written name against the read heads.
 function headTree(n: number): Record<string, string> {

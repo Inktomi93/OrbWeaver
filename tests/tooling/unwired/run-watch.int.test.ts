@@ -33,7 +33,7 @@ test("a profiled scan logs its phases and itself, and records its steps and comp
     `${WATCH} phase walk`,
     `${WATCH} scan dom`,
     `${WATCH} phase analyse`,
-    ...[HELD_PASSES.names, HELD_PASSES.testIds, HELD_PASSES.typed].map((pass) => `${WATCH} phase ${pass}`),
+    ...[HELD_PASSES.names, HELD_PASSES.testIds, HELD_PASSES.typed, HELD_PASSES.filters].map((pass) => `${WATCH} phase ${pass}`),
   ]);
   expect(lines.filter((line) => line.startsWith(`${WATCH} phase walk end`))).toEqual([expect.stringMatching(/compiler requests=\d+ .* program nodes=\d+/u)]);
   // the held names are followed when the dom scan first reads the walk's hooks, so the scan carries their steps

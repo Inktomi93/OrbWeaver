@@ -16,7 +16,8 @@
 // - A move is refused as `ports-import` when any import it writes into a server ports file breaks D367: "A ports file
 //   imports types only from `@orb/contracts`, `@orb/kit`, `packages/server/src/primitives/` and a ports file of a
 //   strictly lower `DOMAIN_TIERS` rank, use or needs." A ports file is its own module, so a domain imports it as
-//   `#src/ports/<domain>.ts`.
+//   `#src/ports/<domain>.ts`. A move that puts a value declaration into a ports file is refused as `ports-value`: the
+//   tier holds types only (Core-0 §3). A name the moving text reads only as a type, `typeof` included, is imported as one.
 // - A planned name the source still reads is imported back from the destination, spelled as any importer of that
 //   package spells it. It is refused as `kept-reader` when the source may not import the destination, or when the
 //   destination imports the source, since the two would import each other.
@@ -106,6 +107,7 @@ export const JOIN_REFUSALS = [
   "private-crossing",
   "kept-reader",
   "ports-import",
+  "ports-value",
 ] as const;
 export type JoinRefusal = (typeof JOIN_REFUSALS)[number];
 
@@ -172,6 +174,8 @@ const PORTS_IMPORT_RULE =
   "D367: A ports file imports types only from `@orb/contracts`, `@orb/kit`, `packages/server/src/primitives/` and a ports file of a strictly lower `DOMAIN_TIERS` rank, use or needs.";
 // The domain a server ports file serves, its use ports or its needs.
 const PORTS_DOMAIN = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)(?:\.needs)?\.ts$/u;
+// Core-0 §3's line for the ports tier, quoted whole in each refusal of a value.
+const PORTS_HOLD_RULE = "Core-0 §3: ports/ holds op and port TYPES passed between domains, one file per domain in DOMAIN_TIERS order (D367)";
 const PORTS_READ_PACKAGES = ["@orb/contracts", "@orb/kit"] as const;
 const PORTS_READ_FILES = ["packages/contracts/src/", "packages/kit/src/", "packages/server/src/primitives/"] as const;
 const SCHEMA_MODULE = /^packages\/db\/src\/schema\/[^/]+\.ts$/u;
@@ -417,6 +421,21 @@ function statementPlan(
 
 type MutablePlan = { -readonly [K in keyof GroupPlan]: GroupPlan[K] extends readonly (infer T)[] ? T[] : GroupPlan[K] };
 
+// What D367 and Core-0 §3 refuse in a move into or out of a ports file: a value it would hold, an import it would write.
+function portsRefusals(group: SurveyedGroup, plan: Pick<GroupPlan, "importLines" | "readBackLines">): GroupPlan["refusals"] {
+  const value =
+    PORTS_FILE.test(group.to) && group.departure.values.length > 0
+      ? [{ outcome: "ports-value" as const, detail: `${group.to} would hold the value ${group.departure.values.join(", ")}; ${PORTS_HOLD_RULE}` }]
+      : [];
+  const imports = (
+    [
+      [group.to, plan.importLines],
+      [group.file, plan.readBackLines],
+    ] as const
+  ).flatMap(([importer, lines]) => lines.flatMap((line) => portsImportRefusal(importer, line, writtenTarget(importer, line.specifier)) ?? []));
+  return [...value, ...imports];
+}
+
 function planGroup(group: SurveyedGroup, scanned: readonly ScannedStatement[], run: Pick<GroupPlan, "dropping" | "movedTo">): GroupPlan {
   const refusals: MutablePlan["refusals"] = [];
   const doorExports: MutablePlan["doorExports"] = [];
@@ -435,17 +454,7 @@ function planGroup(group: SurveyedGroup, scanned: readonly ScannedStatement[], r
       order: { row: group.departure.rows.find((each) => each.row.endsWith(`:${name}`))?.row ?? name, local: name, declares: true },
     })),
   };
-  for (const [importer, lines] of [
-    [group.to, plan.importLines],
-    [group.file, plan.readBackLines],
-  ] as const) {
-    for (const line of lines) {
-      const barred = portsImportRefusal(importer, line, writtenTarget(importer, line.specifier));
-      if (barred !== null) {
-        refusals.push(barred);
-      }
-    }
-  }
+  refusals.push(...portsRefusals(group, plan));
   for (const [name, modules] of exposures(group.file, group.departure.exported, scanned)) {
     const sources = [...modules.keys()];
     for (const statement of scanned) {
