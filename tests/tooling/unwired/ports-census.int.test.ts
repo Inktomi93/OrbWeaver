@@ -214,3 +214,55 @@ test("each server-to-server contracts type gets the ports-tier file its compose 
     { row: `${CONTRACTS}/rpg/answer.ts:RpgAnswer`, to: "packages/server/src/ports/rpg.needs.ts" },
   ]);
 });
+
+// Server-only types that read each other, which nothing outside the server and no staying contracts declaration reads:
+// none keeps another in contracts, so each loop is planned as one group from every member's readers.
+const CYCLE_TREE = {
+  [`${CONTRACTS}/chat/membership.ts`]: [
+    // chat and rpg read the first, chat alone the second: the second goes where the first does
+    "export interface ChatMembership {\n  readonly resource: ChatResource;\n  readonly id: string;\n}",
+    "export interface ChatResource {\n  readonly owner: ChatMembership;\n}",
+    // chat reads one and rpg the other: the loop's readers are chat and rpg, so the pair is chat's to offer upward
+    "export interface ParticipantRoleState {\n  readonly admitted: AdmittedMembership;\n}",
+    "export interface AdmittedMembership {\n  readonly role: ParticipantRoleState;\n}",
+    // chat alone reads the loop: chat's own types
+    "export interface ToolExecutionData {\n  readonly step: ToolStep;\n}",
+    "export interface ToolStep {\n  readonly data: ToolExecutionData;\n}",
+    // the control: a contracts value the client and the server read stays, and holds the loop it reads
+    "export interface KeptLoop {\n  readonly peer: KeptPeer;\n}",
+    "export interface KeptPeer {\n  readonly loop: KeptLoop;\n}",
+    "export const LOOP_KEEPER: KeptLoop | null = null;",
+  ].join("\n"),
+  [`${DOMAIN}/chat/members.ts`]: [
+    `import type { ChatMembership, ChatResource, KeptPeer, ParticipantRoleState, ToolExecutionData } from "${FROM_DOMAIN}/chat/membership.ts";`,
+    "export const memberOf = (resource: ChatResource): ChatMembership => resource.owner;",
+    "export const roleOf = (state: ParticipantRoleState): unknown => state.admitted;",
+    "export const stepOf = (data: ToolExecutionData): unknown => data.step;",
+    "export const peerOf = (peer: KeptPeer): unknown => peer.loop;",
+    `import { LOOP_KEEPER } from "${FROM_DOMAIN}/chat/membership.ts";`,
+    "export const keeperOf = (): unknown => LOOP_KEEPER;",
+  ].join("\n"),
+  [`${DOMAIN}/rpg/members.ts`]: [
+    `import type { AdmittedMembership, ChatMembership, KeptPeer } from "${FROM_DOMAIN}/chat/membership.ts";`,
+    "export const seatOf = (member: ChatMembership): string => member.id;",
+    "export const admittedOf = (admitted: AdmittedMembership): unknown => admitted.role;",
+    "export const peerOf = (peer: KeptPeer): unknown => peer.loop;",
+  ].join("\n"),
+  "packages/client/src/loop.ts": `import { LOOP_KEEPER } from "../../contracts/src/chat/membership.ts";\nexport const loop = LOOP_KEEPER;`,
+};
+
+test("server-only types that only read each other plan out together; none keeps another with no anchor", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const report = await lensReport("shapes", await plantedTree(graphTree(CYCLE_TREE)));
+  expect(
+    report.ports.map(({ name, to, blockedBy, options }) => `${name} ${to ?? blockedBy ?? ""}${options.length > 0 ? ` ${options.join(" | ")}` : ""}`).toSorted(),
+  ).toEqual([
+    "AdmittedMembership packages/server/src/ports/chat.ts",
+    "ChatMembership packages/server/src/ports/chat.ts",
+    "ChatResource packages/server/src/ports/chat.ts",
+    `KeptLoop kept-by ${CONTRACTS}/chat/membership.ts:KeptPeer | ${CONTRACTS}/chat/membership.ts:LOOP_KEEPER`,
+    `KeptPeer kept-by ${CONTRACTS}/chat/membership.ts:KeptLoop`,
+    "ParticipantRoleState packages/server/src/ports/chat.ts",
+    "ToolExecutionData one-reader packages/server/src/domain/chat/contract/membership.ts",
+    "ToolStep one-reader packages/server/src/domain/chat/contract/membership.ts",
+  ]);
+});

@@ -2,7 +2,9 @@
 // and server areas that read it by find-references over the whole merged program, and the one home the five-home rule
 // gives it.
 // - A consumer is a production reference outside an import or export statement: a barrel or a re-export only passes the
-//   name on, and a test reads through whatever door it is given, so tests are listed apart.
+//   name on, and a test reads through whatever door it is given, so tests are listed apart. `tooling/` and `scripts/`
+//   are consumer packages of their own: what they read is shared past the server. The testkit reads behind doors a
+//   move keeps, so its readers are listed apart too and keep nothing in contracts.
 // - A use from inside contracts is never a consumer package. Every top-level function and value is a node, private ones
 //   included, and inherits from the declarations that read it as part of the move closure: a reader that leaves makes
 //   its own destination a consumer, and a reader that stays keeps it in contracts (`keptBy`). A value is judged like a
@@ -11,6 +13,9 @@
 //   one follows its readers like a private helper. The homes settle by a fixed point over the readers.
 // - A tuple a db schema enum column takes its members from stays in contracts: D34 makes the column derive from the
 //   union's one exported home, which `tests/db/schema/enum-tuples.suite.test.ts` requires.
+// - A module `let` and every function that assigns it are one piece of state: an import is a read-only binding, so a
+//   writer never leaves the module that declares the state. The state reads its writers back, so a state that stays
+//   keeps them in contracts and one that leaves takes them along.
 // - A doc comment reads nothing: a `{@link}` names a declaration without using it, so it keeps nothing in contracts.
 // - The owning domain is the domain whose contracts area holds the function's own file. A function in an area no domain
 //   names is owned by the domains whose declarations its text names; several of them need a ruling.
@@ -21,6 +26,7 @@
 import type { Identifier, Node, SourceFile } from "@typescript/native/ast";
 import {
   isArrowFunction,
+  isBinaryExpression,
   isExportDeclaration,
   isFunctionDeclaration,
   isFunctionExpression,
@@ -28,16 +34,19 @@ import {
   isImportDeclaration,
   isInterfaceDeclaration,
   isJSDoc,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
   isPropertyAssignment,
   isSourceFile,
   isTypeAliasDeclaration,
   isVariableStatement,
+  NodeFlags,
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { Symbol as NativeSymbol } from "@typescript/native/sync";
 import { isDbSchemaFile } from "../../floor/shared-facts/source-globs.ts";
 import type { NativeWorld } from "../native.ts";
-import { eachDescendant, lineOf } from "../native.ts";
+import { eachDescendant, hasFlag, lineOf, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { Consumers, Destination, FunctionHome, Home, Placed } from "./function-destinations.ts";
 import { belowDoor, destinationOf } from "./function-destinations.ts";
@@ -52,6 +61,9 @@ const DOMAIN_FILE = /^packages\/server\/src\/domain\/([^/]+)\//u;
 const SERVER_AREA = /^packages\/server\/src\/([^/]+)\//u;
 const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
 const PACKAGE_FILE = /^packages\/([^/]+)\//u;
+// The workspaces outside `packages/` that consume contracts as a package does, each named by its folder.
+const TOOL_WORKSPACE = /^(tooling|scripts)\//u;
+const TESTKIT = "tests/support/";
 
 /** One contracts function and where it belongs. */
 export interface FunctionRow {
@@ -71,6 +83,8 @@ export interface FunctionRow {
   readonly keptBy: readonly string[];
   /** The test files that read it: each reaches it through a door, which a move must keep or replace. */
   readonly tests: readonly string[];
+  /** The testkit files that read it: a testkit-only reader, held behind the door a move keeps, never a consumer. */
+  readonly testkit: readonly string[];
   /** The contracts or db types and values and the kit modules its text names, which decide kit against contracts. */
   readonly form: Form;
   /** The domains that own its vocabulary: its own file's area when a domain names it, else the domains its text names. */
@@ -156,6 +170,7 @@ interface Readers {
   readonly domains: Set<string>;
   readonly areas: Set<string>;
   readonly tests: Set<string>;
+  readonly testkit: Set<string>;
   /** The function nodes that call it. */
   readonly callers: Set<string>;
   /** The contracts declarations that are no function and read it, by `<file>:<line>`. */
@@ -226,6 +241,7 @@ const emptyReaders = (): Readers => ({
   domains: new Set(),
   areas: new Set(),
   tests: new Set(),
+  testkit: new Set(),
   callers: new Set(),
   fixed: new Set(),
   enumColumns: new Set(),
@@ -239,7 +255,7 @@ function recordReader(
 ): void {
   const file = world.siteOf(node).file;
   if (!isProduction(file)) {
-    into.tests.add(file);
+    recordUnshipped(file, into);
   } else if (file.startsWith(CONTRACTS)) {
     const top = statementOf(node);
     const caller = byStatement.get(`${file}:${String(top.pos)}`);
@@ -263,6 +279,32 @@ function recordReader(
   }
 }
 
+// A reader outside the product's sources: the testkit, a tool workspace that consumes contracts as a package, or a test.
+function recordUnshipped(file: string, into: Readers): void {
+  const workspace = TOOL_WORKSPACE.exec(file)?.[1];
+  if (file.startsWith(TESTKIT)) {
+    into.testkit.add(file);
+  } else if (workspace === undefined) {
+    into.tests.add(file);
+  } else {
+    into.outside.add(workspace);
+    into.files.add(file);
+  }
+}
+
+const isModuleLet = (statement: Node): boolean => isVariableStatement(statement) && hasFlag(statement.declarationList.flags, NodeFlags.Let);
+const COUNTERS: ReadonlySet<SyntaxKind> = new Set([SyntaxKind.PlusPlusToken, SyntaxKind.MinusMinusToken]);
+
+// Whether a reference assigns its name: the target of an assignment or of an increment or decrement.
+function assigns(node: Node): boolean {
+  const { parent } = node;
+  if (isBinaryExpression(parent)) {
+    const { kind } = parent.operatorToken;
+    return sameNode(parent.left, node) && kind >= SyntaxKind.FirstAssignment && kind <= SyntaxKind.LastAssignment;
+  }
+  return (isPrefixUnaryExpression(parent) || isPostfixUnaryExpression(parent)) && COUNTERS.has(parent.operator);
+}
+
 // `text("kind", { enum: NAME })`: the name is the enum option of a column builder.
 const isEnumOption = (node: Node): boolean =>
   isPropertyAssignment(node.parent) && node.parent.initializer === node && isIdentifier(node.parent.name) && node.parent.name.text === ENUM_OPTION;
@@ -280,6 +322,11 @@ function readersOf(world: NativeWorld, declared: readonly Declared[]): ReadonlyM
     const into = own === undefined ? undefined : readers.get(own.row);
     if (node !== undefined && own !== undefined && into !== undefined && !readsNothing(node)) {
       recordReader(world, node, { own: own.row, into, byStatement });
+      const file = world.siteOf(node).file;
+      const writer = isModuleLet(own.statement) && assigns(node) ? byStatement.get(`${file}:${String(statementOf(node).pos)}`) : undefined;
+      if (writer !== undefined && writer !== own.row) {
+        readers.get(writer)?.callers.add(own.row);
+      }
     }
   }
   return readers;
@@ -625,6 +672,7 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
         kind,
         ...consumers,
         tests: [...(census.readers.get(row)?.tests ?? [])].toSorted(),
+        testkit: [...(census.readers.get(row)?.testkit ?? [])].toSorted(),
         vocabulary: census.vocabulary.get(row) ?? [],
         form,
         home: home.home,
