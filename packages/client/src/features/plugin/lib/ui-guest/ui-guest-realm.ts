@@ -15,6 +15,7 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { Clock } from "@orb/kit/time";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { QuickJSContext, QuickJSHandle } from "quickjs-emscripten-core";
+import { surfaceDeferredFailure } from "#src/lib/deferred-failure.ts";
 // The wire leaf, never the `#lib` barrel — this module runs inside the worker (see ui-guest.worker.ts).
 import type { UiGuestBootMessage, UiGuestOutbound } from "#src/lib/plugin-ui-guest-protocol.ts";
 import { UI_GUEST_BUDGETS } from "#src/lib/plugin-ui-guest-protocol.ts";
@@ -300,11 +301,9 @@ function buildHostProxy(deps: RealmDeps): QuickJSHandle {
         if (state.inFlight >= UI_GUEST_BUDGETS.hostCallsInFlightMax) {
           using err = newHostError(state, { name: Error.name, message: `too many concurrent host calls (>${UI_GUEST_BUDGETS.hostCallsInFlightMax})` });
           deferred.reject(err);
-          // both settle arms run the SAME pump(ctx) —
-          // this is the manual job-queue pump the guest realm requires on any settle, not error swallowing; the
-          // rejection itself already reached the guest's own promise via deferred.reject above. Ends if the two
-          // arms ever diverge.
-          void deferred.settled.then(pump(ctx), pump(ctx));
+          // The guest realm needs its job queue pumped on any settle; the rejection already reached the guest's own
+          // promise through deferred.reject above.
+          Promise.allSettled([deferred.settled]).then(pump(ctx)).catch(surfaceDeferredFailure);
           return deferred.handle;
         }
         const args = argHandles.map((handle) => ctx.dump(handle) as unknown);
@@ -325,10 +324,8 @@ function buildHostProxy(deps: RealmDeps): QuickJSHandle {
         post({ kind: "hostCall", callId, fn: `${namespace}.${method}`, argsJson: JSON.stringify(args) });
         // Pump the job queue when the promise settles so the guest continuation actually runs — the SYNC
         // variant schedules nothing on its own, which is the manual pumping the server's membrane does too.
-        // both settle arms run the SAME pump(ctx) —
-        // the required job-queue pump on any settle, not error swallowing; the reject/resolve handlers above
-        // already deliver the outcome into the guest's own promise. Ends if the two arms ever diverge.
-        void deferred.settled.then(pump(ctx), pump(ctx));
+        // The reject and resolve handlers above already deliver the outcome into the guest's own promise.
+        Promise.allSettled([deferred.settled]).then(pump(ctx)).catch(surfaceDeferredFailure);
         return deferred.handle;
       });
       ctx.setProp(ns, method, fn);

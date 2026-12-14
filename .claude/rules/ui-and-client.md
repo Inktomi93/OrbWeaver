@@ -25,11 +25,11 @@ paths:
 
 - Base UI parts compute their own CSS vars and do not re-render a wrapper on that change. Observe the node with a `MutationObserver` on `style`, not a React commit.
 - A positioner side is unreachable from the trigger; it is portaled and exposes no side attribute. Publish side through your own context from the Popup wrapper.
-- `data-focused` and other field-state attributes are no-ops outside `Field.Root`. Style a standalone control's focus ring with `:has(:focus-visible)`, never `data-focused:*`.
+- `data-focused` and other field-state attributes are no-ops outside `Field.Root`. Style a standalone control's focus ring with `:has(:focus-visible)`, never `data-focused:*`. `orb/no-field-state-variant` refuses the variant outside `packages/ui/src/primitives/field/`.
 - Composing a root via `render={<Other/>}` keeps only one `data-slot` in the DOM; decide which component owns it.
 - Before minting a `data-*` prop, sweep the installed package for a runtime clash. `variant`, `size`, `intent` and `tone` are confirmed safe.
 - Merge a caller ref into a sealed primitive rather than overriding it; check the primitive's header for a vendor self-correction first.
-- A disabled button or menu item renders `aria-disabled`, not native `disabled`, and swallows its click. Explain it with `aria-describedby` plus visible copy reachable at a coarse pointer; never rely on `title` alone, and never wrap it in the tooltip primitive. A disabled trigger also drops pointer events, so a reason tooltip needs `data-disabled:pointer-events-auto` on the trigger.
+- A disabled button or menu item renders `aria-disabled`, not native `disabled`, and swallows its click. Explain it with `aria-describedby` plus visible copy reachable at a coarse pointer; never rely on `title` alone. Never wrap a disabled trigger in a describing tooltip; `orb/no-describing-tooltip-on-disabled-trigger` refuses one. A name-only tooltip (`describesTrigger={false}`) may wrap it. A disabled trigger drops pointer events, so that trigger needs `data-disabled:pointer-events-auto`.
 - The tooltip's painted popup is `aria-hidden`. Assert it by its open-state attribute, and assert the always-mounted description by its own slot, never by visible text.
 - A call-site `className` cannot reliably override a size or height utility built from a custom token; add a real variant in `@orb/ui` instead.
 - Floating-ui rounds a popup positioner's transform to the device pixel grid; treat an off-grid-transform finding as a tool artifact first.
@@ -59,7 +59,7 @@ paths:
 - Import `useSuspenseQuery`, `useSuspenseQueries` and `useSuspenseInfiniteQuery` from `#data`; each checks for a `QueryBoundary` above it. `useInfiniteQuery` belongs only to `createCollectionSurface`.
 - Never read or write `ref.current` during render, including passing a ref into a render-called function. Use setState-during-render with a prev check, or `useState`.
 - A controlled Base UI popover closed by your own `setOpen(false)` does not fire `onOpenChange`. Route every close path through one setter.
-- `.then(fn, fn)` with a void-returning handler resolves instead of propagating a rejection. Use `.finally()` for cleanup.
+- The same function as both `.then` handlers hides whether the work failed. Use `.finally()` for the cleanup and handle the rejection on its own. When another reader owns the rejection, wait with `Promise.allSettled`. A distinct second handler is a deliberate catch. `orb/no-same-then-handlers` refuses the same handler twice.
 - `usePrefetchQuery` does not type-check against tRPC's `queryOptions`. Warm absent cache entries with `peekQueryData` and `queryClient.query` in an effect, sharing query keys with the reader.
 - A persisted zustand store's `reset` writes through to storage. Clear storage directly around a reset instead of setting initial state alone.
 - An editable id-less form array needs a real parallel `rowIds` field synced at every mutation site, never a uuid generated from the array index.
@@ -75,10 +75,10 @@ paths:
 
 ## Dev instrumentation
 
-- Every new dev observer, flagger, ring or debug surface registers an accessor on `window.__orb` (`packages/client/src/lib/agent-bridge.ts`) in the same change that creates it, or it is invisible to snap and agent probes. Declare its type on `OrbDebugHandle` in `packages/client/src/lib/agent-bridge-contract.ts`. Snap's closures read `globalThis.__orb` through `@orb/client/agent-bridge-contract` in a program with no DOM lib, so neither that file nor any module it imports may name a DOM type. A record that holds a DOM value cannot be a return type of `OrbDebugHandle`. `pnpm typecheck tooling/tsconfig.json` fails on a breach.
+- Every new dev observer, flagger, ring or debug surface registers an accessor on `window.__orb` (`packages/client/src/lib/agent-bridge.ts`) in the same change that creates it, or it is invisible to snap and agent probes. `tests/client/lib/dev-observers-on-bridge.test.ts` refuses a client lib observer the bridge never imports. Declare its type on `OrbDebugHandle` in `packages/client/src/lib/agent-bridge-contract.ts`. Snap's closures read `globalThis.__orb` through `@orb/client/agent-bridge-contract` in a program with no DOM lib, so neither that file nor any module it imports may name a DOM type. A record that holds a DOM value cannot be a return type of `OrbDebugHandle`. `pnpm typecheck tooling/tsconfig.json` fails on a breach.
 - `window.__orb` does not exist in a prod bundle. Measure prod layout shift with a buffered `PerformanceObserver`, not `getEntriesByType`.
 - A session-deduped evidence ring's timestamp is its first raise, not an occurrence. Never time-window filter it.
-- Gate a new `EventSource` on the feature being active; the browser's per-origin connection budget is shared and small.
+- Open an `EventSource` only in the tRPC subscription link (`packages/client/src/data/trpc.ts`), and gate each subscription on the feature being active; the browser's per-origin connection budget is shared and small. `orb/event-source-home` refuses one elsewhere.
 
 ## Moving hand-written styling
 

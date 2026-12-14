@@ -61,3 +61,4 @@ through the app or an immutable copy.
   test per verb.
 - A `stats` rollup column stores the raw delta and only accumulates on conflict, so a negative delta on
   a fresh row inserts negative. Never add a non-negative CHECK constraint on a stats counter column.
+  `tests/db/schema/stats-counters-unchecked.int.test.ts` refuses a CHECK that names a counter column.

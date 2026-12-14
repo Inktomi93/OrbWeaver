@@ -1,6 +1,7 @@
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import ts from "typescript";
+import { UI_SOURCE_ROOT, underRoot } from "../floor/shared-facts/react-roots.ts";
 import type { TypeServices as Native } from "./checker.ts";
 import { requireTypeServices } from "./checker.ts";
 import type { LibrarySources } from "./library-source.ts";
@@ -242,7 +243,6 @@ export const unresolvedStyleSpreadRule: OrbRule = {
   },
 };
 
-const UI_SOURCE = "/packages/ui/src/";
 const LITERAL_NAMES = new Set(["true", "false", "undefined", "null"]);
 const MAX_SPREAD_HOPS = 3;
 const ANY_CLASS_KEY = "any class key";
@@ -256,7 +256,7 @@ function members(type: ts.Type): readonly ts.Type[] {
 // a prop from React or Base UI declares itself in that library and is not an axis.
 function authoredHere(property: ts.Symbol): boolean {
   const declarations = property.declarations ?? [];
-  return declarations.length === 0 || declarations.some((declaration) => declaration.getSourceFile().fileName.replaceAll("\\", "/").includes(UI_SOURCE));
+  return declarations.length === 0 || declarations.some((declaration) => underRoot(declaration.getSourceFile().fileName.replaceAll("\\", "/"), UI_SOURCE_ROOT));
 }
 
 function literalUnion(native: Native, type: ts.Type): boolean {

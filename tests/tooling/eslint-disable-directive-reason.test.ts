@@ -66,6 +66,12 @@ test.for([
   ["a block disable that names this rule", `/* eslint-disable ${RULE} */`],
   ["a same-line disable that names this rule", `run(); // eslint-disable-line ${RULE}`],
   ["a block disable that names this rule among others", `/* eslint-disable no-console, ${RULE} */`],
+  ["a biome-ignore with no reason", "// biome-ignore lint/suspicious/noExplicitAny:"],
+  ["a biome-ignore with a reason too short", "// biome-ignore lint/suspicious/noExplicitAny: ok"],
+  ["a file-wide biome-ignore with no reason", "/* biome-ignore-all lint/style/useNamingConvention: */"],
+  ["a range biome-ignore with no colon", "// biome-ignore-start lint/style/useNamingConvention"],
+  ["a ts-expect-error with no reason", "// @ts-expect-error"],
+  ["a ts-expect-error with a reason too short", "// @ts-expect-error: bad"],
 ] as const)("%s without a reason is reported", async ([, line]) => {
   expect(await findings(`${line}\nrun();\n`)).toHaveLength(1);
 });
@@ -80,6 +86,10 @@ test.for([
   ["a disable that names this rule with a reason", `// eslint-disable-next-line ${RULE} -- ${REASON}`],
   ["a line comment with a block-only label, which ESLint does not read as a directive", "// eslint-disable no-console"],
   ["prose that names a directive", "// see the eslint-disable directive rule for the grammar"],
+  ["a biome-ignore with a reason", `// biome-ignore lint/suspicious/noExplicitAny: ${REASON}`],
+  ["the end of a biome-ignore range", "// biome-ignore-end lint/style/useNamingConvention"],
+  ["a ts-expect-error with a reason", `// @ts-expect-error ${REASON}`],
+  ["prose that names biome-ignore", "// the biome-ignore grammar puts the reason after a colon"],
 ] as const)("%s is not reported", async ([, line]) => {
   expect(await findings(`${line}\nrun();\n`)).toEqual([]);
 });

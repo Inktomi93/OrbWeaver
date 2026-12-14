@@ -42,13 +42,15 @@ export function PluginTopbarCommands({ presentation }: { readonly presentation: 
   return (
     <Row align="center" gap="field">
       {placed.map((item) => (
-        <Tooltip key={`${item.command.pluginId}:${item.command.name}`}>
+        // The tooltip repeats the button's name, so it describes nothing; it stays reachable while a run is pending.
+        <Tooltip describesTrigger={false} key={`${item.command.pluginId}:${item.command.name}`}>
           <TooltipTrigger
             render={
               <Button
                 aria-label={placedItemLabel(item)}
                 className="shell-topbar-icon-btn"
                 disabled={isPending}
+                explainsDisabled={true}
                 focusableWhenDisabled={true}
                 onClick={(): void => run(item.command)}
                 square={true}

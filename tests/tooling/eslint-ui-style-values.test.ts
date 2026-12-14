@@ -47,12 +47,17 @@ test.for([
   'import type { EChartsOption } from "echarts"; export function chart(): EChartsOption { return {textStyle: {fontSize: 12}}; }',
   'import { Histogram } from "@orb/ui/histogram"; export const C = () => <Histogram height={200} />;',
   'import { Histogram as Plot } from "@orb/ui/histogram"; const sizes = { small: 200 }; export const C = ({size}) => <Plot height={sizes[size]} />;',
+  'export const paint = (el: HTMLElement): void => { el.style.cssText = "display: block; padding-inline: 7px"; };',
+  'export const paint = (el: HTMLElement): void => { el.style["cssText"] = `border-radius: 9px`; };',
+  'export const paint = (el: HTMLElement): void => { Object.assign(el.style, { borderRadius: "7px" }); };',
 ] as const)("raw design values are refused in %s", async (source) => {
   expect(await findings(RAW, source)).toHaveLength(1);
 });
 
 test.for([
   "export const C = ({width}) => <div style={{width}} />;",
+  'export const paint = (el: HTMLElement): void => { el.style.cssText = "padding-inline: var(--spacing-row)"; };',
+  'export const paint = (el: HTMLElement): void => { Object.assign(el.style, { padding: "var(--spacing-row)" }); };',
   'export const C = ({width}) => <div style={{width: width + "px"}} />;',
   'export const C = () => <div style={{width: "100%", minWidth: 0}} />;',
   'const skins = { bad: {width: "7px"}, good: {width: "var(--width-content-col)"} }; export const C = () => <div style={skins.good} />;',

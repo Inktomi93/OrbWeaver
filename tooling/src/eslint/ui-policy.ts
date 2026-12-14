@@ -86,6 +86,23 @@ export const CLASS_RESTRICTIONS = [
   },
 ];
 
+// The field-state variants Base UI stamps only under `Field.Root`: `data-focused:`, `group-data-focused:`,
+// `data-[focused]:`. Anywhere else the variant never matches.
+const FIELD_STATE_VARIANT = String.raw`data-(?:focused|\[focused[^\]]*\]):`;
+
+export const FIELD_STATE_RESTRICTIONS = [
+  {
+    id: "no-field-state-variant",
+    selectors: [
+      {
+        selector: `:matches(Literal[value=type(string)][value=/${FIELD_STATE_VARIANT}/], TemplateElement[value.raw=/${FIELD_STATE_VARIANT}/])`,
+        message:
+          "`data-focused` is stamped only under `Field.Root` (packages/ui/src/primitives/field/), so this variant never matches here. Style a standalone control's focus ring with `has-[:focus-visible]:` or `focus-visible:`.",
+      },
+    ],
+  },
+];
+
 export const CLIENT_CONTEXT_RESTRICTIONS = [
   {
     id: "context-shell-chrome",
@@ -96,21 +113,18 @@ export const CLIENT_CONTEXT_RESTRICTIONS = [
       },
     ],
   },
-  {
-    id: "no-mutating-register-api",
-    selectors: [
-      {
-        selector:
-          "FunctionDeclaration[id.name='register'], :matches(MethodDefinition, TSAbstractMethodDefinition)[computed=false][kind='method'][key.type='Identifier'][key.name='register'], Property[computed=false][method=true][key.type='Identifier'][key.name='register'], TSDeclareFunction[id.name='register']",
-        message: "Export definition values for door assembly, not a mutating register API.",
-      },
-    ],
-  },
 ];
 
-export const CLIENT_STYLE_RESTRICTIONS = [{ id: "no-off-token-inline-style" }, { id: "theme-override-only-via-scope" }];
+export const REGISTER_API_MESSAGE = "Export definition values for door assembly, not a mutating register API.";
 
-export const CLIENT_DOM_RESTRICTIONS = [{ id: "no-dom-lookup-in-features" }, { id: "no-class-list-write" }];
+/** The declarations of a `register` function or method; `registerApiRule` adds the arrow and function-expression bindings. */
+export const REGISTER_API_SELECTORS = [
+  {
+    selector:
+      "FunctionDeclaration[id.name='register'], :matches(MethodDefinition, TSAbstractMethodDefinition)[computed=false][kind='method'][key.type='Identifier'][key.name='register'], Property[computed=false][method=true][key.type='Identifier'][key.name='register'], TSDeclareFunction[id.name='register']",
+    message: REGISTER_API_MESSAGE,
+  },
+];
 
 const CAST_ID_CALL = `CallExpression:matches([callee.name='castId'], ${memberNamed("castId", "callee.")})`;
 
@@ -134,8 +148,6 @@ export const ID_BRAND_RESTRICTIONS = [
       },
     ],
   },
-  { id: "no-raw-id" },
-  { id: "wire-json-parsed-at-consumer" },
 ];
 
 export const CLIENT_CONFIG_HOST_RESTRICTIONS = [
@@ -209,14 +221,6 @@ export const CLIENT_SEAL_RESTRICTIONS = [
       },
     ],
   },
-  {
-    id: "registry-context-via-mint",
-    selectors: [],
-  },
-  {
-    id: "state-files",
-    selectors: STATE_FILES_SELECTORS,
-  },
 ];
 
 const PORTAL_FLOAT_CLASS = String.raw`z-\(--z-(?:modal|popover|toast|tooltip)\)`;
@@ -243,7 +247,7 @@ export const UI_PRIMITIVE_RESTRICTIONS = [
     id: "ui-variants-barrel-private",
     selectors: [
       {
-        selector: ":matches(ExportAllDeclaration, ExportNamedDeclaration)[source.value=/(^|\\u002F)variants$/]",
+        selector: ":matches(ExportAllDeclaration, ExportNamedDeclaration)[source.value=/(^|\\u002F)variants(\\.ts)?$/]",
         message: "A barrel never re-exports its private variants: a feature composing raw variants bypasses the component skin.",
       },
     ],

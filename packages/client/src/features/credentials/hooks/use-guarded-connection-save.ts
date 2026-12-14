@@ -255,7 +255,8 @@ export function useGuardedConnectionSave({
     const done = (): void => {
       setTurns((pending) => pending.filter((turn) => turn.id !== id));
     };
-    queue.current = settled.then(done, done);
+    // The next save waits for this one either way; the returned chain carries its failure to the autosave caller.
+    queue.current = Promise.allSettled([settled]).then(done);
     return settled.then(stored);
   };
 

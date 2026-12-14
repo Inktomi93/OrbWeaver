@@ -4,7 +4,7 @@ import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 import ts from "typescript";
 import { importedSymbol, staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
-import { memberNamed, wholeModule } from "./syntax.ts";
+import { alternation, memberNamed, wholeModule } from "./syntax.ts";
 
 // Gates for the client data, state and registry law (client-architecture-state-and-gates.md §9-§10,
 // ui-architecture-state-and-stack.md §5.1-§6.1, client-architecture-lockdown.md §6d/§8). Each entry is one
@@ -14,6 +14,8 @@ const callOf = (names: readonly string[]): string =>
   names.map((name) => `CallExpression[callee.type='MemberExpression']${memberNamed(name, "callee.")}`).join(", ");
 
 const STORAGE_NAMES = ["localStorage", "sessionStorage", "indexedDB"];
+
+const EVENT_SOURCES = alternation(["EventSource", "PostEventSource"]);
 
 // A value-declared definition: `const x: ModalDefinition = …`. Keyed on the annotation because every definition in the
 // tree is authored that way, and an annotation is what the registry's `Def` type is checked through.
@@ -110,6 +112,17 @@ export const CLIENT_DATA_RESTRICTIONS = [
       {
         selector: `${declaredAs("ConfigGroupDefinition")}, TSSatisfiesExpression[typeAnnotation.typeName.name='ConfigGroupDefinition']`,
         message: "A ConfigGroupDefinition is authored in its owning feature's lib/ and assembled at the door (client-architecture-lockdown.md §8).",
+      },
+    ],
+  },
+  {
+    // The per-origin connection budget is shared and small, so every server stream rides the one subscription link.
+    id: "event-source-home",
+    selectors: [
+      {
+        selector: `NewExpression:matches([callee.name=${EVENT_SOURCES}], [callee.type='MemberExpression'][callee.property.name=${EVENT_SOURCES}]), Property[key.name='EventSource']`,
+        message:
+          "An EventSource opens only in the tRPC subscription link (packages/client/src/data/trpc.ts): the browser's per-origin connection budget is shared and small. Subscribe through the link, gated on the feature being active.",
       },
     ],
   },

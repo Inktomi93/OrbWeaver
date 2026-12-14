@@ -63,7 +63,7 @@ test.for([
 });
 
 test.for([
-  ["the identical Map with the file annotation", `${ANNOTATION}${CACHE}`],
+  ["the identical Map with the annotation above it", `${ANNOTATION}${CACHE}`],
   ["a Map seeded purely from an array literal", 'export const CONFIG = new Map([["a", 1], ["b", 2]]);\n'],
   ["a derived Set declared through its read-only view", "export const PLANES: ReadonlySet<string> = new Set(Object.keys(external));\n"],
   ["a derived Map declared through its read-only view", "export const ARMS: ReadonlyMap<string, number> = new Map(Object.entries(external));\n"],
@@ -76,7 +76,7 @@ test.for([
     "class Frozen {\n  private readonly a = 1;\n  get(): number {\n    return this.a;\n  }\n}\nexport const frozen = new Frozen();\n",
   ],
   ["an annotated array accumulator", `${ANNOTATION}${RING}`],
-  ["an annotated local-class instance", `${ANNOTATION}${RECORDER}`],
+  ["an annotated local-class instance", RECORDER.replace("export const recorder", `${ANNOTATION}export const recorder`)],
   [
     "an imported factory return, the declared structural limit",
     'import { createBoundedRing } from "@orb/kit/bounded-ring";\nexport const ring = createBoundedRing<string>(10);\n',
@@ -91,6 +91,21 @@ test.for([
   ],
 ] as const)("passes %s", async ([, source]) => {
   expect(await findings(source)).toEqual([]);
+});
+
+test.for([
+  ["a second declaration below an annotated one", `${ANNOTATION}${CACHE}export const other = new Set<string>(external);\n`, "other"],
+  [
+    "a declaration under a file header annotation",
+    `${ANNOTATION}import { external } from "./x.ts";\n\nexport const seen = new Set<string>(external);\n`,
+    "seen",
+  ],
+  ["an instance whose class carries the annotation", `${ANNOTATION}${RECORDER}`, "recorder"],
+] as const)("an annotation exempts only the declaration under it: flags %s", async ([, source, name]) => {
+  const found = await findings(source);
+  expect(found).toHaveLength(1);
+  const line = source.split("\n")[(found[0]?.line ?? 1) - 1] ?? "";
+  expect(line.slice((found[0]?.column ?? 1) - 1, (found[0]?.endColumn ?? 1) - 1)).toBe(name);
 });
 
 test("the annotation is read from a comment, not from string data", async () => {

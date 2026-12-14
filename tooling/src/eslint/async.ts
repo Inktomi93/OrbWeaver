@@ -746,3 +746,34 @@ export const detachedWorkRule: OrbRule = {
     };
   },
 };
+
+// Two handlers that are one function, or the same text, run the cleanup whichever way the work settles, so nothing
+// downstream can tell a failure from a success. A distinct rejection handler is a deliberate catch and passes.
+function sameHandler(context: OrbRuleContext, first: TSESTree.Node, second: TSESTree.Node): boolean {
+  if (first.type === AST_NODE_TYPES.Identifier && second.type === AST_NODE_TYPES.Identifier) {
+    const binding = lexicalVariable(context, first);
+    return first.name === second.name && binding === lexicalVariable(context, second);
+  }
+  return context.sourceCode.getText(first) === context.sourceCode.getText(second);
+}
+
+export const sameThenHandlersRule: OrbRule = {
+  meta: { type: "problem", schema: [] },
+  create(context: OrbRuleContext): RuleVisitor {
+    return {
+      "CallExpression[arguments.length=2]"(call: TSESTree.CallExpression): void {
+        const [first, second] = call.arguments;
+        if (literalMember(context, call.callee)?.name !== "then" || first === undefined || second === undefined) {
+          return;
+        }
+        if (first.type !== AST_NODE_TYPES.SpreadElement && second.type !== AST_NODE_TYPES.SpreadElement && sameHandler(context, first, second)) {
+          context.report({
+            node: call,
+            message:
+              "The same function as both `.then` handlers hides whether the work failed. Run the cleanup in `.finally()` and handle the rejection on its own `.catch()`.",
+          });
+        }
+      },
+    };
+  },
+};

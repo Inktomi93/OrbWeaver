@@ -7,6 +7,7 @@ import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
 import type { CustomPropertyUses } from "../floor/shared-facts/custom-properties.ts";
 import { PROPERTY_READ } from "../floor/shared-facts/custom-properties.ts";
+import { staticMemberName } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 
 // A declaration inside CSS text (`{ --x:` or `; --x:`) and a class string's `[--x:v]` arbitrary property.
@@ -29,9 +30,8 @@ function textFindings(text: string, { declared, read, readPrefixes }: CustomProp
 
 /** The property a `setProperty`-family call names in its first argument, when that is a plain string. */
 function styleCallProperty(node: TSESTree.CallExpression): string | undefined {
-  const callee = node.callee as TSESTree.MemberExpression;
   const [first] = node.arguments;
-  if (callee.property.type !== AST_NODE_TYPES.Identifier || !STYLE_CALLS.has(callee.property.name)) {
+  if (!STYLE_CALLS.has(staticMemberName(node.callee) ?? "")) {
     return undefined;
   }
   if (first?.type === AST_NODE_TYPES.Literal && typeof first.value === "string") {
@@ -60,7 +60,7 @@ export function customPropertyDeclaredRule(uses: CustomPropertyUses): OrbRule {
         "TemplateElement[value.raw=/--/]": (node: TSESTree.TemplateElement): void => {
           scan(node, node.value.cooked ?? node.value.raw);
         },
-        "CallExpression[callee.type='MemberExpression'][callee.computed=false]": (node: TSESTree.CallExpression): void => {
+        "CallExpression[callee.type='MemberExpression']": (node: TSESTree.CallExpression): void => {
           const name = styleCallProperty(node);
           if (name?.startsWith("--") === true && !uses.declared.has(name)) {
             context.report({ node: node.arguments[0] ?? node, message: undeclared(name) });

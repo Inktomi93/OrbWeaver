@@ -5,8 +5,17 @@
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
+import { CLIENT_SOURCE_ROOT, underRoot } from "../floor/shared-facts/react-roots.ts";
 import { compiledDeclarations } from "./css/declarations.ts";
-import { accessedName, constantInitializer, jsxProperties, staticKeyName, staticObjectProperties, staticValueOptions } from "./static-values.ts";
+import {
+  accessedName,
+  constantInitializer,
+  isObjectGlobal,
+  jsxProperties,
+  staticKeyName,
+  staticObjectProperties,
+  staticValueOptions,
+} from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 import { isElementFactoryCall, posixPath } from "./syntax.ts";
 import { plainLayout } from "./ui-classes/plain-layout.ts";
@@ -184,7 +193,6 @@ export function classClassifier(candidatesToCss: CandidatesToCss): ClassClassifi
 }
 
 const CLASS_HELPERS = new Set(["cn", "clsx"]);
-const CLIENT_DIRECTORY = "/packages/client/src/";
 // The prop that names the element a carrier renders: a class at the call site is judged against that primitive, so a plain layout class is legal there, and no body is exempt.
 const CARRIER_PROP = "of";
 
@@ -410,7 +418,7 @@ export function featureClassNameLayoutOnlyRule(classify: ClassClassifier, ownerO
   return {
     meta: { type: "problem", schema: [] },
     create(context: OrbRuleContext): RuleVisitor {
-      if (!posixPath(context.filename).includes(CLIENT_DIRECTORY)) {
+      if (!underRoot(posixPath(context.filename), CLIENT_SOURCE_ROOT)) {
         return {};
       }
       return {
@@ -503,11 +511,6 @@ const holdsClass = (context: OrbRuleContext, node: TSESTree.Node): boolean =>
     staticObjectProperties(context, value).some((property) => isClassProperty(staticKeyName(context, property))),
   );
 
-const isObjectGlobal = (context: OrbRuleContext, node: TSESTree.Node): boolean =>
-  node.type === AST_NODE_TYPES.MemberExpression
-    ? node.object.type === AST_NODE_TYPES.Identifier && node.object.name === "globalThis" && accessedName(context, node) === "Object"
-    : node.type === AST_NODE_TYPES.Identifier && node.name === "Object";
-
 const isObjectAssign = (context: OrbRuleContext, node: TSESTree.Node): boolean =>
   node.type === AST_NODE_TYPES.MemberExpression && isObjectGlobal(context, node.object) && accessedName(context, node) === "assign";
 
@@ -530,7 +533,7 @@ function aliasesAssign(context: OrbRuleContext, { id, init }: TSESTree.VariableD
 export const noBuiltClassStringRule: OrbRule = {
   meta: { type: "problem", schema: [] },
   create(context: OrbRuleContext): RuleVisitor {
-    if (!posixPath(context.filename).includes(CLIENT_DIRECTORY)) {
+    if (!underRoot(posixPath(context.filename), CLIENT_SOURCE_ROOT)) {
       return {};
     }
     const reportCarried = (node: MaybeNode, message: string): void => {

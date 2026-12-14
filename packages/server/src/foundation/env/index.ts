@@ -65,8 +65,10 @@ const envFileKeys = new Set<string>();
 // The keys whose value the file actually put in `process.env`: a declared key the process already held stays the
 // process's under no-override, so declaring is not supplying. Written once at load, like `envFileKeys`. This set and
 // the map below hold each name's `envNameKey`, because the parse reads a name in any letter case.
+// ASSUMES(single-replica): written once at load, as `envFileKeys`.
 const envFileSuppliedKeys = new Set<string>();
 // The value the file declared per key, so a launcher's restated key counts as the file's only while it still holds it.
+// ASSUMES(single-replica): written once at load, as `envFileKeys`.
 const envFileValues = new Map<string, string>();
 
 function loadEnvFileWithOverride(override: boolean): void {

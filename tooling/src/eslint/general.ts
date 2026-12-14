@@ -39,6 +39,26 @@ const DIRECTIVE_REASON = /\s-{2,}\s(?<reason>[\s\S]*)$/u;
 /** The shortest reason that can name what the suppression hides, matching the `ts-expect-error` floor in `eslint.config.ts`. */
 const MIN_DIRECTIVE_REASON = 10;
 const LETTER = /\p{L}/u;
+// Biome's suppression grammar: the label and its rule categories, then the reason after the first `: `.
+const BIOME_DIRECTIVE = /^\s*(?<label>biome-ignore(?:-all|-start|-end)?)\b[^:]*(?::(?<reason>[\s\S]*))?$/u;
+// TypeScript's: the reason is whatever follows the directive, after an optional `:` or `--`.
+const TS_DIRECTIVE = /^\s*(?<label>@ts-expect-error)\s*(?::|-{2,})?\s*(?<reason>[\s\S]*)$/u;
+// A `biome-ignore-end` closes a range its `-start` already explained.
+const REASONLESS_LABELS = new Set(["biome-ignore-end"]);
+
+function judgedDirective(comment: TSESTree.Comment): { readonly label: string; readonly reason: string } | undefined {
+  const squash = (text: string | undefined): string => (text ?? "").replaceAll(/\s+/gu, " ").trim();
+  const eslint = DIRECTIVE_LABEL.exec(comment.value)?.groups?.["label"];
+  if (eslint !== undefined) {
+    return (comment.type === AST_TOKEN_TYPES.Block ? DISABLE_LABELS : LINE_DISABLE_LABELS).has(eslint)
+      ? { label: eslint, reason: squash(DIRECTIVE_REASON.exec(comment.value)?.groups?.["reason"]) }
+      : undefined;
+  }
+  const other = BIOME_DIRECTIVE.exec(comment.value)?.groups ?? TS_DIRECTIVE.exec(comment.value)?.groups;
+  const label = other?.["label"];
+  return label === undefined || REASONLESS_LABELS.has(label) ? undefined : { label, reason: squash(other?.["reason"]) };
+}
+
 /** The rule's id in the plugin `eslint.config.ts` registers as `orb`; the processor re-reports under it. */
 const DIRECTIVE_REASON_RULE_ID = "orb/disable-directive-reason";
 
@@ -54,15 +74,15 @@ export const disableDirectiveReasonRule: OrbRule = {
     return {
       Program: () => {
         for (const comment of context.sourceCode.getAllComments()) {
-          const label = DIRECTIVE_LABEL.exec(comment.value)?.groups?.["label"];
-          if (label === undefined || !(comment.type === AST_TOKEN_TYPES.Block ? DISABLE_LABELS : LINE_DISABLE_LABELS).has(label)) {
+          const judged = judgedDirective(comment);
+          if (judged === undefined) {
             continue;
           }
-          const reason = (DIRECTIVE_REASON.exec(comment.value)?.groups?.["reason"] ?? "").replaceAll(/\s+/gu, " ").trim();
+          const { label, reason } = judged;
           if (reason.length < MIN_DIRECTIVE_REASON || !LETTER.test(reason)) {
             context.report({
               loc: comment.loc,
-              message: `An ${label} directive states why after \` -- \`: the finding it hides and why the code stays as written. Fix the finding instead where you can.`,
+              message: `A ${label} directive states why (after \` -- \` for ESLint, \`: \` for Biome): the finding it hides and why the code stays as written. Fix the finding instead where you can.`,
             });
           }
         }
@@ -147,20 +167,27 @@ export const assumesSingleReplicaRule: OrbRule = {
     };
     return {
       Program: (program: TSESTree.Program) => {
-        if (sourceCode.getAllComments().some(({ value }) => value.includes(SINGLE_REPLICA_ANNOTATION))) {
-          return;
-        }
-        const statements = program.body.map((statement) =>
+        // The annotation exempts the declaration it sits directly above, so one comment never covers the rest of the file.
+        const annotated = (statement: TSESTree.Node): boolean => {
+          const after = sourceCode.getTokenBefore(statement)?.range[1] ?? 0;
+          return sourceCode
+            .getAllComments()
+            .some(({ range, value }) => range[0] >= after && range[1] <= statement.range[0] && value.includes(SINGLE_REPLICA_ANNOTATION));
+        };
+        const declarationOf = (statement: TSESTree.ProgramStatement) =>
           statement.type === AST_NODE_TYPES.ExportNamedDeclaration || statement.type === AST_NODE_TYPES.ExportDefaultDeclaration
             ? statement.declaration
-            : statement,
-        );
+            : statement;
+        const statements = program.body.map(declarationOf);
         const classes = new Map(
           statements
             .filter((s): s is TSESTree.ClassDeclaration & { id: TSESTree.Identifier } => s?.type === AST_NODE_TYPES.ClassDeclaration && s.id !== null)
             .map((s) => [s.id.name, s]),
         );
-        const declarators = statements.flatMap((statement) => (statement?.type === AST_NODE_TYPES.VariableDeclaration ? statement.declarations : []));
+        const declarators = program.body
+          .filter((statement) => !annotated(statement))
+          .map(declarationOf)
+          .flatMap((statement) => (statement?.type === AST_NODE_TYPES.VariableDeclaration ? statement.declarations : []));
         for (const declarator of declarators) {
           const detail = detailOf(declarator, classes);
           if (detail !== "") {
@@ -172,7 +199,7 @@ export const assumesSingleReplicaRule: OrbRule = {
                 : id.loc;
             context.report({
               loc,
-              message: `Module-scope mutable per-process state (${detail}); annotate the file with ASSUMES(single-replica) naming a DB-backed replacement seam, or move the state out of module scope.`,
+              message: `Module-scope mutable per-process state (${detail}); annotate the declaration with an ASSUMES(single-replica) comment directly above it, naming a DB-backed replacement seam, or move the state out of module scope.`,
             });
           }
         }
@@ -334,11 +361,12 @@ export const wireJsonRule: OrbRule = {
         first !== undefined;
       return parsesText && bodyRead(bodyExpression(first), TEXT_METHOD) !== undefined ? (current.callee as TSESTree.MemberExpression).property : undefined;
     };
-    const check = (cast: TSESTree.TSAsExpression | TSESTree.TSSatisfiesExpression) => {
-      if (keepsUnknown(cast.typeAnnotation)) {
+    // An annotated binding trusts the body as a cast does: `res.json()` is typed `any`, so the annotation is never checked.
+    const judge = (type: TSESTree.TypeNode, value: TSESTree.Node) => {
+      if (keepsUnknown(type)) {
         return;
       }
-      const name = bodyReadUnder(cast.expression);
+      const name = bodyReadUnder(value);
       if (name !== undefined) {
         context.report({
           node: name,
@@ -347,6 +375,17 @@ export const wireJsonRule: OrbRule = {
         });
       }
     };
-    return { TSAsExpression: check, TSSatisfiesExpression: check };
+    const check = (cast: TSESTree.TSAsExpression | TSESTree.TSSatisfiesExpression | TSESTree.TSTypeAssertion) => judge(cast.typeAnnotation, cast.expression);
+    return {
+      TSAsExpression: check,
+      TSSatisfiesExpression: check,
+      TSTypeAssertion: check,
+      "VariableDeclarator[init]"(declarator: TSESTree.VariableDeclarator): void {
+        const annotation = declarator.id.typeAnnotation?.typeAnnotation;
+        if (annotation !== undefined && declarator.init !== null) {
+          judge(annotation, declarator.init);
+        }
+      },
+    };
   },
 };

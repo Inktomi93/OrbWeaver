@@ -1,11 +1,11 @@
 // The canon reads take only the visibility object chat's resolver handed out. A spread copy keeps the phantom brand key,
 // so the type cannot tell it from the resolved answer; object identity can, and a frozen answer cannot be edited in place.
-// ASSUMES(single-replica): the set is keyed by object identity and never leaves this process.
 
 import type { ViewerVisibility } from "@orb/contracts/chat";
 import type { ChatId } from "@orb/kit/ids";
 import { ChatNotFoundError } from "../contract/errors.ts";
 
+// ASSUMES(single-replica): the set is keyed by object identity and never leaves this process.
 const resolved = new WeakSet<object>();
 
 /** Mint the answer for a viewer whose present participant row in `answer.chatId` was just loaded. Only
