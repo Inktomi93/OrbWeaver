@@ -124,9 +124,9 @@ The `docs` MCP server indexes the catalog's current documentation (Node, TypeScr
 
 ### Real-tree unwired runs
 
-A lane runs these `pnpm unwired` forms in its own worktree: `graph-sites --files=<prefix>[,<prefix>]`, `hits`, `removed-keys` and `deliberate-stale`. Every verb that judges usage builds the whole tree, and its `--files` only filters the rows it reports, so those runs are the orchestrator's. Name the usage runs you think are owed in your report. Every brief, merge recipe and done note that names a run follows this section.
+A lane runs these `pnpm unwired` forms in its own worktree: `graph-sites --files=<prefix>[,<prefix>]`, `hits`, `removed-keys` and `deliberate-stale`. Every run that judges usage builds the whole tree, and a graph verb's `--files` only filters the rows it reports, so those runs are the orchestrator's. Name the usage runs you think are owed in your report as `pnpm unwired all --lenses=<list>`, the one door to the usage scans; `--out-dir=<dir>` writes every asked lens's report into that directory instead of `reports/unwired/`. Every brief, merge recipe and done note that names a run follows this section.
 
-- Run each graph verb with `--profile=wall,heap`. Add `cpu` when the run is slow.
+- Run each graph verb and `all` with `--profile=wall,heap`. Add `cpu` when the run is slow.
 - Report the phase times from the `profile phases` line.
 - Report the request counts from the `profile requests` and `profile checker` lines.
 - Report the top retainers from the compiler's `profile heap` list and the `profile node heap` list.

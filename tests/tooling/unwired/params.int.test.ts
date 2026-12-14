@@ -1,11 +1,12 @@
-// `pnpm unwired params` reports optional parameters and props no production call supplies, and parameters every call
+// `pnpm unwired all --lenses=params` reports optional parameters and props no production call supplies, and parameters every call
 // passes the same literal. A callable whose value escapes, a single caller and a spread argument are controls.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { paramsGraph } from "../../../tooling/src/unwired/index.ts";
-import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
-import { graphTree, JSX_NAMESPACE, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, plantedKnip, plantJudged, WORLD } from "./_planted.ts";
 
-const scanParams = (root: string, ledger: Ledger = []): ReturnType<typeof paramsGraph> => paramsGraph({ root, ledger }, () => undefined);
+import type { ParamsReport } from "../../../tooling/src/unwired/index.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
+import { graphTree, JSX_NAMESPACE, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, lensReport, plantedKnip, plantJudged, WORLD } from "./_planted.ts";
+
+const scanParams = (root: string, ledger: Ledger = []): Promise<ParamsReport> => lensReport("params", root, ledger);
 
 const TREE = {
   "packages/a/src/jsx.d.ts": JSX_NAMESPACE,

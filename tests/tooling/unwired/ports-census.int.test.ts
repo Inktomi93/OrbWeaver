@@ -1,9 +1,9 @@
-// The ports census in `pnpm unwired shapes` (tooling/src/unwired/graph/ports.ts header): each server-to-server type in
+// The ports census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/graph/ports.ts header): each server-to-server type in
 // contracts and the ports-tier file the compose edge that carries it decides. Each planted type is the control for one
 // rule.
 import { expect, test } from "@orb/testkit/tooling";
-import { shapesGraph } from "../../../tooling/src/unwired/index.ts";
-import { graphTree } from "./_planted.ts";
+
+import { graphTree, lensReport } from "./_planted.ts";
 
 const CONTRACTS = "packages/contracts/src";
 const DOMAIN = "packages/server/src/domain";
@@ -165,7 +165,7 @@ const TREE = {
 
 test("each server-to-server contracts type gets the ports-tier file its compose edges decide", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree(TREE));
-  const report = await shapesGraph({ root, ledger: [] }, () => undefined);
+  const report = await lensReport("shapes", root);
   expect(
     report.ports
       .map(

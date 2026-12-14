@@ -1,9 +1,9 @@
-// The contracts function census in `pnpm unwired shapes` (tooling/src/unwired/graph/functions.ts header): each exported
+// The contracts function census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/graph/functions.ts header): each exported
 // contracts function's consumer packages, server domains and server areas, from find-references over the whole merged
 // program, and the one home the five-home rule gives it. Each planted function below is the control for one rule.
 import { expect, test } from "@orb/testkit/tooling";
-import { shapesGraph } from "../../../tooling/src/unwired/index.ts";
-import { graphTree } from "./_planted.ts";
+
+import { graphTree, lensReport } from "./_planted.ts";
 
 const RPG = "packages/contracts/src/rpg";
 const TEXT = "packages/contracts/src/text";
@@ -230,7 +230,7 @@ test("each contracts function gets its home from its whole-program consumers, an
   plantedTree,
 }) => {
   const root = await plantedTree(graphTree(TREE));
-  const report = await shapesGraph({ root, ledger: [] }, () => undefined);
+  const report = await lensReport("shapes", root);
   expect(report.functionsScope).toMatch(/^whole merged program: \d+ production files of \d+$/u);
   expect(
     report.functions

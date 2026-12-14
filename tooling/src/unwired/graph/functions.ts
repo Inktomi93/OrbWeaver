@@ -16,7 +16,7 @@
 //   names is owned by the domains whose declarations its text names; several of them need a ruling.
 // - A server reader outside every domain (transport, entry, infra) is an area, never a domain: a function one domain and
 //   such an area read is that domain's. `function-destinations.ts` names the file each home moves into.
-// - Usage is only an answer over the whole program. The shapes verb takes no `--files`, and the report header names the
+// - Usage is only an answer over the whole program. The shapes lens takes no `--files`, and the report header names the
 //   walk it ran.
 import type { Identifier, Node, SourceFile } from "@typescript/native/ast";
 import {

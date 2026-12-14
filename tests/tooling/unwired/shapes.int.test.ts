@@ -1,17 +1,17 @@
-// `pnpm unwired shapes` reports a shape restated in a second file, a synonym alias, a re-export of a re-export and a
+// `pnpm unwired all --lenses=shapes` reports a shape restated in a second file, a synonym alias, a re-export of a re-export and a
 // renamed re-export. Different members, a derived Pick, a type indexed out of another, a result computed from another
 // type's member, same names with different types and props that match only by their library base are controls.
 // Each false-positive class the shapes judgement named has a case below with a twin that must still report.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { ShapesReport } from "../../../tooling/src/unwired/index.ts";
-import { shapesGraph } from "../../../tooling/src/unwired/index.ts";
+
 import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
 import { distinctKey } from "../../../tooling/src/unwired/ledger.ts";
-import { cover, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, plantJudged, WORLD } from "./_planted.ts";
+import { cover, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, lensReport, plantJudged, WORLD } from "./_planted.ts";
 
 // The shapes scan over a planted graph tree: one solution, one world over every planted package's source.
 async function shapes(root: string, ledger: Ledger = []): Promise<ShapesReport> {
-  return await shapesGraph({ root, ledger }, () => undefined);
+  return await lensReport("shapes", root, ledger);
 }
 
 const TREE = {

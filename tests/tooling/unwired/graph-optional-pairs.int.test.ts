@@ -2,10 +2,11 @@
 // writes at separate constructions and never sets together. A co-set at one construction is the control each case holds,
 // and a fallback or DOM read of both is the evidence a pair is an alternative.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { optionalPairsGraph } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, libraryModule, ZOD_MODULE } from "./_planted.ts";
 
-type Inventory = Awaited<ReturnType<typeof optionalPairsGraph>>;
+import type { LensReports } from "../../../tooling/src/unwired/index.ts";
+import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, lensReport, libraryModule, ZOD_MODULE } from "./_planted.ts";
+
+type Inventory = LensReports["optional-pairs"];
 
 // The pairs some fallback read joins, as `[owner, left, right]`.
 const readPairs = (inventory: Inventory): readonly (readonly [string | undefined, string, string])[] =>
@@ -55,7 +56,7 @@ test("optional alternatives report separate writes and reject a co-set control",
       { jsx: true },
     ),
   );
-  const inventory = await optionalPairsGraph(root, () => undefined);
+  const inventory = await lensReport("optional-pairs", root);
   expect(readPairs(inventory)).toEqual([
     ["Input", "file", "url"],
     ["Inherited", "path", "address"],
@@ -163,7 +164,7 @@ test("a group the types already settle leaves the inventory, and its twin on an 
       ].join("\n"),
     }),
   );
-  const inventory = await optionalPairsGraph(root, () => undefined);
+  const inventory = await lensReport("optional-pairs", root);
   expect(
     groupsWith(inventory, ["listSize", "inPopover", "glyph", "clamp", "percent", "file", "theme", "inline", "rss", "title", "id", "fromFile", "fromDisk"]),
   ).toEqual([
@@ -205,8 +206,8 @@ test("an author program's constructions count as production writes", { timeout: 
     "packages/showcase-plugins/bundles/demo/main.ts": writer("ByFile", 'export const both: ByFile = { file: "a", url: "b" };'),
     "packages/showcase-plugins/bundles/other/main.ts": writer("ByPath", 'export const one: ByPath = fileMode ? { path: "a" } : { href: "b" };'),
   };
-  expect(readPairs(await optionalPairsGraph(await plantedTree(tree), () => undefined))).toEqual([["ByPath", "path", "href"]]);
+  expect(readPairs(await lensReport("optional-pairs", await plantedTree(tree)))).toEqual([["ByPath", "path", "href"]]);
   const { [author]: _authorWorld, ...unauthored } = tree;
   const control = await plantedTree({ ...unauthored, "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }] }) });
-  expect(readPairs(await optionalPairsGraph(control, () => undefined))).toEqual([["ByFile", "file", "url"]]);
+  expect(readPairs(await lensReport("optional-pairs", control))).toEqual([["ByFile", "file", "url"]]);
 });

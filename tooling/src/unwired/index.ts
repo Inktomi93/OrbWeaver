@@ -1,5 +1,5 @@
-// The unwired scans: `pnpm unwired` reports callable members no production code calls, its
-// `fields`, `params`, `unions` and `shapes` verbs what is dead inside live code, `codes` the error and refusal codes nothing
+// The unwired scans, run as lenses of `pnpm unwired all`: `scan` reports callable members no production code calls,
+// `fields`, `params`, `unions` and `shapes` what is dead inside live code, `codes` the error and refusal codes nothing
 // throws or no client branch names, `procedures` the tRPC procedures and HTTP routes no production code calls, `columns`
 // the Drizzle columns production never reads or writes, `ports` the port members that hand-restate another member,
 // `removed-keys` the removed contract keys a sender still writes, `coverage` the production code no test run
@@ -38,21 +38,13 @@ export {
   allGraph,
   censusGraph,
   codesGraph,
-  columnsGraph,
   cssGraph,
   domGraph,
-  fieldsGraph,
   LENSES,
-  memberScanGraph,
-  optionalPairsGraph,
-  paramsGraph,
-  proceduresGraph,
   queryGraph,
   removedKeysGraph,
   scanGraph,
-  shapesGraph,
   trialGraph,
-  unionsGraph,
   verifyGraph,
 } from "./graph/scan.ts";
 export type { ShapesReport } from "./graph/shapes.ts";

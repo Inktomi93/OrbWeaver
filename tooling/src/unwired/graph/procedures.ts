@@ -1,4 +1,4 @@
-// `pnpm unwired procedures` as a query over the graph session: each tRPC procedure and each HTTP route no production
+// `pnpm unwired all --lenses=procedures` as a query over the graph session: each tRPC procedure and each HTTP route no production
 // code calls. The client imports the router as one `AppRouter` type, so knip sees every procedure as used; the graph's
 // origin walk places each property read on a tRPC proxy on the router record's own property, and this query reads the
 // role sites the build kept for the router files (`BuildSession.siteFiles`). A procedure only tests or tooling call is

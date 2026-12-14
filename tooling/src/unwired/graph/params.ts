@@ -1,4 +1,4 @@
-// `pnpm unwired params` as a query over the reference graph (D357): optional parameters and optional props no product
+// `pnpm unwired all --lenses=params` as a query over the reference graph (D357): optional parameters and optional props no product
 // call or JSX element supplies, and parameters every product call passes the same literal. The callables are the
 // graph's declarations; their calls are the name sites the build resolved to them (GraphFacts.roleSites), and a
 // reference that is no call is judged by the graph's value-use reader (roles.ts valueUse).
