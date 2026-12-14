@@ -22,7 +22,6 @@ import type {
   ChatWarning,
   ContentSignatures,
   DurableChatBusEvent,
-  GenerationObservationParent,
   MessageView,
   PlainChatWarningCode,
   ProviderExecutedItem,
@@ -39,7 +38,6 @@ import {
   DEFAULT_MESSAGE_KIND,
   EMPTY_GENERATION_CAUSE,
   HIDDEN_TAG_BROKEN_CODE,
-  INLINE_REPLY_ORIGIN,
   OUTPUT_CAP_REACH,
   settingsAdjustedOf,
   VARIANT_METADATA_OUTPUT_CAP_KEY,
@@ -79,6 +77,7 @@ import type { DomainOperationDetail } from "@orb/kit/errors";
 import type { AssetId, CharacterId, ChatId, ChatTurnId, HostOwnedAssetId, MessageId, ModelId, UserConnectionId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import { getLog, withRequestSpan } from "#foundation/observability";
+import type { GenerationObservationParent } from "#src/ports/chat.needs.ts";
 import type { ChatAssemblyOps } from "../assembly/ops.ts";
 import type { EngineContext, EngineContextInput, EngineDeps } from "../contract/engine-context.ts";
 import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "../contract/errors.ts";
@@ -130,6 +129,7 @@ import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { isCoveredByCompaction } from "../substrate/compaction-coverage.ts";
 import { continuedSignatureMetadata } from "../substrate/content-signatures.ts";
 import { projectInlineReplyImages } from "../substrate/inline-reply-images.ts";
+import { INLINE_REPLY_ORIGIN } from "../substrate/messages.ts";
 import { projectRpgTranscript } from "../substrate/rpg-transcript.ts";
 import { foldChain } from "../substrate/runtime-variables.ts";
 import { appendStatsDeltas, assistantTurnDelta, canonMessageDelta, canonRowOf, swipeVariantDelta } from "../substrate/stats-delta.ts";

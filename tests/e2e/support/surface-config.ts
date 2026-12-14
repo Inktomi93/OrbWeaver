@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { DEFAULT_CHAT_SETTINGS, TEMP_CHAT_TTL_HOURS_MIN } from "@orb/contracts/settings";
+import { TEMP_CHAT_TTL_HOURS_MIN } from "@orb/contracts/settings";
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import { controlledPanel, diagnosticTarget } from "@orb/testkit/browser/spec";
@@ -10,6 +10,7 @@ import { budget } from "@orb/tooling/floor/host/load-budget";
 import type { Locator } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { CHAT_MESSAGE_HANDLING_SUBCATEGORY } from "#client/features/chat/lib/chat-behavior-message-handling-model.ts";
+import { DEFAULT_CHAT_SETTINGS } from "#client/features/chat/lib/settings.ts";
 import {
   CONFIG_ADVANCED_THEME_TOOLS_NAME,
   CONFIG_BACK_TO_LOOKS_NAME,

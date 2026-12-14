@@ -4,11 +4,11 @@
 // `assembly/user-macros.ts` (the `contract/macro-ids.ts` precedent — the same §7.4 move).
 
 import type { AssembleContext, MacroSlice, MacroSliceRejection, UserMacroDraws } from "@orb/contracts/chat";
-import type { PluginMacroAlias, PluginMacroNames } from "@orb/contracts/plugin";
 import type { UserMacroValues } from "@orb/contracts/preset";
 import type { CelEvalErrorCode } from "@orb/kit/cel";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import type { MacroDiagnostic, MacroFreeze, MacroRegistry, MacroSourceKind, MacroSourceOf, RandomSource, UserMacroDef } from "@orb/kit/macro";
+import type { PluginMacroAlias, PluginMacroNames } from "#src/ports/plugin.needs.ts";
 
 export const CHOICE_PICK_MODES = ["random", "stable"] as const;
 /** How a ChoiceBlock `randomPick` variable resolves: `random` draws one of the stored values from the gather's PRNG

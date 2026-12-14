@@ -1,7 +1,7 @@
-import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
-import type { TaskAvailabilityOp } from "@orb/contracts/inference";
 import type { InferenceRuntime, RoleClientsWithSignal, WordedIntentOp } from "@orb/inference";
 import type { AdmittedFunder } from "@orb/kit/ids";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
+import type { TaskAvailabilityOp } from "#src/ports/connection.ts";
 import type { ChatContext, ChatServiceDeps } from "./context.ts";
 import type { BeginGenerationObservation } from "./generation-observation.ts";
 

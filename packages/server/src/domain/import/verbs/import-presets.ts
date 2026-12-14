@@ -8,9 +8,9 @@
 // path — the same reason the chat wave delegates to `bulkImportChats` rather than touching @orb/db.
 
 import { clipImportText } from "@orb/contracts/import";
-import type { ImportCardScriptsResult } from "@orb/contracts/regex";
 import type { Cancellation } from "@orb/kit/guards";
 import type { PresetId } from "@orb/kit/ids";
+import type { ImportCardScriptsResult } from "#src/ports/regex.ts";
 import type { CollectedPreset } from "../contract/collection.ts";
 import type { ImportPresetNote, ImportPresetsResult, ImportSkippedCard } from "../contract/results.ts";
 import type { ImportContext, ImportService } from "../contract/service.ts";

@@ -2,8 +2,9 @@
 // pick saves, the schematic geometry of every chat style's diagram, and the readability of the picker's text and artwork
 // in every shipped palette. Production runs through the registered section on a corpus root.
 // @subject packages/client/src/features/chat/components/appearance-message-style-section.tsx
+
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { DATA_THEME_ATTR } from "@orb/client/state";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import type { ThemeChatStyle } from "@orb/contracts/theme";
 import { THEME_CHAT_STYLES } from "@orb/contracts/theme";
 import { AA_NON_TEXT_RATIO, AA_NORMAL_RATIO } from "@orb/kit/theme-derivation";

@@ -1,6 +1,6 @@
-import type { GenerationObservationParent } from "@orb/contracts/chat";
 import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";
 import type { GenerationObservationCallback } from "@orb/inference";
+import type { GenerationObservationParent } from "#src/ports/chat.needs.ts";
 import { createChatContext } from "../context.ts";
 import type { GenerationObservationAssemblyContext, GenerationObservationContext } from "../contract/generation-observation.ts";
 import type { ChatAssemblyContext } from "../contract/wiring.ts";

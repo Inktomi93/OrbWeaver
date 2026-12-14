@@ -5,10 +5,11 @@
 // a take names at most `REGEX_NOT_APPLIED_NAMED_MAX` and folds the rest into one count. Past the cap a note costs a
 // key and a counter, never a notice object.
 
-import { REGEX_NOT_APPLIED_NAMED_MAX, REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE } from "@orb/contracts/chat";
+import { REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE } from "@orb/contracts/chat";
 import type { RegexScriptInput } from "@orb/kit/regex";
 import { regexNotAppliedCause } from "#primitives/regex";
 import type { RegexNotice, RegexNoticeEpisode } from "../contract/results.ts";
+import { REGEX_NOT_APPLIED_NAMED_MAX } from "./bus.ts";
 
 export function createRegexNoticeEpisode(): RegexNoticeEpisode {
   // Kept past the cap too, so the overflow count is of distinct scripts and causes, not of reports.

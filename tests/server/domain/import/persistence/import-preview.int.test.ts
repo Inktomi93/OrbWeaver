@@ -6,19 +6,13 @@
 
 import { readdir } from "node:fs/promises";
 import type { ImportPreview } from "@orb/contracts/import";
-import {
-  IMPORT_PREVIEW_LIST_MAX,
-  IMPORT_PREVIEW_TEXT_MAX,
-  mergeImportPreviews,
-  ST_SECRETS_FILE,
-  ST_SETTINGS_FILE,
-  TREE_DRY_RUN_VALUE,
-} from "@orb/contracts/import";
+import { IMPORT_PREVIEW_LIST_MAX, IMPORT_PREVIEW_TEXT_MAX, ST_SECRETS_FILE, ST_SETTINGS_FILE, TREE_DRY_RUN_VALUE } from "@orb/contracts/import";
 import { PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { magicBytes } from "@orb/testkit/node/helpers";
+import { mergeImportPreviews } from "#contracts/import/preview.ts";
 import type { Files } from "./_st-tree-door.ts";
 import { admit, CHAT, cardPng, dryRun, finish, harness, post, settings, storedBlobs, tableContents, WORLD } from "./_st-tree-door.ts";
 

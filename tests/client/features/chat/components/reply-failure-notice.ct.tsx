@@ -8,7 +8,6 @@
 
 import {
   ADJUSTED_KNOB_NAMES,
-  CONNECTION_FIXABLE_FAILURE_REASONS,
   EMPTY_GENERATION_CAUSE,
   EMPTY_GENERATION_OP_CODE,
   PROMPT_TRANSFORM_ABORTED_OP_CODE,
@@ -16,7 +15,6 @@ import {
   PROVIDER_FAILURE_REASON_PREFIX,
   promptTransformRefusalSentence,
   RATE_LIMIT_RESETS_AT_DETAIL_KEY,
-  UNCOMPOSABLE_FAILURE_REASON,
 } from "@orb/contracts/chat";
 import type { ChatApi, GenerationCapability, ReasoningChannel, SamplerKnob } from "@orb/contracts/inference";
 import { CHAT_APIS, CUSTOM_OPENAI_PROVIDER_ID, DEFAULT_SAMPLER_KEYS, DIALECT, SAMPLER_KNOBS, SERVER_TYPE_ROWS, WIRE } from "@orb/contracts/inference";
@@ -48,6 +46,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import type { Page } from "@playwright/test";
+import { CONNECTION_FIXABLE_FAILURE_REASONS } from "#client/features/chat/lib/bus.ts";
 import { CHAT_MESSAGE_INPUT_NAME, CHAT_SEND_NAME } from "#client/features/chat/lib/chat-surface-names.ts";
 import { COMPOSER_GENERATE_REPLY_NAME, guidedControlName } from "#client/features/chat/lib/composer-menu-names.ts";
 import { VARIANT_GENERATE_NAME } from "#client/features/chat/lib/message-action-names.ts";
@@ -63,6 +62,7 @@ import {
 import { STOP_SENDING_TOOLS_NAME, samplerRefusedLine, stopSendingSamplerName, TOOLS_REFUSED_LINE } from "#client/features/chat/lib/server-fact-copy.ts";
 import { OPEN_PARAMS_NAME } from "#client/features/chat/lib/warning-notice.ts";
 import { CHAT_API_LABELS } from "#client/lib/provider-labels.ts";
+import { UNCOMPOSABLE_FAILURE_REASON } from "#contracts/chat/bus.ts";
 import type { ChatRoomShellStory } from "./_chat-room-shell-stories.tsx";
 
 const STORY = "tests/client/features/chat/components/_chat-room-shell-stories/ChatRoomShellStory";

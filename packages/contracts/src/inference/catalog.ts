@@ -24,15 +24,6 @@ const googleModelInfoSchema = z
  *  tool support in another field is written with too. */
 export const TOOLS_PARAMETER = "tools";
 
-/** The `supportedParameters` member without which an upstream ignores every `tool_choice` form. */
-export const TOOL_CHOICE_PARAMETER = "tool_choice";
-
-/** The `supportedParameters` member that says a model takes a structured `response_format`. */
-export const STRUCTURED_OUTPUTS_PARAMETER = "structured_outputs";
-
-/** The `supportedParameters` member that says a model returns token logprobs. */
-export const LOGPROBS_PARAMETER = "logprobs";
-
 /** A retirement a vendor's list announces for a model: the UTC day it stops answering, and the model the vendor names
  *  to move to where it names one. Every list reader folds its own spelling (OpenAI `shutdown_date`, OpenRouter
  *  `expiration_date`, NanoGPT `retirement_date` and `successor`) into this one shape. */

@@ -25,7 +25,6 @@
 // blob, which no longer carries scripts at all).
 
 import type { PostProcessFlag, PromptConfig, PromptPipelineStep } from "@orb/contracts/preset";
-import { PROMPT_LANE_STEPS, pipelineStepKey, REPLY_LANE_STEPS } from "@orb/contracts/preset";
 import type { RegexScriptRow } from "@orb/contracts/regex";
 import type { PresetId } from "@orb/kit/ids";
 import type { RegexPass, RegexTarget } from "@orb/kit/regex";
@@ -35,6 +34,7 @@ import type { ReactElement } from "react";
 import { QueryBoundary } from "#components";
 import { QueryErrorState, useSuspenseQuery, useTRPC } from "#data";
 import { regexStepLabel } from "#lib";
+import { PROMPT_LANE_STEPS, pipelineStepKey, REPLY_LANE_STEPS } from "#src/features/preset/lib/preset.ts";
 import { PRESET_READOUT_STAGE_UNREAD, PRESET_TRANSFORMS_READ_LABEL } from "#src/features/preset/lib/preset-names.ts";
 
 // ONE VOCABULARY WITH THE CENTER (side-eye F-23): every step's name below is the string the control that

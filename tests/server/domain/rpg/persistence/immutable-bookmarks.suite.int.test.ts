@@ -8,7 +8,7 @@
 
 import { setImmediate } from "node:timers/promises";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
-import { RPG_CHECKPOINT_TRIGGERS, RPG_LITE_TOOL_NAMES, RPG_NO_CHANGES_TOOL, RPG_SNAPSHOT_KIND } from "@orb/contracts/rpg";
+import { RPG_CHECKPOINT_TRIGGERS, RPG_LITE_TOOL_NAMES, RPG_SNAPSHOT_KIND } from "@orb/contracts/rpg";
 import { messages, rpgCheckpoints, rpgSnapshots } from "@orb/db";
 import { isConstraintViolation } from "@orb/db/query";
 import { DomainForbiddenError, DomainNotFoundError } from "@orb/kit/errors";
@@ -32,6 +32,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { captureRpgSnapshot, seedRpgCheckpointRows, seedRpgGameRows } from "@orb/testkit/node/rows";
 import { and, eq, getTableName } from "drizzle-orm";
+import { RPG_NO_CHANGES_TOOL } from "#server/domain/rpg/substrate/extraction.ts";
 
 const INTENT = { maxContextTokens: 32_000, maxOutputTokens: 128 };
 // Enough event-loop turns for a flush that is not queued behind a held section to finish against in-memory SQLite.

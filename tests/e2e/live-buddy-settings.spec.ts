@@ -23,7 +23,6 @@
 //
 // Skipped without `E2E_LIVE=1` (`playwright.config.ts` drops `@live`).
 
-import { buddySettingsReference } from "@orb/contracts/buddy";
 import { APPEARANCE_BACKGROUND_FITS, BLUR_SURFACES, OS_PREFERENCE_MODES } from "@orb/contracts/settings";
 import type { CatalogGroup, CatalogLeaf, CatalogSection } from "@orb/contracts/settings-catalog";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
@@ -31,6 +30,7 @@ import { THEME_CHAT_STYLES, THEME_DENSITIES } from "@orb/contracts/theme";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
 import { nonEmpty } from "@orb/testkit/iso";
+import { buddySettingsReference } from "#server/domain/buddy/substrate/index.ts";
 import { buddyRig, scorecardArm } from "./support/buddy.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { BUDDY_PHONE_PROJECT } from "./support/modes.ts";

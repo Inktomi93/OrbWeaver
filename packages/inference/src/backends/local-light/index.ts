@@ -5,8 +5,9 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { embedSpaceOf, localLightQueryWorkerSchema } from "@orb/contracts/inference";
+import { localLightQueryWorkerSchema } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
+import { embedSpaceOf } from "@orb/kit/ids";
 import type { LocalLightLoadPriority, LocalLightPrefetchTarget, LocalLightReadinessHandle } from "#src/contract/backend-lifetimes.ts";
 import { LOCAL_LIGHT_LOAD_PRIORITY } from "#src/contract/backend-lifetimes.ts";
 import { resolveEmbedDtype } from "#src/contract/embed-dtype.ts";

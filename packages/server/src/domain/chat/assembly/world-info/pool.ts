@@ -31,7 +31,7 @@
 //     never reaches the room's prompt, including a row an older handoff left behind.
 //   • global   → `target.ownerId`, unchanged (FLAG[global-scope] above).
 
-import type { AssembleWorldEntry, AssembleWorldEntryAttachment, HostChatBookEntry, LoadHostChatBookEntries } from "@orb/contracts/chat";
+import type { AssembleWorldEntry, AssembleWorldEntryAttachment } from "@orb/contracts/chat";
 import type { ChatBookView, InheritedBookSource } from "@orb/contracts/world-info";
 import type { Db } from "@orb/db";
 import { characterBooks, globalBooks, personaBooks, worldBooks, worldEntries } from "@orb/db";
@@ -39,6 +39,7 @@ import type { CharacterId, ChatId, PersonaId, UserId, WorldBookId, WorldEntryId 
 import { resolveEntryInjection, resolveEntryKeyMode, resolveEntryPosition, resolveEntryScope } from "@orb/kit/world-info";
 import { and, eq, inArray } from "drizzle-orm";
 import type { ChatCharacterRow, ChatOwnerReads, ChatPersonaRow } from "#src/domain/chat/contract/owner-reads.ts";
+import type { HostChatBookEntry, LoadHostChatBookEntries } from "#src/ports/chat.needs.ts";
 
 /** The pool's database and the character and persona rows its source names and persona owners come from. */
 export interface WorldInfoPoolSource {

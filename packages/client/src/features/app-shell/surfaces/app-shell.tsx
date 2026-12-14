@@ -3,7 +3,6 @@
 // CONTEXT, never a specific feature — sections ride the registry (`useSectionRegistry`), assembled at
 // the main.tsx door.
 
-import { BACKGROUND_SCRIM_DIM } from "@orb/contracts/settings";
 import { Button } from "@orb/ui/button";
 import { LIVE_TOKEN_ROOT_ATTRIBUTE, mergeRefs, PortalContainerContext } from "@orb/ui/lib";
 import { ThemeScope } from "@orb/ui/theme-scope";
@@ -64,6 +63,7 @@ import { useShellNoticeInset } from "../hooks/use-shell-notice-inset.ts";
 import { useShellTrackFlip } from "../hooks/use-shell-track-flip.ts";
 import { useStrayFileDropGuard } from "../hooks/use-stray-file-drop-guard.ts";
 import { SKIP_TO_CONTENT_NAME } from "../lib/app-shell-names.ts";
+import { BACKGROUND_SCRIM_DIM } from "../lib/appearance.ts";
 import { appearanceBackgroundSource, resolveThemeBackgroundUrl } from "../lib/resolve-theme-background.ts";
 import { roomScreenShell } from "../lib/room-section.ts";
 

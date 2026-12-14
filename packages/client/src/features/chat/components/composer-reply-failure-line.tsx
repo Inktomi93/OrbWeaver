@@ -6,7 +6,7 @@
 // it, and Retry only after it. A turn the server refused for a fact about itself offers the host that fact's fix, saved on
 // the connection (`server-fact-fix.tsx`). The wire names the route only; the host's own chat connection is the row it patches.
 
-import { CONNECTION_FIXABLE_FAILURE_REASONS, EMPTY_GENERATION_CAUSE, EMPTY_GENERATION_OP_CODE } from "@orb/contracts/chat";
+import { EMPTY_GENERATION_CAUSE, EMPTY_GENERATION_OP_CODE } from "@orb/contracts/chat";
 import type { ChatId } from "@orb/kit/ids";
 import { InlineAction } from "@orb/ui/inline-action";
 import { Container } from "@orb/ui/layout";
@@ -18,6 +18,7 @@ import { useUpdateConnection } from "#components";
 import { chatCapabilityOptions, roomRosterOptions, seedPresetId, useInvalidation, useTRPC } from "#data";
 import { timeLib } from "#lib";
 import { openConfigTo } from "#state";
+import { CONNECTION_FIXABLE_FAILURE_REASONS } from "../lib/bus.ts";
 import { Track } from "../lib/chat-track.tsx";
 import { openPresetParams } from "../lib/open-params.ts";
 import { providerFailureReason } from "../lib/provider-failure-reason.ts";

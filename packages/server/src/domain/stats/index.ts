@@ -8,4 +8,5 @@ export type { StatsService, StatsWorkloadDeps } from "./contract/service.ts";
 export { createResolveRetainedChatAccountingScope, createResolveRetainedChatRebase } from "./persistence/retained-chat-accounting.ts";
 // `reconcileOwnersMissingTimeline` rebuilds every owner's timeline, so it takes `BootDatabaseHandle`, which only boot mints (D335).
 export { createRebuildStatsFromCanon, createStatsCanonWiring, createStatsService, reconcileOwnersMissingTimeline, reconcileStats } from "./service.ts";
+export { embeddingCallRowSchema, statsEmbeddingCallsInputSchema } from "./substrate/index.ts";
 export { createStatsWorkloadContributions } from "./workload-contributions.ts";

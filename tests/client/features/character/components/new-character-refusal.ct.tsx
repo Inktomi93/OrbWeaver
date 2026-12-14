@@ -1,6 +1,8 @@
 // A name refusal is always said: by the toast, and in the dialog while it shows it.
+
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { CHARACTER_HANDLE_CONFLICT_OP_CODE } from "@orb/contracts/character";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import {

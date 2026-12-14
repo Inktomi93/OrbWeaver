@@ -12,13 +12,13 @@
 // Not principal-gated — `ownerId` is the caller-resolved owner and the caller has already resolved authority
 // on the chat (the bundle import minted it). A blank name is a no-op.
 
-import { TAG_REFUSAL_CODE } from "@orb/contracts/tag";
 import { DomainOperationError } from "@orb/kit/errors";
 import { normalizeTagName } from "@orb/kit/tag";
 import type { AttachChatTagByNameParams } from "../contract/params.ts";
 import type { TagContext, TagService } from "../contract/service.ts";
 import { insertJunctionRow } from "../persistence/junctions.ts";
 import { findTagIdByName, insertTagIfAbsent } from "../persistence/queries.ts";
+import { TAG_REFUSAL_CODE } from "../substrate/index.ts";
 
 export function createAttachChatTagByName(ctx: TagContext): TagService["attachChatTagByName"] {
   return async ({ ownerId, chatId, tagName, source = "manual" }: AttachChatTagByNameParams): Promise<boolean> => {

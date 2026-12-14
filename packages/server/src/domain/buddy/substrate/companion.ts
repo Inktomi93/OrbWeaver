@@ -18,19 +18,17 @@ import {
   BUDDY_BOND_TIER_XP,
   BUDDY_BOND_TIERS,
   BUDDY_EVENT_DEFS,
-  BUDDY_MOOD_DECAY_MS,
   BUDDY_MOOD_DEFS,
-  BUDDY_MOOD_HOLD_MS,
   BUDDY_OWN_PET_PACK,
   BUDDY_OWN_SHEET_POSES,
   BUDDY_PET_DEFAULT,
   BUDDY_STATS,
   BUDDY_TEMPERAMENT_DEFAULT,
   BUDDY_TEMPERAMENT_STATS,
-  creaturePose,
 } from "@orb/contracts/buddy";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import type { BuddyProposalAnswer, BuddyProposalAnswerRow } from "../contract/workspace.ts";
+import { BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_HOLD_MS, creaturePose } from "./index.ts";
 
 // The canned soul: the personality a buddy holds when no model wrote one. It is stored like a model's, so the voice reads
 // both the same way.

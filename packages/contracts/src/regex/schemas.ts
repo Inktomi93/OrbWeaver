@@ -36,7 +36,6 @@ import type { RegexAuthorScope, RegexAuthorSelector, RegexDepth, RegexPass, Rege
 import {
   EPHEMERAL_REGEX_PASSES,
   findPatternCompiles,
-  findPatternLimitBreak,
   MAX_FIND_REGEX_LENGTH,
   REGEX_DEPTH_FLOOR,
   REGEX_DEPTH_MAX,
@@ -65,14 +64,14 @@ const MAX_TRIM_STRINGS = 100;
 const MAX_AUTHOR_SELECTORS = 64;
 
 /** The target list: strict, so a stored behavior re-parses to itself. */
-const regexTargetListSchema = z.array(z.enum(REGEX_TARGETS)).max(REGEX_TARGETS.length) satisfies z.ZodType<RegexTarget[]>;
+export const regexTargetListSchema = z.array(z.enum(REGEX_TARGETS)).max(REGEX_TARGETS.length) satisfies z.ZodType<RegexTarget[]>;
 
 /** The pass list: strict, so a stored behavior re-parses to itself. */
-const regexPassListSchema = z.array(z.enum(REGEX_PASSES)).max(REGEX_PASSES.length) satisfies z.ZodType<RegexPass[]>;
+export const regexPassListSchema = z.array(z.enum(REGEX_PASSES)).max(REGEX_PASSES.length) satisfies z.ZodType<RegexPass[]>;
 
 // Strip mode: also reads imported files and stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 // The two bounds live in ONE nested object so they cannot half-exist.
-const regexDepthSchema = z
+export const regexDepthSchema = z
   .object({
     min: z.int().min(REGEX_DEPTH_FLOOR).max(REGEX_DEPTH_MAX).default(REGEX_DEPTH_FLOOR),
     max: z.int().min(0).max(REGEX_DEPTH_MAX).nullable().default(null),
@@ -88,7 +87,7 @@ const regexAuthorSelectorSchema = z.discriminatedUnion("by", [
   z.strictObject({ by: z.literal("user"), userId: brandedId("UserId") }),
 ]) satisfies z.ZodType<RegexAuthorSelector>;
 
-const regexAuthorScopeSchema = z
+export const regexAuthorScopeSchema = z
   .object({
     include: z.array(regexAuthorSelectorSchema).max(MAX_AUTHOR_SELECTORS).default([]),
     exclude: z.array(regexAuthorSelectorSchema).max(MAX_AUTHOR_SELECTORS).default([]),
@@ -125,7 +124,7 @@ function runsEphemeral(passes: readonly RegexPass[]): boolean {
 /** The write-time pairing rules: the save pass alone or the ephemeral passes, never both (SillyTavern's two switches
  *  give exactly these four choices); depth and an author scope only beside a display or prompt pass, since no other
  *  pass has a position or a row author to read; and a ceiling no shallower than its floor. */
-function behaviorCoheres(
+export function behaviorCoheres(
   behavior: { readonly passes: readonly RegexPass[]; readonly depth?: RegexDepth | undefined; readonly authors?: RegexAuthorScope | undefined },
   ctx: z.RefinementCtx,
 ): void {
@@ -148,10 +147,6 @@ function behaviorCoheres(
 /** What a script DOES — the `regex_scripts.behavior` JSON column, as the stored-row seam reads it. `name`/`enabled`
  *  are promoted columns and live on the ROW, not here. No cross-field check: see the header. */
 export const regexScriptBehaviorSchema = regexScriptBehaviorFields;
-
-/** The behavior as a write accepts it: the read shape plus the pairing rules. The update verb re-parses the merged
- *  body through this. */
-export const regexScriptBehaviorWriteSchema = regexScriptBehaviorFields.superRefine(behaviorCoheres);
 
 export type RegexScriptBehavior = z.infer<typeof regexScriptBehaviorSchema>;
 
@@ -186,7 +181,7 @@ export const regexScriptViewSchema = regexScriptSchema.strict().safeExtend({
  *  card's author had deliberately parked, silently rewriting canon on the first turn after import. Both
  *  keys are accepted, SillyTavern's winning in its dialect (`liftStScriptWire`), and `toRegexScriptCardWire`
  *  writes both back out so a foreign SillyTavern reading our card honours the state too. */
-const regexScriptCardFieldsSchema = regexScriptBehaviorFields.extend({
+export const regexScriptCardFieldsSchema = regexScriptBehaviorFields.extend({
   id: z.string().min(MIN_CARD_ID_LENGTH).max(MAX_CARD_ID_LENGTH),
   name: z.string().max(REGEX_SCRIPT_NAME_MAX),
   enabled: z.boolean().optional(),
@@ -195,7 +190,7 @@ const regexScriptCardFieldsSchema = regexScriptBehaviorFields.extend({
 
 // A card script in SillyTavern's own spelling: every field is written beside the two axes on export
 // ({@link stRegexScriptFields}), and the lift reads each one back through its own schema ({@link stSpelling}).
-const stRegexScriptFieldsSchema = z
+export const stRegexScriptFieldsSchema = z
   .object({
     scriptName: z.string(),
     disabled: z.boolean(),
@@ -220,7 +215,7 @@ function stField<T>(schema: z.ZodType<T>, value: unknown): T | undefined {
 
 // The placement keeps only its numbered members, one at a time: a member of this app's own spelling (a target name)
 // sits beside them in an older file, and SillyTavern's dialect is the list that holds a number.
-function stSpelling(obj: Readonly<Record<string, unknown>>): StSpelling {
+export function stSpelling(obj: Readonly<Record<string, unknown>>): StSpelling {
   const fields = stRegexScriptFieldsSchema.shape;
   const placement = obj["placement"];
   return {
@@ -238,9 +233,9 @@ function stSpelling(obj: Readonly<Record<string, unknown>>): StSpelling {
  *  `regex_placement`: MD_DISPLAY 0 · USER_INPUT 1 · AI_OUTPUT 2 · SLASH_COMMAND 3 · WORLD_INFO 5 · REASONING 6).
  *  `0` is absent: it is SillyTavern's retired display member ({@link ST_RETIRED_DISPLAY_PLACEMENT}). `3` is absent: it is
  *  slash-command text and SillyTavern's typed narrator line, neither of which exists here (D107). Every import door
- *  names a script that loses a member this way ({@link stPlacementsWithoutTarget}), and a script left with no target
+ *  names a script that loses a member this way (`stPlacementsWithoutTarget` in `packages/server/src/domain/regex/codec/index.ts`), and a script left with no target
  *  is imported switched off. */
-const ST_REGEX_TARGET_BY_NUMBER: Readonly<Record<number, RegexTarget>> = {
+export const ST_REGEX_TARGET_BY_NUMBER: Readonly<Record<number, RegexTarget>> = {
   1: "USER_INPUT",
   2: "AI_OUTPUT",
   5: "WORLD_INFO",
@@ -257,18 +252,8 @@ const ST_RETIRED_DISPLAY_PLACEMENT = 0;
  *  {@link ST_RETIRED_DISPLAY_PLACEMENT}. */
 export type StScriptList = "global" | "scoped";
 
-function readsRetiredDisplay(list: StScriptList, member: number): boolean {
+export function readsRetiredDisplay(list: StScriptList, member: number): boolean {
   return list === "global" && member === ST_RETIRED_DISPLAY_PLACEMENT;
-}
-
-/** The numbered SillyTavern placements a card-wire script holds that have no target here, in its own order; empty
- *  for a script in this app's own spelling. Every import door names them. */
-export function stPlacementsWithoutTarget(candidate: unknown, list: StScriptList): readonly number[] {
-  if (!isPlainObject(candidate)) {
-    return [];
-  }
-  const placement = stSpelling(candidate).placement ?? [];
-  return placement.filter((member) => !readsRetiredDisplay(list, member) && ST_REGEX_TARGET_BY_NUMBER[member] === undefined);
 }
 
 const ST_SUBSTITUTE_MODES: readonly unknown[] = Object.values(SubstituteFindRegex);
@@ -295,7 +280,7 @@ export function stScriptPatternCompiles(candidate: unknown): boolean {
 
 /** SillyTavern's older BOOLEAN spelling of `substituteRegex`: `true` substituted macros into the pattern raw, `false`
  *  did not. Any other value is the current enum form and passes through to the schema. */
-function stSubstituteRegex(value: unknown): unknown {
+export function stSubstituteRegex(value: unknown): unknown {
   if (typeof value !== "boolean") {
     return value;
   }
@@ -367,7 +352,7 @@ function liftStScriptWire(
 /** Whether a card-wire script is in SillyTavern's dialect: its placement holds numbers. A file exported here carries
  *  both spellings, and SillyTavern's wins, so an edit made there comes back; its spelling holds every axis but the
  *  author scope, which the lift carries through untouched. */
-function isStDialect(st: StSpelling): st is StSpelling & { readonly placement: readonly number[] } {
+export function isStDialect(st: StSpelling): st is StSpelling & { readonly placement: readonly number[] } {
   return st.placement !== undefined && st.placement.length > 0;
 }
 
@@ -455,7 +440,7 @@ function liftPlacementSetBehavior(raw: unknown): unknown {
   return isPlacementSetShape(obj) ? liftPlacementSetShape(obj, obj.placement) : obj;
 }
 
-function normalizeCardScriptWire(raw: unknown, list: StScriptList): unknown {
+export function normalizeCardScriptWire(raw: unknown, list: StScriptList): unknown {
   if (!isPlainObject(raw)) {
     return raw;
   }
@@ -464,16 +449,13 @@ function normalizeCardScriptWire(raw: unknown, list: StScriptList): unknown {
   return isStDialect(st) ? liftStScriptWire(obj, st, list) : liftPlacementSetBehavior(obj);
 }
 
-const liftedCardScriptSchema = regexScriptCardFieldsSchema.superRefine(behaviorCoheres).transform(({ enabled, disabled, ...rest }) => ({
+export const liftedCardScriptSchema = regexScriptCardFieldsSchema.superRefine(behaviorCoheres).transform(({ enabled, disabled, ...rest }) => ({
   ...rest,
   enabled: enabled ?? disabled !== true,
 }));
 
 /** A card-wire script from a scoped list: a card's, a preset's, a single exported script, or this app's own file. */
 export const regexScriptCardSchema = z.preprocess((raw) => normalizeCardScriptWire(raw, "scoped"), liftedCardScriptSchema);
-
-/** A card-wire script from SillyTavern's global list, read the way its loader rewrites that list. */
-export const stGlobalRegexScriptCardSchema = z.preprocess((raw) => normalizeCardScriptWire(raw, "global"), liftedCardScriptSchema);
 
 export type RegexScriptCard = z.output<typeof regexScriptCardSchema>;
 
@@ -485,30 +467,11 @@ export function regexScriptContentKey(name: string, behavior: RegexScriptBehavio
   return `${name} ${JSON.stringify(entries)}`;
 }
 
-/** {@link regexScriptContentKey} of a card-wire script; its foreign id is provenance, not content. */
-export function regexScriptCardContentKey(script: RegexScriptCard): string {
-  const { id: _id, name, enabled: _enabled, ...behavior } = script;
-  return regexScriptContentKey(name, regexScriptBehaviorSchema.parse(behavior));
-}
-
 /** The stored-length cap an imported script broke. `max` is the largest value the cap admits. */
 export interface RegexScriptLimitBreak {
   readonly limit: "find-length" | "replace-length";
   readonly max: number;
   readonly actual: number;
-}
-
-/** The guard a candidate script breaks, read before the card schema parses it, so an import names the limit instead
- *  of reporting a malformed script. Null when no guard is broken. */
-export function regexScriptLimitBreak(candidate: unknown): RegexScriptLimitBreak | null {
-  if (!isPlainObject(candidate)) {
-    return null;
-  }
-  const { findRegex, replaceString } = candidate;
-  if (typeof replaceString === "string" && replaceString.length > MAX_REPLACE_LENGTH) {
-    return { limit: "replace-length", max: MAX_REPLACE_LENGTH, actual: replaceString.length };
-  }
-  return typeof findRegex === "string" ? findPatternLimitBreak(findRegex) : null;
 }
 
 /** What one card hands the regex lift. `carried` are the orbweaver-namespaced references (the attached-book twin) - each is
@@ -533,24 +496,6 @@ export interface ImportPresetScriptsArgs {
 export interface ImportGlobalScriptsArgs {
   readonly ownerId: UserId;
   readonly scripts: readonly RegexScriptCard[];
-}
-
-/** A script an import left out, by its file's name, and why. */
-export interface RegexScriptRefusal {
-  readonly name: string;
-  readonly reason: string;
-}
-
-/** What a regex lift did - the counts the import report surfaces. */
-export interface ImportCardScriptsResult {
-  /** Fresh library rows minted from the by-value payload. */
-  readonly created: number;
-  /** Candidates that matched an existing owned row (carried reference OR content-equal) and were attached
-   *  rather than cloned. */
-  readonly reused: number;
-  /** Candidates refused at the write door (their find pattern costs too much to compile), neither stored nor
-   *  attached. */
-  readonly refused: readonly RegexScriptRefusal[];
 }
 
 /** The card RE-EMBED: the character's attached library rows projected back onto the SillyTavern card-wire shape, in junction
@@ -674,13 +619,6 @@ export type RegexAttachScope =
   | { readonly kind: "preset"; readonly presetId: PresetId }
   | { readonly kind: "chat"; readonly chatId: ChatId };
 
-export const regexAttachScopeSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("global") }),
-  z.strictObject({ kind: z.literal("character"), characterId: typeIdSchema(ID_PREFIX.character) }),
-  z.strictObject({ kind: z.literal("preset"), presetId: typeIdSchema(ID_PREFIX.preset) }),
-  z.strictObject({ kind: z.literal("chat"), chatId: typeIdSchema(ID_PREFIX.chat) }),
-]) satisfies z.ZodType<RegexAttachScope>;
-
 /** The three scopes a PICKER attaches (global is the library surface's own switch — see above). Spelled
  *  out rather than `Exclude<RegexAttachScope, …>` for the same reason the parent union is: a mapped/
  *  conditional type hides the arms from biome's switch-exhaustiveness analysis. */
@@ -757,28 +695,11 @@ export interface BulkResult {
   readonly affected: number;
 }
 
-export const bulkResultSchema = z.strictObject({ affected: z.number() }) satisfies z.ZodType<BulkResult>;
-
-/** How many scripts one request may name: far above any real selection or preset, low enough to bound the statement a
- *  single request can build. */
-const REGEX_SCRIPT_IDS_MAX = 500;
-
-/** The script ids one request names: a bulk gesture, or the scripts a preset delete takes with it. */
-export const regexScriptIdsInputSchema = z.array(typeIdSchema(ID_PREFIX.regexScript)).max(REGEX_SCRIPT_IDS_MAX);
-
-/** Both axes a bulk gesture sets on every listed script, paired as a write pairs them. */
-export const regexAxesWriteSchema = z.strictObject({ targets: regexTargetListSchema, passes: regexPassListSchema }).superRefine(behaviorCoheres);
-
 /** The bulk axes verb's answer: the changed count, and the scripts a move to the save pass cleared a depth or
  *  an author scope from, so the gesture can name them. */
 export interface BulkAxesResult extends BulkResult {
   readonly cleared: readonly RegexScriptId[];
 }
-
-export const bulkAxesResultSchema = z.strictObject({
-  affected: z.number(),
-  cleared: z.array(typeIdSchema(ID_PREFIX.regexScript)).readonly(),
-}) satisfies z.ZodType<BulkAxesResult>;
 
 /** `notes` names what the import left behind, such as a SillyTavern placement with no target here. */
 export const importScriptFileResultSchema = z.strictObject({ created: z.boolean(), notes: z.array(z.string()).readonly() });
@@ -792,9 +713,6 @@ export const regexPresetInputSchema = z.strictObject({ presetId: typeIdSchema(ID
 
 export const regexChatInputSchema = z.strictObject({ chatId: typeIdSchema(ID_PREFIX.chat) });
 
-/** A portable regex script file that does not parse. */
-export const REGEX_SCRIPT_UNPARSEABLE_OP_CODE = "regex_script_unparseable" as const;
-
-/** A script patch whose merged script breaks a pairing rule (a save pass beside an ephemeral one, a ceiling shallower
- *  than its floor). */
-export const REGEX_SCRIPT_INCOHERENT_OP_CODE = "regex_script_incoherent";
+/** The behavior as a write accepts it: the read shape plus the pairing rules. The update verb re-parses the merged
+ *  body through this. */
+export const regexScriptBehaviorWriteSchema = regexScriptBehaviorFields.superRefine(behaviorCoheres);

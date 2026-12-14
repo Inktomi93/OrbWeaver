@@ -6,7 +6,6 @@
 // wave — its `DomainNotFoundError` re-export lands with that verb, not in this card slice.
 
 import type { CARD_REFUSAL_CODES } from "@orb/contracts/import";
-import { IMPORT_REFUSAL_CODE } from "@orb/contracts/import";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { MemberMap } from "@orb/kit/strings";
 import { z } from "zod";
@@ -42,6 +41,15 @@ export class ProfileImportLimitError extends DomainOperationError {
     this.name = this.constructor.name;
   }
 }
+
+/** Why an import run was refused: a staging owner id that is no safe path segment, a staged upload an update
+ *  replaced, a bulk run with no target owner, or a filesystem fault reading a staged profile. */
+export const IMPORT_REFUSAL_CODE = {
+  infraFailure: "import_infra_failure",
+  stagedUploadOutdated: "staged_upload_outdated",
+  stagingOwnerUnsafe: "staging_owner_unsafe",
+  targetRequired: "import_target_required",
+} as const;
 
 /** A filesystem/tooling failure (EACCES/EIO/ELOOP/…) while collecting a staged profile — NEVER the
  *  collector's documented "missing" (ENOENT) or "corrupt-format" (unparseable JSON) fallback. Those

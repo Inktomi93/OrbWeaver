@@ -22,7 +22,7 @@
 // - The preset's extras outrank the lists for a phrase both hold; a ban outranks any other effect.
 
 import type { SamplerKnob } from "@orb/contracts/inference";
-import { TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { CapabilityKnob, UserIntent } from "@orb/contracts/preset";
 import { statesKnob } from "@orb/contracts/preset";
 import type { WordEntry, WordListView } from "@orb/contracts/word-lists";
@@ -33,6 +33,7 @@ import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf, routesOf } from "../contract/resolved.ts";
 import { routeSendsKnob } from "./sampling.ts";
+import { TOKEN_ID_KEY } from "./tokenize.ts";
 
 /** The knobs the expansion reads and writes. */
 type WordKnobs = Pick<UserIntent, "wordLists" | "wordExtras" | "bannedStrings" | "logitBias" | "slopList">;

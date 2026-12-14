@@ -9,13 +9,14 @@
 
 import type { LanguageModelV4Usage } from "@ai-sdk/provider";
 import type { ErrorSpelling, RoleHandling, ServerFactFix, WireSchemaMode } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, refusedFieldFact, roleLevelFor, stricterRoleHandling } from "@orb/contracts/inference";
+import { DEFAULT_SAMPLER_KEYS, roleLevelFor } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { Clock } from "@orb/kit/time";
 import { extractHttpErrorDiagnostic, NO_PROVIDER_SECRETS, refusedRequestFieldOf, scrubbedText, typedTurnFailure } from "#backends/http";
 import type { ProviderErrorKind, ProviderScrubSet, Resolved, ScrubbedText } from "#contract";
 import { generationReadOf, ownText, ProviderError } from "#contract";
 import type { ProviderLogger } from "#src/contract/http.ts";
+import { refusedFieldFact, stricterRoleHandling } from "#src/plan/server-fact.ts";
 
 // The server's own text for a refusal this file re-voices, so a reader can still see what it said.
 const SERVER_DETAIL_LIMIT = 200;

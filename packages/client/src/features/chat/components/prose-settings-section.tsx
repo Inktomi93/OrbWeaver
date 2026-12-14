@@ -19,7 +19,7 @@
 // `baseVersion` through a ONE-key patch — any ordinary edit re-stamps too, so this is the no-edit path).
 
 import type { ProseFooterState, ProseOverride, ProseOverrides, ProseSlotId } from "@orb/contracts/prose";
-import { PROSE_COUNTER_AT, PROSE_MAX_CHARS, PROSE_SLOTS, proseFooterState, USER_PROSE_SLOT_IDS } from "@orb/contracts/prose";
+import { PROSE_MAX_CHARS, PROSE_SLOTS } from "@orb/contracts/prose";
 import { Badge } from "@orb/ui/badge";
 import { Button } from "@orb/ui/button";
 import { Card } from "@orb/ui/card";
@@ -32,9 +32,10 @@ import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTR
 import { CAPPED_FIELD_MAX_ROWS } from "#forms";
 import type { AutosaveSession } from "#forms/editor";
 import { CappedFieldCounter, createAutosaveEntityForm, SectionSaveStatus } from "#forms/editor";
-import { KEEP_MINE_NAME } from "#lib";
+import { KEEP_MINE_NAME, PROSE_COUNTER_AT, proseFooterState } from "#lib";
 import { useUpdateProse } from "../hooks/use-chat-settings-mutations.ts";
 import { PROSE_RESET_NAME, PROSE_USE_NEW_WORDING_NAME } from "../lib/chat-settings-names.ts";
+import { USER_PROSE_SLOT_IDS } from "../lib/prose.ts";
 import {
   keepProsePatch,
   PROSE_SETTINGS_SUBCATEGORY,

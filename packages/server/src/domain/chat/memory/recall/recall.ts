@@ -16,7 +16,6 @@
 // second version of what happened.
 
 import type { MemoryRecallCandidate, MemoryRecallSlice, MemoryRecallVerdict } from "@orb/contracts/chat";
-import { MEMORY_RECALL_REJECTS_SHOWN } from "@orb/contracts/chat";
 import type { ScoredBlock } from "@orb/contracts/search";
 import type { CharacterId } from "@orb/kit/ids";
 import type { BlockKey } from "@orb/kit/recall";
@@ -30,6 +29,7 @@ import type {
   TurnRetrievalWarningEpisode,
   WitnessInterval,
 } from "#src/domain/chat/contract/memory.ts";
+import { MEMORY_RECALL_REJECTS_SHOWN } from "#src/domain/chat/substrate/assemble.ts";
 import { resolveCfg } from "../constants.ts";
 import { spanWitnessed } from "../generate/substrate/witnessing.ts";
 import { loadDigestsForScope, loadSegmentSpans } from "../persistence/queries.ts";

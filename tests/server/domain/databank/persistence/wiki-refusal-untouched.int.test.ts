@@ -2,9 +2,9 @@
 // asset rows stay byte-for-byte unchanged.
 // @subject packages/server/src/domain/databank/verbs/scrape/scrape-wiki.ts
 
-import { SCRAPE_FAILED_OP_CODE } from "@orb/contracts/databank";
 import { assets, documents, workloads } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
+import { SCRAPE_FAILED_OP_CODE } from "#server/domain/databank/contract/errors.ts";
 import { ARTICLE, rootFor } from "../verbs/scrape/scrape-wiki.fixtures.ts";
 
 test.each([

@@ -1,11 +1,11 @@
 import type { MemoryEmbedSpace } from "@orb/contracts/embeddings";
 import type { ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GetEffectiveConfigOp, IsMemoryEnabledOp } from "@orb/contracts/settings";
-import type { StartWorkloadOp } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { SQL } from "drizzle-orm";
 import type { DetachedSupervision, Logger, TraceRing } from "#foundation/observability";
+import type { StartWorkloadOp } from "#src/ports/workloads.ts";
 import type { EmbeddingsService } from "./service.ts";
 
 export interface VacuousMemoryReceipt extends MemoryEmbedSpace {

@@ -5,9 +5,9 @@
 // `useMessageAppearance`/`useChatStyle`, so the composer + ghost re-render live when the pane autosaves.
 
 import type { ChatSettings } from "@orb/contracts/settings";
-import { DEFAULT_CHAT_SETTINGS } from "@orb/contracts/settings";
 import { useQuery } from "@tanstack/react-query";
 import { useTRPC } from "#data";
+import { DEFAULT_CHAT_SETTINGS } from "../lib/settings.ts";
 
 /** The client-honored subset of the chat prefs (the knobs the composer + ghost + list consume). */
 export interface ChatBehaviorPrefs {

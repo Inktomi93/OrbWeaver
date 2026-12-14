@@ -49,14 +49,9 @@ import type {
 } from "@orb/contracts/plugin";
 import {
   HOST_FUNCTION_CAPABILITY,
-  PLUGIN_CARD_DATA_FIND_MAX,
   PLUGIN_FRAME_SURFACES_MAX,
   PLUGIN_KV_KEY_MAX_CHARS,
   PLUGIN_KV_VALUE_MAX_BYTES,
-  PLUGIN_PUBSUB_NAME_RE,
-  PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX,
-  PLUGIN_QUIET_IMAGES_MAX,
-  PLUGIN_SEARCH_RESULTS_MAX,
   PLUGIN_SURFACE_ID_RE,
   PLUGIN_SURFACES_MAX,
   PLUGIN_TIER_REGISTRAR,
@@ -76,6 +71,13 @@ import type { CharacterId, SandboxWireId } from "@orb/kit/ids";
 import type { VarOp } from "@orb/kit/macro";
 import type { QuickJSContext, QuickJSDeferredPromise, QuickJSHandle } from "quickjs-emscripten-core";
 import { z } from "zod";
+import {
+  PLUGIN_CARD_DATA_FIND_MAX,
+  PLUGIN_PUBSUB_NAME_RE,
+  PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX,
+  PLUGIN_QUIET_IMAGES_MAX,
+  PLUGIN_SEARCH_RESULTS_MAX,
+} from "#primitives/plugin-host";
 import type { Logger } from "#src/foundation/observability/contract/logging.ts";
 import { createDetachedSupervision } from "#src/foundation/observability/tracing.ts";
 import {

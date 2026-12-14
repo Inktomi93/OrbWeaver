@@ -12,14 +12,14 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import { catalogReaderOf, connectionNotFoundMessage, connectionTasks, DEFAULT_MODEL_KIND, providerWire } from "@orb/contracts/inference";
+import { catalogReaderOf, connectionNotFoundMessage, providerWire } from "@orb/contracts/inference";
 import type { WordStatus } from "@orb/contracts/word-lists";
 import type { UserId } from "@orb/kit/ids";
 import { cachePolicyContextOf, NO_PROVIDER_SECRETS, quotedText, responseReplaySupportedFor } from "#backends/http";
 import { measureTokensFor, TOKENIZER_GATE_REASONS, tokenTargetOf, wordStatusOf } from "#backends/openai-compat";
-import { builtinCatalog, refreshOutcomeOf, whileLoaded } from "#catalog";
+import { builtinCatalog, DEFAULT_MODEL_KIND, refreshOutcomeOf, whileLoaded } from "#catalog";
 import { ownText } from "#contract";
-import { NoServerUrlError } from "#resolve";
+import { connectionTasks, NoServerUrlError } from "#resolve";
 import { sharedCatalogDial } from "#src/contract/catalog-dial.ts";
 import type { CapabilityAnswer, InferenceRuntime } from "../contract/api.ts";
 import { ProviderError } from "../contract/errors.ts";

@@ -17,18 +17,14 @@
 //     targeting is the human/config-authored automation arm's surface, not the model's;
 //   • `useAvatarReference` — inert without a `subjectCharacterId` (B3 needs a subject), so it rides the arm too.
 
-import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { GenerateImageToolResult, RoomPicture, RoomPictureParams } from "@orb/contracts/imagery";
-import {
-  DEFAULT_ACTION_MODE,
-  generateImageActionArgsSchema,
-  IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION,
-  IMAGERY_GENERATE_IMAGE_TOOL_NAME,
-  promptTemplateModeSchema,
-} from "@orb/contracts/imagery";
-import type { ChatToolExecutionData, SignalledToolHandlerDefinition, ToolHandlerResult } from "@orb/contracts/tool-use";
+import { DEFAULT_ACTION_MODE, generateImageActionArgsSchema, promptTemplateModeSchema } from "@orb/contracts/imagery";
+import type { ChatToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import { DomainOperationError } from "@orb/kit/errors";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
+import type { SignalledToolHandlerDefinition } from "#src/ports/tool-use.needs.ts";
 import type { ImageryService } from "../contract/service.ts";
+import { IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION, IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "../substrate/index.ts";
 
 /** The model-facing tool args — the projectable subset of the action-arm vocabulary (see the file header). */
 const generateImageToolArgsSchema = generateImageActionArgsSchema.options[1]

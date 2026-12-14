@@ -3,16 +3,10 @@
 // imports a registrant. `ToolDefinition` stays domain-internal (no client surface enumerates tools).
 
 import type { PluginInvocationScope } from "@orb/contracts/plugin";
-import type {
-  AgentToolArea,
-  AgentToolExecutionData,
-  AgentToolHandlerDefinition,
-  ChatToolExecutionData,
-  PluginToolSpecData,
-  SignalledToolHandlerDefinition,
-  ToolExecutionData,
-} from "@orb/contracts/tool-use";
+import type { ChatToolExecutionData, ToolExecutionData } from "@orb/contracts/tool-use";
 import type { ToolCallInput } from "@orb/inference";
+import type { SignalledToolHandlerDefinition } from "#src/ports/tool-use.needs.ts";
+import type { AgentToolArea, AgentToolExecutionData, AgentToolHandlerDefinition, PluginToolSpecData } from "#src/ports/tool-use.ts";
 
 /** What a handler receives beside its parsed args: the contracts data plus the turn's cancellation, which honoring is
  *  the handler's job. */

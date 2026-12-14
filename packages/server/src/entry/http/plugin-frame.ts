@@ -55,14 +55,7 @@
 // same call. Each arm here hands the registrar its own policy or answers a bare refusal; a refusal gets the app policy.
 
 import type { PluginFrameBody } from "@orb/contracts/plugin";
-import {
-  PLUGIN_FRAME_MINT_BODY_MAX_BYTES,
-  PLUGIN_FRAME_ROUTE,
-  PLUGIN_UI_ASSET_ENTRY_RE,
-  pluginFrameAssetUrl,
-  pluginFrameMintRequestSchema,
-  pluginFrameUrl,
-} from "@orb/contracts/plugin";
+import { PLUGIN_FRAME_ROUTE, PLUGIN_UI_ASSET_ENTRY_RE, pluginFrameAssetUrl, pluginFrameMintRequestSchema, pluginFrameUrl } from "@orb/contracts/plugin";
 import type { CardFrameMediaPolicy } from "@orb/kit/card-frame";
 import { buildCardFrameCsp, buildCardFrameDocument, cardFrameResponseHeaders } from "@orb/kit/card-frame";
 import { DomainNotFoundError } from "@orb/kit/errors";
@@ -71,6 +64,7 @@ import type { Clock } from "@orb/kit/time";
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { PluginService } from "#domain/plugin";
+import { PLUGIN_FRAME_MINT_BODY_MAX_BYTES } from "#domain/plugin";
 import { hasCsrfHeader } from "#infra/auth";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 import { createFrameHandleStore, FRAME_HANDLE_SHAPE, FRAME_HANDLE_TTL_MS, PLUGIN_FRAME_CEILINGS } from "./frame-handle-store.ts";

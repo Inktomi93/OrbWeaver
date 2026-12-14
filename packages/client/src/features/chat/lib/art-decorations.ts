@@ -2,11 +2,11 @@
 // (its box, its mask or feather, its fallback and the URL it asks for). The slot components render them
 // (components/art-slot.tsx); the skin table in message-row-variants.ts picks them per chat style.
 
-import { blobBannerUrl, blobPortraitUrl } from "@orb/contracts/assets";
 import { initialsFor } from "@orb/kit/initials";
 import type { MessageRole } from "@orb/kit/message-role";
 import { avatarFallbackHueColor } from "@orb/ui/avatar";
 import type { StackProps } from "@orb/ui/layout";
+import { blobBannerUrl, blobPortraitUrl } from "./assets.ts";
 import type { RowAttribution } from "./attribution.ts";
 
 /** Input to a mode's `bubbleDecoration`. The avatar HASH, not a prebuilt URL — each decorator requests

@@ -19,10 +19,9 @@ import {
   buddyCardRejectName,
   buddyCardSpendLine,
   ruleActsLine,
-  ruleScopeLabel,
   triggerLabel,
 } from "@orb/client/lib";
-import { automationTriggerFor } from "@orb/contracts/automation";
+import { automationTriggerFor, ruleScopeLabel } from "@orb/contracts/automation";
 import { BUDDY_INSTANCE_SETTINGS_TOOL, BUDDY_LINK_SETTING_TOOL } from "@orb/contracts/buddy";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { STREAM_SCROLL_MODES } from "@orb/contracts/settings";

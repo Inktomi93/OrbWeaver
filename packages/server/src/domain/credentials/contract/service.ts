@@ -9,7 +9,7 @@
 // row); what stays here is the ROW side of a probe outcome — `recordProbeOutcome` writes the revocation / strike
 // consequences, because only this domain writes `user_credentials`.
 
-import type { CredentialStorageStatus, CredentialView, RecordProbeOutcomeOp, RelabelCredentialOp, ResolvedSecret } from "@orb/contracts/credentials";
+import type { CredentialStorageStatus, CredentialView, ResolvedSecret } from "@orb/contracts/credentials";
 import type { ProviderId } from "@orb/contracts/inference";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
@@ -19,6 +19,7 @@ import type { Clock } from "@orb/kit/time";
 import type { AuditEntry, Logger } from "#foundation/observability";
 import type { SecretBox } from "#infra/crypto";
 import type { UserRuntimeDirs } from "#infra/storage";
+import type { RecordProbeOutcomeOp, RelabelCredentialOp } from "#src/ports/credentials.ts";
 import type { CredentialHealthThrottle } from "./health.ts";
 import type {
   AddCredentialParams,

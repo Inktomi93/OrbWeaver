@@ -1,7 +1,6 @@
 // The upload routes alone mint staged params, so no tRPC caller can name a handle or a digest, and a member who plants
 // links in staging gains neither a delete nor a hash oracle. Only the box owner imports the operator's ST_PROFILE_DIR,
 // and a stored trigger is judged too: the rows below that a build before D340 could store are written directly.
-// @subject packages/contracts/src/workloads/params.ts
 // @subject packages/server/src/transport/trpc/routers/workloads.ts
 // @subject packages/server/src/domain/import/workload-contributions.ts
 // @subject packages/server/src/domain/workloads/substrate/params.ts
@@ -14,10 +13,11 @@ import { basename, dirname, join } from "node:path";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, handleSchema } from "@orb/contracts/identity";
 import { importStartedSchema, ST_SETTINGS_FILE, STAGED_MANIFEST_FILE } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
-import type { WorkloadMode, wireStartWorkloadEnvelope } from "@orb/contracts/workloads";
+import type { WorkloadMode } from "@orb/contracts/workloads";
 import { OPERATOR_TREE_WORKLOAD_KIND, WORKLOAD_RUN_ACCOUNT_NOT_OWNER, WORKLOAD_RUN_ACCOUNT_REFUSAL } from "@orb/contracts/workloads";
 import { workloadSchedules, workloads } from "@orb/db";
 import type { UserId, WorkloadId, WorkloadScheduleId } from "@orb/kit/ids";
+import type { wireStartWorkloadEnvelope } from "@orb/server/domain/workloads";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";

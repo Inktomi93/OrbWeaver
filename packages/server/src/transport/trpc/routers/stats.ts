@@ -5,7 +5,6 @@
 import {
   activityBucketSchema,
   characterStatsViewSchema,
-  embeddingCallRowSchema,
   latencyScopeSchema,
   latencyStatsSchema,
   leaderboardPageSchema,
@@ -15,7 +14,6 @@ import {
   personaUsageRowSchema,
   reconcileStatsResultSchema,
   statsByModelInputSchema,
-  statsEmbeddingCallsInputSchema,
   statsFreshnessSchema,
   statsLeaderboardInputSchema,
   statsPersonaUsageInputSchema,
@@ -24,6 +22,7 @@ import {
 } from "@orb/contracts/stats";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
+import { embeddingCallRowSchema, statsEmbeddingCallsInputSchema } from "#domain/stats";
 import { authedProcedure, t } from "../trpc.ts";
 
 export const statsRouter = t.router({

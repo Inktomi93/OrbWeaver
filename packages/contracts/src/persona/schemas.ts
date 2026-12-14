@@ -4,9 +4,7 @@
 // world-info-local re-spell.
 
 // `title` is NOT a face field (persona-only, D137(E)) — its limit stays persona-local.
-
-import { isAssetHash } from "@orb/kit/assets";
-import type { AssetId, Branded, CharacterId, ChatId, PersonaId, UserId } from "@orb/kit/ids";
+import type { AssetId, Branded, CharacterId, PersonaId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { injectionDirectiveSchema } from "@orb/kit/injection";
 import type { JsonObject, NarrowedJsonObject } from "@orb/kit/json";
@@ -106,23 +104,9 @@ export type JoinerPersona = z.infer<typeof joinerPersonaSchema>;
 export const updatePersonaSchema = createPersonaSchema.partial();
 export type UpdatePersonaInput = z.infer<typeof updatePersonaSchema>;
 
-// The export/import round-trip shape: `createPersonaSchema` minus `avatarAssetId` (a row id means nothing on
-// another box), plus the avatar's content hash, so a restore relinks the owner's copy of the same bytes and the
-// persona re-imports under the identity it was stored with (D376). Optional: a backup written before the hash, or
-// of a persona without art, has none. Strip mode on purpose: it reads an uploaded backup file, whose envelope keys
-// and fields from another build are dropped rather than refusing the whole import.
-export const personaBackupSchema = createPersonaSchema
-  .omit({ avatarAssetId: true })
-  .extend({ avatarHash: z.string().refine(isAssetHash, "not a sha-256 content hash").optional() })
-  .strip();
-
 /** A persona name an import carries: not blank once trimmed, so its folded name is never empty and the import write,
  *  its dry run and the collision review never meet a nameless persona. Minted by {@link isPersonaImportName}. */
 export type PersonaImportName = Branded<"PersonaImportName">;
-
-export function isPersonaImportName(raw: string): raw is PersonaImportName {
-  return raw.trim().length > 0;
-}
 
 /** One resolved persona to bulk-import. `isDefault` marks the profile's `power_user.default_persona`.
  *  `avatarAssetId` is set by the driver after storing the `User Avatars/<file>` bytes. */
@@ -192,12 +176,6 @@ export interface DisconnectResult {
   readonly disconnected: boolean;
 }
 
-export const removePersonaResultSchema = z.strictObject({
-  newDefaultPersonaId: typeIdSchema(ID_PREFIX.persona).nullable(),
-}) satisfies z.ZodType<RemovePersonaResult>;
-
-export const disconnectResultSchema = z.strictObject({ disconnected: z.boolean() }) satisfies z.ZodType<DisconnectResult>;
-
 // Shared owner data and injected operations; implementations and authority resolution stay in server domains.
 
 /** A persona's PRESENTATION SURFACE for a room whose participants consent to it (the multi-human resolution
@@ -214,38 +192,10 @@ export interface PersonaListView {
   readonly metadata: ParsedPersonaMetadata | null;
 }
 
-/** Resolve the presentation surface of personas a room's PARTICIPANTS consent to.
- *
- *  `personaIds` are the ids the room references (its anchor + its present humans' active personas);
- *  `allowedOwnerIds` are the room's PRESENT human participants. The result carries an entry ONLY for an id
- *  that exists AND is owned by one of `allowedOwnerIds` — a foreign, deleted, or departed-member persona is
- *  simply ABSENT (indistinguishable, no existence oracle). `chatId` is the room these ids belong to: its pin
- *  (`chats.anchorPersonaId`) also resolves, whoever owns it. */
-export type ResolvePersonasForParticipants = (args: {
-  readonly chatId: ChatId;
-  readonly personaIds: readonly PersonaId[];
-  readonly allowedOwnerIds: readonly UserId[];
-}) => Promise<ReadonlyMap<PersonaId, PersonaListView>>;
-
-/** The user's default persona (`seeds.defaultPersonaId`), validated owned/alive at the root — the seat seed
- *  after an explicit anchor and the connected persona. */
-export type ResolveDefaultPersonaOp = (userId: UserId) => Promise<PersonaId | null>;
-
-/** The user's last-played persona (`seeds.currentPersonaId`) — the floor below the default. */
-export type ResolveCurrentPersonaOp = (userId: UserId) => Promise<PersonaId | null>;
-
 export const personaIdInputSchema = z.strictObject({ personaId: typeIdSchema(ID_PREFIX.persona) });
 
 export const personaCharacterInputSchema = z.strictObject({ characterId: typeIdSchema(ID_PREFIX.character) });
 
-/** A persona a profile upload would write, with the content hash of its avatar bytes — what the pre-commit
- *  review compares against the owner's personas. */
-export interface IncomingPersona {
-  readonly name: PersonaImportName;
-  readonly description: string;
-  readonly metadata: PersonaMetadata | null;
-  readonly artHash: string | null;
+export function isPersonaImportName(raw: string): raw is PersonaImportName {
+  return raw.trim().length > 0;
 }
-
-/** The one persona an account holds cannot be deleted. */
-export const LAST_PERSONA_OP_CODE = "last_persona" as const;

@@ -41,7 +41,6 @@
 // after).
 
 import { resolve } from "node:path";
-import type { ServerRestartPort } from "@orb/contracts/admin";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
 import type { GlobalAction, Principal } from "@orb/contracts/identity";
 import { AUTH_MODE_KEY } from "@orb/contracts/identity";
@@ -180,6 +179,7 @@ import { createCas, createEnvFileEditor, createUserRuntimeDirs, createVariantCac
 import type { BackgroundWork } from "#infra/tasks";
 import { createBackgroundWork } from "#infra/tasks";
 import { createScopedTimers } from "#infra/timers";
+import type { ServerRestartPort } from "#src/ports/admin.needs.ts";
 import type { ServiceJobs } from "#transport/jobs";
 import type { ContextForRequest, Services } from "#transport/trpc";
 import { createContext, createLiveBuses, createPresenceRegistry, createSocketRegistry } from "#transport/trpc";

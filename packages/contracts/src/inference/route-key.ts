@@ -45,11 +45,6 @@ export function sameDeclaredRoute(a: DeclaredRouteKey, b: DeclaredRouteKey): boo
   return a.wire === b.wire && a.api === b.api && a.path === b.path;
 }
 
-/** A declared route as prose: its api (or its wire where it names no chat api) and its path. Never parsed back. */
-export function describeDeclaredRoute(route: DeclaredRouteKey): string {
-  return [route.api ?? route.wire, ...(route.path === null ? [] : [route.path])].join(" ");
-}
-
 /** A route as prose, for a message or a log line: the provider, the api (or the wire where the route has no chat api)
  *  and its path. Never parsed back: a reader that needs the route reads the {@link RouteKey}. */
 export function describeRoute(route: RouteKey): string {

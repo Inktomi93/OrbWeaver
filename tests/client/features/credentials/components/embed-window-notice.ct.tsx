@@ -1,12 +1,6 @@
 // @subject packages/client/src/components/connection-role-slot.tsx
 import { connectionSummary, embedWindowNotice, ROLE_ROWS_ORDERED } from "@orb/client/lib";
-import {
-  BUILT_IN_EMBED_DIMS,
-  CARD_EMBED_WINDOW_TOKENS,
-  CUSTOM_OPENAI_PROVIDER_ID,
-  LOCAL_LIGHT_SEED_ROWS,
-  SMALL_EMBED_WINDOW_TOKENS,
-} from "@orb/contracts/inference";
+import { BUILT_IN_EMBED_DIMS, CARD_EMBED_WINDOW_TOKENS, CUSTOM_OPENAI_PROVIDER_ID, LOCAL_LIGHT_SEED_ROWS } from "@orb/contracts/inference";
 import type { LocalLightModelCache } from "@orb/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -18,6 +12,7 @@ import {
   createCorpusHarness,
   createCorpusProviderExecution,
 } from "@orb/testkit/node/composed";
+import { SMALL_EMBED_WINDOW_TOKENS } from "#client/lib/embedding.ts";
 import type { ModelRolesStory } from "./_model-roles-stories.tsx";
 
 const NOTICE = "[data-embed-window-notice]";

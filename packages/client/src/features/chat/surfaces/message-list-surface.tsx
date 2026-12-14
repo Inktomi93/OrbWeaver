@@ -13,7 +13,7 @@
 // fixed here — it is UNREACHABLE, which is the better outcome.
 
 import type { ChatIdentity } from "@orb/contracts/chat";
-import { buildIdentityAvatarMaps, buildIdentityNameContext, identityKey } from "@orb/contracts/chat";
+import { buildIdentityNameContext } from "@orb/contracts/chat";
 import { isRpgEngaged } from "@orb/contracts/rpg";
 import type { ChatId } from "@orb/kit/ids";
 import type { MessageKind } from "@orb/kit/message-author";
@@ -73,6 +73,7 @@ import { resolveMessageRenderContext } from "../lib/message-render-context.ts";
 import type { MESSAGE_ROW_SKINS } from "../lib/message-row-variants.ts";
 import type { TranscriptEdges } from "../lib/move-neighbours.ts";
 import { moveNeighboursAt } from "../lib/move-neighbours.ts";
+import { buildIdentityAvatarMaps, identityKey } from "../lib/producers.ts";
 import { roomSheetsBefore } from "../lib/room-sheets.ts";
 import { settledLastRowId } from "../lib/row-placement.ts";
 import { CHAT_PRINT_COVERAGE } from "../lib/transcript-copy.ts";

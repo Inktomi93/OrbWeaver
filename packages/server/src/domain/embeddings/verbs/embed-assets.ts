@@ -1,9 +1,10 @@
 // The catch-up sweep shares avatar preparation with event delivery and records completed generations.
 
-import type { EmbedPassResult, StoreResult } from "@orb/contracts/embeddings";
+import type { EmbedPassResult } from "@orb/contracts/embeddings";
 import { admitFunder } from "@orb/contracts/identity";
 import type { AssetId, UserId } from "@orb/kit/ids";
 import { GenerationSupersededError } from "#primitives/embedding-generation";
+import type { StoreResult } from "#src/ports/embeddings.ts";
 import { AssetFileCorruptError, AssetFileMissingError } from "../contract/errors.ts";
 import type { EmbedPassParams } from "../contract/params.ts";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";

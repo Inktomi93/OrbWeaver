@@ -8,7 +8,7 @@
 // (UI-Theming-and-Content §12.2). A character's own Interactive step runs scripts under any "Default for characters",
 // while an inheriting character takes the default (D294). Everything runs over the real HTTP entry.
 import type { CardFrameMintRequest } from "@orb/contracts/chat";
-import { CARD_FRAME_CARRIED_AUTHORS_MAX, CARD_FRAME_ROUTE, cardFrameMintResponseSchema, renderPolicyOverrideForStep } from "@orb/contracts/chat";
+import { CARD_FRAME_CARRIED_AUTHORS_MAX, CARD_FRAME_ROUTE, cardFrameMintResponseSchema } from "@orb/contracts/chat";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { VERSIONED_PARSE_FAILURES } from "@orb/contracts/versioned-config";
 import type { CardFrameMediaPolicy, CardFramePosture } from "@orb/kit/card-frame";
@@ -19,6 +19,7 @@ import type { AuthModeRoot, SignedIn } from "@orb/testkit/node/auth";
 import { createAuthModeRoot, mintMember, signIn } from "@orb/testkit/node/auth";
 import { plantForeignSettingsBytes, plantForeignSettingsValue } from "@orb/testkit/node/composed";
 import type { z } from "zod";
+import { renderPolicyOverrideForStep } from "#contracts/chat/roster.ts";
 
 type Caller = Awaited<ReturnType<AuthModeRoot["internalCallerFor"]>>;
 type Granted = z.infer<typeof cardFrameMintResponseSchema>["granted"];

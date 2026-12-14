@@ -1,4 +1,4 @@
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import type { SettingsCompositionStory } from "@orb/testkit/browser";
 import { resolvedLength } from "@orb/testkit/browser/spec";
 import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

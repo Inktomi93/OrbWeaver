@@ -62,21 +62,12 @@ import type {
   TurnOutcome,
   UserMacroDraws,
 } from "@orb/contracts/chat";
-import {
-  ATTACHMENT_FALLBACK_ALT,
-  ATTACHMENT_NAME_MAX_CHARS,
-  AUTOMATION_DEPTH_HARD_CAP,
-  buildIdentityNameContext,
-  DEFAULT_GROUP_CONFIG,
-  humansYetToWrite,
-  isAiDriven,
-  speakerKey,
-} from "@orb/contracts/chat";
+import { ATTACHMENT_FALLBACK_ALT, AUTOMATION_DEPTH_HARD_CAP, buildIdentityNameContext, DEFAULT_GROUP_CONFIG, humansYetToWrite } from "@orb/contracts/chat";
 import type { ParticipantRoleState, Principal } from "@orb/contracts/identity";
 import type { NotificationEvent } from "@orb/contracts/notifications";
 import type { GenerationType, GuidedImpersonatePerson, UserMacroSpec, UserMacroValues } from "@orb/contracts/preset";
-import { PRESET_FORMAT_SLOT_IDS, SIDE_GEN_POSTURES } from "@orb/contracts/preset";
-import { composeProse, legacyProseOverrides, resolveProseText } from "@orb/contracts/prose";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
+import { resolveProseText } from "@orb/contracts/prose";
 import { batchMany, isConstraintViolation } from "@orb/db/query";
 import type { ChatTool, Resolved } from "@orb/inference";
 import { ProviderError, resolveSideGenSampling } from "@orb/inference";
@@ -154,10 +145,14 @@ import { isBelowHistoryFloor } from "../substrate/auth/index.ts";
 import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { stampGameState, swapGameState } from "../substrate/game-state-injections.ts";
 import { refuseClosedAdmission } from "../substrate/handoff-barrier.ts";
+import { composeProse, legacyProseOverrides } from "../substrate/index.ts";
 import { createViewerTextScrub, projectViewReturnForViewer, stripMessagesForViewer, viewerReadsHidden } from "../substrate/member-visibility.ts";
+import { ATTACHMENT_NAME_MAX_CHARS } from "../substrate/messages.ts";
 import { ownedCitedAssetIds } from "../substrate/owned-citations.ts";
 import { classifyParticipant, isArbiterEligible } from "../substrate/participant-actor.ts";
+import { isAiDriven, speakerKey } from "../substrate/participants.ts";
 import { hostConsentOf, humanSeatPersonasOf, lorePersonaIdsOf, seatsMultipleHumans } from "../substrate/participants-humans.ts";
+import { PRESET_FORMAT_SLOT_IDS } from "../substrate/prose.ts";
 import { createRegexNoticeEpisode } from "../substrate/regex-notice-episode.ts";
 import { mintClaimExempt, mintRoomAdmission } from "../substrate/room-tokens.ts";
 import { projectRpgTranscript } from "../substrate/rpg-transcript.ts";

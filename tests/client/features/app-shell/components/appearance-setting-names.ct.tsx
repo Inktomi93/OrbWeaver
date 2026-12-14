@@ -2,8 +2,9 @@
 // sections render for a setting a theme import can leave behind must wear that same label. The sections are the production ones over a
 // corpus root.
 // @subject packages/client/src/features/app-shell/components/appearance-accessibility-section.tsx
+
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { THEME_LEFTOVER_APPEARANCE_SETTINGS } from "@orb/contracts/portability";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";

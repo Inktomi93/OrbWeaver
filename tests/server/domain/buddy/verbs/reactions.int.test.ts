@@ -9,16 +9,7 @@
 
 import { spawn } from "node:child_process";
 import type { BuddyFood, BuddyPet, BuddyReactionView } from "@orb/contracts/buddy";
-import {
-  BUDDY_ASK_TOOL,
-  BUDDY_EVENT_DEFS,
-  BUDDY_FOODS,
-  BUDDY_MOOD_DECAY_MS,
-  BUDDY_PET_DEFAULT,
-  BUDDY_REACTION_COOLDOWN_MS,
-  BUDDY_REACTION_HISTORY_MAX,
-  buddyFavouriteFood,
-} from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_EVENT_DEFS, BUDDY_FOODS, BUDDY_PET_DEFAULT, BUDDY_REACTION_COOLDOWN_MS, buddyFavouriteFood } from "@orb/contracts/buddy";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import { buddyReactions } from "@orb/db";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
@@ -36,7 +27,9 @@ import {
   refuseWrites,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { BUDDY_REACTION_HISTORY_MAX } from "#server/domain/buddy/codec/index.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { BUDDY_MOOD_DECAY_MS } from "#server/domain/buddy/substrate/index.ts";
 import { reactionHappened } from "#server/domain/buddy/substrate/reactions.ts";
 import { buildDetail, buildEndWhy } from "#server/domain/buddy/verbs/loop.ts";
 import { buddyModel } from "../buddy-model.ts";

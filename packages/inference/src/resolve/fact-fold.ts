@@ -27,7 +27,6 @@ import {
   declaredRouteOf,
   declaresTurns,
   modelIdSchema,
-  NATIVE_CHAT_DEFS,
   requirementMet,
   routeBaseUrl,
   routeKeyOf,
@@ -74,6 +73,7 @@ import type { AdvertisedStatement, Evidence, GenerationPatch, ServedWindow } fro
 import type { ConnectionTransport, OwnServerRefusal, Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
+import { NATIVE_CHAT_DEFS } from "../plan/features.ts";
 import { behavedFeatures, behavedServerFeatures } from "./behave-as.ts";
 import type { SelectedRoute } from "./coherence.ts";
 import { agentSdkRowsOf, catalogAliasOf, endpointEntryFor } from "./fact-readers.ts";

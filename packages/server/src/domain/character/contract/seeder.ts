@@ -2,14 +2,14 @@
 // createDefaultCharacterSeeder over these. Wired by entry over the character front door; the seed ledger that
 // decides WHICH cards an account receives lives in settings (D263), so this seeder seeds one card at a time.
 
-import type { SeedCharacterGallery, StoreSeedCharacterAvatar } from "@orb/contracts/assets";
 import type { CharacterCard, CreateCharacterInput, UpdateCharacterInput } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
 import type { MarkWelcomeAssistant, ResolveSeededPlateOp } from "@orb/contracts/settings";
-import type { AttachSeedCardTag } from "@orb/contracts/tag";
 import type { BulkImportLorebook, BulkImportLorebookInput, HasPrimaryBook } from "@orb/contracts/world-info";
 import type { CharacterHandle, CharacterId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
+import type { SeedCharacterGallery, StoreSeedCharacterAvatar } from "#src/ports/assets.ts";
+import type { AttachSeedCardTag } from "#src/ports/tag.ts";
 import type { CharacterService } from "./service.ts";
 
 /** One authored default card: the create input, its author-shipped native tags (attached separately —

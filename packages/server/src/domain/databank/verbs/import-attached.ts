@@ -3,7 +3,7 @@
 // verb, so every junction keeps its ownership gate, audit and room fan. A re-run writes no second document and
 // re-asserts the scopes, each idempotent.
 
-import type { ImportAttachedDocument } from "@orb/contracts/databank";
+import type { ImportAttachedDocument } from "#src/ports/databank.ts";
 import type { DatabankService } from "../contract/service.ts";
 
 /** The service's own upload and attach verbs, injected at the domain's composition root. */

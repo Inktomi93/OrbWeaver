@@ -1,6 +1,6 @@
-import type { ResolveCorpusSourceState } from "@orb/contracts/search";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
+import type { ResolveCorpusSourceState } from "#src/ports/search.ts";
 import type { SearchContext } from "../contract/service.ts";
 import { readCorpusSourceState } from "../persistence/source.ts";
 

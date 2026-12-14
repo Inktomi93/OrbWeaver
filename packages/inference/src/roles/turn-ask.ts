@@ -8,7 +8,7 @@
 
 import type { StructuredVehicle } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
-import { foldGenerationParams, materializeMaxOutput } from "@orb/contracts/preset";
+import { foldGenerationParams } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatTool, ChatToolDefinition } from "../contract/chat.ts";
 import { SIDE_GEN_POSTURE } from "../contract/chat-posture.ts";
@@ -19,6 +19,7 @@ import type { SideGenTask } from "../contract/side-gen.ts";
 import type { StructuredRoundSend, ToolListing, TurnAsk, TurnAskFamily, TurnStructured } from "../contract/turn-route.ts";
 import { mintTurnAsk } from "../contract/turn-route.ts";
 import type { SentIntent, WordedIntent, WordFreeIntent } from "../contract/words.ts";
+import { materializeMaxOutput } from "./preset.ts";
 
 /** Renders a turn's DRY sequence breakers to the literal strings the server compares. */
 export type BreakerRender = (breakers: readonly string[]) => readonly string[];

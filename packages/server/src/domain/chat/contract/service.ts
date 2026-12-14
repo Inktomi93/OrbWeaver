@@ -12,7 +12,6 @@
 
 import type {
   ActionTemplatesPreview,
-  AddCharacterToChatOp,
   AssemblyPreview,
   ChatInjectionView,
   ChatReactionsView,
@@ -36,8 +35,6 @@ import type {
   RoomInput,
   RoomOverrides,
   RoomSendAvailability,
-  SetGroupConfigOp,
-  SetSeatKnobsOp,
   ShapeTrace,
   TurnOutcome,
   UserMacroPicksView,
@@ -46,6 +43,7 @@ import type {
 } from "@orb/contracts/chat";
 import type { ChatDocumentVisibility } from "@orb/contracts/databank";
 import type { ThemeBackground } from "@orb/contracts/theme";
+import type { AddCharacterToChatOp, SetGroupConfigOp, SetSeatKnobsOp } from "#src/ports/chat.ts";
 import type {
   AbortParams,
   AcceptHostHandoffParams,

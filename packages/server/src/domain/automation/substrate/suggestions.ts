@@ -19,9 +19,10 @@
 // open for a map that is allowed to be empty.
 
 import type { AutomationAction, AutomationEmitSource, SuggestibleAction, SuggestibleArmType } from "@orb/contracts/automation";
-import { AUTOMATION_SUGGESTION_SUMMARY_MAX, SPEND_ARM_TYPES } from "@orb/contracts/automation";
+import { SPEND_ARM_TYPES } from "@orb/contracts/automation";
 import type { AutomationSuggestionId, ChatId } from "@orb/kit/ids";
 import type { PendingSuggestion, SuggestionStore } from "../contract/ops.ts";
+import { AUTOMATION_SUGGESTION_SUMMARY_MAX } from "./index.ts";
 
 /** How long a pending ask lives before it is swept. A host who has not answered in half an hour is not
  *  answering THIS beat's ask — the room has moved on, and a re-fire mints a fresh one. */

@@ -3,12 +3,12 @@
 // would be circular (the `loadAssetCasRefById` precedent, D20). Each answers only for what the gate's room read names.
 // Compose wires them only into that gate; no user-facing door calls them.
 
-import type { AssetBlobRefHolder, HashHolderScope } from "@orb/contracts/assets";
 import { assets } from "@orb/db";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { AssetId, UserId } from "@orb/kit/ids";
 import { and, eq, inArray, or } from "drizzle-orm";
+import type { AssetBlobRefHolder, HashHolderScope } from "#src/ports/assets.ts";
 
 /** Each asset row holding the bytes `hash` names whose owner is one of `among.ownerIds` or whose id is one of
  *  `among.assetIds`, mapped to its owner. */

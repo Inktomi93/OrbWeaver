@@ -1,6 +1,8 @@
 // The production rail's active button wears the masked gradient ring in every seed palette. The `::after` paint is the
 // ring: a fallback border in its place reads `background-image: none` and no mask.
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";

@@ -17,14 +17,12 @@
 
 import {
   AUTOMATION_BUDGET_MAX_FIRES_PER_HOUR,
-  AUTOMATION_FIRES_LIST_MAX_LIMIT,
   automationChatInputSchema,
   automationRuleCreateSchema,
   automationRuleReorderSchema,
   automationRuleTimeZoneSchema,
   automationRuleToolsSchema,
   automationRuleUpdateSchema,
-  buddyFireViewSchema,
   fireViewSchema,
   ownerBudgetViewSchema,
   rulePresetIdSchema,
@@ -36,6 +34,7 @@ import {
 } from "@orb/contracts/automation";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
+import { AUTOMATION_FIRES_LIST_MAX_LIMIT, buddyFireViewSchema } from "#domain/automation";
 import { authedProcedure, t } from "../trpc.ts";
 
 export const automationRouter = t.router({

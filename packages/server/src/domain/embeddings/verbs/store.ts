@@ -22,10 +22,10 @@
 // so the corpus sweep can submit one embed flood instead of one awaited embed per block. Same hash gate, same
 // space tripwire, same single write path — a batch shape, because its producer holds a batch of work.
 
-import type { StoreResult } from "@orb/contracts/embeddings";
 import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
 import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { EmbedGenerationId } from "@orb/kit/ids";
+import type { StoreResult } from "#src/ports/embeddings.ts";
 import { SpaceMismatchError } from "../contract/errors.ts";
 import type {
   CardTextStoreParams,

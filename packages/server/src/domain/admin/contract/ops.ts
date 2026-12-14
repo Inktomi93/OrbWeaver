@@ -1,8 +1,8 @@
 import type { GetCharacterCardOp, LoadCharacterCardTextOp } from "@orb/contracts/character";
-import type { CardTextStoreInput, StoreResult } from "@orb/contracts/embeddings";
 import type { ListSessionsForUserOp, RevokeAllSessionsForUserOp, RevokeSessionOp } from "@orb/contracts/session";
 import type { RoleClientsWithSignal } from "@orb/inference";
 import type { AdmittedFunder } from "@orb/kit/ids";
+import type { CardTextStoreInput, StoreResult } from "#src/ports/embeddings.ts";
 import type { AdminContext } from "./service.ts";
 import type { LinkExternalIdStatement, LocalUserInsertStatement, RevokeAllForUserStatement } from "./session-statements.ts";
 

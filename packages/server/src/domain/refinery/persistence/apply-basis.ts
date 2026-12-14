@@ -3,13 +3,14 @@
 
 import type { CharacterCard } from "@orb/contracts/character";
 import type { AppliedFieldRef, DroppedField, RefineryRewriteField, RefinerySessionView } from "@orb/contracts/refinery";
-import { appendedRewrites, REFINERY_STAGE_PAYLOADS } from "@orb/contracts/refinery";
+import { REFINERY_STAGE_PAYLOADS } from "@orb/contracts/refinery";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { RefineryRunId, RefinerySessionId, UserId } from "@orb/kit/ids";
 import { RefineryStageNotReadyError } from "../contract/errors.ts";
 import type { AcceptedField } from "../contract/params.ts";
 import type { RefineryContext } from "../contract/service.ts";
 import { partitionAccepts } from "../substrate/accept-belts.ts";
+import { appendedRewrites } from "../substrate/index.ts";
 import { latestRunRowOf, loadOwnedSessionRow, loadSessionRewriteRunRow, sessionViewOf } from "./queries.ts";
 
 /** Everything both terminal verbs resolve BEFORE their write half: the owned session, the chosen rewrite

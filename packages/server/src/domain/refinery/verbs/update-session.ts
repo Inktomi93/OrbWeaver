@@ -14,19 +14,14 @@
 // stored config, so two picks inside one round trip both land instead of the second restoring the first's stage from a stale view.
 
 import type { RefinerySelection, RefinerySelectionPatch, RefinerySessionView, RefineryStageConfig, RefineryStageConfigPatch } from "@orb/contracts/refinery";
-import {
-  refineryGuidanceSchema,
-  refinerySelectionPatchSchema,
-  refinerySelectionSchema,
-  refineryStageConfigPatchSchema,
-  refineryStageConfigSchema,
-} from "@orb/contracts/refinery";
+import { refinerySelectionPatchSchema, refinerySelectionSchema, refineryStageConfigPatchSchema, refineryStageConfigSchema } from "@orb/contracts/refinery";
 import { refinerySessions } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { eq } from "drizzle-orm";
 import type { UpdateSessionPatch } from "../contract/params.ts";
 import type { RefineryContext, RefineryService } from "../contract/service.ts";
 import { loadOwnedSessionRow, sessionViewOf } from "../persistence/queries.ts";
+import { refineryGuidanceSchema } from "../substrate/index.ts";
 
 export function createUpdateSession(ctx: RefineryContext): RefineryService["updateSession"] {
   return async ({ principal, sessionId, patch }) => {

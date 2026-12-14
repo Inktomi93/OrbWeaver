@@ -11,6 +11,14 @@ export type { AssetsAssemblyContext, AssetsService, AssetsWorkloadDeps } from ".
 export { createAssetExistsSql, createAssetHashes } from "./persistence/chat-reads.ts";
 export { createLoadAssetRefHolders, createLoadHashHolders } from "./persistence/room-art-reads.ts";
 export { createAssetsService } from "./service.ts";
+export {
+  ASSET_UPLOAD_KINDS,
+  assetBlobRefSchema,
+  assetListItemSchema,
+  galleryItemViewSchema,
+  resolveBlobRefsParamsSchema,
+  resolveChatBlobRefsParamsSchema,
+} from "./substrate/index.ts";
 export { readTornAsMiss } from "./substrate/torn-entry.ts";
 export { createAdmitsAvatar } from "./verbs/admits-avatar.ts";
 export { createAssetEmbeddingReads } from "./verbs/asset-embedding-reads.ts";

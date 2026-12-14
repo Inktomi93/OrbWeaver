@@ -3,10 +3,12 @@
 // curation row, idempotent by `(asset, character)` (`importGalleryItem`). No row is written without a character: the
 // gallery shows only character-scoped rows. `heldGalleryHashes` is the same key, read for the dry run.
 
-import type { GalleryHeldAssetIds, HeldGalleryHashes, ImportGalleryImage, StoreAsset } from "@orb/contracts/assets";
 import { ASSET_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
+import type { GalleryHeldAssetIds } from "#src/ports/assets.needs.ts";
+import type { ImportGalleryImage, StoreAsset } from "#src/ports/assets.ts";
+import type { HeldGalleryHashes } from "#src/ports/gallery.ts";
 import type { GalleryContext } from "../contract/service.ts";
 import { galleryHeldAssetIds, heldGalleryHashes, importGalleryItem } from "../persistence/queries.ts";
 

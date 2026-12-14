@@ -212,9 +212,6 @@ export interface RpgGatherWithTools<Tool> extends ChatRpgGatherData {
  *  turn has none, so the user's default name stands), or the one the room's preview assembles, read outside a turn. */
 export type NextTurnVoice = { readonly kind: "turn"; readonly personaName: string | undefined } | { readonly kind: "preview" };
 
-/** A read outside a turn: the next turn's names as the room's preview assembles them. */
-export const NEXT_TURN_PREVIEW: NextTurnVoice = { kind: "preview" };
-
 /** The room's next turn's question to its route door on `connection`, minted before the turn assembles by the rule the
  *  turn applies (its preset, its host's stops, the names it states), for a read that answers for that turn's route.
  *  `Ask` is the runtime's minted question. */

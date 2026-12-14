@@ -6,13 +6,13 @@
 // the `chat_digests`/`chat_segments`/`chat_digest_speakers` facet columns it produced; the `embedding`/`model`/
 // `dim`/`hubScore` vector columns are search's/discovery's and are NEVER selected here.
 
-import { MEMORY_INGEST_KINDS } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
 import { chatDigestSpeakers, chatDigests, chatParticipants, chatSegments, messages, messageVariants } from "@orb/db";
 import { projectBodyForSummary } from "@orb/kit/content";
 import type { CharacterId, ChatDigestId, ChatId, EmbedGenerationId, MessageId } from "@orb/kit/ids";
 import { and, asc, eq, inArray, lte, max, min } from "drizzle-orm";
 import type { DigestRow, MsgRow, WitnessInterval } from "#src/domain/chat/contract/memory.ts";
+import { MEMORY_INGEST_KINDS } from "#src/domain/chat/substrate/participants.ts";
 
 /** The chat's canon head (`max(messages.seq)`, 0 when empty) — the build cutoff (`maxSeq − verbatimWindow`)
  *  derives from it. The MEMORY meta read (kept minimal; the full chat-row read is the feature persistence's). */

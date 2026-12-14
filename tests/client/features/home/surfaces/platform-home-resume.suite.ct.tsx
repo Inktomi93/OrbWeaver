@@ -1,5 +1,5 @@
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { HOME_RECENT_CHATS_LIMIT } from "@orb/contracts/chat";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { createShellAmbientReads, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";

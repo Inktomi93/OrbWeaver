@@ -1,8 +1,6 @@
 // The plugin membrane consumes typed owner-domain effects and disposable registration operations.
 // Composition wires the bodies; ownership, consent and reduced guest projections stay with their domains.
 
-import type { ChatAutomationReads } from "@orb/contracts/automation";
-import type { ResolveViewerVisibility } from "@orb/contracts/chat";
 import type { Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GenerateImageActionArgs } from "@orb/contracts/imagery";
 import type {
@@ -15,8 +13,6 @@ import type {
   PluginHandlerRef,
   PluginInvocationScope,
   PluginInvokeArgs,
-  PluginMacroDefs,
-  PluginMacroNames,
   PluginMacroRegistration,
   PluginNotificationDelivery,
   PluginNotificationPost,
@@ -29,10 +25,13 @@ import type {
   PluginTransformRegistration,
   PluginWorldInfoReads,
 } from "@orb/contracts/plugin";
-import type { PluginToolHandle } from "@orb/contracts/tool-use";
 import type { UpsertEntriesOp } from "@orb/contracts/world-info";
 import type { AdmittedFunder, AssetId, CharacterId, ChatId, DocumentId, PluginId, SandboxWireId, UserId } from "@orb/kit/ids";
 import type { SerialLanes } from "@orb/kit/serial-lanes";
+import type { ChatAutomationReads } from "#src/ports/automation.needs.ts";
+import type { PluginMacroDefs, PluginMacroNames } from "#src/ports/plugin.needs.ts";
+import type { ResolveViewerVisibility } from "#src/ports/search.needs.ts";
+import type { PluginToolHandle } from "#src/ports/tool-use.ts";
 
 /** Per-plugin serialization for durable rows, guest state, registrations, and provider contributions. */
 

@@ -12,9 +12,10 @@
 import type { ImportFieldNote } from "@orb/contracts/import";
 import type { PresetFile } from "@orb/contracts/preset";
 import { buildPresetFile, ST_PRESET_SCRIPT_LIST_FIELD, tryImportStChatCompletionPreset } from "@orb/contracts/preset";
-import type { RegexScriptCard, RegexScriptRefusal } from "@orb/contracts/regex";
+import type { RegexScriptCard } from "@orb/contracts/regex";
 import { isPlainObject } from "@orb/kit/guards";
 import { readStScriptList } from "#domain/regex/codec";
+import type { RegexScriptRefusal } from "#src/ports/regex.ts";
 
 /** The preset's extension-field object, read here rather than by the shared mapper. */
 const ST_PRESET_EXTENSIONS_KEY = "extensions";

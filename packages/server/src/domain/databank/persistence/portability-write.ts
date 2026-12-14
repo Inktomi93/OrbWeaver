@@ -8,7 +8,6 @@
 // this document.
 
 import { characterHandleSchema, portableCharacterHandle } from "@orb/contracts/character";
-import type { DatabankImportOutcome, ExportDocument, HeldDocumentHashes, ImportDocument, ListOwnedDocumentIds } from "@orb/contracts/databank";
 import { DATABANK_SCHEMA_KIND } from "@orb/contracts/portability";
 import { assets, characterDocuments, characters, documents, globalDocuments } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -21,6 +20,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { CanonicalDocument } from "#domain/databank/codec";
 import { buildDocumentFile, parseDocumentFile } from "#domain/databank/codec";
 import { portableParseError } from "#primitives/serde/lib";
+import type { DatabankImportOutcome, ExportDocument, HeldDocumentHashes, ImportDocument, ListOwnedDocumentIds } from "#src/ports/databank.ts";
 import type { DatabankPortabilityContext } from "../contract/portability.ts";
 import { queueIngest } from "../substrate/queue-ingest.ts";
 import { findByImportHash, loadOwnedDocument } from "./queries.ts";

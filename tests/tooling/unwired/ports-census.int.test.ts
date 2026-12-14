@@ -62,7 +62,8 @@ const TREE = {
     // rpg and buddy tie at the bottom with no ruling
     "export interface Tied {\n  readonly id: string;\n}",
   ].join("\n"),
-  // a ruled tie takes the file the ruling names
+  // a ruled tie names refinery's use file, which rpg and buddy at refinery's own rank may not use: buddy's need, the
+  // first caller's by name, which refinery fills and rpg imports
   [`${CONTRACTS}/role-clients/index.ts`]: "export interface StructuredOptions {\n  readonly id: string;\n}",
   // regex owns it and reads it not at all, but ranks below every reader: regex's own op
   [`${CONTRACTS}/regex/owned.ts`]: "export interface OwnedBelow {\n  readonly id: string;\n}",
@@ -192,7 +193,7 @@ test("each server-to-server contracts type gets the ports-tier file its compose 
     "RpgAnswer packages/server/src/ports/rpg.needs.ts []",
     "ScriptCard packages/server/src/ports/regex.ts []",
     "SetPointer refused-edge [chat:setPointer <- rpg refused-until-split]",
-    "StructuredOptions packages/server/src/ports/refinery.ts []",
+    "StructuredOptions packages/server/src/ports/buddy.needs.ts []",
     "Tied needs-ruling buddy | rpg []",
     "VisibleRooms packages/server/src/ports/chat.needs.ts []",
   ]);
@@ -210,7 +211,7 @@ test("each server-to-server contracts type gets the ports-tier file its compose 
     { row: `${CONTRACTS}/ops/index.ts:GetMembership`, to: "packages/server/src/ports/chat.ts" },
     { row: `${CONTRACTS}/ops/index.ts:MembershipParams`, to: "packages/server/src/ports/chat.ts" },
     { row: `${CONTRACTS}/ops/index.ts:RoomRef`, to: "packages/server/src/ports/chat.ts" },
-    { row: `${CONTRACTS}/role-clients/index.ts:StructuredOptions`, to: "packages/server/src/ports/refinery.ts" },
+    { row: `${CONTRACTS}/role-clients/index.ts:StructuredOptions`, to: "packages/server/src/ports/buddy.needs.ts" },
     { row: `${CONTRACTS}/rpg/answer.ts:RpgAnswer`, to: "packages/server/src/ports/rpg.needs.ts" },
   ]);
 });
@@ -271,5 +272,94 @@ test("server-only types that only read each other plan out together; none keeps 
     "ParticipantRoleState packages/server/src/ports/chat.ts",
     "ToolExecutionData one-reader packages/server/src/domain/chat/contract/membership.ts",
     "ToolStep one-reader packages/server/src/domain/chat/contract/membership.ts",
+  ]);
+});
+
+// Types the first placement puts where a ports file would import one at its own rank or above, or where infra reads
+// them, each beside its control.
+const SETTLE_TREE = {
+  [`${CONTRACTS}/ops/settle.ts`]: [
+    // chat and rpg read it, so chat's; chat's op and regex's op read it, and regex ranks below chat: it settles in
+    // regex's file, which chat's file imports downward
+    "export interface Shared {\n  readonly id: string;\n}",
+    "export type RuleOp = (shared: Shared) => string;",
+    // regex offers it to chat, and world-info, at regex's own rank, reads it too: world-info's need, which regex fills
+    "export type PeekOp = (id: string) => string;",
+    // the control: tag, below regex, reads regex's op too, which no need of tag's can make lawful: held
+    "export type LowOp = (id: string) => string;",
+    // regex's op reads its params, and world-info, at regex's rank, reads them too: world-info's need would make regex's
+    // file import its own rank, so they are held, beside the op that goes to regex's file
+    "export interface PeekParams {\n  readonly id: string;\n}",
+    "export type PeekTwo = (params: PeekParams) => string;",
+    // chat's op and chat's need read it, two files at one rank, neither importing the other: held for a ruling
+    "export interface Seat {\n  readonly id: string;\n}",
+    "export type SeatOp = (seat: Seat, shared: Shared) => string;",
+    // only chat's need reads it among the planned types: it settles in the need's file beside its reader
+    "export interface Booth {\n  readonly id: string;\n}",
+    // nothing reads it, and it reads only `Booth`: it goes where `Booth` goes
+    "export interface BoothCard {\n  readonly booth: Booth;\n}",
+    // infra reads it, and infra ranks below the ports tier: it stays
+    "export interface HostFrame {\n  readonly id: string;\n}",
+    // the control: transport reads it, above the ports tier, and it is planned
+    "export interface WireRef {\n  readonly id: string;\n}",
+  ].join("\n"),
+  [`${CONTRACTS}/chat/needs.ts`]: [`import type { Booth, Seat } from "../ops/settle.ts";`, "export type HostNeed = (seat: Seat, booth: Booth) => string;"].join(
+    "\n",
+  ),
+  [`${DOMAIN}/chat/reads.ts`]: [
+    `import type { Booth, HostFrame, Seat, Shared, WireRef } from "${FROM_DOMAIN}/ops/settle.ts";`,
+    "export const chatReads = (shared: Shared, seat: Seat, booth: Booth, frame: HostFrame, ref: WireRef): string => shared.id + seat.id + booth.id + frame.id + ref.id;",
+  ].join("\n"),
+  [`${DOMAIN}/rpg/reads.ts`]: [
+    `import type { Booth, HostFrame, Seat, Shared, WireRef } from "${FROM_DOMAIN}/ops/settle.ts";`,
+    "export const rpgReads = (shared: Shared, seat: Seat, booth: Booth, frame: HostFrame, ref: WireRef): string => shared.id + seat.id + booth.id + frame.id + ref.id;",
+  ].join("\n"),
+  "packages/server/src/infra/frame.ts": `import type { HostFrame } from "../../../contracts/src/ops/settle.ts";\nexport const frameOf = (frame: HostFrame): string => frame.id;`,
+  "packages/server/src/transport/ref.ts": `import type { WireRef } from "../../../contracts/src/ops/settle.ts";\nexport const refOf = (ref: WireRef): string => ref.id;`,
+  [`${DOMAIN}/regex/service.ts`]: service("regex", { ruleOp: "RuleOp", peekOp: "PeekOp", lowOp: "LowOp", peekTwo: "PeekTwo" }, "ops/settle.ts"),
+  [`${DOMAIN}/tag/low.ts`]: `import type { LowOp } from "${FROM_DOMAIN}/ops/settle.ts";\nexport const lowWith = (low: LowOp): string => low("id");`,
+  [`${DOMAIN}/world-info/peek.ts`]: `import type { PeekOp, PeekParams } from "${FROM_DOMAIN}/ops/settle.ts";\nexport const peekWith = (peek: PeekOp, params: PeekParams): string => peek(params.id);`,
+  [`${DOMAIN}/chat/service.ts`]: service("chat", { seatOp: "SeatOp" }, "ops/settle.ts"),
+  [`${DOMAIN}/regex/needs.ts`]: [
+    `import type { HostNeed } from "${FROM_DOMAIN}/chat/needs.ts";`,
+    'export const regexHost: { readonly hostNeed: HostNeed } = { hostNeed: () => "" };',
+  ].join("\n"),
+  [`${DOMAIN}/chat/context.ts`]: [
+    `import type { LowOp, PeekOp, PeekTwo, RuleOp } from "${FROM_DOMAIN}/ops/settle.ts";`,
+    `import type { HostNeed } from "${FROM_DOMAIN}/chat/needs.ts";`,
+    "export interface ChatContext {\n  readonly ruleOp: RuleOp;\n  readonly peekOp: PeekOp;\n  readonly lowOp: LowOp;\n  readonly peekTwo: PeekTwo;\n  readonly hostNeed: HostNeed;\n}",
+  ].join("\n"),
+  [`${DOMAIN}/rpg/context.ts`]: context("RpgContext", { seatOp: "SeatOp" }, "ops/settle.ts"),
+  [`${COMPOSE}/root.ts`]: [
+    'import type { ChatContext } from "../../domain/chat/context.ts";',
+    'import type { RpgContext } from "../../domain/rpg/context.ts";',
+    'import { chatService } from "../../domain/chat/service.ts";',
+    'import { regexService } from "../../domain/regex/service.ts";',
+    'import { regexHost } from "../../domain/regex/needs.ts";',
+    "export const chat: ChatContext = { ruleOp: regexService.ruleOp, peekOp: regexService.peekOp, lowOp: regexService.lowOp, peekTwo: regexService.peekTwo, hostNeed: regexHost.hostNeed };",
+    "export const rpg: RpgContext = { seatOp: chatService.seatOp };",
+  ].join("\n"),
+};
+
+test("no placement makes a ports file import its own rank or above, a same-rank reader makes the type its need, and nothing infra reads is planned", {
+  timeout: 120_000,
+}, async ({ plantedTree }) => {
+  const report = await lensReport("shapes", await plantedTree(graphTree(SETTLE_TREE)));
+  expect(
+    report.ports.map(({ name, to, blockedBy, options }) => `${name} ${to ?? blockedBy ?? ""}${options.length > 0 ? ` ${options.join(" | ")}` : ""}`).toSorted(),
+  ).toEqual([
+    "Booth packages/server/src/ports/chat.needs.ts",
+    "BoothCard packages/server/src/ports/chat.needs.ts",
+    "HostFrame read-below-ports infra",
+    "HostNeed packages/server/src/ports/chat.needs.ts",
+    "LowOp low-reader tag",
+    "PeekOp packages/server/src/ports/world-info.needs.ts",
+    "PeekParams low-reader world-info",
+    "PeekTwo packages/server/src/ports/regex.ts",
+    "RuleOp packages/server/src/ports/regex.ts",
+    "Seat needs-ruling packages/server/src/ports/chat.needs.ts | packages/server/src/ports/chat.ts",
+    "SeatOp packages/server/src/ports/chat.ts",
+    "Shared packages/server/src/ports/regex.ts",
+    "WireRef packages/server/src/ports/chat.ts",
   ]);
 });

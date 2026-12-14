@@ -5,12 +5,10 @@
 // offline, so no request Principal exists). Two bridges: role-irrelevant ops use the cheap synthetic
 // `hostPrincipal`; role-sensitive ops (owner-gates) use the injected `resolveHostPrincipal`.
 
-import type { LoadHostChatBookEntries, RequestTurnOp, ResolveRegexSources } from "@orb/contracts/chat";
+import type { RequestTurnOp } from "@orb/contracts/chat";
 import { SIGNUP_INVITES_MINTABLE } from "@orb/contracts/chat";
-import type { AuthMode, Can, Principal } from "@orb/contracts/identity";
+import type { AuthMode, Principal } from "@orb/contracts/identity";
 import { handleSchema } from "@orb/contracts/identity";
-import type { ResolvePersonasForParticipants } from "@orb/contracts/persona";
-import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import type { ProviderExecutor, WordedIntentOp } from "@orb/inference";
 import type { IdSource, UserId } from "@orb/kit/ids";
@@ -97,6 +95,10 @@ import { recordMemoryLog } from "#foundation/observability";
 import { waitForTimer } from "#infra/timers";
 import { createRegexTest, openRegexPass, REGEX_TEXT_PASS_BUDGET_MS, regexHistoryPassBudgetMs } from "#primitives/regex";
 import { captureUserRole } from "#primitives/role-data";
+import type { LoadHostChatBookEntries, ResolveRegexSources } from "#src/ports/chat.needs.ts";
+import type { Can } from "#src/ports/guards.ts";
+import type { ResolvePersonasForParticipants } from "#src/ports/persona.ts";
+import type { MaterializeBackgroundOp } from "#src/ports/settings.needs.ts";
 import type { LiveBuses } from "#transport/trpc";
 import { mintPrincipal } from "../auth/principal-mint.ts";
 import { minter } from "../contract/minter.ts";

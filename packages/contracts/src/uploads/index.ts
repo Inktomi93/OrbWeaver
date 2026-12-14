@@ -15,16 +15,15 @@
 import { z } from "zod";
 
 const BYTES_PER_KIB = 1024;
-const BYTES_PER_MIB = BYTES_PER_KIB * BYTES_PER_KIB;
+export const BYTES_PER_MIB = BYTES_PER_KIB * BYTES_PER_KIB;
 
 // The MiB counts, named so the byte constants below carry no bare magic number (biome noMagicNumbers). Each
 // is the single-source figure the whole codebase's caps derive from — change here, change everywhere.
 const ASSET_UPLOAD_MIB = 64;
-const DATABANK_UPLOAD_MIB = 20;
+export const DATABANK_UPLOAD_MIB = 20;
 const IMPORT_TOTAL_MIB = 256;
 const IMPORT_BUNDLE_MIB = 4096; // 4 GiB
 const IMPORT_DECOMPRESSED_MIB = 10_240; // 10 GiB
-const DATABANK_EXTRACT_MIB = DATABANK_UPLOAD_MIB * 10;
 const IMPORT_TREE_TOTAL_MIB = 1024;
 const IMPORT_TREE_FILE_MIB = 64;
 
@@ -64,19 +63,6 @@ export const IMPORT_BUNDLE_MAX_BYTES = IMPORT_BUNDLE_MIB * BYTES_PER_MIB;
  *  rationale: this is a hostile-input belt, never a product limit or a client affordance. */
 export const IMPORT_MAX_DECOMPRESSED_BYTES = IMPORT_DECOMPRESSED_MIB * BYTES_PER_MIB;
 
-/** SECURITY FLOOR (not served) — the AGGREGATE decompressed cap for a single databank source document that
- *  happens to be an archive (epub is a zip of XHTML; the loader unzips it). The route caps the COMPRESSED
- *  body at {@link DATABANK_UPLOAD_MAX_BYTES}, and zip amplification means a fully compliant 20 MiB upload
- *  can still expand without bound — the loader's per-ENTRY cap refuses one bomb but sums nothing, so N legal
- *  entries sum straight past it.
- *
- *  10× the upload cap, and deliberately far tighter than the import family's aggregate ({@link
- *  IMPORT_MAX_DECOMPRESSED_BYTES}, 10 GiB): that belt guards a DISK-STAGED backup, while an
- *  extraction loader materializes every accepted entry IN MEMORY. Deflate over XHTML/text runs about 5–8×,
- *  so 10× admits a genuine all-text book with real headroom while an amplification archive aborts from the
- *  zip headers, before any output buffer is allocated. */
-export const DATABANK_EXTRACT_MAX_DECOMPRESSED_BYTES = DATABANK_EXTRACT_MIB * BYTES_PER_MIB;
-
 /** The direct profile-tree aggregate cap. Folder uploads legitimately exceed the compressed-bundle cap,
  *  but collection still has one shared ceiling across every accepted profile input. */
 export const IMPORT_TREE_MAX_TOTAL_BYTES = IMPORT_TREE_TOTAL_MIB * BYTES_PER_MIB;
@@ -86,15 +72,6 @@ export const IMPORT_TREE_MAX_FILE_BYTES = IMPORT_TREE_FILE_MIB * BYTES_PER_MIB;
 
 /** The direct profile-tree entry ceiling, aligned with the archive codec's house entry cap. */
 export const IMPORT_TREE_MAX_FILES = 50_000;
-
-// ── The tRPC family (a JSON body → /api/trpc) ──────────────────────────────────────────────────────────
-// The mount's body cap sits above the largest text a procedure admits, so each procedure's own input schema is the
-// limit a person meets and this one only bounds a hostile body.
-const TRPC_BODY_MIB = 32;
-
-/** The byte cap on one tRPC request body: the server's mount refuses a larger body with a bare 413, and the client
- *  names this number in the message it shows for that answer. */
-export const TRPC_BODY_MAX_BYTES = TRPC_BODY_MIB * BYTES_PER_MIB;
 
 /** The response header the mount's own 413 carries, holding {@link TRPC_BODY_MAX_BYTES} in bytes. A 413 without it came
  *  from something in front of the app, whose limit the app does not know, so the client names a number only for this one. */
@@ -156,6 +133,30 @@ export interface EffectiveUploadOverrides {
   /** effectiveConfig.maxDatabankBytes — clamps the databank document cap (may only TIGHTEN below the route belt). */
   readonly maxDatabankBytes: number;
 }
+
+// ── The tRPC family (a JSON body → /api/trpc) ──────────────────────────────────────────────────────────
+// The mount's body cap sits above the largest text a procedure admits, so each procedure's own input schema is the
+// limit a person meets and this one only bounds a hostile body.
+const TRPC_BODY_MIB = 32;
+
+/** The byte cap on one tRPC request body: the server's mount refuses a larger body with a bare 413, and the client
+ *  names this number in the message it shows for that answer. */
+export const TRPC_BODY_MAX_BYTES = TRPC_BODY_MIB * BYTES_PER_MIB;
+
+const DATABANK_EXTRACT_MIB = DATABANK_UPLOAD_MIB * 10;
+
+/** SECURITY FLOOR (not served) — the AGGREGATE decompressed cap for a single databank source document that
+ *  happens to be an archive (epub is a zip of XHTML; the loader unzips it). The route caps the COMPRESSED
+ *  body at {@link DATABANK_UPLOAD_MAX_BYTES}, and zip amplification means a fully compliant 20 MiB upload
+ *  can still expand without bound — the loader's per-ENTRY cap refuses one bomb but sums nothing, so N legal
+ *  entries sum straight past it.
+ *
+ *  10× the upload cap, and deliberately far tighter than the import family's aggregate ({@link
+ *  IMPORT_MAX_DECOMPRESSED_BYTES}, 10 GiB): that belt guards a DISK-STAGED backup, while an
+ *  extraction loader materializes every accepted entry IN MEMORY. Deflate over XHTML/text runs about 5–8×,
+ *  so 10× admits a genuine all-text book with real headroom while an amplification archive aborts from the
+ *  zip headers, before any output buffer is allocated. */
+export const DATABANK_EXTRACT_MAX_DECOMPRESSED_BYTES = DATABANK_EXTRACT_MIB * BYTES_PER_MIB;
 
 /** Resolve the served caps from the admin-tunable effective overrides. The image cap is the tighter of the
  *  route cap and `maxImageBytes`; the databank cap is the tighter of the route cap and `maxDatabankBytes`;

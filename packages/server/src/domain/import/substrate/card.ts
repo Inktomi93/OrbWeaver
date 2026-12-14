@@ -8,14 +8,8 @@
 // (nesting past JSON_MAX_DEPTH, an embedded book the column refuses) throws ImportCardError; any other throw is a defect.
 
 import type { AttachedBookRef, CharacterCard, CreateCharacterInput } from "@orb/contracts/character";
-import {
-  ATTACHED_BOOKS_WIRE_KEY,
-  CHARACTER_BACKGROUND_WIRE_KEY,
-  CHARACTER_HANDLE_WIRE_KEY,
-  createCharacterSchema,
-  repairImportedCardInput,
-} from "@orb/contracts/character";
-import { CARD_REFUSAL_CODE, importNoteLine } from "@orb/contracts/import";
+import { ATTACHED_BOOKS_WIRE_KEY, CHARACTER_BACKGROUND_WIRE_KEY, CHARACTER_HANDLE_WIRE_KEY, createCharacterSchema } from "@orb/contracts/character";
+import { importNoteLine } from "@orb/contracts/import";
 import { ATTACHED_REGEX_SCRIPTS_WIRE_KEY } from "@orb/contracts/regex";
 import type { ThemeBackground } from "@orb/contracts/theme";
 import type { BulkImportLorebookInput, EntryMetadata } from "@orb/contracts/world-info";
@@ -29,7 +23,9 @@ import { cardImportHash, readCardJson } from "#domain/character/codec";
 import { sha256Hex } from "#primitives/content-hash";
 import { ImportCardError } from "../contract/errors.ts";
 import type { CardIdentityHashes, CurrentCardIdentity, ExportCurrentCard, FindCharacterByHash, ImportedCharacterMatch } from "../contract/identity.ts";
+import { CARD_REFUSAL_CODE } from "./card-result.ts";
 import { requestedHandle } from "./handle.ts";
+import { repairImportedCardInput } from "./index.ts";
 
 // UTF-8 BOM codepoint — Windows exports + some editors prepend one and `JSON.parse` rejects it.
 const UTF8_BOM = 0xfe_ff;

@@ -7,7 +7,7 @@
 // chat or plugin tool, and its chat area can never resolve a workspace tool. The entry has no `can()` gate: the agent
 // gate (`canAgent`, D60) and the registrant decide what each act may do.
 
-import type { AgentToolArea } from "@orb/contracts/tool-use";
+import type { AgentToolArea } from "#src/ports/tool-use.ts";
 import { ToolNameCollisionError, ToolNotFoundError } from "../contract/errors.ts";
 import type { AgentToolDefinition, AgentToolExecutionContext } from "../contract/params.ts";
 import { TOOL_NAME_RE } from "../contract/params.ts";

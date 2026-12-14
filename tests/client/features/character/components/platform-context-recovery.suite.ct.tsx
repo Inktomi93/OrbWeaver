@@ -1,6 +1,6 @@
-import { contextToggleLabel } from "@orb/client/lib";
+import { contextToggleLabel, DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { THEME_FONT_ALLOWLIST } from "@orb/contracts/theme";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { actionGroupGeometry, seedShellState, settledBox } from "@orb/testkit/browser/spec";

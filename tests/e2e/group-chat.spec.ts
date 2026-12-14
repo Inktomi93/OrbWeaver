@@ -28,7 +28,7 @@
 // the navigation to them changed (`openGroupBehaviorSection`).
 
 import { characterHandleSchema } from "@orb/contracts/character";
-import { GROUP_OUTPUT_LABELS, GROUP_POLICY_LABELS } from "@orb/contracts/chat";
+import { GROUP_POLICY_LABELS } from "@orb/contracts/chat";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { HOST_BAND, openContextSections } from "@orb/testkit/ct";
 import { present } from "@orb/testkit/iso";
@@ -42,6 +42,7 @@ import {
 } from "#client/features/chat/lib/chat-settings-names.ts";
 import { GROUP_ADVANCED_LABEL, GROUP_VISIBILITY_LABELS } from "#client/features/chat/lib/group-config-model.ts";
 import { MEMBER_TALKATIVENESS_NAME, memberRemoveName } from "#client/features/chat/lib/members-names.ts";
+import { GROUP_OUTPUT_LABELS } from "#client/features/chat/lib/metadata.ts";
 import { rowActionsName } from "#client/lib/row-qualifiers.ts";
 import { talkativenessControlName } from "#client/lib/talkativeness.ts";
 import {

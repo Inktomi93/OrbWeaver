@@ -7,6 +7,8 @@
 export type { ResolveStructuredBinding } from "./contract/planning.ts";
 export type { RefineryAssemblyContext, RefineryService, RefineryWorkloadDeps } from "./contract/service.ts";
 export { createRefineryService } from "./service.ts";
+export { iterateResultSchema, preflightResultSchema, refineryGuidanceSchema, refineryStageSchema, schemaForgeResultSchema } from "./substrate/index.ts";
 export { isScoreSweepReady } from "./substrate/refine-prompt.ts";
+export { refineryForgeArmSchema } from "./substrate/schema-forge.ts";
 export { createPlanSchema, createResolveStructuredBinding } from "./verbs/schema-plan.ts";
 export { createRefineryWorkloadContributions } from "./workload-contributions.ts";

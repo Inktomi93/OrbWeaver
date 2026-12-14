@@ -8,8 +8,6 @@ import {
   connectionApiAllowed,
   declaredCapabilitySchema,
   declaredRouteKeysOf,
-  describeDeclaredRoute,
-  isHubModelId,
   modelIdSchema,
   sameDeclaredRoute,
   serverTypeRowOf,
@@ -18,11 +16,13 @@ import {
 import { requiresHubModelId } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { ModelId, UserId } from "@orb/kit/ids";
+import { isHubModelId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import type { ConnectionFields, UpdateConnectionParams } from "../contract/params.ts";
 import type { ConnectionContext } from "../contract/service.ts";
 import { requireBaseUrl, requireCredential, requireProvider } from "./admission.ts";
 import { requireDeclaredParams, requireSamplerKeys } from "./declared-params.ts";
+import { describeDeclaredRoute } from "./route-key.ts";
 
 function requireLabel(raw: string): string {
   const label = raw.trim();

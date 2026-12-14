@@ -3,11 +3,11 @@
 // @subject packages/server/src/domain/databank/verbs/scrape/scrape-wiki.ts
 // @subject packages/server/src/domain/databank/verbs/scrape/scrape-youtube.ts
 
-import { SCRAPE_FAILED_OP_CODE } from "@orb/contracts/databank";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { SCRAPE_FAILED_OP_CODE } from "#server/domain/databank/contract/errors.ts";
 import { ARTICLE, EXTRACT } from "./scrape-wiki.fixtures.ts";
 
 const UPSTREAM_FAULT = "connection reset by the scrape source";

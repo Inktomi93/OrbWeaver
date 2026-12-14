@@ -20,7 +20,6 @@ export {
 } from "./background.ts";
 export type {
   BackgroundMaterializeFailure,
-  MaterializeBackgroundOp,
   MaterializeBackgroundResult,
 } from "./materialize.ts";
 export { BACKGROUND_UNAVAILABLE_OP_CODE, backgroundMaterializeMessage } from "./materialize.ts";

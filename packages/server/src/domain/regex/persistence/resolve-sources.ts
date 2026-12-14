@@ -8,12 +8,13 @@
 // here — a per-character read loop was N round-trips for the same answer, and a bare `inArray` WITHOUT the
 // regroup would silently hand the executor table order instead of the roster's.
 
-import type { CharacterRegexSlice, ResolveRegexSources } from "@orb/contracts/chat";
+import type { CharacterRegexSlice } from "@orb/contracts/chat";
 import { characterRegexScripts, regexScripts } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { and, asc, eq, inArray } from "drizzle-orm";
+import type { ResolveRegexSources } from "#src/ports/chat.needs.ts";
 import type { RegexResolveContext } from "../contract/resolve.ts";
 import type { ScriptRecord } from "../contract/rows.ts";
 import { listGlobalScripts, listHostChatScripts, listPresetScripts, toRow } from "./queries.ts";

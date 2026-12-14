@@ -3,8 +3,6 @@
 // extraction error pair is DECLARED ONCE in `@orb/contracts/extraction` (infra throws them, the domain +
 // client both need the identities); callers import those directly from there (a re-export here would be a
 // banned barrel), so this file owns only the databank-local NotFound.
-
-import { SCRAPE_FAILED_OP_CODE } from "@orb/contracts/databank";
 import { DomainNotFoundError, DomainOperationError, DomainUnavailableError } from "@orb/kit/errors";
 import type { CharacterId, DocumentId } from "@orb/kit/ids";
 
@@ -29,6 +27,9 @@ export class DatabankNoEmbedSpaceError extends DomainUnavailableError {
     this.name = this.constructor.name;
   }
 }
+
+/** A web page the scraper could not read into a document. */
+export const SCRAPE_FAILED_OP_CODE = "scrape_failed" as const;
 
 export class ScrapeFailedError extends DomainOperationError {
   constructor(options?: { readonly cause?: unknown }) {

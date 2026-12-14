@@ -14,12 +14,14 @@
 // `role === 'host'` verdict lives in the guards' `can()`, never here (Spine-Identity-and-Auth invariant 6). `can` is injected on `ChatContext`
 // (wired at the entry composition root) — chat NEVER imports the guards (`domain-no-cross-feature`).
 
-import type { HistoryFloorSeq, RequireHostOp, RequireParticipantOp, RoomAdmission } from "@orb/contracts/chat";
+import type { HistoryFloorSeq, RoomAdmission } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import type { RequirePersonaRoomMemberOp } from "@orb/contracts/persona";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { ChatId } from "@orb/kit/ids";
+import type { RequirePersonaRoomMemberOp } from "#src/ports/persona.needs.ts";
+import type { RequireHostOp } from "#src/ports/regex.needs.ts";
+import type { RequireParticipantOp } from "#src/ports/tag.needs.ts";
 import type { ChatContext } from "./contract/context.ts";
 import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "./contract/errors.ts";
 import type { HandoffAcceptance } from "./contract/handoff-barrier.ts";

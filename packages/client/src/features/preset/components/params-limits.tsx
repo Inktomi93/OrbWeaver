@@ -32,15 +32,7 @@
 
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
 import type { GenerationCapability, GenerationRead, LimitSource, Verbosity } from "@orb/contracts/inference";
-import {
-  contextLimitSource,
-  outputCeilingOf,
-  outputLimitSource,
-  SETTABLE_WINDOW_FLOOR,
-  settableWindowMax,
-  windowFloorRaises,
-  windowForPreset,
-} from "@orb/contracts/inference";
+import { contextLimitSource, outputCeilingOf, outputLimitSource, SETTABLE_WINDOW_FLOOR, settableWindowMax, windowForPreset } from "@orb/contracts/inference";
 import type { ControlsCarriage, EffectiveProvenance } from "@orb/contracts/preset";
 import {
   DEFAULT_COMPACT_INSTRUCTIONS,
@@ -96,6 +88,7 @@ import {
   presetWindowFloorNote,
 } from "../lib/preset-names.ts";
 import { COMPACTION_MODE_ITEMS, compactionModeLabel } from "../lib/preset-nav.ts";
+import { windowFloorRaises } from "../lib/reads.ts";
 import { KnobGrid, KnobRow } from "./knob-row.tsx";
 import { ResponseReplayCluster } from "./response-replay-controls.tsx";
 import { StopSequences } from "./sequence-chips.tsx";

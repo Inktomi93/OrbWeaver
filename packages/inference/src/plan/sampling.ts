@@ -24,7 +24,6 @@ import type {
 } from "@orb/contracts/inference";
 import {
   ANTISLOP_FIELDS,
-  BODY_SAMPLER_KNOBS,
   DEFAULT_SAMPLER_KEYS,
   SAMPLER_ENVELOPE_SPELLINGS,
   SAMPLER_KNOBS,
@@ -43,6 +42,7 @@ import type { Candidates } from "../contract/compose.ts";
 import type { ResolvedSampling } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { SamplerFeatures, SamplerOptionSet, SamplerValueSpelling, SamplingPlan } from "../contract/sampling.ts";
+import { BODY_SAMPLER_KNOBS } from "./generation.ts";
 
 const TOP_K: SamplerKnob = "topK";
 const LOGIT_BIAS_BAN: NonNullable<EndpointFeatures["bannedStringsSpelling"]> = "logit-bias-ban";

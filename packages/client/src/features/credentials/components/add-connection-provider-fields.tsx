@@ -5,7 +5,7 @@
 
 import type { CredentialView } from "@orb/contracts/credentials";
 import type { ProviderDef } from "@orb/contracts/inference";
-import { exampleBaseUrl, providerDisplayLabel } from "@orb/contracts/inference";
+import { providerDisplayLabel } from "@orb/contracts/inference";
 import { Button } from "@orb/ui/button";
 import { DialogClose } from "@orb/ui/dialog";
 import { EmptyState } from "@orb/ui/empty-state";
@@ -52,6 +52,7 @@ import {
   SETUP_TOKEN_FIELD_NAME,
 } from "../lib/credentials-names.ts";
 import { typedModelAllowed } from "../lib/model-picker-model.ts";
+import { exampleBaseUrl } from "../lib/providers.ts";
 import { OwnServerMore, ServerTypeField } from "./add-connection-own-server.tsx";
 import { ClaudeSubscriptionNotice } from "./claude-subscription-notice.tsx";
 import { AdmitPrivateHost } from "./connection-reachability.tsx";

@@ -5,7 +5,7 @@
 // runtime is assembled at the composition root (one-directional flow: transport → domain/plugin →
 // infra/plugin-host → nothing).
 
-import type { ReapAssetsOp, StoredAsset } from "@orb/contracts/assets";
+import type { StoredAsset } from "@orb/contracts/assets";
 import type { Principal } from "@orb/contracts/identity";
 import type { ProviderDef } from "@orb/contracts/inference";
 import type {
@@ -28,7 +28,6 @@ import type {
   PluginSurfaceState,
   PluginSurfaceView,
   PluginToastLevel,
-  PluginTrialOutcome,
   PluginUiOutcome,
   PluginView,
   ReadPluginBundleBytes,
@@ -42,6 +41,8 @@ import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
 import type { PluginGitSource, ScopedEgress } from "#infra/network";
 import type { ProcessPluginHost } from "#infra/plugin-host";
+import type { ReapAssetsOp } from "#src/ports/assets.ts";
+import type { PluginTrialOutcome } from "#src/ports/plugin.needs.ts";
 import type {
   PluginBelts,
   PluginHostOps,

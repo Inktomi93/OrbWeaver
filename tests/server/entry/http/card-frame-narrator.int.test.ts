@@ -3,7 +3,7 @@
 // row's own author, the host's synthetic group character, which holds no seat. A serve re-reads that policy, so a host
 // lowering any present character narrows a handle minted before the change, and a fresh mint takes the floor.
 import { createCharacterSchema } from "@orb/contracts/character";
-import { CARD_FRAME_ROUTE, cardFrameMintResponseSchema, DEFAULT_GROUP_CONFIG, renderPolicyOverrideForStep } from "@orb/contracts/chat";
+import { CARD_FRAME_ROUTE, cardFrameMintResponseSchema, DEFAULT_GROUP_CONFIG } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { buildCardFrameCsp, CARD_FRAME_SAFE_FLOOR } from "@orb/kit/card-frame";
 import type { CharacterId } from "@orb/kit/ids";
@@ -20,6 +20,7 @@ import {
   readRoomCanon,
 } from "@orb/testkit/node/composed";
 import type { z } from "zod";
+import { renderPolicyOverrideForStep } from "#contracts/chat/roster.ts";
 
 type CardFrameMintResponse = z.infer<typeof cardFrameMintResponseSchema>;
 

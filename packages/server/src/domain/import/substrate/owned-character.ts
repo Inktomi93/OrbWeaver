@@ -1,8 +1,8 @@
 // The one mint of an `OwnedCharacter`: an owner-scoped character lookup's answer, paired with the owner the lookup was
 // scoped by, so the chat dedup that keys on that pair never sees a character resolved under someone else.
 
-import type { OwnedCharacter } from "@orb/contracts/chat";
 import type { CharacterId, UserId } from "@orb/kit/ids";
+import type { OwnedCharacter } from "#src/ports/chat.ts";
 
 /** Run `lookup` scoped to `ownerId` and pair what it found with that owner. */
 export async function resolveOwnedCharacter<Found extends { readonly characterId: CharacterId }>(

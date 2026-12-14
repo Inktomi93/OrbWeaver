@@ -8,7 +8,7 @@
 import type { EffortLevel, Range, ReasoningDisplayMode, ReasoningExecutionMode, SamplerStage, Verbosity } from "@orb/contracts/inference";
 import { WHOLE_CONTEXT_WINDOW } from "@orb/contracts/inference";
 import type { CapabilityKnob, ControlsCarriage, SamplerServerOffer } from "@orb/contracts/preset";
-import { carriedOffer } from "@orb/contracts/preset";
+import { carriedOffer } from "./carriage.ts";
 import { knobLabel } from "./preset-control-copy.ts";
 import type { SamplingKnobSpec } from "./sampling-knob-catalog.ts";
 import { SAMPLING_KNOBS } from "./sampling-knob-catalog.ts";

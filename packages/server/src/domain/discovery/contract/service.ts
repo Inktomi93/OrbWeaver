@@ -38,13 +38,10 @@ import type {
   ThemeRow,
   VisualArchetype,
 } from "@orb/contracts/discovery";
-import type { WriteHubScoresOp } from "@orb/contracts/embeddings";
-import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import type { RoleClientsFor } from "@orb/contracts/role-clients";
-import type { CorpusDigestSource, Tier0RangeOp } from "@orb/contracts/search";
+import type { CorpusDigestSource } from "@orb/contracts/search";
 import type { LoadUserSettings } from "@orb/contracts/settings";
-import type { CharacterEconomicsOp, CharacterModelEconomicsOp } from "@orb/contracts/stats";
 import type { AttachCardTagByNameOp } from "@orb/contracts/tag";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { ListCorpusOwners, WorkloadEstimateScope, WorkloadRunScope } from "@orb/contracts/workloads";
@@ -63,6 +60,10 @@ import type {
   UserId,
 } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
+import type { CharacterEconomicsOp, CharacterModelEconomicsOp } from "#src/ports/discovery.needs.ts";
+import type { WriteHubScoresOp } from "#src/ports/embeddings.ts";
+import type { ResolveUtilityPresetParams } from "#src/ports/preset.needs.ts";
+import type { Tier0RangeOp } from "#src/ports/search.ts";
 import type {
   ArchetypesOptions,
   BrowseFilter,

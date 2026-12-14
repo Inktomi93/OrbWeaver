@@ -7,9 +7,9 @@
 // paths, and the partition's nesting arm only fires on a genuine parent/child pair (`a.b` claimed beside
 // `a.b.c`). No slot id is a dotted prefix of another; keep it that way, or split the claims.
 
-import { USER_PROSE_SLOT_IDS } from "@orb/contracts/prose";
 import type { ConfigSectionContribution } from "#state";
 import { ProseSettingsSection } from "../components/prose-settings-section.tsx";
+import { USER_PROSE_SLOT_IDS } from "./prose.ts";
 import { PROSE_SETTINGS_SUBCATEGORY } from "./prose-settings-model.ts";
 
 const SECTION_ID = "chat-prose";

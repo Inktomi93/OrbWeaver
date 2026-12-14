@@ -10,7 +10,6 @@
 
 import type { MintSyntheticGroupCharacterOp } from "@orb/contracts/character";
 import type { PermitsRoomHost } from "@orb/contracts/chat";
-import type { BumpStatsCanonVersion } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
@@ -27,6 +26,7 @@ import type {
   UserId,
 } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
+import type { BumpStatsCanonVersion } from "#src/ports/spend.ts";
 import type { ChatOwnerReads } from "./owner-reads.ts";
 
 /** The DI bundle `createBulkImportChats` closes over (assembled at the entry composition root). All ids are

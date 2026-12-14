@@ -1,11 +1,11 @@
 // domain/chat/persistence/message-asset-links — QUERIES ONLY over `message_assets`, the per-(message, asset)
 // link rows. Every read is chat-scoped through the `messages` join: `message_assets` has no chat column.
 
-import { INLINE_REPLY_ORIGIN } from "@orb/contracts/chat";
 import type { Db } from "@orb/db";
 import { messageAssets, messages } from "@orb/db";
 import type { AssetId, ChatId, MessageId } from "@orb/kit/ids";
 import { and, asc, eq, getTableColumns, inArray } from "drizzle-orm";
+import { INLINE_REPLY_ORIGIN } from "../substrate/messages.ts";
 
 const LIMIT_ONE = 1;
 

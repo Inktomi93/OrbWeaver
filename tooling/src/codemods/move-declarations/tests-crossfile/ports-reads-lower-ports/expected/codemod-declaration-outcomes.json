@@ -1,0 +1,7 @@
+[
+  {
+    "row": "packages/server/src/domain/chat/membership.ts:ChatMembership",
+    "outcome": "moved",
+    "detail": ""
+  }
+]

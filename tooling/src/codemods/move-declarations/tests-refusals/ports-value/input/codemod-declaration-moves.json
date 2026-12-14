@@ -1,0 +1,1 @@
+{"moves": [{"row": "packages/server/src/domain/chat/membership.ts:chatSlugLimit", "to": "packages/server/src/ports/chat.ts"}]}

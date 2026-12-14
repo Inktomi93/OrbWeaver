@@ -8,11 +8,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { APNG_MIME, SNIFFED_IMAGE_MIMES } from "@orb/kit/image-sniff";
 import { readOwnKey } from "@orb/kit/objects";
 import { z } from "zod";
-import type { Principal } from "#identity";
 import { pageDirectionShape } from "#rpc";
-
-export type { SeedCharacterGallery, StoreSeedCharacterAvatar, StoreSeedPersonaAvatar } from "./seed-art.ts";
-export type { SeededPlateAsset, StoreSeedPlate } from "./seed-plate.ts";
 
 /** The kinds of binary we content-address. `card` = a character-card PNG (also the avatar); `avatar` =
  *  a persona avatar; `export` = a future generated export (unwired in v1); `generated` = a model-generated
@@ -55,8 +51,6 @@ export const MP4_MIME = "video/mp4";
 export const WEBM_MIME = "video/webm";
 export const WAV_MIME = "audio/wav";
 export const MP3_MIME = "audio/mpeg";
-/** The recording types the store keeps, each verified by its signature: the two every chat wire that takes audio reads. */
-export const STORED_AUDIO_MIMES = [WAV_MIME, MP3_MIME] as const;
 export const PDF_MIME = "application/pdf";
 export const PLAIN_TEXT_MIME = "text/plain";
 
@@ -111,10 +105,6 @@ export function isPictureAsset(asset: { readonly kinds: readonly AssetKind[]; re
   });
 }
 
-/** The kinds `POST /api/assets/upload` serves: each has a client door that uploads it there. Every other kind enters
- *  through its own door (card import, the databank upload, plugin install, the server's own writers). */
-export const ASSET_UPLOAD_KINDS = ["avatar", "gallery", "background", "attachment"] as const satisfies readonly AssetKind[];
-
 /** Why the store refused a file: its bytes are not the type it claims, an image-only kind got bytes that are not an
  *  image, another kind got bytes of a medium it does not render, or it is over the size cap. */
 export const ASSET_UPLOAD_REFUSAL_CODES = {
@@ -124,9 +114,6 @@ export const ASSET_UPLOAD_REFUSAL_CODES = {
   tooLarge: "asset_too_large",
 } as const;
 export type AssetUploadRefusalCode = (typeof ASSET_UPLOAD_REFUSAL_CODES)[keyof typeof ASSET_UPLOAD_REFUSAL_CODES];
-
-/** A stored reference column whose value cannot be measured, so the asset it may hold is not treated as unreferenced. */
-export const ASSET_REFS_UNMEASURABLE_OP_CODE = "asset_refs_unmeasurable";
 
 // The variant kinds `/api/blob/:hash` can produce. `icon` (an omitted `?v=` defaults to it) is the
 //  width-only ladder for round/square avatar chrome. `portrait` is the 2:3 smart-cropped, face-safe
@@ -156,17 +143,6 @@ export function blobIconUrl(hash: string, width: number): string {
   return `${BLOB_ROUTE}/${hash}?w=${width}`;
 }
 
-/** The URL for the `portrait` (2:3 smart-cropped) variant. A sibling to {@link blobUrl}, not an option
- *  bag on it — existing avatar call sites pass a bare hash and must stay untouched. */
-export function blobPortraitUrl(hash: string, width: number): string {
-  return `${BLOB_ROUTE}/${hash}?v=portrait&w=${width}`;
-}
-
-/** The URL for the `banner` (3:1 smart-cropped) variant. */
-export function blobBannerUrl(hash: string, width: number): string {
-  return `${BLOB_ROUTE}/${hash}?v=banner&w=${width}`;
-}
-
 /** The response from `POST /api/assets/upload` — the persisted asset's identity. No `ownerId` on the
  *  wire — the uploader already owns it; the server stamps it from the `Principal`. */
 export interface StoredAsset {
@@ -182,20 +158,6 @@ export interface StoredAsset {
 export const assetIdSchema = typeIdSchema(ID_PREFIX.asset) satisfies z.ZodType<AssetId>;
 /** A `character_…` TypeID — the gallery `subjectCharacterId` association ref. */
 export const characterIdSchema = typeIdSchema(ID_PREFIX.character) satisfies z.ZodType<CharacterId>;
-
-/** The sha-256 hex digest length the CAS emits — 32 bytes, two hex chars each. */
-const CAS_HASH_HEX_LENGTH = 64;
-
-/** Parses {@link StoredAsset} — the client `uploadAsset` helper's response-boundary validator.
- *
- *  The width matches what the producer emits: `infra/storage/cas.ts` always returns a 64-char sha-256 hex.
- *  This is a RESPONSE validator over our own server's reply, not an input boundary — the width buys a louder
- *  failure if the reply ever stops being what the CAS promises, nothing more. */
-export const storedAssetSchema = z.strictObject({
-  assetId: assetIdSchema,
-  hash: z.string().length(CAS_HASH_HEX_LENGTH),
-  created: z.boolean(),
-}) satisfies z.ZodType<StoredAsset>;
 /** The body of a refused `POST /api/assets/upload` (415 wrong contents, 413 over the cap): the reason the
  *  person can act on, worded to follow "Couldn't upload <file>:", and the code the server always sends with it. */
 export const assetUploadRefusalSchema = z.strictObject({ error: z.string().min(1), reason: z.enum(ASSET_UPLOAD_REFUSAL_CODES).optional() });
@@ -220,15 +182,6 @@ export interface AssetListItem {
   readonly uploadedAt: number;
   readonly animated: boolean;
 }
-
-export const assetListItemSchema = z.strictObject({
-  assetId: assetIdSchema,
-  hash: z.string(),
-  kinds: z.array(assetKindSchema).readonly(),
-  mime: z.string(),
-  uploadedAt: z.number(),
-  animated: z.boolean(),
-}) satisfies z.ZodType<AssetListItem>;
 
 /** The keyset position after one owned asset: the previous page's last `(uploadedAt, assetId)`. One object,
  *  because a tRPC infinite query carries exactly one `cursor`. */
@@ -299,21 +252,8 @@ export interface GalleryItemView {
   readonly createdAt: number;
 }
 
-export const galleryItemViewSchema = z.strictObject({
-  galleryItemId: galleryItemIdSchema,
-  hash: z.string(),
-  animated: z.boolean(),
-  createdAt: z.number(),
-}) satisfies z.ZodType<GalleryItemView>;
-
 // A message body stores its images as `asset:<id>` refs, but the blob route is keyed by hash, so the
 // client resolves id → hash to build `blobUrl(hash)`.
-
-/** `resolveBlobRefs` wire params — the asset ids a rendered message body references. Bounded to avoid
- *  an unbounded `IN (…)`. */
-export const resolveBlobRefsParamsSchema = z.strictObject({
-  assetIds: z.array(assetIdSchema).max(ASSET_LIST_LIMIT_MAX),
-});
 
 /** One resolved reference: the `(assetId, hash, mime)` identity slice plus the stored pixel dimensions.
  *  Only the caller's own assets come back; a foreign/gone id is simply absent (no leak). `mime` rides so
@@ -330,19 +270,6 @@ export type AssetBlobRef = Pick<AssetListItem, "assetId" | "hash" | "mime"> & {
   readonly height: number | null;
 };
 
-export const assetBlobRefSchema = assetListItemSchema.pick({ assetId: true, hash: true, mime: true }).extend({
-  width: z.number().nullable(),
-  height: z.number().nullable(),
-}) satisfies z.ZodType<AssetBlobRef>;
-
-/** `resolveChatBlobRefs` wire params — the chat-scoped sibling of {@link resolveBlobRefsParamsSchema}
- *  so a co-participant (not just the owner) can render an inline attachment. The server resolves a pair
- *  only when the asset is structurally referenced in that chat AND both parties are present participants. */
-export const resolveChatBlobRefsParamsSchema = z.strictObject({
-  chatId: typeIdSchema(ID_PREFIX.chat),
-  assetIds: z.array(assetIdSchema).max(ASSET_LIST_LIMIT_MAX),
-});
-
 // ── The `assets-fsck` workload's terminal result: a workload's result shape is authored by the OWNING domain. ──
 
 /** The read-only integrity walk's three fault counts and what it covered — the REPORT is the product of the run.
@@ -355,57 +282,7 @@ export interface FsckReport {
   readonly orphanBlobs: number;
 }
 
-export const fsckReportSchema = z.strictObject({
-  scannedRows: z.number().exactOptional(),
-  scannedBlobs: z.number().exactOptional(),
-  danglingRows: z.number(),
-  corruptBlobs: z.number(),
-  orphanBlobs: z.number(),
-}) satisfies z.ZodType<FsckReport>;
-
 // Shared owner data and injected operations; implementations and authority resolution stay in server domains.
-
-/** Re-own ONE image blob into the recipient's library, returning the RECIPIENT's asset id (or `null` when
- *  the source asset is gone / not the old host's — the copy then lands without that picture rather than not
- *  at all).
- *
- *  A copy CANNOT carry an asset id verbatim: `assets` is per-owner with a `(owner_id, hash)` dedup key
- *  (D21), so a foreign id on the nominee's card is a pointer into a library they cannot read AND a GC root
- *  holding the departed host's blob alive through a row they no longer control. Content-addressing makes the
- *  re-own cheap and idempotent — the same bytes under an owner who already has them resolve to their existing
- *  row rather than a second copy. Injected (assets owns the table); wired at the entry composition root.
- *
- *  TWO CARRIED PICTURES, ONE PORT. The avatar and the card's carried BACKGROUND (`background_override`
- *  `kind:"asset"`) are the same fact on two columns, so both re-own here: copying either by id would land the
- *  exact pointer-into-a-foreign-library this port exists to prevent, and the UPDATE path already refuses it
- *  (`ensureBackgroundOverrideOwned`), so a handoff copy is not the one write that lands a card the owner's own
- *  edit verb would reject. `kind` is the ASSET KIND the re-owned row is stored under, because the two are
- *  genuinely different kinds in the CAS index (a background is not an avatar to the gallery or to any per-kind
- *  read), never a caller-chosen label. */
-export type CopyAssetToOwner = (args: {
-  readonly fromOwnerId: UserId;
-  readonly toOwnerId: UserId;
-  readonly assetId: AssetId;
-  readonly kind: Extract<AssetKind, "avatar" | "background">;
-}) => Promise<AssetId | null>;
-
-/** Resolves an asset id to just its content hash — a hash is not a secret, so this is a bare lookup, never
- *  an existence/ownership oracle. Null for a null id or a gone row. */
-export type ResolveAssetHashOp = (assetId: AssetId | null) => Promise<string | null>;
-
-/** The send-attach trust boundary: given the acting principal's userId + claimed attachment ids, returns
- *  the subset they actually own. The verb rejects a send whose claimed ids aren't all returned. */
-export type FilterOwnedAssetIdsOp = (userId: UserId, assetIds: readonly AssetId[]) => Promise<readonly AssetId[]>;
-
-export type LoadAssetBytes = (assetId: AssetId) => Promise<Uint8Array | undefined>;
-export interface AssetEmbeddingReads {
-  readonly loadAssetOwner: (assetId: AssetId) => Promise<UserId | null>;
-  /** Every kind the asset is used as; `null` when the row is gone. */
-  readonly loadAssetKinds: (assetId: AssetId) => Promise<readonly AssetKind[] | null>;
-  readonly loadAssetMime: (assetId: AssetId) => Promise<string | null>;
-  readonly loadAssetHash: (assetId: AssetId) => Promise<string | null>;
-  readonly loadAssetBytes: LoadAssetBytes;
-}
 
 /** The owner-gated byte read's answer — the CAS bytes + the stored mime of the caller's OWN asset.
  *  Distinct from `loadAssetBytes`' bare `Uint8Array | null` (the un-principal indexer read, D20). */
@@ -413,32 +290,6 @@ export interface OwnedAssetBytes {
   readonly bytes: Uint8Array;
   readonly mime: string;
 }
-
-export interface StoreParams {
-  readonly principal: Principal;
-  /** The raw bytes to content-address. The CAS hashes them; the `hash`/`size` are derived, not supplied. */
-  readonly bytes: Uint8Array;
-  readonly kind: AssetKind;
-  /** The claimed MIME. With `enforceMagic`, verified against the byte signature before reaching CAS. */
-  readonly mime: string;
-  /** Verify the claimed mime against the magic bytes (the upload boundary passes `true`).
-   *  Omitted/`false` for trusted non-HTTP callers (DR rebuild, future import backfill). */
-  readonly enforceMagic?: boolean;
-  /** The hard cap on the byte length accepted into the CAS. Rejected BEFORE the blob is written
-   *  (the store's own belt, over and above the HTTP route's body cap). Omitted = no store-level cap (trusted
-   *  callers whose input is already bounded). The asset-bearing upload/import paths pass it. */
-  readonly maxBytes?: number;
-  /** The cascade depth of the write's author, carried on the `asset.created` the store raises: 0 for a human or
-   *  system write, the child depth for a rule-driven one. Required so a writer that forgets it fails `tsc`. */
-  readonly automationDepth: number;
-}
-export type StoreAsset = (params: StoreParams) => Promise<StoredAsset>;
-/** The avatar-only store the profile importers call: the assets domain implements it, narrowed to the answer they read. */
-export type StoreAvatarAsset = (params: StoreParams & { readonly kind: "avatar" }) => Promise<Pick<StoredAsset, "assetId">>;
-/** The read-only twin of {@link StoreAvatarAsset}'s refusals: whether the store keeps `bytes` as an avatar under its
- *  sniffed image type, with the magic check on and `maxBytes` as the cap, asked without writing. */
-export type AdmitsAvatar = (params: { readonly bytes: Uint8Array; readonly maxBytes: number }) => boolean;
-export type ReadOwnedAssetBytes = (caller: Principal, assetId: AssetId) => Promise<OwnedAssetBytes>;
 
 /** An asset's owner, CAS hash and mime, resolved by row id alone. */
 export interface AssetCasRef {
@@ -449,67 +300,24 @@ export interface AssetCasRef {
   readonly mime: string;
 }
 
-/** Un-principal row lookup; undefined when no such row. */
-export type AssetCasRefByIdOp = (assetId: AssetId) => Promise<AssetCasRef | undefined>;
+export const fsckReportSchema = z.strictObject({
+  scannedRows: z.number().exactOptional(),
+  scannedBlobs: z.number().exactOptional(),
+  danglingRows: z.number(),
+  corruptBlobs: z.number(),
+  orphanBlobs: z.number(),
+}) satisfies z.ZodType<FsckReport>;
 
-/** CAS bytes of an asset by id alone, no owner gate. */
-export type LoadAssetBytesOp = (assetId: AssetId) => Promise<Uint8Array | null>;
+/** The sha-256 hex digest length the CAS emits — 32 bytes, two hex chars each. */
+const CAS_HASH_HEX_LENGTH = 64;
 
-/** Stores generated bytes of one kind under a principal, with the magic-byte check on. */
-export type GeneratedAssetStore = (
-  params: Pick<StoreParams, "principal" | "bytes" | "kind" | "mime"> & { readonly automationDepth: number },
-) => Promise<StoredAsset>;
-
-/** Stores a staged card PNG under its owner, un-principal and without the magic check, and answers its asset id: the
- *  gallery's avatar backfill calls it only for bytes it already proved against the card's recorded import hash. */
-export type StoreStagedCard = (ownerId: UserId, bytes: Uint8Array) => Promise<AssetId>;
-
-/** Joins an owned picture to its owner's gallery under the subject character. */
-export type ImageryGalleryAdd = (owner: Principal, assetId: AssetId, subjectCharacterId: CharacterId) => Promise<void>;
-
-/** Best-effort reap of assets a deleted owner row may have orphaned. */
-export type ReapAssetsOp = (assetIds: readonly AssetId[]) => Promise<void>;
-
-/** Roster-avatar reference check, never a hash-to-owner oracle: the asset's owner only if the hash is an avatar
- *  or attachment the caller may render in a shared chat, and that owner is present and enabled there (the room's
- *  pinned persona's avatar excepted); `undefined` otherwise. */
-export type LoadCoParticipantOwnerOp = (callerId: UserId, hash: string) => Promise<UserId | undefined>;
-
-/** The chat-scoped render resolver: the `(assetId, hash)` pairs among `assetIds` the caller may render in `chatId`
- *  (a structural `message_assets` reference, owner present and enabled, caller present). */
-export type LoadChatAssetRefsOp = (callerId: UserId, chatId: ChatId, assetIds: readonly AssetId[]) => Promise<readonly AssetBlobRef[]>;
-
-/** A render ref beside its asset's owner: the row the chat-scoped render resolver tests against the room. */
-export interface AssetBlobRefHolder {
-  readonly ref: AssetBlobRef;
-  readonly ownerId: UserId;
-}
-
-/** The rows the co-participant gate's hash lookup may answer for, both from the gate's own room read: the present
- *  humans of the caller's rooms, and the avatars of those rooms' pins, whose owners may have left. */
-export interface HashHolderScope {
-  readonly ownerIds: readonly UserId[];
-  readonly assetIds: readonly AssetId[];
-}
-
-/** The assets write for one gallery image a profile import carries: the image stored under the owner (kind `gallery`,
- *  magic-verified, capped) and curated into each character's gallery, idempotent by `(asset, character)`. `created`
- *  counts the gallery rows it added. */
-export type ImportGalleryImage = (args: {
-  readonly principal: Principal;
-  readonly bytes: Uint8Array;
-  readonly mime: string;
-  readonly characterIds: readonly CharacterId[];
-}) => Promise<{ readonly created: number }>;
-
-/** The owner's assets one character's gallery already holds: the gallery-candidate filter of `listOwned` leaves them
- *  out. A read: it writes nothing. A character that is not the owner's holds none. */
-export type GalleryHeldAssetIds = (args: { readonly ownerId: UserId; readonly characterId: CharacterId }) => Promise<readonly AssetId[]>;
-
-/** Which of these content hashes one character's gallery already holds: the key {@link ImportGalleryImage} dedups by.
- *  A read: it writes nothing. A character that is not the owner's holds none. */
-export type HeldGalleryHashes = (args: {
-  readonly ownerId: UserId;
-  readonly characterId: CharacterId;
-  readonly hashes: readonly string[];
-}) => Promise<ReadonlySet<string>>;
+/** Parses {@link StoredAsset} — the client `uploadAsset` helper's response-boundary validator.
+ *
+ *  The width matches what the producer emits: `infra/storage/cas.ts` always returns a 64-char sha-256 hex.
+ *  This is a RESPONSE validator over our own server's reply, not an input boundary — the width buys a louder
+ *  failure if the reply ever stops being what the CAS promises, nothing more. */
+export const storedAssetSchema = z.strictObject({
+  assetId: assetIdSchema,
+  hash: z.string().length(CAS_HASH_HEX_LENGTH),
+  created: z.boolean(),
+}) satisfies z.ZodType<StoredAsset>;

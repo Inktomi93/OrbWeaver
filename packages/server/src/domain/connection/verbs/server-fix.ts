@@ -5,9 +5,10 @@
 // connection already states writes nothing.
 
 import type { ConnectionView } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, withServerFix } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { ConnectionService } from "../contract/service.ts";
+import { withServerFix } from "../substrate/server-fact.ts";
 
 export function createApplyServerFix(verbs: Pick<ConnectionService, "capabilities" | "get" | "update">): ConnectionService["applyServerFix"] {
   return async ({ principal, connectionId, fix, signal }): Promise<ConnectionView> => {

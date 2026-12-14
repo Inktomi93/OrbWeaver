@@ -10,7 +10,7 @@
 import type { MemoryRetrievalMode } from "@orb/contracts/search";
 import { MEMORY_RETRIEVAL_MODES } from "@orb/contracts/search";
 import type { MemoryDefaults, MemoryDefaultsBoundKey, ResolvedMemoryDefaults } from "@orb/contracts/settings";
-import { clampMemoryDefault, DEFAULT_MEMORY_DEFAULTS, MEMORY_DEFAULTS_BOUNDS } from "@orb/contracts/settings";
+import { DEFAULT_MEMORY_DEFAULTS, MEMORY_DEFAULTS_BOUNDS } from "@orb/contracts/settings";
 import { Section, Stack } from "@orb/ui/layout";
 import type { SelectItems } from "@orb/ui/select";
 import { Text } from "@orb/ui/text";
@@ -23,6 +23,7 @@ import { rethrowUnlessTrpcFailure } from "#lib";
 import { useUpdateAppOverrides } from "../hooks/use-admin-mutations.ts";
 import { anyFieldOverridden, draftNumber, isOverridden } from "../lib/app-override-model.ts";
 import { MEMORY_TUNING_SUBCATEGORY } from "../lib/memory-tuning-nav.ts";
+import { clampMemoryDefault } from "../lib/settings.ts";
 import { ADMIN_MEMORY_MIN_MATCH_NAME } from "../lib/user-admin-names.ts";
 import { AdminOverrideField, AdminOverrideResetRow, AdminOverrideSelect, AdminOverrideSwitch } from "./admin-override-field.tsx";
 

@@ -1,6 +1,5 @@
 // The composition root's contract: what a root supplies to build the service graph, and what the graph hands back.
 
-import type { ServerRestartPort } from "@orb/contracts/admin";
 import type {
   ClaimChatOp,
   DetachRpgPointer,
@@ -17,7 +16,6 @@ import type { ExtractorVersions } from "@orb/contracts/extraction";
 import type { AuthModeSource } from "@orb/contracts/identity";
 import type { PortabilityRegistry } from "@orb/contracts/portability";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { ImportCardScripts } from "@orb/contracts/regex";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import type { ChatSendAsk, InferenceDeps, InferenceRuntime, Resolved, WireCaptureControl } from "@orb/inference";
@@ -52,6 +50,8 @@ import type { SecretBox } from "#infra/crypto";
 import type { ScopedEgress, ScopedEgressOptions } from "#infra/network";
 import type { PluginHostSeamDeps } from "#infra/plugin-host";
 import type { BackgroundWork } from "#infra/tasks";
+import type { ServerRestartPort } from "#src/ports/admin.needs.ts";
+import type { ImportCardScripts } from "#src/ports/regex.ts";
 import type { ServiceJobs } from "#transport/jobs";
 import type { ContextForRequest, LiveBuses, Services, SocketRegistry } from "#transport/trpc";
 import type { createMultiHumanCapability } from "../auth/index.ts";

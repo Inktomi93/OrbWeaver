@@ -12,10 +12,12 @@
 // projection/patch walks `USER_PROSE_SLOT_IDS` (never the reverse mapping — nothing needs name → id).
 
 import type { ProseOverride, ProseOverrides, ProseSlotId } from "@orb/contracts/prose";
-import { PROSE_SLOTS, proseOverBy, USER_PROSE_SLOT_IDS } from "@orb/contracts/prose";
+import { PROSE_SLOTS } from "@orb/contracts/prose";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
+import { proseOverBy } from "#lib";
 import type { ConfigSubcategory } from "#state";
 import { configSubcategory } from "#state";
+import { USER_PROSE_SLOT_IDS } from "./prose.ts";
 
 export const PROSE_SETTINGS_SUBCATEGORY: ConfigSubcategory = configSubcategory(CONFIG_CATALOG["chat-behavior"], "prose");
 

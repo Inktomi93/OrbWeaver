@@ -3,9 +3,7 @@
 // store, its TTL and its summary cap stay in that one home.
 
 import type { EmitAutomationEvent, SuggestionCardDetail } from "@orb/contracts/automation";
-import { AUTOMATION_SUGGESTION_SUMMARY_MAX } from "@orb/contracts/automation";
 import type { PluginSuggestedAct } from "@orb/contracts/plugin";
-import { summarizePluginAct } from "@orb/contracts/plugin";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { ChatId, PluginId, UserId } from "@orb/kit/ids";
@@ -13,6 +11,8 @@ import type { Clock } from "@orb/kit/time";
 import type { SuggestionStore } from "../contract/ops.ts";
 import type { NewSuggestionId } from "../contract/suggestion-id.ts";
 import { loadMembershipInstance } from "../persistence/ask-standing.ts";
+import { AUTOMATION_SUGGESTION_SUMMARY_MAX } from "../substrate/index.ts";
+import { summarizePluginAct } from "../substrate/suggestion.ts";
 import { AUTOMATION_SUGGESTION_TTL_MS } from "../substrate/suggestions.ts";
 
 /** Build the PLUGIN-origin raiser — the seam `domain/plugin` is wired to at compose (it declares the type;

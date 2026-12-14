@@ -5,6 +5,7 @@
 export type { TagAssemblyContext, TagService } from "./contract/service.ts";
 
 export { createTagService } from "./service.ts";
+export { attachTagInputSchema, detachTagInputSchema } from "./substrate/index.ts";
 export { createReadAttachedEntity } from "./verbs/attached-reader.ts";
 export { createTagLibraryExport } from "./verbs/export.ts";
 export { createTagLibraryImport } from "./verbs/import.ts";

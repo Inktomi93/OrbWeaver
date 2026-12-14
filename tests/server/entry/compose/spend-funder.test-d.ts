@@ -4,17 +4,11 @@
 // connection for a funder takes the brand, never a Principal, so a stored-id resolver Principal cannot reach it.
 import type { RoomRunAs } from "@orb/contracts/chat";
 import type { CreateFromTextParams } from "@orb/contracts/databank";
-import type {
-  CardTextStoreInput,
-  DocumentChunkStoreInput,
-  MemoryEmbedSpace,
-  PreviewTargetMoveOp,
-  ResolveEmbeddingConnectionOp,
-} from "@orb/contracts/embeddings";
+import type { DocumentChunkStoreInput, MemoryEmbedSpace } from "@orb/contracts/embeddings";
 import type { admitFunder, ownFunderOf, Principal } from "@orb/contracts/identity";
 import type { PluginDocumentReads } from "@orb/contracts/plugin";
 import type { RoleClientsFor } from "@orb/contracts/role-clients";
-import type { CorpusParams, DocumentSearchParams, MemoryQueryOptions, SimilarCharactersParams } from "@orb/contracts/search";
+import type { CorpusParams, DocumentSearchParams, MemoryQueryOptions } from "@orb/contracts/search";
 import type { requireWorkloadFunder, WorkloadRunContext } from "@orb/contracts/workloads";
 import type { AdmittedFunder, ConsentingHostId, UserId, VerifiedUserId } from "@orb/kit/ids";
 import { brandedId, createIdSource } from "@orb/kit/ids";
@@ -28,6 +22,10 @@ import type { PluginHostOps } from "@orb/server/domain/plugin";
 import type { createResolveStructuredBinding } from "@orb/server/domain/refinery";
 import { expectTypeOf, test } from "vitest";
 import type { createBuddyService } from "#server/domain/buddy/index.ts";
+import type { PreviewTargetMoveOp } from "#server/ports/connection.needs.ts";
+import type { ResolveEmbeddingConnectionOp } from "#server/ports/embeddings.needs.ts";
+import type { CardTextStoreInput } from "#server/ports/embeddings.ts";
+import type { SimilarCharactersParams } from "#server/ports/search.ts";
 
 type RoleClientsFunder = Parameters<RoleClientsFor<AbortSignal>>[0];
 type EncoderResolveOwner = Parameters<ResolveEmbeddingConnectionOp<unknown, AbortSignal>>[0];

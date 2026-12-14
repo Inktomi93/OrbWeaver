@@ -4,9 +4,8 @@
 // The review is the production refinery surface over a real server's session, and each decision goes through the server's own verb.
 // The review's own geometry holds at desktop, in a narrow pane at enlarged text and on a phone with touch at enlarged text: the before and
 // after panels are tinted and draw no box inside the result, and the open field's chip and verbs stay inside their block.
-import { testId } from "@orb/client/lib";
+import { DEFAULT_APPEARANCE_SETTINGS, testId } from "@orb/client/lib";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { readSurfaceDesignAudit } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";

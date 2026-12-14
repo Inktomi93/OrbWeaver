@@ -98,7 +98,7 @@ import { ATTRIBUTE_FILTER, DATASET, libraryNames, PLATFORM, PLAYWRIGHT, PLAYWRIG
 import { holds, meets, nameCount, selects } from "./patterns.ts";
 import { BARE_VARIANT_READ, DATA, NOT_SOURCE, SELECTOR_READ, SHEETS, VARIANT_READ } from "./selectors.ts";
 import { literalValues, productReader, testSource } from "./state.ts";
-import type { LensVisitor } from "./walk.ts";
+import type { LensVisitor, WalkRun } from "./walk.ts";
 import { LensWalk } from "./walk.ts";
 
 /** The DOM-hook buckets, in report order. */
@@ -219,6 +219,9 @@ interface Site {
   readonly value: readonly string[] | Expression | null;
 }
 
+/** The held-name passes, each a phase the heartbeat names. */
+export const HELD_PASSES = { names: "held-names", testIds: "held-test-ids", typed: "typed-values", filters: "held-filters" } as const;
+
 /** The kinds of held-name ask: a selector template, a test-id lookup, a script's name, a site's name, and the value a
  *  `data-testid` write holds. */
 export const ASK_KINDS = ["selector-template", "test-id-lookup", "script-name", "site-name", "test-id-value"] as const;
@@ -287,8 +290,8 @@ export interface CollectedHooks {
 
 /** The hook sites of every program file, kept on the one walk of the merged program; the sheets and pages are read, and
  *  the held names followed, once the walk is done. */
-export const DOM_WALK = new LensWalk((world): LensVisitor<CollectedHooks> => {
-  const hooks = new Hooks(world);
+export const DOM_WALK = new LensWalk((world, run): LensVisitor<CollectedHooks> => {
+  const hooks = new Hooks(world, run);
   return { enter: (file) => hooks.fileVisit(file), done: () => settleHooks(world.root, hooks) };
 });
 
@@ -376,9 +379,11 @@ class Hooks {
   readonly #whole: { readonly node: StringLiteral | NoSubstitutionTemplateLiteral; readonly at: string; readonly world: World }[] = [];
 
   readonly #held: HeldTexts;
+  readonly #run: WalkRun;
 
-  constructor(world: NativeWorld) {
+  constructor(world: NativeWorld, run: WalkRun) {
     this.#world = world;
+    this.#run = run;
     this.#names = libraryNames(world);
     this.#held = new HeldTexts(world);
   }
@@ -708,12 +713,12 @@ class Hooks {
       ...this.#scriptNames.map(({ node }) => node),
       ...this.#sites.flatMap((site) => (typeof site.name === "string" ? [] : [site.name])),
     ];
-    const answers = world.batch(asks.map((node) => this.#held.texts(node)));
+    const answers = this.#run.watched(HELD_PASSES.names, () => world.batch(asks.map((node) => this.#held.texts(node))));
     const textsOf = new Map<Expression, Texts>(asks.map((node, at) => [node, answers[at] ?? null]));
     const values = this.#sites.flatMap((site) => (isExpression(site.value) ? [{ value: site.value, testId: site.write && namesTestId(site, textsOf) }] : []));
     const held = values.filter(({ testId }) => testId).map(({ value }) => value);
     const typed = values.filter(({ testId }) => !testId).map(({ value }) => value);
-    const heldValues = world.batch(held.map((node) => this.#held.texts(node)));
+    const heldValues = this.#run.watched(HELD_PASSES.testIds, () => world.batch(held.map((node) => this.#held.texts(node))));
     for (const [at, node] of held.entries()) {
       textsOf.set(node, heldValues[at] ?? null);
     }
@@ -744,7 +749,7 @@ class Hooks {
   #readTyped(typed: readonly Expression[], textsOf: Map<Expression, Texts>): void {
     const world = this.#world;
     const values = world.batch(typed.map((node) => typedTexts(world, node)));
-    world.batch(typed.map((node) => this.#held.reachValue(node)));
+    this.#run.watched(HELD_PASSES.typed, () => world.batch(typed.map((node) => this.#held.reachValue(node))));
     for (const [at, node] of typed.entries()) {
       textsOf.set(node, values[at] ?? null);
     }
@@ -833,7 +838,7 @@ class Hooks {
   }
 
   #filterSites(): void {
-    const filters = this.#world.batch(this.#filterReads.map(({ node }) => this.#held.elements(node)));
+    const filters = this.#run.watched(HELD_PASSES.filters, () => this.#world.batch(this.#filterReads.map(({ node }) => this.#held.elements(node))));
     for (const [index, { node, at, world: reader }] of this.#filterReads.entries()) {
       const names = filters[index] ?? null;
       if (names === null) {
@@ -1146,7 +1151,7 @@ function codeFiles(dir: string): readonly string[] {
   return files;
 }
 
-// The names among `names` some installed dependency's own code writes, and how many of its files were read. A
+// The names among `names` some installed dependency's own code writes, and how many code files the dependencies list. A
 // dependency writes a name only as a whole token: a whole string (an attribute call's argument, a JSX key, a class), a
 // whole class in a class string, or a `dataset` member. A name inside a longer word is no spelling of it.
 function dependencySpelled(root: string, names: readonly string[]): { readonly spelled: ReadonlySet<string>; readonly files: number } {

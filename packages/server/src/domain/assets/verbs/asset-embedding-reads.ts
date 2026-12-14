@@ -1,4 +1,4 @@
-import type { AssetEmbeddingReads } from "@orb/contracts/assets";
+import type { AssetEmbeddingReads } from "#src/ports/assets.ts";
 import type { AssetsService } from "../contract/service.ts";
 
 /** Bind the stored CAS facts and absent-row byte contract consumed by trusted embedding work. */

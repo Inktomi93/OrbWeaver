@@ -1,14 +1,15 @@
-// Which named types in a shape packages/contracts cannot hold, by where each is declared. Contracts reaches kit, zod,
-// the standard library and the repository's ambient declarations. A server type is domain data that moves with the
-// shape; a platform global, an `@orb/db` or an `@orb/inference` type is a runtime type that stays with its owner.
+// Which named types in a shape a shared home cannot hold, by where each is declared. The shared homes are contracts and
+// the server ports tier (D367), which reach kit, zod, the standard library, the repository's ambient declarations and
+// each other. A server domain type is domain data that moves with the shape; a platform global, an `@orb/db` or an
+// `@orb/inference` type is a runtime type that stays with its owner.
 import { basename } from "node:path";
 import ts from "typescript";
 import type { LibrarySources } from "../library-source.ts";
 import { DRIZZLE_PACKAGE } from "../library-source.ts";
 import { posixPath } from "../syntax.ts";
 
-// The workspace packages and the libraries contracts reaches; of the standard library, every file but the DOM's.
-const CONTRACTS_REACH = /\/packages\/(?:contracts|kit)\/src\//u;
+// The workspace files and the libraries a shared home reaches; of the standard library, every file but the DOM's.
+const CONTRACTS_REACH = /\/packages\/(?:contracts|kit)\/src\/|\/packages\/server\/src\/ports\//u;
 const REACHED_LIBRARIES: ReadonlySet<string> = new Set(["zod", "@total-typescript/ts-reset"]);
 const DOM_LIBRARY = /^lib\.dom\b/u;
 const FOREIGN_HOMES = [

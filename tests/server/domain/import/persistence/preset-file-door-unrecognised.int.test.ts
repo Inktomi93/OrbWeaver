@@ -2,8 +2,10 @@
 // @subject packages/contracts/src/preset/index.ts
 // A file of another shape is refused by the Presets page door as not recognized, and the refusal names the exports the
 // import reads. A file the reader claimed and could not store is refused for its own reason, with no such list.
-import { PRESET_IMPORT_ACCEPTS, tryImportStChatCompletionPreset } from "@orb/contracts/preset";
+
+import { tryImportStChatCompletionPreset } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
+import { PRESET_IMPORT_ACCEPTS } from "#server/domain/preset/substrate/portability.ts";
 import { harness } from "./_st-tree-door.ts";
 
 const FILE_NAME = "Other.json";

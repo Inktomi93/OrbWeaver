@@ -1,15 +1,5 @@
-import type { BulkImportChatsOp } from "@orb/contracts/chat";
-import type { ImportAttachedDocument } from "@orb/contracts/databank";
 import type { BulkImportPersonas } from "@orb/contracts/persona";
 import type { PortabilityRegistry } from "@orb/contracts/portability";
-import type {
-  ExportRegexScripts,
-  ImportCardScripts,
-  ImportGlobalScripts,
-  ImportPresetScripts,
-  ImportRegexScript,
-  PlanPresetScripts,
-} from "@orb/contracts/regex";
 import type { ImportRpgGame } from "@orb/contracts/rpg";
 import { ASSET_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
 import type { AttachOwnedBooksByName, ImportStandaloneLorebooks, ImportWorldInfoPort } from "@orb/contracts/world-info";
@@ -69,6 +59,16 @@ import type { WorkloadService } from "#domain/workloads";
 import type { WorldInfoExportAssemblyContext } from "#domain/world-info";
 import type { Logger } from "#foundation/observability";
 import { createOperatorImportPort, createStagedImportPort, extractZip, readStagedManifest, stageDirectory, writeImportReportFile } from "#infra/storage";
+import type { BulkImportChatsOp } from "#src/ports/chat.ts";
+import type { ImportAttachedDocument } from "#src/ports/databank.ts";
+import type {
+  ExportRegexScripts,
+  ImportCardScripts,
+  ImportGlobalScripts,
+  ImportPresetScripts,
+  ImportRegexScript,
+  PlanPresetScripts,
+} from "#src/ports/regex.ts";
 import type { LiveBuses } from "#transport/trpc";
 import { minter } from "../contract/minter.ts";
 import { runProfileDirImport } from "../import/index.ts";

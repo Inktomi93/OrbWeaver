@@ -9,9 +9,10 @@
 import { spawn } from "node:child_process";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { PluginCapability, PluginManifest, PluginTrialCall } from "@orb/contracts/plugin";
-import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginCardStateKey, pluginManifestSchema } from "@orb/contracts/plugin";
+import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, makePluginBundle } from "@orb/testkit/node/composed";
+import { pluginCardStateKey } from "#server/domain/character/substrate/registrations.ts";
 
 const NET_HOST = "trial.example.test";
 const PAGE_URL = `https://${NET_HOST}/page`;

@@ -3,13 +3,14 @@
 // The over-cap run inflates and stages about a gibibyte before it refuses, so this suite saturates host disk.
 // @subject packages/server/src/entry/http/import-tree-zip.ts
 
-import { profileZipRefusalSchema, ST_SETTINGS_FILE, TREE_DRY_RUN_FIELD, TREE_DRY_RUN_VALUE } from "@orb/contracts/import";
+import { ST_SETTINGS_FILE, TREE_DRY_RUN_FIELD, TREE_DRY_RUN_VALUE } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { strToU8, zipSync } from "fflate";
+import { profileZipRefusalSchema } from "#contracts/import/profile-zip.ts";
 import { CSRF_HEADERS } from "../../../entry/http/_body-limit-inputs.ts";
 import { harness, settings, stagedEntries } from "./_st-tree-door.ts";
 

@@ -3,10 +3,10 @@
 import type { ChoiceBlockSpec, PromptConfig, UserIntent, UserMacroSpec } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
-import { composeProse } from "@orb/contracts/prose";
 import type { ChatId, PresetId, UserId } from "@orb/kit/ids";
 import type { MemoryConfig } from "../contract/memory.ts";
 import type { ChatRoomInputDeps, ChatRoomInputs } from "../contract/room-inputs.ts";
+import { composeProse } from "../substrate/index.ts";
 
 /** Resolve turn configuration without replacing a failed foreign read with a default. */
 

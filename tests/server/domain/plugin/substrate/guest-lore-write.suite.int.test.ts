@@ -4,7 +4,7 @@
 // @subject packages/server/src/domain/plugin/substrate/bridge.ts
 
 import { spawn } from "node:child_process";
-import { PLUGIN_LORE_ENTRIES_PER_BOOK_MAX, PluginSuggestedError } from "@orb/contracts/plugin";
+import { PluginSuggestedError } from "@orb/contracts/plugin";
 import type { WorldBookId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { expect, test } from "@orb/testkit/node";
@@ -21,6 +21,7 @@ import {
   seedChatInvite,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { PLUGIN_LORE_ENTRIES_PER_BOOK_MAX } from "#server/domain/plugin/substrate/host-v1.ts";
 import { bridgeRequest, createPluginProcessEdge, hasOperation } from "../../../infra/plugin-host/process-runtime.fixtures.ts";
 import { wireOf, wireText } from "../../chat/scenario-physical.ts";
 

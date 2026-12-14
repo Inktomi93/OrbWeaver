@@ -11,12 +11,12 @@
 // sums either — both reads here honour that boundary, as
 // heatmap/momentum/latency/rebuild do.
 
-import type { CharacterEconomics, CharacterModelEconomics } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import { characters, messages, messageVariants } from "@orb/db";
 import { ownerChatIds } from "@orb/db/query";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { and, eq, sql } from "drizzle-orm";
+import type { CharacterEconomics, CharacterModelEconomics } from "#src/ports/discovery.needs.ts";
 import type { SelectedCostMaps } from "../contract/cost-samples.ts";
 import { aggregateTokenProvenance, recordedTokens } from "../substrate/rates.ts";
 import { costOfSamples, createSelectedCostAccumulator, modelCostKey } from "../substrate/selected-cost-samples.ts";

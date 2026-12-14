@@ -1,4 +1,4 @@
-import type { SimilarCharactersOp } from "@orb/contracts/search";
+import type { SimilarCharactersOp } from "#src/ports/search.ts";
 
 export interface DossierSearchDeps {
   readonly similarCharacters: SimilarCharactersOp<AbortSignal>;

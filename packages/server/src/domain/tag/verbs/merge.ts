@@ -2,12 +2,12 @@
 // all five junctions to the target (character junction keeps the strongest status), then deletes the
 // source tag in one atomic batch. A self-merge is a coded DomainOperationError, checked before the owner loads.
 
-import { TAG_REFUSAL_CODE } from "@orb/contracts/tag";
 import { DomainOperationError } from "@orb/kit/errors";
 import { TagNotFoundError } from "../contract/errors.ts";
 import type { MergeTagsParams } from "../contract/params.ts";
 import type { TagContext, TagService } from "../contract/service.ts";
 import { loadOwnedTag, mergeTagBatch } from "../persistence/queries.ts";
+import { TAG_REFUSAL_CODE } from "../substrate/index.ts";
 
 export function createMerge(ctx: TagContext): TagService["mergeTags"] {
   return async (params: MergeTagsParams) => {

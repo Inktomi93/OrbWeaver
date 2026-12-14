@@ -28,6 +28,7 @@ const OWNERS = {
     "  cancel: (input: RevokeInput, signal: AbortSignal) => Promise<void>;",
     "  resolve: (input: RevokeInput) => Promise<ResolveOutcome>;",
     "  drop: (input: DropInput, signal: AbortSignal) => Promise<void>;",
+    "  expire: (input: ExpireInput, signal: AbortSignal) => Promise<void>;",
     "  statement: (id: string) => StatementToken;",
     "  revokeAllForUserStatement: (id: string) => StatementToken;",
     "  register: (spec: RegisterSpec) => void;",
@@ -37,9 +38,11 @@ const OWNERS = {
     "export interface DropInput { readonly token: string; }",
     'import type { RevokeInput } from "../../../../../contracts/src/sessions.ts";',
     'import type { ResolveOutcome } from "../../../../../inference/src/resolve.ts";',
+    'import type { ExpireInput } from "../../../ports/sessions.ts";',
     "export declare const sessions: SessionsService;",
   ].join("\n"),
   "packages/contracts/src/sessions.ts": "export interface RevokeInput { readonly token: string; }",
+  "packages/server/src/ports/sessions.ts": "export interface ExpireInput { readonly token: string; }",
   "packages/db/src/wiring.ts": "export interface StatementToken { readonly sql: string; }",
   "packages/inference/src/resolve.ts": "export interface ResolveOutcome { readonly ok: boolean; }",
   "packages/contracts/src/rooms.ts": [
@@ -189,6 +192,13 @@ test.for([
     file: CROSS,
     source:
       'import { sessions } from "../../sessions/contract/service.ts";\nimport type { RevokeInput } from "../../../../../contracts/src/sessions.ts";\ninterface Port { readonly cancel: (input: RevokeInput, signal: AbortSignal) => Promise<void>; }\nexport const port: Port = sessions;',
+    findings: [],
+  },
+  {
+    name: "a split cross-domain signature: ports-tier data and a platform global",
+    file: CROSS,
+    source:
+      'import { sessions } from "../../sessions/contract/service.ts";\nimport type { ExpireInput } from "../../../ports/sessions.ts";\ninterface Port { readonly expire: (input: ExpireInput, signal: AbortSignal) => Promise<void>; }\nexport const port: Port = sessions;',
     findings: [],
   },
   {

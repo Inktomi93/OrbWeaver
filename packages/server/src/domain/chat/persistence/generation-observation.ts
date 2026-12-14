@@ -1,6 +1,6 @@
 // Completed paid facts exist under retained chat/source parents until one atomic canon transfer removes them.
 
-import type { GenerationObservationParent, RetainedChatAccountingScope } from "@orb/contracts/chat";
+import type { RetainedChatAccountingScope } from "@orb/contracts/chat";
 import { parseVariantMetadata } from "@orb/contracts/chat";
 import { generationUsageLegSchema, projectGenerationUsage, storedGenerationUsageLegSchema } from "@orb/contracts/inference";
 import { generationObservationSpendDelta } from "@orb/contracts/stats";
@@ -10,6 +10,7 @@ import { batchMany, batchStmt } from "@orb/db/query";
 import { GenerationObservationPersistenceError } from "@orb/inference";
 import type { SQL } from "drizzle-orm";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import type { GenerationObservationParent } from "#src/ports/chat.needs.ts";
 import type { RetainedCanonContext } from "../contract/accounting-context.ts";
 import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "../contract/errors.ts";
 import type {

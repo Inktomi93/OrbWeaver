@@ -19,8 +19,8 @@
 // active group — a later user click can never re-fire a stale jump (#549's rule).
 
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
-import { isConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { PluginId } from "@orb/kit/ids";
+import { isConfigGroupId } from "#lib";
 import { clearConfigFocus } from "./config-focus-store.ts";
 import { openConfigGroup } from "./config-group-open-store.ts";
 import { clearCollectionSelection, useCollectionSelection } from "./config-selection-store.ts";

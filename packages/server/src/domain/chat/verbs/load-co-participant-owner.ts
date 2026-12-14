@@ -11,10 +11,10 @@
 // made here, against the holders. Nothing takes a first row: a hash can sit under several owners (CAS dedup is per
 // owner), and a first row whose owner is out of the consent set must not hide a later one that is in it.
 
-import type { LoadCoParticipantOwnerOp } from "@orb/contracts/assets";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { AssetId, ChatId, PersonaId, UserId } from "@orb/kit/ids";
+import type { LoadCoParticipantOwnerOp } from "#src/ports/assets.needs.ts";
 import type { ChatContext } from "../contract/context.ts";
 import type { RoomArtReads } from "../contract/room-art-reads.ts";
 import type { CallerRoomSeat } from "../persistence/co-participant-assets.ts";

@@ -9,7 +9,6 @@
 // The runtime joins two turns that send the same document on the same key while its upload runs. Two runtimes over one
 // db can still both pay, so both charges land; the later id is dropped by the primary key, and both name the same parse.
 
-import type { RecordLedgerSpend } from "@orb/contracts/stats";
 import { documentUploads } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchMany, batchStmt } from "@orb/db/query";
@@ -18,6 +17,7 @@ import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";
 import type { DocumentUploadStore } from "@orb/inference";
 import type { Clock } from "@orb/kit/time";
 import { and, eq } from "drizzle-orm";
+import type { RecordLedgerSpend } from "#src/ports/spend.ts";
 import { capturedCredentialExecution } from "../substrate/execution-witness.ts";
 import { insertUploadHoldingMaterial } from "./queries.ts";
 

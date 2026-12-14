@@ -323,7 +323,3 @@ export const CHAT_PROSE_SLOTS = {
     fires: "The `react` tool's model-facing description, on every turn the room's characters-can-react toggle resolves on.",
   },
 } as const satisfies Readonly<Record<ProseSlotIdUnder<"chat">, ProseSlotDef>>;
-
-/** The `react` tool's registered description — the slot's SHIPPED default, resolved at module load (the
- *  `IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION` posture: compose-time registration has no user in scope). */
-export const CHAT_REACT_TOOL_DESCRIPTION = CHAT_PROSE_SLOTS["chat.tool.reactDescription"].text;

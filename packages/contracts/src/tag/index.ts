@@ -6,7 +6,6 @@
 
 import type { CharacterId, TagId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { tagMatchKey } from "@orb/kit/tag";
 import { z } from "zod";
 
 const NAME_MIN_LENGTH = 1;
@@ -15,7 +14,6 @@ const NAME_MAX_LENGTH = 200;
 /** The five taggable entity types — each backed by its own per-type FK junction table. */
 export const TAG_TARGET_TYPES = ["character", "chat", "worldBook", "persona", "preset"] as const;
 export type TagTargetType = (typeof TAG_TARGET_TYPES)[number];
-const tagTargetTypeSchema = z.enum(TAG_TARGET_TYPES) satisfies z.ZodType<TagTargetType>;
 
 /** Tag provenance (display-only axis). `manual` = user-typed · `auto` = corpus tag-suggest distillation ·
  *  `card` = adopted from a character card's tag field. Not semantic facets — that's `discovery`'s concern. */
@@ -44,12 +42,6 @@ export type TagStatus = z.infer<typeof tagStatusSchema>;
 /** Tags the default-card seeder stamps on its own card; suggesting them back to the reader is noise, so
  *  neither the suggestion inbox nor the per-tag pending counts include them. */
 export const INTERNAL_SEED_TAG_NAMES = ["assistant", "default", "utility"] as const;
-
-const INTERNAL_SEED_TAG_KEYS: ReadonlySet<string> = new Set(INTERNAL_SEED_TAG_NAMES);
-
-export function isInternalSeedTagName(name: string): boolean {
-  return INTERNAL_SEED_TAG_KEYS.has(tagMatchKey(name));
-}
 
 export const createTagSchema = z.strictObject({
   name: z.string().min(NAME_MIN_LENGTH).max(NAME_MAX_LENGTH),
@@ -128,14 +120,14 @@ export interface TagFilterVocabularyEntry {
   characters: number;
 }
 
-const characterTagTargetSchema = z.strictObject({ targetType: z.literal("character"), targetId: typeIdSchema(ID_PREFIX.character) });
-const chatTagTargetSchema = z.strictObject({ targetType: z.literal("chat"), targetId: typeIdSchema(ID_PREFIX.chat) });
-const worldBookTagTargetSchema = z.strictObject({ targetType: z.literal("worldBook"), targetId: typeIdSchema(ID_PREFIX.worldBook) });
-const personaTagTargetSchema = z.strictObject({ targetType: z.literal("persona"), targetId: typeIdSchema(ID_PREFIX.persona) });
-const presetTagTargetSchema = z.strictObject({ targetType: z.literal("preset"), targetId: typeIdSchema(ID_PREFIX.preset) });
+export const characterTagTargetSchema = z.strictObject({ targetType: z.literal("character"), targetId: typeIdSchema(ID_PREFIX.character) });
+export const chatTagTargetSchema = z.strictObject({ targetType: z.literal("chat"), targetId: typeIdSchema(ID_PREFIX.chat) });
+export const worldBookTagTargetSchema = z.strictObject({ targetType: z.literal("worldBook"), targetId: typeIdSchema(ID_PREFIX.worldBook) });
+export const personaTagTargetSchema = z.strictObject({ targetType: z.literal("persona"), targetId: typeIdSchema(ID_PREFIX.persona) });
+export const presetTagTargetSchema = z.strictObject({ targetType: z.literal("preset"), targetId: typeIdSchema(ID_PREFIX.preset) });
 
 // The target kind selects the only entity-id prefix admitted at the wire boundary.
-const tagTargetRefSchema = z.discriminatedUnion("targetType", [
+export const tagTargetRefSchema = z.discriminatedUnion("targetType", [
   characterTagTargetSchema,
   chatTagTargetSchema,
   worldBookTagTargetSchema,
@@ -147,12 +139,6 @@ const tagTargetRefSchema = z.discriminatedUnion("targetType", [
 export type TagTargetRef = Readonly<z.infer<typeof tagTargetRefSchema>>;
 
 export type TagAttachedEntity = TagTargetRef & { readonly name: string };
-
-export const attachTagInputSchema = tagTargetRefSchema.and(z.strictObject({ tagId: typeIdSchema(ID_PREFIX.tag), status: tagStatusSchema.optional() }));
-export const detachTagInputSchema = tagTargetRefSchema.and(z.strictObject({ tagId: typeIdSchema(ID_PREFIX.tag) }));
-
-/** Reach is a bounded preview; totals remain in the adopted usage rollup. */
-export const TAG_REACH_PREVIEW_LIMIT = 20;
 export interface TagReachView {
   readonly entities: readonly TagAttachedEntity[];
   readonly hasMore: boolean;
@@ -209,10 +195,6 @@ export const tagReachViewSchema = z.strictObject({
   hasMore: z.boolean(),
 }) satisfies z.ZodType<TagReachView>;
 
-export const tagReachInputSchema = z.strictObject({ tagId: typeIdSchema(ID_PREFIX.tag), targetType: tagTargetTypeSchema });
-
-export const pendingTagSuggestionsInputSchema = z.strictObject({ characterId: typeIdSchema(ID_PREFIX.character).optional() }).optional();
-
 /** The internal resolve-or-create-by-name card-tag attach. Deliberately not an acting-principal shape: it
  *  carries the already-resolved `ownerId` directly, because the caller has already owner-verified the
  *  character. */
@@ -231,30 +213,13 @@ export interface AttachCardTagByNameParams {
 /** Resolve-or-create the owner's tag by name, then attach it to the character, idempotently. */
 export type AttachCardTagByNameOp = (params: AttachCardTagByNameParams) => Promise<boolean>;
 
-/** The seed path's narrowed attach: ownership and name only, so a seeded card can never set the tag's source or status. */
-export type AttachSeedCardTag = (params: Pick<AttachCardTagByNameParams, "ownerId" | "characterId" | "tagName">) => ReturnType<AttachCardTagByNameOp>;
-
 /** The one tag write the profile import and the seed paths reach. */
 export interface ImportTagPort {
   readonly attachCardTagByName: AttachCardTagByNameOp;
 }
 
-/** `importTagLibrary` — the outcome of restoring a tag-library file. `created` is how many were NEWLY minted into the
- *  owner's namespace (the rest deduped against existing tags — the import merges, idempotently). */
-export interface TagLibraryImportResult {
-  readonly created: number;
-}
+const tagTargetTypeSchema = z.enum(TAG_TARGET_TYPES) satisfies z.ZodType<TagTargetType>;
 
-/** Detaches a tag by name from one owned character; returns whether anything was detached (idempotent). */
-export type DetachCardTagOp = (args: { readonly ownerId: UserId; readonly characterId: CharacterId; readonly tagName: string }) => Promise<boolean>;
+export const tagReachInputSchema = z.strictObject({ tagId: typeIdSchema(ID_PREFIX.tag), targetType: tagTargetTypeSchema });
 
-/** Why a tag write was refused: a blank name, a merge into itself, an order that is not the whole set, an unreadable
- *  library file, or a write that found no row after it. */
-export const TAG_REFUSAL_CODE = {
-  insertFailed: "tag_insert_failed",
-  libraryUnparseable: "tag_library_unparseable",
-  mergeSelf: "tag_merge_self",
-  nameEmpty: "tag_name_empty",
-  orderNotPermutation: "tag_order_not_permutation",
-  resolveFailed: "tag_resolve_failed",
-} as const;
+export const pendingTagSuggestionsInputSchema = z.strictObject({ characterId: typeIdSchema(ID_PREFIX.character).optional() }).optional();

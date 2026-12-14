@@ -6,11 +6,11 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ParticipantView, RenderPolicy, RenderPolicySource } from "@orb/contracts/chat";
-import { renderPolicyOverrideForStep } from "@orb/contracts/chat";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { CharacterId, ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, seedChatInvite } from "@orb/testkit/node/composed";
+import { renderPolicyOverrideForStep } from "#contracts/chat/roster.ts";
 
 interface SeatRender {
   readonly characterId: ParticipantView["characterId"];

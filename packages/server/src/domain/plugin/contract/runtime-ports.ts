@@ -1,12 +1,12 @@
-import type { StoreAsset } from "@orb/contracts/assets";
 import type { PluginCardDataHit, PluginCardDataLookup, PluginCardDataRead, PluginCardDataTarget, PluginCardDataWrite } from "@orb/contracts/character";
 import type { RequestTurnOp } from "@orb/contracts/chat";
-import type { CreateDocumentFromText } from "@orb/contracts/databank";
-import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { GeneratePicture } from "@orb/contracts/imagery";
-import type { ExecutePluginSuggestion, PluginManifest } from "@orb/contracts/plugin";
+import type { PluginManifest } from "@orb/contracts/plugin";
 import type { Db } from "@orb/db";
 import type { Clock } from "@orb/kit/time";
+import type { ResolveHostPrincipalOp, StoreAsset } from "#src/ports/assets.ts";
+import type { ExecutePluginSuggestion } from "#src/ports/automation.needs.ts";
+import type { CreateDocumentFromText } from "#src/ports/databank.ts";
 import type { PluginHostOps } from "./ops.ts";
 import type { PluginContext } from "./service.ts";
 

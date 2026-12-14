@@ -8,8 +8,6 @@
 
 import type {
   ActivityBucket,
-  CharacterEconomicsOp,
-  CharacterModelEconomicsOp,
   CharacterStatsView,
   EmbeddingCallRow,
   LatencyScope,
@@ -25,6 +23,7 @@ import type {
 } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
 import type { CharacterId, UserId } from "@orb/kit/ids";
+import type { CharacterEconomicsOp, CharacterModelEconomicsOp } from "#src/ports/discovery.needs.ts";
 import type { ByModelOpts, EmbeddingCallsOpts, LeaderboardOpts, PersonaUsageOpts, TimeseriesOpts } from "./params.ts";
 
 /** Rebuild the rollups from canon: one owner's when `ownerId` is given, else every owner's. */

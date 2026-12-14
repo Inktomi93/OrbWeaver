@@ -6,13 +6,13 @@
 // SENTENCE rather than swallowed: a command surface that silently does nothing teaches a person the feature is
 // broken, and the sentence names the affordance that lists what they have.
 
-import { coercePluginCommandArgs } from "@orb/contracts/plugin";
 import type { ReactElement } from "react";
 import { useEffect } from "react";
 import type { SlashCommandMountProps } from "#lib";
 import { notify } from "#lib";
 import { usePluginCommandRunner, usePluginCommands } from "../hooks/use-plugin-commands.ts";
 import { parseCommandArgInputs, parsePluginArgContext, parsePluginCommand, pluginCommandArgOffers } from "../lib/plugin-command-dispatch.ts";
+import { coercePluginCommandArgs } from "../lib/ui.ts";
 
 /** The copy for a line that named no command. */
 const INCOMPLETE = "Use /plugin <plugin> <command>. Jump to… lists what you have.";

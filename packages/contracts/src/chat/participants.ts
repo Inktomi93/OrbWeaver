@@ -18,22 +18,9 @@ import { z } from "zod";
 export const PARTICIPANT_KINDS = KIT_PARTICIPANT_KINDS;
 export const participantKindSchema = z.enum(PARTICIPANT_KINDS) satisfies z.ZodType<ParticipantKind>;
 
-// `kind` carries TWO facts: the identity table (userId vs characterId) AND who DRIVES the seat.
-// `AI_DRIVEN_KINDS` splits out the DRIVE axis (the seats arbitration schedules/voices); `USER_BACKED_KINDS`
-// is the column shape that FKs `users`. A kind added to the tuple must be placed on both axes here.
-const AI_DRIVEN_KINDS = ["character"] as const satisfies readonly ParticipantKind[];
-const USER_BACKED_KINDS = ["human"] as const satisfies readonly ParticipantKind[];
-export const isAiDriven = (k: ParticipantKind): boolean => (AI_DRIVEN_KINDS as readonly ParticipantKind[]).includes(k);
-export const isUserBacked = (k: ParticipantKind): boolean => (USER_BACKED_KINDS as readonly ParticipantKind[]).includes(k);
-
 /** The identity of ONE AI-driven speaker (D60). A `character` FKs `characters.id` */
 export interface SpeakerRef {
   readonly characterId: CharacterId;
-}
-
-/** The stable string key for a {@link SpeakerRef}. */
-export function speakerKey(ref: SpeakerRef): string {
-  return `c:${ref.characterId}`;
 }
 
 // The tuple is `@orb/kit/message-role`; the WIRE schema lives HERE. Every role
@@ -63,12 +50,6 @@ export const messageRoleSchema = z.enum(MESSAGE_ROLES) satisfies z.ZodType<Messa
 // group character: that identity keeps the `__group__` memory scoping, the attribution chrome and the
 // host-owned mint. Kind is purpose; attribution remains voice.
 export const MESSAGE_KINDS = KIT_MESSAGE_KINDS;
-/** Schema twin of {@link MESSAGE_KINDS}, which drives the `messages.kind` enum + CHECK. */
-export const messageKindSchema = z.enum(MESSAGE_KINDS) satisfies z.ZodType<MessageKind>;
-
-/** The DB/wire default: every writer that does not deliberately declare a purpose mints `standard`. One home
- *  so the column default, the read-seam floor and a test factory can never spell three different defaults. */
-export const DEFAULT_MESSAGE_KIND: MessageKind = "standard";
 
 /** Whether a row's body is voiced through the NARRATOR grammar (one generation speaking all the seated characters) —
  *  the OUTER gate on the plain-`Name:` half of the speaker-span parse: in any other kind a row is one
@@ -123,10 +104,6 @@ export const MESSAGE_KIND_POLICY: Readonly<Record<MessageKind, MessageKindPolicy
   comment: { prompt: "never", memory: "exclude" },
 };
 
-/** The kinds a memory build ingests — DERIVED from {@link MESSAGE_KIND_POLICY}, never re-spelled, so the
- *  policy row is the only place the answer lives (the memory canon load reads this). */
-export const MEMORY_INGEST_KINDS: readonly MessageKind[] = MESSAGE_KINDS.filter((k) => MESSAGE_KIND_POLICY[k].memory === "ingest");
-
 // Whether each prompt arm puts a row in the prompt. A mapped record over the arms, so a new arm fails tsc here until it
 // says; `system-channel` is delivered like `conversation`, so it is a different label, not a drop.
 const PROMPT_ARM_ENTERS = { conversation: true, "system-channel": true, never: false } as const satisfies Record<MessageKindPolicy["prompt"], boolean>;
@@ -134,3 +111,10 @@ const PROMPT_ARM_ENTERS = { conversation: true, "system-channel": true, never: f
 /** The kinds a prompt carries, derived from {@link MESSAGE_KIND_POLICY}: the prompt build drops every other kind, and
  *  the transcript's display depth counts only these, so a depth-scoped script counts the rows the model sees. */
 export const PROMPT_KINDS: readonly MessageKind[] = MESSAGE_KINDS.filter((k) => PROMPT_ARM_ENTERS[MESSAGE_KIND_POLICY[k].prompt]);
+
+/** Schema twin of {@link MESSAGE_KINDS}, which drives the `messages.kind` enum + CHECK. */
+export const messageKindSchema = z.enum(MESSAGE_KINDS) satisfies z.ZodType<MessageKind>;
+
+/** The DB/wire default: every writer that does not deliberately declare a purpose mints `standard`. One home
+ *  so the column default, the read-seam floor and a test factory can never spell three different defaults. */
+export const DEFAULT_MESSAGE_KIND: MessageKind = "standard";

@@ -74,15 +74,11 @@ export function spacePatchFieldsOf<Field extends string>(effects: Readonly<Recor
   ];
 }
 
-/** The connection fields whose patch can move an owner's vector space: a write naming one asks the rebuild preview
- *  first, runs in the owner's write queue and settles the space it may have moved. */
-export const SPACE_PATCH_FIELDS = spacePatchFieldsOf(CONNECTION_RESOLUTION_EFFECT);
-
 type ResolvingField = {
   [Field in keyof typeof CONNECTION_RESOLUTION_EFFECT]: (typeof CONNECTION_RESOLUTION_EFFECT)[Field] extends "resolves" ? Field : never;
 }[keyof typeof CONNECTION_RESOLUTION_EFFECT];
 
-/** A field whose patch can move an owner's vector space: a member of {@link SPACE_PATCH_FIELDS}. */
+/** A field whose patch can move an owner's vector space: a member of `SPACE_PATCH_FIELDS` in `packages/server/src/domain/connection/substrate/embed-space.ts`. */
 export type SpacePatchField = SpaceIdentityField | ResolvingField;
 
 const PRINTABLE_ASCII = /^[\x21-\x7e]+$/u;
@@ -126,7 +122,7 @@ const connectionDraftObjectSchema = strictTwin(
 export interface ConnectionDraft extends z.infer<typeof connectionDraftObjectSchema> {}
 export const connectionDraftSchema: z.ZodType<ConnectionDraft> = connectionDraftObjectSchema;
 
-const KEY_NEEDS = ["required", "optional", "none"] as const;
+export const KEY_NEEDS = ["required", "optional", "none"] as const;
 /** Whether the provider takes a key: `required` for a hosted key or token, `optional` for a user's own server, `none`
  *  for an in-process runtime. */
 export type KeyNeed = (typeof KEY_NEEDS)[number];
@@ -148,18 +144,6 @@ export type ConnectionDraftCheck =
       readonly keyNeed: KeyNeed;
     }
   | { readonly admitted: false; readonly issues: readonly string[] };
-
-/** The wire form of {@link ConnectionDraftCheck}: what a host-rendered card reads. */
-export const connectionDraftCheckSchema = z.discriminatedUnion("admitted", [
-  z.strictObject({
-    admitted: z.literal(true),
-    draft: connectionDraftSchema,
-    providerLabel: z.string(),
-    endpoint: z.string().nullable(),
-    keyNeed: z.enum(KEY_NEEDS),
-  }),
-  z.strictObject({ admitted: z.literal(false), issues: z.array(z.string()).readonly() }),
-]) satisfies z.ZodType<ConnectionDraftCheck>;
 
 /** One provider an agent may draft a connection on, with no per-user state. */
 export interface AgentProviderEntry {
@@ -185,10 +169,4 @@ export interface AgentConnectionEntry {
   readonly model: ModelId;
   /** The base URL's scheme, host and port only, or `null` when the provider fixes it. */
   readonly origin: string | null;
-}
-
-/** What an agent may read of the connection catalog: the providers its user may use, and the user's connections. */
-export interface AgentConnectionCatalog {
-  readonly providers: readonly AgentProviderEntry[];
-  readonly connections: readonly AgentConnectionEntry[];
 }

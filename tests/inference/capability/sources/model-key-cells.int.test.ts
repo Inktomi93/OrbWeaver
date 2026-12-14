@@ -4,8 +4,9 @@
 // the id a request sends or the embedding space tag, so a fold can never move a vector space (`docs/law/inference-model-facts-detail.md`, "Decisions").
 // Model ids: each case names the matrix row it reads, so earlier-generation and shut-down ids stay beside the current ones; moving a case to the newest id would read a different row.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
-import { embedDtypeOf, embedSpaceOf, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
+import { embedDtypeOf, OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
+import { embedSpaceOf } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";

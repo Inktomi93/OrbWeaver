@@ -24,19 +24,11 @@
 // preview and the send it describes ask with one value and no caller assembles the needs by hand.
 
 import type { ChatApi, ResolvedWarning, StructuredVehicle } from "@orb/contracts/inference";
-import {
-  acceptsAssistantPrefill,
-  acceptsHistorySystemRows,
-  acceptsImageInput,
-  acceptsMidConversationSystem,
-  acceptsTurnScopedSystem,
-  bindsThinkingToPrefix,
-  coEmitsProseWithTools,
-  WARNING_CODE,
-} from "@orb/contracts/inference";
+import { acceptsHistorySystemRows, acceptsMidConversationSystem, WARNING_CODE } from "@orb/contracts/inference";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { projectJsonSchema, projectToolInput } from "@orb/kit/json-schema";
 import { z } from "zod";
+import { acceptsAssistantPrefill } from "../capability/index.ts";
 import type { ChatHistoryMessage, ChatTool, ChatTurnTask, TranscriptChatRequest } from "../contract/chat.ts";
 import { carriesHistory, holdsTranscript } from "../contract/chat.ts";
 import { SIDE_GEN_POSTURE } from "../contract/chat-posture.ts";
@@ -48,11 +40,13 @@ import type { ToolListing, TurnAsk, TurnAskFamily, TurnNeeds, TurnPrefill, TurnR
 import { mintTurnRoute } from "../contract/turn-route.ts";
 import type { SentIntent } from "../contract/words.ts";
 import { composeRefusalReason, prefillFitFor } from "../plan/compose.ts";
+import { acceptsTurnScopedSystem, bindsThinkingToPrefix } from "../plan/reads.ts";
 import { structuredTargetOf } from "../plan/target.ts";
 import { autoRouteOf, composedTurnOf, selectChatRequest } from "../route/index.ts";
 import type { AttachmentVerdict } from "./attachment-fit.ts";
 import { attachableTypesOf, attachmentVerdictOf } from "./attachment-fit.ts";
 import { carriesOfferedTools, FORCED_TOOL_CHOICE, forcedRoundConnection } from "./chat-rounds.ts";
+import { acceptsImageInput, coEmitsProseWithTools } from "./reads.ts";
 import { sideGenReach } from "./side-gen.ts";
 
 type RouteReach = (route: OfferedRoute) => boolean;

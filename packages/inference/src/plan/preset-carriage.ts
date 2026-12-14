@@ -9,11 +9,12 @@
 import type { AxesCarriage, AxisCarriage, CachePolicyContext, ComposeAxis, GenerationCapability, SamplerKnob } from "@orb/contracts/inference";
 import { COMPOSE_AXES, SAMPLER_MEANINGS } from "@orb/contracts/inference";
 import type { CapabilityKnob, ControlCarriage, ControlOffer, PresetCarriage, SamplerServerOffer, UserIntent } from "@orb/contracts/preset";
-import { byCapabilityKnob, carrierOf, controlOfferOf, isSamplerControl, statesKnob } from "@orb/contracts/preset";
+import { byCapabilityKnob, controlOfferOf, isSamplerControl, statesKnob } from "@orb/contracts/preset";
 import type { AxisRefusalNote, AxisReport, PresetAxesReport } from "../contract/compose.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { generationOf, routesOf, statedOnConnection } from "../contract/resolved.ts";
 import { presetAxesOf } from "./compose.ts";
+import { carrierOf } from "./controls.ts";
 import { knobRides, samplerKeysOf } from "./sampling.ts";
 import { slopWithoutNames, wordRowOf } from "./words.ts";
 

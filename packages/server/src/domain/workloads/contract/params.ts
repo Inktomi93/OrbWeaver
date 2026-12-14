@@ -1,6 +1,7 @@
 import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
-import type { StartWorkloadInput, StartWorkloadParams, WorkloadKind, WorkloadStatus } from "@orb/contracts/workloads";
+import type { StartWorkloadInput, WorkloadKind, WorkloadStatus } from "@orb/contracts/workloads";
 import type { UserId, WorkloadId } from "@orb/kit/ids";
+import type { StartWorkloadParams } from "#src/ports/workloads.ts";
 
 // domain/workloads/contract/params — verb argument + result shapes. Every verb carries
 // caller: Principal | null — the authorization subject the verb gates on. null = a trusted

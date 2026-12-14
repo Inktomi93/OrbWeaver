@@ -6,7 +6,7 @@
 // (policy `client-backend-types-only-through-trpc`, policy `client-no-backend-runtime`).
 
 import { CSRF_HEADER } from "@orb/contracts/identity";
-import { TRPC_BATCH_MAX_ITEMS, TRPC_BATCH_MAX_URL_LENGTH } from "@orb/contracts/rpc";
+import { TRPC_BATCH_MAX_ITEMS } from "@orb/contracts/rpc";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId } from "@orb/kit/ids";
 import type { AppRouter } from "@orb/server";
@@ -15,7 +15,7 @@ import type { HTTPLinkOptions, TRPCClient, TRPCClientErrorLike } from "@trpc/cli
 import { createTRPCClient, httpBatchLink, httpLink, httpSubscriptionLink, loggerLink, routerType, splitLink } from "@trpc/client";
 import type { inferInput, inferOutput, TRPCOptionsProxy, TRPCQueryKey, TRPCQueryOptionsResult } from "@trpc/tanstack-react-query";
 import { createTRPCContext, createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
-import { formatTrpcOp, IS_DEV, refusalOfAnswer } from "#lib";
+import { formatTrpcOp, IS_DEV, refusalOfAnswer, TRPC_BATCH_MAX_URL_LENGTH } from "#lib";
 import { PostEventSource } from "./stream/post-event-source.ts";
 
 declare module "@trpc/client" {

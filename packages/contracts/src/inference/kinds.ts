@@ -8,6 +8,3 @@ import { z } from "zod";
 const MODEL_KINDS = ["generation", "embedding", "rerank"] as const;
 export type ModelKind = (typeof MODEL_KINDS)[number];
 export const modelKindSchema = z.enum(MODEL_KINDS) satisfies z.ZodType<ModelKind>;
-
-/** The kind a row whose model no evidence describes is read as. */
-export const DEFAULT_MODEL_KIND: ModelKind = "generation";

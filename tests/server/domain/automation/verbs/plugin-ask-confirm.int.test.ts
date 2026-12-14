@@ -5,7 +5,7 @@
 
 import { spawn } from "node:child_process";
 import type { AutomationBusEvent } from "@orb/contracts/automation";
-import { AUTOMATION_SUGGESTION_REFUSAL_CODE, AUTOMATION_SUGGESTION_SUMMARY_MAX } from "@orb/contracts/automation";
+import { AUTOMATION_SUGGESTION_REFUSAL_CODE } from "@orb/contracts/automation";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { GUIDED_STEER_INPUT_MAX } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
@@ -28,6 +28,7 @@ import {
   seedCorpusConnections,
 } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
+import { AUTOMATION_SUGGESTION_SUMMARY_MAX } from "#server/domain/automation/substrate/index.ts";
 
 const ASK_OPS = {
   turn: "(h, room) => h.chat.requestTurn(room, {})",

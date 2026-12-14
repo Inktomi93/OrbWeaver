@@ -31,7 +31,6 @@ import {
   RERANK_REQUEST,
   requirementMet,
   routeBodyTransportSchema,
-  SPACE_PATCH_FIELDS,
   settableWindowMax,
   taskDef,
   wireRequirementGaps,
@@ -47,6 +46,7 @@ import { RERANK_PATH_NAME, RERANK_REQUEST_NAME } from "#src/lib/endpoint-feature
 import { grouped } from "#src/lib/fact-format.ts";
 import type { RouteDeclared } from "#src/lib/fact-types.ts";
 import { factRowId } from "#src/lib/fact-types.ts";
+import { SPACE_PATCH_FIELDS } from "./connection-draft.ts";
 import { ENDPOINT_QUIRKS_LABEL, GUARDED_FIELD_NAMES } from "./credentials-names.ts";
 import { fieldText, parsePastedObject } from "./pasted-fields.ts";
 

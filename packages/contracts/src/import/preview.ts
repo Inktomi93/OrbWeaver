@@ -159,7 +159,7 @@ const importPreviewListSchema = z.strictObject({
 });
 export type ImportPreviewList = z.infer<typeof importPreviewListSchema>;
 
-function countedOf(items: readonly ImportPreviewItem[]): Omit<ImportPreviewCounts, "uncompared"> & { readonly total: number } {
+export function countedOf(items: readonly ImportPreviewItem[]): Omit<ImportPreviewCounts, "uncompared"> & { readonly total: number } {
   const inLibrary = items.filter((item) => item.reuse === "library").length;
   const repeat = items.filter((item) => item.reuse === "upload").length;
   return {
@@ -236,6 +236,10 @@ export const importKindCountsSchema = z.strictObject({
 }) satisfies z.ZodType<Readonly<Record<ImportPreviewKind, number>>>;
 export type ImportKindCounts = z.infer<typeof importKindCountsSchema>;
 
+export function isReused(item: ImportPreviewItem): boolean {
+  return item.reuse !== undefined;
+}
+
 /** The distinct listed items of every list, first sight winning. */
 function distinct<T>(lists: readonly { readonly items: readonly T[] }[], identity: (item: T) => string): T[] {
   const seen = new Map<string, T>();
@@ -253,10 +257,6 @@ function skippedOf(lists: readonly ImportPreview["skipped"][]): ImportPreview["s
   const items = distinct(lists, (item) => `${item.sourceDigest}\n${item.reason}`);
   const unlisted = lists.reduce((sum, list) => sum + list.total - list.items.length, 0);
   return { total: items.length + unlisted, items: items.slice(0, IMPORT_PREVIEW_LIST_MAX) };
-}
-
-function isReused(item: ImportPreviewItem): boolean {
-  return item.reuse !== undefined;
 }
 
 /** An item the run writes nothing for because an earlier item of the merged list holds every one of its identities:

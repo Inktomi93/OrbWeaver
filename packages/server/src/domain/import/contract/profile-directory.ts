@@ -1,16 +1,19 @@
-import type { AdmitsAvatar, HeldGalleryHashes, ImportGalleryImage, StoreAvatarAsset, StoredAsset, StoreParams } from "@orb/contracts/assets";
-import type { BulkImportChatsOp, FindImportedChatHashes } from "@orb/contracts/chat";
-import type { HeldDocumentHashes, ImportAttachedDocument } from "@orb/contracts/databank";
+import type { StoredAsset } from "@orb/contracts/assets";
 import type { Principal } from "@orb/contracts/identity";
 import type { ImportAnswer, ImportFsPort, PersonaCollisionChoices } from "@orb/contracts/import";
 import type { BulkImportPersonas } from "@orb/contracts/persona";
 import type { ImportPresets } from "@orb/contracts/preset";
-import type { ImportCardScripts, ImportGlobalScripts, ImportPresetScripts, PlanPresetScripts, ScriptPlan } from "@orb/contracts/regex";
-import type { ImportedAppearance, ImportedAppearanceOutcome, ImportThemes, NewBackgroundEntryId, OwnedBackgroundHashes } from "@orb/contracts/settings";
+import type { ImportedAppearance, ImportedAppearanceOutcome, ImportThemes, OwnedBackgroundHashes } from "@orb/contracts/settings";
 import type { AttachCardTagByNameOp } from "@orb/contracts/tag";
 import type { AttachOwnedBooksByName, ImportStandaloneLorebooks, ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { AdmittedFunder, UserId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
+import type { AdmitsAvatar, ImportGalleryImage, StoreAvatarAsset, StoreParams } from "#src/ports/assets.ts";
+import type { BulkImportChatsOp, FindImportedChatHashes } from "#src/ports/chat.ts";
+import type { HeldDocumentHashes, ImportAttachedDocument } from "#src/ports/databank.ts";
+import type { HeldGalleryHashes } from "#src/ports/gallery.ts";
+import type { ImportCardScripts, ImportGlobalScripts, ImportPresetScripts, PlanPresetScripts, ScriptPlan } from "#src/ports/regex.ts";
+import type { NewBackgroundEntryId } from "#src/ports/settings.ts";
 import type { ImportContextWiring } from "./build-context.ts";
 import type {
   CollectedBackground,

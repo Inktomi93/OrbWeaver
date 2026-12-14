@@ -1,23 +1,15 @@
 // Workload service and runner contracts. Cross-feature capabilities arrive through injected operations.
 
-import type { IsAdmin, IsOwner, RequireOwner } from "@orb/contracts/admin";
 import type { Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
-import type {
-  CancelWorkloadResult,
-  ModelCallEstimate,
-  PurgeOwnerWorkloadsOp,
-  StartWorkloadOp,
-  WorkloadLane,
-  WorkloadRef,
-  WorkloadRowAnyKind,
-  WorkloadRunnableRow,
-} from "@orb/contracts/workloads";
+import type { CancelWorkloadResult, ModelCallEstimate, WorkloadLane, WorkloadRef, WorkloadRowAnyKind, WorkloadRunnableRow } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { UserId, WorkloadId, WorkloadScheduleId } from "@orb/kit/ids";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
 import type { AuditEntry, Logger, TraceRing } from "#foundation/observability";
+import type { IsAdmin, IsOwner, RequireOwner } from "#src/ports/guards.ts";
+import type { PurgeOwnerWorkloadsOp, StartWorkloadOp } from "#src/ports/workloads.ts";
 import type { WorkloadContributions } from "./contribution.ts";
 import type {
   CancelWorkloadParams,

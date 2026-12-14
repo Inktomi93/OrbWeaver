@@ -19,11 +19,11 @@ import {
   promptConfigWriteSchema,
   resolveEffectivePresetInputSchema,
 } from "@orb/contracts/preset";
-import { regexScriptIdsInputSchema } from "@orb/contracts/regex";
 import { IMPORT_FILE_TEXT_MAX_CHARS } from "@orb/contracts/uploads";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
+import { regexScriptIdsInputSchema } from "#domain/regex";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 // The upload bound for one preset file is `IMPORT_FILE_TEXT_MAX_CHARS.preset`, shared with the client's pre-send check.

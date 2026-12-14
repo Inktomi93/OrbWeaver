@@ -3,7 +3,6 @@
 // from the effective-config cache settings is built over, read live on every call.
 
 import type { ResolveUserEnabled } from "@orb/contracts/identity";
-import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import type { IdSource } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -16,6 +15,7 @@ import { createGalleryHeldAssetIds } from "#domain/gallery";
 import { createLoadPersonaAvatars } from "#domain/persona";
 import type { ImageAdapter } from "#infra/image";
 import type { Cas, VariantCache } from "#infra/storage";
+import type { MaterializeBackgroundOp } from "#src/ports/settings.needs.ts";
 import { minter } from "../contract/minter.ts";
 
 export interface AssetsComposeDeps {

@@ -5,13 +5,13 @@
 // @subject packages/server/src/domain/rpg/tools/rounds/resync.ts
 
 import { providerIdSchema } from "@orb/contracts/inference";
-import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import { auditLogs } from "@orb/db";
 import { ProviderError, toChatRequest } from "@orb/inference";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect } from "@orb/testkit/node";
 import { TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
 import { and, eq } from "drizzle-orm";
+import { RPG_NO_CHANGES_TOOL } from "#server/domain/rpg/substrate/extraction.ts";
 import { RPG_STATE_CHANGES_FIELD } from "#server/domain/rpg/substrate/structured-round.ts";
 import { fundingConnection, test } from "../verbs/runtime-funding.fixtures.ts";
 

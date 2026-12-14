@@ -37,7 +37,7 @@
 
 import { isUtf8 } from "node:buffer";
 
-import { BUDDY_PLUGIN_ITEM, isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
+import { isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginBundleReview, PluginView } from "@orb/contracts/plugin";
 import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
@@ -84,6 +84,7 @@ import { requireCallerAgent } from "../substrate/agent.ts";
 import { isBundleEntry, manifestIdentityOf, manifestNameOf, storedBundle, zipBundle } from "../substrate/bundle.ts";
 import { throwIfCancelled } from "../substrate/cancellation.ts";
 import { filesDigest, forkHistory } from "../substrate/fork.ts";
+import { BUDDY_PLUGIN_ITEM } from "../substrate/index.ts";
 import { applyItem, approvalRefused, cardBuilders, cardOf, holdsInstallOf, humanReach, requireKindGrants } from "../substrate/proposals.ts";
 import { blobHash, sameFiles } from "../substrate/workspace.ts";
 

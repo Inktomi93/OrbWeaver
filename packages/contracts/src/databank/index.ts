@@ -10,13 +10,12 @@
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import type { ChunkParams } from "@orb/kit/chunk";
-import type { AdmittedFunder, CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, ChatId, DocumentId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import type { Principal } from "#identity";
 import { pageDirectionShape } from "#rpc";
 import type { VisibleRoomRef } from "../chat/visible-rooms.ts";
-import { visibleRoomRefSchema } from "../chat/visible-rooms.ts";
 
 /** A passage of a document a chat turn retrieved: the document and the chunk's span in its extracted text, end exclusive. */
 export interface DatabankPassage {
@@ -25,13 +24,6 @@ export interface DatabankPassage {
   readonly charStart: number;
   readonly charEnd: number;
 }
-
-export const databankPassageSchema = z.strictObject({
-  documentId: typeIdSchema(ID_PREFIX.document),
-  documentName: z.string(),
-  charStart: z.int().nonnegative(),
-  charEnd: z.int().nonnegative(),
-}) satisfies z.ZodType<DatabankPassage>;
 
 /** The provenance of a databank document. ONE canonical tuple (§7.5): the db
  *  `documents.origin` enum column derives from it, and the tRPC wire builds its `z.enum` from the same
@@ -55,17 +47,6 @@ export type ScraperKind = z.infer<typeof scraperKindSchema>;
 /** The branded `documents.id` schema (strict TypeID — validates the `document_…` prefix at a boundary). */
 export const documentIdSchema = typeIdSchema(ID_PREFIX.document) satisfies z.ZodType<DocumentId>;
 
-/** The page `databank.list` serves when a caller names no `limit` — the verb's default, promoted here
- *  because the CLIENT has to know it too. A surface that summarizes the returned rows ("46 documents")
- *  is reporting a PAGE, and it can only say so honestly ("100+ documents") if it can tell a full page from
- *  a whole bank. Two spellings of this number would make that "+" a lie the day
- *  either moved.
- *
- *  It is the default page for a caller that pages ONCE and summarizes (the home tile, the list band's
- *  count). The LIBRARY pane pages properly — `UserSettings.library.pageSize` per page, `cursor` for the
- *  rest — so it is not bounded by this number. */
-export const DATABANK_LIST_DEFAULT_LIMIT = 100;
-
 // ── the ingest PHASE axis (a WIRE lens) ──────────────────────────────────────────────────────────────────
 // The phase a document's ingest is in. It is DERIVED, never stamped — there is no status column:
 // `empty` = extracted to nothing · `indexing` = canon but no chunks yet ·
@@ -87,8 +68,6 @@ export const INGEST_PHASES = ["empty", "indexing", "embedding", "ready", "stalle
  *  not resolve). The `satisfies` below is a ONE-WAY assignability check; exact equality holds because the schema and this
  *  type both derive from `INGEST_PHASES`. */
 export type IngestPhase = (typeof INGEST_PHASES)[number];
-
-const ingestPhaseSchema = z.enum(INGEST_PHASES) satisfies z.ZodType<IngestPhase>;
 
 /** A document still in an IN-FLIGHT phase this long after its last write reads as a STUCK job. Derived from
  *  `updatedAt` because there is no status column: a live ingest bumps `updatedAt` as chunks land, so a frozen
@@ -129,7 +108,7 @@ export interface BankHealthView {
 //  millisecond, which a bulk import produces by the dozen). `id` breaks the tie, so no row is served twice
 //  and none is skipped. An OFFSET would do neither: it re-counts from the top of a list whose head moves
 //  every time an ingest bumps a row's `updatedAt` (the `character.list` keyset precedent).
-const documentListCursorSchema = z.strictObject({
+export const documentListCursorSchema = z.strictObject({
   updatedAt: z.int(),
   id: documentIdSchema,
 });
@@ -203,33 +182,6 @@ export type DocumentView = z.infer<typeof documentViewSchema>;
 /** The phases the chunk and embed counts alone decide, with no clock. */
 export type CountedIngestPhase = Exclude<IngestPhase, "stalled">;
 
-/** The phase a document's counts put it in: `empty` = extracted to nothing (checked first, so it is never
- *  "queued"), `indexing` = canon but no chunks yet, `embedding` = chunks exist that are not all embedded, `ready`
- *  = every chunk embedded. The server's `phase` lens spells this arithmetic as SQL predicates and cites it. */
-export function countedIngestPhase(doc: Pick<DocumentView, "charCount" | "chunkCount" | "embeddedCount">): CountedIngestPhase {
-  if (doc.charCount === 0) {
-    return "empty";
-  }
-  if (doc.chunkCount === 0) {
-    return "indexing";
-  }
-  if (doc.embeddedCount < doc.chunkCount) {
-    return "embedding";
-  }
-  return "ready";
-}
-
-/** Which counted phases are still working, so a frozen `updatedAt` can mean a stuck job rather than a finished one. */
-const IN_FLIGHT_PHASES: Readonly<Record<CountedIngestPhase, boolean>> = { empty: false, indexing: true, embedding: true, ready: false };
-
-/** The phase a surface renders. `stalled` is not a fifth arithmetic outcome: it is an in-flight phase whose
- *  `updatedAt` stopped moving ({@link STALE_INGEST_MS}), the only signal a schema with no status column can give
- *  that a job is never coming back. `now` is injected so no caller reads an ambient clock. */
-export function ingestPhase(doc: Pick<DocumentView, "charCount" | "chunkCount" | "embeddedCount" | "updatedAt">, now: number): IngestPhase {
-  const counted = countedIngestPhase(doc);
-  return IN_FLIGHT_PHASES[counted] && now - doc.updatedAt >= STALE_INGEST_MS ? "stalled" : counted;
-}
-
 // ── host per-document visibility override (D85 — the membership-widened chat scope's governance knob) ─────
 // The chat-scope retrieval union spans every present member's ATTACHED documents (D85).
 // Widening is default-ON, and the HOST retains an optional per-DOCUMENT override to
@@ -260,13 +212,6 @@ export type ChatDocumentVisibility = z.infer<typeof chatDocumentVisibilitySchema
 export const DOCUMENT_SCOPE_SOURCES = ["global", "chat", "character"] as const;
 
 export type DocumentScopeSource = (typeof DOCUMENT_SCOPE_SOURCES)[number];
-
-/** An explicit ingestion consent. Omitted by legacy/internal producers means private, never global. */
-export const documentDestinationSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("global") }),
-  z.strictObject({ kind: z.literal("character"), characterId: typeIdSchema(ID_PREFIX.character) }),
-  z.strictObject({ kind: z.literal("chat"), chatId: typeIdSchema(ID_PREFIX.chat) }),
-]) satisfies z.ZodType<DocumentDestination>;
 export type DocumentDestination = {
   readonly global: { readonly kind: "global" };
   readonly character: { readonly kind: "character"; readonly characterId: CharacterId };
@@ -419,22 +364,6 @@ export const documentDetailViewSchema = documentViewSchema
     ({ extractedText, ...view }): DocumentDetailView => ({ ...view, ...(extractedText === undefined ? {} : { extractedText }) }),
   ) satisfies z.ZodType<DocumentDetailView>;
 
-const documentCharacterRefSchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.character),
-  name: z.string(),
-}) satisfies z.ZodType<DocumentCharacterRef>;
-
-export const documentAttachmentsViewSchema = z.strictObject({
-  global: z.boolean(),
-  chats: z.array(visibleRoomRefSchema).readonly(),
-  characters: z.array(documentCharacterRefSchema).readonly(),
-}) satisfies z.ZodType<DocumentAttachmentsView>;
-
-export const activeChatDocumentViewSchema = documentViewSchema.extend({
-  hidden: z.boolean(),
-  sources: z.array(z.enum(DOCUMENT_SCOPE_SOURCES)).readonly(),
-}) satisfies z.ZodType<ActiveChatDocumentView>;
-
 export const uploadResultSchema = z
   .strictObject({
     document: documentViewSchema,
@@ -456,6 +385,30 @@ export const listDocumentsResultSchema = z.strictObject({
   totalCount: z.number(),
 }) satisfies z.ZodType<ListDocumentsResult>;
 
+export interface CreateFromTextParams {
+  readonly principal: Principal;
+  /** The owner's account as its lane proved it enabled: the duplicate answer reads the owner's live embed space. */
+  readonly funder: AdmittedFunder;
+  readonly destination?: DocumentDestination | undefined;
+  readonly name: string;
+  /** origin 'text' (SillyTavern's Notepad) — no bytes, no extraction; `extractedText` IS the canon. */
+  readonly text: string;
+}
+
+/** Maximum authored document name and name-search length. */
+export const DATABANK_NAME_MAX = 500;
+/** How many documents Home's tile shows: four, not the library's eight, because the half-span tile also carries a health
+ *  line. The tile's first-boot `skeletonRows` is this count plus that line. Homed here so the test corpus captures the
+ *  page the client asks for. */
+export const HOME_RECENT_DOCUMENTS_LIMIT = 4;
+
+/** Where an imported document is active: everywhere, with these characters, in these rooms. Empty is the library alone. */
+export interface ImportedDocumentScopes {
+  readonly global: boolean;
+  readonly characterIds: readonly CharacterId[];
+  readonly chatIds: readonly ChatId[];
+}
+
 export const ingestRunResultSchema = z.strictObject({
   documents: z.number(),
   chunksUpserted: z.number(),
@@ -467,33 +420,10 @@ export const ingestRunResultSchema = z.strictObject({
   failed: z.array(z.strictObject({ documentId: documentIdSchema, error: z.string() })).readonly(),
 }) satisfies z.ZodType<IngestRunResult>;
 
-export interface CreateFromTextParams {
-  readonly principal: Principal;
-  /** The owner's account as its lane proved it enabled: the duplicate answer reads the owner's live embed space. */
-  readonly funder: AdmittedFunder;
-  readonly destination?: DocumentDestination | undefined;
-  readonly name: string;
-  /** origin 'text' (SillyTavern's Notepad) — no bytes, no extraction; `extractedText` IS the canon. */
-  readonly text: string;
-}
-/** `Signal` is the caller's cancel: the write reads the owner's live embed space, whose resolve can wake their encoder. */
-export type CreateDocumentFromText<Signal> = (params: CreateFromTextParams & { readonly signal: Signal }) => Promise<UploadResult>;
+const ingestPhaseSchema = z.enum(INGEST_PHASES) satisfies z.ZodType<IngestPhase>;
 
-/** Maximum authored document name and name-search length. */
-export const DATABANK_NAME_MAX = 500;
-const DATABANK_TEXT_MIN = 1;
-/** A text document as a caller hands it to `createFromText`: the tRPC door and the plugin `databank.ingest` bridge
- *  both parse with it, so a plugin ingests only what the app's own door accepts. */
-export const databankTextDocumentSchema = z.strictObject({
-  name: z.string().min(1).max(DATABANK_NAME_MAX),
-  text: z.string().min(DATABANK_TEXT_MIN),
-}) satisfies z.ZodType<Pick<CreateFromTextParams, "name" | "text">>;
 const DATABANK_LIST_LIMIT_MIN = 1;
 const DATABANK_LIST_LIMIT_MAX = 500;
-/** How many documents Home's tile shows: four, not the library's eight, because the half-span tile also carries a health
- *  line. The tile's first-boot `skeletonRows` is this count plus that line. Homed here so the test corpus captures the
- *  page the client asks for. */
-export const HOME_RECENT_DOCUMENTS_LIMIT = 4;
 
 export const getDocumentInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.document), includeText: z.boolean().optional() });
 
@@ -506,38 +436,22 @@ export const listDocumentsInputSchema = z.strictObject({
   cursor: documentListCursorSchema.nullish(),
   ...pageDirectionShape,
 });
-export type {
-  CaptureDatabankRoomReachOp,
-  DatabankImportOutcome,
-  ExportDocument,
-  ImportDocument,
-  ListOwnedDocumentIds,
-} from "./owner-ops.ts";
 
-/** Where an imported document is active: everywhere, with these characters, in these rooms. Empty is the library alone. */
-export interface ImportedDocumentScopes {
-  readonly global: boolean;
-  readonly characterIds: readonly CharacterId[];
-  readonly chatIds: readonly ChatId[];
-}
+/** The page `databank.list` serves when a caller names no `limit` — the verb's default, promoted here
+ *  because the CLIENT has to know it too. A surface that summarizes the returned rows ("46 documents")
+ *  is reporting a PAGE, and it can only say so honestly ("100+ documents") if it can tell a full page from
+ *  a whole bank. Two spellings of this number would make that "+" a lie the day
+ *  either moved.
+ *
+ *  It is the default page for a caller that pages ONCE and summarizes (the home tile, the list band's
+ *  count). The LIBRARY pane pages properly — `UserSettings.library.pageSize` per page, `cursor` for the
+ *  rest — so it is not bounded by this number. */
+export const DATABANK_LIST_DEFAULT_LIMIT = 100;
 
-/** The databank's write for one document a profile import carries: the upload's `(ownerId, importHash)` dedup, then
- *  each scope attached, all idempotent. `created` is false when the owner already held the bytes. `Signal` is the
- *  caller's cancel, as for {@link CreateDocumentFromText}. */
-export type ImportAttachedDocument<Signal> = (args: {
-  readonly principal: Principal;
-  /** The owner's account as the import run proved it enabled, which the upload's duplicate answer spends. */
-  readonly funder: AdmittedFunder;
-  readonly bytes: Uint8Array;
-  readonly mime: string;
-  readonly name: string;
-  readonly scopes: ImportedDocumentScopes;
-  readonly signal: Signal;
-}) => Promise<{ readonly created: boolean }>;
-
-/** Which of these import hashes the owner's databank already holds: the key {@link ImportAttachedDocument} dedups by. A
- *  read: it writes nothing. */
-export type HeldDocumentHashes = (args: { readonly ownerId: UserId; readonly hashes: readonly string[] }) => Promise<ReadonlySet<string>>;
-
-/** A web page the scraper could not read into a document. */
-export const SCRAPE_FAILED_OP_CODE = "scrape_failed" as const;
+const DATABANK_TEXT_MIN = 1;
+/** A text document as a caller hands it to `createFromText`: the tRPC door and the plugin `databank.ingest` bridge
+ *  both parse with it, so a plugin ingests only what the app's own door accepts. */
+export const databankTextDocumentSchema = z.strictObject({
+  name: z.string().min(1).max(DATABANK_NAME_MAX),
+  text: z.string().min(DATABANK_TEXT_MIN),
+}) satisfies z.ZodType<Pick<CreateFromTextParams, "name" | "text">>;

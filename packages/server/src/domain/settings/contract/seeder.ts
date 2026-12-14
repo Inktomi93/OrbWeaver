@@ -10,12 +10,13 @@
 // asset GC could not see it at all. Seeding them makes a plate an ORDINARY owned background — which is also
 // what retires the `seeded` kind.
 
-import type { StoreSeedPlate } from "@orb/contracts/assets";
 import type { Principal } from "@orb/contracts/identity";
-import type { BackgroundLibraryEntry, NewBackgroundEntryId, ResolveSeededPlateOp } from "@orb/contracts/settings";
+import type { BackgroundLibraryEntry, ResolveSeededPlateOp } from "@orb/contracts/settings";
 import type { ThemeBackground } from "@orb/contracts/theme";
 import type { UserId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
+import type { StoreSeedPlate } from "#src/ports/assets.ts";
+import type { NewBackgroundEntryId } from "#src/ports/settings.ts";
 
 /** One shipped plate as the seeder reads it: the content `slug` its bytes are keyed by and the library entry's
  *  display `label`. Declared here because no domain module imports the content package (D160); the composition

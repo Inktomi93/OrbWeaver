@@ -53,7 +53,6 @@
 // exponentially for (Anthropic caps union-typed params at 16), and the raw-paste door still accepts one for
 // the belt to judge. The renderer keeps its union widget for those.
 
-// Strip mode: these schemas also read model output, which can carry keys this release does not declare.
 import { isPlainObject } from "@orb/kit/guards";
 import { RENDER_HINT_KEY } from "@orb/kit/json-schema";
 import { PROTO_KEY, readOwnKey } from "@orb/kit/objects";
@@ -87,7 +86,6 @@ import {
  *    pass, and for re-hinting a schema that already exists. */
 export const REFINERY_FORGE_ARMS = ["single", "guided", "two-stage"] as const;
 export type RefineryForgeArm = (typeof REFINERY_FORGE_ARMS)[number];
-export const refineryForgeArmSchema = z.enum(REFINERY_FORGE_ARMS) satisfies z.ZodType<RefineryForgeArm>;
 /** The arm a caller gets when it expresses no preference (the editor's initial selection). */
 export const REFINERY_FORGE_ARM_DEFAULT: RefineryForgeArm = "single";
 
@@ -95,26 +93,21 @@ export const REFINERY_FORGE_ARM_DEFAULT: RefineryForgeArm = "single";
 
 // The leaf types a designed field may take. Containers are never declared — they are IMPLIED by a path
 //  (`issues[].severity` implies an array of objects), which is what keeps the grammar flat.
-const FORGE_FIELD_TYPES = ["string", "number", "integer", "boolean"] as const;
-type ForgeFieldType = (typeof FORGE_FIELD_TYPES)[number];
+export const FORGE_FIELD_TYPES = ["string", "number", "integer", "boolean"] as const;
 
 /** Leaf rows one design may carry. The cap is the belt's per-object property cap read as a whole-document
  *  budget: a design spreads its leaves across nested objects, so this can only ever be tighter. */
-const REFINERY_FORGE_MAX_FIELDS = REFINERY_SCHEMA_MAX_PROPERTIES;
+export const REFINERY_FORGE_MAX_FIELDS = REFINERY_SCHEMA_MAX_PROPERTIES;
 
 /** How deep a `path` may nest, counted in SEGMENTS (`a.b.c` = 3). Each array segment costs TWO JSON-Schema
  *  levels (the array node, then its `items`), so the ceiling below is the belt's depth cap halved — the
  *  transpiler's output can then never exceed `REFINERY_SCHEMA_MAX_DEPTH`, which is the agreement direction
  *  the mirror obligation requires. */
-const REFINERY_FORGE_MAX_PATH_SEGMENTS = Math.floor(REFINERY_SCHEMA_MAX_DEPTH / 2);
-
-/** A path segment: an identifier, optionally suffixed `[]` to mean "an array of this". Enforced by the
- *  TRANSPILER, not the grammar (`pattern` never rides a wire — header). */
-const PATH_SEGMENT_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*(\[\])?$/;
+export const REFINERY_FORGE_MAX_PATH_SEGMENTS = Math.floor(REFINERY_SCHEMA_MAX_DEPTH / 2);
 
 /** One authored leaf. Every optional here is a real "the author had nothing to say" — under the hosted
  *  strict shape they arrive as explicit `null`s, and the structured layer drops them before the reply returns. */
-const forgeFieldRowSchema = z
+export const forgeFieldRowSchema = z
   .object({
     /** Dot path to the leaf; a `[]` suffix on a segment makes that level an array. */
     path: z.string().max(REFINERY_SCHEMA_NAME_MAX * REFINERY_FORGE_MAX_PATH_SEGMENTS),
@@ -180,35 +173,10 @@ export const forgeDesignEnvelopeSchema = z
   .strip();
 export type ForgeDesignEnvelope = z.infer<typeof forgeDesignEnvelopeSchema>;
 
-/** How many rows one `guided` plan may name — the per-field call fans out one batch item per row. */
-const REFINERY_FORGE_MAX_PLAN_FIELDS = 16;
-
-/** The `guided` arm's FIRST call: paths + intents only. Tiny grammar, all the attention on decomposition. */
-export const forgePlanEnvelopeSchema = z
-  .object({
-    name: z.string().max(REFINERY_SCHEMA_NAME_MAX),
-    description: z.string().max(REFINERY_SCHEMA_DESCRIPTION_MAX),
-    fields: z
-      .array(
-        z
-          .object({
-            path: z.string().max(REFINERY_SCHEMA_NAME_MAX * REFINERY_FORGE_MAX_PATH_SEGMENTS),
-            intent: z.string().max(REFINERY_SCHEMA_DESCRIPTION_MAX),
-          })
-          .strip(),
-      )
-      .min(1)
-      .max(REFINERY_FORGE_MAX_PLAN_FIELDS),
-  })
-  .strip();
-
-/** The `guided` arm's PER-FIELD call: exactly one finished row. */
-export const forgeFieldEnvelopeSchema = z.object({ field: forgeFieldRowSchema }).strip();
-
 /** The `two-stage` arm's SECOND call: display vocabulary only, keyed by the paths the FIRST call fixed. The
  *  structure is ours by then — the model cannot move a field while hinting it. A path that matches no row
  *  is dropped and counted, never applied to a guess. */
-const forgeHintRowSchema = z
+export const forgeHintRowSchema = z
   .object({
     path: z.string().max(REFINERY_SCHEMA_NAME_MAX * REFINERY_FORGE_MAX_PATH_SEGMENTS),
     role: z.enum(RENDER_HINT_ROLES).optional(),
@@ -223,9 +191,28 @@ const forgeHintRowSchema = z
   .strip();
 export type ForgeHintRow = z.infer<typeof forgeHintRowSchema>;
 
-export const forgeHintEnvelopeSchema = z.object({ hints: z.array(forgeHintRowSchema).max(REFINERY_FORGE_MAX_FIELDS) }).strip();
-
 // ── the spliced well-known cores ─────────────────────────────────────────────────────────────────────────
+
+// ── the transpiler ───────────────────────────────────────────────────────────────────────────────────────
+
+// A row the transpiler could not place, with the reason a human (and the retry prompt) can act on.
+export interface ForgeTranspileDrop {
+  readonly path: string;
+  readonly reason: string;
+}
+
+/** The transpile result: the JSON Schema, plus every row that did NOT make it. Drops are DATA, never
+ *  silence (D112 (3), banned-silent-fork) — the verb surfaces the count and the retry quotes the reasons. */
+export interface ForgeTranspileResult {
+  readonly schema: Record<string, unknown>;
+  readonly dropped: readonly ForgeTranspileDrop[];
+}
+
+type ForgeFieldType = (typeof FORGE_FIELD_TYPES)[number];
+
+/** A path segment: an identifier, optionally suffixed `[]` to mean "an array of this". Enforced by the
+ *  TRANSPILER, not the grammar (`pattern` never rides a wire — header). */
+const PATH_SEGMENT_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*(\[\])?$/;
 
 /** The verdict banner's tints. Built from `REFINERY_VERDICTS` by INDEX rather than written as an object
  *  literal: the keys are the enum's own uppercase member spellings, and spelling them as identifiers would
@@ -259,21 +246,6 @@ const REFINERY_FORGE_CORE_NODES: Readonly<Record<RefinerySchemaStage, { readonly
     },
   },
 };
-
-// ── the transpiler ───────────────────────────────────────────────────────────────────────────────────────
-
-// A row the transpiler could not place, with the reason a human (and the retry prompt) can act on.
-interface ForgeTranspileDrop {
-  readonly path: string;
-  readonly reason: string;
-}
-
-/** The transpile result: the JSON Schema, plus every row that did NOT make it. Drops are DATA, never
- *  silence (D112 (3), banned-silent-fork) — the verb surfaces the count and the retry quotes the reasons. */
-export interface ForgeTranspileResult {
-  readonly schema: Record<string, unknown>;
-  readonly dropped: readonly ForgeTranspileDrop[];
-}
 
 /** The per-TYPE constraint writers. A mapped Record over {@link FORGE_FIELD_TYPES}, not a chain of `if`s:
  *  widening the leaf vocabulary (the expected growth axis — "people who want to do weird scorings") is then
@@ -495,29 +467,4 @@ export function transpileForgeDesign(design: ForgeDesignEnvelope, stage: Refiner
   propertiesOf(root)[core.name] = { ...core.node };
   root["required"] = [core.name, ...requiredOf(root).filter((n) => n !== core.name)];
   return { schema: root, dropped };
-}
-
-/** Apply the `two-stage` arm's hint rows onto a design's field rows, by path. Returns the merged design and
- *  how many hint rows addressed a path the design does not have (dropped, counted, never guessed). */
-export function applyForgeHints(
-  design: ForgeDesignEnvelope,
-  hints: readonly ForgeHintRow[],
-): { readonly design: ForgeDesignEnvelope; readonly unmatched: number } {
-  const byPath = new Map<string, ForgeHintRow>(hints.map((h) => [h.path, h]));
-  const fields = design.fields.map((row) => {
-    const hint = byPath.get(row.path);
-    if (hint === undefined) {
-      return row;
-    }
-    byPath.delete(row.path);
-    return {
-      ...row,
-      ...(hint.role !== undefined ? { role: hint.role } : {}),
-      ...(hint.group !== undefined ? { group: hint.group } : {}),
-      ...(hint.label !== undefined ? { label: hint.label } : {}),
-      ...(hint.chart !== undefined ? { chart: hint.chart } : {}),
-      ...(hint.tones !== undefined ? { tones: hint.tones } : {}),
-    };
-  });
-  return { design: { ...design, fields }, unmatched: byPath.size };
 }

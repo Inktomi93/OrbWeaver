@@ -49,7 +49,7 @@ The folder layout is SillyTavern's `USER_DIRECTORY_TEMPLATE` (`src/constants.js`
 | Search index, backups, thumbnails, cache, stats, log | `vectors/`, `backups/`, `thumbnails/`, `_cache/`, `stats.json`, `content.log`, `image-metadata.json` | no home: derived or install state that Orbweaver rebuilds | `collectUnhandled` in `loader/collect.ts` | `tests/server/domain/import/persistence/import-preview.int.test.ts` | none: SillyTavern rebuilds them |
 | API keys | `secrets.json` | never uploaded, staged or imported | `packages/contracts/src/import/index.ts` | `tests/server/domain/import/persistence/import-profile-zip.int.test.ts` | none |
 
-The reasons the report shows for each no-home kind live in `ST_PROFILE_UNHANDLED_REASONS` and `ST_SETTINGS_UNHANDLED_REASONS` in `packages/contracts/src/import/index.ts`.
+The reasons the report shows for each no-home kind live in `ST_PROFILE_UNHANDLED_REASONS` and `ST_SETTINGS_UNHANDLED_REASONS` in `packages/server/src/domain/import/substrate/index.ts`.
 
 ## Profile export
 

@@ -11,7 +11,6 @@
 import type { UserCredentialId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
-import type { Principal } from "#identity";
 import type { UnavailableCause } from "#inference";
 import { providerIdSchema } from "#inference";
 
@@ -29,39 +28,6 @@ export type CredentialHealth =
   | { status: "unreachable"; checkedAt: number; reason: string; httpStatus?: number | undefined }
   | { status: "throttled"; checkedAt: number }
   | { status: "unchecked"; checkedAt: number; reason: string };
-export const credentialHealthSchema = z.discriminatedUnion("status", [
-  z.strictObject({ status: z.literal("ok"), checkedAt: z.number() }),
-  z.strictObject({ status: z.literal("revoked"), checkedAt: z.number(), reason: z.string() }),
-  z.strictObject({ status: z.literal("unreachable"), checkedAt: z.number(), reason: z.string(), httpStatus: z.int().optional() }),
-  z.strictObject({ status: z.literal("throttled"), checkedAt: z.number() }),
-  z.strictObject({ status: z.literal("unchecked"), checkedAt: z.number(), reason: z.string() }),
-]) satisfies z.ZodType<CredentialHealth>;
-
-/** The ROW half of a connection probe. `result` is the diagnostic's verdict (the connection domain dialled);
- *  `localEndpoint` answers whether the dialled host is loopback/LAN — an offline box there is a REACHABILITY fact, never
- *  a credential problem, so it must not feed the auto-revoke strike counter (owner ruling). It is asked only for a
- *  verdict that would strike, because judging a host name can resolve it. `credential` is the key the probe sent, with the
- *  opaque evidence of its material, so a verdict lands only on that material. */
-export interface RecordProbeOutcomeParams {
-  readonly principal: Principal;
-  readonly credential: KeyedExecutionEvidence;
-  readonly result: CredentialHealth;
-  readonly localEndpoint: () => Promise<boolean>;
-}
-
-/** The credentials domain's row half of a probe, injected into the connection domain that dials. */
-export type RecordProbeOutcomeOp = (params: RecordProbeOutcomeParams) => Promise<CredentialHealth>;
-
-/** Follow a connection's rename: the key labelled `from` takes `to`. A key carrying any other label keeps it. */
-export interface RelabelCredentialParams {
-  readonly principal: Principal;
-  readonly credentialId: UserCredentialId;
-  readonly from: string;
-  readonly to: string;
-}
-
-/** Rename the caller's key to follow its connection's rename; answered by credentials, asked by connection. */
-export type RelabelCredentialOp = (params: RelabelCredentialParams) => Promise<void>;
 
 /** WHY a credential is revoked — the ONE home of the vocabulary (`user_credentials.revoked_reason` derives
  *  its enum from this tuple, and `CredentialView` carries the member to the Connections pane). Read together
@@ -84,15 +50,6 @@ export const REVOKED_KEY_CAUSES = {
   user: "key-revoked-by-user",
 } as const satisfies Record<CredRevokedReason, UnavailableCause>;
 export type RevokedKeyCause = (typeof REVOKED_KEY_CAUSES)[CredRevokedReason];
-
-const credRevokedReasonSchema = z.enum(CRED_REVOKED_REASONS);
-
-/** The cause for a key revoked for `reason`. A stored reason this build cannot read, or none (a row that is not the
- *  caller's), names no cause it cannot prove: the row is `unavailable`. */
-export function revokedKeyCause(reason: string | null): RevokedKeyCause | "unavailable" {
-  const parsed = credRevokedReasonSchema.safeParse(reason);
-  return parsed.success ? REVOKED_KEY_CAUSES[parsed.data] : "unavailable";
-}
 
 /** The credential read-model the `credentials.list`/`credentials.add` procedures return. It never carries a
  *  secret column (`ciphertext`/`iv`/`tag`) or the plaintext key; `toCredentialView` in the credentials domain
@@ -122,8 +79,6 @@ export type CredentialView = z.infer<typeof credentialViewSchema>;
 export interface CredentialStorageStatus {
   readonly enabled: boolean;
 }
-
-export const credentialStorageStatusSchema = z.strictObject({ enabled: z.boolean() }) satisfies z.ZodType<CredentialStorageStatus>;
 
 // Phantom `unique symbol` brand: an arbitrary `{ source, ... }` literal can't satisfy it, so the ONLY
 // way to produce a `ResolvedCredential` is the domain `resolve.ts` factory's encapsulated cast.

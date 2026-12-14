@@ -8,7 +8,6 @@
 // typed against `DomainEvent`. CLOSED union: credentials/secrets are type-level unrepresentable here (a
 // payload is only a branded id — the subscriber re-reads canon by id, never trusting event-carried data).
 import type { AssetId, CharacterId, PersonaId, WorldBookId } from "@orb/kit/ids";
-import type { PubSub } from "@orb/kit/pubsub";
 
 // The discriminant axis (one-union; a new event = a member here + a handler, nowhere else).
 // Native type assertions verify tuple totality; subscribers exhaust the union with assertNever.
@@ -87,6 +86,3 @@ interface WorldInfoUpdatedEvent {
 //  a rule ran) made. It is REQUIRED so a new emit site must state it; the automation resolver reads it so a rule on
 //  one of these triggers cannot re-fire on its own write. `persona.updated` has no rule-driven writer and carries none.
 export type DomainEvent = CharacterUpdatedEvent | AssetCreatedEvent | PersonaUpdatedEvent | WorldInfoUpdatedEvent;
-
-/** The injected op an emitting domain calls; the composition root binds it to the bus. */
-export type EmitDomainEvent = PubSub<DomainEvent>["emit"];

@@ -9,15 +9,11 @@
 
 import type { CandidateTag, ChatApi, EffortLevel, GenerationCapability, Range, ReasoningChannel, ReasoningTrait } from "@orb/contracts/inference";
 import {
-  bindsThinkingToPrefix,
   EFFORT_LEVELS,
   EFFORT_SPELLING,
   maxOutputCoversThinking,
-  NATIVE_CHAT_DEFS,
   REASONING_OFF_DEFAULT,
-  reasoningOffModeOf,
   reasoningReplayOf,
-  survivesPrefixEdit,
   THINKING_OFF_SPELLING,
   WARNING_CODE,
 } from "@orb/contracts/inference";
@@ -58,6 +54,8 @@ import type { ResolvedChatKnobs, ResolvedReasoning } from "../contract/resolve.t
 import { ADAPTIVE_DEFAULT_EFFORT } from "../contract/resolve.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import { CHAT_BODY_KEY } from "../contract/wire-vocabulary.ts";
+import { NATIVE_CHAT_DEFS } from "./features.ts";
+import { bindsThinkingToPrefix, reasoningOffModeOf, survivesPrefixEdit } from "./reads.ts";
 import { droppedKnob } from "./sampling.ts";
 import { userDecidesTemplateKwarg, userOwnedBodyKeys } from "./turns.ts";
 

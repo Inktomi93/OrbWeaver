@@ -40,7 +40,7 @@ Order of operations. It changes who owns what first, moves each type once, enfor
 ## Coupled sites
 
 - `docs/law/Core-0-Architecture-and-Structure.md` §2 and §4.
-- D367 (`docs/adr/0367-an-injected-op-two-domains-read-keeps-its-params-in-contracts.md`): op homes move from contracts to the server ports tier; amend it in 5183.
+- D367 (`docs/adr/0367-an-op-or-port-type-two-server-domains-read-lives-in-the-ports-tier.md`): op homes move from contracts to the server ports tier; amend it in 5183.
 - `.dependency-cruiser.ts` rules `domain-no-cross-feature` and `domain-contract-types-only`.
 - Items 5170 (contracts order), 5174 (composition in `service.ts`), 5176 (what contracts holds), 5179 (where shared server logic lives), 5164 (entry folder loops).
 

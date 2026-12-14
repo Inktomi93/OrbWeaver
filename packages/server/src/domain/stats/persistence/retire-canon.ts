@@ -8,7 +8,7 @@
 // The plan is read before the delete's batch; the batch opens with a guard that rolls everything back when a live write
 // moved an affected owner's canon in between, and the caller prepares again.
 
-import type { CanonRetirement, CharacterCanonRetirementScope } from "@orb/contracts/character";
+import type { CanonRetirement } from "@orb/contracts/character";
 import type { CanonAdmission, PrepareCanonAdmission, RoomCanonRetirementScope } from "@orb/contracts/chat";
 import type { RetiredSpend } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
@@ -21,6 +21,7 @@ import { statsBucketStart } from "@orb/kit/stats-tally";
 import type { Clock } from "@orb/kit/time";
 import type { SQL } from "drizzle-orm";
 import { sql } from "drizzle-orm";
+import type { CharacterCanonRetirementScope } from "#src/ports/character.needs.ts";
 import type { Accums, BoundStatsWrites, StatsRollupWrites } from "../contract/rebuild-from-canon.ts";
 import { RETAINED_CHAT_OWNERS_ALIAS } from "../contract/retained-chat-accounting.ts";
 import { bindStatsWrites } from "../substrate/bound-writes.ts";

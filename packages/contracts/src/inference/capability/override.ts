@@ -237,12 +237,6 @@ export function bodyKeyNameIssue(key: string): string | undefined {
   return isForbiddenKey(key) ? forbiddenBodyKeyText(key) : undefined;
 }
 
-/** Why a connection on the hosted service `providerLabel` declares no server parameters: its server is the vendor's, not
- *  the user's, so only the fields the app sends reach it. */
-export function hostedServerParamsText(providerLabel: string): string {
-  return `${providerLabel} is a hosted service, so it takes no server parameters. Only your own server does`;
-}
-
 const declaredParamBase = {
   key: z
     .string()
@@ -424,25 +418,6 @@ export const declaredParamValuesWriteSchema = declaredParamValuesSchema.superRef
     }
   }
 });
-
-/** The value a turn sends for `param`: the stored one when it fits the control (a number clamped into the range, a select
- *  value that is still an option), else the default. A value stored under another connection's parameter of the same key
- *  and a different type never reaches the wire. */
-export function declaredParamValueOf(param: DeclaredParam, stored: DeclaredParamValue | undefined): DeclaredParamValue {
-  switch (param.type) {
-    case "number":
-    case "slider":
-      return typeof stored === "number" ? Math.min(param.max ?? stored, Math.max(param.min ?? stored, stored)) : param.default;
-    case "toggle":
-      return typeof stored === "boolean" ? stored : param.default;
-    case "select":
-      return stored !== undefined && param.options.some((option) => option.value === stored) ? stored : param.default;
-    case "text":
-      return typeof stored === "string" ? stored : param.default;
-    default:
-      return param satisfies never;
-  }
-}
 
 /** A protocol a connection may state its own server answers: the wire that speaks it, the transport package on that wire,
  *  and the model list and diagnostics of a server that answers it first. `null`: the api is no protocol a user's server is declared

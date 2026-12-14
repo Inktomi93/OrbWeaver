@@ -6,7 +6,6 @@ import type { TokenProvenance } from "@orb/contracts/chat";
 import { TOKEN_PROVENANCES } from "@orb/contracts/chat";
 import type { ChatApi, UnpricedReason, Wire } from "@orb/contracts/inference";
 import { unpricedReasonOf, WIRE } from "@orb/contracts/inference";
-
 import { expect, test } from "@orb/testkit/node";
 
 import type { ChatScript } from "./runtime.fixtures.ts";

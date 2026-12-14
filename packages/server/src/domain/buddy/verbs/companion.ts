@@ -6,7 +6,7 @@
 // capability, and an absence is never a penalty; a long one tells a warm story and lets the mood settle, nothing more.
 
 import type { BuddyCompanionView, BuddyGreeting, BuddyLimitStop } from "@orb/contracts/buddy";
-import { BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_DEFS, BUDDY_PET_DEFAULT, buddyFavouriteFood } from "@orb/contracts/buddy";
+import { BUDDY_MOOD_DEFS, BUDDY_PET_DEFAULT, buddyFavouriteFood } from "@orb/contracts/buddy";
 import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { ListBuddySessionsParams } from "../contract/params.ts";
@@ -21,6 +21,7 @@ import { selectReactions } from "../persistence/reactions.ts";
 import { selectSessions } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { animationOf, asleepAt, bondOf, moodAt, personalityLine } from "../substrate/companion.ts";
+import { BUDDY_MOOD_DECAY_MS } from "../substrate/index.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
 import { awayStory } from "../substrate/reactions.ts";
 import type { LiveRuns } from "./agent-tools.ts";

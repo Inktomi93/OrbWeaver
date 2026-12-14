@@ -10,8 +10,8 @@ export {
   MULTI_USER_CONFIG_SUB,
 } from "./admin.ts";
 export { MESSAGE_HANDLING_CONFIG_SUB, RUN_CARD_SCRIPTS_CONFIG_SETTING } from "./chat-behavior.ts";
-export type { CatalogServedSetting } from "./check.ts";
-export { catalogKeyGaps, catalogLeavesOf, catalogServedGaps, catalogTeachingGaps } from "./check.ts";
+export type { CatalogServedSetting, CatalogTree } from "./check.ts";
+export { catalogLeavesOf } from "./check.ts";
 export {
   ADD_CONNECTION_SETTING,
   CHAT_MODEL_SETTING,
@@ -21,8 +21,8 @@ export {
   RERANK_MODEL_SETTING,
   UTILITY_MODEL_SETTING,
 } from "./connections.ts";
-export { CONFIG_GROUP_IDS, type ConfigGroupId, isConfigGroupId } from "./group-ids.ts";
-export type { NotificationDeliveryGroupId } from "./notifications.ts";
+export { CONFIG_GROUP_IDS, type ConfigGroupId } from "./group-ids.ts";
+export type { NotificationDeliveryGroupId, NotificationSectionId } from "./notifications.ts";
 export {
   NOTIFICATION_DELIVERY_GROUP_IDS,
   NOTIFICATION_DELIVERY_LABELS,
@@ -30,7 +30,6 @@ export {
   NOTIFICATION_KIND_GROUP,
   notificationDeliveryKey,
   notificationLeafId,
-  notificationSectionId,
 } from "./notifications.ts";
 export { PERSONA_LIST_SUB } from "./personas.ts";
 export { BUDDY_PROPOSALS_SUBCATEGORY_ID, INSTALLED_PLUGINS_SUBCATEGORY_ID } from "./plugins.ts";

@@ -21,7 +21,7 @@
 
 import { portableCharacterHandle } from "@orb/contracts/character";
 import type { ImportPreviewKind, StExportFile, StExportLeft, StExportReport } from "@orb/contracts/import";
-import { clipImportText, ST_EXPORT_DOORS, ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, stChatPresetStem } from "@orb/contracts/import";
+import { clipImportText, ST_EXPORT_DOORS, ST_EXPORT_PROFILE_DIR } from "@orb/contracts/import";
 import type { PortableExportNotes, PortableKind } from "@orb/contracts/portability";
 import { exportStChatCompletionPreset, parsePresetFile } from "@orb/contracts/preset";
 import { toRegexScriptCardWire } from "@orb/contracts/regex";
@@ -47,6 +47,8 @@ import { stClipStem, stExportFilename } from "#primitives/st-filename";
 import { volumeFold } from "#primitives/volume-fold";
 import type { HostChatRef } from "../contract/results.ts";
 import type { StEntrySource, StProfileEntry, StProfileSource, StStreamedKind } from "../contract/st-profile.ts";
+import { stChatPresetStem } from "../substrate/index.ts";
+import { ST_EXPORT_REPORT_FILE } from "../substrate/st-export.ts";
 
 // The kinds SillyTavern keeps nothing of. Each owned file of them is named in the report.
 const NO_HOME_KINDS = ["imagery", "spend"] as const satisfies readonly StStreamedKind[];

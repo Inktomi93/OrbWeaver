@@ -1,9 +1,9 @@
-import type { PluginSubscriberRegistry } from "@orb/contracts/automation";
 import type { RegisterPromptTransformOp, UnregisterPromptTransformOp } from "@orb/contracts/chat";
 import type { PluginInvocationScope, ResolvePluginChatAuthority } from "@orb/contracts/plugin";
-import type { PluginToolHandle, PluginToolSpecData } from "@orb/contracts/tool-use";
 import type { Logger, TraceRing } from "#foundation/observability";
 import type { PluginCascadeScope } from "#infra/plugin-host";
+import type { PluginSubscriberRegistry } from "#src/ports/automation.ts";
+import type { PluginToolHandle, PluginToolSpecData } from "#src/ports/tool-use.ts";
 import type { PluginHostOps } from "./ops.ts";
 
 /** Insert a plugin-sourced tool at activation. `invoke` runs the guest handler, so it takes the abort signal; the

@@ -21,6 +21,8 @@ export { createImportWorkloadDrivers, createRefreshImportPlannerStats } from "./
 export { createImportService } from "./service.ts";
 export { buildImportContext } from "./substrate/build-context.ts";
 export { cardPngIdentity } from "./substrate/card.ts";
+export { backupFormatVerdict } from "./substrate/index.ts";
+export { decodePersonaCollisionChoices } from "./substrate/persona-collision.ts";
 export { incomingPersonasOf } from "./substrate/persona-review.ts";
 export { DEFAULT_IMPORT_STAGING_DIR, STAGED_BUNDLE_PREFIX, STAGED_TREE_PREFIX, stagedOwnerRoot } from "./substrate/staging.ts";
 export { createEnqueueImportIndex } from "./verbs/enqueue-import-index.ts";

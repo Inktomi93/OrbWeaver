@@ -12,5 +12,6 @@ export { createExportDocument, createHeldDocumentHashes, createImportDocument, c
 export { createDatabankRoomReach } from "./persistence/room-reach.ts";
 export { resolveActiveDocumentIds, resolveActiveDocumentScope } from "./persistence/scope.ts";
 export { createDatabankService } from "./service.ts";
+export { activeChatDocumentViewSchema, documentAttachmentsViewSchema, documentDestinationSchema } from "./substrate/index.ts";
 export { createGatherDatabankForTurn } from "./substrate/turn-retrieval.ts";
 export { createDatabankWorkloadContributions } from "./workload-contributions.ts";

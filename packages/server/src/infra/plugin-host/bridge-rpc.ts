@@ -13,17 +13,12 @@ import type {
   PluginSuggestedActKind,
   PluginWorldEntryUpsert,
 } from "@orb/contracts/plugin";
-import {
-  HOST_FUNCTION_CAPABILITY,
-  PLUGIN_SEARCH_RESULTS_MAX,
-  PLUGIN_TOAST_LEVELS,
-  pluginQuietOptionsSchema,
-  pluginWorldEntryUpsertSchema,
-} from "@orb/contracts/plugin";
+import { HOST_FUNCTION_CAPABILITY, PLUGIN_TOAST_LEVELS, pluginWorldEntryUpsertSchema } from "@orb/contracts/plugin";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
+import { PLUGIN_SEARCH_RESULTS_MAX, pluginQuietOptionsSchema } from "#primitives/plugin-host";
 import { PLUGIN_QUIET_PROMPT_MAX_CHARS } from "./budgets.ts";
 import type { PluginNetEgress, PluginNetResponse } from "./contract/net-egress.ts";
 import type { PluginHostSeamDeps } from "./contract/port.ts";

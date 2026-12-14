@@ -8,7 +8,6 @@ import type { Principal } from "@orb/contracts/identity";
 import type {
   ScheduleCadence,
   StartWorkloadInput,
-  StartWorkloadOp,
   WorkloadKind,
   WorkloadMode,
   WorkloadRunAccountRefusalCode,
@@ -20,6 +19,7 @@ import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { UserId, WorkloadScheduleId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
+import type { StartWorkloadOp } from "#src/ports/workloads.ts";
 
 /** The `workload_schedules` row, DERIVED — never re-spelled (AGENTS.md "Type homes and unions": a DB row shape's one home is `db`,
  *  via `$inferSelect`). It was a hand-written interface listing the same eleven columns; a column added to the

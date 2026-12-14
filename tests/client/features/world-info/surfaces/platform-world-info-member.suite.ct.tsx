@@ -1,5 +1,4 @@
-import { ITEM_ATTACH_SETTING, itemSwitchName } from "@orb/client/lib";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_APPEARANCE_SETTINGS, ITEM_ATTACH_SETTING, itemSwitchName } from "@orb/client/lib";
 import { resolvedLength } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { test as corpusTest, expect } from "@orb/testkit/ct-corpus";

@@ -3,11 +3,13 @@
 // macros, message handling, regex, guided actions) and never chat-only intent. The Chat role gets its preset's whole
 // intent, as a chat turn sends it.
 
-import type { PromptConfig, ResolveBuddyPresetParams, ResolveChatRolePresetParams, ResolveUtilityPresetParams, RolePresetParams } from "@orb/contracts/preset";
+import type { PromptConfig, RolePresetParams } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, rolePresetParamsOf } from "@orb/contracts/preset";
 import type { RolePresetChoice } from "@orb/contracts/settings";
 import { ROLE_PRESET_CHOICE_KINDS } from "@orb/contracts/settings";
 import type { PresetId, UserId } from "@orb/kit/ids";
+import type { ResolveChatRolePresetParams, ResolveUtilityPresetParams } from "#src/ports/preset.needs.ts";
+import type { ResolveBuddyPresetParams } from "#src/ports/preset.ts";
 import type { RolePresetParamsDeps, RolePresetParamsResolvers } from "../contract/role-preset-params.ts";
 import { createLoadOptionalPreset } from "../substrate/optional-read.ts";
 

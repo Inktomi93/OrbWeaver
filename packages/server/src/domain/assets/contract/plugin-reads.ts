@@ -1,6 +1,6 @@
-import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { PluginAssetReadOps, ReadPluginBundleBytes, ReadPublishedPluginBundle } from "@orb/contracts/plugin";
 import type { Logger } from "#foundation/observability";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
 import type { AssetsService } from "./service.ts";
 
 export interface PluginAssetReadDeps {

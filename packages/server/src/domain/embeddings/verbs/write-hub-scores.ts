@@ -6,7 +6,7 @@
 // discovery's concern). The `(id, model)` key lands the score on the right row IN THE RIGHT SPACE.
 
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
-import type { WriteHubScoresParams } from "@orb/contracts/embeddings";
+import type { WriteHubScoresParams } from "#src/ports/embeddings.ts";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
 import { writeHubScoreRows } from "../persistence/queries.ts";
 

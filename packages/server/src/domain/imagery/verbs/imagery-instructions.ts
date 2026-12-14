@@ -1,7 +1,6 @@
-import { IMAGERY_NEGATIVE_SLOT_ID } from "@orb/contracts/imagery";
 import { resolveProseText } from "@orb/contracts/prose";
-import { resolveImageryCaption, resolveImageryTemplate } from "@orb/contracts/settings";
 import type { ImageryInstructionDeps, ImageryInstructionOps } from "../contract/generation-ops.ts";
+import { IMAGERY_NEGATIVE_SLOT_ID, resolveImageryCaption, resolveImageryTemplate } from "../substrate/index.ts";
 
 export function createImageryInstructions(deps: ImageryInstructionDeps): ImageryInstructionOps {
   return {

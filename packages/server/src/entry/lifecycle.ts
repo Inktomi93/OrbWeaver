@@ -9,7 +9,6 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import process from "node:process";
 import type { ServerType } from "@hono/node-server";
-import type { ServerRestartPort } from "@orb/contracts/admin";
 import type { AuthMode, Principal } from "@orb/contracts/identity";
 import { isCookieAuthMode } from "@orb/contracts/identity";
 import type { BuddyDb, Db } from "@orb/db";
@@ -18,10 +17,8 @@ import { bootDatabaseHandle } from "@orb/db/wiring-boot";
 import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import { RESTART_EXIT_CODE } from "@orb/kit/supervisor";
 import { formatVersionIdentity } from "@orb/kit/version-identity";
-
 import { createResolveUserEnabled, createSessionsRolePolicy } from "#domain/sessions";
 import type { CertificateBootOutcome, ShareBootOutcome, ShareGraph } from "#domain/share";
-
 import { OWNER_CLAIM_URL_FILE_NAME } from "#foundation/data-layout";
 import {
   bindPostureInput,
@@ -40,6 +37,7 @@ import { createOwnerClaimCode, createPasswordHasher, oidcRedirectAllowlist, subj
 import { bootSecretProvenance, keyfileReport, resolveCredentialsKey, resolveSessionSecret } from "#infra/crypto";
 import { drainHttpServer, egressAllowlistWarnings, installEgressFirewall, SHUTDOWN_DRAIN_MS, SHUTDOWN_MESSAGES, serveHttpServer } from "#infra/network";
 import type { CloudflaredPin, RelayAssetFetch, SpawnRelay } from "#infra/relay";
+import type { ServerRestartPort } from "../ports/admin.needs.ts";
 
 import { authConfigFromEnv, createHostPrincipalResolver } from "./auth/index.ts";
 import type { BootOwnerSeed } from "./boot/index.ts";

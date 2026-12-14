@@ -9,7 +9,7 @@
 import type { GoogleLanguageModelOptions } from "@ai-sdk/google";
 import { IMAGE_EDIT_REFERENCES_MAX } from "@orb/contracts/imagery";
 import type { IMAGE_ARMS, ImageSizeTier, ImageSpelling, TokenDetails, TokenUsage } from "@orb/contracts/inference";
-import { acceptsImageEdit, IMAGE_SIZE_TIER_EDGE, reasoningUsageOf, WARNING_CODE } from "@orb/contracts/inference";
+import { acceptsImageEdit, reasoningUsageOf, WARNING_CODE } from "@orb/contracts/inference";
 import type { ImageInput } from "@orb/contracts/role-clients";
 import { sniffMime } from "@orb/kit/image-sniff";
 import { z } from "zod";
@@ -22,6 +22,7 @@ import { cacheAxesOf } from "#src/contract/usage-frame.ts";
 import type { ImageToPng, NormalizeImageBytes } from "#src/contract/wire.ts";
 import type { DroppedVerdict, Witness } from "#src/contract/wire-vocabulary.ts";
 import { BASE64, DROPPED_PREFIX, dataUrlOf, PNG_MEDIA_TYPE, REFUSED_PREFIX, reportedCountSchema } from "#src/contract/wire-vocabulary.ts";
+import { IMAGE_SIZE_TIER_EDGE } from "./generation.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The witness table

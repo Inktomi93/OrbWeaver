@@ -13,7 +13,7 @@ import { SEMVER_RE } from "@orb/kit/semver";
 import { z } from "zod";
 import { isPluginProviderId, pluginNameOfProviderId } from "../inference/provider-id.ts";
 import type { ProviderDef } from "../inference/provider-schema.ts";
-import { authoredProviderDefSchema, providerDefSchema, withoutRetiredTasks } from "../inference/provider-schema.ts";
+import { authoredProviderDefSchema } from "../inference/provider-schema.ts";
 import { PLUGIN_SURFACES_MAX, pluginSurfaceDeclarationSchema } from "./surface-declaration.ts";
 
 /** The closed capability axis. A manifest declares a SUBSET; a new capability is a member here + a
@@ -160,7 +160,7 @@ export const PLUGIN_TOOL_NAME_LOCAL_MAX = PLUGIN_TOOL_WIRE_NAME_MAX - PLUGIN_TOO
 /** A lowercase slug, unique per installing owner — NOT reverse-DNS (nothing federates; a slug is what users
  *  type and logs show). Also the tool namespace prefix root. Length capped at {@link PLUGIN_SLUG_MAX} (the
  *  wire-mint budget above), tighter than an arbitrary "reasonable identifier" cap would otherwise need to be. */
-const SLUG_RE = new RegExp(`^[a-z0-9][a-z0-9-]{1,${PLUGIN_SLUG_MAX - 1}}$`);
+export const SLUG_RE = new RegExp(`^[a-z0-9][a-z0-9-]{1,${PLUGIN_SLUG_MAX - 1}}$`);
 export type PluginSlug = Branded<"PluginSlug">;
 /** The slug as a STANDALONE input schema — the manifest field's own grammar, exported so a transport verb
  *  that takes a slug (`plugin.uninstallForAllUsers`) validates with the ONE rule rather than re-spelling a
@@ -444,23 +444,3 @@ export const pluginManifestSchema = z
     refineManifestProviders(m, ctx, declaresEgress);
   });
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
-
-// A stored provider read through the strip-mode row parse, so a key or task this build retired is dropped; a row that
-// parse refuses passes through for the manifest parse to refuse with its path.
-function storedProvider(raw: unknown): unknown {
-  const read = providerDefSchema.safeParse(withoutRetiredTasks(raw));
-  return read.success ? read.data : raw;
-}
-
-function manifestWithoutRetiredTasks(raw: unknown): unknown {
-  if (typeof raw !== "object" || raw === null || !("providers" in raw) || !Array.isArray(raw.providers)) {
-    return raw;
-  }
-  const providers: readonly unknown[] = raw.providers;
-  return { ...raw, providers: providers.map(storedProvider) };
-}
-
-/** The read-back parse of an installed manifest: a stored row or the stored bundle of an installed plugin. A
- *  provider there may name a task or a feature key retired since its install, which this drops; a new upload stays on
- *  {@link pluginManifestSchema}, which refuses both. */
-export const storedPluginManifestSchema = z.preprocess(manifestWithoutRetiredTasks, pluginManifestSchema);

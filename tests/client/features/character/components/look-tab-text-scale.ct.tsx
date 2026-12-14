@@ -1,8 +1,8 @@
 // The character Look tab on a phone at enlarged text: its three theme and background buttons keep their whole label inside the pane.
 // Production entry: the AppShell's Characters section, its context panel's Look tab.
-import { contextToggleLabel } from "@orb/client/lib";
+import { contextToggleLabel, DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { actionGroupGeometry, seedShellState, setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName, createShellAmbientReads, routeAuthConfig, routeTrpc, SECTION_LABELS, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

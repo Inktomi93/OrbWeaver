@@ -4,7 +4,6 @@
 // bytes, deletes none, and a settings row whose text is not JSON is left out of the export and named in its report
 // by the settings entity, so its pins have no row to restore into.
 
-import { ASSET_REFS_UNMEASURABLE_OP_CODE } from "@orb/contracts/assets";
 import type { ThemeBackground } from "@orb/contracts/theme";
 import { BACKGROUND_IMAGE_KINDS } from "@orb/contracts/theme";
 import type { Db } from "@orb/db";
@@ -39,6 +38,7 @@ import type { SQL } from "drizzle-orm";
 import { and, asc, eq, exists, gt, inArray, isNotNull, like, not, notInArray, or, sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { AssetRef } from "../contract/maintenance.ts";
+import { ASSET_REFS_UNMEASURABLE_OP_CODE } from "../substrate/index.ts";
 import { extractInlineAssetIds } from "../substrate/portable-asset-file.ts";
 
 const ASSET_ID = typeIdSchema(ID_PREFIX.asset);

@@ -16,7 +16,7 @@
 import type { TemplateCapability, TemplateDef } from "@orb/contracts/preset";
 import { MAX_INJECTION_TEMPLATE_LENGTH } from "@orb/contracts/preset";
 import type { ProseFooterState, ProseSlotId } from "@orb/contracts/prose";
-import { isPresetProseSlotId, PROSE_COUNTER_AT, PROSE_MAX_CHARS, proseFooterState } from "@orb/contracts/prose";
+import { isPresetProseSlotId, PROSE_MAX_CHARS } from "@orb/contracts/prose";
 import type { PresetId } from "@orb/kit/ids";
 import { MAX_INJECTION_DEPTH } from "@orb/kit/injection";
 import type { MessageRole } from "@orb/kit/message-role";
@@ -33,7 +33,7 @@ import { Notice } from "#components";
 import { CAPPED_FIELD_MAX_ROWS, cappedFieldOverMessage, showsCappedFieldCounter } from "#forms";
 import type { AppFormInstance } from "#forms/editor";
 import { CappedFieldCounter, macroFieldHelper, macroFieldInvalid } from "#forms/editor";
-import { useFocusOnSwap } from "#lib";
+import { PROSE_COUNTER_AT, proseFooterState, useFocusOnSwap } from "#lib";
 import { GUIDED_INPUT_TOKEN, guidedFooterState } from "../lib/assembly-model.ts";
 import type { PresetEditorValues } from "../lib/preset-editor-values.ts";
 import { PRESET_BACK_TO_ACTIONS_NAME, presetTemplateEditorName } from "../lib/preset-names.ts";

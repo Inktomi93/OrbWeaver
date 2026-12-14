@@ -33,12 +33,13 @@
 
 import type { KnobDropCause } from "@orb/contracts/chat";
 import type { ModelDelta, PrefillMode } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, projectGenerationUsage, TOKEN_ID_KEY, WARNING_CODE } from "@orb/contracts/inference";
+import { projectGenerationUsage, WARNING_CODE } from "@orb/contracts/inference";
 import type { WordCut, WordEntry, WordStatus, WordStatusReason } from "@orb/contracts/word-lists";
 import { isBanEffect, NATIVE_BAN_LIMITS, WORD_EFFECT_BAN } from "@orb/contracts/word-lists";
 import type { PhraseBanEntry, PhraseBanLimits, PhraseCut, PhraseKeepReason } from "@orb/kit/phrase-ban";
 import { createPhraseBan } from "@orb/kit/phrase-ban";
 import { NO_PROVIDER_SECRETS, quotedText } from "#backends/http";
+import { acceptsAssistantPrefill } from "#capability";
 import type { ChatHistoryMessage, ChatRequestOnApi, ChatResult, Resolved, ScrubbedWarning } from "#contract";
 import { ownText } from "#contract";
 import { EFFORT_OFF } from "#src/contract/compose.ts";
@@ -50,6 +51,7 @@ import { reshapedIntent } from "#src/contract/words.ts";
 import { prefillFitFor } from "#src/plan/compose.ts";
 import { resolveChat } from "#src/plan/request.ts";
 import { routeSendsKnob } from "#src/plan/sampling.ts";
+import { TOKEN_ID_KEY } from "#src/plan/tokenize.ts";
 import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import type { OpenAiCompatChatDeps, TokenLexicon, TokenTarget } from "./contract.ts";
 import { bannedPhraseReasons, countTokens, tokenTargetOf, untokenizedWords } from "./tokens.ts";

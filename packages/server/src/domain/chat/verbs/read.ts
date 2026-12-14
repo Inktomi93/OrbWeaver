@@ -43,7 +43,6 @@ import type {
   MessageVariantSummary,
   MessageView,
   NextTurnVoice,
-  ParticipantData,
   RegexDisplayEntry,
   RenderPolicy,
   ResolveNextTurnAskOp,
@@ -61,7 +60,6 @@ import {
   CHAT_MESSAGE_LIST_MAX_LIMIT,
   DEFAULT_GROUP_CONFIG,
   NO_HISTORY_FLOOR,
-  projectViewForMember,
   REGEX_VIEWER_SOURCE,
   resolveHostDisplayScripts,
   resolveNarratorRenderPolicy,
@@ -70,7 +68,7 @@ import {
 import { CRED_REVOKED_REASONS, REVOKED_KEY_CAUSES } from "@orb/contracts/credentials";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
 import type { FactSource, GenerationRead, UnavailableCause } from "@orb/contracts/inference";
-import { isWindowGuessed, maxInputTokensOf, outputCeilingOf, reasoningReplayOf, roleLevelFor, turnsLevelFor, windowSourceOf } from "@orb/contracts/inference";
+import { isWindowGuessed, maxInputTokensOf, outputCeilingOf, reasoningReplayOf, roleLevelFor, turnsLevelFor } from "@orb/contracts/inference";
 import type { GuidedActionKind, PromptConfig, TemplateDefId, UserIntent, UserMacroSpec } from "@orb/contracts/preset";
 import {
   DEFAULT_FORMAT_STRINGS,
@@ -81,7 +79,7 @@ import {
   TEMPLATE_DEFS,
 } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
-import { composeProse, isPresetProseSlotId, resolveProseText } from "@orb/contracts/prose";
+import { isPresetProseSlotId, resolveProseText } from "@orb/contracts/prose";
 import { isRpgEngaged } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
 import type { ChatSendAsk, ChatTurnAsk, Resolved, TurnAsk, TurnRoute, TurnSystemRows } from "@orb/inference";
@@ -98,6 +96,7 @@ import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { estimateTokens } from "@orb/kit/tokens";
 import { getLog } from "#foundation/observability";
 import { captureParticipantRole } from "#primitives/role-data";
+import type { ParticipantData } from "#src/ports/chat.ts";
 import type { ChatAssemblyOps } from "../assembly/ops.ts";
 import type { MacroRenderEnv, TurnUserMacros } from "../contract/assembly-macros.ts";
 import type { ChatContext, ChatServiceDeps, LoadParticipantViewsBatchOp, LoadParticipantViewsOp } from "../contract/context.ts";
@@ -164,6 +163,8 @@ import { toChatDetail } from "../substrate/chat-detail.ts";
 import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { isCoveredByCompaction } from "../substrate/compaction-coverage.ts";
 import { cueReplayFor } from "../substrate/cue-replay.ts";
+import { composeProse } from "../substrate/index.ts";
+import { projectViewForMember } from "../substrate/member-projection.ts";
 import { scrubChatEventReplayForMember, stripMemberCardForViewer, viewerReadsHidden } from "../substrate/member-visibility.ts";
 import { classifyParticipant } from "../substrate/participant-actor.ts";
 import { hostUserIdOf } from "../substrate/participants-host.ts";
@@ -175,6 +176,7 @@ import {
   seatsMultipleHumans,
 } from "../substrate/participants-humans.ts";
 import { createPromptHistoryMemos } from "../substrate/prompt-history-memo.ts";
+import { windowSourceOf } from "../substrate/reads.ts";
 import { drawsOnDisplay, regexAllowOf, resolveHostTierRegexEntries, resolveRegexTiers } from "../substrate/regex-tier.ts";
 import { createSingleFlight } from "../substrate/single-flight.ts";
 import { collectTeaching, resolveTeachingKnobs } from "../substrate/teaching.ts";

@@ -1,7 +1,7 @@
 // Work on a room host's account takes a `ConsentingHostId`, which only the consent read mints. A raw `UserId` fails
 // at a connection resolve, a picture spend, a memory embed-space resolve, the digest search and its query embed, and
 // the memory vector stores. An admitted funder is not consent either, and no other id spelling stands in for the brand.
-import type { MemoryDigestInput, StoreSegmentParams } from "@orb/contracts/chat";
+
 import type { ResolveMemoryEmbedSpaceOp } from "@orb/contracts/embeddings";
 import type { AdmittedFunder, ChatId, ConsentingHostId, UserId, VerifiedUserId } from "@orb/kit/ids";
 import { brandedId, createIdSource } from "@orb/kit/ids";
@@ -14,6 +14,7 @@ import type {
 } from "@orb/server/domain/chat";
 import type { createMemoryEmbeddingOps, EmbeddingsAssemblyContext } from "@orb/server/domain/embeddings";
 import { expectTypeOf, test } from "vitest";
+import type { MemoryDigestInput, StoreSegmentParams } from "#server/ports/chat.needs.ts";
 
 type ResolveArgs = Parameters<ChatServiceDeps["resolveConnection"]>[0];
 type RunAs = Parameters<ImageryRoomAccessDeps["resolveHostPrincipal"]>[0];

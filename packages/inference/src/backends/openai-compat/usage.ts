@@ -11,7 +11,7 @@
 //   (`docs/law/nanogpt-api-surface.md`, Prompt caching). Both count inside `prompt_tokens`.
 // - Absent axes stay absent: the default coerces with `prompt_tokens ?? 0` and `reasoning_tokens ?? 0`, fabricating a
 //   reported zero for a frame that said nothing. Here `undefined` leaves the fold's own rules to answer: `null` for the
-//   totals and reasoning (`foldTokenUsage` in `packages/contracts/src/inference/usage.ts`), `0` for the cache axes,
+//   totals and reasoning (`foldTokenUsage` in `packages/inference/src/plan/usage.ts`), `0` for the cache axes,
 //   whose documented rule is that a wire reporting no cache has no cache.
 // - `noCache` and `text` are derived over the facts that are reported (total minus read, total minus reasoning), and
 //   are `undefined` when the total itself is not, because a derivation with no total underneath it would be a

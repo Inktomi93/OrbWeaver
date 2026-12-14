@@ -1,4 +1,4 @@
-// @subject packages/contracts/src/chat/member-projection.ts
+// @subject packages/server/src/domain/chat/substrate/member-projection.ts
 // A tool call's name, arguments and result are model bytes: a member reads them with hidden spans removed, the JSON
 // decoded first and re-encoded, arguments that are not JSON withheld and a prose result stripped as prose. The host
 // reads every field verbatim.

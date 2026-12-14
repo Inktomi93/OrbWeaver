@@ -14,11 +14,9 @@ import { z } from "zod";
 import type { AuthMode } from "#identity";
 import { joinerPersonaSchema } from "#persona";
 import type { TagView } from "#tag";
-import { tagViewSchema } from "#tag";
-import type { CardEmbeddableTheme, ThemeBackground, ThemeOverride } from "#theme";
-import { cardEmbeddableSubset, themeBackgroundSchema, themeOverrideSchema } from "#theme";
+import type { ThemeBackground, ThemeOverride } from "#theme";
+import { themeBackgroundSchema, themeOverrideSchema } from "#theme";
 import type { MemberCardVisibility } from "./metadata.ts";
-import { memberCardVisibilitySchema } from "./metadata.ts";
 import { participantKindSchema } from "./participants.ts";
 
 /** The `participantRoleSchema` Zod enum over the ONE-HOME `host|member` axis. ONE HOME: the tuple +
@@ -118,7 +116,7 @@ export function rendersTrustedHtml(step: HtmlTrustStep): boolean {
 
 /** Does this step select the INTERACTIVE card-frame posture — i.e. may this participant's routed cards RUN
  *  THEIR OWN SCRIPTS? Only the top step, and that is a real capability rather than an arm selection. */
-function allowsInteractiveCards(step: HtmlTrustStep): boolean {
+export function allowsInteractiveCards(step: HtmlTrustStep): boolean {
   return step === "interactive";
 }
 
@@ -156,12 +154,6 @@ export function resolveCardScriptVerdict(consents: CardScriptConsents): CardScri
     return { runs: false, heldBy: "character" };
   }
   return consents.viewerRuns ? SCRIPTS_RUN : { runs: false, heldBy: "viewer" };
-}
-
-/** Whether the viewer's consent is even asked: the author's step must allow scripts first. The card-frame route reads
- *  the viewer's settings only when this holds. */
-export function cardScriptsNeedViewerConsent(consents: Omit<CardScriptConsents, "viewerRuns">): boolean {
-  return allowsInteractiveCards(consents.step);
 }
 
 const CARD_MEDIA_HOLDERS = ["install", "character"] as const;
@@ -274,13 +266,6 @@ export function resolveRenderPolicy(deployment: DeploymentRenderPolicy, override
   return { htmlTrust: trusted ? "trusted" : "untrusted", forbidExternalMedia };
 }
 
-/** The stored column pair one ladder step means — the ONE home for the write direction, so a surface that
- *  offers the ladder cannot invent a contradictory pair. `null` (inherit) is NOT a step: it is the absence
- *  of an override, and a caller writes `{ trustHtml: null, interactiveHtml: null }` for it directly. */
-export function renderPolicyOverrideForStep(step: HtmlTrustStep): { readonly trustHtml: boolean; readonly interactiveHtml: boolean } {
-  return { trustHtml: rendersTrustedHtml(step), interactiveHtml: allowsInteractiveCards(step) };
-}
-
 /** The ladder step a stored override PAIR reads back as, or `null` when the render step is inherited. The
  *  inverse of {@link renderPolicyOverrideForStep} — one home, so a control's displayed value and the
  *  resolver can never disagree about what a row says. */
@@ -315,15 +300,6 @@ export interface SeatRenderPolicy {
   readonly renderSource: RenderPolicySource;
 }
 
-/** Resolve one seat: from its readable card's override, or as Plain text for the reason no card applies. The
- *  one producer of {@link SeatRenderPolicy}; it resolves through {@link resolveRenderPolicy}, never beside it. */
-export function resolveSeatRenderPolicy(deployment: DeploymentRenderPolicy, basis: RenderPolicyOverride | "no-card" | "no-host"): SeatRenderPolicy {
-  if (typeof basis === "string") {
-    return { renderPolicy: resolveRenderPolicy(deployment, null), renderSource: basis };
-  }
-  return { renderPolicy: resolveRenderPolicy(deployment, basis), renderSource: stepFromRenderPolicyOverride(basis) === null ? "inherited" : "own" };
-}
-
 /** The policy every narrator row in a room renders at, with the present characters whose settings bind it.
  *
  *  @remarks One narrator generation voices every character in the room, so the weakest consent bounds it: the lowest
@@ -343,58 +319,6 @@ export const narratorRenderPolicySchema = z.strictObject({
   renderSource: z.enum(RENDER_POLICY_SOURCES),
   characterIds: z.array(typeIdSchema(ID_PREFIX.character)).min(1).readonly(),
 }) satisfies z.ZodType<NarratorRenderPolicy>;
-
-type BindingSource = Exclude<RenderPolicySource, "no-host">;
-const NARROWEST_SOURCE_FIRST: Record<BindingSource, number> = { own: 0, inherited: 1, "no-card": 2 };
-type RosterSeat = Pick<ParticipantView, "kind" | "characterId" | "renderPolicy" | "renderSource">;
-
-interface BindingSeat {
-  readonly characterId: CharacterId;
-  readonly renderPolicy: RenderPolicy;
-  readonly renderSource: BindingSource;
-}
-
-// A seat as the narrator rule reads it: `null` for a seat that is not a character, `undefined` for a character seat
-// that leaves nothing to bound (no resolved policy, or a room with no consenting host).
-function bindingSeatOf(seat: RosterSeat): BindingSeat | null | undefined {
-  if (seat.kind !== "character" || seat.characterId === null) {
-    return null;
-  }
-  if (seat.renderPolicy === undefined || seat.renderSource === undefined || seat.renderSource === "no-host") {
-    return;
-  }
-  return { characterId: seat.characterId, renderPolicy: seat.renderPolicy, renderSource: seat.renderSource };
-}
-
-/** Resolve a room's {@link NarratorRenderPolicy} from its present roster, or `undefined` when nothing consents: no
- *  character seat, a room with no consenting host (its seats say `no-host`), or a seat with no resolved policy. */
-export function resolveNarratorRenderPolicy(participants: readonly RosterSeat[]): NarratorRenderPolicy | undefined {
-  let step: HtmlTrustStep | undefined;
-  let renderSource: BindingSource = "own";
-  let characterIds: CharacterId[] = [];
-  let forbidExternalMedia = false;
-  for (const rosterSeat of participants) {
-    const seat = bindingSeatOf(rosterSeat);
-    if (seat === null) {
-      continue;
-    }
-    if (seat === undefined) {
-      return;
-    }
-    forbidExternalMedia ||= seat.renderPolicy.forbidExternalMedia;
-    // The ladder's own order decides which seats bind; a lower step replaces them, an equal one joins them.
-    const rank = HTML_TRUST_STEPS.indexOf(seat.renderPolicy.htmlTrust);
-    if (step === undefined || rank < HTML_TRUST_STEPS.indexOf(step)) {
-      step = seat.renderPolicy.htmlTrust;
-      renderSource = seat.renderSource;
-      characterIds = [seat.characterId];
-    } else if (rank === HTML_TRUST_STEPS.indexOf(step)) {
-      characterIds.push(seat.characterId);
-      renderSource = NARROWEST_SOURCE_FIRST[seat.renderSource] < NARROWEST_SOURCE_FIRST[renderSource] ? seat.renderSource : renderSource;
-    }
-  }
-  return step === undefined ? undefined : { renderPolicy: { htmlTrust: step, forbidExternalMedia }, renderSource, characterIds };
-}
 
 /** The roster read-model (one `chat_participants` row, resolved for display). `kind` (∈ PARTICIPANT_KINDS)
  *  drives the identity + column shape per the `chat_participants_kind_shape` CHECK: `human` carries `userId`,
@@ -533,7 +457,7 @@ export function carriedAppearanceFromParticipants(participants: readonly Partici
 /** True-solo composition — the ONE derivation of "exactly one human and exactly one character, no
  *  other seat", count-derived (never an `isGroup` branch). The shared gate, so the room THEME takeover and
  *  the CARD-CARRIED arm of the background takeover can never drift to two spellings of the same rule. */
-function soleCarriedCharacter(appearance: CarriedAppearance): CarriedAppearanceMember | undefined {
+export function soleCarriedCharacter(appearance: CarriedAppearance): CarriedAppearanceMember | undefined {
   return appearance.humanCount === SOLO_COUNT && appearance.characters.length === SOLO_COUNT ? appearance.characters[0] : undefined;
 }
 
@@ -543,15 +467,6 @@ function soleCarriedCharacter(appearance: CarriedAppearance): CarriedAppearanceM
  *  because there is no second viewport. Two humans stays permanently INERT. */
 function isSingleHumanRoom(appearance: CarriedAppearance): boolean {
   return appearance.humanCount === SOLO_COUNT;
-}
-
-/** THE room-THEME takeover (D294, UI-Theming-and-Content §12.1), ONE home for both chat phases: in a true-solo room the sole
- *  character's authored theme wins at the chat root; any other composition keeps the viewer's own theme
- *  (`undefined`). What rides is the CARD-EMBEDDABLE subset only — a card supplies the room's LOOK, never
- *  the viewer's ergonomics. */
-export function resolveCarriedTheme(appearance: CarriedAppearance): CardEmbeddableTheme | undefined {
-  const override = soleCarriedCharacter(appearance)?.themeOverride;
-  return override === null || override === undefined ? undefined : cardEmbeddableSubset(override);
 }
 
 /** The resolved carried background + WHERE it came from. The provenance arm is not decoration: the chat
@@ -591,15 +506,6 @@ export function resolveCarriedBackgroundForAppearance(
     return;
   }
   return { source: cardCarried, arm: "card-carried", characterName: sole.displayName };
-}
-
-/** The COMMITTED-roster front door onto {@link resolveCarriedBackgroundForAppearance} (the chat-set arm's only
- *  caller shape — a chat background exists only once the chat does). */
-export function resolveCarriedBackground(
-  participants: readonly ParticipantView[] | undefined,
-  chatBackground: ThemeBackground | null | undefined,
-): CarriedBackground | undefined {
-  return resolveCarriedBackgroundForAppearance(carriedAppearanceFromParticipants(participants), chatBackground);
 }
 
 /** The membership-gated, level-clamped PUBLIC card projection (D22). Fields above the
@@ -673,10 +579,6 @@ export const handoffOfferSchema = z
  *  the `nominateHostHandoff` wire field, and the accept-side copy plan's input. */
 export type HandoffOffer = z.infer<typeof handoffOfferSchema>;
 
-/** The no-offer offer — the shape a `null` column means, spelled once so no consumer re-spells
- *  `{ copyCharacters: false, copyGmPreset: false }` and no arm can drift from the byte-identical default. */
-export const NO_HANDOFF_OFFER: HandoffOffer = { copyCharacters: false, copyGmPreset: false };
-
 /** WHAT AN ACCEPTED OFFER WOULD LAND IN THE NOMINEE'S LIBRARY — the DISCLOSURE half of the offer,
  *  frozen at NOMINATE and carried by the `handoff-nominated` notification so the nominee can read what they
  *  are accepting before they accept it — including the room's REGEX SCRIPTS, which are executable
@@ -711,10 +613,6 @@ export const handoffOfferContentsSchema = z
 /** Type twin of {@link handoffOfferContentsSchema} — the `handoff-nominated` notification payload's
  *  `offer` field and the client confirm's read model. */
 export type HandoffOfferContents = z.infer<typeof handoffOfferContentsSchema>;
-
-/** The disclosure of an offer that copies nothing — the value every offer-less nomination sends, spelled
- *  once so no producer re-spells the zeros. */
-export const NO_HANDOFF_OFFER_CONTENTS: HandoffOfferContents = { characters: 0, worldBooks: 0, regexScripts: 0, gmPreset: false };
 
 // ── Invites & the membership chokepoint (D16) ──
 const INVITE_MAX_USES_MIN = 1;
@@ -776,16 +674,6 @@ export const redeemInviteSchema = z.strictObject({
   token: z.string().min(INVITE_TOKEN_MIN),
 });
 export type RedeemInviteInput = z.infer<typeof redeemInviteSchema>;
-
-/** Accept a TARGETED invite by its id — the in-app notification→accept path (the token-free twin of
- *  `redeemInviteSchema`). No raw token: the invitee's own authenticated identity is the authorization (the
- *  invite is BOUND to their `invitedUserId`), so the `/join/:token` link never has to leave the app. Keyed by
- *  the `inviteId` the durable `invite` notification carries — the same handle `declineInvite` takes. A
- *  share-link (untargeted) invite is NOT acceptable by id (token-only); a foreign/invalid id is a leak-free
- *  NOT_FOUND downstream. */
-export const acceptInviteSchema = z.strictObject({
-  inviteId: typeIdSchema(ID_PREFIX.chatInvite),
-});
 
 /** The preview-then-confirm result — deliberately MINIMAL: room name / host handle / member COUNT / mode
  *  label ONLY. NO roster identities, NO history (those replay from `joinSeq` AFTER accept).
@@ -882,24 +770,70 @@ export const createInviteResultSchema = z.strictObject({
 });
 export type CreateInviteResult = z.infer<typeof createInviteResultSchema>;
 
-export const memberCardViewSchema = z.strictObject({
-  characterId: typeIdSchema(ID_PREFIX.character),
-  visibility: memberCardVisibilitySchema,
-  name: z.string(),
-  avatarHash: z.string().nullable(),
-  description: z.string().nullable(),
-  personality: z.string().nullable(),
-  scenario: z.string().nullable(),
-  greetings: z.array(z.string()).nullable(),
-  exampleMessages: z.string().nullable(),
-  tags: z.array(z.string()).nullable(),
-  editableTags: z
-    .array(tagViewSchema.pick({ id: true, name: true }))
-    .readonly()
-    .nullable(),
-  creatorNotes: z.string().nullable(),
-  lore: z.array(z.string()).nullable(),
-  systemPrompt: z.string().nullable(),
-  postHistoryInstructions: z.string().nullable(),
-  authorsNoteDepth: z.number().nullable(),
-}) satisfies z.ZodType<MemberCardView>;
+/** The stored column pair one ladder step means — the ONE home for the write direction, so a surface that
+ *  offers the ladder cannot invent a contradictory pair. `null` (inherit) is NOT a step: it is the absence
+ *  of an override, and a caller writes `{ trustHtml: null, interactiveHtml: null }` for it directly. */
+export function renderPolicyOverrideForStep(step: HtmlTrustStep): { readonly trustHtml: boolean; readonly interactiveHtml: boolean } {
+  return { trustHtml: rendersTrustedHtml(step), interactiveHtml: allowsInteractiveCards(step) };
+}
+
+/** Resolve one seat: from its readable card's override, or as Plain text for the reason no card applies. The
+ *  one producer of {@link SeatRenderPolicy}; it resolves through {@link resolveRenderPolicy}, never beside it. */
+export function resolveSeatRenderPolicy(deployment: DeploymentRenderPolicy, basis: RenderPolicyOverride | "no-card" | "no-host"): SeatRenderPolicy {
+  if (typeof basis === "string") {
+    return { renderPolicy: resolveRenderPolicy(deployment, null), renderSource: basis };
+  }
+  return { renderPolicy: resolveRenderPolicy(deployment, basis), renderSource: stepFromRenderPolicyOverride(basis) === null ? "inherited" : "own" };
+}
+
+type BindingSource = Exclude<RenderPolicySource, "no-host">;
+const NARROWEST_SOURCE_FIRST: Record<BindingSource, number> = { own: 0, inherited: 1, "no-card": 2 };
+type RosterSeat = Pick<ParticipantView, "kind" | "characterId" | "renderPolicy" | "renderSource">;
+
+interface BindingSeat {
+  readonly characterId: CharacterId;
+  readonly renderPolicy: RenderPolicy;
+  readonly renderSource: BindingSource;
+}
+
+// A seat as the narrator rule reads it: `null` for a seat that is not a character, `undefined` for a character seat
+// that leaves nothing to bound (no resolved policy, or a room with no consenting host).
+function bindingSeatOf(seat: RosterSeat): BindingSeat | null | undefined {
+  if (seat.kind !== "character" || seat.characterId === null) {
+    return null;
+  }
+  if (seat.renderPolicy === undefined || seat.renderSource === undefined || seat.renderSource === "no-host") {
+    return;
+  }
+  return { characterId: seat.characterId, renderPolicy: seat.renderPolicy, renderSource: seat.renderSource };
+}
+
+/** Resolve a room's {@link NarratorRenderPolicy} from its present roster, or `undefined` when nothing consents: no
+ *  character seat, a room with no consenting host (its seats say `no-host`), or a seat with no resolved policy. */
+export function resolveNarratorRenderPolicy(participants: readonly RosterSeat[]): NarratorRenderPolicy | undefined {
+  let step: HtmlTrustStep | undefined;
+  let renderSource: BindingSource = "own";
+  let characterIds: CharacterId[] = [];
+  let forbidExternalMedia = false;
+  for (const rosterSeat of participants) {
+    const seat = bindingSeatOf(rosterSeat);
+    if (seat === null) {
+      continue;
+    }
+    if (seat === undefined) {
+      return;
+    }
+    forbidExternalMedia ||= seat.renderPolicy.forbidExternalMedia;
+    // The ladder's own order decides which seats bind; a lower step replaces them, an equal one joins them.
+    const rank = HTML_TRUST_STEPS.indexOf(seat.renderPolicy.htmlTrust);
+    if (step === undefined || rank < HTML_TRUST_STEPS.indexOf(step)) {
+      step = seat.renderPolicy.htmlTrust;
+      renderSource = seat.renderSource;
+      characterIds = [seat.characterId];
+    } else if (rank === HTML_TRUST_STEPS.indexOf(step)) {
+      characterIds.push(seat.characterId);
+      renderSource = NARROWEST_SOURCE_FIRST[seat.renderSource] < NARROWEST_SOURCE_FIRST[renderSource] ? seat.renderSource : renderSource;
+    }
+  }
+  return step === undefined ? undefined : { renderPolicy: { htmlTrust: step, forbidExternalMedia }, renderSource, characterIds };
+}

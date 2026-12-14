@@ -1,8 +1,6 @@
 // Imagery graph wiring; late-bound chat ops are dereferenced only when a request runs.
 
 import type { CharacterOwnedOp } from "@orb/contracts/character";
-import type { ResolveViewerVisibility } from "@orb/contracts/chat";
-import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import type { ProviderExecutor } from "@orb/inference";
 import type { IdSource } from "@orb/kit/ids";
@@ -21,6 +19,8 @@ import { createCaptionImage, createImageProviderOps, createImageryInstructions, 
 import { createSpendBatchWiring } from "#domain/spend";
 import type { ToolUseService } from "#domain/tool-use";
 import type { ScopedEgress } from "#infra/network";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
+import type { ResolveViewerVisibility } from "#src/ports/search.needs.ts";
 import { minter } from "../contract/minter.ts";
 
 // The chat room reads and the settings read are their owners' own members, picked so a call through them resolves there.

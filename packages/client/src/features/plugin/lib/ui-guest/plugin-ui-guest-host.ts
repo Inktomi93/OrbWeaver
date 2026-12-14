@@ -18,10 +18,11 @@
 // on screen and disposed on unmount/disable. `dispose()` is idempotent and safe to call from a React cleanup.
 
 import type { PluginLogLevel, PluginSurfaceNode, PluginUiGuestEvent } from "@orb/contracts/plugin";
-import { isPluginUiHostCallCode, PLUGIN_UI_HOST_CALL_FAILED, pluginSurfaceSpecSchema } from "@orb/contracts/plugin";
+import { PLUGIN_UI_HOST_CALL_FAILED, pluginSurfaceSpecSchema } from "@orb/contracts/plugin";
 import { parseJsonText } from "@orb/kit/json";
 import type { UiGuestInbound, UiGuestOutbound, UiGuestReadyMessage, UiGuestSettledMessage, UiGuestUnavailableMessage } from "#lib";
 import { timeLib, trpcErrorReason, UI_GUEST_BOOT_WALL_MS, UI_GUEST_BUDGETS, UI_GUEST_WALL_MS } from "#lib";
+import { isPluginUiHostCallCode } from "../ui-host.ts";
 
 /** What the host reports OUT to its React owner. Every arm is a rendered outcome, not an internal event: the
  *  component maps them straight to what a person sees. */
