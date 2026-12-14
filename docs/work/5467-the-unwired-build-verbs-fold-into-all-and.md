@@ -14,15 +14,15 @@ plan: unwired-code
 
 ## What
 
-Move the `graph` verb's build flags (`--dump`, `--from`, `--why`, `--trace`, `--ablate`, `--files`, `--heartbeat`) onto `pnpm unwired all`, delete the standalone `graph`, `graph-css`, `codes` and `graph-dom` verbs whose scans `all` already runs, and make `graph-census`, `graph-verify`, `graph-trial`, `graph-sites` and `graph-worlds-check` run on the shared build or an `all --dump` instead of building the graph again.
+Make every `pnpm unwired` verb get its facts from one build path: scans run only under `all`; every graph question (census, verify, trial, sites, why, users, impact, reach) reads the shared build in process or from an `all --dump`; ledger and history verbs need no build. Move the `graph` verb's build flags onto `all`, retire the standalone verbs and the separate `brand-flow` CLI whose scans `all` runs, judge `ports` and `hits` against the same rule, and merge two verbs only where they share inputs and output shape.
 
 ## Why
 
-Each standalone verb builds the whole graph again for a scan `all` already runs, so a question costs a full build, and two verbs can answer the same scan from builds that drift apart.
+A verb with a private build costs a full graph build per question and can drift from what `all` reports for the same scan; the verb count matters less than each verb having one source of facts.
 
 ## Done when
 
-`pnpm unwired --help` lists no build verb that duplicates an `all` scan, `all` takes every flag those verbs took, each side verb reports zero compiler build rounds of its own when given the shared build, and the unwired suites pass.
+No verb runs a scan `all` runs or builds a graph of its own; each graph question run with `--from` over an `all --dump` reports zero build rounds and the same output as a fresh build; every verb that cannot follow the rule says why in its help text; and the unwired suites pass.
 
 ## Evidence
 
