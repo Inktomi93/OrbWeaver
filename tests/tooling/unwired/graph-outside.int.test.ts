@@ -56,14 +56,16 @@ test("a unit the testkit, tooling or a test file alone reaches is split by its r
     tool: [`${UNITS}:toolOnly`],
     direct: [`${UNITS}:testOnly`],
     effect: [`${UNITS}:started`, `${UNITS}:asserted`],
-    dead: [`${UNITS}:start`, `${UNITS}:plain`, `${UNITS}:maybe`],
+    // `start` and `maybe` run when the effects that call them load.
+    dead: [`${UNITS}:plain`],
   });
 });
 
 // A declaration whose evaluation registers on load keeps the registration only while its module loads, so deleting it
 // compiles clean and drops the effect: a call anywhere its definition evaluates, a tagged template, a class decorator
-// or a static block is an unused effect. A call inside a function, a method or an instance field initializer is deferred
-// until something runs it, so that declaration stays dead.
+// or a static block is an unused effect. What that evaluation calls runs on load too, so it is live. A call inside a
+// function, a method or an instance field initializer is deferred until something runs it: that declaration, and a
+// helper only such a body calls, stay dead.
 const REGISTRY = `${GRAPH_SOURCE}/registry.ts`;
 
 test("a declaration whose definition registers on load is an unused effect; one that defers the call is dead", { timeout: 120_000 }, async ({
@@ -77,6 +79,7 @@ test("a declaration whose definition registers on load is an unused effect; one 
       "const register = (name: string): string => { seen.push(name); return name; };",
       'const tag = (parts: TemplateStringsArray): string => register(parts.join(""));',
       'const mark = <T>(value: T, _context: ClassDecoratorContext): T => { register("marked"); return value; };',
+      "const onlyLater = (): number => 9;",
       'export const table = { a: register("a") };',
       'export const listed = [register("b")];',
       "export const tagged = tag`c`;",
@@ -85,8 +88,10 @@ test("a declaration whose definition registers on load is an unused effect; one 
       "export class Marked {}",
       "export class Static {",
       '  static { register("s"); }',
+      "  readonly later = onlyLater();",
       "}",
       'export const deferred = { run: (): string => register("f") };',
+      'export const timed = { now: register("t"), later: (): number => onlyLater() };',
       "export class Lazy {",
       '  readonly made = register("g");',
       '  make(): string { return register("h"); }',
@@ -94,9 +99,16 @@ test("a declaration whose definition registers on load is an unused effect; one 
     ].join("\n"),
   });
   expect({ effect: labels(scan, "unused-effect"), dead: labels(scan, "dead") }).toEqual({
-    effect: [`${REGISTRY}:table`, `${REGISTRY}:listed`, `${REGISTRY}:tagged`, `${REGISTRY}:either`, `${REGISTRY}:Marked`, `${REGISTRY}:Static`],
-    // The helpers only the effects call are dead like `start` above: nothing the product reaches reads them.
-    dead: [`${REGISTRY}:seen`, `${REGISTRY}:register`, `${REGISTRY}:tag`, `${REGISTRY}:mark`, `${REGISTRY}:deferred`, `${REGISTRY}:Lazy`],
+    effect: [
+      `${REGISTRY}:table`,
+      `${REGISTRY}:listed`,
+      `${REGISTRY}:tagged`,
+      `${REGISTRY}:either`,
+      `${REGISTRY}:Marked`,
+      `${REGISTRY}:Static`,
+      `${REGISTRY}:timed`,
+    ],
+    dead: [`${REGISTRY}:onlyLater`, `${REGISTRY}:deferred`, `${REGISTRY}:Lazy`],
   });
 });
 
@@ -189,9 +201,8 @@ test("a product dispatch into a testkit fake leaves the fake's module out of pro
 });
 
 // A testkit module's top-level initializer runs when a test loads the module, so the unit it calls is the testkit's
-// even when nothing reads the binding. A product file's unread effect keeps its own ruling: the effect reports and the
-// unit only it calls is dead.
-test("a unit a testkit top-level initializer calls is testkit-only; a product effect's callee stays dead", { timeout: 120_000 }, async ({ plantedTree }) => {
+// even when nothing reads the binding. A product file's unread effect reports, and the unit it calls runs with it.
+test("a unit a testkit top-level initializer calls is testkit-only; a product effect's callee runs with it", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
     "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "packages/a" }, { path: "tsconfig.outside.json" }] }),
     "tsconfig.outside.json": plantedTsconfig({ lib: LIB, include: ["tests", "tooling"] }),
@@ -207,7 +218,7 @@ test("a unit a testkit top-level initializer calls is testkit-only; a product ef
   });
   expect({ kit: labels(scan, "testkit-only"), dead: labels(scan, "dead"), effect: labels(scan, "unused-effect") }).toEqual({
     kit: [`${UNITS}:unit`],
-    dead: [`${UNITS}:start`],
+    dead: [],
     effect: [`${UNITS}:started`],
   });
 });
@@ -267,7 +278,7 @@ test("a product pin keeps what it reaches; a test's pin keeps nothing", { timeou
       "export const pinned = (): number => 2;",
       "export const testPinned = (): number => 3;",
       "const _pin = pinned();",
-      "const unpinned = pinned();",
+      "const unpinned = used();",
     ].join("\n"),
     [DIRECT]: 'import { testPinned } from "../../packages/a/src/units.ts";\nconst _testPin = testPinned();',
   });
