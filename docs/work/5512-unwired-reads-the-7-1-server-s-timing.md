@@ -13,7 +13,14 @@ plan: unwired-tool
 
 ## What
 
-Evidence in `reports/scout/2026-12-14-peer-typescript-go-api.md` (deja:97933d8c-900f-4f62-977c-25fff656bf66), read from an older commit; a re-check against the release is in flight, so verify each claim first. Read the TypeScript 7.1-rc API server: `git clone --depth 1 --branch v7.1-rc https://github.com/microsoft/TypeScript`, then `tsc/internal/api/session.go`, `proto.go` and `session_batch_test.go`. Facts to apply once confirmed: one persistent checker answers every API query one at a time, so keep one snapshot and one project for the whole run (a new program gets a cold checker); symbol answers carry a handle string per declaration; `getSymbolsAtPositions` and `getTypesAtPositions` take many offsets in one file; the server's timing option and the client's timing info split server time from transport. In ours (`tooling/src/unwired/engine/native.ts`, `session.ts`, `watch.ts`), print the timing split per phase on the heartbeat, confirm one snapshot per run, and move bulk position questions onto the position forms.
+Evidence in `reports/scout/2026-12-14-peer-ts71rc-api.md` (deja:97933d8c-900f-4f62-977c-25fff656bf66), read from microsoft/TypeScript at tag `v7.1-rc`, the release we run: clone with `git clone --depth 1 --branch v7.1-rc https://github.com/microsoft/TypeScript`, then read the Go API session and the sync client in that clone. Facts confirmed there:
+
+- `batchRequests` answers its items serially, and each item pays its own JSON decode, snapshot lookup and checker acquire. A batch saves round trips only.
+- The plural methods (`getSymbolsAtLocations`, `getSymbolsAtPositions`, `getTypeAtLocations`, `getTypesAtPositions`, `getTypesOfSymbols`, `getSymbolsOfSourceFiles`) pay that setup once for the whole list.
+- One persistent checker answers every API query; a rebuilt program gets a cold one, so keep one snapshot for the run.
+- Symbol answers carry a handle string and file descriptor per declaration, with no option to omit them.
+- The client's `collectTiming` (or `TS_API_TIMING_DIR`) and the server's `getServerTiming` split server time from transport.
+  In ours (`tooling/src/unwired/engine/native.ts`, where `#send` packs single asks into `api.batch`), move every question that has a plural form from batch items onto one plural call per list, print the timing split per phase on the heartbeat, and confirm one snapshot per run.
 
 ## Why
 
