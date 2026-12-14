@@ -55,7 +55,7 @@ import { explainLost } from "./lost.ts";
 import type { MemberScanReport } from "./members.ts";
 import { memberScanOf } from "./members.ts";
 import type { OptionalInventory } from "./optional-pairs.ts";
-import { optionalPairsOf } from "./optional-pairs.ts";
+import { OPTIONAL_PAIRS_WALK, optionalPairsOf } from "./optional-pairs.ts";
 import type { Ablation, GraphLog, GraphOptions } from "./options.ts";
 import { FRESH_BUILD, profiling, tracing } from "./options.ts";
 import type { ParamsLists, ParamsReport } from "./params.ts";
@@ -679,7 +679,9 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
   "optional-pairs": {
     graph: true,
     sites: MEMBER_SITES,
-    compute: ({ graph, world, time }, { plugins }) => time("analyse", () => optionalPairsOf(graph.facts, world(), plugins())),
+    walks: [OPTIONAL_PAIRS_WALK],
+    compute: ({ graph, world, time, walked }, { plugins }) =>
+      time("analyse", () => optionalPairsOf(graph.facts, world(), { plugins: plugins(), syntax: walked(OPTIONAL_PAIRS_WALK) })),
   },
   "brand-flow": {
     graph: false,
@@ -723,6 +725,10 @@ const sitesOf = (lenses: readonly Lens<unknown>[]): SitePlan => {
   };
 };
 
+// The answers the lens phase keeps before it drops them between lenses: enough that the lenses share the common
+// asks, few enough that the kept responses stay a small share of the heap.
+const LENS_ANSWERS = 200_000;
+
 /** Every asked lens's rows, and the milliseconds and compiler batches each took, from one build. */
 export interface AllReport {
   readonly reports: { readonly [L in LensName]?: LensReports[L] };
@@ -759,6 +765,8 @@ export function allGraph(ask: LensAsk, names: readonly LensName[], options: Pick
       reports[name] = report;
       lensTimes[name] = performance.now() - started;
       lensStats[name] = costSince(before, costOf(work.world()));
+      // a later lens re-asks much of what an earlier one asked, so the answers stay until they outgrow their use
+      work.world().releaseAnswersPast(LENS_ANSWERS);
       return report;
     };
     for (const name of asked) {
