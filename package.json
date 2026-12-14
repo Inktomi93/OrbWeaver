@@ -48,7 +48,7 @@
     "check:buddy-pet-pack": "node scripts/generate-buddy-pet-pack.ts --check",
     "sse-tap": "node tooling/src/wire-tap/cli.ts sse",
     "cache:check": "node tooling/src/cache-check/cli.ts",
-    "unwired": "node --trace-sigint --diagnostic-dir=reports/unwired tooling/src/unwired/cli.ts",
+    "unwired": "node --max-old-space-size=32768 --trace-sigint --diagnostic-dir=reports/unwired tooling/src/unwired/cli.ts",
     "ui-facts": "node tooling/src/ui-facts/cli.ts",
     "hotspots": "node scripts/hotspots.ts",
     "measure:local-light-query": "node scripts/measure-local-light-query.ts",
