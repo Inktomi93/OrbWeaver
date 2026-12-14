@@ -14,7 +14,7 @@ plan: unwired-code
 
 ## What
 
-From the unwired full read (g1) and lane A's closure table: `#castChains`, `#classFacts`, `#settleClasses` and `#typedDocs` in `tooling/src/unwired/graph/build.ts` ask the compiler per item, and `sdkSurface` runs per apart world.
+From the unwired full read (g1) and lane A's closure table: `#castChains`, `#classFacts`, `#settleClasses` and `#typedDocs` in `tooling/src/unwired/engine/build.ts` ask the compiler per item, and `sdkSurface` runs per apart world.
 
 ## Why
 

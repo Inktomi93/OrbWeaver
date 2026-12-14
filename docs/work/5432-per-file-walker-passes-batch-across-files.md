@@ -14,7 +14,7 @@ plan: unwired-code
 
 ## What
 
-From the unwired full read (g2, g3): member-links, constraints, the raw-sql prefilter and stores fold, the `Keys.finish` walk and the held per-ask walk memo still run per file or per ask under `tooling/src/unwired/graph/`.
+From the unwired full read (g2, g3): member-links, constraints, the raw-sql prefilter and stores fold, the `Keys.finish` walk and the held per-ask walk memo still run per file or per ask under `tooling/src/unwired/engine/`.
 
 ## Why
 
