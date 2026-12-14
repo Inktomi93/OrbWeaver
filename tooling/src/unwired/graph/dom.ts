@@ -15,7 +15,11 @@
 //   `toHaveAttribute` and `getByTestId` to a test runner's package, a model's `get` and `has` to a platform Map.
 // - Script source a string holds runs in a page or a frame, so an attribute call or a `dataset` use it spells is a
 //   site of the string's world (SCRIPT_CALL, SCRIPT_DATASET). A snap or ui-audit page script that substitutes a data-*
-//   name, bare or through `JSON.stringify`, holds it only to use it in the page, so the substitution reads it.
+//   name, bare or through `JSON.stringify`, holds it only to use it in the page, so the substitution reads it. A page
+//   script is a template whose text reaches the script argument of a driver's in-page call (IN_PAGE), or the script
+//   parameter of a DevTools session's script command (CDP_SCRIPTS), in those worlds:
+//   that argument, or a value that flows into it through names, parameters, returns and joins. Any other template
+//   there runs in Node, and its substitutions are asked nothing.
 // - A read by name of a house attribute model (ATTRIBUTE_MODELS) is an attribute read: snap's DOM snapshot and
 //   ui-facts' parsed JSX element hold an element's attributes by name. The member's declaring file decides, so a
 //   look-alike record is no model. A `MutationObserver`'s `attributeFilter` list, and a name compared with a mutation
@@ -60,10 +64,12 @@ import type {
 } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
+  isAsExpression,
   isBinaryExpression,
   isBindingElement,
   isCallExpression,
   isComputedPropertyName,
+  isConditionalExpression,
   isElementAccessExpression,
   isExportDeclaration,
   isIdentifier,
@@ -71,9 +77,14 @@ import {
   isInterfaceDeclaration,
   isJsxAttribute,
   isJsxExpression,
+  isNonNullExpression,
   isNoSubstitutionTemplateLiteral,
+  isObjectLiteralExpression,
+  isParameterDeclaration,
+  isParenthesizedExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
+  isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isStringLiteral,
   isTemplateExpression,
@@ -87,14 +98,14 @@ import { all } from "@typescript/native/sync";
 import { kebab } from "../../floor/shared-facts/kebab.ts";
 import { SEALED_NAME } from "../../floor/shared-facts/sealed-names.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import type { NativeWorld } from "../native.ts";
-import { platformMember, resolvedSymbol, sameNode } from "../native.ts";
+import type { FunctionLike, NativeWorld } from "../native.ts";
+import { isFunctionLike, nodeKey, platformMember, resolvedSymbol, returnsOf, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import { OWNER_CSS_SURFACE, STRING } from "./css.ts";
 import type { AskCost, Text, Texts } from "./held.ts";
 import { HeldTexts } from "./held.ts";
 import type { LibraryNames } from "./library-names.ts";
-import { ATTRIBUTE_FILTER, DATASET, libraryNames, PLATFORM, PLAYWRIGHT, PLAYWRIGHT_CORE, RECORD_NAME } from "./library-names.ts";
+import { ATTRIBUTE_FILTER, DATASET, IN_PAGE, libraryNames, PLATFORM, PLAYWRIGHT, PLAYWRIGHT_CORE, RECORD_NAME } from "./library-names.ts";
 import { holds, meets, nameCount, selects } from "./patterns.ts";
 import { BARE_VARIANT_READ, DATA, NOT_SOURCE, SELECTOR_READ, SHEETS, VARIANT_READ } from "./selectors.ts";
 import { literalValues, productReader, testSource } from "./state.ts";
@@ -125,6 +136,14 @@ const USES: ReadonlySet<World> = new Set<World>(["product", "snap", "audit"]);
 const PAGE_SCRIPTS: ReadonlySet<World> = new Set<World>(["snap", "audit"]);
 /** Where ui-audit lives: its page scripts read the app's DOM as snap's do. */
 const UI_AUDIT_SOURCE = "tooling/src/ui-audit/";
+/** The in-page calls whose script follows a selector: their script is the second argument, every other's the first. */
+const SELECTOR_FIRST: ReadonlySet<string> = new Set(["$eval", "$$eval"]);
+/** A DevTools protocol session: its `send` of a script command runs the parameter the command names in the page. */
+const CDP = { session: "CDPSession", send: "send" } as const;
+const CDP_SCRIPTS: ReadonlyMap<string, string> = new Map([
+  ["Runtime.evaluate", "expression"],
+  ["Runtime.callFunctionOn", "functionDeclaration"],
+]);
 // A page script spells a held name into its source as a JSON string literal.
 const STRINGIFY = { holder: "JSON", method: "stringify" } as const;
 const TEST_ID_USES: ReadonlySet<World> = new Set<World>([...USES, "tests"]);
@@ -158,6 +177,9 @@ export interface DomReport {
   };
   /** Under a profiled run: what the held-name asks cost. */
   readonly held: HeldMeasures | null;
+  /** Each `file:line` the held walk's per-node position bound answered wide at: a row read through one may be wider than
+   *  the code holds. */
+  readonly bounded: readonly string[];
 }
 
 const HTML = "packages/*/src/**/*.html";
@@ -372,6 +394,10 @@ class Hooks {
   readonly #testIdLookups: { readonly node: Expression; readonly world: World }[] = [];
   /** A page script's substitutions: the names it holds to use in the page. */
   readonly #scriptNames: { readonly node: Expression; readonly world: World }[] = [];
+  /** The script argument of each driver call that runs it in the page, in a world whose page scripts read. */
+  readonly #pageScripts: { readonly node: Expression; readonly world: World }[] = [];
+  /** A script command's `send`, kept until the checker proves its method is the driver's DevTools session's. */
+  readonly #cdpScripts: { readonly method: Node; readonly node: Expression; readonly world: World }[] = [];
   /** Calls spelled like an attribute method, a test id lookup or a model lookup, kept until the checker proves the
    *  declaration their method resolves to: the DOM's own, a test runner's, or a platform collection's. */
   readonly #calls: PendingCall[] = [];
@@ -387,6 +413,7 @@ class Hooks {
     this.#names = libraryNames(world);
     this.#held = new HeldTexts(world);
     run.noted("held most at", () => this.#held.mostAt);
+    run.noted("held bounded at", () => this.#held.boundedAt.join(",") || "none");
   }
 
   get followed(): number {
@@ -395,6 +422,10 @@ class Hooks {
 
   get steps(): number {
     return this.#held.steps;
+  }
+
+  get bounded(): readonly string[] {
+    return this.#held.boundedAt;
   }
 
   /** Under a measured world: what the held-name asks cost, by kind, from the last {@link Hooks.resolve}. */
@@ -470,11 +501,6 @@ class Hooks {
     }
     if (parts.some((part) => part.includes("[") || part.includes(DATA))) {
       this.#selectorTemplates.push({ node, world, at });
-    }
-    if (PAGE_SCRIPTS.has(world)) {
-      for (const { expression } of node.templateSpans) {
-        this.#scriptNames.push({ node: unstringified(expression), world });
-      }
     }
   }
 
@@ -574,6 +600,9 @@ class Hooks {
     }
     const at = atOf(file, node);
     const methodName = isPropertyAccessExpression(callee) ? callee.name : callee;
+    if (this.#pageScript(node, world)) {
+      return;
+    }
     if (method === TEST_ID_LOOKUP) {
       this.#calls.push({
         method: methodName,
@@ -604,6 +633,26 @@ class Hooks {
       };
       this.#calls.push({ method: methodName, declarer: method === ASSERTION_READER ? "runner" : "dom", site: (): void => void this.#sites.push(site) });
     }
+  }
+
+  // A driver call that runs a script in the page, kept with its script argument.
+  #pageScript({ expression: callee, arguments: [first, second] }: CallExpression, world: World): boolean {
+    if (!(PAGE_SCRIPTS.has(world) && isPropertyAccessExpression(callee))) {
+      return false;
+    }
+    const parameter = callee.name.text === CDP.send && first !== undefined && isStringLiteral(first) ? CDP_SCRIPTS.get(first.text) : undefined;
+    if (parameter !== undefined && second !== undefined) {
+      this.#cdpScripts.push({ method: callee.name, node: namedValue(second, parameter), world });
+      return true;
+    }
+    if (!(IN_PAGE.has(callee.name.text) && this.#names.declaredBy(callee.name, PLAYWRIGHT_CORE))) {
+      return false;
+    }
+    const script = SELECTOR_FIRST.has(callee.name.text) ? second : first;
+    if (script !== undefined) {
+      this.#pageScripts.push({ node: script, world });
+    }
+    return true;
   }
 
   // Each pending call whose method resolves to the declarer it needs becomes its site.
@@ -708,6 +757,7 @@ class Hooks {
     const world = this.#world;
     this.#provenCalls();
     this.#modelSites();
+    this.#scriptSubstitutions();
     const asks: Expression[] = [
       ...this.#selectorTemplates.map(({ node }) => node),
       ...this.#testIdLookups.map(({ node }) => node),
@@ -806,6 +856,30 @@ class Hooks {
     for (const [index, { member, name, at, world: reader }] of this.#modelReads.entries()) {
       if (ATTRIBUTE_MODELS.some((model) => model.member === member.name.text && (homes[index] ?? []).includes(model.file))) {
         this.#sites.push({ at, world: reader, key: false, name, dataset: false, write: false, read: true, value: null });
+      }
+    }
+  }
+
+  // Each substitution of a template whose text a page script reaches, read by the world whose driver runs the script.
+  #scriptSubstitutions(): void {
+    const world = this.#world;
+    const sessions = world.batch(this.#cdpScripts.map(({ method }) => cdpSend(world, method)));
+    const scripts = [...this.#pageScripts, ...this.#cdpScripts.filter((_, at) => sessions[at] === true)];
+    const byWorld = Map.groupBy(scripts, (script) => script.world);
+    const worlds = [...byWorld.keys()];
+    const reached = world.batch(
+      worlds.map((reader) =>
+        scriptTemplates(
+          world,
+          (byWorld.get(reader) ?? []).map(({ node }) => node),
+        ),
+      ),
+    );
+    for (const [at, reader] of worlds.entries()) {
+      for (const template of reached[at] ?? []) {
+        for (const { expression } of template.templateSpans) {
+          this.#scriptNames.push({ node: unstringified(expression), world: reader });
+        }
       }
     }
   }
@@ -1064,6 +1138,124 @@ function spelledOut({ text, open, parts }: Text): readonly string[] | null {
     spelled = spelled.flatMap((head) => tails.map((tail) => `${head}${tail}`));
   }
   return spelled;
+}
+
+// The templates whose text the values `from` can take hold: a template itself and those its spans hold, a name's
+// initializer, what each caller hands a parameter, a call's returns, a library method's receiver (`parts.join("")`),
+// and the branches, operands, elements and property values a value is built from. A function holds no text.
+function* scriptTemplates(world: NativeWorld, from: readonly Expression[]): APIRequestGenerator<readonly TemplateExpression[]> {
+  const seen = new Set<string>();
+  const templates: TemplateExpression[] = [];
+  const queue: Node[] = [...from];
+  for (let node = queue.pop(); node !== undefined; node = queue.pop()) {
+    const key = nodeKey(node);
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    if (isTemplateExpression(node)) {
+      templates.push(node);
+    }
+    queue.push(...builtFrom(node));
+    if (isCallExpression(node)) {
+      queue.push(...(yield* scriptReturns(world, node)));
+    } else if (isIdentifier(node) || isPropertyAccessExpression(node)) {
+      queue.push(...(yield* scriptDeclared(world, isPropertyAccessExpression(node) ? node.name : node)));
+    }
+  }
+  return templates;
+}
+
+// The values a value is built from in its own syntax.
+function builtFrom(node: Node): readonly Node[] {
+  if (isParenthesizedExpression(node) || isAsExpression(node) || isSatisfiesExpression(node) || isNonNullExpression(node)) {
+    return [node.expression];
+  }
+  if (isConditionalExpression(node)) {
+    return [node.whenTrue, node.whenFalse];
+  }
+  if (isBinaryExpression(node)) {
+    return [node.left, node.right];
+  }
+  if (isTemplateExpression(node)) {
+    return node.templateSpans.map(({ expression }) => expression);
+  }
+  if (isArrayLiteralExpression(node)) {
+    return node.elements;
+  }
+  if (isObjectLiteralExpression(node)) {
+    return node.properties.flatMap((property) => (isPropertyAssignment(property) ? [property.initializer] : []));
+  }
+  return [];
+}
+
+// A call's returns, or the receiver of a method whose declaration has no body: a library's string or list method.
+function* scriptReturns(world: NativeWorld, call: CallExpression): APIRequestGenerator<readonly Node[]> {
+  const callee = call.expression;
+  const symbol = yield* resolvedSymbol(world, isPropertyAccessExpression(callee) ? callee.name : callee);
+  const found: Node[] = [];
+  for (const handle of symbol?.declarations ?? []) {
+    const declaration = world.fileOf(handle) === null ? undefined : yield* handle.resolve.gen();
+    const fn = declaration !== undefined && isVariableDeclaration(declaration) ? declaration.initializer : declaration;
+    if (fn !== undefined && isFunctionLike(fn) && fn.body !== undefined) {
+      found.push(...returnsOf(fn));
+    } else if (isPropertyAccessExpression(callee)) {
+      found.push(callee.expression);
+    }
+  }
+  return found;
+}
+
+// What a name's declarations hold: a variable's or a property's initializer, a parameter's default and what each
+// caller hands it.
+function* scriptDeclared(world: NativeWorld, name: Node): APIRequestGenerator<readonly Node[]> {
+  const symbol = yield* resolvedSymbol(world, name);
+  const found: Node[] = [];
+  for (const handle of symbol?.declarations ?? []) {
+    const declaration = world.fileOf(handle) === null ? undefined : yield* handle.resolve.gen();
+    if (declaration !== undefined && (isVariableDeclaration(declaration) || isPropertyAssignment(declaration) || isParameterDeclaration(declaration))) {
+      found.push(...(declaration.initializer === undefined ? [] : [declaration.initializer]));
+    }
+    if (declaration !== undefined && isParameterDeclaration(declaration) && isFunctionLike(declaration.parent)) {
+      found.push(...(yield* handedTo(world, declaration.parent, declaration)));
+    }
+  }
+  return found;
+}
+
+// What each caller of `fn` hands `parameter`.
+function* handedTo(world: NativeWorld, fn: FunctionLike, parameter: Node): APIRequestGenerator<readonly Node[]> {
+  const index = fn.parameters.findIndex((candidate) => sameNode(candidate, parameter));
+  return (yield* world.callUsagesOf(fn)).flatMap(({ name: reference, call }) => {
+    const argument =
+      call !== undefined && isCallExpression(call) && (sameNode(call.expression, reference) || sameNode(call.expression, reference.parent))
+        ? call.arguments[index]
+        : undefined;
+    return argument === undefined ? [] : [argument];
+  });
+}
+
+// An object literal's value under `name`; any other value whole, for the reach to read every value it holds.
+function namedValue(node: Expression, name: string): Expression {
+  const property = isObjectLiteralExpression(node)
+    ? node.properties.find(
+        (candidate) => isPropertyAssignment(candidate) && (isIdentifier(candidate.name) || isStringLiteral(candidate.name)) && candidate.name.text === name,
+      )
+    : undefined;
+  return property !== undefined && isPropertyAssignment(property) ? property.initializer : node;
+}
+
+// Whether every declaration of a `send` is a member of playwright-core's DevTools session, never a send of its own.
+function* cdpSend(world: NativeWorld, method: Node): APIRequestGenerator<boolean> {
+  const symbol = yield* resolvedSymbol(world, method);
+  const handles = symbol?.declarations ?? [];
+  const declarations = yield* all(...handles.map((handle) => handle.resolve.gen()));
+  const packages = yield* all(...handles.map((handle) => world.packageOf(handle)));
+  return (
+    handles.length > 0 &&
+    packages.every((name) => name === PLAYWRIGHT_CORE) &&
+    declarations.every((declaration) => declaration !== undefined && isInterfaceDeclaration(declaration.parent) && declaration.parent.name.text === CDP.session)
+  );
 }
 
 // `JSON.stringify(name)` holds what `name` holds, quoted.
@@ -1437,5 +1629,6 @@ function judge(root: string, selectors: Selectors, hooks: Hooks, read: { readonl
       dependencyFiles: dependency.files,
     },
     held: hooks.measures,
+    bounded: hooks.bounded,
   };
 }

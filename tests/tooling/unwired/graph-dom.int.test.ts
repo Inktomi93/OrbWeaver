@@ -39,6 +39,10 @@ const DRIVER_TYPES = [
   "  getByTestId(id: string): Locator;",
   "  locator(selector: string): Locator;",
   "  evaluate<A>(fn: (arg: A) => unknown, arg: A): Promise<unknown>;",
+  "  evaluate(script: string): Promise<unknown>;",
+  "}",
+  "export interface CDPSession {",
+  "  send(method: string, params?: object): Promise<unknown>;",
   "}",
 ].join("\n");
 const MATCHERS = "playwright";
@@ -223,19 +227,41 @@ test("a written data-* attribute no product or snap read reaches is reported, a 
 });
 
 // D357: a ui-audit page script runs in the real app, as snap's do, and names an attribute by substituting the product's
-// constant into its source. The same template under other tooling is no page script and reads nothing.
+// constant into its source. The same template under other tooling is no page script and reads nothing, and neither is
+// a ui-audit template whose text no in-page call runs: it runs in Node.
 test("a ui-audit page script that substitutes an attribute's name reads it; the same template elsewhere reads nothing", TIMEOUT, async ({ plantedTree }) => {
-  const script = (name: string): string => `export const SCRIPT = \`var NAME = \${JSON.stringify(${name})}; root.closest("[" + NAME + "]");\`;`;
+  const script = (name: string): string =>
+    [
+      `import type { Page } from "${RUNNER}";`,
+      `export const SCRIPT = \`var NAME = \${JSON.stringify(${name})}; root.closest("[" + NAME + "]");\`;`,
+      "export const run = (page: Page): Promise<unknown> => page.evaluate(SCRIPT);",
+    ].join("\n");
   const report = await dom(plantedTree, {
     [`${GRAPH_SOURCE}/marks.tsx`]: [
       'export const AUDITED = "data-audited";',
       'export const PROBED = "data-probed";',
-      "export const Marks = () => <div {...{ [AUDITED]: 1, [PROBED]: 1 }} />;",
+      'export const BUILT = "data-built";',
+      'export const LOGGED = "data-logged";',
+      "export const Marks = () => <div {...{ [AUDITED]: 1, [PROBED]: 1, [BUILT]: 1, [LOGGED]: 1 }} />;",
     ].join("\n"),
     "tooling/src/ui-audit/ops/walker.ts": ['import { AUDITED } from "../../../../packages/a/src/marks.tsx";', script("AUDITED")].join("\n"),
     "tooling/src/probe-script.ts": ['import { PROBED } from "../../packages/a/src/marks.tsx";', script("PROBED")].join("\n"),
+    // the script reaches the driver through a builder's return and a runner's parameter
+    "tooling/src/ui-audit/ops/built.ts": [
+      `import type { Page } from "${RUNNER}";`,
+      'import { BUILT } from "../../../../packages/a/src/marks.tsx";',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "const built = (name: string): string => `root.closest(${JSON.stringify(name)})`;",
+      "const runScript = (page: Page, source: string): Promise<unknown> => page.evaluate(source);",
+      "export const go = (page: Page): Promise<unknown> => runScript(page, built(BUILT));",
+    ].join("\n"),
+    "tooling/src/ui-audit/ops/log.ts": [
+      'import { LOGGED } from "../../../../packages/a/src/marks.tsx";',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      "export const logged = (count: number): string => `${String(count)} rows carry ${JSON.stringify(LOGGED)}`;",
+    ].join("\n"),
   });
-  expect(report.buckets["dom-attr-unread"]).toEqual([`data-probed ${GRAPH_SOURCE}/marks.tsx:3`]);
+  expect(report.buckets["dom-attr-unread"]).toEqual([`data-logged ${GRAPH_SOURCE}/marks.tsx:5`, `data-probed ${GRAPH_SOURCE}/marks.tsx:5`]);
 });
 
 test(
@@ -1386,37 +1412,77 @@ test("a set whose member falls back when a read turns wide settles by its rounds
 // names, and `args` reaches `recordOf`'s parameter through three call sites, each adding its own member step. The
 // parameter's position grows through them in turn, a new repeat in front of the last each time, so it never meets
 // itself. The scan ends, its walk bounded per node, and the positions past the bound answer wide.
-const TRACE_READER = [
-  "export function isPlainObject(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null; }",
-  "export function recordOf(value: unknown): Readonly<Record<string, unknown>> | null { return isPlainObject(value) ? value : null; }",
-  "function stringOf(value: unknown): string { return typeof value === 'string' ? value : ''; }",
-  "export function rows(events: readonly unknown[]): string[] {",
-  "  const out: string[] = [];",
-  "  const origin = events.map(recordOf).find((event) => event?.['name'] === 'T' && recordOf(recordOf(event['args'])?.['data'])?.['wallTime'] !== undefined);",
-  "  const originData = recordOf(recordOf(origin?.['args'])?.['data']);",
-  "  out.push(stringOf(originData?.['x']));",
-  "  for (const raw of events) {",
-  "    const event = recordOf(raw);",
-  "    if (event === null) { continue; }",
-  "    const name = stringOf(event['name']);",
-  "    const args = recordOf(event['args']);",
-  "    const data = recordOf(args?.['data']);",
-  "    const message = stringOf(data?.['message']);",
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
-  "    const detailText = `${name} ${message} ${JSON.stringify(args ?? {})}`;",
-  "    if (!detailText.includes('Components')) { continue; }",
-  "    out.push(name);",
-  "  }",
-  "  return out;",
-  "}",
-].join("\n");
+const traceReader = (inPage: boolean): string =>
+  [
+    ...(inPage ? [`import type { Page } from "${RUNNER}";`] : []),
+    "export function isPlainObject(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null; }",
+    "export function recordOf(value: unknown): Readonly<Record<string, unknown>> | null { return isPlainObject(value) ? value : null; }",
+    "function stringOf(value: unknown): string { return typeof value === 'string' ? value : ''; }",
+    `export function rows(events: readonly unknown[]${inPage ? ", page: Page" : ""}): string[] {`,
+    "  const out: string[] = [];",
+    "  const origin = events.map(recordOf).find((event) => event?.['name'] === 'T' && recordOf(recordOf(event['args'])?.['data'])?.['wallTime'] !== undefined);",
+    "  const originData = recordOf(recordOf(origin?.['args'])?.['data']);",
+    "  out.push(stringOf(originData?.['x']));",
+    "  for (const raw of events) {",
+    "    const event = recordOf(raw);",
+    "    if (event === null) { continue; }",
+    "    const name = stringOf(event['name']);",
+    "    const args = recordOf(event['args']);",
+    "    const data = recordOf(args?.['data']);",
+    "    const message = stringOf(data?.['message']);",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+    "    const detailText = `${name} ${message} ${JSON.stringify(args ?? {})}`;",
+    inPage ? "    void page.evaluate(detailText);" : "    if (!detailText.includes('Components')) { continue; }",
+    "    out.push(name);",
+    "  }",
+    "  return out;",
+    "}",
+  ].join("\n");
 
-test("a member path that grows through several call sites in turn ends, its walk bounded per node", TIMEOUT, async ({ plantedTree }) => {
-  const report = await dom(plantedTree, { "tooling/src/snap/lib/trace.ts": TRACE_READER });
-  const scan = report.session.scans.find(({ name }) => name === "dom");
-  expect(scan?.steps["held bounded"] ?? 0).toBeGreaterThan(0);
-  expect(report.counts.steps).toBeLessThan(TRACE_STEPS);
+// A DevTools session's script commands run their script parameter in the page: `Runtime.evaluate`'s expression and
+// `Runtime.callFunctionOn`'s function. Another command's parameter, and a script command sent on a session of our own,
+// run nothing there.
+test("a template a DevTools session's script command runs in the page reads the names it substitutes", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [`${GRAPH_SOURCE}/cdp.tsx`]: [
+      'export const EVALUATED = "data-evaluated";',
+      'export const CALLED = "data-called-on";',
+      'export const NAVIGATED = "data-navigated";',
+      'export const OWN = "data-own-session";',
+      "export const Marks = () => <div {...{ [EVALUATED]: 1, [CALLED]: 1, [NAVIGATED]: 1, [OWN]: 1 }} />;",
+    ].join("\n"),
+    "tooling/src/ui-audit/ops/cdp.ts": [
+      `import type { CDPSession } from "${RUNNER}";`,
+      'import { CALLED, EVALUATED, NAVIGATED, OWN } from "../../../../packages/a/src/cdp.tsx";',
+      "interface OwnSession { send(method: string, params?: object): Promise<unknown> }",
+      "export async function drive(cdp: CDPSession, own: OwnSession): Promise<void> {",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      '  await cdp.send("Runtime.evaluate", { expression: `root.closest(${JSON.stringify(EVALUATED)})`, returnByValue: true });',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      '  await cdp.send("Runtime.callFunctionOn", { functionDeclaration: `function () { return this.closest(${JSON.stringify(CALLED)}); }` });',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      '  await cdp.send("Page.navigate", { url: `/at/${JSON.stringify(NAVIGATED)}` });',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      '  await own.send("Runtime.evaluate", { expression: `root.closest(${JSON.stringify(OWN)})` });',
+      "}",
+    ].join("\n"),
+  });
+  expect(report.buckets["dom-attr-unread"]).toEqual([`data-navigated ${GRAPH_SOURCE}/cdp.tsx:5`, `data-own-session ${GRAPH_SOURCE}/cdp.tsx:5`]);
 });
+
+// The same reader twice: the Node-side one builds its detail text to filter by, so nothing is asked of it; the one
+// that runs that text in the page asks its substitutions, and those reach the growing path.
+test(
+  "a member path that grows through several call sites in turn ends, its walk bounded per node and each bounded node listed",
+  TIMEOUT,
+  async ({ plantedTree }) => {
+    const report = await dom(plantedTree, { "tooling/src/snap/lib/trace.ts": traceReader(false), "tooling/src/snap/lib/page-trace.ts": traceReader(true) });
+    const scan = report.session.scans.find(({ name }) => name === "dom");
+    expect(scan?.steps["held bounded"] ?? 0).toBeGreaterThan(0);
+    expect(report.bounded).toEqual(["tooling/src/snap/lib/page-trace.ts:3"]);
+    expect(report.counts.steps).toBeLessThan(TRACE_STEPS);
+  },
+);
 
 // `h`'s template reads `k`, which the set reached once already: the second read leans on the set through an answer
 // that closed unsettled, so the template still marks its set as one its rounds settle, and a worklist spends nothing.

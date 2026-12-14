@@ -1311,11 +1311,17 @@ async function runGraphDom(args: GraphArgs, shared?: SharedRun): Promise<number>
   for (const { text, at, world, why } of report.unresolved) {
     process.stdout.write(`unresolved\t${world}\t${text}\t${at}\t${why}\n`);
   }
+  for (const at of report.bounded) {
+    process.stdout.write(`bounded\t${at}\n`);
+  }
   logSession(report.session);
   const counts = Object.entries(report.counts).map(([name, count]) => `${name}=${String(count)}`);
   log(
     `${[...DOM_BUCKETS.map((bucket) => `${bucket}=${String(split.unwired.filter(({ kind }) => kind === bucket).length)}`), `deliberate=${String(split.deliberate.length)}`, `judged=${String(split.judged.length)}`, `unresolved=${String(report.unresolved.length)}`, ...counts].join(" ")} written to ${path}`,
   );
+  if (report.bounded.length > 0) {
+    log(`held walk bounded at ${String(report.bounded.length)} node(s): ${report.bounded.join(" ")}`);
+  }
   keepRun({
     root: args.root,
     verb: args.verb,

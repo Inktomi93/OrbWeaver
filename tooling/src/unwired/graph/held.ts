@@ -304,7 +304,7 @@ const stepKey = (steps: Path): string => JSON.stringify(steps);
 // call, so the prefix in front of a repeat keeps growing, and the positions within any size are exponential in it. Past
 // this many a node answers wide (the walk cannot say what it holds, and wide claims nothing), so a scan's held walk
 // costs at most this many searches per node. Which positions came first depends on the ask order, so only a node past
-// the bound can answer differently in another order.
+// the bound can answer differently in another order; each such node is listed ({@link HeldTexts.boundedAt}).
 const POSITIONS_PER_NODE = 256;
 
 // A repeat over `choices`, each held once, in one order, so equal sets give one key.
@@ -482,6 +482,8 @@ export class HeldTexts {
   // How many positions each node was searched at across every ask, and how many asks past POSITIONS_PER_NODE answered wide.
   readonly #positions = new Map<string, number>();
   #bounded = 0;
+  // Each node an ask past POSITIONS_PER_NODE answered wide at, so a row the bound widened can be traced to it.
+  readonly #boundedNodes = new Map<string, Node>();
   // The ask that took the most steps so far, running or done.
   #most: Walk | null = null;
   // Under measurement: each ask's cost by the node asked.
@@ -509,11 +511,17 @@ export class HeldTexts {
   /** Where the ask that took the most steps so far sits, as `file:line`, or `none`. */
   get mostAt(): string {
     const asked = this.#most?.asked;
-    if (asked === undefined) {
-      return "none";
-    }
-    const { file, position } = this.#world.siteOf(asked);
-    return `${file}:${String(asked.getSourceFile().getLineAndCharacterOfPosition(position).line + 1)}`;
+    return asked === undefined ? "none" : this.#lineOf(asked);
+  }
+
+  /** Every node the per-node position bound answered wide at, as sorted `file:line`s. */
+  get boundedAt(): readonly string[] {
+    return [...new Set([...this.#boundedNodes.values()].map((node) => this.#lineOf(node)))].sort();
+  }
+
+  #lineOf(node: Node): string {
+    const { file, position } = this.#world.siteOf(node);
+    return `${file}:${String(node.getSourceFile().getLineAndCharacterOfPosition(position).line + 1)}`;
   }
 
   /** How many answers the asks kept for each other. */
@@ -798,6 +806,7 @@ export class HeldTexts {
     if (searched >= POSITIONS_PER_NODE) {
       // settled wide for every ask, so a settling round reads it as the search answered it
       this.#bounded += 1;
+      this.#boundedNodes.set(at, node);
       this.#final.set(key, null);
       return null;
     }
