@@ -7,6 +7,7 @@ export * from "./admin-provider.ts";
 export * from "./apis.ts";
 export * from "./build-step.ts";
 export * from "./cache-policy.ts";
+export { EFFORT_LEVELS, REASONING_DISPLAY_MODES, REASONING_EXECUTION_MODES, samplerOrderSchema, VERBOSITY_LEVELS } from "./capability/generation.ts";
 export * from "./capability/index.ts";
 export * from "./catalog.ts";
 export * from "./compose-axes.ts";

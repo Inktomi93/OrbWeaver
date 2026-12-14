@@ -3,12 +3,12 @@
 // an empty namespace + empty input is the sole no-op arm. An id outside that namespace collapses to the same
 // NOT_FOUND whether it belongs to another owner or does not exist; only all-owned permutation errors are 400s.
 
-import { TAG_REFUSAL_CODE } from "@orb/contracts/tag";
 import { DomainOperationError } from "@orb/kit/errors";
 import { TagNotFoundError } from "../contract/errors.ts";
 import type { SetTagOrderParams } from "../contract/params.ts";
 import type { TagContext, TagService } from "../contract/service.ts";
 import { listOwnedTags, setTagOrderBatch } from "../persistence/queries.ts";
+import { TAG_REFUSAL_CODE } from "../substrate/index.ts";
 
 export function createSetOrder(ctx: TagContext): TagService["setTagOrder"] {
   return async (params: SetTagOrderParams) => {

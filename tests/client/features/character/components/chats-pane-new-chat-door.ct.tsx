@@ -1,8 +1,8 @@
 // @subject packages/client/src/features/chat/components/chats-with-character-pane.tsx
 // One door to New chat per screen: the Characters chats pane's empty state offers it only while the character hero's own is covered.
-import { contextToggleLabel } from "@orb/client/lib";
+import { contextToggleLabel, DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { ShellAmbientStory } from "@orb/testkit/browser";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeAuthConfig, routeTrpc, SECTION_LABELS, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

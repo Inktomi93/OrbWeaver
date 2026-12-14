@@ -15,11 +15,11 @@
 // wins — the hint is never consulted beside a resolved read.
 
 import type { AppearanceSettings } from "@orb/contracts/settings";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { pickKeys } from "@orb/kit/objects";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useTRPC } from "#data";
+import { DEFAULT_APPEARANCE_SETTINGS } from "#lib";
 import { APPEARANCE_BOOT_AXES, rememberAppearanceBootHint, useAppearanceBootHint } from "#state";
 
 export function useAppearance(): AppearanceSettings {

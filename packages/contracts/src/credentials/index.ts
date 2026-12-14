@@ -29,13 +29,6 @@ export type CredentialHealth =
   | { status: "unreachable"; checkedAt: number; reason: string; httpStatus?: number | undefined }
   | { status: "throttled"; checkedAt: number }
   | { status: "unchecked"; checkedAt: number; reason: string };
-export const credentialHealthSchema = z.discriminatedUnion("status", [
-  z.strictObject({ status: z.literal("ok"), checkedAt: z.number() }),
-  z.strictObject({ status: z.literal("revoked"), checkedAt: z.number(), reason: z.string() }),
-  z.strictObject({ status: z.literal("unreachable"), checkedAt: z.number(), reason: z.string(), httpStatus: z.int().optional() }),
-  z.strictObject({ status: z.literal("throttled"), checkedAt: z.number() }),
-  z.strictObject({ status: z.literal("unchecked"), checkedAt: z.number(), reason: z.string() }),
-]) satisfies z.ZodType<CredentialHealth>;
 
 /** The ROW half of a connection probe. `result` is the diagnostic's verdict (the connection domain dialled);
  *  `localEndpoint` answers whether the dialled host is loopback/LAN — an offline box there is a REACHABILITY fact, never
@@ -122,8 +115,6 @@ export type CredentialView = z.infer<typeof credentialViewSchema>;
 export interface CredentialStorageStatus {
   readonly enabled: boolean;
 }
-
-export const credentialStorageStatusSchema = z.strictObject({ enabled: z.boolean() }) satisfies z.ZodType<CredentialStorageStatus>;
 
 // Phantom `unique symbol` brand: an arbitrary `{ source, ... }` literal can't satisfy it, so the ONLY
 // way to produce a `ResolvedCredential` is the domain `resolve.ts` factory's encapsulated cast.

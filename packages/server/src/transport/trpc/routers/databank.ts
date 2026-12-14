@@ -9,12 +9,8 @@
 // (DB5/DB6). The character-scope attach/detach verbs are DB8 (owner-gated on BOTH sides).
 
 import {
-  activeChatDocumentViewSchema,
   bankHealthViewSchema,
   DATABANK_NAME_MAX,
-  databankTextDocumentSchema,
-  documentAttachmentsViewSchema,
-  documentDestinationSchema,
   documentDetailViewSchema,
   documentIdSchema,
   documentViewSchema,
@@ -29,6 +25,8 @@ import { ownFunderOf } from "@orb/contracts/identity";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
+import { activeChatDocumentViewSchema, documentAttachmentsViewSchema, documentDestinationSchema } from "#domain/databank";
+import { databankTextDocumentSchema } from "#primitives/plugin-host";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 export const databankRouter = t.router({

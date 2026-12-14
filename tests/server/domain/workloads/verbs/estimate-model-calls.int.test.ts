@@ -7,11 +7,12 @@
 import { createCharacterSchema } from "@orb/contracts/character";
 import { THEME_LEVELS } from "@orb/contracts/discovery";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
-import { WORKLOAD_NOT_ADMISSIBLE, WORKLOAD_REFUSAL_CODE } from "@orb/contracts/workloads";
+import { WORKLOAD_NOT_ADMISSIBLE } from "@orb/contracts/workloads";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import { ID_PREFIX, mintTypeId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { createMemoryBackfillRoom, createServerHarness, seedCorpusConnections } from "@orb/testkit/node/composed";
+import { WORKLOAD_REFUSAL_CODE } from "#server/domain/workloads/substrate/admission.ts";
 
 const DISTILL = { kind: "distill-characters", params: {} } satisfies StartWorkloadInput;
 const STATS = { kind: "reconcile-stats", params: {} } satisfies StartWorkloadInput;

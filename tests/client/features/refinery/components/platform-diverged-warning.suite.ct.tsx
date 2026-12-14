@@ -1,6 +1,6 @@
-import { testId } from "@orb/client/lib";
+import { DEFAULT_APPEARANCE_SETTINGS, testId } from "@orb/client/lib";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { actionGroupGeometry, resolvedLength } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";

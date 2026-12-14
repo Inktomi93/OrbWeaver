@@ -5,7 +5,7 @@
 // chrome is the app's).
 
 import type { CardTrust, MessageContentBlock } from "@orb/contracts/chat";
-import { CARD_FRAME_CARRIED_AUTHORS_MAX, CARD_FRAME_HTML_MAX_CHARS } from "@orb/contracts/chat";
+import { CARD_FRAME_CARRIED_AUTHORS_MAX } from "@orb/contracts/chat";
 import type { Span } from "@orb/kit/chunk";
 import type { FormingPanelSegment, FrameStyleSheet } from "@orb/kit/content";
 import {
@@ -23,6 +23,7 @@ import {
 import type { CharacterId } from "@orb/kit/ids";
 import type { ThemeScopeTokens } from "@orb/ui/theme-scope";
 import type { RowRenderPolicy } from "#lib";
+import { CARD_FRAME_HTML_MAX_CHARS } from "./card-frame.ts";
 import { toContentBlocks } from "./content-blocks.ts";
 import type { RoomSheet } from "./room-sheets.ts";
 

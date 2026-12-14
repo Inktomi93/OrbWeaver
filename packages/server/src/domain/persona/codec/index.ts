@@ -13,18 +13,30 @@
 
 import type { PersonaDifference } from "@orb/contracts/import";
 import type { ParsedPersonaMetadata, PersonaDetail } from "@orb/contracts/persona";
-import { narrowPersonaMetadata, personaBackupSchema } from "@orb/contracts/persona";
+import { createPersonaSchema, narrowPersonaMetadata } from "@orb/contracts/persona";
 import type { PortableParse } from "@orb/contracts/portability";
 import { PERSONA_SCHEMA_KIND } from "@orb/contracts/portability";
+import { isAssetHash } from "@orb/kit/assets";
 import type { PersonaId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { stripNameSuffix } from "@orb/kit/strings";
+import { z } from "zod";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
 
 const PERSONA_SCHEMA_VERSION = 1;
 /** The canonical persona-backup value: the portable fields with concrete (non-optional) types. Carries the avatar's
  *  content hash, never its asset id (a row id means nothing on another box); null for a persona without art. */
 export type PersonaBackup = Readonly<Pick<PersonaDetail, "name" | "title" | "description" | "starred" | "metadata" | "avatarHash">>;
+
+// The export/import round-trip shape: `createPersonaSchema` minus `avatarAssetId` (a row id means nothing on
+// another box), plus the avatar's content hash, so a restore relinks the owner's copy of the same bytes and the
+// persona re-imports under the identity it was stored with (D376). Optional: a backup written before the hash, or
+// of a persona without art, has none. Strip mode on purpose: it reads an uploaded backup file, whose envelope keys
+// and fields from another build are dropped rather than refusing the whole import.
+export const personaBackupSchema = createPersonaSchema
+  .omit({ avatarAssetId: true })
+  .extend({ avatarHash: z.string().refine(isAssetHash, "not a sha-256 content hash").optional() })
+  .strip();
 
 const personaSerde = defineJsonObjectSerde<PersonaBackup, ReturnType<typeof personaBackupSchema.parse>>({
   schemaKind: PERSONA_SCHEMA_KIND,

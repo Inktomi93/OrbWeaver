@@ -19,16 +19,12 @@ export {
   requireWorkloadFunder,
   WORKLOAD_ASKER_NOT_OWNER,
   WORKLOAD_NOT_ADMISSIBLE,
-  WORKLOAD_OWNER_ONLY_REFUSAL,
-  WORKLOAD_REFUSAL_CODE,
   WORKLOAD_RESULT_INVALID,
-  WORKLOAD_RESULT_INVALID_REASON,
   WORKLOAD_RUN_ACCOUNT_DISABLED,
   WORKLOAD_RUN_ACCOUNT_DISABLED_REFUSAL,
   WORKLOAD_RUN_ACCOUNT_NOT_OWNER,
   WORKLOAD_RUN_ACCOUNT_REFUSAL,
   WORKLOAD_RUN_ACCOUNT_REFUSAL_CODES,
-  WORKLOAD_RUN_ACCOUNT_REFUSAL_SENTENCES,
   WORKLOAD_UNFUNDED,
 } from "./admission.ts";
 export type { ActiveWorkloadRow, IndexSource, ScheduleCadence, WireWorkloadKind, WorkloadKind, WorkloadMode, WorkloadStatus } from "./axes.ts";
@@ -48,6 +44,7 @@ export {
   WORKLOAD_KINDS,
   WORKLOAD_MODES,
   WORKLOAD_STATUSES,
+  workloadKindSchema,
   workloadModeSchema,
 } from "./axes.ts";
 export type { WorkloadError, WorkloadEvent } from "./events.ts";
@@ -67,7 +64,6 @@ export { WORKLOAD_LANES } from "./execution.ts";
 export type { PurgeOwnerWorkloadsOp, StartWorkloadOp, StartWorkloadParams, TargetSnapshotOp } from "./owner-ops.ts";
 export type { StartWorkloadInput, WorkloadParamsByKind } from "./params.ts";
 export {
-  asStartWorkloadInput,
   assetsRebuildIndexWorkloadParams,
   buddyBuildWorkloadParams,
   databankIngestWorkloadParams,
@@ -78,9 +74,7 @@ export {
   indexWorkloadParams,
   maintenanceWorkloadParams,
   readsOperatorTree,
-  startWorkloadEnvelope,
   WORKLOAD_LIST_MAX_LIMIT,
-  wireStartWorkloadEnvelope,
 } from "./params.ts";
 export type {
   BuddyBuildResult,
@@ -106,8 +100,8 @@ export {
   type WorkloadScheduleRef,
   type WorkloadScheduleView,
   workloadListInputSchema,
+  workloadOutputShapes,
   workloadRefSchema,
-  workloadResultSchemaOf,
   workloadRowAnyKindSchema,
   workloadRowBaseSchema,
   workloadScheduleListInputSchema,

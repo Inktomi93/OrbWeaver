@@ -9,7 +9,8 @@
 
 import type { PromptConfig, UserIntent } from "@orb/contracts/preset";
 import { proseCarrierMisses, THINK_PREFIX_DEFAULT, THINK_SUFFIX_DEFAULT } from "@orb/contracts/preset";
-import { isProseSlotId, PROSE_SLOTS, proseOverBy } from "@orb/contracts/prose";
+import { isProseSlotId, PROSE_SLOTS } from "@orb/contracts/prose";
+import { proseOverBy } from "#lib";
 
 /** Assign `value` to `target[key]` only when defined — keeps the merge branch-free. */
 function assignIfDefined<T extends object, K extends keyof T>(target: T, key: K, value: T[K] | undefined): void {

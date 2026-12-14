@@ -14,9 +14,8 @@
 // AppSettings key with no admin editor" (D107).
 
 import type { UserSettings, UserSettingsSection } from "@orb/contracts/settings";
-import { SETTINGS_OVERRIDE_MAP_ENTRIES } from "@orb/contracts/settings";
 import type { ContributorRegistry } from "#lib";
-import { settingsValueAtPath } from "#lib";
+import { SETTINGS_OVERRIDE_MAP_ENTRIES, settingsValueAtPath } from "#lib";
 import type { ConfigSectionContribution } from "./config-section-registry.ts";
 
 /** One cited exemption from the gap arm — a key inside a CLAIMED namespace that has no client editor.

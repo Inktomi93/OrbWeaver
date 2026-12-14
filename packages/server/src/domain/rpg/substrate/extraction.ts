@@ -22,7 +22,6 @@ import type {
 } from "@orb/contracts/rpg";
 import {
   addJournalEntryArgsSchema,
-  RPG_NO_CHANGES_TOOL,
   RPG_POPULATE_PARTS,
   rpgNpcSlug,
   rpgPopulateSheetSchema,
@@ -604,6 +603,11 @@ export function constrainStateToolSchemas(refs: ExtractionRefs): RpgStateToolSch
   constrainJournalEntry(journal);
   return { party, inventory, scene, trackers, quests: projectObjectNode(upsertQuestArgsSchema), journal, noChanges: projectObjectNode(noChangesArgsSchema) };
 }
+
+/** The escape tool a tool round always offers: the model calls it (and NOTHING else) when the latest beat
+ *  changed nothing trackable — so `tool_choice:"required"` never fabricates a fake write on a quiet exchange.
+ *  The fold treats it as a no-op (contributes no plane to the extraction). */
+export const RPG_NO_CHANGES_TOOL = "no_changes";
 
 /** The tools a cheap tool round exposes: the six STATE-WRITING lite tools (roll_dice excluded — zero state)
  *  plus the `no_changes` escape. One home, so the round's tool set can't drift from the fold's arm coverage. */

@@ -44,12 +44,13 @@ import type {
   PluginWorldBookView,
   PluginWorldEntryView,
 } from "@orb/contracts/plugin";
-import { PLUGIN_CASCADE_DEPTH_MAX, PLUGIN_LORE_ENTRIES_PER_BOOK_MAX, PluginInstallerDisabledError, PluginPubsubDepthError } from "@orb/contracts/plugin";
+import { PLUGIN_CASCADE_DEPTH_MAX, PluginInstallerDisabledError, PluginPubsubDepthError } from "@orb/contracts/plugin";
 import { DomainConflictError, DomainForbiddenError } from "@orb/kit/errors";
 import type { AdmittedFunder, AssetId, PluginId, SandboxWireId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { neutralizeMacros } from "@orb/kit/macro";
 import type { PluginBelts, PluginHostOps, PluginIdentity } from "../contract/ops.ts";
+import { PLUGIN_LORE_ENTRIES_PER_BOOK_MAX } from "./host-v1.ts";
 
 /** The title prefix a plugin's lore entries live under — the idempotency + cap key, mirroring the rule path's
  *  `auto/<ruleId>:`. A transient snippet has no pluginId and no `worldinfo.write` grant, so `null` cannot

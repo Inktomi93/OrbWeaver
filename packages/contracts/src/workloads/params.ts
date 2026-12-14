@@ -22,7 +22,7 @@ import type { ComputeThemesWorkloadParams, FindDuplicatesWorkloadParams } from "
 import { personaCollisionChoicesSchema } from "#import";
 import type { RefineScoreSweepWorkloadParams } from "#refinery";
 import type { WorkloadKind } from "./axes.ts";
-import { BUDDY_BUILD_WORKLOAD_KIND, indexSourceSchema, OPERATOR_TREE_WORKLOAD_KIND, ROUTE_STARTED_WORKLOAD_KIND, workloadKindSchema } from "./axes.ts";
+import { indexSourceSchema } from "./axes.ts";
 
 const noParams = z.object({}).strip();
 
@@ -169,37 +169,3 @@ export interface WorkloadParamsByKind {
  * the owning domain's `WorkloadContribution.params`, re-parsed at the `start` door.
  */
 export type StartWorkloadInput = { [K in WorkloadKind]: { readonly kind: K; readonly params: WorkloadParamsByKind[K] } }[WorkloadKind];
-
-/**
- * The envelope the domain door re-parses: a known `kind` + a params OBJECT, and nothing more. An upload route reaches
- * that door with params it minted, so this form names every kind. The wire uses {@link wireStartWorkloadEnvelope}.
- *
- * It deliberately does NOT enforce the kind's own params shape — the per-kind schemas live with their
- * owners (there is no central schema map to build a discriminated union from), so the
- * AUTHORITATIVE validator is `contributions[kind].params.parse(...)` at the `start` door, which maps a parse
- * failure to a BAD_REQUEST domain error. A malformed blob is still rejected — one layer later, never
- * accepted.
- */
-export const startWorkloadEnvelope = z.strictObject({ kind: workloadKindSchema, params: z.record(z.string(), z.unknown()) });
-
-/**
- * What a client may send to `start`, `createSchedule`, `updateSchedule` and `estimateModelCalls` (D340). A staged handle
- * and its digest are the server's: `import-bundle` has no wire form, and `import-st` has no wire spelling of either, so
- * every wire `import-st` reads the operator's tree. `buddy-build` starts only through the buddy's own door. Any other
- * kind keeps the plain envelope.
- */
-export const wireStartWorkloadEnvelope = z.discriminatedUnion("kind", [
-  z.strictObject({
-    kind: workloadKindSchema.exclude([ROUTE_STARTED_WORKLOAD_KIND, OPERATOR_TREE_WORKLOAD_KIND, BUDDY_BUILD_WORKLOAD_KIND]),
-    params: z.record(z.string(), z.unknown()),
-  }),
-  z.strictObject({ kind: z.literal(OPERATOR_TREE_WORKLOAD_KIND), params: importStWorkloadParams.pick({ dryRun: true, personaCollisions: true }).strict() }),
-]);
-
-type WireStartWorkloadInput = z.infer<typeof wireStartWorkloadEnvelope>;
-
-/** The ONE home of the wire→per-kind widening (the transport hands the domain door a not-yet-per-kind-validated input;
- *  the door re-parses it). Contained here so no call site spells a bare cast. */
-export function asStartWorkloadInput(envelope: WireStartWorkloadInput): StartWorkloadInput {
-  return envelope as StartWorkloadInput;
-}

@@ -10,7 +10,6 @@ import { VERSIONED_PARSE_FAILURES } from "#versioned-config";
 // `AppSettings`, both built on `defineVersionedConfig`. The domain owns the verbs/resolver/serializers.
 
 import type { Cancellation } from "@orb/kit/guards";
-import { isPlainObject } from "@orb/kit/guards";
 import { SCROLL_MODES } from "@orb/kit/scroll-mode";
 import { z } from "zod";
 import type { HtmlTrustStep } from "#chat";
@@ -19,20 +18,14 @@ import type { DatabankSettings } from "#databank";
 import { chunkParamsSchema, databankRetrievalSettingsSchema } from "#databank";
 import type { IpCertificateSetting, Principal } from "#identity";
 import { ipCertificateSettingSchema } from "#identity";
-import type { ExtractionMode, MultimodalCaptionMode } from "#imagery";
-import { EXTRACTION_MODES, IMAGERY_CAPTION_SLOT_IDS, IMAGERY_TEMPLATE_SLOT_IDS, MULTIMODAL_MODES } from "#imagery";
 import type { ImportAnswer } from "#import";
 import { attachmentQualitySchema, PROMPT_CACHE_DEPTH_CEIL } from "#inference";
-import { NOTIFICATION_TYPES, parseNotificationDeliveryPrefs } from "#notifications";
+import { parseNotificationDeliveryPrefs } from "#notifications";
 import { pluginSurfaceIdSchema } from "#plugin";
-import type { ProseOverrides } from "#prose";
-import { proseOverridesSchema, proseOverridesViewSchema, resolveProseText } from "#prose";
-import type { ProseOverride } from "#prose-slot";
-import { proseOverrideFromLegacy } from "#prose-slot";
+import { proseOverridesSchema, proseOverridesViewSchema } from "#prose";
 import { memoryRetrievalModeSchema } from "#search";
 import { DATABANK_UPLOAD_MAX_BYTES } from "#uploads";
-import { defineVersionedConfig, tolerantArray } from "#versioned-config";
-import type { AppearanceSettings } from "./appearance.ts";
+import { tolerantArray } from "#versioned-config";
 import { appearanceSettingsSchema } from "./appearance.ts";
 import type { SettingsImportOutcome } from "./import-results.ts";
 
@@ -51,7 +44,6 @@ export type {
 } from "./appearance.ts";
 export {
   APPEARANCE_BACKGROUND_FITS,
-  BACKGROUND_SCRIM_DIM,
   BLUR_SURFACES,
   backgroundLibraryEntrySchema,
   mintBackgroundEntryId,
@@ -71,8 +63,6 @@ const logLevelSchema = z.enum(LOG_LEVELS) satisfies z.ZodType<LogLevel>;
 // ════════════════════════════════════════════════════════════════════════════════════════════════════
 // AppSettings — the admin-runtime override tier. Every field nullable+optional (null=CLEAR).
 // ════════════════════════════════════════════════════════════════════════════════════════════════════
-
-export const APP_SETTINGS_SCHEMA_VERSION = 14;
 
 const SCORE_FLOOR = 0;
 const SCORE_CEIL = 1;
@@ -102,21 +92,6 @@ function memoryKnob(key: MemoryDefaultsBoundKey, describe: string): z.ZodOptiona
   const withMin = withInt.min(b.min);
   const bounded = b.max === null ? withMin : withMin.max(b.max);
   return bounded.optional().describe(describe);
-}
-
-/** Clamp a raw numeric input for one memoryDefaults knob to its schema bounds (min/max + round-to-int),
- *  returning `null` for a non-finite input (the caller drops it). The admin surface calls this before
- *  writing so a fat-fingered value is CLAMPED to a valid one instead of sent out-of-range — which would fail
- *  the inner schema and trip `memoryDefaults.catch(undefined)`, silently wiping every override. One home for
- *  the bounds ⇒ the clamp and the schema can never disagree. */
-export function clampMemoryDefault(key: MemoryDefaultsBoundKey, raw: number): number | null {
-  if (!Number.isFinite(raw)) {
-    return null;
-  }
-  const b = MEMORY_DEFAULTS_BOUNDS[key];
-  const rounded = b.int ? Math.round(raw) : raw;
-  const floored = Math.max(b.min, rounded);
-  return b.max === null ? floored : Math.min(b.max, floored);
 }
 
 const memoryDefaultsSchema = z
@@ -165,7 +140,7 @@ export const DEFAULT_MEMORY_DEFAULTS: ResolvedMemoryDefaults = {
 // A value outside these bounds fails parse → the field is dropped → the resolver reads the env floor
 // (fail-safe: an absurd override never LOOSENS or breaks the limiter, it falls back to the known-good floor).
 export const RATE_LIMIT_CAP_MIN = 5;
-const RATE_LIMIT_CAP_MAX = 100_000;
+export const RATE_LIMIT_CAP_MAX = 100_000;
 const rateLimitCap = (): z.ZodOptional<z.ZodNumber> => z.int().min(RATE_LIMIT_CAP_MIN).max(RATE_LIMIT_CAP_MAX).optional();
 const rateLimitsSchema = z
   .object({
@@ -178,17 +153,6 @@ const rateLimitsSchema = z
   .strip();
 export type RateLimits = z.infer<typeof rateLimitsSchema>;
 
-/** Clamp a raw rate-limit cap to the schema bounds (integer, MIN..MAX), `null` for non-finite. The admin
- *  surface clamps before writing so a fat-fingered cap is corrected instead of sent out-of-range — which
- *  would fail the schema and trip `rateLimits.catch(undefined)`, silently wiping every cap override. Shares
- *  the ONE bounds home with `rateLimitsSchema`. */
-export function clampRateLimit(raw: number): number | null {
-  if (!Number.isFinite(raw)) {
-    return null;
-  }
-  return Math.min(RATE_LIMIT_CAP_MAX, Math.max(RATE_LIMIT_CAP_MIN, Math.round(raw)));
-}
-
 // Image variant lossy-encoder quality (1–100, webp/jpeg) — the admin-tunable default the asset variant
 // pipeline encodes at. CRITICAL: the value is folded into the variant CACHE KEY (resolve-variant), so an
 // admin change yields fresh keys → regeneration, never a stale-quality variant served forever.
@@ -200,20 +164,10 @@ const imageVariantQualitySchema = (): z.ZodOptional<z.ZodNumber> => z.int().min(
 // deadline (floor 250ms) and the model-catalog success-refresh cadence (floor 24h). A value ≤0 / non-finite
 // drops at parse → the floor governs.
 const durationMs = (): z.ZodOptional<z.ZodNumber> => z.int().positive().optional();
-
-// Runtime-flippable, so AppSettings rather than ENV.
-export const DEFAULT_LOCAL_MULTI_USER = false;
-export const DEFAULT_DISCREET_LOGIN = false;
-/** The instance switch is on until an admin turns it off; each user still opts in by hatching (D362). */
-export const DEFAULT_BUDDY_ENABLED = true;
-/** The longest a buddy may go without its user before the host puts it to sleep, whatever the user's own idle timer
- *  says: a forgotten buddy never holds a Worker past it (D364). */
-export const DEFAULT_BUDDY_IDLE_CEILING_MINUTES = 1440;
 const BUDDY_IDLE_CEILING_MINUTES_MAX = 10_080;
 
 export const MAX_IMAGE_BYTES_FLOOR = 100_000;
 export const MAX_IMAGE_BYTES_CEIL = 100_000_000;
-export const DEFAULT_MAX_IMAGE_BYTES = 5_000_000;
 
 // The databank-upload override CEILING = the route belt (@orb/contracts/uploads DATABANK_UPLOAD_MAX_BYTES,
 // 20 MiB). An admin override may only ever TIGHTEN below this — the schema max IS the belt so an over-belt
@@ -309,101 +263,6 @@ export const APP_SETTINGS_OWNER_GATED_FIELDS = [
   "ipCertificate",
 ] as const satisfies readonly (keyof AppSettings)[];
 
-const APP_SETTINGS_LIFTS: Record<number, (config: Record<string, unknown>) => Record<string, unknown>> = {
-  1: (config) => {
-    const summarizer = config["memorySummarizer"];
-    if (isPlainObject(summarizer) && "source" in summarizer) {
-      const { source: _drop, ...rest } = summarizer;
-      return { ...config, memorySummarizer: rest, schemaVersion: 2 };
-    }
-    return { ...config, schemaVersion: 2 };
-  },
-  // v2→v3: the `engineLaunch` LAUNCH-config section was purely additive/optional — no field moved or renamed.
-  // Stamp the version so a v2 row stops re-running the lift chain; the absent section reads back as the env floor.
-  2: (config) => ({ ...config, schemaVersion: 3 }),
-  // v3→v4: the admin-tier fields (maxDatabankBytes, promptTransformDeadlineMs, catalogRefreshIntervalMs,
-  // imageVariantQuality) were purely additive/optional — an absent field reads back as its floor.
-  3: (config) => ({ ...config, schemaVersion: 4 }),
-  // v4→v5: a stamp; no stored field changes meaning.
-  4: (config) => ({ ...config, schemaVersion: 5 }),
-  // v5→v6: `promptCacheMinDepth` is purely additive/optional — an absent field reads back as
-  // its born-in-DB floor 0, which is the identity of the `Math.max` it feeds, so no stored blob changes
-  // meaning and no wire body moves.
-  5: (config) => ({ ...config, schemaVersion: 6 }),
-  // v6→v7: a stamp; no stored field changes meaning.
-  6: (config) => ({ ...config, schemaVersion: 7 }),
-  // v7→v8: `memoryDefaults.recencyBias` is REMOVED (owner ruling). Unlike every lift
-  // above this one it DELETES a stored field, so it is the only one that has to be written by hand rather than
-  // stamped: measured on the real corpus, the experimental boost left the final top-three unchanged in mixC
-  // and was actively WORSE at a smaller retrieveK, so the knob is retired rather than blessed with a production blend.
-  //
-  // The deletion is SURGICAL — the section is rebuilt minus one key, never replaced. `memoryDefaults` is an
-  // admin's override blob; substituting a default for a section that failed to look right is exactly the settings-
-  // wipe class, so a non-object / absent section is passed through UNTOUCHED for the schema to judge rather
-  // than "repaired" here. (The final schema would strip the unknown key on its own; this lift exists so the
-  // stored blob is REWRITTEN clean at the next write and so the removal is legible at the version it happened.)
-  7: (config) => {
-    const memoryDefaults = config["memoryDefaults"];
-    if (isPlainObject(memoryDefaults) && "recencyBias" in memoryDefaults) {
-      const { recencyBias: _drop, ...rest } = memoryDefaults;
-      return { ...config, memoryDefaults: rest, schemaVersion: 8 };
-    }
-    return { ...config, schemaVersion: 8 };
-  },
-  // v8→v9: `ipCertificate` (D275) is purely additive/optional — an absent field reads back as off.
-  8: (config) => ({ ...config, schemaVersion: 9 }),
-  // v9→v10: the admin summarizer sampling override is gone (each model role picks its own preset), and the
-  // engine-launch and vLLM-concurrency sections are gone with the in-server fleet. Dropping the keys rewrites
-  // the stored blob clean at the next write instead of carrying unaddressable residue.
-  9: (config) => {
-    const { memorySummarizer: _summarizer, engineLaunch: _engineLaunch, vllmConcurrency: _vllmConcurrency, ...rest } = config;
-    return { ...rest, schemaVersion: 10 };
-  },
-  // v10→v11: the admin import-skip list is deleted; dropping the key rewrites the stored blob clean at the next write.
-  10: (config) => {
-    const { importSkipCharacters: _importSkipCharacters, ...rest } = config;
-    return { ...rest, schemaVersion: 11 };
-  },
-  // v11→v12: `trustHtml` and `allowInteractiveCards` fold into `defaultHtmlStep` (D294).
-  11: (config) => {
-    const { trustHtml, allowInteractiveCards, ...rest } = config;
-    const step = defaultHtmlStepFromLegacy(allowInteractiveCards, trustHtml);
-    return { ...rest, ...(step === undefined ? {} : { defaultHtmlStep: step }), schemaVersion: 12 };
-  },
-  // v12→v13: `buddyEnabled` is purely additive/optional; an absent field reads back as the default.
-  12: (config) => ({ ...config, schemaVersion: 13 }),
-  // v13→v14: `buddyIdleCeilingMinutes` is purely additive/optional; an absent field reads back as the default.
-  13: (config) => ({ ...config, schemaVersion: 14 }),
-};
-
-/**
- * The `defaultHtmlStep` a v11 blob's two install keys meant for an inheriting character: the ceiling's own value when
- * it was set on, else the render default it fell back to. An unset or unreadable ceiling stays unset, so the floor
- * (`interactive`) keeps governing. While the ceiling was up, `trustHtml` decided only seats with no readable card,
- * which now always draw as Plain text (D294), so it carries nothing forward.
- */
-function defaultHtmlStepFromLegacy(allowInteractiveCards: unknown, trustHtml: unknown): HtmlTrustStep | undefined {
-  if (allowInteractiveCards === true) {
-    return "interactive";
-  }
-  if (allowInteractiveCards !== false) {
-    return;
-  }
-  return trustHtml === true ? "trusted" : "untrusted";
-}
-
-export const appSettingsConfig = defineVersionedConfig<AppSettings>({
-  schema: appSettingsSchema,
-  version: APP_SETTINGS_SCHEMA_VERSION,
-  lifts: APP_SETTINGS_LIFTS,
-  default: {},
-});
-
-// AppSettings stores its `schemaVersion` INSIDE the blob (no version column) — no `storedVersion` arg.
-export function parseAppSettings(raw: unknown): AppSettings {
-  return appSettingsConfig.parse(raw);
-}
-
 // ════════════════════════════════════════════════════════════════════════════════════════════════════
 // UserSettings — the per-user tier. Namespaced; each section `.prefault({})`.
 // ════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -417,7 +276,7 @@ export const USER_SETTINGS_SCHEMA_VERSION = 12;
 /** How the Utility role picks its preset. Absent (`null`) is task defaults: each background task runs at its
  *  own posture with no preset params. `same-as-chat` follows the active preset; `preset` names one. */
 export const ROLE_PRESET_CHOICE_KINDS = { sameAsChat: "same-as-chat", preset: "preset" } as const;
-const rolePresetChoiceSchema = z.discriminatedUnion("kind", [
+export const rolePresetChoiceSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal(ROLE_PRESET_CHOICE_KINDS.sameAsChat) }),
   z.strictObject({ kind: z.literal(ROLE_PRESET_CHOICE_KINDS.preset), presetId: typeIdSchema(ID_PREFIX.preset) }),
 ]);
@@ -444,7 +303,6 @@ const TEMP_CHAT_TTL_HOURS_DEFAULT = 24;
 // Exported because that control reads them.
 export const SMOOTH_STREAM_OFF = 0;
 export const SMOOTH_STREAM_CPS_MAX = 300;
-export const SMOOTH_STREAM_CPS_STEP = 10;
 const SMOOTH_STREAM_CPS_DEFAULT = 80;
 const DUP_THRESHOLD_FLOOR = 0;
 const DUP_THRESHOLD_CEIL = 1;
@@ -596,26 +454,6 @@ const chatSchema = z
   .prefault({});
 
 export type ChatSettings = z.infer<typeof chatSchema>;
-
-/** Resolve the extraction instruction for a mode: the user's `prose` override ⊕ the shipped `@orb/contracts/imagery`
- *  catalog default. Unset ⇒ byte-identical to the shipped default. */
-export function resolveImageryTemplate(prose: ProseOverrides, mode: ExtractionMode): string {
-  return resolveProseText(IMAGERY_TEMPLATE_SLOT_IDS[mode], prose);
-}
-
-/** Resolve the multimodal caption instruction for a mode: the user's `prose` override ⊕ the shipped catalog default. */
-export function resolveImageryCaption(prose: ProseOverrides, mode: MultimodalCaptionMode): string {
-  return resolveProseText(IMAGERY_CAPTION_SLOT_IDS[mode], prose);
-}
-
-// Per-kind delivery choices, stored sparse: a kind the user never chose is absent and follows
-// `NOTIFICATION_DELIVERY_DEFAULTS`, so a default that moves reaches everyone who never chose. A patch writes one
-// kind at a time (`deepMergePlain` recurses), and `null` returns a kind to its default (the parse drops it).
-/** The settings keys that hold an override map: a sparse record whose entries have no default of their own, keyed by a
- *  closed tuple. A settings leaf may bind one entry of such a map, and only a member of its tuple. */
-export const SETTINGS_OVERRIDE_MAP_ENTRIES = {
-  "notifications.delivery": NOTIFICATION_TYPES,
-} as const satisfies Readonly<Record<string, readonly string[]>>;
 
 const notificationsSchema = z
   .object({
@@ -809,259 +647,7 @@ export const USER_SETTINGS_SECTIONS = [
 ] as const;
 export type UserSettingsSection = (typeof USER_SETTINGS_SECTIONS)[number];
 
-/** The id pointers a section patch may write, parsed strictly; `null` for a section that holds no pointer. The stored blob's read stays lenient and heals a
- *  malformed pointer to null; a write that carries one is refused instead, so a bad id is never stored as "unset". */
-export const USER_SETTINGS_POINTER_WRITES: Readonly<Record<UserSettingsSection, z.ZodType | null>> = {
-  // Loose: the patch carries the section's other keys, which the whole-blob parse judges.
-  seeds: z.looseObject({
-    defaultPersonaId: typeIdSchema(ID_PREFIX.persona).nullable().optional(),
-    currentPersonaId: typeIdSchema(ID_PREFIX.persona).nullable().optional(),
-    welcomeAssistantCharacterId: typeIdSchema(ID_PREFIX.character).nullable().optional(),
-    defaultPresetId: typeIdSchema(ID_PREFIX.preset).nullable().optional(),
-    summarizePreset: rolePresetChoiceSchema.nullable().optional(),
-  }),
-  theme: z.looseObject({ selectedThemeId: typeIdSchema(ID_PREFIX.theme).nullable().optional() }),
-  appearance: z.looseObject({ backgroundAssetId: z.union([typeIdSchema(ID_PREFIX.asset), z.literal("")]).optional() }),
-  // The familiar's build preset: a malformed id is refused at the write door, never healed to `null`.
-  buddy: z.looseObject({ preset: rolePresetChoiceSchema.nullable().optional() }),
-  worldInfo: null,
-  memory: null,
-  databank: null,
-  chat: null,
-  prose: null,
-  persona: null,
-  notifications: null,
-  onboarding: null,
-  workloads: null,
-  profile: null,
-};
-
 export const DEFAULT_USER_SETTINGS: UserSettings = userSettingsSchema.parse({});
-
-export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = DEFAULT_USER_SETTINGS.appearance;
-
-export const DEFAULT_CHAT_SETTINGS: ChatSettings = DEFAULT_USER_SETTINGS.chat;
-
-/** The v10→v11 `chat` section: the empty-Enter pair folds into one switch (both on keeps it on; any off turns it
- *  off, the conservative reading of a user who disabled half of it), auto-continue's switch folds into its round count
- *  (0 is off), the smooth-stream switch folds into its rate (0 is off), and `autoSwipe.maxRetries` goes: nothing ever
- *  wrote it. A non-object section passes through for the schema to judge. */
-function liftChatCleanup(chat: unknown): unknown {
-  if (!isPlainObject(chat)) {
-    return chat;
-  }
-  const { continueOnSend, generateOnEmptySend, autoContinue, smoothStream, autoSwipe, ...rest } = chat;
-  const lifted: Record<string, unknown> = { ...rest };
-  if (continueOnSend !== undefined || generateOnEmptySend !== undefined) {
-    lifted["emptyEnterReplies"] = continueOnSend !== false && generateOnEmptySend !== false;
-  }
-  if (autoContinue !== true) {
-    lifted["autoContinueRounds"] = AUTO_CONTINUE_ROUNDS_OFF;
-  } else if (rest["autoContinueRounds"] === undefined) {
-    lifted["autoContinueRounds"] = LEGACY_AUTO_CONTINUE_ROUNDS;
-  }
-  if (smoothStream === false) {
-    lifted["smoothStreamCps"] = SMOOTH_STREAM_OFF;
-  }
-  if (isPlainObject(autoSwipe)) {
-    const { maxRetries: _maxRetries, ...swipe } = autoSwipe;
-    lifted["autoSwipe"] = swipe;
-  } else if (autoSwipe !== undefined) {
-    lifted["autoSwipe"] = autoSwipe;
-  }
-  return lifted;
-}
-
-/** The v10→v11 `appearance` section: knobs that became derived leave (speaker name size from message size,
- *  paragraph spacing from line height, the scrim from the contrast floor, the prose halo from the background, the
- *  glass radius from its token); the `glow` look keeps its depth as `ramp`; and an app-side "reduce transparency"
- *  that was forced on becomes glass off, because the glass control is now the one transparency choice. */
-function liftAppearanceCleanup(appearance: unknown): unknown {
-  if (!isPlainObject(appearance)) {
-    return appearance;
-  }
-  const {
-    readingNameScale: _nameScale,
-    readingParagraphSpacing: _paragraphSpacing,
-    backgroundDim: _dim,
-    shadowEffects: _shadow,
-    blurStrength: _blurStrength,
-    reducedTransparency,
-    ...rest
-  } = appearance;
-  const lifted: Record<string, unknown> = { ...rest };
-  if (lifted["elevation"] === "glow") {
-    lifted["elevation"] = "ramp";
-  }
-  if (reducedTransparency === "on") {
-    lifted["blurSurfaces"] = [];
-  }
-  if (reducedTransparency === "off") {
-    lifted["followSystemTransparency"] = false;
-  }
-  return lifted;
-}
-
-/** The v10→v11 image-prompt move: each `imagery.templates.<mode>` and `imagery.captions.<mode>` string becomes the
- *  `prose` override of its slot, stamped at the first slot version as the legacy adapter stamped it, so its stale
- *  signal reads exactly as before. An override the `prose` blob already holds for the slot wins. */
-function liftImageryIntoProse(imagery: unknown, prose: unknown): unknown {
-  const group = isPlainObject(imagery) ? imagery : {};
-  const moved = {
-    ...legacyImageryOverrides(group["templates"], EXTRACTION_MODES, IMAGERY_TEMPLATE_SLOT_IDS),
-    ...legacyImageryOverrides(group["captions"], MULTIMODAL_MODES, IMAGERY_CAPTION_SLOT_IDS),
-  };
-  if (Object.keys(moved).length === 0) {
-    return prose;
-  }
-  return isPlainObject(prose) ? { ...moved, ...prose } : moved;
-}
-
-/** One stored imagery group's string overrides, re-keyed by their prose slot ids. */
-function legacyImageryOverrides<Mode extends string>(
-  group: unknown,
-  modes: readonly Mode[],
-  slotIds: Readonly<Record<Mode, string>>,
-): Record<string, ProseOverride> {
-  const moved: Record<string, ProseOverride> = {};
-  for (const mode of modes) {
-    const text = isPlainObject(group) ? group[mode] : undefined;
-    const override = typeof text === "string" ? proseOverrideFromLegacy(text) : undefined;
-    if (override !== undefined) {
-      moved[slotIds[mode]] = override;
-    }
-  }
-  return moved;
-}
-
-// The v10 round count an enabled auto-continue ran when no count was stored.
-const LEGACY_AUTO_CONTINUE_ROUNDS = 1;
-
-/** v10→v11 (see the lift table): `groupDefaults` and `library` leave, `imagery` moves into `prose`, and the chat and
- *  appearance sections fold their merged pairs. Every section is rebuilt minus its retired keys, never replaced. */
-function liftSettingsCleanup(c: Record<string, unknown>): Record<string, unknown> {
-  const { groupDefaults: _groupDefaults, library: _library, imagery, prose, chat, appearance, ...rest } = c;
-  const lifted: Record<string, unknown> = { ...rest };
-  const movedProse = liftImageryIntoProse(imagery, prose);
-  if (movedProse !== undefined) {
-    lifted["prose"] = movedProse;
-  }
-  if (chat !== undefined) {
-    lifted["chat"] = liftChatCleanup(chat);
-  }
-  if (appearance !== undefined) {
-    lifted["appearance"] = liftAppearanceCleanup(appearance);
-  }
-  return lifted;
-}
-
-const USER_SETTINGS_LIFTS: Record<number, (config: Record<string, unknown>) => Record<string, unknown>> = {
-  1: (c) => {
-    const chat: Record<string, unknown> = {};
-    if (c["defaultApi"] !== undefined && c["defaultApi"] !== null) {
-      chat["api"] = c["defaultApi"];
-    }
-    if (c["defaultSource"] !== undefined && c["defaultSource"] !== null) {
-      chat["source"] = c["defaultSource"];
-    }
-    if (c["defaultModel"] !== undefined && c["defaultModel"] !== null) {
-      chat["model"] = c["defaultModel"];
-    }
-    return {
-      schemaVersion: USER_SETTINGS_SCHEMA_VERSION,
-      seeds: { defaultPersonaId: c["defaultPersonaId"] ?? null },
-      worldInfo: {
-        ...(c["wiScanDepth"] !== undefined ? { scanDepth: c["wiScanDepth"] } : {}),
-        ...(c["wiTokenBudget"] !== undefined ? { tokenBudget: c["wiTokenBudget"] } : {}),
-      },
-      memory: { enabled: c["memoryEnabled"] ?? false },
-      regexScripts: c["regexScripts"] ?? [],
-      workloads: c["workloadDefaults"] ?? {},
-      profile: c["profile"] ?? {},
-    };
-  },
-  // v2→v3: the owner-global regex library moved from the top-level `regexScripts` array into its own
-  // `regex: { scripts }` object section, so the section-update machinery can address it. Preserve every
-  // other namespace untouched; carry any stored scripts across; drop the retired top-level key.
-  2: (c) => {
-    const { regexScripts, ...rest } = c;
-    return { ...rest, regex: { scripts: Array.isArray(regexScripts) ? regexScripts : [] } };
-  },
-  // v3→v4: mint a stable per-ROW `entryId` on every `appearance.backgroundLibrary` entry — a
-  // content-addressed `assetId` is shared by byte-identical uploads, so keying rows on it collided. The
-  // backfill is DETERMINISTIC (`${assetId}:${index}`, not a random uuid) so it is stable across the repeated
-  // reads that re-run this lift until the first v4 write stamps the storedVersion column — a random mint would
-  // hand a different key out on every read. Idempotent: an entry already carrying an `entryId` keeps it.
-  3: (c) => {
-    const appearance = c["appearance"];
-    if (!isPlainObject(appearance)) {
-      return c;
-    }
-    const library = appearance["backgroundLibrary"];
-    if (!Array.isArray(library)) {
-      return c;
-    }
-    const backgroundLibrary = library.map((entry: unknown, index: number) => {
-      if (!isPlainObject(entry)) {
-        return entry;
-      }
-      const existing = entry["entryId"];
-      if (typeof existing === "string" && existing.length > 0) {
-        return entry;
-      }
-      const entryPrefix = typeof entry["assetId"] === "string" ? entry["assetId"] : "bg";
-      return { ...entry, entryId: `${entryPrefix}:${index}` };
-    });
-    return { ...c, appearance: { ...appearance, backgroundLibrary } };
-  },
-  // v4→v5: the `databank` section (chunk/retrieval/slotTokenBudget) is purely ADDITIVE — an old blob has no
-  // databank key, which reads back as the `.prefault({})` grounded defaults.
-  // Nothing to move; carry every namespace through untouched (the section's absence IS its default).
-  4: (c) => ({ ...c }),
-  // v5→v6: the `imagery` section (per-mode prompt-template/caption overrides) is purely ADDITIVE —
-  // an old blob has no imagery key, which reads back as `.prefault({})` (every override absent ⇒ the shipped
-  // `@orb/contracts/imagery` catalog default, byte-identical). Carry every namespace through untouched.
-  5: (c) => ({ ...c }),
-  // v6→v7: the `prose` section (the app-tier prose-slot overrides) is purely ADDITIVE. An old
-  // blob has no prose key, which reads back as `.prefault({})` ⇒ every slot resolves to its shipped default,
-  // byte-identical to a blob that never carried the section. Carry every namespace through untouched (the v4→v5/v5→v6 shape).
-  6: (c) => ({ ...c }),
-  // v7→v8: the `regex` section is DELETED (D121-E). The owner-global script library is not an
-  // embedded blob — it is `regex_scripts` rows attached through `global_regex_scripts`. A LIFT-TO-DROP and
-  // not a silent strip, because the section tuple (`USER_SETTINGS_SECTIONS`) is the section-patch door: a
-  // stored `regex` key would otherwise survive as an unaddressable orphan in the blob. NO-LEGACY — the
-  // scripts are NOT migrated (the owner re-enters them by hand).
-  7: (c) => {
-    const { regex: _retiredLibrary, ...rest } = c;
-    return rest;
-  },
-  // v8→v9 (§13): `routing.roleDefaults` LEAVES the blob — per-task picks are
-  // `connection_bindings` rows now; the old leaves are dropped, never lifted (pre-launch).
-  8: (c) => {
-    const { routing: _dropped, ...rest } = c;
-    return rest;
-  },
-  // v9→v10: `seeds.summarizePreset` is additive; an absent field reads back as task defaults.
-  9: (c) => ({ ...c }),
-  // v10→v11: the settings cleanup. Dead and duplicate knobs leave the blob and merged pairs fold into their one key,
-  // so the stored blob is rewritten clean at the next write instead of carrying keys no reader or editor addresses.
-  10: liftSettingsCleanup,
-  // v11→v12: the `buddy` section is purely ADDITIVE. An old blob has no buddy key, which reads back as `.prefault({})`,
-  // the default idle timer. Carry every namespace through untouched.
-  11: (c) => ({ ...c }),
-};
-
-export const userSettingsConfig = defineVersionedConfig<UserSettings>({
-  schema: userSettingsSchema,
-  version: USER_SETTINGS_SCHEMA_VERSION,
-  lifts: USER_SETTINGS_LIFTS,
-  default: DEFAULT_USER_SETTINGS,
-});
-
-/** `storedVersion` (the column) BEATS the in-blob probe, preventing lifts from re-running on every read. */
-export function parseUserSettings(raw: unknown, storedVersion?: number): UserSettings {
-  return userSettingsConfig.parse(raw, storedVersion);
-}
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════
 // EffectiveAppConfig — the RESOLVED runtime config (env floor ⊕ stored override), every field present.
@@ -1137,11 +723,6 @@ export interface GlobalSettingView {
   updatedAt: number;
 }
 
-/** The most rows one global-settings list read returns; `total` says how many exist past it. */
-export const GLOBAL_SETTINGS_LIST_LIMIT = 100;
-/** How many characters of a stored value's JSON text a list row carries; a longer value is cut and marked. */
-export const GLOBAL_SETTING_VALUE_PREVIEW_CHARS = 160;
-
 export interface GlobalSettingListRow {
   key: string;
   valuePreview: string;
@@ -1152,12 +733,6 @@ export interface GlobalSettingList {
   rows: GlobalSettingListRow[];
   total: number;
 }
-export const globalSettingListSchema = z.strictObject({
-  rows: z.array(
-    z.strictObject({ key: z.string(), valuePreview: z.string(), valueTruncated: z.boolean(), updatedAt: z.number() }) satisfies z.ZodType<GlobalSettingListRow>,
-  ),
-  total: z.int().nonnegative(),
-}) satisfies z.ZodType<GlobalSettingList>;
 
 const resolvedRateLimitsSchema = z.strictObject({
   aiTurn: z.number(),
@@ -1323,8 +898,21 @@ export interface ImportThemes {
 /** The content hashes of the owner's background library, which a stored background image joins by its own hash. */
 export type OwnedBackgroundHashes = (ownerId: UserId) => Promise<ReadonlySet<string>>;
 
-/** An external background added with no URL. */
-export const BACKGROUND_URL_EMPTY_OP_CODE = "background_url_empty" as const;
-
 /** Is the memory subsystem on for this host? */
 export type IsMemoryEnabledOp = (hostUserId: UserId) => Promise<boolean>;
+
+/** Clamp a raw rate-limit cap to the schema bounds (integer, MIN..MAX), `null` for non-finite. The admin
+ *  surface clamps before writing so a fat-fingered cap is corrected instead of sent out-of-range — which
+ *  would fail the schema and trip `rateLimits.catch(undefined)`, silently wiping every cap override. Shares
+ *  the ONE bounds home with `rateLimitsSchema`. */
+export function clampRateLimit(raw: number): number | null {
+  if (!Number.isFinite(raw)) {
+    return null;
+  }
+  return Math.min(RATE_LIMIT_CAP_MAX, Math.max(RATE_LIMIT_CAP_MIN, Math.round(raw)));
+}
+
+/** The most rows one global-settings list read returns; `total` says how many exist past it. */
+export const GLOBAL_SETTINGS_LIST_LIMIT = 100;
+/** How many characters of a stored value's JSON text a list row carries; a longer value is cut and marked. */
+export const GLOBAL_SETTING_VALUE_PREVIEW_CHARS = 160;

@@ -7,7 +7,7 @@
 // fork of that plugin starts with none, and a chat turn outside any workspace is never limited.
 
 import { spawn } from "node:child_process";
-import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
+import { BUDDY_REACTION_COOLDOWN_MS } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { TokenPricing } from "@orb/contracts/inference";
 import { BUDDY_TASK, builtinProvider, CUSTOM_OPENAI_PROVIDER_ID, LITEROUTER_PROVIDER_ID, OPENROUTER_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
@@ -28,6 +28,7 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { BUDDY_REACTION_FORMAT_NAME } from "#server/domain/buddy/substrate/index.ts";
 import { COMPACTION_FORMAT } from "#server/domain/buddy/substrate/prompt.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, compactionSummaryOf, runBuild, runQueued } from "./build-run.ts";

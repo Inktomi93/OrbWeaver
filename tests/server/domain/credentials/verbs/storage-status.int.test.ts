@@ -1,7 +1,7 @@
 // @subject packages/server/src/domain/credentials/verbs/storage-status.ts
 // @subject packages/server/src/transport/trpc/routers/credentials.ts
 // @subject packages/contracts/src/credentials/index.ts
-import { credentialStorageStatusSchema } from "@orb/contracts/credentials";
+import { credentialStorageStatusSchema } from "@orb/server/domain/credentials";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 import { TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";

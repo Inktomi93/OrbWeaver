@@ -16,8 +16,6 @@ import {
   generationObservationSpendDelta,
   imageGenerationSpendDelta,
   ledgerSpendDelta,
-  retiredCanonSpendDelta,
-  STATS_REBUILD_ATTEMPTS,
   StatsRebuildStarvedError,
 } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
@@ -40,6 +38,7 @@ import type {
   SwipeRow,
   WriterFor,
 } from "../contract/rebuild-from-canon.ts";
+import { retiredCanonSpendDelta, STATS_REBUILD_ATTEMPTS } from "../substrate/index.ts";
 import {
   buildBucketRows,
   buildChatMeta,

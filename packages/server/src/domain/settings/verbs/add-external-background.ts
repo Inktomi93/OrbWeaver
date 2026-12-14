@@ -7,11 +7,11 @@
 // library entry lands through the same autosave path an uploaded background does (the `uploadAsset` twin).
 
 import type { BackgroundLibraryEntry } from "@orb/contracts/settings";
-import { BACKGROUND_URL_EMPTY_OP_CODE } from "@orb/contracts/settings";
 import { BACKGROUND_UNAVAILABLE_OP_CODE, backgroundMaterializeMessage } from "@orb/contracts/theme";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { AddExternalBackgroundParams } from "../contract/params.ts";
 import type { SettingsContext, SettingsService } from "../contract/service.ts";
+import { BACKGROUND_URL_EMPTY_OP_CODE } from "../substrate/index.ts";
 
 const BACKGROUND_NAME = "Background";
 

@@ -2,7 +2,6 @@
 // @subject packages/server/src/domain/rpg/tools/rounds/tool-round.ts
 
 import { WIRE } from "@orb/contracts/inference";
-import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { makePromptConfig } from "@orb/testkit/iso";
@@ -16,6 +15,7 @@ import {
   createChatRoot,
   createCorpusProviderExecution,
 } from "@orb/testkit/node/composed";
+import { RPG_NO_CHANGES_TOOL } from "#server/domain/rpg/substrate/extraction.ts";
 
 const SENT_WINDOW = 16_384;
 const TRAINED_WINDOW = 32_768;

@@ -1,9 +1,9 @@
 // Native external request bytes; a missing limit hits the tripwire before a body consumer can finish buffering.
 
-import { CARD_FRAME_MINT_BODY_MAX_BYTES, CARD_FRAME_ROUTE } from "@orb/contracts/chat";
-import { WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES, WIRE_CAPTURE_SCOPE_ROUTES } from "@orb/contracts/debug";
+import { CARD_FRAME_ROUTE } from "@orb/contracts/chat";
+import { WIRE_CAPTURE_SCOPE_ROUTES } from "@orb/contracts/debug";
 import { CSRF_HEADER } from "@orb/contracts/identity";
-import { PLUGIN_FRAME_MINT_BODY_MAX_BYTES, PLUGIN_FRAME_ROUTE } from "@orb/contracts/plugin";
+import { PLUGIN_FRAME_ROUTE } from "@orb/contracts/plugin";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import {
   ASSET_UPLOAD_MAX_BYTES,
@@ -12,8 +12,11 @@ import {
   IMPORT_MAX_TOTAL_BYTES,
   IMPORT_TREE_MAX_TOTAL_BYTES,
 } from "@orb/contracts/uploads";
+import { CARD_FRAME_MINT_BODY_MAX_BYTES } from "@orb/server/domain/chat";
+import { PLUGIN_FRAME_MINT_BODY_MAX_BYTES } from "@orb/server/domain/plugin";
 import { CSRF_EXEMPT_ROUTES } from "@orb/server/entry/auth";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { WIRE_CAPTURE_SCOPE_MAX_BODY_BYTES } from "#server/primitives/debug/index.ts";
 
 export const REQUEST_CHUNK_BYTES = 64 * 1024;
 // This hostile form is larger than every small auth envelope, not a copy of their private budgets.

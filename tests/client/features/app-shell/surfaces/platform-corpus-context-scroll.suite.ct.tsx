@@ -1,7 +1,7 @@
 // Native wheel input must reach the production Context pane through its Corpus body. A docked pane at the viewport's height keeps its
 // pinned chrome and scrolls its tab panel; a sheet at the `container.cq-24` step or under it scrolls the pane body as a whole.
-import { CORPUS_MODE_LABELS, contextToggleLabel } from "@orb/client/lib";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { CORPUS_MODE_LABELS, contextToggleLabel, DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { controlledPanel, seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";

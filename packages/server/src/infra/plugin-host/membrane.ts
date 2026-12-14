@@ -25,7 +25,6 @@ import { randomUUID } from "node:crypto";
 import type { ChatTriggerType, DomainTriggerType } from "@orb/contracts/automation";
 import { CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES, GLOBAL_VARIABLE_KEY_MAX_CHARS, GLOBAL_VARIABLE_VALUE_MAX_BYTES } from "@orb/contracts/automation";
 import type { VariablePrecondition } from "@orb/contracts/chat";
-import { variablePreconditionsSchema } from "@orb/contracts/chat";
 import type { GenerateImageActionArgs } from "@orb/contracts/imagery";
 import { generateImageActionArgsSchema } from "@orb/contracts/imagery";
 import type { PluginNotificationRecipient } from "@orb/contracts/notifications";
@@ -49,14 +48,9 @@ import type {
 } from "@orb/contracts/plugin";
 import {
   HOST_FUNCTION_CAPABILITY,
-  PLUGIN_CARD_DATA_FIND_MAX,
   PLUGIN_FRAME_SURFACES_MAX,
   PLUGIN_KV_KEY_MAX_CHARS,
   PLUGIN_KV_VALUE_MAX_BYTES,
-  PLUGIN_PUBSUB_NAME_RE,
-  PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX,
-  PLUGIN_QUIET_IMAGES_MAX,
-  PLUGIN_SEARCH_RESULTS_MAX,
   PLUGIN_SURFACE_ID_RE,
   PLUGIN_SURFACES_MAX,
   PLUGIN_TIER_REGISTRAR,
@@ -69,13 +63,21 @@ import {
   pluginFrameBodySchema,
   pluginSlugSchema,
   pluginSurfaceRegistrationMetaSchema,
-  pluginWorldEntryUpsertSchema,
 } from "@orb/contracts/plugin";
 import { isPlainObject } from "@orb/kit/guards";
 import type { CharacterId, SandboxWireId } from "@orb/kit/ids";
 import type { VarOp } from "@orb/kit/macro";
 import type { QuickJSContext, QuickJSDeferredPromise, QuickJSHandle } from "quickjs-emscripten-core";
 import { z } from "zod";
+import {
+  PLUGIN_CARD_DATA_FIND_MAX,
+  PLUGIN_PUBSUB_NAME_RE,
+  PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX,
+  PLUGIN_QUIET_IMAGES_MAX,
+  PLUGIN_SEARCH_RESULTS_MAX,
+  pluginWorldEntryUpsertSchema,
+  variablePreconditionsSchema,
+} from "#primitives/plugin-host";
 import type { Logger } from "#src/foundation/observability/contract/logging.ts";
 import { createDetachedSupervision } from "#src/foundation/observability/tracing.ts";
 import {

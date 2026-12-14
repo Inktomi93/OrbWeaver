@@ -6,7 +6,6 @@ import type { AssetKind, AssetMedia } from "@orb/contracts/assets";
 import {
   ASSET_KIND_MEDIA,
   ASSET_KINDS,
-  ASSET_UPLOAD_KINDS,
   ASSET_UPLOAD_REFUSAL_CODES,
   assetUploadRefusalSchema,
   MP3_MIME,
@@ -16,6 +15,7 @@ import {
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
 import { HTTP_STATUS } from "@orb/kit/http-status";
+import { ASSET_UPLOAD_KINDS } from "@orb/server/domain/assets";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { NativeServerTestHarness } from "@orb/testkit/node/composed";

@@ -19,7 +19,6 @@ import {
   LOOPBACK_BIND_HOST,
   MIN_PASSWORD_LENGTH,
   OWNER_FALLBACK,
-  SIGN_IN_SWITCH_CODES,
 } from "@orb/contracts/identity";
 import { settings } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -28,6 +27,7 @@ import { expect, test } from "@orb/testkit/node";
 import { signInWithPassword } from "@orb/testkit/node/auth";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, refuseWrites } from "@orb/testkit/node/composed";
+import { SIGN_IN_SWITCH_CODES } from "#server/domain/share/substrate/index.ts";
 
 const OWNER_PASSWORD = "enable-sign-in-password";
 const LOOPBACK_PEER = "127.0.0.1";

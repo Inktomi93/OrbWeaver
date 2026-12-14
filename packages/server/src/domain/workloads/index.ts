@@ -27,4 +27,5 @@ export {
   tickWorkloadSchedules,
 } from "./engine/wiring.ts";
 export { createWorkloadService } from "./service.ts";
+export { asStartWorkloadInput, wireStartWorkloadEnvelope } from "./substrate/params.ts";
 export { createReservedWorkloadContributions } from "./substrate/reserved-contributions.ts";

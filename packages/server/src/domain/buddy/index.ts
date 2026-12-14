@@ -2,6 +2,7 @@
 // user owns; its sessions live in the buddy database (D363, D365).
 
 export { BUDDY_SNAPSHOT_AUTHORS } from "#domain/buddy/codec";
+export { buddyLimitSchema } from "./codec/index.ts";
 export { BUDDY_OP_CODES } from "./contract/errors.ts";
 export type {
   BuddyApplied,
@@ -23,6 +24,16 @@ export { BUDDY_ACTIVITIES } from "./contract/service.ts";
 export type { BuddySession } from "./contract/workspace.ts";
 export { createBuddyService } from "./service.ts";
 export { familiarTurnInput } from "./substrate/connection.ts";
+export {
+  buddyCompanionViewSchema,
+  buddyExampleSchema,
+  buddyGreetingSchema,
+  buddyHatchMirrorRowSchema,
+  buddyMemoryViewSchema,
+  buddyRuleProposalViewSchema,
+  buddySettingsSectionSchema,
+} from "./substrate/index.ts";
+export { buddyTraceReadSchema } from "./substrate/trace.ts";
 // The build trace subsystem: the bounded ring an operator reads, and the automation dispatch's join from a fire
 // back to the hatch whose own sheet write raised it.
 export { createRecordHatchFire, readBuddyTrace, readHatchTrace, recordBuddyTrace } from "./trace/index.ts";

@@ -12,16 +12,7 @@
 // cardKeepLastX, terminalTools — are untouched by this seam and still ride `buildTurnContext` directly.
 
 import type { ReactionEmoji, TeachingCollection, TeachingContext, TeachingContribution } from "@orb/contracts/chat";
-import {
-  CHAT_REACT_TOOL_NAME,
-  isNarratorVoiced,
-  NO_HISTORY_FLOOR,
-  REACTION_ATTRIBUTION_CONTENT_CAP,
-  REACTION_ATTRIBUTION_MAX_PER_MESSAGE,
-  REACTION_ATTRIBUTION_SLOT_WINDOW,
-  REACTION_SEGMENT_SNIPPET_MAX,
-  reactionEmojiSchema,
-} from "@orb/contracts/chat";
+import { CHAT_REACT_TOOL_NAME, isNarratorVoiced, NO_HISTORY_FLOOR, reactionEmojiSchema } from "@orb/contracts/chat";
 import { resolveProseText } from "@orb/contracts/prose";
 import type { Db } from "@orb/db";
 import type { DatabaseHandle } from "@orb/db/wiring";
@@ -34,6 +25,12 @@ import type { ChatOwnerReads } from "./contract/owner-reads.ts";
 import { listAttributionReactions, loadPresentCharacterNames } from "./persistence/reactions.ts";
 import { stampGameState } from "./substrate/game-state-injections.ts";
 import { REACTION_ANONYMOUS_REACTOR, REACTION_WHOLE_MESSAGE_TARGET, reactionNote } from "./substrate/reaction-note.ts";
+import {
+  REACTION_ATTRIBUTION_CONTENT_CAP,
+  REACTION_ATTRIBUTION_MAX_PER_MESSAGE,
+  REACTION_ATTRIBUTION_SLOT_WINDOW,
+  REACTION_SEGMENT_SNIPPET_MAX,
+} from "./substrate/reactions.ts";
 
 /** The rpg-gather contributor — the rpg gather's injections + tool names, projected onto the teaching contract.
  *

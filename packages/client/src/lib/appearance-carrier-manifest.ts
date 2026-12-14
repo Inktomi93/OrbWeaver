@@ -6,7 +6,6 @@
 // scope, and message skins stay prop-driven. The manifest describes those boundaries; it is not permission to collapse them.
 
 import type { AppearanceSettings } from "@orb/contracts/settings";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import type {
   AppearanceCarrierKey,
   AppearanceCarrierObservable,
@@ -29,6 +28,7 @@ import {
 } from "@orb/kit/appearance-manifest";
 import type { MEDIA_QUERIES } from "@orb/ui/tokens";
 import { APPEARANCE_HISTORICAL_ROWS } from "./appearance-invariant-manifest.ts";
+import { DEFAULT_APPEARANCE_SETTINGS } from "./settings.ts";
 
 // Kit's channel with its OS preference held to a real media query, so a preference the generated CSS cannot resolve fails here. */
 type BoundChannel =

@@ -8,7 +8,7 @@ import type { TreeImportPlan } from "@orb/client/data";
 import { authConfigSchema } from "@orb/contracts/auth-config";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { isStSecretsFile, ST_SECRETS_FILE, ST_SETTINGS_FILE } from "@orb/contracts/import";
-import { exportCharacterPath, exportChatPath, PORTABILITY_ROUTES } from "@orb/contracts/portability";
+import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { WORKLOAD_LIST_MAX_LIMIT } from "@orb/contracts/workloads";
 import { slugifyHandle } from "@orb/kit/slug";
 import { SECTION_LABELS } from "@orb/testkit/ct";
@@ -18,6 +18,7 @@ import type { Page, Response } from "@playwright/test";
 import { CHARACTER_SEARCH_NAME } from "#client/components/shared-control-names.ts";
 import { relativePathOf } from "#client/data/import-tree.ts";
 import { planServedTreeImport } from "#client/data/import-tree-served.ts";
+import { exportChatPath } from "#client/features/chat/lib/routes.ts";
 import {
   IMPORT_ANOTHER_NAME,
   IMPORT_FOLDER_NAME,
@@ -27,6 +28,7 @@ import {
 import { IMPORT_CONFIRM_NAMES } from "#client/features/workloads/lib/portability-model.ts";
 import { sectionBackName } from "#client/lib/context-pane-names.ts";
 import { testId } from "#client/lib/test-ids.ts";
+import { exportCharacterPath } from "#contracts/portability/routes.ts";
 import { ownerActor } from "./support/actors.ts";
 import { waitForAppReady } from "./support/chat-room.ts";
 import { openConfigGroup as openGroup } from "./support/config-flow.ts";

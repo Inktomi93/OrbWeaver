@@ -10,7 +10,7 @@ export type PersonaCollisionChoice = (typeof PERSONA_COLLISION_CHOICES)[number];
 /** What a run with no recorded choice for a collision does, and what the review preselects. */
 export const DEFAULT_PERSONA_COLLISION_CHOICE = "merge" satisfies PersonaCollisionChoice;
 
-const personaCollisionChoiceSchema = z.enum(PERSONA_COLLISION_CHOICES);
+export const personaCollisionChoiceSchema = z.enum(PERSONA_COLLISION_CHOICES);
 
 type ChoiceMap = Readonly<Record<string, PersonaCollisionChoice>>;
 
@@ -30,25 +30,6 @@ export type PersonaCollisionChoices = z.output<typeof personaCollisionChoicesSch
 
 /** The tree upload's repeated multipart field; each value is `<choice>:<folded name>`. */
 export const PERSONA_COLLISION_FIELD = "personaCollision";
-
-export function encodePersonaCollisionChoices(choices: PersonaCollisionChoices): string[] {
-  return Object.entries(choices).map(([key, choice]) => `${choice}:${key}`);
-}
-
-/** The choices a set of {@link PERSONA_COLLISION_FIELD} values spell, or null when any value is malformed. */
-export function decodePersonaCollisionChoices(values: readonly string[]): PersonaCollisionChoices | null {
-  const entries: [string, PersonaCollisionChoice][] = [];
-  for (const value of values) {
-    const colon = value.indexOf(":");
-    const choice = personaCollisionChoiceSchema.safeParse(value.slice(0, colon));
-    if (colon === -1 || !choice.success) {
-      return null;
-    }
-    entries.push([value.slice(colon + 1), choice.data]);
-  }
-  // `fromEntries` defines own properties, so a persona named `__proto__` keeps its choice.
-  return Object.fromEntries(entries);
-}
 
 /** The choice recorded for a folded name. Own keys only: a persona named `constructor` must read as
  *  unlisted (merge), not as the inherited function. */
@@ -75,3 +56,7 @@ export type PersonaCollision = z.infer<typeof personaCollisionSchema>;
 
 /** The review route's response. */
 export const personaCollisionReviewSchema = z.strictObject({ collisions: z.array(personaCollisionSchema).readonly() });
+
+export function encodePersonaCollisionChoices(choices: PersonaCollisionChoices): string[] {
+  return Object.entries(choices).map(([key, choice]) => `${choice}:${key}`);
+}

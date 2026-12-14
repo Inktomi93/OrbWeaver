@@ -1,10 +1,10 @@
 // verb: restart — the owner ends this process so its supervisor spawns it again. The single-flight latch is set before
 // the first await, so two concurrent calls can never both restart; the process is ending, so it never resets.
 
-import { RESTART_INSTANCE_CHANGED_OP_CODE, RESTART_UNSUPERVISED_OP_CODE } from "@orb/contracts/admin";
 import { DomainConflictError, DomainOperationError } from "@orb/kit/errors";
 import type { RestartParams } from "../contract/params.ts";
 import type { AdminContext, AdminService } from "../contract/service.ts";
+import { RESTART_INSTANCE_CHANGED_OP_CODE, RESTART_UNSUPERVISED_OP_CODE } from "../substrate/index.ts";
 
 export function createRestart(ctx: Pick<AdminContext, "now" | "audit" | "serverRestart" | "serverInstanceId" | "guards">): AdminService["restart"] {
   const { requireOwner } = ctx.guards;

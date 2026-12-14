@@ -27,7 +27,7 @@ import type { SeatKnobs } from "./roster.ts";
 import type { TokenProvenance } from "./token-provenance.ts";
 
 // Normalized completed facts travel by local transcript position, never by private funding or connection ids.
-const pendingGenerationObservationInputSchema = z
+export const pendingGenerationObservationInputSchema = z
   .object({
     turnIndex: z.int().nonnegative(),
     ordinal: z.int().nonnegative(),
@@ -42,23 +42,6 @@ const pendingGenerationObservationInputSchema = z
     }
   });
 export type PendingGenerationObservationInput = z.infer<typeof pendingGenerationObservationInputSchema>;
-
-export const pendingGenerationObservationsSchema = z.array(pendingGenerationObservationInputSchema).superRefine((rows, ctx) => {
-  const ordinals = new Set<string>();
-  const parents = new Map<number, string>();
-  for (const [index, row] of rows.entries()) {
-    const key = `${row.turnIndex}/${row.ordinal}`;
-    const parent = JSON.stringify([row.sourceMessageIndex, row.sourceVariantIdx]);
-    if (ordinals.has(key)) {
-      ctx.addIssue({ code: "custom", path: [index, "ordinal"], message: "a logical turn cannot repeat an observed ordinal" });
-    }
-    if (parents.has(row.turnIndex) && parents.get(row.turnIndex) !== parent) {
-      ctx.addIssue({ code: "custom", path: [index], message: "a logical turn has one retained source parent" });
-    }
-    ordinals.add(key);
-    parents.set(row.turnIndex, parent);
-  }
-}) satisfies z.ZodType<PendingGenerationObservationInput[]>;
 
 /** One resolved variant (swipe) row for a bulk-imported message (D26 — the SELECTED variant carries the
  *  rendered content). `idx` is 0-based within the slot's pool; the economics subset is what an ST import

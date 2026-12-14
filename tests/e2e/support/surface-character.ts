@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import { CHARACTER_HANDLE_CONFLICT_OP_CODE, CHARACTER_HANDLE_WIRE_KEY, CHARACTER_LIST_SORTS, characterCardV3Schema } from "@orb/contracts/character";
-import { exportCharacterPath } from "@orb/contracts/portability";
 import { THEME_FONT_ALLOWLIST } from "@orb/contracts/theme";
 import type { CharacterId, PersonaId, TagId } from "@orb/kit/ids";
 import { isPng, readCardChunk } from "@orb/kit/png-card-chunk";
@@ -94,6 +93,7 @@ import { TRAIL_OVERFLOW_LABEL } from "#client/lib/overflow-names.ts";
 import { PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
 import { rowActionsName } from "#client/lib/row-qualifiers.ts";
 import { CLEAR_SEARCH_NAME } from "#client/lib/search-empty-names.ts";
+import { exportCharacterPath } from "#contracts/portability/routes.ts";
 import { COLOR_HEX_FIELD_NAME, colorPickerName } from "../../../packages/ui/src/primitives/color-field/color-field-names.ts";
 import { charactersRailButton, waitForAppReady } from "./chat-room.ts";
 import type { SurfaceFlow } from "./surface-flow.ts";

@@ -205,11 +205,6 @@ export type RegexNotAppliedCause = (typeof REGEX_NOT_APPLIED_CAUSES)[number];
 const REGEX_SERVER_PASSES = ["user_input", "ai_output", "reasoning", "world_info", "prompt_history", "edit_reapply"] as const;
 export type RegexServerPass = (typeof REGEX_SERVER_PASSES)[number];
 
-/** The most {@link REGEX_SCRIPT_NOT_APPLIED_CODE} warnings one turn or edit writes, the first in pass order. Each is a
- *  durable row any member's turn can cause, so a host library of broken scripts must not grow the room's log per
- *  script. */
-export const REGEX_NOT_APPLIED_NAMED_MAX = 8;
-
 /** The script-and-cause notices one turn or edit raised past {@link REGEX_NOT_APPLIED_NAMED_MAX}, as one count. HOST-ONLY
  *  on the same arm and for the same reason as {@link REGEX_SCRIPT_NOT_APPLIED_CODE}; it carries no id or cause. */
 export const REGEX_NOT_APPLIED_OVERFLOW_CODE = "regex_not_applied_overflow";
@@ -434,20 +429,6 @@ export type ProviderFailureReason = `${typeof PROVIDER_FAILURE_REASON_PREFIX}${s
  *  only when the provider reported when the limit lifts. */
 export const RATE_LIMIT_RESETS_AT_DETAIL_KEY = "resetsAt";
 
-/** The provider failure of a turn no route of the connection composes: its `data.detail` states the turn
- *  (`uncomposableDetail` in `@orb/contracts/inference`), and the host's client words it from there. */
-export const UNCOMPOSABLE_FAILURE_REASON = "provider_uncomposable" satisfies ProviderFailureReason;
-
-/** The provider failures the connection's owner fixes under Connections: a rejected key, the account's balance, a
- *  model the provider does not serve, or a turn no route of the connection composes. A failed reply offers that door for
- *  these alone. Each member must name one of those failure kinds. */
-export const CONNECTION_FIXABLE_FAILURE_REASONS = [
-  "provider_auth_failed",
-  "provider_billing",
-  "provider_model_unavailable",
-  UNCOMPOSABLE_FAILURE_REASON,
-] as const satisfies readonly ProviderFailureReason[];
-
 /** The `DomainOperationError.code` `chat.setUserMacroValues` refuses an off-vocabulary select pick with
  * — the same wire-vocabulary home as the two twins above, for the same reason: the picks pane keys
  *  on `data.reason` rather than on message text, and the server's `CHAT_OP_CODES.unknownMacroPick` derives
@@ -517,10 +498,6 @@ export interface PromptTransformEnv {
   readonly vars: Record<string, string>;
   readonly automationDepth: number;
 }
-
-/** The maximum length of a transform's ABORT reason — the string a refused turn tells its author. Capped
- *  because it is untrusted text (a guest writes it) that reaches a refusal surface. */
-export const PROMPT_TRANSFORM_ABORT_REASON_MAX = 200;
 
 // A transform's deliberate ABORT of the generation. It is NOT the D53 skip:
 //  a skip means "this transform did not run, keep the draft"; an abort means "this transform ran and says
@@ -937,7 +914,7 @@ export type ProviderWaitBusEvent = Extract<ChatBusEvent, { type: "providerWait" 
  *  below says why not: a dropped event that does not fan leaves an attached device or an automation rule (the watcher
  *  reads this same live fan) wrong, with nothing to recover it. `messageCommitted` carries a committed canon row, never
  *  token text, and outside a turn nothing else tells other devices. */
-const DROPPED_APPEND_FANS = {
+export const DROPPED_APPEND_FANS = {
   // Token text the log never held would break replay-equals-live; the turn's terminal invalidates canon instead.
   delta: false,
   messageCommitted: true,
@@ -982,7 +959,6 @@ type DroppedAppendFanType = {
 /** A durable event that still fans live when its append was dropped (see {@link DROPPED_APPEND_FANS}). */
 export type DroppedAppendFanEvent = Extract<DurableChatBusEvent, { type: DroppedAppendFanType }>;
 
-/** Narrow a dropped event to one that still fans live, read off {@link DROPPED_APPEND_FANS}. */
-export function fansWhenDropped(event: DurableChatBusEvent): event is DroppedAppendFanEvent {
-  return DROPPED_APPEND_FANS[event.type];
-}
+/** The provider failure of a turn no route of the connection composes: its `data.detail` states the turn
+ *  (`uncomposableDetail` in `@orb/contracts/inference`), and the host's client words it from there. */
+export const UNCOMPOSABLE_FAILURE_REASON = "provider_uncomposable" satisfies ProviderFailureReason;

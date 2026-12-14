@@ -11,50 +11,32 @@
 import { ASSET_LIST_LIMIT_MAX, assetIdSchema } from "@orb/contracts/assets";
 import type { ImpersonateStreamDelta } from "@orb/contracts/chat";
 import {
-  actionTemplatesPreviewSchema,
-  assemblyPreviewSchema,
   chatCensusInputSchema,
   chatIdInputSchema,
   chatInjectionInputSchema,
-  chatInjectionViewSchema,
   chatListInputSchema,
-  chatReactionsViewSchema,
-  chatVariablesSchema,
   compactResultSchema,
   contextFitAnswerSchema,
-  effectiveRegexViewSchema,
   groupConfigSchema,
   guidedSteerSchema,
   historyPageSchema,
-  hostTierRegexAllowSchema,
   listMessagesInputSchema,
   MESSAGE_TEXT_MAX_CHARS,
-  memberCardViewSchema,
-  memoryViewSchema,
-  messageVariantSummarySchema,
   messageViewSchema,
   messageWindowSchema,
   REACTION_SPEAKER_NAME_MAX,
-  REATTRIBUTE_MESSAGES_MAX,
   reactionEmojiSchema,
   reapResultSchema,
   reattributeScopeSchema,
   regexTierKeySchema,
   restoreMemoryInputSchema,
-  roomInputSchema,
   roomOverridesSchema,
-  roomSendAvailabilitySchema,
   saveCorrectionInputSchema,
   seatKnobsSchema,
-  shapeTraceSchema,
   startChatSchema,
   strikeMemoryInputSchema,
   TOOL_CALL_EDIT_ACTIONS,
   toolCallIdSchema,
-  turnOutcomeSchema,
-  userMacroPicksViewSchema,
-  variablePicksViewSchema,
-  variantWireViewSchema,
 } from "@orb/contracts/chat";
 import { chatDocumentVisibilitySchema } from "@orb/contracts/databank";
 import { generatePictureRequestSchema } from "@orb/contracts/imagery";
@@ -68,7 +50,27 @@ import { strictTwin } from "@orb/kit/zod-schema";
 import { TRPCError, tracked } from "@trpc/server";
 import type * as TRPCCore from "@trpc/server/unstable-core-do-not-import";
 import { z } from "zod";
-import { toolRecurseLimitSchema } from "#domain/chat";
+import {
+  actionTemplatesPreviewSchema,
+  assemblyPreviewSchema,
+  chatInjectionViewSchema,
+  chatReactionsViewSchema,
+  chatVariablesSchema,
+  effectiveRegexViewSchema,
+  hostTierRegexAllowSchema,
+  memberCardViewSchema,
+  memoryViewSchema,
+  messageVariantSummarySchema,
+  REATTRIBUTE_MESSAGES_MAX,
+  roomInputSchema,
+  roomSendAvailabilitySchema,
+  shapeTraceSchema,
+  toolRecurseLimitSchema,
+  turnOutcomeSchema,
+  userMacroPicksViewSchema,
+  variablePicksViewSchema,
+  variantWireViewSchema,
+} from "#domain/chat";
 import { chatDetailSchema, chatLineageViewSchema, chatListPageSchema, forkResultSchema, participantViewSchema, startChatResultSchema } from "../role-output.ts";
 import { withSubscriptionErrors } from "../subscriptions.ts";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";

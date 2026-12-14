@@ -7,7 +7,6 @@
 // (§7.4 — a consumer derives it via `ReturnType<typeof useActiveRosterChat>`).
 
 import type { RulePresetId, RulePresetKnobValueInputs, RulePresetView } from "@orb/contracts/automation";
-import { rulePresetKnobBagToInputs } from "@orb/contracts/automation";
 import type { RosterPresetSummary } from "@orb/contracts/roster-preset";
 import type { RpgGameTemplate } from "@orb/contracts/rpg";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +15,7 @@ import type { Trpc } from "#data";
 import { roomRosterOptions, useGatedQuery, useSuspenseQueries, useSuspenseQuery, useTRPC } from "#data";
 import { surfaceDeferredFailure } from "#lib";
 import { useActiveChatId } from "#state";
+import { rulePresetKnobBagToInputs } from "../lib/presets.ts";
 
 type ChatDetail = inferOutput<Trpc["chat"]["getChat"]>;
 type RoomRule = inferOutput<Trpc["automation"]["listRules"]>[number];

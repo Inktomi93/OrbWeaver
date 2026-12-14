@@ -4,16 +4,13 @@
 // resolved room `ownerId`, not a request principal) — NOT exposed here.
 
 import {
-  characterAvatarNamesInputSchema,
   characterAvatarNamesResultSchema,
   characterBulkResultSchema,
   characterCensusInputSchema,
   characterDetailSchema,
   characterListInputSchema,
   createCharacterSchema,
-  generatedGreetingSchema,
   listCharactersResultSchema,
-  listCharacterTagGroupsResultSchema,
   snapshotRefSchema,
   snapshotSummarySchema,
   snapshotViewSchema,
@@ -24,6 +21,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { reportedTimeZoneSchema } from "@orb/kit/time";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
+import { characterAvatarNamesInputSchema, generatedGreetingSchema, listCharacterTagGroupsResultSchema } from "#domain/character";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 /** The greeting studio's picked transform KINDS — DERIVED from the catalog's id tuple, never re-spelled. */

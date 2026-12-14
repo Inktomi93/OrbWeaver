@@ -30,7 +30,7 @@ import type {
   WorkloadRunnableRow,
   WorkloadStatus,
 } from "@orb/contracts/workloads";
-import { ACTIVE_WORKLOAD_STATUSES, WORKLOAD_KINDS, WORKLOAD_LIST_MAX_LIMIT, workloadResultSchemaOf, workloadRowBaseSchema } from "@orb/contracts/workloads";
+import { ACTIVE_WORKLOAD_STATUSES, WORKLOAD_KINDS, WORKLOAD_LIST_MAX_LIMIT, workloadRowBaseSchema } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import { workloads } from "@orb/db";
 import type { UserId, WorkloadId } from "@orb/kit/ids";
@@ -54,6 +54,7 @@ import type {
   WorkloadTextRow,
 } from "../contract/workload-row.ts";
 import { releaseUnrun } from "../substrate/params.ts";
+import { workloadResultSchemaOf } from "../substrate/views.ts";
 
 // The terminal states `markTerminal` may stamp (an in-flight → terminal flip).
 const TERMINAL_STATUSES = ["succeeded", "failed", "cancelled", "worker_died"] as const satisfies readonly WorkloadStatus[];

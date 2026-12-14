@@ -4,10 +4,11 @@
 // The Word lists library through the composed root's router (D358): a list keeps each phrase once, trimmed; a name is
 // one owner's alone; the entry cap refuses a write past it; bulk remove and move change both lists in one write; and
 // every verb is owner-scoped, so a neighbour's id answers as missing and the neighbour's own list never changes.
-import { WORD_EFFECT_BAN, WORD_EFFECT_DEFAULT, WORD_LIST_ENTRIES_MAX, WORD_LIST_REFUSAL_CODE } from "@orb/contracts/word-lists";
+import { WORD_EFFECT_BAN, WORD_EFFECT_DEFAULT, WORD_LIST_ENTRIES_MAX } from "@orb/contracts/word-lists";
 import { DomainConflictError, DomainNotFoundError } from "@orb/kit/errors";
 import { expect, test } from "@orb/testkit/node";
 import { principal } from "@orb/testkit/node/helpers";
+import { WORD_LIST_REFUSAL_CODE } from "#server/domain/word-lists/contract/errors.ts";
 
 test("a list keeps each phrase once, trimmed, in the order first written, and its name is the owner's alone", async ({ harness, services }) => {
   const owner = await principal(harness, (await harness.actor()).id);

@@ -1,5 +1,4 @@
-import { testId } from "@orb/client/lib";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_APPEARANCE_SETTINGS, testId } from "@orb/client/lib";
 import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";

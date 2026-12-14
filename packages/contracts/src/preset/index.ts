@@ -24,7 +24,6 @@ import type { MessageRole } from "@orb/kit/message-role";
 import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import { readOwnKey } from "@orb/kit/objects";
 import type { RegexPass, RegexTarget } from "@orb/kit/regex";
-import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
 import type { GenerationCapability, ResolveChatCapabilityParams, ResolvedCacheConnectionView, RouteKey } from "#inference";
 import {
@@ -75,17 +74,16 @@ export * from "./carriage.ts";
 export type { CapabilityKnob } from "./controls.ts";
 export { carrierOf, isSamplerControl, statesKnob } from "./controls.ts";
 export {
-  PRESET_FORMAT_SLOT_IDS,
   PRESET_GREETING_TRANSFORM_PROSE_SLOTS,
   PRESET_PROSE_SLOTS,
   PRESET_REWRITE_TOGGLE_PROSE_SLOTS,
 } from "./prose.ts";
 export * from "./response-cache.ts";
 
-const MAX_NAME_LENGTH = 200;
+export const MAX_NAME_LENGTH = 200;
 const MIN_ID_LENGTH = 1;
-const MAX_TEXT_LENGTH = 100_000; // literal content + marker template (may carry {{macros}})
-const MAX_SECTIONS = 500;
+export const MAX_TEXT_LENGTH = 100_000; // literal content + marker template (may carry {{macros}})
+export const MAX_SECTIONS = 500;
 const MAX_VARIABLES = 200;
 const MAX_CHOICE_OPTIONS = 200;
 const MIN_CHOICE_OPTIONS = 1;
@@ -364,9 +362,9 @@ function withoutOverBoundServerParams(config: unknown): { readonly config: unkno
  *  (a section's literal content genuinely needs `MAX_TEXT_LENGTH`; a name needs `MAX_NAME_LENGTH`). This one
  *  names a CLASS, not a file-wide maximum. */
 export const MAX_INJECTION_TEMPLATE_LENGTH = 10_000;
-const MIN_INJECT_DEPTH = 0;
-const INJECT_ORDER_MIN = -1_000_000;
-const INJECT_ORDER_MAX = 1_000_000;
+export const MIN_INJECT_DEPTH = 0;
+export const INJECT_ORDER_MIN = -1_000_000;
+export const INJECT_ORDER_MAX = 1_000_000;
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
 // UserIntent — the preset-facing, cross-runner, model-agnostic generation snapshot (PromptConfig.params)
@@ -615,7 +613,7 @@ type GenerationKnobSchemas = {
 };
 
 // ONE place per numeric bound — no split source between server/client (client accepts → server rejects).
-const generationKnobSchemas = {
+export const generationKnobSchemas = {
   thinkingBudgetTokens: z.int().positive().optional(),
   maxOutputTokens: z.int().positive().optional(),
   maxContextTokens: z.int().positive().optional(),
@@ -1157,7 +1155,7 @@ export const GREETING_TRANSFORMS = everyRow<GreetingTransform, "id">()([
 /** Marker = a SLOT filled from chat data at assembly time. `chat_history` is the PIVOT — sections before
  *  build the system block, sections after land after the conversation. Templated markers carry an
  *  editable `template`; plain markers (content owned by the assembler) do not. */
-const TEMPLATED_MARKERS = [
+export const TEMPLATED_MARKERS = [
   "main_prompt",
   "char_description",
   "char_personality",
@@ -1174,9 +1172,9 @@ const TEMPLATED_MARKERS = [
   "compact_summary",
   "guided_instruction",
 ] as const satisfies readonly string[];
-type TemplatedMarker = (typeof TEMPLATED_MARKERS)[number];
+export type TemplatedMarker = (typeof TEMPLATED_MARKERS)[number];
 
-const PLAIN_MARKERS = ["chat_history", "world_info_before", "world_info_after"] as const satisfies readonly string[];
+export const PLAIN_MARKERS = ["chat_history", "world_info_before", "world_info_after"] as const satisfies readonly string[];
 
 export const MARKER_TYPES = [...TEMPLATED_MARKERS, ...PLAIN_MARKERS] as const;
 export type MarkerType = (typeof MARKER_TYPES)[number];
@@ -1211,13 +1209,12 @@ const triggerSchema = z.array(z.enum(GENERATION_TYPES)).max(GENERATION_TYPES.len
 // Strip mode: also reads imported files and stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 /** Absolute-depth placement (ST `injection_position: ABSOLUTE`). Depth 0 = the tail; N = N turns back.
  *  Ceiling shared with `@orb/kit/injection.MAX_INJECTION_DEPTH` (one source of truth). */
-const injectSchema = z
+export const injectSchema = z
   .object({
     depth: z.int().min(MIN_INJECT_DEPTH).max(MAX_INJECTION_DEPTH),
     order: z.int().min(INJECT_ORDER_MIN).max(INJECT_ORDER_MAX).optional(),
   })
   .strip();
-type SectionInject = z.infer<typeof injectSchema>;
 
 // Strip mode: also reads imported files and stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 /** A prompt section's key inside its preset: authored or imported text, unique per preset, never an entity row id.
@@ -1227,7 +1224,7 @@ export const promptSectionIdSchema = brandedId("PromptSectionId");
 /** The one mint of a section key the host chooses: a built-in key or a fresh uuid, never imported text. */
 export const mintPromptSectionId = (key: string): PromptSectionId => promptSectionIdSchema.parse(key);
 
-const literalSection = z
+export const literalSection = z
   .object({
     type: z.literal("literal"),
     id: promptSectionIdSchema,
@@ -1241,7 +1238,7 @@ const literalSection = z
   .strip();
 
 // Strip mode: also reads imported files and stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-const plainMarkerSection = z
+export const plainMarkerSection = z
   .object({
     type: z.literal("marker"),
     id: promptSectionIdSchema,
@@ -1264,7 +1261,7 @@ const plainMarkerSection = z
   .strip();
 
 // Strip mode: also reads imported files and stored rows; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-const templatedMarkerSection = z
+export const templatedMarkerSection = z
   .object({
     type: z.literal("marker"),
     id: promptSectionIdSchema,
@@ -1291,12 +1288,12 @@ const templatedMarkerSection = z
   .strip();
 
 // Regular union (not discriminatedUnion): both marker branches share `type: "marker"`.
-const promptSectionSchema = z.union([literalSection, plainMarkerSection, templatedMarkerSection]);
+export const promptSectionSchema = z.union([literalSection, plainMarkerSection, templatedMarkerSection]);
 export type PromptSection = z.infer<typeof promptSectionSchema>;
 
 // Every section key that appears more than once, in first-appearance order. The editor, the assembly readout and
 // the token costs key a section by its id, so two sections with one key would be edited and priced as one.
-function repeatedSectionIds(sections: readonly { readonly id: string }[]): readonly string[] {
+export function repeatedSectionIds(sections: readonly { readonly id: string }[]): readonly string[] {
   const seen = new Set<string>();
   const repeated = new Set<string>();
   for (const { id } of sections) {
@@ -1321,7 +1318,7 @@ function firstOfEachSectionId<S extends { readonly id: string }>(sections: S[]):
   });
 }
 
-function repeatedSectionMessage(id: string): string {
+export function repeatedSectionMessage(id: string): string {
   return `Two sections share the key "${id}". Each section needs its own key.`;
 }
 
@@ -1329,7 +1326,7 @@ function repeatedSectionMessage(id: string): string {
 const readSectionsSchema = z.array(promptSectionSchema).max(MAX_SECTIONS).transform(firstOfEachSectionId);
 
 // The authored section list: a repeated key is refused by name.
-const writeSectionsSchema = z
+export const writeSectionsSchema = z
   .array(promptSectionSchema)
   .max(MAX_SECTIONS)
   .superRefine((sections, ctx): void => {
@@ -1359,33 +1356,6 @@ export const DEFAULT_FORMAT_STRINGS = {
 /** The editable/importable format-string vocabulary, DERIVED from the one literal above (never re-spelled —
  *  the ST import mapper keys off that literal). */
 export type FormatStringKey = keyof typeof DEFAULT_FORMAT_STRINGS;
-
-/** One format string whose token IS its payload slot. */
-interface FormatCarrierToken {
-  readonly key: FormatStringKey;
-  /** The macro the value MUST keep: it is where the wrapped content lands. */
-  readonly token: string;
-}
-
-/** CARRIER tokens — the write-boundary guard's whole enumeration (owner ruling: "format strings
- *  must not silently break"). A carrier format string WRAPS content, so a non-empty value that drops its
- *  token renders the wrapper with the content GONE (`wrapWiFormat` skips the wrap entirely and the author's
- *  framing silently never ships). That write is REFUSED with a message naming the token — never accepted and
- *  quietly ignored. Blank/absent stays legal: blank means "the shipped default rides", the storage semantic
- *  everywhere in this schema.
- *
- *  THE LINE IS "DELETES CONTENT", NOT "IS A FORMAT STRING" (owner ruling). A carrier is any token whose absence deletes the payload, wherever it is stored: the two
- *  injection note frames are carriers too and refuse alongside these, from `PROSE_CARRIER_TOKENS` beside the
- *  write schema (a separate list only because their storage is the `prose` blob, not `formatStrings`).
- *
- *  PROSE-1's general `requiredMacros` STAYS A LINT (`contracts/prose-slot`: "a lint in the editor — never a
- *  block") and this ruling does not widen it: those are voice guidance whose absence WEAKENS prose (the
- *  identity macros in the impersonate nudge). Same reason the guided templates' missing-`{{input}}` check
- *  stays a display lint (`guidedFooterState`) and is not enumerated here — an empty steer template
- *  legitimately means "the steer lands on its own, unwrapped".
- *
- *  A new carrier = one row here; the refine below reads nothing else. */
-const FORMAT_STRING_CARRIER_TOKENS = [{ key: "wiFormat", token: "{{entry}}" }] as const satisfies readonly FormatCarrierToken[];
 
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
 // THE TEMPLATE DEFINITION REGISTRY — the Actions view's ONE data source.
@@ -1460,7 +1430,7 @@ export type TemplateCapability =
  *  preset-owned subset is runtime data in `#prose`, and `#prose` imports THIS module (the `no-circular`
  *  reason `#prose-slot` exists). The narrowing is enforced two-sidedly instead — every
  *  `PRESET_PROSE_SLOT_IDS` member has a row and every prose-armed row is a member — by
- *  `tests/contracts/prose/preset-storage.contract.test.ts`, which can import both. */
+ *  `tests/server/domain/chat/substrate/preset-storage.contract.test.ts`, which can import both. */
 export type TemplateDefId = GuidedActionKind | FormatStringKey | ProseSlotId;
 
 export interface TemplateDef {
@@ -1873,7 +1843,7 @@ export const TEMPLATE_DEFS = everyRow<TemplateDef, "id", RegistryTemplateId>()([
   // ── THE GAME-TURN TEACHES (owner ruling, "we are putting everything in presets") ────────────────
   // The slots the rpg steering reminder composes. They live on `promptConfig.prose`, which is what puts them
   // here — a preset-homed prose slot with no row is a slot no host can reach, and the two-sided coverage test
-  // in `tests/contracts/prose/preset-storage.contract.test.ts` REDs on it.
+  // in `tests/server/domain/chat/substrate/preset-storage.contract.test.ts` REDs on it.
   // Each row's `fires` states its GATE, because most of these are conditional on a per-game feature knob: the
   // copy is authored on the preset, the FIRING is still the game's.
   // The `names-only` teaches declare `{{user}}`/`{{char}}` as token vocabulary — the identity registry
@@ -2831,41 +2801,6 @@ export type PromptPipelineStep =
   | { readonly kind: "regex"; readonly pass: RegexPass; readonly targets: readonly RegexTarget[] }
   | { readonly kind: "post-process"; readonly flag: PostProcessFlag };
 
-/** A step's STABLE identity — the key a total label map is keyed by and the token an order pin compares.
- *  Never a rendered string (the copy is the client's), and never an index (the index IS the drift). */
-export function pipelineStepKey(step: PromptPipelineStep): string {
-  if (step.kind === "regex") {
-    return `regex:${step.pass}:${step.targets.join("+")}`;
-  }
-  if (step.kind === "post-process") {
-    return `post-process:${step.flag}`;
-  }
-  return step.kind;
-}
-
-/** THE PROMPT-SIDE LANE. The save pass rewrites the draft before it is persisted, the prompt pass rewrites each
- *  world-info entry as it is rendered, the ASSEMBLE collapse runs on the joined system halves at the end of BUILD,
- *  and only then does the prompt pass rewrite the assembled transcript on its way to the wire, the stage whose
- *  output never becomes canon. */
-export const PROMPT_LANE_STEPS: readonly PromptPipelineStep[] = [
-  { kind: "regex", pass: "save", targets: ["USER_INPUT"] },
-  { kind: "regex", pass: "prompt", targets: ["WORLD_INFO"] },
-  ...ASSEMBLE_POST_PROCESS_ORDER.map((flag): PromptPipelineStep => ({ kind: "post-process", flag })),
-  { kind: "regex", pass: "prompt", targets: ["USER_INPUT", "AI_OUTPUT"] },
-];
-
-/** THE REPLY-SIDE LANE, in the order `applyReceiveTransforms` runs it: the inline-reasoning demux, the save
- *  pass over the content, the post-process block, then the save pass over the demuxed reasoning, and last,
- *  client-side, the display pass, which changes what you read and never touches the wire. */
-export const REPLY_LANE_STEPS: readonly PromptPipelineStep[] = [
-  { kind: "native-reasoning" },
-  { kind: "reasoning-parse" },
-  { kind: "regex", pass: "save", targets: ["AI_OUTPUT"] },
-  ...RECEIVE_POST_PROCESS_ORDER.map((flag): PromptPipelineStep => ({ kind: "post-process", flag })),
-  { kind: "regex", pass: "save", targets: ["REASONING"] },
-  { kind: "regex", pass: "display", targets: ["USER_INPUT", "AI_OUTPUT", "REASONING"] },
-];
-
 /** One PROSE slot whose pre-substitution token IS its payload slot — the `FormatCarrierToken` sibling for the
  *  frames that store in `promptConfig.prose` instead of `formatStrings`. */
 export interface ProseCarrierToken {
@@ -2919,47 +2854,6 @@ export function proseCarrierMisses(prose: ProseOverrides): readonly ProseCarrier
   });
 }
 
-/** THE WRITE BOUNDARY (the `injectionDirectiveSchema` → wire-guard layering precedent, `@orb/kit/injection`):
- *  `promptConfigSchema` plus the guards that may REFUSE an author's edit. The transport create/update procs
- *  parse through THIS; every read path (`parsePromptConfig`, `parsePresetFile`, the assembler) keeps the
- *  plain schema, so a preset already carrying a broken wrapper still LOADS (and the editor can show it) —
- *  a refusal on read would degrade the whole preset to default over one field.
- *
- *  ONE guard, TWO enumerations — the carrier-token refusal over `FORMAT_STRING_CARRIER_TOKENS` (the
- *  `formatStrings` field) and over `PROSE_CARRIER_TOKENS` (the `prose` blob). Blank/absent is legal on both:
- *  blank means "the shipped default rides", the storage semantic everywhere in this schema. */
-export const promptConfigWriteSchema = promptConfigSchema
-  // The read schema's `.catch({})` heals a stored blob; on a write it would silently reset every knob over one
-  // stray key, so the write door takes `params` strictly and refuses (Spine-Config "Degrading is read-only"). The
-  // server-parameter bounds sit here only: a preset stored past one still reads with every setting kept. The word knobs a
-  // turn's expansion writes are no stored setting: a preset carries its words as `wordLists` and `wordExtras` (D358).
-  .extend({
-    params: userIntentSchema.omit({ bannedStrings: true, logitBias: true }).extend({ serverParams: declaredParamValuesWriteSchema.optional() }).default({}),
-    sections: writeSectionsSchema,
-  })
-  .superRefine((config, ctx): void => {
-    const formatStrings = config.formatStrings;
-    if (formatStrings !== undefined) {
-      for (const { key, token } of FORMAT_STRING_CARRIER_TOKENS) {
-        const text = formatStrings[key];
-        if (text !== undefined && text.trim().length > 0 && !text.includes(token)) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["formatStrings", key],
-            message: `${key} must contain ${token} — that is where the wrapped content lands, so without it the content is dropped. Leave it blank to use the default.`,
-          });
-        }
-      }
-    }
-    for (const { slotId, token } of proseCarrierMisses(config.prose)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["prose", slotId, "text"],
-        message: `${slotId} must contain ${token} — that is where the injection's own content lands, so without it the note ships as an empty frame. Leave it blank to use the default.`,
-      });
-    }
-  }) satisfies z.ZodType<PromptConfig>;
-
 // ── The lift chain (maps a blob at version N → N+1; the versioned-config primitive walks it) ───────
 type RawSection = Record<string, unknown>;
 const isMarker = (s: RawSection, m: string): boolean => s["type"] === "marker" && s["marker"] === m;
@@ -3008,7 +2902,7 @@ function insertChatHistoryPivot(lifted: RawSection[]): void {
   }
 }
 
-const CONFIG_LIFTS: Record<number, (config: Record<string, unknown>) => Record<string, unknown>> = {
+export const CONFIG_LIFTS: Record<number, (config: Record<string, unknown>) => Record<string, unknown>> = {
   1: (c): Record<string, unknown> => {
     const sections = Array.isArray(c["sections"]) ? (c["sections"] as RawSection[]) : [];
     const jailbreak = sections.find((s): boolean => isMarker(s, "jailbreak"));
@@ -3291,25 +3185,6 @@ export const DEFAULT_PROMPT_CONFIG: PromptConfig = {
   prose: {},
 };
 
-export const promptConfigConfig = defineVersionedConfig<PromptConfig>({
-  schema: promptConfigSchema,
-  version: PROMPT_CONFIG_SCHEMA_VERSION,
-  lifts: CONFIG_LIFTS,
-  default: DEFAULT_PROMPT_CONFIG,
-});
-
-/** Parse a stored config blob, lifting older shapes forward. LENIENT: a malformed blob degrades to
- *  DEFAULT_PROMPT_CONFIG rather than throwing mid-load (vs `parsePresetFile`'s STRICT validation).
- *
- *  D121-E asymmetry, deliberate — do NOT "fix" it: the retired `regexScripts` field needs NO lift here
- *  because `promptConfigSchema` is a plain (non-strict) `z.object`, so a stored pre-D121-E key is simply
- *  stripped at this seam. `UserSettings` DID take a version bump + a lift-to-drop for the same deletion,
- *  because its `USER_SETTINGS_SECTIONS` tuple is the section-PATCH door: an unlisted stored key there
- *  survives in the blob as an unaddressable orphan. Non-strict parse ⇒ strip; addressable door ⇒ lift. */
-export function parsePromptConfig(raw: unknown): PromptConfig {
-  return promptConfigConfig.parse(raw);
-}
-
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
 // Serde — the ST Chat-Completion preset importer + the neo native preset-file codec.
 // `parsePresetFile` is STRICT (a broken file errors loudly); `parsePromptConfig` is LENIENT (a
@@ -3317,20 +3192,15 @@ export function parsePromptConfig(raw: unknown): PromptConfig {
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
 
 // ── ST Chat-Completion preset → PromptConfig (one-way importer) ───────────────────────────────────
-const ST_INJECTION_ABSOLUTE = 1;
-const ST_DEFAULT_DEPTH = 4;
-const ST_DEFAULT_ORDER = 100;
-const ST_NAMES_NONE = -1;
-const ST_NAMES_DEFAULT = 0;
-const ST_NAMES_COMPLETION = 1;
-const ST_NAMES_CONTENT = 2;
-// ST's own default is 0 = "off" (`top_a_openai`) — the same sentinel discipline as `min_p`. The sentinel is
-// load-bearing: 1 would invert it (dropping a deliberate 1 and importing an "off" 0 as an explicit knob).
-const ST_TOP_A_DEFAULT = 0;
-const ST_MIN_P_DEFAULT = 0;
-const ST_DISABLED_NUMERIC = 0; // ST top_k 0 / seed -1 / max 0 = disabled/unset
+export const ST_INJECTION_ABSOLUTE = 1;
+export const ST_DEFAULT_DEPTH = 4;
+export const ST_DEFAULT_ORDER = 100;
+export const ST_NAMES_NONE = -1;
+export const ST_NAMES_DEFAULT = 0;
+export const ST_NAMES_COMPLETION = 1;
+export const ST_NAMES_CONTENT = 2; // ST top_k 0 / seed -1 / max 0 = disabled/unset
 
-const ST_MARKERS = {
+export const ST_MARKERS = {
   main: "main_prompt",
   jailbreak: "post_history",
   charDescription: "char_description",
@@ -3342,13 +3212,367 @@ const ST_MARKERS = {
   worldInfoBefore: "world_info_before",
   worldInfoAfter: "world_info_after",
 } as const satisfies Record<string, MarkerType>;
-/** ST canonical prompt identifier → MarkerType. Identifiers not here are custom prompts (→ literals). */
-const ST_IDENTIFIER_TO_MARKER: Readonly<Record<string, MarkerType>> = ST_MARKERS;
 
 /** The templated slots no SillyTavern prompt identifier maps to, which only orb fills. */
 type OrbOnlySlot = Exclude<TemplatedMarker, (typeof ST_MARKERS)[keyof typeof ST_MARKERS]>;
 const ST_MAPPED_MARKERS: ReadonlySet<MarkerType> = new Set(Object.values(ST_MARKERS));
-const ORB_ONLY_SLOTS = TEMPLATED_MARKERS.filter((marker): marker is OrbOnlySlot => !ST_MAPPED_MARKERS.has(marker));
+export const ORB_ONLY_SLOTS = TEMPLATED_MARKERS.filter((marker): marker is OrbOnlySlot => !ST_MAPPED_MARKERS.has(marker));
+
+export const PLAIN_MARKER_SET: ReadonlySet<string> = new Set(PLAIN_MARKERS);
+
+interface StImportResult {
+  config: PromptConfig;
+  dropped: ImportFieldNote[];
+  /** How many sections the import produced (markers + literals). */
+  sectionCount: number;
+  /** The names of the sections the import added for orb's own slots, which the file has no prompt for. */
+  addedSections: readonly string[];
+}
+
+export const CONTINUE_POSTFIX_TO_ST: Readonly<Record<ContinuePostfix, string>> = {
+  none: "",
+  space: " ",
+  newline: "\n",
+  "double-newline": "\n\n",
+};
+
+// ── The ST `power_user` GENERATION-adjacent knobs (owner ruling) ────────────────────────
+// ST scatters what orb calls "generation settings" across TWO sections: the per-family preset (`oai_settings`
+// / `OpenAI Settings/*.json`) AND the global `power_user` blob. orb homes generation config on the PRESET, so
+// the `power_user` half folds in HERE — the one ST→PromptConfig mapper — rather than growing a second answer
+// in the importer. They are GLOBAL in ST, so the caller only supplies them for the LIVE preset (see
+// `domain/import/substrate/preset.ts`): stamping one box's live stop-strings onto every SAVED preset file
+// would rewrite presets the author tuned for something else.
+//
+// Six seats, all exact: `custom_stopping_strings` → `params.stop`; the four ST post-processing switches →
+// `postProcess` (orb's four flags ARE these four, by meaning); `reasoning.{auto_parse,prefix,suffix}` →
+// `reasoningParse` (the `<think>` inline-reasoning fallback — the same three fields, same defaults).
+
+/** The ST reader's TYPED outcome. The two refusals are DIFFERENT ANSWERS and a caller cannot tell
+ *  them apart from a message: `recognised: false` means the reader never claimed the file (no `prompts`, no
+ *  `prompt_order` — it may be some other tool's JSON entirely), while `recognised: true` means the reader
+ *  DID claim it and then refused what it mapped to (the intact-parse belt). A door that renders both as
+ *  "the reader stopped" tells the owner their SillyTavern preset was not a SillyTavern preset.
+ *
+ *  `recognised` is the discriminant on purpose: it is the question the caller is actually asking, and it
+ *  reads correctly at the call site without the caller re-deriving it from `reason` bytes. An unclaimed file has no
+ *  reason of its own: the door that refuses it says what it reads. */
+/** What the caller adds to {@link tryImportStChatCompletionPreset}'s read of the preset. */
+export interface StImportOptions {
+  /** ST's global `settings.json.power_user` blob, supplied only for the live `oai_settings` preset: its
+   *  generation-adjacent knobs fold onto the config and its seat-less ones join `dropped`. A saved preset file
+   *  carries none of them. */
+  readonly powerUser?: unknown;
+  /** Top-level fields the caller reads itself, so they are not reported as unrecognised. */
+  readonly handledFields?: readonly string[];
+}
+
+export type StImportOutcome =
+  | { readonly ok: true; readonly result: StImportResult }
+  | { readonly ok: false; readonly recognised: false }
+  | { readonly ok: false; readonly recognised: true; readonly reason: string };
+
+// ── The SillyTavern chat-completion preset OUT ──────────────────────────────────────────────────────────
+// The inverse of {@link tryImportStChatCompletionPreset}: a config back to the preset file SillyTavern's preset import
+// takes (`public/scripts/openai.js` `onImportPresetClick`), shaped so the importer reads it back to the same config.
+// Orb-only slots are left out, since the importer seats them again (`withOrbSlots`). A config field with no seat in a
+// SillyTavern preset file is named, never dropped silently.
+
+// ── orb native preset file (the lossless full-preset export) ───────────────────────────────────────
+// `PRESET_SCHEMA_KIND` is the ONE accepted kind — orb-native backup only. There is no legacy-kind accept:
+// the previous codebase never launched, so no foreign preset file exists to import.
+export { PRESET_SCHEMA_KIND } from "../portability/envelope.ts";
+
+/** The kind every owned preset is born with: a new or copied preset, a fork of the system default, and every
+ *  import. `kind` is a free-text label the library row's subtitle prints, and nothing branches on it. */
+export const OWNED_PRESET_KIND = "generation";
+
+export interface PresetFile {
+  schemaKind: typeof PRESET_SCHEMA_KIND;
+  /** The PromptConfig schema version at export time — `parsePresetFile` uses it as the lift-walk
+   *  start so older files are lifted forward before strict validation (falls back to the config blob's
+   *  own `schemaVersion` when absent/garbage). */
+  schemaVersion: number;
+  name: string;
+  config: PromptConfig;
+  /** The preset's attached regex scripts in its run order, on the card wire in both spellings. A file written before
+   *  the export carried them has none, and its import compares the preset by its config alone. */
+  regexScripts?: readonly (RegexScriptCard & StRegexScriptFields)[];
+}
+
+/** `leftOut` names each field the file carried that the preset could not keep. */
+export type ParsePresetResult = { ok: true; name: string; config: PromptConfig; leftOut: readonly ImportFieldNote[] } | { ok: false; error: string };
+
+/** Parse an `orb.preset` file. Validates the envelope, LIFTS an older config forward through the
+ *  `CONFIG_LIFTS` chain (a v1/v2-era orb config imports — the config blob carries its own schemaVersion),
+ *  then STRICTLY validates the lifted config via `promptConfigSchema` directly: a structurally-wrong config
+ *  is REJECTED (not degraded to DEFAULT) so a broken file errors loudly instead of silently importing as an
+ *  empty preset — the deliberate contrast with `parsePromptConfig`'s lenient degrade-to-default. */
+// A file is an author's write, so a repeated section key is refused by name rather than read as its first.
+const presetFileConfigSchema = promptConfigSchema.extend({ sections: writeSectionsSchema });
+
+export function parsePresetFile(raw: unknown): ParsePresetResult {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: "Not a JSON object." };
+  }
+  const o = raw;
+  if (o["schemaKind"] !== PRESET_SCHEMA_KIND) {
+    return { ok: false, error: `Not a ${PRESET_SCHEMA_KIND} file.` };
+  }
+  const rawConfig = o["config"];
+  if (!isPlainObject(rawConfig)) {
+    return {
+      ok: false,
+      error: "The file's \"config\" isn't a valid prompt config: not an object.",
+    };
+  }
+  // The envelope's `schemaVersion` is the export-time version and wins as the lift-walk start; a
+  // missing/garbage envelope version falls back to the config blob's own probe (floored at v1).
+  const envelopeVersion = o["schemaVersion"];
+  const startVersion =
+    typeof envelopeVersion === "number" && Number.isInteger(envelopeVersion) && envelopeVersion >= SCHEMA_VERSION_V1
+      ? envelopeVersion
+      : probeSchemaVersion(rawConfig["schemaVersion"]);
+  const lifted = liftConfigForward(rawConfig, startVersion, CONFIG_LIFTS);
+  const bounded = withoutOverBoundServerParams(lifted?.config);
+  const result = presetFileConfigSchema.safeParse(bounded.config);
+  if (!result.success) {
+    // `z.prettifyError` (not `issues[0].message`): the flattened form prints "Too small: expected string to
+    // have >=1 characters" with NO path, so an operator importing a 500-section preset is told a field was bad
+    // without being told WHICH. prettify carries `→ at sections[0].id` for every issue (paths are relative to
+    // the `config` blob — this parse runs on the lifted blob, not the envelope). The import dialog
+    // renders this string in prose flow, so the line breaks collapse into one readable run.
+    return {
+      ok: false,
+      error: `The file's "config" isn't a valid prompt config.\n${z.prettifyError(result.error)}`,
+    };
+  }
+  const rawName = o["name"];
+  const name = typeof rawName === "string" && rawName.trim().length > 0 ? rawName : "Imported preset";
+  return { ok: true, name, config: result.data, leftOut: [...refusedClaudeEnvNotes(lifted?.config), ...bounded.notes] };
+}
+
+export type { CopyPresetToUser, ExportPresets, ImportPresets, PresetImportFile, PresetReadable } from "./owner-ops.ts";
+export {
+  type PresetFilePreview,
+  type PresetImportOutcome,
+  presetFilePreviewSchema,
+  presetImportOutcomeSchema,
+  ST_PRESET_SCRIPT_LIST_FIELD,
+} from "./portability.ts";
+
+// Wire outputs validate already-produced configuration; storage parsing retains its lenient degradation.
+export const userIntentViewSchema = userIntentSchema.extend({
+  compaction: userIntentSchema.shape.compaction.unwrap().strict().optional(),
+  advanced: userIntentSchema.shape.advanced.unwrap().strict().optional(),
+}) satisfies z.ZodType<UserIntent>;
+const promptSectionViewSchema = z.union([
+  literalSection.strict().extend({ inject: injectSchema.strict().optional() }),
+  plainMarkerSection.strict(),
+  templatedMarkerSection.strict().extend({ inject: injectSchema.strict().optional() }),
+]) satisfies z.ZodType<PromptSection>;
+const choiceBlockViewSchema = choiceBlockSchema.strict().extend({
+  options: z.array(choiceBlockOptionSchema.strict()).min(MIN_CHOICE_OPTIONS).max(MAX_CHOICE_OPTIONS),
+}) satisfies z.ZodType<ChoiceBlockSpec>;
+const userMacroInputViewSchema = userMacroInputSchema.strict().extend({
+  options: z.array(userMacroInputOptionSchema.strict()).max(MAX_CHOICE_OPTIONS),
+});
+export const userMacroViewSchema = userMacroSchema.strict().safeExtend({
+  args: z.array(userMacroArgSchema.strict()).max(MAX_USER_MACRO_ARGS),
+  inputs: z.array(userMacroInputViewSchema).max(MAX_USER_MACRO_INPUTS),
+}) satisfies z.ZodType<UserMacroSpec>;
+const guidedActionViewSchema = guidedActionConfigSchema.strict();
+const guidedActionsViewSchema = guidedActionsSchema.strict().extend({
+  response: guidedActionViewSchema,
+  swipe: guidedActionViewSchema,
+  impersonate: guidedActionViewSchema,
+  rewrite: guidedActionViewSchema,
+  opening: guidedActionViewSchema,
+  continue: guidedActionViewSchema,
+  greeting_rewrite: guidedActionViewSchema,
+  greeting_new: guidedActionViewSchema,
+});
+export const promptConfigViewSchema = promptConfigSchema.strict().extend({
+  sections: z.array(promptSectionViewSchema).max(MAX_SECTIONS),
+  params: userIntentViewSchema,
+  prose: proseOverridesViewSchema,
+  variables: z.array(choiceBlockViewSchema).max(MAX_VARIABLES),
+  userMacros: z.array(userMacroViewSchema).max(MAX_USER_MACROS),
+  formatStrings: formatStringsSchema.strict().optional(),
+  guidedActions: guidedActionsViewSchema.optional(),
+  postProcess: promptConfigSchema.shape.postProcess.unwrap().strict().optional(),
+  reasoningParse: promptConfigSchema.shape.reasoningParse.unwrap().strict().optional(),
+}) satisfies z.ZodType<PromptConfig>;
+
+export interface PresetSummary {
+  readonly id: PresetId;
+  readonly name: string;
+  readonly kind: string;
+  /** Derived (`id === SYSTEM_DEFAULT_PRESET_ID`): the one shared system-default row. Editing it COWs into a
+   *  fork. Any other ownerless row is NOT flagged here — it never surfaces in the readable list. */
+  readonly isSystemDefault: boolean;
+  /** Fork lineage (`presets.forked_from`, null = born here): the preset this row was copied from — the
+   *  system default for a copy-on-write fork, the gifting host's preset for a handoff copy. The ID only
+   *  (`ChatSummary.parentChatId`-style); the client resolves the NAME from the rows it already has and
+   *  simply omits the lineage scent when the source is not among them. */
+  readonly forkedFrom: PresetId | null;
+  /**
+   * WHY A DETAIL'S `config` MAY NOT BE THIS ROW'S — `null` ⇒ the stored blob was read faithfully;
+   * a failure kind ⇒ `config` is a STAND-IN (the schema default, or for `version-from-future` the stored
+   * blob minus every field this build cannot represent) and the editor is looking at something the row
+   * does not contain.
+   *
+   * IT IS THE READ-TIME TWIN OF THE WRITE REFUSAL, and that is the whole point of putting it on the wire.
+   * A config write derived from this read is refused with `stored_config_unreadable`
+   * (`#primitives/stored-config`); without this field in the payload the editor shows a defaults-looking form,
+   * accepts typing into it, and answers with a generic save failure — the refusal correct and invisible until
+   * too late.
+   * It is projected from the SAME `promptConfigConfig.parseOutcome(row.config, row.schemaVersion)` call the
+   * guard makes (`packages/server/src/domain/preset/substrate/views.ts`), so the state the editor renders cannot disagree with the refusal
+   * the write would produce.
+   *
+   * The KIND crosses, not just a boolean, because the two failures have OPPOSITE repairs: a
+   * `version-from-future` blob is intact data this build is too old to read (reset-to-default would DESTROY
+   * a newer build's preset), while the rest are genuine corruption whose only way out IS reset/import.
+   * Naming the kind is leak-free — it is a verdict about the blob, never its contents (the same posture the
+   * refusal message keeps). The summary carries it so the list row can mark the preset before it opens.
+   */
+  readonly configUnreadable: VersionedParseFailure | null;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+}
+
+export interface PresetDetail extends PresetSummary {
+  readonly config: PromptConfig;
+}
+
+/**
+ * WHERE THIS PRESET IS BOUND FROM OUTSIDE THE LIBRARY — the CONTEXT panel's backward-bindings block.
+ *
+ * The library is full of forward readouts ("what does this preset set"); nothing answered "what would break
+ * if I changed it". The honest answer is short, and the SHAPE of it is the finding: a chat does NOT carry a
+ * preset. A room generates under its HOST's active preset (`UserSettings.seeds.defaultPresetId`, resolved
+ * per turn at `entry/compose/chat.ts::resolvePromptConfigFor`), so there is no per-chat preset column to
+ * roster. Exactly TWO bindings exist on this tree:
+ *   • `isUserDefault` — this preset IS the caller's active pick, i.e. every room they host runs it. One
+ *     boolean, not a room list: enumerating "every chat you host" would restate the chats list, and it is
+ *     the SETTING that is the binding.
+ *   • `gmRooms` — `rpg_games.gmPresetId`, the GM-voice preset REDIRECT (rpg §4.11 #1), which IS per-room and
+ *     overrides the default for that room's narrator turns. Membership-scoped like every room read (D18):
+ *     resolved through the shared `resolveVisibleRooms`, so a game in a room the caller has left is absent.
+ *
+ * There is deliberately NO role/connection arm. A connection binds MODELS to roles; a preset is generation
+ * config and is never referenced by a connection or a role (`domain/preset` owns params/sections only — the
+ * domain map's "never the connection"). A block claiming that binding class would be inventing one.
+ */
+export interface PresetUsageView {
+  readonly isUserDefault: boolean;
+  readonly gmRooms: readonly VisibleRoomRef[];
+}
+
+// ── The EFFECTIVE profile (`resolveEffective`, redesign §4.3) ──────────────────────────────────────
+// What the generation funnel ACTUALLY produces for this preset against the caller's own chat model — the
+// editor's answer to "what will the next turn send?". Never a client mirror of the funnel.
+
+// WHY a knob has the value it has — the funnel's four rungs, plus the engine floor that stands when the
+//  funnel itself yields nothing. `clamped` wins over its own source: a value the user
+//  asked for that the capability moved is a clamp, and the deck says so. `serverDefault` is the value a server
+//  advertised for a knob the preset leaves unset (`GenerationCapability.samplingDefaults`): never sent, the
+//  server runs it.
+export const EFFECTIVE_PROVENANCES = ["explicit", "modelDefault", "clamped", "floor", "serverDefault"] as const;
+export type EffectiveProvenance = (typeof EFFECTIVE_PROVENANCES)[number];
+
+/** The SCALAR generation knobs the funnel resolves — the KnobRow surface, in deck order. Deliberately NOT
+ *  every `params` field: `logitBias`/`stop` are collection editors (no datum row), and
+ *  `maxContextTokens`/`compaction.*` never enter `resolveChat` at all, so projecting them would be
+ *  inventing a resolution the turn pipeline does not perform. */
+export const EFFECTIVE_KNOBS = [
+  ...SAMPLING_RANGE_KNOBS,
+  "seed",
+  "effort",
+  "thinkingBudgetTokens",
+  "thinkingDisplay",
+  "reasoningMode",
+  "maxOutputTokens",
+  "verbosity",
+  "replyMedia",
+] as const;
+export type EffectiveKnob = (typeof EFFECTIVE_KNOBS)[number];
+
+/** A resolved knob: the value the wire would carry + where it came from. */
+export interface EffectiveKnobReading {
+  readonly value: number | string;
+  readonly provenance: EffectiveProvenance;
+}
+
+export interface EffectivePreset {
+  readonly cache: CachePolicy;
+  readonly cacheWarnings: readonly ResolvedWarning[];
+  /** The model the funnel resolved AGAINST — the readout says "resolved for <model>", and it may not lie
+   *  after a model swap (the §4.4 freshness contract's capability rung). */
+  readonly model: ModelId;
+  /** Only the knobs that actually resolve; an absent knob means the funnel produces NOTHING for it on this
+   *  model (nothing to ghost — the honest empty, never a fabricated default). */
+  readonly knobs: Partial<Record<EffectiveKnob, EffectiveKnobReading>>;
+  /** Each axis and every model control on the connection, as the turn's own planners answer them. */
+  readonly carriage: PresetCarriage;
+  /** The route the readout previews: the one the route selector would send the preset's next turn on. */
+  readonly route: RouteKey;
+  /** The request's max output covers the model's thinking as well as its reply on the previewed route. */
+  readonly outputCoversThinking: boolean;
+}
+
+export const presetSummarySchema = z.strictObject({
+  id: typeIdSchema(ID_PREFIX.preset),
+  name: z.string(),
+  kind: z.string(),
+  isSystemDefault: z.boolean(),
+  forkedFrom: typeIdSchema(ID_PREFIX.preset).nullable(),
+  configUnreadable: versionedParseFailureSchema.nullable(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+}) satisfies z.ZodType<PresetSummary>;
+export const presetDetailSchema: z.ZodType<PresetDetail> = presetSummarySchema.extend({
+  config: promptConfigViewSchema,
+});
+export const presetUsageViewSchema = z.strictObject({
+  isUserDefault: z.boolean(),
+  gmRooms: z.array(visibleRoomRefSchema).readonly(),
+}) satisfies z.ZodType<PresetUsageView>;
+const effectiveKnobValueSchema = z.union([z.number(), z.string()]);
+/** The reading's wire shape, beside the editor's projection AND the build step's record: one reader each, one schema. */
+export const effectiveKnobReadingSchema = z.strictObject({
+  value: effectiveKnobValueSchema,
+  provenance: z.enum(EFFECTIVE_PROVENANCES),
+}) satisfies z.ZodType<EffectiveKnobReading>;
+export const effectivePresetSchema: z.ZodType<EffectivePreset> = z.strictObject({
+  cache: cachePolicySchema,
+  cacheWarnings: z.array(emittedWarningSchema).readonly(),
+  model: brandedId("ModelId"),
+  knobs: z.partialRecord(z.enum(EFFECTIVE_KNOBS), effectiveKnobReadingSchema),
+  carriage: presetCarriageSchema,
+  route: routeKeySchema,
+  outputCoversThinking: z.boolean(),
+});
+
+export const presetIdInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.preset) });
+
+/** A missing or foreign preset is optional; operational failures are not. */
+export type LoadOptionalPreset = (userId: UserId, id: PresetId) => Promise<PresetDetail | null>;
+export { PRESET_FILE_FORMATS } from "./portability.ts";
+
+export const resolveEffectivePresetInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.preset), target: capabilityTargetSchema.optional() });
+
+type SectionInject = z.infer<typeof injectSchema>;
+
+// ST's own default is 0 = "off" (`top_a_openai`) — the same sentinel discipline as `min_p`. The sentinel is
+// load-bearing: 1 would invert it (dropping a deliberate 1 and importing an "off" 0 as an explicit knob).
+const ST_TOP_A_DEFAULT = 0;
+const ST_MIN_P_DEFAULT = 0;
+const ST_DISABLED_NUMERIC = 0;
+
+/** ST canonical prompt identifier → MarkerType. Identifiers not here are custom prompts (→ literals). */
+const ST_IDENTIFIER_TO_MARKER: Readonly<Record<string, MarkerType>> = ST_MARKERS;
 
 type MarkerSection = Extract<PromptSection, { type: "marker" }>;
 const isPivotSection = (section: PromptSection): boolean => section.type === "marker" && section.marker === "chat_history";
@@ -3419,7 +3643,6 @@ function withOrbSlots(sections: readonly PromptSection[]): { readonly sections: 
   return { sections: placed, added: [...before, ...after].map((section) => section.name) };
 }
 
-const PLAIN_MARKER_SET: ReadonlySet<string> = new Set(PLAIN_MARKERS);
 const OVERRIDABLE_MARKERS: ReadonlySet<MarkerType> = new Set<MarkerType>(["main_prompt", "post_history"]);
 
 // ST character_names_behavior enum → NamesBehavior.
@@ -3458,15 +3681,6 @@ const stPresetSchema = z.looseObject({
   prompts: z.array(stPromptSchema).optional(),
   prompt_order: z.array(z.object({ character_id: z.number(), order: z.array(stOrderEntrySchema) }).strip()).optional(),
 });
-
-interface StImportResult {
-  config: PromptConfig;
-  dropped: ImportFieldNote[];
-  /** How many sections the import produced (markers + literals). */
-  sectionCount: number;
-  /** The names of the sections the import added for orb's own slots, which the file has no prompt for. */
-  addedSections: readonly string[];
-}
 
 type StPrompt = z.infer<typeof stPromptSchema>;
 type StOrderGroup = NonNullable<z.infer<typeof stPresetSchema>["prompt_order"]>[number];
@@ -3593,12 +3807,6 @@ function pickOrder(orders: StOrderGroup[]): StOrderGroup["order"] {
   return orders.reduce((best, o): StOrderGroup => (o.order.length > best.order.length ? o : best)).order;
 }
 
-const CONTINUE_POSTFIX_TO_ST: Readonly<Record<ContinuePostfix, string>> = {
-  none: "",
-  space: " ",
-  newline: "\n",
-  "double-newline": "\n\n",
-};
 const ST_CONTINUE_POSTFIX: Readonly<Partial<Record<string, ContinuePostfix>>> = Object.fromEntries(
   CONTINUE_POSTFIX_TYPES.map((postfix) => [CONTINUE_POSTFIX_TO_ST[postfix], postfix]),
 );
@@ -3865,18 +4073,6 @@ function collectDroppableFields(rawObj: Record<string, unknown>, handled: readon
   return out;
 }
 
-// ── The ST `power_user` GENERATION-adjacent knobs (owner ruling) ────────────────────────
-// ST scatters what orb calls "generation settings" across TWO sections: the per-family preset (`oai_settings`
-// / `OpenAI Settings/*.json`) AND the global `power_user` blob. orb homes generation config on the PRESET, so
-// the `power_user` half folds in HERE — the one ST→PromptConfig mapper — rather than growing a second answer
-// in the importer. They are GLOBAL in ST, so the caller only supplies them for the LIVE preset (see
-// `domain/import/substrate/preset.ts`): stamping one box's live stop-strings onto every SAVED preset file
-// would rewrite presets the author tuned for something else.
-//
-// Six seats, all exact: `custom_stopping_strings` → `params.stop`; the four ST post-processing switches →
-// `postProcess` (orb's four flags ARE these four, by meaning); `reasoning.{auto_parse,prefix,suffix}` →
-// `reasoningParse` (the `<think>` inline-reasoning fallback — the same three fields, same defaults).
-
 /** ST stores `custom_stopping_strings` as a JSON-array STRING. ST's own reader `JSON.parse`s it and yields
  *  nothing on failure — mirrored exactly here (never a comma-split guess it does not make). */
 function stStopStrings(powerUser: Record<string, unknown>): string[] | undefined {
@@ -3979,30 +4175,6 @@ function stPowerUserGenerationKnobs(powerUser: unknown): {
   };
 }
 
-/** The ST reader's TYPED outcome. The two refusals are DIFFERENT ANSWERS and a caller cannot tell
- *  them apart from a message: `recognised: false` means the reader never claimed the file (no `prompts`, no
- *  `prompt_order` — it may be some other tool's JSON entirely), while `recognised: true` means the reader
- *  DID claim it and then refused what it mapped to (the intact-parse belt). A door that renders both as
- *  "the reader stopped" tells the owner their SillyTavern preset was not a SillyTavern preset.
- *
- *  `recognised` is the discriminant on purpose: it is the question the caller is actually asking, and it
- *  reads correctly at the call site without the caller re-deriving it from `reason` bytes. An unclaimed file has no
- *  reason of its own: the door that refuses it says what it reads. */
-/** What the caller adds to {@link tryImportStChatCompletionPreset}'s read of the preset. */
-export interface StImportOptions {
-  /** ST's global `settings.json.power_user` blob, supplied only for the live `oai_settings` preset: its
-   *  generation-adjacent knobs fold onto the config and its seat-less ones join `dropped`. A saved preset file
-   *  carries none of them. */
-  readonly powerUser?: unknown;
-  /** Top-level fields the caller reads itself, so they are not reported as unrecognised. */
-  readonly handledFields?: readonly string[];
-}
-
-export type StImportOutcome =
-  | { readonly ok: true; readonly result: StImportResult }
-  | { readonly ok: false; readonly recognised: false }
-  | { readonly ok: false; readonly recognised: true; readonly reason: string };
-
 /** Render a `schema-rejected` outcome's issue for the ST import door: resolve a `sections.<n>…`
  *  path back to the ST prompt IDENTIFIER that section was built from — every section carries its source
  *  identifier verbatim as `id` (`sectionFromPrompt`) — so the refusal names the same prompt the owner
@@ -4018,6 +4190,25 @@ function describeStRejectionIssue(issue: VersionedParseIssue, sections: PromptSe
   const where = field === undefined ? "" : ` \`${field}\``;
   const who = section === undefined ? `sections[${sectionMatch[1]}]` : `the ST prompt "${section.id}"`;
   return ` — ${who}${where}: ${issue.message}`;
+}
+
+export const promptConfigConfig = defineVersionedConfig<PromptConfig>({
+  schema: promptConfigSchema,
+  version: PROMPT_CONFIG_SCHEMA_VERSION,
+  lifts: CONFIG_LIFTS,
+  default: DEFAULT_PROMPT_CONFIG,
+});
+
+/** Parse a stored config blob, lifting older shapes forward. LENIENT: a malformed blob degrades to
+ *  DEFAULT_PROMPT_CONFIG rather than throwing mid-load (vs `parsePresetFile`'s STRICT validation).
+ *
+ *  D121-E asymmetry, deliberate — do NOT "fix" it: the retired `regexScripts` field needs NO lift here
+ *  because `promptConfigSchema` is a plain (non-strict) `z.object`, so a stored pre-D121-E key is simply
+ *  stripped at this seam. `UserSettings` DID take a version bump + a lift-to-drop for the same deletion,
+ *  because its `USER_SETTINGS_SECTIONS` tuple is the section-PATCH door: an unlisted stored key there
+ *  survives in the blob as an unaddressable orphan. Non-strict parse ⇒ strip; addressable door ⇒ lift. */
+export function parsePromptConfig(raw: unknown): PromptConfig {
+  return promptConfigConfig.parse(raw);
 }
 
 /** The `recognised: true` refusal for a non-intact `parseOutcome` — split out of
@@ -4057,11 +4248,127 @@ export function tryImportStChatCompletionPreset(raw: unknown, options: StImportO
   return Array.isArray(sections) ? stConfigOutcome(rawObj, sections, dropped, options) : unkeyedRefusal(sections.unkeyed);
 }
 
-// ── The SillyTavern chat-completion preset OUT ──────────────────────────────────────────────────────────
-// The inverse of {@link tryImportStChatCompletionPreset}: a config back to the preset file SillyTavern's preset import
-// takes (`public/scripts/openai.js` `onImportPresetClick`), shaped so the importer reads it back to the same config.
-// Orb-only slots are left out, since the importer seats them again (`withOrbSlots`). A config field with no seat in a
-// SillyTavern preset file is named, never dropped silently.
+function unkeyedRefusal(identifier: string): StImportOutcome {
+  return {
+    ok: false,
+    recognised: true,
+    reason: `This SillyTavern preset has a prompt with no usable identifier ("${identifier}"), so nothing was imported.`,
+  };
+}
+
+/** The mapped config's validated outcome once every section is keyed. */
+function stConfigOutcome(rawObj: Record<string, unknown>, authored: PromptSection[], dropped: ImportFieldNote[], options: StImportOptions): StImportOutcome {
+  const { sections, added } = withOrbSlots(authored);
+  // The read schema keeps a repeated key's first section, which here would silently drop a section the import built.
+  const [repeated] = repeatedSectionIds(sections);
+  if (repeated !== undefined) {
+    return { ok: false, recognised: true, reason: `${repeatedSectionMessage(repeated)} Nothing was imported.` };
+  }
+  const seats = mapSeats(rawObj);
+  // Each param was judged alone against its own schema, so the whole set is never parsed (and dropped) as one.
+  const { params } = seats;
+  dropped.push(...seats.dropped, ...collectDroppableFields(rawObj, options.handledFields ?? []));
+
+  const { namesBehavior, continuePostfix } = seats;
+  const formatStrings = Object.keys(seats.formatStrings).length > 0 ? seats.formatStrings : undefined;
+
+  // The GLOBAL `power_user` half of ST's generation config (live preset only — see the section above).
+  const { stop, postProcess, reasoningParse, dropped: powerUserDropped } = stPowerUserGenerationKnobs(options.powerUser);
+  dropped.push(...powerUserDropped);
+
+  // Construct + validate through the canonical walk — but read its PROVENANCE, not just its value.
+  // An IMPORT is a FILE, not a stored blob: the lenient contract (`parsePromptConfig`, whose degrade is
+  // right for a corrupt STORED blob) answers a single out-of-bounds foreign value by returning
+  // DEFAULT_PROMPT_CONFIG with no signal — no throw, an empty `dropped`, `sectionCount` still
+  // reporting the sections the importer BUILT. The per-value clamps above cover the known triggers;
+  // refusing a non-intact parse closes the class for every foreign field that can still exceed a bound.
+  const outcome = promptConfigConfig.parseOutcome({
+    schemaVersion: PROMPT_CONFIG_SCHEMA_VERSION,
+    sections,
+    params: stop === undefined ? params : { ...params, stop },
+    ...(namesBehavior !== undefined ? { namesBehavior } : {}),
+    ...(continuePostfix !== undefined ? { continuePostfix } : {}),
+    ...(formatStrings !== undefined ? { formatStrings } : {}),
+    ...(postProcess === undefined ? {} : { postProcess }),
+    ...(reasoningParse === undefined ? {} : { reasoningParse }),
+  });
+  if (!outcome.intact) {
+    return stSchemaRejection(outcome, sections);
+  }
+  const config = outcome.value;
+
+  // The count DESCRIBES THE RETURNED CONFIG, never the array that was built: when the two could disagree,
+  // the disagreement would be invisible and a silent-default failure would look like a success.
+  return { ok: true, result: { config, dropped, sectionCount: config.sections.length, addedSections: added } };
+}
+
+/** One format string whose token IS its payload slot. */
+interface FormatCarrierToken {
+  readonly key: FormatStringKey;
+  /** The macro the value MUST keep: it is where the wrapped content lands. */
+  readonly token: string;
+}
+
+/** CARRIER tokens — the write-boundary guard's whole enumeration (owner ruling: "format strings
+ *  must not silently break"). A carrier format string WRAPS content, so a non-empty value that drops its
+ *  token renders the wrapper with the content GONE (`wrapWiFormat` skips the wrap entirely and the author's
+ *  framing silently never ships). That write is REFUSED with a message naming the token — never accepted and
+ *  quietly ignored. Blank/absent stays legal: blank means "the shipped default rides", the storage semantic
+ *  everywhere in this schema.
+ *
+ *  THE LINE IS "DELETES CONTENT", NOT "IS A FORMAT STRING" (owner ruling). A carrier is any token whose absence deletes the payload, wherever it is stored: the two
+ *  injection note frames are carriers too and refuse alongside these, from `PROSE_CARRIER_TOKENS` beside the
+ *  write schema (a separate list only because their storage is the `prose` blob, not `formatStrings`).
+ *
+ *  PROSE-1's general `requiredMacros` STAYS A LINT (`contracts/prose-slot`: "a lint in the editor — never a
+ *  block") and this ruling does not widen it: those are voice guidance whose absence WEAKENS prose (the
+ *  identity macros in the impersonate nudge). Same reason the guided templates' missing-`{{input}}` check
+ *  stays a display lint (`guidedFooterState`) and is not enumerated here — an empty steer template
+ *  legitimately means "the steer lands on its own, unwrapped".
+ *
+ *  A new carrier = one row here; the refine below reads nothing else. */
+const FORMAT_STRING_CARRIER_TOKENS = [{ key: "wiFormat", token: "{{entry}}" }] as const satisfies readonly FormatCarrierToken[];
+
+/** THE WRITE BOUNDARY (the `injectionDirectiveSchema` → wire-guard layering precedent, `@orb/kit/injection`):
+ *  `promptConfigSchema` plus the guards that may REFUSE an author's edit. The transport create/update procs
+ *  parse through THIS; every read path (`parsePromptConfig`, `parsePresetFile`, the assembler) keeps the
+ *  plain schema, so a preset already carrying a broken wrapper still LOADS (and the editor can show it) —
+ *  a refusal on read would degrade the whole preset to default over one field.
+ *
+ *  ONE guard, TWO enumerations — the carrier-token refusal over `FORMAT_STRING_CARRIER_TOKENS` (the
+ *  `formatStrings` field) and over `PROSE_CARRIER_TOKENS` (the `prose` blob). Blank/absent is legal on both:
+ *  blank means "the shipped default rides", the storage semantic everywhere in this schema. */
+export const promptConfigWriteSchema = promptConfigSchema
+  // The read schema's `.catch({})` heals a stored blob; on a write it would silently reset every knob over one
+  // stray key, so the write door takes `params` strictly and refuses (Spine-Config "Degrading is read-only"). The
+  // server-parameter bounds sit here only: a preset stored past one still reads with every setting kept. The word knobs a
+  // turn's expansion writes are no stored setting: a preset carries its words as `wordLists` and `wordExtras` (D358).
+  .extend({
+    params: userIntentSchema.omit({ bannedStrings: true, logitBias: true }).extend({ serverParams: declaredParamValuesWriteSchema.optional() }).default({}),
+    sections: writeSectionsSchema,
+  })
+  .superRefine((config, ctx): void => {
+    const formatStrings = config.formatStrings;
+    if (formatStrings !== undefined) {
+      for (const { key, token } of FORMAT_STRING_CARRIER_TOKENS) {
+        const text = formatStrings[key];
+        if (text !== undefined && text.trim().length > 0 && !text.includes(token)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["formatStrings", key],
+            message: `${key} must contain ${token} — that is where the wrapped content lands, so without it the content is dropped. Leave it blank to use the default.`,
+          });
+        }
+      }
+    }
+    for (const { slotId, token } of proseCarrierMisses(config.prose)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["prose", slotId, "text"],
+        message: `${slotId} must contain ${token} — that is where the injection's own content lands, so without it the note ships as an empty frame. Leave it blank to use the default.`,
+      });
+    }
+  }) satisfies z.ZodType<PromptConfig>;
 
 // The prompt_order owner SillyTavern writes for the global arrangement (`public/scripts/PromptManager.js`).
 const ST_GLOBAL_ORDER_ID = 100_001;
@@ -4174,82 +4481,6 @@ export function exportStChatCompletionPreset(
   return { preset, left };
 }
 
-function unkeyedRefusal(identifier: string): StImportOutcome {
-  return {
-    ok: false,
-    recognised: true,
-    reason: `This SillyTavern preset has a prompt with no usable identifier ("${identifier}"), so nothing was imported.`,
-  };
-}
-
-/** The mapped config's validated outcome once every section is keyed. */
-function stConfigOutcome(rawObj: Record<string, unknown>, authored: PromptSection[], dropped: ImportFieldNote[], options: StImportOptions): StImportOutcome {
-  const { sections, added } = withOrbSlots(authored);
-  // The read schema keeps a repeated key's first section, which here would silently drop a section the import built.
-  const [repeated] = repeatedSectionIds(sections);
-  if (repeated !== undefined) {
-    return { ok: false, recognised: true, reason: `${repeatedSectionMessage(repeated)} Nothing was imported.` };
-  }
-  const seats = mapSeats(rawObj);
-  // Each param was judged alone against its own schema, so the whole set is never parsed (and dropped) as one.
-  const { params } = seats;
-  dropped.push(...seats.dropped, ...collectDroppableFields(rawObj, options.handledFields ?? []));
-
-  const { namesBehavior, continuePostfix } = seats;
-  const formatStrings = Object.keys(seats.formatStrings).length > 0 ? seats.formatStrings : undefined;
-
-  // The GLOBAL `power_user` half of ST's generation config (live preset only — see the section above).
-  const { stop, postProcess, reasoningParse, dropped: powerUserDropped } = stPowerUserGenerationKnobs(options.powerUser);
-  dropped.push(...powerUserDropped);
-
-  // Construct + validate through the canonical walk — but read its PROVENANCE, not just its value.
-  // An IMPORT is a FILE, not a stored blob: the lenient contract (`parsePromptConfig`, whose degrade is
-  // right for a corrupt STORED blob) answers a single out-of-bounds foreign value by returning
-  // DEFAULT_PROMPT_CONFIG with no signal — no throw, an empty `dropped`, `sectionCount` still
-  // reporting the sections the importer BUILT. The per-value clamps above cover the known triggers;
-  // refusing a non-intact parse closes the class for every foreign field that can still exceed a bound.
-  const outcome = promptConfigConfig.parseOutcome({
-    schemaVersion: PROMPT_CONFIG_SCHEMA_VERSION,
-    sections,
-    params: stop === undefined ? params : { ...params, stop },
-    ...(namesBehavior !== undefined ? { namesBehavior } : {}),
-    ...(continuePostfix !== undefined ? { continuePostfix } : {}),
-    ...(formatStrings !== undefined ? { formatStrings } : {}),
-    ...(postProcess === undefined ? {} : { postProcess }),
-    ...(reasoningParse === undefined ? {} : { reasoningParse }),
-  });
-  if (!outcome.intact) {
-    return stSchemaRejection(outcome, sections);
-  }
-  const config = outcome.value;
-
-  // The count DESCRIBES THE RETURNED CONFIG, never the array that was built: when the two could disagree,
-  // the disagreement would be invisible and a silent-default failure would look like a success.
-  return { ok: true, result: { config, dropped, sectionCount: config.sections.length, addedSections: added } };
-}
-
-// ── orb native preset file (the lossless full-preset export) ───────────────────────────────────────
-// `PRESET_SCHEMA_KIND` is the ONE accepted kind — orb-native backup only. There is no legacy-kind accept:
-// the previous codebase never launched, so no foreign preset file exists to import.
-export { PRESET_SCHEMA_KIND } from "../portability/envelope.ts";
-
-/** The kind every owned preset is born with: a new or copied preset, a fork of the system default, and every
- *  import. `kind` is a free-text label the library row's subtitle prints, and nothing branches on it. */
-export const OWNED_PRESET_KIND = "generation";
-
-export interface PresetFile {
-  schemaKind: typeof PRESET_SCHEMA_KIND;
-  /** The PromptConfig schema version at export time — `parsePresetFile` uses it as the lift-walk
-   *  start so older files are lifted forward before strict validation (falls back to the config blob's
-   *  own `schemaVersion` when absent/garbage). */
-  schemaVersion: number;
-  name: string;
-  config: PromptConfig;
-  /** The preset's attached regex scripts in its run order, on the card wire in both spellings. A file written before
-   *  the export carried them has none, and its import compares the preset by its config alone. */
-  regexScripts?: readonly (RegexScriptCard & StRegexScriptFields)[];
-}
-
 /** Build the export payload for a preset: its name, its full config and, from an export, its attached scripts. */
 export function buildPresetFile(name: string, config: PromptConfig, regexScripts?: readonly (RegexScriptCard & StRegexScriptFields)[]): PresetFile {
   return {
@@ -4260,273 +4491,3 @@ export function buildPresetFile(name: string, config: PromptConfig, regexScripts
     ...(regexScripts === undefined ? {} : { regexScripts }),
   };
 }
-
-/** `leftOut` names each field the file carried that the preset could not keep. */
-export type ParsePresetResult = { ok: true; name: string; config: PromptConfig; leftOut: readonly ImportFieldNote[] } | { ok: false; error: string };
-
-/** The content identity of a preset: its config under a stable key order. Two presets with equal keys are
- *  one preset for import dedup, whatever their names. A stored blob this build cannot read is compared as
- *  the bytes it holds, so it never equals a readable file's config. */
-export function presetContentKey(config: unknown): string {
-  return stableStringify(config);
-}
-
-/** Parse an `orb.preset` file. Validates the envelope, LIFTS an older config forward through the
- *  `CONFIG_LIFTS` chain (a v1/v2-era orb config imports — the config blob carries its own schemaVersion),
- *  then STRICTLY validates the lifted config via `promptConfigSchema` directly: a structurally-wrong config
- *  is REJECTED (not degraded to DEFAULT) so a broken file errors loudly instead of silently importing as an
- *  empty preset — the deliberate contrast with `parsePromptConfig`'s lenient degrade-to-default. */
-// A file is an author's write, so a repeated section key is refused by name rather than read as its first.
-const presetFileConfigSchema = promptConfigSchema.extend({ sections: writeSectionsSchema });
-
-export function parsePresetFile(raw: unknown): ParsePresetResult {
-  if (!isPlainObject(raw)) {
-    return { ok: false, error: "Not a JSON object." };
-  }
-  const o = raw;
-  if (o["schemaKind"] !== PRESET_SCHEMA_KIND) {
-    return { ok: false, error: `Not a ${PRESET_SCHEMA_KIND} file.` };
-  }
-  const rawConfig = o["config"];
-  if (!isPlainObject(rawConfig)) {
-    return {
-      ok: false,
-      error: "The file's \"config\" isn't a valid prompt config: not an object.",
-    };
-  }
-  // The envelope's `schemaVersion` is the export-time version and wins as the lift-walk start; a
-  // missing/garbage envelope version falls back to the config blob's own probe (floored at v1).
-  const envelopeVersion = o["schemaVersion"];
-  const startVersion =
-    typeof envelopeVersion === "number" && Number.isInteger(envelopeVersion) && envelopeVersion >= SCHEMA_VERSION_V1
-      ? envelopeVersion
-      : probeSchemaVersion(rawConfig["schemaVersion"]);
-  const lifted = liftConfigForward(rawConfig, startVersion, CONFIG_LIFTS);
-  const bounded = withoutOverBoundServerParams(lifted?.config);
-  const result = presetFileConfigSchema.safeParse(bounded.config);
-  if (!result.success) {
-    // `z.prettifyError` (not `issues[0].message`): the flattened form prints "Too small: expected string to
-    // have >=1 characters" with NO path, so an operator importing a 500-section preset is told a field was bad
-    // without being told WHICH. prettify carries `→ at sections[0].id` for every issue (paths are relative to
-    // the `config` blob — this parse runs on the lifted blob, not the envelope). The import dialog
-    // renders this string in prose flow, so the line breaks collapse into one readable run.
-    return {
-      ok: false,
-      error: `The file's "config" isn't a valid prompt config.\n${z.prettifyError(result.error)}`,
-    };
-  }
-  const rawName = o["name"];
-  const name = typeof rawName === "string" && rawName.trim().length > 0 ? rawName : "Imported preset";
-  return { ok: true, name, config: result.data, leftOut: [...refusedClaudeEnvNotes(lifted?.config), ...bounded.notes] };
-}
-
-export type { CopyPresetToUser, ExportPresets, ImportPresets, PresetImportFile, PresetReadable } from "./owner-ops.ts";
-export {
-  PRESET_IMPORT_ACCEPTS,
-  type PresetFilePreview,
-  type PresetImportOutcome,
-  presetFilePreviewSchema,
-  presetImportOutcomeSchema,
-  ST_PRESET_SCRIPT_LIST_FIELD,
-} from "./portability.ts";
-
-// Wire outputs validate already-produced configuration; storage parsing retains its lenient degradation.
-export const userIntentViewSchema = userIntentSchema.extend({
-  compaction: userIntentSchema.shape.compaction.unwrap().strict().optional(),
-  advanced: userIntentSchema.shape.advanced.unwrap().strict().optional(),
-}) satisfies z.ZodType<UserIntent>;
-const promptSectionViewSchema = z.union([
-  literalSection.strict().extend({ inject: injectSchema.strict().optional() }),
-  plainMarkerSection.strict(),
-  templatedMarkerSection.strict().extend({ inject: injectSchema.strict().optional() }),
-]) satisfies z.ZodType<PromptSection>;
-const choiceBlockViewSchema = choiceBlockSchema.strict().extend({
-  options: z.array(choiceBlockOptionSchema.strict()).min(MIN_CHOICE_OPTIONS).max(MAX_CHOICE_OPTIONS),
-}) satisfies z.ZodType<ChoiceBlockSpec>;
-const userMacroInputViewSchema = userMacroInputSchema.strict().extend({
-  options: z.array(userMacroInputOptionSchema.strict()).max(MAX_CHOICE_OPTIONS),
-});
-export const userMacroViewSchema = userMacroSchema.strict().safeExtend({
-  args: z.array(userMacroArgSchema.strict()).max(MAX_USER_MACRO_ARGS),
-  inputs: z.array(userMacroInputViewSchema).max(MAX_USER_MACRO_INPUTS),
-}) satisfies z.ZodType<UserMacroSpec>;
-const guidedActionViewSchema = guidedActionConfigSchema.strict();
-const guidedActionsViewSchema = guidedActionsSchema.strict().extend({
-  response: guidedActionViewSchema,
-  swipe: guidedActionViewSchema,
-  impersonate: guidedActionViewSchema,
-  rewrite: guidedActionViewSchema,
-  opening: guidedActionViewSchema,
-  continue: guidedActionViewSchema,
-  greeting_rewrite: guidedActionViewSchema,
-  greeting_new: guidedActionViewSchema,
-});
-export const promptConfigViewSchema = promptConfigSchema.strict().extend({
-  sections: z.array(promptSectionViewSchema).max(MAX_SECTIONS),
-  params: userIntentViewSchema,
-  prose: proseOverridesViewSchema,
-  variables: z.array(choiceBlockViewSchema).max(MAX_VARIABLES),
-  userMacros: z.array(userMacroViewSchema).max(MAX_USER_MACROS),
-  formatStrings: formatStringsSchema.strict().optional(),
-  guidedActions: guidedActionsViewSchema.optional(),
-  postProcess: promptConfigSchema.shape.postProcess.unwrap().strict().optional(),
-  reasoningParse: promptConfigSchema.shape.reasoningParse.unwrap().strict().optional(),
-}) satisfies z.ZodType<PromptConfig>;
-
-export interface PresetSummary {
-  readonly id: PresetId;
-  readonly name: string;
-  readonly kind: string;
-  /** Derived (`id === SYSTEM_DEFAULT_PRESET_ID`): the one shared system-default row. Editing it COWs into a
-   *  fork. Any other ownerless row is NOT flagged here — it never surfaces in the readable list. */
-  readonly isSystemDefault: boolean;
-  /** Fork lineage (`presets.forked_from`, null = born here): the preset this row was copied from — the
-   *  system default for a copy-on-write fork, the gifting host's preset for a handoff copy. The ID only
-   *  (`ChatSummary.parentChatId`-style); the client resolves the NAME from the rows it already has and
-   *  simply omits the lineage scent when the source is not among them. */
-  readonly forkedFrom: PresetId | null;
-  /**
-   * WHY A DETAIL'S `config` MAY NOT BE THIS ROW'S — `null` ⇒ the stored blob was read faithfully;
-   * a failure kind ⇒ `config` is a STAND-IN (the schema default, or for `version-from-future` the stored
-   * blob minus every field this build cannot represent) and the editor is looking at something the row
-   * does not contain.
-   *
-   * IT IS THE READ-TIME TWIN OF THE WRITE REFUSAL, and that is the whole point of putting it on the wire.
-   * A config write derived from this read is refused with `stored_config_unreadable`
-   * (`#primitives/stored-config`); without this field in the payload the editor shows a defaults-looking form,
-   * accepts typing into it, and answers with a generic save failure — the refusal correct and invisible until
-   * too late.
-   * It is projected from the SAME `promptConfigConfig.parseOutcome(row.config, row.schemaVersion)` call the
-   * guard makes (`packages/server/src/domain/preset/substrate/views.ts`), so the state the editor renders cannot disagree with the refusal
-   * the write would produce.
-   *
-   * The KIND crosses, not just a boolean, because the two failures have OPPOSITE repairs: a
-   * `version-from-future` blob is intact data this build is too old to read (reset-to-default would DESTROY
-   * a newer build's preset), while the rest are genuine corruption whose only way out IS reset/import.
-   * Naming the kind is leak-free — it is a verdict about the blob, never its contents (the same posture the
-   * refusal message keeps). The summary carries it so the list row can mark the preset before it opens.
-   */
-  readonly configUnreadable: VersionedParseFailure | null;
-  readonly createdAt: number;
-  readonly updatedAt: number;
-}
-
-export interface PresetDetail extends PresetSummary {
-  readonly config: PromptConfig;
-}
-
-/**
- * WHERE THIS PRESET IS BOUND FROM OUTSIDE THE LIBRARY — the CONTEXT panel's backward-bindings block.
- *
- * The library is full of forward readouts ("what does this preset set"); nothing answered "what would break
- * if I changed it". The honest answer is short, and the SHAPE of it is the finding: a chat does NOT carry a
- * preset. A room generates under its HOST's active preset (`UserSettings.seeds.defaultPresetId`, resolved
- * per turn at `entry/compose/chat.ts::resolvePromptConfigFor`), so there is no per-chat preset column to
- * roster. Exactly TWO bindings exist on this tree:
- *   • `isUserDefault` — this preset IS the caller's active pick, i.e. every room they host runs it. One
- *     boolean, not a room list: enumerating "every chat you host" would restate the chats list, and it is
- *     the SETTING that is the binding.
- *   • `gmRooms` — `rpg_games.gmPresetId`, the GM-voice preset REDIRECT (rpg §4.11 #1), which IS per-room and
- *     overrides the default for that room's narrator turns. Membership-scoped like every room read (D18):
- *     resolved through the shared `resolveVisibleRooms`, so a game in a room the caller has left is absent.
- *
- * There is deliberately NO role/connection arm. A connection binds MODELS to roles; a preset is generation
- * config and is never referenced by a connection or a role (`domain/preset` owns params/sections only — the
- * domain map's "never the connection"). A block claiming that binding class would be inventing one.
- */
-export interface PresetUsageView {
-  readonly isUserDefault: boolean;
-  readonly gmRooms: readonly VisibleRoomRef[];
-}
-
-// ── The EFFECTIVE profile (`resolveEffective`, redesign §4.3) ──────────────────────────────────────
-// What the generation funnel ACTUALLY produces for this preset against the caller's own chat model — the
-// editor's answer to "what will the next turn send?". Never a client mirror of the funnel.
-
-// WHY a knob has the value it has — the funnel's four rungs, plus the engine floor that stands when the
-//  funnel itself yields nothing. `clamped` wins over its own source: a value the user
-//  asked for that the capability moved is a clamp, and the deck says so. `serverDefault` is the value a server
-//  advertised for a knob the preset leaves unset (`GenerationCapability.samplingDefaults`): never sent, the
-//  server runs it.
-export const EFFECTIVE_PROVENANCES = ["explicit", "modelDefault", "clamped", "floor", "serverDefault"] as const;
-export type EffectiveProvenance = (typeof EFFECTIVE_PROVENANCES)[number];
-
-/** The SCALAR generation knobs the funnel resolves — the KnobRow surface, in deck order. Deliberately NOT
- *  every `params` field: `logitBias`/`stop` are collection editors (no datum row), and
- *  `maxContextTokens`/`compaction.*` never enter `resolveChat` at all, so projecting them would be
- *  inventing a resolution the turn pipeline does not perform. */
-export const EFFECTIVE_KNOBS = [
-  ...SAMPLING_RANGE_KNOBS,
-  "seed",
-  "effort",
-  "thinkingBudgetTokens",
-  "thinkingDisplay",
-  "reasoningMode",
-  "maxOutputTokens",
-  "verbosity",
-  "replyMedia",
-] as const;
-export type EffectiveKnob = (typeof EFFECTIVE_KNOBS)[number];
-
-/** A resolved knob: the value the wire would carry + where it came from. */
-export interface EffectiveKnobReading {
-  readonly value: number | string;
-  readonly provenance: EffectiveProvenance;
-}
-
-export interface EffectivePreset {
-  readonly cache: CachePolicy;
-  readonly cacheWarnings: readonly ResolvedWarning[];
-  /** The model the funnel resolved AGAINST — the readout says "resolved for <model>", and it may not lie
-   *  after a model swap (the §4.4 freshness contract's capability rung). */
-  readonly model: ModelId;
-  /** Only the knobs that actually resolve; an absent knob means the funnel produces NOTHING for it on this
-   *  model (nothing to ghost — the honest empty, never a fabricated default). */
-  readonly knobs: Partial<Record<EffectiveKnob, EffectiveKnobReading>>;
-  /** Each axis and every model control on the connection, as the turn's own planners answer them. */
-  readonly carriage: PresetCarriage;
-  /** The route the readout previews: the one the route selector would send the preset's next turn on. */
-  readonly route: RouteKey;
-  /** The request's max output covers the model's thinking as well as its reply on the previewed route. */
-  readonly outputCoversThinking: boolean;
-}
-
-export const presetSummarySchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.preset),
-  name: z.string(),
-  kind: z.string(),
-  isSystemDefault: z.boolean(),
-  forkedFrom: typeIdSchema(ID_PREFIX.preset).nullable(),
-  configUnreadable: versionedParseFailureSchema.nullable(),
-  createdAt: z.number(),
-  updatedAt: z.number(),
-}) satisfies z.ZodType<PresetSummary>;
-export const presetDetailSchema: z.ZodType<PresetDetail> = presetSummarySchema.extend({
-  config: promptConfigViewSchema,
-});
-export const presetUsageViewSchema = z.strictObject({
-  isUserDefault: z.boolean(),
-  gmRooms: z.array(visibleRoomRefSchema).readonly(),
-}) satisfies z.ZodType<PresetUsageView>;
-const effectiveKnobValueSchema = z.union([z.number(), z.string()]);
-/** The reading's wire shape, beside the editor's projection AND the build step's record: one reader each, one schema. */
-export const effectiveKnobReadingSchema = z.strictObject({
-  value: effectiveKnobValueSchema,
-  provenance: z.enum(EFFECTIVE_PROVENANCES),
-}) satisfies z.ZodType<EffectiveKnobReading>;
-export const effectivePresetSchema: z.ZodType<EffectivePreset> = z.strictObject({
-  cache: cachePolicySchema,
-  cacheWarnings: z.array(emittedWarningSchema).readonly(),
-  model: brandedId("ModelId"),
-  knobs: z.partialRecord(z.enum(EFFECTIVE_KNOBS), effectiveKnobReadingSchema),
-  carriage: presetCarriageSchema,
-  route: routeKeySchema,
-  outputCoversThinking: z.boolean(),
-});
-
-export const presetIdInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.preset) });
-
-export const resolveEffectivePresetInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.preset), target: capabilityTargetSchema.optional() });
-
-/** A missing or foreign preset is optional; operational failures are not. */
-export type LoadOptionalPreset = (userId: UserId, id: PresetId) => Promise<PresetDetail | null>;

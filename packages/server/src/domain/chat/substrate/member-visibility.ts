@@ -65,7 +65,7 @@
 // and the fork copy (a non-host forker of a deception game must not launder a member→host reasoning leak).
 
 import type { ChatBusEvent, ChatDeltaEvent, DurableChatBusEvent, MemberCardView, MessageView } from "@orb/contracts/chat";
-import { HIDDEN_TAG_BROKEN_CODE, projectViewForMember, REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE } from "@orb/contracts/chat";
+import { HIDDEN_TAG_BROKEN_CODE, REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
 import { isHostRole } from "@orb/contracts/identity";
 import type { HiddenSpanStreamScrubber } from "@orb/kit/content";
@@ -74,6 +74,7 @@ import type { ChatId, ChatTurnId } from "@orb/kit/ids";
 import { participantRoleValue } from "#primitives/role-data/decode";
 import type { EmitDurableChatEventOp } from "../contract/engine-context.ts";
 import type { ChatBusReplayEvent } from "../contract/views.ts";
+import { projectViewForMember } from "./member-projection.ts";
 
 /** A caller's chat role — the §3.6 verdict axis (host reads unstripped; anyone else is a member). Matches the
  *  captured participant-role data the guards resolve, narrowed to the one field this boundary needs. */

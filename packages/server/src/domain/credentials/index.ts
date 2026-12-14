@@ -13,3 +13,4 @@ export { hasSealedCredentials } from "./persistence/key-dependents.ts";
 export { createOwnedCredentialProvider } from "./persistence/owned.ts";
 export { createProviderKeysHeld } from "./persistence/provider-keys.ts";
 export { createCredentialsService } from "./service.ts";
+export { credentialHealthSchema, credentialStorageStatusSchema } from "./substrate/index.ts";

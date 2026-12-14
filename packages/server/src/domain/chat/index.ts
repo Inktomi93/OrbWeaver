@@ -20,7 +20,7 @@ export type { BeginGenerationObservation } from "./contract/generation-observati
 export type { ImageryRoomAccessDeps } from "./contract/imagery-access.ts";
 export type { ImageRefAssets } from "./contract/media-ref.ts";
 export type { MemoryRecallRecorder } from "./contract/memory.ts";
-export { toolRecurseLimitSchema } from "./contract/metadata.ts";
+export { hostTierRegexAllowSchema, toolRecurseLimitSchema } from "./contract/metadata.ts";
 export type { ChatOwnerReads } from "./contract/owner-reads.ts";
 export type { ChatPublicationDeps } from "./contract/publication.ts";
 export type { ReactToolHandlerDeps } from "./contract/react-tool.ts";
@@ -69,6 +69,7 @@ export {
   sweepLandingChatsOnBoot,
 } from "./persistence/wiring-reads.ts";
 export { createChatService, createImageryRoomAccess, createReadInheritedChatBooks, createVisibleExtractQuiet } from "./service.ts";
+export { shapeTraceSchema, variantWireViewSchema } from "./substrate/assemble.ts";
 // The ONE D16 per-bus-event visibility verdict (`substrate/auth/clamp`). Exported because the LIVE half of
 // the chat ROOM stream runs OUTSIDE the domain (the per-chat fan-out is transport state, keyed by chatId
 // only) yet must apply the IDENTICAL verdict the durable replay applies: one emitted event is BOTH fanned
@@ -77,19 +78,40 @@ export { createChatService, createImageryRoomAccess, createReadInheritedChatBook
 // policy (the floor is handed to it by `chatEventBounds`). Same posture as the `requireHost`/
 // `requireParticipant` guards this door already exports for out-of-domain enforcement.
 export { isBelowHistoryFloor } from "./substrate/auth/clamp.ts";
+export { CARD_FRAME_MINT_BODY_MAX_BYTES, cardFrameUrl } from "./substrate/card-frame.ts";
 export { createResolveChatUserMacroDefs } from "./substrate/macro-readers.ts";
 // The §3.6 member-strip verdict — exported for the SAME reason `isBelowHistoryFloor` is: the LIVE SSE
 // fan-out (transport) must apply the identical per-subscriber strip the durable replay applies, off the
 // `viewerIsHost` flag `chatEventBounds` resolves; the verdict is chat's ONE implementation everywhere.
 export { scrubDeltaEventForMember, stripChatEventForMember } from "./substrate/member-visibility.ts";
+export { memoryViewSchema } from "./substrate/memory-view.ts";
+export { REATTRIBUTE_MESSAGES_MAX } from "./substrate/messages.ts";
+export { roomInputSchema, roomSendAvailabilitySchema } from "./substrate/next-turn-connection.ts";
 export { namePluginMessages, pluginCharacterViews } from "./substrate/plugin-views.ts";
 // The D50 PromptTransform registrar — created ONCE at compose; its `apply` is wired
 // as `ChatContext.promptTransforms`, its `register`/`unregister` onto automation's rule lifecycle + the plugin
 // host (a later chunk). Zero registrants ⇒ byte-identical no-op. (`PromptTransformRegistry` type is homed in
 // contract/context, re-exported above.)
 export { createPromptTransformRegistry } from "./substrate/prompt-transforms.ts";
+export { CHAT_REACT_TOOL_DESCRIPTION } from "./substrate/prose.ts";
 export { createChatPublication } from "./substrate/publication.ts";
+export { chatReactionsViewSchema } from "./substrate/reactions.ts";
+export { effectiveRegexViewSchema } from "./substrate/regex-tiers.ts";
+export { acceptInviteSchema, cardScriptsNeedViewerConsent, memberCardViewSchema } from "./substrate/roster.ts";
 export { eventViewMessageId, withViewPosition } from "./substrate/view-position.ts";
+export {
+  actionTemplatesPreviewSchema,
+  assemblyPreviewSchema,
+  chatInjectionViewSchema,
+  chatLineageViewSchema,
+  chatVariablesSchema,
+  forkResultSchema,
+  messageVariantSummarySchema,
+  startChatResultSchema,
+  turnOutcomeSchema,
+  userMacroPicksViewSchema,
+  variablePicksViewSchema,
+} from "./substrate/views.ts";
 // Chat's OWN S2 teaching contributions (the ratified `teaching-contribution.ts` root slot) — the rpg-gather
 // projection. Assembled into `ChatContext.teaching` at `entry/compose` and nowhere else.
 export { createChatTeachingContributions } from "./teaching-contribution.ts";

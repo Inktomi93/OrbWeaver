@@ -14,7 +14,7 @@ import type { Principal } from "#identity";
 import { ATTACHED_REGEX_SCRIPTS_WIRE_KEY, attachedRegexScriptRefSchema, regexScriptCardSchema, regexScriptCardViewSchema } from "#regex";
 import { pageDirectionShape } from "#rpc";
 import type { TagFolderType, TagView } from "#tag";
-import { tagFolderTypeSchema, tagViewSchema } from "#tag";
+import { tagViewSchema } from "#tag";
 import type { ThemeBackground, ThemeOverride } from "#theme";
 import { themeBackgroundInputSchema, themeBackgroundSchema, themeOverrideSchema } from "#theme";
 import { tolerantArray } from "#versioned-config";
@@ -29,12 +29,12 @@ const HANDLE_MIN = 1;
 const HANDLE_MAX = 200;
 // CARD-CONTENT ceiling (greetings/systemPrompt/…). The FACE fields (name/description/starred/
 // avatarAssetId) spread `cardFaceFields` (D137(E)) — their limits live in `#card-face`, not here.
-const TEXT_MAX = 100_000;
-const CREATOR_MAX = 200;
-const CARD_VERSION_MAX = 200;
-const NICKNAME_MAX = 200;
-const SOURCE_MAX = 100;
-const GREETINGS_MAX = 100;
+export const TEXT_MAX = 100_000;
+export const CREATOR_MAX = 200;
+export const CARD_VERSION_MAX = 200;
+export const NICKNAME_MAX = 200;
+export const SOURCE_MAX = 100;
+export const GREETINGS_MAX = 100;
 const REGEX_SCRIPTS_MAX = 500;
 
 // ── Card spec markers (Character-Card V2 / V3) ──────────────────────────────────────────────────────────
@@ -49,21 +49,6 @@ const CARD_SPECS = [CHARA_CARD_V2_SPEC, CHARA_CARD_V3_SPEC] as const;
 export type CardSpec = (typeof CARD_SPECS)[number];
 const cardSpecSchema = z.enum(CARD_SPECS) satisfies z.ZodType<CardSpec>;
 
-/**
- * The `creator` every SHIPPED example card carries — the tell that a row in the library is app-authored
- * rather than the owner's own work or an import.
- *
- * It lives here because both ends need it and neither may import the other: the default-card pack stamps it
- * (`domain/character/seeder/cards.ts`, `AUTHORED_CARD_DEFAULTS.creator`) and the client's provenance readout
- * reads it (`character-overview-card.tsx`). The Origin readout derives from the server's projection, so a
- * fresh library's shipped cards are not reported as the owner's own work.
- *
- * It is a card-content field, so it is a HEURISTIC by construction: an imported card whose author wrote
- * `orbweaver` in its creator field reads as shipped too. That is the honest limit of a claim derived from
- * card content, and it is strictly better than a claim derived from nothing.
- */
-export const AUTHORED_CARD_CREATOR = "orbweaver";
-
 // WHERE A CHARACTER IN THE LIBRARY CAME FROM — the closed verdict both read models project.
 //
 // `shipped` = one of the app's own default cards ({@link AUTHORED_CARD_CREATOR}) · `imported` = brought in
@@ -76,32 +61,11 @@ export const AUTHORED_CARD_CREATOR = "orbweaver";
 const CHARACTER_PROVENANCES = ["shipped", "imported", "authored"] as const;
 export type CharacterProvenance = (typeof CHARACTER_PROVENANCES)[number];
 
-/**
- * THE ONE DERIVATION of {@link CharacterProvenance}, from columns the `characters` row already carries — no
- * provenance column, and no second derivation at either end.
- *
- * It lives in contracts for the same reason {@link AUTHORED_CARD_CREATOR} does: the server read seam calls
- * it (`domain/character/persistence/queries.ts` — `summaryOf` and `detailOf`) and the client only DISPATCHES
- * on the result, and neither package may import the other. An Origin readout that derives this
- * itself from two raw columns cannot answer on the list row, which carries neither.
- *
- * ORDER IS LOAD-BEARING: `imported` wins outright. A card imported FROM another Orbweaver install carries
- * both signals, and what it IS to this library is an import. The shipped arm inherits
- * {@link AUTHORED_CARD_CREATOR}'s honest limit — it reads card CONTENT, so a foreign card whose author typed
- * `orbweaver` reads as shipped.
- */
-export function characterProvenanceOf(row: { readonly importedFrom: string | null; readonly creator: string | null }): CharacterProvenance {
-  if (row.importedFrom !== null) {
-    return "imported";
-  }
-  return row.creator === AUTHORED_CARD_CREATOR ? "shipped" : "authored";
-}
-
 /** The `importedFrom` prefix marking a plugin-funnel canon-write — distinct from a raw filename (file-upload
  *  import) and from the OTHER synthetic provenance keys already minted elsewhere (`handoff:<chatId>:<id>`,
  *  `rpg-promotion:v1:<chatId>:<actorKey>`). A reader that wants to special-case "came in through a plugin"
  *  (the client's provenance printer) keys on this prefix rather than re-deriving the shape. */
-const PLUGIN_IMPORTED_FROM_PREFIX = "plugin";
+export const PLUGIN_IMPORTED_FROM_PREFIX = "plugin";
 
 /**
  * Mint the deterministic `importedFrom` value for a card ingested through a plugin's `character.ingest` /
@@ -119,28 +83,6 @@ const PLUGIN_IMPORTED_FROM_PREFIX = "plugin";
  */
 export function pluginImportedFrom(pluginId: PluginId, contentHash: string): string {
   return `${PLUGIN_IMPORTED_FROM_PREFIX}:${pluginId}:${contentHash}`;
-}
-
-/** The plugin id out of a {@link pluginImportedFrom} string, or `null` for any other shape (a filename, one
- *  of the other synthetic provenance keys, or `null` itself). The client's provenance printer uses this to
- *  show the plugin rather than the raw `plugin:<id>:<hash>` string. */
-export function parsePluginImportedFrom(importedFrom: string | null): { readonly pluginId: PluginId } | null {
-  if (importedFrom === null) {
-    return null;
-  }
-  const prefix = `${PLUGIN_IMPORTED_FROM_PREFIX}:`;
-  if (!importedFrom.startsWith(prefix)) {
-    return null;
-  }
-  const rest = importedFrom.slice(prefix.length);
-  const sep = rest.lastIndexOf(":");
-  if (sep <= 0) {
-    return null;
-  }
-  // The stored string is re-parsed at this boundary, never cast: a provenance key whose middle segment is not
-  // a plugin TypeID (a hand-edited row, a foreign shape that happened to start with the prefix) prints raw.
-  const parsed = typeIdSchema(ID_PREFIX.plugin).safeParse(rest.slice(0, sep));
-  return parsed.success ? { pluginId: parsed.data } : null;
 }
 
 // V3 `data.assets[]` — the media manifest; each entry is `{type,uri,name,ext}` (the RisuAI/charx shape,
@@ -415,44 +357,6 @@ export const createCharacterSchema = z
   .strip();
 export type CreateCharacterInput = z.infer<typeof createCharacterSchema>;
 
-/** Clamp a string to `max` (null/undefined pass through) — the string half of the import repair. */
-function clampStr(v: string, max: number): string;
-function clampStr(v: string | undefined, max: number): string | undefined;
-function clampStr(v: string | null | undefined, max: number): string | null | undefined;
-function clampStr(v: string | null | undefined, max: number): string | null | undefined {
-  return typeof v === "string" && v.length > max ? v.slice(0, max) : v;
-}
-
-/**
- * Best-effort REPAIR of an imported card candidate BEFORE validation: clamp over-cap strings and oversized
- * arrays to the contract limits so a foreign card with a too-long field (a novella stuffed in
- * `character_version`, a hundred-and-one greetings) still imports instead of being rejected outright. This is
- * the "repair, then isolate" boundary posture — structural/type defects it cannot fix fall through to the
- * import loop's per-card isolation (skip + count, never abort the batch).
- *
- * IMPORT-ONLY: the tRPC create/update path does NOT call this — a user editing their own card must see the
- * real limit, not a silent truncation. Lives here, beside the caps + `createCharacterSchema`, so the repair
- * and the limits it clamps to can never drift.
- */
-export function repairImportedCardInput(input: z.input<typeof createCharacterSchema>): z.input<typeof createCharacterSchema> {
-  return {
-    ...input,
-    personality: clampStr(input.personality, TEXT_MAX),
-    scenario: clampStr(input.scenario, TEXT_MAX),
-    exampleMessages: clampStr(input.exampleMessages, TEXT_MAX),
-    systemPrompt: clampStr(input.systemPrompt, TEXT_MAX),
-    postHistoryInstructions: clampStr(input.postHistoryInstructions, TEXT_MAX),
-    creatorNotes: clampStr(input.creatorNotes, TEXT_MAX),
-    creator: clampStr(input.creator, CREATOR_MAX),
-    cardVersion: clampStr(input.cardVersion, CARD_VERSION_MAX),
-    nickname: clampStr(input.nickname, NICKNAME_MAX),
-    greetings: Array.isArray(input.greetings)
-      ? input.greetings.slice(0, GREETINGS_MAX).map((g) => ({ ...g, text: clampStr(g.text, TEXT_MAX) }))
-      : input.greetings,
-    source: Array.isArray(input.source) ? input.source.slice(0, SOURCE_MAX).map((s) => clampStr(s, TEXT_MAX)) : input.source,
-  };
-}
-
 export const updateCharacterSchema = createCharacterSchema.partial().extend({
   starred: cardFaceFields.starred.optional(),
   archived: z.boolean().optional(),
@@ -475,16 +379,6 @@ export const updateCharacterSchema = createCharacterSchema.partial().extend({
   backgroundOverride: themeBackgroundInputSchema.nullable().optional(),
 });
 export type UpdateCharacterInput = z.infer<typeof updateCharacterSchema>;
-
-// The library-list page bounds — ONE home, because the transport enforces the ceiling and the verb applies
-// the default, and a second spelling of either lets the two disagree.
-//
-// THE CEILING IS LOUD, NOT SILENT. The router REFUSES an over-ceiling ask (a wire-level BAD_REQUEST naming
-// the bound), so an ask that cannot be served fails where it is written instead of being answered with a
-// silently smaller page. 500 is the ceiling the id→name/portrait LOOKUP MAP callers need. A lookup map is
-// still the wrong shape to decorate a row with: the read that carries the datum is where it belongs
-// (`ChatSummary.participantPortraits`, resolved by the roster read the list projection already runs).
-export const CHARACTER_LIST_DEFAULT_LIMIT = 50;
 export const CHARACTER_LIST_MAX_LIMIT = 500;
 /** The most faces Home's shelf reads; it shows as many as fit one row beside the door. Homed here so the test corpus
  *  captures the page the client asks for. */
@@ -508,10 +402,9 @@ export const CHARACTER_LIST_SORTS = [
   "worstScore",
 ] as const;
 export type CharacterListSort = (typeof CHARACTER_LIST_SORTS)[number];
-const characterListSortSchema = z.enum(CHARACTER_LIST_SORTS) satisfies z.ZodType<CharacterListSort>;
 
 // `sort` is carried in the payload so the server can reject a cursor minted under a different sort.
-const characterListCursorSchema = z.discriminatedUnion("sort", [
+export const characterListCursorSchema = z.discriminatedUnion("sort", [
   z.strictObject({
     sort: z.literal("recent"),
     /** `null` = the boundary row has never been chatted (the NULLS-LAST tail). */
@@ -985,23 +878,11 @@ export const characterSummarySchema = characterDetailSchema
     ctx.addIssue({ code: "custom", message: "Character recency requires both timestamp and room identity" });
     return z.NEVER;
   }) satisfies z.ZodType<CharacterSummary>;
-
-const characterTagGroupCensusSchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.tag),
-  name: z.string(),
-  folderType: tagFolderTypeSchema,
-  characters: z.number(),
-}) satisfies z.ZodType<CharacterTagGroupCensus>;
 export const listCharactersResultSchema = z.strictObject({
   items: z.array(characterSummarySchema).readonly(),
   nextCursor: characterListCursorViewSchema.nullable(),
   totalCount: z.number(),
 }) satisfies z.ZodType<ListCharactersResult>;
-export const listCharacterTagGroupsResultSchema = z.strictObject({
-  groups: z.array(characterTagGroupCensusSchema).readonly(),
-  uncategorized: z.number(),
-}) satisfies z.ZodType<ListCharacterTagGroupsResult>;
-export const generatedGreetingSchema = z.strictObject({ text: z.string(), costUsd: z.number().nullable() }) satisfies z.ZodType<GeneratedGreeting>;
 export const snapshotRefSchema = z.strictObject({
   id: typeIdSchema(ID_PREFIX.characterSnapshot),
 }) satisfies z.ZodType<SnapshotRef>;
@@ -1056,23 +937,8 @@ export interface PluginCardDataHit {
   readonly data: Record<string, unknown>;
 }
 
-export const characterListInputSchema = characterCensusInputSchema
-  .extend({
-    sort: characterListSortSchema.optional(),
-    cursor: characterListCursorSchema.optional(),
-    limit: z.int().min(1).max(CHARACTER_LIST_MAX_LIMIT).optional(),
-    ...pageDirectionShape,
-  })
-  .optional();
-
 /** The most asset ids one by-avatar name read takes. */
 export const CHARACTER_AVATAR_NAMES_MAX_IDS = 200;
-
-/** Name the owner's characters by the avatar asset ids a caller holds (a failed image run names the pictures
- *  it could not read); an id no owned character wears as its avatar is absent from the answer. */
-export const characterAvatarNamesInputSchema = z.strictObject({
-  assetIds: z.array(typeIdSchema(ID_PREFIX.asset)).max(CHARACTER_AVATAR_NAMES_MAX_IDS).readonly(),
-});
 
 export const characterAvatarNamesResultSchema = z.array(z.strictObject({ assetId: typeIdSchema(ID_PREFIX.asset), name: z.string() })).readonly();
 export type CharacterAvatarNames = z.infer<typeof characterAvatarNamesResultSchema>;
@@ -1302,3 +1168,36 @@ export interface CharacterCanonRetirementScope {
 /** Read the canon a character delete takes out of its owner's stats scope and plan its retirement. The caller has
  *  already authorized the delete; a refused plan is prepared again against the canon that moved. */
 export type PrepareCharacterCanonRetirement<Batch, Db> = (db: Db, scope: CharacterCanonRetirementScope) => Promise<CanonRetirement<Batch, Db>>;
+
+const characterListSortSchema = z.enum(CHARACTER_LIST_SORTS) satisfies z.ZodType<CharacterListSort>;
+
+export const characterListInputSchema = characterCensusInputSchema
+  .extend({
+    sort: characterListSortSchema.optional(),
+    cursor: characterListCursorSchema.optional(),
+    limit: z.int().min(1).max(CHARACTER_LIST_MAX_LIMIT).optional(),
+    ...pageDirectionShape,
+  })
+  .optional();
+
+/** The plugin id out of a {@link pluginImportedFrom} string, or `null` for any other shape (a filename, one
+ *  of the other synthetic provenance keys, or `null` itself). The client's provenance printer uses this to
+ *  show the plugin rather than the raw `plugin:<id>:<hash>` string. */
+export function parsePluginImportedFrom(importedFrom: string | null): { readonly pluginId: PluginId } | null {
+  if (importedFrom === null) {
+    return null;
+  }
+  const prefix = `${PLUGIN_IMPORTED_FROM_PREFIX}:`;
+  if (!importedFrom.startsWith(prefix)) {
+    return null;
+  }
+  const rest = importedFrom.slice(prefix.length);
+  const sep = rest.lastIndexOf(":");
+  if (sep <= 0) {
+    return null;
+  }
+  // The stored string is re-parsed at this boundary, never cast: a provenance key whose middle segment is not
+  // a plugin TypeID (a hand-edited row, a foreign shape that happened to start with the prefix) prints raw.
+  const parsed = typeIdSchema(ID_PREFIX.plugin).safeParse(rest.slice(0, sep));
+  return parsed.success ? { pluginId: parsed.data } : null;
+}

@@ -3,7 +3,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal, RequestPrincipal } from "@orb/contracts/identity";
-import { IMAGERY_CAPTION_SLOT_IDS, IMAGERY_NEGATIVE_SLOT_ID, IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
+import { IMAGERY_CAPTION_SLOT_IDS, IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import type { UserCredentialId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -18,6 +18,7 @@ import {
   seedInvitedChatParticipant,
 } from "@orb/testkit/node/composed";
 import { proseOverrideFromLegacy } from "#contracts/prose-slot/index.ts";
+import { IMAGERY_NEGATIVE_SLOT_ID } from "#server/domain/imagery/substrate/index.ts";
 
 export const HOST_MODEL = modelIdSchema.parse("imagery-host-utility");
 export const LIVE_MODEL = modelIdSchema.parse("imagery-host-utility-live");

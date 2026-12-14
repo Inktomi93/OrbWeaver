@@ -36,12 +36,12 @@
 // as `chat.requestTurn`'s automation depth is, and carries it into the domain work the call runs (`cascade-scope.ts`).
 // The pubsub total stays bounded by `PLUGIN_PUBSUB_EMIT_PER_HOUR`, the emitter's hourly floor (`rate-floor.ts`).
 
-import { PLUGIN_PUBSUB_PAYLOAD_MAX_BYTES } from "@orb/contracts/plugin";
 import { DomainConflictError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { Logger, TraceRing } from "#foundation/observability";
 import { createDetachedSupervision, spanText } from "#foundation/observability";
 import type { PluginEventBus, PluginHostOps, PluginRegistrationHandle } from "../contract/ops.ts";
+import { PLUGIN_PUBSUB_PAYLOAD_MAX_BYTES } from "./registrations.ts";
 
 /** One resident subscriber on a channel: the closure that re-enters its guest handler with the JSON payload,
  *  under that plugin's own invocation budget. */

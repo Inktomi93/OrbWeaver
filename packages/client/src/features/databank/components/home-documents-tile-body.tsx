@@ -29,7 +29,7 @@
 // It suspends; home mounts every tile body inside its own `QueryBoundary`.
 
 import type { IngestPhase } from "@orb/contracts/databank";
-import { HOME_RECENT_DOCUMENTS_LIMIT, ingestPhase } from "@orb/contracts/databank";
+import { HOME_RECENT_DOCUMENTS_LIMIT } from "@orb/contracts/databank";
 import type { DocumentId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
 import { Button } from "@orb/ui/button";
@@ -44,6 +44,7 @@ import { TrailingArrow } from "#components";
 import { useSuspenseQuery, useTRPC } from "#data";
 import { DATABANK_SECTION_LABEL, timeLib } from "#lib";
 import { openModal, selectDocumentFromList, setActiveSection, setDatabankPhaseFilter } from "#state";
+import { ingestPhase } from "../lib/databank.ts";
 import { DATABANK_INGEST_GLOSS } from "../lib/databank-copy.ts";
 import { bankHealth, bankHealthLine, documentSubtitle, ingestBadge, ingestPollInterval, showsPhaseChip } from "../lib/databank-model.ts";
 import {

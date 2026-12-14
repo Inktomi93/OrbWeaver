@@ -118,7 +118,6 @@ export type {
   StateToolInputSchema,
 } from "./extraction.ts";
 export {
-  RPG_NO_CHANGES_TOOL,
   RPG_POPULATE_PARTS,
   rpgExtractionSchema,
   rpgPopulateSheetSchema,

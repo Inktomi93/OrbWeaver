@@ -18,7 +18,6 @@
 // (never an undo-toast). Rename is a single controlled `Input` in a `Dialog` (the §13.4 "single rename
 // stays controlled + Zod" carve-out — NOT a form factory).
 
-import { exportChatPath } from "@orb/contracts/portability";
 import type { ChatId } from "@orb/kit/ids";
 import { Archive, Download, Icon, Pencil, Star } from "@orb/ui/icons";
 import { MenuItem, MenuLinkItem, MenuPopup, MenuSubmenuRoot, MenuSubmenuTrigger } from "@orb/ui/menu";
@@ -29,6 +28,7 @@ import { deleteConfirmTitle, ROW_RENAME_NAME, rowStarToggleName } from "#lib";
 import type { ChatListRowActions } from "../hooks/use-chat-row-mutations.ts";
 import { CHAT_EXPORT_TRANSCRIPT_NAME, chatArchiveToggleName, chatRowActionsName } from "../lib/chat-surface-names.ts";
 import { deleteOwnChat } from "../lib/gone-room-draft.ts";
+import { exportChatPath } from "../lib/routes.ts";
 import { RenameChatDialog } from "./rename-chat-dialog.tsx";
 
 /** The host-gated transcript download route (`GET /api/export/chat/:chatId`), one home for both formats. */

@@ -10,7 +10,6 @@
 // @subject packages/contracts/src/buddy/index.ts
 
 import type { TriggerFact } from "@orb/contracts/automation";
-import { RULE_TRIGGER_TEACHING } from "@orb/contracts/automation";
 import { BUDDY_OFFERED_TRIGGERS } from "@orb/contracts/buddy";
 import type { ChatBusEvent, TurnOrigin } from "@orb/contracts/chat";
 import type { DomainEvent } from "@orb/contracts/events";
@@ -20,6 +19,7 @@ import type { AutomationOps } from "@orb/server/domain/automation";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { resolveTrigger } from "#server/domain/automation/substrate/fact-resolver.ts";
+import { RULE_TRIGGER_TEACHING } from "#server/domain/buddy/substrate/teaching.ts";
 
 // The three depth sources, kept apart so a branch that hardcodes 0 shows against the one that reads canon.
 const HUMAN_PLANE_DEPTH = 0;

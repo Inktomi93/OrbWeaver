@@ -5,13 +5,13 @@
 // Each composed graph owns its cache; the DB "app" row is the multi-replica seam.
 
 import type { EffectiveAppConfig } from "@orb/contracts/settings";
-import { parseAppSettings } from "@orb/contracts/settings";
 import type { Db } from "@orb/db";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { Logger } from "#foundation/observability";
 import type { SettingsContext, SettingsEnvFloor } from "../contract/service.ts";
 import { readAppOverrideRaw } from "../persistence/queries.ts";
+import { parseAppSettings } from "../substrate/index.ts";
 import { layer } from "./layer.ts";
 
 export function createEffectiveConfigCache(

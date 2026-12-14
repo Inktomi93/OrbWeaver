@@ -19,16 +19,11 @@
 
 import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { GenerateImageToolResult, RoomPicture, RoomPictureParams } from "@orb/contracts/imagery";
-import {
-  DEFAULT_ACTION_MODE,
-  generateImageActionArgsSchema,
-  IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION,
-  IMAGERY_GENERATE_IMAGE_TOOL_NAME,
-  promptTemplateModeSchema,
-} from "@orb/contracts/imagery";
+import { DEFAULT_ACTION_MODE, generateImageActionArgsSchema, promptTemplateModeSchema } from "@orb/contracts/imagery";
 import type { ChatToolExecutionData, SignalledToolHandlerDefinition, ToolHandlerResult } from "@orb/contracts/tool-use";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { ImageryService } from "../contract/service.ts";
+import { IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION, IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "../substrate/index.ts";
 
 /** The model-facing tool args — the projectable subset of the action-arm vocabulary (see the file header). */
 const generateImageToolArgsSchema = generateImageActionArgsSchema.options[1]

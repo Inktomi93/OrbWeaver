@@ -6,7 +6,6 @@
 // verb surfaces as a warning.
 
 import type { SpeakerRef } from "@orb/contracts/chat";
-import { speakerKey } from "@orb/contracts/chat";
 import type { RerankDocument } from "@orb/contracts/role-clients";
 import { ProviderError } from "@orb/inference";
 import { DomainNoCredentialError } from "@orb/kit/errors";
@@ -15,6 +14,7 @@ import type { RandomSource } from "@orb/kit/macro";
 import { clampToTokenBudget, estimateTokens, safeTokenWindow } from "@orb/kit/tokens";
 import type { ArbiterCandidate, SmartArbitrationResult, SpeakerCandidate, SpeakerReranker, TranscriptLine } from "../contract/arbitration.ts";
 import { isArbiterEligible } from "../substrate/participant-actor.ts";
+import { speakerKey } from "../substrate/participants.ts";
 import { addressedGroups, MAX_SMART_RESPONDERS, selectSpeakers } from "./select-speakers.ts";
 
 // A cross-encoder spends a few tokens of its window on the pair's own markers ([CLS] q [SEP] d [SEP]).

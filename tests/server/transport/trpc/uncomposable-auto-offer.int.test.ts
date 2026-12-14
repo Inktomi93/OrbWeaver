@@ -3,7 +3,7 @@
 // A turn whose pinned route cannot compose it is refused on the wire with the route `auto` would carry it on, so the
 // client can offer Auto. The case runs the mounted `chat.generate` over the composed root, with the provider scripted
 // at its transport edge only: the planner, the route selector and the error mapping are production.
-import { UNCOMPOSABLE_FAILURE_REASON } from "@orb/contracts/chat";
+
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";
 import { builtinProvider, modelIdSchema, OPENAI_PROVIDER_ID, UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -18,6 +18,7 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { UNCOMPOSABLE_FAILURE_REASON } from "#contracts/chat/bus.ts";
 import { coreFrame, coreSse } from "../../domain/chat/engine/core-physical.ts";
 
 const GENERATE_ROUTE = "/api/trpc/chat.generate";

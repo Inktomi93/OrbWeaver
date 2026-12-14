@@ -488,7 +488,8 @@ const TEST_CONSTANT_HOMES = {
     "PRESET_AXIS_REFUSED_EVENT: the log event a preset preview writes for each axis the planner refuses, which the preview suite reads back",
   "packages/server/src/transport/trpc/fault-copy.ts": "UNCLASSIFIED_FAULT_MESSAGE: the words the error formatter sends for every unclassified throw",
   "packages/server/src/domain/imagery/substrate/size.ts": "SIZE_PRESETS: the dimensions a size preset puts on the provider request",
-  "packages/server/src/domain/chat/contract/errors.ts": "CHAT_OP_CODES and ChatNotFoundError: the refusal codes and class chat suites assert",
+  "packages/server/src/domain/chat/contract/errors.ts":
+    "CHAT_OP_CODES, ChatNotFoundError and PROMPT_TRANSFORM_MEMBER_REFUSAL_COPY: the refusal codes, class and member words chat suites assert",
   "packages/server/src/domain/chat/persistence/import-landing.ts":
     "LANDING_STAGE_ROWS and LANDING_STAGE_CHARS: the rows and text one import landing stage commits, which landing suites size a room of several stages by",
   "packages/server/src/domain/stats/persistence/rebuild-from-canon.ts":
@@ -643,7 +644,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/rpg/substrate/merge.ts":
     "applyLockedPatch: the lock-honoring snapshot merge whose own-key reads its unit suite drives directly, which the rpg door does not forward",
   "packages/server/src/domain/rpg/substrate/extraction.ts":
-    "constrainExtractionSchema, isUsableToolCall, recordToolCalls, salvagePopulate, strippedToolCallKeys and RPG_TOOL_ROUND_TOOL_NAMES: the extraction engine its unit suites drive directly, and the tool-round names the chat engine, imagery and state-round suites type their scripted rounds by, which the rpg door does not forward",
+    "constrainExtractionSchema, isUsableToolCall, recordToolCalls, salvagePopulate, strippedToolCallKeys, RPG_TOOL_ROUND_TOOL_NAMES and RPG_NO_CHANGES_TOOL: the extraction engine its unit suites drive directly, and the tool-round names the chat engine, imagery and state-round suites type their scripted rounds by, which the rpg door does not forward",
   "packages/server/src/domain/rpg/substrate/extraction-prompt.ts":
     "buildToolRoundWireTools, buildStructuredRoundTools, withStateToolExamples and composePlaneTeaching: the state-round write surfaces their unit and planner suites build directly, which the rpg door does not forward",
   "packages/server/src/domain/rpg/substrate/structured-patch.ts":
@@ -1175,6 +1176,63 @@ const TEST_CONSTANT_HOMES = {
     "unwiredWireMessage: the words the dispatcher refuses a task on an unserved wire with, which the runtime-absent suite asserts",
   "packages/inference/src/contract/wire-vocabulary.ts":
     "INVALID_ENCRYPTED_CONTENT_CODE: the vendor refusal code the Responses runner resends on, which the scripted vendor answers with and no inference door forwards",
+  "packages/server/src/domain/automation/substrate/index.ts":
+    "AUTOMATION_SUGGESTION_SUMMARY_MAX, GLOBAL_VARIABLE_MACRO_KEYS_MAX and GLOBAL_VARIABLE_TURN_WRITES_MAX: the constants its suites assert, read from this home because no door forwards them",
+  "packages/server/src/domain/buddy/substrate/check.ts":
+    "catalogKeyGaps and catalogServedGaps: the functions its suites assert, read from this home because no door forwards them",
+  "packages/server/src/domain/buddy/substrate/index.ts":
+    "BUDDY_DRAWN_PETS_MAX, BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_HOLD_MS, BUDDY_PLUGIN_ITEM, BUDDY_REACTION_FORMAT_NAME, BUDDY_RULE_PROPOSAL_FIELD_TEACHING, buddyPackLines, buddyRuleProposalFieldSchemas, buddySettingsReference and creaturePose: the constants, functions and schemas its suites assert, read from this home because no door forwards them",
+  "packages/server/src/domain/buddy/substrate/teaching.ts":
+    "RULE_ACTION_TEACHING, RULE_TRIGGER_TEACHING and automationBudgetTeaching: the constants and functions its suites assert, read from this home because no door forwards them",
+  "packages/server/src/domain/character/substrate/registrations.ts":
+    "pluginCardStateKey: the function its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/chat/substrate/bus.ts":
+    "REGEX_NOT_APPLIED_NAMED_MAX: the constant its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/chat/substrate/member-projection.ts":
+    "projectViewForMember: the function its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/chat/substrate/memory-view.ts":
+    "memoryOffReason and memoryViewStatus: the functions its suites assert, read from this home because no door forwards them",
+  "packages/server/src/domain/chat/substrate/prose.ts":
+    "PRESET_FORMAT_SLOT_IDS: the constant its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/chat/substrate/regex-tiers.ts":
+    "characterRegexTierKey: the function its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/databank/contract/errors.ts":
+    "SCRAPE_FAILED_OP_CODE: the constant its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/export/substrate/st-export.ts":
+    "ST_EXPORT_REPORT_FILE: the constant its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/imagery/substrate/index.ts":
+    "IMAGERY_GENERATE_IMAGE_TOOL_NAME, IMAGERY_NEGATIVE_SLOT_ID, resolveImageryCaption and resolveImageryTemplate: the constants and functions its suites assert, read from this home because no door forwards them",
+  "packages/server/src/domain/import/substrate/index.ts":
+    "STAGED_UPLOAD_OUTDATED: the constant its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/import/substrate/schemas.ts":
+    "isPersonaImportName: the function its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/notifications/substrate/index.ts":
+    "mutedNotificationTypes and resolveNotificationDelivery: the functions its suites assert, read from this home because no door forwards them",
+  "packages/server/src/domain/plugin/substrate/host-v1.ts":
+    "PLUGIN_LORE_ENTRIES_PER_BOOK_MAX: the constant its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/preset/substrate/portability.ts":
+    "PRESET_IMPORT_ACCEPTS: the constant its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/settings/codec/user-settings.ts":
+    "parseUserSettings and userSettingsConfig: the functions its suites assert, read from this home because no door forwards them",
+  "packages/server/src/domain/settings/substrate/index.ts":
+    "APP_SETTINGS_SCHEMA_VERSION, DEFAULT_BUDDY_IDLE_CEILING_MINUTES and PORTABLE_USER_SETTINGS_ITEM: the constants its suites assert, read from this home because no door forwards them",
+  "packages/server/src/domain/share/substrate/index.ts":
+    "SIGN_IN_SWITCH_CODES: the constant its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/stats/substrate/index.ts":
+    "STATS_REBUILD_ATTEMPTS: the constant its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/word-lists/contract/errors.ts":
+    "WORD_LIST_REFUSAL_CODE: the constant its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/workloads/substrate/admission.ts":
+    "WORKLOAD_REFUSAL_CODE and WORKLOAD_RESULT_INVALID_REASON: the constants its suites assert, read from this home because no door forwards them",
+  "packages/server/src/domain/workloads/substrate/params.ts":
+    "startWorkloadEnvelope and wireStartWorkloadEnvelope: the functions its suites assert, read from this home because no door forwards them",
+  "packages/server/src/domain/workloads/substrate/views.ts":
+    "workloadResultSchemaOf: the function its suites assert, read from this home because no door forwards it",
+  "packages/server/src/primitives/plugin-host/host-v1.ts":
+    "PLUGIN_CARD_DATA_FIND_MAX, PLUGIN_QUIET_IMAGES_MAX and PLUGIN_SEARCH_RESULTS_MAX: the constants its suites assert, read from this home because no door forwards them",
+  "packages/server/src/primitives/plugin-host/registrations.ts":
+    "PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX: the constant its suites assert, read from this home because no door forwards it",
+  "packages/server/src/primitives/storage/import.ts": "STAGED_MANIFEST_FILE: the constant its suites assert, read from this home because no door forwards it",
 } as const satisfies Readonly<Record<string, string>>;
 const TEST_CONSTANT_HOME_PATHS = [exactPathPattern(Object.keys(TEST_CONSTANT_HOMES))];
 // The suites that import a production constant or verb from another module's door (Spine-Testing §9 imports constants
@@ -1220,6 +1278,7 @@ const SERVER_TEST_REACHES = {
   },
   // The SillyTavern export leaves out what the zip writer would refuse, so its bounds suite needs the writer's own caps.
   "tests/server/domain/import/persistence/export-sillytavern-bounds.int.test.ts": {
+    "domain/export": "ST_EXPORT_REPORT_FILE: the constant the case asserts",
     "infra/storage": "ZIP_WRITE_LIMITS: the entry count past which the zip writer refuses an archive",
   },
   // A space-moving write whose stored key no longer opens fails as the credentials domain's own decrypt refusal.
@@ -1234,6 +1293,7 @@ const SERVER_TEST_REACHES = {
   // A buddy build that dies with its process is re-queued by the boot step and continued by its rerun, and a cancelled
   // build's js guest is answered as cancelled on the broker channel.
   "tests/server/domain/buddy/verbs/build.int.test.ts": {
+    "domain/settings": "DEFAULT_BUDDY_IDLE_CEILING_MINUTES: the constant the case asserts",
     "entry/boot": "reclaimLocksOnBoot: the boot step a restart runs",
     "infra/plugin-host": "PLUGIN_INVOCATION_ENDED_PARKED: the broker's answer for a guest whose caller cancelled it",
   },
@@ -1378,6 +1438,79 @@ const SERVER_TEST_REACHES = {
   "tests/server/infra/plugin-host/stuck-worker.int.test.ts": {
     "domain/plugin": "PLUGIN_CRASH_DISABLE_THRESHOLD: the strikes a lost broker's refusals must never reach",
     "infra/timers": "systemTimers: the production timers the parent's command timeout runs on",
+  },
+  "tests/server/domain/automation/substrate/fact-resolver.test.ts": {
+    "domain/buddy": "RULE_TRIGGER_TEACHING: the constant the case asserts",
+  },
+  "tests/server/domain/buddy/verbs/companion.int.test.ts": {
+    "domain/settings": "parseUserSettings: the function the case asserts",
+  },
+  "tests/server/domain/chat/engine/core-rpg-window.int.test.ts": {
+    "domain/rpg": "RPG_NO_CHANGES_TOOL: the constant the case asserts",
+  },
+  "tests/server/domain/chat/verbs/story-text-literal.int.test.ts": {
+    "domain/rpg": "RPG_NO_CHANGES_TOOL: the constant the case asserts",
+  },
+  "tests/server/domain/chat/verbs/turn-rpg-physical.ts": {
+    "domain/rpg": "RPG_NO_CHANGES_TOOL: the constant the case asserts",
+  },
+  "tests/server/domain/import/persistence/export-sillytavern-left.int.test.ts": {
+    "domain/export": "ST_EXPORT_REPORT_FILE: the constant the case asserts",
+  },
+  "tests/server/domain/import/persistence/export-sillytavern-owners.int.test.ts": {
+    "domain/export": "ST_EXPORT_REPORT_FILE: the constant the case asserts",
+  },
+  "tests/server/domain/import/persistence/export-sillytavern.int.test.ts": {
+    "domain/export": "ST_EXPORT_REPORT_FILE: the constant the case asserts",
+  },
+  "tests/server/domain/import/persistence/import-stats-starved.int.test.ts": {
+    "domain/stats": "STATS_REBUILD_ATTEMPTS: the constant the case asserts",
+  },
+  "tests/server/domain/import/persistence/preset-file-door-unrecognised.int.test.ts": {
+    "domain/preset": "PRESET_IMPORT_ACCEPTS: the constant the case asserts",
+  },
+  "tests/server/domain/import/persistence/st-power-user-appearance.int.test.ts": {
+    "domain/export": "ST_EXPORT_REPORT_FILE: the constant the case asserts",
+  },
+  "tests/server/domain/persona/persistence/bulk-import-avatar-kind.int.test.ts": {
+    "domain/import": "isPersonaImportName: the function the case asserts",
+  },
+  "tests/server/domain/plugin/substrate/atlas-library-marker.suite.int.test.ts": {
+    "domain/character": "pluginCardStateKey: the function the case asserts",
+  },
+  "tests/server/domain/plugin/substrate/prompt-transform-abort.int.test.ts": {
+    "domain/chat": "PROMPT_TRANSFORM_MEMBER_REFUSAL_COPY: the constant the case asserts",
+  },
+  "tests/server/domain/plugin/verbs/trial-run.int.test.ts": {
+    "domain/character": "pluginCardStateKey: the function the case asserts",
+  },
+  "tests/server/domain/settings/codec/notification-delivery.contract.test.ts": {
+    "domain/notifications": "mutedNotificationTypes and resolveNotificationDelivery: the functions the case asserts",
+  },
+  "tests/server/domain/stats/persistence/retained-economic-witness.suite.int.test.ts": {
+    "domain/rpg": "RPG_NO_CHANGES_TOOL: the constant the case asserts",
+  },
+  "tests/server/entry/http/_body-limit-inputs.ts": {
+    "domain/chat": "CARD_FRAME_MINT_BODY_MAX_BYTES: the constant the case asserts",
+    "domain/plugin": "PLUGIN_FRAME_MINT_BODY_MAX_BYTES: the constant the case asserts",
+  },
+  "tests/server/entry/http/asset-kind-admission.int.test.ts": {
+    "domain/assets": "ASSET_UPLOAD_KINDS: the constant the case asserts",
+  },
+  "tests/server/entry/http/export-unreadable-settings.int.test.ts": {
+    "domain/settings": "PORTABLE_USER_SETTINGS_ITEM: the constant the case asserts",
+  },
+  "tests/server/entry/http/frame-handle-store-ceilings.int.test.ts": {
+    "domain/chat": "cardFrameUrl: the function the case asserts",
+  },
+  "tests/server/infra/plugin-host/heap-growth.int.test.ts": {
+    "domain/character": "pluginCardStateKey: the function the case asserts",
+  },
+  "tests/server/transport/trpc/routers/chat-reattribute-messages.int.test.ts": {
+    "domain/chat": "REATTRIBUTE_MESSAGES_MAX: the constant the case asserts",
+  },
+  "tests/server/transport/trpc/stream/regex-not-applied-host-warning.int.test.ts": {
+    "domain/chat": "REGEX_NOT_APPLIED_NAMED_MAX: the constant the case asserts",
   },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
 
@@ -1724,6 +1857,8 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/chat/lib/display-row.ts": "displayDepthsOf and roomStandingOf: the depth and seat inputs every row's display call reads",
   },
   "tests/client/features/chat/lib/reply-parts.test.ts": {
+    "packages/client/src/features/chat/lib/card-frame.ts":
+      "CARD_FRAME_HTML_MAX_CHARS: the constant the case asserts, which no client door forwards because only its own module reads it",
     "packages/client/src/features/chat/lib/reply-parts.ts":
       "replyLayout and carriedRoomSheets: the feature-private split of a styled reply into frame runs and the room sheets it carries",
   },
@@ -1932,6 +2067,42 @@ const PACKAGE_TEST_REACHES = {
   "tests/workbench/sandbox-permission.int.test.ts": {
     "packages/workbench/src/sandbox-grants.ts":
       "buildLaunch and HOST_LAYOUT: the production flags a probe preloaded into each real child entry runs under, which no door hands out",
+  },
+  "tests/client/features/chat/components/platform-prose-action-groups.suite.ct.tsx": {
+    "packages/client/src/features/chat/lib/prose.ts":
+      "USER_PROSE_SLOT_IDS: the constant the case asserts, which no client door forwards because only its own module reads it",
+  },
+  "tests/client/features/chat/components/prose-reset-confirm.ct.tsx": {
+    "packages/client/src/features/chat/lib/prose.ts":
+      "USER_PROSE_SLOT_IDS: the constant the case asserts, which no client door forwards because only its own module reads it",
+  },
+  "tests/client/features/chat/components/reply-failure-notice.ct.tsx": {
+    "packages/client/src/features/chat/lib/bus.ts":
+      "CONNECTION_FIXABLE_FAILURE_REASONS: the constant the case asserts, which no client door forwards because only its own module reads it",
+  },
+  "tests/client/features/plugin/components/platform-plugin-presentation.suite.ct.tsx": {
+    "packages/client/src/features/plugin/lib/ui.ts":
+      "resolvePluginBoundTiles: the function the case asserts, which no client door forwards because only its own module reads it",
+  },
+  "tests/client/features/plugin/components/plugin-frame-refusal.ct.tsx": {
+    "packages/client/src/features/plugin/lib/frame.ts":
+      "PLUGIN_FRAME_CALL_REFUSED and pluginFrameResultMessage: the constants and functions the case asserts, which no client door forwards because only its own module reads them",
+  },
+  "tests/client/features/plugin/lib/ui-visibility.contract.test.ts": {
+    "packages/client/src/features/plugin/lib/ui.ts":
+      "resolvePluginNodeShown and resolvePluginPrimaryButton: the functions the case asserts, which no client door forwards because only its own module reads them",
+  },
+  "tests/client/features/refinery/components/schema-plan-failure.ct.tsx": {
+    "packages/client/src/features/refinery/lib/schema-plan.ts":
+      "REFINERY_SCHEMA_PLAN_UNCHECKED_LINE: the constant the case asserts, which no client door forwards because only its own module reads it",
+  },
+  "tests/client/features/roster-preset/components/roster-stamp-line.ct.tsx": {
+    "packages/client/src/features/roster-preset/lib/presets.ts":
+      "rulePresetKnobBagToInputs: the function the case asserts, which no client door forwards because only its own module reads it",
+  },
+  "tests/client/features/roster-preset/surfaces/platform-member-save.suite.ct.tsx": {
+    "packages/client/src/features/roster-preset/lib/presets.ts":
+      "rulePresetKnobBagToInputs: the function the case asserts, which no client door forwards because only its own module reads it",
   },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
 

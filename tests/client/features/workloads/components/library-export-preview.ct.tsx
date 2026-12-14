@@ -3,11 +3,10 @@
 // not read offers a retry and no download.
 // @subject packages/client/src/features/workloads/components/export-library-section.tsx
 
-import { RETRY_NAME } from "@orb/client/lib";
+import { DEFAULT_APPEARANCE_SETTINGS, RETRY_NAME } from "@orb/client/lib";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { ST_EXPORT_DRY_RUN_QUERY } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES, PORTABLE_EXPORT_REPORT_FILE, portableExportReportSchema } from "@orb/contracts/portability";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { SettingsCompositionStory } from "@orb/testkit/browser";
 import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";

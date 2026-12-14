@@ -17,16 +17,15 @@
 // Nothing in this chain reads card TEXT to name a picture; `genre`/`tone` ride along as context chips only.
 
 import type { ArchetypeMember, ImageDuplicatePair, VisualArchetype } from "@orb/contracts/discovery";
-import { mintPassId } from "@orb/contracts/discovery";
 import type { ImageCaptionMeta, ImageFacetMetaKey } from "@orb/contracts/embeddings";
 import type { Db } from "@orb/db";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { stableStringify } from "@orb/kit/stable-stringify";
 import { sha256Hex } from "#primitives/content-hash";
-
 import type { DiscoveryContext, DiscoveryService } from "../contract/service.ts";
 import { readOwnedAvatarVectors, readOwnedCaptionRows } from "../persistence/embed-store-reads.ts";
 import { readOwnedCardFacets } from "../persistence/summary-reads.ts";
+import { mintPassId } from "../substrate/artifacts.ts";
 import { kmeans } from "../substrate/kmeans.ts";
 import { pairsAboveThreshold } from "../substrate/pair-cosine.ts";
 

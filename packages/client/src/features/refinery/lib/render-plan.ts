@@ -15,7 +15,7 @@
 // structural hero elevation, which is a structure fact, not a name guess.
 
 import type { RenderHint, RenderHintTone } from "@orb/contracts/refinery";
-import { renderHintOf } from "@orb/contracts/refinery";
+import { renderHintOf } from "./schema-authoring.ts";
 
 /** The closed node vocabulary the plan dispatches over — derived from `LIFTABLE_JSON_SCHEMA`'s shapes
  *  (object/array/string/number/integer/boolean + enum/const/anyOf). A construct outside it cannot reach

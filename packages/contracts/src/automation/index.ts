@@ -18,12 +18,11 @@ import { reportedTimeZoneSchema, UTC_TIME_ZONE } from "@orb/kit/time";
 import { ENTRY_POSITIONS } from "@orb/kit/world-info";
 import { z } from "zod";
 import type { VisibleRoomRef } from "#chat";
-import { PROMPT_TRANSFORM_POINTS, visibleRoomRefSchema } from "#chat";
+import { PROMPT_TRANSFORM_POINTS } from "#chat";
 import type { Principal } from "#identity";
 import { generateImageActionArgsSchema } from "#imagery";
 import { AUTOMATION_NOTICE_COOLDOWN_SECONDS, NOTIFICATION_RECIPIENTS } from "#notifications";
 import type { TurnOrigin } from "../chat/bus.ts";
-import type { RoutableTask } from "../inference/tasks.ts";
 import type { AutomationCelEnv, TriggerFact } from "./cel.ts";
 import type { RulePresetId, RulePresetKnobValues, RulePresetView } from "./presets.ts";
 import { rulePresetIdSchema, rulePresetKnobOutputValuesSchema } from "./presets.ts";
@@ -111,11 +110,6 @@ export const AUTOMATION_FIRE_OUTCOMES = [
 export type AutomationFireOutcome = (typeof AUTOMATION_FIRE_OUTCOMES)[number];
 const automationFireOutcomeSchema = z.enum(AUTOMATION_FIRE_OUTCOMES) satisfies z.ZodType<AutomationFireOutcome>;
 
-/** The `automation.listFires` fire-log page CEILING, enforced at the transport trust boundary (the
- *  `CHARACTER_LIST_MAX_LIMIT` precedent) — the host-only debug surface is a growing per-rule catalog, so an
- *  over-bound ask is a BAD_REQUEST rather than an unbounded log fetch. */
-export const AUTOMATION_FIRES_LIST_MAX_LIMIT = 200;
-
 // ── the per-user global-variable plane ────────────────────────────────────────────────────────────
 // The KV substrate caps live here (the ONE home) — `@orb/db`'s CHECK-generating DDL imports them so the
 // SQL bound and the app-validation bound can never drift. `key` is char-capped; `value` is a string with
@@ -124,10 +118,6 @@ export const AUTOMATION_FIRES_LIST_MAX_LIMIT = 200;
 
 export const GLOBAL_VARIABLE_KEY_MAX_CHARS = 128;
 export const GLOBAL_VARIABLE_VALUE_MAX_BYTES = 65_536; // 64 KiB
-/** The distinct keys one chat turn's `{{setglobalvar}}` writes may store; card text is untrusted, so a later key is dropped. */
-export const GLOBAL_VARIABLE_TURN_WRITES_MAX = 16;
-/** A chat turn's `{{setglobalvar}}` creates no new key once its owner holds this many; it may still update a held key. */
-export const GLOBAL_VARIABLE_MACRO_KEYS_MAX = 256;
 /** The owner's per-user global plane as one chat turn's macro read cache; automation owns the table. */
 export type LoadGlobalVariablesOp = (ownerId: UserId) => Promise<Record<string, string>>;
 
@@ -263,24 +253,6 @@ export const AUTOMATION_ARM_SCOPE: Record<AutomationActionType, AutomationArmSco
   ["run_tool"]: "chat-independent",
 };
 
-/** WHICH ROUTABLE TASK an arm spends through the RULE'S OWN binding: compose passes the rule as the binding actor
- *  on exactly these arms' resolves (`entry/compose/automation-plugin.ts`), so a connection the author bound to the
- *  rule is used before their own role binding. `run_analysis` is `chat` because its confirmed turn suggestion rides
- *  the same turn seam. `null` ⇒ the arm spends nothing through a rule binding. A rule's connection editor offers
- *  exactly these tasks. Bracketed keys for the reason {@link AUTOMATION_ARM_SCOPE} states. */
-export const AUTOMATION_ARM_BINDING_TASK: Record<AutomationActionType, RoutableTask | null> = {
-  ["set_variable"]: null,
-  ["transform_draft"]: null,
-  ["insert_world_info_entry"]: null,
-  ["surface_quick_reply"]: null,
-  ["post_notification"]: null,
-  ["trigger_turn"]: "chat",
-  ["generate_image"]: "generateImage",
-  ["set_chat_background"]: null,
-  ["run_analysis"]: "chat",
-  ["run_tool"]: null,
-};
-
 // Rendered/stored bounds (named — `noMagicNumbers`).
 const VAR_KEY_MAX = 128;
 /** A variable key a rule names (`set_variable.key`, `run_tool.resultVar`, `run_analysis`'s score key). It refuses a
@@ -316,7 +288,7 @@ const TOOL_NAME_MAX = 64;
  *  object", not a prompt. */
 const TOOL_ARGS_TEMPLATE_MAX = 8192;
 /** The ordered action-arm cap. A rule carries 1..8 arms. */
-const AUTOMATION_ACTION_ARMS_MIN = 1;
+export const AUTOMATION_ACTION_ARMS_MIN = 1;
 export const AUTOMATION_ACTION_ARMS_MAX = 8;
 /** Consecutive predicate, action or authority errors after which the dispatch turns a rule off. */
 export const AUTOMATION_CONSECUTIVE_ERROR_CEILING = 20;
@@ -340,15 +312,6 @@ export const ANALYSIS_APPLY_MODES = ["direct", "confirm"] as const;
  *  applier writes `String(clamp(int(score), 0..ANALYSIS_SCORE_MAX))` and NOTHING ELSE — arcs, twists and
  *  guidance are disjoint payload fields no code path hands to the vars writer. */
 export const ANALYSIS_SCORE_MAX = 10;
-/** The prose-audit route's REWRITE body cap, in characters. It bounds three things at once and they
- *  must agree: the model's emitted `rewrite.text`, the before/after strings the host-only card event carries
- *  for its diff, and the content the confirmed apply writes into a message variant. Sized to a long RP reply
- *  (the class `WI_CONTENT_MAX` is sized for) rather than a document — a rewrite that would not fit was never a
- *  conservative repair of one reply. */
-export const ANALYSIS_REWRITE_MAX = 8000;
-/** The one-phrase FLAW the audit names on the card ("contradicts the locked door", "speaks for Mira").
- *  Summary-class: it rides `AUTOMATION_SUGGESTION_SUMMARY_MAX` after the question wrapper. */
-export const ANALYSIS_REWRITE_ISSUE_MAX = 120;
 /** The needle — the ONE chat variable the tension score publishes into, shared by the preset that
  *  authors the `vars` route and the client meter that renders it.
  *
@@ -625,19 +588,8 @@ export type SuggestibleArmType = Extract<AutomationAction, { readonly confirmFir
 /** One suggestible arm, narrowed — the shape the pending store holds as its executable half. */
 export type SuggestibleAction = Extract<AutomationAction, { readonly confirmFirst: boolean }>;
 
-/** Whether an authored arm asked to be CONFIRMED rather than run. The runtime half of the type above (the
- *  field is unspellable on the other four arms, so the `in` test IS the narrowing). */
-export function isConfirmFirstArm(action: AutomationAction): action is SuggestibleAction {
-  return "confirmFirst" in action && action.confirmFirst;
-}
-
 /** The stored ordered action list (1..8 arms) — the `automation_rules.actions` json column. */
 export type AutomationActions = readonly AutomationAction[];
-export const automationActionsSchema = z
-  .array(automationActionSchema)
-  .min(AUTOMATION_ACTION_ARMS_MIN)
-  .max(AUTOMATION_ACTION_ARMS_MAX)
-  .transform((actions): AutomationActions => actions) satisfies z.ZodType<AutomationActions>;
 
 // ── TriggerFact + the CEL activation ────────────────────────────────────────────────────────────
 // `TriggerFact` and the CEL env live in `./cel.ts`, a LEAF the teaching names its roots from (see its header);
@@ -668,9 +620,6 @@ export function automationRuleClockZone<Zone extends string = IanaTimeZone>(time
 const AUTOMATION_SUGGESTION_KINDS = ["confirm", "invitation"] as const;
 export type AutomationSuggestionKind = (typeof AUTOMATION_SUGGESTION_KINDS)[number];
 
-/** The rendered ask's cap. A card is one line of host-facing prose, not a preview pane. */
-export const AUTOMATION_SUGGESTION_SUMMARY_MAX = 200;
-
 // What ONE dispatch of a rule DID, as a VERB RESULT reports it (`runRuleNow`): a fire
 //  terminal, or one of the two NON-FIRE terminals below.
 //
@@ -690,9 +639,8 @@ export const AUTOMATION_SUGGESTION_SUMMARY_MAX = 200;
 //    self-healing by construction — it changes NO stored state, so the very next event after the plugin comes
 //    back dispatches normally. A first-party contributor cannot vanish; a plugin does so by ordinary user
 //    action, which is why this terminal exists at all.
-const AUTOMATION_RUN_OUTCOMES = [...AUTOMATION_FIRE_OUTCOMES, "suggested", "paused"] as const;
+export const AUTOMATION_RUN_OUTCOMES = [...AUTOMATION_FIRE_OUTCOMES, "suggested", "paused"] as const;
 export type AutomationRunOutcome = (typeof AUTOMATION_RUN_OUTCOMES)[number];
-const automationRunOutcomeSchema = z.enum(AUTOMATION_RUN_OUTCOMES) satisfies z.ZodType<AutomationRunOutcome>;
 
 // ── the automation bus ──────────────────────────────────────────────────────────────────────────────
 /** Who SURFACED a member-visible bus emission — a rule (the automation lane) OR a plugin (the membrane's
@@ -808,11 +756,8 @@ export type {
 } from "./presets.ts";
 export {
   RULE_PRESET_ENTITY_NOUNS,
-  RULE_PRESET_ENTITY_REF_SCHEMAS,
   RULE_PRESET_IDS,
   rulePresetIdSchema,
-  rulePresetKnobBagsEqual,
-  rulePresetKnobBagToInputs,
   rulePresetKnobOutputValuesSchema,
   rulePresetKnobValuesSchema,
   rulePresetViewSchema,
@@ -934,7 +879,7 @@ function fnv1a64(text: string): string {
 
 // The machine codes a rule write is refused with. The wire reason is `automation_rule_<code>` ({@link ruleRefusalReason}),
 //  which the editor maps to field copy, so a new code fails `tsc` where the server throws it and where the editor reads it.
-const AUTOMATION_RULE_REFUSAL_CODES = [
+export const AUTOMATION_RULE_REFUSAL_CODES = [
   "active_game",
   "analysis_confirm_slots",
   "analysis_no_routes",
@@ -957,45 +902,11 @@ const AUTOMATION_RULE_REFUSAL_CODES = [
   "unknown_tool",
 ] as const;
 export type AutomationRuleRefusalCode = (typeof AUTOMATION_RULE_REFUSAL_CODES)[number];
-/** Each rule refusal code by name, so a throw imports the code it refuses with. */
-export const AUTOMATION_RULE_REFUSAL_CODE = {
-  activeGame: "active_game",
-  analysisConfirmSlots: "analysis_confirm_slots",
-  analysisNoRoutes: "analysis_no_routes",
-  badAction: "bad_action",
-  badCel: "bad_cel",
-  cooldownFloor: "cooldown_floor",
-  cooldownNegative: "cooldown_negative",
-  firesCap: "fires_cap",
-  globalArmScope: "global_arm_scope",
-  globalPredicateScope: "global_predicate_scope",
-  globalTriggerBus: "global_trigger_bus",
-  name: "name",
-  presetKnob: "preset_knob",
-  presetScope: "preset_scope",
-  ruleDisabled: "rule_disabled",
-  transformMix: "transform_mix",
-  transformNotRunnable: "transform_not_runnable",
-  transformTrigger: "transform_trigger",
-  unattachedBook: "unattached_book",
-  unknownTool: "unknown_tool",
-} as const satisfies MemberMap<AutomationRuleRefusalCode>;
 
-const RULE_REFUSAL_PREFIX = "automation_rule_";
+export const RULE_REFUSAL_PREFIX = "automation_rule_";
 
 /** The wire reason a rule refusal carries: the prefix and one refusal code. */
 export type AutomationRuleReason = `${typeof RULE_REFUSAL_PREFIX}${AutomationRuleRefusalCode}`;
-
-/** The wire reason a rule refusal carries for `code`. */
-export function ruleRefusalReason(code: AutomationRuleRefusalCode): AutomationRuleReason {
-  return `${RULE_REFUSAL_PREFIX}${code}`;
-}
-
-/** The refusal code a wire reason names, or `null` when it is not a rule refusal. */
-export function ruleRefusalCodeOf(reason: string): AutomationRuleRefusalCode | null {
-  const code = reason.startsWith(RULE_REFUSAL_PREFIX) ? reason.slice(RULE_REFUSAL_PREFIX.length) : null;
-  return AUTOMATION_RULE_REFUSAL_CODES.find((member) => member === code) ?? null;
-}
 
 /** Whether a rule breaks the notice floor: a rule that posts a notice waits `AUTOMATION_NOTICE_COOLDOWN_SECONDS`
  *  between runs. The server refuses such a write and the editor marks Cooldown before sending it, from this predicate. */
@@ -1283,42 +1194,6 @@ export const fireViewSchema = z.strictObject({
   firedAt: z.number(),
 }) satisfies z.ZodType<FireView>;
 
-/** The room a fire's rule watches: its own (with chat's naming inputs), every chat, or one the owner has left. */
-const buddyFireRoomSchema = z.discriminatedUnion("scope", [
-  z.strictObject({ scope: z.literal("room"), room: visibleRoomRefSchema }),
-  z.strictObject({ scope: z.literal("everyChat") }),
-  z.strictObject({ scope: z.literal("left"), chatId: typeIdSchema(ID_PREFIX.chat) }),
-]) satisfies z.ZodType<BuddyFireRoom>;
-
-/** The familiar-rule fire row: the fire, its rule's name, the choices that rule stores, and the room it watches. */
-export const buddyFireViewSchema = z.strictObject({
-  ...fireViewSchema.shape,
-  ruleName: z.string(),
-  actions: z.array(automationActionViewSchema).readonly(),
-  actionsCorrupt: z.boolean(),
-  room: buddyFireRoomSchema,
-}) satisfies z.ZodType<BuddyFireView>;
-
-const armPreviewFields = { type: z.enum(AUTOMATION_ACTION_TYPES) };
-const armPreviewSchema = z.union([
-  z.strictObject({ ...armPreviewFields, renderedPreview: z.never().optional(), error: z.never().optional() }).transform(({ type }): ArmPreview => ({ type })),
-  z
-    .strictObject({ ...armPreviewFields, renderedPreview: z.string(), error: z.never().optional() })
-    .transform(({ type, renderedPreview }): ArmPreview => ({ type, renderedPreview })),
-  z
-    .strictObject({ ...armPreviewFields, renderedPreview: z.never().optional(), error: z.string() })
-    .transform(({ type, error }): ArmPreview => ({ type, error })),
-]) satisfies z.ZodType<ArmPreview>;
-
-export const testRunResultSchema = z.strictObject({
-  predicate: z.union([z.boolean(), z.strictObject({ error: z.string() })]),
-  arms: z.array(armPreviewSchema).readonly(),
-}) satisfies z.ZodType<TestRunResult>;
-
-export const runRuleNowResultSchema = z.strictObject({ outcome: automationRunOutcomeSchema }) satisfies z.ZodType<RunRuleNowResult>;
-
-export const automationChatInputSchema = z.strictObject({ chatId: typeIdSchema(ID_PREFIX.chat) });
-
 /** The automation feedback-bus sink: fans one bus event to its chat's `automation.stream` subscribers. The
  *  `surface_quick_reply` arm's `quickReplySurfaced` is the one MEMBER-visible event; the rest are host-only. */
 export type EmitAutomationEvent = (event: AutomationBusEvent) => void;
@@ -1329,16 +1204,13 @@ export type CheckRuleCondition = (params: { readonly global: boolean; readonly p
 export type { AutomationCelClock, AutomationCelEnv, AutomationCelPlanes, TriggerFact } from "./cel.ts";
 // The host's words for a rule and the engine's teaching for it. Re-exported from the barrel last, so the modules
 // that name this one's vocabulary read these bindings inside functions, never at load.
-export { armLabel, armTitle, ruleActsLine, ruleGloss, ruleScopeLabel, triggerLabel } from "./rule-labels.ts";
+export { armLabel, ruleActsLine, triggerLabel } from "./rule-labels.ts";
 export type { AutomationTriggerFactShape } from "./teaching.ts";
 export {
   AUTOMATION_CEL_ROOTS,
   AUTOMATION_TRIGGER_FACT_SHAPE,
-  automationBudgetTeaching,
   CHAT_KEYED_CEL_ROOTS,
   CHAT_LESS_CEL_ROOTS,
-  RULE_ACTION_TEACHING,
-  RULE_TRIGGER_TEACHING,
 } from "./teaching.ts";
 export type { AutomationActionType, ChatTriggerType, DomainTriggerType } from "./vocabulary.ts";
 // The closed vocabulary and its caps, re-exported from the LEAF that the label and teaching modules — re-exported
@@ -1372,12 +1244,61 @@ export const AUTOMATION_REORDER_REFUSAL_CODE = {
   incomplete: "automation_reorder_incomplete",
 } as const;
 export type AutomationReorderRefusalCode = (typeof AUTOMATION_REORDER_REFUSAL_CODE)[keyof typeof AUTOMATION_REORDER_REFUSAL_CODE];
+export type { RulePresetEntityRefValueOf } from "./presets.ts";
 
-/** The other coded automation refusals: a global variable past its cap, a birth request reused in another scope, a
- *  fire-rate budget out of range, and a plugin's quick-reply chips past the caps a rule's chips carry. */
-export const AUTOMATION_REFUSAL_CODE = {
-  budgetInvalid: "automation_budget_invalid",
-  globalVariableInvalid: "global_variable_invalid",
-  quickReplyOverCap: "automation_quick_reply_over_cap",
-  ruleCreationScopeConflict: "automation_rule_creation_scope_conflict",
-} as const;
+export const automationChatInputSchema = z.strictObject({ chatId: typeIdSchema(ID_PREFIX.chat) });
+
+/** The refusal code a wire reason names, or `null` when it is not a rule refusal. */
+export function ruleRefusalCodeOf(reason: string): AutomationRuleRefusalCode | null {
+  const code = reason.startsWith(RULE_REFUSAL_PREFIX) ? reason.slice(RULE_REFUSAL_PREFIX.length) : null;
+  return AUTOMATION_RULE_REFUSAL_CODES.find((member) => member === code) ?? null;
+}
+
+/** The wire reason a rule refusal carries for `code`. */
+export function ruleRefusalReason(code: AutomationRuleRefusalCode): AutomationRuleReason {
+  return `${RULE_REFUSAL_PREFIX}${code}`;
+}
+
+/** Each rule refusal code by name, so a throw imports the code it refuses with. */
+export const AUTOMATION_RULE_REFUSAL_CODE = {
+  activeGame: "active_game",
+  analysisConfirmSlots: "analysis_confirm_slots",
+  analysisNoRoutes: "analysis_no_routes",
+  badAction: "bad_action",
+  badCel: "bad_cel",
+  cooldownFloor: "cooldown_floor",
+  cooldownNegative: "cooldown_negative",
+  firesCap: "fires_cap",
+  globalArmScope: "global_arm_scope",
+  globalPredicateScope: "global_predicate_scope",
+  globalTriggerBus: "global_trigger_bus",
+  name: "name",
+  presetKnob: "preset_knob",
+  presetScope: "preset_scope",
+  ruleDisabled: "rule_disabled",
+  transformMix: "transform_mix",
+  transformNotRunnable: "transform_not_runnable",
+  transformTrigger: "transform_trigger",
+  unattachedBook: "unattached_book",
+  unknownTool: "unknown_tool",
+} as const satisfies MemberMap<AutomationRuleRefusalCode>;
+
+const armPreviewFields = { type: z.enum(AUTOMATION_ACTION_TYPES) };
+const armPreviewSchema = z.union([
+  z.strictObject({ ...armPreviewFields, renderedPreview: z.never().optional(), error: z.never().optional() }).transform(({ type }): ArmPreview => ({ type })),
+  z
+    .strictObject({ ...armPreviewFields, renderedPreview: z.string(), error: z.never().optional() })
+    .transform(({ type, renderedPreview }): ArmPreview => ({ type, renderedPreview })),
+  z
+    .strictObject({ ...armPreviewFields, renderedPreview: z.never().optional(), error: z.string() })
+    .transform(({ type, error }): ArmPreview => ({ type, error })),
+]) satisfies z.ZodType<ArmPreview>;
+
+export const testRunResultSchema = z.strictObject({
+  predicate: z.union([z.boolean(), z.strictObject({ error: z.string() })]),
+  arms: z.array(armPreviewSchema).readonly(),
+}) satisfies z.ZodType<TestRunResult>;
+
+const automationRunOutcomeSchema = z.enum(AUTOMATION_RUN_OUTCOMES) satisfies z.ZodType<AutomationRunOutcome>;
+
+export const runRuleNowResultSchema = z.strictObject({ outcome: automationRunOutcomeSchema }) satisfies z.ZodType<RunRuleNowResult>;

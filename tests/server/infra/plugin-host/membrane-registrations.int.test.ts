@@ -13,7 +13,6 @@ import {
   PLUGIN_FRAME_SURFACES_MAX,
   PLUGIN_HOST_VERSIONS,
   PLUGIN_MAIN_ENTRY,
-  PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX,
   PLUGIN_SURFACES_MAX,
   PluginCapabilityError,
   pluginManifestSchema,
@@ -28,6 +27,7 @@ import {
   PLUGIN_TOOL_PARAMETERS_MAX_BYTES,
   PLUGIN_TOOLS_MAX,
 } from "#server/infra/plugin-host/budgets.ts";
+import { PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX } from "#server/primitives/plugin-host/registrations.ts";
 
 // `report` logs one registration's outcome as `label:registered`, or `label:<error name>` when the door throws.
 const PRELUDE = `const h = orb.host(1);

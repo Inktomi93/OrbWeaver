@@ -39,7 +39,7 @@ interface KindRule {
 
 /** What each kind of control means to the derived lists. Every list reads its kind's rule from here, so a new kind
  *  fails `tsc` until it states both. */
-const KIND_RULES = {
+export const KIND_RULES = {
   sampler: { gatesCapability: true, dropReport: "always" },
   intent: { gatesCapability: true, dropReport: "per-entry" },
   ours: { gatesCapability: false, dropReport: "never" },
@@ -255,9 +255,9 @@ export type PresetControlFieldWhere<Shape> = {
 }[PresetControlField];
 
 // The Reasoning switch: a capability knob with no field of its own, stored as `effort: "none"`.
-const REASONING_SWITCH = "reasoning";
+export const REASONING_SWITCH = "reasoning";
 
-type CapabilityField = PresetControlFieldWhere<{ readonly kind: ControlKindWhere<{ readonly gatesCapability: true }> }>;
+export type CapabilityField = PresetControlFieldWhere<{ readonly kind: ControlKindWhere<{ readonly gatesCapability: true }> }>;
 
 /** Every preset control a capability can rule out: each sampler and intent control, and the Reasoning switch. */
 export type CapabilityKnob = CapabilityField | typeof REASONING_SWITCH;
@@ -282,7 +282,7 @@ function isRolePresetField(field: PresetControlField): field is RolePresetField 
 /** The fields a background task's preset carries. */
 export const ROLE_PRESET_FIELDS: readonly RolePresetField[] = PRESET_CONTROL_FIELDS.filter(isRolePresetField);
 
-function isSamplerKnob(knob: CapabilityField): knob is SamplerKnob {
+export function isSamplerKnob(knob: CapabilityField): knob is SamplerKnob {
   return SAMPLER_KNOBS.some((sampler) => sampler === knob);
 }
 

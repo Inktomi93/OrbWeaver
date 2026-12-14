@@ -18,17 +18,6 @@ export const MEMORY_RETRIEVAL_MODES = ["off", "mixA", "mixB", "mixC", "tiered"] 
 export type MemoryRetrievalMode = (typeof MEMORY_RETRIEVAL_MODES)[number];
 export const memoryRetrievalModeSchema = z.enum(MEMORY_RETRIEVAL_MODES) satisfies z.ZodType<MemoryRetrievalMode>;
 
-// The `search.suggest` autocomplete page CEILING, enforced at the transport trust boundary (the
-//  `CHARACTER_LIST_MAX_LIMIT` precedent) — an over-bound ask is a BAD_REQUEST rather than an unbounded
-//  suggestion fetch. Clients ask ≤ 8.
-const SEARCH_SUGGEST_MAX_LIMIT = 100;
-
-/** The `topN` CEILING for the vector-search verbs (`search.search`, `search.fields`, `search.similarArt` /
- *  `similarCharacters`), enforced at the transport trust boundary. Same unbounded-fetch class as a `limit` field — a
- *  top-N over a growing embedding corpus — just spelled `topN`; an over-bound ask is a BAD_REQUEST rather
- *  than an unbounded ranked fetch. Clients ask ≤ 20. */
-export const SEARCH_TOP_N_MAX = 200;
-
 /** ONE RANKED BLOCK as retrieval hands it back across the domain seam — the block's identity plus BOTH
  *  ranking readouts, so a caller that has to EXPLAIN a result (memory's recall trace) is not left
  *  holding an unattributed key. `score` is the CSLS-adjusted rank signal (LOWER = closer, never rendered);
@@ -414,7 +403,7 @@ const searchCoverageFields = { coverage: searchCoverageSchema };
 // The retrieval-surface axis the unified `search()` dispatches over — one member per underlying verb.
 //  A new member fails `tsc` at the `UnifiedSearchResult` union + the exhaustive dispatch (no inline
 //  re-declaration; `SEARCH_TARGETS` is the one home).
-const SEARCH_TARGETS = ["entities", "characters", "discover", "digests", "corpus", "images", "documents"] as const;
+export const SEARCH_TARGETS = ["entities", "characters", "discover", "digests", "corpus", "images", "documents"] as const;
 export type SearchTarget = (typeof SEARCH_TARGETS)[number];
 
 const keywordSearchResultSchema = z.strictObject({
@@ -494,37 +483,6 @@ export type SearchScope =
   | { readonly kind: "chat"; readonly chatId: ChatId }
   | { readonly kind: "character"; readonly characterId: CharacterId };
 
-const searchScopeInputSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("owner") }),
-  z.strictObject({
-    kind: z.literal("chat"),
-    chatId: typeIdSchema(ID_PREFIX.chat),
-  }),
-  z.strictObject({ kind: z.literal("character"), characterId: typeIdSchema(ID_PREFIX.character) }),
-]) satisfies z.ZodType<SearchScope>;
-
-const similarCharactersInput = z.strictObject({
-  characterId: typeIdSchema(ID_PREFIX.character),
-  topN: z.int().positive().max(SEARCH_TOP_N_MAX),
-});
-
-export const unifiedSearchInputSchema = z.strictObject({
-  query: z.string().min(1),
-  topN: z.int().positive().max(SEARCH_TOP_N_MAX),
-  over: z.enum(SEARCH_TARGETS),
-  scope: searchScopeInputSchema,
-  rerank: z.boolean().optional(),
-  lens: imageLensSchema.optional(),
-});
-
-export const fieldSearchInputSchema = z.strictObject({ query: z.string().min(1), topN: z.int().positive().max(SEARCH_TOP_N_MAX) });
-
-export const searchSuggestInputSchema = z.strictObject({ query: z.string().min(1), limit: z.int().positive().max(SEARCH_SUGGEST_MAX_LIMIT) });
-
-export const similarArtInputSchema = similarCharactersInput.extend({
-  lens: imageLensSchema.optional(),
-});
-
 /** Ranked digest hits, each carrying its block key. */
 export type SearchDigestHitsOp<Signal> = (
   params: MemoryQueryOptions & { readonly signal: Signal },
@@ -562,3 +520,46 @@ export type SearchDocumentsOp<Signal> = (
 
 /** `Signal` is the caller's cancel: the seed read resolves the owner's encoder, which can wake a sleeping model. */
 export type SimilarCharactersOp<Signal> = (params: SimilarCharactersParams & { readonly signal: Signal }) => Promise<CharacterCardHit[]>;
+export { corpusSourceSchema } from "./source.ts";
+
+// The `search.suggest` autocomplete page CEILING, enforced at the transport trust boundary (the
+//  `CHARACTER_LIST_MAX_LIMIT` precedent) — an over-bound ask is a BAD_REQUEST rather than an unbounded
+//  suggestion fetch. Clients ask ≤ 8.
+const SEARCH_SUGGEST_MAX_LIMIT = 100;
+
+/** The `topN` CEILING for the vector-search verbs (`search.search`, `search.fields`, `search.similarArt` /
+ *  `similarCharacters`), enforced at the transport trust boundary. Same unbounded-fetch class as a `limit` field — a
+ *  top-N over a growing embedding corpus — just spelled `topN`; an over-bound ask is a BAD_REQUEST rather
+ *  than an unbounded ranked fetch. Clients ask ≤ 20. */
+export const SEARCH_TOP_N_MAX = 200;
+
+const searchScopeInputSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("owner") }),
+  z.strictObject({
+    kind: z.literal("chat"),
+    chatId: typeIdSchema(ID_PREFIX.chat),
+  }),
+  z.strictObject({ kind: z.literal("character"), characterId: typeIdSchema(ID_PREFIX.character) }),
+]) satisfies z.ZodType<SearchScope>;
+
+const similarCharactersInput = z.strictObject({
+  characterId: typeIdSchema(ID_PREFIX.character),
+  topN: z.int().positive().max(SEARCH_TOP_N_MAX),
+});
+
+export const unifiedSearchInputSchema = z.strictObject({
+  query: z.string().min(1),
+  topN: z.int().positive().max(SEARCH_TOP_N_MAX),
+  over: z.enum(SEARCH_TARGETS),
+  scope: searchScopeInputSchema,
+  rerank: z.boolean().optional(),
+  lens: imageLensSchema.optional(),
+});
+
+export const fieldSearchInputSchema = z.strictObject({ query: z.string().min(1), topN: z.int().positive().max(SEARCH_TOP_N_MAX) });
+
+export const searchSuggestInputSchema = z.strictObject({ query: z.string().min(1), limit: z.int().positive().max(SEARCH_SUGGEST_MAX_LIMIT) });
+
+export const similarArtInputSchema = similarCharactersInput.extend({
+  lens: imageLensSchema.optional(),
+});

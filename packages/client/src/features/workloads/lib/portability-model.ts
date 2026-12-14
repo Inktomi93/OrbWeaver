@@ -3,7 +3,7 @@
 // summary normalizers. No React, no I/O.
 
 import type { ImportWindow } from "@orb/contracts/chat";
-import { importWindowSchema, mergeImportWindows } from "@orb/contracts/chat";
+import { importWindowSchema } from "@orb/contracts/chat";
 import type { CardImportResult, ImportPreview, ImportPreviewItem, ImportPreviewKind, ImportPreviewList } from "@orb/contracts/import";
 import { clipImportText, IMPORT_PREVIEW_KINDS, importPreviewSchema, ST_EXPORT_DRY_RUN_QUERY } from "@orb/contracts/import";
 import type { PortableKind, SettingNote } from "@orb/contracts/portability";
@@ -11,7 +11,15 @@ import { PORTABILITY_ROUTES, PORTABLE_KINDS, settingNoteSchema, WHOLE_LIBRARY_ON
 import { isPlainObject } from "@orb/kit/guards";
 import type { TreeImportPlan } from "#data";
 import { skippedByReason } from "#data";
-import { cardBooksNotLinkedNote, cardImportFailedDetail, cardImportRefusalLine, DATABANK_SECTION_LABEL, IN_LIBRARY_DETAIL, inLibraryClause } from "#lib";
+import {
+  cardBooksNotLinkedNote,
+  cardImportFailedDetail,
+  cardImportRefusalLine,
+  DATABANK_SECTION_LABEL,
+  IN_LIBRARY_DETAIL,
+  inLibraryClause,
+  mergeImportWindows,
+} from "#lib";
 import {
   IMPORT_LEFT_BEHIND_NAMED_MAX,
   IMPORT_LEFT_ON_DISK_PHRASE,

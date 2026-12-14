@@ -8,12 +8,13 @@
 // @subject packages/client/src/features/chat/lib/reply-parts.ts
 
 import type { CardTrust } from "@orb/contracts/chat";
-import { CARD_FRAME_CARRIED_AUTHORS_MAX, CARD_FRAME_HTML_MAX_CHARS } from "@orb/contracts/chat";
+import { CARD_FRAME_CARRIED_AUTHORS_MAX } from "@orb/contracts/chat";
 import type { FrameStyleSheet } from "@orb/kit/content";
 import type { CharacterId } from "@orb/kit/ids";
 import { ID_PREFIX, mintTypeId } from "@orb/kit/ids";
 import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { CARD_FRAME_HTML_MAX_CHARS } from "#client/features/chat/lib/card-frame.ts";
 import type { PlainReplyFault, ReplyPart } from "#client/features/chat/lib/reply-parts.ts";
 import {
   carriedRoomSheets,

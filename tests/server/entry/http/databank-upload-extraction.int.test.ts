@@ -10,11 +10,12 @@
 import { documentUploadRefusalSchema, uploadResultSchema } from "@orb/contracts/databank";
 import type { DocFormat } from "@orb/contracts/extraction";
 import { EXTRACTION_OP_CODES, ExtractionFailedError, ExtractionTooLargeError } from "@orb/contracts/extraction";
-import { DATABANK_EXTRACT_MAX_DECOMPRESSED_BYTES, DATABANK_UPLOAD_ROUTE, UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
+import { DATABANK_UPLOAD_ROUTE, UPLOAD_FILE_FIELD } from "@orb/contracts/uploads";
 import { expect, test } from "@orb/testkit/node";
 import { createAuthModeRoot, ownerSubject, signIn } from "@orb/testkit/node/auth";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { z } from "zod";
+import { DATABANK_EXTRACT_MAX_DECOMPRESSED_BYTES } from "#server/primitives/uploads/index.ts";
 import { CSRF_HEADERS } from "./_body-limit-inputs.ts";
 
 // fflate derives the DOS date from local time; a fixed mid-year UTC stamp keeps the archives deterministic.

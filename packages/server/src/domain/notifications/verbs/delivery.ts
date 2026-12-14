@@ -8,9 +8,9 @@
 // frame for it.
 
 import type { NotificationDelivery } from "@orb/contracts/notifications";
-import { resolveNotificationDelivery } from "@orb/contracts/notifications";
 import type { DeliveryForParams } from "../contract/params.ts";
 import type { NotificationsContext, NotificationsService } from "../contract/service.ts";
+import { resolveNotificationDelivery } from "../substrate/index.ts";
 
 export function createDelivery(ctx: NotificationsContext): Pick<NotificationsService, "deliveryFor"> {
   async function deliveryFor(params: DeliveryForParams): Promise<NotificationDelivery> {

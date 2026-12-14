@@ -10,7 +10,6 @@ import {
   appSettingsViewSchema,
   backgroundLibraryEntrySchema,
   effectiveAppConfigSchema,
-  globalSettingListSchema,
   themeViewSchema,
   USER_SETTINGS_SECTIONS,
   userSettingsViewSchema,
@@ -22,6 +21,7 @@ import { updateCheckSchema, versionIdentitySchema } from "@orb/kit/version-ident
 import { strictTwin } from "@orb/kit/zod-schema";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { globalSettingListSchema } from "#domain/settings";
 import { adminProcedure, authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 /** Upper bound on a pasted background URL (well past any real image URL; bounds the wire before safeFetch). */

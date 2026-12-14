@@ -18,6 +18,7 @@ import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import type { UserSettings } from "@orb/contracts/settings";
 import type { CatalogGroup } from "@orb/contracts/settings-catalog";
 import { CONFIG_CATALOG, catalogLeavesOf } from "@orb/contracts/settings-catalog";
+import { ruleScopeLabel } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { Button } from "@orb/ui/button";
 import { Card } from "@orb/ui/card";
@@ -47,7 +48,6 @@ import {
   buddyCardSpendLine,
   buddyCardToolLine,
   ruleActsLine,
-  ruleScopeLabel,
 } from "#lib";
 import type { ConfigSectionContribution } from "#state";
 import { configSectionRegistryContext } from "#state";

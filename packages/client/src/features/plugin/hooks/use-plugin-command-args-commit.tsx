@@ -6,7 +6,6 @@
 // surfaces flow through the SAME validate → run path.
 
 import type { PluginCommandArgSpec } from "@orb/contracts/plugin";
-import { coercePluginCommandArgs } from "@orb/contracts/plugin";
 import { Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import { useEffect, useRef, useState } from "react";
@@ -22,6 +21,7 @@ import {
   pluginCommandActionLabel,
   pluginCommandAttribution,
 } from "../lib/plugin-command-copy.ts";
+import { coercePluginCommandArgs } from "../lib/ui.ts";
 import { usePluginCommandRunner, usePluginCommands } from "./use-plugin-commands.ts";
 
 /** The initial string bag: a declared `default` opens preselected; otherwise booleans start `"false"` (an

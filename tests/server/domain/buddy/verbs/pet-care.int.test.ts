@@ -10,7 +10,7 @@
 
 import { spawn } from "node:child_process";
 import type { BuddyCompanionView, BuddyFood, BuddyStat } from "@orb/contracts/buddy";
-import { BUDDY_EVENT_DEFS, BUDDY_FOODS, BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_HOLD_MS, BUDDY_STAT_ROOM, BUDDY_STATS, buddyDenRoomOf } from "@orb/contracts/buddy";
+import { BUDDY_EVENT_DEFS, BUDDY_FOODS, BUDDY_STAT_ROOM, BUDDY_STATS, buddyDenRoomOf } from "@orb/contracts/buddy";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -22,6 +22,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
+import { BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_HOLD_MS } from "#server/domain/buddy/substrate/index.ts";
 import { AWAY_STORIES } from "#server/domain/buddy/substrate/reaction-pools.ts";
 import { buddyModel } from "../buddy-model.ts";
 

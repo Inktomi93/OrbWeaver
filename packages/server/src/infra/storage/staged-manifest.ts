@@ -11,13 +11,13 @@ import { constants as fsConstants } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { open } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { STAGED_MANIFEST_FILE } from "@orb/contracts/import";
 import { IMPORT_TREE_MAX_FILES } from "@orb/contracts/uploads";
 import { isAssetHash } from "@orb/kit/assets";
 import { DomainOperationError } from "@orb/kit/errors";
 import { errnoCode } from "@orb/kit/guards";
 import { z } from "zod";
 import { sha256Hex } from "#primitives/content-hash";
+import { STAGED_MANIFEST_FILE } from "#primitives/storage";
 
 const PATH_SEPARATOR = "/";
 const CURRENT_DIR = ".";

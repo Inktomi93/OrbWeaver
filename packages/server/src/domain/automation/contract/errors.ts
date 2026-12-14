@@ -4,9 +4,18 @@
 // pre-validation here gives a clean, typed refusal before the write. The rule-lifecycle errors are added below.
 
 import type { AutomationReorderRefusalCode, AutomationRuleRefusalCode, AutomationSuggestionRefusalCode } from "@orb/contracts/automation";
-import { AUTOMATION_REFUSAL_CODE, ruleRefusalReason } from "@orb/contracts/automation";
+import { ruleRefusalReason } from "@orb/contracts/automation";
 import { DomainNotFoundError, DomainOperationError } from "@orb/kit/errors";
 import type { AutomationRuleId, AutomationSuggestionId, ChatId } from "@orb/kit/ids";
+
+/** The other coded automation refusals: a global variable past its cap, a birth request reused in another scope, a
+ *  fire-rate budget out of range, and a plugin's quick-reply chips past the caps a rule's chips carry. */
+export const AUTOMATION_REFUSAL_CODE = {
+  budgetInvalid: "automation_budget_invalid",
+  globalVariableInvalid: "global_variable_invalid",
+  quickReplyOverCap: "automation_quick_reply_over_cap",
+  ruleCreationScopeConflict: "automation_rule_creation_scope_conflict",
+} as const;
 
 /** A global-variable key/value violates its cap (key ≤ 128 chars, value ≤ 64 KiB, key non-empty). */
 export class GlobalVariableInvalidError extends DomainOperationError {

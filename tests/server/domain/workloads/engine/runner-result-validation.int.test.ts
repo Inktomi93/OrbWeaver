@@ -5,12 +5,12 @@
 // @subject packages/server/src/domain/workloads/engine/runner.ts
 import type { LogLevel } from "@orb/contracts/settings";
 import type { WorkloadRef, WorkloadRunnableRow } from "@orb/contracts/workloads";
-import { WORKLOAD_RESULT_INVALID_REASON } from "@orb/contracts/workloads";
 import type { WorkloadContributions } from "@orb/server/domain/workloads";
 import { runWorkload } from "@orb/server/domain/workloads";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { WORKLOAD_RESULT_INVALID_REASON } from "#server/domain/workloads/substrate/admission.ts";
 
 const LOG_LEVEL = "info" satisfies LogLevel;
 const KIND = "assets-backfill";

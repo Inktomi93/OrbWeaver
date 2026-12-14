@@ -4,12 +4,14 @@
 // @subject packages/server/src/domain/settings/codec/st-appearance.ts
 // @subject packages/server/src/domain/settings/codec/theme-st.ts
 
-import { ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, ST_SETTINGS_FILE, stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
+import { ST_EXPORT_PROFILE_DIR, ST_SETTINGS_FILE, stExportReportSchema } from "@orb/contracts/import";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { strFromU8, unzipSync } from "fflate";
+import { stProfileExportPath } from "#contracts/import/st-export.ts";
+import { ST_EXPORT_REPORT_FILE } from "#server/domain/export/substrate/st-export.ts";
 import type { Files } from "./_st-tree-door.ts";
 import { admit, finishRun, harness } from "./_st-tree-door.ts";
 

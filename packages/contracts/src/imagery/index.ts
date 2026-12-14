@@ -193,12 +193,6 @@ export const IMAGERY_PROSE_SLOTS = {
   },
 } as const satisfies Readonly<Record<ProseSlotIdUnder<"imagery">, ProseSlotDef>>;
 
-/** The negative-prompt base slot — the ONE id both the resolver and the editor read. */
-export const IMAGERY_NEGATIVE_SLOT_ID: ProseSlotId = "imagery.negative.base";
-
-/** The registry name of the model's image tool: its wire `function.name` and the name a turn attaches it by. */
-export const IMAGERY_GENERATE_IMAGE_TOOL_NAME = "generate_image";
-
 /** The image tool's model-facing result: the pictures it made, whether they were reused, and their drop warnings. The
  *  reply attaches the pictures through the turn's own channel, never by reading this result back. */
 export interface GenerateImageToolResult {
@@ -206,9 +200,6 @@ export interface GenerateImageToolResult {
   readonly reused: boolean;
   readonly warnings: readonly ImageryWarning[];
 }
-
-/** Registration has no user context, so it uses the canonical slot's default (`rpg.reminder.steeringLicense` precedent). */
-export const IMAGERY_GENERATE_IMAGE_TOOL_DESCRIPTION = IMAGERY_PROSE_SLOTS["imagery.tool.generateImageDescription"].text;
 
 /** Slot id per extraction mode — the ONE map both the resolver and the editor read (never a re-spelled id). */
 export const IMAGERY_TEMPLATE_SLOT_IDS: Record<ExtractionMode, ProseSlotId> = {
@@ -230,7 +221,7 @@ export const IMAGERY_CAPTION_SLOT_IDS: Record<MultimodalCaptionMode, ProseSlotId
  *  presets are the same three shapes at a larger size tier, offered only to a model whose capability lists that tier
  *  ({@link sizePresetsOffered}). */
 export const SIZE_PRESET_NAMES = ["square", "portrait", "landscape", "square2k", "portrait2k", "landscape2k", "square4k", "portrait4k", "landscape4k"] as const;
-const sizePresetSchema = z.enum(SIZE_PRESET_NAMES);
+export const sizePresetSchema = z.enum(SIZE_PRESET_NAMES);
 export type SizePresetName = z.infer<typeof sizePresetSchema>;
 
 /** The pixel size each preset asks for. A caller that lays a picture out in advance, such as a sprite sheet's grid, reads
@@ -276,7 +267,7 @@ export function sizePresetsOffered(imageSizes: readonly ImageSizeTier[] | undefi
 
 // Request numeric bounds (named — `noMagicNumbers`). `n` clamp mirrors the leaf's per-call fan-out cap
 // (one provider call fans out `n`, never a per-image loop).
-const MAX_PROMPT_CHARS = 2000;
+export const MAX_PROMPT_CHARS = 2000;
 export const MIN_IMAGE_COUNT = 1;
 export const MAX_IMAGE_COUNT = 4;
 /** How many reference pictures one image edit carries beside its source; the edit wires send no more. */
@@ -289,52 +280,22 @@ const MAX_IMAGE_SEED = 2_147_483_647;
 const IMAGE_ASPECT_RATIO_RE = /^[1-9]\d{0,3}:[1-9]\d{0,3}$/u;
 /** A picture's width-to-height ratio, `16:9`. A wire with no ratio channel names it dropped; one that has the channel
  *  refuses a ratio its model does not take. */
-const imageAspectRatioSchema = z
+export const imageAspectRatioSchema = z
   .templateLiteral([z.number(), ":", z.number()])
   .refine((ratio) => IMAGE_ASPECT_RATIO_RE.test(ratio), "Use W:H in whole numbers");
 export type ImageAspectRatio = z.infer<typeof imageAspectRatioSchema>;
 /** The sampler seed that makes a wire repeat a picture, where its model takes one. */
-const imageSeedSchema = z.int().min(0).max(MAX_IMAGE_SEED);
-
-/** The chat-client wire for `chat.generateImage` → `imagery.generatePicture`.
- *  Free mode requires a nonempty prompt. `gallery` is the per-request opt-out of the auto-add: absent or
- *  `true` joins each picture to the room character's gallery, `false` keeps it out. `subjectCharacterId` names
- *  the character the picture is of; a member may name only a character the room seats, and only while the host's
- *  member-pictures switch is on. `useAvatarReference` conditions a portrait mode on that subject's avatar. */
-const generatePictureRequestFields = z.strictObject({
-  n: z.int().min(MIN_IMAGE_COUNT).max(MAX_IMAGE_COUNT).optional(),
-  size: sizePresetSchema.optional(),
-  aspectRatio: imageAspectRatioSchema.optional(),
-  seed: imageSeedSchema.optional(),
-  negative: z.string().max(MAX_NEGATIVE_CHARS).optional(),
-  gallery: z.boolean().optional(),
-  subjectCharacterId: typeIdSchema(ID_PREFIX.character).optional(),
-  useAvatarReference: z.boolean().optional(),
-});
-const freePromptSchema = z
+export const imageSeedSchema = z.int().min(0).max(MAX_IMAGE_SEED);
+export const freePromptSchema = z
   .string()
   .max(MAX_PROMPT_CHARS)
   .refine((prompt) => prompt.trim().length > 0, "Free mode requires a prompt");
-const templateModeSchema = promptTemplateModeSchema.exclude(["free"]);
-export const generatePictureRequestSchema = z.discriminatedUnion("mode", [
-  generatePictureRequestFields.extend({ mode: z.literal("free"), prompt: freePromptSchema }),
-  generatePictureRequestFields.extend({ mode: templateModeSchema, prompt: z.string().max(MAX_PROMPT_CHARS).optional() }),
-]);
+export const templateModeSchema = promptTemplateModeSchema.exclude(["free"]);
 
 // ── The `/imagine` and automation mints ─────────────────────────────────────────────────────────────
 // The `/imagine` trigger→mode map + the automation `generate_image` action-arm args. Both are imported down —
 // the /imagine client parse + the automation union
 // read ONE home, never a re-spelled stand-in (Spine-TypeScript-and-Patterns §7.5).
-
-/** Trigger word → mode, for the `/imagine` surface (client autocomplete AND the automation arm parse read
- *  ONE map — engine-vs-data: helpers are substrate, the DATA is contracts). `you`→character card,
- *  `face`→a portrait, `scene`→the current scenario, `background`→a backdrop. */
-export const MODE_TRIGGERS = {
-  you: "character",
-  face: "face",
-  scene: "scenario",
-  background: "background",
-} as const satisfies Record<string, PromptTemplateMode>;
 
 export const DEFAULT_ACTION_MODE = "scenario" satisfies PromptTemplateMode;
 const DEFAULT_IMAGE_COUNT = 1;
@@ -539,9 +500,23 @@ export interface GeneratePicture<Signal> {
   (params: GeneratePictureParams & { readonly signal: Signal }): Promise<GeneratedPicture>;
 }
 
-/** Why an imagery call was refused before it ran: no connection is set, or the model cannot edit or cannot draw at the size. */
-export const IMAGERY_REFUSAL_CODE = {
-  editUnsupported: "imagery_edit_unsupported",
-  notConfigured: "imagery_not_configured",
-  sizeUnsupported: "imagery_size_unsupported",
-} as const;
+/** The chat-client wire for `chat.generateImage` → `imagery.generatePicture`.
+ *  Free mode requires a nonempty prompt. `gallery` is the per-request opt-out of the auto-add: absent or
+ *  `true` joins each picture to the room character's gallery, `false` keeps it out. `subjectCharacterId` names
+ *  the character the picture is of; a member may name only a character the room seats, and only while the host's
+ *  member-pictures switch is on. `useAvatarReference` conditions a portrait mode on that subject's avatar. */
+const generatePictureRequestFields = z.strictObject({
+  n: z.int().min(MIN_IMAGE_COUNT).max(MAX_IMAGE_COUNT).optional(),
+  size: sizePresetSchema.optional(),
+  aspectRatio: imageAspectRatioSchema.optional(),
+  seed: imageSeedSchema.optional(),
+  negative: z.string().max(MAX_NEGATIVE_CHARS).optional(),
+  gallery: z.boolean().optional(),
+  subjectCharacterId: typeIdSchema(ID_PREFIX.character).optional(),
+  useAvatarReference: z.boolean().optional(),
+});
+
+export const generatePictureRequestSchema = z.discriminatedUnion("mode", [
+  generatePictureRequestFields.extend({ mode: z.literal("free"), prompt: freePromptSchema }),
+  generatePictureRequestFields.extend({ mode: templateModeSchema, prompt: z.string().max(MAX_PROMPT_CHARS).optional() }),
+]);

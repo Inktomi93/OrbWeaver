@@ -1,5 +1,3 @@
-// The coded refusals of plugin install, update, grant and action verbs: what a client keys each refusal on.
-
 /** Each plugin refusal code by name. */
 export const PLUGIN_REFUSAL_CODE = {
   actionFailed: "plugin_action_failed",

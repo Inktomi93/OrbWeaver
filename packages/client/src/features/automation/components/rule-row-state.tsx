@@ -2,13 +2,13 @@
 // Each notice is a badge plus a sentence, so the verdict is a word and never colour alone.
 
 import { AUTOMATION_CONSECUTIVE_ERROR_CEILING } from "@orb/contracts/automation";
+import { ruleScopeLabel } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
 import { Row } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import type { Trpc } from "#data";
-import { ruleScopeLabel } from "#lib";
 import { FAMILIAR_RULE_BADGE, FAMILIAR_RULE_LINE, isFamiliarRule, lastRunLine } from "../lib/rule-copy.ts";
 import { RULE_UNREADABLE_BADGE, ruleUnreadableLine } from "../lib/rule-refusal-copy.ts";
 

@@ -3,13 +3,13 @@
 // picture kind, any other kind refused with the same code and no persona written.
 import { ASSET_UPLOAD_REFUSAL_CODES } from "@orb/contracts/assets";
 import type { BulkImportPersonaInput } from "@orb/contracts/persona";
-import { isPersonaImportName } from "@orb/contracts/persona";
 import { databaseHandle } from "@orb/db/wiring-driver";
 import type { AssetId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { createBulkImportPersonas } from "@orb/server/domain/persona";
 import { expect, test } from "@orb/testkit/node";
 import { magicBytes, principal } from "@orb/testkit/node/helpers";
+import { isPersonaImportName } from "#contracts/persona/schemas.ts";
 
 const PDF = new TextEncoder().encode("%PDF-1.4\n%not a picture\n");
 

@@ -26,7 +26,7 @@
 // the SAME read-side clamp last so an already-oversized incoming bank shrinks instead of surviving.
 
 import type { AnalysisState, AutomationAction } from "@orb/contracts/automation";
-import { ANALYSIS_REWRITE_ISSUE_MAX, ANALYSIS_REWRITE_MAX, ANALYSIS_SCORE_MAX, analysisStateSchema } from "@orb/contracts/automation";
+import { ANALYSIS_SCORE_MAX, analysisStateSchema } from "@orb/contracts/automation";
 import type { UpsertLoreEntryInput } from "@orb/contracts/world-info";
 import type { AutomationRuleId, ChatId, MessageId, MessageVariantId, UserId, WorldBookId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
@@ -164,6 +164,16 @@ const analysisLoreSchema = z.array(analysisLoreEntrySchema).max(LORE_PER_PASS);
 const analysisSuggestionsSchema = z.array(z.object({ text: z.string().min(1).max(SUGGESTION_TEXT_MAX) }).strip()).max(SUGGESTIONS_PER_PASS);
 const analysisScoreSchema = z.number().min(0).max(ANALYSIS_SCORE_MAX);
 const twistOpsSchema = z.array(twistOpSchema).max(TWIST_OPS_PER_PASS);
+
+/** The prose-audit route's REWRITE body cap, in characters. It bounds three things at once and they
+ *  must agree: the model's emitted `rewrite.text`, the before/after strings the host-only card event carries
+ *  for its diff, and the content the confirmed apply writes into a message variant. Sized to a long RP reply
+ *  (the class `WI_CONTENT_MAX` is sized for) rather than a document — a rewrite that would not fit was never a
+ *  conservative repair of one reply. */
+export const ANALYSIS_REWRITE_MAX = 8000;
+/** The one-phrase FLAW the audit names on the card ("contradicts the locked door", "speaks for Mira").
+ *  Summary-class: it rides `AUTOMATION_SUGGESTION_SUMMARY_MAX` after the question wrapper. */
+export const ANALYSIS_REWRITE_ISSUE_MAX = 120;
 
 /** C3 — the PROSE AUDIT's verdict, as the model emits it. `clean` is the COMMON case and is spelled as a
  *  first-class arm rather than an empty `text`: the legacy prose-audit's when-in-doubt-clean posture only

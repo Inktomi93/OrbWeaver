@@ -25,10 +25,6 @@ const automationRuleIdSchema = typeIdSchema(ID_PREFIX.automationRule);
 const pluginIdSchema = typeIdSchema(ID_PREFIX.plugin);
 const buddySessionIdSchema = typeIdSchema(ID_PREFIX.buddyBranch);
 
-/** The page ceiling of the durable notification replay the socket's `notifications` room reads (`replaySince`
- *  clamps to it, and the stream source pages by it), so an internal caller can never pull an unbounded inbox. */
-export const NOTIFICATIONS_LIST_MAX_LIMIT = 100;
-
 /** The `automation-notice` rendered-message cap. A capped string is the argued,
  *  closed exception to the ids-only habit — it stays credential-unrepresentable (a host-authored template
  *  rendered server-side over room state every recipient can already read). */
@@ -312,16 +308,6 @@ export function parseNotificationDeliveryPrefs(stored: Readonly<Record<string, u
   return prefs;
 }
 
-/** How one kind reaches a user holding `prefs`. */
-export function resolveNotificationDelivery(prefs: NotificationDeliveryPrefs, type: NotificationType): NotificationDelivery {
-  return prefs[type] ?? NOTIFICATION_DELIVERY_DEFAULTS[type];
-}
-
-/** The kinds `prefs` mutes. */
-export function mutedNotificationTypes(prefs: NotificationDeliveryPrefs): readonly NotificationType[] {
-  return NOTIFICATION_TYPES.filter((type) => resolveNotificationDelivery(prefs, type) === "mute");
-}
-
 /** One stored notification as its recipient reads it — the closed `NotificationEvent` wire union paired with
  *  the durable inbox columns the client needs to render + page. A cross-boundary READ MODEL (it is what the
  *  `notifications.list` query returns AND what the multiplexed socket's `notifications` room frame nests, so
@@ -473,11 +459,6 @@ export interface PresenceSnapshot {
   readonly lastSeen: readonly PresenceLastSeen[];
 }
 
-export const presenceSnapshotSchema = z.strictObject({
-  onlineUserIds: z.array(brandedId("UserId")).readonly(),
-  lastSeen: z.array(z.strictObject({ userId: brandedId("UserId"), lastSeenAt: z.number() })).readonly(),
-}) satisfies z.ZodType<PresenceSnapshot>;
-
 /** The per-user presence shape transport derives from the live SSE connection ref-count. A read-model
  *  view, not an inbound wire schema — presence is never client-asserted (a spoofable heartbeat would be
  *  a prompt-composition attack), so there is deliberately no `presenceSchema` to parse a client claim into. */
@@ -488,7 +469,7 @@ export interface PresenceView {
 }
 
 /** Which half of the caller's inbox `notifications.list` pages. */
-const INBOX_STATES = ["active", "dismissed"] as const;
+export const INBOX_STATES = ["active", "dismissed"] as const;
 export type InboxState = (typeof INBOX_STATES)[number];
 
 /** Newest-first rows of one {@link InboxState}. */
@@ -505,21 +486,12 @@ export const listInboxResultSchema: z.ZodType<ListInboxResult> = z.strictObject(
   items: z.array(inboxViewSchema).readonly(),
   nextCursor: z.number().nullable(),
 });
-export const markAllReadResultSchema = z.strictObject({ markedCount: z.number() }) satisfies z.ZodType<MarkAllReadResult>;
 
 /** The producer-facing op a producer injects to deliver a notification — the one cross-feature edge. `emit`
  *  = `record` (the durable INSERT) + the after-commit per-user bus fan-out, durable-first (the INSERT
  *  happens before any fan-out, so the event is deliverable from the table alone). Composed at `entry/` from
  *  this domain's `record` + transport's bus. */
 export type EmitNotification = (event: NotificationEvent) => Promise<void>;
-
-export const listInboxInputSchema = z
-  .strictObject({
-    cursor: z.number().optional(),
-    state: z.enum(INBOX_STATES).optional(),
-    ...pageDirectionShape,
-  })
-  .optional();
 
 /** What the inbox asks chat about: the ids on ONE page of rows that carry a chat-owned decision. The op
  *  traffics in bare ids so neither domain spells the other's vocabulary. */
@@ -546,3 +518,15 @@ export type ResolveStandingAsks = (params: StandingAsksParams) => Promise<Standi
 /** Read one recipient's delivery choices. The choices live in the settings tier (`UserSettings.notifications`), so the
  *  inbox consumes them as an injected op and never imports the settings domain. */
 export type ResolveDeliveryPrefs = (recipientUserId: UserId) => Promise<NotificationDeliveryPrefs>;
+
+export const listInboxInputSchema = z
+  .strictObject({
+    cursor: z.number().optional(),
+    state: z.enum(INBOX_STATES).optional(),
+    ...pageDirectionShape,
+  })
+  .optional();
+
+/** The page ceiling of the durable notification replay the socket's `notifications` room reads (`replaySince`
+ *  clamps to it, and the stream source pages by it), so an internal caller can never pull an unbounded inbox. */
+export const NOTIFICATIONS_LIST_MAX_LIMIT = 100;

@@ -25,7 +25,6 @@
 // write attempt via the ordinary `stored_config_unreadable` refusal.
 
 import type { UserSettings } from "@orb/contracts/settings";
-import { userSettingsConfig } from "@orb/contracts/settings";
 import type { Db } from "@orb/db";
 import { assets, userSettings } from "@orb/db";
 import { assetUsedAs } from "@orb/db/query";
@@ -36,6 +35,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { UnreadableJsonText } from "@orb/kit/json";
 import { and, eq, inArray } from "drizzle-orm";
 import { isStoredConfigUnreadable, requireIntactStoredConfig, STORED_CONFIG_REFUSALS } from "#primitives/stored-config";
+import { userSettingsConfig } from "../codec/user-settings.ts";
 import { BACKGROUND_ASSET_KIND, pinnedBackgroundAssetIds } from "./queries.ts";
 
 /** The healed config: the current-selection pointer clears to "none" if it names a stale id; the library

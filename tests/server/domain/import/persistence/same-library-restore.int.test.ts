@@ -14,7 +14,6 @@ import { ownFunderOf } from "@orb/contracts/identity";
 import { CUSTOM_OPENAI_PROVIDER_ID, modelIdSchema, WIRE } from "@orb/contracts/inference";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import type { PortableImportOutcome } from "@orb/contracts/portability";
-import { exportCharacterPath } from "@orb/contracts/portability";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import {
   assets,
@@ -58,6 +57,7 @@ import {
 import { count, eq } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { vi } from "vitest";
+import { exportCharacterPath } from "#contracts/portability/routes.ts";
 
 const SOURCE_ID_CURSOR = 2 ** 29;
 const IMAGE_MODEL = modelIdSchema.parse("bridge-image-v1");

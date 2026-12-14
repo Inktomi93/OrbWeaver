@@ -2,9 +2,9 @@
 // The Waystone band's text names the stated temperature beside the sky. Production entry: the mounted `RpgRoomStory`
 // (the real header band), read from a corpus game whose sky is written through the hand-edit verb. Layer: CT, because
 // the subject is the rendered band text. Red: a band that prints the sky and leaves the temperature out.
-import { contextToggleLabel } from "@orb/client/lib";
+import { contextToggleLabel, DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { rpgWeatherTemperatureText } from "@orb/contracts/rpg";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, ROOM_PROCEDURES, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";

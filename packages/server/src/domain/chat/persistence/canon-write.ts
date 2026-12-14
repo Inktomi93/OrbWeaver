@@ -31,14 +31,11 @@ import type {
 import {
   DEFAULT_MESSAGE_KIND,
   MESSAGE_TEXT_MAX_CHARS,
-  modalitySplitOf,
   parseVariantMetadata,
   VARIANT_METADATA_RATE_LIMIT_KEY,
   VARIANT_METADATA_REASONING_REDACTED_KEY,
   variantRunFactsOf,
-  variantWordCutsOf,
 } from "@orb/contracts/chat";
-import { sameStandingRoles } from "@orb/contracts/identity";
 import type { CostDetails, NormalizedFinishReason, ProviderGenerationId, ProviderId, ResponseCache, TokenDetails } from "@orb/contracts/inference";
 import { costUsageOf, reasoningMarkOf, unpricedReasonOf } from "@orb/contracts/inference";
 import type { IntentEffortLevel, UserIntent } from "@orb/contracts/preset";
@@ -55,6 +52,8 @@ import { and, eq, exists, gte, inArray, isNull, lte, or, sql } from "drizzle-orm
 import type { ContinueRestorePlan, ContinueSnapshot } from "../contract/continuation.ts";
 import { CHAT_OP_CODES, ChatOperationError } from "../contract/errors.ts";
 import type { DeliveredCue } from "../contract/results.ts";
+import { sameStandingRoles } from "../substrate/index.ts";
+import { modalitySplitOf, variantWordCutsOf } from "../substrate/messages.ts";
 import { loadMaxMessageSeq } from "./queries.ts";
 
 /** Only the known first required-parent write may become a stale-source domain refusal. */

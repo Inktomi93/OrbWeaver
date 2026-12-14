@@ -8,7 +8,7 @@
 // No injection: the tool's description rides its wire declaration, the tool-use contribution's posture.
 
 import type { TeachingCollection, TeachingContext, TeachingContribution } from "@orb/contracts/chat";
-import { IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "@orb/contracts/imagery";
+import { IMAGERY_GENERATE_IMAGE_TOOL_NAME } from "./substrate/index.ts";
 
 /** Fold position: after automation's guidance (50), before the host's plugin tools (100). It emits no injection, so
  *  the value orders only the attach union. */

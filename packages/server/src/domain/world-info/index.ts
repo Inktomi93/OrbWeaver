@@ -16,6 +16,7 @@ export {
 export { createLinkCarriedBooks } from "./persistence/link-carried-books.ts";
 export { createWorldInfoRoomReach } from "./persistence/room-reach.ts";
 export { createWorldInfoService } from "./service.ts";
+export { worldEntryIdInputSchema } from "./substrate/schemas.ts";
 export { createLoadHostChatBookEntries } from "./verbs/attachments/load-host-chat-entries.ts";
 export { createExportWorldBook } from "./verbs/export.ts";
 export { createImportWorldBook } from "./verbs/import.ts";

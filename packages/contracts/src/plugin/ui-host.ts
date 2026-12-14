@@ -1,10 +1,11 @@
-// Scripted UI relay arguments exclude room identity; the mount supplies membership-checked scope.
-// Strip mode: these schemas also read plugin guest data, which can carry keys this release does not declare.
 import { z } from "zod";
 import { GLOBAL_VARIABLE_VALUE_MAX_BYTES, globalVariableKeySchema, withoutNul } from "../automation/index.ts";
 import type { UiProxyableHostFunction } from "./host-v1.ts";
 import { PLUGIN_KV_KEY_MAX_CHARS, PLUGIN_KV_VALUE_MAX_BYTES } from "./host-v1.ts";
 import { byteBoundedString } from "./ui.ts";
+
+// Scripted UI relay arguments exclude room identity; the mount supplies membership-checked scope.
+// Strip mode: these schemas also read plugin guest data, which can carry keys this release does not declare.
 
 /** The `data.reason` of every refusal `plugin.uiHostCall` answers as the caller's own mistake, one per way a call
  *  can be wrong. This is also the closed allowlist of codes a scripted surface's guest receives: its rejected
@@ -23,13 +24,6 @@ export const PLUGIN_UI_HOST_CALL_CODES = {
 } as const;
 export type PluginUiHostCallCode = (typeof PLUGIN_UI_HOST_CALL_CODES)[keyof typeof PLUGIN_UI_HOST_CALL_CODES];
 
-const PLUGIN_UI_HOST_CALL_CODE_SET: ReadonlySet<string> = new Set(Object.values(PLUGIN_UI_HOST_CALL_CODES));
-
-/** Whether a refusal reason is one a scripted surface's guest may receive. */
-export function isPluginUiHostCallCode(reason: string): reason is PluginUiHostCallCode {
-  return PLUGIN_UI_HOST_CALL_CODE_SET.has(reason);
-}
-
 /** The message of every scripted guest host call that fails with no allowlisted code, and of every server guest bridge
  *  operation that fails with no named refusal, under the name `Error`. It is one fixed sentence, so a fault's server
  *  text (a failed query's SQL and bound values), a not-found's id or any reason outside
@@ -40,9 +34,6 @@ export const PLUGIN_UI_HOST_CALL_FAILED = "plugin host: the call could not be co
 export type PluginUiGuestEvent =
   | { readonly type: "action"; readonly actionId: string }
   | { readonly type: "field"; readonly name: string; readonly value: string };
-
-/** The bounded transcript page accepted by the scripted UI relay. */
-export const PLUGIN_UI_CHAT_MESSAGES_LIMIT_MAX = 50;
 // Each schema is at least as strict as the column it reaches, so a refusal is the relay's coded answer and never the
 // table's CHECK error: `storage.kv` keys and values read the plugin table's caps, variables read the global plane's.
 
@@ -56,6 +47,9 @@ const variableValue = withoutNul(byteBoundedString(GLOBAL_VARIABLE_VALUE_MAX_BYT
 const noArgs = z.tuple([]);
 const oneKey = z.tuple([pluginKvKeySchema]);
 const oneVariable = z.tuple([globalVariableKeySchema]);
+
+/** The bounded transcript page accepted by the scripted UI relay. */
+export const PLUGIN_UI_CHAT_MESSAGES_LIMIT_MAX = 50;
 
 /** Positional arguments parsed by the authoritative UI relay before calling its installer-scoped bridge. */
 export const pluginUiHostArgsSchemas = {

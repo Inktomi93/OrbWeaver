@@ -6,7 +6,6 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import type { MessageView } from "@orb/contracts/chat";
 import { parseVariantMetadata, TURN_ABORTED_OP_CODE } from "@orb/contracts/chat";
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
-import { RPG_NO_CHANGES_TOOL } from "@orb/contracts/rpg";
 import { characterStats, dailyStats, messages, messageVariants, modelStats, ownerStats, statsCanonVersions } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
 import { sha256Hex } from "@orb/server/primitives/content-hash";
@@ -25,6 +24,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { seedRpgGameRows } from "@orb/testkit/node/rows";
 import { eq } from "drizzle-orm";
+import { RPG_NO_CHANGES_TOOL } from "#server/domain/rpg/substrate/extraction.ts";
 
 const REQUIRED_TOOL_CHOICE = '"tool_choice":"required"';
 const RETRY_RESULTS = {

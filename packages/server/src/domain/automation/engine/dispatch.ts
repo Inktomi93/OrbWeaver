@@ -34,7 +34,7 @@
 // re-enable it. A first-party contributor cannot vanish, which is why no other seam here needs this.
 
 import type { AutomationAction, AutomationCelEnv, AutomationCelPlanes, AutomationFireOutcome, AutomationRunOutcome, FireView } from "@orb/contracts/automation";
-import { AUTOMATION_CONSECUTIVE_ERROR_CEILING, automationActionsSchema } from "@orb/contracts/automation";
+import { AUTOMATION_CONSECUTIVE_ERROR_CEILING } from "@orb/contracts/automation";
 import { AUTOMATION_DEPTH_HARD_CAP } from "@orb/contracts/chat";
 import { AUTOMATION_NOTICE_MESSAGE_MAX } from "@orb/contracts/notifications";
 import type { AdmittedFunder, AutomationFireId, ChatId, UserId } from "@orb/kit/ids";
@@ -46,6 +46,7 @@ import { holdsChatHostAuthority, holdsOwnerAuthority } from "../guard.ts";
 import { commitReservedFire, finalizeReservedFire, insertFire, releaseFireReservation, reserveFireBudget } from "../persistence/fires.ts";
 import { disableRule, recordRuleError, stampRuleFired } from "../persistence/rules.ts";
 import { evaluatePredicate, ruleClock } from "../substrate/dry-run.ts";
+import { automationActionsSchema } from "../substrate/index.ts";
 import { notifyRuleTerminal } from "../substrate/rule-feed.ts";
 import { AUTOMATION_SUGGESTION_TTL_MS, invitesOnRefusal, summarizeRateRefusal } from "../substrate/suggestions.ts";
 import { checkBudget } from "./budget-gate.ts";

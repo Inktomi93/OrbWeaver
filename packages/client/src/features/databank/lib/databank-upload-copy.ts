@@ -6,7 +6,8 @@
 // A reason that is not an extraction code, or none at all, gets the general line.
 
 import type { ExtractionOpCode } from "@orb/contracts/extraction";
-import { EXTRACTION_OP_CODES, extractionOpCodeOf } from "@orb/contracts/extraction";
+import { EXTRACTION_OP_CODES } from "@orb/contracts/extraction";
+import { extractionOpCodeOf } from "./extraction.ts";
 
 /** For a refusal that carries no extraction code: an over-size body the server cut off, a failed destination, a network fault. */
 export const DOCUMENT_UPLOAD_GENERAL_FAILURE = "Couldn't add the document. Check the destination, file type and size, then try again.";

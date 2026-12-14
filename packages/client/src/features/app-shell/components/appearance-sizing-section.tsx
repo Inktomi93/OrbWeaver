@@ -9,7 +9,6 @@
 // which owns containment + focus.
 
 import type { AppearanceSettings } from "@orb/contracts/settings";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { pickKeys } from "@orb/kit/objects";
 import { Row, Section } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
@@ -18,6 +17,7 @@ import { ConfigTeachScope, QueryBoundary, SettingRow, SettingRowGroup } from "#c
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { AutosaveSession } from "#forms/editor";
 import { createAutosaveEntityForm, SectionSaveStatus } from "#forms/editor";
+import { DEFAULT_APPEARANCE_SETTINGS } from "#lib";
 import { configSettingLabel } from "#state";
 import { useUpdateSizing } from "../hooks/use-appearance-mutations.ts";
 import { useIsBelowShellContentFloor } from "../hooks/use-is-mobile-viewport.ts";

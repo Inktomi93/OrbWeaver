@@ -1,7 +1,6 @@
 // @subject packages/client/src/features/workloads/components/schedules-section.tsx
 // A member who holds no schedule reads the section's EmptyState; its New schedule action stays inside the phone column at 300% layout.
-import { testId } from "@orb/client/lib";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
+import { DEFAULT_APPEARANCE_SETTINGS, testId } from "@orb/client/lib";
 import { LAYOUT_SUBPIXEL_PX, setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";

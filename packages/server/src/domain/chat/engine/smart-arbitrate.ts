@@ -4,7 +4,6 @@
 // (`degraded:true` → the turn verb's warning, D41). An abort is `aborted:true`, never a degrade.
 
 import type { AssembleContext, SpeakerRef } from "@orb/contracts/chat";
-import { speakerKey } from "@orb/contracts/chat";
 import type { RolePresetParams } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
@@ -20,6 +19,7 @@ import type { ArbiterCandidate, SmartArbitrationResult, SpeakerArbiter, SpeakerC
 import type { NameWordsOp } from "../contract/assembly-macros.ts";
 import type { SideGenSend } from "../contract/side-gen.ts";
 import { isArbiterEligible } from "../substrate/participant-actor.ts";
+import { speakerKey } from "../substrate/participants.ts";
 import { addressedGroups, MAX_SMART_RESPONDERS, selectSpeakers } from "./select-speakers.ts";
 
 /** Each candidate's "who is this" line in the prompt. */

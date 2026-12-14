@@ -12,11 +12,12 @@
 // where the `ParticipantView` still exists, so no row shape a renderer can reach can duplicate one.
 
 import type { ChatIdentity, HandoffOffer, JoinHistoryVisibility, ParticipantView } from "@orb/contracts/chat";
-import { buildIdentityAvatarMaps, buildIdentityNameContext } from "@orb/contracts/chat";
+import { buildIdentityNameContext } from "@orb/contracts/chat";
 import { isHostRole } from "@orb/contracts/identity";
 import type { CharacterId, UserId } from "@orb/kit/ids";
 import { LAST_SEEN_STAMP_LEAD, leadStamp, timeLib } from "#lib";
 import { memberCharacterRowName } from "./members-names.ts";
+import { buildIdentityAvatarMaps } from "./producers.ts";
 
 /** A PEOPLE (human) row view — projected by {@link toPersonRows} from `ParticipantView`. */
 export interface MemberPersonRow {

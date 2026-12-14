@@ -21,7 +21,6 @@
 //   • stream-open is observed on the wire (`stream-tap.ts`: the room's `chatOpened` frame); orb has no
 //     `chat-stream-state` testid.
 
-import { GROUP_OUTPUT_LABELS } from "@orb/contracts/chat";
 import { isPlainObject } from "@orb/kit/guards";
 import type { ChatId, MessageId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -43,6 +42,7 @@ import {
   CHAT_SEND_NAME,
   chatRowActionsName,
 } from "#client/features/chat/lib/chat-surface-names.ts";
+import { GROUP_OUTPUT_LABELS } from "#client/features/chat/lib/metadata.ts";
 import { APP_READY_ATTR } from "#client/lib/app-ready-attribute.ts";
 import { CHAT_TITLE_FIELD_NAME } from "#client/lib/chat-rename-names.ts";
 import { CONTEXT_SHEET_BACK_NAME, LIST_PANEL_NOUN, panelEdgeName, sectionBackName } from "#client/lib/context-pane-names.ts";

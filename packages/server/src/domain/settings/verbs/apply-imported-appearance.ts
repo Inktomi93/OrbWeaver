@@ -21,9 +21,9 @@
 // "already set" is measured against the schema DEFAULT, not against absence.
 
 import type { ImportedAppearance, ImportedAppearanceOutcome, OwnedBackgroundHashes, UserSettings } from "@orb/contracts/settings";
-import { parseUserSettings } from "@orb/contracts/settings";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { UserId } from "@orb/kit/ids";
+import { parseUserSettings } from "../codec/user-settings.ts";
 import type { SettingsAssemblyContext, SettingsContext } from "../contract/service.ts";
 import { readUserSettings, writeUserConfig } from "../persistence/queries.ts";
 

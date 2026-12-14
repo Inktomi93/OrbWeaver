@@ -6,7 +6,6 @@
 
 import { TAG_LIBRARY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { TagLibraryImportResult } from "@orb/contracts/tag";
-import { TAG_REFUSAL_CODE } from "@orb/contracts/tag";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -16,6 +15,7 @@ import { parseTagLibrary } from "#domain/tag/codec";
 import { portableParseError } from "#primitives/serde/lib";
 import type { TagContext } from "../contract/service.ts";
 import { restoreOwnedTags } from "../persistence/queries.ts";
+import { TAG_REFUSAL_CODE } from "../substrate/index.ts";
 
 /** Parse tag-library bytes and merge them into the owner's namespace (idempotent, dedup by folded name). */
 export function createTagLibraryImport(input: DbAssemblyInput<TagContext>): (ownerId: UserId, bytes: Uint8Array) => Promise<TagLibraryImportResult> {

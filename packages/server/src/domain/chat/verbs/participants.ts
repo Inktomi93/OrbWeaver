@@ -32,16 +32,7 @@ import type {
   SetGroupConfigParams,
   SetSeatKnobsParams,
 } from "@orb/contracts/chat";
-import {
-  DEFAULT_GROUP_CONFIG,
-  groupConfigSchema,
-  handoffOfferSchema,
-  isAiDriven,
-  NO_HANDOFF_OFFER,
-  NO_HANDOFF_OFFER_CONTENTS,
-  roomOverridesSchema,
-  TALKATIVENESS_DEFAULT,
-} from "@orb/contracts/chat";
+import { DEFAULT_GROUP_CONFIG, groupConfigSchema, handoffOfferSchema, roomOverridesSchema, TALKATIVENESS_DEFAULT } from "@orb/contracts/chat";
 import type { ChatDocumentVisibility } from "@orb/contracts/databank";
 import { chatDocumentVisibilitySchema } from "@orb/contracts/databank";
 import type { Principal } from "@orb/contracts/identity";
@@ -112,7 +103,9 @@ import { viewerHoldsHost } from "../substrate/member-visibility.ts";
 import { resolveOwnedAsset } from "../substrate/owned-asset.ts";
 import { assertForcedCharacterMember, classifyParticipant } from "../substrate/participant-actor.ts";
 import { REMOVED_CHARACTER_LABEL } from "../substrate/participant-name.ts";
+import { isAiDriven } from "../substrate/participants.ts";
 import { regexAllowOf } from "../substrate/regex-tier.ts";
+import { NO_HANDOFF_OFFER, NO_HANDOFF_OFFER_CONTENTS } from "../substrate/roster.ts";
 import { assertSeatableCharacters } from "../substrate/seatable-characters.ts";
 import { appendRetainedChatRebaseDeltas, appendStatsDeltas, canonMessageDelta, seatChatDelta } from "../substrate/stats-delta.ts";
 

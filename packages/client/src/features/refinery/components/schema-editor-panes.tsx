@@ -6,7 +6,6 @@
 // like, so nothing here can lose a keystroke.
 
 import type { RefinerySchemaStage } from "@orb/contracts/refinery";
-import { REFINERY_SCHEMA_PLAN_FAILING, REFINERY_SCHEMA_PLAN_UNCHECKED_LINE, refinerySchemaAdvisoryOf, refinerySchemaPlanLine } from "@orb/contracts/refinery";
 import type { CharacterId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Card } from "@orb/ui/card";
@@ -19,6 +18,8 @@ import { testId } from "#lib";
 import { useRefinerySchemaPlan, useTestRefinerySchema } from "../hooks/use-refinery-schemas.ts";
 import { REFINERY_PICK_TEST_CARD_NAME, refineryTestOnCardLabel } from "../lib/refinery-names.ts";
 import type { buildRenderPlan } from "../lib/render-plan.ts";
+import { refinerySchemaAdvisoryOf } from "../lib/schema-advisory.ts";
+import { REFINERY_SCHEMA_PLAN_FAILING, REFINERY_SCHEMA_PLAN_UNCHECKED_LINE, refinerySchemaPlanLine } from "../lib/schema-plan.ts";
 import { CharacterDoor } from "./character-door.tsx";
 import { PayloadView } from "./payload-view.tsx";
 import { RefinerySentenceChip } from "./refinery-chip.tsx";

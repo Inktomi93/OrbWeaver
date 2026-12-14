@@ -4,8 +4,9 @@
 import type { UserId, WorkloadId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
+import { backfillPassResultSchema, memoryBackfillResultSchema } from "#chat";
 import { fsckReportSchema } from "../assets/index.ts";
-import { backfillPassResultSchema, memoryBackfillResultSchema, memoryBackfillWorkloadParams } from "../chat/backfill.ts";
+import { memoryBackfillWorkloadParams } from "../chat/backfill.ts";
 import { ingestRunResultSchema } from "../databank/index.ts";
 import { analyticsResultSchema, computeThemesWorkloadParams, findDuplicatesWorkloadParams } from "../discovery/index.ts";
 import { embedPassResultSchema } from "../embeddings/index.ts";
@@ -28,7 +29,6 @@ import {
   importStWorkloadParams,
   indexWorkloadParams,
   maintenanceWorkloadParams,
-  WORKLOAD_LIST_MAX_LIMIT,
 } from "./params.ts";
 import type { WorkloadResultByKind } from "./result.ts";
 import {
@@ -39,7 +39,7 @@ import {
   maintenanceResultSchema,
 } from "./result.ts";
 
-interface WorkloadRowBase {
+export interface WorkloadRowBase {
   readonly id: WorkloadId;
   readonly status: WorkloadStatus;
   readonly mode: WorkloadMode;
@@ -68,7 +68,7 @@ type WorkloadRow<K extends WorkloadKind> = WorkloadRowBase & {
 
 /** A row whose stored params no longer parse against its kind's contribution schema — readable + cancel/
  *  retry-able, never dispatchable (the params it would run on are exactly what is broken). */
-interface WorkloadPoisonRow extends WorkloadRowBase {
+export interface WorkloadPoisonRow extends WorkloadRowBase {
   readonly kind: WorkloadKind;
   readonly params: null;
   readonly result: unknown;
@@ -104,7 +104,7 @@ export const workloadRowBaseSchema = z.strictObject({
   createdAt: z.number(),
   updatedAt: z.number(),
 }) satisfies z.ZodType<WorkloadRowBase>;
-const workloadOutputShapes = {
+export const workloadOutputShapes = {
   index: { params: indexWorkloadParams.strict(), result: embedPassResultSchema },
   "distill-characters": { params: emptyWorkloadParams.strict(), result: analyticsResultSchema },
   "compute-themes": { params: computeThemesWorkloadParams.strict(), result: analyticsResultSchema },
@@ -133,10 +133,6 @@ const workloadOutputShapes = {
   "refine-score-sweep": { params: refineScoreSweepWorkloadParams.strict(), result: refineryScoreSweepResultSchema },
   "buddy-build": { params: buddyBuildWorkloadParams.strict(), result: buddyBuildResultSchema },
 } satisfies { [K in WorkloadKind]: { params: z.ZodType<WorkloadParamsByKind[K]>; result: z.ZodType<WorkloadResultByKind[K]> } };
-/** The canonical result validator for one stored workload kind. */
-export function workloadResultSchemaOf(kind: WorkloadKind): z.ZodType<WorkloadResultByKind[WorkloadKind]> {
-  return workloadOutputShapes[kind].result;
-}
 
 const workloadRunnableRowSchema = z.discriminatedUnion("kind", [
   workloadRowBaseSchema.extend({

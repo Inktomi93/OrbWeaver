@@ -1,8 +1,8 @@
 // A committed event fans under its seq; a dropped append fans with `seq: null` only when `fansWhenDropped` says so (D342).
 // Quiet mode never coalesces terminal or per-turn phase events.
 import type { LiveOnlyChatEventType } from "@orb/contracts/chat";
-import { fansWhenDropped } from "@orb/contracts/chat";
 import type { ChatPublication, ChatPublicationDeps } from "../contract/publication.ts";
+import { fansWhenDropped } from "./bus.ts";
 
 type AppendOutcome = Awaited<ReturnType<ChatPublicationDeps["bus"]["emit"] | ChatPublicationDeps["bus"]["emitAfterClaim"]>>;
 

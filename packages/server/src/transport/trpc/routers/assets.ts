@@ -6,17 +6,13 @@
 
 import {
   adoptAsBackgroundParamsSchema,
-  assetBlobRefSchema,
-  assetListItemSchema,
   galleryAddParamsSchema,
   galleryItemIdSchema,
-  galleryItemViewSchema,
   galleryListParamsSchema,
   listOwnedParamsSchema,
-  resolveBlobRefsParamsSchema,
-  resolveChatBlobRefsParamsSchema,
 } from "@orb/contracts/assets";
 import { z } from "zod";
+import { assetBlobRefSchema, assetListItemSchema, galleryItemViewSchema, resolveBlobRefsParamsSchema, resolveChatBlobRefsParamsSchema } from "#domain/assets";
 import { authedProcedure, t } from "../trpc.ts";
 
 export const assetsRouter = t.router({

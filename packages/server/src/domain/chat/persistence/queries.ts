@@ -33,15 +33,11 @@ import {
   handoffOfferSchema,
   JOIN_HISTORY_VISIBILITIES,
   macroFreezeRecordSchema,
-  modalitySplitOf,
-  NO_HANDOFF_OFFER,
   NO_HISTORY_FLOOR,
   parseVariantMetadata,
   providerExecutedItemSchema,
   requestIdsSchema,
   sentPromptSchema,
-  standaloneVariableDeltasSchema,
-  storedMacroSliceSchema,
   tokenLogprobSchema,
   toolCallRecordSchema,
   userMacroDrawsSchema,
@@ -49,7 +45,6 @@ import {
   VARIANT_METADATA_REASONING_REDACTED_KEY,
   variableDeltaSchema,
   variantRunFactsOf,
-  variantWordCutsOf,
 } from "@orb/contracts/chat";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
 import { HOST_ROLES } from "@orb/contracts/identity";
@@ -75,8 +70,11 @@ import { parseChatMetadata } from "../contract/metadata.ts";
 import type { ChatOwnerReads } from "../contract/owner-reads.ts";
 import type { DeliveredCue } from "../contract/results.ts";
 import type { ChatEventBounds } from "../contract/views.ts";
+import { storedMacroSliceSchema } from "../substrate/assemble.ts";
 import { historyFloorFollowsJoin } from "../substrate/auth/index.ts";
 import { continuationToolsAreUndone, signaturesForContent } from "../substrate/content-signatures.ts";
+import { modalitySplitOf, standaloneVariableDeltasSchema, variantWordCutsOf } from "../substrate/messages.ts";
+import { NO_HANDOFF_OFFER } from "../substrate/roster.ts";
 
 const LIMIT_ONE = 1;
 

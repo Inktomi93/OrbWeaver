@@ -1,6 +1,6 @@
-import { contentSpansToBlocks } from "@orb/contracts/chat";
 import { tokenizeContent } from "@orb/kit/content";
 import { expect, test } from "@orb/testkit/node";
+import { contentSpansToBlocks } from "#contracts/chat/content-blocks.ts";
 import { CONTENT_CLASS_POLICY } from "#contracts/chat/content-classes.ts";
 import { textRoom } from "../scenario-physical.ts";
 

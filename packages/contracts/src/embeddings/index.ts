@@ -216,12 +216,6 @@ export interface EmbedPassResult {
   readonly failedAssets?: readonly AssetId[] | undefined;
 }
 
-export const embedPassResultSchema = z.strictObject({
-  embedded: z.number(),
-  skipped: z.number(),
-  failedAssets: z.array(assetIdSchema).readonly().optional(),
-}) satisfies z.ZodType<EmbedPassResult>;
-
 export type { EmbeddingConnectionFacts } from "./connection.ts";
 export type { CountDocumentChunksParams, DocumentChunkStoreInput, OwnerChunkCountsParams, PruneDocumentChunksParams } from "./document-vectors.ts";
 export type {
@@ -248,5 +242,8 @@ export type {
 } from "./owner-ops.ts";
 export { INITIAL_TARGET_EPOCH } from "./owner-ops.ts";
 
-/** A stored image asset whose file is not a readable image. */
-export const ASSET_FILE_CORRUPT_OP_CODE = "asset_file_corrupt" as const;
+export const embedPassResultSchema = z.strictObject({
+  embedded: z.number(),
+  skipped: z.number(),
+  failedAssets: z.array(assetIdSchema).readonly().optional(),
+}) satisfies z.ZodType<EmbedPassResult>;

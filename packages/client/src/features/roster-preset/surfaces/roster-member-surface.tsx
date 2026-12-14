@@ -6,7 +6,6 @@
 // resends the stored members verbatim (the view carries them, knobs included).
 
 import type { RulePresetView } from "@orb/contracts/automation";
-import { rulePresetKnobBagToInputs } from "@orb/contracts/automation";
 import type { CharacterMemberSpec } from "@orb/contracts/chat";
 import { TALKATIVENESS_DEFAULT } from "@orb/contracts/chat";
 import type { RosterPresetView } from "@orb/contracts/roster-preset";
@@ -25,6 +24,7 @@ import { DIALOG_VERBS, savedLifeStamp, talkativenessReadout, timeLib, useFocusOn
 import { useUpdateRosterPreset } from "../hooks/use-roster-preset-mutations.ts";
 import { useRulePresetCatalogue } from "../hooks/use-saved-rosters.ts";
 import { useStartRoster } from "../hooks/use-start-roster.ts";
+import { rulePresetKnobBagToInputs } from "../lib/presets.ts";
 import { rosterRuleKnobGloss, rulesetLine } from "../lib/roster-copy.ts";
 import { ROSTER_DESCRIPTION_FIELD_NAME, ROSTER_NAME_FIELD_NAME } from "../lib/roster-names.ts";
 

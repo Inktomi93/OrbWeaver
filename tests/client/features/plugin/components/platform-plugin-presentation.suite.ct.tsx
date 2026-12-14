@@ -1,16 +1,8 @@
 import { spawn } from "node:child_process";
-import { MESSAGE_TOOLS_LABEL } from "@orb/client/lib";
+import { DEFAULT_APPEARANCE_SETTINGS, MESSAGE_TOOLS_LABEL } from "@orb/client/lib";
 import { CSRF_HEADER } from "@orb/contracts/identity";
-import {
-  PLUGIN_FRAME_ROUTE,
-  PLUGIN_HOST_VERSIONS,
-  PLUGIN_MAIN_ENTRY,
-  PLUGIN_UI_ENTRY,
-  PLUGIN_UI_ROUTE,
-  pluginManifestSchema,
-  resolvePluginBoundTiles,
-} from "@orb/contracts/plugin";
-import { DEFAULT_APPEARANCE_SETTINGS, DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
+import { PLUGIN_FRAME_ROUTE, PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_UI_ENTRY, PLUGIN_UI_ROUTE, pluginManifestSchema } from "@orb/contracts/plugin";
+import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import { resolvedLength, seedShellState } from "@orb/testkit/browser/spec";
 import { createShellAmbientReads, ROOM_PROCEDURES, routeTrpc, SECTION_PROCEDURES, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -27,6 +19,7 @@ import {
   pluginPermissionsLabel,
 } from "#client/features/plugin/lib/plugin-copy.ts";
 import { PLUGIN_MODEL_HEADING } from "#client/features/plugin/lib/plugin-model-copy.ts";
+import { resolvePluginBoundTiles } from "#client/features/plugin/lib/ui.ts";
 import { UNNAMED_LOG_NAME } from "#ui/primitives/log-viewer/log-viewer-names.ts";
 import type { PluginPresentationPageStory } from "../_ct-stories.tsx";
 import type { PluginConsentLayoutStory } from "./_consent-layout-stories.tsx";

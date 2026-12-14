@@ -10,13 +10,10 @@
 
 // Strip mode: these schemas also read plugin guest data, which can carry keys this release does not declare.
 import type { AssetId, Branded, CharacterId, ChatId, DocumentId, MessageId, SandboxWireId, WorldBookId, WorldEntryId } from "@orb/kit/ids";
-import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { VarOp } from "@orb/kit/macro";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { Clock } from "@orb/kit/time";
 import type { EntryPosition } from "@orb/kit/world-info";
-import { ENTRY_POSITIONS } from "@orb/kit/world-info";
-import { z } from "zod";
 import type { ChatTriggerType, DomainTriggerType, TriggerFact } from "#automation";
 import type { PromptTransformOutcome, PromptTransformPoint, VariablePrecondition, VariableWriteResult } from "#chat";
 import type { GenerateImageActionArgs } from "#imagery";
@@ -73,17 +70,6 @@ export interface PluginWorldEntryUpsert {
   readonly position?: EntryPosition;
 }
 
-/** {@link PluginWorldEntryUpsert} as the sandbox boundary reads it: guest data, parsed on both sides of the broker. */
-export const pluginWorldEntryUpsertSchema = z
-  .object({
-    bookId: typeIdSchema(ID_PREFIX.worldBook),
-    entryKey: z.string(),
-    keys: z.array(z.string()).readonly(),
-    contentTemplate: z.string(),
-    position: z.enum(ENTRY_POSITIONS).exactOptional(),
-  })
-  .strip() satisfies z.ZodType<PluginWorldEntryUpsert>;
-
 /** A REDUCED world-book projection (`worldInfo.listBooks`). The room's own lore books — those ATTACHED
  *  to the invocation chat, member-visible. `id` is what the guest passes back to `worldInfo.listEntries`. */
 export interface PluginWorldBookView {
@@ -107,13 +93,6 @@ export interface PluginWorldEntryView {
  *  loading after this long can no longer be answered by the continuation that set it loading. */
 export const PLUGIN_CONTINUATION_WINDOW_MS = 45_000;
 
-/** The most bytes one `assets.read` call returns. A bounded read of the installer's own
- *  CAS: the membrane already caps a serialized RESULT (`HOST_FN_RESULT_CAP_BYTES`), and base64 inflates ~4/3, so
- *  the byte ceiling here is the honest pre-encode bound — an asset over it is a typed refusal of the CALL, not a
- *  truncated read (a guest must not mistake a clipped image for the whole one). 1 MiB mirrors `net.fetch`'s
- *  response cap: the two "read external/own bytes into the guest" surfaces carry the same bound. */
-export const PLUGIN_ASSET_READ_MAX_BYTES = 1_048_576;
-
 /** What `assets.read` hands back for an asset in the INSTALLER's OWN CAS. Bytes as
  *  base64 (the membrane boundary is JSON-safe — a `Uint8Array` cannot cross it) + the mime + the pre-encode byte
  *  size. A foreign/absent asset is the leak-free `null` the read returns instead of this — indistinguishable, no
@@ -129,10 +108,6 @@ export interface PluginAssetView {
   readonly dataBase64: string | null;
 }
 
-/** The most results one `search.documents` call returns. A guest-supplied limit is clamped to this;
- *  an unbounded page is an unbounded read of the installer's corpus per call (the `listMessages` limit posture). */
-export const PLUGIN_SEARCH_RESULTS_MAX = 20;
-
 /** One ranked hit from `search.documents` (the first-party retrieval read). A REDUCED
  *  `DocumentChunkHit`: the document's id + name, the matched chunk's content (host-capped), and the relevance
  *  score. Chunk internals (chunkId/idx/contentHash) are withheld — a guest wants the text + provenance, not the
@@ -144,20 +119,11 @@ export interface PluginSearchHit {
   readonly score: number;
 }
 
-/** The most strings one `character.findCardData` call may name, and the most distinct stamps it answers with. An
- *  over-long list is refused rather than clipped: a clipped lookup would read as "not in the library". */
-export const PLUGIN_CARD_DATA_FIND_MAX = 64;
-
 /** One `character.findCardData` hit: a distinct stamp of this plugin's and one installer-owned character holding it. */
 export interface PluginCardDataMatch {
   readonly characterId: SandboxWireId<CharacterId>;
   readonly data: Record<string, unknown>;
 }
-
-/** The most images one `llm.quiet` call may attach. Four is the
- *  `generateImageActionArgsSchema` fan-out clamp read from the other direction — a caption pass looks at a
- *  handful of pictures, and an unbounded list is an unbounded read of the installer's CAS per call. */
-export const PLUGIN_QUIET_IMAGES_MAX = 4;
 
 /** The structured-output ask on `llm.quiet` (the xgrammar lever). `schema` is a RAW
  *  JSON Schema in the `LIFTABLE_JSON_SCHEMA` subset (`@orb/kit/json-schema`), the SAME untrusted-blob posture
@@ -182,23 +148,6 @@ export interface PluginQuietOptions {
    *  Vision-capable families attach them; text-only families ignore them. */
   readonly imageAssetIds?: readonly SandboxWireId<AssetId>[];
 }
-
-const pluginQuietSchemaSchema = z
-  .object({
-    name: z.string(),
-    description: z.string().exactOptional(),
-    schema: z.record(z.string(), z.unknown()),
-  })
-  .strip() satisfies z.ZodType<PluginQuietSchema>;
-
-/** {@link PluginQuietOptions} as the app process reads it from the broker. The image cap is here as well as in the
- *  membrane's projection: the membrane runs in the broker, so its clamp bounds a guest and never a broker. */
-export const pluginQuietOptionsSchema = z
-  .object({
-    schema: pluginQuietSchemaSchema.exactOptional(),
-    imageAssetIds: z.array(z.string()).max(PLUGIN_QUIET_IMAGES_MAX).readonly().exactOptional(),
-  })
-  .strip() satisfies z.ZodType<PluginQuietOptions>;
 
 // ── The surface ────────────────────────────────────────────────────────────────────────────────────────────
 export interface PluginHostV1 {
@@ -959,17 +908,6 @@ export const UI_PROXYABLE_HOST_FUNCTIONS = [
 
 /** One proxyable host-function reference — the `fn` field of `plugin.uiHostCall`. */
 export type UiProxyableHostFunction = (typeof UI_PROXYABLE_HOST_FUNCTIONS)[number];
-
-/** Is this client-supplied string a proxyable host function? The FIRST of the two re-gates
- *  (`fn ∈ UI_PROXYABLE`); the second is `HOST_FUNCTION_CAPABILITY[fn] ∈ the caller's own stored grant`. Both
- *  run server-side per call — the client's view of either set is display-only. */
-export function isUiProxyableHostFunction(fn: string): fn is UiProxyableHostFunction {
-  return (UI_PROXYABLE_HOST_FUNCTIONS as readonly string[]).includes(fn);
-}
-
-/** The entries one plugin may own in one book through `worldInfo.upsertEntry`. Counted over the plugin's own title
- *  namespace, so other plugins' and human entries never spend it; updating an owned entry is not growth. */
-export const PLUGIN_LORE_ENTRIES_PER_BOOK_MAX = 64;
 
 /** Per-field character ceiling before reduced canon, lore, search or event content enters a guest. */
 export const PLUGIN_READ_CONTENT_MAX_CHARS = 16_384;

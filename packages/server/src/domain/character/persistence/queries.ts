@@ -14,14 +14,7 @@ import type {
   SnapshotSummary,
   StoredCardBlob,
 } from "@orb/contracts/character";
-import {
-  cardDepthPromptSchema,
-  characterProvenanceOf,
-  characterSummarySchema,
-  greetingsColumnSchema,
-  refinerySignalsSchema,
-  storedCardBlobSchema,
-} from "@orb/contracts/character";
+import { cardDepthPromptSchema, characterSummarySchema, greetingsColumnSchema, refinerySignalsSchema, storedCardBlobSchema } from "@orb/contracts/character";
 import type { TagView } from "@orb/contracts/tag";
 import type { ThemeBackground } from "@orb/contracts/theme";
 import { canonicalBackgroundSource, themeBackgroundSchema, themeOverrideSchema } from "@orb/contracts/theme";
@@ -41,6 +34,7 @@ import { z } from "zod";
 import { addSpanEvent } from "#foundation/observability";
 import { AssetNotFoundError } from "../contract/errors.ts";
 import type { CharacterListFilter, StampImportIdentityParams } from "../contract/params.ts";
+import { characterProvenanceOf } from "../substrate/index.ts";
 
 const LIMIT_ONE = 1;
 

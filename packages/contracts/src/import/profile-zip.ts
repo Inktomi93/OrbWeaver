@@ -10,7 +10,7 @@ import { importRefusalSchema, importStartedSchema } from "./started.ts";
  * will not unpack, or a backup it cannot hand on: one a newer build wrote, or one with no format file whose names fit
  * a SillyTavern folder too.
  */
-const PROFILE_ZIP_REFUSALS = [
+export const PROFILE_ZIP_REFUSALS = [
   "empty",
   "truncated",
   "other-archive",
@@ -28,8 +28,8 @@ const PROFILE_ZIP_REFUSALS = [
 ] as const;
 export type ProfileZipRefusal = (typeof PROFILE_ZIP_REFUSALS)[number];
 
-/** A refusal's body: the reason the client keys its words on, and the server's own line naming what it met. */
-export const profileZipRefusalSchema = importRefusalSchema.extend({ reason: z.enum(PROFILE_ZIP_REFUSALS) });
-
 /** A started profile zip import: its workload and, for a dry run, the personas whose answers it was judged under. */
 export const profileZipStartedSchema = importStartedSchema.extend(personaCollisionReviewSchema.shape);
+
+/** A refusal's body: the reason the client keys its words on, and the server's own line naming what it met. */
+export const profileZipRefusalSchema = importRefusalSchema.extend({ reason: z.enum(PROFILE_ZIP_REFUSALS) });

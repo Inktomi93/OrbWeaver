@@ -4,10 +4,9 @@
 import { trimEndWhile } from "@orb/kit/strings";
 import { z } from "zod";
 import { PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_DIRECTORIES, PORTABLE_EXPORT_REPORT_FILE } from "../portability/index.ts";
-import { encodePersonaCollisionChoices, PERSONA_COLLISION_CHOICES, PERSONA_COLLISION_FIELD } from "./persona-collision.ts";
 
 export type { CardImportResult, FailedCard, FailedCardReason, ImportedCard } from "./card-result.ts";
-export { CARD_REFUSAL_CODE, CARD_REFUSAL_CODES, cardImportResultSchema, FAILED_CARD_REASONS, IMPORT_REFUSAL_CODE } from "./card-result.ts";
+export { CARD_REFUSAL_CODES, cardImportResultSchema, FAILED_CARD_REASONS } from "./card-result.ts";
 export type { ChatImportResult } from "./chat-result.ts";
 export { chatImportResultSchema } from "./chat-result.ts";
 export type { ImportFieldNote } from "./field-note.ts";
@@ -17,8 +16,6 @@ export { cardLorebookRestoreResultSchema } from "./lorebook-restore.ts";
 export type { PersonaCollision, PersonaCollisionChoice, PersonaCollisionChoices, PersonaDifference } from "./persona-collision.ts";
 export {
   DEFAULT_PERSONA_COLLISION_CHOICE,
-  decodePersonaCollisionChoices,
-  encodePersonaCollisionChoices,
   PERSONA_COLLISION_FIELD,
   personaCollisionChoiceFor,
   personaCollisionChoicesSchema,
@@ -41,21 +38,18 @@ export {
   IMPORT_PREVIEW_TEXT_MAX,
   importPreviewListOf,
   importPreviewSchema,
-  mergeImportPreviews,
 } from "./preview.ts";
 export type { ProfileZipRefusal } from "./profile-zip.ts";
-export { profileZipRefusalSchema, profileZipStartedSchema } from "./profile-zip.ts";
+export { profileZipStartedSchema } from "./profile-zip.ts";
 export type { ImportRunFailure } from "./run-failure.ts";
-export { IMPORT_BACKUP_NEWER, IMPORT_BACKUP_UNREADABLE, IMPORT_STORAGE_FAILED, importRunFailureOf } from "./run-failure.ts";
+export { IMPORT_BACKUP_NEWER, IMPORT_BACKUP_UNREADABLE, IMPORT_STORAGE_FAILED } from "./run-failure.ts";
 export type { StExportFile, StExportLeft, StExportLeftReason, StExportReport, StImportDoor } from "./st-export.ts";
 export {
   ST_EXPORT_DOORS,
   ST_EXPORT_DRY_RUN_QUERY,
   ST_EXPORT_FORMAT,
   ST_EXPORT_PROFILE_DIR,
-  ST_EXPORT_REPORT_FILE,
   stExportReportSchema,
-  stProfileExportPath,
 } from "./st-export.ts";
 export type { ImportRefusal, ImportStarted } from "./started.ts";
 export { importRefusalSchema, importStartedSchema } from "./started.ts";
@@ -64,28 +58,11 @@ export { importRefusalSchema, importStartedSchema } from "./started.ts";
  *  named `<stem> (OpenAI)`, so a SillyTavern `Default` never merges onto an owner's own `Default`. */
 export const ST_CHAT_PRESET_FAMILY = "OpenAI";
 
-/** The name a SillyTavern chat-completion preset saved as `<stem>.json` lands under. */
-export function stChatPresetName(stem: string): string {
-  return `${stem} (${ST_CHAT_PRESET_FAMILY})`;
-}
-
-/** The file stem SillyTavern names a preset by, for a preset named here: the qualifier comes off again. */
-export function stChatPresetStem(name: string): string {
-  const qualifier = ` (${ST_CHAT_PRESET_FAMILY})`;
-  return name.endsWith(qualifier) ? name.slice(0, -qualifier.length) : name;
-}
-
 /** The ST per-profile credentials file. Never uploaded, never staged, never imported. */
 export const ST_SECRETS_FILE = "secrets.json";
 
 /** The ST per-profile settings file — the one ST marker a profile always carries. */
 export const ST_SETTINGS_FILE = "settings.json";
-
-/** The file the server writes last into a staged tree, naming every staged file's hash. An upload may not claim it. */
-export const STAGED_MANIFEST_FILE = ".orb-staged-manifest.json";
-
-/** Why a run refuses an upload staged with no recorded digest: it cannot tell the bytes are what the server wrote. */
-export const STAGED_UPLOAD_OUTDATED = "This upload was staged before the server recorded its contents. Upload it again.";
 
 // The top-level profile entries the importer reads. Every other entry is reported, not imported.
 const ST_PROFILE_HANDLED_ENTRIES = [
@@ -111,15 +88,8 @@ const ST_USER_PLANES = ["files", "images"] as const;
 
 export type StUserPlane = (typeof ST_USER_PLANES)[number];
 
-/** The `user/` plane holding the Data Bank's files, each already converted to text by SillyTavern. */
-export const ST_DATABANK_PLANE = "files" satisfies StUserPlane;
-
-/** The `user/` plane holding one gallery folder per character. */
-export const ST_GALLERY_PLANE = "images" satisfies StUserPlane;
-
 const TEXT_COMPLETION_TEMPLATES = "text-completion templates, which Orbweaver does not use";
 const TEXT_COMPLETION_PRESETS = "text-completion presets, which Orbweaver does not use";
-const TEXT_COMPLETION_LIVE = "the live text-completion preset, which Orbweaver does not use";
 
 /** Why each unhandled top-level profile plane has no importer. A directory name ends in `/`. A plane absent
  *  here renders bare in the report, so a new ST plane shows up instead of vanishing. */
@@ -144,36 +114,6 @@ export const ST_PROFILE_UNHANDLED_REASONS: ReadonlyMap<string, string> = new Map
   ["stats.json", "usage statistics, which Orbweaver counts itself"],
   ["content.log", "SillyTavern's log file"],
   ["image-metadata.json", "thumbnail details for images, which Orbweaver works out itself"],
-]);
-
-/** Why each unhandled `settings.json` section has no importer (ST snake_case section names). */
-export const ST_SETTINGS_UNHANDLED_REASONS: ReadonlyMap<string, string> = new Map([
-  ["textgenerationwebui_settings", TEXT_COMPLETION_LIVE],
-  ["nai_settings", TEXT_COMPLETION_LIVE],
-  ["kai_settings", TEXT_COMPLETION_LIVE],
-  [
-    "world_info_settings",
-    "global world-info activation knobs have no orb home; the per-character charLore bindings ARE read (see the world name-link section) and per-book WI is imported",
-  ],
-  ["horde_settings", "Horde backend config — no import canon"],
-  [
-    "extension_settings",
-    "extension state — READ for regex (global scripts import; see the regex section; regex_presets/character_allowed_regex have no orb counterpart) and READ for the Data Bank index (attachments, character_attachments, disabled_attachments) and the gallery folder overrides (gallery.folders), whose files import; the rest is out of scope",
-  ],
-  ["background", "which background was SELECTED — selection state; the background IMAGES themselves import"],
-  ["proxies", "connection proxy config — no import canon"],
-  ["selected_proxy", "selected proxy — no import canon"],
-  ["firstRun", "ST first-run flag — install state, not canon"],
-  ["accountStorage", "ST per-account browser-storage mirror — session state, not canon"],
-  ["currentVersion", "the ST version stamp that wrote this profile — provenance, nothing to import"],
-  ["username", "the ST account's own display name — orb identity is per-install (personas ARE imported)"],
-  ["active_character", "which character was open when ST last saved — selection state, not canon"],
-  ["active_group", "which group was open when ST last saved — selection state (the GROUPS themselves import)"],
-  ["user_avatar", "which persona avatar was selected — selection state (the personas + avatars themselves import)"],
-  ["amount_gen", "legacy top-level response length — superseded by the per-family preset blobs"],
-  ["max_context", "legacy top-level context size — superseded by the per-family preset blobs"],
-  ["main_api", "which backend ST was pointed at — orb connections are configured per-install, never imported"],
-  ["swipes", "the swipes-enabled UI toggle — a client preference; the swipe DATA itself imports with each chat"],
 ]);
 
 /** The reason a top-level profile entry is not imported, or null when the importer reads it. `name` is the
@@ -334,7 +274,7 @@ export function sniffTreeLayout(paths: readonly string[], nativeDirs: ReadonlySe
 }
 
 // The layouts a client may declare for one upload batch of a folder it split across several uploads.
-const TREE_LAYOUT_DECLARATIONS = ["orb"] as const;
+export const TREE_LAYOUT_DECLARATIONS = ["orb"] as const;
 export const treeLayoutDeclarationSchema = z.enum(TREE_LAYOUT_DECLARATIONS);
 export type TreeLayoutDeclaration = z.infer<typeof treeLayoutDeclarationSchema>;
 
@@ -348,76 +288,10 @@ export const TREE_LAYOUT_FIELD = "layout";
 export const TREE_DRY_RUN_FIELD = "dryRun";
 export const TREE_DRY_RUN_VALUE = "true";
 
-// RFC 2046 caps a multipart boundary at 70 characters. A delimiter line is `--`, the boundary and CRLF; the
-// close delimiter adds a trailing `--`.
-const MULTIPART_BOUNDARY_MAX_CHARS = 70;
-const DASHES = "--";
-const CRLF_BYTES = "\r\n".length;
-const MULTIPART_DELIMITER_BYTES = DASHES.length + MULTIPART_BOUNDARY_MAX_CHARS + CRLF_BYTES;
-const MULTIPART_CLOSE_BYTES = MULTIPART_DELIMITER_BYTES + DASHES.length;
-// Form encoding percent-escapes `"`, CR and LF in a name or filename and turns a lone line break in a value
-// into CRLF; no UTF-16 unit takes more than three UTF-8 bytes. No unit therefore encodes to more than three.
-const ENCODED_BYTES_PER_UNIT = 3;
-const DISPOSITION_HEADER = 'Content-Disposition: form-data; name=""';
-const FILENAME_PARAMETER = '; filename=""';
-const CONTENT_TYPE_HEADER = "Content-Type: ";
-// The part type a browser sends for a file it has no type for.
-const UNTYPED_FILE_PART_TYPE = "application/octet-stream";
-
-function encodedBytes(text: string): number {
-  return ENCODED_BYTES_PER_UNIT * text.length;
-}
-
-// The delimiter line, the headers, the blank line and the CRLF after the value.
-function partFramingBytes(name: string, file: TreeUploadPart | null): number {
-  const disposition = DISPOSITION_HEADER.length + encodedBytes(name) + (file === null ? 0 : FILENAME_PARAMETER.length + encodedBytes(file.path)) + CRLF_BYTES;
-  const type = file === null ? 0 : CONTENT_TYPE_HEADER.length + encodedBytes(file.type === "" ? UNTYPED_FILE_PART_TYPE : file.type) + CRLF_BYTES;
-  return MULTIPART_DELIMITER_BYTES + disposition + type + CRLF_BYTES + CRLF_BYTES;
-}
-
 /** One file a tree upload sends: its relative path, which is the part filename, and its browser-assigned type. */
 export interface TreeUploadPart {
   readonly path: string;
   readonly type: string;
-}
-
-/**
- * An upper bound on the bytes one file part adds to a tree upload's multipart body beside the file's own bytes.
- * The served tree cap limits the whole body, so a planner charges every file it packs this much on top of its size.
- */
-export function treeUploadPartFramingBytes(part: TreeUploadPart): number {
-  return partFramingBytes(TREE_FILE_FIELD, part);
-}
-
-/**
- * An upper bound on the bytes every tree upload's multipart body carries whatever files it holds: a layout
- * declaration, the dry-run field, any choice for each persona collision, and the close delimiter. A planner reserves this once per upload.
- */
-export function treeUploadFixedFramingBytes(personaCollisionKeys: readonly string[]): number {
-  const layout = Math.max(...TREE_LAYOUT_DECLARATIONS.map((value) => partFramingBytes(TREE_LAYOUT_FIELD, null) + encodedBytes(value)));
-  const longestChoice = PERSONA_COLLISION_CHOICES.reduce((longest, value) => (value.length > longest.length ? value : longest));
-  const collisions = personaCollisionKeys.reduce(
-    (sum, key) => sum + partFramingBytes(PERSONA_COLLISION_FIELD, null) + encodedBytes(encodePersonaCollisionChoices({ [key]: longestChoice })[0] ?? ""),
-    0,
-  );
-  const dryRun = partFramingBytes(TREE_DRY_RUN_FIELD, null) + encodedBytes(TREE_DRY_RUN_VALUE);
-  return layout + dryRun + collisions + MULTIPART_CLOSE_BYTES;
-}
-
-/** The single leading path segment every path shares (the browser's picked-folder wrapper), or null when they share
- *  none. The client plan and the server door both strip it, so the layout sniff and staging see the folder's contents. */
-export function commonWrapper(paths: readonly string[]): string | null {
-  const [first] = paths;
-  if (first === undefined) {
-    return null;
-  }
-  const slash = first.indexOf("/");
-  if (slash === -1) {
-    return null;
-  }
-  const wrapper = first.slice(0, slash);
-  const prefix = `${wrapper}/`;
-  return paths.every((p) => p.startsWith(prefix)) ? wrapper : null;
 }
 
 /**
@@ -449,3 +323,9 @@ export function admitTreeBatch(
 function sortedTop(shape: TreeShape): string[] {
   return [...shape.topDirs, ...shape.topFiles].sort((a, b) => a.localeCompare(b));
 }
+
+export { encodePersonaCollisionChoices, PERSONA_COLLISION_CHOICES, personaCollisionChoiceSchema } from "./persona-collision.ts";
+export { mergeImportPreviews } from "./preview.ts";
+export { profileZipRefusalSchema } from "./profile-zip.ts";
+export { IMPORT_RUN_FAILURES } from "./run-failure.ts";
+export { stProfileExportPath } from "./st-export.ts";

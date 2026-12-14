@@ -5,7 +5,7 @@
 // @subject packages/server/src/transport/trpc/error-mapping.ts
 // @subject packages/server/src/transport/trpc/trpc.ts
 
-import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY, UNCOMPOSABLE_FAILURE_REASON } from "@orb/contracts/chat";
+import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
 import type { ServerFactFix } from "@orb/contracts/inference";
 import { IMAGE_REFUSAL_DETAIL_KEY, SERVER_FACT_DETAIL_KEYS, serverFactOf, UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
 import { ownText, ProviderError } from "@orb/inference";
@@ -13,6 +13,7 @@ import { HTTP_STATUS } from "@orb/kit/http-status";
 import { appRouter, classifyDomainError } from "@orb/server/transport/trpc";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { UNCOMPOSABLE_FAILURE_REASON } from "#contracts/chat/bus.ts";
 
 const RESETS_AT = 1_900_000_000_000;
 // tRPC's JSON-RPC code for TOO_MANY_REQUESTS and its HTTP status, the numbers the error shape carries.

@@ -2,9 +2,9 @@
 // joins (`viewerGalleryCharacter`). A viewer who owns no character in the room gets no door, because that
 // gallery would be someone else's. The composer's menu and `/gallery` share it.
 
-import { viewerGalleryCharacter } from "@orb/contracts/chat";
 import type { ChatId } from "@orb/kit/ids";
 import { roomRosterOptions, useGatedQuery, useTRPC } from "#data";
+import { viewerGalleryCharacter } from "#lib";
 import { openCharacterGallery } from "#state";
 
 /** The opener for the gallery a viewer can open from `chatId`, or `null` when the viewer owns no character there

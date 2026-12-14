@@ -19,7 +19,7 @@ import type {
   WorkloadRunContext,
   WorkloadRunnableRow,
 } from "@orb/contracts/workloads";
-import { WORKLOAD_RESULT_INVALID, WORKLOAD_RESULT_INVALID_REASON, workloadResultSchemaOf } from "@orb/contracts/workloads";
+import { WORKLOAD_RESULT_INVALID } from "@orb/contracts/workloads";
 import { toError } from "@orb/kit/error-message";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { AdmittedFunder, UserId, WorkloadId } from "@orb/kit/ids";
@@ -28,7 +28,9 @@ import type { WorkloadContribution } from "../contract/contribution.ts";
 import type { WorkloadRunnerDeps } from "../contract/service.ts";
 import type { StoredWorkloadResult, WorkloadClaim } from "../contract/workload-row.ts";
 import { deleteTerminalTransientWorkloads, heartbeat, loadWorkloadStatus, markStarted, markTerminal } from "../persistence/queries.ts";
+import { WORKLOAD_RESULT_INVALID_REASON } from "../substrate/admission.ts";
 import { admitRunFunder, assertRunAuthority, releaseUnrun, resolveTransient, runAccount } from "../substrate/params.ts";
+import { workloadResultSchemaOf } from "../substrate/views.ts";
 
 // Synthetic acting user for a scheduler/system-triggered row (`ownerId === null`); not a real `users` row.
 const SYSTEM_OWNER_ID = userIdSchema.parse("system");

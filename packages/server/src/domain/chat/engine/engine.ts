@@ -39,7 +39,6 @@ import {
   DEFAULT_MESSAGE_KIND,
   EMPTY_GENERATION_CAUSE,
   HIDDEN_TAG_BROKEN_CODE,
-  INLINE_REPLY_ORIGIN,
   OUTPUT_CAP_REACH,
   settingsAdjustedOf,
   VARIANT_METADATA_OUTPUT_CAP_KEY,
@@ -130,6 +129,7 @@ import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { isCoveredByCompaction } from "../substrate/compaction-coverage.ts";
 import { continuedSignatureMetadata } from "../substrate/content-signatures.ts";
 import { projectInlineReplyImages } from "../substrate/inline-reply-images.ts";
+import { INLINE_REPLY_ORIGIN } from "../substrate/messages.ts";
 import { projectRpgTranscript } from "../substrate/rpg-transcript.ts";
 import { foldChain } from "../substrate/runtime-variables.ts";
 import { appendStatsDeltas, assistantTurnDelta, canonMessageDelta, canonRowOf, swipeVariantDelta } from "../substrate/stats-delta.ts";

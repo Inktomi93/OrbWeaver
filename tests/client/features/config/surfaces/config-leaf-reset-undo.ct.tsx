@@ -1,5 +1,5 @@
+import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/client/lib";
 import { configSettingLabel } from "@orb/client/state";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import type { SettingsCompositionStory } from "@orb/testkit/browser";
 import { holdServed, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";

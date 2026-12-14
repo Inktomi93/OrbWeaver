@@ -61,7 +61,6 @@ import {
   CHAT_MESSAGE_LIST_MAX_LIMIT,
   DEFAULT_GROUP_CONFIG,
   NO_HISTORY_FLOOR,
-  projectViewForMember,
   REGEX_VIEWER_SOURCE,
   resolveHostDisplayScripts,
   resolveNarratorRenderPolicy,
@@ -81,7 +80,7 @@ import {
   TEMPLATE_DEFS,
 } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
-import { composeProse, isPresetProseSlotId, resolveProseText } from "@orb/contracts/prose";
+import { isPresetProseSlotId, resolveProseText } from "@orb/contracts/prose";
 import { isRpgEngaged } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
 import type { ChatSendAsk, ChatTurnAsk, Resolved, TurnAsk, TurnRoute, TurnSystemRows } from "@orb/inference";
@@ -164,6 +163,8 @@ import { toChatDetail } from "../substrate/chat-detail.ts";
 import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { isCoveredByCompaction } from "../substrate/compaction-coverage.ts";
 import { cueReplayFor } from "../substrate/cue-replay.ts";
+import { composeProse } from "../substrate/index.ts";
+import { projectViewForMember } from "../substrate/member-projection.ts";
 import { scrubChatEventReplayForMember, stripMemberCardForViewer, viewerReadsHidden } from "../substrate/member-visibility.ts";
 import { classifyParticipant } from "../substrate/participant-actor.ts";
 import { hostUserIdOf } from "../substrate/participants-host.ts";

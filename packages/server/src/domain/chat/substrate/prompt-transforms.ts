@@ -17,11 +17,12 @@ import type {
   PromptTransformPoint,
   PromptTransformResult,
 } from "@orb/contracts/chat";
-import { DEADLINE_ABORT_REASON, PROMPT_TRANSFORM_ABORT_REASON_MAX } from "@orb/contracts/chat";
+import { DEADLINE_ABORT_REASON } from "@orb/contracts/chat";
 import type { ScheduleOp } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import type { PromptTransformRegistry } from "../contract/context.ts";
+import { PROMPT_TRANSFORM_ABORT_REASON_MAX } from "./bus.ts";
 
 /** The per-call deadline FLOOR each transform apply is bounded by (a LEAN — the plugin bridge is async by
  *  nature). A transform that outruns it is SKIPPED (the draft passes through unchanged). Now the born-in-DB

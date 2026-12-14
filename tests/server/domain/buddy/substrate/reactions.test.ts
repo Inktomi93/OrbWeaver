@@ -5,19 +5,11 @@
 // pack's lines join, and the same event key always picks the same line.
 
 import type { BuddyEvent, BuddyMood, BuddyPet, BuddyStat, BuddyStats } from "@orb/contracts/buddy";
-import {
-  BUDDY_EVENT_DEFS,
-  BUDDY_EVENTS,
-  BUDDY_MOODS,
-  BUDDY_OWN_PET_PACK,
-  BUDDY_PET_DEFAULT,
-  BUDDY_REACTION_LINE_MAX,
-  BUDDY_STATS,
-  buddyPackLines,
-} from "@orb/contracts/buddy";
+import { BUDDY_EVENT_DEFS, BUDDY_EVENTS, BUDDY_MOODS, BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_REACTION_LINE_MAX, BUDDY_STATS } from "@orb/contracts/buddy";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { SeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { buddyPackLines } from "#server/domain/buddy/substrate/index.ts";
 import { HELD_LINES, REACTION_LINES } from "#server/domain/buddy/substrate/reaction-pools.ts";
 import { poolLine, reactionPool } from "#server/domain/buddy/substrate/reactions.ts";
 

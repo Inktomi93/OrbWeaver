@@ -33,7 +33,3 @@ export const CONFIG_GROUP_IDS = [
   "buddy",
 ] as const;
 export type ConfigGroupId = (typeof CONFIG_GROUP_IDS)[number];
-
-export function isConfigGroupId(v: unknown): v is ConfigGroupId {
-  return typeof v === "string" && (CONFIG_GROUP_IDS as readonly string[]).includes(v);
-}

@@ -143,11 +143,6 @@ export interface RpgStateToolSchemas {
 // SAME `extractionToStateDelta` fold the structured arm uses. Symmetric with it (tools vs schema; same
 // delta). `roll_dice` is EXCLUDED (zero-state — the ToolCallRecord is the canon stamp, never a snapshot).
 
-/** The escape tool a tool round always offers: the model calls it (and NOTHING else) when the latest beat
- *  changed nothing trackable — so `tool_choice:"required"` never fabricates a fake write on a quiet exchange.
- *  The fold treats it as a no-op (contributes no plane to the extraction). */
-export const RPG_NO_CHANGES_TOOL = "no_changes";
-
 /** One parsed tool call off the round's `ChatResult.toolCalls`: the tool name + its raw JSON args string. */
 export interface RpgToolCall {
   readonly name: string;

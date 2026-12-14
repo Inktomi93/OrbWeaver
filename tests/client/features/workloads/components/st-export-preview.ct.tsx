@@ -2,13 +2,12 @@
 // out as the import preview is, naming the SillyTavern door each kind goes through and every row that stays here; the
 // download appears only beside a preview that read, and fetches the zip the preview described.
 
-import { RETRY_NAME } from "@orb/client/lib";
+import { DEFAULT_APPEARANCE_SETTINGS, RETRY_NAME } from "@orb/client/lib";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { ST_EXPORT_PROFILE_DIR, ST_SETTINGS_FILE, stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { SettingsCompositionStory } from "@orb/testkit/browser";
 import { resolvedLength } from "@orb/testkit/browser/spec";

@@ -30,7 +30,7 @@
 // and not a special case here.
 
 import type { AutomationAction, AutomationVariableScope, QuickReplyMode } from "@orb/contracts/automation";
-import { AUTOMATION_VARIABLE_VALUE_MAX, isConfirmFirstArm } from "@orb/contracts/automation";
+import { AUTOMATION_VARIABLE_VALUE_MAX } from "@orb/contracts/automation";
 import type { GeneratePicturePrompt } from "@orb/contracts/imagery";
 import { AUTOMATION_NOTICE_MESSAGE_MAX } from "@orb/contracts/notifications";
 import type { ProseOverrides } from "@orb/contracts/prose";
@@ -44,6 +44,7 @@ import { GlobalVariableInvalidError } from "../contract/errors.ts";
 import type { ArmDispatch, ArmExecutorDeps, ArmOutcome, DispatchFrame, StashedArm } from "../contract/ops.ts";
 import { resolveNotificationRecipients } from "../persistence/notification-recipients.ts";
 import { deleteGlobalVariable, selectGlobalVariable, upsertGlobalVariable } from "../persistence/queries.ts";
+import { isConfirmFirstArm } from "../substrate/index.ts";
 import { renderArmTemplate } from "../substrate/macro-render.ts";
 import { AUTOMATION_SUGGESTION_TTL_MS, summarizeSuggestibleArm } from "../substrate/suggestions.ts";
 import { runRunAnalysis } from "./analysis-arm.ts";

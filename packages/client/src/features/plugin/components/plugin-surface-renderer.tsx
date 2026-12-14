@@ -28,13 +28,7 @@
 
 import { blobUrl } from "@orb/contracts/assets";
 import type { PluginButtonNode, PluginSurfaceAnchor, PluginSurfaceNode } from "@orb/contracts/plugin";
-import {
-  PLUGIN_ANCHOR_PRIMARY_ALLOWED,
-  PLUGIN_SPEC_MAX_DEPTH,
-  pluginSurfaceSpecSchema,
-  resolvePluginNodeShown,
-  resolvePluginPrimaryButton,
-} from "@orb/contracts/plugin";
+import { PLUGIN_SPEC_MAX_DEPTH, pluginSurfaceSpecSchema } from "@orb/contracts/plugin";
 import type { AssetId, ChatId, PluginId } from "@orb/kit/ids";
 import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
@@ -45,6 +39,7 @@ import { CONSOLE_STYLES, rethrowUnlessTrpcFailure } from "#lib";
 import { useInvokeUiAction } from "../lib/plugin-mutations.ts";
 import { collectDefaults, collectImageAssetIds, specNamesBundleAsset } from "../lib/plugin-surface-bindings.ts";
 import { applyPluginUiOutcome } from "../lib/plugin-ui-outcome.ts";
+import { PLUGIN_ANCHOR_PRIMARY_ALLOWED, resolvePluginNodeShown, resolvePluginPrimaryButton } from "../lib/ui.ts";
 import { MasterDetail, SurfaceSearchBar } from "./plugin-browse-nodes.tsx";
 import { SurfaceLeaf } from "./plugin-leaf-nodes.tsx";
 

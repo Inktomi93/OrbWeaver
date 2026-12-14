@@ -26,7 +26,7 @@ import type {
   RegexScriptRefusal,
   RegexScriptRow,
 } from "@orb/contracts/regex";
-import { REGEX_SCRIPT_UNPARSEABLE_OP_CODE, toRegexScriptCardWire } from "@orb/contracts/regex";
+import { toRegexScriptCardWire } from "@orb/contracts/regex";
 import { characterRegexScripts, characters, globalRegexScripts, presetRegexScripts, regexScripts } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import { batchMany } from "@orb/db/query";
@@ -42,6 +42,7 @@ import type { CardLiftPlan, SplitScript } from "../contract/dedup.ts";
 import { REGEX_FIND_TOO_COSTLY } from "../contract/errors.ts";
 import type { RegexPortabilityContext } from "../contract/portability.ts";
 import { findDuplicate, planCardLift, planUploadLift, rowKey, splitScript } from "../substrate/dedup.ts";
+import { REGEX_SCRIPT_UNPARSEABLE_OP_CODE } from "../substrate/schemas.ts";
 import { ensureCharacterOwned, ensurePresetOwned } from "./ownership.ts";
 import { listOwnedPresetAttachments, listOwnedScripts, loadOwnedScript, loadOwnedScriptsByIds, toRow } from "./queries.ts";
 

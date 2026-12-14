@@ -40,6 +40,7 @@
 // CSP-isolated `ui.frame` hatch exists to make explicit; the refusal names it so nobody re-adds it as a
 // convenience.
 
+import { providerDefSchema, withoutRetiredTasks } from "@orb/contracts/inference";
 import type { PluginBundleHash, PluginManifest } from "@orb/contracts/plugin";
 import {
   PLUGIN_BUNDLE_MAX_BYTES,
@@ -56,14 +57,13 @@ import {
   PLUGIN_UI_ENTRY,
   pluginBundleHashSchema,
   pluginManifestSchema,
-  storedPluginManifestSchema,
 } from "@orb/contracts/plugin";
 import { SNIFFED_IMAGE_MIMES, sniffMime } from "@orb/kit/image-sniff";
 import { readOwnKey } from "@orb/kit/objects";
 import { compareSemver } from "@orb/kit/semver";
 import type { UnzipFileInfo } from "fflate";
 import { unzipSync } from "fflate";
-import type { z } from "zod";
+import { z } from "zod";
 import { sha256Hex } from "#primitives/content-hash";
 import type { PluginBundleAssetBytes } from "../contract/bundle-assets.ts";
 import { HostVersionUnservedError, ManifestInvalidError } from "../contract/errors.ts";
@@ -71,6 +71,26 @@ import { HostVersionUnservedError, ManifestInvalidError } from "../contract/erro
 /** The stored bundle is the whole zip (re-parsed + re-validated on activation load); the CAS row's
  *  mime records that. install/upgrade store under this; the ONE home so the two verbs don't drift. */
 export const PLUGIN_BUNDLE_MIME = "application/zip";
+
+// A stored provider read through the strip-mode row parse, so a key or task this build retired is dropped; a row that
+// parse refuses passes through for the manifest parse to refuse with its path.
+function storedProvider(raw: unknown): unknown {
+  const read = providerDefSchema.safeParse(withoutRetiredTasks(raw));
+  return read.success ? read.data : raw;
+}
+
+function manifestWithoutRetiredTasks(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null || !("providers" in raw) || !Array.isArray(raw.providers)) {
+    return raw;
+  }
+  const providers: readonly unknown[] = raw.providers;
+  return { ...raw, providers: providers.map(storedProvider) };
+}
+
+/** The read-back parse of an installed manifest: a stored row or the stored bundle of an installed plugin. A
+ *  provider there may name a task or a feature key retired since its install, which this drops; a new upload stays on
+ *  {@link pluginManifestSchema}, which refuses both. */
+export const storedPluginManifestSchema = z.preprocess(manifestWithoutRetiredTasks, pluginManifestSchema);
 
 /** The consent identity covers the complete fetched zip, so script and asset changes remain visible when the
  *  manifest is byte-identical. */

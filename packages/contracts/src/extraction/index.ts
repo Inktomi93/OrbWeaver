@@ -28,7 +28,7 @@ const EPUB_MIME = "application/epub+zip";
 // The ONE accepted-type list: every mime extraction dispatches, keyed without parameters and lowercased.
 //  `text/x-markdown` is the legacy markdown alias. The server's loader dispatch and the client's type labels
 //  both read it.
-const MIME_TO_FORMAT = {
+export const MIME_TO_FORMAT = {
   "application/pdf": "pdf",
   "text/html": "html",
   "text/markdown": "markdown",
@@ -51,11 +51,8 @@ export const DOC_FORMAT_EXTENSIONS: { readonly [F in DocFormat]: readonly string
 
 /** Storable upload formats; HTML extraction stays scrape-only because the CAS refuses active document MIME. */
 export const DOC_UPLOAD_FORMATS = DOC_FORMATS.filter((format) => format !== "html");
-const DOC_UPLOAD_MIMES = Object.keys(MIME_TO_FORMAT).filter((mime) => readOwnKey(MIME_TO_FORMAT, mime) !== "html");
+export const DOC_UPLOAD_MIMES = Object.keys(MIME_TO_FORMAT).filter((mime) => readOwnKey(MIME_TO_FORMAT, mime) !== "html");
 const GENERIC_BINARY_MIME = "application/octet-stream";
-
-/** The file picker vocabulary for formats the CAS can safely store, not every extraction loader. */
-export const DOC_UPLOAD_ACCEPT: string = [...DOC_UPLOAD_FORMATS.flatMap((format) => DOC_FORMAT_EXTENSIONS[format]), ...DOC_UPLOAD_MIMES].join(",");
 
 /** Resolve a document upload's declared MIME, inferring only an absent/generic browser claim by suffix.
  * The CAS still verifies the bytes; an explicit unsupported or active claim is never replaced. */
@@ -109,11 +106,6 @@ export const EXTRACTION_OP_CODES = {
 } as const;
 
 export type ExtractionOpCode = (typeof EXTRACTION_OP_CODES)[keyof typeof EXTRACTION_OP_CODES];
-
-/** Narrow a refusal reason off the wire (`data.reason`, or the upload route's `reason`) to an extraction code; `null` for any other reason. */
-export function extractionOpCodeOf(reason: string): ExtractionOpCode | null {
-  return Object.values(EXTRACTION_OP_CODES).find((code) => code === reason) ?? null;
-}
 
 /** mime maps to no loader. Thrown BEFORE any parse. User-fixable; the transport answers it as a client error
  *  coded {@link EXTRACTION_OP_CODES}`.unsupportedType`; NEVER retried; NEVER wrapped in {@link ExtractionFailedError}. */

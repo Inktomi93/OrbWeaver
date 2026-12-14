@@ -19,7 +19,6 @@ import {
   MESSAGE_MACRO_BUDGET_OP_CODE,
   MESSAGE_TOO_LONG_OP_CODE,
   PROMPT_TRANSFORM_ABORTED_OP_CODE,
-  PROMPT_TRANSFORM_MEMBER_REFUSAL_COPY,
   PROMPT_TRANSFORM_REFUSAL_DETAIL_KEYS,
   promptTransformRefusalSentence,
   TURN_ABORTED_OP_CODE,
@@ -251,6 +250,9 @@ export class ChatOperationError extends DomainOperationError {
     this.name = this.constructor.name;
   }
 }
+
+/** What anyone else in the room reads. */
+export const PROMPT_TRANSFORM_MEMBER_REFUSAL_COPY = "The room's plugin stopped this turn.";
 
 /** The refusal a turn meets when a prompt transform ends it on purpose. Its owner reads the transform's display name and
  *  its own capped reason, as a message and as `detail`. Anyone else who triggered the turn reads only that the room's

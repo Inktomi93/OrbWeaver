@@ -12,9 +12,7 @@ import {
   BUDDY_BOND_TIER_XP,
   BUDDY_EVENT_DEFS,
   BUDDY_FOODS,
-  BUDDY_MOOD_DECAY_MS,
   BUDDY_MOOD_DEFS,
-  BUDDY_MOOD_HOLD_MS,
   BUDDY_PET_DEFAULT,
   BUDDY_PET_PACKS,
   BUDDY_SETTINGS_PROPOSAL_PATH,
@@ -22,7 +20,7 @@ import {
   buddyFavouriteFood,
 } from "@orb/contracts/buddy";
 import { BUDDY_TASK, CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
-import { BUDDY_DEN_ROOM_AUTO, BUDDY_IDLE_MINUTES_DEFAULT, parseUserSettings, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
+import { BUDDY_DEN_ROOM_AUTO, BUDDY_IDLE_MINUTES_DEFAULT, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -36,6 +34,8 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
+import { BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_HOLD_MS } from "#server/domain/buddy/substrate/index.ts";
+import { parseUserSettings } from "#server/domain/settings/codec/user-settings.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runQueued } from "./build-run.ts";

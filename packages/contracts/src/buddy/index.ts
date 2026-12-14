@@ -30,24 +30,16 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { readOwnKey } from "@orb/kit/objects";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { defineSpritePack, parseSpriteAtlas } from "@orb/kit/sprite-atlas";
-import { MS_PER_MINUTE, MS_PER_SECOND } from "@orb/kit/time";
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { z } from "zod";
 import type { AutomationAction, AutomationTrigger, ChatTriggerType, DomainTriggerType } from "../automation/index.ts";
-import {
-  automationActionViewSchema,
-  automationRuleEditableSchema,
-  automationTriggerViewSchema,
-  CHAT_TRIGGER_TYPES,
-  DOMAIN_TRIGGER_TYPES,
-  rulePresetIdSchema,
-  rulePresetKnobValuesSchema,
-} from "../automation/index.ts";
+import { automationRuleEditableSchema, CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES, rulePresetIdSchema, rulePresetKnobValuesSchema } from "../automation/index.ts";
 import type { AgentAction, GlobalAction } from "../identity/index.ts";
 import { agentActionSchema } from "../identity/index.ts";
 import type { ConnectionDraft } from "../inference/index.ts";
 import { connectionDraftSchema } from "../inference/index.ts";
 import type { AppSettings, BuddyDenRoom, UserSettings, UserSettingsSection } from "../settings/index.ts";
-import { APP_SETTINGS_OWNER_GATED_FIELDS, appSettingsSchema, USER_SETTINGS_SECTIONS, userSettingsSchema } from "../settings/index.ts";
+import { APP_SETTINGS_OWNER_GATED_FIELDS, appSettingsSchema, userSettingsSchema } from "../settings/index.ts";
 import type { CatalogGroup } from "../settings-catalog/index.ts";
 import { CONFIG_CATALOG, catalogRequiredAction } from "../settings-catalog/index.ts";
 import cozyPackData from "./cozy-pixel-animals.generated.json" with { type: "json" };
@@ -57,9 +49,6 @@ import ownSheetStatesData from "./own-sheet-states.json" with { type: "json" };
 export const BUDDY_RULE_PROPOSALS_DIR = "proposals/rules/";
 /** The one settings proposal file of a session. */
 export const BUDDY_SETTINGS_PROPOSAL_PATH = "proposals/settings.json";
-
-/** The item path the plugin bundle is pinned and applied under, beside the proposal files' own paths. */
-export const BUDDY_PLUGIN_ITEM = "plugin";
 const PROPOSAL_FILE_SUFFIX = ".json";
 /** How many rules one session may propose. */
 const BUDDY_RULE_PROPOSALS_MAX = 16;
@@ -73,7 +62,7 @@ const BUDDY_CONNECTION_PROPOSALS_MAX = 4;
 const isProposalFileIn = (dir: string, path: string): boolean =>
   path.startsWith(dir) && path.endsWith(PROPOSAL_FILE_SUFFIX) && !path.slice(dir.length).includes("/");
 
-type TriggerType = ChatTriggerType | DomainTriggerType;
+export type TriggerType = ChatTriggerType | DomainTriggerType;
 
 /** Triggers whose fact carries no cascade depth, which the buddy is never offered (design.md, trust model 8). Every
  *  member of both trigger tuples resolves one today (`packages/server/src/domain/automation/substrate/fact-resolver.ts`);
@@ -96,11 +85,11 @@ export const BUDDY_OFFERED_TRIGGERS: readonly TriggerType[] = [...CHAT_TRIGGER_T
  *     mint lineage. Bare "preset" in this app means a generation preset, so every string here says "rule". */
 const offeredRuleTrigger = (rule: { readonly trigger: { readonly type: TriggerType } }): boolean => BUDDY_OFFERED_TRIGGERS.includes(rule.trigger.type);
 
-const buddyRuleCreateProposalSchema = automationRuleEditableSchema
+export const buddyRuleCreateProposalSchema = automationRuleEditableSchema
   .extend({ mode: z.literal("create").default("create"), chatId: typeIdSchema(ID_PREFIX.chat).nullable() })
   .refine(offeredRuleTrigger, { error: "the familiar is not offered this trigger", path: ["trigger"] });
 
-const buddyRuleEditProposalSchema = z
+export const buddyRuleEditProposalSchema = z
   .strictObject({
     mode: z.literal("edit"),
     ruleId: typeIdSchema(ID_PREFIX.automationRule),
@@ -111,7 +100,7 @@ const buddyRuleEditProposalSchema = z
   })
   .refine(offeredRuleTrigger, { error: "the familiar is not offered this trigger", path: ["trigger"] });
 
-const buddyRulePresetProposalSchema = z.strictObject({
+export const buddyRulePresetProposalSchema = z.strictObject({
   mode: z.literal("preset"),
   presetId: rulePresetIdSchema,
   /** NULL for a library-wide rule preset; the mint refuses a chat that disagrees with the preset's own scope. */
@@ -121,7 +110,7 @@ const buddyRulePresetProposalSchema = z.strictObject({
 
 /** Every mode a rule proposal file may name. `delete` is not one: deleting a rule stays the user's own act in the
  *  editor, so the buddy can propose creating, tuning or minting, never removal. */
-const BUDDY_RULE_PROPOSAL_MODES = ["create", "edit", "preset"] as const;
+export const BUDDY_RULE_PROPOSAL_MODES = ["create", "edit", "preset"] as const;
 type BuddyRuleProposalMode = (typeof BUDDY_RULE_PROPOSAL_MODES)[number];
 
 /** One mode's file schema, `tsc`-exhaustive over {@link BUDDY_RULE_PROPOSAL_MODES}: a mode without a schema fails `tsc`.
@@ -143,7 +132,7 @@ type BuddyRuleEditProposal = z.output<typeof buddyRuleEditProposalSchema>;
 type BuddyRulePresetProposal = z.output<typeof buddyRulePresetProposalSchema>;
 
 /** One rule a rule preset will mint, as its own verb plans it. The card shows the set; the approval mints it. */
-interface BuddyRulePresetPreviewRule {
+export interface BuddyRulePresetPreviewRule {
   readonly name: string;
   readonly description: string;
   readonly trigger: AutomationTrigger;
@@ -153,19 +142,9 @@ interface BuddyRulePresetPreviewRule {
   readonly maxFiresPerHour: number;
 }
 
-const buddyRulePresetPreviewRuleSchema = z.strictObject({
-  name: z.string(),
-  description: z.string(),
-  trigger: automationTriggerViewSchema,
-  predicateCel: z.string().nullable(),
-  actions: z.array(automationActionViewSchema).readonly(),
-  cooldownSeconds: z.number(),
-  maxFiresPerHour: z.number(),
-}) satisfies z.ZodType<BuddyRulePresetPreviewRule>;
-
 /** A rule preset proposal's card view. The common card fields are the preset's own words and its first planned
  *  rule's trigger/arms; `rules` carries the WHOLE planned set, which is what the approval mints. */
-interface BuddyRulePresetProposalView extends BuddyRulePresetProposal {
+export interface BuddyRulePresetProposalView extends BuddyRulePresetProposal {
   readonly name: string;
   readonly description: string;
   readonly trigger: AutomationTrigger;
@@ -173,31 +152,13 @@ interface BuddyRulePresetProposalView extends BuddyRulePresetProposal {
   readonly rules: readonly BuddyRulePresetPreviewRule[];
 }
 
-const buddyRulePresetProposalViewSchema = z.strictObject({
-  mode: z.literal("preset"),
-  presetId: rulePresetIdSchema,
-  chatId: typeIdSchema(ID_PREFIX.chat).nullable(),
-  knobs: rulePresetKnobValuesSchema.optional(),
-  name: z.string(),
-  description: z.string(),
-  trigger: automationTriggerViewSchema,
-  actions: z.array(automationActionViewSchema).readonly(),
-  rules: z.array(buddyRulePresetPreviewRuleSchema).readonly(),
-}) satisfies z.ZodType<BuddyRulePresetProposalView>;
-
 /** What the approval card shows for a rule proposal. Every mode carries the fields the card renders — the scope, the
  *  name and description, the trigger and the arms — so the one card renders all three without knowing the mode. */
 export type BuddyRuleProposalView = BuddyRuleCreateProposal | BuddyRuleEditProposal | BuddyRulePresetProposalView;
 
-export const buddyRuleProposalViewSchema: z.ZodType<BuddyRuleProposalView> = z.union([
-  buddyRuleCreateProposalSchema,
-  buddyRuleEditProposalSchema,
-  buddyRulePresetProposalViewSchema,
-]);
-
 /** Every field a rule proposal may carry. The editable half is DERIVED from `automationRuleEditableSchema`, so a
  *  field added there is described without a second spelling. */
-const RULE_PROPOSAL_FIELD_SCHEMAS = {
+export const RULE_PROPOSAL_FIELD_SCHEMAS = {
   ...automationRuleEditableSchema.shape,
   mode: z.enum(BUDDY_RULE_PROPOSAL_MODES),
   chatId: typeIdSchema(ID_PREFIX.chat).nullable(),
@@ -208,32 +169,6 @@ const RULE_PROPOSAL_FIELD_SCHEMAS = {
 };
 
 export type BuddyRuleProposalField = keyof typeof RULE_PROPOSAL_FIELD_SCHEMAS;
-
-/** One proposal field's schema, for `describe_rule`'s per-field answer, looked up by the name the model sends. */
-export const buddyRuleProposalFieldSchemas: Readonly<Record<string, z.ZodType>> = RULE_PROPOSAL_FIELD_SCHEMAS;
-
-/** One line per proposal field, in the host's words: `describe_rule`'s index, and the reason a field cannot reach the
- *  proposal shape without saying what it is for. `satisfies` fails `tsc` when a field is added without its line. */
-export const BUDDY_RULE_PROPOSAL_FIELD_TEACHING = {
-  name: "the rule's name, 1..120 characters",
-  description: "one line on what the rule is for, or null",
-  trigger: 'what starts the rule: a bus and a type, carrying that trigger\'s own fields; ask for field "trigger" to see every trigger',
-  predicateCel: 'a CEL condition over the event and the room, or null; ask for field "predicateCel" for the roots',
-  actions: "1..8 actions, each naming its type and that type's arguments; ask for field \"actions\" for every arm's arguments",
-  matchAutomationEvents: "whether the rule's own actions may trigger it again (default false)",
-  cooldownSeconds: "the minimum seconds between fires (default 0)",
-  maxFiresPerHour: "the most fires in any hour (default 30, at most 240)",
-  mode: '"create" for a new rule (an absent mode means create), "edit" to tune an existing rule, "preset" to mint a shipped rule preset; there is no delete',
-  chatId: "the chat the rule watches, or null for the library-wide lane",
-  ruleId: "the row an edit names, as find_rules lists it",
-  fingerprint: "the row's fingerprint as you read it; a row that moved since is refused stale",
-  presetId: "the rule preset to mint, as list_rule_presets lists it",
-  knobs: "a rule preset's overrides, keyed by the knobKeys list_rule_presets gives",
-} as const satisfies Record<BuddyRuleProposalField, string>;
-
-/** The field index `describe_rule` answers when no field is named. */
-export const buddyRuleProposalFields = (): readonly { readonly field: string; readonly meaning: string }[] =>
-  Object.entries(BUDDY_RULE_PROPOSAL_FIELD_TEACHING).map(([field, meaning]) => ({ field, meaning }));
 
 /** The mode a rule proposal file names: an absent one is a `create`; a non-string one is no mode at all. */
 function ruleProposalModeOf(json: unknown): string | null {
@@ -272,7 +207,7 @@ function parseBuddyRuleProposal(path: string, json: unknown): BuddyProposalFileP
  * `runCardScripts` (a script consent), `autoContinueRounds` and `autoSwipe` (spend), `tempChatTtlHours` (deletes
  * chats), `attachmentQuality` and `customStoppingStrings`.
  */
-const BUDDY_SETTINGS_ALLOWLIST = {
+export const BUDDY_SETTINGS_ALLOWLIST = {
   chat: [
     "enterSends",
     "emptyEnterReplies",
@@ -301,13 +236,10 @@ export interface BuddySettingChange {
   readonly value: z.core.util.JSONType;
 }
 
-const isAllowedSection = (section: string): section is BuddySettingsSection => Object.hasOwn(BUDDY_SETTINGS_ALLOWLIST, section);
-
-/** A section the buddy may propose a change in, as a wire field. */
-export const buddySettingsSectionSchema = z.custom<BuddySettingsSection>((value) => typeof value === "string" && isAllowedSection(value));
+export const isAllowedSection = (section: string): section is BuddySettingsSection => Object.hasOwn(BUDDY_SETTINGS_ALLOWLIST, section);
 
 // A section's object schema under the default and catch wrappers the settings blob gives it.
-function objectOf(schema: z.ZodType): z.ZodObject | undefined {
+export function objectOf(schema: z.ZodType): z.ZodObject | undefined {
   if (schema instanceof z.ZodObject) {
     return schema;
   }
@@ -331,20 +263,11 @@ export interface BuddySettingReference {
   readonly proposable: boolean;
 }
 
-/** Every user setting: each section of {@link USER_SETTINGS_SECTIONS}, each key from that section's schema, so the reference holds no list of its own. */
-export function buddySettingsReference(): readonly BuddySettingReference[] {
-  return USER_SETTINGS_SECTIONS.flatMap((section) =>
-    Object.entries(objectOf(userSettingsSchema.shape[section])?.shape ?? {}).flatMap(([key, schema]): BuddySettingReference[] =>
-      schema instanceof z.ZodType ? [{ section, key, schema, proposable: isBuddyProposableSetting(section, key) }] : [],
-    ),
-  );
-}
-
 /** Who a refusal names as the one that may not propose a setting. */
 export const BUDDY_REFUSAL_SUBJECT = "the familiar";
 
 /** Whether the buddy may propose `section.key`. */
-const isBuddyProposableSetting = (section: string, key: string): boolean =>
+export const isBuddyProposableSetting = (section: string, key: string): boolean =>
   isAllowedSection(section) && (BUDDY_SETTINGS_ALLOWLIST[section] as readonly string[]).includes(key);
 
 /** Why a proposed change is refused, or `null` when it is admitted. */
@@ -645,24 +568,6 @@ export type BuddyStats = Readonly<Record<BuddyStat, number>>;
 /** A stat never grows past this. */
 export const BUDDY_STAT_MAX = 100;
 
-/** The Den room each stat furnishes. */
-export const BUDDY_STAT_ROOM = {
-  lore: "library",
-  wit: "stage",
-  warmth: "garden",
-  mischief: "playroom",
-  focus: "studio",
-} as const satisfies Record<BuddyStat, BuddyDenRoom>;
-
-/** The room a familiar's stats furnish: its strongest stat's, or `hearth` when two or more share the top. The stats are
- *  host records, so the room is never model output. */
-export function buddyDenRoomOf(stats: BuddyStats): BuddyDenRoom {
-  const top = Math.max(...BUDDY_STATS.map((stat) => stats[stat]));
-  const leaders = BUDDY_STATS.filter((stat) => stats[stat] === top);
-  const [only] = leaders;
-  return leaders.length === 1 && only !== undefined ? BUDDY_STAT_ROOM[only] : "hearth";
-}
-
 /** The longest name the hatch form takes. */
 export const BUDDY_NAME_MAX = 40;
 
@@ -677,22 +582,8 @@ export const BUDDY_ASK_TOOL = "ask_user";
  *  `Record` keyed by it. */
 export const BUDDY_TOOL_NAMES = ["bash", "write", "edit", BUDDY_ASK_TOOL] as const;
 export type BuddyToolName = (typeof BUDDY_TOOL_NAMES)[number];
-/** The chat tool that drafts an instance settings change. Only an admin's buddy is offered it. */
-export const BUDDY_INSTANCE_SETTINGS_TOOL = "draft_instance_settings";
 /** The chat tool that points the user at a place in Settings. Its answer is a link the Den draws as a card that opens it. */
 export const BUDDY_LINK_SETTING_TOOL = "link_setting";
-
-/** What `link_setting` answers: the address the card opens and the name it shows. The call's result is this as JSON.
- *  The Den reads it back from the stored transcript, so an unknown key is dropped, never a reason to lose the card. */
-export const buddyLinkedSettingSchema = z
-  .object({
-    link: z.object({ group: z.string(), sub: z.string(), setting: z.string().optional() }).strip(),
-    label: z.string(),
-  })
-  .strip();
-
-/** What the `bash` tool answers: the exit code and what the run printed. The call's result is this as JSON. */
-export const buddyBashResultSchema = z.strictObject({ exitCode: z.number(), stdout: z.string(), stderr: z.string() });
 
 /** How many answer choices an ask may offer, when it offers any. */
 export const BUDDY_ASK_CHOICES = { min: 2, max: 4 } as const;
@@ -763,19 +654,6 @@ export type BuddyPose = (typeof BUDDY_POSES)[number];
 export const BUDDY_MOODS = ["content", "working", "curious", "excited", "playful", "proud", "queasy", "grumpy", "anxious"] as const;
 export type BuddyMood = (typeof BUDDY_MOODS)[number];
 
-/** Each mood's priority (a lower one waits out a higher one's hold) and the pose it shows. */
-export const BUDDY_MOOD_DEFS = {
-  content: { priority: 1, pose: "idle" },
-  working: { priority: 2, pose: "working" },
-  curious: { priority: 2, pose: "thinking" },
-  grumpy: { priority: 2, pose: "sulking" },
-  excited: { priority: 3, pose: "cheering" },
-  playful: { priority: 3, pose: "cheering" },
-  proud: { priority: 4, pose: "proud" },
-  queasy: { priority: 4, pose: "hurt" },
-  anxious: { priority: 5, pose: "hurt" },
-} as const satisfies Record<BuddyMood, { readonly priority: number; readonly pose: BuddyPose }>;
-
 /** A made-your-own sheet follows the `codex-pet-v1` atlas contract: one row per state, in this order. */
 export const BUDDY_OWN_SHEET_ROWS = [
   "idle",
@@ -845,21 +723,7 @@ export const BUDDY_OWN_SHEET_POSES = {
 /** Reaction lines a pet pack adds to the host pools per event, said in its creatures' manner; an empty pool adds none. */
 export type BuddyPackLines = Readonly<Record<BuddyEvent, readonly string[]>>;
 
-const NO_PACK_LINES: BuddyPackLines = {
-  talk: [],
-  fed: [],
-  "fed-favourite": [],
-  played: [],
-  "build-started": [],
-  landed: [],
-  failed: [],
-  "limit-warning": [],
-  capped: [],
-  "plugin-approved": [],
-  "memory-kept": [],
-};
-
-interface PetPack {
+export interface PetPack {
   /** The SPDX id of the license the pack ships under; only a license that allows redistribution is bundled. */
   readonly license: "CC0-1.0";
   readonly creatures: Readonly<Record<string, unknown>>;
@@ -867,7 +731,7 @@ interface PetPack {
 }
 
 /** One animal of the Cozy Pixel Animals pack: its sheet, bound to the pose table, plus what a picker shows. */
-interface CozyCreature {
+export interface CozyCreature {
   readonly name: string;
   /** One of the pack's `categories`. */
   readonly category: string;
@@ -927,7 +791,7 @@ function cozyCreature(animal: (typeof cozyPackData.animals)[number]): CozyCreatu
   };
 }
 
-const COZY_PACK: CozyPack = {
+export const COZY_PACK: CozyPack = {
   license: "CC0-1.0",
   categories: cozyPackData.categories,
   creatures: Object.fromEntries(cozyPackData.animals.map((animal) => [animal.id, cozyCreature(animal)])),
@@ -969,9 +833,6 @@ const bundledPetSchema = z
 const buddyOwnPetSchema = z.strictObject({ pack: z.literal(BUDDY_OWN_PET_PACK), sheetAssetId: typeIdSchema(ID_PREFIX.asset) });
 export type BuddyOwnPet = z.infer<typeof buddyOwnPetSchema>;
 
-/** The most drawings the picker lists: the newest ones. */
-export const BUDDY_DRAWN_PETS_MAX = 24;
-
 /** One drawing in the picker's list: the sheet, and the place it was drawn in among all of the user's drawings, counted
  *  from 1 for the first. The number is the same however many newer drawings push older ones off the list. */
 export const buddyDrawnPetSchema = buddyOwnPetSchema.extend({ number: z.int().positive() });
@@ -994,41 +855,9 @@ const lockFieldSchema = z.string().trim().min(1).max(BUDDY_HATCH_LOCK_FIELD_MAX)
 export const buddyHatchLockSchema = z.strictObject({ identity: lockFieldSchema, expression: lockFieldSchema, style: lockFieldSchema, view: lockFieldSchema });
 export type BuddyHatchLock = z.infer<typeof buddyHatchLockSchema>;
 
-/** The words a lock field should not lean on: personality, which a model draws as a literal face. A warning the
- *  lock step shows, never a refusal. */
-const BUDDY_HATCH_PERSONALITY_WORDS = [
-  "aloof",
-  "cheerful",
-  "cheery",
-  "competent",
-  "cynical",
-  "dry",
-  "friendly",
-  "grumpy",
-  "manic",
-  "moody",
-  "playful",
-  "sarcastic",
-  "sassy",
-  "serious",
-  "skeptical",
-  "sceptical",
-  "smug",
-  "stoic",
-  "witty",
-  "wry",
-] as const;
-
-/** The personality words a lock field uses, in the order of the list. */
-export function hatchPersonalityWords(text: string): readonly string[] {
-  const words = new Set(text.toLowerCase().match(/[a-z]+/gu) ?? []);
-  return BUDDY_HATCH_PERSONALITY_WORDS.filter((word) => words.has(word));
-}
-
 /** The rows a symmetric design may mirror instead of drawing, each from the row it mirrors. */
 export const BUDDY_HATCH_MIRRORS = { "running-left": "running-right" } as const satisfies Partial<Record<BuddyOwnSheetRow, BuddyOwnSheetRow>>;
 export type BuddyHatchMirrorRow = keyof typeof BUDDY_HATCH_MIRRORS;
-export const buddyHatchMirrorRowSchema = z.enum(Object.keys(BUDDY_HATCH_MIRRORS) as [BuddyHatchMirrorRow]);
 
 const BUDDY_HATCH_SEVERITIES = ["error", "warning"] as const;
 /** How much a hatch row problem blocks: an error refuses the row, a warning keeps it. */
@@ -1121,35 +950,13 @@ export type BuddyHatchPackResult = z.infer<typeof buddyHatchPackResultSchema>;
 /** The pet a hatch with no choice takes. */
 export const BUDDY_PET_DEFAULT = { pack: "cozy-pixel-animals", creature: "fox" } as const satisfies BuddyPet;
 
-/** The reaction lines the pet's pack adds; a made-your-own sheet's pack adds none. */
-export function buddyPackLines(pet: BuddyPet): BuddyPackLines {
-  if (pet.pack === BUDDY_OWN_PET_PACK) {
-    return NO_PACK_LINES;
-  }
-  const pack: PetPack = BUDDY_PET_PACKS[pet.pack];
-  return pack.lines ?? NO_PACK_LINES;
-}
-
 // The default pet's creature, resolved once: the generated pack data must hold it, as it must hold every atlas.
-const DEFAULT_CREATURE = readOwnKey(COZY_PACK.creatures, BUDDY_PET_DEFAULT.creature);
-if (DEFAULT_CREATURE === undefined) {
+const defaultCreature = readOwnKey(COZY_PACK.creatures, BUDDY_PET_DEFAULT.creature);
+if (defaultCreature === undefined) {
   throw new Error(`the generated pet pack data has no "${BUDDY_PET_DEFAULT.creature}", the default pet`);
 }
-const DEFAULT_PET_CREATURE: CozyCreature = DEFAULT_CREATURE;
-
-/** The animation a bundled pet shows for `pose`, by its row name in the pack's atlas, through the pack's bound sprite. A
- *  creature the pack no longer holds shows the default pet's. */
-export function creaturePose(creature: string, pose: BuddyPose): string {
-  const found = Object.hasOwn(COZY_PACK.creatures, creature) ? COZY_PACK.creatures[creature] : undefined;
-  return (found ?? DEFAULT_PET_CREATURE).sprite.rows[pose].name;
-}
-
-const MOOD_HOLD_MINUTES = 2;
-const MOOD_DECAY_MINUTES = 15;
-/** A new mood of lower priority waits this long after the last one landed. */
-export const BUDDY_MOOD_HOLD_MS = MOOD_HOLD_MINUTES * MS_PER_MINUTE;
-/** With no new host event for this long, a mood settles to `content`. */
-export const BUDDY_MOOD_DECAY_MS = MOOD_DECAY_MINUTES * MS_PER_MINUTE;
+// Typed past the guard above, which narrows only inside this module.
+export const DEFAULT_CREATURE: CozyCreature = defaultCreature;
 
 /** The user's idle timer, `buddy.idleMinutes`: minutes without them before the buddy sleeps, or `never`. The admin's
  *  ceiling (`EffectiveAppConfig.buddyIdleCeilingMinutes`) puts it to sleep whatever the timer says. */
@@ -1165,15 +972,6 @@ export const BUDDY_BOND_TIER_XP = { stranger: 0, acquaintance: ACQUAINTANCE_XP, 
   BuddyBondTier,
   number
 >;
-
-/** Each temperament's starting stats. The hatch seeds them; host events grow them from there. */
-export const BUDDY_TEMPERAMENT_STATS = {
-  steady: { lore: 3, wit: 2, warmth: 3, mischief: 1, focus: 5 },
-  curious: { lore: 5, wit: 3, warmth: 2, mischief: 2, focus: 2 },
-  warm: { lore: 2, wit: 2, warmth: 5, mischief: 2, focus: 3 },
-  playful: { lore: 1, wit: 4, warmth: 3, mischief: 5, focus: 1 },
-  studious: { lore: 4, wit: 2, warmth: 1, mischief: 1, focus: 5 },
-} as const satisfies Record<BuddyTemperament, BuddyStats>;
 
 // The host events the companion grows by. Each comes from the host's own records (a send, a build's end, an install),
 // never from model text.
@@ -1191,23 +989,6 @@ export const BUDDY_EVENTS = [
   "memory-kept",
 ] as const;
 export type BuddyEvent = (typeof BUDDY_EVENTS)[number];
-
-/** What each host event does: the mood it sets, the stat it grows by one (or none) and the bond experience it adds. */
-export const BUDDY_EVENT_DEFS = {
-  talk: { mood: "curious", stat: "wit", xp: 1 },
-  fed: { mood: "playful", stat: "warmth", xp: 2 },
-  // The favourite food draws a bigger reaction; every other food still gives the plain treat's.
-  "fed-favourite": { mood: "excited", stat: "warmth", xp: 4 },
-  // Play with the toy is the one ordinary thing the user and familiar do that grows Mischief.
-  played: { mood: "playful", stat: "mischief", xp: 2 },
-  "build-started": { mood: "working", stat: "focus", xp: 1 },
-  landed: { mood: "proud", stat: "lore", xp: 5 },
-  failed: { mood: "queasy", stat: "focus", xp: 1 },
-  "limit-warning": { mood: "anxious", stat: null, xp: 0 },
-  capped: { mood: "grumpy", stat: null, xp: 0 },
-  "plugin-approved": { mood: "excited", stat: "lore", xp: 10 },
-  "memory-kept": { mood: "content", stat: "warmth", xp: 3 },
-} as const satisfies Record<BuddyEvent, { readonly mood: BuddyMood; readonly stat: BuddyStat | null; readonly xp: number }>;
 
 /** The foods the Den offers. Each familiar has one favourite among them, which the Den never names; feeding it draws
  *  `fed-favourite`, and every other food the plain `fed`. */
@@ -1236,15 +1017,6 @@ export type BuddyReactionSource = (typeof BUDDY_REACTION_SOURCES)[number];
 /** The longest reaction line the Den shows: one short sentence for the bubble. */
 export const BUDDY_REACTION_LINE_MAX = 160;
 
-/** How many reactions the buddy keeps; the oldest beyond this go. */
-export const BUDDY_REACTION_HISTORY_MAX = 30;
-/** The structured format a familiar's own model answers a reaction on: the forced tool's name, where the wire forces one. */
-export const BUDDY_REACTION_FORMAT_NAME = "buddy_reaction";
-
-const REACTION_COOLDOWN_SECONDS = 90;
-/** One reaction per user per this long, so a burst of events does not chatter. A failure skips it. */
-export const BUDDY_REACTION_COOLDOWN_MS = REACTION_COOLDOWN_SECONDS * MS_PER_SECOND;
-
 /** One line the buddy said about a host event. The line is host data or cleaned model output, never an instruction. */
 export interface BuddyReactionView {
   readonly event: BuddyEvent;
@@ -1252,13 +1024,6 @@ export interface BuddyReactionView {
   readonly source: BuddyReactionSource;
   readonly at: number;
 }
-
-const reactionViewSchema = z.strictObject({
-  event: z.enum(BUDDY_EVENTS),
-  line: z.string(),
-  source: z.enum(BUDDY_REACTION_SOURCES),
-  at: z.int(),
-}) satisfies z.ZodType<BuddyReactionView>;
 
 /** How a build ended, as the companion remembers it: the loop's own ends, a thrown build and a cancel.
  *  `provider-failed` is the model provider failing the build (unreachable, overloaded, refusing the connection's
@@ -1285,9 +1050,6 @@ export type BuddyBuildOutcome = (typeof BUDDY_BUILD_OUTCOMES)[number];
 export const BUDDY_SNAPSHOT_KINDS = ["start", "fork", "import", "build", "run", "apply", "discard", "merge", "restore"] as const;
 export type BuddySnapshotKind = (typeof BUDDY_SNAPSHOT_KINDS)[number];
 
-/** The most snapshots one page of a session's history carries. */
-export const BUDDY_HISTORY_PAGE_MAX = 50;
-
 /** The hatch form: the model the buddy is born with, which the hatch judges and binds, the actions it may take, which
  *  replace any it held, and the choices that apply at the first hatch only, each optional. `soul` asks that model for
  *  the buddy's name and personality, charged like any of its calls; without it the buddy keeps the canned soul for its
@@ -1308,11 +1070,6 @@ export interface BuddyLimitStop {
   readonly sessionId: BuddyBranchId;
   readonly kind: "warning" | "reached";
 }
-
-const limitStopSchema = z.strictObject({
-  sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
-  kind: z.enum(["warning", "reached"]),
-}) satisfies z.ZodType<BuddyLimitStop>;
 
 /** The companion as the pane shows it, worked out from the stored state when it is read. */
 export interface BuddyCompanionView {
@@ -1340,31 +1097,6 @@ export interface BuddyCompanionView {
   readonly reactions: readonly BuddyReactionView[];
 }
 
-const statsSchema = z.strictObject({
-  lore: z.int(),
-  wit: z.int(),
-  warmth: z.int(),
-  mischief: z.int(),
-  focus: z.int(),
-}) satisfies z.ZodType<BuddyStats>;
-
-export const buddyCompanionViewSchema = z.strictObject({
-  name: z.string().nullable(),
-  personality: z.string(),
-  temperament: z.enum(BUDDY_TEMPERAMENTS),
-  pet: buddyPetSchema,
-  mood: z.enum(BUDDY_MOODS),
-  pose: z.enum(BUDDY_POSES),
-  animation: z.string(),
-  asleep: z.boolean(),
-  stats: statsSchema,
-  bond: z.strictObject({ xp: z.int(), tier: z.enum(BUDDY_BOND_TIERS), nextTierXp: z.int().nullable() }),
-  memoryOn: z.boolean(),
-  stopped: limitStopSchema.nullable(),
-  reaction: reactionViewSchema.nullable(),
-  reactions: z.array(reactionViewSchema).readonly(),
-}) satisfies z.ZodType<BuddyCompanionView>;
-
 /** What happened while the user was away: the builds that ended since their last activity and the proposals waiting. */
 export interface BuddyGreeting {
   /** Milliseconds since the last activity, or `null` on the first one. */
@@ -1376,14 +1108,6 @@ export interface BuddyGreeting {
   /** What the familiar did while the user was away, told on a return past the idle timer; `null` on a quick return. */
   readonly story: string | null;
 }
-
-export const buddyGreetingSchema = z.strictObject({
-  awayMs: z.int().nonnegative().nullable(),
-  endedSince: z.array(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), outcome: z.enum(BUDDY_BUILD_OUTCOMES), endedAt: z.int() })).readonly(),
-  proposalsWaiting: z.int().nonnegative(),
-  stopped: limitStopSchema.nullable(),
-  story: z.string().min(1).nullable(),
-}) satisfies z.ZodType<BuddyGreeting>;
 
 /** What one memory is about: its user, a preference they hold, a decision they made, or a project of theirs. */
 export const BUDDY_MEMORY_KINDS = ["user", "preference", "decision", "project"] as const;
@@ -1404,25 +1128,11 @@ export interface BuddyMemoryView {
   readonly createdAt: number;
 }
 
-export const buddyMemoryViewSchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.buddyMemory),
-  kind: z.enum(BUDDY_MEMORY_KINDS),
-  text: z.string(),
-  kept: z.boolean(),
-  useCount: z.int().nonnegative(),
-  lastUsedAt: z.int(),
-  createdAt: z.int(),
-}) satisfies z.ZodType<BuddyMemoryView>;
-
 /** A workspace's token and money limit. `usd` is `null` for no money limit; a connection with no cost never meets one. */
 export interface BuddyLimit {
   readonly tokens: number | null;
   readonly usd: number | null;
 }
-
-export const buddyLimitSchema = z
-  .strictObject({ tokens: z.int().positive().nullable(), usd: z.number().positive().nullable() })
-  .refine((limit) => limit.tokens !== null || limit.usd !== null, { error: "set a token limit, a money limit or both" }) satisfies z.ZodType<BuddyLimit>;
 
 // What a workspace's model calls have spent, from the connection's reported usage. `usd` is `null` on a connection
 // with no cost.
@@ -1469,9 +1179,77 @@ export interface BuddyExample {
   readonly name: string;
 }
 
-export const buddyExampleSchema = z.strictObject({ slug: z.string(), name: z.string() }) satisfies z.ZodType<BuddyExample>;
-
 // The build trace: one build's loop steps, workbench commands, refusals, refused plugin-guest calls and bash
 // child endings, joined with the provider request and outcome each step's wire entry carries. Owner-only, never a chat
 // surface.
 export * from "./trace.ts";
+
+/** The Den room each stat furnishes. */
+export const BUDDY_STAT_ROOM = {
+  lore: "library",
+  wit: "stage",
+  warmth: "garden",
+  mischief: "playroom",
+  focus: "studio",
+} as const satisfies Record<BuddyStat, BuddyDenRoom>;
+
+/** The room a familiar's stats furnish: its strongest stat's, or `hearth` when two or more share the top. The stats are
+ *  host records, so the room is never model output. */
+export function buddyDenRoomOf(stats: BuddyStats): BuddyDenRoom {
+  const top = Math.max(...BUDDY_STATS.map((stat) => stats[stat]));
+  const leaders = BUDDY_STATS.filter((stat) => stats[stat] === top);
+  const [only] = leaders;
+  return leaders.length === 1 && only !== undefined ? BUDDY_STAT_ROOM[only] : "hearth";
+}
+
+/** What the `bash` tool answers: the exit code and what the run printed. The call's result is this as JSON. */
+export const buddyBashResultSchema = z.strictObject({ exitCode: z.number(), stdout: z.string(), stderr: z.string() });
+
+/** The chat tool that drafts an instance settings change. Only an admin's buddy is offered it. */
+export const BUDDY_INSTANCE_SETTINGS_TOOL = "draft_instance_settings";
+
+/** Each mood's priority (a lower one waits out a higher one's hold) and the pose it shows. */
+export const BUDDY_MOOD_DEFS = {
+  content: { priority: 1, pose: "idle" },
+  working: { priority: 2, pose: "working" },
+  curious: { priority: 2, pose: "thinking" },
+  grumpy: { priority: 2, pose: "sulking" },
+  excited: { priority: 3, pose: "cheering" },
+  playful: { priority: 3, pose: "cheering" },
+  proud: { priority: 4, pose: "proud" },
+  queasy: { priority: 4, pose: "hurt" },
+  anxious: { priority: 5, pose: "hurt" },
+} as const satisfies Record<BuddyMood, { readonly priority: number; readonly pose: BuddyPose }>;
+
+/** Each temperament's starting stats. The hatch seeds them; host events grow them from there. */
+export const BUDDY_TEMPERAMENT_STATS = {
+  steady: { lore: 3, wit: 2, warmth: 3, mischief: 1, focus: 5 },
+  curious: { lore: 5, wit: 3, warmth: 2, mischief: 2, focus: 2 },
+  warm: { lore: 2, wit: 2, warmth: 5, mischief: 2, focus: 3 },
+  playful: { lore: 1, wit: 4, warmth: 3, mischief: 5, focus: 1 },
+  studious: { lore: 4, wit: 2, warmth: 1, mischief: 1, focus: 5 },
+} as const satisfies Record<BuddyTemperament, BuddyStats>;
+
+/** What each host event does: the mood it sets, the stat it grows by one (or none) and the bond experience it adds. */
+export const BUDDY_EVENT_DEFS = {
+  talk: { mood: "curious", stat: "wit", xp: 1 },
+  fed: { mood: "playful", stat: "warmth", xp: 2 },
+  // The favourite food draws a bigger reaction; every other food still gives the plain treat's.
+  "fed-favourite": { mood: "excited", stat: "warmth", xp: 4 },
+  // Play with the toy is the one ordinary thing the user and familiar do that grows Mischief.
+  played: { mood: "playful", stat: "mischief", xp: 2 },
+  "build-started": { mood: "working", stat: "focus", xp: 1 },
+  landed: { mood: "proud", stat: "lore", xp: 5 },
+  failed: { mood: "queasy", stat: "focus", xp: 1 },
+  "limit-warning": { mood: "anxious", stat: null, xp: 0 },
+  capped: { mood: "grumpy", stat: null, xp: 0 },
+  "plugin-approved": { mood: "excited", stat: "lore", xp: 10 },
+  "memory-kept": { mood: "content", stat: "warmth", xp: 3 },
+} as const satisfies Record<BuddyEvent, { readonly mood: BuddyMood; readonly stat: BuddyStat | null; readonly xp: number }>;
+
+const REACTION_COOLDOWN_SECONDS = 90;
+/** One reaction per user per this long, so a burst of events does not chatter. A failure skips it. */
+export const BUDDY_REACTION_COOLDOWN_MS = REACTION_COOLDOWN_SECONDS * MS_PER_SECOND;
+
+/** The most snapshots one page of a session's history carries. */
+export const BUDDY_HISTORY_PAGE_MAX = 50;

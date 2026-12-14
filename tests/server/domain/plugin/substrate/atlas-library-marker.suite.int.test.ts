@@ -6,7 +6,6 @@
 import { spawn } from "node:child_process";
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { Principal } from "@orb/contracts/identity";
-import { PLUGIN_CARD_DATA_FIND_MAX, pluginCardStateKey } from "@orb/contracts/plugin";
 import type { CharacterId, PluginId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { nonEmpty } from "@orb/testkit/iso";
@@ -14,6 +13,8 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, guestRunner, installGuest, requireShowcaseBundle, seedCorpusActors } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { pluginCardStateKey } from "#server/domain/character/substrate/registrations.ts";
+import { PLUGIN_CARD_DATA_FIND_MAX } from "#server/primitives/plugin-host/host-v1.ts";
 
 const ATLAS = "card-atlas";
 const HUB_ADDRESS = "93.184.215.14";

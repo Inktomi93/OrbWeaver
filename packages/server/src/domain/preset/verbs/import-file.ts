@@ -11,9 +11,8 @@
 import { clipImportText } from "@orb/contracts/import";
 import { SAMPLER_KNOBS } from "@orb/contracts/inference";
 import type { ImportPresets, PresetFilePreview, PresetImportFile, PresetImportOutcome, PromptConfig } from "@orb/contracts/preset";
-import { PRESET_IMPORT_ACCEPTS, PRESET_SCHEMA_KIND, parsePresetFile } from "@orb/contracts/preset";
+import { PRESET_SCHEMA_KIND, parsePresetFile } from "@orb/contracts/preset";
 import type { ImportPresetScripts, PlanPresetScripts, RegexScriptCard, RegexScriptRefusal, ScriptPlan } from "@orb/contracts/regex";
-import { regexScriptCardContentKey } from "@orb/contracts/regex";
 import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
@@ -21,6 +20,8 @@ import { parseStPresetJson, readPresetFileScripts } from "#domain/preset/codec";
 import { NEVER_ABORTED, soleResult } from "#primitives/abort";
 import type { ImportPresetFileParams } from "../contract/params.ts";
 import type { PresetService } from "../contract/service.ts";
+import { PRESET_IMPORT_ACCEPTS } from "../substrate/portability.ts";
+import { regexScriptCardContentKey } from "../substrate/schemas.ts";
 
 const JSON_EXT = /\.json$/iu;
 /** The name a SillyTavern preset lands under when its file name is only an extension; `parsePresetFile` uses the

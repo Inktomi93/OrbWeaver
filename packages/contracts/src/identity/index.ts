@@ -299,16 +299,6 @@ export const SHARE_MODE_REFUSAL = {
   local: null,
 } as const satisfies Record<AuthMode, ShareRefusal | null>;
 
-/** The coded refusals and failures of the owner's Start sharing switch (`share.enableSignIn`, the wire's `cause.code`). */
-export const SIGN_IN_SWITCH_CODES = {
-  notSingleUser: "sign_in_not_single_user",
-  container: "sign_in_container",
-  unsupervised: "sign_in_unsupervised",
-  ownerFallbackExported: "sign_in_owner_fallback_exported",
-  passwordUnconfirmed: "sign_in_password_unconfirmed",
-  envWriteFailed: "sign_in_env_write_failed",
-} as const;
-
 /** The coded refusals of the relay binary: nothing runs unless the downloaded bytes match the pinned sha256. */
 export const RELAY_BINARY_REFUSALS = ["relay_platform_unsupported", "relay_binary_download_failed", "relay_binary_checksum_mismatch"] as const;
 export type RelayBinaryRefusal = (typeof RELAY_BINARY_REFUSALS)[number];
@@ -505,10 +495,8 @@ export const authMeSchema = z.strictObject({
 export type AuthMe = z.infer<typeof authMeSchema>;
 
 /** The host allowlist's 421 body for an `/api/*` request: the refusal sentence and the host it refused. */
-const misdirectedHostResponseSchema = z.strictObject({ error: z.string(), host: z.string() });
+export const misdirectedHostResponseSchema = z.strictObject({ error: z.string(), host: z.string() });
 export type MisdirectedHostResponse = z.infer<typeof misdirectedHostResponseSchema>;
-/** Optional HTTP error-body content, or the host allowlist's refusal; malformed bodies still receive the caller's status fallback. */
-export const authErrorResponseSchema = z.union([z.strictObject({ error: z.string().optional() }), misdirectedHostResponseSchema]);
 /** The upstream sign-out destination, or no destination for local sign-out. */
 export const authLogoutResultSchema = z.strictObject({ endSessionUrl: z.string().nullable() });
 export type AuthLogoutResult = z.infer<typeof authLogoutResultSchema>;
@@ -551,37 +539,8 @@ export function userRoleSatisfies(role: UserRole, action: GlobalAction): boolean
 /** The participant roles that hold room authority, read from {@link isHostRole}: the list a SQL predicate on a role column takes. */
 export const HOST_ROLES: readonly ParticipantRole[] = PARTICIPANT_ROLES.filter(isHostRole);
 
-/** The participant roles that share `role`'s room authority, read from {@link isHostRole}: the list a fence takes to hold a
- *  seat to the standing it was admitted with. */
-export function sameStandingRoles(role: ParticipantRole): readonly ParticipantRole[] {
-  return PARTICIPANT_ROLES.filter((other) => isHostRole(other) === isHostRole(role));
-}
-
 /** The user roles that satisfy the `owner` action, read from {@link userRoleSatisfies}: the list a SQL predicate on a role column takes. */
 export const OWNER_ROLES: readonly UserRole[] = USER_ROLES.filter((role) => userRoleSatisfies(role, "owner"));
-
-// The global action a caller needs to grant each role: a regular account is delegated-admin work, an elevated one is
-// the owner's. A mapped record over the closed tuple, so a new role must name its gate here.
-const GRANT_ACTION_OF_ROLE = { owner: "owner", admin: "owner", user: "admin" } as const satisfies Record<UserRole, GlobalAction>;
-
-/** The global action that authorizes granting a user role (invariant 6). */
-export function roleGrantAction(role: UserRole): GlobalAction {
-  return GRANT_ACTION_OF_ROLE[role];
-}
-
-// Each user role's standing in a list ordered by authority, owner first. A mapped record over the closed tuple, so a new
-// role must name its place here.
-const USER_ROLE_RANK = { owner: 0, admin: 1, user: 2 } as const satisfies Record<UserRole, number>;
-
-/** Orders two user roles by authority, the higher first: negative when `a` outranks `b` (invariant 6). */
-export function compareUserRoleRank(a: UserRole, b: UserRole): number {
-  return USER_ROLE_RANK[a] - USER_ROLE_RANK[b];
-}
-
-/** Whether a re-derived user role differs from the stored one; a change, not a meaning (invariant 6). */
-export function userRoleChanged(from: UserRole, to: UserRole): boolean {
-  return from !== to;
-}
 
 /** The membership data chat feeds `can()` for a chat-resource decision. `can()` makes the verdict —
  *  chat never compares `role === 'host'` itself. */
@@ -617,3 +576,29 @@ export type ResolveHostPrincipalOp = (userId: UserId) => Promise<Principal>;
  *  fail-closed: a vanished row answers `false`, never "assume enabled". Sessions owns the `users` table, so
  *  every other domain takes this as an injected op. */
 export type ResolveUserEnabled = (userId: UserId) => Promise<boolean>;
+
+// The global action a caller needs to grant each role: a regular account is delegated-admin work, an elevated one is
+// the owner's. A mapped record over the closed tuple, so a new role must name its gate here.
+const GRANT_ACTION_OF_ROLE = { owner: "owner", admin: "owner", user: "admin" } as const satisfies Record<UserRole, GlobalAction>;
+
+/** The global action that authorizes granting a user role (invariant 6). */
+export function roleGrantAction(role: UserRole): GlobalAction {
+  return GRANT_ACTION_OF_ROLE[role];
+}
+
+/** Whether a re-derived user role differs from the stored one; a change, not a meaning (invariant 6). */
+export function userRoleChanged(from: UserRole, to: UserRole): boolean {
+  return from !== to;
+}
+
+/** Optional HTTP error-body content, or the host allowlist's refusal; malformed bodies still receive the caller's status fallback. */
+export const authErrorResponseSchema = z.union([z.strictObject({ error: z.string().optional() }), misdirectedHostResponseSchema]);
+
+// Each user role's standing in a list ordered by authority, owner first. A mapped record over the closed tuple, so a new
+// role must name its place here.
+const USER_ROLE_RANK = { owner: 0, admin: 1, user: 2 } as const satisfies Record<UserRole, number>;
+
+/** Orders two user roles by authority, the higher first: negative when `a` outranks `b` (invariant 6). */
+export function compareUserRoleRank(a: UserRole, b: UserRole): number {
+  return USER_ROLE_RANK[a] - USER_ROLE_RANK[b];
+}

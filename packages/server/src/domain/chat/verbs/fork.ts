@@ -25,7 +25,6 @@
 
 import type { ChatMetadata, HistoryFloorSeq, StandaloneVariableDelta, VariantMetadata } from "@orb/contracts/chat";
 import {
-  memberToolCalls,
   NO_HISTORY_FLOOR,
   parseVariantMetadata,
   VARIANT_METADATA_OUTPUT_CAP_KEY,
@@ -69,6 +68,7 @@ import { permitsHost } from "../substrate/auth/index.ts";
 import { toChatDetail } from "../substrate/chat-detail.ts";
 import { loadChatIdentityProducer } from "../substrate/chat-identity.ts";
 import { continuationToolsAreUndone } from "../substrate/content-signatures.ts";
+import { memberToolCalls } from "../substrate/member-projection.ts";
 import { viewerReadsHidden } from "../substrate/member-visibility.ts";
 import { classifyParticipant } from "../substrate/participant-actor.ts";
 import { foldChain } from "../substrate/runtime-variables.ts";

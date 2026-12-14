@@ -9,10 +9,10 @@
 // (before the draft gate), so it must never suspend or throw. The chat feature reads `trpc.settings.*`
 // directly (a sanctioned cross-feature read, §11.0 — never a `#features/config` import).
 
-import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import type { ThemeChatStyle } from "@orb/contracts/theme";
 import { useQuery } from "@tanstack/react-query";
 import { useTRPC } from "#data";
+import { DEFAULT_APPEARANCE_SETTINGS } from "#lib";
 
 /** The active chatStyle — the synced appearance pref, `bubble` until the settings read resolves. */
 export function useChatStyle(): ThemeChatStyle {

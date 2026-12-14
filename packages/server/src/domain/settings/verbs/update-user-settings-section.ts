@@ -6,12 +6,12 @@
 // defaults. A malformed id pointer is refused up front (`USER_SETTINGS_POINTER_WRITES`) rather than stored as null.
 
 import type { UserSettings } from "@orb/contracts/settings";
-import { USER_SETTINGS_POINTER_WRITES } from "@orb/contracts/settings";
 import { DomainOperationError } from "@orb/kit/errors";
 import { isPlainObject } from "@orb/kit/guards";
 import { SETTINGS_OP_CODES } from "../contract/errors.ts";
 import type { SettingsContext, SettingsService } from "../contract/service.ts";
 import { readUserSettings, writeUserConfig } from "../persistence/queries.ts";
+import { USER_SETTINGS_POINTER_WRITES } from "../substrate/index.ts";
 import { deepMergePlain, requireValidMerge } from "../substrate/merge.ts";
 
 export function createUpdateUserSettingsSection(ctx: SettingsContext): SettingsService["updateUserSettingsSection"] {

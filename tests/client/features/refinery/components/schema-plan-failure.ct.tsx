@@ -1,10 +1,11 @@
 // The schema editor states a failed plan ask in its own plan line, so no toast repeats it per typing pause
 // (client-architecture-state-and-gates.md §11).
-import { REFINERY_SCHEMA_PLAN_UNCHECKED_LINE } from "@orb/contracts/refinery";
+
 import { absenceWindow, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { REFINERY_SCHEMA_JSON_NAME } from "#client/features/refinery/lib/refinery-names.ts";
+import { REFINERY_SCHEMA_PLAN_UNCHECKED_LINE } from "#client/features/refinery/lib/schema-plan.ts";
 import type { SchemaPreviewStory } from "./_payload-stories.tsx";
 
 const STORY = "tests/client/features/refinery/components/_payload-stories/SchemaPreviewStory";

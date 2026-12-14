@@ -14,7 +14,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { crc32 } from "node:zlib";
 import { ownFunderOf } from "@orb/contracts/identity";
-import { ST_EXPORT_PROFILE_DIR, ST_EXPORT_REPORT_FILE, ST_SETTINGS_FILE, stExportReportSchema, stProfileExportPath } from "@orb/contracts/import";
+import { ST_EXPORT_PROFILE_DIR, ST_SETTINGS_FILE, stExportReportSchema } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import { chatDocuments, documents, worldBooks } from "@orb/db";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -28,6 +28,8 @@ import { makeAssetBytes, withheldTable } from "@orb/testkit/node/composed";
 import { budget } from "@orb/tooling/floor/host/load-budget";
 import { eq, getTableName, sql } from "drizzle-orm";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { stProfileExportPath } from "#contracts/import/st-export.ts";
+import { ST_EXPORT_REPORT_FILE } from "#server/domain/export/substrate/st-export.ts";
 import type { Files } from "./_st-tree-door.ts";
 import { admit, cardJson, exportDryRun, exportedZip, finishRun, harness, storedBlobs } from "./_st-tree-door.ts";
 

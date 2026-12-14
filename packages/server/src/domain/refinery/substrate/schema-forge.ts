@@ -5,13 +5,16 @@
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import { resolveProseText } from "@orb/contracts/prose";
-import type { ForgeDesignEnvelope, ForgeFieldRow, RefineryForgeArm, RefinerySchemaStage, SchemaForgeResult } from "@orb/contracts/refinery";
+import type { ForgeDesignEnvelope, ForgeFieldRow, ForgeHintRow, RefineryForgeArm, RefinerySchemaStage, SchemaForgeResult } from "@orb/contracts/refinery";
 import {
-  applyForgeHints,
   forgeDesignEnvelopeSchema,
-  forgeFieldEnvelopeSchema,
-  forgeHintEnvelopeSchema,
-  forgePlanEnvelopeSchema,
+  forgeFieldRowSchema,
+  forgeHintRowSchema,
+  REFINERY_FORGE_ARMS,
+  REFINERY_FORGE_MAX_FIELDS,
+  REFINERY_FORGE_MAX_PATH_SEGMENTS,
+  REFINERY_SCHEMA_DESCRIPTION_MAX,
+  REFINERY_SCHEMA_NAME_MAX,
   refinerySchemaDocumentSchema,
   transpileForgeDesign,
 } from "@orb/contracts/refinery";
@@ -49,6 +52,60 @@ const FORMAT_NAMES = {
   field: "refinery_schema_field",
   hints: "refinery_schema_hints",
 } as const;
+
+export const refineryForgeArmSchema = z.enum(REFINERY_FORGE_ARMS) satisfies z.ZodType<RefineryForgeArm>;
+
+/** How many rows one `guided` plan may name — the per-field call fans out one batch item per row. */
+const REFINERY_FORGE_MAX_PLAN_FIELDS = 16;
+
+/** The `guided` arm's FIRST call: paths + intents only. Tiny grammar, all the attention on decomposition. */
+export const forgePlanEnvelopeSchema = z
+  .object({
+    name: z.string().max(REFINERY_SCHEMA_NAME_MAX),
+    description: z.string().max(REFINERY_SCHEMA_DESCRIPTION_MAX),
+    fields: z
+      .array(
+        z
+          .object({
+            path: z.string().max(REFINERY_SCHEMA_NAME_MAX * REFINERY_FORGE_MAX_PATH_SEGMENTS),
+            intent: z.string().max(REFINERY_SCHEMA_DESCRIPTION_MAX),
+          })
+          .strip(),
+      )
+      .min(1)
+      .max(REFINERY_FORGE_MAX_PLAN_FIELDS),
+  })
+  .strip();
+
+/** The `guided` arm's PER-FIELD call: exactly one finished row. */
+export const forgeFieldEnvelopeSchema = z.object({ field: forgeFieldRowSchema }).strip();
+
+export const forgeHintEnvelopeSchema = z.object({ hints: z.array(forgeHintRowSchema).max(REFINERY_FORGE_MAX_FIELDS) }).strip();
+
+/** Apply the `two-stage` arm's hint rows onto a design's field rows, by path. Returns the merged design and
+ *  how many hint rows addressed a path the design does not have (dropped, counted, never guessed). */
+export function applyForgeHints(
+  design: ForgeDesignEnvelope,
+  hints: readonly ForgeHintRow[],
+): { readonly design: ForgeDesignEnvelope; readonly unmatched: number } {
+  const byPath = new Map<string, ForgeHintRow>(hints.map((h) => [h.path, h]));
+  const fields = design.fields.map((row) => {
+    const hint = byPath.get(row.path);
+    if (hint === undefined) {
+      return row;
+    }
+    byPath.delete(row.path);
+    return {
+      ...row,
+      ...(hint.role !== undefined ? { role: hint.role } : {}),
+      ...(hint.group !== undefined ? { group: hint.group } : {}),
+      ...(hint.label !== undefined ? { label: hint.label } : {}),
+      ...(hint.chart !== undefined ? { chart: hint.chart } : {}),
+      ...(hint.tones !== undefined ? { tones: hint.tones } : {}),
+    };
+  });
+  return { design: { ...design, fields }, unmatched: byPath.size };
+}
 
 // The projections are computed ONCE at module load: they are constants of the contract, and re-projecting a
 // schema per call is pure waste on a path that already pays for a model turn.

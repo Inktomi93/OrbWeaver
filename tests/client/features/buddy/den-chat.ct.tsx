@@ -19,7 +19,6 @@ import {
   buddyCardRejectName,
   buddyCardSpendLine,
   ruleActsLine,
-  ruleScopeLabel,
   triggerLabel,
 } from "@orb/client/lib";
 import { automationTriggerFor } from "@orb/contracts/automation";
@@ -27,6 +26,7 @@ import { BUDDY_INSTANCE_SETTINGS_TOOL, BUDDY_LINK_SETTING_TOOL } from "@orb/cont
 import { CUSTOM_OPENAI_PROVIDER_ID } from "@orb/contracts/inference";
 import { STREAM_SCROLL_MODES } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
+import { ruleScopeLabel } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "@orb/testkit/node/composed";

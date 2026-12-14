@@ -9,7 +9,7 @@
 // projection, the seeded defaults, the `Pick`-derived form type and the contribution's `owns` claim.
 
 import type { ChatSettings } from "@orb/contracts/settings";
-import { DEFAULT_CHAT_SETTINGS, SMOOTH_STREAM_CPS_MAX, SMOOTH_STREAM_CPS_STEP, SMOOTH_STREAM_OFF } from "@orb/contracts/settings";
+import { SMOOTH_STREAM_CPS_MAX, SMOOTH_STREAM_OFF } from "@orb/contracts/settings";
 import { pickKeys } from "@orb/kit/objects";
 import { Row, Section } from "@orb/ui/layout";
 import type { ReactElement } from "react";
@@ -20,6 +20,7 @@ import { createAutosaveEntityForm, SectionSaveStatus } from "#forms/editor";
 import { configSettingLabel } from "#state";
 import { useUpdateStreaming } from "../hooks/use-chat-settings-mutations.ts";
 import { CHAT_STREAMING_KEYS, CHAT_STREAMING_SUBCATEGORY, STREAM_SCROLL_MODE_ITEMS } from "../lib/chat-behavior-streaming-model.ts";
+import { DEFAULT_CHAT_SETTINGS, SMOOTH_STREAM_CPS_STEP } from "../lib/settings.ts";
 
 type StreamingForm = Pick<ChatSettings, (typeof CHAT_STREAMING_KEYS)[number]>;
 

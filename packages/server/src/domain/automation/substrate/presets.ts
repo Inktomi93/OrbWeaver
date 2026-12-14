@@ -15,6 +15,8 @@ import type {
   AutomationActionInput,
   ChatTriggerType,
   DomainTriggerType,
+  RulePresetEntityKind,
+  RulePresetEntityRefValueOf,
   RulePresetId,
   RulePresetKnobDescriptor,
   RulePresetKnobValue,
@@ -22,8 +24,10 @@ import type {
   RulePresetKnobView,
   RulePresetView,
 } from "@orb/contracts/automation";
-import { AUTOMATION_RULE_REFUSAL_CODE, RULE_PRESET_ENTITY_NOUNS, RULE_PRESET_ENTITY_REF_SCHEMAS, SPEND_ARM_TYPES } from "@orb/contracts/automation";
+import { AUTOMATION_RULE_REFUSAL_CODE, RULE_PRESET_ENTITY_NOUNS, SPEND_ARM_TYPES } from "@orb/contracts/automation";
 import type { ChatId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import type { z } from "zod";
 import { RuleValidationError } from "../contract/errors.ts";
 import type { ErasedRulePresetDef, RulePresetKnobSchema } from "../contract/presets.ts";
 import { RULE_PRESETS } from "../contract/presets.ts";
@@ -97,6 +101,13 @@ function resolveChoice(key: string, descriptor: Extract<RulePresetKnobDescriptor
   }
   return raw;
 }
+
+/** The id VALIDATOR per entity kind — a mapped-type Record, so a new entity kind without a schema fails
+ *  `tsc`. This is what makes an `entityRef` knob's resolved value a BRANDED id rather than a hopeful cast:
+ *  the mint substrate parses the caller's raw string through this before a preset builder ever reads it. */
+export const RULE_PRESET_ENTITY_REF_SCHEMAS = {
+  worldInfoBook: typeIdSchema(ID_PREFIX.worldBook),
+} as const satisfies { readonly [TEntity in RulePresetEntityKind]: z.ZodType<RulePresetEntityRefValueOf<TEntity>> };
 
 /** An ENTITY REFERENCE resolved against its axis. The one knob kind with NO descriptor default, and the
  *  refusal path above is exactly why: `resolveKnob` hands a descriptor default back UNVALIDATED, so a

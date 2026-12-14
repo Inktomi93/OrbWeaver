@@ -7,7 +7,7 @@
 // @subject packages/contracts/src/import/preview.ts
 
 import type { ImportPreview, ImportPreviewItem, ImportPreviewKind } from "@orb/contracts/import";
-import { IMPORT_PREVIEW_KINDS, IMPORT_PREVIEW_TEXT_MAX, mergeImportPreviews, ST_SETTINGS_FILE, TREE_DRY_RUN_VALUE } from "@orb/contracts/import";
+import { IMPORT_PREVIEW_KINDS, IMPORT_PREVIEW_TEXT_MAX, ST_SETTINGS_FILE, TREE_DRY_RUN_VALUE } from "@orb/contracts/import";
 import { workloads } from "@orb/db";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { forEachNonEmpty, nonEmpty, present } from "@orb/testkit/iso";
@@ -15,6 +15,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { makeAssetBytes } from "@orb/testkit/node/composed";
 import { eq, sql } from "drizzle-orm";
+import { mergeImportPreviews } from "#contracts/import/preview.ts";
 import type { Files } from "./_st-tree-door.ts";
 import { admit, attachmentOf, cardPng, chatOf, dryRun, finish, finishRun, harness, inProfile, presetOf, settings, themeOf } from "./_st-tree-door.ts";
 

@@ -18,12 +18,10 @@
 // attach round-trips instead of three browser connections (D118: one socket per tab).
 
 import {
-  asStartWorkloadInput,
   cancelWorkloadResultSchema,
   modelCallEstimateSchema,
   scheduleCadenceSchema,
   WORKLOAD_KINDS,
-  wireStartWorkloadEnvelope,
   workloadListInputSchema,
   workloadModeSchema,
   workloadRefSchema,
@@ -33,11 +31,11 @@ import {
   workloadScheduleRefSchema,
   workloadScheduleViewSchema,
 } from "@orb/contracts/workloads";
-
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
 import { requireOwner } from "#domain/guards";
+import { asStartWorkloadInput, wireStartWorkloadEnvelope } from "#domain/workloads";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 export const workloadsRouter = t.router({

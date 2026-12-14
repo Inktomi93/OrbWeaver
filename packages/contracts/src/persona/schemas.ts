@@ -4,8 +4,6 @@
 // world-info-local re-spell.
 
 // `title` is NOT a face field (persona-only, D137(E)) — its limit stays persona-local.
-
-import { isAssetHash } from "@orb/kit/assets";
 import type { AssetId, Branded, CharacterId, ChatId, PersonaId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { injectionDirectiveSchema } from "@orb/kit/injection";
@@ -106,23 +104,9 @@ export type JoinerPersona = z.infer<typeof joinerPersonaSchema>;
 export const updatePersonaSchema = createPersonaSchema.partial();
 export type UpdatePersonaInput = z.infer<typeof updatePersonaSchema>;
 
-// The export/import round-trip shape: `createPersonaSchema` minus `avatarAssetId` (a row id means nothing on
-// another box), plus the avatar's content hash, so a restore relinks the owner's copy of the same bytes and the
-// persona re-imports under the identity it was stored with (D376). Optional: a backup written before the hash, or
-// of a persona without art, has none. Strip mode on purpose: it reads an uploaded backup file, whose envelope keys
-// and fields from another build are dropped rather than refusing the whole import.
-export const personaBackupSchema = createPersonaSchema
-  .omit({ avatarAssetId: true })
-  .extend({ avatarHash: z.string().refine(isAssetHash, "not a sha-256 content hash").optional() })
-  .strip();
-
 /** A persona name an import carries: not blank once trimmed, so its folded name is never empty and the import write,
  *  its dry run and the collision review never meet a nameless persona. Minted by {@link isPersonaImportName}. */
 export type PersonaImportName = Branded<"PersonaImportName">;
-
-export function isPersonaImportName(raw: string): raw is PersonaImportName {
-  return raw.trim().length > 0;
-}
 
 /** One resolved persona to bulk-import. `isDefault` marks the profile's `power_user.default_persona`.
  *  `avatarAssetId` is set by the driver after storing the `User Avatars/<file>` bytes. */
@@ -192,12 +176,6 @@ export interface DisconnectResult {
   readonly disconnected: boolean;
 }
 
-export const removePersonaResultSchema = z.strictObject({
-  newDefaultPersonaId: typeIdSchema(ID_PREFIX.persona).nullable(),
-}) satisfies z.ZodType<RemovePersonaResult>;
-
-export const disconnectResultSchema = z.strictObject({ disconnected: z.boolean() }) satisfies z.ZodType<DisconnectResult>;
-
 // Shared owner data and injected operations; implementations and authority resolution stay in server domains.
 
 /** A persona's PRESENTATION SURFACE for a room whose participants consent to it (the multi-human resolution
@@ -234,10 +212,6 @@ export type ResolveDefaultPersonaOp = (userId: UserId) => Promise<PersonaId | nu
 /** The user's last-played persona (`seeds.currentPersonaId`) — the floor below the default. */
 export type ResolveCurrentPersonaOp = (userId: UserId) => Promise<PersonaId | null>;
 
-export const personaIdInputSchema = z.strictObject({ personaId: typeIdSchema(ID_PREFIX.persona) });
-
-export const personaCharacterInputSchema = z.strictObject({ characterId: typeIdSchema(ID_PREFIX.character) });
-
 /** A persona a profile upload would write, with the content hash of its avatar bytes — what the pre-commit
  *  review compares against the owner's personas. */
 export interface IncomingPersona {
@@ -247,5 +221,10 @@ export interface IncomingPersona {
   readonly artHash: string | null;
 }
 
-/** The one persona an account holds cannot be deleted. */
-export const LAST_PERSONA_OP_CODE = "last_persona" as const;
+export const personaIdInputSchema = z.strictObject({ personaId: typeIdSchema(ID_PREFIX.persona) });
+
+export const personaCharacterInputSchema = z.strictObject({ characterId: typeIdSchema(ID_PREFIX.character) });
+
+export function isPersonaImportName(raw: string): raw is PersonaImportName {
+  return raw.trim().length > 0;
+}

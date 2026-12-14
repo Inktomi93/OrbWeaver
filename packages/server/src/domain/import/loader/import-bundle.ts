@@ -1,14 +1,14 @@
 import { IMPORT_BACKUP_NEWER, IMPORT_BACKUP_UNREADABLE, IMPORT_STORAGE_FAILED } from "@orb/contracts/import";
 import type { PortabilityRegistry, PortableEntity, PortableImportOutcome, PortableKind, PortableSettingsRestoreOutcome } from "@orb/contracts/portability";
-import { backupFormatVerdict, PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_EXPORT_REPORT_FILE, PORTABLE_IMPORT_ORDER } from "@orb/contracts/portability";
+import { PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_EXPORT_REPORT_FILE, PORTABLE_IMPORT_ORDER } from "@orb/contracts/portability";
 import { isDatabaseFailure } from "@orb/db/query";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import type { StagedArchive, StagedEntry } from "#infra/storage";
-
 import type { BundleImportDeps, BundleImportFileOutcome, BundleImportReport, StagedBundleImportDeps } from "../contract/bundle.ts";
+import { backupFormatVerdict } from "../substrate/index.ts";
 
 /** The leading directory of an archive path, including the trailing slash, or null for a top-level file. */
 function leadingDir(path: string): string | null {
