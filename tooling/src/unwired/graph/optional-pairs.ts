@@ -78,6 +78,7 @@ import { declKeyParts } from "./decl-key.ts";
 import { nodeAt } from "./declared.ts";
 import { Resolver } from "./resolve.ts";
 import type { GraphFacts } from "./state.ts";
+import { testSource } from "./state.ts";
 import type { LensVisitor } from "./walk.ts";
 import { LensWalk } from "./walk.ts";
 
@@ -174,8 +175,6 @@ interface Scope {
 
 const production = (scope: Scope, file: string): boolean => isPluginProduction(file, scope.plugins);
 
-const TEST_SOURCE = "tests/";
-
 // --- Constructions ---------------------------------------------------------------------------------------------------
 
 type Container = ObjectLiteralExpression | JsxAttributes;
@@ -257,7 +256,7 @@ function writesOf(scope: Scope, sites: readonly Site[]): Writes {
     if (ours && (evidence === undefined || evidence.uncertain)) {
       unknown.add(siteKey(site));
     }
-    if (evidence !== undefined && (ours || site.file.startsWith(TEST_SOURCE))) {
+    if (evidence !== undefined && (ours || testSource(site.file))) {
       (ours ? built : tests).set(siteKey(site), evidence.site);
     }
   }

@@ -48,7 +48,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Signature, Type } from "@typescript/native/sync";
 import { CheckFlags, TypeFlags } from "@typescript/native/sync";
-import { eachDescendant, hasFlag, propertyNamed, sameNode, slotProperties } from "../native.ts";
+import { constituents, eachDescendant, hasFlag, propertyNamed, sameNode, slotProperties } from "../native.ts";
 import { PLUGIN_CONTRACT } from "../plugin-surface.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
@@ -670,11 +670,21 @@ function* coInferredSlots(state: GraphState, literals: readonly ObjectLiteralExp
       return parameter === undefined ? answer<Type | undefined>(undefined) : checker.getTypeOfSymbol.gen(parameter);
     }),
   );
-  const siblings = calls.flatMap(({ literal, call }, x) =>
-    declared[x] !== undefined && hasFlag(declared[x].flags, TypeFlags.TypeParameter)
-      ? call.arguments.filter((argument) => !sameNode(argument, literal)).map((sibling) => ({ key: spanKey(literal), sibling }))
-      : [],
-  );
+  const candidates = calls.flatMap(({ literal, call }, x) => {
+    const parameter = declared[x];
+    return parameter !== undefined && hasFlag(parameter.flags, TypeFlags.TypeParameter)
+      ? call.arguments.flatMap((sibling, index) => {
+          const own = parameters[x]?.[index];
+          return sameNode(sibling, literal) || own === undefined ? [] : [{ key: spanKey(literal), sibling, own, parameter }];
+        })
+      : [];
+  });
+  // a sibling co-infers the literal's type only when its own parameter hands that same type parameter to a callback
+  const ownTypes = yield* allOf(candidates.map(({ own }) => checker.getTypeOfSymbol.gen(own)));
+  const ownFirsts = yield* allOf(ownTypes.map((type) => firstParameterType(state, type)));
+  // an optional callback parameter types as `T | undefined`, so the type parameter is one of its arms
+  const arms = yield* allOf(ownFirsts.map((type) => (type === undefined ? answer<readonly Type[]>([]) : constituents(type))));
+  const siblings = candidates.filter(({ parameter }, y) => (arms[y] ?? []).some((arm) => arm.id === parameter.id));
   const siblingTypes = yield* typesAtOf(
     state.world,
     siblings.map(({ sibling }) => sibling),
@@ -788,9 +798,11 @@ function* validatedSpreadWrites(state: GraphState, validated: Validated): APIReq
 
 /** The input type a zod schema declares, the type of its `_input`. */
 export function* schemaInput(state: GraphState, schema: Type): APIRequestGenerator<Type | undefined> {
-  // zod declares `_input`: a library member, so no resolver lookup
+  // zod declares `_input`: a library member, so no resolver lookup; a validator of ours spelling `_input` is no schema
   const input = yield* state.world.checker.getPropertyOfType.gen(schema, ZOD_INPUT);
-  return input === undefined ? undefined : yield* state.world.checker.getTypeOfSymbol.gen(input);
+  return input === undefined || !(yield* fromPackageOf(state.world, input.declarations, ZOD_PACKAGE))
+    ? undefined
+    : yield* state.world.checker.getTypeOfSymbol.gen(input);
 }
 
 function* firstParameterType(state: GraphState, type: Type): APIRequestGenerator<Type | undefined> {

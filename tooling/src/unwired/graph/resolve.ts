@@ -134,9 +134,11 @@ import {
   FORM_FIELDS,
   FORM_NAME,
   FORM_WRITES,
+  KEY_ARGUMENT,
   KEY_TRANSPARENT,
   libraryNames,
   PLATFORM,
+  RECORD,
   ZOD_ENUM,
   ZOD_ENUM_DOORS,
   ZOD_INFERS,
@@ -193,18 +195,6 @@ interface ValueSpelling {
 }
 
 const NO_VALUE_SPELLING: ValueSpelling = { roots: [], tuples: [] };
-
-// Lib type names whose arguments are key sets, by the argument that is: `Record<K, V>`, `Pick<T, K>`, `Omit<T, K>`,
-// `Exclude<K, X>`, `Extract<K, X>`; and the ones that pass a key set through whole. By name, as
-// tooling/src/unwired/graph/union-slots.ts reads them, since lib declares each once.
-const RECORD = "Record";
-const KEY_ARGUMENT: ReadonlyMap<string, number> = new Map([
-  [RECORD, 0],
-  ["Pick", 1],
-  ["Omit", 1],
-  ["Exclude", 0],
-  ["Extract", 0],
-]);
 
 // `all` takes its requests as arguments; a walk over many names and types can ask more than a call's argument limit.
 const CHUNK = 8192;
@@ -823,11 +813,11 @@ export class Resolver {
   }
 
   *#evaluatedHomes(node: TypeNode): APIRequestGenerator<readonly DeclKey[]> {
-    return isIndexedAccessTypeNode(node) ? yield* this.#memberHomes(node) : yield* this.#zodHomes(node);
+    return isIndexedAccessTypeNode(node) ? yield* this.#indexedHomes(node) : yield* this.#zodHomes(node);
   }
 
   // `T["k"]`: the declarations of T's member k.
-  *#memberHomes(node: IndexedAccessTypeNode): APIRequestGenerator<readonly DeclKey[]> {
+  *#indexedHomes(node: IndexedAccessTypeNode): APIRequestGenerator<readonly DeclKey[]> {
     const { checker } = this.#world;
     const index = unparenType(node.indexType);
     if (!(isLiteralTypeNode(index) && isStringLiteral(index.literal))) {
@@ -1337,7 +1327,8 @@ export class Resolver {
     const parts = type.isIntersectionType() ? yield* type.getTypes.gen() : [type];
     for (const part of parts) {
       const alias = yield* part.getAliasSymbol.gen();
-      if (alias?.name !== RECORD) {
+      // the checker's narrowing intersects lib's own Record; a Record of ours is a declared type like any other
+      if (alias?.name !== RECORD || !(yield* allOf(alias.declarations.map((handle) => isPlatform(this.#world, handle)))).every(Boolean)) {
         continue;
       }
       const [key] = yield* part.getAliasTypeArguments.gen();
@@ -1611,7 +1602,7 @@ function memberValues(node: TypeNode, member: string, names: LibraryNames): read
   if (KEY_TRANSPARENT.has(name) && names.declaredBy(nameNode, PLATFORM) && first !== undefined) {
     return memberValues(first, member, names);
   }
-  return name === RECORD && second !== undefined ? [second] : [];
+  return name === RECORD && second !== undefined && names.declaredBy(nameNode, PLATFORM) ? [second] : [];
 }
 
 // The references a type names through its union arms: `Tones<H> | null` names `Tones<H>`.
@@ -1648,7 +1639,7 @@ function spellHeritage(node: ExpressionWithTypeArguments, sink: SpellingSink): v
 
 function spellNamed(id: MemberName, args: readonly TypeNode[], key: boolean, sink: SpellingSink): void {
   const keyAt = KEY_ARGUMENT.get(id.text);
-  if (keyAt !== undefined) {
+  if (keyAt !== undefined && sink.names.declaredBy(id, PLATFORM)) {
     for (const [at, argument] of args.entries()) {
       spellKeys(argument, at === keyAt, sink);
     }

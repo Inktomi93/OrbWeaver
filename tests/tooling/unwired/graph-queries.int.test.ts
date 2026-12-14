@@ -78,23 +78,28 @@ test("each query answers every name, ends on a cycle, and answers a dump as it a
   }
 });
 
-test("a registry site whose file declares no such name, or whose op has no server domain, is stale", { timeout: 120_000 }, async ({ plantedTree }) => {
+test("a registry site whose file declares no such name, or whose op its owner domain does not spell, is stale", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
   const rules = "tooling/src/eslint/rules.ts";
   const scan = await graphScan(plantedTree, {
     [A]: "export const base = 1;",
     "packages/server/src/domain/chat/claim.ts": "export const claimStatement = 1;\nexport const emit = (afterStatement: number): number => afterStatement;",
+    // another domain's name is no declaration of a chat op
+    "packages/server/src/domain/rpg/birth.ts": "export const planGameBirth = 1;",
     "tsconfig.world-browser.json": JSON.stringify({ extends: `./${WORLD}`, include: [rules] }),
     [rules]: [
       `const HOME = "${A}";`,
       'export const live = { path: HOME, name: "base" };',
       'export const gone = { path: HOME, name: "removed" };',
-      'export const ops = [{ owner: "chat", op: "claimStatement" }, { owner: "chat", op: "afterStatement" }, { owner: "nowhere", op: "claimStatement" }, { owner: "chat", op: "dropped" }];',
+      'export const ops = [{ owner: "chat", op: "claimStatement" }, { owner: "chat", op: "afterStatement" }, { owner: "nowhere", op: "claimStatement" }, { owner: "chat", op: "dropped" }, { owner: "chat", op: "planGameBirth" }];',
     ].join("\n"),
   });
   expect(scan.analysis["registry-stale"].map(({ label, note }) => [label, note])).toEqual([
     [`${rules}:3 ${A} removed`, `${A} declares no removed`],
     [`${rules}:4 nowhere claimStatement`, "no server domain nowhere"],
-    [`${rules}:4 chat dropped`, "no server declaration dropped"],
+    [`${rules}:4 chat dropped`, "no server declaration dropped in chat"],
+    [`${rules}:4 chat planGameBirth`, "no server declaration planGameBirth in chat"],
   ]);
 });
 

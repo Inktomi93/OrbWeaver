@@ -2,6 +2,11 @@
 // one API process per program, the graph's merged one or a single world's. Every query goes through a batch: one IPC
 // round trip per query is ~500x slower.
 //
+// - A batch settles all its generators together: each round sends every generator's next distinct request, so a batch
+//   takes as many rounds as its deepest chain, however many generators it holds. A batch inside a batch throws.
+// - Answers are memoized until `releaseAnswers`, so a later batch asks no request again; a binary syntax-tree answer
+//   (a source file's whole tree) serves its own round only, as the client's source-file cache owns the file.
+//
 // The API's compiler process is private to it, and its socket mode is refused by the sync client, so the process is
 // read from Node's `child_process` diagnostics channel while the API's constructor spawns it, and published on
 // COMPILER_CHANNEL for whoever measures or watches the run.

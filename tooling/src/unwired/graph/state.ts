@@ -7,7 +7,7 @@
 //   read, as a dev-bridge read is (analyse.ts); its other roles, and every other tool's, only annotate. The floor
 //   instruments (tooling/src/floor/instrument/) are the probe code snap drives, so their reads count the same way.
 
-import { relative } from "node:path";
+import { basename, relative } from "node:path";
 import type { Expression, Node } from "@typescript/native/ast";
 import {
   isExportDeclaration,
@@ -19,6 +19,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { TypeFlags } from "@typescript/native/sync";
+import { looksLikeTestFilename } from "../../floor/testing/test-kinds.ts";
 import { moduleSpecifiers } from "../../floor/typescript/import-graph.ts";
 import { takeRowTally } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
@@ -123,8 +124,9 @@ function loadsModule(specifier: Node): boolean {
 /** Whether a repository-relative file ships in the product: a product source, or a package-root module one imports. */
 export const inProduct = (facts: Pick<GraphFacts, "productModules">, file: string): boolean => isProduction(file) || facts.productModules.has(file);
 
-/** Whether a repository-relative file is one of the tree's tests or their testkit. */
-export const testSource = (file: string): boolean => file.startsWith(TEST_SOURCE);
+/** Whether a repository-relative file is one of the tree's tests or their testkit: anything under the tests tree, and a
+ *  test the floor's test kinds name wherever it is filed. */
+export const testSource = (file: string): boolean => file.startsWith(TEST_SOURCE) || looksLikeTestFilename(basename(file));
 
 /** Directed edges between graph nodes. */
 export type Edges = Map<GraphKey, Set<GraphKey>>;

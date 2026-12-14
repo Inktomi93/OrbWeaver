@@ -43,7 +43,6 @@ import { GLOBAL_OBJECT_NAMES } from "../../floor/shared-facts/cast-stand-ins.ts"
 import type { StoreWrite } from "../boundaries.ts";
 import { copiedReads } from "../boundaries.ts";
 import { tableCalls } from "../drizzle-rows.ts";
-import { parsedColumns, schemaParses } from "../handoffs.ts";
 import type { PropertyName } from "../native.ts";
 import {
   aliasTarget,
@@ -59,6 +58,7 @@ import {
   sameTextIn,
   slotProperties,
 } from "../native.ts";
+import { parsedColumns, schemaParses } from "../parse-reads.ts";
 import type { SdkSurface } from "../plugin-surface.ts";
 import { PUBLISHED_SDK, sdkSurface } from "../plugin-surface.ts";
 import { programsApart } from "../worlds.ts";
@@ -248,11 +248,8 @@ const walkedDeclaration = (file: string): boolean => !file.startsWith(PUBLISHED_
 /** The merged program the graph reads. */
 export const openGraphWorld = (root: string, timing = false): NativeWorld => NativeWorld.openMerged(root, walkedDeclaration, timing);
 
-// The declaration kind a key names.
-const kindOf = (key: GraphKey): SyntaxKind | null => (key.startsWith("M:") ? null : Number(key.slice(key.lastIndexOf(".") + 1)));
-
-const isModuleDecl = (key: DeclKey): boolean => kindOf(key) === SyntaxKind.SourceFile;
-const isClassKey = (key: DeclKey): boolean => kindOf(key) === SyntaxKind.ClassDeclaration;
+const isModuleDecl = (key: DeclKey): boolean => declKeyParts(key).kind === SyntaxKind.SourceFile;
+const isClassKey = (key: DeclKey): boolean => declKeyParts(key).kind === SyntaxKind.ClassDeclaration;
 
 /** A class instance or value waiting for every class to be read: the slot it went into and what it resolved to. */
 interface PendingClass {
@@ -460,7 +457,6 @@ class Builder {
       order.flatMap((file) => this.#collect(file, judged.has(file) ? { sink, judged: true } : { sink: readerSink, judged: false }, visitors)),
     );
     this.#passes(sites);
-    this.#fileReaders.clear();
     world.releaseAnswers();
     // every file meets every pass together, so each takes an even share of the walk's time
     const share = (performance.now() - began) / Math.max(judged.size, 1);
@@ -791,8 +787,10 @@ class Builder {
   }
 
   // Each binding the file declares, with its readers: a shorthand `{ x }` reads x too, and an export specifier the name.
+  // This pass is the readers' last reader, so the file's table goes with it.
   #bindings(sites: FileSites): void {
     const { readers, written } = this.#readersOf(sites.file);
+    this.#fileReaders.delete(sites.file);
     for (const binding of sites.bindings) {
       const exported = binding.kind !== "parameter" && sites.exportedLocals.has(binding.name);
       this.#state.bindings.push({
@@ -972,7 +970,7 @@ class Builder {
     const flat = uses.flatMap((use, x) => (exports[x] ?? []).map((symbol) => ({ symbol, use })));
     const decls = yield* state.declarationsOf(flat.map(({ symbol }) => symbol));
     for (const [y, { use }] of flat.entries()) {
-      for (const decl of (decls[y] ?? []).filter((key) => !TYPE_DECLARATIONS.has(kindOf(key) ?? SyntaxKind.Unknown))) {
+      for (const decl of (decls[y] ?? []).filter((key) => !TYPE_DECLARATIONS.has(declKeyParts(key).kind))) {
         state.edge(use.type ? "typ" : "run", use.from, decl);
       }
     }
@@ -1679,7 +1677,8 @@ class Builder {
         state.role(other, "write", declKeyParts(key).file, declaredNameOf(state.world, key)?.pos ?? declKeyParts(key).pos);
         state.count("dispatch edges");
       }
-      if (ours.length < others.length || (others.length === 0 && found[y] === true)) {
+      // a slot member found with no declaration at all is the platform's to call; the class's own member is no such slot
+      if (ours.length < others.length || ((decls[y]?.length ?? 0) === 0 && found[y] === true)) {
         state.edge("run", facts.key, key);
         state.unseenCalls.add(key);
         state.count("platform-called members");

@@ -48,6 +48,7 @@ import { NO_ROLES, READS, withRoles } from "./roles.ts";
 import type { RootKind } from "./roots.ts";
 import type { DeclInfo, GraphKey } from "./sites.ts";
 import { isDeclKey, MEMBER_KINDS, moduleFile, moduleKey, UNNAMED } from "./sites.ts";
+import { domainName } from "./spellings.ts";
 import type { BindingFact, GraphFacts, MemberRoles, ReadonlyEdges, RegistrySite } from "./state.ts";
 import { inProduct, productReader, testSource } from "./state.ts";
 import type { VariantAxis } from "./variants.ts";
@@ -163,7 +164,7 @@ function staleNote(
   if (!known.domains.has(target)) {
     return `no server domain ${target}`;
   }
-  return known.serverNames.has(name) ? null : `no server declaration ${name}`;
+  return known.serverNames.has(domainName(target, name)) ? null : `no server declaration ${name} in ${target}`;
 }
 
 // Which union bucket an inline member set lands in, and why; null for a single site with no home to match.
@@ -347,8 +348,12 @@ class Analyser {
     const state = this.#state;
     const declared = new Set([...state.decls.values()].map(({ file, name }) => `${file}#${name}`));
     const server = [...state.decls.values()].filter(({ file }) => file.startsWith(SERVER_SOURCE_ROOT));
-    const serverNames = new Set([...server.map(({ name }) => name), ...state.serverNames]);
-    const domains = new Set(server.flatMap(({ file }) => placementOf(file)?.domain ?? []));
+    const owned = server.flatMap(({ file, name }) => {
+      const domain = placementOf(file)?.domain;
+      return domain === undefined || domain === null ? [] : [{ domain, name }];
+    });
+    const serverNames = new Set([...owned.map(({ domain, name }) => domainName(domain, name)), ...state.serverNames]);
+    const domains = new Set(owned.map(({ domain }) => domain));
     for (const site of state.registrySites) {
       const { file, line, target, name } = site;
       const note = staleNote(site, { declared, serverNames, domains });

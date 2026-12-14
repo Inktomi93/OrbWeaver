@@ -5,7 +5,7 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import type { Node } from "@typescript/native/ast";
-import { isPropertyAccessExpression } from "@typescript/native/ast";
+import { isPropertyAccessExpression, isTypeAliasDeclaration } from "@typescript/native/ast";
 import { Resolver } from "../../../tooling/src/unwired/graph/resolve.ts";
 import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
 import { GRAPH_SOURCE, graphScan, graphTree, labelsIn, WORLD, ZOD_MODULE } from "./_planted.ts";
@@ -145,6 +145,32 @@ test("a zod enum's key is homed at the tuple only when the tuple holds the name 
   expect(absent?.decls).toEqual([]);
 });
 
+// A utility type takes its key-set argument from lib's declaration, never its spelling: a `Pick` of ours whose second
+// argument is a value spells no key there. lib's own `Omit` beside it is the control that still spells its key.
+test("a key set is read from lib's utility types only, never a same-named type of ours", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(
+    graphTree(
+      source([
+        "type Pick<V, K> = { readonly [P in keyof V]: K };",
+        'export type Ours = Pick<{ readonly a: 1 }, "spare">;',
+        'export type Libs = Omit<{ readonly a: 1; readonly kept: 2 }, "kept">;',
+      ]),
+    ),
+  );
+  using world = NativeWorld.open(root, WORLD);
+  const resolver = new Resolver(world);
+  const file = world.files.find((planted) => world.siteOf(planted).file === FILE);
+  const aliases = (file?.statements ?? []).flatMap((statement) => (isTypeAliasDeclaration(statement) ? [statement.name] : []));
+  const symbols = world.batch(aliases.map((name) => world.checker.getSymbolAtLocation.gen(name)));
+  const spelled = world.batch(symbols.map((symbol) => resolver.readSpelling(symbol?.declarations ?? [])));
+  const keys = spelled.map(({ tuples }) => tuples.flatMap(({ keys: set }) => [...set]).toSorted());
+  expect(aliases.map((name, at) => [name.text, keys[at]])).toEqual([
+    ["Pick", []],
+    ["Ours", []],
+    ["Libs", ["kept"]],
+  ]);
+});
+
 // A read of a library's own member (`RegExp.test`, `Array.join`, `Object.fromEntries`) ends at the library's
 // declaration: it is the library's read, never a lost one, however often the walk asks the checker about it. A walk
 // step that ran a batch of its own would read the outer round's answers around it; NativeWorld.batch throws on that, so
@@ -163,4 +189,18 @@ test("a library member's read ends at the library, never lost", { timeout: 120_0
   );
   expect(scan.lostReads).toEqual([]);
   expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Spare.unread"]);
+});
+
+// An instance returned under its own class's type fills that type's members, which are its own: nothing outside the
+// product calls them, so a member no code calls stays untouched.
+test("an instance handed to a slot of its own class's type keeps no member it does not use", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export class Made { used(): number { return 1; } spare(): number { return 2; } }",
+      "function make(): Made { return new Made(); }",
+      "export const n = make().used();",
+    ]),
+  );
+  expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Made.spare"]);
 });

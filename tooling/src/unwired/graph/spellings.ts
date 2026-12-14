@@ -20,6 +20,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
+import { placementOf } from "../../floor/shared-facts/placement.ts";
 import { SERVER_SOURCE_ROOT } from "../../floor/shared-facts/source-globs.ts";
 import { propertyNamed } from "../native.ts";
 import { KEY_TRANSPARENT } from "./library-names.ts";
@@ -33,6 +34,9 @@ import { REGISTRY_KINDS } from "./state.ts";
 const REGISTRY_KEYS: Readonly<Record<RegistryKind, readonly [string, string]>> = { site: ["path", "name"], op: ["owner", "op"] };
 
 const ESLINT_SOURCE = "tooling/src/eslint/";
+
+/** A name a server domain spells, keyed by that domain, as {@link GraphFacts.serverNames} holds it. */
+export const domainName = (domain: string, name: string): string => `${domain}|${name}`;
 
 /** The members of a one-off two-state alias, which Spine-TypeScript-and-Patterns §7.5 exempts from the tuple rule. */
 const TWO_STATE = 2;
@@ -60,8 +64,16 @@ export function* fileSpellingsOf(state: GraphState, sites: FileSites): APIReques
       return isTypeAliasDeclaration(parent) ? [{ members, where: `${sites.file}:${String(sites.lineOf(node))} ${parent.name.text}` }] : [];
     }),
   ];
-  // a ruled op is keyed by a member, a type or a parameter that names it, so every name the server spells counts
-  const serverNames = sites.file.startsWith(SERVER_SOURCE_ROOT) ? sites.names.flatMap(({ node }) => keyText(node) ?? []) : [];
+  // a ruled op is keyed by a member, a type or a parameter that names it, so every name a server domain spells counts
+  // for that domain: the owner builds the op, so another domain's name is no declaration of it
+  const domain = sites.file.startsWith(SERVER_SOURCE_ROOT) ? placementOf(sites.file)?.domain : undefined;
+  const serverNames =
+    domain === undefined || domain === null
+      ? []
+      : sites.names.flatMap(({ node }) => {
+          const name = keyText(node);
+          return name === undefined ? [] : [domainName(domain, name)];
+        });
   return (): void => {
     state.unionHomes.push(...homes);
     unions();

@@ -128,14 +128,14 @@ test("a beat names the open passes, and an outermost pass logs its memory as it 
   if (file === undefined) {
     throw new Error("the planted world holds no file");
   }
-  function* asked(): APIRequestGenerator<number> {
+  function* asked(source: NonNullable<typeof file>): APIRequestGenerator<number> {
     let hits = 0;
     for (; hits < MEMO_HITS; hits += 1) {
-      yield* world.checker.getTypeAtLocation.gen(file);
+      yield* world.checker.getTypeAtLocation.gen(source);
     }
     return hits;
   }
-  watch.phase("walk", () => spans.pass("outer", () => spans.pass("inner", () => world.batch([asked()]))), 0);
+  watch.phase("walk", () => spans.pass("outer", () => spans.pass("inner", () => world.batch([asked(file)]))), 0);
   expect(nonEmpty(lines.filter((line) => line.startsWith(`${WATCH} heartbeat`))).some((line) => line.includes(` ${OPEN_PASSES}=outer>inner`))).toBe(true);
   const ends = lines.filter((line) => line.startsWith(`${WATCH} pass-end`));
   expect(ends.map((line) => line.split(" ")[2])).toEqual(["outer"]);

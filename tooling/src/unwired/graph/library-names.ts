@@ -130,6 +130,17 @@ export const MEMBERSHIP_METHODS: ReadonlySet<string> = new Set(["includes", "has
 /** The lib utility types whose keys are their first argument's; `Promise` and `Awaited` too, as an awaited value's keys
  *  are its promise's argument's. */
 export const KEY_TRANSPARENT: ReadonlySet<string> = new Set(["Readonly", "Partial", "Required", "NonNullable", "Promise", "Awaited"]);
+/** lib's `Record`, whose second argument is every member's value. */
+export const RECORD = "Record";
+/** The lib utility types whose arguments are key sets, by the argument that is: `Record<K, V>`, `Pick<T, K>`,
+ *  `Omit<T, K>`, `Exclude<K, X>`, `Extract<K, X>`. */
+export const KEY_ARGUMENT: ReadonlyMap<string, number> = new Map([
+  [RECORD, 0],
+  ["Pick", 1],
+  ["Omit", 1],
+  ["Exclude", 0],
+  ["Extract", 0],
+]);
 /** The platform's list types, whose argument is the element. */
 export const ARRAY_TYPES: ReadonlySet<string> = new Set(["Array", "ReadonlyArray"]);
 /** The platform's list and keyed stores: the methods that put an argument into the receiver. */
@@ -276,6 +287,7 @@ const PLATFORM_NAMES: ReadonlySet<string> = new Set([
   ...REFLECTIVE_CALLS.keys(),
   ...MEMBERSHIP_METHODS,
   ...KEY_TRANSPARENT,
+  ...KEY_ARGUMENT.keys(),
   ...ARRAY_TYPES,
   ...STORING_METHODS,
   ...ELEMENT_CALLBACKS,
