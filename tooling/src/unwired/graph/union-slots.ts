@@ -1652,9 +1652,35 @@ const NAMES_IN = new WeakMap<Node, ReadonlyMap<string, readonly Identifier[]>>()
 const namesIn = (source: Node): ReadonlyMap<string, readonly Identifier[]> =>
   NAMES_IN.getOrInsertComputed(source, () => Map.groupBy(referencedNames(source), (name) => name.text));
 
-function referencedNames(root: Node): readonly Identifier[] {
+// What a spelling's reading asks of its syntax, from one walk per spelling root: its `T["p"]` accesses, its references
+// with type arguments, and its referenced names.
+interface SpellingNodes {
+  readonly accesses: readonly IndexedAccessTypeNode[];
+  readonly references: readonly TypeReferenceNode[];
+  readonly names: readonly Identifier[];
+}
+
+const SPELLING_NODES = new WeakMap<Node, SpellingNodes>();
+
+const spellingNodes = (root: Node): SpellingNodes =>
+  SPELLING_NODES.getOrInsertComputed(root, () => {
+    const accesses: IndexedAccessTypeNode[] = [];
+    const references: TypeReferenceNode[] = [];
+    const names = referencedNames(root, (node) => {
+      if (isIndexedAccessTypeNode(node)) {
+        accesses.push(node);
+      } else if (isTypeReferenceNode(node) && node.typeArguments !== undefined) {
+        references.push(node);
+      }
+    });
+    return { accesses, references, names };
+  });
+
+// `also` sees every node the walk enters; an `as const` assertion's type is skipped, and it holds no access or reference.
+function referencedNames(root: Node, also: (node: Node) => void = () => undefined): readonly Identifier[] {
   const found: Identifier[] = [];
   const visit = (node: Node): void => {
+    also(node);
     if (isIdentifier(node) && !introducesName(node.parent, node)) {
       found.push(node);
     }
@@ -1853,16 +1879,9 @@ interface ScopedAccess {
 
 // The `T["p"]` accesses under `root`, by their object type: their names are read scoped, never whole. `T[K]` is one
 // when `K` is a type parameter whose binding selects a property.
-function* scopedAccesses(world: NativeWorld, root: Node, bindings: Bindings): APIRequestGenerator<readonly ScopedAccess[]> {
-  const accesses: IndexedAccessTypeNode[] = [];
-  const visit = (node: Node): void => {
-    if (isIndexedAccessTypeNode(node)) {
-      accesses.push(node);
-    }
-    node.forEachChild(visit);
-  };
-  visit(root);
+function* scopedAccesses(world: NativeWorld, accesses: readonly IndexedAccessTypeNode[], bindings: Bindings): APIRequestGenerator<readonly ScopedAccess[]> {
   const found: ScopedAccess[] = [];
+  const foundKeys = new Set<string>();
   for (const access of accesses) {
     const { indexType } = access;
     const selected =
@@ -1870,8 +1889,9 @@ function* scopedAccesses(world: NativeWorld, root: Node, bindings: Bindings): AP
         ? (yield* declaredSites(world, indexType.typeName)).flatMap((site) => bindings.get(siteKey(site))?.index ?? [])
         : [];
     const properties = (yield* keyNames(world, indexType)) ?? selected;
-    if (properties.length > 0 && !found.some(({ node }) => isUnder(access, new Set([nodeKey(node)])))) {
+    if (properties.length > 0 && !isUnder(access, foundKeys)) {
       found.push(...properties.map((property) => ({ node: access.objectType, property, index: indexType })));
+      foundKeys.add(nodeKey(access.objectType));
     }
   }
   return found;
@@ -1879,15 +1899,7 @@ function* scopedAccesses(world: NativeWorld, root: Node, bindings: Bindings): AP
 
 // The type arguments of library interface and class references under `root`, by node key: a literal is no instance of
 // `Box<Mode>`, so `Mode` is its slot only when the literal is an element of the container.
-function* containerArguments(world: NativeWorld, root: Node): APIRequestGenerator<ReadonlySet<string>> {
-  const references: TypeReferenceNode[] = [];
-  const visit = (node: Node): void => {
-    if (isTypeReferenceNode(node) && node.typeArguments !== undefined) {
-      references.push(node);
-    }
-    node.forEachChild(visit);
-  };
-  visit(root);
+function* containerArguments(world: NativeWorld, references: readonly TypeReferenceNode[]): APIRequestGenerator<ReadonlySet<string>> {
   const skipped = new Set<string>();
   for (const reference of references) {
     const symbol = yield* meaningOf(world.checker, yield* world.checker.getSymbolAtLocation.gen(reference.typeName));
@@ -1920,10 +1932,11 @@ function* readSpelling(world: NativeWorld, spelling: Spelling, reading: Reading)
   const { positions = NO_POSITIONS } = spelling;
   const tuples: string[] = [];
   const next: Spelling[] = [];
-  const scoped = (yield* scopedAccesses(world, root, bindings)).map((access) => ({ ...access, bindings, positions }));
+  const nodes = spellingNodes(root);
+  const scoped = (yield* scopedAccesses(world, nodes.accesses, bindings)).map((access) => ({ ...access, bindings, positions }));
   const objects = new Set(scoped.flatMap(({ node, index }) => [nodeKey(node), nodeKey(index)]));
-  const contained = reading === "slot" && !isNested(positions) ? yield* containerArguments(world, root) : new Set<string>();
-  for (const name of referencedNames(root).filter((candidate) => !(isUnder(candidate, objects) || isUnder(candidate, contained)))) {
+  const contained = reading === "slot" && !isNested(positions) ? yield* containerArguments(world, nodes.references) : new Set<string>();
+  for (const name of nodes.names.filter((candidate) => !(isUnder(candidate, objects) || isUnder(candidate, contained)))) {
     const reached = yield* expansionsOf(world, name);
     if (reading === "slot" && reached === null) {
       return null;
