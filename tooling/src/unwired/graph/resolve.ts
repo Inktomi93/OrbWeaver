@@ -515,6 +515,8 @@ export function* meaningOf(checker: Checker, symbol: NativeSymbol | undefined): 
 export class Resolver {
   readonly #world: NativeWorld;
   readonly #handleKeys = new WeakMap<NodeHandle, DeclKey | null>();
+  // Each symbol's declarations, by the API's symbol object, as long as the world's answers live.
+  readonly #declared: Map<NativeSymbol, readonly DeclKey[]>;
   readonly #related = new Map<string, readonly Type[]>();
   readonly #spelledByAlias = new Map<string, Spelled>();
   readonly #spelledByType = new Map<number, Spelled>();
@@ -526,6 +528,7 @@ export class Resolver {
 
   constructor(world: NativeWorld, { spelling }: { readonly spelling: boolean } = { spelling: true }) {
     this.#world = world;
+    this.#declared = world.answerTable();
     this.#spelling = spelling;
     this.#rows = this.#rowTables();
     libraryNames(world);
@@ -582,6 +585,15 @@ export class Resolver {
 
   /** {@link Resolver.declarations} inside a request generator. */
   *declarationsOf(symbols: readonly (NativeSymbol | undefined)[]): APIRequestGenerator<DeclKey[][]> {
+    const missing = [...new Set(symbols.filter((symbol) => symbol !== undefined && !this.#declared.has(symbol)))];
+    const found = missing.length === 0 ? [] : yield* this.#declarationsWalkOf(missing);
+    for (const [at, symbol] of missing.entries()) {
+      this.#declared.set(symbol as NativeSymbol, found[at] ?? []);
+    }
+    return symbols.map((symbol) => (symbol === undefined ? [] : [...(this.#declared.get(symbol) ?? [])]));
+  }
+
+  *#declarationsWalkOf(symbols: readonly (NativeSymbol | undefined)[]): APIRequestGenerator<DeclKey[][]> {
     const handles = symbols.map((): NodeHandle[] => []);
     let pending = symbols.flatMap((symbol, at) => (symbol === undefined ? [] : [{ at, symbol, seen: new Set<number>() }]));
     const { checker } = this.#world;

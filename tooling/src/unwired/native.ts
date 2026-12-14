@@ -205,8 +205,10 @@ export function nodePlace(node: Node): string {
 /** The deepest node of the program's tree whose text, trivia aside, holds `position`. */
 export function deepestAt(source: SourceFile, position: number): Node | undefined {
   let found: Node | undefined;
+  // the full span is tested before the start: `getStart` scans leading trivia, so asking it of every sibling on the path
+  // rescans every doc comment
   const visit = (node: Node): void => {
-    if (position >= node.getStart(source) && position < node.end) {
+    if (node.pos <= position && position < node.end && position >= node.getStart(source)) {
       found = node;
       node.forEachChild(visit);
     }
@@ -288,13 +290,38 @@ interface Pending {
 // wants; leaving them out of the key keeps a whole-program walk's cache a fraction of the size. Only the params' own
 // fields are left out: a nested field of either name is part of what the request asks.
 const SESSION_FIELDS: ReadonlySet<string> = new Set(["snapshot", "project"]);
+const SYMBOL_REFERENCE_FIELDS: ReadonlySet<string> = new Set(["id", "kind", "file", "snapshot", "project"]);
+
+// A param's part of a request key. A symbol reference is its owner and id: its file descriptor is most of a request's
+// bytes, and the path names the file within one snapshot. A string is quoted, so no name can spell a separator.
+function paramKey(value: unknown): string {
+  if (typeof value === "string") {
+    return JSON.stringify(value);
+  }
+  if (typeof value !== "object" || value === null) {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(paramKey).join(",")}]`;
+  }
+  if ("id" in value && typeof value.id === "number" && Object.keys(value).every((field) => SYMBOL_REFERENCE_FIELDS.has(field))) {
+    const { kind, file, snapshot, project } = value as {
+      readonly kind?: unknown;
+      readonly file?: { readonly path?: unknown };
+      readonly snapshot?: unknown;
+      readonly project?: unknown;
+    };
+    return `${String(kind)}@${String(file?.path)}#${String(value.id)}/${String(snapshot)}/${String(project)}`;
+  }
+  return JSON.stringify(value);
+}
 
 function requestKey(request: Request): string {
   if (!("params" in request) || typeof request.params !== "object" || request.params === null) {
     return JSON.stringify(request);
   }
-  const params = Object.fromEntries(Object.entries(request.params).filter(([field]) => !SESSION_FIELDS.has(field)));
-  return JSON.stringify({ ...request, params });
+  const fields = Object.entries(request.params).filter(([field]) => !SESSION_FIELDS.has(field));
+  return `${request.method}(${fields.map(([field, value]) => `${field}=${paramKey(value)}`).join(";")})`;
 }
 
 const isAll = (request: Request): request is Extract<Request, { readonly method: "__all" }> => "method" in request && request.method === "__all";
@@ -332,6 +359,13 @@ export class NativeWorld implements Disposable {
   readonly #fileOfPath: ReadonlyMap<string, string>;
   readonly #sourceOf: ReadonlyMap<string, SourceFile>;
   readonly #answers = new Map<string>();
+  // Tables whose answers live as long as the answer memo: releaseAnswers clears them with it.
+  readonly #tables: Map<unknown, unknown>[] = [];
+  // The asks a walk repeats most, by the API's own type and symbol objects (its registry holds one object per id in the
+  // snapshot): a repeat is a map read, never a request generator, a request key or a runner step.
+  readonly #symbolTypes = this.answerTable<NativeSymbol, Type>();
+  readonly #typeProperties = this.answerTable<Type, readonly NativeSymbol[]>();
+  readonly #namedProperties = this.answerTable<Type, Map<string, NativeSymbol | undefined>>();
   // Each function's references, by the function's node: kept past releaseAnswers, since keys, held texts and the value
   // tracer ask the callers of the same functions again and again.
   readonly #usages = new Map<string, readonly CallUsage[]>();
@@ -632,6 +666,52 @@ export class NativeWorld implements Disposable {
       throw new Error("NativeWorld.releaseAnswers ran inside a request generator: the round in flight reads its answers back");
     }
     this.#answers.clear();
+    for (const table of this.#tables) {
+      table.clear();
+    }
+  }
+
+  /** A table of answers that lives as long as the answer memo: {@link NativeWorld.releaseAnswers} clears it. */
+  answerTable<K, V>(): Map<K, V> {
+    const table = new Map<K, V>();
+    this.#tables.push(table);
+    return table;
+  }
+
+  /** A symbol's type, asked once until {@link NativeWorld.releaseAnswers}. */
+  *typeOfSymbolOf(symbol: NativeSymbol): APIRequestGenerator<Type> {
+    const known = this.#symbolTypes.get(symbol);
+    if (known !== undefined) {
+      return known;
+    }
+    const type = yield* this.checker.getTypeOfSymbol.gen(symbol);
+    this.#symbolTypes.set(symbol, type);
+    return type;
+  }
+
+  /** A type's properties, asked once until {@link NativeWorld.releaseAnswers}. */
+  *propertiesOfTypeOf(type: Type): APIRequestGenerator<readonly NativeSymbol[]> {
+    const known = this.#typeProperties.get(type);
+    if (known !== undefined) {
+      return known;
+    }
+    const properties = yield* this.checker.getPropertiesOfType.gen(type);
+    this.#typeProperties.set(type, properties);
+    return properties;
+  }
+
+  /** {@link propertyNamed} asked once per type and name until {@link NativeWorld.releaseAnswers}; a missing member is
+   *  kept too. */
+  *propertyNamedOf(type: Type, name: string): APIRequestGenerator<NativeSymbol | undefined> {
+    const named = this.#namedProperties.getOrInsertComputed(type, () => new Map<string, NativeSymbol | undefined>());
+    if (named.has(name)) {
+      return named.get(name);
+    }
+    const property = isSymbolMemberName(name)
+      ? (yield* this.propertiesOfTypeOf(type)).find((member) => member.name === name)
+      : yield* this.checker.getPropertyOfType.gen(type, name);
+    named.set(name, property);
+    return property;
   }
 
   /** The symbol at each node, an import alias followed to the symbol it names. Each chunk of nodes is one wire request

@@ -1889,7 +1889,7 @@ function* scopedAccesses(world: NativeWorld, accesses: readonly IndexedAccessTyp
         ? (yield* declaredSites(world, indexType.typeName)).flatMap((site) => bindings.get(siteKey(site))?.index ?? [])
         : [];
     const properties = (yield* keyNames(world, indexType)) ?? selected;
-    if (properties.length > 0 && !isUnder(access, foundKeys)) {
+    if (properties.length > 0 && !isUnder(access, foundKeys, access.getSourceFile())) {
       found.push(...properties.map((property) => ({ node: access.objectType, property, index: indexType })));
       foundKeys.add(nodeKey(access.objectType));
     }
@@ -1912,8 +1912,9 @@ function* containerArguments(world: NativeWorld, references: readonly TypeRefere
   return skipped;
 }
 
-// Whether the node or an ancestor has a key in `ancestors`; the keys are nodeKey's, spelled with the file read once.
-const isUnder = (node: Node, ancestors: ReadonlySet<string>): boolean => {
+// Whether the node or an ancestor up to `root` has a key in `ancestors`; the keys are nodeKey's, spelled with the file
+// read once. Every key sits under the spelling's root, so the walk stops there.
+const isUnder = (node: Node, ancestors: ReadonlySet<string>, root: Node): boolean => {
   if (ancestors.size === 0) {
     return false;
   }
@@ -1921,6 +1922,9 @@ const isUnder = (node: Node, ancestors: ReadonlySet<string>): boolean => {
   for (let at = node; !isSourceFile(at); at = at.parent) {
     if (ancestors.has(`${file}:${String(at.pos)}:${String(at.end)}:${String(at.kind)}`)) {
       return true;
+    }
+    if (sameNode(at, root)) {
+      return false;
     }
   }
   return false;
@@ -1936,7 +1940,7 @@ function* readSpelling(world: NativeWorld, spelling: Spelling, reading: Reading)
   const scoped = (yield* scopedAccesses(world, nodes.accesses, bindings)).map((access) => ({ ...access, bindings, positions }));
   const objects = new Set(scoped.flatMap(({ node, index }) => [nodeKey(node), nodeKey(index)]));
   const contained = reading === "slot" && !isNested(positions) ? yield* containerArguments(world, nodes.references) : new Set<string>();
-  for (const name of nodes.names.filter((candidate) => !(isUnder(candidate, objects) || isUnder(candidate, contained)))) {
+  for (const name of nodes.names.filter((candidate) => !(isUnder(candidate, objects, root) || isUnder(candidate, contained, root)))) {
     const reached = yield* expansionsOf(world, name);
     if (reading === "slot" && reached === null) {
       return null;

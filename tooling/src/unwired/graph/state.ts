@@ -789,11 +789,10 @@ export class GraphState implements GraphFacts {
 
   /** Every member a value's type has, through a union's arms. */
   *membersOf(type: Type): APIRequestGenerator<readonly NativeSymbol[]> {
-    const { checker } = this.world;
     const out: NativeSymbol[] = [];
     for (const arm of yield* constituents(type)) {
       if (!isPrimitive(arm)) {
-        out.push(...(yield* checker.getPropertiesOfType.gen(arm)));
+        out.push(...(yield* this.world.propertiesOfTypeOf(arm)));
       }
     }
     return out;

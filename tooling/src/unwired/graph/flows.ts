@@ -1002,7 +1002,7 @@ export class Flows {
     }
     const ours = symbols.filter((_, at) => (decls[at]?.length ?? 0) > 0);
     return [
-      ...(yield* allOf(ours.map((symbol) => state.world.checker.getTypeOfSymbol.gen(symbol)))),
+      ...(yield* allOf(ours.map((symbol) => state.world.typeOfSymbolOf(symbol)))),
       ...(yield* allOf(level.map((type) => this.#contained(type, reach)))).flat(),
     ];
   }
@@ -1506,7 +1506,9 @@ export class Flows {
     for (const [at, { value }] of handed.entries()) {
       for (const id of arms[at] ?? []) {
         const key = `${file}|${String(id)}`;
-        this.#sinks.set(key, [...(this.#sinks.get(key) ?? []), value]);
+        const sunk = this.#sinks.get(key) ?? [];
+        sunk.push(value);
+        this.#sinks.set(key, sunk);
       }
     }
   }
@@ -1713,16 +1715,12 @@ export class Flows {
     const { checker } = state.world;
     const asks = handed.flatMap(({ call }, x) => (call === undefined ? [] : [{ x, call }]));
     const signatures = yield* allOf(asks.map(({ call }) => checker.getResolvedSignature.gen(call.node)));
-    const library = asks.filter((_, y) => {
-      const declaration = signatures[y]?.declaration;
-      return declaration !== undefined && !state.resolver.ours(declaration);
+    const library = asks.flatMap((ask, y) => {
+      const signature = signatures[y];
+      const declaration = signature?.declaration;
+      return signature === undefined || declaration === undefined || state.resolver.ours(declaration) ? [] : [{ ...ask, signature }];
     });
-    const own = yield* allOf(
-      library.map(({ x, call }) => {
-        const signature = signatures[asks.findIndex((ask) => ask.x === x)];
-        return signature === undefined ? answer(false) : ownTypeParameter(state, signature, call.index);
-      }),
-    );
+    const own = yield* allOf(library.map(({ signature, call }) => ownTypeParameter(state, signature, call.index)));
     return { library: new Set(library.map(({ x }) => x)), generic: new Set(library.flatMap(({ x }, y) => (own[y] === true ? [x] : []))) };
   }
 
@@ -2181,12 +2179,16 @@ export class Flows {
     ];
     // each file claims its own pairs, so every file that hands a pair on keeps its own sites for it, whichever file
     // reached the pair first
-    const claim = (pair: FlowPair): string => `${this.#pairKey(pair, scope)}@${file}`;
-    const fresh = [...new Map(expanded.filter((pair) => this.#isFresh(pair, claim)).map((pair) => [claim(pair), pair])).values()];
-    for (const pair of fresh) {
-      this.#done.add(claim(pair));
+    const claimed = new Map(
+      expanded.flatMap((pair) => {
+        const claim = `${this.#pairKey(pair, scope)}@${file}`;
+        return this.#isFresh(pair, claim) ? [[claim, pair] as const] : [];
+      }),
+    );
+    for (const claim of claimed.keys()) {
+      this.#done.add(claim);
     }
-    return yield* this.#memberPairsOf(fresh, scope);
+    return yield* this.#memberPairsOf([...claimed.values()], scope);
   }
 
   // Each escaping pair's value, and the type a `satisfies` checks it against, settled where its chase decides.
@@ -2413,9 +2415,9 @@ export class Flows {
     return out;
   }
 
-  #isFresh(pair: FlowPair, claim: (pair: FlowPair) => string): boolean {
+  #isFresh(pair: FlowPair, claim: string): boolean {
     const { slot, value } = pair;
-    return slot.id !== value.id && !isPrimitive(slot) && !isPrimitive(value) && !this.#done.has(claim(pair));
+    return slot.id !== value.id && !isPrimitive(slot) && !isPrimitive(value) && !this.#done.has(claim);
   }
 
   // A slot with a string index signature takes the value's members it does not name as entries. An index signature whose
@@ -2434,7 +2436,7 @@ export class Flows {
     const open = fresh.flatMap((pair, x) => ((indexed[x]?.length ?? 0) > 0 ? [{ pair, named: new Set((slotMembers[x] ?? []).map(({ name }) => name)) }] : []));
     const values = yield* allOf(open.map(({ pair }) => state.membersOf(pair.value)));
     const unnamed = open.map(({ named }, y) => (values[y] ?? []).filter(({ name }) => !named.has(name)));
-    const types = yield* allOf(unnamed.map((members) => allOf(members.map((member) => checker.getTypeOfSymbol.gen(member)))));
+    const types = yield* allOf(unnamed.map((members) => allOf(members.map((member) => state.world.typeOfSymbolOf(member)))));
     const entryTypes = yield* allOf(open.map(({ pair }) => indexValueTypes(state, pair.slot)));
     // a value that is a record itself, `Record<string, Entry>`, hands its own entries in: its index value type fills each
     const valueEntries = yield* allOf(open.map(({ pair }) => ownIndexValues(checker, pair.value)));
@@ -2551,7 +2553,6 @@ export class Flows {
 
   *#memberPairsOf(fresh: readonly FlowPair[], scope: LinkScope): APIRequestGenerator<readonly FlowPair[]> {
     const { state } = this;
-    const { checker } = state.world;
     const { file } = scope;
     const slotMembers = yield* allOf(fresh.map(({ slot }) => state.membersOf(slot)));
     const entries = yield* this.#indexedEscapesOf(fresh, slotMembers, scope);
@@ -2559,7 +2560,7 @@ export class Flows {
       const shadowed = pair.whole === true ? shadowedBySpread(scope.siteNodes.get(pair.site)) : NO_NAMES;
       return (slotMembers[x] ?? []).filter((member) => !shadowed.has(member.name)).map((member) => ({ pair, member, x }));
     });
-    const valueMembers = yield* allOf(asks.map(({ pair, member }) => propertyNamed(checker, pair.value, member.name)));
+    const valueMembers = yield* allOf(asks.map(({ pair, member }) => state.world.propertyNamedOf(pair.value, member.name)));
     const missing = asks.filter((_, y) => valueMembers[y] === undefined);
     this.#recordTraces(missing, scope);
     yield* this.#subtypeSuppliedOf(missing, file);
@@ -2597,7 +2598,7 @@ export class Flows {
       this.#doneMembers.add(key);
       return true;
     });
-    const types = yield* allOf(deeper.flatMap(({ slot, value }) => [checker.getTypeOfSymbol.gen(slot), checker.getTypeOfSymbol.gen(value)]));
+    const types = yield* allOf(deeper.flatMap(({ slot, value }) => [state.world.typeOfSymbolOf(slot), state.world.typeOfSymbolOf(value)]));
     const holders = new Map(matched.map((entry, y) => [entry, slotDecls[y] ?? []]));
     return [
       ...entries,

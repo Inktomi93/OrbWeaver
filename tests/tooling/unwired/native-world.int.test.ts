@@ -57,6 +57,47 @@ test("a request generator that runs a batch of its own is refused, and the outer
   expect(world.batch([world.checker.getTypeAtLocation.gen(node)])[0]?.id).toEqual(expect.any(Number));
 });
 
+// The walk's most repeated asks keep their answers in the world's own tables: a repeat in a later batch is a table read
+// and reaches the batch runner not at all, where the checker's own request reaches it as a memo hit. Releasing the
+// answers drops the tables with the memo.
+test("a type's properties, a named property and a symbol's type asked again in a later batch never reach the runner", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const root = await plantedTree(SPREADS);
+  using world = NativeWorld.open(root, WORLD);
+  const [file] = world.files;
+  if (file === undefined) {
+    throw new Error("the planted spreads file is missing");
+  }
+  const { fileName } = file;
+  const at = file.text.indexOf("first:");
+  const [typed] = world.batch([world.checker.getTypeAtPosition.gen(fileName, at)]);
+  if (typed === undefined) {
+    throw new Error("the planted `first` has no type");
+  }
+  const target = typed;
+  function* asks(): APIRequestGenerator<number> {
+    const properties = yield* world.propertiesOfTypeOf(target);
+    const title = yield* world.propertyNamedOf(target, "title");
+    const missing = yield* world.propertyNamedOf(target, "absent");
+    const titleType = title === undefined ? undefined : yield* world.typeOfSymbolOf(title);
+    return properties.length + (missing === undefined ? 0 : 1) + (titleType === undefined ? 0 : 1);
+  }
+  const reaching = (run: () => unknown): number => {
+    const before = world.stats;
+    run();
+    const after = world.stats;
+    return after.sent - before.sent + (after.memoHits - before.memoHits);
+  };
+  expect(reaching(() => world.batch([asks()]))).toBeGreaterThan(0);
+  expect(world.batch([asks()])).toEqual([3]);
+  expect(reaching(() => world.batch([asks()]))).toBe(0);
+  // positive control: the checker's own request asked again reaches the runner, answered from its memo
+  expect(reaching(() => world.batch([world.checker.getPropertyOfType.gen(target, "title")]))).toBe(1);
+  world.releaseAnswers();
+  expect(reaching(() => world.batch([asks()]))).toBeGreaterThan(0);
+});
+
 // The whole-tree params run overflowed the stack here: an `all` whose children settle without a round trip (a memo hit,
 // or a request generator that asks nothing, as `handleKey` on a library handle does) resumed its parent inside the
 // child's frame, so a loop of such asks nested frames per iteration.
