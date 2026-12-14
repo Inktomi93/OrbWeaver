@@ -1028,5 +1028,11 @@ test("a partial answer whose cut context closed is walked afresh, in either bran
   const first = await dom(plantedTree, { [`${GRAPH_SOURCE}/shared.tsx`]: shared(`on ? x : ${template}`) });
   const second = await dom(plantedTree, { [`${GRAPH_SOURCE}/shared.tsx`]: shared(`on ? ${template} : x`) });
   expect(first.buckets["dom-value-unread"]).toEqual(second.buckets["dom-value-unread"]);
-  expect(second.buckets["dom-value-unread"]).toEqual([`data-testid=kay ${GRAPH_SOURCE}/shared.tsx:6`, `data-testid=seed ${GRAPH_SOURCE}/shared.tsx:6`]);
+  // `b` holds `seed` and, through `g(k, on)`, `kay`: the template writes both spelled out
+  expect(second.buckets["dom-value-unread"]).toEqual([
+    `data-testid=kay ${GRAPH_SOURCE}/shared.tsx:6`,
+    `data-testid=kay-s ${GRAPH_SOURCE}/shared.tsx:6`,
+    `data-testid=seed ${GRAPH_SOURCE}/shared.tsx:6`,
+    `data-testid=seed-s ${GRAPH_SOURCE}/shared.tsx:6`,
+  ]);
 });

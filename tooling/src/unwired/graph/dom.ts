@@ -1036,8 +1036,28 @@ function writtenValues(value: Site["value"], textsOf: Answers): readonly string[
     return value;
   }
   const texts = textsOf.get(value) ?? null;
-  // A template value is judged as any value: a sheet's few values are not worth a part-by-part match.
-  return texts === null ? [ANY] : texts.map(({ text, open, parts }) => (open || parts !== undefined ? ANY : text));
+  return texts === null ? [ANY] : texts.flatMap((text) => spelledOut(text) ?? [ANY]);
+}
+
+// Every whole text a closed value spells: a template's parts multiplied out, each span one of its alternatives, so a
+// written `${b}-s` of `b` in `seed | kay` writes `seed-s` and `kay-s`. Null when a part is open: it can spell any name.
+function spelledOut({ text, open, parts }: Text): readonly string[] | null {
+  if (open) {
+    return null;
+  }
+  if (parts === undefined) {
+    return [text];
+  }
+  let spelled: readonly string[] = [""];
+  for (const part of parts) {
+    const options = typeof part === "string" ? [[part]] : part.map(spelledOut);
+    if (options.some((option) => option === null)) {
+      return null;
+    }
+    const tails = options.flatMap((option) => option ?? []);
+    spelled = spelled.flatMap((head) => tails.map((tail) => `${head}${tail}`));
+  }
+  return spelled;
 }
 
 // `JSON.stringify(name)` holds what `name` holds, quoted.
