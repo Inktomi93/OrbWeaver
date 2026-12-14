@@ -32,7 +32,7 @@ NOT owned: the `Principal` construction (→ `packages/server/src/entry/auth/sea
 
 ## Cross-tier composition (the front-door rule)
 
-Transport imports a domain's `index.ts` only — never `verbs/`/`persistence/`/`engine/` deep paths, and never `infra/` directly (route through a domain, or the unit belongs in `entry/`). RED: a deep import; a transport file importing two domain front doors; the `Principal` resolved in transport. The engine entry points are deliberately ON the workloads front door so the worker enters legally. *Enforcement: dep-cruiser `drivers-through-domain` + `no-cross-driver` + `domain-below-drivers`.*
+Transport imports a domain's `index.ts` only — never `verbs/`/`persistence/`/`engine/` deep paths, and never `infra/` directly (route through a domain, or the unit belongs in `entry/`). RED: a deep import; a transport file importing two domain front doors; the `Principal` resolved in transport. The engine entry points are deliberately ON the workloads front door so the worker enters legally. *Enforcement: dep-cruiser `drivers-through-domain` + `no-cross-driver` + `server-domain-below-transport`.*
 
 ## Spine intersections
 

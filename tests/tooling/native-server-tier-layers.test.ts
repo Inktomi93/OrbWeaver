@@ -6,14 +6,15 @@ import { SERVER_TIERS } from "../../tooling/src/floor/shared-facts/placement.ts"
 import { cruiseRules, unresolvable } from "./_native-cruise.ts";
 
 const SRV = "packages/server/src";
-// Each tier's own rule names the tiers above it; the entry tier has none.
+// Each tier's own rule, generated from SERVER_TIERS, names the tiers above it; the entry tier's names only the root
+// door. A ports file is also held to the shared homes by its own rule (D367).
 const LAYER_RULES = {
-  primitives: "server-primitives-reaches-up-to-nothing",
-  foundation: "foundation-reaches-up-to-nothing",
-  infra: "infra-below-domain",
+  primitives: "server-primitives-below-foundation",
+  foundation: "server-foundation-below-infra",
+  infra: "server-infra-below-ports",
   ports: "ports-file-imports-shared-homes",
-  domain: "domain-below-drivers",
-  transport: "transport-below-entry",
+  domain: "server-domain-below-transport",
+  transport: "server-transport-below-entry",
 } as const satisfies Partial<Record<(typeof SERVER_TIERS)[number], string>>;
 
 // The file a planted edge lands on in each tier: a ports file is named for a placed domain folder.

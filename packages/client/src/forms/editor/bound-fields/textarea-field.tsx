@@ -10,7 +10,7 @@
 import { Field } from "@orb/ui/field";
 import { Textarea } from "@orb/ui/textarea";
 import type { ReactElement } from "react";
-import { CAPPED_FIELD_MAX_ROWS, cappedFieldOverMessage } from "#forms";
+import { CAPPED_FIELD_MAX_ROWS, cappedFieldOverMessage } from "#src/forms/capped-field-model.ts";
 import { CappedFieldCounter } from "../capped-field.tsx";
 import type { BoundFieldShellProps } from "./use-bound-field.ts";
 import { useBoundField } from "./use-bound-field.ts";

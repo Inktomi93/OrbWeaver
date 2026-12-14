@@ -1,7 +1,7 @@
 import { builtinModules } from "node:module";
 import { relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { DependencyType, IConfiguration, IForbiddenRuleType } from "dependency-cruiser";
+import type { DependencyType, IConfiguration, IForbiddenRuleType, IRequiredRuleType, SeverityType } from "dependency-cruiser";
 import ts from "typescript";
 import clientPackage from "./packages/client/package.json" with { type: "json" };
 import contractsPackage from "./packages/contracts/package.json" with { type: "json" };
@@ -13,6 +13,7 @@ import uiPackage from "./packages/ui/package.json" with { type: "json" };
 import workbenchPackage from "./packages/workbench/package.json" with { type: "json" };
 import { CONFIRMED_ACTION_MINT_HOMES } from "./tooling/src/eslint/ui-feature-policy.ts";
 import { exactPathPattern } from "./tooling/src/floor/paths/exact-path-pattern.ts";
+import { CYCLE_AREAS, INSTABILITY_LEVELS } from "./tooling/src/floor/shared-facts/cake-areas.ts";
 import {
   ANY_TIER_ENFORCED,
   DOMAIN_PLACEMENT_RULE,
@@ -22,10 +23,15 @@ import {
   rowsInside,
   tierEnforced,
 } from "./tooling/src/floor/shared-facts/domain-tiers.ts";
-import { INFERENCE_AREAS, INFERENCE_TIERS } from "./tooling/src/floor/shared-facts/inference-tiers.ts";
+import { INFERENCE_AREAS, INFERENCE_BACKEND_SEAMS, INFERENCE_TIERS } from "./tooling/src/floor/shared-facts/inference-tiers.ts";
+import { LAZY_LOADERS } from "./tooling/src/floor/shared-facts/lazy-loaders.ts";
+import { LICENSE_PACKAGES_ALLOWED, LICENSES_ALLOWED } from "./tooling/src/floor/shared-facts/licenses.ts";
 import { GROUPING_DIRS } from "./tooling/src/floor/shared-facts/module-shapes.ts";
-import type { ServerTier } from "./tooling/src/floor/shared-facts/placement.ts";
-import { SERVER_TIERS } from "./tooling/src/floor/shared-facts/placement.ts";
+import type { PackageLayers } from "./tooling/src/floor/shared-facts/package-layers.ts";
+import { CONTRACTS_TIERS, DB_TIERS, UI_AREAS } from "./tooling/src/floor/shared-facts/package-layers.ts";
+import type { CakeBand, WorkspacePackage } from "./tooling/src/floor/shared-facts/packages.ts";
+import { bridgesOf, PACKAGE_CAKE, REPO_LAYERS } from "./tooling/src/floor/shared-facts/packages.ts";
+import { SERVER_ENTRY_LAYERS, SERVER_TIERS } from "./tooling/src/floor/shared-facts/placement.ts";
 import { BROWSER_TEST_SUFFIXES, TEST_KIND_DEFINITIONS, TEST_KIND_SUFFIXES } from "./tooling/src/floor/testing/test-kinds.ts";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
@@ -251,30 +257,181 @@ const SUBPATH_LEAF_IMPORTERS = [
   ...Object.keys(CONFIRMED_ACTION_MINT_HOMES),
 ].map((path) => `^${path.replaceAll(".", "\\.")}$`);
 
-// The packages kit, contracts, db, inference, client and workbench may import; a test tree of the package runs production only from the same set. Server, default-content and showcase-plugins keep their rows below.
-const CAKE = {
-  kit: "^packages/kit/",
-  contracts: "^packages/(contracts|kit)/",
-  db: "^packages/(db|contracts|kit)/",
-  inference: "^packages/(inference|contracts|kit)/",
-  client: "^packages/(client|contracts|kit|ui)/",
-  workbench: "^packages/(workbench|contracts|kit|plugin-toolchain)/",
-} as const;
+// The workspace packages a package's source may import, as a path pattern, from its PACKAGE_CAKE row.
+const cakeOf = (pkg: WorkspacePackage): string => `^packages/(${[pkg, ...PACKAGE_CAKE[pkg]].join("|")})/`;
+// The packages whose test tree mirrors them: a suite under tests/<pkg>/ runs production only from its package's cake.
+const MIRRORED_PACKAGES = ["kit", "contracts", "db", "inference", "client", "workbench"] as const satisfies readonly WorkspacePackage[];
+const CAKE = Object.fromEntries(MIRRORED_PACKAGES.map((pkg) => [pkg, cakeOf(pkg)]));
 
-const PACKAGE_DIRECTION = [
-  { name: "kit-purity", from: "^packages/kit/", allowed: CAKE.kit },
-  { name: "contracts-cake", from: "^packages/contracts/", allowed: CAKE.contracts },
-  { name: "db-cake", from: "^packages/db/", allowed: CAKE.db },
-  { name: "inference-cake", from: "^packages/inference/", allowed: CAKE["inference"] },
-  { name: "workbench-cake", from: "^packages/workbench/", allowed: CAKE.workbench },
-  { name: "default-content-cake", from: "^packages/default-content/", allowed: "^packages/(default-content|kit)/" },
-  { name: "showcase-plugins-cake", from: "^packages/showcase-plugins/", allowed: "^packages/(showcase-plugins|kit|contracts)/" },
-  { name: "server-cake", from: "^packages/server/", allowed: "^packages/(server|contracts|db|default-content|inference|kit|showcase-plugins|workbench)/" },
-  { name: "plugin-sdk-cake", from: "^packages/plugin-sdk/", allowed: "^packages/plugin-sdk/" },
-  // D266: the toolchain validates a pack through the contracts' own schemas; the release build bundles them into its self-contained tarball.
-  { name: "plugin-toolchain-cake", from: "^packages/plugin-toolchain/", allowed: "^packages/(plugin-toolchain|contracts)/" },
-  { name: "ui-cake", from: "^packages/ui/", allowed: "^packages/(ui|kit)/" },
-].map(({ name, from, allowed }): IForbiddenRuleType => ({ name, severity: "error", from: { path: from }, to: { path: "^packages/", pathNot: allowed } }));
+// A package's type bridges (PACKAGE_BRIDGES) pass its cake rule, and a second rule refuses a runtime edge over them. A
+// files bridge reads by module resolution, so it passes no import.
+const typeBridgesOf = (pkg: WorkspacePackage): string[] => Object.entries(bridgesOf(pkg)).flatMap(([target, bridge]) => (bridge.types ? [target] : []));
+const PACKAGE_DIRECTION = (Object.keys(PACKAGE_CAKE) as WorkspacePackage[]).flatMap((pkg): IForbiddenRuleType[] => [
+  {
+    name: `${pkg}-cake`,
+    comment: "A workspace package imports only itself and the packages its PACKAGE_CAKE row names (Core-0 §2).",
+    severity: "error",
+    from: { path: `^packages/${pkg}/` },
+    to: { path: "^packages/", pathNot: [cakeOf(pkg), ...typeBridgesOf(pkg).map((bridge) => `^packages/${bridge}/`)] },
+  },
+  ...typeBridgesOf(pkg).map(
+    (bridge): IForbiddenRuleType => ({
+      name: `${pkg}-${bridge}-types-only`,
+      comment: "A type bridge in PACKAGE_BRIDGES carries types, never a runtime import.",
+      severity: "error",
+      from: { path: `^packages/${pkg}/` },
+      to: { path: `^packages/${bridge}/`, dependencyTypesNot: ["type-only", "type-import"] },
+    }),
+  ),
+]);
+
+// A cake table becomes one rule per band that refuses every band above it, one rule per independent band whose peers
+// import no other member, and a placed rule that refuses an import of a child no band names. A member that prefixes
+// another band's member (`tests` beside `tests/support`) excludes it.
+interface Cake {
+  readonly cake: string;
+  readonly root: string;
+  readonly bands: readonly CakeBand[];
+  readonly comment: string;
+  readonly severity?: SeverityType;
+  readonly fromNot?: string;
+  readonly placed?: boolean;
+}
+const escapeRegex = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+const bandLabel = (member: string): string => member.replace(/\.tsx?$/u, "").replaceAll("/", "-");
+function cakeRules({ cake, root, bands, comment, severity = "error", fromNot, placed = true }: Cake): IForbiddenRuleType[] {
+  const all = bands.flatMap(({ members }) => members);
+  const member = (name: string): string => {
+    const head = name.includes(".") ? `${escapeRegex(name)}$` : `${escapeRegex(name)}/`;
+    const carved = all.filter((other) => other.startsWith(`${name}/`)).map((other) => `${escapeRegex(other.slice(name.length + 1))}/`);
+    return carved.length === 0 ? head : `${head}(?!${carved.join("|")})`;
+  };
+  const anyOf = (names: readonly string[]): string => `${root}(?:${names.map(member).join("|")})`;
+  const importers = (names: readonly string[]): IForbiddenRuleType["from"] => ({ path: anyOf(names), ...(fromNot === undefined ? {} : { pathNot: fromNot }) });
+  const rules = bands.flatMap(({ members, independent }, index): IForbiddenRuleType[] => {
+    const above = bands.slice(index + 1).flatMap((band) => band.members);
+    const next = bands[index + 1]?.members[0];
+    const label = bandLabel(members[0] ?? "");
+    const up: IForbiddenRuleType[] =
+      next === undefined
+        ? []
+        : [{ name: `${cake}-${label}-below-${bandLabel(next)}`, comment, severity, from: importers(members), to: { path: anyOf(above) } }];
+    const peers: IForbiddenRuleType[] =
+      independent === true && members.length > 1
+        ? members.map((own) => ({
+            name: `${cake}-${bandLabel(own)}-peer-independent`,
+            comment: `${comment} The members of one band are peers and import no other member.`,
+            severity,
+            from: importers([own]),
+            to: { path: anyOf(members.filter((other) => other !== own)) },
+          }))
+        : [];
+    return [...up, ...peers];
+  });
+  if (!placed) {
+    return rules;
+  }
+  const children = [...new Set(all.map((name) => name.split("/")[0] ?? name))];
+  return [
+    ...rules,
+    {
+      name: `${cake}-child-placed`,
+      comment: `Every child of the ${cake} root sits in a band of its table, so no edge passes the band rules unjudged.`,
+      severity,
+      from: {},
+      to: { path: `${root}(?!(?:${children.map((name) => (name.includes(".") ? `${escapeRegex(name)}$` : `${escapeRegex(name)}/`)).join("|")}))[^/]+(?:/|$)` },
+    },
+  ];
+}
+const layerRules = (cake: string, root: string, { bands, enforced }: PackageLayers, comment: string): IForbiddenRuleType[] =>
+  cakeRules({ cake, root, bands, comment, severity: enforced ? "error" : "warn" });
+
+const CAKE_RULES = [
+  ...cakeRules({
+    cake: "repo",
+    root: "^",
+    bands: REPO_LAYERS,
+    comment: "The repository layers import only layers below them: packages, tooling, the testkit, then the test, script and runner trees.",
+    // A testkit self-test is a test file and sits with the tests.
+    fromNot: TEST_FILES,
+    placed: false,
+  }),
+  ...cakeRules({
+    cake: "server",
+    root: SRV,
+    bands: [...SERVER_TIERS.map((tier) => ({ members: [tier] })), { members: ["index.ts"] }],
+    comment: "A server tier imports only the tiers below it in SERVER_TIERS (Core-0 §3, D367); the root index.ts is the AppRouter type bridge.",
+  }),
+  ...cakeRules({
+    cake: "entry",
+    root: ENTRY_SOURCE,
+    bands: SERVER_ENTRY_LAYERS,
+    comment: "The composition root's layers import only layers below them in SERVER_ENTRY_LAYERS; the registrars never read compose or a root file above them.",
+  }),
+  ...cakeRules({
+    cake: "inference-backends",
+    root: `${INFERENCE}backends/`,
+    bands: INFERENCE_BACKEND_SEAMS,
+    comment: "A backends seam imports only the seams below it in INFERENCE_BACKEND_SEAMS; the wires share only the pure seams (Tier-3b §11).",
+  }),
+  ...layerRules("ui", UI, UI_AREAS, "A ui area imports only the areas below it in UI_AREAS; the groups are peers."),
+  ...layerRules("contracts", CONTRACTS, CONTRACTS_TIERS, "A contracts module imports only the modules below it in CONTRACTS_TIERS (Core-0 §2)."),
+  ...layerRules("db", DB, DB_TIERS, "A db layer imports only the layers below it in DB_TIERS."),
+];
+
+// One folder-cycle rule per area of CYCLE_AREAS; a file cycle is no-circular's.
+const FOLDER_CYCLE_RULES = Object.entries(CYCLE_AREAS).map(
+  ([area, path]): IForbiddenRuleType => ({
+    name: `folder-cycle-${area}`,
+    comment: "A folder cycle names no owner for the shared half.",
+    severity: "error",
+    scope: "folder",
+    from: { path },
+    to: { path, circular: true },
+  }),
+);
+
+// A folder at a ruled level depends only on folders at least as stable as itself (INSTABILITY_LEVELS).
+const INSTABILITY_RULES = Object.entries(INSTABILITY_LEVELS).map(
+  ([level, path]): IForbiddenRuleType => ({
+    name: `instability-${level}`,
+    comment: "A folder at a ruled level depends only on folders at least as stable as itself.",
+    severity: "error",
+    scope: "folder",
+    from: { path },
+    to: { path, moreUnstable: true },
+  }),
+);
+
+const SOURCE_ROOTS = "^packages/[^/]+/src/";
+const LICENSE_ID = `(?:${LICENSES_ALLOWED.map(escapeRegex).join("|")})`;
+const NATIVE_CHECKS = [
+  {
+    name: "no-own-ancestor-door",
+    comment: "A package file enters its own module and package by file, never through an ancestor door that re-exports it.",
+    severity: "error",
+    from: { path: SOURCE_ROOTS },
+    to: { path: "/index\\.tsx?$", ancestor: true },
+  },
+  {
+    name: "dynamic-import-named-loaders",
+    comment: "A lazy edge hides from every rule that reads static imports, so only a file LAZY_LOADERS names, with its reason, loads with import().",
+    severity: "error",
+    from: { path: SOURCE_ROOTS, pathNot: Object.keys(LAZY_LOADERS).map((path) => `^${escapeRegex(path)}$`) },
+    to: { dynamic: true },
+  },
+  {
+    name: "npm-license-allowed",
+    comment: "A shipped package runs npm code only under a license LICENSES_ALLOWED names, or from a package LICENSE_PACKAGES_ALLOWED names with its reason.",
+    severity: "error",
+    from: { path: "^packages/" },
+    to: {
+      dependencyTypes: ["npm", "npm-peer", "npm-optional"],
+      licenseNot: `^\\(?${LICENSE_ID}(?: (?:OR|AND) ${LICENSE_ID})?\\)?$`,
+      pathNot: Object.keys(LICENSE_PACKAGES_ALLOWED).map((name) => `(?:^|/)node_modules/${escapeRegex(name)}/`),
+    },
+  },
+] satisfies IForbiddenRuleType[];
 
 // A layer rule before it becomes a forbidden rule: the importer path, the paths it may not import, and whether a
 // type-only import is allowed.
@@ -302,20 +459,7 @@ const INFERENCE_TIER_RULES = INFERENCE_TIERS.flatMap((tier, index): LayerRow[] =
       ];
 });
 
-// The server tiers above `tier`, from the one order SERVER_TIERS states, so a new tier joins every layer rule at once.
-const serverTiersAbove = (tier: ServerTier): string => `${SRV}(${SERVER_TIERS.slice(SERVER_TIERS.indexOf(tier) + 1).join("|")})/`;
-
 const LAYER_ROWS: LayerRow[] = [
-  {
-    name: "ui-lib-tokens-floor",
-    from: "^packages/ui/src/(lib|tokens)/",
-    to: "^packages/ui/src/(primitives|layout|charts|markdown|stream|content|code-editor|diff|fuzzy-search)/",
-  },
-  {
-    name: "ui-primitives-below-groups",
-    from: "^packages/ui/src/primitives/",
-    to: "^packages/ui/src/(layout|charts|markdown|stream|content|code-editor|diff|fuzzy-search)/",
-  },
   { name: "client-lib-floor", from: "^packages/client/src/lib/", to: "^packages/client/src/(state|data|forms|features|routes)/" },
   { name: "client-state-below-data", from: "^packages/client/src/state/", to: "^packages/client/src/(data|forms|features|routes)/" },
   { name: "client-data-direction", from: "^packages/client/src/data/", to: "^packages/client/src/(forms|components|features|routes)/" },
@@ -334,16 +478,7 @@ const LAYER_ROWS: LayerRow[] = [
   },
   { name: "client-lib-below-components", from: "^packages/client/src/lib/", to: "^packages/client/src/components/" },
   { name: "client-state-below-components", from: "^packages/client/src/state/", to: "^packages/client/src/components/" },
-  { name: "foundation-reaches-up-to-nothing", from: `${SRV}foundation/`, to: serverTiersAbove("foundation") },
-  { name: "infra-below-domain", from: `${SRV}infra/`, to: serverTiersAbove("infra") },
-  { name: "domain-below-drivers", from: `${SRV}domain/`, to: serverTiersAbove("domain") },
-  { name: "transport-below-entry", from: `${SRV}transport/`, to: serverTiersAbove("transport") },
   ...INFERENCE_TIER_RULES,
-  {
-    name: "server-primitives-reaches-up-to-nothing",
-    from: `${SRV}primitives/`,
-    to: serverTiersAbove("primitives"),
-  },
   {
     name: "unwired-engine-below-scans-and-questions",
     from: "^tooling/src/unwired/engine/",
@@ -2452,12 +2587,6 @@ const TEST_WORLDS = [
   },
   ...serverTestMirrorRules(),
   ...Object.entries(CAKE).flatMap(packageTestMirrorRules),
-  {
-    name: "tooling-no-testkit",
-    severity: "error",
-    from: { path: "^tooling/" },
-    to: { path: "^tests/support/" },
-  },
 ] satisfies IForbiddenRuleType[];
 
 const CLIENT_BOUNDARIES = [
@@ -2495,12 +2624,6 @@ const CLIENT_BOUNDARIES = [
     severity: "error",
     from: { path: `${CONTRACTS}(chat|user-bus|notifications|events|world-info|rpg|automation|workloads)/` },
     to: { path: `${CONTRACTS}credentials/` },
-  },
-  {
-    name: "client-cake",
-    severity: "error",
-    from: { path: "^packages/client/" },
-    to: { path: "^packages/", pathNot: [CAKE.client, SERVER_ROOT] },
   },
   {
     name: "client-no-backend-runtime",
@@ -2617,16 +2740,6 @@ const CLIENT_BOUNDARIES = [
     to: { path: "node_modules/minisearch/" },
   },
   {
-    name: "ui-groups-independent",
-    severity: "error",
-    from: { path: `${UI}(layout|charts|markdown|stream|content|code-editor|diff|fuzzy-search)/` },
-    to: {
-      path: `${UI}(layout|charts|markdown|stream|content|code-editor|diff|fuzzy-search)/`,
-      pathNot: `${UI}$1/`,
-      dependencyTypesNot: ["type-only"],
-    },
-  },
-  {
     name: "client-nothing-imports-main",
     comment: "Only the page's entry script (entry.ts, which loads main.tsx after the polyfills) imports the composition root.",
     severity: "error",
@@ -2682,21 +2795,6 @@ const CLIENT_BOUNDARIES = [
 ] satisfies IForbiddenRuleType[];
 
 const SERVER_AUTHORITY = [
-  {
-    name: "server-entry-no-folder-cycle",
-    comment: "Compose builds boot and http, and all three read the contract folder; a folder cycle names no owner for the shared half.",
-    severity: "error",
-    scope: "folder",
-    from: { path: "^packages/server/src/entry/" },
-    to: { circular: true },
-  },
-  {
-    name: "server-entry-edge-below-root",
-    comment: "The root app wires the HTTP registrars, so http and contract never read a root file. A folder rule cannot see a parent folder and its child.",
-    severity: "error",
-    from: { path: "^packages/server/src/entry/(http|contract)/" },
-    to: { path: "^packages/server/src/entry/[^/]+$" },
-  },
   {
     name: "process-env-composition-root-only",
     comment:
@@ -3335,33 +3433,12 @@ const EXECUTOR_BOUNDARIES = [
   },
   ...mintImporterRules(MINT_IMPORTERS),
   {
-    name: "inference-no-own-door",
-    comment: "The package door re-exports every tier, so an inference module that imports it reaches the shell from any tier.",
-    severity: "error",
-    from: { path: INFERENCE },
-    to: { path: `${INFERENCE}index\\.ts$` },
-  },
-  {
-    name: "inference-wire-below-backends-root",
-    comment: "A loose backends file sits above the wires and may import any of them, so a wire that imports one reaches its siblings through it (Tier-3b §11).",
-    severity: "error",
-    from: { path: `${INFERENCE}backends/[^/]+/` },
-    to: { path: `${INFERENCE}backends/[^/]+\\.ts$` },
-  },
-  {
     name: "inference-sibling-door",
     comment:
       "An inference module is one door (inference-tiers.ts): a sibling enters it through its index.ts, relative or aliased, so its internals stay its own.",
     severity: "error",
     from: { path: `${INFERENCE}(${INFERENCE_MODULE})` },
     to: { path: INFERENCE, pathNot: [`${INFERENCE}$1`, ...INFERENCE_DOORS] },
-  },
-  {
-    name: "inference-http-is-seam-floor",
-    comment: "backends/http is the transport floor every seam and wire shares, so it imports no other backends module.",
-    severity: "error",
-    from: { path: `${INFERENCE}backends/http/` },
-    to: { path: `${INFERENCE}backends/`, pathNot: `${INFERENCE}backends/http/` },
   },
   {
     name: "inference-loose-file-sibling-door",
@@ -3403,16 +3480,6 @@ const EXECUTOR_BOUNDARIES = [
     to: { path: "^packages/workbench/" },
   },
   {
-    name: "infra-strategy-isolation",
-    comment: "Backends share only the explicit pure seams; sibling implementations remain private.",
-    severity: "error",
-    from: { path: `${INFERENCE}backends/([^/]+)/` },
-    to: {
-      path: `${INFERENCE}backends/([^/]+)/`,
-      pathNot: [`${INFERENCE}backends/$1/`, `${INFERENCE}backends/(http|wire|language-model)/`],
-    },
-  },
-  {
     name: "credential-firewall-openrouter-not-agent-sdk",
     comment: "Hosted execution paths must not reach subscription credentials, including through shared helpers (D8).",
     severity: "error",
@@ -3449,12 +3516,6 @@ const TOOLING_BOUNDARIES = [
       path: ["^(?:node:)?child_process$", "(?:^|/)node_modules/cross-spawn(?:/|$)"],
       dependencyTypesNot: ["type-only", "type-import"],
     },
-  },
-  {
-    name: "packages-no-tooling",
-    severity: "error",
-    from: { path: "^packages/" },
-    to: { path: "^tooling/" },
   },
   {
     name: "tooling-internal-direction",
@@ -3548,11 +3609,74 @@ const HYGIENE = [
   },
 ] satisfies IForbiddenRuleType[];
 
+// What a module must reach. A required rule proves the kit or the composition is used; the forbidden rules prove
+// nothing else is.
+const RUNNER_TEST_FILES = `(?:${TEST_KIND_DEFINITIONS.filter(({ family }) => family === "unit" || family === "integration" || family === "contract")
+  .map(({ suffix }) => escapeRegex(suffix))
+  .join("|")})$`;
+const REQUIRED = [
+  {
+    name: "tests-node-run-through-testkit",
+    comment:
+      "A Vitest file outside the testkit reaches the testkit's composed test (`@orb/testkit/node` or `@orb/testkit/tooling`), so its fixtures, clock and ids are the kit's.",
+    severity: "error",
+    module: { path: `^tests/.*${RUNNER_TEST_FILES}`, pathNot: "^tests/support/" },
+    to: { path: "^tests/support/node/(?:index|fixtures|tool-fixtures)\\.ts$", reachable: true },
+  },
+  {
+    name: "tests-ct-mount-through-testkit",
+    comment: "A component test takes its mount from the testkit's CT door (`@orb/testkit/ct-corpus`).",
+    severity: "error",
+    module: { path: "^tests/.*\\.ct\\.tsx$" },
+    to: { path: "^tests/support/node/ct-corpus\\.ts$" },
+  },
+  {
+    name: "tests-story-mounts-through-testkit",
+    comment: "A story mounts under the testkit's browser providers (Spine-Testing §7), itself or through the story it composes.",
+    severity: "error",
+    module: { path: "^tests/(?!support/).*-stories\\.tsx$" },
+    to: { path: TEST_BROWSER_SUPPORT, reachable: true },
+  },
+  {
+    name: "tests-server-int-through-composed-root",
+    comment: "A server integration file outside the persistence tier reaches the composed root (`@orb/testkit/node/composed`).",
+    severity: "error",
+    module: { path: "^tests/server/.*\\.int\\.test\\.ts$", pathNot: "/persistence/" },
+    to: { path: "^tests/support/node/composed\\.ts$", reachable: true },
+  },
+  {
+    name: "domain-door-forwards-service",
+    comment: "A domain's door imports its own service.ts, the domain's one composition root (Core-0 §4).",
+    severity: "error",
+    module: { path: `${SRV}domain/([^/]+)/index\\.ts$` },
+    to: { path: `${SRV}domain/$1/service\\.ts$` },
+  },
+  {
+    name: "domain-service-reads-contract",
+    comment: "A domain's service.ts types itself from its own contract/ (Core-0 §4).",
+    severity: "error",
+    module: { path: `${SRV}domain/([^/]+)/service\\.ts$` },
+    to: { path: `${SRV}domain/$1/contract/` },
+  },
+  {
+    name: "entry-process-reaches-composition",
+    comment: "Each process entry reaches the composition root.",
+    severity: "error",
+    module: { path: `${ENTRY_SOURCE}(?:index|lifecycle|reset-owner-password)\\.ts$` },
+    to: { path: `${ENTRY_SOURCE}compose/(?:index|process-seams)\\.ts$`, reachable: true },
+  },
+] satisfies IRequiredRuleType[];
+
 const config = {
   extends: "dependency-cruiser/configs/recommended-strict",
+  required: REQUIRED,
   forbidden: [
     ...TEST_WORLDS,
     ...PACKAGE_DIRECTION,
+    ...CAKE_RULES,
+    ...FOLDER_CYCLE_RULES,
+    ...INSTABILITY_RULES,
+    ...NATIVE_CHECKS,
     ...LAYER_DIRECTION,
     ...CLIENT_BOUNDARIES,
     ...UI_SATELLITE_OWNERS,

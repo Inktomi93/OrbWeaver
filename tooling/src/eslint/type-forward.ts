@@ -5,35 +5,27 @@
 // the same type. D327 keeps one exception: a foundation env policy module forwards the types of its own contract
 // module, so the config names that contract as `contractHome` for those modules and the rule admits its forwards.
 
-import { readdirSync, readFileSync } from "node:fs";
-import { join, posix } from "node:path";
+import { join } from "node:path";
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
+import { packageDoors } from "../floor/shared-facts/package-doors.ts";
+import { manifestExports } from "../floor/shared-facts/package-names.ts";
+import { PACKAGE_CAKE } from "../floor/shared-facts/packages.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
 
 // Every workspace package is published under this scope.
 const WORKSPACE_SCOPE = "@orb/";
-const PACKAGES = "packages";
-const SOURCE_TARGET = /^\.\/.+\.tsx?$/u;
-
-function exportTargets(value: unknown): string[] {
-  if (typeof value === "string") {
-    return [value];
-  }
-  return typeof value === "object" && value !== null ? Object.values(value).flatMap(exportTargets) : [];
-}
+const SOURCE_TARGET = /\.tsx?$/u;
 
 /** The TypeScript files a workspace package's `exports` map names, repo-relative: the package roots, which may forward
  *  any type they publish. */
 export function packageRootDoors(repoRoot: string): string[] {
-  return readdirSync(join(repoRoot, PACKAGES), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .flatMap(({ name }) => {
-      const manifest: unknown = JSON.parse(readFileSync(join(repoRoot, PACKAGES, name, "package.json"), "utf8"));
-      const targets = typeof manifest === "object" && manifest !== null && "exports" in manifest ? exportTargets(manifest.exports) : [];
-      return targets.filter((target) => SOURCE_TARGET.test(target)).map((target) => posix.join(PACKAGES, name, target));
-    });
+  return Object.keys(PACKAGE_CAKE).flatMap((pkg) =>
+    packageDoors(pkg, manifestExports(join(repoRoot, "packages", pkg, "package.json")))
+      .map(({ file }) => file)
+      .filter((file) => SOURCE_TARGET.test(file)),
+  );
 }
 
 const FORWARD_MESSAGE =

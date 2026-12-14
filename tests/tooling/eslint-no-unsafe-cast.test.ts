@@ -10,7 +10,7 @@ import { ESLint, Linter } from "eslint";
 import ts from "typescript";
 import tseslint from "typescript-eslint";
 import { noUnsafeCastRule } from "../../tooling/src/eslint/unsafe-cast.ts";
-import { WORKSPACE_MANIFEST } from "../../tooling/src/package-effects/index.ts";
+import { WORKSPACE_MANIFEST } from "../../tooling/src/floor/shared-facts/workspace.ts";
 import { levelOf, resolvedConfig } from "./_eslint-config.ts";
 import { scopePath } from "./_source-homes.ts";
 
