@@ -33,6 +33,8 @@ const VARIANTS = "variants";
 const DEFAULT_VARIANTS = "defaultVariants";
 const FALSE_ARM = "false";
 const TRUE_ARM = "true";
+// The end of an object literal key's declaration key: `Resolver.keyOf` in `resolve.ts` ends every key with its kind.
+const PROPERTY_ASSIGNMENT_KEY = `.${String(SyntaxKind.PropertyAssignment)}`;
 
 /** A value written into a slot: its syntax, or the literals its type can be (null for a wide type). */
 export type AxisValue = Node | undefined | { readonly typed: readonly string[] | null };
@@ -101,7 +103,7 @@ export class Variants {
 
   /** Whether a declaration is a table's axis now, or may be one once its table is read (an object literal's key). */
   mayBeAxis(key: DeclKey): boolean {
-    return this.#axes.has(key) || key.endsWith(`.${String(SyntaxKind.PropertyAssignment)}`);
+    return this.#axes.has(key) || key.endsWith(PROPERTY_ASSIGNMENT_KEY);
   }
 
   /** Read the tables among a file's `tv(…)` calls, confirmed by their resolved signature. */
@@ -226,7 +228,7 @@ export class Variants {
       this.#log(`trace axis ${this.#traceAxis} is fed by ${source}`);
     }
     if (target !== source) {
-      this.#feeds.set(target, [...(this.#feeds.get(target) ?? []), source]);
+      this.#feeds.getOrInsert(target, []).push(source);
     }
   }
 

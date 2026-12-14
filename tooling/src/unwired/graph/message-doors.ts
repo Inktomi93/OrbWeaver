@@ -637,26 +637,33 @@ export class MessageDoors implements DoorCrossings {
     const paired = new Set<Receive>();
     const pairs = new Map<string, FlowPair[]>();
     const state = this.#state;
+    const asks: APIRequestGenerator<void>[] = [];
     for (const send of this.#sends) {
       const receivers = this.#receivers(send);
       for (const receive of receivers) {
         paired.add(receive);
-        const into = pairs.get(receive.file) ?? [];
-        into.push(...receive.views.map((slot) => ({ slot, value: send.value, site: receive.at })));
-        pairs.set(receive.file, into);
-        state.roleAll(state.slotMembers(receive.names.map((name) => ({ type: send.value, name }))).flat(), "read", receive.file, receive.at);
+        pairs.getOrInsert(receive.file, []).push(...receive.views.map((slot) => ({ slot, value: send.value, site: receive.at })));
+        asks.push(this.#namedReadsOf(send, receive));
       }
       // a send no receiver types goes on as an opaque hand-off does; a by-name read above still reads its member
       if (!receivers.some((receive) => receive.views.length > 0)) {
-        flows.escape(send.value, false, { file: send.file, at: send.at }, MESSAGE_SEND);
+        asks.push(flows.escapeOf(send.value, false, { file: send.file, at: send.at }, MESSAGE_SEND));
       }
     }
-    for (const [file, filePairs] of pairs) {
-      flows.link(filePairs, file);
-    }
+    // every send's reads and escapes settle in one batch, then every receiving file's pairs link in one batch
+    state.batch(asks);
+    flows.readyLinks();
+    state.batch([...pairs].map(([file, filePairs]) => flows.linkFileOf(filePairs, file)));
     for (const receive of this.#receives.filter((entry) => !paired.has(entry))) {
       this.unpaired.push({ file: receive.file, line: receive.line, door: receive.door });
     }
+  }
+
+  // The members a receiver reads off a send by name.
+  *#namedReadsOf(send: Send, receive: Receive): APIRequestGenerator<void> {
+    const state = this.#state;
+    const members = yield* state.slotMembersOf(receive.names.map((name) => ({ type: send.value, name })));
+    state.roleAll(members.flat(), "read", receive.file, receive.at);
   }
 
   // Whether a send's link reaches a receiver's: down from a loader to a module it loads, up from a module to a loader.

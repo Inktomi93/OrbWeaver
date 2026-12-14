@@ -6,7 +6,7 @@ import { plantedTsconfig } from "@orb/testkit/tooling";
 import { WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
 import type { AllReport, LensName } from "../../../tooling/src/unwired/index.ts";
 import { allGraph, domGraph, LENSES } from "../../../tooling/src/unwired/index.ts";
-import { graphTree, hono, LIB, REACT_TYPES, tailwindcss, tailwindVariants, WORLD, ZOD_MODULE } from "./_planted.ts";
+import { graphTree, hono, LIB, NODE_TYPES, REACT_TYPES, tailwindcss, tailwindVariants, WORLD, ZOD_MODULE } from "./_planted.ts";
 
 const DRIZZLE = [
   "export interface Column { primaryKey(): Column }",
@@ -239,7 +239,7 @@ export function requestsOverBound(costs: Pick<AllReport, "lensStats">, bounds: R
 // One site for each walk pass that asks the compiler: a door read of a global, a route parameter, a whole module handed
 // on, a type predicate, a raw SQL write, a variant table, a zod twin and parse, an override, a hook tuple, a doc link, a
 // shorthand, a destructuring, a literal filling a typed slot, a tagged declaration, a string union spelled inline, a class
-// handed to a typed slot, a qualified doc link and a lookup keyed by a parameter.
+// handed to a typed slot, a qualified doc link, a lookup keyed by a parameter, and a worker's messages each way.
 const PASSES = [
   'import { Hono } from "hono";',
   'import { useState } from "react";',
@@ -292,6 +292,24 @@ const PASSES = [
   'export const keyedSize = byKey(shape, "size");',
 ].join("\n");
 
+// A worker the product starts and the module it loads: a message each way, which the message doors pair.
+const NODE_REFERENCE = '/// <reference types="node" />';
+const WORKER_PARENT = [
+  NODE_REFERENCE,
+  'import { Worker } from "worker_threads";',
+  "export interface Sent { readonly wanted: number; readonly spare: number }",
+  'const worker = new Worker(new URL("./passes-child.ts", import.meta.url));',
+  "const sent: Sent = { wanted: 1, spare: 2 };",
+  "worker.postMessage(sent);",
+  'worker.on("message", (value: { readonly reply: number }) => { void value.reply; });',
+].join("\n");
+const WORKER_CHILD = [
+  NODE_REFERENCE,
+  'import { parentPort } from "worker_threads";',
+  'parentPort?.on("message", (value: { readonly wanted: number }) => { void value.wanted; });',
+  "parentPort?.postMessage({ reply: 1, extra: 2 });",
+].join("\n");
+
 /** {@link scaledLensTree} with a file in the product package and each copy that gives every walk pass a site to ask
  *  about, and the libraries those sites name. */
 export function passesTree(copies: number): Readonly<Record<string, string>> {
@@ -303,6 +321,9 @@ export function passesTree(copies: number): Readonly<Record<string, string>> {
     ...tailwindVariants(),
     ...ZOD_MODULE,
     ...Object.fromEntries(products.map((product) => [`${product}src/passes.ts`, PASSES])),
+    ...NODE_TYPES,
+    ...Object.fromEntries(products.map((product) => [`${product}src/passes-parent.ts`, WORKER_PARENT])),
+    ...Object.fromEntries(products.map((product) => [`${product}src/passes-child.ts`, WORKER_CHILD])),
   };
 }
 

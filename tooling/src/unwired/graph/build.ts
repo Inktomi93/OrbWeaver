@@ -426,7 +426,7 @@ class Builder {
     this.#links.spell(spellings);
     const walk = (): void => this.#walk(files, [...visitors, this.#links.visitor(new Set(files))]);
     const settle = (): readonly VariantAxis[] => {
-      this.#doors.settle(this.#flows);
+      state.spans.pass("fixpoint.doors", () => this.#doors.settle(this.#flows));
       state.unpairedReceivers.push(...this.#doors.unpaired);
       state.spans.pass("fixpoint.classes", () => this.#settleClasses());
       state.spans.pass("fixpoint.keys", () => this.#keys.finish(this.#flows));

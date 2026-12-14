@@ -103,7 +103,12 @@ function* inlineUnionsOf(state: GraphState, sites: FileSites, unions: FileSites[
   const { checker } = state.world;
   const siblings = unions.map(({ node }) => siblingArguments(node));
   const types = yield* typesAtOf(state.world, siblings.flat());
-  const starts = siblings.map((_, x) => siblings.slice(0, x).reduce((total, list) => total + list.length, 0));
+  let total = 0;
+  const starts = siblings.map((list) => {
+    const start = total;
+    total += list.length;
+    return start;
+  });
   // A sibling that has every member as a property makes the union its key list.
   function* keysOf(own: readonly (Type | undefined)[], members: readonly string[]): APIRequestGenerator<boolean> {
     for (const type of own.filter((candidate) => candidate !== undefined)) {
