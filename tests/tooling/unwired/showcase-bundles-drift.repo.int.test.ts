@@ -3,9 +3,9 @@
 import { execFileSync } from "node:child_process";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
-import { pluginAuthorWorlds, publishedSdkSources } from "../../../tooling/src/unwired/plugin-surface.ts";
-import { SHOWCASE_BUNDLES } from "../../../tooling/src/unwired/worlds.ts";
+import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
+import { pluginAuthorWorlds, publishedSdkSources } from "../../../tooling/src/unwired/engine/plugin-surface.ts";
+import { SHOWCASE_BUNDLES } from "../../../tooling/src/unwired/engine/worlds.ts";
 
 const DECLARATION = /\.d\.[cm]?ts$/u;
 

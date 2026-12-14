@@ -5,16 +5,19 @@
 // (every declaration of it). Use edges are the run and type edges; `why` asks the product's roots and ruled keeps
 // first, then the operator, consumer and trusted roots, then the files outside the product, and answers with the
 // shortest chain from the first tier that reaches the name.
-import { isProduction } from "../worlds.ts";
-import { keptByRuling } from "./analyse.ts";
-import type { Graph } from "./build.ts";
-import type { DeclKey } from "./decl-key.ts";
-import { whyTarget } from "./options.ts";
-import type { RootKind } from "./roots.ts";
-import type { DeclInfo, GraphKey } from "./sites.ts";
-import { isDeclKey, moduleKey } from "./sites.ts";
-import type { ReadonlyEdges } from "./state.ts";
-
+import { keptByRuling } from "../engine/analyse.ts";
+import type { Graph } from "../engine/build.ts";
+import type { DeclKey } from "../engine/decl-key.ts";
+import type { GraphLog, GraphOptions } from "../engine/options.ts";
+import { FRESH_BUILD, whyTarget } from "../engine/options.ts";
+import type { RootKind } from "../engine/roots.ts";
+import type { WithSession } from "../engine/session.ts";
+import { NO_SITES, session } from "../engine/session.ts";
+import type { DeclInfo, GraphKey } from "../engine/sites.ts";
+import { isDeclKey, moduleKey } from "../engine/sites.ts";
+import type { ReadonlyEdges } from "../engine/state.ts";
+import { isProduction } from "../engine/worlds.ts";
+import { DOM_BUILD } from "../scans/dom/dom.ts";
 export const QUERIES = ["why", "users", "impact", "reach"] as const;
 export type Query = (typeof QUERIES)[number];
 
@@ -97,7 +100,7 @@ const ROOT_TIERS = [0, 1] as const;
 // Each root kind's tier, by type, so a new kind cannot fall out of `why`.
 const ROOT_TIER: Readonly<Record<RootKind, (typeof ROOT_TIERS)[number]>> = { product: 0, published: 0, operator: 1, consumer: 1, trusted: 1 };
 
-export class GraphQueries {
+class GraphQueries {
   readonly #graph: Graph;
   readonly #forward: Adjacency;
   readonly #backward: Adjacency;
@@ -238,4 +241,16 @@ export class GraphQueries {
     }
     return chains;
   }
+}
+
+/** Answer one query for each name, over a fresh build or a dump. */
+export function queryGraph(
+  root: string,
+  ask: { readonly query: Query; readonly names: readonly string[] },
+  log: GraphLog,
+  options: GraphOptions = FRESH_BUILD,
+): Promise<WithSession<{ readonly answers: readonly QueryAnswer[] }>> {
+  return session(root, log, { options, ...NO_SITES, hooks: DOM_BUILD }, ({ graph, time }) => ({
+    answers: time("analyse", () => new GraphQueries(graph).answer(ask.query, ask.names)),
+  }));
 }

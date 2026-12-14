@@ -1,11 +1,11 @@
-// Where a serialization's string goes decides what it does with the value (tooling/src/unwired/open-sends.ts header):
+// Where a serialization's string goes decides what it does with the value (tooling/src/unwired/engine/open-sends.ts header):
 // each case's holder `Box_<case>` has one member `m`, and its only use is a `JSON.stringify` of a value of it. A case
 // whose string reaches a read leaves no row; any other leaves `m` never-read with the destination its row names. Each
 // destination's case sits beside a twin that spells the same name but resolves to the tree's own declaration, so a fix
 // that decides by the name fails the twin.
 import { expect, test } from "@orb/testkit/tooling";
-import type { SendDestination } from "../../../tooling/src/unwired/boundaries.ts";
-import { CHASE_STOPPED } from "../../../tooling/src/unwired/open-sends.ts";
+import type { SendDestination } from "../../../tooling/src/unwired/engine/boundaries.ts";
+import { CHASE_STOPPED } from "../../../tooling/src/unwired/engine/open-sends.ts";
 import { fieldsScan, GRAPH_SOURCE, graphScan, libraryModule, NODE_TYPES } from "./_planted.ts";
 
 const FILE = `${GRAPH_SOURCE}/serialized.ts`;

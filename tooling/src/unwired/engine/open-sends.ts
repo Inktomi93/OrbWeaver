@@ -18,7 +18,7 @@
 //   path, a member read of the holder takes the path's first step (a read of another key drops the value), and the
 //   platform's `Object.entries`, `Object.values` and `Object.fromEntries`, a list method's callback and a binding
 //   pattern move the path as the platform moves the data.
-// - A message door's send is a crossing, decided where every door is paired (graph/message-doors.ts): the chase goes
+// - A message door's send is a crossing, decided where every door is paired (message-doors.ts): the chase goes
 //   on from the receiving listener's parameter at the path the sent value held the data.
 // - The depth bound counts the hops that fan out: a return to several callers, a port with several fills and writes,
 //   a door with several listeners. A hop with one target, a call into one callee, a `const` and a platform rebuild
@@ -104,9 +104,7 @@ import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Signature
 import { all, TypeFlags } from "@typescript/native/sync";
 import type { SendDestination } from "./boundaries.ts";
 import { NESTED_READS, OBSERVABILITY_HOME, PROVIDER_BODIES } from "./boundaries.ts";
-import { DRIZZLE_PACKAGE, EVENT_DATA, PINO_PACKAGE } from "./graph/library-names.ts";
-import { answer, unwrap } from "./graph/resolve.ts";
-import { honoResponse } from "./graph/urls.ts";
+import { DRIZZLE_PACKAGE, EVENT_DATA, PINO_PACKAGE } from "./library-names.ts";
 import type { ListResult } from "./list-methods.ts";
 import { ELEMENT_PARAMETERS, methodCallOf, RESULTS } from "./list-methods.ts";
 import type { FunctionLike, NativeWorld, PlatformMember } from "./native.ts";
@@ -129,6 +127,8 @@ import {
   walkNodes,
   walkTree,
 } from "./native.ts";
+import { answer, unwrap } from "./resolve.ts";
+import { honoResponse } from "./urls.ts";
 import { isProduction } from "./worlds.ts";
 
 // The fan-out hops a value passes before it leaves: a sink that wraps a logger that wraps pino.
@@ -247,7 +247,7 @@ function elementPath(path: KeyPath): KeyPath | null {
 
 type Invocation = CallExpression | NewExpression;
 
-// The message doors a chase crosses, as graph/message-doors.ts reads them: whether a call is a door's send of its
+// The message doors a chase crosses, as message-doors.ts reads them: whether a call is a door's send of its
 // argument `index`. The receivers are paired only once every file is walked, so a crossing is settled there.
 interface DoorSends {
   readonly sendOf: (call: Invocation, index: number) => APIRequestGenerator<boolean>;
@@ -895,7 +895,7 @@ export function* receivedChase(world: NativeWorld, listener: Listener, crossing:
 }
 
 // --- Returns and bindings -----------------------------------------------------------------------------------
-// The forward reading of the value trace's rules (graph/values.ts, list-methods.ts): a call a chase entered through a
+// The forward reading of the value trace's rules (values.ts, list-methods.ts): a call a chase entered through a
 // parameter is its context, and a value that reaches the return of that call's function goes on at that call alone. A
 // return reached with no context goes on at every product call of its function; one in a function the context does not
 // name is a closure's, handed to a call the chase never saw.

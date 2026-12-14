@@ -12,14 +12,14 @@
 //   is a call.
 // - A route is a call of a verb hono's app class declares, in any production file, by the declaration the checker
 //   resolves: a registrar that moves keeps its routes, and a context's `get` is no route. Its path and each request's
-//   URL fold through ./urls.ts.
+//   URL fold through ../../engine/urls.ts.
 // - A request to our origin is sent from any file but a server's: product code outside snap whose own world loads no DOM
 //   library (worlds.ts `browserFiles`) fetches outward. Snap drives the real app over HTTP (owner ruling), so its request
 //   is a product call; a Node test's or a tool's request is a test call.
 // - A URL the server mints into its response (`c.json({ url: frameUrl(id) })`) is requested by the browser that reads it,
 //   so the builder's call there is the request; the client's own fetch of that opaque string folds to nothing.
 // - A route or procedure called from outside the repository is a deliberate entry of the review ledger's `procedures`
-//   family (../ledger.ts), keyed `route METHOD path` or `procedure path`, one reason per row, and is printed so the owner
+//   family (../../ledger/ledger.ts), keyed `route METHOD path` or `procedure path`, one reason per row, and is printed so the owner
 //   can rule on each row.
 // - Every route is listed with the product sites that request it and its test-call count; a route an outside-caller row
 //   covers carries the row's reason as `received`.
@@ -37,24 +37,24 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
-import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import type { DeliberateMark, Ledger, LedgerSplit, ScanLedger } from "../ledger.ts";
-import { rowEntries, splitScan } from "../ledger.ts";
-import type { NativeWorld } from "../native.ts";
-import { childrenOf, declarationKeys, isPropertyName, lineOf, sameNode, walkNodes } from "../native.ts";
-import { browserFiles, isProduction } from "../worlds.ts";
-import type { Graph } from "./build.ts";
-import { declKeyOf } from "./coupled.ts";
-import type { DeclKey } from "./decl-key.ts";
-import { TRPC_KEY_VERBS, TRPC_QUERY } from "./library-names.ts";
-import { allOf, symbolsAtOf, unwrap } from "./resolve.ts";
-import { READS } from "./roles.ts";
-import type { RoleSite } from "./state.ts";
-import { productReader, SNAP_SOURCE } from "./state.ts";
-import type { CallerPath, Pattern, Request, RouteMethod, UrlNodes } from "./urls.ts";
-import { ANY_METHOD, asMethod, callerPath, fold, HONO_APP, honoMember, literalsOf, merged, requestsFrom, requestsIn } from "./urls.ts";
-import type { LensVisitor } from "./walk.ts";
-import { LensWalk, walkVisitors } from "./walk.ts";
+import { editorLineOf } from "../../../floor/typescript/editor-lines.ts";
+import type { Graph } from "../../engine/build.ts";
+import { declKeyOf } from "../../engine/coupled.ts";
+import type { DeclKey } from "../../engine/decl-key.ts";
+import { TRPC_KEY_VERBS, TRPC_QUERY } from "../../engine/library-names.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { childrenOf, declarationKeys, isPropertyName, lineOf, sameNode, walkNodes } from "../../engine/native.ts";
+import { allOf, symbolsAtOf, unwrap } from "../../engine/resolve.ts";
+import { READS } from "../../engine/roles.ts";
+import type { RoleSite } from "../../engine/state.ts";
+import { productReader, SNAP_SOURCE } from "../../engine/state.ts";
+import type { CallerPath, Pattern, Request, RouteMethod, UrlNodes } from "../../engine/urls.ts";
+import { ANY_METHOD, asMethod, callerPath, fold, HONO_APP, honoMember, literalsOf, merged, requestsFrom, requestsIn } from "../../engine/urls.ts";
+import type { LensVisitor } from "../../engine/walk.ts";
+import { LensWalk, walkVisitors } from "../../engine/walk.ts";
+import { browserFiles, isProduction } from "../../engine/worlds.ts";
+import type { DeliberateMark, Ledger, LedgerSplit, ScanLedger } from "../../ledger/ledger.ts";
+import { rowEntries, splitScan } from "../../ledger/ledger.ts";
 
 // --- What the query reads -------------------------------------------------------------------------------------------
 

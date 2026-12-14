@@ -2,10 +2,10 @@
 // members that derive from kit types, and how a cross-domain shape is classified against the ledger.
 import { relative } from "node:path";
 import ts from "typescript";
-import dependencyCruiser from "../../../.dependency-cruiser.ts";
-import type { ForeignTypes, PortMember, Restatement } from "../eslint/index.ts";
-import { describeForeignTypes, jointBatchRulingOf, passesDbHandle, placementOf, runtimeTypes } from "../eslint/index.ts";
-import { editorLineOf } from "../floor/typescript/editor-lines.ts";
+import dependencyCruiser from "../../../../.dependency-cruiser.ts";
+import type { ForeignTypes, PortMember, Restatement } from "../../eslint/index.ts";
+import { describeForeignTypes, jointBatchRulingOf, passesDbHandle, placementOf, runtimeTypes } from "../../eslint/index.ts";
+import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 
 /** What a target asks its leg to do. The codemod applies {@link APPLIED_KINDS}; {@link INFORMATIONAL_KINDS} ask nothing;
  *  the others are judgment or hand work. */

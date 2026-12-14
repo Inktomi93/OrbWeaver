@@ -8,7 +8,7 @@
 // - A checker site matches a codemod key by its site key or, for a declaration, import or export, by its row key: a
 //   codemod keys a planned declaration by its row key.
 
-import type { HitKind } from "../literal-hits.ts";
+import type { HitKind } from "../engine/literal-hits.ts";
 import type { Origin } from "./provenance.ts";
 
 const KEYED = "keyed";

@@ -23,7 +23,7 @@ import { execGit } from "../../floor/git/git.ts";
 import { editorLineOf, lineStartsOf } from "../../floor/typescript/editor-lines.ts";
 import type { Splice } from "../../floor/typescript/import-graph.ts";
 import { addedErrors, diagnosticKey, ImportGraph, spliced } from "../../floor/typescript/import-graph.ts";
-import type { NativeWorld } from "../native.ts";
+import type { NativeWorld } from "../engine/native.ts";
 import type { SiteKind } from "./trial.ts";
 import { editedSiteKind, touching } from "./trial.ts";
 

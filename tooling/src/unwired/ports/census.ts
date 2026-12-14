@@ -6,7 +6,7 @@
 // neither file may import under a dependency-cruiser rule is a ruled restatement.
 import { dirname, relative } from "node:path";
 import ts from "typescript";
-import type { Flow, LibrarySources, PortMember } from "../eslint/index.ts";
+import type { Flow, LibrarySources, PortMember } from "../../eslint/index.ts";
 import {
   aliasChain,
   aliased,
@@ -32,15 +32,16 @@ import {
   restatementOf,
   rulingKeysOf,
   tierRank,
-} from "../eslint/index.ts";
-import { loadWorld } from "../floor/testing/test-worlds.ts";
+} from "../../eslint/index.ts";
+import { loadWorld } from "../../floor/testing/test-worlds.ts";
+import { isProduction, packageWorlds } from "../engine/worlds.ts";
+import { distinctKey, distinctPairs, readLedger } from "../ledger/ledger.ts";
 import { ImportGraph } from "./doors.ts";
 import type { ForgottenExport } from "./forgotten-exports.ts";
 import { eachTsNode, forgottenDoorExports } from "./forgotten-exports.ts";
-import { distinctKey, distinctPairs, readLedger } from "./ledger.ts";
-import type { PlanContext } from "./port-plan.ts";
-import { collapse, doorExportTargets, planMember } from "./port-plan.ts";
-import type { Indexed, Pair, PlannedTarget, PortTarget, RulingKeys, TargetKind } from "./port-targets.ts";
+import type { PlanContext } from "./plan.ts";
+import { collapse, doorExportTargets, planMember } from "./plan.ts";
+import type { Indexed, Pair, PlannedTarget, PortTarget, RulingKeys, TargetKind } from "./targets.ts";
 import {
   clustered,
   conceptOf,
@@ -53,8 +54,7 @@ import {
   placementOfKey,
   SPLIT_RULING,
   sharedHomeOf,
-} from "./port-targets.ts";
-import { isProduction, packageWorlds } from "./worlds.ts";
+} from "./targets.ts";
 
 // The host's realpath, so a workspace package keeps its source path.
 const realpath = (path: string): string => ts.sys.realpath?.(path) ?? path;

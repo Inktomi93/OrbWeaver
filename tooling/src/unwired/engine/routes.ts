@@ -23,8 +23,8 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import { walkNodes } from "../native.ts";
 import { ROUTE_METHODS } from "./library-names.ts";
+import { walkNodes } from "./native.ts";
 import { allOf, answer, symbolsAtOf, typesAtOf } from "./resolve.ts";
 import { keyLiterals } from "./sites.ts";
 import type { GraphState } from "./state.ts";

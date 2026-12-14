@@ -2,7 +2,7 @@
 // a unit nothing reaches whose initializer runs a call is an unused effect, apart from a dead one. Snap drives the real
 // app, so what it reaches is product-used (D357).
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { OUTSIDE_NOTES } from "../../../tooling/src/unwired/graph/analyse.ts";
+import { OUTSIDE_NOTES } from "../../../tooling/src/unwired/engine/analyse.ts";
 import type { Bucket, GraphScan } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, LIB, labelsIn, plantedKnip } from "./_planted.ts";
 

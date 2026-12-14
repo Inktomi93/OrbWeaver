@@ -1,7 +1,7 @@
-// Matching for the templates ./held.ts answers with (`Text.parts`): each text compiles to a small automaton over
+// Matching for the templates ../../engine/held.ts answers with (`Text.parts`): each text compiles to a small automaton over
 // characters, linear in the template's lists, so a name is tested against a template, and two templates against each
 // other, without building the product of their lists. A head (an open text) is a prefix any name may continue.
-import type { Text } from "./held.ts";
+import type { Text } from "../../engine/held.ts";
 
 /** The characters that end an attribute name inside a selector: `]`, or a value operator. */
 const SELECTOR_END: readonly string[] = ["]", "=", "~", "|", "^", "$", "*"];

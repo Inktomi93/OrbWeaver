@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
+import { MERGED_CONFIG } from "../../../tooling/src/unwired/engine/worlds.ts";
 import { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, PROFILES } from "../../../tooling/src/unwired/index.ts";
-import { MERGED_CONFIG } from "../../../tooling/src/unwired/worlds.ts";
 import { graphTree } from "../unwired/_planted.ts";
 
 const TREE = graphTree({

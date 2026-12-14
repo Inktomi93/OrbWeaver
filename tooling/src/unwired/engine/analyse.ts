@@ -38,11 +38,10 @@ import { SyntaxKind } from "@typescript/native/ast";
 import { placementOf } from "../../floor/shared-facts/placement.ts";
 import { SERVER_SOURCE_ROOT } from "../../floor/shared-facts/source-globs.ts";
 import { looksLikeTestFilename } from "../../floor/testing/test-kinds.ts";
-import { PLUGIN_CONTRACT, PUBLISHED_SDK, publishedAt } from "../plugin-surface.ts";
-import { isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
+import { PLUGIN_CONTRACT, PUBLISHED_SDK, publishedAt } from "./plugin-surface.ts";
 import type { CarrySink, CarryStep, ReadCredit, Role } from "./roles.ts";
 import { NO_ROLES, READS, withRoles } from "./roles.ts";
 import type { RootKind } from "./roots.ts";
@@ -52,6 +51,7 @@ import { domainName } from "./spellings.ts";
 import type { BindingFact, GraphFacts, MemberRoles, ReadonlyEdges, RegistrySite } from "./state.ts";
 import { inProduct, productReader, testSource } from "./state.ts";
 import type { VariantAxis } from "./variants.ts";
+import { isProduction } from "./worlds.ts";
 
 /** The buckets an analysis reports, in report order. */
 export const BUCKETS = [
@@ -117,7 +117,7 @@ function outsideSelf(binding: DeclKey, readers: readonly GraphKey[]): readonly G
 
 /** One reported entry: its label, its row key, the graph node it names (null for a file or a doc site) and a reason. The
  *  label shows where the entry sits, line included; the row key names it with no line, offset or ordinal, so the review
- *  ledger (tooling/src/unwired/ledger.ts) keeps its verdict across moves. */
+ *  ledger (tooling/src/unwired/ledger/ledger.ts) keeps its verdict across moves. */
 export interface Finding {
   readonly label: string;
   readonly row: string;
@@ -873,7 +873,7 @@ interface MemberShape {
   readonly schemaKey: boolean;
   readonly defaulted: boolean;
   readonly reachedOtherwise: boolean;
-  /** A data-* name a counted reader reads by attribute name (./dom.ts `attributeReads`). */
+  /** A data-* name a counted reader reads by attribute name (../scans/dom/dom.ts `attributeReads`). */
   readonly attributeRead: boolean;
 }
 

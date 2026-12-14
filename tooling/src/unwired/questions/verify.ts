@@ -5,17 +5,25 @@
 //   finding is still the graph's claim, and a refuted one is a graph defect to fix.
 // - Find-references joins a union's arms (every `summary` of a `{…} | {…}`): a read counts against a member only where
 //   the checker resolves that occurrence to the member's own declaration, so a narrowed sibling arm's read is not its.
+
 import type { Node } from "@typescript/native/ast";
 import { isSourceFile, SyntaxKind } from "@typescript/native/ast";
-import type { NativeWorld } from "../native.ts";
-import { lineOf } from "../native.ts";
-import type { Finding } from "./analyse.ts";
-import { declaredNameOf } from "./declared.ts";
-import { Resolver } from "./resolve.ts";
-import { occurrenceRoles, READS } from "./roles.ts";
-import { isDeclKey } from "./sites.ts";
-import { productReader } from "./state.ts";
-
+import type { Finding, MemberBucket } from "../engine/analyse.ts";
+import { declaredNameOf } from "../engine/declared.ts";
+import type { NativeWorld } from "../engine/native.ts";
+import { lineOf } from "../engine/native.ts";
+import type { GraphLog, GraphOptions } from "../engine/options.ts";
+import { FRESH_BUILD, tracing } from "../engine/options.ts";
+import { Resolver } from "../engine/resolve.ts";
+import { occurrenceRoles, READS } from "../engine/roles.ts";
+import type { WithSession } from "../engine/session.ts";
+import { MEMBER_SITES, session } from "../engine/session.ts";
+import { isDeclKey } from "../engine/sites.ts";
+import { productReader } from "../engine/state.ts";
+import type { GraphScan } from "../scans/all.ts";
+import { scanOf } from "../scans/all.ts";
+import { DOM_BUILD } from "../scans/dom/dom.ts";
+import { NO_RULINGS } from "../scans/scan/judge.ts";
 export const VERDICTS = ["confirmed", "refuted", "unresolved"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
@@ -79,8 +87,8 @@ export function referencesOf(world: NativeWorld, findings: readonly Finding[]): 
   });
 }
 
-/** Verify each finding of a member bucket against find-references in `world`. */
-export function verifyFindings(world: NativeWorld, findings: readonly Finding[], chains = false): readonly Verified[] {
+// Verify each finding of a member bucket against find-references in `world`.
+function verifyFindings(world: NativeWorld, findings: readonly Finding[], chains = false): readonly Verified[] {
   return referencesOf(world, findings).map(({ finding, name, occurrences, reads }) => {
     const shown = reads.slice(0, SHOWN_READS);
     return {
@@ -116,4 +124,28 @@ function* noReferences(): ReturnType<NativeWorld["referencedSymbolsOf"]> {
 
 function insideOwnName(node: Node, own: Node | undefined): boolean {
   return own !== undefined && node.pos >= own.pos && node.end <= own.end && node.getSourceFile().fileName === own.getSourceFile().fileName;
+}
+
+/** A member bucket's sampled findings, each with its find-references verdict. */
+export interface GraphVerification {
+  readonly bucket: MemberBucket;
+  readonly total: number;
+  readonly entries: readonly Verified[];
+}
+
+/** Build and analyse the graph, then check an even sample of one member bucket against find-references. */
+export function verifyGraph(
+  root: string,
+  check: { readonly bucket: MemberBucket; readonly sample: number | null },
+  log: GraphLog,
+  options: GraphOptions = FRESH_BUILD,
+): Promise<WithSession<{ readonly scan: GraphScan; readonly verification: GraphVerification }>> {
+  const { bucket, sample } = check;
+  return session(root, log, { options, ...MEMBER_SITES, hooks: DOM_BUILD }, (work) => {
+    const scan = scanOf(root, work, { rulings: NO_RULINGS, scope: options.files });
+    const findings = scan.analysis[bucket];
+    const chains = tracing(options, "verify-chain") !== undefined;
+    const entries = work.time("verify", () => verifyFindings(work.world(), evenSample(findings, sample), chains));
+    return { scan, verification: { bucket, total: findings.length, entries } };
+  });
 }

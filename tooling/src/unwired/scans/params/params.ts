@@ -8,7 +8,7 @@
 // - A usage counts for a callable only where the checker resolves its name to that callable's own declaration, so a
 //   sibling or base member find-references groups with it neither calls nor escapes it.
 // - A shorthand key (`{ listed }`) hands on the binding it names, so it is resolved through that binding.
-// - An argument sets a prop only where the key resolver (./resolve.ts) places one of its keys or attributes on the
+// - An argument sets a prop only where the key resolver (../../engine/resolve.ts) places one of its keys or attributes on the
 //   prop's declaration: a same-named key of another shape sets nothing.
 // - A prop belongs to its declaration, not to one callable: a product construction anywhere in find-references' own
 //   group for the prop (a sibling callee's argument, a spread a pipeline adds) supplies it for every callable whose
@@ -75,23 +75,23 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, NodeHandle } from "@typescript/native/sync";
 import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import type { DeliberateMark, LedgerSplit, ScanLedger } from "../ledger.ts";
-import { splitScan } from "../ledger.ts";
-import type { NativeWorld } from "../native.ts";
-import { childrenOf, declarationKeys, hasFlag, sameNode, walkNodes } from "../native.ts";
-import { isProduction } from "../worlds.ts";
-import type { Graph } from "./build.ts";
-import type { DeclKey } from "./decl-key.ts";
-import { declKeyParts } from "./decl-key.ts";
-import { nodeAt } from "./declared.ts";
-import type { LibraryNames } from "./library-names.ts";
-import { libraryNames } from "./library-names.ts";
-import type { KeyRequest, Resolver } from "./resolve.ts";
-import { allOf, answer, keyText, shorthandValuesOf, symbolsAtOf, unwrap } from "./resolve.ts";
-import type { ValueUse } from "./roles.ts";
-import { occurrenceRoles, valueUse } from "./roles.ts";
-import { declarationNameOf } from "./sites.ts";
-import type { RoleSite } from "./state.ts";
+import type { Graph } from "../../engine/build.ts";
+import type { DeclKey } from "../../engine/decl-key.ts";
+import { declKeyParts } from "../../engine/decl-key.ts";
+import { nodeAt } from "../../engine/declared.ts";
+import type { LibraryNames } from "../../engine/library-names.ts";
+import { libraryNames } from "../../engine/library-names.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { childrenOf, declarationKeys, hasFlag, sameNode, walkNodes } from "../../engine/native.ts";
+import type { KeyRequest, Resolver } from "../../engine/resolve.ts";
+import { allOf, answer, keyText, shorthandValuesOf, symbolsAtOf, unwrap } from "../../engine/resolve.ts";
+import type { ValueUse } from "../../engine/roles.ts";
+import { occurrenceRoles, valueUse } from "../../engine/roles.ts";
+import { declarationNameOf } from "../../engine/sites.ts";
+import type { RoleSite } from "../../engine/state.ts";
+import { isProduction } from "../../engine/worlds.ts";
+import type { DeliberateMark, LedgerSplit, ScanLedger } from "../../ledger/ledger.ts";
+import { splitScan } from "../../ledger/ledger.ts";
 
 const PARAM_KINDS = ["unsupplied", "same-literal", "unsupplied-prop"] as const;
 /** `unsupplied`: an optional parameter no product call passes. `same-literal`: every product call passes the same
@@ -645,7 +645,7 @@ function* referencesOf(world: NativeWorld, props: readonly Prop[]): APIRequestGe
 
 // The key a slot write names. The graph records an object literal key's write at the full start of the key itself, so
 // the property whose key starts there is the write. It records a JSX attribute's write at the full start of the
-// attribute list that holds it (./slots.ts), so every attribute of that list is a candidate, and the one the resolver
+// attribute list that holds it (../../engine/slots.ts), so every attribute of that list is a candidate, and the one the resolver
 // places on the prop is the write.
 function writtenKeys(world: NativeWorld, { file, at }: RoleSite): { readonly key: Reference | null; readonly attributes: readonly Reference[] } {
   let key: Node | undefined;

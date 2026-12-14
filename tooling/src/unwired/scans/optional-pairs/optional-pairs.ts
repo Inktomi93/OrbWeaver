@@ -64,24 +64,24 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { all, SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import type { Site } from "../classify.ts";
-import { siteKey } from "../classify.ts";
-import { rowTables, rowTablesOf } from "../drizzle-rows.ts";
-import type { NativeWorld } from "../native.ts";
-import { constituents, declarationKeys, hasFlag, nameAt, sameNode } from "../native.ts";
-import type { PluginSources } from "../plugin-surface.ts";
-import { isPluginProduction } from "../plugin-surface.ts";
-import { isProduction as isAppSource } from "../worlds.ts";
-import type { DeclKey } from "./decl-key.ts";
-import { declKeyParts } from "./decl-key.ts";
-import { nodeAt } from "./declared.ts";
-import type { Resolver } from "./resolve.ts";
-import { allOf, contextualTypesOf, symbolsAtOf, typesAtOf } from "./resolve.ts";
-import type { GraphFacts } from "./state.ts";
-import { testSource } from "./state.ts";
-import type { LensVisitor } from "./walk.ts";
-import { LensWalk } from "./walk.ts";
+import { editorLineOf } from "../../../floor/typescript/editor-lines.ts";
+import type { Site } from "../../engine/classify.ts";
+import { siteKey } from "../../engine/classify.ts";
+import type { DeclKey } from "../../engine/decl-key.ts";
+import { declKeyParts } from "../../engine/decl-key.ts";
+import { nodeAt } from "../../engine/declared.ts";
+import { rowTables, rowTablesOf } from "../../engine/drizzle-rows.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { constituents, declarationKeys, hasFlag, nameAt, sameNode } from "../../engine/native.ts";
+import type { PluginSources } from "../../engine/plugin-surface.ts";
+import { isPluginProduction } from "../../engine/plugin-surface.ts";
+import type { Resolver } from "../../engine/resolve.ts";
+import { allOf, contextualTypesOf, symbolsAtOf, typesAtOf } from "../../engine/resolve.ts";
+import type { GraphFacts } from "../../engine/state.ts";
+import { testSource } from "../../engine/state.ts";
+import type { LensVisitor } from "../../engine/walk.ts";
+import { LensWalk } from "../../engine/walk.ts";
+import { isProduction as isAppSource } from "../../engine/worlds.ts";
 
 /** A construction: where it starts, and the conditional arms that guard the write inside it. */
 interface ConstructionSite extends Site {

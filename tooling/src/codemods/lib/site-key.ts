@@ -1,4 +1,4 @@
-// The keys a site plan names sites by, the codemod side of the contract `tooling/src/unwired/graph/site-plan.ts` builds
+// The keys a site plan names sites by, the codemod side of the contract `tooling/src/unwired/questions/site-plan.ts` builds
 // from the checker. Both sides compute each part from syntax alone, so a plan written there names the sites a codemod
 // reaches here. A key never carries a line: an edit above a site leaves its key alone.
 //

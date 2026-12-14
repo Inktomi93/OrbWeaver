@@ -4,7 +4,7 @@
 import { expect, test } from "@orb/testkit/tooling";
 import type { CodesReport } from "../../../tooling/src/unwired/index.ts";
 
-import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger/ledger.ts";
 import { graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, lensRun, plantJudged } from "./_planted.ts";
 
 const HOME = "packages/contracts/src/codes.ts";

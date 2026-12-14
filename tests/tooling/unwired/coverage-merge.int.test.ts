@@ -13,9 +13,9 @@ import { transformWithOxc } from "vite";
 import { z } from "zod";
 import type { CoverageRange } from "../../../tooling/src/floor/testing/coverage-collection.ts";
 import { COVERAGE_DIR_ENV, COVERAGE_LAYOUT, flattenHits, sourceFileName } from "../../../tooling/src/floor/testing/coverage-collection.ts";
-import { runCoverage } from "../../../tooling/src/unwired/coverage.ts";
-import { convertBrowserRun, convertNodeRun, istanbulOf } from "../../../tooling/src/unwired/coverage-convert.ts";
-import { isProductionSource, istanbulMapSchema, mergeCoverage } from "../../../tooling/src/unwired/coverage-merge.ts";
+import { convertBrowserRun, convertNodeRun, istanbulOf } from "../../../tooling/src/unwired/coverage/convert.ts";
+import { runCoverage } from "../../../tooling/src/unwired/coverage/coverage.ts";
+import { isProductionSource, istanbulMapSchema, mergeCoverage } from "../../../tooling/src/unwired/coverage/merge.ts";
 
 const SOURCE = "packages/demo/src/pick.ts";
 const TEXT = [

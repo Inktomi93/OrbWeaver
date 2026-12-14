@@ -1,4 +1,4 @@
-// Slots the unions scan reads through tooling/src/unwired/graph/union-slots.ts, each case with a twin member no producer
+// Slots the unions scan reads through tooling/src/unwired/scans/unions/union-slots.ts, each case with a twin member no producer
 // builds, which keeps reporting.
 import { expect, test } from "@orb/testkit/tooling";
 

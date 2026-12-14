@@ -2,7 +2,7 @@
 // outside the server still writes. `z.object` strips an unknown key silently and an `as const` writer passes the compiler,
 // so the check reads every sender the key resolver places on the session's one merged program.
 //
-// - A sender is a write the resolver (./resolve.ts) places on the shape the key was removed from, or a key of a loose
+// - A sender is a write the resolver (../engine/resolve.ts) places on the shape the key was removed from, or a key of a loose
 //   object (`Record<string, unknown>`) that flows into one of our tRPC procedures or our own HTTP routes. A key on another
 //   declared member is someone else's field; a key the resolver cannot place is listed, never failed on.
 // - The senders are the receivers in {@link RECEIVER_PATHS}, where a stripped key fails silently: the client, the plugins
@@ -63,16 +63,20 @@ import type { APIRequestGenerator, NodeHandle, Type } from "@typescript/native/s
 import { all } from "@typescript/native/sync";
 import { catBlobs, execGit } from "../../floor/git/git.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import { gitGrep } from "../literal-hits.ts";
-import type { PropertyName } from "../native.ts";
-import { callsPlatform, childrenOf, constituents, declarationKeys, isPropertyName, NativeWorld, walkNodes } from "../native.ts";
-import type { DeclKey } from "./decl-key.ts";
-import { declKeyParts } from "./decl-key.ts";
-import type { Library, LibraryNames } from "./library-names.ts";
-import { libraryNames, MUTATE_CALLS, MUTATION_OPTIONS, QUERY_CORE, REACT_QUERY, TRPC_CLIENT, TRPC_QUERY, TRPC_SENDS } from "./library-names.ts";
-import type { KeyResolution } from "./resolve.ts";
-import { Resolver, unwrap } from "./resolve.ts";
-import { callerPath, patternText, platformCall } from "./urls.ts";
+import type { DeclKey } from "../engine/decl-key.ts";
+import { declKeyParts } from "../engine/decl-key.ts";
+import type { Library, LibraryNames } from "../engine/library-names.ts";
+import { libraryNames, MUTATE_CALLS, MUTATION_OPTIONS, QUERY_CORE, REACT_QUERY, TRPC_CLIENT, TRPC_QUERY, TRPC_SENDS } from "../engine/library-names.ts";
+import { gitGrep } from "../engine/literal-hits.ts";
+import type { PropertyName } from "../engine/native.ts";
+import { callsPlatform, childrenOf, constituents, declarationKeys, isPropertyName, NativeWorld, walkNodes } from "../engine/native.ts";
+import type { GraphLog } from "../engine/options.ts";
+import { FRESH_BUILD } from "../engine/options.ts";
+import type { KeyResolution } from "../engine/resolve.ts";
+import { Resolver, unwrap } from "../engine/resolve.ts";
+import type { GraphSessionReport } from "../engine/session.ts";
+import { worldSession } from "../engine/session.ts";
+import { callerPath, patternText, platformCall } from "../engine/urls.ts";
 
 /** Where a removed key is declared: the contracts and the server's transport. */
 const CONTRACT_PATHS = ["packages/contracts/src", "packages/server/src/transport"] as const;
@@ -496,7 +500,7 @@ function* procedureCall(world: NativeWorld, callee: PropertyAccessExpression, na
 }
 
 // A body a platform request sends to a path on our own origin, which our routes receive; a URL of any other origin, or
-// one whose start the fold cannot read, leaves the repo. The URL folds through ./urls.ts.
+// one whose start the fold cannot read, leaves the repo. The URL folds through ../engine/urls.ts.
 function* routeCall(world: NativeWorld, { call, argument }: CallEnd): APIRequestGenerator<string | null> {
   const request = yield* platformCall(world, call);
   if (request === null || request.body === null || call.arguments?.[request.body] !== argument) {
@@ -727,10 +731,10 @@ export interface RemovedKeysPlan {
 
 const DIFFERS = "removed-keys resolves senders in the working tree, which differs from HEAD: commit or set aside the changes first";
 
-/** Check that `head` is the clean checkout, then read the receiver files and the keys the branch removes.
- *  @throws When `head` is not the checked-out commit or the tracked files differ from it: the merged program loads the
- *  working tree. An untracked file is checked once the program is built, since only a file it loads changes a verdict. */
-export function removedKeysPlan({ root, base, head }: RemovedKeysOptions): RemovedKeysPlan {
+// Check that `head` is the clean checkout, then read the receiver files and the keys the branch removes. Throws when
+// `head` is not the checked-out commit or the tracked files differ from it: the merged program loads the working tree.
+// An untracked file is checked once the program is built, since only a file it loads changes a verdict.
+function removedKeysPlan({ root, base, head }: RemovedKeysOptions): RemovedKeysPlan {
   if (execGit(root, ["rev-parse", head]).trim() !== execGit(root, ["rev-parse", "HEAD"]).trim()) {
     throw new Error(`removed-keys resolves senders in the checked-out tree: check out ${head} first`);
   }
@@ -795,13 +799,13 @@ function reportOf(plan: RemovedKeysPlan, tallies: ReadonlyMap<string, Tally>): R
   };
 }
 
-/** The report of a branch that removes no key: no receiver site can name one, so no session is built. */
-export const nothingRemoved = (plan: RemovedKeysPlan): RemovedKeysReport => reportOf(plan, emptyTallies(plan));
+// The report of a branch that removes no key: no receiver site can name one, so no session is built.
+const nothingRemoved = (plan: RemovedKeysPlan): RemovedKeysReport => reportOf(plan, emptyTallies(plan));
 
-/** Resolve every receiver site the session's merged program holds that names a removed key, then search the receiver
- *  files it does not hold as text.
- *  @throws When the merged program loads an untracked file: a verdict on it would hold for no commit. */
-export function removedKeysPass(world: NativeWorld, plan: RemovedKeysPlan): RemovedKeysReport {
+// Resolve every receiver site the session's merged program holds that names a removed key, then search the receiver
+// files it does not hold as text. Throws when the merged program loads an untracked file: a verdict on it would hold
+// for no commit.
+function removedKeysPass(world: NativeWorld, plan: RemovedKeysPlan): RemovedKeysReport {
   const loaded = world.files.map((source) => world.fileOfSource(source));
   const held = new Set(loaded);
   const stray = plan.untracked.filter((file) => held.has(file));
@@ -813,4 +817,18 @@ export function removedKeysPass(world: NativeWorld, plan: RemovedKeysPlan): Remo
   scanFiles(world, files, plan.removed, tallies);
   outsideProgram(plan, new Set(files), tallies);
   return reportOf(plan, tallies);
+}
+
+/** Check a deletion branch, then resolve every receiver site of a key it removes over the session's merged program; no
+ *  graph is built. A branch that removes no key opens no session.
+ *  @throws When `head` is not the clean checked-out commit. */
+export async function removedKeysGraph(
+  options: RemovedKeysOptions,
+  log: GraphLog,
+): Promise<RemovedKeysReport & { readonly session: GraphSessionReport | null }> {
+  const plan = removedKeysPlan(options);
+  if (plan.removed.size === 0) {
+    return { ...nothingRemoved(plan), session: null };
+  }
+  return await worldSession(options.root, log, FRESH_BUILD, ({ world, time }) => time("analyse", () => removedKeysPass(world(), plan)));
 }

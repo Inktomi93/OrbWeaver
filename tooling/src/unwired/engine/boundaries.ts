@@ -16,9 +16,9 @@ import {
   isShorthandPropertyAssignment,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { LibraryNames } from "./graph/library-names.ts";
-import { CONFLICT_SET, DRIZZLE_CONFLICT, DRIZZLE_INSERT, DRIZZLE_OPENERS, DRIZZLE_PACKAGE, DRIZZLE_SELECTS, DRIZZLE_STORES } from "./graph/library-names.ts";
-import { unwrap } from "./graph/resolve.ts";
+import type { LibraryNames } from "./library-names.ts";
+import { CONFLICT_SET, DRIZZLE_CONFLICT, DRIZZLE_INSERT, DRIZZLE_OPENERS, DRIZZLE_PACKAGE, DRIZZLE_SELECTS, DRIZZLE_STORES } from "./library-names.ts";
+import { unwrap } from "./resolve.ts";
 
 const SEND_DESTINATIONS = ["wire", "http", "log", "observability", "file", "error", "stored", "column", "provider", "dependency", "unclassified"] as const;
 /** Where a serialized value goes. `wire`: a request body or a message to another realm. `http`: a server response.

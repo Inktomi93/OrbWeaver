@@ -48,12 +48,12 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Signature, Type } from "@typescript/native/sync";
 import { CheckFlags, TypeFlags } from "@typescript/native/sync";
-import { constituents, eachDescendant, hasFlag, propertyNamed, sameNode, slotProperties } from "../native.ts";
-import { PLUGIN_CONTRACT } from "../plugin-surface.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { declaredNameOf } from "./declared.ts";
 import { libraryNames, VARIANTS_PACKAGE, ZOD_PACKAGE } from "./library-names.ts";
+import { constituents, eachDescendant, hasFlag, propertyNamed, sameNode, slotProperties } from "./native.ts";
+import { PLUGIN_CONTRACT } from "./plugin-surface.ts";
 import { allOf, answer, fromPackageOf, keyText, shorthandValuesOf, symbolsAtOf, typesAtOf, unwrap } from "./resolve.ts";
 import type { ComputedKeyProperty, FileSites, LiteralProperty } from "./sites.ts";
 import { declarationNameOf, isZodShapeKey, PAGE_CURSOR } from "./sites.ts";

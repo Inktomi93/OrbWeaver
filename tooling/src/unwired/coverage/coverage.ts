@@ -7,19 +7,19 @@ import { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { z } from "zod";
-import { EXIT } from "../floor/cli/exit-contract.ts";
-import { UsageError } from "../floor/cli/run-tool.ts";
-import { execGit, runGit } from "../floor/git/git.ts";
-import { execNicedSync, spawnNicedTranscript } from "../floor/process/proc.ts";
-import { inheritedProcessEnv } from "../floor/process/process-env.ts";
-import { joinRunMarkerSweep, mintRunMarker, runMarkerEnv, runMarkerTranscriptTeardown } from "../floor/process/run-marker.ts";
-import { COVERAGE_DIR_ENV, COVERAGE_LAYOUT } from "../floor/testing/coverage-collection.ts";
-import { convertBrowserRun, convertNodeRun } from "./coverage-convert.ts";
-import { UNEXECUTED_KIND_MEANINGS, UNEXECUTED_KINDS } from "./coverage-kinds.ts";
-import type { CoverageInput, CoverageSuite } from "./coverage-merge.ts";
-import { COVERAGE_SUITES, diskHead, isProductionSource, istanbulMapSchema, mergeCoverage, PRODUCTION_COVERAGE_SCOPE } from "./coverage-merge.ts";
-import type { WalkScope } from "./files-scope.ts";
-import { inScope, walkScope } from "./files-scope.ts";
+import { EXIT } from "../../floor/cli/exit-contract.ts";
+import { UsageError } from "../../floor/cli/run-tool.ts";
+import { execGit, runGit } from "../../floor/git/git.ts";
+import { execNicedSync, spawnNicedTranscript } from "../../floor/process/proc.ts";
+import { inheritedProcessEnv } from "../../floor/process/process-env.ts";
+import { joinRunMarkerSweep, mintRunMarker, runMarkerEnv, runMarkerTranscriptTeardown } from "../../floor/process/run-marker.ts";
+import { COVERAGE_DIR_ENV, COVERAGE_LAYOUT } from "../../floor/testing/coverage-collection.ts";
+import { convertBrowserRun, convertNodeRun } from "./convert.ts";
+import { UNEXECUTED_KIND_MEANINGS, UNEXECUTED_KINDS } from "./kinds.ts";
+import type { CoverageInput, CoverageSuite } from "./merge.ts";
+import { COVERAGE_SUITES, diskHead, isProductionSource, istanbulMapSchema, mergeCoverage, PRODUCTION_COVERAGE_SCOPE } from "./merge.ts";
+import type { WalkScope } from "../engine/files-scope.ts";
+import { inScope, walkScope } from "../engine/files-scope.ts";
 
 const DEFAULT_OUT = "reports/unwired/coverage.json";
 /** The run folder each suite writes its output and its run record into, relative to the root. */
@@ -55,7 +55,7 @@ const COVERAGE_LIMITS: readonly string[] = [
   "Code the e2e harness alone runs is dropped with its whole process; a CT's in-worker server responder is never recorded.",
   "A page whose coverage cannot be read at a test's end is a lostPages line; no test drives that path, since only a real browser page reaches it.",
   "Specs on the surface base run only under scripts/surface-walk.ts, which the e2e suite's config ignores, so they collect nothing here.",
-  "Each entry's kind is a heuristic over the source text at its position (tooling/src/unwired/coverage-kinds.ts), never a parse: it sorts the list for judgement and proves nothing.",
+  "Each entry's kind is a heuristic over the source text at its position (tooling/src/unwired/coverage/kinds.ts), never a parse: it sorts the list for judgement and proves nothing.",
   "A Node case that bounds its own time, such as a linear-time check, can fail under V8 instrumentation; the failure is no test verdict and its coverage still merges.",
   "A run with --files lists and counts only files under its prefixes; its Node suite covers only them, so a file outside them is neither listed nor unseen.",
 ];

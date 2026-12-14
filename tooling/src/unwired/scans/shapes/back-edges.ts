@@ -21,11 +21,11 @@ import {
   isStringLiteral,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
-import { domainRankOf } from "../../floor/shared-facts/domain-tiers.ts";
-import type { NativeWorld } from "../native.ts";
-import { isProduction } from "../worlds.ts";
+import { domainRankOf } from "../../../floor/shared-facts/domain-tiers.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { symbolsAtOf } from "../../engine/resolve.ts";
+import { isProduction } from "../../engine/worlds.ts";
 import { AREA_DOMAINS } from "./functions.ts";
-import { symbolsAtOf } from "./resolve.ts";
 
 /** A unit's place in its scope's order, compared element by element; null for a unit the order does not rank. */
 type Rank = readonly number[] | null;

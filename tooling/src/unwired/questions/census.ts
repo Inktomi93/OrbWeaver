@@ -19,27 +19,30 @@ import type { CallExpression, Node, NonNullExpression, TypeReferenceNode } from 
 import { formatSyntaxKind, isSourceFile, isStatement, SyntaxKind } from "@typescript/native/ast";
 import type { ReferencedSymbolEntry } from "@typescript/native/sync";
 import { readMember } from "../../floor/instrument/member.ts";
-import { tableCalls } from "../drizzle-rows.ts";
-import type { NativeWorld } from "../native.ts";
-import { lineOf, sameNode } from "../native.ts";
-import { isProduction } from "../worlds.ts";
-import type { Analysis, Bucket } from "./analyse.ts";
-import { isMember, memberHome } from "./analyse.ts";
-import type { Graph } from "./build.ts";
-import type { DeclKey } from "./decl-key.ts";
-import { declKeyParts } from "./decl-key.ts";
-import { declaredNameOf, nodeAt } from "./declared.ts";
-import { libraryNames } from "./library-names.ts";
-import type { GraphLog } from "./options.ts";
-import { answer, Resolver } from "./resolve.ts";
-import type { Role } from "./roles.ts";
-import { occurrenceRoles, READS } from "./roles.ts";
-import type { DeclInfo, GraphKey } from "./sites.ts";
-import { handedToColumn } from "./sites.ts";
-import type { RoleSite } from "./state.ts";
-import { productReader, UNCLASSIFIED } from "./state.ts";
+import type { Analysis, Bucket } from "../engine/analyse.ts";
+import { analyse, isMember, memberHome } from "../engine/analyse.ts";
+import type { Graph } from "../engine/build.ts";
+import type { DeclKey } from "../engine/decl-key.ts";
+import { declKeyParts } from "../engine/decl-key.ts";
+import { declaredNameOf, nodeAt } from "../engine/declared.ts";
+import { tableCalls } from "../engine/drizzle-rows.ts";
+import { libraryNames } from "../engine/library-names.ts";
+import type { NativeWorld } from "../engine/native.ts";
+import { lineOf, sameNode } from "../engine/native.ts";
+import type { GraphLog, GraphOptions } from "../engine/options.ts";
+import { FRESH_BUILD } from "../engine/options.ts";
+import { answer, Resolver } from "../engine/resolve.ts";
+import type { Role } from "../engine/roles.ts";
+import { occurrenceRoles, READS } from "../engine/roles.ts";
+import type { WithSession } from "../engine/session.ts";
+import { MEMBER_SITES, session } from "../engine/session.ts";
+import type { DeclInfo, GraphKey } from "../engine/sites.ts";
+import { handedToColumn } from "../engine/sites.ts";
+import type { RoleSite } from "../engine/state.ts";
+import { productReader, UNCLASSIFIED } from "../engine/state.ts";
+import { isProduction } from "../engine/worlds.ts";
+import { DOM_BUILD } from "../scans/dom/dom.ts";
 import { evenSample } from "./verify.ts";
-
 /**
  * Where a reference site stands against the graph, first match wins: the graph gave the member a role at the site; the
  * graph's only role there is a send with no destination; the graph never walked the site's file; the graph gave the
@@ -601,20 +604,12 @@ function shapeOf(shape: string, tally: Tally): CensusShape {
   };
 }
 
-/** Count the references to every product member the graph declares by the context each sits in and the role the graph
- *  gave it. The graph must hold every product member's role sites.
- *
- *  @remarks
- *  A `sample` asks every member an unread bucket holds and an even sample of that size of the rest. A read the graph
- *  missed is a false finding only on an unread member, so none of those is left to chance; the sample only estimates
- *  how often each shape occurs. Find-references searches the whole program for each member asked, so the members asked
- *  are the run's cost. */
-export function censusPass(
-  graph: Graph,
-  world: NativeWorld,
-  run: { readonly analysis: Analysis; readonly sample: number | null },
-  log: GraphLog,
-): CensusReport {
+// Count the references to every product member the graph declares by the context each sits in and the role the graph
+// gave it. The graph must hold every product member's role sites. A `sample` asks every member an unread
+// bucket holds and an even sample of that size of the rest. A read the graph missed is a false finding only on an
+// unread member, so none of those is left to chance; the sample only estimates how often each shape occurs.
+// Find-references searches the whole program for each member asked, so the members asked are the run's cost.
+function censusPass(graph: Graph, world: NativeWorld, run: { readonly analysis: Analysis; readonly sample: number | null }, log: GraphLog): CensusReport {
   const all = [...graph.facts.decls].filter(([, info]) => isMember(info) && isProduction(info.file));
   const unread = unreadOf(run.analysis);
   const held = all.filter(([key]) => unread.has(key));
@@ -683,4 +678,19 @@ export function censusText(report: CensusReport): string {
     ...report.limits.map((limit) => `- ${limit}`),
     "",
   ].join("\n");
+}
+
+/** Build and analyse the graph with every product member's role sites kept, or read a dump that kept them, then count
+ *  the compiler's references to each product member, or to an even sample of them, by the context each sits in and the
+ *  role the graph gave it (../questions/census.ts). */
+export function censusGraph(
+  root: string,
+  ask: { readonly sample: number | null },
+  log: GraphLog,
+  options: GraphOptions = FRESH_BUILD,
+): Promise<WithSession<CensusReport>> {
+  return session(root, log, { options, ...MEMBER_SITES, hooks: DOM_BUILD }, (work) => {
+    const analysis = work.time("analyse", () => analyse(work.graph, work.carried));
+    return work.time("verify", () => censusPass(work.graph, work.world(), { analysis, sample: ask.sample }, log));
+  });
 }

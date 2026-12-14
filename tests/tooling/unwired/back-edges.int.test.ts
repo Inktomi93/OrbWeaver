@@ -1,8 +1,8 @@
-// The back-edge census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/graph/back-edges.ts header): each ruled scope's
+// The back-edge census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/scans/shapes/back-edges.ts header): each ruled scope's
 // import edges up its order, what each carries, and where the carried declarations move. Each planted edge is the
 // control for one rule.
 import { expect, test } from "@orb/testkit/tooling";
-import { EXACT_LIMIT } from "../../../tooling/src/unwired/graph/back-edges.ts";
+import { EXACT_LIMIT } from "../../../tooling/src/unwired/scans/shapes/back-edges.ts";
 
 import { graphTree, lensReport } from "./_planted.ts";
 

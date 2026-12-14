@@ -2,7 +2,7 @@
 // and the source's writes count for the sink, never the reverse. Each form has a found case beside its wired control.
 import { relative } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { NESTED_READS } from "../../../tooling/src/unwired/boundaries.ts";
+import { NESTED_READS } from "../../../tooling/src/unwired/engine/boundaries.ts";
 import { fieldsScan, GRAPH_SOURCE, HONO_CONTEXT, ZOD_MODULE } from "./_planted.ts";
 
 const scanned = async (plantedTree: (tree: Record<string, string>) => Promise<string>, file: string, lines: readonly string[]): Promise<readonly string[]> => {

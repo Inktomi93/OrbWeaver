@@ -25,8 +25,8 @@ import type { SyncCPUProfileHandle } from "node:v8";
 import { GCProfiler, getHeapStatistics, setHeapSnapshotNearHeapLimit, startCpuProfile } from "node:v8";
 import type { ProgramStatisticsResponse, TimingAccumulators } from "@typescript/native/sync";
 import { z } from "zod";
-import type { NativeWorld } from "../native.ts";
-import { NO_TIMING } from "../native.ts";
+import type { NativeWorld } from "./native.ts";
+import { NO_TIMING } from "./native.ts";
 import type { GraphLog } from "./options.ts";
 
 /** The word every line of the watch starts with, so a reader can tell them from the run's own lines. */

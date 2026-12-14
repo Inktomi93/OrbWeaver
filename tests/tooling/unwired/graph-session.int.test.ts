@@ -10,9 +10,9 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { z } from "zod";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import type { MemoryPeaks, NodeHeapProfile } from "../../../tooling/src/unwired/graph/profile.ts";
-import { coupledSitesGraph } from "../../../tooling/src/unwired/graph/scan.ts";
-import { MEMORY_AT_FAILURE, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
+import type { MemoryPeaks, NodeHeapProfile } from "../../../tooling/src/unwired/engine/profile.ts";
+import { MEMORY_AT_FAILURE, WATCH } from "../../../tooling/src/unwired/engine/watch.ts";
+import { MERGED_CONFIG } from "../../../tooling/src/unwired/engine/worlds.ts";
 import type { Ablation, GraphOptions, GraphScan, GraphSessionReport, WithSession } from "../../../tooling/src/unwired/index.ts";
 import {
   ABLATIONS,
@@ -27,7 +27,7 @@ import {
   trialGraph,
   verifyGraph,
 } from "../../../tooling/src/unwired/index.ts";
-import { MERGED_CONFIG } from "../../../tooling/src/unwired/worlds.ts";
+import { coupledSitesGraph } from "../../../tooling/src/unwired/questions/site-plan.ts";
 import {
   DEAD_CHANNEL_MESSAGES,
   GRAPH_SOURCE,

@@ -18,9 +18,9 @@
 // - A kit row goes through a kit module's door file, since every reader enters kit from another package: the one kit
 //   module its text reads. With none or several, and for logic that reads contracts values but no contracts type, a
 //   ruling picks, and {@link KIT_RULINGS} holds the module each ruling gave.
-import { domainRankOf, ranksBelow } from "../../floor/shared-facts/domain-tiers.ts";
-import { INFERENCE_TIERS } from "../../floor/shared-facts/inference-tiers.ts";
-import { placementOf, tierRank } from "../../floor/shared-facts/placement.ts";
+import { domainRankOf, ranksBelow } from "../../../floor/shared-facts/domain-tiers.ts";
+import { INFERENCE_TIERS } from "../../../floor/shared-facts/inference-tiers.ts";
+import { placementOf, tierRank } from "../../../floor/shared-facts/placement.ts";
 
 /** The home a function takes under the five-home rule; `package` is the one consumer package, `unread` has none. */
 export const FUNCTION_HOMES = ["contracts", "kit", "primitives", "owner-injected", "package", "needs-ruling", "unread"] as const;

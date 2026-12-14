@@ -31,8 +31,8 @@ import {
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle } from "@typescript/native/sync";
 import { all, SymbolFlags } from "@typescript/native/sync";
 import { GLOBAL_OBJECT_NAMES, GLOBAL_OBJECTS, REFLECT } from "../../floor/shared-facts/cast-stand-ins.ts";
-import type { NativeWorld } from "../native.ts";
-import { hasFlag, isPlatform, propertiesNamed, sameNode } from "../native.ts";
+import type { NativeWorld } from "./native.ts";
+import { hasFlag, isPlatform, propertiesNamed, sameNode } from "./native.ts";
 import type { LensVisitor } from "./walk.ts";
 import { walkVisitors } from "./walk.ts";
 
@@ -168,7 +168,7 @@ export const EVENT_DATA = "data";
 export const DATASET = "dataset";
 export const RECORD_NAME = "attributeName";
 export const ATTRIBUTE_FILTER = "attributeFilter";
-/** The DOM and JSX members a URL is written to (graph/urls.ts holds the method a request through each takes). */
+/** The DOM and JSX members a URL is written to (urls.ts holds the method a request through each takes). */
 export const URL_MEMBERS = ["href", "src", "action", "formAction"] as const;
 
 /** drizzle's query builder: the verbs that open a write on a table, the methods that store a value into it, the select

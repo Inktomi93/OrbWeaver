@@ -6,7 +6,7 @@
 // returned vocabulary nothing on the server builds, is dead vocabulary; a live code with no client branch reaches the
 // user as a generic failure.
 //
-// - Tuples, literal sites and whether a literal names a tuple's member come from the unions reader (./unions.ts); a
+// - Tuples, literal sites and whether a literal names a tuple's member come from the unions reader (../unions/unions.ts); a
 //   reference's role comes from roles.ts, so codes and unions read one literal and one reference the same way.
 // - The report keeps the per-world scan's buckets except `disagreements`: the graph is one engine, so no second engine
 //   can disagree with it.
@@ -41,24 +41,24 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all, SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import type { DeliberateMark, LedgerSplit, ScanLedger } from "../ledger.ts";
-import { splitScan } from "../ledger.ts";
-import type { NativeWorld } from "../native.ts";
-import { constituents, hasFlag, lineOf, nodeKey, platformMember, propertyNamed, resolvedSymbol, sameNode, walkNodes } from "../native.ts";
-import { isProduction } from "../worlds.ts";
-import type { LibraryNames } from "./library-names.ts";
-import { libraryNames } from "./library-names.ts";
-import type { GraphLog } from "./options.ts";
-import type { Resolver } from "./resolve.ts";
-import { allOf, symbolsAtOf } from "./resolve.ts";
-import type { LiteralRole } from "./roles.ts";
-import { valueRole, valueUse } from "./roles.ts";
-import { productReader } from "./state.ts";
-import { boundParameter, constOperand, declarationsOf } from "./union-slots.ts";
-import type { UnionLiteral, UnionNodes, UnionReading, UnionTuple } from "./unions.ts";
-import { readUnionsOnGraph } from "./unions.ts";
-import type { LensVisitor } from "./walk.ts";
-import { LensWalk, walkVisitors } from "./walk.ts";
+import type { LibraryNames } from "../../engine/library-names.ts";
+import { libraryNames } from "../../engine/library-names.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { constituents, hasFlag, lineOf, nodeKey, platformMember, propertyNamed, resolvedSymbol, sameNode, walkNodes } from "../../engine/native.ts";
+import type { GraphLog } from "../../engine/options.ts";
+import type { Resolver } from "../../engine/resolve.ts";
+import { allOf, symbolsAtOf } from "../../engine/resolve.ts";
+import type { LiteralRole } from "../../engine/roles.ts";
+import { valueRole, valueUse } from "../../engine/roles.ts";
+import { productReader } from "../../engine/state.ts";
+import type { LensVisitor } from "../../engine/walk.ts";
+import { LensWalk, walkVisitors } from "../../engine/walk.ts";
+import { isProduction } from "../../engine/worlds.ts";
+import type { DeliberateMark, LedgerSplit, ScanLedger } from "../../ledger/ledger.ts";
+import { splitScan } from "../../ledger/ledger.ts";
+import { boundParameter, constOperand, declarationsOf } from "../unions/union-slots.ts";
+import type { UnionLiteral, UnionNodes, UnionReading, UnionTuple } from "../unions/unions.ts";
+import { readUnionsOnGraph } from "../unions/unions.ts";
 
 const CODE_KINDS = ["unthrown", "unhandled"] as const;
 /** `unthrown`: nothing throws the code, and in a returned vocabulary nothing builds it either. `unhandled`: a live code

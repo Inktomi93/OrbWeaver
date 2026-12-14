@@ -6,8 +6,8 @@ import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { TRIAL_VERDICTS } from "../../../tooling/src/unwired/graph/trial.ts";
 import { FRESH_BUILD, MEMBER_BUCKETS, trialGraph } from "../../../tooling/src/unwired/index.ts";
+import { TRIAL_VERDICTS } from "../../../tooling/src/unwired/questions/trial.ts";
 import { GRAPH_SOURCE, graphScan, graphTree, JSX_NAMESPACE, labelsIn, lensRun, libraryModule, ZOD_MODULE } from "./_planted.ts";
 
 const [CONFIRMED] = TRIAL_VERDICTS;

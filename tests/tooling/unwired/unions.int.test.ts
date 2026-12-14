@@ -5,7 +5,7 @@
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { UnionsReport } from "../../../tooling/src/unwired/index.ts";
 
-import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger/ledger.ts";
 import { graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, lensReport, plantJudged, ZOD_MODULE } from "./_planted.ts";
 
 type Report = UnionsReport;

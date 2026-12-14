@@ -7,10 +7,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import convert from "ast-v8-to-istanbul";
 import { parse } from "vite";
 import { z } from "zod";
-import type { HitSegments } from "../floor/testing/coverage-collection.ts";
-import { addHits, browserHitsFileSchema, COVERAGE_LAYOUT, flattenHits, functionCoverageSchema } from "../floor/testing/coverage-collection.ts";
-import type { IstanbulMap } from "./coverage-merge.ts";
-import { isHarnessProcess, istanbulMapSchema } from "./coverage-merge.ts";
+import type { HitSegments } from "../../floor/testing/coverage-collection.ts";
+import { addHits, browserHitsFileSchema, COVERAGE_LAYOUT, flattenHits, functionCoverageSchema } from "../../floor/testing/coverage-collection.ts";
+import type { IstanbulMap } from "./merge.ts";
+import { isHarnessProcess, istanbulMapSchema } from "./merge.ts";
 
 // `NODE_V8_COVERAGE` writes one file per process, each with every script that process compiled.
 const nodeDumpSchema = z.object({ result: z.array(z.object({ url: z.string(), functions: z.array(functionCoverageSchema) }).strip()) }).strip();

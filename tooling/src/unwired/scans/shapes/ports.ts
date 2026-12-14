@@ -28,9 +28,9 @@
 //   reads becomes that caller's need, `ports/<caller>.needs.ts`, which the provider fills (D367); a reader below the
 //   file holds it, `low-reader`. Settling runs until no type moves.
 // - A ports file serves only the domain tier: a type infra, foundation or primitives reads stays, `read-below-ports`.
-import type { DomainRank } from "../../floor/shared-facts/domain-tiers.ts";
-import { domainRankOf, ranksBelow } from "../../floor/shared-facts/domain-tiers.ts";
-import { placementOf, tierRank } from "../../floor/shared-facts/placement.ts";
+import type { DomainRank } from "../../../floor/shared-facts/domain-tiers.ts";
+import { domainRankOf, ranksBelow } from "../../../floor/shared-facts/domain-tiers.ts";
+import { placementOf, tierRank } from "../../../floor/shared-facts/placement.ts";
 import type { ComposeEdge } from "./compose-edges.ts";
 import type { ContractsType } from "./functions.ts";
 

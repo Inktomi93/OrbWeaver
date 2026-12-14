@@ -2,7 +2,7 @@
 // TypeScript 7.1 tree. The graph's walk and the find-references precision check both judge an occurrence here, so the
 // two cannot disagree on a role. The value roles of a string literal or a read value (a construction, a comparison, a
 // `case` label, a key) and what a reference does with a tuple or callable are read here too, for the unions and codes
-// scans (./unions.ts).
+// scans (../scans/unions/unions.ts).
 //
 // Owner rulings this reader holds (the other graph modules point here):
 // - Escape is a send, not a read: a field counts as read only where a receiver reads it by name. {@link READS} leaves
@@ -87,10 +87,10 @@ import {
   isVoidExpression,
   SyntaxKind,
 } from "@typescript/native/ast";
-import { sameNode } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { MEMBERSHIP_METHODS, PLATFORM, REQUIRE, ZOD_ENUM, ZOD_PACKAGE } from "./library-names.ts";
+import { sameNode } from "./native.ts";
 
 // What an occurrence does: reads, stores, calls, deletes, hands the value whole to an opaque receiver, or names the
 // member as a key (a type selector, a mapped key) without touching its data.

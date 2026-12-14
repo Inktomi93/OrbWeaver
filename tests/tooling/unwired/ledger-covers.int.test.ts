@@ -5,10 +5,10 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit, FIXTURE_GIT_IDENTITY } from "@orb/tooling/floor/git/git-fixture";
-import type { CoverEntry } from "../../../tooling/src/unwired/ledger.ts";
-import { coverKey } from "../../../tooling/src/unwired/ledger.ts";
-import type { ConsumerReport } from "../../../tooling/src/unwired/ledger-covers.ts";
-import { excusedNothing, staleCovers } from "../../../tooling/src/unwired/ledger-covers.ts";
+import type { ConsumerReport } from "../../../tooling/src/unwired/ledger/covers.ts";
+import { excusedNothing, staleCovers } from "../../../tooling/src/unwired/ledger/covers.ts";
+import type { CoverEntry } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { coverKey } from "../../../tooling/src/unwired/ledger/ledger.ts";
 
 const KEPT = "packages/a/src/kept.ts";
 const REASON = "D266: a planted reason";

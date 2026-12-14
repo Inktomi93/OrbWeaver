@@ -1,4 +1,4 @@
-// What the platform's array methods do with a list: the facts the value trace reads backward (graph/values.ts) and the
+// What the platform's array methods do with a list: the facts the value trace reads backward (values.ts) and the
 // send chase reads forward (open-sends.ts).
 import type { CallExpression, Expression, Node } from "@typescript/native/ast";
 import { isCallExpression, isPropertyAccessExpression } from "@typescript/native/ast";

@@ -11,7 +11,7 @@ import ts from "typescript";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const CLI = "tooling/src/unwired/cli.ts";
-const CENSUS = "tooling/src/unwired/port-census.ts";
+const CENSUS = "tooling/src/unwired/ports/census.ts";
 // The packages that load the TypeScript 6 compiler when imported.
 const TYPESCRIPT_6 = ["typescript", "@typescript/typescript6", "typescript-eslint", "@typescript-eslint/utils", "@typescript-eslint/typescript-estree"];
 
@@ -70,7 +70,7 @@ function staticReach(entry: string): { readonly files: ReadonlySet<string>; read
 
 test("the unwired CLI statically reaches no TypeScript 6 package; the ports census does", () => {
   const cli = staticReach(CLI);
-  expect(cli.files.has("tooling/src/unwired/graph/scan.ts")).toBe(true);
+  expect(cli.files.has("tooling/src/unwired/scans/all.ts")).toBe(true);
   expect(nonEmpty([...cli.packages]).filter((name) => TYPESCRIPT_6.includes(name))).toEqual([]);
   expect([...staticReach(CENSUS).packages].filter((name) => TYPESCRIPT_6.includes(name))).toContain("typescript");
 });

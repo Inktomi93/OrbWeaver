@@ -4,7 +4,7 @@
 import { closeSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import type { OptionalInventory } from "../graph/optional-pairs.ts";
+import type { OptionalInventory } from "../optional-pairs/optional-pairs.ts";
 import { rank, renderReport } from "./report.ts";
 import type { BrandEdgeReport, BrandFlowReport } from "./scan.ts";
 

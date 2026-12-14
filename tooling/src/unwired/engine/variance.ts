@@ -53,9 +53,9 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
-import { childrenOf, declarationKeys, resolvedSymbol, walkNodes } from "../native.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames, PLATFORM, STORING_METHODS } from "./library-names.ts";
+import { childrenOf, declarationKeys, resolvedSymbol, walkNodes } from "./native.ts";
 import type { GraphState } from "./state.ts";
 
 const VARIANCES = ["none", "out", "in", "both"] as const;

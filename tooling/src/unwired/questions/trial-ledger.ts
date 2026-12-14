@@ -8,7 +8,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
 import { runGit } from "../../floor/git/git.ts";
-import type { DeclKey } from "./decl-key.ts";
+import type { DeclKey } from "../engine/decl-key.ts";
 import type { Trial, TrialBucket, TrialLedger } from "./trial.ts";
 
 // The trials were written by this module alone, so a record's shape is its writer's contract.

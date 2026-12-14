@@ -7,9 +7,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { execFixtureGit, FIXTURE_GIT_IDENTITY } from "@orb/tooling/floor/git/git-fixture";
-import { NO_DESTINATION, NO_KEY_POSITION, OUTSIDE_PROGRAM } from "../../../tooling/src/unwired/graph/removed-keys.ts";
 import type { RemovedKeysReport } from "../../../tooling/src/unwired/index.ts";
 import { removedKeysGraph } from "../../../tooling/src/unwired/index.ts";
+import { NO_DESTINATION, NO_KEY_POSITION, OUTSIDE_PROGRAM } from "../../../tooling/src/unwired/questions/removed-keys.ts";
 import { graphTree, LIB, WORLD, ZOD_STUB } from "./_planted.ts";
 
 // The e2e suites are a world of their own, as in the real solution; the DOM lib declares `fetch`, so a route call

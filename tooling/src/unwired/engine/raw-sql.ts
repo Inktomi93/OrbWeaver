@@ -19,10 +19,10 @@ import {
   isTemplateExpression,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
-import { drizzleDeclares, schemaTablesOf } from "../drizzle-rows.ts";
-import type { NativeWorld } from "../native.ts";
-import { childrenOf, walkNodes } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
+import { drizzleDeclares, schemaTablesOf } from "./drizzle-rows.ts";
+import type { NativeWorld } from "./native.ts";
+import { childrenOf, walkNodes } from "./native.ts";
 import { allOf } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 

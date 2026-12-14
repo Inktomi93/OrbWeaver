@@ -2,7 +2,7 @@
 // literal keys, hand-offs, flow sites, keyed reads, variant tables, JSX attributes, module specifiers, classes, doc
 // names), the declarations it meets and the edges syntax alone decides. No checker call happens here.
 //
-// - A Drizzle write hands each stored value to its column (../boundaries.ts storeWritesAt, and insertSelectWritesAt for
+// - A Drizzle write hands each stored value to its column (./boundaries.ts storeWritesAt, and insertSelectWritesAt for
 //   an insert-select's field object): a read it copies into a key
 //   gets no role and the stored value is not handed whole, so build.ts flows each member into its column instead. A
 //   property read inside a table definition defines an index or a foreign key and reads no stored value.
@@ -152,10 +152,8 @@ import {
 } from "@typescript/native/ast";
 import { GLOBAL_OBJECTS } from "../../floor/shared-facts/cast-stand-ins.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import type { StoreWrite } from "../boundaries.ts";
-import { copiedReads, insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
-import { childrenOf, hasFlag, nodeKey, sameNode, walkNodes, walkTree } from "../native.ts";
-import { isParseCall } from "../parse-reads.ts";
+import type { StoreWrite } from "./boundaries.ts";
+import { copiedReads, insertSelectWritesAt, storeWritesAt } from "./boundaries.ts";
 import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
@@ -184,6 +182,8 @@ import {
   ZOD_TYPE,
   ZOD_UNION_BUILDERS,
 } from "./library-names.ts";
+import { childrenOf, hasFlag, nodeKey, sameNode, walkNodes, walkTree } from "./native.ts";
+import { isParseCall } from "./parse-reads.ts";
 import { keyText, unparenType, unwrap, unwrapExpression } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import { accessRoles, discarded, inAssignmentPattern, referenceRoles, typeQueryRoles } from "./roles.ts";
@@ -264,7 +264,7 @@ export interface DeclInfo {
   /** The declaration or module that holds this one. */
   readonly holder: GraphKey;
   /** The type path that holds a member, in the plugin surface's spelling: `Home.fn(0)` for a member of the first
-   *  parameter's literal, `Home.fn()` for one of the return type's (tooling/src/unwired/plugin-surface.ts). */
+   *  parameter's literal, `Home.fn()` for one of the return type's (tooling/src/unwired/engine/plugin-surface.ts). */
   readonly surfacePath: string;
   readonly top: boolean;
   readonly line: number;
@@ -945,7 +945,7 @@ export interface WalkSink {
   readonly unseenCall: (key: DeclKey) => void;
   /** A module a `new URL("./x", import.meta.url)` names, if it is one of the tree's code files. */
   readonly urlModule: (fromFile: string, specifier: string) => string | null;
-  /** Whether a node is a Drizzle table definition, by the checker's type of the call (../drizzle-rows.ts). */
+  /** Whether a node is a Drizzle table definition, by the checker's type of the call (./drizzle-rows.ts). */
   readonly isTable: (node: Node) => boolean;
   /** The world's library names, settled before the walk (./library-names.ts). */
   readonly names: LibraryNames;
@@ -2552,7 +2552,7 @@ function copyFlowSite(node: Node): FlowSite | undefined {
 }
 
 // A prefilter: the variants pass keeps a call only when its resolved signature is tailwind-variants' own, which also
-// holds for a `tv` reached through a wrapper of ours (graph/variants.ts variantsDeclarations).
+// holds for a `tv` reached through a wrapper of ours (variants.ts variantsDeclarations).
 const isTvCallee = (callee: Node): boolean => {
   const name = isPropertyAccessExpression(callee) ? callee.name : callee;
   return isIdentifier(name) && name.text === TV;

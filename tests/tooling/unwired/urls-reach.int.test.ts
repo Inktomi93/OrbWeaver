@@ -1,4 +1,4 @@
-// A URL builder's call is a request only where its value reaches a request slot (tooling/src/unwired/graph/urls.ts
+// A URL builder's call is a request only where its value reaches a request slot (tooling/src/unwired/engine/urls.ts
 // `requestsOf`). The search behind that answer shares what it learns across every builder call, and a cycle through
 // parameters is the trap: a declaration met while its caller is still open answers no only for now. Here `hop` hands
 // its value to `back`, `back` hands it back to `hop`, and only `hop` fetches it, so while the first call's search has
@@ -6,8 +6,8 @@
 // fetch through `hop`. Sharing `back`'s early no would drop that call.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { editorLineOf } from "../../../tooling/src/floor/typescript/editor-lines.ts";
-import { openGraphWorld } from "../../../tooling/src/unwired/graph/build.ts";
-import { requestsOf } from "../../../tooling/src/unwired/graph/urls.ts";
+import { openGraphWorld } from "../../../tooling/src/unwired/engine/build.ts";
+import { requestsOf } from "../../../tooling/src/unwired/engine/urls.ts";
 import { graphTree, LIB, WORLD } from "./_planted.ts";
 
 // Planted source spells its own template literal; the placeholder sign is interpolated so this file has none in a string.

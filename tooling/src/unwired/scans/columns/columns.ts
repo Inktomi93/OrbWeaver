@@ -17,20 +17,20 @@
 // - A product reader is a product file or snap (state.ts `productReader`, D357).
 
 import type { APIRequestGenerator } from "@typescript/native/sync";
-import { DB_SCHEMA_HOMES } from "../../floor/shared-facts/source-globs.ts";
-import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import type { SendDestination } from "../boundaries.ts";
-import { schemaTablesOf } from "../drizzle-rows.ts";
-import type { DeliberateMark, LedgerSplit, ScanLedger } from "../ledger.ts";
-import { splitScan } from "../ledger.ts";
-import type { NativeWorld, PropertyName } from "../native.ts";
-import { isProduction } from "../worlds.ts";
-import { settleRoles } from "./analyse.ts";
-import type { Graph } from "./build.ts";
-import type { DeclKey } from "./decl-key.ts";
-import { READS } from "./roles.ts";
-import type { MemberRoles, RoleSite } from "./state.ts";
-import { productReader } from "./state.ts";
+import { DB_SCHEMA_HOMES } from "../../../floor/shared-facts/source-globs.ts";
+import { editorLineOf } from "../../../floor/typescript/editor-lines.ts";
+import { settleRoles } from "../../engine/analyse.ts";
+import type { SendDestination } from "../../engine/boundaries.ts";
+import type { Graph } from "../../engine/build.ts";
+import type { DeclKey } from "../../engine/decl-key.ts";
+import { schemaTablesOf } from "../../engine/drizzle-rows.ts";
+import type { NativeWorld, PropertyName } from "../../engine/native.ts";
+import { READS } from "../../engine/roles.ts";
+import type { MemberRoles, RoleSite } from "../../engine/state.ts";
+import { productReader } from "../../engine/state.ts";
+import { isProduction } from "../../engine/worlds.ts";
+import type { DeliberateMark, LedgerSplit, ScanLedger } from "../../ledger/ledger.ts";
+import { splitScan } from "../../ledger/ledger.ts";
 
 /** Every database's schema, as the session's site-keeping and declaring homes. */
 export const COLUMN_HOMES = DB_SCHEMA_HOMES;

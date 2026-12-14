@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import type { Node } from "@typescript/native/ast";
 import { isPropertyAccessExpression } from "@typescript/native/ast";
-import { ROW_COUNTS, rowTablesOf, takeRowTally } from "../../../tooling/src/unwired/drizzle-rows.ts";
-import { DRIZZLE_PACKAGE } from "../../../tooling/src/unwired/graph/library-names.ts";
+import { ROW_COUNTS, rowTablesOf, takeRowTally } from "../../../tooling/src/unwired/engine/drizzle-rows.ts";
+import { DRIZZLE_PACKAGE } from "../../../tooling/src/unwired/engine/library-names.ts";
+import { constituents, NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
 import { FRESH_BUILD } from "../../../tooling/src/unwired/index.ts";
-import { constituents, NativeWorld } from "../../../tooling/src/unwired/native.ts";
 import { GRAPH_SOURCE, graphScan, graphTree, lensRun, libraryModule, WORLD } from "./_planted.ts";
 
 const SCHEMA = "packages/db/src/schema/tables.ts";

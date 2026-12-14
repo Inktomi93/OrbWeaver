@@ -3,13 +3,13 @@
 // function alias matches a hand-typed member and an interface matches an interface with the same members.
 import { relative } from "node:path";
 import ts from "typescript";
-import type { ForeignTypes } from "../eslint/index.ts";
-import { derivedMembers, foreignTypes, isHandTyped, librarySources, placementOf } from "../eslint/index.ts";
+import type { ForeignTypes } from "../../eslint/index.ts";
+import { derivedMembers, foreignTypes, isHandTyped, librarySources, placementOf } from "../../eslint/index.ts";
+import { walkTree } from "../engine/native.ts";
+import { isProduction } from "../engine/worlds.ts";
 import type { LoadedWorld } from "./doors.ts";
 import { doorsOf, exportNameOf } from "./doors.ts";
-import { walkTree } from "./native.ts";
-import { lineOf } from "./port-targets.ts";
-import { isProduction } from "./worlds.ts";
+import { lineOf } from "./targets.ts";
 
 // A node's children in `ts.forEachChild`'s order.
 function tsChildren(node: ts.Node): readonly ts.Node[] {

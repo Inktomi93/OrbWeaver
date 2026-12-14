@@ -1,6 +1,6 @@
 // The reads a zod parse makes: it copies each key its output names out of the value handed in, so a Drizzle row handed to
 // one, whole or spread into the argument, is read at the parse for exactly those columns. The reference graph credits
-// those reads (graph/build.ts).
+// those reads (build.ts).
 import type { CallExpression, Node, PropertyAccessExpression } from "@typescript/native/ast";
 import {
   isCallExpression,
@@ -14,7 +14,7 @@ import {
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { all, TypeFlags } from "@typescript/native/sync";
 import { rowColumns } from "./drizzle-rows.ts";
-import { libraryNames, ZOD_PACKAGE, ZOD_PARSES, ZOD_SAFE_DATA, ZOD_SAFE_PARSES } from "./graph/library-names.ts";
+import { libraryNames, ZOD_PACKAGE, ZOD_PARSES, ZOD_SAFE_DATA, ZOD_SAFE_PARSES } from "./library-names.ts";
 import type { NativeWorld } from "./native.ts";
 import { constituents, hasFlag } from "./native.ts";
 

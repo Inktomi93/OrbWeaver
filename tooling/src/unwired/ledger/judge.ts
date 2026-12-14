@@ -6,7 +6,7 @@
 // - Every entry the change does not touch is the same object, so its line is written as it was.
 // - Only row entries take a verdict. A cover's or a distinct pair's verdict is its form.
 import { z } from "zod";
-import { UsageError } from "../floor/cli/run-tool.ts";
+import { UsageError } from "../../floor/cli/run-tool.ts";
 import type { Ledger, LedgerEntry, RowEntry, RowScan } from "./ledger.ts";
 import { isRowEntry, itemOf, LEDGER_SCANS, parseRowEntry, ROW_VERDICTS } from "./ledger.ts";
 

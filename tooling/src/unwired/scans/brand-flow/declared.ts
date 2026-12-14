@@ -11,7 +11,7 @@ import {
   isVariableDeclaration,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
-import type { NativeWorld } from "../native.ts";
+import type { NativeWorld } from "../../engine/native.ts";
 import type { DeclInfo } from "./decl.ts";
 import { declInfo, symbolInfo } from "./decl.ts";
 import { calleeName, PARSE_MINTS, peel, rootNames } from "./syntax.ts";

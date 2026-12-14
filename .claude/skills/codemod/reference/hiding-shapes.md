@@ -14,7 +14,7 @@ pnpm unwired graph-sites --files=<prefix> --type='<path>#<TypeName>' --out=<scra
 - A member target also lists its quoted spellings the checker ties to it, and each constant that spells it with the element accesses that constant keys. This pass needs a git checkout; `stringKeys` says whether it ran.
 - A type target lists the type's own references, then every identifier and call the checker types as it, and every string literal its context types as it.
 - Each site carries `key`, `kind`, `context`, `hides`, and a `rowKey` at a declaration, import or export. The JSON header holds the key rule and the kind list.
-- `textOnly` lists each occurrence of the name on a line that holds no site, by the literal search's kinds (`HIT_KINDS` in `tooling/src/unwired/literal-hits.ts`): a string, a template, a comment, a doc comment, a doc, a config key or value, and the rest. TypeScript lines keep to `--files`. Every other file counts across the tracked tree, grouped by extension, since a doc, a style sheet or a config is where a text control finds what the checker cannot. Explain each one; a string is what a rename misses.
+- `textOnly` lists each occurrence of the name on a line that holds no site, by the literal search's kinds (`HIT_KINDS` in `tooling/src/unwired/engine/literal-hits.ts`): a string, a template, a comment, a doc comment, a doc, a config key or value, and the rest. TypeScript lines keep to `--files`. Every other file counts across the tracked tree, grouped by extension, since a doc, a style sheet or a config is where a text control finds what the checker cannot. Explain each one; a string is what a rename misses.
 - The text pass prints what it read: the tracked files searched, the files matched, the ignored paths left out and the `git grep` it ran.
 - `control` must be `declaration-found` when the target's file is in scope. Any other value means the run has no verdict.
 - `--in-scope=ctx,deps` lists, per site, the names the checker resolves at it. Use it to choose a binder or a `$IN_SCOPE` name.
@@ -27,7 +27,7 @@ pnpm unwired graph-sites --files=<prefix> --type='<path>#<TypeName>' --out=<scra
 
 ### The site key
 
-A key is `<path>#<enclosing names>#<reference kind>#<ordinal>`. `enclosingNames` and `keySites` in `tooling/src/unwired/graph/site-plan.ts` are its one home; a codemod computes the same key from syntax.
+A key is `<path>#<enclosing names>#<reference kind>#<ordinal>`. `enclosingNames` and `keySites` in `tooling/src/unwired/questions/site-plan.ts` are its one home; a codemod computes the same key from syntax.
 
 - A function, generator, method, accessor or class declaration names itself. A constructor names itself `constructor`.
 - A variable declarator or object literal member names itself when its value is an arrow or a plain function expression.

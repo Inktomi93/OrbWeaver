@@ -1,7 +1,7 @@
 // The `--files` option every `pnpm unwired` verb that narrows to part of the tree reads: the graph verbs
-// (tooling/src/unwired/run.ts) and coverage (tooling/src/unwired/coverage.ts) parse it here, so one value narrows both
+// (tooling/src/unwired/run.ts) and coverage (tooling/src/unwired/coverage/coverage.ts) parse it here, so one value narrows both
 // the same way.
-import { UsageError } from "../floor/cli/run-tool.ts";
+import { UsageError } from "../../floor/cli/run-tool.ts";
 
 /** The prefixes a `--files` run covers, null for the whole tree. */
 export type WalkScope = readonly string[] | null;

@@ -8,7 +8,7 @@
 // - A data-* write is a JSX attribute, a quoted or computed object key, a record's element assignment, `setAttribute`
 //   or `toggleAttribute`, or a `dataset` assignment, in product code. A read is an attribute getter, `toggleAttribute`, `toHaveAttribute`, a
 //   `dataset` read, a sheet selector, or a selector or Tailwind data variant a string spells. A read in tests or tooling
-//   only annotates its row, as the graph's roles do (./state.ts header), except that a test's `getByTestId` or selector
+//   only annotates its row, as the graph's roles do (../../engine/state.ts header), except that a test's `getByTestId` or selector
 //   reads a test id, since those hooks exist for tests, and that a snap read ({@link productReader}) counts as the product's,
 //   as a ui-audit read does (UI_AUDIT_SOURCE, D357): both run page scripts in the real app.
 // - A call is a site only when its method resolves to its declarer: an attribute method to the DOM library,
@@ -25,7 +25,7 @@
 //   names a property, never a value a site could take.
 // - A write whose name a wide part leaves open is listed unresolved; it writes every name its head starts once the head
 //   holds a name part past the bare `data-` namespace, and none otherwise.
-// - A name held away from its site is followed through the checker by ./held.ts: declarations, callers, call returns,
+// - A name held away from its site is followed through the checker by ../../engine/held.ts: declarations, callers, call returns,
 //   destructured places and the list methods that carry an element. A whole data-* string no site reaches, and a site
 //   whose name no hop resolves, is listed as unresolved with its reason; a mention in a world whose reads count keeps
 //   its name out of every bucket.
@@ -84,22 +84,23 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
-import { kebab } from "../../floor/shared-facts/kebab.ts";
-import { SEALED_NAME } from "../../floor/shared-facts/sealed-names.ts";
-import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import type { NativeWorld } from "../native.ts";
-import { platformMember, resolvedSymbol, sameNode } from "../native.ts";
-import { isProduction } from "../worlds.ts";
-import { OWNER_CSS_SURFACE, STRING } from "./css.ts";
-import type { AskCost, Text, Texts } from "./held.ts";
-import { HeldTexts } from "./held.ts";
-import type { LibraryNames } from "./library-names.ts";
-import { ATTRIBUTE_FILTER, DATASET, libraryNames, PLATFORM, PLAYWRIGHT, PLAYWRIGHT_CORE, RECORD_NAME } from "./library-names.ts";
+import { kebab } from "../../../floor/shared-facts/kebab.ts";
+import { SEALED_NAME } from "../../../floor/shared-facts/sealed-names.ts";
+import { editorLineOf } from "../../../floor/typescript/editor-lines.ts";
+import type { AskCost, Text, Texts } from "../../engine/held.ts";
+import { HeldTexts } from "../../engine/held.ts";
+import type { LibraryNames } from "../../engine/library-names.ts";
+import { ATTRIBUTE_FILTER, DATASET, libraryNames, PLATFORM, PLAYWRIGHT, PLAYWRIGHT_CORE, RECORD_NAME } from "../../engine/library-names.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { platformMember, resolvedSymbol, sameNode } from "../../engine/native.ts";
+import { BARE_VARIANT_READ, DATA, NOT_SOURCE, SELECTOR_READ, SHEETS, VARIANT_READ } from "../../engine/selectors.ts";
+import type { BuildHooks } from "../../engine/session.ts";
+import { literalValues, productReader, testSource } from "../../engine/state.ts";
+import type { LensVisitor, WalkRun } from "../../engine/walk.ts";
+import { LensWalk } from "../../engine/walk.ts";
+import { isProduction } from "../../engine/worlds.ts";
+import { OWNER_CSS_SURFACE, STRING } from "../css/css.ts";
 import { holds, meets, nameCount, selects } from "./patterns.ts";
-import { BARE_VARIANT_READ, DATA, NOT_SOURCE, SELECTOR_READ, SHEETS, VARIANT_READ } from "./selectors.ts";
-import { literalValues, productReader, testSource } from "./state.ts";
-import type { LensVisitor, WalkRun } from "./walk.ts";
-import { LensWalk } from "./walk.ts";
 
 /** The DOM-hook buckets, in report order. */
 export const DOM_BUCKETS = [
@@ -141,7 +142,7 @@ export interface Unresolved {
 export interface DomReport {
   readonly buckets: { readonly [B in DomBucket]: readonly string[] };
   /** Each bucket entry's row key: the entry less the site it sits at and the readers it names, so the review ledger
-   *  (tooling/src/unwired/ledger.ts) keeps its verdict across moved lines. */
+   *  (tooling/src/unwired/ledger/ledger.ts) keeps its verdict across moved lines. */
   readonly rows: Readonly<Record<string, string>>;
   readonly unresolved: readonly Unresolved[];
   readonly counts: {
@@ -269,12 +270,11 @@ export function domPass(world: NativeWorld, { sheets, selectors, hooks }: Collec
   return judge(world.root, selectors, hooks, { files: world.files.length, sheets: sheets.length });
 }
 
-/**
- * Whether a reader whose read counts reads a data-* attribute by name: a sheet selector, a selector or Tailwind variant
- * a product or snap string spells, an attribute call, a `dataset` read or an observer filter there, or for a test id a
- * test's lookup too. The member graph credits a written data-* member through it (./analyse.ts `memberBucket`).
- */
-export function attributeReads({ hooks }: CollectedHooks): (name: string) => boolean {
+// Whether a reader whose read counts reads a data-* attribute by name: a sheet selector, a selector or Tailwind variant
+// a product or snap string spells, an attribute call, a `dataset` read or an observer filter there, or for a test id a
+// test's lookup too. The member graph credits a written data-* member through it (../../engine/analyse.ts
+// `memberBucket`).
+function attributeReads({ hooks }: CollectedHooks): (name: string) => boolean {
   return (name) => {
     const uses = name === TEST_ID ? TEST_ID_USES : USES;
     return [...readersOf(hooks, name)].some((reader) => uses.has(reader));
@@ -294,6 +294,10 @@ export const DOM_WALK = new LensWalk((world, run): LensVisitor<CollectedHooks> =
   const hooks = new Hooks(world, run);
   return { enter: (file) => hooks.fileVisit(file), done: () => settleHooks(world.root, hooks) };
 });
+
+/** What every graph build rides: the DOM hook walk, whose data-* reads the build counts whether or not the dom scan is
+ *  asked. */
+export const DOM_BUILD: BuildHooks = { walk: DOM_WALK, attributes: (run) => attributeReads(DOM_WALK.read(run)) };
 
 // The sheets and pages read, and every name a walked hook holds followed.
 function settleHooks(root: string, hooks: Hooks): CollectedHooks {
@@ -1299,7 +1303,7 @@ function patternReaders(hooks: Hooks, pattern: Text): ReadonlySet<World> {
   return worlds;
 }
 
-// A read outside the product only annotates a row, as the graph's roles do (./state.ts header): a hook only tests or
+// A read outside the product only annotates a row, as the graph's roles do (../../engine/state.ts header): a hook only tests or
 // tooling read is still one the product never reads.
 const annotated = (row: string, readers: ReadonlySet<World>): string =>
   readers.size === 0 ? row : `${row} read by ${WORLDS.filter((world) => readers.has(world)).join(", ")}`;

@@ -1,4 +1,4 @@
-// A graph session says what it is doing while it runs (tooling/src/unwired/graph/watch.ts): a start and an end line per
+// A graph session says what it is doing while it runs (tooling/src/unwired/engine/watch.ts): a start and an end line per
 // phase and scan, a heartbeat that beats inside a synchronous world batch, Node's CPU profile on disk before the run
 // ends, the collector's passes, and per-scan costs in the session report.
 import { spawn, spawnSync } from "node:child_process";
@@ -9,19 +9,19 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { vi } from "vitest";
-import { ASK_KINDS, HELD_PASSES } from "../../../tooling/src/unwired/graph/dom.ts";
-import { HEARTBEAT_MS } from "../../../tooling/src/unwired/graph/options.ts";
-import { PassSpans } from "../../../tooling/src/unwired/graph/pass-watch.ts";
-import { OFF_HEAP_WARNING, OPEN_PASSES, RunWatch, STALL_INTERVALS, STALL_WARNING, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
+import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
+import { HEARTBEAT_MS } from "../../../tooling/src/unwired/engine/options.ts";
+import { PassSpans } from "../../../tooling/src/unwired/engine/pass-watch.ts";
+import { OFF_HEAP_WARNING, OPEN_PASSES, RunWatch, STALL_INTERVALS, STALL_WARNING, WATCH } from "../../../tooling/src/unwired/engine/watch.ts";
 import { runUnwired } from "../../../tooling/src/unwired/index.ts";
-import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
+import { ASK_KINDS, HELD_PASSES } from "../../../tooling/src/unwired/scans/dom/dom.ts";
 import { cycledLensTree, HOOK_LEVELS, hookedLensTree } from "./_lens-cost.ts";
 import { lensRun, WORLD } from "./_planted.ts";
 
 const PROFILED = (dir: string): { readonly profile: { readonly kinds: readonly ("wall" | "cpu" | "gc")[]; readonly dir: string } } => ({
   profile: { kinds: ["wall", "cpu", "gc"], dir },
 });
-const WATCH_SOURCE = resolve(import.meta.dirname, "../../../tooling/src/unwired/graph/watch.ts");
+const WATCH_SOURCE = resolve(import.meta.dirname, "../../../tooling/src/unwired/engine/watch.ts");
 const NO_COMPILER = (): null => null;
 
 test("a profiled scan logs its phases and itself, and records its steps and compiler totals", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {

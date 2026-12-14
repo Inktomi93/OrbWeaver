@@ -6,11 +6,11 @@
 // call (D357); a tool's call is a test call though its world, as in the real tree, loads no DOM.
 import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { outsideCallers } from "../../../tooling/src/unwired/graph/procedures.ts";
 import type { ProceduresReport } from "../../../tooling/src/unwired/index.ts";
 import { allGraph } from "../../../tooling/src/unwired/index.ts";
-import type { Ledger, LedgerEntry } from "../../../tooling/src/unwired/ledger.ts";
-import { readLedger } from "../../../tooling/src/unwired/ledger.ts";
+import type { Ledger, LedgerEntry } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { readLedger } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { outsideCallers } from "../../../tooling/src/unwired/scans/procedures/procedures.ts";
 import { graphTree, itemRow, LIB, lensReport, plantedKnip, WORLD } from "./_planted.ts";
 
 // Planted source spells its own template literals; the placeholder sign is interpolated so this file has none in a string.

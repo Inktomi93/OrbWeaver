@@ -26,24 +26,24 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
 import { all, SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import type { Site } from "../classify.ts";
-import type { DeliberateMark, Ledger, LedgerSplit, RowSide } from "../ledger.ts";
-import { distinctPairs, splitRows } from "../ledger.ts";
-import type { NativeWorld } from "../native.ts";
-import { aliasTarget, declarationKeys, hasFlag, lineOf, resolvedSymbol } from "../native.ts";
-import { isProduction } from "../worlds.ts";
+import type { Site } from "../../engine/classify.ts";
+import { DRIZZLE_PACKAGE, ZOD_PACKAGE } from "../../engine/library-names.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { aliasTarget, declarationKeys, hasFlag, lineOf, resolvedSymbol } from "../../engine/native.ts";
+import { allOf, symbolsAtOf } from "../../engine/resolve.ts";
+import type { LensVisitor } from "../../engine/walk.ts";
+import { LensWalk, walkVisitors } from "../../engine/walk.ts";
+import { isProduction } from "../../engine/worlds.ts";
+import type { DeliberateMark, Ledger, LedgerSplit, RowSide } from "../../ledger/ledger.ts";
+import { distinctPairs, splitRows } from "../../ledger/ledger.ts";
 import type { ScopeCensus } from "./back-edges.ts";
 import { backEdgesPass } from "./back-edges.ts";
 import type { ComposeEdges } from "./compose-edges.ts";
 import { composeEdgesPass } from "./compose-edges.ts";
 import type { FunctionsCensus } from "./functions.ts";
 import { functionsPass } from "./functions.ts";
-import { DRIZZLE_PACKAGE, ZOD_PACKAGE } from "./library-names.ts";
 import type { PortsCensus } from "./ports.ts";
 import { portsPass } from "./ports.ts";
-import { allOf, symbolsAtOf } from "./resolve.ts";
-import type { LensVisitor } from "./walk.ts";
-import { LensWalk, walkVisitors } from "./walk.ts";
 
 const SHAPE_KINDS = ["restated", "synonym", "reexport-chain", "renamed-reexport"] as const;
 /** `restated`: two named object types in different files with the same members, each assignable to the other.
@@ -461,7 +461,7 @@ interface Hop {
 }
 
 // The alias hops from an export specifier to the symbol it finally names; a symbol seen before ends a cycle. The scan
-// judges each hop, so it steps one at a time instead of through aliasTarget (tooling/src/unwired/native.ts).
+// judges each hop, so it steps one at a time instead of through aliasTarget (tooling/src/unwired/engine/native.ts).
 function* hopsOf(world: NativeWorld, specifier: ExportSpecifier): APIRequestGenerator<{ readonly hops: readonly Hop[]; readonly target: string }> {
   const hops: Hop[] = [];
   const seen = new Set<number>();

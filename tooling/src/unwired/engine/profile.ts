@@ -16,7 +16,7 @@ import { relative } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import type { TimingAccumulators } from "@typescript/native/sync";
-import type { CompilerStart, WorldStats } from "../native.ts";
+import type { CompilerStart, WorldStats } from "./native.ts";
 import type { ProfileKind } from "./options.ts";
 import type { PprofSummary } from "./pprof.ts";
 import type { GcRecord, NodeCpuProfile } from "./watch.ts";

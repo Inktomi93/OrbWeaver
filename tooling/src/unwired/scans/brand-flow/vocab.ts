@@ -17,10 +17,10 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
-import { allOf, typesAtOf } from "../graph/resolve.ts";
-import type { NativeWorld } from "../native.ts";
-import { propertiesNamed } from "../native.ts";
-import { isProductSource } from "../worlds.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { propertiesNamed } from "../../engine/native.ts";
+import { allOf, typesAtOf } from "../../engine/resolve.ts";
+import { isProductSource } from "../../engine/worlds.ts";
 import type { DeclInfo } from "./decl.ts";
 import { declInfo, shortText, siteKey, symbolInfo, whereOf } from "./decl.ts";
 import { fieldDeclared } from "./declared.ts";

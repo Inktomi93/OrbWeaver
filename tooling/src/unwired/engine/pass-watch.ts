@@ -4,7 +4,7 @@
 
 import process from "node:process";
 import type { TimingAccumulators } from "@typescript/native/sync";
-import type { NativeWorld } from "../native.ts";
+import type { NativeWorld } from "./native.ts";
 import { OPEN_PASSES, WATCH } from "./watch.ts";
 
 /** One pass's totals over a walk. The compiler's fields stay zero unless the world was opened with timing. */

@@ -15,15 +15,15 @@ import type { Node } from "@typescript/native/ast";
 import { isCallExpression } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
-import { insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
-import { schemaTables } from "../drizzle-rows.ts";
-import type { NativeWorld } from "../native.ts";
-import { childrenOf, propertyNamed, walkNodes } from "../native.ts";
-import { isProduction } from "../worlds.ts";
-import type { DeclKey } from "./decl-key.ts";
-import { libraryNames } from "./library-names.ts";
-import type { Resolver } from "./resolve.ts";
-import { allOf } from "./resolve.ts";
+import { insertSelectWritesAt, storeWritesAt } from "../../engine/boundaries.ts";
+import type { DeclKey } from "../../engine/decl-key.ts";
+import { schemaTables } from "../../engine/drizzle-rows.ts";
+import { libraryNames } from "../../engine/library-names.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { childrenOf, propertyNamed, walkNodes } from "../../engine/native.ts";
+import type { Resolver } from "../../engine/resolve.ts";
+import { allOf } from "../../engine/resolve.ts";
+import { isProduction } from "../../engine/worlds.ts";
 
 // Drizzle's column metadata member and the two facts read off it.
 const COLUMN_META = "_";

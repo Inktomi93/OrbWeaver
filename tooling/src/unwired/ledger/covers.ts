@@ -7,11 +7,11 @@
 // comment cite grammar (tests/tooling/doc/comment-path-citations.repo.int.test.ts).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { runGit } from "../floor/git/git.ts";
+import { runGit } from "../../floor/git/git.ts";
+import { NativeWorld } from "../engine/native.ts";
 import { spelledMembers, topLevelDeclarations } from "./declared-names.ts";
 import type { Cover, CoverEntry } from "./ledger.ts";
 import { coverExcuses, coverOf } from "./ledger.ts";
-import { NativeWorld } from "./native.ts";
 
 const STALE_KINDS = ["file-gone", "home-gone", "member-gone", "shadowed", "excuses-nothing"] as const;
 /** `file-gone`: no file at the cover's path, or a directory that holds none. `home-gone`: the file declares no top-level

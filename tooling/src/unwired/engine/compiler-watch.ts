@@ -1,12 +1,12 @@
-// A watch over the compiler processes a run starts (../native.ts COMPILER_CHANNEL): each with the step it started in, so
+// A watch over the compiler processes a run starts (./native.ts COMPILER_CHANNEL): each with the step it started in, so
 // a run that fails can name how a compiler ended on its own, never closed by its world, and the step the failure came
 // on. A compiler's death is otherwise only a dead pipe.
 import type { ChildProcess } from "node:child_process";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
-import type { CompilerStart } from "../native.ts";
-import { COMPILER_CHANNEL, COMPILER_ENDING_CHANNEL, compilerEndingOf, compilerStartOf } from "../native.ts";
+import type { CompilerStart } from "./native.ts";
+import { COMPILER_CHANNEL, COMPILER_ENDING_CHANNEL, compilerEndingOf, compilerStartOf } from "./native.ts";
 
 // How long a failed run waits for a compiler it did not close to report its exit: a dead compiler's pipe fails at once,
 // and Node delivers the exit on the next turns of its loop.

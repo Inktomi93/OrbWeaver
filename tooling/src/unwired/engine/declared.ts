@@ -2,10 +2,10 @@
 // find-references check alike, so both read it without importing each other.
 
 import type { Node, SourceFile, SyntaxKind } from "@typescript/native/ast";
-import type { NativeWorld } from "../native.ts";
-import { childrenOf, walkNodes } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
+import type { NativeWorld } from "./native.ts";
+import { childrenOf, walkNodes } from "./native.ts";
 import { declarationNameOf } from "./sites.ts";
 
 /** The name node of the declaration a key names, found by its span in its file. */

@@ -22,18 +22,18 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { SignatureKind } from "@typescript/native/sync";
-import type { DeliberateMark } from "../ledger.ts";
-import type { NativeWorld } from "../native.ts";
-import { isProduction } from "../worlds.ts";
-import type { MemberBucket } from "./analyse.ts";
-import type { DeclKey } from "./decl-key.ts";
-import { declaredNameOf } from "./declared.ts";
+import type { MemberBucket } from "../../engine/analyse.ts";
+import type { DeclKey } from "../../engine/decl-key.ts";
+import { declaredNameOf } from "../../engine/declared.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { allOf } from "../../engine/resolve.ts";
+import { READS } from "../../engine/roles.ts";
+import type { GraphFacts } from "../../engine/state.ts";
+import { productReader } from "../../engine/state.ts";
+import { isProduction } from "../../engine/worlds.ts";
+import type { DeliberateMark } from "../../ledger/ledger.ts";
 import type { JudgedMembers, MemberRow } from "./judge.ts";
 import { declaredMembers } from "./judge.ts";
-import { allOf } from "./resolve.ts";
-import { READS } from "./roles.ts";
-import type { GraphFacts } from "./state.ts";
-import { productReader } from "./state.ts";
 
 const MEMBER_KINDS = ["builder-only", "sent-only", "never-supplied", "test-only", "unreferenced"] as const;
 /** `builder-only`: production supplies it and never calls it. `sent-only`: production hands its value out of the process
@@ -77,7 +77,7 @@ export interface MemberScanReport {
 
 /** What the member scan cannot see or does not fill, printed with every run. */
 const MEMBER_LIMITS: readonly string[] = [
-  "Every row is a graph member row (tooling/src/unwired/graph/judge.ts), so the graph's own limits hold: docs/law/unwired-graph-member-rows.md 'Member row classes'.",
+  "Every row is a graph member row (tooling/src/unwired/scans/scan/judge.ts), so the graph's own limits hold: docs/law/unwired-graph-member-rows.md 'Member row classes'.",
   "A member is callable by its declared type alone: a property typed by a union with a function arm is callable, and a property typed `unknown` that holds a function is not.",
   "A call from outside the tree, such as a plugin guest's or an external agent's, is invisible; a published SDK member is received, and any other needs a deliberate entry.",
   "No second engine audits a row: the scan has no --cross-check and no disagreements list.",

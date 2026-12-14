@@ -1,4 +1,4 @@
-// `pnpm unwired all` (tooling/src/unwired/graph/scan.ts allGraph): one build with every lens's sites kept gives each
+// `pnpm unwired all` (tooling/src/unwired/scans/all.ts allGraph): one build with every lens's sites kept gives each
 // lens the rows its own verb gives, and each lens reports a row to compare. What a build keeps must change no row: a
 // schema file's own read of its column, which the columns lens's declaring home drops and every other lens counts, and
 // a shipped build script's read, which the analysis credits as the product's whatever sites the build kept (D357).
@@ -8,10 +8,10 @@ import process from "node:process";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { z } from "zod";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
+import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
 import type { LensName } from "../../../tooling/src/unwired/index.ts";
 import { allGraph, LENSES, runUnwired, trialGraph } from "../../../tooling/src/unwired/index.ts";
-import { coverKey, LEDGER_FILE } from "../../../tooling/src/unwired/ledger.ts";
-import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
+import { coverKey, LEDGER_FILE } from "../../../tooling/src/unwired/ledger/ledger.ts";
 import { LENS_TREE } from "./_lens-cost.ts";
 import { cover, graphTree, LIB, labelsIn, lensReport, lensRun, plantedKnip, WORLD } from "./_planted.ts";
 

@@ -3,7 +3,7 @@
 // report names the ablations it ran under.
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { UsageError } from "../../floor/cli/run-tool.ts";
-import type { WalkScope } from "../files-scope.ts";
+import type { WalkScope } from "./files-scope.ts";
 
 /** Where a graph session reports its progress. */
 export type GraphLog = (line: string) => void;

@@ -12,7 +12,7 @@ import { resolvedConfig } from "./_eslint-config.ts";
 const ROOT = join(import.meta.dirname, "../..");
 const RULE = "orb/no-recursive-tree-walk";
 const eslint = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
-const COVERED = "tooling/src/unwired/graph/probe.ts";
+const COVERED = "tooling/src/unwired/engine/probe.ts";
 const OUTSIDE = "tooling/src/snap/probe.ts";
 
 const RECURSIVE = [

@@ -7,8 +7,8 @@ import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
 import process from "node:process";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { GraphProfile } from "../../../tooling/src/unwired/graph/profile.ts";
-import { COMPILER_CHANNEL, COMPILER_ENDING_CHANNEL, compilerStartOf, NativeWorld } from "../../../tooling/src/unwired/native.ts";
+import { COMPILER_CHANNEL, COMPILER_ENDING_CHANNEL, compilerStartOf, NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
+import { GraphProfile } from "../../../tooling/src/unwired/engine/profile.ts";
 import { LIB, WORLD } from "./_planted.ts";
 
 const HELD_MB = 200;

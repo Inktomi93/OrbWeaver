@@ -37,9 +37,9 @@ import {
 import type { API, APIRequestGenerator, Checker, Diagnostic, Symbol as NativeSymbol, Program, Type } from "@typescript/native/sync";
 import { all, DiagnosticCategory, isRemoteNode, SymbolFlags, TypeFormatFlags } from "@typescript/native/sync";
 import { editorLineOf, readEditorText } from "../../floor/typescript/editor-lines.ts";
-import { childrenOf, hasFlag, lineOf, NativeWorld, startAPI, walkNodes } from "../native.ts";
-import { MERGED_CONFIG, mergedOptionsConfigText, mergedWorlds, WorldConfigs } from "../worlds.ts";
-import { CompilerWatch } from "./compiler-watch.ts";
+import { CompilerWatch } from "../engine/compiler-watch.ts";
+import { childrenOf, hasFlag, lineOf, NativeWorld, startAPI, walkNodes } from "../engine/native.ts";
+import { MERGED_CONFIG, mergedOptionsConfigText, mergedWorlds, WorldConfigs } from "../engine/worlds.ts";
 
 // The step a run is in while it reads the merged program, before any world.
 const MERGED_STEP = "merged program";

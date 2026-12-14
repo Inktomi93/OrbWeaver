@@ -3,7 +3,7 @@
 // tuple production enumerates (maps, spreads, indexes, hands on) can build any member, so it is listed and never judged.
 //
 // - The scan reads the session's one merged program (D357): one checker, the graph's resolver for what a name means,
-//   and the site-role reader in ./roles.ts for what a literal or a reference does. Its slot reading is ./union-slots.ts.
+//   and the site-role reader in ../../engine/roles.ts for what a literal or a reference does. Its slot reading is ./union-slots.ts.
 // - The report keeps the buckets the per-world scan wrote except `disagreements`: the graph is one engine, so no second
 //   engine can disagree with it.
 // - A tuple's references are the names in product and snap files the resolver resolves to its declaration; a read
@@ -49,22 +49,24 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import type { Site } from "../classify.ts";
-import type { DeliberateMark, Ledger, LedgerSplit } from "../ledger.ts";
-import { splitScan } from "../ledger.ts";
-import type { NativeWorld } from "../native.ts";
-import { constituents, eachDescendant, Flight, hasFlag, lineOf, nodeKey, propertyNamed, sameNode } from "../native.ts";
-import { isProduction } from "../worlds.ts";
-import type { DeclKey } from "./decl-key.ts";
-import type { LibraryNames } from "./library-names.ts";
-import { libraryNames } from "./library-names.ts";
-import type { GraphLog } from "./options.ts";
-import type { Resolver } from "./resolve.ts";
-import { allOf, shorthandValuesOf, symbolsAtOf, typedAtOf, typesAtOf, unparenType, unwrap } from "./resolve.ts";
-import type { LiteralRole, ValueUse } from "./roles.ts";
-import { literalRole, valueUse } from "./roles.ts";
-import { declarationNameOf } from "./sites.ts";
-import { productReader } from "./state.ts";
+import type { Site } from "../../engine/classify.ts";
+import type { DeclKey } from "../../engine/decl-key.ts";
+import type { LibraryNames } from "../../engine/library-names.ts";
+import { libraryNames } from "../../engine/library-names.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { constituents, eachDescendant, Flight, hasFlag, lineOf, nodeKey, propertyNamed, sameNode } from "../../engine/native.ts";
+import type { GraphLog } from "../../engine/options.ts";
+import type { Resolver } from "../../engine/resolve.ts";
+import { allOf, shorthandValuesOf, symbolsAtOf, typedAtOf, typesAtOf, unparenType, unwrap } from "../../engine/resolve.ts";
+import type { LiteralRole, ValueUse } from "../../engine/roles.ts";
+import { literalRole, valueUse } from "../../engine/roles.ts";
+import { declarationNameOf } from "../../engine/sites.ts";
+import { productReader } from "../../engine/state.ts";
+import type { LensVisitor } from "../../engine/walk.ts";
+import { LensWalk, walkVisitors } from "../../engine/walk.ts";
+import { isProduction } from "../../engine/worlds.ts";
+import type { DeliberateMark, Ledger, LedgerSplit } from "../../ledger/ledger.ts";
+import { splitScan } from "../../ledger/ledger.ts";
 import type { Origins, Spelled } from "./union-slots.ts";
 import {
   constantDepth,
@@ -81,8 +83,6 @@ import {
   switchPassThroughs,
   valueSlotOrigins,
 } from "./union-slots.ts";
-import type { LensVisitor } from "./walk.ts";
-import { LensWalk, walkVisitors } from "./walk.ts";
 
 const UNION_KINDS = ["unbuilt", "parsed"] as const;
 /** `unbuilt`: no production literal builds the member into a slot of its union. `parsed`: no production literal

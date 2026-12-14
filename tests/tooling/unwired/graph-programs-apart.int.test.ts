@@ -4,8 +4,8 @@
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
+import { WORLDS_APART } from "../../../tooling/src/unwired/engine/worlds.ts";
 import { FRESH_BUILD, MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
-import { WORLDS_APART } from "../../../tooling/src/unwired/worlds.ts";
 import { graphScan, graphTree, LIB, labelsIn, lensRun, plantedKnip, WORLD } from "./_planted.ts";
 
 // The world the merge leaves out because its global collides: the plugin author ui realm.

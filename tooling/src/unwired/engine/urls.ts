@@ -62,8 +62,10 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { all, SymbolFlags } from "@typescript/native/sync";
-import type { Site } from "../classify.ts";
-import type { NativeWorld } from "../native.ts";
+import type { Site } from "./classify.ts";
+import type { URL_MEMBERS } from "./library-names.ts";
+import { HONO_PACKAGE, NAVIGATION_MEMBER, REACT_ROUTER, ROUTER_CORE, TRPC_CLIENT, TRPC_LINK_URL, URL_CONSTRUCTOR } from "./library-names.ts";
+import type { NativeWorld } from "./native.ts";
 import {
   declarationHome,
   declarationKeys,
@@ -77,13 +79,11 @@ import {
   resolvedSymbol,
   returnsOf,
   sameNode,
-} from "../native.ts";
-import { isProduction } from "../worlds.ts";
-import type { URL_MEMBERS } from "./library-names.ts";
-import { HONO_PACKAGE, NAVIGATION_MEMBER, REACT_ROUTER, ROUTER_CORE, TRPC_CLIENT, TRPC_LINK_URL, URL_CONSTRUCTOR } from "./library-names.ts";
+} from "./native.ts";
 import { allOf, symbolsAtOf, unwrap } from "./resolve.ts";
 import type { LensVisitor } from "./walk.ts";
 import { LensWalk, walkVisitors } from "./walk.ts";
+import { isProduction } from "./worlds.ts";
 
 const ROUTE_METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "ALL"] as const;
 /** A request method, or `ALL` for a route that takes every method and for a caller whose method the scan cannot read. */

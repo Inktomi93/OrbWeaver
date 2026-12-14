@@ -17,7 +17,7 @@
 //   vocabulary.
 // - A local the target is destructured or assigned into is followed to a fixpoint, each local once and with no depth
 //   bound: an alias of an alias is as much a site as the first.
-// - A member target also reads its quoted spellings through the literal search (../literal-hits.ts `searchLiterals`),
+// - A member target also reads its quoted spellings through the literal search (../engine/literal-hits.ts `searchLiterals`),
 //   which keeps a string only where the checker ties it to the member, and each constant spelling the member, to the
 //   element accesses it keys. Find-references links neither.
 
@@ -83,25 +83,29 @@ import {
 import type { APIRequestGenerator, NodeHandle, ReferencedSymbolEntry, Type } from "@typescript/native/sync";
 import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import { editorColumnOf, editorLineOf } from "../../floor/typescript/editor-lines.ts";
-import type { WalkScope } from "../files-scope.ts";
-import { inScope } from "../files-scope.ts";
-import type { FileType, HitKind, LiteralSearch } from "../literal-hits.ts";
-import { fileType, GIT_GREP_FLAGS, HIT_KINDS as HIT_KIND_ORDER, searchLiterals, WORD_GREP_FLAGS } from "../literal-hits.ts";
-import type { NativeWorld } from "../native.ts";
-import { aliasTarget, constituents, DEFAULT_LIBRARY, declarationKeys, eachDescendant, hasFlag, sameNode, slotProperties } from "../native.ts";
-import { programsApart } from "../worlds.ts";
+import type { CoupledDecl } from "../engine/coupled.ts";
+import { COUPLED_LEFT_OUT, coupledOf } from "../engine/coupled.ts";
+import type { WalkScope } from "../engine/files-scope.ts";
+import { inScope } from "../engine/files-scope.ts";
+import type { FileType, HitKind, LiteralSearch } from "../engine/literal-hits.ts";
+import { fileType, GIT_GREP_FLAGS, HIT_KINDS as HIT_KIND_ORDER, searchLiterals, WORD_GREP_FLAGS } from "../engine/literal-hits.ts";
+import type { NativeWorld } from "../engine/native.ts";
+import { aliasTarget, constituents, DEFAULT_LIBRARY, declarationKeys, eachDescendant, hasFlag, sameNode, slotProperties } from "../engine/native.ts";
+import type { GraphLog, GraphOptions } from "../engine/options.ts";
+import { FRESH_BUILD } from "../engine/options.ts";
+import { allOf, symbolsAtOf } from "../engine/resolve.ts";
+import type { WithSession, WorldOptions } from "../engine/session.ts";
+import { NO_SITES, session, worldSession } from "../engine/session.ts";
+import type { GraphFacts } from "../engine/state.ts";
+import { programsApart } from "../engine/worlds.ts";
+import { DOM_BUILD } from "../scans/dom/dom.ts";
 import { contextOf, contextShape, contextSignature, Slots } from "./census.ts";
-import type { CoupledDecl } from "./coupled.ts";
-import { COUPLED_LEFT_OUT, coupledOf } from "./coupled.ts";
 import type { DryRunEdit, EditTrialReport, PlannedPlace } from "./edit-trial.ts";
 import { editTrial } from "./edit-trial.ts";
 import type { BlameOptions, Provenance, Sweep } from "./provenance.ts";
 import { FileTexts, originsOf, windowOf } from "./provenance.ts";
 import type { Reconcile, ReconcileAsk } from "./reconcile.ts";
 import { reconcileOf } from "./reconcile.ts";
-import { allOf, symbolsAtOf } from "./resolve.ts";
-import type { GraphFacts } from "./state.ts";
-
 /**
  * What a site does, read from its syntax alone, first match wins. `literal`: a string literal. `doc`: inside a doc
  * comment. `import`: an import specifier, clause or `import =`. `export`: an export specifier, `export =` or
@@ -169,7 +173,7 @@ export interface PlannedSite {
   readonly provenance?: Provenance;
 }
 
-/** One text-only occurrence: `path:line`, where it sits by the literal search's own classifier (../literal-hits.ts
+/** One text-only occurrence: `path:line`, where it sits by the literal search's own classifier (../engine/literal-hits.ts
  *  `HIT_KINDS`), how its file is read, and its enclosing symbol path where the program holds the file. */
 export interface TextHit {
   readonly at: string;
@@ -233,7 +237,7 @@ export interface TargetPlan {
   readonly control?: TargetControl;
   /** Whether the string-key pass ran: a member target in a git checkout. */
   readonly stringKeys: StringKeyPass;
-  /** `--coupled`: each declaration the built graph ties the target to (./coupled.ts). */
+  /** `--coupled`: each declaration the built graph ties the target to (../engine/coupled.ts). */
   readonly coupled?: readonly CoupledDecl[];
 }
 
@@ -1164,9 +1168,9 @@ function controlOf(plan: TargetPlan, scope: WalkScope): TargetControl {
   return plan.sites.some(({ kind, rowKey }) => kind === "declaration" && rowKey === plan.rowKey) ? "declaration-found" : "declaration-missing";
 }
 
-/** The site plan of every asked symbol and type over the session's merged program, the edit trial when asked, and with
- *  a built graph's `facts`, each target's coupled declarations. */
-export function sitesPass(world: NativeWorld, ask: SitesAsk, facts: GraphFacts | null = null): SitesReport {
+// The site plan of every asked symbol and type over the session's merged program, the edit trial when asked, and with a
+// built graph's `facts`, each target's coupled declarations.
+function sitesPass(world: NativeWorld, ask: SitesAsk, facts: GraphFacts | null = null): SitesReport {
   const symbols = ask.symbols.map((asked) => ({ asked, target: targetName(world, asked) }));
   // One literal search over every name a target is searched by: its last name, and a member target's own text.
   const names = [...new Set([...symbols.flatMap(({ target }) => memberText(target.name) ?? []), ...[...ask.symbols, ...ask.types].map(lastName)])];
@@ -1209,9 +1213,9 @@ export function sitesPass(world: NativeWorld, ask: SitesAsk, facts: GraphFacts |
 // The enclosing names of a site's key: what sits between its path and its trailing `#<kind>#<ordinal>`.
 const scopeOfKey = ({ key, path, kind }: PlannedSite): string => key.slice(path.length + KEY_JOIN.length, key.lastIndexOf(`${KEY_JOIN}${kind}${KEY_JOIN}`));
 
-/** The report with `--provenance` filled in: each site's and text-only hit's origin, scope and context window, and the
- *  reconcile again, so each one-sided key shows its origin. Blame runs only when the ask names provenance. */
-export async function withProvenance(world: NativeWorld, report: SitesReport, ask: SitesAsk): Promise<SitesReport> {
+// The report with `--provenance` filled in: each site's and text-only hit's origin, scope and context window, and the
+// reconcile again, so each one-sided key shows its origin. Blame runs only when the ask names provenance.
+async function withProvenance(world: NativeWorld, report: SitesReport, ask: SitesAsk): Promise<SitesReport> {
   if (ask.provenance === null) {
     return report;
   }
@@ -1258,4 +1262,37 @@ export async function withProvenance(world: NativeWorld, report: SitesReport, as
 function placeOfLine(at: string): { readonly file: string; readonly line: number } {
   const split = at.lastIndexOf(ROW_JOIN);
   return { file: at.slice(0, split), line: Number(at.slice(split + 1)) };
+}
+
+/** Plan the sites of each asked symbol and type over the session's merged program (../questions/site-plan.ts); no graph is built. */
+export function sitesGraph(root: string, ask: SitesAsk, log: GraphLog, options: WorldOptions = FRESH_BUILD): Promise<WithSession<SitesReport>> {
+  return worldSession(
+    root,
+    log,
+    options,
+    async ({ world, time }) =>
+      await withProvenance(
+        world(),
+        time("analyse", () => sitesPass(world(), ask)),
+        ask,
+      ),
+  );
+}
+
+/** Build the graph, or read it from `options.from`, then plan the sites of each asked symbol and type with the
+ *  declarations the graph ties each to (../engine/coupled.ts). The closure reads relations across the whole tree, so the build
+ *  walks all of it. */
+export function coupledSitesGraph(
+  root: string,
+  ask: SitesAsk,
+  log: GraphLog,
+  options: WorldOptions & Partial<Pick<GraphOptions, "from">> = FRESH_BUILD,
+): Promise<WithSession<SitesReport>> {
+  return session(root, log, { options: { ...FRESH_BUILD, ...options }, ...NO_SITES, hooks: DOM_BUILD }, ({ graph, world, time }) =>
+    withProvenance(
+      world(),
+      time("analyse", () => sitesPass(world(), ask, graph.facts)),
+      ask,
+    ),
+  );
 }

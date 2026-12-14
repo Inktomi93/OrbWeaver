@@ -46,10 +46,10 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { IndexKind } from "@typescript/native/sync";
-import type { ListResult } from "../list-methods.ts";
-import { ELEMENT_PARAMETERS, methodCallOf, RESULTS } from "../list-methods.ts";
-import { declarationKeys, hasFlag, isFunctionLike, nodeKey, platformMember, propertyNamed, returnsOf } from "../native.ts";
 import { KEYED_COLLECTIONS, KEYED_GET } from "./library-names.ts";
+import type { ListResult } from "./list-methods.ts";
+import { ELEMENT_PARAMETERS, methodCallOf, RESULTS } from "./list-methods.ts";
+import { declarationKeys, hasFlag, isFunctionLike, nodeKey, platformMember, propertyNamed, returnsOf } from "./native.ts";
 import { answer, keyText, unwrap } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 

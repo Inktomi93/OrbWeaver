@@ -40,33 +40,13 @@ import {
 import type { APIRequestGenerator, Checker, JSDocTagInfo, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import { GLOBAL_OBJECT_NAMES } from "../../floor/shared-facts/cast-stand-ins.ts";
-import type { StoreWrite } from "../boundaries.ts";
-import { copiedReads } from "../boundaries.ts";
-import { tableCalls } from "../drizzle-rows.ts";
-import type { PropertyName } from "../native.ts";
-import {
-  aliasTarget,
-  constituents,
-  declarationKeys,
-  eachDescendant,
-  hasFlag,
-  isPropertyName,
-  NativeWorld,
-  propertyNamed,
-  resolvedSymbol,
-  sameNode,
-  sameTextIn,
-  slotProperties,
-  walkNodes,
-} from "../native.ts";
-import { parsedColumns, schemaParses } from "../parse-reads.ts";
-import type { SdkSurface } from "../plugin-surface.ts";
-import { PUBLISHED_SDK, sdkSurface } from "../plugin-surface.ts";
-import { programsApart } from "../worlds.ts";
+import type { StoreWrite } from "./boundaries.ts";
+import { copiedReads } from "./boundaries.ts";
 import { Constraints } from "./constraints.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { declaredNameOf, nodeAt } from "./declared.ts";
+import { tableCalls } from "./drizzle-rows.ts";
 import type { FlowSiteAsks, HeldSends } from "./flows.ts";
 import { Flows, insideGlobalScope, parseUsesOf } from "./flows.ts";
 import { Keys } from "./keys.ts";
@@ -88,6 +68,25 @@ import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.
 import type { Spellings } from "./member-links.ts";
 import { MemberLinks, spellingsVisitor } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
+import type { PropertyName } from "./native.ts";
+import {
+  aliasTarget,
+  constituents,
+  declarationKeys,
+  eachDescendant,
+  hasFlag,
+  isPropertyName,
+  NativeWorld,
+  propertyNamed,
+  resolvedSymbol,
+  sameNode,
+  sameTextIn,
+  slotProperties,
+  walkNodes,
+} from "./native.ts";
+import { parsedColumns, schemaParses } from "./parse-reads.ts";
+import type { SdkSurface } from "./plugin-surface.ts";
+import { PUBLISHED_SDK, sdkSurface } from "./plugin-surface.ts";
 import { rawSqlWritesOf } from "./raw-sql.ts";
 import { addAll, allOf, answer, keyText, shorthandValuesOf, symbolsAtOf, typesAtOf, unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
@@ -106,6 +105,7 @@ import { Variants } from "./variants.ts";
 import type { FileVisitor } from "./walk.ts";
 import { nodeVisits, walkVisitors } from "./walk.ts";
 import type { WhyEntry } from "./why.ts";
+import { programsApart } from "./worlds.ts";
 
 const ZOD_TYPE = "ZodType";
 // The member a zod schema's type carries its parsed value's type in.
@@ -217,7 +217,7 @@ export interface Graph {
   readonly variants: readonly VariantAxis[];
   /** Every exact data-* value selector the sheets and the product strings spell, which a variant value's row names. */
   readonly variantSelectors: readonly ValueSelector[];
-  /** The data-* names a member declares that a counted reader reads by attribute name (./dom.ts `attributeReads`). */
+  /** The data-* names a member declares that a counted reader reads by attribute name (../scans/dom/dom.ts `attributeReads`). */
   readonly readAttributes: ReadonlySet<string>;
   readonly kept: readonly KeptExport[];
   readonly sdk: SdkSurface;

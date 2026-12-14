@@ -16,11 +16,11 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import type { ItemState } from "../doc/index.ts";
-import { parseItem } from "../doc/index.ts";
-import { runGit } from "../floor/git/git.ts";
-import type { WalkScope } from "./files-scope.ts";
-import { inScope } from "./files-scope.ts";
+import type { ItemState } from "../../doc/index.ts";
+import { parseItem } from "../../doc/index.ts";
+import { runGit } from "../../floor/git/git.ts";
+import type { WalkScope } from "../engine/files-scope.ts";
+import { inScope } from "../engine/files-scope.ts";
 
 /** The ledger's repository-relative path, in the root a run scans. */
 export const LEDGER_FILE = "tooling/src/unwired/ledger.jsonl";

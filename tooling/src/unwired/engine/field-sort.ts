@@ -3,7 +3,7 @@
 
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { catBlobs, execGit, runGit } from "../floor/git/git.ts";
+import { catBlobs, execGit, runGit } from "../../floor/git/git.ts";
 import type { SendDestination } from "./boundaries.ts";
 import { typeNameOf } from "./plugin-surface.ts";
 

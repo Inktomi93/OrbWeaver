@@ -42,14 +42,14 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
-import type { FunctionLike } from "../native.ts";
-import { declarationHome, isFunctionLike, NODE_TYPES, resolvedSymbol, returnsOf, walkNodes } from "../native.ts";
-import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, Listener } from "../open-sends.ts";
-import { joinChases, pathText, receivedChase, sentChase } from "../open-sends.ts";
 import type { DeclKey } from "./decl-key.ts";
 import type { FlowPair, Flows, HeldSends } from "./flows.ts";
 import { opaqueSlot } from "./flows.ts";
 import { EVENT_DATA, libraryNames, PLATFORM } from "./library-names.ts";
+import type { FunctionLike } from "./native.ts";
+import { declarationHome, isFunctionLike, NODE_TYPES, resolvedSymbol, returnsOf, walkNodes } from "./native.ts";
+import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, Listener } from "./open-sends.ts";
+import { joinChases, pathText, receivedChase, sentChase } from "./open-sends.ts";
 import { allOf, answer, unwrapExpression } from "./resolve.ts";
 import type { FileSites } from "./sites.ts";
 import type { GraphState, MessageDoor, MessageReceiver } from "./state.ts";
@@ -702,5 +702,5 @@ const namePart = (node: Node): Node => (isPropertyAccessExpression(node) ? node.
 
 const functionParameters = (fn: FunctionLike): readonly ParameterDeclaration[] => fn.parameters;
 
-// The door origin of a Node module, by the bare name the shared declaration home reads (../native.ts).
+// The door origin of a Node module, by the bare name the shared declaration home reads (./native.ts).
 const nodeModule = (module: string | null): Origin | null => NODE_MODULES.find((known) => known === module) ?? null;

@@ -339,6 +339,12 @@ const LAYER_ROWS: LayerRow[] = [
     from: "^packages/server/src/primitives/",
     to: "^packages/server/src/(entry|transport|domain|infra|foundation)/",
   },
+  {
+    name: "unwired-engine-below-scans-and-questions",
+    from: "^tooling/src/unwired/engine/",
+    to: "^tooling/src/unwired/(scans|questions)/",
+    comment: "D357: every scan and question reads the one build the engine makes; the engine reads none of them.",
+  },
 ];
 const LAYER_DIRECTION = LAYER_ROWS.map(
   ({ name, from, to, allowTypeOnly, comment }): IForbiddenRuleType => ({

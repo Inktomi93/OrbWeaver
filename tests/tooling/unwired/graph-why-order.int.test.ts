@@ -3,7 +3,7 @@
 // member keeps, and the two sort their sites the same way.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { readDump } from "../../../tooling/src/unwired/graph/dump.ts";
+import { readDump } from "../../../tooling/src/unwired/engine/dump.ts";
 import { FRESH_BUILD } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphTree, lensRun } from "./_planted.ts";
 

@@ -1,7 +1,7 @@
 // A union option closes itself against its siblings with members that carry no value: a schema key built on
-// `z.never()`, and a member typed only `undefined` or `null` (tooling/src/unwired/graph/sites.ts `shapeOnlyOf`). Neither
+// `z.never()`, and a member typed only `undefined` or `null` (tooling/src/unwired/engine/sites.ts `shapeOnlyOf`). Neither
 // is judged. A member typed the literal `true` alone holds one value, so a key test that tells the options apart reads it
-// (tooling/src/unwired/graph/keys.ts `#keyTestsOf`). A ban on an intersected type, and a flag of any other type a key test
+// (tooling/src/unwired/engine/keys.ts `#keyTestsOf`). A ban on an intersected type, and a flag of any other type a key test
 // names, stay judged by their own roles.
 import { expect, test } from "@orb/testkit/tooling";
 import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";

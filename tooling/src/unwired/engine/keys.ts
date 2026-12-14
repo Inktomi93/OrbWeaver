@@ -60,9 +60,9 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { IndexKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import { constituents, hasFlag, isFunctionLike, propertyNamed, returnsOf, sameNode, symbolMemberName } from "../native.ts";
 import type { Flows } from "./flows.ts";
 import { FORM_CORE, FORM_NAME, FORM_RESULT_KEYS, FORM_VALIDATORS, libraryNames, MINISEARCH_FIELDS, MINISEARCH_PACKAGE } from "./library-names.ts";
+import { constituents, hasFlag, isFunctionLike, propertyNamed, returnsOf, sameNode, symbolMemberName } from "./native.ts";
 import { tracing } from "./options.ts";
 import { allOf, answer, symbolsAtOf, typedAtOf, typesAtOf, unwrap } from "./resolve.ts";
 import type { Role } from "./roles.ts";

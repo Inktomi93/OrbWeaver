@@ -5,9 +5,9 @@
 import { readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { z } from "zod";
-import { GENERATED_HEAD_CHARS, isGeneratedFile } from "../floor/paths/generated-file.ts";
-import type { SourcePoint, UnexecutedKind } from "./coverage-kinds.ts";
-import { branchKind, functionKind } from "./coverage-kinds.ts";
+import { GENERATED_HEAD_CHARS, isGeneratedFile } from "../../floor/paths/generated-file.ts";
+import type { SourcePoint, UnexecutedKind } from "./kinds.ts";
+import { branchKind, functionKind } from "./kinds.ts";
 
 const positionSchema = z.object({ line: z.number(), column: z.number().nullable() }).strip();
 const rangeSchema = z.object({ start: positionSchema, end: positionSchema }).strip();

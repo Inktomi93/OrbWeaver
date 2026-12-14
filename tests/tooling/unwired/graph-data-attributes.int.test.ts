@@ -1,5 +1,5 @@
 // A written data-* member reaches the DOM as an attribute, so it is used where a reader whose read counts reads that
-// attribute by name (tooling/src/unwired/graph/dom.ts `attributeReads`): a sheet selector, a selector a product string
+// attribute by name (tooling/src/unwired/scans/dom/dom.ts `attributeReads`): a sheet selector, a selector a product string
 // spells, a `dataset` read, an attribute call, or a test's test id lookup. One nothing reads stays sent, and a test's
 // read of any other attribute only annotates it.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";

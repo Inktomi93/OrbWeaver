@@ -47,9 +47,9 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, NodeHandle, Signature, Type, TypeParameter } from "@typescript/native/sync";
-import { propertyNamed, resolvedSymbol } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
 import type { FlowPair } from "./flows.ts";
+import { propertyNamed, resolvedSymbol } from "./native.ts";
 import { allOf, unparenType } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import type { TypeArgumentSite } from "./sites.ts";

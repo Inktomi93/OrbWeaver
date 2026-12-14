@@ -21,13 +21,12 @@ import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescr
 import { TypeFlags } from "@typescript/native/sync";
 import { looksLikeTestFilename } from "../../floor/testing/test-kinds.ts";
 import { moduleSpecifiers } from "../../floor/typescript/import-graph.ts";
-import { takeRowTally } from "../drizzle-rows.ts";
-import type { NativeWorld } from "../native.ts";
-import { constituents, hasFlag, slotProperties, symbolMemberName } from "../native.ts";
-import type { Destination } from "../open-sends.ts";
-import { isProduction, isProductSource } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
+import { takeRowTally } from "./drizzle-rows.ts";
+import type { NativeWorld } from "./native.ts";
+import { constituents, hasFlag, slotProperties, symbolMemberName } from "./native.ts";
+import type { Destination } from "./open-sends.ts";
 import type { GraphOptions } from "./options.ts";
 import { PassSpans } from "./pass-watch.ts";
 import type { GraphProfile, ProfilePhase } from "./profile.ts";
@@ -39,6 +38,7 @@ import type { Roots } from "./roots.ts";
 import type { DeclInfo, GraphKey, LocalBinding } from "./sites.ts";
 import { isDeclKey, MEMBER_KINDS } from "./sites.ts";
 import { siteLine, textOrder, WhyTracker } from "./why.ts";
+import { isProduction, isProductSource } from "./worlds.ts";
 
 /** What the code does to one member: the product's roles, every other world's, the product's first write and the first
  *  read outside the product, each `file:line`. */
@@ -343,7 +343,7 @@ export interface GraphFacts {
   /** The bare reads whose walk ended at a library's own declaration. */
   readonly libraryLandings: readonly LibraryLanding[];
   /** Each type whose member names spell a table's columns but that the checker ties to no table, as `file\ttype`
-   *  (../drizzle-rows.ts). */
+   *  (./drizzle-rows.ts). */
   readonly rowRefusals: readonly string[];
   /** The package-root modules product source imports, at any depth: product code outside the packages' source trees. */
   readonly productModules: ReadonlySet<string>;
@@ -365,7 +365,7 @@ export interface BuildSession {
    *  The build still records the site for every other verb, and tallies the home's key apart
    *  ({@link GraphFacts.homeFreeRoles}). */
   readonly declaringHomes: readonly string[];
-  /** Whether a reader whose read counts reads a data-* attribute by name over the tree (./dom.ts `attributeReads`). The
+  /** Whether a reader whose read counts reads a data-* attribute by name over the tree (../scans/dom/dom.ts `attributeReads`). The
    *  session hands it in, since the DOM pass reads the owner-CSS surface, whose module reads the graph. */
   readonly attributes: (root: string, world: NativeWorld) => (name: string) => boolean;
 }

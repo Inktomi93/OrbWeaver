@@ -24,11 +24,11 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
 import { SignatureKind } from "@typescript/native/sync";
-import type { DomainRank } from "../../floor/shared-facts/domain-tiers.ts";
-import { DOMAIN_TIERS, domainRankOf, ranksBelow } from "../../floor/shared-facts/domain-tiers.ts";
-import type { NativeWorld } from "../native.ts";
-import { eachDescendant, lineOf } from "../native.ts";
-import { allOf, answer, contextualTypesOf, symbolsAtOf } from "./resolve.ts";
+import type { DomainRank } from "../../../floor/shared-facts/domain-tiers.ts";
+import { DOMAIN_TIERS, domainRankOf, ranksBelow } from "../../../floor/shared-facts/domain-tiers.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { eachDescendant, lineOf } from "../../engine/native.ts";
+import { allOf, answer, contextualTypesOf, symbolsAtOf } from "../../engine/resolve.ts";
 
 const COMPOSE = "packages/server/src/entry/compose/";
 const DOMAIN_ROOT = "packages/server/src/domain/";

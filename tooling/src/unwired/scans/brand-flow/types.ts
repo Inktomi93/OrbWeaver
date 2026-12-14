@@ -1,6 +1,6 @@
 // The records the brand-flow scan collects per world and the report it joins them into. Every record says whether the
 // checker settled it (`measured`) or a name or text shape did (`heuristic`).
-import type { BrandMatch, NameMatch } from "../../brand-names/index.ts";
+import type { BrandMatch, NameMatch } from "../../../brand-names/index.ts";
 
 const PROVENANCES = ["measured", "heuristic"] as const;
 export type Provenance = (typeof PROVENANCES)[number];

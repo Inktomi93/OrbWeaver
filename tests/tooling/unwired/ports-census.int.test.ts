@@ -1,4 +1,4 @@
-// The ports census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/graph/ports.ts header): each server-to-server type in
+// The ports census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/scans/shapes/ports.ts header): each server-to-server type in
 // contracts and the ports-tier file the compose edge that carries it decides. Each planted type is the control for one
 // rule.
 import { expect, test } from "@orb/testkit/tooling";

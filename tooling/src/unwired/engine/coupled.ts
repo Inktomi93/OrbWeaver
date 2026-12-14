@@ -6,10 +6,10 @@
 //   closure does not cover.
 
 import type { Node } from "@typescript/native/ast";
-import type { NativeWorld } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { nodeAt } from "./declared.ts";
+import type { NativeWorld } from "./native.ts";
 import type { GraphFacts } from "./state.ts";
 
 /** The pair relations the walk follows. `twin`: a zod schema key and its type's member. `override`: an interface

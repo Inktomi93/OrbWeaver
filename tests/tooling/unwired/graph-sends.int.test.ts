@@ -3,7 +3,7 @@
 // member pairs it, and a library slot naming a field is a receiver reading it.
 import { relative } from "node:path";
 import { expect, plantedTsconfig, plantLink, test } from "@orb/testkit/tooling";
-import { NESTED_READS } from "../../../tooling/src/unwired/boundaries.ts";
+import { NESTED_READS } from "../../../tooling/src/unwired/engine/boundaries.ts";
 import { MEMBER_BUCKETS, NativeWorld } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, graphTree, HONO_CONTEXT, JSX_NAMESPACE, LIB, labelsIn, lensRun, libraryModule, NODE_TYPES, WORLD } from "./_planted.ts";
 

@@ -20,12 +20,12 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
-import { sharesBrand } from "../../brand-names/index.ts";
-import { allOf, contextualTypesOf, symbolsAtOf, typesAtOf } from "../graph/resolve.ts";
-import type { LensVisitor } from "../graph/walk.ts";
-import { LensWalk } from "../graph/walk.ts";
-import type { NativeWorld } from "../native.ts";
-import { eachDescendant, propertiesNamed } from "../native.ts";
+import { sharesBrand } from "../../../brand-names/index.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { eachDescendant, propertiesNamed } from "../../engine/native.ts";
+import { allOf, contextualTypesOf, symbolsAtOf, typesAtOf } from "../../engine/resolve.ts";
+import type { LensVisitor } from "../../engine/walk.ts";
+import { LensWalk } from "../../engine/walk.ts";
 import type { DeclInfo } from "./decl.ts";
 import { declInfo, shortText, siteKey, symbolInfo, variableOf, whereOf } from "./decl.ts";
 import type { TypeFacts } from "./facts.ts";

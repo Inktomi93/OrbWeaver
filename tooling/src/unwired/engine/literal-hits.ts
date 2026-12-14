@@ -14,13 +14,13 @@
 //   own tree serves a file the program holds, and a file outside it is parsed alone through the same process. Every
 //   other file is classified by its type. A literal search sees reads the compiler cannot: a JSON scenario, a
 //   template, a plugin bundle, a script.
-// - A code hit's read, write or call comes from occurrenceRoles in ./graph/roles.ts, so a hit and a graph site never
+// - A code hit's read, write or call comes from occurrenceRoles in ./roles.ts, so a hit and a graph site never
 //   disagree on a role: an object literal key, a JSX attribute and a class member that supplies its value write, a
 //   destructuring key reads, a type member's own name declares.
 // - A generated file is the house markers' call alone (tooling/src/floor/paths/generated-file.ts).
 // - A code hit (a read, write or call) in a file the program holds that the checker resolves to a declaration other
 //   than the row's is another member of the same name, so it is no evidence for the row; an unresolved one stays. An
-//   object literal key, a shorthand's included, also resolves to each member the key resolver (./graph/resolve.ts)
+//   object literal key, a shorthand's included, also resolves to each member the key resolver (./resolve.ts)
 //   places it on, which it writes.
 // - A hit holds a row only when it names the row's own declaration. A code hit names it when the checker resolves it
 //   there (an object literal key its slot names). A read names it when the receiver, with casts, `satisfies`, `!` and
@@ -46,7 +46,7 @@
 // - Only a saving hit in what the product runs or loads can stand for a product read (productRead): product source
 //   the parser reads, the plugin bundles' included, never a migration, stylesheet or markup file beside it; a JSON
 //   file a product module imports; each showcase bundle's manifest, which the release build packs into the shipped
-//   zip; and source under snap, which drives the real app as its user does (D357, ./graph/state.ts productReader). A
+//   zip; and source under snap, which drives the real app as its user does (D357, ./state.ts productReader). A
 //   hit in a test, the rest of the tooling or any other config is evidence to list, never to keep a row by.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, relative, resolve } from "node:path";
@@ -127,25 +127,25 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Type } from "@typescript/native/sync";
 import { isRemoteNode } from "@typescript/native/sync";
-import { EXIT } from "../floor/cli/exit-contract.ts";
-import { UsageError } from "../floor/cli/run-tool.ts";
-import { execGit, runGit } from "../floor/git/git.ts";
-import { isGeneratedFile } from "../floor/paths/generated-file.ts";
-import { looksLikeTestFilename } from "../floor/testing/test-kinds.ts";
-import { editorLineOf, lineStartsOf } from "../floor/typescript/editor-lines.ts";
-import { moduleSpecifiers } from "../floor/typescript/import-graph.ts";
-import { showcaseSourceDirectory } from "../plugin-author-showcase/index.ts";
+import { EXIT } from "../../floor/cli/exit-contract.ts";
+import { UsageError } from "../../floor/cli/run-tool.ts";
+import { execGit, runGit } from "../../floor/git/git.ts";
+import { isGeneratedFile } from "../../floor/paths/generated-file.ts";
+import { looksLikeTestFilename } from "../../floor/testing/test-kinds.ts";
+import { editorLineOf, lineStartsOf } from "../../floor/typescript/editor-lines.ts";
+import { moduleSpecifiers } from "../../floor/typescript/import-graph.ts";
+import { showcaseSourceDirectory } from "../../plugin-author-showcase/index.ts";
+import { openGraphWorld } from "./build.ts";
 import { siteKey } from "./classify.ts";
 import type { Verdict } from "./field-sort.ts";
-import { openGraphWorld } from "./graph/build.ts";
-import { allOf, Resolver, symbolsAtOf } from "./graph/resolve.ts";
-import type { Role } from "./graph/roles.ts";
-import { occurrenceRoles } from "./graph/roles.ts";
-import { SNAP_SOURCE } from "./graph/state.ts";
 import type { NativeWorld } from "./native.ts";
 import { aliasTarget, childrenOf, constituents, declarationKeys, deepestAt, nameAt, nodePlace, sameNode, walkNodes } from "./native.ts";
 import type { PluginSources } from "./plugin-surface.ts";
 import { isPluginProduction as isProduction, readPluginSources } from "./plugin-surface.ts";
+import { allOf, Resolver, symbolsAtOf } from "./resolve.ts";
+import type { Role } from "./roles.ts";
+import { occurrenceRoles } from "./roles.ts";
+import { SNAP_SOURCE } from "./state.ts";
 
 const DEAD: Verdict = "dead";
 const ASK: Verdict = "ask";

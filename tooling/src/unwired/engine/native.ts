@@ -13,7 +13,7 @@
 //
 // Disposing an API kills its compiler, but Node reaps a child only on a turn of its loop, and a graph run is synchronous
 // for most of its length, so a closed compiler stays a defunct child until the run yields. The graph session awaits
-// every compiler it watched (`CompilerWatch.reaped` in `graph/compiler-watch.ts`) as it closes; until then the defunct
+// every compiler it watched (`CompilerWatch.reaped` in `compiler-watch.ts`) as it closes; until then the defunct
 // children pile up, one per closed world, which holds pids and no memory.
 import type { ChildProcess } from "node:child_process";
 import { channel, subscribe, unsubscribe } from "node:diagnostics_channel";
@@ -77,11 +77,11 @@ import type {
   Type,
 } from "@typescript/native/sync";
 import { API, all, isRemoteNode, SymbolFlags } from "@typescript/native/sync";
-import { isLibrarySource, packageNameOf } from "../brand-names/index.ts";
-import { spawnedChild } from "../floor/process/proc.ts";
-import { editorLineOf } from "../floor/typescript/editor-lines.ts";
-import { moduleSpecifiers } from "../floor/typescript/import-graph.ts";
-import { workspacePackageRoots } from "../package-effects/index.ts";
+import { isLibrarySource, packageNameOf } from "../../brand-names/index.ts";
+import { spawnedChild } from "../../floor/process/proc.ts";
+import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
+import { moduleSpecifiers } from "../../floor/typescript/import-graph.ts";
+import { workspacePackageRoots } from "../../package-effects/index.ts";
 import type { Site } from "./classify.ts";
 import { bridgedConfigText, MERGED_CONFIG, mergedConfigText, WorldConfigs } from "./worlds.ts";
 

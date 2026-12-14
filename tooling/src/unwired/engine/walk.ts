@@ -1,8 +1,8 @@
 // The walks the build and the lenses share: a lens or a build fact that needs nodes takes them as a visitor on one walk
 // of each file, never on a walk of its own.
 import type { Node, SourceFile } from "@typescript/native/ast";
-import type { NativeWorld } from "../native.ts";
-import { eachDescendant } from "../native.ts";
+import type { NativeWorld } from "./native.ts";
+import { eachDescendant } from "./native.ts";
 
 /** A lens's share of the one walk of each merged-program file: pure Node, no compiler call. `enter` is called once per
  *  file, in the program's order, and returns the callback for every node below that file's root (parents before

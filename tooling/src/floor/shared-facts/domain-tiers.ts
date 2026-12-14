@@ -8,7 +8,7 @@
 // - The entities tier is banded: regex and world-info sit below character and preset, so codec edges inside the tier
 //   are judged.
 // - `enforced` turns a tier's dependency-cruiser rules from report-only into errors. Set it only when the compose census
-//   (`tooling/src/unwired/graph/compose-edges.ts`) reads zero refused edges for the tier; never list a known violation.
+//   (`tooling/src/unwired/scans/shapes/compose-edges.ts`) reads zero refused edges for the tier; never list a known violation.
 // - The rules read the server ports tier: `ports/<folder>.ts` holds the ops a folder provides, which only a higher rank
 //   may import; `ports/<folder>.needs.ts` holds the ports a folder declares for others to fill, which any rank may.
 // - A domain folder no row places is `unplaced`: the census reports its edges, and once any tier is enforced the

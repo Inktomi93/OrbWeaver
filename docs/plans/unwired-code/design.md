@@ -42,7 +42,7 @@ Each scan ships fixtures for a found case and a false-positive control. Each del
 
 ## Deleted keys
 
-A deleted tRPC input key strips silently under `z.object`. A sweep of every landed deletion found no live sender of a deleted key. `pnpm unwired` removed-keys now fails a deletion branch when the key resolver places a client, plugin or e2e write on the shape the key was removed from, or finds the key in a loose object handed to one of our tRPC procedures or own routes. A destination is a resolved callee. It is a tRPC verb the tRPC packages declare, or a TanStack mutation built from a procedure's `mutationOptions()`. It is also a platform request that carries a body, `fetch` or `sendBeacon`, to a URL on our own origin; the URL folds through the graph's URL reader, `tooling/src/unwired/graph/urls.ts`. A same-named field of another shape passes, and a site the resolver cannot place, including a body sent outside the repo, is listed as unresolved. The key resolver runs on the graph session's merged program. A receiver file that program does not load is searched as text and listed as unresolved. The check runs only on a clean checkout of the head.
+A deleted tRPC input key strips silently under `z.object`. A sweep of every landed deletion found no live sender of a deleted key. `pnpm unwired` removed-keys now fails a deletion branch when the key resolver places a client, plugin or e2e write on the shape the key was removed from, or finds the key in a loose object handed to one of our tRPC procedures or own routes. A destination is a resolved callee. It is a tRPC verb the tRPC packages declare, or a TanStack mutation built from a procedure's `mutationOptions()`. It is also a platform request that carries a body, `fetch` or `sendBeacon`, to a URL on our own origin; the URL folds through the graph's URL reader, `tooling/src/unwired/engine/urls.ts`. A same-named field of another shape passes, and a site the resolver cannot place, including a body sent outside the repo, is listed as unresolved. The key resolver runs on the graph session's merged program. A receiver file that program does not load is searched as text and listed as unresolved. The check runs only on a clean checkout of the head.
 
 Scan tables are not committed, because `reports/` is gitignored. Each scan writes its report under `reports/unwired/`. `removed-keys` prints its table, and a landing saves it as `reports/unwired/removed-keys.txt`. An item that lands on a table names that path and the file's SHA-256 content hash in its Evidence.
 
@@ -52,11 +52,11 @@ A component handed on through a dynamic import's namespace, as `lazy(() => impor
 
 ## One engine
 
-tooling/src/unwired/graph/ is the one core (D357). Every verb is a query over one graph build of the merged program, and the ports census is the one unwired module on TypeScript 6. The optional-pair inventory the brand-flow report lists is a graph query too (tooling/src/unwired/graph/optional-pairs.ts). Its fields are the graph's optional member declarations and its writes are the graph's role sites. Production there is product source plus the plugin author and SDK sources the author programs hold. The graph does not walk a bundle, so the query reads a bundle's constructions itself, and a bundle that sets both fields cancels a pair.
+tooling/src/unwired/engine/ is the one core (D357). Every verb is a query over one graph build of the merged program, and the ports census is the one unwired module on TypeScript 6. The optional-pair inventory the brand-flow report lists is a graph query too (tooling/src/unwired/scans/optional-pairs/optional-pairs.ts). Its fields are the graph's optional member declarations and its writes are the graph's role sites. Production there is product source plus the plugin author and SDK sources the author programs hold. The graph does not walk a bundle, so the query reads a bundle's constructions itself, and a bundle that sets both fields cancels a pair.
 
 ## One pass for the member scan
 
-`pnpm unwired all --lenses=scan` is a query over the reference graph (D357): the graph's member rows whose member is callable, a method or a member whose type has a call signature, in tooling/src/unwired/graph/members.ts. A row is test-only when production never reads it and a site outside the product reads or calls it; a site outside the product that only writes it, such as a test fake, makes no row test-only. The graph is the only engine.
+`pnpm unwired all --lenses=scan` is a query over the reference graph (D357): the graph's member rows whose member is callable, a method or a member whose type has a call signature, in tooling/src/unwired/scans/scan/members.ts. A row is test-only when production never reads it and a site outside the product reads or calls it; a site outside the product that only writes it, such as a test fake, makes no row test-only. The graph is the only engine.
 
 The graph counts two uses no name shows:
 
@@ -69,7 +69,7 @@ The fields scan's limits live in docs/law/unwired-fields-scan.md, and its member
 
 ## Limits of the unions scan
 
-`UNION_LIMITS` in `tooling/src/unwired/graph/unions.ts` is the one list. These classes stay reported, so judge them by hand:
+`UNION_LIMITS` in `tooling/src/unwired/scans/unions/unions.ts` is the one list. These classes stay reported, so judge them by hand:
 
 - A tuple only a file outside every package world enumerates, such as `packages/ui/tokens.build.ts`. Adding those files to a world raises the run past the memory bar.
 - A value typed by one tuple that production hands into another tuple's slot. The tuples are separate vocabularies.
@@ -84,7 +84,7 @@ A tuple a lib key selection names is a key list: `Pick<T, K>`, `Omit<T, K>`, `Ex
 
 ## Key resolver
 
-The `Resolver` in `tooling/src/unwired/graph/resolve.ts` is the one place that maps a property read or a string key to the members it names. `Resolver.keys` places a name or key in the tree, and `Resolver.named` names the members of a holder type. Every scan that asks "which member does this key reach" calls one of them, and none keeps its own name match. The same class turns a symbol into its declarations, so a placed key carries its members' declarations in the tree.
+The `Resolver` in `tooling/src/unwired/engine/resolve.ts` is the one place that maps a property read or a string key to the members it names. `Resolver.keys` places a name or key in the tree, and `Resolver.named` names the members of a holder type. Every scan that asks "which member does this key reach" calls one of them, and none keeps its own name match. The same class turns a symbol into its declarations, so a placed key carries its members' declarations in the tree.
 
 It tries these steps in order, and a later step sees only what earlier steps left:
 
@@ -113,9 +113,9 @@ A key it cannot place is `unresolved` and reports in its own list. A key that la
 
 ## Columns nothing reads or writes
 
-`pnpm unwired all --lenses=columns` (`tooling/src/unwired/graph/columns.ts`) queries the reference graph for each drizzle column in `packages/db/src/schema/`. It reports a column production never reads, never writes, or neither.
+`pnpm unwired all --lenses=columns` (`tooling/src/unwired/scans/columns/columns.ts`) queries the reference graph for each drizzle column in `packages/db/src/schema/`. It reports a column production never reads, never writes, or neither.
 
-- A select with no column list reads every column only when production reads the row by member. A whole row handed to a declared shape carries its columns, so a read of that shape's member reads the column. The column's writes do not fill the shape. `tooling/src/unwired/drizzle-rows.ts` places a row member on its column, and a mapped type over a row, such as `Omit` or `Pick`, reaches the same column.
+- A select with no column list reads every column only when production reads the row by member. A whole row handed to a declared shape carries its columns, so a read of that shape's member reads the column. The column's writes do not fill the shape. `tooling/src/unwired/engine/drizzle-rows.ts` places a row member on its column, and a mapped type over a row, such as `Omit` or `Pick`, reaches the same column.
 - Migrations, the baseline and the schema files are neither a read nor a write. The schema directory is the graph session's declaring home: a site in it gives a column it declares no role.
 - A column picked by name into a log, a debug route or a bug bundle counts as read. A column that only rides a whole-row dump does not.
 - An export that carries a column to a file counts as a read, a whole row serialized into a file included. The import that fills it counts as a write.
@@ -127,7 +127,7 @@ A key it cannot place is `unresolved` and reports in its own list. A key that la
 
 ## Error codes nothing throws or handles
 
-The `codes` scan of `pnpm unwired all` lists each error and refusal code from the closed code vocabularies in `packages/contracts` with its throw sites, its wire crossing and its client handlers. `CODE_LIMITS` in `tooling/src/unwired/graph/codes.ts` is the one list of what it cannot see.
+The `codes` scan of `pnpm unwired all` lists each error and refusal code from the closed code vocabularies in `packages/contracts` with its throw sites, its wire crossing and its client handlers. `CODE_LIMITS` in `tooling/src/unwired/scans/codes/codes.ts` is the one list of what it cannot see.
 
 - A vocabulary holds codes when production hands a member to the code parameter that `domainReason` in `packages/server/src/transport/trpc/error-mapping.ts` reads, or when a refusal field of a tRPC answer or an HTTP route's JSON body is typed by it.
 - A member is thrown when the code parameter's value comes from it. A helper argument counts only when it names one parameter, so `tag(code, level)` makes neither a code.
@@ -159,7 +159,7 @@ The `codes` scan of `pnpm unwired all` lists each error and refusal code from th
 - Sizing a part assumes the `shared` profile's worker caps in `tooling/concurrency-profile.json`. `ORB_DEDICATED_BOX=1` raises them, and the sizing no longer holds.
 - `--merge` refuses a record whose HEAD or working tree differs from the current tree. A list merged from two trees names code that one of them lacks. The tree leaves out the run folder and every report the command wrote.
 - A suite that ends with a crash exit, a signal or timeout, or no coverage written is recorded incomplete. No command merges an incomplete record. A test failure is a verdict, and its coverage merges.
-- Each unexecuted function and branch case carries a kind from `UNEXECUTED_KINDS` in tooling/src/unwired/coverage-kinds.ts: a branch behind a setting, a fallback, an event handler, or other. The kind is a heuristic over the source text at the entry's position. It sorts the list and proves nothing.
+- Each unexecuted function and branch case carries a kind from `UNEXECUTED_KINDS` in tooling/src/unwired/coverage/kinds.ts: a branch behind a setting, a fallback, an event handler, or other. The kind is a heuristic over the source text at the entry's position. It sorts the list and proves nothing.
 - `--files=<prefix>` narrows the run to one area, as the graph verbs read the flag. The Node suite covers only files under the prefix, and the report lists only them.
 - A Node case that bounds its own time can fail under V8 instrumentation. That failure is no test verdict, and its coverage merges.
 - A branch no run executes is judged like a finding: write a test that runs it through production, close it with a type, or delete it.

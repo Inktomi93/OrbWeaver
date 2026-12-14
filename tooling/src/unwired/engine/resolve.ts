@@ -28,7 +28,7 @@
 // - A `typeof X` key is X's own literal; an interface's key set is its heritage clause's; a generic holder spelled as a
 //   union with null binds through its reference arm; a member none of ours declares has the value its holder's
 //   spelling gives it (`names.held` over `Readonly<Record<…, Names>>` keys by Names).
-// - A Drizzle row member is placed on its column through the table the checker ties its row type to (../drizzle-rows.ts).
+// - A Drizzle row member is placed on its column through the table the checker ties its row type to (./drizzle-rows.ts).
 import type {
   CallExpression,
   Expression,
@@ -110,26 +110,10 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, NodeHandle, Signature, Type } from "@typescript/native/sync";
 import { all, ObjectFlags, SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import type { Site } from "../classify.ts";
-import type { RowTable } from "../drizzle-rows.ts";
-import { rowTables, rowTablesOf } from "../drizzle-rows.ts";
-import type { NativeWorld, PropertyName } from "../native.ts";
-import {
-  aliasTarget,
-  childrenOf,
-  constituents,
-  hasFlag,
-  isNamedMember,
-  isPlatform,
-  isPropertyName,
-  propertiesNamed,
-  propertyNamed,
-  resolvedSymbol,
-  slotProperties,
-  walkNodes,
-  walkTree,
-} from "../native.ts";
+import type { Site } from "./classify.ts";
 import type { DeclKey } from "./decl-key.ts";
+import type { RowTable } from "./drizzle-rows.ts";
+import { rowTables, rowTablesOf } from "./drizzle-rows.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
   ARRAY_TYPES,
@@ -147,6 +131,22 @@ import {
   ZOD_INFERS,
   ZOD_PACKAGE,
 } from "./library-names.ts";
+import type { NativeWorld, PropertyName } from "./native.ts";
+import {
+  aliasTarget,
+  childrenOf,
+  constituents,
+  hasFlag,
+  isNamedMember,
+  isPlatform,
+  isPropertyName,
+  propertiesNamed,
+  propertyNamed,
+  resolvedSymbol,
+  slotProperties,
+  walkNodes,
+  walkTree,
+} from "./native.ts";
 import type { SyntaxRole } from "./roles.ts";
 
 /** A walk's answer: the declarations it found, the level that found them, and how it ended. */

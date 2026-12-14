@@ -31,7 +31,7 @@ import {
 } from "@typescript/native/ast";
 import type { RetainedSourceFile } from "@typescript/native/sync";
 import { z } from "zod";
-import { editorLineOf } from "../floor/typescript/editor-lines.ts";
+import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { WorldFiles } from "./native.ts";
 import { childrenOf, NativeWorld, walkNodes } from "./native.ts";
 import { isProductSource } from "./worlds.ts";

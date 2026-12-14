@@ -15,7 +15,7 @@
 // - An error inside an import or export declaration only names the candidate, so a delete removes or rewrites that
 //   site with it: a binding. An excess-property error is the object literal that writes the member, and any other error
 //   inside that literal member (a method parameter that lost its contextual type) is part of the same write. An error
-//   at a target the graph's roles judge stored into and not read (`=`, a discarded `+=` or bump, ./roles.ts) is a
+//   at a target the graph's roles judge stored into and not read (`=`, a discarded `+=` or bump, ../engine/roles.ts) is a
 //   write too, and so is an error at an object literal's property name, at the name a declaration binds one to, or at a
 //   literal that spells the member's key, such as a literal whose union arm lost its discriminant. A write into the
 //   literal an annotated declaration binds undoes the narrowing its union type took from that literal, so an error at a
@@ -40,12 +40,12 @@
 // - tsc's own unused verdict, a reportsUnnecessary diagnostic at the candidate's name in the base program, is recorded
 //   beside each trial and never decides it.
 // - A compile-clean candidate is confirmed-literal when a hit of its name outside its own sites, in product source, snap
-//   or loaded product data, names its own declaration, through the fields literal stage's own judge (../literal-hits.ts):
+//   or loaded product data, names its own declaration, through the fields literal stage's own judge (../engine/literal-hits.ts):
 //   the checker resolves it there, or it is a read or a data key off a value whose type carries the member. A hit in a
 //   test, the rest of the tooling or a config only annotates, and a code hit the checker resolves to another declaration
 //   of the name is no hit. A name is searched by the text it is read by (a computed member by its key's value, a quoted
 //   key by its text); a private name is never searched, and a name that spans lines keeps confirmed with a note.
-// - Snap drives the real app as its user does (D357, ./state.ts productReader), so a compile error and a literal hit
+// - Snap drives the real app as its user does (D357, ../engine/state.ts productReader), so a compile error and a literal hit
 //   under snap both count as a product read, in the trial and in the control.
 // - A delete cannot see a read that reaches the member through another type's declaration of its name (BLIND_SHAPES). A
 //   member candidate that compiles clean or stays named-only is `blind`, with each such declaration listed, when a
@@ -106,29 +106,33 @@ import type { APIRequestGenerator, Diagnostic, NodeHandle, ProjectId } from "@ty
 import { editorLineOf, readEditorText } from "../../floor/typescript/editor-lines.ts";
 import type { AddedError, Splice } from "../../floor/typescript/import-graph.ts";
 import { addedErrors, ImportGraph, spliced } from "../../floor/typescript/import-graph.ts";
-import { tableCalls } from "../drizzle-rows.ts";
-import type { Verdict } from "../field-sort.ts";
-import type { LiteralEvidence, LiteralSearch } from "../literal-hits.ts";
-import { isLiteralName, ownSiteKey, rowsEvidence, searchedWord, searchLiterals } from "../literal-hits.ts";
-import type { NativeWorld } from "../native.ts";
-import { aliasTarget, childrenOf, declarationKeys, hasFlag, nameAt, TRIAL_STEPS, walkNodes } from "../native.ts";
-import type { Analysis, Bucket, Finding } from "./analyse.ts";
-import { BUCKETS, MEMBER_BUCKETS } from "./analyse.ts";
-import type { Graph } from "./build.ts";
-import type { DeclKey } from "./decl-key.ts";
-import { declKeyParts } from "./decl-key.ts";
-import { nodeAt } from "./declared.ts";
-import { judgeMembers, NO_RULINGS, verdictsByDecl } from "./judge.ts";
-import type { LibraryNames } from "./library-names.ts";
-import { libraryNames } from "./library-names.ts";
-import { allOf, Resolver } from "./resolve.ts";
-import { READS, referenceRoles } from "./roles.ts";
-import type { GraphKey } from "./sites.ts";
-import { declarationNameOf, handedToColumn, isDeclKey } from "./sites.ts";
-import { productReader } from "./state.ts";
+import type { Analysis, Bucket, Finding } from "../engine/analyse.ts";
+import { analyse, BUCKETS, MEMBER_BUCKETS } from "../engine/analyse.ts";
+import type { Graph } from "../engine/build.ts";
+import type { DeclKey } from "../engine/decl-key.ts";
+import { declKeyParts } from "../engine/decl-key.ts";
+import { nodeAt } from "../engine/declared.ts";
+import { tableCalls } from "../engine/drizzle-rows.ts";
+import type { Verdict } from "../engine/field-sort.ts";
+import type { LibraryNames } from "../engine/library-names.ts";
+import { libraryNames } from "../engine/library-names.ts";
+import type { LiteralEvidence, LiteralSearch } from "../engine/literal-hits.ts";
+import { isLiteralName, ownSiteKey, rowsEvidence, searchedWord, searchLiterals } from "../engine/literal-hits.ts";
+import type { NativeWorld } from "../engine/native.ts";
+import { aliasTarget, childrenOf, declarationKeys, hasFlag, nameAt, TRIAL_STEPS, walkNodes } from "../engine/native.ts";
+import type { GraphLog, GraphOptions } from "../engine/options.ts";
+import { FRESH_BUILD } from "../engine/options.ts";
+import { allOf, Resolver } from "../engine/resolve.ts";
+import { READS, referenceRoles } from "../engine/roles.ts";
+import type { WithSession } from "../engine/session.ts";
+import { MEMBER_SITES, NO_SITES, session } from "../engine/session.ts";
+import type { GraphKey } from "../engine/sites.ts";
+import { declarationNameOf, handedToColumn, isDeclKey } from "../engine/sites.ts";
+import { productReader } from "../engine/state.ts";
+import { DOM_BUILD } from "../scans/dom/dom.ts";
+import { judgeMembers, NO_RULINGS, verdictsByDecl } from "../scans/scan/judge.ts";
 import type { FindingReferences } from "./verify.ts";
 import { evenSample, referencesOf } from "./verify.ts";
-
 /** The buckets whose findings name a declaration a delete can remove. */
 export const TRIAL_BUCKETS = [
   "dead",
@@ -1499,8 +1503,8 @@ function declarationAt(source: SourceFile, diagnostic: Diagnostic): Node | undef
 // own sites (the occurrences find-references gave) left out as the fields literal stage leaves them out, and a hit
 // that can be a read makes it confirmed-literal. The same search finds the reads of a member's name that sit on another
 // type's declaration of it (blindReads), for a member candidate that compiled clean or stayed named-only.
-function literalPass(root: string, session: Trials, compiled: readonly Compiled[]): { readonly trials: readonly Trial[]; readonly files: number | null } {
-  const { world } = session;
+function literalPass(root: string, trials: Trials, compiled: readonly Compiled[]): { readonly trials: readonly Trial[]; readonly files: number | null } {
+  const { world } = trials;
   const searchable = compiled.flatMap(({ trial, references, bucket, key }) => {
     const clean = trial.verdict === "confirmed";
     const member = MEMBER_BUCKETS.some((memberBucket) => memberBucket === bucket) && key !== null && isDeclKey(key);
@@ -1540,7 +1544,7 @@ function literalPass(root: string, session: Trials, compiled: readonly Compiled[
   const blind =
     search === null
       ? new Map<Trial, readonly BlindRead[]>()
-      : session.blindReads(
+      : trials.blindReads(
           search,
           asked.flatMap(({ trial, key, word }) => (key === null ? [] : [{ trial, key, word }])),
         );
@@ -1614,11 +1618,11 @@ const exportSitesOf = (occurrences: readonly Node[]): readonly Node[] =>
 const siteOf = (world: NativeWorld, node: Node): string =>
   `${world.fileOfSource(node.getSourceFile())}:${String(editorLineOf(node.getSourceFile(), node.getStart(node.getSourceFile())))}`;
 
-/** Run the delete trial over every finding of the named buckets, or an even sample of `limit` of them, then the
- *  unused-diagnostics control when `control` asks; `verdicts` keeps only the member findings the judge sorted to one of
- *  them (the sort needs a graph built with member sites); `ledger` keeps each trial as its group lands and supplies the
- *  ones an earlier run kept. */
-export function runTrials(
+// Run the delete trial over every finding of the named buckets, or an even sample of `limit` of them, then the
+// unused-diagnostics control when `control` asks; `verdicts` keeps only the member findings the judge sorted to one of
+// them (the sort needs a graph built with member sites); `ledger` keeps each trial as its group lands and supplies the
+// ones an earlier run kept.
+function runTrials(
   graph: Graph,
   world: NativeWorld,
   run: {
@@ -1686,4 +1690,41 @@ export function runTrials(
     reach: trials.reach,
     phases: phases.report(),
   };
+}
+
+/** Build and analyse the graph, then delete each finding of the named buckets in a throwaway snapshot, and with
+ *  `control` run the unused-diagnostics control (../questions/trial.ts); `limit` takes an even sample of the findings instead of
+ *  all of them, `verdicts` keeps only the member findings the judge sorted to one of them (the build then keeps member
+ *  sites, which the sort reads) and `ledger` keeps each trial as it lands and skips the ones an earlier run kept. */
+export function trialGraph(
+  root: string,
+  ask: {
+    readonly buckets: readonly TrialBucket[];
+    readonly limit: number | null;
+    readonly verdicts?: readonly Verdict[];
+    readonly ledger?: TrialLedger;
+    /** Run the unused-diagnostics control beside the trials. */
+    readonly control?: boolean;
+  },
+  log: GraphLog,
+  options: GraphOptions = FRESH_BUILD,
+): Promise<WithSession<TrialReport>> {
+  const verdicts = ask.verdicts ?? [];
+  return session(root, log, { options, ...(verdicts.length === 0 ? NO_SITES : MEMBER_SITES), hooks: DOM_BUILD }, (work) => {
+    const analysis = work.time("analyse", () => analyse(work.graph));
+    return runTrials(
+      work.graph,
+      work.world(),
+      {
+        root,
+        analysis,
+        buckets: ask.buckets,
+        limit: ask.limit,
+        verdicts,
+        control: ask.control === true,
+        ...(ask.ledger === undefined ? {} : { ledger: ask.ledger }),
+      },
+      log,
+    );
+  });
 }

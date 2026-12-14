@@ -18,13 +18,13 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
-import type { CandidatesToCss } from "../../eslint/index.ts";
-import { customPropertyUses, declaredInCss, PROPERTY_READ } from "../../floor/shared-facts/custom-properties.ts";
-import { settleRoles } from "./analyse.ts";
-import type { Graph } from "./build.ts";
-import type { DeclKey } from "./decl-key.ts";
-import { READS } from "./roles.ts";
-import { NOT_SOURCE, SHEETS } from "./selectors.ts";
+import type { CandidatesToCss } from "../../../eslint/index.ts";
+import { customPropertyUses, declaredInCss, PROPERTY_READ } from "../../../floor/shared-facts/custom-properties.ts";
+import { settleRoles } from "../../engine/analyse.ts";
+import type { Graph } from "../../engine/build.ts";
+import type { DeclKey } from "../../engine/decl-key.ts";
+import { READS } from "../../engine/roles.ts";
+import { NOT_SOURCE, SHEETS } from "../../engine/selectors.ts";
 
 /** The custom-property buckets, in report order. */
 export const CSS_BUCKETS = ["css-property-unread", "css-property-named-in-script-only", "css-property-owner-css-only"] as const;

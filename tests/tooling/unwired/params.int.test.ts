@@ -3,7 +3,7 @@
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 
 import type { ParamsReport } from "../../../tooling/src/unwired/index.ts";
-import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger/ledger.ts";
 import { graphTree, JSX_NAMESPACE, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, lensReport, plantedKnip, plantJudged, WORLD } from "./_planted.ts";
 
 const scanParams = (root: string, ledger: Ledger = []): Promise<ParamsReport> => lensReport("params", root, ledger);

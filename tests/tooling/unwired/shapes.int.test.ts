@@ -5,8 +5,8 @@
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { ShapesReport } from "../../../tooling/src/unwired/index.ts";
 
-import type { Ledger } from "../../../tooling/src/unwired/ledger.ts";
-import { distinctKey } from "../../../tooling/src/unwired/ledger.ts";
+import type { Ledger } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { distinctKey } from "../../../tooling/src/unwired/ledger/ledger.ts";
 import { cover, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, lensReport, plantJudged, WORLD } from "./_planted.ts";
 
 // The shapes scan over a planted graph tree: one solution, one world over every planted package's source.

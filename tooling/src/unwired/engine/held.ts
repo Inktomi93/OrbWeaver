@@ -1,4 +1,4 @@
-// The texts a string expression can take, followed through the checker for the DOM-hook pass (./dom.ts). A value is
+// The texts a string expression can take, followed through the checker for the DOM-hook pass (../scans/dom/dom.ts). A value is
 // asked for at a path (an element of a list, an index of a tuple, a property of an object, a value of a Map), so a name
 // held deep in a table is reached through the code that builds the table:
 //
@@ -49,15 +49,15 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, APIRequestGeneratorYield, Symbol as NativeSymbol } from "@typescript/native/sync";
-import type { FunctionLike, NativeWorld } from "../native.ts";
-import { isFunctionLike, nodeKey, resolvedSymbol, returnsOf, sameNode } from "../native.ts";
 import type { Library, LibraryNames } from "./library-names.ts";
 import { ELEMENT_CALLBACKS, IN_PAGE, libraryNames, MAP, OBJECT, PLATFORM, PLAYWRIGHT_CORE } from "./library-names.ts";
+import type { FunctionLike, NativeWorld } from "./native.ts";
+import { isFunctionLike, nodeKey, resolvedSymbol, returnsOf, sameNode } from "./native.ts";
 import { literalValues } from "./state.ts";
 
 /** A text a string expression can take: one name; a head, `open`, when a span past it is wide; or a template whose
  *  spans each hold a finite list, `parts`, whose names are every pick of one alternative per part. A template is never
- *  multiplied out: its names are as many as the product of its lists, so ./patterns.ts matches it part by part. */
+ *  multiplied out: its names are as many as the product of its lists, so ../scans/dom/patterns.ts matches it part by part. */
 export interface Text {
   readonly text: string;
   readonly open: boolean;

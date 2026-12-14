@@ -1,4 +1,4 @@
-// The DOM-hook pass (tooling/src/unwired/graph/dom.ts header): a sheet selector nothing writes, a data-* attribute
+// The DOM-hook pass (tooling/src/unwired/scans/dom/dom.ts header): a sheet selector nothing writes, a data-* attribute
 // nothing reads and a test id no lookup names are reported; a name held in a constant, a table, a list or a parameter is
 // followed through the checker to the attribute site it reaches; sealed, dependency-spelled and owner-published names are
 // not dead; a snap read counts as the product's, a read in tests or other tooling only annotates a product hook, save a
@@ -8,8 +8,8 @@
 import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import { OWNER_CSS_SURFACE } from "../../../tooling/src/unwired/graph/css.ts";
 import type { DomReport, Unresolved } from "../../../tooling/src/unwired/index.ts";
+import { OWNER_CSS_SURFACE } from "../../../tooling/src/unwired/scans/css/css.ts";
 
 import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, lensRun, WORLD } from "./_planted.ts";
 

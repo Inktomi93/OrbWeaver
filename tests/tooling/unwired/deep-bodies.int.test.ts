@@ -3,7 +3,7 @@
 // the graph build's own, walks it on an explicit stack, so such a body is read like any other.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { isFunctionDeclaration } from "@typescript/native/ast";
-import { eachDescendant, NativeWorld, returnsOf } from "../../../tooling/src/unwired/native.ts";
+import { eachDescendant, NativeWorld, returnsOf } from "../../../tooling/src/unwired/engine/native.ts";
 import { GRAPH_SOURCE, graphScan, LIB, labelsIn, WORLD } from "./_planted.ts";
 
 // Far past the depth Node's default stack walks recursively, at several frames per level.

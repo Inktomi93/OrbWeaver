@@ -9,9 +9,9 @@ import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import process from "node:process";
 import { expect, test } from "@orb/testkit/tooling";
-import { CompilerWatch } from "../../../tooling/src/unwired/graph/compiler-watch.ts";
-import type { CompilerEnding, CompilerStart } from "../../../tooling/src/unwired/native.ts";
-import { COMPILER_CHANNEL, COMPILER_ENDING_CHANNEL } from "../../../tooling/src/unwired/native.ts";
+import { CompilerWatch } from "../../../tooling/src/unwired/engine/compiler-watch.ts";
+import type { CompilerEnding, CompilerStart } from "../../../tooling/src/unwired/engine/native.ts";
+import { COMPILER_CHANNEL, COMPILER_ENDING_CHANNEL } from "../../../tooling/src/unwired/engine/native.ts";
 
 const CONFIG = "packages/a/tsconfig.json";
 const STEP = "work";

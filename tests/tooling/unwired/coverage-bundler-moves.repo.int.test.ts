@@ -11,9 +11,9 @@ import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { transformWithOxc } from "vite";
 import { z } from "zod";
 import { COVERAGE_DIR_ENV, COVERAGE_LAYOUT, flattenHits, sourceFileName } from "../../../tooling/src/floor/testing/coverage-collection.ts";
-import { convertBrowserRun, istanbulOf } from "../../../tooling/src/unwired/coverage-convert.ts";
-import type { IstanbulMap } from "../../../tooling/src/unwired/coverage-merge.ts";
-import { mergeCoverage } from "../../../tooling/src/unwired/coverage-merge.ts";
+import { convertBrowserRun, istanbulOf } from "../../../tooling/src/unwired/coverage/convert.ts";
+import type { IstanbulMap } from "../../../tooling/src/unwired/coverage/merge.ts";
+import { mergeCoverage } from "../../../tooling/src/unwired/coverage/merge.ts";
 
 const CHUNK = "main.js";
 const URL_OF_CHUNK = "http://127.0.0.1/assets/main.js";

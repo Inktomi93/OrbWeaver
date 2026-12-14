@@ -3,7 +3,7 @@
 // that tells the leg what to do first.
 import { relative } from "node:path";
 import ts from "typescript";
-import type { LibrarySources, PortMember } from "../eslint/index.ts";
+import type { LibrarySources, PortMember } from "../../eslint/index.ts";
 import {
   aliasOf,
   effectiveMember,
@@ -16,11 +16,11 @@ import {
   rankOfSource,
   rootAlias,
   rulingKeysOf,
-} from "../eslint/index.ts";
+} from "../../eslint/index.ts";
 import type { Door, ImportGraph, LoadedWorld } from "./doors.ts";
 import { areaOf, doorsOf, exportNameOf, exportsOtherAs, lowerHome, relativeSpecifier } from "./doors.ts";
-import type { Indexed, Pair, PlannedTarget, PortTarget, TargetExport, TargetImport, TargetKind } from "./port-targets.ts";
-import { conceptOf, crossDomainKind, crossDomainNote, legOf, lineOf, placementOfKey } from "./port-targets.ts";
+import type { Indexed, Pair, PlannedTarget, PortTarget, TargetExport, TargetImport, TargetKind } from "./targets.ts";
+import { conceptOf, crossDomainKind, crossDomainNote, legOf, lineOf, placementOfKey } from "./targets.ts";
 
 export interface PlanContext {
   readonly world: LoadedWorld;

@@ -44,13 +44,13 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
-import { isDbSchemaFile } from "../../floor/shared-facts/source-globs.ts";
-import type { NativeWorld } from "../native.ts";
-import { eachDescendant, hasFlag, lineOf, sameNode } from "../native.ts";
-import { isProduction } from "../worlds.ts";
+import { isDbSchemaFile } from "../../../floor/shared-facts/source-globs.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { eachDescendant, hasFlag, lineOf, sameNode } from "../../engine/native.ts";
+import { allOf, symbolsAtOf } from "../../engine/resolve.ts";
+import { isProduction } from "../../engine/worlds.ts";
 import type { Consumers, Destination, FunctionHome, Home, Placed } from "./function-destinations.ts";
 import { belowDoor, destinationOf } from "./function-destinations.ts";
-import { allOf, symbolsAtOf } from "./resolve.ts";
 
 const CONTRACTS = "packages/contracts/src/";
 // The column builder option a db enum column names its member tuple by.

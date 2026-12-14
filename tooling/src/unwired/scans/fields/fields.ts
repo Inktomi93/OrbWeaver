@@ -1,4 +1,4 @@
-// `pnpm unwired all --lenses=fields`: the graph's member rows (./judge.ts) as the dead-data report. A member production writes and
+// `pnpm unwired all --lenses=fields`: the graph's member rows (../scan/judge.ts) as the dead-data report. A member production writes and
 // never reads, reads and never writes (an optional member always at its default), or never names at all, with the
 // rows a ruling, an acknowledgement or an outside receiver sorts out of review work. The rows are the member scan's
 // own, so a fields row and a graph row of one key always agree.
@@ -8,14 +8,15 @@
 // - A lost read (state.ts lostCauses) credits no row by its name. A product read off an `any` receiver that spells a
 //   reported row's member, where the row has no read, is listed in `unresolved` for judgement. A write through `any`
 //   is recorded nowhere, so a never-written row lists no candidate writer.
-import type { SendDestination } from "../boundaries.ts";
-import type { DeliberateMark } from "../ledger.ts";
-import { isProduction } from "../worlds.ts";
-import type { MemberBucket } from "./analyse.ts";
-import { isMember } from "./analyse.ts";
-import type { JudgedMembers, MemberRow } from "./judge.ts";
-import type { GraphFacts, LostSlot } from "./state.ts";
-import { productReader } from "./state.ts";
+
+import type { MemberBucket } from "../../engine/analyse.ts";
+import { isMember } from "../../engine/analyse.ts";
+import type { SendDestination } from "../../engine/boundaries.ts";
+import type { GraphFacts, LostSlot } from "../../engine/state.ts";
+import { productReader } from "../../engine/state.ts";
+import { isProduction } from "../../engine/worlds.ts";
+import type { DeliberateMark } from "../../ledger/ledger.ts";
+import type { JudgedMembers, MemberRow } from "../scan/judge.ts";
 
 const ANY_RECEIVER: LostSlot = "any-receiver";
 
@@ -65,13 +66,13 @@ export interface FieldsReport {
 
 /** What the fields query cannot see or does not fill, printed with every run. */
 const FIELD_LIMITS: readonly string[] = [
-  "Every row is a graph member row (tooling/src/unwired/graph/judge.ts), so the graph's own limits hold: docs/law/unwired-fields-scan.md 'Limits of the fields scan' and the open classes in docs/law/unwired-graph-member-rows.md 'Member row classes'.",
+  "Every row is a graph member row (tooling/src/unwired/scans/scan/judge.ts), so the graph's own limits hold: docs/law/unwired-fields-scan.md 'Limits of the fields scan' and the open classes in docs/law/unwired-graph-member-rows.md 'Member row classes'.",
   "A computed key built from runtime strings or a runtime symbol types as string or symbol, so it reads or writes no named member.",
   "A type-position read (Registry[K] in a type) is no data read unless K can be the entry's key.",
   "A read inside a string (a JSON scenario file, a SQL fragment, a plugin template) is invisible; the literal stage lists such a spelling and moves a dead row to ask.",
   "A send's receiver outside the tree (an HTTP or wire reader, a file reader) is not followed: those rows sort as ask with the destination named. A provider send is received only where a doc names the member (field-sort.ts providerCite).",
   "A row sent only to an observability sink (a log line the checker resolves to the console or a logging library, a callee or receiver declared in the observability home) is observed, not judged. A value that reaches such a sink only through a return or a generic helper's body is unclassified and stays reported.",
-  "A plugin contract member the SDK publishes is received, never judged; the SDK surface is matched by home and member name or by slot path (tooling/src/unwired/plugin-surface.ts).",
+  "A plugin contract member the SDK publishes is received, never judged; the SDK surface is matched by home and member name or by slot path (tooling/src/unwired/engine/plugin-surface.ts).",
   "unresolved lists only product reads off an any receiver (state.ts LOST_SLOTS 'any-receiver'), by name. A lost read in another slot is not listed, and the graph records no lost write, so a never-written row lists no candidate writer. No count of unplaced keys by reason is kept.",
   "No second engine audits a row: the query has no --cross-check and no disagreements list.",
   "The literal stage matches a dead row's searched word as a whole word in every tracked file and cannot tell two members of one name apart; gitignored and generated-but-untracked files are not searched.",

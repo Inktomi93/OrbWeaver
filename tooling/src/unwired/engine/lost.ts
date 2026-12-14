@@ -5,8 +5,8 @@
 // - The slot is read off the checker's own flags on the read's symbol and its receiver, never off printed type text.
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
 import { all, CheckFlags, TypeFlags } from "@typescript/native/sync";
-import type { NativeWorld } from "../native.ts";
-import { constituents, DEFAULT_LIBRARY, hasFlag } from "../native.ts";
+import type { NativeWorld } from "./native.ts";
+import { constituents, DEFAULT_LIBRARY, hasFlag } from "./native.ts";
 import type { GraphFacts, GraphState, LibraryLanding, LostCause, LostKey, LostSlot } from "./state.ts";
 
 /** A lost read whose key no literal union spells. */

@@ -107,27 +107,10 @@ import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, T
 import { all, IndexKind, TypeFlags } from "@typescript/native/sync";
 import type { CastSyntax, OpaquePort } from "../../floor/shared-facts/cast-stand-ins.ts";
 import { isStandIn, opaqueArm, platformGlobal as sharedPlatformGlobal } from "../../floor/shared-facts/cast-stand-ins.ts";
-import { MODEL_READS } from "../boundaries.ts";
-import { rowColumns } from "../drizzle-rows.ts";
-import {
-  constituents,
-  declarationKeys,
-  eachDescendant,
-  hasFlag,
-  isFunctionLike,
-  platformMember,
-  propertyNamed,
-  returnsOf,
-  sameNode,
-  sameTextIn,
-  slotProperties,
-  walkNodes,
-} from "../native.ts";
-import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderReach } from "../open-sends.ts";
-import { assertedDestination, CHASE_STOPPED, identitySlot, joinChases, providerReach, sendChase } from "../open-sends.ts";
-import { isProduction } from "../worlds.ts";
+import { MODEL_READS } from "./boundaries.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
+import { rowColumns } from "./drizzle-rows.ts";
 import type { LibraryNames } from "./library-names.ts";
 import {
   isGlobalScope,
@@ -141,6 +124,22 @@ import {
   ZOD_SAFE_DATA,
   ZOD_SAFE_PARSES,
 } from "./library-names.ts";
+import {
+  constituents,
+  declarationKeys,
+  eachDescendant,
+  hasFlag,
+  isFunctionLike,
+  platformMember,
+  propertyNamed,
+  returnsOf,
+  sameNode,
+  sameTextIn,
+  slotProperties,
+  walkNodes,
+} from "./native.ts";
+import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderReach } from "./open-sends.ts";
+import { assertedDestination, CHASE_STOPPED, identitySlot, joinChases, providerReach, sendChase } from "./open-sends.ts";
 import { tracing } from "./options.ts";
 import { allOf, answer, keyText, symbolsAtOf, typesAtOf, unwrap } from "./resolve.ts";
 import type { FileSites, FlowSite, HandedWhole } from "./sites.ts";
@@ -152,6 +151,7 @@ import { isPrimitive, UNCLASSIFIED } from "./state.ts";
 import type { TraceRequest } from "./values.ts";
 import { TRACE_COUNTS, ValueTracer } from "./values.ts";
 import { Variances } from "./variance.ts";
+import { isProduction } from "./worlds.ts";
 
 // A slot type and the value type that fills it.
 interface TypePair {

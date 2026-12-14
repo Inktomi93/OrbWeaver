@@ -1,12 +1,14 @@
 // The review ledger's own verbs. `review` reads the ledger and the board and builds no graph; `judge` is the one way a
-// person writes a verdict, through ./ledger-judge.ts and ./ledger.ts, so the ledger is never edited by hand.
+// person writes a verdict, through ./judge.ts and ./ledger.ts, so the ledger is never edited by hand.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { EXIT } from "../floor/cli/exit-contract.ts";
-import { UsageError } from "../floor/cli/run-tool.ts";
+import { EXIT } from "../../floor/cli/exit-contract.ts";
+import { UsageError } from "../../floor/cli/run-tool.ts";
+import type { Ruling, Selection } from "./judge.ts";
+import { judgeBatch, judgeRows, parseBatch } from "./judge.ts";
 import type { ReviewState, RowEntry } from "./ledger.ts";
 import {
   isCoverEntry,
@@ -22,8 +24,6 @@ import {
   reviewState,
   writeLedger,
 } from "./ledger.ts";
-import type { Ruling, Selection } from "./ledger-judge.ts";
-import { judgeBatch, judgeRows, parseBatch } from "./ledger-judge.ts";
 
 export const REVIEW_VERB = "review";
 export const JUDGE_VERB = "judge";

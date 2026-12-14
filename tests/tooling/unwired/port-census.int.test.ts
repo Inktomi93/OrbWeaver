@@ -4,8 +4,8 @@
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { PortTarget } from "../../../tooling/src/unwired/index.ts";
-import { distinctKey } from "../../../tooling/src/unwired/ledger.ts";
-import { portCensus } from "../../../tooling/src/unwired/port-census.ts";
+import { distinctKey } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { portCensus } from "../../../tooling/src/unwired/ports/census.ts";
 import { JSX_NAMESPACE, LIB } from "./_planted.ts";
 
 const SERVER = "packages/server/src";

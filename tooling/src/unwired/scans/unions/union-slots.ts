@@ -150,12 +150,12 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, NodeHandle, Signature, Type, TypeParameter, TypeReference } from "@typescript/native/sync";
 import { all, SymbolFlags, TypeFlags } from "@typescript/native/sync";
-import type { Site } from "../classify.ts";
-import type { NativeWorld } from "../native.ts";
-import { childrenOf, constituents, hasFlag, nodeKey, propertyNamed, resolvedSymbol, sameNode, walkNodes, walkTree } from "../native.ts";
-import { meaningOf, unparenType, unwrapExpression } from "./resolve.ts";
-import type { LiteralRole } from "./roles.ts";
-import { productReader } from "./state.ts";
+import type { Site } from "../../engine/classify.ts";
+import type { NativeWorld } from "../../engine/native.ts";
+import { childrenOf, constituents, hasFlag, nodeKey, propertyNamed, resolvedSymbol, sameNode, walkNodes, walkTree } from "../../engine/native.ts";
+import { meaningOf, unparenType, unwrapExpression } from "../../engine/resolve.ts";
+import type { LiteralRole } from "../../engine/roles.ts";
+import { productReader } from "../../engine/state.ts";
 
 /** What a slot's spellings reach: the tuples, as `file:NAME` keys, and the string literal types written on the way,
  *  each site key to its text. A literal type that re-spells a tuple member belongs to the tuple only where the scan

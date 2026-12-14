@@ -1,4 +1,4 @@
-// The contracts function census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/graph/functions.ts header): each exported
+// The contracts function census in `pnpm unwired all --lenses=shapes` (tooling/src/unwired/scans/shapes/functions.ts header): each exported
 // contracts function's consumer packages, server domains and server areas, from find-references over the whole merged
 // program, and the one home the five-home rule gives it. Each planted function below is the control for one rule.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";

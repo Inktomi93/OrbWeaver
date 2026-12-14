@@ -1,5 +1,5 @@
 // What a file declares by name, read from a parse alone: its top-level bindings and the members their own declarations
-// spell. The ledger's covers (ledger-covers.ts) and the comment cite grammar's symbol cites
+// spell. The ledger's covers (covers.ts) and the comment cite grammar's symbol cites
 // (tests/tooling/doc/comment-path-citations.repo.int.test.ts) both judge a name gone by this one reader.
 import type { Declaration, Node, SourceFile } from "@typescript/native/ast";
 import {
@@ -20,7 +20,7 @@ import {
   isTypeReferenceNode,
   isVariableStatement,
 } from "@typescript/native/ast";
-import { walkNodes } from "./native.ts";
+import { walkNodes } from "../engine/native.ts";
 
 /** The top-level declarations of a file, each with the name it binds, as written: an interface, type, class, function,
  *  enum, namespace or variable. */

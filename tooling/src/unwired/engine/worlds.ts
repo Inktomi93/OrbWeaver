@@ -7,7 +7,7 @@ import { globSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { API, ParsedCommandLine } from "@typescript/native/sync";
 import { z } from "zod";
-import { showcaseSourceDirectory } from "../plugin-author-showcase/index.ts";
+import { showcaseSourceDirectory } from "../../plugin-author-showcase/index.ts";
 
 /** The package worlds, which hold every production file. */
 export function packageWorlds(root: string): readonly string[] {

@@ -3,9 +3,9 @@
 import { execFileSync } from "node:child_process";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { loadRoots } from "../../../tooling/src/unwired/graph/roots.ts";
-import { productReader } from "../../../tooling/src/unwired/graph/state.ts";
-import { SHOWCASE_BUNDLES } from "../../../tooling/src/unwired/worlds.ts";
+import { loadRoots } from "../../../tooling/src/unwired/engine/roots.ts";
+import { productReader } from "../../../tooling/src/unwired/engine/state.ts";
+import { SHOWCASE_BUNDLES } from "../../../tooling/src/unwired/engine/worlds.ts";
 
 const DRIZZLE_CONFIG = "packages/db/drizzle.config.ts";
 

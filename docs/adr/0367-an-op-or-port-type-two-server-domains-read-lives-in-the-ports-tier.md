@@ -28,7 +28,7 @@ Constraints that hold the ruling:
 - policy `ports-file-placed-folder` and policy `ports-file-placed-folder-reader` refuse a ports file named for no `DOMAIN_TIERS` folder, and any import of one.
 - One home per shape: declaring the op in the consumer and the params again in the implementer makes two copies of one shape.
 
-The unwired ports census (`tooling/src/unwired/graph/ports.ts`) plans each server-to-server type still in contracts into its ports file.
+The unwired ports census (`tooling/src/unwired/scans/shapes/ports.ts`) plans each server-to-server type still in contracts into its ports file.
 
 ## Consequences
 

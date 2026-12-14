@@ -1,22 +1,22 @@
 // The `pnpm unwired` verbs. `all --lenses=<list>` builds the reference graph over the one merged program once
-// (./graph/scan.ts), or reads it from an `all --dump` with `--from`, and runs each asked lens over that build, each
+// (./scans/all.ts), or reads it from an `all --dump` with `--from`, and runs each asked lens over that build, each
 // writing one report under reports/unwired/, or `--out-dir`, with its judged rows apart; a lens has no verb of its own.
 // `all` takes the build's flags, and `--files` only beside the lenses whose rows it scopes (`FILES_LENSES`).
 // `graph-verify` checks a member bucket against find-references, `graph-query` asks one query of the graph for each
 // name, and `graph-census`, `graph-trial` and `graph-sites --coupled` read the graph too; each takes `--from` to answer
 // from an `all --dump` and build none. A verb that reads no build says why in its usage line. A dump
-// whose build kept fewer role sites than the verb reads is refused (./graph/dump.ts). `graph-worlds-check` proves the
-// merged program against each world's own (./graph/worlds-check.ts) and exits 1 while a merged-program error is
+// whose build kept fewer role sites than the verb reads is refused (./engine/dump.ts). `graph-worlds-check` proves the
+// merged program against each world's own (./questions/worlds-check.ts) and exits 1 while a merged-program error is
 // unexplained. `ports` writes the restated-port targets the derive codemod reads; `removed-keys` resolves
 // every receiver site of a removed contract key over the graph session's merged program and exits 1 while one still
 // sends it; `coverage` runs the test suites with V8 coverage and writes what no run executed
-// (./coverage.ts); `hits` prints every literal hit of a name across the tracked tree, classified by where it sits
-// (./literal-hits.ts); `graph-trial` deletes each finding of the named buckets in a throwaway snapshot
-// (./graph/trial.ts); `graph-census` counts the compiler's references to every product member by the context each
-// sits in and the role the graph gave it (./graph/census.ts); `graph-sites` writes the site plan of
-// each named symbol or `--type` a codemod reads (./graph/site-plan.ts), over the merged program alone unless `--coupled`.
+// (./coverage/coverage.ts); `hits` prints every literal hit of a name across the tracked tree, classified by where it sits
+// (./engine/literal-hits.ts); `graph-trial` deletes each finding of the named buckets in a throwaway snapshot
+// (./questions/trial.ts); `graph-census` counts the compiler's references to every product member by the context each
+// sits in and the role the graph gave it (./questions/census.ts); `graph-sites` writes the site plan of
+// each named symbol or `--type` a codemod reads (./questions/site-plan.ts), over the merged program alone unless `--coupled`.
 //
-// - Every scan splits its rows by the review ledger (./ledger.ts) of the tree it reads. A whole-tree run (no `--files`,
+// - Every scan splits its rows by the review ledger (./ledger/ledger.ts) of the tree it reads. A whole-tree run (no `--files`,
 //   `--from` or `--ablate`) over a tree that holds a ledger records its rows there, and every run at a commit writes its
 //   report under the state directory by commit, outside the repository, so `diff` compares two commits' runs and
 //   `review` prints what is left to judge.
@@ -30,68 +30,72 @@ import { EXIT } from "../floor/cli/exit-contract.ts";
 import { describeThrown, UsageError } from "../floor/cli/run-tool.ts";
 import { execGit, runGit } from "../floor/git/git.ts";
 import { processEnvValue } from "../floor/process/process-env.ts";
-import { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, writeBrandFlow } from "./brand-flow/run.ts";
-import { COVERAGE_USAGE, runCoverage } from "./coverage.ts";
-import type { Verdict as SortVerdict } from "./field-sort.ts";
-import { VERDICTS as SORT_VERDICTS } from "./field-sort.ts";
-import type { WalkScope } from "./files-scope.ts";
-import { inScope, walkScope } from "./files-scope.ts";
-import type { Bucket, Finding as GraphFinding, MemberBucket } from "./graph/analyse.ts";
-import { BUCKETS, MEMBER_BUCKETS } from "./graph/analyse.ts";
-import type { ScopeCensus } from "./graph/back-edges.ts";
-import { BACK_EDGE_BLOCKERS, EDGE_SLOPES } from "./graph/back-edges.ts";
-import { censusText, SITE_CLASSES, shapeLine, TOP_SHAPES } from "./graph/census.ts";
-import type { CodesReport } from "./graph/codes.ts";
-import type { EdgeVerdict } from "./graph/compose-edges.ts";
-import { EDGE_VERDICTS } from "./graph/compose-edges.ts";
-import type { CssBucket, CssReport } from "./graph/css.ts";
-import { CSS_BUCKETS } from "./graph/css.ts";
-import { DOM_BUCKETS } from "./graph/dom.ts";
-import type { DryRunEdit } from "./graph/edit-trial.ts";
-import { readAppliedTree, readDryRun } from "./graph/edit-trial.ts";
-import type { BlockedBy } from "./graph/functions.ts";
-import { BLOCKERS, blockerOf } from "./graph/functions.ts";
-import type { LostBreakdown } from "./graph/lost.ts";
-import type { GraphOptions, ProfileKind } from "./graph/options.ts";
-import { ABLATIONS, FRESH_BUILD, heartbeatMs, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
-import type { PortBlocker } from "./graph/ports.ts";
-import { PORT_BLOCKERS, portBlockerOf } from "./graph/ports.ts";
-import { outsideTable } from "./graph/procedures.ts";
-import { compilerProfileLines, profileLines } from "./graph/profile.ts";
-import type { Origin } from "./graph/provenance.ts";
-import { DEFAULT_CONTEXT, DEFAULT_SWEEP_FILES } from "./graph/provenance.ts";
-import type { Query, QueryAnswer } from "./graph/query.ts";
-import { QUERIES } from "./graph/query.ts";
-import type { ReconcileAsk } from "./graph/reconcile.ts";
-import { readCodemodKeys, readExplained } from "./graph/reconcile.ts";
-import type { AllReport, GraphSessionReport, LensName, LensReports, WithSession } from "./graph/scan.ts";
+import { COVERAGE_USAGE, runCoverage } from "./coverage/coverage.ts";
+import type { Bucket, Finding as GraphFinding, MemberBucket } from "./engine/analyse.ts";
+import { BUCKETS, MEMBER_BUCKETS } from "./engine/analyse.ts";
+import type { Verdict as SortVerdict } from "./engine/field-sort.ts";
+import { VERDICTS as SORT_VERDICTS } from "./engine/field-sort.ts";
+import type { WalkScope } from "./engine/files-scope.ts";
+import { inScope, walkScope } from "./engine/files-scope.ts";
+import type { LiteralStage } from "./engine/literal-hits.ts";
+import { HITS_USAGE, runHits } from "./engine/literal-hits.ts";
+import type { LostBreakdown } from "./engine/lost.ts";
+import type { GraphOptions, ProfileKind } from "./engine/options.ts";
+import { ABLATIONS, FRESH_BUILD, heartbeatMs, PROFILES, profileKinds, traceOf, whyTarget } from "./engine/options.ts";
+import { compilerProfileLines, profileLines } from "./engine/profile.ts";
+import type { GraphSessionReport, WithSession } from "./engine/session.ts";
+import type { ConsumerReport, CoverRun, StaleCover } from "./ledger/covers.ts";
+import { excusedNothing, staleCovers } from "./ledger/covers.ts";
+import type { DeliberateMark, Ledger, LedgerSplit, RecordedRow, Rejudge, RowScan, Seen } from "./ledger/ledger.ts";
 import {
-  allGraph,
-  censusGraph,
-  coupledSitesGraph,
-  LENSES,
-  queryGraph,
-  readsGraph,
-  removedKeysGraph,
-  sitesGraph,
-  trialGraph,
-  verifyGraph,
-} from "./graph/scan.ts";
-import type { SitesReport, TextOnly } from "./graph/site-plan.ts";
-import type { TrialBucket } from "./graph/trial.ts";
-import { BLIND_SHAPES, CONTROL_SIDES, TRIAL_BUCKETS, TRIAL_GROUP, TRIAL_NO_VERDICT, TRIAL_PHASES, TRIAL_VERDICTS } from "./graph/trial.ts";
-import { FileLedger } from "./graph/trial-ledger.ts";
-import { VERDICTS } from "./graph/verify.ts";
-import type { WorldsCheck } from "./graph/worlds-check.ts";
-import { checkWorldsWatched } from "./graph/worlds-check.ts";
-import type { DeliberateMark, Ledger, LedgerSplit, RecordedRow, Rejudge, RowScan, Seen } from "./ledger.ts";
-import { coverOf, holdsLedger, identityOf, isCoverEntry, LEDGER_FILE, LEDGER_SCANS, readLedger, recordRun, seenAt, splitRows, writeLedger } from "./ledger.ts";
-import type { ConsumerReport, CoverRun, StaleCover } from "./ledger-covers.ts";
-import { excusedNothing, staleCovers } from "./ledger-covers.ts";
-import { JUDGE_USAGE, JUDGE_VERB, REVIEW_USAGE, REVIEW_VERB, runJudge, runReview } from "./ledger-verbs.ts";
-import type { LiteralStage } from "./literal-hits.ts";
-import { HITS_USAGE, runHits } from "./literal-hits.ts";
-import type { ClusterGroup, PortTarget, TargetKind } from "./port-targets.ts";
+  coverOf,
+  holdsLedger,
+  identityOf,
+  isCoverEntry,
+  LEDGER_FILE,
+  LEDGER_SCANS,
+  readLedger,
+  recordRun,
+  seenAt,
+  splitRows,
+  writeLedger,
+} from "./ledger/ledger.ts";
+import { JUDGE_USAGE, JUDGE_VERB, REVIEW_USAGE, REVIEW_VERB, runJudge, runReview } from "./ledger/verbs.ts";
+import type { ClusterGroup, PortTarget, TargetKind } from "./ports/targets.ts";
+import { censusGraph, censusText, SITE_CLASSES, shapeLine, TOP_SHAPES } from "./questions/census.ts";
+import type { DryRunEdit } from "./questions/edit-trial.ts";
+import { readAppliedTree, readDryRun } from "./questions/edit-trial.ts";
+import type { Origin } from "./questions/provenance.ts";
+import { DEFAULT_CONTEXT, DEFAULT_SWEEP_FILES } from "./questions/provenance.ts";
+import type { Query, QueryAnswer } from "./questions/query.ts";
+import { QUERIES, queryGraph } from "./questions/query.ts";
+import type { ReconcileAsk } from "./questions/reconcile.ts";
+import { readCodemodKeys, readExplained } from "./questions/reconcile.ts";
+import { removedKeysGraph } from "./questions/removed-keys.ts";
+import type { SitesReport, TextOnly } from "./questions/site-plan.ts";
+import { coupledSitesGraph, sitesGraph } from "./questions/site-plan.ts";
+import type { TrialBucket } from "./questions/trial.ts";
+import { BLIND_SHAPES, CONTROL_SIDES, TRIAL_BUCKETS, TRIAL_GROUP, TRIAL_NO_VERDICT, TRIAL_PHASES, TRIAL_VERDICTS, trialGraph } from "./questions/trial.ts";
+import { FileLedger } from "./questions/trial-ledger.ts";
+import { VERDICTS, verifyGraph } from "./questions/verify.ts";
+import type { WorldsCheck } from "./questions/worlds-check.ts";
+import { checkWorldsWatched } from "./questions/worlds-check.ts";
+import type { AllReport, LensName, LensReports } from "./scans/all.ts";
+import { allGraph, LENSES, readsGraph } from "./scans/all.ts";
+import { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, writeBrandFlow } from "./scans/brand-flow/run.ts";
+import type { CodesReport } from "./scans/codes/codes.ts";
+import type { CssBucket, CssReport } from "./scans/css/css.ts";
+import { CSS_BUCKETS } from "./scans/css/css.ts";
+import { DOM_BUCKETS } from "./scans/dom/dom.ts";
+import { outsideTable } from "./scans/procedures/procedures.ts";
+import type { ScopeCensus } from "./scans/shapes/back-edges.ts";
+import { BACK_EDGE_BLOCKERS, EDGE_SLOPES } from "./scans/shapes/back-edges.ts";
+import type { EdgeVerdict } from "./scans/shapes/compose-edges.ts";
+import { EDGE_VERDICTS } from "./scans/shapes/compose-edges.ts";
+import type { BlockedBy } from "./scans/shapes/functions.ts";
+import { BLOCKERS, blockerOf } from "./scans/shapes/functions.ts";
+import type { PortBlocker } from "./scans/shapes/ports.ts";
+import { PORT_BLOCKERS, portBlockerOf } from "./scans/shapes/ports.ts";
 
 /** The lenses `all` writes through the scan runner; `scan` is the member scan. */
 const SCAN_LENSES = ["scan", "fields", "params", "unions", "shapes", "procedures", "columns"] as const;
@@ -109,7 +113,7 @@ const TRIAL_SYNOPSIS = `pnpm unwired ${TRIAL_VERB} --bucket=<${TRIAL_BUCKETS.joi
 const HITS_VERB = "hits";
 /** The verb that plans every site of a symbol or a type for a codemod. */
 const SITES_VERB = "graph-sites";
-/** The verb that asks one query of the graph (./graph/query.ts) for each name: the queries share their input and
+/** The verb that asks one query of the graph (./questions/query.ts) for each name: the queries share their input and
  *  their answer's shape. */
 const QUERY_VERB = "graph-query";
 /** The reference-graph verbs beside `all`: a member bucket's find-references check, the queries, the merged program
@@ -452,7 +456,7 @@ function headOf(root: string): string {
   return result.status === 0 ? result.stdout.trim() : "";
 }
 
-/** What a consuming scan records beside its report for the excused-nothing check (ledger-covers.ts excusedNothing): the
+/** What a consuming scan records beside its report for the excused-nothing check (ledger/covers.ts excusedNothing): the
  *  covers its rows applied. */
 function deliberateRun(root: string, rows: readonly DeliberateMark[]): CoverRun {
   return { root, head: headOf(root), applied: [...new Set(rows.flatMap(({ entry, rule }) => (rule ? [entry] : [])))].toSorted() };
@@ -2060,7 +2064,7 @@ export function runUnwired(argv: readonly string[]): number | Promise<number> {
 
 // The ports census and its targets run on the TypeScript 6 compiler (D357), so only this verb loads them.
 async function runPorts(args: Args): Promise<number> {
-  const [{ portCensus }, { CLUSTER_GROUPS, INFORMATIONAL_KINDS, LEGS }] = await Promise.all([import("./port-census.ts"), import("./port-targets.ts")]);
+  const [{ portCensus }, { CLUSTER_GROUPS, INFORMATIONAL_KINDS, LEGS }] = await Promise.all([import("./ports/census.ts"), import("./ports/targets.ts")]);
   const leg = oneOf("leg", args.leg, LEGS);
   const cluster = oneOf("cluster", args.cluster, CLUSTER_GROUPS);
   const census = portCensus(args.root, log);
