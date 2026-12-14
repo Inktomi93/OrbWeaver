@@ -8,8 +8,16 @@ import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { API, all } from "@typescript/native/sync";
 import { vi } from "vitest";
 import { allOf } from "../../../tooling/src/unwired/graph/resolve.ts";
-import type { CompilerStart } from "../../../tooling/src/unwired/native.ts";
-import { COMPILER_CHANNEL, compilerStartOf, Flight, homeFiles, NativeWorld } from "../../../tooling/src/unwired/native.ts";
+import type { CompilerEnding, CompilerStart } from "../../../tooling/src/unwired/native.ts";
+import {
+  COMPILER_CHANNEL,
+  COMPILER_ENDING_CHANNEL,
+  compilerEndingOf,
+  compilerStartOf,
+  Flight,
+  homeFiles,
+  NativeWorld,
+} from "../../../tooling/src/unwired/native.ts";
 import { LIB, WORLD } from "./_planted.ts";
 
 const SPREADS = {
@@ -121,6 +129,52 @@ test("a flight that joins itself, directly or through another flight, throws a n
   expect(() => world.batch([second.join()])).toThrow(cycle);
   // positive control: the world still answers once the cycles have unwound
   expect(world.batch([world.checker.getTypeAtLocation.gen(node)])[0]?.id).toEqual(expect.any(Number));
+});
+
+test("a batch that throws ends every generator it held, so a compiler a share holds with `using` closes", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(SPREADS);
+  using world = NativeWorld.open(root, WORLD);
+  const node = world.files[0]?.statements[0] as Node;
+  const thrown = new Error("a share failed");
+  const started: CompilerStart[] = [];
+  const ended: CompilerEnding[] = [];
+  const take = (message: unknown): void => {
+    const start = compilerStartOf(message);
+    if (start !== undefined) {
+      started.push(start);
+    }
+  };
+  const end = (message: unknown): void => {
+    const ending = compilerEndingOf(message);
+    if (ending !== undefined) {
+      ended.push(ending);
+    }
+  };
+  // the share's own compiler, held by a generator that waits on an `all`, so only its child sits in the round
+  function* holding(): APIRequestGenerator<number> {
+    using beside = world.openBeside(WORLD);
+    const [count] = yield* all(
+      (function* (): APIRequestGenerator<number> {
+        const type = yield* world.checker.getTypeAtLocation.gen(node);
+        return (yield* world.checker.getPropertiesOfType.gen(type)).length;
+      })(),
+    );
+    return count + beside.files.length;
+  }
+  function* failing(): APIRequestGenerator<number> {
+    yield* world.checker.getTypeAtLocation.gen(node);
+    throw thrown;
+  }
+  subscribe(COMPILER_CHANNEL, take);
+  subscribe(COMPILER_ENDING_CHANNEL, end);
+  try {
+    expect(() => world.batchShares([holding(), failing()], 0)).toThrow(thrown);
+  } finally {
+    unsubscribe(COMPILER_CHANNEL, take);
+    unsubscribe(COMPILER_ENDING_CHANNEL, end);
+  }
+  expect(started).toHaveLength(1);
+  expect(ended.map(({ process }) => process.pid)).toEqual(started.map(({ process }) => process.pid));
 });
 
 // The walk's most repeated asks keep their answers in the world's own tables: a repeat in a later batch is a table read

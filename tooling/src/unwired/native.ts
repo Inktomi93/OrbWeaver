@@ -869,8 +869,10 @@ export class NativeWorld implements Disposable {
   #rounds<T>(generators: readonly APIRequestGenerator<T>[], shares: Shares | null): T[] {
     // each flight in the air by its generator, with the joins waiting for it to land
     const flights = new Map<APIRequestGenerator, Parked[]>();
+    // every generator started and not yet finished, in the order each started
+    const live = new Set<APIRequestGenerator>();
     try {
-      const results = this.#roundsOf(generators, shares, flights);
+      const results = this.#roundsOf(generators, shares, { flights, live });
       if (flights.size > 0) {
         throw new Error("NativeWorld.batch: a flight joined itself, directly or through another flight, so it can never land");
       }
@@ -880,11 +882,23 @@ export class NativeWorld implements Disposable {
       for (const flight of flights.keys()) {
         FLIGHTS.get(flight)?.fail(error);
       }
+      // every generator the batch leaves is returned, each after the ones it started, so its `using` and `finally`
+      // cleanup runs and closes any compiler it opened; a cleanup's own throw is suppressed under the batch's
+      using abandoned = new DisposableStack();
+      for (const generator of live) {
+        abandoned.defer(() => {
+          generator.return(undefined);
+        });
+      }
       throw error;
     }
   }
 
-  #roundsOf<T>(generators: readonly APIRequestGenerator<T>[], shares: Shares | null, flights: Map<APIRequestGenerator, Parked[]>): T[] {
+  #roundsOf<T>(
+    generators: readonly APIRequestGenerator<T>[],
+    shares: Shares | null,
+    { flights, live }: { readonly flights: Map<APIRequestGenerator, Parked[]>; readonly live: Set<APIRequestGenerator> },
+  ): T[] {
     const results: T[] = [];
     let waiting: Pending[] = [];
     // the first join flies the flight under its own share; every join resumes, in join order, when it lands
@@ -908,6 +922,7 @@ export class NativeWorld implements Disposable {
       run(flight, landing, undefined, parked.share);
     };
     const run = (generator: APIRequestGenerator, finish: (value: unknown) => void, first: unknown, share: number): void => {
+      live.add(generator);
       let step = generator.next(first);
       while (step.done !== true) {
         this.#tick();
@@ -932,6 +947,7 @@ export class NativeWorld implements Disposable {
         this.#memoHit(shares, share);
         step = generator.next(this.#answers.get(key));
       }
+      live.delete(generator);
       finish(step.value);
     };
     // An `all` whose children settle without a round trip resumes its asker in the asker's loop, not inside the last
