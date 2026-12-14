@@ -254,7 +254,7 @@ export class MessageDoors implements DoorCrossings {
   }
 
   /** A file's door sites, from its resolved name sites. */
-  file(sites: FileSites, symbols: readonly (NativeSymbol | undefined)[], resolved: readonly (readonly DeclKey[])[]): void {
+  *fileOf(sites: FileSites, symbols: readonly (NativeSymbol | undefined)[], resolved: readonly (readonly DeclKey[])[]): APIRequestGenerator<void> {
     for (const { target } of sites.urlModules) {
       const loads = this.#loads.get(sites.file) ?? new Set<string>();
       loads.add(target);
@@ -267,13 +267,12 @@ export class MessageDoors implements DoorCrossings {
     if (asked.length === 0) {
       return;
     }
-    const members = this.#state.batch(asked.map(({ node, symbol }) => this.#siteMember(node, symbol)));
+    const members = yield* allOf(asked.map(({ node, symbol }) => this.#siteMember(node, symbol)));
     const doors = asked.flatMap(({ node }, at) => {
       const member = members[at];
       return member === null || member === undefined ? [] : [{ member, node }];
     });
-    const state = this.#state;
-    state.batch(doors.map((site) => this.#site(site, sites)));
+    yield* allOf(doors.map((site) => this.#site(site, sites)));
   }
 
   // The door member a name site is: its symbol's, or for a member the declaring container takes from an interface it
@@ -623,6 +622,17 @@ export class MessageDoors implements DoorCrossings {
 
   /** Pair every send with the receivers its link names: a pair flows into the receiver's view, an unpaired send
    *  escapes, and an unpaired receiver is reported. */
+  /** Put the sends and receives in walk order, each file's by position. Call once every file's {@link MessageDoors.fileOf}
+   *  has settled: one batch settles them all, so they land in answer order, and a pairing must not depend on it. */
+  orderSites(): void {
+    const { world } = this.#state;
+    const rank = new Map(world.files.map((source, at) => [world.fileOfSource(source), at]));
+    const byPlace = (a: { readonly file: string; readonly at: number }, b: { readonly file: string; readonly at: number }): number =>
+      (rank.get(a.file) ?? 0) - (rank.get(b.file) ?? 0) || a.at - b.at;
+    this.#sends.sort(byPlace);
+    this.#receives.sort(byPlace);
+  }
+
   settle(flows: Flows): void {
     const paired = new Set<Receive>();
     const pairs = new Map<string, FlowPair[]>();

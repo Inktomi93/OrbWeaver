@@ -892,10 +892,20 @@ export class Flows {
     });
   }
 
+  /** Build what {@link Flows.linkOf} reads and must not batch for inside a batch. Call before a batch that links. */
+  readyLinks(): void {
+    this.#providerReach();
+  }
+
   /** Link slot and value pairs to their fixpoint, the roles they give landing in `file`. */
   link(pairs: readonly FlowPair[], file: string): void {
     this.#providerReach();
-    this.#state.batch([this.linkOf(pairs, outsideScope(file))]);
+    this.#state.batch([this.linkFileOf(pairs, file)]);
+  }
+
+  /** {@link Flows.link} inside a request generator, after {@link Flows.readyLinks}. */
+  *linkFileOf(pairs: readonly FlowPair[], file: string): APIRequestGenerator<void> {
+    yield* this.linkOf(pairs, outsideScope(file));
   }
 
   /** {@link Flows.link} inside a request generator, in a file's own scope. */

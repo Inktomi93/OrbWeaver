@@ -88,7 +88,7 @@ import type { Spellings } from "./member-links.ts";
 import { MemberLinks, spellingsVisitor } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
 import { rawSqlWrites } from "./raw-sql.ts";
-import { addAll, allOf, answer, keyText, symbolsAtOf, unwrap } from "./resolve.ts";
+import { addAll, allOf, answer, keyText, shorthandValuesOf, symbolsAtOf, typesAtOf, unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
@@ -98,7 +98,7 @@ import type { ClassFacts, FileSites, GraphKey, ModuleKey, NameSite, PatternRoute
 import { collectSites, moduleKey } from "./sites.ts";
 import { fileSlotWrites, schemaInput, settleOpaqueWrites } from "./slots.ts";
 import { fileSpellings } from "./spellings.ts";
-import type { BuildSession, ComputedLoad, DanglingDoc, GraphFacts, LostCause, LostSlot } from "./state.ts";
+import type { BuildSession, ComputedLoad, DanglingDoc, GraphFacts, LibraryLanding, LostCause, LostSlot } from "./state.ts";
 import { computedKeyNames, GraphState, isPrimitive } from "./state.ts";
 import type { VariantAxis } from "./variants.ts";
 import { Variants } from "./variants.ts";
@@ -166,6 +166,32 @@ interface ResolvedNames {
 }
 
 const NO_NAMES: ResolvedNames = { symbols: [], resolved: [] };
+
+// A walked file's sites with its name sites' symbols and declarations.
+interface NamedFile extends ResolvedNames {
+  readonly sites: FileSites;
+}
+
+// The pass driver `#passes` hands its sub-pass owners: one request generator per item settled in one batch, then
+// `apply` over each answer in item order.
+type Settled = <I, T>(name: string, items: readonly I[], pass: (item: I) => APIRequestGenerator<T>, apply?: (item: I, out: T) => void) => void;
+
+// A file's lost reads and the bare reads a library's declaration answered.
+interface LostReads {
+  readonly landings: readonly LibraryLanding[];
+  readonly causes: readonly LostCause[];
+}
+
+// A namespace binding used whole (`typeof schema`, `f(schema)`) uses every export; `ns.member` resolves alone.
+const wholeModuleUses = ({
+  sites,
+  symbols,
+  resolved,
+}: NamedFile): readonly { readonly symbol: NativeSymbol; readonly from: GraphKey; readonly type: boolean }[] =>
+  sites.names.flatMap((site, at) => {
+    const symbol = symbols[at];
+    return symbol !== undefined && !namesAMember(site.node) && (resolved[at] ?? []).some(isModuleDecl) ? [{ symbol, from: site.from, type: site.inType }] : [];
+  });
 
 interface KeptExport {
   readonly decl: DeclKey;
@@ -497,22 +523,32 @@ class Builder {
       });
       world.releaseAnswers();
     };
-    // A pass as one request generator per file, every file in one batch. Its writes may run inside the generator: each
-    // must give the same facts whichever file's generator resumes first (a set add, a count, a kept-least choice).
-    const batched = (name: string, pass: (sites: FileSites) => APIRequestGenerator<void>): void => {
-      spans.pass(name, () => state.batch(all.map(pass)));
+    // A pass as one request generator per item, every item in one batch, then `apply` over each answer in item order.
+    // A write inside the generator must give the same facts whichever item resumes first (a set add, a count, a
+    // kept-least choice); a list a fact appends to is written in `apply`, so it keeps the walk's order.
+    const settled = <I, T>(name: string, items: readonly I[], pass: (item: I) => APIRequestGenerator<T>, apply?: (item: I, out: T) => void): void => {
+      spans.pass(name, () => {
+        const outs = state.batch(
+          items.map(function* (item): APIRequestGenerator<{ readonly item: I; readonly out: T }> {
+            return { item, out: yield* pass(item) };
+          }),
+        );
+        for (const { item, out } of outs) {
+          apply?.(item, out);
+        }
+      });
       world.releaseAnswers();
+    };
+    const batched = (name: string, pass: (sites: FileSites) => APIRequestGenerator<void>): void => {
+      settled(name, all, pass);
     };
     // every file's name symbols and their declarations settle together: one round per hop for the whole tree
     const named = spans.pass("resolvedNames", () => state.batch(all.map((sites) => this.#resolvedNames(sites))));
     world.releaseAnswers();
-    spans.pass("names", () => {
-      for (const [at, sites] of all.entries()) {
-        this.#names(sites, named[at] ?? NO_NAMES);
-        release(at);
-      }
-    });
-    world.releaseAnswers();
+    this.#names(
+      all.map((sites, at) => ({ sites, ...(named[at] ?? NO_NAMES) })),
+      settled,
+    );
     each("stores", (sites) => this.#stores(sites));
     each("rawSqlWrites", (sites) => rawSqlWrites(state, sites.file));
     each("fileSlotWrites", (sites) => fileSlotWrites(state, this.#variants, sites));
@@ -532,7 +568,7 @@ class Builder {
     each("memberKeyNames", (sites) => this.#memberKeyNames(sites));
     each("hookTuples", (sites) => this.#hookTuples(sites));
     each("docs", (sites) => this.#docs(sites));
-    each("shorthands", (sites) => this.#shorthands(sites));
+    batched("shorthands", (sites) => this.#shorthandsOf(sites));
     each("bindings", (sites) => this.#bindings(sites));
     each("patterns", (sites) => this.#patterns(sites));
     each("specifiers", (sites) => this.#specifiers(sites));
@@ -609,38 +645,63 @@ class Builder {
   }
 
   // Each name resolves to its declarations: an edge from the declaration it sits in, and the roles its syntax gives.
-  #names(sites: FileSites, { symbols, resolved }: ResolvedNames): void {
+  // Every file's name sites: each sub-pass settles across the whole tree before the next starts.
+  #names(files: readonly NamedFile[], settled: Settled): void {
     const state = this.#state;
-    const spans = state.spans;
-    for (const [at, site] of sites.names.entries()) {
-      this.#use(site, resolved[at] ?? [], sites.file);
+    for (const { sites, resolved } of files) {
+      for (const [at, site] of sites.names.entries()) {
+        this.#use(site, resolved[at] ?? [], sites.file);
+      }
     }
-    spans.pass("names.doorReads", () => this.#doorReads(sites, symbols, resolved));
-    spans.pass("names.bindingReads", () => this.#bindingReads(sites, resolved));
-    spans.pass("names.doors.file", () => this.#doors.file(sites, symbols, resolved));
-    spans.pass("names.routes.file", () => this.#routes.file(sites.routeCalls, sites.file));
-    spans.pass("names.constraints.file", () => this.#constraints.file(sites, sites.file));
-    spans.pass("names.inferredPairs", () => this.#flows.link(this.#constraints.inferredPairs(sites.inferredCalls), sites.file));
-    spans.pass("names.bareReads", () => this.#bareReads(sites, symbols, resolved));
-    spans.pass("names.anyReceiverReads", () => this.#anyReceiverReads(sites, symbols));
-    // a namespace binding used whole (`typeof schema`, `f(schema)`) uses every export; `ns.member` resolves alone
-    spans.pass("names.wholeModule", () =>
-      this.#wholeModule(
-        sites.names.flatMap((site, at) => {
-          const symbol = symbols[at];
-          return symbol !== undefined && !namesAMember(site.node) && (resolved[at] ?? []).some(isModuleDecl)
-            ? [{ symbol, from: site.from, type: site.inType }]
-            : [];
-        }),
-      ),
+    settled("names.doorReads", files, (file) => this.#doorReadsOf(file));
+    settled("names.bindingReads", files, (file) => this.#bindingReadsOf(file));
+    settled("names.doors.file", files, ({ sites, symbols, resolved }) => this.#doors.fileOf(sites, symbols, resolved));
+    this.#doors.orderSites();
+    settled(
+      "names.routes.file",
+      files,
+      ({ sites }) => this.#routes.fileOf(sites.routeCalls, sites.file),
+      (_, unread) => state.unreadRouteParams.push(...unread),
     );
+    settled(
+      "names.constraints.file",
+      files,
+      ({ sites }) => this.#constraints.fileOf(sites, sites.file),
+      (_, checks) => state.checks.push(...checks),
+    );
+    this.#flows.readyLinks();
+    settled("names.inferredPairs", files, ({ sites }) => this.#inferredPairsOf(sites));
+    settled(
+      "names.bareReads",
+      files,
+      (file) => this.#lostReadsOf(file),
+      (_, { landings, causes }) => {
+        state.libraryLandings.push(...landings);
+        state.lostReads.push(...causes.map(({ read }) => read));
+        state.lostCauses.push(...causes);
+      },
+    );
+    settled("names.wholeModule", files, (file) => this.#wholeModuleOf(wholeModuleUses(file)));
+    settled(
+      "names.classValues",
+      files,
+      (file) => this.#classValuesOf(file),
+      (_, pending) => this.#pendingValues.push(...pending),
+    );
+  }
+
+  // A value an inferred type argument is bound from flows into the constraint, linked in the file's own scope.
+  *#inferredPairsOf(sites: FileSites): APIRequestGenerator<void> {
+    yield* this.#flows.linkFileOf(yield* this.#constraints.inferredPairsOf(sites.inferredCalls), sites.file);
+  }
+
+  // A class handed on as a value, with the slot its contextual type gives it, settled once every file is walked.
+  *#classValuesOf({ sites, resolved }: NamedFile): APIRequestGenerator<readonly PendingClass[]> {
     const classValues = sites.names.flatMap(({ node, handed }, at) =>
       handed && isIdentifier(node) && (resolved[at] ?? []).some(isClassKey) ? [{ node, decls: (resolved[at] ?? []).filter(isClassKey) }] : [],
     );
-    const slots = spans.pass("names.classValues", () =>
-      state.slotTypes(state.batch(classValues.map(({ node }) => state.world.checker.getContextualType.gen(node)))),
-    );
-    this.#pendingValues.push(...classValues.map(({ decls }, at) => ({ slot: slots[at], decls })));
+    const slots = yield* this.#state.contextualTypesOf(classValues.map(({ node }) => node));
+    return classValues.map(({ decls }, at) => ({ slot: slots[at], decls }));
   }
 
   *#flowSitesOf(sites: FileSites): APIRequestGenerator<{ readonly sites: FileSites; readonly held: HeldSends; readonly flowSites: FlowSiteAsks }> {
@@ -659,7 +720,7 @@ class Builder {
   // Who reads each of the file's bindings: a name that is not the binding's own and does more than write, in a type
   // position too. A use of an import resolves past it to what it imports, so a name spelled as one of the file's
   // imports, or a shorthand that is, asks the checker again for the symbol before its alias is followed.
-  #bindingReads(sites: FileSites, resolved: readonly DeclKey[][]): void {
+  *#bindingReadsOf({ sites, resolved }: NamedFile): APIRequestGenerator<void> {
     const state = this.#state;
     const { checker } = state.world;
     const imported = new Set(sites.bindings.flatMap(({ kind, name }) => (kind === "import" ? [name] : [])));
@@ -667,7 +728,7 @@ class Builder {
     const shorthands = sites.shorthands.filter(({ node }) => imported.has(nameText(node.name)));
     // a doc comment's link reads an import binding it names, as tsc counts it
     const docs = sites.docNames.filter(({ node }) => imported.has(nameText(node)));
-    const aliasKeys = state.batch(
+    const aliasKeys = yield* allOf(
       [
         ...asked.map(({ site }) => checker.getSymbolAtLocation.gen(site.node)),
         ...shorthands.map(({ node }) => checker.getShorthandAssignmentValueSymbol.gen(node)),
@@ -712,7 +773,7 @@ class Builder {
   // A read whose receiver chain passes through a global our own `declare global` declares, read off a global object
   // (`window.__orb.x`), reaches its member through the dev-bridge door. A read of the same member off an imported value
   // is no door read.
-  #doorReads(sites: FileSites, symbols: readonly (NativeSymbol | undefined)[], resolved: readonly DeclKey[][]): void {
+  *#doorReadsOf({ sites, symbols, resolved }: NamedFile): APIRequestGenerator<void> {
     const state = this.#state;
     const names = libraryNames(state.world);
     const asks = sites.names.flatMap(({ node }, at) =>
@@ -720,7 +781,7 @@ class Builder {
         ? (symbols[at]?.declarations ?? []).filter((handle) => state.resolver.ours(handle)).map((handle) => ({ node, handle }))
         : [],
     );
-    const declared = state.batch(asks.map(({ handle }) => handle.resolve.gen()));
+    const declared = yield* allOf(asks.map(({ handle }) => handle.resolve.gen()));
     const doors = new Set(asks.flatMap(({ node }, y) => (insideGlobalScope(declared[y]) ? [node.pos] : [])));
     if (doors.size === 0) {
       return;
@@ -741,10 +802,16 @@ class Builder {
     }
   }
 
+  // A file's lost reads and the bare reads a library answered, for the caller to record in walk order.
+  *#lostReadsOf(file: NamedFile): APIRequestGenerator<LostReads> {
+    const bare = yield* this.#bareReadsOf(file);
+    return { landings: bare.landings, causes: [...bare.causes, ...(yield* this.#anyReceiverReadsOf(file))] };
+  }
+
   // A property read the checker answers with a declaration-less member: its receiver's type is walked back to the
   // origin; a read the type walk loses is asked of the receiver's declaration syntax; what has no home by design is
   // counted apart, and what is left is a lost read.
-  #bareReads(sites: FileSites, symbols: readonly (NativeSymbol | undefined)[], resolved: readonly DeclKey[][]): void {
+  *#bareReadsOf({ sites, symbols, resolved }: NamedFile): APIRequestGenerator<LostReads> {
     const state = this.#state;
     const bare = sites.names.flatMap((site, at) => {
       const { parent } = site.node;
@@ -753,13 +820,20 @@ class Builder {
         ? [{ site, receiver: parent.expression, symbol }]
         : [];
     });
-    const asks = state.world.typedAt(bare, ({ receiver }) => receiver).map(({ item, type }) => ({ ...item, type, name: nameText(item.site.node) }));
-    const walks = state.origins(asks);
+    const types = yield* typesAtOf(
+      state.world,
+      bare.map(({ receiver }) => receiver),
+    );
+    const asks = bare.flatMap((item, at) => {
+      const type = types[at];
+      return type === undefined ? [] : [{ ...item, type, name: nameText(item.site.node) }];
+    });
+    const walks = yield* state.originsOf(asks);
     const lost = asks.flatMap((entry, at) => ((walks[at]?.decls.length ?? 0) > 0 ? [] : [{ ...entry, at }]));
-    for (const [at, entry] of bare.entries()) {
+    for (const [at, entry] of asks.entries()) {
       this.#use(entry.site, walks[at]?.decls ?? [], sites.file);
     }
-    const annotated = state.batch(lost.map(({ receiver, name }) => state.resolver.annotationOrigin(receiver, name)));
+    const annotated = yield* allOf(lost.map(({ receiver, name }) => state.resolver.annotationOrigin(receiver, name)));
     const still = lost.filter(({ site, at }, y) => {
       const decls = annotated[y]?.decls ?? [];
       this.#use(site, decls, sites.file);
@@ -772,40 +846,41 @@ class Builder {
       const walk = (annotated[y]?.decls.length ?? 0) === 0 ? [walks[at], annotated[y]].find((candidate) => candidate?.end === "library") : undefined;
       return walk === undefined ? [] : [{ site, stops: walk.stops }];
     });
-    const stoppedAt = state.batch(landed.map(({ stops }) => packagesOf(state.world, stops)));
-    this.#libraryLandings(
-      sites,
-      landed.map(({ site }, y) => ({ site, packages: stoppedAt[y] ?? [] })),
-    );
-    const keyed = state.batch(still.map(({ symbol, type }) => libraryKeySet(state.world, symbol, type)));
-    this.#libraryLandings(
-      sites,
-      still.flatMap(({ site }, y) => ((keyed[y]?.length ?? 0) > 0 ? [{ site, packages: keyed[y] ?? [] }] : [])),
-    );
+    const stoppedAt = yield* allOf(landed.map(({ stops }) => packagesOf(state.world, stops)));
+    const keyed = yield* allOf(still.map(({ symbol, type }) => libraryKeySet(state.world, symbol, type)));
+    const landing = (site: NameSite, packages: readonly string[]): LibraryLanding => ({
+      where: `${sites.file}:${String(sites.lineOf(site.node))}`,
+      member: nameText(site.node),
+      packages,
+    });
+    const landings = [
+      ...landed.map(({ site }, y) => landing(site, stoppedAt[y] ?? [])),
+      ...still.flatMap(({ site }, y) => ((keyed[y]?.length ?? 0) > 0 ? [landing(site, keyed[y] ?? [])] : [])),
+    ];
     const unkeyed = still.filter((_, y) => (keyed[y]?.length ?? 0) === 0);
-    const reasons = state.batch(unkeyed.map(({ type, name, symbol }) => state.resolver.unbackedReason(type, name, symbol)));
+    const reasons = yield* allOf(unkeyed.map(({ type, name, symbol }) => state.resolver.unbackedReason(type, name, symbol)));
     const unplaced = unkeyed.filter((_, y) => reasons[y] === null || reasons[y] === undefined);
     for (const reason of reasons) {
       if (reason !== null) {
         state.count(`no home by design: ${reason}`);
       }
     }
-    this.#lostReads(sites, unplaced);
+    return { landings, causes: yield* this.#lostCausesOf(sites, unplaced) };
   }
 
   // Each lost read with its key's source, one key-source walk per receiver type carrying every name lost on it, and the
   // slot it lands in.
-  #lostReads(
+  *#lostCausesOf(
     sites: FileSites,
     unplaced: readonly { readonly site: NameSite; readonly symbol: NativeSymbol; readonly type: Type; readonly name: string }[],
-  ): void {
+  ): APIRequestGenerator<readonly LostCause[]> {
     const state = this.#state;
     const byType = [...Map.groupBy(unplaced, ({ type }) => type.id).values()].flatMap((reads) =>
       reads[0] === undefined ? [] : [{ type: reads[0].type, reads }],
     );
-    const found = state.batch(byType.map(({ type, reads }) => keySources(state, type, [...new Set(reads.map(({ name }) => name))])));
+    const found = yield* allOf(byType.map(({ type, reads }) => keySources(state, type, [...new Set(reads.map(({ name }) => name))])));
     const keys = new Map(byType.flatMap(({ reads }, at) => reads.map(({ site, name }) => [site, found[at]?.get(name) ?? NO_KEY] as const)));
-    const slotted = state.batch(
+    const slotted = yield* allOf(
       unplaced.map(function* (read): APIRequestGenerator<{
         readonly read: (typeof unplaced)[number];
         readonly slot: Pick<LostCause, "slot" | "detail" | "receiver">;
@@ -813,20 +888,17 @@ class Builder {
         return { read, slot: yield* lostSlot(state.world, read.symbol, read.type) };
       }),
     );
-    for (const {
-      read: { site, name },
-      slot,
-    } of slotted) {
-      const read = `${sites.file}:${String(site.node.pos)} .${name}`;
-      state.lostReads.push(read);
-      state.lostCauses.push({ read, where: `${sites.file}:${String(sites.lineOf(site.node))}`, ...(keys.get(site) ?? NO_KEY), ...slot });
-    }
+    return slotted.map(({ read: { site, name }, slot }) => ({
+      read: `${sites.file}:${String(site.node.pos)} .${name}`,
+      where: `${sites.file}:${String(sites.lineOf(site.node))}`,
+      ...(keys.get(site) ?? NO_KEY),
+      ...slot,
+    }));
   }
 
   // A property read off a receiver typed `any` names no member, so no step places it: it is a lost read whose key is its
   // name alone, and a member of that name anywhere could be what it reads. A write through `any` is not listed.
-  #anyReceiverReads(sites: FileSites, symbols: readonly (NativeSymbol | undefined)[]): void {
-    const state = this.#state;
+  *#anyReceiverReadsOf({ sites, symbols }: NamedFile): APIRequestGenerator<readonly LostCause[]> {
     const reads = sites.names.flatMap((site, at) => {
       const { parent } = site.node;
       return symbols[at] === undefined &&
@@ -837,35 +909,29 @@ class Builder {
         ? [{ site, receiver: parent.expression }]
         : [];
     });
-    for (const { item, type } of state.world.typedAt(reads, ({ receiver }) => receiver)) {
-      if (hasFlag(type.flags, TypeFlags.Any)) {
-        const read = `${sites.file}:${String(item.site.node.pos)} .${nameText(item.site.node)}`;
-        state.lostReads.push(read);
-        state.lostCauses.push({
-          read,
-          where: `${sites.file}:${String(sites.lineOf(item.site.node))}`,
-          ...NO_KEY,
-          slot: ANY_RECEIVER,
-          detail: null,
-          receiver: ANY_TYPE,
-        });
-      }
-    }
-  }
-
-  // The bare reads a library's own declaration answered, by the packages their walks stopped at.
-  #libraryLandings(sites: FileSites, landed: readonly { readonly site: NameSite; readonly packages: readonly string[] }[]): void {
-    for (const { site, packages } of landed) {
-      this.#state.libraryLandings.push({ where: `${sites.file}:${String(sites.lineOf(site.node))}`, member: nameText(site.node), packages });
-    }
+    const types = yield* typesAtOf(
+      this.#state.world,
+      reads.map(({ receiver }) => receiver),
+    );
+    return reads.flatMap(({ site }, at) => {
+      const type = types[at];
+      return type !== undefined && hasFlag(type.flags, TypeFlags.Any)
+        ? [
+            {
+              read: `${sites.file}:${String(site.node.pos)} .${nameText(site.node)}`,
+              where: `${sites.file}:${String(sites.lineOf(site.node))}`,
+              ...NO_KEY,
+              slot: ANY_RECEIVER,
+              detail: null,
+              receiver: ANY_TYPE,
+            },
+          ]
+        : [];
+    });
   }
 
   // A module used whole: every value export it has is used. A type export is only ever named on its own
   // (`schema.Row`), so it stays judged by its own uses.
-  #wholeModule(uses: readonly { readonly symbol: NativeSymbol; readonly from: GraphKey; readonly type: boolean }[]): void {
-    this.#state.batch([this.#wholeModuleOf(uses)]);
-  }
-
   *#wholeModuleOf(uses: readonly { readonly symbol: NativeSymbol; readonly from: GraphKey; readonly type: boolean }[]): APIRequestGenerator<void> {
     const state = this.#state;
     const exports = yield* allOf(uses.map(({ symbol }) => state.world.checker.getExportsOfModule.gen(symbol)));
@@ -1361,10 +1427,13 @@ class Builder {
   }
 
   // `{ x }` reads the binding x, not only the property x; `{ schema }` hands a namespace binding on whole.
-  #shorthands(sites: FileSites): void {
+  *#shorthandsOf(sites: FileSites): APIRequestGenerator<void> {
     const state = this.#state;
-    const values = state.world.shorthandValues(sites.shorthands.map(({ node }) => node));
-    const decls = state.declarations(values);
+    const values = yield* shorthandValuesOf(
+      state.world,
+      sites.shorthands.map(({ node }) => node),
+    );
+    const decls = yield* state.declarationsOf(values);
     for (const [at, { node, from }] of sites.shorthands.entries()) {
       for (const decl of decls[at] ?? []) {
         state.edge("run", from, decl);
@@ -1372,7 +1441,7 @@ class Builder {
         addAll(this.#readersOf(sites.file).readers, decl, [from]);
       }
     }
-    this.#wholeModule(
+    yield* this.#wholeModuleOf(
       sites.shorthands.flatMap(({ from }, at) => {
         const symbol = values[at];
         return symbol !== undefined && (decls[at] ?? []).some(isModuleDecl) ? [{ symbol, from, type: false }] : [];

@@ -3,6 +3,7 @@
 // tests/tooling/unwired/all-lenses.int.test.ts proves each lens's rows over this tree; lens-cost.int.test.ts bounds
 // each lens's batches over it.
 import { plantedTsconfig } from "@orb/testkit/tooling";
+import { WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
 import type { AllReport, LensName } from "../../../tooling/src/unwired/index.ts";
 import { allGraph, LENSES } from "../../../tooling/src/unwired/index.ts";
 import { graphTree, LIB, tailwindcss, WORLD } from "./_planted.ts";
@@ -187,6 +188,23 @@ export const cycledLensTree = (): Readonly<Record<string, string>> => ({ ...hook
 export async function lensCosts(root: string, profileDir: string): Promise<Pick<AllReport, "buildStats" | "lensStats">> {
   const { buildStats, lensStats } = await allGraph({ root, ledger: [], log: () => undefined }, LENSES, { profile: { kinds: ["wall"], dir: profileDir } });
   return { buildStats, lensStats };
+}
+
+// A walk pass's watch line: its name, then its fields, its rounds among them.
+const PASS_LINE = new RegExp(`^${WATCH} pass (\\S+) .*\\brounds=(\\d+)\\b`, "v");
+
+/** The rounds each walk pass of the graph build asked over the tree at `root`, by pass name, read off the build's
+ *  watch lines. */
+export async function passRounds(root: string, profileDir: string): Promise<ReadonlyMap<string, number>> {
+  const rounds = new Map<string, number>();
+  const log = (line: string): void => {
+    const [, name, count] = PASS_LINE.exec(line) ?? [];
+    if (name !== undefined && count !== undefined) {
+      rounds.set(name, Number(count));
+    }
+  };
+  await allGraph({ root, ledger: [], log }, ["graph"], { profile: { kinds: ["wall"], dir: profileDir } });
+  return rounds;
 }
 
 /** The compiler requests the graph build alone sends over the tree at `root`, profiled into `profileDir`. */

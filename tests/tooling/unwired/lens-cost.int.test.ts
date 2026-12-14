@@ -5,7 +5,7 @@
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import type { LensName } from "../../../tooling/src/unwired/index.ts";
-import { buildRequests, lensCosts, requestsOverBound, scaledLensTree } from "./_lens-cost.ts";
+import { buildRequests, lensCosts, passRounds, requestsOverBound, scaledLensTree } from "./_lens-cost.ts";
 
 const COPIES = 8;
 
@@ -36,6 +36,26 @@ test("no lens's compiler requests grow with the tree", { timeout: 300_000 }, asy
 // grows its rounds with the files.
 const FEW = 2;
 const MANY = 40;
+
+// The rounds of each pass `chosen` keeps, over the few-copy tree and the many-copy one.
+async function roundsAtTwoSizes(
+  plantedTree: (tree: Record<string, string>) => Promise<string>,
+  scratch: string,
+  chosen: (pass: string) => boolean,
+): Promise<{ readonly few: ReadonlyMap<string, number>; readonly many: ReadonlyMap<string, number> }> {
+  const kept = (rounds: ReadonlyMap<string, number>): ReadonlyMap<string, number> => new Map([...rounds].filter(([pass]) => chosen(pass)));
+  return {
+    few: kept(await passRounds(await plantedTree(scaledLensTree(FEW)), join(scratch, "few"))),
+    many: kept(await passRounds(await plantedTree(scaledLensTree(MANY)), join(scratch, "many"))),
+  };
+}
+
+test("the name passes ask across the whole tree: their rounds do not grow with the files", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
+  const { few, many } = await roundsAtTwoSizes(plantedTree, scratch, (pass) => pass.startsWith("names."));
+  // the tree has name sites every sub-pass asks about, so a pass that asks nothing proves nothing
+  expect([...few.values()].some((rounds) => rounds > 0)).toBe(true);
+  expect(Object.fromEntries(many)).toStrictEqual(Object.fromEntries(few));
+});
 
 test("the graph build's compiler requests do not grow with the files", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
   const few = await buildRequests(await plantedTree(scaledLensTree(FEW)), join(scratch, "few"));
