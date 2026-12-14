@@ -631,6 +631,8 @@ export class Flows {
   readonly #variances: Variances;
   readonly #opaque = new Map<number, boolean>();
   readonly #deep = new Map<string, readonly DeclKey[]>();
+  // The pairs and member pairs walked, each once per class of file that hands it on ({@link GraphState.fileClass}): a
+  // file of another class records other roles for the same pair, so one class reaching it first must not hide them.
   readonly #done = new Set<string>();
   // The member pairs a walk went below, by their declarations: another instantiation of one pair adds no new member.
   readonly #doneMembers = new Set<string>();
@@ -2044,9 +2046,10 @@ export class Flows {
         (arms[y] ?? []).filter((arm) => !isPrimitive(arm)).map((value) => ({ slot, value, site, ...(holder === undefined ? {} : { holder }) })),
       ),
     ];
-    const fresh = [...new Map(expanded.filter((pair) => this.#isFresh(pair)).map((pair) => [this.#pairKey(pair), pair])).values()];
+    const claim = (pair: FlowPair): string => `${this.#pairKey(pair)}@${this.#state.fileClass(file)}`;
+    const fresh = [...new Map(expanded.filter((pair) => this.#isFresh(pair, claim)).map((pair) => [claim(pair), pair])).values()];
     for (const pair of fresh) {
-      this.#done.add(this.#pairKey(pair));
+      this.#done.add(claim(pair));
     }
     return this.#memberPairs(fresh, file);
   }
@@ -2263,9 +2266,9 @@ export class Flows {
     return out;
   }
 
-  #isFresh(pair: FlowPair): boolean {
+  #isFresh(pair: FlowPair, claim: (pair: FlowPair) => string): boolean {
     const { slot, value } = pair;
-    return slot.id !== value.id && !isPrimitive(slot) && !isPrimitive(value) && !this.#done.has(this.#pairKey(pair));
+    return slot.id !== value.id && !isPrimitive(slot) && !isPrimitive(value) && !this.#done.has(claim(pair));
   }
 
   // A slot with a string index signature takes the value's members it does not name as entries. An index signature whose
@@ -2427,7 +2430,7 @@ export class Flows {
     // A member a mapped type makes over literal keys (`Record<State, Entry>`, `Readonly` of it) declares nothing and
     // stands for the mapped type's template, so it goes deeper too, keyed by its symbol.
     const deeper = matched.filter(({ slot, value, site }, y) => {
-      const key = `${mappedMemberKey(slot)}>${mappedMemberKey(value)}${this.#siteMark(site)}`;
+      const key = `${mappedMemberKey(slot)}>${mappedMemberKey(value)}${this.#siteMark(site)}@${this.#state.fileClass(file)}`;
       const mapped = slot.declarations.length === 0 || value.declarations.length === 0;
       if ((!mapped && (valueDecls[y]?.length ?? 0) + (slotDecls[y]?.length ?? 0) === 0) || this.#doneMembers.has(key)) {
         return false;

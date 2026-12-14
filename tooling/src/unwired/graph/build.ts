@@ -443,7 +443,7 @@ class Builder {
           return [collectSites(source, file, sink, { product: state.product(file), visit })];
         }
         if (!DECLARATION_FILE.test(file)) {
-          return [collectSites(source, file, readerSink, { product: false, visit })];
+          return [collectSites(source, file, readerSink, { product: state.product(file), visit })];
         }
         if (visit !== null) {
           eachDescendant([source], visit);

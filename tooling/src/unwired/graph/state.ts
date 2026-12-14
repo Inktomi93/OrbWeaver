@@ -557,6 +557,15 @@ export class GraphState implements GraphFacts {
     this.copyOnlyWrites.delete(key);
   }
 
+  /** What a role recorded in `file` depends on about the file, as one key: whether the file is the product's, whether its
+   *  reads count as the product's, whether it is an instrument or the seed, whether it is a test, and the declaring home
+   *  it sits in. Two files of one class record the same roles for one pair, so a walk keyed by it runs once per class. */
+  fileClass(file: string): string {
+    const home = this.session.declaringHomes.findIndex((each) => file.startsWith(each));
+    const driven = file.startsWith(INSTRUMENT_SOURCE) || file.startsWith(SEED_SOURCE);
+    return [this.product(file), productReader(file), driven, testSource(file), home].map(Number).join("");
+  }
+
   #record(key: DeclKey, site: RoleSite): void {
     const { role, file, at } = site;
     this.#recordHome(key, site);
