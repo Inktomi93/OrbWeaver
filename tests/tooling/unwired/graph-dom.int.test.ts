@@ -1278,6 +1278,52 @@ test("a set whose texts change in one member per round computes only that member
   expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
 });
 
+// A ring of wrappers each adding its own name: every member holds every name, so each one changes on every round of a
+// round-by-round settle, which costs the ring's square. A member computed again only when an answer it reads changed,
+// against the answers as they stand, costs a small multiple of the ring.
+test("a set whose every member adds a name settles in steps linear in the set", TIMEOUT, async ({ plantedTree }) => {
+  const size = 200;
+  const ring = Array.from(
+    { length: size },
+    (_, at) => `function r${String(at)}(): string { return cond ? "data-ring-${String(at)}" : r${String((at + 1) % size)}(); }`,
+  );
+  const report = await dom(plantedTree, {
+    [SHEET]: `[data-ring-${String(size - 1)}] { color: red; } [data-dead] { color: red; }`,
+    [`${GRAPH_SOURCE}/ring.ts`]: [
+      'import type { El } from "./el.ts";',
+      "declare const cond: boolean;",
+      ...ring,
+      'export const stamp = (el: El): void => { el.setAttribute(r0(), ""); };',
+    ].join("\n"),
+  });
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+  expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
+});
+
+// A ring whose one template builds a longer name each time round: the set's answer is what its rounds build, so it
+// settles by rounds from the start, never first spending a worklist's budget on texts that grow without end.
+test("a set a template builds names in settles by its rounds alone", TIMEOUT, async ({ plantedTree }) => {
+  const size = 20;
+  const ring = Array.from({ length: size }, (_, at) =>
+    at === 0
+      ? // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+        'function r0(): string { return cond ? "data-t" : `${r1()}-`; }'
+      : `function r${String(at)}(): string { return r${String((at + 1) % size)}(); }`,
+  );
+  const report = await dom(plantedTree, {
+    [SHEET]: "[data-t] { color: red; } [data-t-] { color: red; } [data-dead] { color: red; }",
+    [`${GRAPH_SOURCE}/grow.ts`]: [
+      'import type { El } from "./el.ts";',
+      "declare const cond: boolean;",
+      ...ring,
+      'export const stamp = (el: El): void => { el.setAttribute(r0(), ""); };',
+    ].join("\n"),
+  });
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+  // one member changes a round, so the rounds cost the ring; a worklist spends the set's square before it gives up
+  expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
+});
+
 // A tree whose sheet, class templates, attribute writes and open selector reads each hold `n` names: every sheet name
 // is checked against the open heads, every written name against the read heads.
 function headTree(n: number): Record<string, string> {

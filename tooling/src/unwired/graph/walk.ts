@@ -19,6 +19,8 @@ export interface LensVisitor<C> extends FileVisitor {
 /** The run a walk rides: `watched` runs a step as a named phase, which the run's heartbeat shows. */
 export interface WalkRun {
   readonly watched: <R>(name: string, work: () => R) => R;
+  /** Show `read`'s text as `name` on every heartbeat: a place a counter cannot carry. */
+  readonly noted: (name: string, read: () => string) => void;
 }
 
 /** A walk a lens rides: the build's walk where one runs, else a walk of its own over the merged program's files. */

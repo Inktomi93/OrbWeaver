@@ -248,7 +248,7 @@ export interface HeldMeasures {
   }[];
 }
 
-const NO_COST: AskCost = { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0 };
+const NO_COST: AskCost = { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0, set: 0, rounds: 0 };
 const TOP_ASKS = 40;
 const HALF = 0.5;
 const P90 = 0.9;
@@ -386,6 +386,7 @@ class Hooks {
     this.#run = run;
     this.#names = libraryNames(world);
     this.#held = new HeldTexts(world);
+    run.noted("held most at", () => this.#held.mostAt);
   }
 
   get followed(): number {

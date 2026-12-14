@@ -284,6 +284,10 @@ class Session implements Disposable, AsyncDisposable {
     return this.#watch.scan(name, work);
   }
 
+  noted(name: string, read: () => string): void {
+    this.#watch.note(name, read);
+  }
+
   world(): NativeWorld {
     if (this.#world !== null) {
       return this.#world;

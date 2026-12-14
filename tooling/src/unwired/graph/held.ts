@@ -91,7 +91,10 @@ const ENTRY_VALUE: Step = { kind: "index", at: 1 };
 // the members' values of the round before, for as many rounds as the set has members. So a text reaches a member along
 // every route through the set no longer than the set, whichever member the walk entered first and in whatever order the
 // branches ran, and each member's answer is final for every ask. A member none of whose reads changed keeps its value
-// without being computed again.
+// without being computed again. A set no template builds texts in reaches the same answers without rounds: each member
+// is a union of what it reads, so every text reaches it along a route no longer than the set, and a worklist computes
+// a member again only when an answer it reads changed, against the answers as they stand. A set a template builds
+// texts in, round on round, keeps the rounds: they are what bound its texts.
 //
 // A walk that returns to a node at a position that only grew in front of an open frame's, by steps X and entered
 // through the same call, is asked at X, then X taken any number of times, then the frame's position: a list walked by
@@ -107,6 +110,8 @@ const ENTRY_VALUE: Step = { kind: "index", at: 1 };
 // too, and a member read asks its object whatever its declarations hold, so a round reads only answers the search met. Each ask owns its walk: the asks of one batch run
 // interleaved, so an open frame of one ask is no cycle of another.
 interface Walk {
+  // The node the ask is of.
+  readonly asked: Node;
   // The Tarjan index of each answer met and not yet settled.
   readonly index: Map<string, number>;
   readonly stack: string[];
@@ -121,6 +126,8 @@ interface Walk {
   settling: { readonly round: ReadonlyMap<string, Texts>; readonly member: Met } | null;
   // How many answers the search has opened: the next one's Tarjan index.
   searched: number;
+  // The lowest Tarjan index an answer leaned on since the innermost template began asking its spans.
+  lowest: number;
   readonly cost: AskCost;
 }
 
@@ -133,6 +140,8 @@ interface Frame {
   readonly reads: Set<string>;
   readonly grown: Map<string, Path>;
   low: number;
+  // A template of this answer joins a span that reads an open answer: the set it settles in builds texts round on round.
+  composes: boolean;
 }
 
 // An answer the search met: where it is asked, the answers it reads, and the grown positions it asked repeated instead.
@@ -141,6 +150,7 @@ interface Met {
   readonly path: Path;
   readonly reads: ReadonlySet<string>;
   readonly grown: ReadonlyMap<string, Path>;
+  readonly composes: boolean;
 }
 
 /** What one ask cost: the answers its walk computed, the cycles and grown positions it met, how many computations settled alone
@@ -151,9 +161,14 @@ export interface AskCost {
   final: number;
   partial: number;
   memoHits: number;
+  /** The most answers one strongly connected set of the ask held. */
+  set: number;
+  /** How many member computations its sets took to settle. */
+  rounds: number;
 }
 
-const newWalk = (): Walk => ({
+const newWalk = (asked: Node): Walk => ({
+  asked,
   index: new Map(),
   stack: [],
   frames: [],
@@ -162,7 +177,8 @@ const newWalk = (): Walk => ({
   met: new Map(),
   settling: null,
   searched: 0,
-  cost: { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0 },
+  lowest: Number.POSITIVE_INFINITY,
+  cost: { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0, set: 0, rounds: 0 },
 });
 
 // The open frame's answer reads the answer at Tarjan index `index`, which is not settled.
@@ -171,6 +187,7 @@ function leanOn(walk: Walk, index: number): void {
   if (top !== undefined) {
     top.low = Math.min(top.low, index);
   }
+  walk.lowest = Math.min(walk.lowest, index);
 }
 
 // Two answers that hold the same texts.
@@ -360,7 +377,8 @@ export class HeldTexts {
   readonly #final = new Map<string, Texts>();
   #steps = 0;
   #asks = 0;
-  #most = 0;
+  // The ask that took the most steps so far, running or done.
+  #most: Walk | null = null;
   // Under measurement: each ask's cost by the node asked.
   readonly #measure: boolean;
   readonly #costs = new Map<Node, AskCost>();
@@ -371,12 +389,25 @@ export class HeldTexts {
     world.gauges.set("held steps", () => this.#steps);
     world.gauges.set("held asks", () => this.#asks);
     world.gauges.set("held steps/ask", () => (this.#asks === 0 ? 0 : Math.round(this.#steps / this.#asks)));
-    world.gauges.set("held most", () => this.#most);
+    world.gauges.set("held most", () => this.#most?.cost.steps ?? 0);
+    world.gauges.set("held most set", () => this.#most?.cost.set ?? 0);
+    world.gauges.set("held most open", () => this.#most?.stack.length ?? 0);
+    world.gauges.set("held most rounds", () => this.#most?.cost.rounds ?? 0);
   }
 
   /** What the ask of `node` cost, when the world measures itself. */
   costOf(node: Node): AskCost | undefined {
     return this.#costs.get(node);
+  }
+
+  /** Where the ask that took the most steps so far sits, as `file:line`, or `none`. */
+  get mostAt(): string {
+    const asked = this.#most?.asked;
+    if (asked === undefined) {
+      return "none";
+    }
+    const { file, position } = this.#world.siteOf(asked);
+    return `${file}:${String(asked.getSourceFile().getLineAndCharacterOfPosition(position).line + 1)}`;
   }
 
   /** How many answers the asks kept for each other. */
@@ -441,7 +472,7 @@ export class HeldTexts {
 
   #ask(node: Node): Walk {
     this.#asks += 1;
-    const walk = newWalk();
+    const walk = newWalk(node);
     if (this.#measure) {
       this.#costs.set(node, walk.cost);
     }
@@ -509,6 +540,23 @@ export class HeldTexts {
     return typed === null ? held : typed.map((text) => ({ text, open: false }));
   }
 
+  // Every span's answer, asked whatever the others hold (Walk); a span that reads an open answer marks the open answer
+  // whose template this is as building texts.
+  *#spans(spans: readonly { readonly expression: Expression }[], walk: Walk): APIRequestGenerator<readonly Texts[]> {
+    const answers: Texts[] = [];
+    const lowest = walk.lowest;
+    walk.lowest = Number.POSITIVE_INFINITY;
+    for (const span of spans) {
+      answers.push(yield* this.#at(span.expression, [], walk));
+    }
+    const top = walk.frames.at(-1);
+    if (top !== undefined && walk.lowest <= top.index) {
+      top.composes = true;
+    }
+    walk.lowest = Math.min(lowest, walk.lowest);
+    return answers;
+  }
+
   *#template(
     head: string,
     spans: readonly { readonly expression: Expression; readonly literal: { readonly text: string } }[],
@@ -523,10 +571,7 @@ export class HeldTexts {
         parts.push(text);
       }
     };
-    const answers: Texts[] = [];
-    for (const span of spans) {
-      answers.push(yield* this.#at(span.expression, [], walk));
-    }
+    const answers = yield* this.#spans(spans, walk);
     for (const [at, span] of spans.entries()) {
       const answer = answers[at] ?? null;
       if (answer === null || answer.some(({ open }) => open)) {
@@ -657,7 +702,7 @@ export class HeldTexts {
     const open = walk.open.get(at) ?? [];
     const index = walk.searched;
     walk.searched += 1;
-    const frame: Frame = { key, path, index, low: index, via: walk.calls.at(-1) ?? null, reads: new Set(), grown: new Map() };
+    const frame: Frame = { key, path, index, low: index, via: walk.calls.at(-1) ?? null, reads: new Set(), grown: new Map(), composes: false };
     const call = isCallExpression(node);
     walk.index.set(key, index);
     walk.stack.push(key);
@@ -678,7 +723,7 @@ export class HeldTexts {
       walk.open.set(at, open);
       leanOn(walk, frame.low);
     }
-    walk.met.set(key, { node, path, reads: frame.reads, grown: frame.grown });
+    walk.met.set(key, { node, path, reads: frame.reads, grown: frame.grown, composes: frame.composes });
     if (frame.low < frame.index) {
       walk.cost.partial += 1;
       return answer;
@@ -698,56 +743,112 @@ export class HeldTexts {
     return settled.get(key) ?? null;
   }
 
-  // One strongly connected set's answers, settled in rounds from none (Walk).
+  // One strongly connected set's answers, from none (Walk).
   *#settle(members: readonly string[], walk: Walk): APIRequestGenerator<ReadonlyMap<string, Texts>> {
-    let round: ReadonlyMap<string, Texts> = new Map(members.map((member) => [member, []]));
-    let changed: ReadonlySet<string> | null = null;
-    for (let pass = 0; pass < members.length && changed?.size !== 0; pass += 1) {
-      [round, changed] = yield* this.#round(members, round, changed, walk);
+    walk.cost.set = Math.max(walk.cost.set, members.length);
+    const mets = new Map(
+      members.map((member) => {
+        const met = walk.met.get(member);
+        if (met === undefined) {
+          throw new Error(`${member} settles with a set the search never met it in`);
+        }
+        return [member, met] as const;
+      }),
+    );
+    const readers = new Map<string, string[]>(members.map((member) => [member, []]));
+    for (const [member, { reads }] of mets) {
+      for (const read of reads) {
+        readers.get(read)?.push(member);
+      }
     }
+    const composes = [...mets.values()].some(({ composes: builds }) => builds);
+    const settled = (composes ? null : yield* this.#worked(mets, readers, walk)) ?? (yield* this.#rounds(mets, readers, walk));
     for (const member of members) {
-      this.#final.set(member, round.get(member) ?? null);
+      this.#final.set(member, settled.get(member) ?? null);
       walk.met.delete(member);
+    }
+    return settled;
+  }
+
+  // A set no template builds texts in: each member is a union of what it reads and holds, so its least answer is what
+  // the rounds reach, along routes no longer than the set. A member is computed again only when an answer it reads
+  // changed, with the answers as they stand, latest discovered first, so one pass carries a text round a ring. Null
+  // when the members computed more often than the rounds would compute them.
+  *#worked(
+    mets: ReadonlyMap<string, Met>,
+    readers: ReadonlyMap<string, readonly string[]>,
+    walk: Walk,
+  ): APIRequestGenerator<ReadonlyMap<string, Texts> | null> {
+    const values = new Map<string, Texts>([...mets.keys()].map((member) => [member, []]));
+    const queue = [...mets.keys()];
+    const queued = new Set(queue);
+    let budget = mets.size * mets.size;
+    for (let member = queue.pop(); member !== undefined; member = queue.pop()) {
+      queued.delete(member);
+      budget -= 1;
+      if (budget < 0) {
+        return null;
+      }
+      const before = values.get(member) ?? null;
+      const value = yield* this.#computed(member, mets, values, walk);
+      if (textsKey(value) !== textsKey(before)) {
+        values.set(member, value);
+        for (const reader of readers.get(member) ?? []) {
+          if (!queued.has(reader)) {
+            queued.add(reader);
+            queue.push(reader);
+          }
+        }
+      }
+    }
+    return values;
+  }
+
+  // As many rounds as the set has members, each computing from the round before every member whose reads changed in it.
+  *#rounds(mets: ReadonlyMap<string, Met>, readers: ReadonlyMap<string, readonly string[]>, walk: Walk): APIRequestGenerator<ReadonlyMap<string, Texts>> {
+    let round: ReadonlyMap<string, Texts> = new Map([...mets.keys()].map((member) => [member, []]));
+    let dirty: ReadonlySet<string> = new Set(mets.keys());
+    for (let pass = 0; pass < mets.size && dirty.size > 0; pass += 1) {
+      const next = new Map(round);
+      const moved = new Set<string>();
+      for (const member of dirty) {
+        const value = yield* this.#computed(member, mets, round, walk);
+        next.set(member, value);
+        if (textsKey(value) !== textsKey(round.get(member) ?? null)) {
+          for (const reader of readers.get(member) ?? []) {
+            moved.add(reader);
+          }
+        }
+      }
+      round = next;
+      dirty = moved;
     }
     return round;
   }
 
-  // One round: each member computed from the round before, unless none of its reads changed in it; null is the first.
-  *#round(
-    members: readonly string[],
-    round: ReadonlyMap<string, Texts>,
-    changed: ReadonlySet<string> | null,
-    walk: Walk,
-  ): APIRequestGenerator<readonly [ReadonlyMap<string, Texts>, ReadonlySet<string>]> {
-    const next = new Map<string, Texts>();
-    const moved = new Set<string>();
-    for (const member of members) {
-      const met = walk.met.get(member);
-      if (met === undefined) {
-        throw new Error(`${member} settles with a set the search never met it in`);
-      }
-      const before = round.get(member) ?? null;
-      if (changed?.isDisjointFrom(met.reads) === true) {
-        next.set(member, before);
-        continue;
-      }
-      walk.settling = { round, member: met };
-      this.#step(walk);
-      walk.cost.partial += 1;
-      const value = yield* this.#reach(met.node, met.path, walk);
-      walk.settling = null;
-      next.set(member, value);
-      if (textsKey(value) !== textsKey(before)) {
-        moved.add(member);
-      }
+  // One member computed from `values`.
+  *#computed(member: string, mets: ReadonlyMap<string, Met>, values: ReadonlyMap<string, Texts>, walk: Walk): APIRequestGenerator<Texts> {
+    const met = mets.get(member);
+    if (met === undefined) {
+      throw new Error(`${member} is no member of the set it settles in`);
     }
-    return [next, moved];
+    walk.settling = { round: values, member: met };
+    walk.cost.rounds += 1;
+    this.#step(walk);
+    walk.cost.partial += 1;
+    try {
+      return yield* this.#reach(met.node, met.path, walk);
+    } finally {
+      walk.settling = null;
+    }
   }
 
   #step(walk: Walk): void {
     this.#steps += 1;
     walk.cost.steps += 1;
-    this.#most = Math.max(this.#most, walk.cost.steps);
+    if (walk.cost.steps > (this.#most?.cost.steps ?? 0)) {
+      this.#most = walk;
+    }
   }
 
   *#reach(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
