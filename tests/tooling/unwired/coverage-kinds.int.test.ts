@@ -1,6 +1,7 @@
 // `pnpm unwired coverage` end to end over a planted package that a real Node process runs with V8 coverage on: the
 // entries no run executed are listed with their heuristic kind, the ones it executed are not, and `--files` narrows
 // both the list and the Node suite's own scope.
+
 import { readFileSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
@@ -8,8 +9,7 @@ import { expect, test } from "@orb/testkit/tooling";
 import { runFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { z } from "zod";
 import { COVERAGE_DIR_ENV, COVERAGE_LAYOUT } from "../../../tooling/src/floor/testing/coverage-collection.ts";
-import { runCoverage } from "../../../tooling/src/unwired/coverage/coverage.ts";
-import { UNEXECUTED_KINDS } from "../../../tooling/src/unwired/coverage/kinds.ts";
+import { runCoverage, UNEXECUTED_KINDS } from "../../../tooling/src/unwired/index.ts";
 
 const SOURCE = "packages/demo/src/kinds.ts";
 const OTHER = "packages/other/src/spare.ts";

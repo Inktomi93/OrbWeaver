@@ -1,11 +1,12 @@
 // `pnpm unwired ports` plans each restating member: derive through the owner's door, a kit type for a concept,
 // a contracts move across domains, a hand note where a derive would close an import cycle.
 
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import type { PortTarget } from "../../../tooling/src/unwired/index.ts";
-import { distinctKey } from "../../../tooling/src/unwired/ledger/ledger.ts";
-import { portCensus } from "../../../tooling/src/unwired/ports/census.ts";
+import type { Ledger, PortTarget } from "../../../tooling/src/unwired/index.ts";
+import { distinctKey, LEDGER_FILE, loadedPortCensus, writeLedger } from "../../../tooling/src/unwired/index.ts";
 import { JSX_NAMESPACE, LIB } from "./_planted.ts";
 
 const SERVER = "packages/server/src";
@@ -53,7 +54,7 @@ const TREE = {
 
 test("the port census splits runtime-typed shapes and sends db handles to ledger review", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   const admin = targets.filter(({ file, form }) => file === `${SERVER}/domain/admin/contract/ops.ts` && form === "member");
   expect(admin.map(({ kind, members, note }) => ({ kind, members, note }))).toEqual(
     expect.arrayContaining([
@@ -68,7 +69,7 @@ test("the port census splits runtime-typed shapes and sends db handles to ledger
 test("the port census parses each source file once across its worlds and both its passes", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
   const lines: string[] = [];
-  portCensus(root, (line) => lines.push(line));
+  await loadedPortCensus(root, (line) => lines.push(line));
   const counts = /^source files: parsed=(\d+) reused=(\d+)$/u.exec(lines.find((line) => line.startsWith("source files: ")) ?? "");
   const [parsed, reused] = [Number(counts?.[1] ?? 0), Number(counts?.[2] ?? 0)];
   expect(parsed).toBeGreaterThan(0);
@@ -113,14 +114,14 @@ const NODENEXT_TREE = {
 
 test("the port census reads an ES module's imports with the import condition", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(NODENEXT_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   const routes = targets.filter(({ file }) => file === `${SERVER}/entry/http/routes.ts`);
   expect(routes.map(({ kind, members }) => ({ kind, members }))).toContainEqual({ kind: "derive", members: ["lookup"] });
 });
 
 test("the port census plans derive, concept, cross-domain and import targets", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   const plan = targets.map(({ kind, form, file, members, type, imports, exports }) => ({ kind, form, file, members, type, imports, exports }));
   expect(plan).toEqual(
     expect.arrayContaining([
@@ -180,7 +181,7 @@ const SPREAD_TREE = {
 
 test("a spread of the owner's ops reports the port that restates one and not the port that derives one", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(SPREAD_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   const members = targets.filter(({ form }) => form === "member").map(({ kind, file, members: names }) => ({ kind, file, members: names }));
   expect(members).toContainEqual({ kind: "move-to-contracts", file: `${SERVER}/domain/admin/contract/ops.ts`, members: ["revoke"] });
   expect(nonEmpty(members).filter(({ file }) => file === `${SERVER}/entry/http/routes.ts`)).toEqual([]);
@@ -198,7 +199,7 @@ const OVERRIDE_TREE = {
 
 test("a property after a spread fills its slot, so the spread's member flow does not reach the census", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(OVERRIDE_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   const admin = targets.filter(({ file, form }) => file === `${SERVER}/domain/admin/contract/ops.ts` && form === "member");
   expect(admin.map(({ members }) => members[0])).toContain("drop");
   expect(admin.map(({ members }) => members[0])).not.toContain("revoke");
@@ -257,7 +258,7 @@ const typeTargets = (targets: readonly PortTarget[], name: string): readonly Pic
 
 test("a handle-carrying type reports ruled only when it resolves to an op the ledger names", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(FORGOTTEN_HANDLE_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   // Unruled: no name of the op is in the ledger tuple, and contracts can never hold its handle.
   expect(typeTargets(targets, "PlaceStatement")).toEqual([
     { kind: "db-handle-review", note: expect.stringContaining("@orb/db: StatementToken; ruling: unruled") },
@@ -273,11 +274,18 @@ test("a handle-carrying type reports ruled only when it resolves to an op the le
   expect(typeTargets(targets, "StoreSegmentsOp")[0]?.note).toContain("stays with its consumer");
 });
 
+// Record ledger entries in a planted tree, as a reviewer's `pnpm unwired judge` leaves them.
+function judge(root: string, entries: Ledger): void {
+  mkdirSync(dirname(join(root, LEDGER_FILE)), { recursive: true });
+  writeLedger(root, entries);
+}
+
 test("a look-alike reports distinct once the registry records the pair, and review before", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(FORGOTTEN_HANDLE_TREE);
   const pair = distinctKey(`${SERVER}/domain/embeddings/contract/views.ts:AlphaView`, `${SERVER}/domain/chat/contract/service.ts:BetaRow`);
-  const judged = portCensus(root, () => undefined, new Map([[pair, "planted: two domains' rows that share only {id, name}"]]));
-  const unjudged = portCensus(root, () => undefined, new Map());
+  const unjudged = await loadedPortCensus(root, () => undefined);
+  judge(root, [{ scan: "ports", key: pair, verdict: "distinct", reasoning: "planted: two domains' rows that share only {id, name}" }]);
+  const judged = await loadedPortCensus(root, () => undefined);
   expect(typeTargets(unjudged.targets, "AlphaView")).toEqual([{ kind: "review", note: expect.stringContaining("same shape, no flow") }]);
   expect(typeTargets(judged.targets, "AlphaView")).toEqual([{ kind: "distinct", note: expect.stringContaining("distinct by registry") }]);
 });
@@ -285,7 +293,8 @@ test("a look-alike reports distinct once the registry records the pair, and revi
 test("the registry holds only pairs with no flow: a registered pair a flow links stays open work", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(FORGOTTEN_HANDLE_TREE);
   const linked = distinctKey(`${SERVER}/domain/embeddings/contract/ops.ts:PlaceStatement`, `${SERVER}/domain/chat/contract/service.ts:place`);
-  const { targets } = portCensus(root, () => undefined, new Map([[linked, "planted: a wrong judgment over a real flow"]]));
+  judge(root, [{ scan: "ports", key: linked, verdict: "distinct", reasoning: "planted: a wrong judgment over a real flow" }]);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   expect(typeTargets(targets, "PlaceStatement")).toEqual([{ kind: "db-handle-review", note: expect.stringContaining("copies:") }]);
 });
 
@@ -404,7 +413,7 @@ const typeTarget = (targets: readonly PortTarget[], file: string, name: string):
 
 test("an element flow through an array or an async iterable joins its two row shapes", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(RECALL_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   expect(typeTarget(targets, `${SERVER}/infra/wire/v4.ts`, "PlanRow")).toMatchObject({
     kind: "forgotten-door-export",
     note: expect.stringContaining(`copies: ${SERVER}/infra/wire/markers.ts:1 CacheMarkerRow`),
@@ -430,7 +439,7 @@ test("a handler registered into a slot derives its context from the data the slo
   plantedTree,
 }) => {
   const root = await plantedTree(RECALL_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   expect(typeTarget(targets, `${SERVER}/domain/chat/contract/react-tool.ts`, "ReactToolHandlerContext")).toMatchObject({
     kind: "hand",
     owner: "ToolExecutionData",
@@ -445,7 +454,7 @@ test("a handler registered into a slot derives its context from the data the slo
 
 test("a domain contract restating a primitive the composition root wires in derives from the primitive", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(RECALL_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   expect(typeTarget(targets, `${SERVER}/domain/regex/contract/portability.ts`, "FindCompileProbe")).toMatchObject({
     kind: "hand",
     owner: "FindCompileProbe",
@@ -460,7 +469,7 @@ test("a domain contract restating a primitive the composition root wires in deri
 
 test("a linked copy neither side may import under a dependency rule is a ruled restatement", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(RECALL_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   expect(typeTarget(targets, `${SERVER}/domain/settings/contract/seeder.ts`, "SeedPlate")).toMatchObject({
     kind: "ruled",
     note: expect.stringContaining("domain-no-default-content"),
@@ -473,7 +482,7 @@ test("a linked copy neither side may import under a dependency rule is a ruled r
 
 test("the ports review's true findings still report as work", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(RECALL_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   expect(typeTarget(targets, `${SERVER}/domain/chat/contract/gather.ts`, "SendRegexSink")).toMatchObject({
     kind: "forgotten-door-export",
     note: expect.stringContaining(`copies: ${SERVER}/domain/chat/verbs/turn.ts:2 SendRegexSink`),
@@ -502,7 +511,7 @@ const SHARED_HOME_TREE = {
 
 test("a linked copy two packages may not share stays review when both may import a shared home", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(SHARED_HOME_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   expect(typeTarget(targets, "packages/ui/src/primitives/spans/spans.ts", "UiSpan")).toMatchObject({
     kind: "review",
     owner: "packages/kit/src/",
@@ -534,7 +543,7 @@ const JSX_TREE = {
 
 test("a component that forwards every prop to a child shares the child's props concept", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(JSX_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   expect(typeTarget(targets, `${CLIENT}/params-deck.tsx`, "ParamsDeckProps")).toMatchObject({
     kind: "forgotten-door-export",
     note: expect.stringContaining(`copies: ${CLIENT}/params-limits.tsx:1 ParamsLimitsProps`),
@@ -614,7 +623,7 @@ test("rows passed into a bounded type parameter join its bound, and a look-alike
   plantedTree,
 }) => {
   const root = await plantedTree(BOUND_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   expect(typeTarget(targets, `${ASSEMBLY}/role-squash.ts`, "SquashRow")).toMatchObject({
     note: expect.stringContaining(`copies: ${ASSEMBLY}/names.ts:3 NamedRow`),
   });
@@ -668,7 +677,7 @@ const HERITAGE_TREE = {
 
 test("an interface that extends another is linked to it, and a look-alike no heritage clause names is not", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(HERITAGE_TREE);
-  const { targets } = portCensus(root, () => undefined, new Map());
+  const { targets } = await loadedPortCensus(root, () => undefined);
   const planned = typeTarget(targets, `${HERITAGE}/planned.ts`, "PlannedTool")?.note ?? "";
   expect(planned).toContain(`copies: ${HERITAGE}/wire.ts:1 WireTool`);
   expect(planned).toContain(`same shape, no flow: ${HERITAGE}/listed.ts:1 ListedTool`);
@@ -676,7 +685,7 @@ test("an interface that extends another is linked to it, and a look-alike no her
 
 test("a member handed in as a call argument links the parameter's op to the member", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(ARGUMENT_TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   const contract = `${SERVER}/domain/chat/contract/engine-context.ts`;
   expect(typeTarget(targets, contract, "PublishChatChangedOp")?.note).toContain(`copies: ${SERVER}/transport/trpc/contract/live-buses.ts:2 publishChatChanged`);
   expect(typeTarget(targets, contract, "NotifyOpenedOp")).toMatchObject({

@@ -1,10 +1,10 @@
 // How the flow walk carries a value through a generic's type arguments, a library's type parameter, a conditional, a
 // zod validator and a reflective platform call. Each case keeps a member nothing writes, reads or sends, so a rule that
 // pairs too much fails it as surely as a rule that pairs too little fails the member it credits.
+
 import { expect, test } from "@orb/testkit/tooling";
-import { DEPTH_CAP, HOP_BUDGET, TRACE_COUNTS } from "../../../tooling/src/unwired/engine/values.ts";
 import type { GraphScan } from "../../../tooling/src/unwired/index.ts";
-import { LINK_GAUGES, MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
+import { DEPTH_CAP, HOP_BUDGET, LINK_GAUGES, MEMBER_BUCKETS, TRACE_COUNTS } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, graphTree, JSX_NAMESPACE, labelsIn, lensRun, libraryModule, ZOD_MODULE } from "./_planted.ts";
 
 // The types the cost cases share: a row kept as `Base & { extra }`, and the cost function that reads `extra`.

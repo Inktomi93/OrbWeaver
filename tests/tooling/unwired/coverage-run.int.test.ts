@@ -1,6 +1,7 @@
 // `pnpm unwired coverage` end to end over a planted repository whose `test:coverage` script stands in for vitest: the
 // command hands the suite its own scope, lists production files no input saw, reaps what the suite leaves running and
 // measures the merge it runs in-process.
+
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
@@ -9,8 +10,7 @@ import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { UsageError } from "@orb/tooling/floor/cli/run-tool";
 import { configureFixtureGitIdentity, runFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { z } from "zod";
-import { COVERAGE_RUN_DIR, INCOMPLETE_RUN, runCoverage } from "../../../tooling/src/unwired/coverage/coverage.ts";
-import { PRODUCTION_COVERAGE_SCOPE } from "../../../tooling/src/unwired/coverage/merge.ts";
+import { COVERAGE_RUN_DIR, INCOMPLETE_RUN, PRODUCTION_COVERAGE_SCOPE, runCoverage } from "../../../tooling/src/unwired/index.ts";
 
 // Enough functions that parsing and merging the suite's map raises a fresh process's memory well past a one-function merge.
 const FUNCTIONS = 400_000;

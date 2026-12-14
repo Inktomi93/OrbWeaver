@@ -1,14 +1,14 @@
 // A compiler's memory high-water mark is gone once it exits, and one that starts, serves and closes inside a single
 // synchronous call falls in no timed sample. Every API closes through dispose, which announces its compiler processes on
 // COMPILER_ENDING_CHANNEL while they still run, and the profile reads each one's memory there.
+
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
 import process from "node:process";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { COMPILER_CHANNEL, COMPILER_ENDING_CHANNEL, compilerStartOf, NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
-import { GraphProfile } from "../../../tooling/src/unwired/engine/profile.ts";
+import { COMPILER_CHANNEL, COMPILER_ENDING_CHANNEL, compilerStartOf, GraphProfile, NativeWorld } from "../../../tooling/src/unwired/index.ts";
 import { LIB, WORLD } from "./_planted.ts";
 
 const HELD_MB = 200;

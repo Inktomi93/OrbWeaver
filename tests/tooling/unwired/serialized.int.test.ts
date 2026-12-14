@@ -3,9 +3,10 @@
 // whose string reaches a read leaves no row; any other leaves `m` never-read with the destination its row names. Each
 // destination's case sits beside a twin that spells the same name but resolves to the tree's own declaration, so a fix
 // that decides by the name fails the twin.
+
 import { expect, test } from "@orb/testkit/tooling";
-import type { SendDestination } from "../../../tooling/src/unwired/engine/boundaries.ts";
-import { CHASE_STOPPED } from "../../../tooling/src/unwired/engine/open-sends.ts";
+import type { SendDestination } from "../../../tooling/src/unwired/index.ts";
+import { CHASE_STOPPED } from "../../../tooling/src/unwired/index.ts";
 import { fieldsScan, GRAPH_SOURCE, graphScan, libraryModule, NODE_TYPES } from "./_planted.ts";
 
 const FILE = `${GRAPH_SOURCE}/serialized.ts`;

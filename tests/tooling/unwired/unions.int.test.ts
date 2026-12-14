@@ -2,10 +2,10 @@
 // and Record keys that name it, and in its own list, with the site that parses outside input in, a tuple only a z.enum
 // parse or a membership guard builds. A same-text literal
 // in a plain string slot and an enumerated tuple are controls.
-import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import type { UnionsReport } from "../../../tooling/src/unwired/index.ts";
 
-import type { Ledger } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
+import type { Ledger, UnionsReport } from "../../../tooling/src/unwired/index.ts";
+
 import { graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, lensReport, plantJudged, ZOD_MODULE } from "./_planted.ts";
 
 type Report = UnionsReport;

@@ -3,13 +3,13 @@
 // A plan the census writes is only applied as planned when both key every call of one tree alike, so this runs both over
 // the same planted tree and compares the call keys whole. A shape codemod's keying run must meet the checker's keys
 // too, or `graph-sites --reconcile` finds every key one-sided.
+
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { readCodemodKeys } from "../../../tooling/src/unwired/questions/reconcile.ts";
-import type { SitesAsk } from "../../../tooling/src/unwired/questions/site-plan.ts";
-import { sitesGraph } from "../../../tooling/src/unwired/questions/site-plan.ts";
+import type { SitesAsk } from "../../../tooling/src/unwired/index.ts";
+import { readCodemodKeys, sitesGraph } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphTree } from "../unwired/_planted.ts";
 
 const ROOT = join(import.meta.dirname, "../../..");

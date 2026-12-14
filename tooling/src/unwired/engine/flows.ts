@@ -343,12 +343,6 @@ function resultUse(uses: readonly Identifier[]): ParseUse {
 
 /** How each validator call's site uses its answer ({@link ParseUse}). A safe parse's result binding is used where an
  *  identifier's symbol is the binding's, so a nested scope that reuses the name uses another value. */
-export function parseUses(state: GraphState, calls: readonly { readonly call: Node; readonly safe: boolean }[]): readonly ParseUse[] {
-  const [uses] = state.batch([parseUsesOf(state, calls)]);
-  return uses ?? [];
-}
-
-/** {@link parseUses} inside a request generator. */
 export function* parseUsesOf(state: GraphState, calls: readonly { readonly call: Node; readonly safe: boolean }[]): APIRequestGenerator<readonly ParseUse[]> {
   const { checker } = state.world;
   const keyOf = (symbol: NativeSymbol | undefined): string => (symbol === undefined ? "" : declarationKeys(symbol).join(","));

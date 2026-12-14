@@ -1,5 +1,6 @@
 // The 7.1 API session the graph and brand-flow open: a repeated request crosses to the compiler once, a request generator
 // cannot run a batch of its own, and each file is homed in one world.
+
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
@@ -8,8 +9,9 @@ import { SyntaxKind } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { API, all } from "@typescript/native/sync";
 import { vi } from "vitest";
-import type { CompilerEnding, CompilerStart } from "../../../tooling/src/unwired/engine/native.ts";
+import type { CompilerEnding, CompilerStart } from "../../../tooling/src/unwired/index.ts";
 import {
+  allOf,
   COMPILER_CHANNEL,
   COMPILER_ENDING_CHANNEL,
   compilerEndingOf,
@@ -19,8 +21,7 @@ import {
   NativeWorld,
   WalkOverflow,
   walkNodes,
-} from "../../../tooling/src/unwired/engine/native.ts";
-import { allOf } from "../../../tooling/src/unwired/engine/resolve.ts";
+} from "../../../tooling/src/unwired/index.ts";
 import { LIB, WORLD } from "./_planted.ts";
 
 const SPREADS = {

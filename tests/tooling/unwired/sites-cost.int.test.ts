@@ -3,9 +3,10 @@
 // reads and child walks, counted on the classes themselves, so a scan of a list inside a per-node loop shows as a
 // count that grows with the square of the list. The count over three sizes must grow linearly: the step from the middle
 // size to the largest may cost at most `GROWTH` times the step before it, which doubles the list each time.
+
 import { expect, test } from "@orb/testkit/tooling";
 import type { SourceFile } from "@typescript/native/ast";
-import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
+import { NativeWorld } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan } from "./_planted.ts";
 
 const TIMEOUT = { timeout: 300_000 };

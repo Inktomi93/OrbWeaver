@@ -219,10 +219,18 @@ const PRODUCTION_OPERATORS = { ".": ["scripts/**"] } as const;
 // where tests are consumers too; the production view leaves them out of its report.
 const PRODUCTION_CONSUMERS = { ".": ["tests/**"], "tests/support": ["**", "package.json"], tooling: ["**", "package.json"] } as const;
 
+// TOOL DOORS (Spine-Testing §9). `pnpm knip:tools` asks the production view of the tooling workspace alone, and there
+// tooling is judged instead of passed as a consumer, so an export only a test reaches fails: a door a suite drives
+// must be one a run takes. A tool's index only re-exports, so its rows are left to each export's home, where a home
+// production reads through the index stays live and a test-only one still fails.
+const TOOLING = "tooling";
+const TOOL_INDEXES = "src/*/index.ts";
+
 /** The CLI flags knip hands a function config (`--production`, and `--strict`, which implies it). */
 interface KnipModeArgs {
   readonly production?: boolean;
   readonly strict?: boolean;
+  readonly workspace?: readonly string[];
 }
 
 // `KnipConfig` also admits the function form this file's default export takes; the object arm carries workspaces.
@@ -236,16 +244,18 @@ function patternList(patterns: string | readonly string[] | undefined): readonly
   return typeof patterns === "string" ? [patterns] : patterns;
 }
 
-function configFor({ production = false, strict = false }: KnipModeArgs): KnipConfiguration {
+function configFor({ production = false, strict = false, workspace: asked = [] }: KnipModeArgs): KnipConfiguration {
   if (!(production || strict)) {
     return config;
   }
+  const toolDoors = asked.length === 1 && asked[0] === TOOLING;
   const workspaces: Record<string, WorkspaceConfig> = { ...config.workspaces };
   for (const [name, entries] of Object.entries(PRODUCTION_SCRIPT_ENTRIES)) {
     const workspace = workspaces[name] ?? {};
     workspaces[name] = { ...workspace, entry: [...patternList(workspace.entry), ...entries] };
   }
-  for (const [name, ignored] of [...Object.entries(PRODUCTION_OPERATORS), ...Object.entries(PRODUCTION_CONSUMERS)]) {
+  const consumers = Object.entries(PRODUCTION_CONSUMERS).filter(([name]) => !(toolDoors && name === TOOLING));
+  for (const [name, ignored] of [...Object.entries(PRODUCTION_OPERATORS), ...consumers]) {
     const workspace = workspaces[name] ?? {};
     workspaces[name] = { ...workspace, ignore: [...patternList(workspace.ignore), ...ignored] };
   }
@@ -254,7 +264,8 @@ function configFor({ production = false, strict = false }: KnipModeArgs): KnipCo
   for (const [name, workspace] of Object.entries(workspaces)) {
     workspaces[name] = { ...workspace, ignoreExportsUsedInFile: true };
   }
-  for (const [name, files] of Object.entries(PRODUCTION_TRUSTED)) {
+  const trustedFiles: Record<string, readonly string[]> = toolDoors ? { ...PRODUCTION_TRUSTED, [TOOLING]: [TOOL_INDEXES] } : PRODUCTION_TRUSTED;
+  for (const [name, files] of Object.entries(trustedFiles)) {
     const workspace = workspaces[name] ?? {};
     const trusted: NonNullable<WorkspaceConfig["ignoreIssues"]> = {};
     for (const file of files) {

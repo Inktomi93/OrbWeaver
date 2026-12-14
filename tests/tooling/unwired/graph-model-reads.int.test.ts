@@ -2,9 +2,9 @@
 // tool-use/verbs/register.ts), so a value that fills a model-read member (tooling/src/unwired/engine/boundaries.ts
 // `MODEL_READS`) is read at every depth: a literal a handler returns, and a typed outcome a handler slot takes by its
 // signature. The same value filling another opaque member of ours stays sent.
+
 import { expect, test } from "@orb/testkit/tooling";
-import { MODEL_READS } from "../../../tooling/src/unwired/engine/boundaries.ts";
-import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
+import { MEMBER_BUCKETS, MODEL_READS } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, labelsIn } from "./_planted.ts";
 
 const IMAGE = `${GRAPH_SOURCE}/image-tool.ts`;

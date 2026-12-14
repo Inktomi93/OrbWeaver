@@ -1,10 +1,10 @@
 // The build walks files in chunks, each pass over a whole chunk before the next pass, so the order it records roles in
 // depends on where the chunk boundaries fall. What a run reports must not: neither the why record nor the role sites a
 // member keeps, and the two sort their sites the same way.
+
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { readDump } from "../../../tooling/src/unwired/engine/dump.ts";
-import { FRESH_BUILD } from "../../../tooling/src/unwired/index.ts";
+import { FRESH_BUILD, readDump } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphTree, lensRun } from "./_planted.ts";
 
 const NOTE = `${GRAPH_SOURCE}/note.ts`;

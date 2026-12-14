@@ -1,5 +1,6 @@
 // A browser hit on a function the client build renamed lands on its own source function, not on the same-named twin
 // whose name forced the rename: the planted modules go through packages/client/vite.config.ts itself.
+
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,9 +11,8 @@ import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { transformWithOxc } from "vite";
 import { z } from "zod";
 import { COVERAGE_DIR_ENV, COVERAGE_LAYOUT, flattenHits, sourceFileName } from "../../../tooling/src/floor/testing/coverage-collection.ts";
-import { convertBrowserRun, istanbulOf } from "../../../tooling/src/unwired/coverage/convert.ts";
-import type { IstanbulMap } from "../../../tooling/src/unwired/coverage/merge.ts";
-import { mergeCoverage } from "../../../tooling/src/unwired/coverage/merge.ts";
+import type { IstanbulMap } from "../../../tooling/src/unwired/index.ts";
+import { convertBrowserRun, istanbulOf, mergeCoverage } from "../../../tooling/src/unwired/index.ts";
 
 // Both stores declare a module-level `migrate`, so one chunk holding both renames one of them; which one is the
 // bundler's choice, so the case reads it from the built chunk.

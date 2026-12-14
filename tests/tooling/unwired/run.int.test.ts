@@ -1,6 +1,7 @@
 // The `pnpm unwired` verb parser through the real CLI. The scans build the graph, which reads its roots from the tree's
 // knip config, so each runs over an empty planted graph tree in a second and still writes its report where its lens
 // writes it.
+
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,8 +11,8 @@ import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { execFixtureGit, FIXTURE_GIT_IDENTITY } from "@orb/tooling/floor/git/git-fixture";
 import type { TestOptions } from "vitest";
 import { z } from "zod";
-import type { Ledger } from "../../../tooling/src/unwired/ledger/ledger.ts";
-import { coverKey, LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import type { Ledger } from "../../../tooling/src/unwired/index.ts";
+import { LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/index.ts";
 import { cover, graphTree, itemRow, JUDGED_WORK, OPEN_ITEM } from "./_planted.ts";
 
 const MEMBER_REPORT = "reports/unwired/unwired.json";
@@ -471,7 +472,7 @@ test("a whole-tree run keeps an entry seen while a cover excuses its row", { tim
       gone: entry !== undefined && "gone" in entry ? entry.gone : "no entry",
     };
   };
-  expect(await stamped([cover(coverKey(NOTE, "Note", null), "D266: a planted reason"), unreviewed])).toEqual({ commit: true, gone: null });
+  expect(await stamped([cover(`${NOTE}:Note.*`, "D266: a planted reason"), unreviewed])).toEqual({ commit: true, gone: null });
   expect(await stamped([unreviewed])).toEqual({ commit: true, gone: null });
 });
 
@@ -495,7 +496,7 @@ test("a whole-tree fields run records a member row's kind as its graph bucket", 
 
 // A cover names files of the tree whose ledger holds it, so a scan fails on a stale cover; a `--files` run reports only
 // the covers under its prefixes.
-const GONE_COVER = coverKey("packages/z/src/gone.ts", "Gone", null);
+const GONE_COVER = "packages/z/src/gone.ts:Gone.*";
 const COVER_TREE = ledgerFile([cover(GONE_COVER, "D266: a planted reason")]);
 
 test("a scan over a tree whose ledger holds a stale cover fails and names it", SPAWNS_CLI, async ({ runCli, scratch, plantedTree }) => {

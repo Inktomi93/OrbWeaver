@@ -1,9 +1,10 @@
 // The Node suite's coverage scope admits every production source file, so no file with code drops out of the universe.
+
 import { execFileSync } from "node:child_process";
 import { matchesGlob } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { diskHead, isProductionSource, PRODUCTION_COVERAGE_SCOPE } from "../../../tooling/src/unwired/coverage/merge.ts";
+import { diskHead, isProductionSource, PRODUCTION_COVERAGE_SCOPE } from "../../../tooling/src/unwired/index.ts";
 
 test("every production source file, index.ts included, is inside the scope handed to vitest", ({ repoRoot }) => {
   const tracked = execFileSync("git", ["ls-files", "--", "packages/*/src/**"], { cwd: repoRoot, encoding: "utf8" }).split("\n").filter(Boolean);

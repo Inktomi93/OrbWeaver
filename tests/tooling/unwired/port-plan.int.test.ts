@@ -1,8 +1,9 @@
 // The census plans each restating member against its owner: never a target a typecheck would refuse (a wider owner,
 // a renamed member, an optional owner raw, a cycle, a missing door), and a named kind for each shape a leg handles first.
+
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { PortTarget } from "../../../tooling/src/unwired/index.ts";
-import { portCensus } from "../../../tooling/src/unwired/ports/census.ts";
+import { loadedPortCensus } from "../../../tooling/src/unwired/index.ts";
 
 const SERVER = "packages/server/src";
 
@@ -107,7 +108,7 @@ function plan(targets: readonly PortTarget[], file: string, member: string): rea
 
 test("the census plans every restating member against a real owner", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   // A member only passed into a wider slot is its own op.
   expect(plan(targets, ROUTES, "resolveLoginLimit")).toEqual([]);
   // Only the return narrows: the parameters derive.
@@ -132,7 +133,7 @@ test("the census plans every restating member against a real owner", { timeout: 
 
 test("a forgotten door export with a flow-linked copy, and a synonym alias seen through", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   const forgotten = targets.filter((target) => target.form === "type").map(({ kind, file, members }) => ({ kind, file, members }));
   // The composition root feeds refinery's copy from the preset alias, so they are one concept. The copy is another
   // domain, so the shape moves to contracts; the alias chain reaches contracts, so it is not a split. Preset's own

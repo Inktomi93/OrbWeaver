@@ -6,12 +6,10 @@ import {
   getNameOfDeclaration,
   isClassDeclaration,
   isEnumDeclaration,
-  isExportDeclaration,
   isFunctionDeclaration,
   isIdentifier,
   isInterfaceDeclaration,
   isModuleDeclaration,
-  isNamedExports,
   isObjectLiteralExpression,
   isPrivateIdentifier,
   isStringLiteral,
@@ -42,28 +40,6 @@ export function topLevelDeclarations(source: SourceFile): readonly (readonly [st
       isEnumDeclaration(statement);
     return named && statement.name !== undefined ? [[statement.name.text, statement]] : [];
   });
-}
-
-/** The names a file's export lists carry: `export { name }`, `export { other as name }` and the same from a module. */
-export function exportedNames(source: SourceFile): readonly string[] {
-  return source.statements.flatMap((statement) =>
-    isExportDeclaration(statement) && statement.exportClause !== undefined && isNamedExports(statement.exportClause)
-      ? statement.exportClause.elements.map((element) => element.name.text)
-      : [],
-  );
-}
-
-/** The module specifiers a file re-exports whole with `export * from`, as written. A namespace re-export
- *  (`export * as trace from …`) binds one name and is no whole re-export. */
-export function starExportSpecifiers(source: SourceFile): readonly string[] {
-  return source.statements.flatMap((statement) =>
-    isExportDeclaration(statement) &&
-    statement.exportClause === undefined &&
-    statement.moduleSpecifier !== undefined &&
-    isStringLiteral(statement.moduleSpecifier)
-      ? [statement.moduleSpecifier.text]
-      : [],
-  );
 }
 
 /** The member names a declaration spells at any depth, or null when its members come from a type it only refers to (an

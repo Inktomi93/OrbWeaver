@@ -2,12 +2,12 @@
 // its callers pass, a zod schema's keys are its checked type's members (an inline union's arms, an `extend` literal's and
 // a `z.lazy` arrow's too), a reflective platform call reads every member, a redeclared member shares its reads, a
 // function filling a function slot pairs its parameters, and a JSX attribute's value fills the prop it is handed to.
+
 import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { FRESH_BUILD, MEMBER_BUCKETS, trialGraph } from "../../../tooling/src/unwired/index.ts";
-import { TRIAL_VERDICTS } from "../../../tooling/src/unwired/questions/trial.ts";
+import { FRESH_BUILD, MEMBER_BUCKETS, TRIAL_VERDICTS, trialGraph } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, graphTree, JSX_NAMESPACE, labelsIn, lensRun, libraryModule, ZOD_MODULE } from "./_planted.ts";
 
 const [CONFIRMED] = TRIAL_VERDICTS;

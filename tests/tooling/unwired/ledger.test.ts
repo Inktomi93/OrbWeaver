@@ -1,15 +1,16 @@
 // The review ledger's pure verbs: a split puts a row under its own entry first and a cover second, a whole-tree run
 // records sightings without touching a verdict and carries a moved row's verdict to its new key, and the review counts
 // each family by verdict with its unreviewed rows grouped by the scanner's reason.
+
 import { expect, test } from "@orb/testkit/tooling";
-import type { Ledger, LedgerEntry, RowEntry, RunRecord, Seen } from "../../../tooling/src/unwired/ledger/ledger.ts";
-import { coverKey, EVERY_SCAN, isRowEntry, judgedCount, lostJudgements, recordRun, review, splitRows } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import type { Ledger, LedgerEntry, RowEntry, RunRecord, Seen } from "../../../tooling/src/unwired/index.ts";
+import { EVERY_SCAN, isRowEntry, judgedCount, lostJudgements, recordRun, review, splitRows } from "../../../tooling/src/unwired/index.ts";
 
 const FILE = "packages/a/src/payload.ts";
 const REASON = "D266: a planted reason";
 const COVERS: Ledger = [
-  { scan: EVERY_SCAN, key: coverKey(FILE, "payloadSchema", null), verdict: "deliberate", cite: REASON, reasoning: "" },
-  { scan: EVERY_SCAN, key: coverKey(FILE, "Handle", "perf"), verdict: "deliberate", cite: REASON, reasoning: "" },
+  { scan: EVERY_SCAN, key: `${FILE}:payloadSchema.*`, verdict: "deliberate", cite: REASON, reasoning: "" },
+  { scan: EVERY_SCAN, key: `${FILE}:Handle.perf`, verdict: "deliberate", cite: REASON, reasoning: "" },
 ];
 const FIRST: Seen = { date: "2026-01-01", commit: "a".repeat(40) };
 const LATER: Seen = { date: "2026-01-02", commit: "b".repeat(40) };
