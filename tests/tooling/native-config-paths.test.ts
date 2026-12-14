@@ -34,8 +34,9 @@ const PLANTED_ONLY: ReadonlySet<string | undefined> = new Set([
   "serde-spine-imports-only-lib",
   "server-codec-only-in-a-domain",
 ]);
-// The server ports tier does not exist yet; native-domain-tiers.test.ts plants it to prove the tier rules judge it. Only
-// a rule's `to` side is skipped: its `from` side names the tracked domain rows.
+// The ports tier rules name a ports file for every placed domain folder, ahead of the folder's first ports file;
+// native-domain-tiers.test.ts plants them to prove the rules judge them. A domain tier rule's `from` side names the
+// tracked domain rows, so only a pattern that starts in the ports tier is skipped.
 const PLANTED_TIER = "^packages/server/src/ports/";
 
 // A dead pattern or alternative the config keeps on purpose, each with the reason, keyed `<rule> <path|pathNot>: <text>`.
@@ -207,7 +208,7 @@ function deadBranches(pattern: string): readonly string[] {
 // whose subject a planting test creates all name nothing the tree can show.
 function judgedAgainstTree(rule: IForbiddenRuleType, sideKey: "from" | "to", pattern: string): boolean {
   const moduleSpecifier = sideKey === "to" && MODULE_SPECIFIER.test(pattern);
-  const plantedTier = sideKey === "to" && pattern.startsWith(PLANTED_TIER);
+  const plantedTier = pattern.startsWith(PLANTED_TIER);
   return !(PLANTED_ONLY.has(rule.name) || plantedTier || pattern.includes(BUILD_OUTPUT) || BACKREFERENCE.test(pattern) || moduleSpecifier);
 }
 

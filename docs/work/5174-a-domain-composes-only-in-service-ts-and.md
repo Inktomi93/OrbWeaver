@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-12
+updated: 2026-12-14
 priority: P3
 challenge: B
 scores: 1,2,1,1,1
@@ -17,13 +17,15 @@ Owner asked to "check the consistency of this rule and find what we actually use
 
 Design correction: law 2 forbids restating a shape by hand, so this item needs a carve-out in the same commit: a port interface in a domain `contract/` is type-first, and the implementation is checked against it by a declared parameter or return type, never by an unexplained `satisfies`.
 
+Cake measurement (deja:97933d8c-900f-4f62-977c-25fff656bf66, the cake lane's `cbcake-dependency-cake.md`): generate `domain-slot-contract-states-types`, `domain-slot-below-composition`, `domain-slot-substrate-below-persistence`, `domain-slot-persistence-below-subsystems` and `domain-slot-subsystems-below-verbs` with `$1` own-domain groups from a `DOMAIN_TEMPLATE` table. The required rules `domain-door-forwards-service` and `domain-service-reads-contract` are at zero now. The substrate and persistence sites read a domain root `constants.ts`; move each into `contract/` (orchestrator ruling under the owner's delegation).
+
 ## Why
 
 Core-0 §4 names `service.ts` the composition root and `contract/` the typed surface, but nothing says who may build a context or what a contract may type from, so a few domains grew second roots in `verbs/` and contracts that depend on their implementation, which closes folder cycles.
 
 ## Done when
 
-Core-0 §4 states both rules, no file but a domain's `service.ts` imports its `context.ts` builders or calls its `createXService`, no `contract/` file imports its own domain outside `contract/`, and both dependency-cruiser rules refuse a planted edge.
+Core-0 §4 states both rules, no file but a domain's `service.ts` imports its `context.ts` builders or calls its `createXService`, no `contract/` file imports its own domain outside `contract/`, every `domain-slot-*` rule and both required rules are in `.dependency-cruiser.ts` on at zero, and each refuses a planted edge.
 
 ## Evidence
 

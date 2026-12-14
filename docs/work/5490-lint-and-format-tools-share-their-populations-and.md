@@ -13,7 +13,7 @@ plan: package-and-domain-layering
 
 ## What
 
-Give Biome, ESLint, stylelint and knip one ignore list and one set of source populations from shared facts. Today the ignore lists differ: Biome skips `packages/client/owner-css-surface.ts`, `tokens/themes.gen.ts` and `vendor/quickjs-emscripten`, ESLint names none of them, and stylelint claims to match both. `LOCAL_RULE_BLOCKS` in `eslint.config.ts` respells the imported source globs inline, the type-aware population is restated beside `TEST_TYPED_SOURCE`, stylelint `SHEETS` is a hand subset of the sheets the custom-property census reads, and `INTENT_COLORS` is computed in both configs. `knip.ts` and the Biome policy import nothing from shared facts. Add a test that ties the hand globs to the tsconfigs. Evidence: `reports/scout/2026-12-14-sf2-sf3-configs.md`.
+Give Biome, ESLint, stylelint and knip one ignore list and one set of source populations from shared facts. Today the ignore lists differ: Biome skips `packages/client/owner-css-surface.ts`, `tokens/themes.gen.ts` and `vendor/quickjs-emscripten`, ESLint names none of them, and stylelint claims to match both. `LOCAL_RULE_BLOCKS` in `eslint.config.ts` respells the imported source globs inline, the type-aware population is restated beside `TEST_TYPED_SOURCE`, stylelint `SHEETS` is a hand subset of the sheets the custom-property census reads, and `INTENT_COLORS` is computed in both configs. `knip.ts` and the Biome policy import nothing from shared facts. Add a test that ties the hand globs to the tsconfigs. Build the populations from 5489's workspace reader, never a `packages/*` glob. Evidence: `reports/scout/2026-12-14-sf2-sf3-configs.md`.
 
 ## Why
 
