@@ -14,7 +14,7 @@ plan: unwired-code
 
 ## What
 
-Check whether the unwired dead bucket flags a top-level declaration whose initializer has an import-time effect, such as a registry call. If it does, keep such a declaration out of the dead bucket, or report it under its own verdict. Latent: no instance has been seen on the tree.
+The unused-effect bucket catches only a top-level variable whose initializer is itself a call, a `new` or an `await`. A registration nested in an object or array literal, a tagged template, a `??` operand, a decorated class or a class static block lands in the dead bucket. Make the load-effect check walk everything a definition evaluates on load, stopping at function bodies and instance initializers, and give class declarations their load effects.
 
 ## Why
 
