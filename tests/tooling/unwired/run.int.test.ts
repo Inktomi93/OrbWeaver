@@ -1,7 +1,7 @@
 // The `pnpm unwired` verb parser through the real CLI. The scans build the graph, which reads its roots from the tree's
 // knip config, so each runs over an empty planted graph tree in a second and still writes its report where its verb
 // writes it.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
@@ -239,6 +239,51 @@ test("a whole-tree run records the ledger, a moved row keeps its verdict, and re
   const loose = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...ledgerFile([itemRow("members", NOTE_KEY, OPEN_ITEM)]) }));
   await runCli("unwired", ["graph", `--root=${loose}`, `--out=${join(scratch, "loose.json")}`], { env });
   expect(readLedger(loose)).toEqual([itemRow("members", NOTE_KEY, OPEN_ITEM)]);
+});
+
+// A stored run names the checkout it came from. A run on a dirty tree is kept under its commit and the hash of its
+// changes, never as the commit's own run, and leaves the ledger byte for byte; `diff` refuses a dirty run kept under
+// a commit as that commit's run.
+test("a dirty-tree run is kept apart from its commit's run, stamps no ledger, and diff refuses one filed as the commit's", {
+  timeout: 300_000,
+}, async ({ runCli, scratch, plantedTree }) => {
+  const root = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...JUDGED_WORK, ...ledgerFile([itemRow("members", NOTE_KEY, OPEN_ITEM)]) }));
+  const state = join(scratch, "state");
+  const env = { [STATE_HOME]: state };
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["config", "user.email", FIXTURE_GIT_IDENTITY.email],
+    ["config", "user.name", FIXTURE_GIT_IDENTITY.name],
+  ]) {
+    execFixtureGit(root, args);
+  }
+  execFixtureGit(root, ["add", "-A"]);
+  execFixtureGit(root, ["commit", "-qm", "first"]);
+  const commit = execFixtureGit(root, ["rev-parse", "HEAD"]).trim();
+  const graph = (): ReturnType<typeof runCli> => runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`], { env });
+  const keptRun = z.object({ run: z.object({ commit: z.string(), checkout: z.string(), dirty: z.string().nullable() }) });
+  const kept = (dir: string): z.infer<typeof keptRun>["run"] =>
+    keptRun.parse(JSON.parse(readFileSync(join(state, "orbweaver/unwired", dir, "graph.json"), "utf8"))).run;
+  // the control: a clean run is the commit's own, names its checkout, and stamps the ledger
+  await expect(await graph()).toExitWith(EXIT.clean);
+  expect(kept(commit)).toEqual({ commit, checkout: root, dirty: null });
+  const stamped = readFileSync(join(root, LEDGER_FILE), "utf8");
+  expect(readLedger(root).find((entry) => entry.key === NOTE_KEY)).toMatchObject({ lastSeen: { commit } });
+  // an uncommitted edit adds a row a stamp would record: the run goes under commit+hash, and the ledger stays as the
+  // clean run left it
+  writeFileSync(join(root, NOTE), `${NOTE_SOURCE}export interface Extra { readonly spare: string }\nexport const extra: Extra = { spare: "s" };\n`);
+  await expect(await graph()).toExitWith(EXIT.clean);
+  const [dirtyDir = "", ...others] = readdirSync(join(state, "orbweaver/unwired")).filter((dir) => dir.startsWith(`${commit}+`));
+  expect(others).toEqual([]);
+  expect(kept(dirtyDir)).toEqual({ commit, checkout: root, dirty: dirtyDir.slice(commit.length + 1) });
+  expect(kept(commit).dirty).toBeNull();
+  expect(readFileSync(join(root, LEDGER_FILE), "utf8")).toBe(stamped);
+  // a dirty run filed under the commit itself is refused by name
+  const filed = join(state, "orbweaver/unwired", commit, "graph.json");
+  writeFileSync(filed, readFileSync(join(state, "orbweaver/unwired", dirtyDir, "graph.json")));
+  const refused = await runCli("unwired", ["diff", commit, commit, "graph", `--root=${root}`], { env });
+  await expect(refused).toExitWith(EXIT.misuse);
+  expect(refused.stderr).toContain(`${filed}: not a clean run of ${commit}`);
 });
 
 // `--files` filters a whole-tree build's rows to its prefixes: a contracts member whose only reader sits in the server

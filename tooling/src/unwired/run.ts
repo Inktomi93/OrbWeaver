@@ -19,14 +19,15 @@
 //   `--from` or `--ablate`) over a tree that holds a ledger records its rows there, and every run at a commit writes its
 //   report under the state directory by commit, outside the repository, so `diff` compares two commits' runs and
 //   `review` prints what is left to judge.
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { z } from "zod";
 import { EXIT } from "../floor/cli/exit-contract.ts";
 import { describeThrown, UsageError } from "../floor/cli/run-tool.ts";
-import { runGit } from "../floor/git/git.ts";
+import { execGit, runGit } from "../floor/git/git.ts";
 import { processEnvValue } from "../floor/process/process-env.ts";
 import { COVERAGE_USAGE, runCoverage } from "./coverage.ts";
 import type { Verdict as SortVerdict } from "./field-sort.ts";
@@ -633,7 +634,9 @@ const stateDir = (): string => join(processEnvValue(STATE_HOME) ?? join(homedir(
  *  family's rows, which `diff` compares. */
 const storedRunSchema = z
   .object({
-    run: z.object({ commit: z.string(), date: z.string(), whole: z.boolean() }).strip(),
+    run: z
+      .object({ commit: z.string(), date: z.string(), whole: z.boolean(), checkout: z.string().optional(), dirty: z.string().nullable().optional() })
+      .strip(),
     ledgerRows: z.array(
       z.object({ scan: z.enum(LEDGER_SCANS), complete: z.boolean(), rows: z.array(z.object({ key: z.string(), kind: z.string() }).strip()) }).strip(),
     ),
@@ -659,9 +662,11 @@ function keepRun({ root, verb, body, families, whole, filteredTo = null, stamps 
   if (seen === null) {
     return;
   }
-  const kept = writeAt(join(stateDir(), seen.commit, `${verb}${whole ? "" : SCOPED_SUFFIX}${JSON_FILE}`), {
+  const checkout = checkoutOf(root);
+  const dirty = dirtyHash(root, checkout);
+  const kept = writeAt(join(stateDir(), storeKey(seen.commit, dirty), `${verb}${whole ? "" : SCOPED_SUFFIX}${JSON_FILE}`), {
     ...body,
-    run: { ...seen, whole, filteredTo },
+    run: { ...seen, whole, filteredTo, checkout, dirty },
     ledgerRows: families,
   });
   log(`run kept at ${kept}`);
@@ -672,10 +677,34 @@ function keepRun({ root, verb, body, families, whole, filteredTo = null, stamps 
   }
 }
 
-// A whole-tree run over a tree that holds a ledger records each family's rows there, in one write.
+// The directory a run is kept under: its commit, and on a dirty tree the hash of its changes too, so a dirty run is
+// never filed as the commit's own.
+const storeKey = (commit: string, dirty: string | null): string => (dirty === null ? commit : `${commit}${DIRTY_SEPARATOR}${dirty}`);
+const DIRTY_SEPARATOR = "+";
+const DIRTY_HASH_LENGTH = 16;
+
+// A hash of the checkout's uncommitted changes, tracked and untracked, or null on a clean tree. The ledger a run itself
+// writes is left out: stamping it must not make the next run dirty.
+function dirtyHash(root: string, checkout: string): string | null {
+  const ledger = `:(exclude)${relative(checkout, join(root, LEDGER_FILE))}`;
+  const status = execGit(checkout, ["status", "--porcelain", "-z", "--untracked-files=all", "--", ".", ledger]);
+  if (status === "") {
+    return null;
+  }
+  const hash = createHash("sha256").update(execGit(checkout, ["diff", "HEAD", "--binary", "--", ".", ledger]));
+  for (const file of execGit(checkout, ["ls-files", "--others", "--exclude-standard", "-z", "--", ".", ledger])
+    .split("\0")
+    .filter((name) => name !== "")) {
+    hash.update(`\0${file}\0`).update(readFileSync(join(checkout, file)));
+  }
+  return hash.digest("hex").slice(0, DIRTY_HASH_LENGTH);
+}
+
+// A whole-tree run on a clean tree that holds a ledger records each family's rows there, in one write. A filtered, dumped,
+// ablated or dirty-tree run leaves the ledger byte for byte.
 function stampLedger(root: string, families: readonly FamilyRows[], whole: boolean): void {
   const seen = seenAt(root);
-  if (seen === null || !(whole && holdsLedger(root))) {
+  if (seen === null || !(whole && holdsLedger(root)) || dirtyHash(root, checkoutOf(root)) !== null) {
     return;
   }
   let entries = readLedger(root);
@@ -714,17 +743,23 @@ function commitOf(root: string, revision: string): string {
   return result.stdout.trim();
 }
 
-// Each stored whole-tree run of one commit, by verb.
+// Each stored whole-tree run of one commit, by verb: only a run that recorded a clean checkout of that commit.
+// @throws UsageError When a run kept under the commit is dirty or records no checkout: it is not the commit's run.
 function storedRuns(commit: string): ReadonlyMap<string, z.infer<typeof storedRunSchema>> {
   const dir = join(stateDir(), commit);
   if (!existsSync(dir)) {
     return new Map();
   }
-  return new Map(
-    readdirSync(dir)
-      .filter((name) => name.endsWith(JSON_FILE) && !name.endsWith(`${SCOPED_SUFFIX}${JSON_FILE}`))
-      .map((name) => [basename(name, JSON_FILE), storedRunSchema.parse(JSON.parse(readFileSync(join(dir, name), "utf8")))] as const),
-  );
+  const runs = readdirSync(dir)
+    .filter((name) => name.endsWith(JSON_FILE) && !name.endsWith(`${SCOPED_SUFFIX}${JSON_FILE}`))
+    .map((name) => [name, storedRunSchema.parse(JSON.parse(readFileSync(join(dir, name), "utf8")))] as const);
+  const unclean = runs.filter(([, { run }]) => run.checkout === undefined || run.dirty !== null);
+  if (unclean.length > 0) {
+    throw new UsageError(
+      `${unclean.map(([name]) => join(dir, name)).join(", ")}: not a clean run of ${commit} (a dirty tree, or no checkout recorded); rerun it on a clean checkout`,
+    );
+  }
+  return new Map(runs.map(([name, run]) => [basename(name, JSON_FILE), run] as const));
 }
 
 // The rows of one stored run, each as `family key`.
