@@ -1,10 +1,11 @@
 ---
 kind: work
-status: open
-updated: 2026-12-13
+status: doing
+updated: 2026-12-14
 priority: P2
 challenge: A
 scores: 3,1,2,2,2
+lane: cb-p23-codecs
 plan: package-and-domain-layering
 ---
 

@@ -1,12 +1,11 @@
 ---
 kind: work
 status: open
-updated: 2026-12-13
+updated: 2026-12-14
 priority: P2
 challenge: B
 scores: 2,1,1,1,2
 area: contracts
-blocked: on 5189
 plan: package-and-domain-layering
 ---
 
