@@ -2,10 +2,10 @@
 // domain never loops (the recurse loop is chat's) and owns no tables. Chat consumes via injected ops
 // on ChatContext, never a sideways import.
 
-import type { Can } from "@orb/contracts/identity";
-import type { AgentToolArea, IsToolDrivableByOp, ListDrivableToolNamesOp, PluginToolHandle, ResolveToolsOp } from "@orb/contracts/tool-use";
 import type { ChatToolDefinition } from "@orb/inference";
 import type { Clock } from "@orb/kit/time";
+import type { Can } from "#src/ports/guards.ts";
+import type { AgentToolArea, IsToolDrivableByOp, ListDrivableToolNamesOp, PluginToolHandle, ResolveToolsOp } from "#src/ports/tool-use.ts";
 import type { AgentToolDefinition, PluginToolSpec, ToolCallBatch, ToolDefinition, ToolExecutionContext } from "./params.ts";
 import type { AgentToolSet, DrivableToolSet, ExecutedToolCall, ResolvedToolSet } from "./results.ts";
 

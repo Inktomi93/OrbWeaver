@@ -43,7 +43,6 @@ import type {
   MessageVariantSummary,
   MessageView,
   NextTurnVoice,
-  ParticipantData,
   RegexDisplayEntry,
   RenderPolicy,
   ResolveNextTurnAskOp,
@@ -98,6 +97,7 @@ import { estimateTokens } from "@orb/kit/tokens";
 import { getLog } from "#foundation/observability";
 import { isWindowGuessed } from "#primitives/inference";
 import { captureParticipantRole } from "#primitives/role-data";
+import type { ParticipantData } from "#src/ports/chat.ts";
 import type { ChatAssemblyOps } from "../assembly/ops.ts";
 import type { MacroRenderEnv, TurnUserMacros } from "../contract/assembly-macros.ts";
 import type { ChatContext, ChatServiceDeps, LoadParticipantViewsBatchOp, LoadParticipantViewsOp } from "../contract/context.ts";

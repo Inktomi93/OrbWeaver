@@ -20,10 +20,11 @@
 // return the resolved game row so the verb has the truth in one round-trip. `assertOwnUserRef` is the member's
 // self-write check (a member may write their OWN `user` sheet/actor, never another's).
 
-import type { Can, ParticipantRoleState, Principal } from "@orb/contracts/identity";
+import type { ParticipantRoleState, Principal } from "@orb/contracts/identity";
 import type { RpgActorRef } from "@orb/contracts/rpg";
 import { DomainForbiddenError, DomainNotFoundError } from "@orb/kit/errors";
 import type { ChatId } from "@orb/kit/ids";
+import type { Can } from "#src/ports/guards.ts";
 import type { RpgAuthorized, RpgContext } from "./contract/service.ts";
 import { findGameByChat } from "./persistence/games.ts";
 

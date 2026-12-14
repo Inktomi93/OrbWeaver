@@ -1,13 +1,7 @@
-import type {
-  EveryOwnerEstimate,
-  EveryOwnerRun,
-  StartWorkloadParams,
-  WorkloadEstimateScope,
-  WorkloadRunContext,
-  WorkloadRunScope,
-} from "@orb/contracts/workloads";
+import type { EveryOwnerEstimate, EveryOwnerRun, WorkloadEstimateScope, WorkloadRunContext, WorkloadRunScope } from "@orb/contracts/workloads";
 import type { AdmittedFunder, UserId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
+import type { StartWorkloadParams } from "#server/ports/workloads.ts";
 
 test("null and request identity cannot stand in for execution authority", () => {
   expectTypeOf<null>().not.toExtend<EveryOwnerRun>();

@@ -1,7 +1,7 @@
 // The typed surface of the guard seam: the privilege decisions every gating domain receives as injected ops.
 
-import type { IsAdmin, IsBootstrapOwnerRole, IsBootstrapOwnerRoleCode, IsOwner, RequireAdmin, RequireOwner } from "@orb/contracts/admin";
-import type { Can, CanAgent } from "@orb/contracts/identity";
+import type { IsAdmin, IsBootstrapOwnerRole, IsBootstrapOwnerRoleCode, IsOwner, RequireAdmin, RequireOwner } from "#src/ports/admin.needs.ts";
+import type { Can, CanAgent } from "#src/ports/guards.ts";
 
 export interface GuardsService {
   readonly can: Can;

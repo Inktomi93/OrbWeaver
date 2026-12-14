@@ -1,7 +1,14 @@
 import type { TokenProvenance } from "@orb/contracts/chat";
 import type { ProviderId } from "@orb/contracts/inference";
+import type { characterStats, dailyStats, modelStats, ownerStats } from "@orb/db";
+import type { BatchStmt } from "@orb/db/query";
+import type { BatchHandle, DatabaseHandle } from "@orb/db/wiring";
+import type { CharacterId, IdSource, ModelId, UserId } from "@orb/kit/ids";
+import type { MessageRole } from "@orb/kit/message-role";
+import type { Clock } from "@orb/kit/time";
+import type { SQL } from "drizzle-orm";
+import type { BumpStatsCanonVersion } from "#src/ports/spend.ts";
 import type {
-  BumpStatsCanonVersion,
   GuardStatsCanon,
   MoveRetiredSpend,
   OwnerRollupRows as OwnerRollupRowSets,
@@ -10,14 +17,7 @@ import type {
   SettleRollupExtrema,
   ShiftCharacterCount,
   ShiftStatsRollups,
-} from "@orb/contracts/stats";
-import type { characterStats, dailyStats, modelStats, ownerStats } from "@orb/db";
-import type { BatchStmt } from "@orb/db/query";
-import type { BatchHandle, DatabaseHandle } from "@orb/db/wiring";
-import type { CharacterId, IdSource, ModelId, UserId } from "@orb/kit/ids";
-import type { MessageRole } from "@orb/kit/message-role";
-import type { Clock } from "@orb/kit/time";
-import type { SQL } from "drizzle-orm";
+} from "#src/ports/stats.needs.ts";
 
 export interface TokenSampleAccum {
   tokensInMeasuredSamples: number;

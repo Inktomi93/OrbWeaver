@@ -1,6 +1,5 @@
 // Wire admin user management to the guard, session, producer and transport ops.
 
-import type { ServerRestartPort } from "@orb/contracts/admin";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import type { Clock } from "@orb/kit/time";
 import type { AdminCardEmbedDeps, AdminContext, AdminService } from "#domain/admin";
@@ -10,6 +9,7 @@ import type { EmbeddingsService } from "#domain/embeddings";
 import type { SessionsService } from "#domain/sessions";
 import type { AuditWiring } from "#foundation/observability";
 import type { PasswordHasher } from "#infra/auth";
+import type { ServerRestartPort } from "#src/ports/admin.needs.ts";
 import type { LiveBuses } from "#transport/trpc";
 import type { SessionSocketEviction } from "../http/index.ts";
 

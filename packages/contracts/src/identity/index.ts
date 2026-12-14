@@ -50,21 +50,7 @@ export function agentRefusalLabel(refusal: AgentRefusal, action: AgentAction): s
   return refusal === "not-granted" ? `${AGENT_REFUSALS[refusal]} ${action}` : AGENT_REFUSALS[refusal];
 }
 
-/** What `canAgent` decides over, read fresh per decision: the three switches and the grants the user approved. */
-export interface AgentStanding {
-  /** `users.enabled` on the agent row. */
-  readonly agentEnabled: boolean;
-  /** `users.enabled` on the row its `ownerUserId` names. */
-  readonly ownerEnabled: boolean;
-  /** `EffectiveAppConfig.buddyEnabled`. */
-  readonly instanceEnabled: boolean;
-  readonly grants: ReadonlySet<AgentAction>;
-}
-
 export type AgentVerdict = { readonly allowed: true } | { readonly allowed: false; readonly refusal: AgentRefusal };
-
-/** The one agent gate (D60): every agent action is decided here. Pure; the caller reads the standing. */
-export type CanAgent = (standing: AgentStanding, action: AgentAction) => AgentVerdict;
 
 /** The brand parsers for identity strings that arrive raw: a form field, a forwarded header, a token claim, a config value. */
 export const handleSchema = brandedId("Handle");
@@ -549,28 +535,18 @@ export interface ChatMembership {
 }
 
 // GLOBAL scope — the global-role axis (admin/owner).
-interface GlobalResource {
+export interface GlobalResource {
   readonly kind: "global";
 }
 // CHAT scope — carries the {@link ChatMembership} chat loaded + fed in.
-interface ChatResource {
+export interface ChatResource {
   readonly kind: "chat";
   readonly membership: ChatMembership;
 }
 export type ResourceRef = GlobalResource | ChatResource;
 
-/** The ONE privilege-decision primitive: throws `DomainForbiddenError` on deny, void on allow. The
- *  overload couples each action set to its resource kind so a mismatch is a compile error. */
-export interface Can {
-  (principal: Principal, action: GlobalAction, resource: GlobalResource): void;
-  (principal: Principal, action: ChatAction, resource: ChatResource): void;
-}
-
 /** The exact handle to user id lookup; an unknown or disabled handle collapses to null. */
 export type ResolveHandleOp = (handle: Handle) => Promise<UserId | null>;
-
-/** The principal a user's own authority resolves to when the caller acts on their behalf. */
-export type ResolveHostPrincipalOp = (userId: UserId) => Promise<Principal>;
 
 /** The disabled-account containment read: whether a user's backing row is enabled. Read fresh per call and
  *  fail-closed: a vanished row answers `false`, never "assume enabled". Sessions owns the `users` table, so

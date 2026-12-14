@@ -128,7 +128,6 @@ export type { ExtractionPromptContext } from "./extraction-prompt.ts";
 export type { RpgAddJournalEntryInput } from "./inputs.ts";
 export { chatIdField, rpgAddJournalEntryInputSchema } from "./inputs.ts";
 export type {
-  CancelStateRoundsOp,
   ExportRpgGame,
   ImportRpgGame,
   RpgImportOutcome,

@@ -2,8 +2,6 @@
 // boost through push down to ban. A preset attaches lists by name, keeps a few inline extras, and points its slop list at
 // a library list (the `wordLists`, `wordExtras` and `slopList` params of `packages/contracts/src/preset/index.ts`).
 // Users enter words only; inference routes each entry to the connection's own mechanism, and the status read names it.
-
-import type { UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { normalizePhrase } from "@orb/kit/phrase-ban";
 import { z } from "zod";
@@ -109,9 +107,6 @@ export type WordListPresetUse = z.infer<typeof wordListPresetUseSchema>;
 /** The usage read: the owner's presets that name one list, oldest first. A rename or delete changes what each one gets. */
 export const wordListUsageSchema = z.strictObject({ presets: z.array(wordListPresetUseSchema) });
 export type WordListUsage = z.infer<typeof wordListUsageSchema>;
-
-/** The owner's presets that name the list `listName`, oldest first. */
-export type PresetsNamingWordListOp = (ownerId: UserId, listName: string) => Promise<readonly WordListPresetUse[]>;
 
 /** The formats the one import path reads. `text` = one phrase per line, `#` starting a comment line; `json` = an array
  *  of phrases, or a list as this app exports it; `antislop` = an antislop proxy list file, rows of text, weight and

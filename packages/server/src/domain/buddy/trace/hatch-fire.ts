@@ -7,12 +7,12 @@
 // database, the ring, the clock and the log, never a query handle. The dispatch calls this AFTER the fire row is
 // committed or written, and isolates a fault, so a trace write can never rewrite the rule's terminal.
 
-import type { BuddyHatchFire } from "@orb/contracts/buddy";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { Clock } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
+import type { BuddyHatchFire } from "#src/ports/buddy.needs.ts";
 import { selectHatchOwnerOfAsset } from "../persistence/hatch.ts";
 import type { BuddyTraceRings } from "./ring.ts";
 import { recordBuddyTrace } from "./ring.ts";

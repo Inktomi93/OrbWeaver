@@ -2,8 +2,8 @@
 // composition root wires them, so the signatures are chat's own, over `@orb/db` handles.
 
 import type { PrepareCanonAdmission, PrepareCanonRetirement, SettleRetainedChatRebase, ShiftCharacterCensus } from "@orb/contracts/chat";
-import type { ApplyStatsDelta, BumpStatsCanonVersion, RecordLedgerSpend } from "@orb/contracts/stats";
 import type { BatchHandle, DatabaseHandle } from "@orb/db/wiring";
+import type { ApplyStatsDelta, BumpStatsCanonVersion, RecordLedgerSpend } from "#src/ports/spend.ts";
 
 export interface ChatStatsBatchWiring {
   readonly applyStatsDelta: ApplyStatsDelta<BatchHandle, DatabaseHandle>;

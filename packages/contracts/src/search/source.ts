@@ -50,12 +50,3 @@ export interface CorpusDigestSource {
   readonly chatTitle: string | null;
   readonly scopedCharacterName: string | null;
 }
-
-export interface CorpusSourceState {
-  readonly generationFingerprint: string | null;
-  readonly contentHash: string | null;
-  readonly sourceSpanMatches: boolean;
-}
-
-/** Canon readers authorize membership before requesting vector-row identity metadata. */
-export type ResolveCorpusSourceState = (source: CorpusSource) => Promise<CorpusSourceState>;

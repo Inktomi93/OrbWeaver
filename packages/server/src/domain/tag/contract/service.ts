@@ -1,11 +1,9 @@
 // The typed API surface: TagContext (the DI bundle), and TagService (the verb interface). Tag verbs gate on owner-equality scoping; the
 // chat-tag junction additionally routes through the injected `requireParticipant` since chats have no owner.
 
-import type { RequireParticipantOp } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type {
   AttachCardTagByNameOp,
-  DetachCardTagOp,
   TagAttachedEntity,
   TagFilterVocabularyEntry,
   TagReachView,
@@ -14,12 +12,14 @@ import type {
   TagView,
   TagWithUsage,
 } from "@orb/contracts/tag";
-import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { TagId } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AuditEntry } from "#foundation/observability";
+import type { EmitUserEvent } from "#src/ports/character.needs.ts";
+import type { RequireParticipantOp } from "#src/ports/tag.needs.ts";
+import type { DetachCardTagOp } from "#src/ports/tag.ts";
 import type {
   AttachChatTagByNameParams,
   AttachTagParams,

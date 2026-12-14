@@ -7,7 +7,7 @@
 // at runtime without cycling back through this barrel.
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-import type { AutomationFireId, AutomationRuleId, AutomationSuggestionId, ChatId, MessageId, PluginId, UserId } from "@orb/kit/ids";
+import type { AutomationFireId, AutomationRuleId, AutomationSuggestionId, ChatId, PluginId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import { boundedJsonObjectSchema, jsonObjectSchema } from "@orb/kit/json";
@@ -19,12 +19,10 @@ import { ENTRY_POSITIONS } from "@orb/kit/world-info";
 import { z } from "zod";
 import type { VisibleRoomRef } from "#chat";
 import { PROMPT_TRANSFORM_POINTS } from "#chat";
-import type { Principal } from "#identity";
 import { generateImageActionArgsSchema } from "#imagery";
 import { AUTOMATION_NOTICE_COOLDOWN_SECONDS, NOTIFICATION_RECIPIENTS } from "#notifications";
-import type { TurnOrigin } from "../chat/bus.ts";
 import type { AutomationCelEnv, TriggerFact } from "./cel.ts";
-import type { RulePresetId, RulePresetKnobValues, RulePresetView } from "./presets.ts";
+import type { RulePresetId, RulePresetKnobValues } from "./presets.ts";
 import { rulePresetIdSchema, rulePresetKnobOutputValuesSchema } from "./presets.ts";
 import type { AutomationActionType, ChatTriggerType, DomainTriggerType } from "./vocabulary.ts";
 import {
@@ -118,8 +116,6 @@ const automationFireOutcomeSchema = z.enum(AUTOMATION_FIRE_OUTCOMES) satisfies z
 
 export const GLOBAL_VARIABLE_KEY_MAX_CHARS = 128;
 export const GLOBAL_VARIABLE_VALUE_MAX_BYTES = 65_536; // 64 KiB
-/** The owner's per-user global plane as one chat turn's macro read cache; automation owns the table. */
-export type LoadGlobalVariablesOp = (ownerId: UserId) => Promise<Record<string, string>>;
 
 const NUL = "\u0000";
 
@@ -954,23 +950,6 @@ export type AutomationRuleTools = z.output<typeof automationRuleToolsSchema>;
 
 // Canon-room projections consumed by the automation fact resolver.
 
-// A turn's origin as the cascade guard reads it (chat's `getTurnOrigin`) — the depth
-//  the turn ran at. `null` when the ref names no committed reply slot in the chat.
-export interface ChatAutomationReads {
-  /** The triggering message projected to the CEL fact (the SELECTED variant's content, D26). `null` when
-   *  the id names no live slot (a raced delete). */
-  readonly getMessageFact: (chatId: ChatId, messageId: MessageId) => Promise<NonNullable<TriggerFact["message"]> | null>;
-
-  /** The cascade-guard depth read off a committed reply slot. `null` = no such slot / a human turn. */
-  readonly getTurnOrigin: (chatId: ChatId, messageId: MessageId) => Promise<TurnOrigin | null>;
-
-  /** The chat's CURRENT runtime variables — the materialized delta-fold cache (CEL `vars`). */
-  readonly readVariables: (chatId: ChatId) => Promise<Record<string, string>>;
-
-  /** The chat's config-plane ChoiceBlock picks (CEL `choice`). */
-  readonly readChoicePicks: (chatId: ChatId) => Promise<Record<string, string>>;
-}
-
 /** A registered plugin event subscriber — a NON-RULE consumer of the SAME resolved `TriggerFact` the rule
  *  dispatch consumes. The membrane host (`infra/plugin-host`, injected UP at compose — infra never imports a
  *  domain) builds ONE per plugin INSTANCE (aggregating the guest's `events.on(type,…)` calls) and registers it
@@ -995,20 +974,6 @@ export interface PluginTriggerSubscriber {
    *  loop-prevention belt across the realm boundary). Fire-and-forget: the fan-out never awaits guest work and
    *  swallows a throw (self-safe — a hostile/broken guest never breaks the fan-out or the bus loop). */
   readonly deliver: (fact: TriggerFact, automationDepth: number) => void;
-}
-
-/** The in-process registry the membrane host registers plugin subscribers into. `ASSUMES(single-replica)`
- *  (the enabled-index / chat replay-ring annotation) — a per-process registration set. Created ONCE at compose,
- *  injected into `AutomationContext` (the fan-out reads it) and handed to the plugin-host wiring (`register`
- *  is the seam `events.on` closes over). */
-export interface PluginSubscriberRegistry {
-  /** Register a subscriber; returns an IDEMPOTENT unregister the membrane calls on disable/uninstall. */
-  readonly register: (subscriber: PluginTriggerSubscriber) => () => void;
-  /** Whether ANY registered subscriber declared `type` — the watcher's cheap pre-check (resolve no fact when
-   *  neither a rule nor a plugin wants the event; preserves the "zero reads when unwatched" contract). */
-  readonly hasSubscriberFor: (type: string) => boolean;
-  /** Snapshot the current subscribers (the fan-out iterates this once per resolved event). */
-  readonly list: () => readonly PluginTriggerSubscriber[];
 }
 
 /** One host-authored automation rule, projected for the editor + list surfaces. `actions` is the
@@ -1057,51 +1022,6 @@ export interface RuleView {
   readonly lastFiredAt: number | null;
   readonly createdAt: number;
 }
-
-export interface CreateRuleFromPresetParams {
-  readonly principal: Principal;
-  /** The room to mint into, or NULL for the owner-GLOBAL lane. It must AGREE with the named preset's own
-   *  declared `scope` and the verb refuses a mismatch typed — a preset's rules are written against a scope
-   *  (a global preset's arms may not touch a room), so pairing them wrongly is an authoring error the mint
-   *  names rather than a configuration the engine tries to honour. */
-  readonly chatId: ChatId | null;
-  readonly presetId: RulePresetId;
-  /** A PARTIAL bag: an absent key takes its descriptor default, an unknown key is refused. */
-  readonly knobs?: RulePresetKnobValues;
-  /** The minting caller's zone, stamped on every rule of the set (an hours knob means the caller's hours). */
-  readonly timeZone: IanaTimeZone;
-  /** VERB-ONLY (never on the tRPC wire — the mint's input schema does not spell it, so a client can never claim a
-   *  preset's rules as another's): the buddy approval path stamps `buddy`, which is what the one kill switch turns
-   *  off; every other caller leaves it out and the set is its user's own. */
-  readonly origin?: RuleOrigin;
-}
-
-export interface SetRuleEnabledParams {
-  readonly principal: Principal;
-  readonly ruleId: AutomationRuleId;
-  readonly enabled: boolean;
-}
-
-export interface DeleteRuleParams {
-  readonly principal: Principal;
-  readonly ruleId: AutomationRuleId;
-}
-
-export interface ListRulesParams {
-  readonly principal: Principal;
-  readonly chatId: ChatId;
-}
-
-/** Mint a preset's ordered rule set into a chat, or into the owner-global lane. */
-export type CreateRuleFromPresetOp = (params: CreateRuleFromPresetParams) => Promise<RuleView[]>;
-/** Enable or disable a rule (host-only). */
-export type SetRuleEnabledOp = (params: SetRuleEnabledParams) => Promise<void>;
-/** Delete a rule (host-only). */
-export type DeleteRuleOp = (params: DeleteRuleParams) => Promise<void>;
-/** List a chat's rules (host-only), ordered by position. */
-export type ListRulesOp = (params: ListRulesParams) => Promise<RuleView[]>;
-/** The preset picker's read model: the committed catalogue projected to the wire view, in catalogue order. */
-export type ListRulePresetsOp = () => RulePresetView[];
 
 /** One fire-log row — the host's "why didn't my rule fire" surface (`listFires`). `detail` carries the
  *  per-arm results / the error / the rendered previews (test_run), read-seam parsed. */
@@ -1197,9 +1117,6 @@ export const fireViewSchema = z.strictObject({
 /** The automation feedback-bus sink: fans one bus event to its chat's `automation.stream` subscribers. The
  *  `surface_quick_reply` arm's `quickReplySurfaced` is the one MEMBER-visible event; the rest are host-only. */
 export type EmitAutomationEvent = (event: AutomationBusEvent) => void;
-
-/** Why the rule mint would refuse `predicateCel` on a rule of this scope (`global`: no chat), or `null` when it passes. */
-export type CheckRuleCondition = (params: { readonly global: boolean; readonly predicateCel: string }) => string | null;
 
 export type { AutomationCelClock, AutomationCelEnv, AutomationCelPlanes, TriggerFact } from "./cel.ts";
 // The host's words for a rule and the engine's teaching for it. Re-exported from the barrel last, so the modules

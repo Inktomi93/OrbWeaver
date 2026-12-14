@@ -1,8 +1,8 @@
-import type { RequireParticipantOp } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { TagStatus, TagTargetRef } from "@orb/contracts/tag";
 import type { Db } from "@orb/db";
 import type { TagId, UserId } from "@orb/kit/ids";
+import type { RequireParticipantOp } from "#src/ports/tag.needs.ts";
 
 interface JunctionContext {
   readonly db: Db;

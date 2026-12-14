@@ -213,22 +213,10 @@ export interface AttachCardTagByNameParams {
 /** Resolve-or-create the owner's tag by name, then attach it to the character, idempotently. */
 export type AttachCardTagByNameOp = (params: AttachCardTagByNameParams) => Promise<boolean>;
 
-/** The seed path's narrowed attach: ownership and name only, so a seeded card can never set the tag's source or status. */
-export type AttachSeedCardTag = (params: Pick<AttachCardTagByNameParams, "ownerId" | "characterId" | "tagName">) => ReturnType<AttachCardTagByNameOp>;
-
 /** The one tag write the profile import and the seed paths reach. */
 export interface ImportTagPort {
   readonly attachCardTagByName: AttachCardTagByNameOp;
 }
-
-/** `importTagLibrary` — the outcome of restoring a tag-library file. `created` is how many were NEWLY minted into the
- *  owner's namespace (the rest deduped against existing tags — the import merges, idempotently). */
-export interface TagLibraryImportResult {
-  readonly created: number;
-}
-
-/** Detaches a tag by name from one owned character; returns whether anything was detached (idempotent). */
-export type DetachCardTagOp = (args: { readonly ownerId: UserId; readonly characterId: CharacterId; readonly tagName: string }) => Promise<boolean>;
 
 const tagTargetTypeSchema = z.enum(TAG_TARGET_TYPES) satisfies z.ZodType<TagTargetType>;
 

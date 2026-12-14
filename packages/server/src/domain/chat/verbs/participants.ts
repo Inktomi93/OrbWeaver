@@ -16,7 +16,6 @@
 
 import type { CharacterCard } from "@orb/contracts/character";
 import type {
-  AddCharacterToChatParams,
   ChatMetadata,
   ClaimChatOp,
   DurableChatBusEvent,
@@ -25,12 +24,9 @@ import type {
   HandoffOfferContents,
   HostTierRegexAllow,
   MessageView,
-  ParticipantData,
   PresentCharacterSeat,
   RoomAdmission,
   RoomClaim,
-  SetGroupConfigParams,
-  SetSeatKnobsParams,
 } from "@orb/contracts/chat";
 import { DEFAULT_GROUP_CONFIG, groupConfigSchema, handoffOfferSchema, roomOverridesSchema, TALKATIVENESS_DEFAULT } from "@orb/contracts/chat";
 import type { ChatDocumentVisibility } from "@orb/contracts/databank";
@@ -49,6 +45,7 @@ import type { CharacterId, ChatId, ChatParticipantId, ConsentingHostId, PersonaI
 import type { SQL } from "drizzle-orm";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { captureParticipantRole } from "#primitives/role-data";
+import type { AddCharacterToChatParams, ParticipantData, SetGroupConfigParams, SetSeatKnobsParams } from "#src/ports/chat.ts";
 import type { ChatContext, HandoffCopyPlan, HandoffResumption } from "../contract/context.ts";
 import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "../contract/errors.ts";
 import { TOOL_RECURSE_LIMIT_MAX, TOOL_RECURSE_LIMIT_MIN, toolRecurseLimitSchema } from "../contract/metadata.ts";

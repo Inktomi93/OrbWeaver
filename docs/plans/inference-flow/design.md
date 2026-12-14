@@ -66,7 +66,7 @@ The caller and proof maps bound qualification of the persistent funding contract
 | `packages/server/src/domain/workloads/verbs/start.ts`, `packages/server/src/domain/workloads/verbs/retry.ts`, `packages/server/src/domain/workloads/verbs/estimate-model-calls.ts` | Persist admission funding; clone and estimate original funding without fallback. |
 | `packages/server/src/domain/workloads/persistence/queries.ts`, `packages/server/src/domain/workloads/contract/workload-row.ts`, `packages/server/src/domain/workloads/engine/runner.ts` | Carry funding through projection and atomic claim. Keep orphan rejection and capability minting independent. |
 | `packages/server/src/domain/workloads/persistence/constraints.ts`, `packages/contracts/src/workloads/admission.ts` | Classify the additional FK failure accurately. Keep missing-funding refusal canonical across model contributions. |
-| `packages/db/src/schema/workloads.ts`, `packages/contracts/src/workloads/owner-ops.ts`, `packages/contracts/src/workloads/execution.ts`, `packages/contracts/src/workloads/views.ts` | Add the nullable FK, leading index and required nullable funding contracts. Ship the generated forward migration. |
+| `packages/db/src/schema/workloads.ts`, `packages/server/src/ports/workloads.ts`, `packages/contracts/src/workloads/execution.ts`, `packages/contracts/src/workloads/views.ts` | Add the nullable FK, leading index and required nullable funding contracts. Ship the generated forward migration. |
 
 Vector calls keep each producer owner's encoder, generation and accounting identity. Avatar analysis keeps its asset owner's Utility model. These callers do not substitute the generic workload funder. The execution policy remains in each owning domain; composition only forwards it.
 

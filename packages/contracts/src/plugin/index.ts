@@ -65,7 +65,6 @@ export {
 } from "./host-v1.ts";
 export type { PluginOrigin, PluginStatus } from "./lifecycle.ts";
 export { PLUGIN_ORIGINS, PLUGIN_STATUSES } from "./lifecycle.ts";
-export type { PluginMacroAlias, PluginMacroDefs, PluginMacroNames } from "./macro-defs.ts";
 export type { PluginMacroView } from "./macro-view.ts";
 export { pluginMacroViewSchema } from "./macro-view.ts";
 export type { PluginBuiltAgainst, PluginBundleHash, PluginCapability, PluginManifest, PluginSlug } from "./manifest.ts";
@@ -94,7 +93,6 @@ export {
 } from "./manifest.ts";
 export type {
   ChatAuthority,
-  ExecutePluginSuggestion,
   ListPluginRecipients,
   ListPluginUserHandles,
   PluginAssetReadOps,
@@ -125,7 +123,6 @@ export type {
   PluginTransformAnswer,
   PluginTransformRegistration,
   PluginTrialCall,
-  PluginTrialOutcome,
   PluginTrialRegistrations,
 } from "./registrations.ts";
 export {

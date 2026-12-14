@@ -9,7 +9,6 @@ import { z } from "zod";
 import type { ChatTriggerType, DomainTriggerType } from "#automation";
 import type { PromptTransformPoint } from "#chat";
 import type { PluginCommandRegistrationMeta, PluginFrameBody, PluginSurfaceRegistrationMeta } from "./ui.ts";
-import type { PluginLogView } from "./view.ts";
 
 /** An opaque ref to a guest-registered callback, minted host-side during activation and carried on a collected
  *  registration. The port's `invoke` resolves it back into the resident guest; the domain treats it as opaque
@@ -255,15 +254,3 @@ export interface PluginOwnerBudgets {
   readonly queue: PluginBudgetUse;
   readonly run: PluginRunLimits;
 }
-
-/** How a dev run went: the funnel refused the bundle, its `main.js` failed, or it activated and ran the call. */
-export type PluginTrialOutcome =
-  | { readonly kind: "refused"; readonly error: string }
-  | { readonly kind: "activation-failed"; readonly error: string; readonly log: readonly PluginLogView[] }
-  | {
-      readonly kind: "ran";
-      readonly registrations: PluginTrialRegistrations;
-      readonly log: readonly PluginLogView[];
-      /** The handler's answer or failure; absent for an activation-only run. */
-      readonly call?: { readonly ok: true; readonly value: string } | { readonly ok: false; readonly error: string };
-    };

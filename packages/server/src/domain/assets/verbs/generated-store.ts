@@ -1,5 +1,5 @@
 // The owner is resolved before storing response-controlled bytes; magic and the live byte cap remain mandatory.
-import type { GeneratedAssetStore, StoreAsset } from "@orb/contracts/assets";
+import type { GeneratedAssetStore, StoreAsset } from "#src/ports/assets.ts";
 import type { GeneratedStoreDeps, StoreGeneratedImage } from "../contract/generated-store.ts";
 
 export function createGeneratedAssetStore(store: StoreAsset): GeneratedAssetStore {

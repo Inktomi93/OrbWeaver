@@ -1,7 +1,7 @@
-import type { ResolveEmbeddingConnectionOp } from "@orb/contracts/embeddings";
 import type { UserConnection } from "@orb/contracts/inference";
 import type { AdmittedFunder, UserConnectionId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
+import type { ResolveEmbeddingConnectionOp } from "#server/ports/embeddings.needs.ts";
 
 interface Snapshot {
   readonly model: string;

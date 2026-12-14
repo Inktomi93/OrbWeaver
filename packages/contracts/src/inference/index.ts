@@ -75,17 +75,9 @@ export * from "./model-delta.ts";
 export * from "./model-schema.ts";
 export * from "./modelled-knobs.ts";
 export type {
-  BindBuddyRoleOp,
-  BuddyRoleStanding,
   FactsReach,
-  JudgeBuddyModelOp,
-  ListOwnConnectionIdsOp,
-  OwnedCredentialProvider,
-  ReleaseBuddyRoleOp,
   ResolveChatCapabilityParams,
   ResolveTaskParams,
-  RuleOwnedBy,
-  TaskAvailabilityOp,
 } from "./owner-ops.ts";
 export { FACTS_REACHES } from "./owner-ops.ts";
 export * from "./policy.ts";

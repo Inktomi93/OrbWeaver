@@ -1,7 +1,8 @@
 // The import's chat dedup takes the owner and character as one resolved pair, so a caller holding a loose owner id
 // and a character id it never resolved under that owner fails to compile.
-import type { FindImportedChatHashes } from "@orb/contracts/chat";
+
 import type { CharacterId, UserId } from "@orb/kit/ids";
+import type { FindImportedChatHashes } from "#server/ports/chat.ts";
 
 type DedupArgs = Parameters<FindImportedChatHashes>[0];
 

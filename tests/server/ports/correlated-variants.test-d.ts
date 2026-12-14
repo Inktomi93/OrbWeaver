@@ -3,7 +3,6 @@ import type { ArmPreview } from "@orb/contracts/automation";
 import type { CharacterSummary } from "@orb/contracts/character";
 import type { ChatBusEvent, ChatLivePublish, ChatSummary, MemoryRecallPhase, MessageWindow } from "@orb/contracts/chat";
 import type { ChatInspection } from "@orb/contracts/debug";
-import type { StoreResult } from "@orb/contracts/embeddings";
 import type { ExtractionMeta } from "@orb/contracts/extraction";
 import type { AuthConfigShare } from "@orb/contracts/identity";
 import type { GenerateImageActionArgs, GeneratePictureParams, generatePictureRequestSchema } from "@orb/contracts/imagery";
@@ -13,6 +12,7 @@ import type { CorpusSourceOutcome } from "@orb/contracts/search";
 import type { StatsFreshness } from "@orb/contracts/stats";
 import type { AdmittedFunder, ChatId, EmbedGenerationId, MessageId } from "@orb/kit/ids";
 import { expectTypeOf, test } from "vitest";
+import type { StoreResult } from "#server/ports/embeddings.ts";
 
 test("auth capabilities, privacy and relay state are correlated", () => {
   type Fields = Pick<AuthConfig, Exclude<keyof AuthConfig, "mode" | "localEnabled" | "oidcEnabled" | "discreetLogin" | "defaultHandle">>;

@@ -2,9 +2,10 @@
 // branch or a defaulted floor has no value to pass.
 // @subject packages/contracts/src/plugin/owner-reads.ts
 // @subject packages/contracts/src/chat/owner-ops.ts
-import type { HistoryFloorSeq, ResolveViewerVisibility } from "@orb/contracts/chat";
+import type { HistoryFloorSeq } from "@orb/contracts/chat";
 import type { PluginChatReads } from "@orb/contracts/plugin";
 import { expectTypeOf } from "vitest";
+import type { ResolveViewerVisibility } from "#server/ports/search.needs.ts";
 
 type ReadOptions = Parameters<PluginChatReads["listMessages"]>[1];
 type Resolved = Awaited<ReturnType<ResolveViewerVisibility>>;

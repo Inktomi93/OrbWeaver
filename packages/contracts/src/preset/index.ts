@@ -14,7 +14,7 @@
 //   • controls.ts — the preset control registry and every list derived from it (kind, scope, capability gate).
 
 import { everyRow, isPlainObject } from "@orb/kit/guards";
-import type { Branded, ModelId, PresetId, UserId } from "@orb/kit/ids";
+import type { Branded, ModelId, PresetId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MAX_INJECTION_DEPTH } from "@orb/kit/injection";
 import { parseJsonText } from "@orb/kit/json";
@@ -25,7 +25,7 @@ import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import { readOwnKey } from "@orb/kit/objects";
 import type { RegexPass, RegexTarget } from "@orb/kit/regex";
 import { z } from "zod";
-import type { GenerationCapability, ResolveChatCapabilityParams, ResolvedCacheConnectionView, RouteKey } from "#inference";
+import type { GenerationCapability, RouteKey } from "#inference";
 import {
   capabilityTargetSchema,
   EFFORT_LEVELS,
@@ -771,24 +771,6 @@ export const userIntentSchema = z.strictObject({
 });
 export type UserIntent = z.infer<typeof userIntentSchema>;
 
-/** What the preset readout previews on the caller's own connection for a role or a connection id, from `params` as the
- *  preset stores them. */
-interface PresetPreview {
-  /** The route a send would take for the preset, as the route selector chooses it, with its cache context and output
-   *  facts. */
-  readonly route: ResolvedCacheConnectionView;
-  /** The params the turn carries: the preset's, minus every value no offered route's model takes (D68). */
-  readonly intent: UserIntent;
-  /** Each compose axis on the addressed route and every model control carried or refused across the offered routes. */
-  readonly carriage: PresetCarriage;
-}
-
-/** Reads a {@link PresetPreview} for the acting Principal and an optional target, owner-checked by the connection domain,
- *  so it answers only for the caller's own connections. It sits here because it reads the preset's own intent shape. */
-export type ResolvePresetPreviewOp<Signal> = (
-  params: ResolveChatCapabilityParams & { readonly signal: Signal; readonly params: UserIntent },
-) => Promise<PresetPreview>;
-
 // A generation runs only on the controls its model takes (D68). The editor hides every control no offered route's model
 // takes and the preset keeps its value, so `statedOnRoutes` removes the value where a generation forms its params, and
 // no reader downstream ever sees it: no body field, no clamp, no warning, no recorded param.
@@ -818,20 +800,6 @@ export interface ReasoningTagPair {
   readonly suffix: string;
 }
 export type RolePresetParams = Pick<UserIntent, RolePresetField> & { readonly reasoningTags?: ReasoningTagPair | undefined };
-/** A user's Utility-role preset params, `undefined` under task defaults. The preset domain owns the verb; every domain that
- *  runs a background summarize or structured call takes it as an injected op. */
-export type ResolveUtilityPresetParams = (userId: UserId) => Promise<RolePresetParams | undefined>;
-
-/** A user's buddy-role preset params, `undefined` under the loop's own defaults. The preset domain owns the verb; the
- *  buddy loop takes it as an injected op and folds it exactly as a chat turn folds a preset. */
-export type ResolveBuddyPresetParams = (userId: UserId) => Promise<RolePresetParams | undefined>;
-
-/** The params a user's Chat-role turn sends outside any one room: their active preset's, or the built-in's. The preset
- *  domain owns the verb; a read that previews a chat turn with no room behind it takes it as an injected op. */
-export type ResolveChatRolePresetParams = (userId: UserId) => Promise<UserIntent>;
-
-/** A user's preset prompt config by id, or `null` when the preset is absent. */
-export type ReadOptionalPresetConfig = (userId: UserId, id: PresetId) => Promise<PromptConfig | null>;
 
 /** Project a preset's `params` to the fields a non-chat role takes, keeping a tag pair already carried. Absent
  *  fields stay absent. */
@@ -3492,9 +3460,6 @@ export const effectivePresetSchema: z.ZodType<EffectivePreset> = z.strictObject(
 });
 
 export const presetIdInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.preset) });
-
-/** A missing or foreign preset is optional; operational failures are not. */
-export type LoadOptionalPreset = (userId: UserId, id: PresetId) => Promise<PresetDetail | null>;
 export { PRESET_FILE_FORMATS } from "./portability.ts";
 
 export const resolveEffectivePresetInputSchema = z.strictObject({ id: typeIdSchema(ID_PREFIX.preset), target: capabilityTargetSchema.optional() });

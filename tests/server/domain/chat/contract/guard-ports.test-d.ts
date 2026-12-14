@@ -1,6 +1,7 @@
-import type { RequireHostOp, RequireParticipantOp } from "@orb/contracts/chat";
 import type { createWiredChatGuards } from "@orb/server/domain/chat";
 import { expectTypeOf, test } from "vitest";
+import type { RequireHostOp } from "#server/ports/regex.needs.ts";
+import type { RequireParticipantOp } from "#server/ports/tag.needs.ts";
 
 type Guards = ReturnType<typeof createWiredChatGuards>;
 

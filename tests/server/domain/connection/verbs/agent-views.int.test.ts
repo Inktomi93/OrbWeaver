@@ -6,7 +6,6 @@
 // door's provider rule for that human.
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
-import type { AgentConnectionCatalog } from "@orb/contracts/inference";
 import { CONNECTION_OP_CODES, CUSTOM_OPENAI_PROVIDER_ID, OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -14,6 +13,7 @@ import { makePluginProviderRow, makeProviderRow, PUBLIC_PEER_ADDRESS, pluginProv
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, createServerHarness, makePluginBundle, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
+import type { AgentConnectionCatalog } from "#server/ports/connection.ts";
 
 // A host name that spells data an agent read: a lookup of it would hand that data to the name's server.
 const EXFIL_HOST = "user-notes-4d7a9e.exfil.example";

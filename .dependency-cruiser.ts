@@ -450,8 +450,9 @@ function exportedDoors(pkg: string, exports: Readonly<Record<string, unknown>>):
 }
 // A domain's codec door (D376): the one file another domain, or a suite, may import from that domain's pure codec.
 const CODEC_DOOR = `${SRV}domain/[^/]+/codec/index\\.ts$`;
-// Every server door: a module's index.ts, and each subpath the package's exports map declares.
-const SERVER_DOORS = [`${SRV}[^/]+/[^/]+/index\\.ts$`, exactPathPattern(exportedDoors("server", serverPackage.exports))];
+// Every server door: a module's index.ts, each ports file (a module of its own under the ports grouping directory, D367),
+// and each subpath the package's exports map declares.
+const SERVER_DOORS = [`${SRV}[^/]+/[^/]+/index\\.ts$`, `${SRV}ports/[^/]+\\.ts$`, exactPathPattern(exportedDoors("server", serverPackage.exports))];
 // The production files a suite may import directly for a Spine-Testing §9 import: a constant, limit, id, error class
 // or pure rule that production executes, or a class or function its own module's unit suite drives directly when no
 // door runs the behavior it pins. A door forwards only what production consumes through it, so `pnpm knip:prod`
@@ -3000,6 +3001,20 @@ const DOMAIN_TIER_RULES = DOMAIN_ROWS.map((rank): IForbiddenRuleType => {
     to: { path: USE_PORT, pathNot: `${PORTS}(?:${lawful.join("|")})\\.ts$` },
   };
 });
+// The ports file rules, generated from DOMAIN_TIERS like the tier rules: a ports file, use or needs, imports another
+// ports file only of a folder ranked strictly below the folder it serves (D367), never its own rank or higher, so every
+// edge between ports files points down the tiers. One rule per placed folder; a name is unique per rule.
+const portsFileOf = (folders: readonly string[]): string => `${PORTS}(?:${folders.join("|")})(?:\\.needs)?\\.ts$`;
+const PORTS_FILE_RULES = PLACED_FOLDERS.map((rank): IForbiddenRuleType => {
+  const lower = PLACED_FOLDERS.filter((below) => ranksBelow(below, rank)).map(({ folder }) => folder);
+  return {
+    name: `ports-file-imports-lower-ports-${rank.folder}`,
+    comment: "A ports file imports a ports file only of a strictly lower DOMAIN_TIERS rank (D367).",
+    severity: "error",
+    from: { path: portsFileOf([rank.folder]) },
+    to: { path: `${PORTS}[^/]+\\.ts$`, ...(lower.length > 0 ? { pathNot: portsFileOf(lower) } : {}) },
+  };
+});
 // The codec door rules (D376), generated from DOMAIN_TIERS like the tier rules: a file a row places imports another
 // domain's codec door only when that domain ranks strictly below the row, so a codec that embeds another entity, and
 // an aggregator that calls each codec, use only lower codecs. They are errors at once: codec edges started at zero.
@@ -3471,6 +3486,7 @@ const config = {
     ...SERVER_AUTHORITY,
     ...DOMAIN_AUTHORITY,
     ...DOMAIN_TIER_RULES,
+    ...PORTS_FILE_RULES,
     ...DOMAIN_CODEC_DOOR_RULES,
     ...CODEC_PLACEMENT,
     DOMAIN_PLACEMENT,

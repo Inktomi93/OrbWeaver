@@ -1,10 +1,10 @@
 // A redeem rechecks both live admission and row-derived global authority; disabling the minter closes old invites.
 
-import type { IsAdmin } from "@orb/contracts/admin";
-import type { SignupMinterCheckOp } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { LoadUserByIdOp } from "@orb/contracts/session";
 import type { UserId } from "@orb/kit/ids";
+import type { IsAdmin } from "#src/ports/admin.needs.ts";
+import type { SignupMinterCheckOp } from "#src/ports/chat.needs.ts";
 
 /** D259 — the minter re-check a signup redeem runs before its batch: the live row must be enabled, and its
  *  row-derived Principal (invariant 1) must pass the same global-admin `can()` the mint asked. */

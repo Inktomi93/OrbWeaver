@@ -1,7 +1,8 @@
-import type { BulkImportChatInput, ImportedChatIdentity } from "@orb/contracts/chat";
+import type { ImportedChatIdentity } from "@orb/contracts/chat";
 import type { chatGenerationObservations } from "@orb/db";
 import { DomainNotFoundError } from "@orb/kit/errors";
 import type { ChatTurnId, UserId } from "@orb/kit/ids";
+import type { BulkImportChatInput } from "#src/ports/chat.ts";
 import { pendingGenerationObservationsSchema } from "../codec/bundle.ts";
 
 type ImportedObservation = ReturnType<typeof pendingGenerationObservationsSchema.parse>[number];

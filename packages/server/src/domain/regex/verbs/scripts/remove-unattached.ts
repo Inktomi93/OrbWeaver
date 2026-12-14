@@ -3,11 +3,11 @@
 // the library's "attached nowhere" sweep and, injected, a preset delete's opt-in clean-up of the scripts only that
 // preset used. A script on no junction reaches no room, so unlike `bulk-remove.ts` there is no room reach to fan.
 
-import type { RemoveUnattachedScripts } from "@orb/contracts/regex";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { RegexContext } from "#src/domain/regex/contract/service.ts";
 import { removeUnattachedScripts } from "#src/domain/regex/persistence/queries.ts";
+import type { RemoveUnattachedScripts } from "#src/ports/regex.ts";
 
 const REMOVE_UNATTACHED = "regex.removeUnattachedScripts";
 

@@ -12,12 +12,12 @@ A shape crosses a package boundary only when two packages read it; otherwise its
 
 ## Decision
 
-An op or port type that two or more server domains read lives in the server ports tier, `packages/server/src/ports/`, with every params and result type it names. `@orb/contracts` keeps only the wire. The implementing domain types its verb with the ports-tier params type; it does not restate it in its own `contract/params.ts`. A params type that only its owning domain reads, and that no port names, lives in that domain's `contract/params.ts`.
+An op or port type that two or more server domains read lives in the server ports tier, one `packages/server/src/ports/<domain>.ts` or `packages/server/src/ports/<domain>.needs.ts` file per domain, with every params and result type it names. `@orb/contracts` keeps only the wire. The implementing domain types its verb with the ports-tier params type; it does not restate it in its own `contract/params.ts`. A params type that only its owning domain reads, and that no port names, lives in that domain's `contract/params.ts`.
 
 - `ports/<domain>.ts` holds the ops a domain provides. Only a domain of a higher `DOMAIN_TIERS` rank imports it (a use edge).
 - `ports/<domain>.needs.ts` holds the ports a domain declares for others to fill. A domain of any rank implements it (an implement edge).
 - A call from a domain into a domain of the same or a higher rank is refused. Its type becomes the caller's need, in `ports/<caller>.needs.ts`, and the higher domain fills it.
-- A ports file imports types only from `@orb/contracts`, `@orb/kit` and `packages/server/src/primitives/`.
+- A ports file imports types only from `@orb/contracts`, `@orb/kit`, `packages/server/src/primitives/` and a ports file of a strictly lower `DOMAIN_TIERS` rank, use or needs. It never imports a ports file of its own rank or a higher one, so every edge between ports files points down the tiers.
 
 Constraints that hold the ruling:
 

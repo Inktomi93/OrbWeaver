@@ -1,4 +1,4 @@
-import type { InvitePreview, SignupMinterCheckOp } from "@orb/contracts/chat";
+import type { InvitePreview } from "@orb/contracts/chat";
 import type { AuthMode } from "@orb/contracts/identity";
 import type { JoinerPersona, JoinerPersonaStatementParams } from "@orb/contracts/persona";
 import type { JoinerSettingsStatementParams } from "@orb/contracts/settings";
@@ -6,6 +6,7 @@ import type { AwaitableStatementToken, StatementToken } from "@orb/db/wiring";
 import type { ChatId, ChatInviteId, Handle, PersonaId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import type { AuditWiring } from "#foundation/observability";
+import type { SignupMinterCheckOp } from "#src/ports/chat.needs.ts";
 
 // domain/chat/contract/signup — the signup-invite ops (D259). The entry signup route calls them with no
 // Principal: the route is the signed-out door, and the authority is the invite plus its minter's standing.

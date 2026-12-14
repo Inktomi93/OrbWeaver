@@ -202,10 +202,6 @@ export type BuddyHatchFireRecord = z.infer<typeof buddyHatchFireRecordSchema>;
 /** Every record a build read joins: the step-keyed arms, never the hatch arm (whose record names no build). */
 export type BuddyBuildTraceRecord = Exclude<BuddyTraceRecord, BuddyHatchFireRecord>;
 
-/** What a fire caused by a hatch hands the trace writer: the owner and the timestamp are the buddy's to supply from
- *  the asset and the root clock, so no caller states either. */
-export type BuddyHatchFire = Omit<BuddyHatchFireRecord, "kind" | "at" | "ownerUserId">;
-
 /** The reply half of one step, projected from the wire-capture outcome row. `null` on a step whose outcome the ring
  *  no longer holds (a restart, a capped ring), which is an absence and not a turn that produced nothing. */
 export const buddyStepOutcomeSchema = z.strictObject({

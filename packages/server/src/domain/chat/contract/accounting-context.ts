@@ -8,11 +8,11 @@ import type {
   SettleRetainedChatRebase,
   ShiftCharacterCensus,
 } from "@orb/contracts/chat";
-import type { ApplyStatsDelta, BumpStatsCanonVersion, RecordLedgerSpend } from "@orb/contracts/stats";
 import type { chats, Db, messages, messageVariants } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { Clock } from "@orb/kit/time";
 import type { SQL } from "drizzle-orm";
+import type { ApplyStatsDelta, BumpStatsCanonVersion, RecordLedgerSpend } from "#src/ports/spend.ts";
 
 type ApplyStatsDeltaOp = ApplyStatsDelta<BatchStmt[], Db>;
 

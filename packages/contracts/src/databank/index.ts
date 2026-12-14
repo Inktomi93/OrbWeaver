@@ -10,7 +10,7 @@
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import type { ChunkParams } from "@orb/kit/chunk";
-import type { AdmittedFunder, CharacterId, ChatId, DocumentId, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, CharacterId, ChatId, DocumentId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import type { Principal } from "#identity";
@@ -394,8 +394,6 @@ export interface CreateFromTextParams {
   /** origin 'text' (SillyTavern's Notepad) — no bytes, no extraction; `extractedText` IS the canon. */
   readonly text: string;
 }
-/** `Signal` is the caller's cancel: the write reads the owner's live embed space, whose resolve can wake their encoder. */
-export type CreateDocumentFromText<Signal> = (params: CreateFromTextParams & { readonly signal: Signal }) => Promise<UploadResult>;
 
 /** Maximum authored document name and name-search length. */
 export const DATABANK_NAME_MAX = 500;
@@ -403,13 +401,6 @@ export const DATABANK_NAME_MAX = 500;
  *  line. The tile's first-boot `skeletonRows` is this count plus that line. Homed here so the test corpus captures the
  *  page the client asks for. */
 export const HOME_RECENT_DOCUMENTS_LIMIT = 4;
-export type {
-  CaptureDatabankRoomReachOp,
-  DatabankImportOutcome,
-  ExportDocument,
-  ImportDocument,
-  ListOwnedDocumentIds,
-} from "./owner-ops.ts";
 
 /** Where an imported document is active: everywhere, with these characters, in these rooms. Empty is the library alone. */
 export interface ImportedDocumentScopes {
@@ -417,24 +408,6 @@ export interface ImportedDocumentScopes {
   readonly characterIds: readonly CharacterId[];
   readonly chatIds: readonly ChatId[];
 }
-
-/** The databank's write for one document a profile import carries: the upload's `(ownerId, importHash)` dedup, then
- *  each scope attached, all idempotent. `created` is false when the owner already held the bytes. `Signal` is the
- *  caller's cancel, as for {@link CreateDocumentFromText}. */
-export type ImportAttachedDocument<Signal> = (args: {
-  readonly principal: Principal;
-  /** The owner's account as the import run proved it enabled, which the upload's duplicate answer spends. */
-  readonly funder: AdmittedFunder;
-  readonly bytes: Uint8Array;
-  readonly mime: string;
-  readonly name: string;
-  readonly scopes: ImportedDocumentScopes;
-  readonly signal: Signal;
-}) => Promise<{ readonly created: boolean }>;
-
-/** Which of these import hashes the owner's databank already holds: the key {@link ImportAttachedDocument} dedups by. A
- *  read: it writes nothing. */
-export type HeldDocumentHashes = (args: { readonly ownerId: UserId; readonly hashes: readonly string[] }) => Promise<ReadonlySet<string>>;
 
 export const ingestRunResultSchema = z.strictObject({
   documents: z.number(),

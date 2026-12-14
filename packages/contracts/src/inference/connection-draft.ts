@@ -170,9 +170,3 @@ export interface AgentConnectionEntry {
   /** The base URL's scheme, host and port only, or `null` when the provider fixes it. */
   readonly origin: string | null;
 }
-
-/** What an agent may read of the connection catalog: the providers its user may use, and the user's connections. */
-export interface AgentConnectionCatalog {
-  readonly providers: readonly AgentProviderEntry[];
-  readonly connections: readonly AgentConnectionEntry[];
-}

@@ -21,9 +21,9 @@ import type {
   RpgTurnRuntime,
   RpgUserCommitOp,
 } from "@orb/contracts/chat";
-import type { CancelStateRoundsOp } from "@orb/contracts/rpg";
 import type { StatementToken } from "@orb/db/wiring";
 import type { ChatSendAsk, ChatTool, Resolved, ToolCallInput } from "@orb/inference";
+import type { CancelStateRoundsOp } from "#src/ports/rpg.needs.ts";
 
 /** The completed turn's facts with the runtime values rpg's post-commit round runs on. */
 export type RpgTurnContext = RpgTurnRuntime<Resolved<"chat">, ChatSendAsk, ToolCallInput, AbortSignal>;

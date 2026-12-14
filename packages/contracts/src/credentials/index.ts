@@ -11,7 +11,6 @@
 import type { UserCredentialId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
-import type { Principal } from "#identity";
 import type { UnavailableCause } from "#inference";
 import { providerIdSchema } from "#inference";
 
@@ -29,32 +28,6 @@ export type CredentialHealth =
   | { status: "unreachable"; checkedAt: number; reason: string; httpStatus?: number | undefined }
   | { status: "throttled"; checkedAt: number }
   | { status: "unchecked"; checkedAt: number; reason: string };
-
-/** The ROW half of a connection probe. `result` is the diagnostic's verdict (the connection domain dialled);
- *  `localEndpoint` answers whether the dialled host is loopback/LAN — an offline box there is a REACHABILITY fact, never
- *  a credential problem, so it must not feed the auto-revoke strike counter (owner ruling). It is asked only for a
- *  verdict that would strike, because judging a host name can resolve it. `credential` is the key the probe sent, with the
- *  opaque evidence of its material, so a verdict lands only on that material. */
-export interface RecordProbeOutcomeParams {
-  readonly principal: Principal;
-  readonly credential: KeyedExecutionEvidence;
-  readonly result: CredentialHealth;
-  readonly localEndpoint: () => Promise<boolean>;
-}
-
-/** The credentials domain's row half of a probe, injected into the connection domain that dials. */
-export type RecordProbeOutcomeOp = (params: RecordProbeOutcomeParams) => Promise<CredentialHealth>;
-
-/** Follow a connection's rename: the key labelled `from` takes `to`. A key carrying any other label keeps it. */
-export interface RelabelCredentialParams {
-  readonly principal: Principal;
-  readonly credentialId: UserCredentialId;
-  readonly from: string;
-  readonly to: string;
-}
-
-/** Rename the caller's key to follow its connection's rename; answered by credentials, asked by connection. */
-export type RelabelCredentialOp = (params: RelabelCredentialParams) => Promise<void>;
 
 /** WHY a credential is revoked — the ONE home of the vocabulary (`user_credentials.revoked_reason` derives
  *  its enum from this tuple, and `CredentialView` carries the member to the Connections pane). Read together

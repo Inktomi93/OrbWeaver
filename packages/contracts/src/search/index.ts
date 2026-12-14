@@ -63,10 +63,8 @@ export type {
   CorpusDigestSource,
   CorpusSource,
   CorpusSourceOutcome,
-  CorpusSourceState,
   MessageWindowCursor,
   MessageWindowTarget,
-  ResolveCorpusSourceState,
 } from "./source.ts";
 export { messageWindowCursorSchema, messageWindowTargetSchema } from "./source.ts";
 
@@ -207,16 +205,7 @@ export interface SimilarArtHit {
 }
 
 /** The scope a document search runs over: one chat's active documents, or an owner's whole bank. */
-type DocumentSearchScope = { readonly chatId: ChatId } | { readonly ownerId: UserId };
-
-/** The databank scope-junction resolver, injected into search at the composition root. The union SQL has one
- *  home in the databank domain, so search never re-implements it. */
-export type ResolveActiveDocumentIdsOp = (scope: DocumentSearchScope) => Promise<readonly DocumentId[]>;
-
-/** The memory tier grid: the message-index span one digest block `(tier, blockIdx)` covers. The fanOut math
- *  stays one-homed in chat/memory (`resolveTier0Range`); consumers receive the resolver bound over the live
- *  memory config at the entry root and never spell `fanOut` themselves. Tier 0 is the identity range. */
-export type Tier0RangeOp = (tier: number, blockIdx: number) => { readonly startIdx: number; readonly endIdx: number };
+export type DocumentSearchScope = { readonly chatId: ChatId } | { readonly ownerId: UserId };
 
 /** One databank chunk hit. `score` is the CSLS-adjusted retrieval score
  *  (LOWER = closer), preserved even when rerank reordered the list. `documentName` is joined from
@@ -466,13 +455,6 @@ export interface DigestSearchEvents {
   /** Told once, before the retrieval waits out a built-in model's download, so the waiting person can be shown it. */
   readonly onModelDownloading?: (() => void) | undefined;
 }
-interface RetrievalFallback<T> {
-  readonly empty: T;
-  readonly onIndexUnavailable: (() => void) | undefined;
-}
-
-/** Runs a retrieval and degrades to the fallback only on an index-unavailable refusal; search owns the verb. */
-export type RetrievalDegrade = <T>(run: () => Promise<T>, degraded: RetrievalFallback<T>) => Promise<T>;
 
 /** WHERE a unified search runs. `owner` = the whole corpus (all the user's cards/chats); `chat` = one
  *  authorized chat; `character` = this character ACROSS ALL the owner's chats — the membership-widened
@@ -490,36 +472,6 @@ export type SearchDigestHitsOp<Signal> = (
 ) => Promise<DigestSearchHit[]>;
 
 export type SearchCorpusHitsOp<Signal> = (params: CorpusParams & { readonly signal: Signal }) => Promise<CorpusHit[]>;
-
-/** The databank RAG lens. `scope` is the injected-resolver argument shape: a chat turn resolves host-global ∪
- *  chat-attached documents (host-only v1); an ad-hoc personal search is over the owner's whole bank. `k`,
- *  `minScore` and `rerank` default to the shipped values when the caller omits them. */
-export interface DocumentSearchParams {
-  readonly scope: DocumentSearchScope;
-  /** The OWNER of the document space (the chat host on a chat scope, the caller on a personal one) — their
-   *  `embed`/`rerank` bindings define the space and fund the query. */
-  readonly ownerId: AdmittedFunder;
-  readonly queryText: string;
-  readonly k?: number | undefined;
-  readonly minScore?: number | undefined;
-  readonly rerank?: boolean | undefined;
-}
-
-/** Seed-vector top-k over the card space, seeded from the stored embedding (not a re-embed). */
-export interface SimilarCharactersParams {
-  readonly ownerId: AdmittedFunder;
-  readonly characterId: CharacterId;
-  readonly topN: number;
-}
-
-/** The `search.documents` lens: scope-gated cosine retrieval over `document_chunks`, reading-order restored. */
-export type SearchDocumentsOp<Signal> = (
-  params: DocumentSearchParams & { readonly signal: Signal },
-  events?: DigestSearchEvents | undefined,
-) => Promise<DocumentChunkHit[]>;
-
-/** `Signal` is the caller's cancel: the seed read resolves the owner's encoder, which can wake a sleeping model. */
-export type SimilarCharactersOp<Signal> = (params: SimilarCharactersParams & { readonly signal: Signal }) => Promise<CharacterCardHit[]>;
 export { corpusSourceSchema } from "./source.ts";
 
 // The `search.suggest` autocomplete page CEILING, enforced at the transport trust boundary (the
@@ -563,3 +515,23 @@ export const searchSuggestInputSchema = z.strictObject({ query: z.string().min(1
 export const similarArtInputSchema = similarCharactersInput.extend({
   lens: imageLensSchema.optional(),
 });
+
+/** The databank RAG lens. `scope` is the injected-resolver argument shape: a chat turn resolves host-global ∪
+ *  chat-attached documents (host-only v1); an ad-hoc personal search is over the owner's whole bank. `k`,
+ *  `minScore` and `rerank` default to the shipped values when the caller omits them. */
+export interface DocumentSearchParams {
+  readonly scope: DocumentSearchScope;
+  /** The OWNER of the document space (the chat host on a chat scope, the caller on a personal one) — their
+   *  `embed`/`rerank` bindings define the space and fund the query. */
+  readonly ownerId: AdmittedFunder;
+  readonly queryText: string;
+  readonly k?: number | undefined;
+  readonly minScore?: number | undefined;
+  readonly rerank?: boolean | undefined;
+}
+
+/** The `search.documents` lens: scope-gated cosine retrieval over `document_chunks`, reading-order restored. */
+export type SearchDocumentsOp<Signal> = (
+  params: DocumentSearchParams & { readonly signal: Signal },
+  events?: DigestSearchEvents | undefined,
+) => Promise<DocumentChunkHit[]>;

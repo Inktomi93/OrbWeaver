@@ -9,13 +9,13 @@
 // the uploads of a split folder can tell, after the fact, which of their entries are one.
 
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
-import type { OwnedCharacter } from "@orb/contracts/chat";
 import type { ImportAnswer } from "@orb/contracts/import";
 import { narrowPersonaMetadata } from "@orb/contracts/persona";
 import { ASSET_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
 import type { CharacterId } from "@orb/kit/ids";
 import { mapYielding } from "#primitives/abort";
 import { sha256Hex } from "#primitives/content-hash";
+import type { OwnedCharacter } from "#src/ports/chat.ts";
 import type { CollectedCard, CollectedChat, CollectedGalleryImage, CollectedPersona, CollectedPreset } from "../contract/collection.ts";
 import type { CurrentCardIdentity } from "../contract/identity.ts";
 import type { ImportOwnership, ProfileCollected, ProfileDirImportDeps } from "../contract/profile-directory.ts";

@@ -6,10 +6,10 @@
 // display-pass rows the room applies, never a save-pass, prompt-only or disabled one. Chat owns the answer because
 // the switch and the levers are chat metadata; regex consumes it as an injected op and never reads `chats`.
 
-import type { RoomTierForMemberOp } from "@orb/contracts/chat";
 import { resolveHostDisplayScripts } from "@orb/contracts/chat";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
+import type { RoomTierForMemberOp } from "#src/ports/regex.needs.ts";
 import type { ChatContext } from "../contract/context.ts";
 import { loadChatRow } from "../persistence/queries.ts";
 import { drawsOnDisplay, regexAllowOf, resolveHostTierRegexEntries } from "../substrate/regex-tier.ts";

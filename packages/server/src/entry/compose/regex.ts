@@ -9,19 +9,6 @@
 // watchdog (`@orb/server/primitives/regex`) is injected onto ChatContext as `openRegexPass`. This seam wires
 // only the DATA the engine runs on (Constitution.md §1 "engine vs data").
 
-import type { ResolveRegexSources } from "@orb/contracts/chat";
-import type {
-  ExportCardScripts,
-  ExportPresetScripts,
-  ExportRegexScripts,
-  ImportCardScripts,
-  ImportGlobalScripts,
-  ImportPresetScripts,
-  ImportRegexScript,
-  ListPresetScriptKeys,
-  PlanPresetScripts,
-  RemoveUnattachedScripts,
-} from "@orb/contracts/regex";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import type { IdSource } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -46,6 +33,19 @@ import {
 } from "#domain/regex";
 import type { AuditWiring, Logger } from "#foundation/observability";
 import { createFindCompileProbe } from "#primitives/regex";
+import type { ResolveRegexSources } from "#src/ports/chat.needs.ts";
+import type {
+  ExportCardScripts,
+  ExportPresetScripts,
+  ExportRegexScripts,
+  ImportCardScripts,
+  ImportGlobalScripts,
+  ImportPresetScripts,
+  ImportRegexScript,
+  ListPresetScriptKeys,
+  PlanPresetScripts,
+  RemoveUnattachedScripts,
+} from "#src/ports/regex.ts";
 import type { LiveBuses } from "#transport/trpc";
 import { minter } from "./minter.ts";
 import { createDeleteReachCapture, createEmitRoomRegexChanged, createFanRegexScriptRooms } from "./room-reach.ts";

@@ -2,7 +2,6 @@
 // Workload admission is late-bound because chat contributes runners after this graph is constructed.
 
 import type { DomainEvent } from "@orb/contracts/events";
-import type { ResolvePersonasForParticipants } from "@orb/contracts/persona";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { findSeedEmbedding } from "@orb/default-content";
 import type { IdSource } from "@orb/kit/ids";
@@ -69,6 +68,7 @@ import type { TagService } from "#domain/tag";
 import type { WorkloadProgressBus, WorkloadService, WorkloadServiceContext } from "#domain/workloads";
 import { createWorkloadService } from "#domain/workloads";
 import type { AuditWiring, DebugRoutesOptions, DetachedSupervision, Logger, TraceRing } from "#foundation/observability";
+import type { ResolvePersonasForParticipants } from "#src/ports/persona.ts";
 import type { LiveBuses } from "#transport/trpc";
 import { minter } from "./minter.ts";
 import { createDeleteReachCapture, createRoomEntityFan } from "./room-reach.ts";

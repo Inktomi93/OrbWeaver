@@ -1,4 +1,5 @@
-import type { DigestSearchEvents, DigestSearchHit, RetrievalDegrade } from "@orb/contracts/search";
+import type { DigestSearchEvents, DigestSearchHit } from "@orb/contracts/search";
+import type { RetrievalDegrade } from "#src/ports/search.ts";
 import type { ChatContext, HostDigestQuery } from "./context.ts";
 
 /** Search owns refusal classification; chat owns which room host supplies the retrieval space. */

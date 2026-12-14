@@ -1,3 +1,4 @@
+import type { PluginLogView, PluginTrialRegistrations } from "@orb/contracts/plugin";
 import type { PluginId } from "@orb/kit/ids";
 import type { UserMacroDef } from "@orb/kit/macro";
 
@@ -23,3 +24,15 @@ export interface PluginMacroNames {
   readonly names: readonly string[];
   readonly aliases: readonly PluginMacroAlias[];
 }
+
+/** How a dev run went: the funnel refused the bundle, its `main.js` failed, or it activated and ran the call. */
+export type PluginTrialOutcome =
+  | { readonly kind: "refused"; readonly error: string }
+  | { readonly kind: "activation-failed"; readonly error: string; readonly log: readonly PluginLogView[] }
+  | {
+      readonly kind: "ran";
+      readonly registrations: PluginTrialRegistrations;
+      readonly log: readonly PluginLogView[];
+      /** The handler's answer or failure; absent for an activation-only run. */
+      readonly call?: { readonly ok: true; readonly value: string } | { readonly ok: false; readonly error: string };
+    };

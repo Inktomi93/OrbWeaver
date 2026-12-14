@@ -2,8 +2,7 @@
 // a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint, the find and the enabled
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
-import type { ReadOwnedAssetBytes, StoreAsset } from "@orb/contracts/assets";
-import type { CheckRuleCondition, RulePresetView, RuleView } from "@orb/contracts/automation";
+import type { RulePresetView, RuleView } from "@orb/contracts/automation";
 import type {
   BuddyCompanionView,
   BuddyDrawnPet,
@@ -26,21 +25,10 @@ import type {
   BuddyTraceRead,
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
-import type { AgentAction, CanAgent, GlobalAction, Principal, RequestPrincipal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { AgentAction, GlobalAction, Principal, RequestPrincipal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GeneratedPicture, GeneratePicture, SizePresetName } from "@orb/contracts/imagery";
-import type {
-  AgentConnectionCatalog,
-  BindBuddyRoleOp,
-  BUDDY_TASK,
-  ConnectionDraftCheck,
-  JudgeBuddyModelOp,
-  ListOwnConnectionIdsOp,
-  ModelDelta,
-  ReleaseBuddyRoleOp,
-} from "@orb/contracts/inference";
-import type { EmitNotification } from "@orb/contracts/notifications";
-import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
-import type { ResolveBuddyPresetParams } from "@orb/contracts/preset";
+import type { BUDDY_TASK, ConnectionDraftCheck, ModelDelta } from "@orb/contracts/inference";
+import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginView } from "@orb/contracts/plugin";
 import type {
   DeleteAgentPrincipalOp,
   FindAgentPrincipalOp,
@@ -49,9 +37,7 @@ import type {
   SetAgentPrincipalEnabledOp,
 } from "@orb/contracts/session";
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
-import type { RecordLedgerSpend } from "@orb/contracts/stats";
-import type { AgentToolArea, AgentToolExecutionData, AgentToolHandlerDefinition } from "@orb/contracts/tool-use";
-import type { PurgeOwnerWorkloadsOp, StartWorkloadOp, WorkloadRef } from "@orb/contracts/workloads";
+import type { WorkloadRef } from "@orb/contracts/workloads";
 import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
@@ -64,6 +50,16 @@ import type { WorkloadContribution } from "#domain/workloads";
 import type { Logger, SpanAttrs } from "#foundation/observability";
 import type { ImageAdapter } from "#infra/image";
 import type { ProcessPluginHost } from "#infra/plugin-host";
+import type { ReadOwnedAssetBytes, StoreAsset } from "#src/ports/assets.ts";
+import type { CheckRuleCondition } from "#src/ports/buddy.needs.ts";
+import type { AgentConnectionCatalog, BindBuddyRoleOp, JudgeBuddyModelOp, ListOwnConnectionIdsOp, ReleaseBuddyRoleOp } from "#src/ports/connection.ts";
+import type { CanAgent } from "#src/ports/guards.ts";
+import type { EmitNotification } from "#src/ports/notifications.ts";
+import type { PluginTrialOutcome } from "#src/ports/plugin.needs.ts";
+import type { ResolveBuddyPresetParams } from "#src/ports/preset.ts";
+import type { RecordLedgerSpend } from "#src/ports/spend.ts";
+import type { AgentToolArea, AgentToolExecutionData, AgentToolHandlerDefinition } from "#src/ports/tool-use.ts";
+import type { PurgeOwnerWorkloadsOp, StartWorkloadOp } from "#src/ports/workloads.ts";
 import type {
   BuddyApplied,
   BuddyApproval,

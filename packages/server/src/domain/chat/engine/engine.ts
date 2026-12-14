@@ -22,7 +22,6 @@ import type {
   ChatWarning,
   ContentSignatures,
   DurableChatBusEvent,
-  GenerationObservationParent,
   MessageView,
   PlainChatWarningCode,
   ProviderExecutedItem,
@@ -78,6 +77,7 @@ import type { DomainOperationDetail } from "@orb/kit/errors";
 import type { AssetId, CharacterId, ChatId, ChatTurnId, HostOwnedAssetId, MessageId, ModelId, UserConnectionId } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import { getLog, withRequestSpan } from "#foundation/observability";
+import type { GenerationObservationParent } from "#src/ports/chat.needs.ts";
 import type { ChatAssemblyOps } from "../assembly/ops.ts";
 import type { EngineContext, EngineContextInput, EngineDeps } from "../contract/engine-context.ts";
 import { CHAT_OP_CODES, ChatNotFoundError, ChatOperationError } from "../contract/errors.ts";

@@ -14,9 +14,10 @@
 // what makes a same-install re-import produce exactly zero duplicate rows even when a script was EDITED
 // after the export. The content rule is the FOREIGN-card fallback, where no reference can resolve.
 
-import type { PortableRegexScript, RegexScriptCard, RegexScriptRow, ScriptPlan } from "@orb/contracts/regex";
+import type { PortableRegexScript, RegexScriptCard, RegexScriptRow } from "@orb/contracts/regex";
 import { regexScriptBehaviorSchema, regexScriptContentKey } from "@orb/contracts/regex";
 import type { RegexScriptId } from "@orb/kit/ids";
+import type { ScriptPlan } from "#src/ports/regex.ts";
 import type { CardLiftInput, CardLiftPlan, PlannedInsert, SplitScript } from "../contract/dedup.ts";
 
 /** An EXISTING library row's content key: {@link regexScriptContentKey} of the row's own name and body. */

@@ -8,9 +8,6 @@
 // role-sensitive ops; the owner resolver serves the automation/plugin/portability author-ownership gates. Two
 // distinct call sites, kept distinct.
 
-import type { BulkImportChatsOp } from "@orb/contracts/chat";
-import type { EmitDomainEvent } from "@orb/contracts/events";
-import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { BulkImportPersonas } from "@orb/contracts/persona";
 import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { DatabaseHandle } from "@orb/db/wiring";
@@ -29,6 +26,8 @@ import { createSpendBatchWiring } from "#domain/spend";
 import type { WorldInfoService } from "#domain/world-info";
 import { createBulkImportLorebook, createHasPrimaryBook, createLinkCarriedBooks, createWorldInfoService } from "#domain/world-info";
 import type { AuditWiring, Logger } from "#foundation/observability";
+import type { EmitDomainEvent, ResolveHostPrincipalOp } from "#src/ports/assets.ts";
+import type { BulkImportChatsOp } from "#src/ports/chat.ts";
 import type { LiveBuses } from "#transport/trpc";
 import { createHostPrincipalResolver } from "../auth/index.ts";
 import type { ChatComposeResult } from "./chat.ts";

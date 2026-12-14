@@ -4,8 +4,8 @@
 // aggregated economics result (@orb/contracts/stats) so the consumer can never re-sum a raw economics
 // column (docs/law/Knowledge-Cluster.md invariant 5). Both bind `ownerId = principal.userId` upstream (self-scoped, D20/D23).
 
-import type { CharacterEconomics, CharacterModelEconomics } from "@orb/contracts/stats";
 import type { UserId } from "@orb/kit/ids";
+import type { CharacterEconomics, CharacterModelEconomics } from "#src/ports/discovery.needs.ts";
 import type { StatsContext, StatsService } from "../contract/service.ts";
 import { readCharacterEconomics, readCharacterModelEconomics } from "../persistence/messages-economics.ts";
 

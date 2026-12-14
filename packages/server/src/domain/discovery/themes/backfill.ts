@@ -7,7 +7,6 @@
 // UPDATE, no id/clock.
 
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
-import type { Tier0RangeOp } from "@orb/contracts/search";
 import type { WorkloadRunScope } from "@orb/contracts/workloads";
 import type { Db } from "@orb/db";
 import { digestThemeAssignments, messages } from "@orb/db";
@@ -16,6 +15,7 @@ import { batchMany, chunkBoundValues } from "@orb/db/query";
 import type { ChatDigestId, ChatId } from "@orb/kit/ids";
 import type { SeqSpan } from "@orb/kit/recall";
 import { asc, eq, inArray } from "drizzle-orm";
+import type { Tier0RangeOp } from "#src/ports/search.ts";
 import { readSegmentBlockSpans, readTier0DigestSpans, readTierKDigestSpans } from "../persistence/embed-store-reads.ts";
 
 /** Stamps per `db.batch`: a whole corpus in one batch holds the event loop for the length of the write. */

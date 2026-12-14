@@ -39,7 +39,6 @@ export type {
   AppearanceSettings,
   BackgroundLibraryEntry,
   BlurSurface,
-  NewBackgroundEntryId,
   OsPreferenceMode,
 } from "./appearance.ts";
 export {

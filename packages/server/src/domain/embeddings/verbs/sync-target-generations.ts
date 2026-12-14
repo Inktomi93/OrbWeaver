@@ -2,7 +2,7 @@
 // stored target, not the previous binding, is what a re-point is measured against: re-binding the encoder the
 // target already names moves nothing, and a move queues its rebuild through the resolver's own trigger.
 
-import type { EmbeddingTask, PreviewTargetMoveOp, UnmovedTargetKind, WidthProbe } from "@orb/contracts/embeddings";
+import type { EmbeddingTask, WidthProbe } from "@orb/contracts/embeddings";
 import { admitFunder } from "@orb/contracts/identity";
 import type { EmbedTargetRefusal, SpaceMove, UserConnection } from "@orb/contracts/inference";
 import { isGuessed, leafAt } from "@orb/contracts/inference";
@@ -10,6 +10,7 @@ import { ProviderError } from "@orb/inference";
 import type { AdmittedFunder, EmbedGenerationId, UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import { isUnresolvableBinding } from "#primitives/embedding-generation";
+import type { PreviewTargetMoveOp, UnmovedTargetKind } from "#src/ports/connection.needs.ts";
 import type { EmbeddingsContext, EmbeddingsService } from "../contract/service.ts";
 import { resolveImageSpace } from "../substrate/task-model.ts";
 import { widthMismatchOf } from "../substrate/width-mismatch.ts";

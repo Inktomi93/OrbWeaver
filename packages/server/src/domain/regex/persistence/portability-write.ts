@@ -10,22 +10,7 @@
 
 import type { PortableFile } from "@orb/contracts/portability";
 import { REGEX_SCRIPT_SCHEMA_KIND } from "@orb/contracts/portability";
-import type {
-  ExportCardScripts,
-  ExportPresetScripts,
-  ExportRegexScript,
-  ExportRegexScripts,
-  ImportCardScripts,
-  ImportCardScriptsResult,
-  ImportGlobalScripts,
-  ImportPresetScripts,
-  ImportRegexScript,
-  ListPresetScriptKeys,
-  PlanPresetScripts,
-  PortableRegexScript,
-  RegexScriptRefusal,
-  RegexScriptRow,
-} from "@orb/contracts/regex";
+import type { ExportRegexScript, PortableRegexScript, RegexScriptRow } from "@orb/contracts/regex";
 import { toRegexScriptCardWire } from "@orb/contracts/regex";
 import { characterRegexScripts, characters, globalRegexScripts, presetRegexScripts, regexScripts } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
@@ -38,6 +23,19 @@ import { slugifyHandle } from "@orb/kit/slug";
 import { and, asc, eq } from "drizzle-orm";
 import { buildRegexScriptFile, parseRegexScriptFile, regexScriptFileNotes } from "#domain/regex/codec";
 import { portableParseError } from "#primitives/serde/lib";
+import type {
+  ExportCardScripts,
+  ExportPresetScripts,
+  ExportRegexScripts,
+  ImportCardScripts,
+  ImportCardScriptsResult,
+  ImportGlobalScripts,
+  ImportPresetScripts,
+  ImportRegexScript,
+  ListPresetScriptKeys,
+  PlanPresetScripts,
+  RegexScriptRefusal,
+} from "#src/ports/regex.ts";
 import type { CardLiftPlan, SplitScript } from "../contract/dedup.ts";
 import { REGEX_FIND_TOO_COSTLY } from "../contract/errors.ts";
 import type { RegexPortabilityContext } from "../contract/portability.ts";

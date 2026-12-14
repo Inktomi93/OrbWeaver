@@ -257,10 +257,6 @@ export const portableSpendLedgerSchema = z.strictObject({
 });
 export type PortableSpendLedger = z.infer<typeof portableSpendLedgerSchema>;
 
-/** The injected op that records ledger spend: the `spend_ledger` row and its stats delta, pushed into the caller's
- *  batch so the two commit together or neither does. Generic over `Batch`/`Db` like {@link ApplyStatsDelta}. */
-export type RecordLedgerSpend<Batch, Db> = (batch: Batch, db: Db, spend: LedgerSpend) => void;
-
 /** One priced ledger entry (a compaction pass, an image prompt's extraction or caption): the cost on the owner and
  *  timeline grains only (no character, no model rollup, no turn counters), so a quiet call's spend stays visible. */
 export function ledgerSpendDelta(args: Pick<LedgerSpend, "ownerId" | "costUsd" | "estimated" | "now">): SpendDelta {
@@ -401,16 +397,6 @@ export function variantUsageLegDelta(args: {
   return tokens;
 }
 
-/** The signature of the injected upsert op — chat receives this typed and calls it to enqueue the
- *  rollup-increment statements into the same canon-write batch, so chat never imports the stats
- *  schema-write at runtime. `@orb/contracts` may not import `@orb/db`/drizzle, so `Batch`/`Db` are
- *  generic, bound to concrete db types at the impl + injection sites. */
-export type ApplyStatsDelta<Batch, Db> = (batch: Batch, db: Db, delta: StatsDelta) => void;
-
-/** Append only the per-owner rebuild fence to an existing canon batch. Used when canon changes but no
- *  exact incremental rollup delta exists; the next reconcile must still detect the mutation. */
-export type BumpStatsCanonVersion<Batch, Db> = (batch: Batch, db: Db, ownerId: UserId) => void;
-
 /** How many times a delete prepares its retirement again after a live write moved the canon it read, before it
  *  refuses with retry later. */
 export const CANON_RETIREMENT_ATTEMPTS = 3;
@@ -426,35 +412,6 @@ export class StatsRebuildStarvedError extends DomainUnavailableError {
 // The narrowed, already-aggregated economics results stats hands to a consumer (discovery's insights)
 // through an injected op — the raw `message_variants` economics row is unspellable outside stats, so a
 // consumer never re-sums a column itself.
-
-/** Per-character economics rollup (selected assistant-variant totals, owner-scoped). Absent characters
- *  (no assistant generation) simply don't appear. */
-export interface CharacterEconomics {
-  readonly characterId: CharacterId;
-  /** Output tokens summed over the selected variants — `null` when NOT ONE of them recorded a count.
-   *  ABSENT ACCOUNTING IS NOT ZERO: an imported library carries thousands of
-   *  real assistant turns whose `tokens_out` was never written, and coalescing that to 0 makes the corpus
-   *  surface print "0 tokens returned" beside a four-digit exchange count — a contradiction the reader can
-   *  only resolve as a bug. A genuine 0 (the provider reported it) still sums to 0 and stays distinguishable. */
-  readonly tokensOut: number | null;
-  readonly tokensOutProvenance: TokenProvenance;
-}
-
-/** Per-(character, model) economics rollup. `genTimeMs` is the sum of wall-clock durations over
- *  `genSamples` variants carrying both timestamps (so a consumer derives a mean without null-skew). */
-export interface CharacterModelEconomics {
-  readonly characterId: CharacterId;
-  readonly model: string;
-  readonly provider: string | null;
-  readonly generations: number;
-  readonly tokensOut: number | null;
-  readonly tokensOutProvenance: TokenProvenance;
-  readonly genTimeMs: number;
-  readonly genSamples: number;
-  readonly costUsd: number | null;
-  /** The part of `costUsd` a route's price estimated; `null` exactly when `costUsd` is. */
-  readonly estimatedCostUsd: number | null;
-}
 
 // ── The `reconcile-stats` workload's terminal result: authored by the OWNING domain. The same rebuild also
 //    runs awaited, in-request, off the import post-settle. ──
@@ -790,12 +747,6 @@ export const latencyScopeSchema = z.discriminatedUnion("kind", [
 ]);
 export type LatencyScope = z.infer<typeof latencyScopeSchema>;
 
-/** Per-character selected-variant economics, owner-scoped. */
-export type CharacterEconomicsOp = (ownerId: UserId) => Promise<CharacterEconomics[]>;
-
-/** Per-(character, model) selected-variant economics, owner-scoped. */
-export type CharacterModelEconomicsOp = (ownerId: UserId) => Promise<CharacterModelEconomics[]>;
-
 // The statements spend builds for the stats aggregator's writes to the rollup, timeline and ledger tables (D337): stats
 // folds canon and decides each value, spend builds every statement that writes its tables, and stats places them in its
 // batch. A value that must be read inside the batch, after its earlier statements, arrives as a stats-built `Operand`
@@ -873,38 +824,6 @@ export interface RollupShift<OwnerColumn extends string, CharacterColumn extends
   readonly recreateAt?: number;
 }
 
-export type ShiftStatsRollups<Batch, Db, OwnerColumn extends string, CharacterColumn extends string> = (
-  batch: Batch,
-  db: Db,
-  shift: RollupShift<OwnerColumn, CharacterColumn>,
-) => void;
-
-/** A retirement's paid samples enter the ledger as `retired-canon` rows; an admission takes one equal row out per sample. */
-export type MoveRetiredSpend<Batch, Db> = (batch: Batch, db: Db, moved: { readonly ownerId: UserId; readonly spends: readonly RetiredSpend[] }) => void;
-
-/** The guard a batch that replaces or moves an owner's rollups opens with: it rewrites the owner's canon version to
- *  itself while the version still equals `canonVersion`, and writes NULL into the NOT NULL column (rolling the batch
- *  back) once a live write has moved it. */
-export type GuardStatsCanon<Batch, Db> = (batch: Batch, db: Db, guard: { readonly ownerId: UserId; readonly canonVersion: number }) => void;
-
-/** An owner's four rollups replaced whole by a rebuild: the character rows of `characterIds`, then the owner, timeline
- *  and model rows. */
-export type ReplaceOwnerRollups<Batch, Db, Rows> = (
-  batch: Batch,
-  db: Db,
-  replace: { readonly ownerId: UserId; readonly characterIds: readonly CharacterId[]; readonly rows: Rows },
-) => void;
-
-/** An owner's timeline replaced whole, leaving every other rollup as it is. */
-export type ReplaceOwnerTimeline<Batch, Db, Row> = (batch: Batch, db: Db, replace: { readonly ownerId: UserId; readonly rows: readonly Row[] }) => void;
-
-/** Move the owner's character count by `direction` when `when`, read inside the batch, holds. */
-export type ShiftCharacterCount<Batch, Db, Operand> = (
-  batch: Batch,
-  db: Db,
-  shift: { readonly ownerId: UserId; readonly direction: 1 | -1; readonly when: Operand },
-) => void;
-
 /** The extrema a settle re-derives inside the batch, after its delete or rekey: each value is read there. A timeline or
  *  model row left all zero is deleted, and a character row is deleted when `gone` holds. */
 export interface RollupExtrema<Operand> {
@@ -920,16 +839,6 @@ export interface RollupExtrema<Operand> {
     readonly lastActivityAt: Operand;
     readonly gone: Operand;
   }[];
-}
-
-export type SettleRollupExtrema<Batch, Db, Operand> = (batch: Batch, db: Db, extrema: RollupExtrema<Operand>) => void;
-
-/** A rebuild's four row sets for one owner. */
-export interface OwnerRollupRows<OwnerRow, CharacterRow, BucketRow, ModelRow> {
-  readonly ownerRow: OwnerRow;
-  readonly charRows: readonly CharacterRow[];
-  readonly bucketRows: readonly BucketRow[];
-  readonly modelRows: readonly ModelRow[];
 }
 
 export const reconcileStatsResultSchema = z.strictObject({

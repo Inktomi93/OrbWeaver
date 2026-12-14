@@ -1,10 +1,11 @@
 // External backgrounds become caller-owned raster CAS assets; typed refusals conceal egress details.
 
 import type { Principal } from "@orb/contracts/identity";
-import type { BackgroundMaterializeFailure, MaterializeBackgroundOp, MaterializeBackgroundResult } from "@orb/contracts/theme";
+import type { BackgroundMaterializeFailure, MaterializeBackgroundResult } from "@orb/contracts/theme";
 import { HTTP_STATUS_CLASS } from "@orb/kit/http-status";
 import type { SafeFetchResult } from "#infra/network";
 import { ANY_HOST, EgressBlockedError, ImageRejectedError, isAllowedImageBuffer } from "#infra/network";
+import type { MaterializeBackgroundOp } from "#src/ports/settings.needs.ts";
 import type { MaterializeBackgroundDeps } from "../contract/materialize.ts";
 
 /** Map an egress/read throw onto a user-facing reason. A byte-cap hit is `too-large`; everything else the

@@ -6,9 +6,6 @@
 // resolver deref services built LATER (search-discovery). The keystone threads them as request-time getters.
 
 import type { CharacterOwnedOp } from "@orb/contracts/character";
-import type { EmitDomainEvent } from "@orb/contracts/events";
-import type { NewBackgroundEntryId } from "@orb/contracts/settings";
-import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import type { BulkImportLorebook, HasPrimaryBook } from "@orb/contracts/world-info";
 import type { DatabaseHandle } from "@orb/db/wiring";
 import { readSeedBackground, SEED_BACKGROUND_PLATES } from "@orb/default-content";
@@ -57,6 +54,9 @@ import type { Env } from "#foundation/env/record";
 import { personaAutoSeedAdmits } from "#foundation/env/record";
 import type { AuditWiring, Logger } from "#foundation/observability";
 import { identityOnlyExportNote } from "#primitives/stored-config";
+import type { EmitDomainEvent } from "#src/ports/assets.ts";
+import type { MaterializeBackgroundOp } from "#src/ports/settings.needs.ts";
+import type { NewBackgroundEntryId } from "#src/ports/settings.ts";
 import type { LiveBuses } from "#transport/trpc";
 import { minter } from "./minter.ts";
 import { createSeedAvatarOps } from "./seed-avatar-ops.ts";

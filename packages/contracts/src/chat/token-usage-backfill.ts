@@ -19,21 +19,9 @@ export interface ImportedTokenUsageCandidate {
   readonly tokenProvenance: TokenProvenance;
 }
 
-export interface ImportedTokenUsageResolution {
-  readonly tokensIn: number | null;
-  readonly tokensOut: number | null;
-  readonly tokenProvenance: Exclude<TokenProvenance, "unrecorded">;
-}
-
 export type ListImportedTokenUsageCandidates = (args: {
   /** Restrict the sweep to chats whose present host seat resolves to this user; null scans every host. */
   readonly hostUserId: UserId | null;
   readonly afterVariantId: MessageVariantId | null;
   readonly limit: number;
 }) => Promise<readonly ImportedTokenUsageCandidate[]>;
-
-/** Returns false when the row stopped matching the candidate before the CAS landed. */
-export type CompareAndSetImportedTokenUsage = (args: {
-  readonly candidate: ImportedTokenUsageCandidate;
-  readonly resolution: ImportedTokenUsageResolution;
-}) => Promise<boolean>;

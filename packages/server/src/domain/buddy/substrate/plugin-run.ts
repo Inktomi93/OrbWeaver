@@ -1,8 +1,9 @@
 // domain/buddy/substrate/plugin-run — what `run` and `logs plugin` print. A dev run's answer names what the plugin
 // registered, the lines it logged and its call's answer, all as the plugin host reported them; the host adds no id of
 // its own, so the buddy's context gets the plugin's output and nothing that names the user, a room or a stored key.
-import type { PluginLogView, PluginTrialOutcome } from "@orb/contracts/plugin";
+import type { PluginLogView } from "@orb/contracts/plugin";
 import type { WorkbenchAnswer } from "@orb/workbench";
+import type { PluginTrialOutcome } from "#src/ports/plugin.needs.ts";
 
 const RUN_FAILED_EXIT = 1;
 

@@ -6,7 +6,6 @@ import type { Principal } from "#identity";
 import type { NotificationEvent, NotificationType, PluginNotificationRecipient } from "#notifications";
 import type { ViewerVisibility } from "../chat/owner-ops.ts";
 import type { PluginAssetView, PluginCharacterView, PluginMessageView, PluginSearchHit, PluginWorldBookView, PluginWorldEntryView } from "./host-v1.ts";
-import type { PluginSuggestedAct } from "./suggestion.ts";
 
 export interface PluginChatReads {
   /** Recent canon projected to the REDUCED plugin view (the read floor is "what a member sees").
@@ -119,15 +118,3 @@ export type ReadPublishedPluginBundle = (assetId: AssetId) => Promise<Uint8Array
 export type ListPluginRecipients = (caller: Principal) => Promise<readonly Principal[]>;
 /** The handle each account is known by, for the admin surface that names who published a plugin. */
 export type ListPluginUserHandles = (caller: Principal) => Promise<ReadonlyMap<UserId, string>>;
-
-/** Execute a CONFIRMED plugin-origin act through `domain/plugin`'s own bridge — declared here as a TYPE and
- *  wired at `entry/compose` (the cake: automation never imports plugin). The op rebuilds the plugin's bridge
- *  from the `pluginId` + installer, so the confirmed act takes the plugin's OWN gates and belts, and re-checks
- *  nothing about authority: the confirm verb already gated the host, claimed the ask take-once, and re-ran
- *  the actor's host authority. Rejects on any refusal; the verb surfaces it as `action_error`. */
-export type ExecutePluginSuggestion = (req: {
-  readonly pluginId: PluginId;
-  readonly installerUserId: UserId;
-  readonly chatId: ChatId;
-  readonly act: PluginSuggestedAct;
-}) => Promise<void>;

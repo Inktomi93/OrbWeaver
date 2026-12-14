@@ -1,7 +1,6 @@
 // domain/share — the typed surface. The owner starts, stops and reads one relay (a quick tunnel) that makes this box
 // reachable from the internet; the relay controller owns the process and the relay host it admits.
 
-import type { RequireAdmin, RequireOwner, ServerRestartPort } from "@orb/contracts/admin";
 import type {
   AuthMode,
   AuthModeSource,
@@ -25,6 +24,7 @@ import type { RelayHostWriter } from "#infra/auth";
 import type { TlsTerminator, TlsTerminatorOptions } from "#infra/network";
 import type { RelayLauncher } from "#infra/relay";
 import type { EditEnvFile } from "#infra/storage";
+import type { RequireAdmin, RequireOwner, ServerRestartPort } from "#src/ports/admin.needs.ts";
 import type { EnableIpCertificateParams, EnableSignInParams, ShareParams } from "./params.ts";
 
 /** The one relay this process runs. It admits the relay's host the moment the relay reports its URL and drops it when

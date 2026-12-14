@@ -5,9 +5,10 @@
 // `viewerActivePersonaId`) derive from the roster ⋈ `viewerUserId`; `viewerOwnedCharacterIds` needs an
 // ownership read, so the verb resolves it (`substrate/viewer-gallery.ts`), and the gallery subject derives here.
 
-import type { ChatIdentity, ParticipantData } from "@orb/contracts/chat";
+import type { ChatIdentity } from "@orb/contracts/chat";
 import { DEFAULT_GROUP_CONFIG, DEFAULT_ROOM_OVERRIDES, resolveHostDisplayScripts, resolveNarratorRenderPolicy } from "@orb/contracts/chat";
 import type { CharacterId, UserId } from "@orb/kit/ids";
+import type { ParticipantData } from "#src/ports/chat.ts";
 import { membersPictureCharacters, modelMakesPictures } from "../contract/metadata.ts";
 import type { ChatDetailData, ResolvedAnchor } from "../contract/views.ts";
 import type { loadChatRow } from "../persistence/queries.ts";

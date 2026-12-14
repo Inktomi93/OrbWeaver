@@ -69,18 +69,14 @@ export {
 export type { BackfillPassResult, ImportWindow, MemoryBackfillResult, MemoryBackfillWorkloadParams } from "./backfill.ts";
 export { backfillPassResultSchema, importWindowSchema, memoryBackfillResultSchema, memoryBackfillWorkloadParams } from "./backfill.ts";
 export type {
-  BulkImportChatInput,
-  BulkImportChatsOp,
   BulkImportChatsResult,
   BulkImportInjectionInput,
   BulkImportMessageInput,
   BulkImportRefusedRow,
   BulkImportSeatKnobs,
   BulkImportVariantInput,
-  FindImportedChatHashes,
   ImportedChatIdentity,
   ImportedChatRemap,
-  OwnedCharacter,
   PendingGenerationObservationInput,
 } from "./bulk-import.ts";
 export { pendingGenerationObservationInputSchema } from "./bulk-import.ts";
@@ -187,7 +183,6 @@ export type { ContentClassPolicy } from "./content-classes.ts";
 export { CONTENT_CLASS_POLICY } from "./content-classes.ts";
 export type { AnchorState, ChatDetail, RedeemInviteResult } from "./detail.ts";
 export { chatDetailSchema, redeemInviteResultSchema } from "./detail.ts";
-export type { BeginGenerationObservationOp, GenerationObservationParent } from "./generation-observation.ts";
 export type { HandoffCardCopy, HandoffCardPair, HandoffHealArgs } from "./handoff-context.ts";
 export type { ImpersonateStreamDelta } from "./impersonation.ts";
 export { chatIdInputSchema, chatListInputSchema, listMessagesInputSchema } from "./inputs.ts";
@@ -196,8 +191,6 @@ export { chatCensusInputSchema } from "./library.ts";
 export type { ChatListCursor } from "./listing.ts";
 export { CHAT_LIST_MAX_LIMIT, HOME_RECENT_CHATS_LIMIT } from "./listing.ts";
 export type {
-  ImportedMemoryStrike,
-  ImportMemoryStrikesOp,
   MemoryItemKey,
   MemoryItemStrikeView,
   MemoryItemView,
@@ -334,27 +327,13 @@ export type {
   CallerInChatOp,
   ChatLivePublish,
   ChatScopedParams,
-  HostChatBookEntry,
-  LoadHostChatBookEntries,
-  MemoryDigestInput,
   PresentCharacterSeat,
   ReadChatUserMacrosOp,
   RegisterPromptTransformOp,
   RequestTurnOp,
   RequestTurnParams,
-  RequireHostOp,
-  RequireParticipantOp,
-  ResolveCharacterTagsOp,
-  ResolveChatHostOp,
-  ResolveRegexSources,
   ResolveRoomRunAsOp,
-  ResolveSeatDecoOp,
-  ResolveSeatDecosOp,
-  ResolveViewerVisibility,
   RoomRunAs,
-  RoomTierForMemberOp,
-  SignupMinterCheckOp,
-  StoreSegmentParams,
   TurnRetrievalEvents,
   UnregisterPromptTransformOp,
   ViewerVisibility,
@@ -443,6 +422,7 @@ export type {
   RenderPolicyOverride,
   RenderPolicySource,
   SeatKnobs,
+  SeatRenderPolicy,
   SignedOutInvitePreview,
   SignupErrorCode,
   SignupPreviewRequest,
@@ -497,6 +477,7 @@ export {
 } from "./roster.ts";
 export type {
   ChatRpgGameBirthPlan,
+  ChatRpgGatherData,
   ClaimChatOp,
   DetachRpgPointer,
   ForkGameArgs,
@@ -534,29 +515,18 @@ export type {
   SetRpgPointer,
   TurnKind,
 } from "./rpg-ops.ts";
-export type {
-  AddCharacterToChatOp,
-  AddCharacterToChatParams,
-  ParticipantData,
-  SetGroupConfigOp,
-  SetGroupConfigParams,
-  SetSeatKnobsOp,
-  SetSeatKnobsParams,
-} from "./seat-ops.ts";
 export { settingsAdjustedOf } from "./settings-adjusted.ts";
 export type { StartChatInput } from "./start.ts";
 export { startChatSchema } from "./start.ts";
-export type { TeachingCollection, TeachingContext, TeachingContribution, TeachingIdentity, TeachingKnobs } from "./teaching.ts";
+export type { TeachingIdentity, TeachingKnobs } from "./teaching.ts";
 export type { TokenProvenance } from "./token-provenance.ts";
 export { combineTokenProvenance, TOKEN_PROVENANCES, tokenProvenanceSchema } from "./token-provenance.ts";
 export type {
-  CompareAndSetImportedTokenUsage,
   ImportedTokenUsageCandidate,
-  ImportedTokenUsageResolution,
   ListImportedTokenUsageCandidates,
 } from "./token-usage-backfill.ts";
 export * from "./views.ts";
 // The leak-safe reverse-room read (D18) — one shape + one op type for every library that keeps a chat-scope
 // attachment junction (regex scripts · databank documents · the rpg GM preset).
-export type { ResolveVisibleRoomsOp, VisibleRoomRef } from "./visible-rooms.ts";
+export type { VisibleRoomRef } from "./visible-rooms.ts";
 export { visibleRoomRefSchema } from "./visible-rooms.ts";

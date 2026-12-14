@@ -19,7 +19,7 @@
 //   (c) DECLARED-MATCH — only the trigger types the plugin DECLARED (its `events.on` registrations) deliver.
 // SELF-SAFE: a throwing guest `deliver` is caught + logged — it never breaks the fan-out loop or the bus.
 
-import type { PluginSubscriberRegistry, PluginTriggerSubscriber, TriggerFact } from "@orb/contracts/automation";
+import type { PluginTriggerSubscriber, TriggerFact } from "@orb/contracts/automation";
 import type { HistoryFloorSeq } from "@orb/contracts/chat";
 import { AUTOMATION_DEPTH_HARD_CAP } from "@orb/contracts/chat";
 import type { ResolveUserEnabled } from "@orb/contracts/identity";
@@ -30,6 +30,7 @@ import type { UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
+import type { PluginSubscriberRegistry } from "#src/ports/automation.ts";
 import type { AutomationOps, ResolvedTrigger } from "../contract/ops.ts";
 import { ownsFactSubject } from "./fact-scope.ts";
 

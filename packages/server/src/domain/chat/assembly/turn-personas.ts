@@ -1,8 +1,8 @@
 // Turn voice binds to the consenting human, never to a presence-order bystander.
 
-import type { ResolvePersonasForParticipants } from "@orb/contracts/persona";
 import type { PersonaId, UserId } from "@orb/kit/ids";
 import { resolvePersonaDescriptionPlacement } from "@orb/kit/persona";
+import type { ResolvePersonasForParticipants } from "#src/ports/persona.ts";
 import type { HumanSeatPersona, ResolvedPersonas, ResolveTurnPersonas, TurnTrigger, TurnVoice } from "../contract/foreign.ts";
 
 /**

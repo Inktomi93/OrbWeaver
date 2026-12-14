@@ -12,12 +12,13 @@
 // or simply not theirs — the verb collapses both to `DomainNotFoundError` (never a FORBIDDEN existence oracle). A
 // row the caller sees but may not act on is answered the same way, as `canCloneRow` already answers a bulk row.
 
-import type { IsAdmin, RequireOwner } from "@orb/contracts/admin";
 import type { Principal } from "@orb/contracts/identity";
-import type { StartWorkloadParams, WorkloadKind, WorkloadMode } from "@orb/contracts/workloads";
+import type { WorkloadKind, WorkloadMode } from "@orb/contracts/workloads";
 import { WORKLOAD_KIND_MODES, WORKLOAD_KINDS } from "@orb/contracts/workloads";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
+import type { IsAdmin, RequireOwner } from "#src/ports/admin.needs.ts";
+import type { StartWorkloadParams } from "#src/ports/workloads.ts";
 import type { WorkloadContributions } from "../contract/contribution.ts";
 import type { WorkloadServiceContext } from "../contract/service.ts";
 import type { WorkloadReadAccess } from "../contract/workload-row.ts";

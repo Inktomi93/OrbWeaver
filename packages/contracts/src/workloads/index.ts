@@ -27,7 +27,7 @@ export {
   WORKLOAD_RUN_ACCOUNT_REFUSAL_CODES,
   WORKLOAD_UNFUNDED,
 } from "./admission.ts";
-export type { ActiveWorkloadRow, IndexSource, ScheduleCadence, WireWorkloadKind, WorkloadKind, WorkloadMode, WorkloadStatus } from "./axes.ts";
+export type { IndexSource, ScheduleCadence, WireWorkloadKind, WorkloadKind, WorkloadMode, WorkloadStatus } from "./axes.ts";
 export {
   ACTIVE_WORKLOAD_STATUSES,
   BUDDY_BUILD_WORKLOAD_KIND,
@@ -61,7 +61,6 @@ export type {
   WorkloadRunScope,
 } from "./execution.ts";
 export { WORKLOAD_LANES } from "./execution.ts";
-export type { PurgeOwnerWorkloadsOp, StartWorkloadOp, StartWorkloadParams, TargetSnapshotOp } from "./owner-ops.ts";
 export type { StartWorkloadInput, WorkloadParamsByKind } from "./params.ts";
 export {
   assetsRebuildIndexWorkloadParams,

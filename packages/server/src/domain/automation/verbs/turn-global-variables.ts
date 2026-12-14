@@ -5,12 +5,12 @@
 // GLOBAL_VARIABLE_MACRO_KEYS_MAX. A refused write is dropped and counted, never a failed turn. The key total is read
 // before the batch, so two turns racing past the cap can each add their keys: the batch's own latency is the window.
 
-import type { LoadGlobalVariablesOp } from "@orb/contracts/automation";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput, StatementToken } from "@orb/db/wiring";
 import { databaseForOwner, statementToken } from "@orb/db/wiring-owner";
 import type { UserId } from "@orb/kit/ids";
 import { writeOwnKey } from "@orb/kit/objects";
+import type { LoadGlobalVariablesOp } from "#src/ports/automation.needs.ts";
 import { globalVariableRefusal, listGlobalVariables, loadGlobalVariableHoldings, upsertGlobalVariableStatement } from "../persistence/queries.ts";
 import { GLOBAL_VARIABLE_MACRO_KEYS_MAX, GLOBAL_VARIABLE_TURN_WRITES_MAX } from "../substrate/index.ts";
 

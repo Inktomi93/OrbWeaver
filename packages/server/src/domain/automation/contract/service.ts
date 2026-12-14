@@ -10,32 +10,31 @@ import type {
   AutomationRuleTools,
   AutomationRunOutcome,
   BuddyFireView,
-  CheckRuleCondition,
-  CreateRuleFromPresetOp,
-  DeleteRuleOp,
   EmitAutomationEvent,
   FireView,
-  ListRulePresetsOp,
-  ListRulesOp,
   OwnerBudgetView,
-  PluginSubscriberRegistry,
   RuleView,
   RunRuleNowResult,
-  SetRuleEnabledOp,
   TestRunResult,
   TriggerFact,
 } from "@orb/contracts/automation";
-import type { ChatBusEvent, ResolveVisibleRoomsOp } from "@orb/contracts/chat";
+import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { DomainEvent } from "@orb/contracts/events";
-import type { Can, ResolveHostPrincipalOp, ResolveUserEnabled } from "@orb/contracts/identity";
-import type { ExecutePluginSuggestion } from "@orb/contracts/plugin";
-import type { EmitUserEvent } from "@orb/contracts/user-bus";
+import type { ResolveUserEnabled } from "@orb/contracts/identity";
 import type { Db } from "@orb/db";
 import type { AutomationFireId, AutomationRuleId, ChatId, IdSource, UserId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { SerialLanes } from "@orb/kit/serial-lanes";
 import type { Clock } from "@orb/kit/time";
 import type { DetachedSupervision, Logger } from "#foundation/observability";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
+import type { ExecutePluginSuggestion } from "#src/ports/automation.needs.ts";
+import type { PluginSubscriberRegistry } from "#src/ports/automation.ts";
+import type { CheckRuleCondition } from "#src/ports/buddy.needs.ts";
+import type { EmitUserEvent } from "#src/ports/character.needs.ts";
+import type { ResolveVisibleRoomsOp } from "#src/ports/chat.needs.ts";
+import type { Can } from "#src/ports/guards.ts";
+import type { CreateRuleFromPresetOp, DeleteRuleOp, ListRulePresetsOp, ListRulesOp, SetRuleEnabledOp } from "#src/ports/roster-preset.needs.ts";
 import type { AnalysisConfirmAct } from "./analysis.ts";
 import type {
   AnalysisConfirmDeps,

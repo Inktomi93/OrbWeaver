@@ -5,12 +5,12 @@
 // indirection); jpg/webp→png transcode is the injected `infra/image` op, so export never imports `sharp`.
 
 import type { PortableFile } from "@orb/contracts/portability";
-import type { ExportCardScripts } from "@orb/contracts/regex";
 import type { ExportRpgGame } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
 import type { ChatId } from "@orb/kit/ids";
 import type { ImageAdapter } from "#infra/image";
 import type { Cas } from "#infra/storage";
+import type { ExportCardScripts } from "#src/ports/regex.ts";
 import type {
   ExportCharacterParams,
   ExportChatBundleParams,

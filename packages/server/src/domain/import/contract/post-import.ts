@@ -1,5 +1,5 @@
-import type { StartWorkloadOp } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
+import type { StartWorkloadOp } from "#src/ports/workloads.ts";
 export interface ImportPostprocessDeps {
   readonly start: StartWorkloadOp;
 }

@@ -23,7 +23,6 @@
 import type { DocumentDestination, DocumentScopeSource } from "@orb/contracts/databank";
 import type { Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import { HOST_ROLES } from "@orb/contracts/identity";
-import type { ResolveActiveDocumentIdsOp } from "@orb/contracts/search";
 import type { Db } from "@orb/db";
 import { characterDocuments, characters, chatDocuments, chatParticipants, chats, documents, globalDocuments } from "@orb/db";
 import type { AwaitableBatchStmt } from "@orb/db/query";
@@ -38,6 +37,7 @@ import { and, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import { captureParticipantRole } from "#primitives/role-data";
+import type { ResolveActiveDocumentIdsOp } from "#src/ports/search.needs.ts";
 import type { DatabankContext } from "../contract/service.ts";
 import { ensureCharacterOwned } from "./queries.ts";
 

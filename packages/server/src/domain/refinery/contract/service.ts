@@ -16,7 +16,6 @@ import type {
   UpdateCharacterOp,
 } from "@orb/contracts/character";
 import type { RequestPrincipal } from "@orb/contracts/identity";
-import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { ProseOverrides } from "@orb/contracts/prose";
 import type {
   ApplyAsCopyResult,
@@ -34,13 +33,14 @@ import type {
   SchemaForgeResult,
 } from "@orb/contracts/refinery";
 import type { RoleClientsFor } from "@orb/contracts/role-clients";
-import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import type { AdmittedFunder, RefineryRunId, RefinerySchemaId, RefinerySessionId, UserId } from "@orb/kit/ids";
 import type { WireReady } from "@orb/kit/json-schema";
 import type { Clock } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
+import type { EmitUserEvent } from "#src/ports/character.needs.ts";
+import type { ResolveUtilityPresetParams } from "#src/ports/preset.needs.ts";
 import type {
   ApplyAsCopyParams,
   ApplyFieldsParams,

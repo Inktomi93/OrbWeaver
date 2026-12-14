@@ -13,7 +13,7 @@ plan: cross-surface-consistency
 
 ## What
 
-windowFloorRaises in packages/contracts/src/inference/capability/reads.ts makes the Output section say the 2048 floor goes out even when the model's trained maximum is lower, which may not be what is sent. Found by reading the code, not run.
+windowFloorRaises in packages/client/src/features/preset/lib/reads.ts makes the Output section say the 2048 floor goes out even when the model's trained maximum is lower, which may not be what is sent. Found by reading the code, not run.
 
 ## Why
 

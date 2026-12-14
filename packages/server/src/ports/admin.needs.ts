@@ -2,8 +2,8 @@
 // injected ops. Authorization is per-call on the Principal handed in: the guard never re-queries identity or caches a
 // decision onto it.
 
+import type { Principal, UserRole, UserRoleState } from "@orb/contracts/identity";
 import type { UserId } from "@orb/kit/ids";
-import type { Principal, UserRole, UserRoleState } from "#identity";
 
 /** owner ∪ admin gate. Returns the gated userId (chainable) or throws. */
 export type RequireAdmin = (principal: Principal) => UserId;

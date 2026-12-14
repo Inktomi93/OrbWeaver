@@ -1,11 +1,11 @@
-import type { ExportDocument, ListOwnedDocumentIds } from "@orb/contracts/databank";
-import type { ResolveHostPrincipalOp } from "@orb/contracts/identity";
 import type { ExportPersonaOp, ListPersonasOp } from "@orb/contracts/persona";
 import type { PortableEntity, PortableExportNotes, PortableFile } from "@orb/contracts/portability";
 import type { ExportPresets } from "@orb/contracts/preset";
-import type { ExportRegexScripts } from "@orb/contracts/regex";
 import type { ExportWorldBook, ListOwnedBookIds } from "@orb/contracts/world-info";
 import type { CharacterId, UserId } from "@orb/kit/ids";
+import type { ResolveHostPrincipalOp } from "#src/ports/assets.ts";
+import type { ExportDocument, ListOwnedDocumentIds } from "#src/ports/databank.ts";
+import type { ExportRegexScripts } from "#src/ports/regex.ts";
 import type { ExportService } from "./service.ts";
 
 type ExportOne = (ownerId: UserId) => Promise<PortableFile>;

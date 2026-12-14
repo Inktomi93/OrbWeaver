@@ -22,7 +22,6 @@
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
-import type { Principal } from "#identity";
 
 /**
  * ONE room a caller may see, as the naming chain's INPUTS.
@@ -49,13 +48,3 @@ export const visibleRoomRefSchema = z.strictObject({
   participantNames: z.array(z.string()).readonly(),
   at: z.number(),
 }) satisfies z.ZodType<VisibleRoomRef>;
-
-/**
- * The injected reverse-roster filter: of these CANDIDATE rooms, the ones this caller may see.
- *
- * It takes candidates rather than answering "every room this user is in": the candidates are the rooms an
- * attachment already points at, so the op filters a bounded set instead of enumerating a library. Rooms
- * come back NEWEST-FIRST (`chats.updatedAt` DESC, id breaking the tie) — a name sort is not available
- * (the server does not know the names) and recency is the order the user already reads their rooms in.
- */
-export type ResolveVisibleRoomsOp = (principal: Principal, chatIds: readonly ChatId[]) => Promise<readonly VisibleRoomRef[]>;

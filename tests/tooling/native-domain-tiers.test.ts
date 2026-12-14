@@ -50,6 +50,36 @@ test("the domain tier rules judge each ports import by the importer's row", asyn
   expect([...new Set(unplacedFrom)]).toEqual([unplaced]);
 });
 
+const PORTS_FILE_RULE = "ports-file-imports-lower-ports-";
+const PORTS_FILE_RULES = dependencyCruiser.forbidden.flatMap(({ name }) => (name?.startsWith(PORTS_FILE_RULE) === true ? [name] : []));
+
+const PORTS_FILE_CASES = [
+  { name: "a rooms need names an entities use port", from: "chat.needs.ts", to: "character.ts", refused: false },
+  { name: "an entities port names a base need", from: "character.ts", to: "settings.needs.ts", refused: false },
+  { name: "one band's port names its own band's port", from: "persona.ts", to: "character.ts", refused: true },
+  { name: "an entities port names a rooms port", from: "character.ts", to: "chat.ts", refused: true },
+  { name: "a folder's use port names its own needs", from: "rpg.ts", to: "rpg.needs.ts", refused: true },
+];
+
+// A ports file imports another ports file only of a strictly lower rank (D367): every planted pair is judged on one run.
+test("the ports file rules admit only a strictly lower ports file", async ({ plantedTree }) => {
+  const files = new Set(PORTS_FILE_CASES.flatMap(({ from, to }) => [from, to]));
+  const importsOf = (file: string): string =>
+    PORTS_FILE_CASES.filter(({ from }) => from === file)
+      .map(({ to }, at) => `import type { Op as Op${String(at)} } from "./${to}";\nexport type Uses${String(at)} = Op${String(at)};\n`)
+      .join("");
+  const root = await plantedTree(
+    Object.fromEntries([...files].map((file) => [`packages/server/src/ports/${file}`, `${importsOf(file)}export type Op = () => void;\n`])),
+  );
+  const entries = [...new Set(PORTS_FILE_CASES.map(({ from }) => `packages/server/src/ports/${from}`))];
+  const violations = await cruiseRules(root, entries, PORTS_FILE_RULES);
+  expect(unresolvable(violations)).toEqual([]);
+  const refused = new Set(violations.map(({ from, to }) => `${from}>${to}`));
+  expect(
+    PORTS_FILE_CASES.map(({ name, from, to }) => ({ name, refused: refused.has(`packages/server/src/ports/${from}>packages/server/src/ports/${to}`) })),
+  ).toEqual(PORTS_FILE_CASES.map(({ name, refused: expected }) => ({ name, refused: expected })));
+});
+
 const SUBPATH_RULE = "package-subpath-crossing";
 
 // `ports/` groups one module per file (module-shapes.ts `GROUPING_DIRS`): a domain imports a use port and a need by

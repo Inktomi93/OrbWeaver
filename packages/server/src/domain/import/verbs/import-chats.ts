@@ -2,7 +2,7 @@
 // (chosen explicitly; ST chat headers don't reliably carry the character name). Translates each parsed
 // chat to `BulkImportChatInput` and delegates the write to the injected `bulkImportChats` op.
 
-import type { BulkImportChatInput } from "@orb/contracts/chat";
+import type { BulkImportChatInput } from "#src/ports/chat.ts";
 import type { ImportChatsInput } from "../contract/params.ts";
 import type { ImportChatsResult } from "../contract/results.ts";
 import type { ImportContext, ImportService } from "../contract/service.ts";

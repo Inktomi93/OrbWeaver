@@ -1,7 +1,6 @@
 // The typed API surface: the `SettingsContext` DI bundle and the `SettingsService` interface. Cross-feature
 // deps arrive injected — the guard ops are type-only imports; the runtime ops wire at the entry root.
 
-import type { RequireAdmin, RequireOwner } from "@orb/contracts/admin";
 import type {
   BackgroundLibraryEntry,
   EffectiveAppConfig,
@@ -11,11 +10,9 @@ import type {
   GlobalSettingView,
   IsMemoryEnabledOp,
   LoadUserSettings,
-  NewBackgroundEntryId,
   UserSettingsView,
 } from "@orb/contracts/settings";
-import type { MaterializeBackgroundOp, Theme } from "@orb/contracts/theme";
-import type { EmitUserEvent } from "@orb/contracts/user-bus";
+import type { Theme } from "@orb/contracts/theme";
 import type { Db } from "@orb/db";
 import type { DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { ThemeId, UserId } from "@orb/kit/ids";
@@ -25,6 +22,10 @@ import type { UpdateCheck, UpstreamProbes, VersionIdentity } from "@orb/kit/vers
 import type { Env } from "#foundation/env/record";
 import type { AuditEntry, DebugRoutesOptions } from "#foundation/observability";
 import type { ScopedEgress } from "#infra/network";
+import type { RequireAdmin, RequireOwner } from "#src/ports/admin.needs.ts";
+import type { EmitUserEvent } from "#src/ports/character.needs.ts";
+import type { MaterializeBackgroundOp } from "#src/ports/settings.needs.ts";
+import type { NewBackgroundEntryId } from "#src/ports/settings.ts";
 import type {
   AddExternalBackgroundParams,
   CreateThemeParams,

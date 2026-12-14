@@ -13,9 +13,10 @@
 // That is the whole point — the failure mode this replaces is a new actionable member shipping as
 // informational and silently never raising the dot.
 
-import type { InboxView, NotificationEvent, NotificationType, StandingAsksParams, StandingAsksResult } from "@orb/contracts/notifications";
+import type { InboxView, NotificationEvent, NotificationType } from "@orb/contracts/notifications";
 import { inboxViewSchema } from "@orb/contracts/notifications";
 import type { ChatId, ChatInviteId } from "@orb/kit/ids";
+import type { StandingAsksParams, StandingAsksResult } from "#src/ports/notifications.needs.ts";
 
 /** The stored-row projection the persistence layer returns, minus the field this module adds. */
 type UnstampedRow = Omit<InboxView, "actionable">;
