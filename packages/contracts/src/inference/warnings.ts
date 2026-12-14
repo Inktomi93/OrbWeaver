@@ -67,7 +67,8 @@ export const WARNING_CODE = {
   // forcing was withdrawn.
   toolChoiceDowngraded: "tool_choice_downgraded",
   // The turn's tools did not ride: no route it may take carries them as written, such as a strict-tool ceiling the
-  // list exceeds, and the turn composes without them. The message names the route's refusal.
+  // list exceeds, and the turn composes without them. The message names the route's refusal. On a pin, `autoApi` names
+  // the route `auto` would carry the lists on, when one would; the pin still sends.
   toolsWithheldByRoute: "tools_withheld_by_route",
   // A `conversation` reasoning carry ran as `tool-chain`: the model binds thinking to its prefix and this route
   // cannot keep a prefix edit from failing the turn (`capability.reasoning.prefixEditSafe`), so thinking rides
@@ -202,7 +203,8 @@ export const resolvedWarningSchema = z.strictObject({
   wordListId: typeIdSchema(ID_PREFIX.wordList).optional(),
   /** Where the response prefill the turn's tools stood down was written ({@link WARNING_CODE.tailPrefillSuppressedByTools}). */
   prefillHome: z.enum(PREFILL_HOMES).optional(),
-  /** The route `auto` would have sent a pinned turn on ({@link WARNING_CODE.pinnedRouteFellBack}). */
+  /** The route `auto` would have sent a pinned turn on ({@link WARNING_CODE.pinnedRouteFellBack},
+   *  {@link WARNING_CODE.toolsWithheldByRoute}). */
   autoApi: chatApiSchema.optional(),
   /** The setting a conflict kept, beside the `knob` it dropped ({@link WARNING_CODE.samplingKnobConflict}). */
   keptKnob: z.enum(ADJUSTED_KNOBS).optional(),
@@ -230,7 +232,7 @@ const DETAIL_CODES = {
   cause: [WARNING_CODE.samplingKnobDropped],
   wordListId: [WARNING_CODE.samplingKnobDropped],
   prefillHome: [WARNING_CODE.tailPrefillSuppressedByTools],
-  autoApi: [WARNING_CODE.pinnedRouteFellBack],
+  autoApi: [WARNING_CODE.pinnedRouteFellBack, WARNING_CODE.toolsWithheldByRoute],
   keptKnob: [WARNING_CODE.samplingKnobConflict],
   features: [WARNING_CODE.ownServerFeaturesIgnored],
 } as const satisfies Record<WarningDetail, readonly WarningCode[]>;
@@ -348,6 +350,7 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.literal(WARNING_CODE.contextWindowClamped), message, askedWindow, appliedWindow }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedEffort), message, appliedEffort }),
   z.strictObject({ code: z.literal(WARNING_CODE.pinnedRouteFellBack), message, autoApi }),
+  z.strictObject({ code: z.literal(WARNING_CODE.toolsWithheldByRoute), message, autoApi }),
   z.strictObject({ code: z.literal(WARNING_CODE.tailPrefillSuppressedByTools), message, prefillHome }),
   z.strictObject({ code: z.literal(WARNING_CODE.ownServerFeaturesIgnored), message, features }),
 ]) satisfies z.ZodType<ResolvedWarning>;

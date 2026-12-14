@@ -2,4 +2,4 @@
 // the route of an auto connection that carries it, and what the preset readout reads to preview that route. The
 // selector's own parts stay inside the area.
 
-export { composedTurnOf, presetRouteOf, routedChatRequest, selectChatRequest } from "./select.ts";
+export { autoRouteOf, composedTurnOf, presetRouteOf, routedChatRequest, selectChatRequest } from "./select.ts";

@@ -1102,6 +1102,16 @@ export const anthropicRows = [
       cite: "owner ruling on the mid-array system row follow-up: opus-5 fails a mid-array system row on OpenRouter; the tail row stands",
     },
   },
+  // Claude's own API refuses a response format beside a prefill, so the refusal is the model's on every route that
+  // forwards a Claude turn, not only the Messages wire's.
+  {
+    match: { model: CLAUDE_FAMILY },
+    generation: { turns: { formatRefusedWithPrefill: true } },
+    evidence: {
+      dated: "2026-12-14",
+      cite: "docs/law/model-matrix-anthropic.md, Combinations: structured + prefill answers 400 on the direct wire. Lane probe 2026-12-14, OpenRouter chat-completions anthropic/claude-haiku-4.5 pinned to the Anthropic upstream: a trailing assistant row beside a json_schema response_format -> 400 'When using output format, pre-filling the assistant response is not supported.' (req_011Ci1EdDB2eUgQNAcCiopJt); the same format without the prefill -> 200 (gen-1797233848-EJkd25rtq4ivbZazuS3v)",
+    },
+  },
   // The Claude runtime builds its own requests and carries no prefill, so only the two request-building routes take it.
   {
     match: {

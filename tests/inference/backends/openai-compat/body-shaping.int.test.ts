@@ -6,7 +6,6 @@ import type { DeclaredCapability, EndpointFeatures, OwnServerFeature, ProviderId
 import {
   CUSTOM_OPENAI_PROVIDER_ID,
   DEFAULT_ATTACHMENT_QUALITY,
-  DEFAULT_SLEEPING_KEY,
   declaredCapabilitySchema,
   EFFORT_SPELLING,
   inlineSpeaker,
@@ -30,15 +29,7 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
-import {
-  openAiResponsesServer,
-  openAiServer,
-  recordRequest,
-  SLEEP_PROBE_SUFFIX,
-  transcriptConnection,
-  vllmTokenizeResponse,
-  warningCodes,
-} from "@orb/testkit/node/helpers";
+import { openAiResponsesServer, openAiServer, recordRequest, transcriptConnection, vllmTokenizeResponse, warningCodes } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { PROVIDER_CACHE_EVENT } from "#inference/backends/http/provider-log.ts";
 import { buildWirePlan } from "#inference/backends/language-model/prompt.ts";
@@ -71,14 +62,11 @@ const RESPONSES_PATH = "/responses";
 /** What vLLM's `/tokenize` answers for a text: the toy tokenizer's pieces and ids, unless a case scripts its own ids. */
 type Tokenizer = (text: string) => readonly number[];
 
-/** The provider edge: vLLM's `/tokenize` answers from the toy tokenizer and its sleep check says awake; every other
- *  request is the scripted turn. */
+/** The provider edge: vLLM's `/tokenize` answers from the toy tokenizer; every other request, the sleep check included,
+ *  goes to the scripted server. */
 function vllmEdge(chat: { readonly execute: typeof fetch }, tokenized: string[], tokenizer?: Tokenizer): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
-    if (request.url.endsWith(SLEEP_PROBE_SUFFIX)) {
-      return Response.json({ [DEFAULT_SLEEPING_KEY]: false });
-    }
     if (request.url.endsWith("/tokenize")) {
       const prompt = z.string().parse((await recordRequest(request)).body["prompt"]);
       tokenized.push(prompt);

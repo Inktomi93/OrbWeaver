@@ -116,6 +116,9 @@ const THINKING_RUNS: readonly ReasoningTrait[] = REASONING_TRAIT_ROWS.filter((ro
 const ANTHROPIC_THINKING: readonly ReasoningTrait[] = REASONING_TRAIT_ROWS.filter((row) => row.anthropicThinks).map((row) => row.trait);
 const CALLER_TOOLS: readonly ToolTrait[] = TOOL_TRAIT_ROWS.filter((row) => row.caller).map((row) => row.trait);
 const PREFILLED: readonly TurnTrait[] = TURN_TRAIT_ROWS.filter((row) => row.prefill).map((row) => row.trait);
+// A native prefill on the Messages wire, or a prefill a chat route forwards: a model whose own API refuses a format
+// beside a prefill refuses it under either.
+const FORMAT_REFUSING_TURNS: readonly TurnTrait[] = ["native-prefill", ...PREFILLED];
 const MANUAL_THINKING_REFUSES_FORCE = "manual extended thinking refuses a forced tool choice (the Messages API's tool-use docs)";
 
 // The fact the stamp-beside-tools row holds on, read by the row and by `prefillFitFor` alike.
@@ -142,7 +145,8 @@ const ROUTE_FACT_HOLDS: { readonly [F in RouteFact]: (route: RouteContext) => bo
   "forced-tool-refused-by-manual-thinking": ({ connection }) => connection.features.forcedToolRefusedByManualThinking,
   "forced-tool-needs-reasoning-off": ({ connection, generation }) =>
     connection.features.forcedToolNeedsReasoningOff || generation?.tools?.forcedNeedsReasoningOff === true,
-  "native-format-refused-by-prefill": ({ connection }) => connection.features.nativeFormatRefusedByPrefill,
+  "native-format-refused-by-prefill": ({ connection, generation }) =>
+    connection.features.nativeFormatRefusedByPrefill || generation?.turns?.formatRefusedWithPrefill === true,
   "prefill-refused-while-thinking": ({ connection }) => connection.features.prefillRefusedWhileThinking,
   "forced-choice-refused-beside-native-format": ({ generation }) => generation?.tools?.forcedChoiceWithNativeFormat === false,
 };
@@ -193,18 +197,18 @@ const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
   },
   "prefill-native-format": {
     fact: "native-format-refused-by-prefill",
-    when: { turns: ["native-prefill"], reasoning: null, structured: ["native"], tools: ["absent"], sampling: null, cache: null },
+    when: { turns: FORMAT_REFUSING_TURNS, reasoning: null, structured: ["native"], tools: ["absent"], sampling: null, cache: null },
     yields: ["structured"],
     warning: WARNING_CODE.sdkCompatibility,
-    reason: "message prefilling is incompatible with JSON outputs (`output_config.format`); the payload rides a tool",
+    reason: "a prefill is refused beside a native JSON output format; the payload rides a tool",
     cause: "assistant-prefill",
   },
   "prefill-native-format-with-tools": {
     fact: "native-format-refused-by-prefill",
-    when: { turns: ["native-prefill"], reasoning: null, structured: ["native"], tools: CALLER_TOOLS, sampling: null, cache: null },
+    when: { turns: FORMAT_REFUSING_TURNS, reasoning: null, structured: ["native"], tools: CALLER_TOOLS, sampling: null, cache: null },
     yields: ["structured"],
     warning: WARNING_CODE.sdkCompatibility,
-    reason: "message prefilling is incompatible with JSON outputs (`output_config.format`); the payload rides a tool",
+    reason: "a prefill is refused beside a native JSON output format; the payload rides a tool",
     cause: "tools-with-prefill",
   },
   // Only a model that takes a prefill reaches `native-prefill` (the turns planner refuses the rest), and every such

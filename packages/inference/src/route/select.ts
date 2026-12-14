@@ -174,8 +174,7 @@ function pinnedSelection(
   const sole: HistoryRoute = req.connection;
   const choice = chooseRoute(own.length === 0 ? [sole] : own, (route) => composedOn(req, route));
   if (!choice.ok) {
-    const offer = chooseRoute(others, (route) => composedOn(req, route));
-    return { ok: false, error: pinnedRefusalError(req.connection.api, choice.refusals, offer.ok ? offer.route.api : null, req.connection) };
+    return { ok: false, error: pinnedRefusalError(req.connection.api, choice.refusals, autoComposing(req, others), req.connection) };
   }
   const request: TranscriptChatRequest = choice.route === sole ? req : { ...req, connection: onRoute(req.connection, choice.route) };
   if (carriesWhole(choice.composed)) {
@@ -186,6 +185,26 @@ function pinnedSelection(
     (route) => composedOn(req, route),
   );
   return { ok: true, request: offer.ok && carriesWhole(offer.composed) ? { ...request, routeOffer: offer.route.api } : request };
+}
+
+// The api of the route `auto` would send the turn on among `others`, or `null` when none of them composes it.
+function autoComposing(req: TranscriptChatRequest, others: readonly HistoryRoute[]): ChatApi | null {
+  const offer = chooseRoute(others, (route) => composedOn(req, route));
+  return offer.ok ? offer.route.api : null;
+}
+
+/** The api `auto` would send a pinned request on, among the row's routes of other apis, when one of them composes it; `null`
+ *  on an unpinned request, or when no such route composes it. The pin is never moved: a caller only names the route. */
+export function autoRouteOf(req: ChatRequest, reaches: (route: OfferedRoute) => boolean = () => true): ChatApi | null {
+  const { unpinnedRoutes } = req.connection;
+  if (!carriesHistory(req) || unpinnedRoutes === undefined) {
+    return null;
+  }
+  const others = unpinnedRoutes.filter(holdsTranscript).filter(reaches);
+  return autoComposing(
+    req,
+    others.filter((route) => route.api !== req.connection.api),
+  );
 }
 
 /** The request addressed to the route the turn is sent on, or the refusal when the connection offers none that carries it. */

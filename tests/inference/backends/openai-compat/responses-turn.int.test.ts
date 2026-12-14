@@ -22,7 +22,7 @@ import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers";
-import { openAiResponsesServer, recordRequest, transcriptConnection } from "@orb/testkit/node/helpers";
+import { openAiResponsesServer, recordRequest, SLEEP_PROBE_SUFFIX, transcriptConnection } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import {
   PROVIDER_CACHE_EVENT,
@@ -151,7 +151,8 @@ async function send(
     ...(options.tools === undefined ? {} : { tools: options.tools, toolChoice: { type: "auto" as const } }),
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
   });
-  // A vLLM row reads its sleep probe before the turn, so the turn's request is the one to `/responses`.
+  // A custom fetch also records the sleep probe a vLLM row reads before the turn, so the turn's request is the one to
+  // `/responses`.
   const first = recorded.find((request) => new URL(request.url).pathname.endsWith("/responses"));
   if (first === undefined) {
     throw new Error("the turn reached no endpoint");
@@ -240,6 +241,21 @@ test("OpenRouter's Responses route sends top_k and both penalties in the body, w
   }).toEqual({ temperature: 0.7, topK: 5, frequencyPenalty: 0.1, presencePenalty: 0.2 });
   const dropped = sent.events.flatMap((event) => (event.kind === "warning" && event.code === WARNING_CODE.samplingKnobDropped ? [event.knob] : []));
   expect(dropped).toEqual([]);
+});
+
+// vLLM's `/v1/responses` request has no `bad_words` field (`ResponsesRequest` in vllm `entrypoints/openai/responses/protocol.py`
+// at 19d5513c311412275c2e054e2ed4221a8f93c1a1), so a phrase ban on that route is a named drop, and the turn names the chat
+// route of the same server, which carries it.
+test("a vLLM phrase ban on /responses drops by name, and the turn names the chat route that carries it", async () => {
+  const capability = generationCapability({ sampling: { bannedStrings: true } });
+  const sent = await send(
+    { providerId: VLLM_PROVIDER_ID, model: "Qwen/Qwen3-32B", capability, declaredFeatures: {} },
+    { params: { bannedStrings: ["Elara"] } },
+  );
+  expect(sent.body).not.toHaveProperty("bad_words");
+  const warnings = sent.events.flatMap((event) => (event.kind === "warning" ? [event] : []));
+  expect(warnings.flatMap((warning) => (warning.code === WARNING_CODE.samplingKnobDropped ? [warning.knob] : []))).toEqual(["bannedStrings"]);
+  expect(warnings.flatMap((warning) => (warning.code === WARNING_CODE.pinnedRouteFellBack ? [warning.autoApi] : []))).toEqual(["chat-completions"]);
 });
 
 // Claude on OpenRouter's Responses route, on its curated facts: the declaration states the kind alone.
@@ -570,6 +586,36 @@ test("the vLLM row serves /responses and folds the raw reasoning its stream emit
   const sent = await send({ providerId: VLLM_PROVIDER_ID, model: "Qwen/Qwen3-32B", declaredFeatures: {} }, { fetch: rawFetch });
   expect(sent.turn.reasoning).toBe("Thinking hard.");
   expect(sent.turn.reply).toBe("391");
+});
+
+test("a vLLM row on /responses reads its sleep probe from the server, which answers it awake and records only the turn", async () => {
+  const recorded: RecordedRequest[] = [];
+  const reached: string[] = [];
+  using server = openAiResponsesServer(recorded, () => ({ kind: "text", text: "Awake." }));
+  await using root = await createRuntimeRoot({
+    providerFetch: async (input, init) => {
+      reached.push(input instanceof Request ? input.url : String(input));
+      return await server.execute(input, init);
+    },
+  });
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: VLLM_PROVIDER_ID,
+    model: "Qwen/Qwen3-32B",
+    api: "responses",
+    capability: generationCapability(),
+  });
+  const turn = await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    connection: transcriptConnection(connection),
+    params: {},
+    systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
+    history: [USER_LINE],
+  });
+  expect(turn.reply).toBe("Awake.");
+  // The product asked whether the server sleeps, and the scripted server answered it without spending the turn's reply.
+  expect(reached.filter((url) => url.endsWith(SLEEP_PROBE_SUFFIX))).toHaveLength(1);
+  expect(recorded.map(({ url }) => new URL(url).pathname)).toEqual(["/v1/responses"]);
 });
 
 test("a /responses usage's reported cost and its input/output split are the measured cost", async () => {
