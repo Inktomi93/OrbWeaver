@@ -86,8 +86,8 @@ import { declKeyParts } from "./decl-key.ts";
 import { nodeAt } from "./declared.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
-import type { KeyRequest } from "./resolve.ts";
-import { answer, keyText, Resolver, unwrap } from "./resolve.ts";
+import type { KeyRequest, Resolver } from "./resolve.ts";
+import { allOf, answer, keyText, shorthandValuesOf, symbolsAtOf, unwrap } from "./resolve.ts";
 import type { ValueUse } from "./roles.ts";
 import { occurrenceRoles, valueUse } from "./roles.ts";
 import { declarationNameOf } from "./sites.ts";
@@ -314,13 +314,13 @@ function writtenCallables(graph: Graph, world: NativeWorld): readonly Written[] 
 // A destructured parameter has no name of its own; its position stands in.
 const parameterName = (parameter: ParameterDeclaration, index: number): string => (isIdentifier(parameter.name) ? parameter.name.text : `#${String(index)}`);
 
-function callables(world: NativeWorld, resolver: Resolver, written: readonly Written[]): readonly Callable[] {
+function* callables(world: NativeWorld, resolver: Resolver, written: readonly Written[]): APIRequestGenerator<readonly Callable[]> {
   const { checker } = world;
   const product = (handle: NodeHandle): boolean => {
     const file = world.fileOf(handle);
     return file !== null && isProduction(file);
   };
-  const found = world.batch(
+  const found = yield* allOf(
     written.map(function* ({ declared }) {
       const out: { readonly unit: boolean; readonly props: readonly Omit<Prop, "decls">[] }[] = [];
       for (const parameter of declared) {
@@ -339,8 +339,10 @@ function callables(world: NativeWorld, resolver: Resolver, written: readonly Wri
       return out;
     }),
   );
+  const keyed = yield* allOf(found.flat().flatMap(({ props }) => props.map((prop) => resolver.handleKeysOf(prop.declarations))));
+  let next = 0;
   const facts = found.map((parameters) =>
-    parameters.map(({ unit, props }) => ({ unit, props: props.map((prop): Prop => ({ ...prop, decls: resolver.handleKeys(prop.declarations) })) })),
+    parameters.map(({ unit, props }) => ({ unit, props: props.map((prop): Prop => ({ ...prop, decls: keyed[next++] ?? [] })) })),
   );
   return written.map(({ declared, ...callable }, at) => ({
     ...callable,
@@ -470,7 +472,7 @@ function tally(usages: readonly Usage[]): Calls {
 // Each callable's calls: the names that resolve to one of its own declarations, each kept once. The candidates are the
 // role sites the build kept for the declarations (GraphFacts.roleSites, kept for {@link PARAMS_HOMES}), a reader's
 // outside the judged files (a showcase bundle, a package config) among them. Resolving each candidate drops the role sites that are no reference: an implementing member's own name, a literal's key.
-function callsOf(world: NativeWorld, graph: Graph, resolver: Resolver, written: readonly Pick<Written, "decls">[]): readonly Calls[] {
+function* callsOf(world: NativeWorld, graph: Graph, resolver: Resolver, written: readonly Pick<Written, "decls">[]): APIRequestGenerator<readonly Calls[]> {
   const candidates = new Set(
     written.flatMap(({ decls }) =>
       decls
@@ -485,10 +487,10 @@ function callsOf(world: NativeWorld, graph: Graph, resolver: Resolver, written: 
   const names = [...candidates];
   // A shorthand key's name resolves to the literal's own member; the value it hands on is the binding it names.
   const shorthand = names.flatMap((name) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? [name.parent] : []));
-  const values = world.shorthandValues(shorthand);
-  const symbols = world.symbolsAt(names);
+  const values = yield* shorthandValuesOf(world, shorthand);
+  const symbols = yield* symbolsAtOf(world, names);
   let next = 0;
-  const owners = resolver.declarations(
+  const owners = yield* resolver.declarationsOf(
     names.map((name, y) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? values[next++] : symbols[y])),
   );
   const callablesOf = new Map<DeclKey, number[]>();
@@ -506,7 +508,7 @@ function callsOf(world: NativeWorld, graph: Graph, resolver: Resolver, written: 
       usages[x]?.push(usageOf(world, name, invokingCall(name)));
     }
   }
-  return placedShapes(resolver, usages).map((list) => tally(list));
+  return (yield* placedShapes(resolver, usages)).map((list) => tally(list));
 }
 
 // The call or `new` whose callee is the name, `f()` or `o.f()`; a JSX tag is its element's, which jsxShape reads.
@@ -535,9 +537,9 @@ function namesAt(source: Node): ReadonlyMap<number, Node> {
 }
 
 // Each call's argument keys placed by the resolver in one batch: an argument sets the members its keys resolve to.
-function placedShapes(resolver: Resolver, usages: readonly (readonly Usage<CallSyntax>[])[]): readonly (readonly Usage[])[] {
+function* placedShapes(resolver: Resolver, usages: readonly (readonly Usage<CallSyntax>[])[]): APIRequestGenerator<readonly (readonly Usage[])[]> {
   const requests = usages.flat().flatMap((usage) => (usage.kind === "call" ? (usage.shape.arguments ?? []).flatMap((argument) => argument.keys ?? []) : []));
-  const resolved = resolver.keys(requests);
+  const resolved = yield* resolver.keysOf(requests);
   let next = 0;
   const place = ({ keys, ...argument }: ArgumentSyntax): ArgumentShape => {
     if (keys === null) {
@@ -623,16 +625,16 @@ interface Reference {
 
 // Each prop's occurrences in find-references' group for its own symbol: a group another declaration heads is a base's
 // or a sibling's, not this prop's.
-function referencesOf(world: NativeWorld, props: readonly Prop[]): readonly (readonly Reference[])[] {
-  const declarations = world.batch(props.map(({ declarations: [first] }) => (first === undefined ? noNode() : first.resolve.gen())));
+function* referencesOf(world: NativeWorld, props: readonly Prop[]): APIRequestGenerator<readonly (readonly Reference[])[]> {
+  const declarations = yield* allOf(props.map(({ declarations: [first] }) => (first === undefined ? noNode() : first.resolve.gen())));
   const names = declarations.map((node) => (node === undefined ? undefined : declarationNameOf(node)));
-  const groups = world.batch(names.map((name) => (name === undefined ? noGroups() : world.referencedSymbolsOf(name))));
+  const groups = yield* allOf(names.map((name) => (name === undefined ? noGroups() : world.referencedSymbolsOf(name))));
   const handles = props.map(({ keys }, x) =>
     (groups[x] ?? [])
       .filter(({ symbol }) => symbol !== undefined && declarationKeys(symbol).some((key) => keys.includes(key)))
       .flatMap(({ references }) => references.filter((handle) => world.fileOf(handle) !== null)),
   );
-  const nodes = world.batch(handles.flat().map((handle) => handle.resolve.gen()));
+  const nodes = yield* allOf(handles.flat().map((handle) => handle.resolve.gen()));
   let at = 0;
   return handles.map((list) => {
     const found = nodes.slice(at, at + list.length).flatMap((node) => (node === undefined ? [] : [{ node, file: world.fileOfSource(node.getSourceFile()) }]));
@@ -664,8 +666,8 @@ function writtenKeys(world: NativeWorld, { file, at }: RoleSite): { readonly key
 }
 
 // The members the resolver places each node on, by position; a node it places on no member gets none.
-function placedDecls(resolver: Resolver, nodes: readonly Node[]): readonly (readonly DeclKey[])[] {
-  return resolver.keys(nodes.map((node) => ({ node }))).map((resolution) => (resolution?.outcome === "members" ? resolution.decls : []));
+function* placedDecls(resolver: Resolver, nodes: readonly Node[]): APIRequestGenerator<readonly (readonly DeclKey[])[]> {
+  return (yield* resolver.keysOf(nodes.map((node) => ({ node })))).map((resolution) => (resolution?.outcome === "members" ? resolution.decls : []));
 }
 
 // Whether a product construction supplies each prop: an occurrence in its find-references group, or any product write
@@ -673,19 +675,19 @@ function placedDecls(resolver: Resolver, nodes: readonly Node[]): readonly (read
 // find-references does not search. Every write is judged, so the order the walk meets them in decides nothing.
 // A construction whose value reads the same prop (`inner({ ...options, tone: options.tone ?? "flat" })`) only relays
 // the value it was given, so it supplies nothing.
-function constructed(world: NativeWorld, graph: Graph, resolver: Resolver, props: readonly Prop[]): ReadonlySet<string> {
+function* constructed(world: NativeWorld, graph: Graph, resolver: Resolver, props: readonly Prop[]): APIRequestGenerator<ReadonlySet<string>> {
   const unique = [...new Map(props.map((prop) => [prop.keys.join(","), prop])).values()];
-  const references = referencesOf(world, unique);
+  const references = yield* referencesOf(world, unique);
   // a write site names its key by where the graph recorded it, and a JSX attribute by the resolver, never by name text
-  const sites = unique.map((prop) =>
-    resolver
-      .handleKeys(prop.declarations)
+  const keyed = yield* allOf(unique.map((prop) => resolver.handleKeysOf(prop.declarations)));
+  const sites = unique.map((_, x) =>
+    (keyed[x] ?? [])
       .flatMap((key) => graph.facts.roleSites.get(key) ?? [])
       .filter((site) => site.role === "write" && isProduction(site.file))
       .map((site) => writtenKeys(world, site)),
   );
   const attributes = sites.map((list) => list.flatMap(({ attributes: found }) => found));
-  const placed = placedDecls(
+  const placed = yield* placedDecls(
     resolver,
     attributes.flat().map(({ node }) => node),
   );
@@ -762,7 +764,12 @@ function readNames(property: ObjectLiteralElementLike): readonly Node[] {
 // callable whose parameter carries the prop's declaration: `fuzzySearch(items, terms, SEARCH_OPTIONS)` sets `boost` on
 // the options type `useFuzzySearch` shares. find-references does not reach an unannotated literal's keys, so the
 // constant is read at the call, and the resolver places each of its keys on the members the constant's uses hand it to.
-function handedConstants(world: NativeWorld, resolver: Resolver, found: readonly Callable[], calls: readonly Calls[]): ReadonlySet<string> {
+function* handedConstants(
+  world: NativeWorld,
+  resolver: Resolver,
+  found: readonly Callable[],
+  calls: readonly Calls[],
+): APIRequestGenerator<ReadonlySet<string>> {
   const handed = found.flatMap((callable, at) =>
     (calls[at]?.production ?? []).flatMap((call) =>
       (call.arguments ?? []).flatMap((argument, index) => {
@@ -771,15 +778,18 @@ function handedConstants(world: NativeWorld, resolver: Resolver, found: readonly
       }),
     ),
   );
-  const symbols = world.symbolsAt(handed.map(({ name }) => name));
-  const declarations = world.batch(symbols.map((symbol) => (symbol?.declarations[0] === undefined ? noNode() : symbol.declarations[0].resolve.gen())));
+  const symbols = yield* symbolsAtOf(
+    world,
+    handed.map(({ name }) => name),
+  );
+  const declarations = yield* allOf(symbols.map((symbol) => (symbol?.declarations[0] === undefined ? noNode() : symbol.declarations[0].resolve.gen())));
   const sets = handed.map((_, at) =>
     (constantLiteral(declarations[at])?.properties ?? []).flatMap((property) => {
       const key = isSpreadAssignment(property) ? undefined : keyNode(property.name);
       return key === undefined ? [] : [{ key, reads: readNames(property) }];
     }),
   );
-  const placed = placedDecls(
+  const placed = yield* placedDecls(
     resolver,
     sets.flat().flatMap(({ key, reads }) => [key, ...reads]),
   );
@@ -837,13 +847,13 @@ function judge(callable: Callable, calls: Calls, supplied: ReadonlySet<string>):
   });
 }
 
-/** Judge every product callable the graph declares against its calls in the session's merged program. */
-export function paramsPass(graph: Graph, world: NativeWorld, rows: ParamsLists): ParamsReport {
-  const resolver = new Resolver(world);
-  const found = callables(world, resolver, writtenCallables(graph, world));
-  const calls = callsOf(world, graph, resolver, found);
+/** Judge every product callable the graph declares against its calls in the session's merged program; `resolver` is
+ *  the world's, made before the batch this runs in. */
+export function* paramsPass(graph: Graph, world: NativeWorld, rows: ParamsLists, resolver: Resolver): APIRequestGenerator<ParamsReport> {
+  const found = yield* callables(world, resolver, writtenCallables(graph, world));
+  const calls = yield* callsOf(world, graph, resolver, found);
   const supplied = new Set([
-    ...constructed(
+    ...(yield* constructed(
       world,
       graph,
       resolver,
@@ -851,8 +861,8 @@ export function paramsPass(graph: Graph, world: NativeWorld, rows: ParamsLists):
         const own = calls[at];
         return own === undefined ? [] : unsetProps(callable, own);
       }),
-    ),
-    ...handedConstants(world, resolver, found, calls),
+    )),
+    ...(yield* handedConstants(world, resolver, found, calls)),
   ]);
   const findings = found.flatMap((callable, at) => {
     const own = calls[at];

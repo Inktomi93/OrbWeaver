@@ -18,13 +18,13 @@ import {
   isShorthandPropertyAssignment,
   isTypeAliasDeclaration,
 } from "@typescript/native/ast";
-import type { Symbol as NativeSymbol } from "@typescript/native/sync";
+import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
 import { SignatureKind } from "@typescript/native/sync";
 import type { DomainRank } from "../../floor/shared-facts/domain-tiers.ts";
 import { DOMAIN_TIERS, domainRankOf, ranksBelow } from "../../floor/shared-facts/domain-tiers.ts";
 import type { NativeWorld } from "../native.ts";
 import { eachDescendant, lineOf } from "../native.ts";
-import { answer } from "./resolve.ts";
+import { allOf, answer, contextualTypesOf, symbolsAtOf } from "./resolve.ts";
 
 const COMPOSE = "packages/server/src/entry/compose/";
 const DOMAIN_ROOT = "packages/server/src/domain/";
@@ -110,10 +110,13 @@ const filesOf = (world: NativeWorld, symbol: NativeSymbol | undefined): readonly
   symbol?.declarations.flatMap((handle) => world.fileOf(handle) ?? []) ?? [];
 
 // The file declaring each candidate's slot: the property of its object's contextual type, or its callee.
-function slotFiles(world: NativeWorld, candidates: readonly Candidate[]): readonly (readonly string[])[] {
-  const ownerTypes = world.contextualTypes(candidates.flatMap(({ owner }) => (owner === null ? [] : [owner])));
+function* slotFiles(world: NativeWorld, candidates: readonly Candidate[]): APIRequestGenerator<readonly (readonly string[])[]> {
+  const ownerTypes = yield* contextualTypesOf(
+    world,
+    candidates.flatMap(({ owner }) => (owner === null ? [] : [owner])),
+  );
   let next = 0;
-  const properties = world.batch(
+  const properties = yield* allOf(
     candidates.flatMap(({ owner, label }) => {
       if (owner === null) {
         return [];
@@ -123,7 +126,10 @@ function slotFiles(world: NativeWorld, candidates: readonly Candidate[]): readon
       return [type === undefined ? answer<NativeSymbol | undefined>(undefined) : world.checker.getPropertyOfType.gen(type, label)];
     }),
   );
-  const callees = world.symbolsAt(candidates.flatMap(({ owner, slot }) => (owner === null ? [slot] : [])));
+  const callees = yield* symbolsAtOf(
+    world,
+    candidates.flatMap(({ owner, slot }) => (owner === null ? [slot] : [])),
+  );
   let property = 0;
   let callee = 0;
   return candidates.map(({ owner }) => {
@@ -137,7 +143,7 @@ function slotFiles(world: NativeWorld, candidates: readonly Candidate[]): readon
 }
 
 // The files declaring what each value's text names.
-function providerFiles(world: NativeWorld, candidates: readonly Candidate[]): readonly (readonly string[])[] {
+function* providerFiles(world: NativeWorld, candidates: readonly Candidate[]): APIRequestGenerator<readonly (readonly string[])[]> {
   const named = candidates.map(({ value }) => {
     const identifiers: Node[] = isIdentifier(value) ? [value] : [];
     eachDescendant([value], (child) => {
@@ -147,7 +153,7 @@ function providerFiles(world: NativeWorld, candidates: readonly Candidate[]): re
     });
     return identifiers;
   });
-  const symbols = world.symbolsAt(named.flat());
+  const symbols = yield* symbolsAtOf(world, named.flat());
   let offset = 0;
   return named.map((identifiers) => {
     const files = symbols.slice(offset, offset + identifiers.length).flatMap((symbol) => filesOf(world, symbol));
@@ -166,13 +172,16 @@ interface SlotType {
   readonly callable: boolean;
 }
 
-function slotTypes(world: NativeWorld, candidates: readonly Candidate[]): readonly SlotType[] {
-  const types = world.contextualTypes(candidates.map(({ value }) => value));
-  const symbols = world.batch(types.map((type) => (type === undefined ? answer<NativeSymbol | undefined>(undefined) : type.getSymbol.gen())));
-  const calls = world.batch(
+function* slotTypes(world: NativeWorld, candidates: readonly Candidate[]): APIRequestGenerator<readonly SlotType[]> {
+  const types = yield* contextualTypesOf(
+    world,
+    candidates.map(({ value }) => value),
+  );
+  const symbols = yield* allOf(types.map((type) => (type === undefined ? answer<NativeSymbol | undefined>(undefined) : type.getSymbol.gen())));
+  const calls = yield* allOf(
     types.map((type) => (type === undefined ? answer<readonly unknown[]>([]) : world.checker.getSignaturesOfType.gen(type, SignatureKind.Call))),
   );
-  const declarations = world.batch(symbols.map((symbol) => symbol?.declarations[0]?.resolve.gen() ?? answer<Node | undefined>(undefined)));
+  const declarations = yield* allOf(symbols.map((symbol) => symbol?.declarations[0]?.resolve.gen() ?? answer<Node | undefined>(undefined)));
   return symbols.map((symbol, index) => {
     const declaration = declarations[index];
     const parent = declaration?.parent;
@@ -283,13 +292,13 @@ function edgesOf(
 }
 
 /** Census every cross-domain value the compose files hand over, over the session's merged program. */
-export function composeEdgesPass(world: NativeWorld): ComposeEdges {
+export function* composeEdgesPass(world: NativeWorld): APIRequestGenerator<ComposeEdges> {
   const domainNames = new Set(world.files.flatMap((source) => DOMAIN_FILE.exec(world.siteOf(source).file)?.[1] ?? []));
   const sources = world.files.filter((source) => world.siteOf(source).file.startsWith(COMPOSE));
   const candidates = candidatesIn(sources);
-  const slots = slotFiles(world, candidates);
-  const providers = providerFiles(world, candidates);
-  const types = slotTypes(world, candidates);
+  const slots = yield* slotFiles(world, candidates);
+  const providers = yield* providerFiles(world, candidates);
+  const types = yield* slotTypes(world, candidates);
   const edges = candidates.flatMap((candidate, index): readonly ComposeEdge[] => {
     const consumerFile = (slots[index] ?? []).find((file) => domainOfFile(file, domainNames) !== null);
     const consumer = consumerFile === undefined ? null : domainOfFile(consumerFile, domainNames);

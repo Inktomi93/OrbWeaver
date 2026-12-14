@@ -246,6 +246,11 @@ export function* symbolsAtOf(world: NativeWorld, nodes: readonly Node[]): APIReq
   return yield* allOf(found.map((symbol) => aliasTarget(world.checker, symbol)));
 }
 
+/** `NativeWorld.contextualTypes` inside a request generator. */
+export function* contextualTypesOf(world: NativeWorld, nodes: readonly Expression[]): APIRequestGenerator<(Type | undefined)[]> {
+  return yield* allOf(nodes.map((node) => world.checker.getContextualType.gen(node)));
+}
+
 /** `NativeWorld.shorthandValues` inside a request generator. */
 export function* shorthandValuesOf(world: NativeWorld, nodes: readonly Node[]): APIRequestGenerator<(NativeSymbol | undefined)[]> {
   const { checker } = world;
@@ -539,8 +544,14 @@ export class Resolver {
 
   /** The key of each handle in the tree's own sources, in order; a library's handle has none. */
   handleKeys(handles: readonly NodeHandle[]): DeclKey[] {
+    const [keys = []] = this.#world.batch([this.handleKeysOf(handles)]);
+    return keys;
+  }
+
+  /** {@link Resolver.handleKeys} inside a request generator. */
+  *handleKeysOf(handles: readonly NodeHandle[]): APIRequestGenerator<DeclKey[]> {
     const missing = [...new Set(handles.filter((handle) => this.ours(handle) && !this.#handleKeys.has(handle)))];
-    const nodes = this.#world.batch(missing.map((handle) => handle.resolve.gen()));
+    const nodes = yield* allOf(missing.map((handle) => handle.resolve.gen()));
     for (const [at, handle] of missing.entries()) {
       const node = nodes[at];
       this.#handleKeys.set(handle, node === undefined ? null : this.keyOf(node));
@@ -1358,9 +1369,15 @@ export class Resolver {
    *  property-position name nor a string key in a key slot answers null. Every checker query goes through the world's
    *  batch, and each later step sees only what the steps before it left. */
   keys(requests: readonly KeyRequest[]): (KeyResolution | null)[] {
-    const placed = this.#placed(requests, (synthetic, place) => this.#syntheticPass(synthetic, place));
+    const [keys = []] = this.#world.batch([this.keysOf(requests)]);
+    return keys;
+  }
+
+  /** {@link Resolver.keys} inside a request generator. */
+  *keysOf(requests: readonly KeyRequest[]): APIRequestGenerator<(KeyResolution | null)[]> {
+    const placed = yield* this.#placed(requests, (synthetic, place) => this.#syntheticPass(synthetic, place));
     const members = placed.map((entry) => (entry?.outcome.outcome === "members" ? entry.outcome.members : []));
-    const declared = this.declarations(members.flat());
+    const declared = yield* this.declarationsOf(members.flat());
     let next = 0;
     return placed.map((entry, at) => {
       if (entry === null) {
@@ -1381,7 +1398,14 @@ export class Resolver {
    *  walk: a declaration-less member is answered as itself, beside its declared arm-mates, with no home looked up. For a
    *  scan that keys members by their own declarations and has no use for a home. */
   keyMembers(requests: readonly KeyRequest[]): (KeyMembers | null)[] {
-    const placed = this.#placed(requests, (synthetic, place) => {
+    const [members = []] = this.#world.batch([this.keyMembersOf(requests)]);
+    return members;
+  }
+
+  /** {@link Resolver.keyMembers} inside a request generator. */
+  *keyMembersOf(requests: readonly KeyRequest[]): APIRequestGenerator<(KeyMembers | null)[]> {
+    const placed = yield* this.#placed(requests, function* (synthetic, place): APIRequestGenerator<void> {
+      yield* NO_REQUESTS;
       for (const { pending, declared, bare } of synthetic) {
         place(pending, { outcome: "members", step: "origin", members: [...declared, ...bare], homes: [] });
       }
@@ -1400,7 +1424,10 @@ export class Resolver {
   }
 
   // The passes every key request runs, in order, with the declaration-less members settled by `settle`.
-  #placed(requests: readonly KeyRequest[], settle: (synthetic: Left["synthetic"], place: Place) => void): (Placed | null)[] {
+  *#placed(
+    requests: readonly KeyRequest[],
+    settle: (synthetic: Left["synthetic"], place: Place) => APIRequestGenerator<void>,
+  ): APIRequestGenerator<(Placed | null)[]> {
     const world = this.#world;
     const placed: (Placed | null)[] = requests.map(() => null);
     const place: Place = (pending, outcome) => {
@@ -1408,16 +1435,16 @@ export class Resolver {
     };
     const left: Left = { unnamed: [], synthetic: [] };
     const properties = namedRequests(requests);
-    propertyPass(world, properties, place, left);
+    yield* propertyPass(world, properties, place, left);
     const named = new Set(properties.map(({ at }) => at));
-    slotPass(
+    yield* slotPass(
       world,
       requests.flatMap((request, at) => (named.has(at) ? [] : [{ at, request }])),
       place,
       left,
     );
-    referencesPass(world, left.unnamed, place);
-    settle(left.synthetic, place);
+    yield* referencesPass(world, left.unnamed, place);
+    yield* settle(left.synthetic, place);
     return placed;
   }
 
@@ -1428,8 +1455,8 @@ export class Resolver {
   // Step three: a declaration-less member's homes through the origin walk, which follows a mapped template, an indexed
   // access, a conditional's branches and a Drizzle row's columns. A walk that ends at a library's own declaration
   // leaves the member the library's, with no home in the tree.
-  #syntheticPass(synthetic: Left["synthetic"], place: Place): void {
-    const walked = this.#world.batch(synthetic.map(({ pending, holders }) => this.#syntheticHomes(holders, pending.name)));
+  *#syntheticPass(synthetic: Left["synthetic"], place: Place): APIRequestGenerator<void> {
+    const walked = yield* allOf(synthetic.map(({ pending, holders }) => this.#syntheticHomes(holders, pending.name)));
     for (const [index, { pending, declared }] of synthetic.entries()) {
       const { homes, library, members } = walked[index] ?? { homes: [], library: false, members: [] };
       if (homes.length > 0) {
@@ -2272,8 +2299,8 @@ function* lookedUp(world: NativeWorld, name: string, lookups: readonly Lookup[])
 }
 
 // Step two: the property symbols find-references reports for a string key the checker gives no symbol.
-function referencedMembers(world: NativeWorld, keys: readonly Node[]): readonly (readonly NativeSymbol[])[] {
-  return world.batch(
+function* referencedMembers(world: NativeWorld, keys: readonly Node[]): APIRequestGenerator<readonly (readonly NativeSymbol[])[]> {
+  return yield* allOf(
     keys.map(function* (key): APIRequestGenerator<readonly NativeSymbol[]> {
       const groups = yield* world.referencedSymbolsOf(key);
       return withDeclarations(groups.map((group) => group.symbol)).filter(
@@ -2330,8 +2357,8 @@ function namedRequests(requests: readonly KeyRequest[]): readonly Named[] {
 }
 
 // Step one for property-position names: the checker's symbol, or the holder's property of that name.
-function propertyPass(world: NativeWorld, named: readonly Named[], place: Place, left: Left): void {
-  const looked = world.batch(named.map(({ name, lookups }) => lookedUp(world, name, lookups)));
+function* propertyPass(world: NativeWorld, named: readonly Named[], place: Place, left: Left): APIRequestGenerator<void> {
+  const looked = yield* allOf(named.map(({ name, lookups }) => lookedUp(world, name, lookups)));
   for (const [index, { at, name, node }] of named.entries()) {
     const found = looked[index] as Looked;
     const pending: Pending = { request: at, name, at: node, own: found.own, holders: found.holders, slotRole: null };
@@ -2394,7 +2421,12 @@ function* slotAnswer(world: NativeWorld, key: StringLiteral | NoSubstitutionTemp
 }
 
 // String keys outside property positions, by the slot that types them. A key in no key slot is a plain value.
-function slotPass(world: NativeWorld, requests: readonly { readonly at: number; readonly request: KeyRequest }[], place: Place, left: Left): void {
+function* slotPass(
+  world: NativeWorld,
+  requests: readonly { readonly at: number; readonly request: KeyRequest }[],
+  place: Place,
+  left: Left,
+): APIRequestGenerator<void> {
   for (const { request, at } of requests) {
     // A computed string key, `{ ["key"]: v }`, names no member the checker's walk reaches; find-references does.
     if ("node" in request && isStringKey(request.node) && isComputedPropertyName(request.node.parent)) {
@@ -2406,7 +2438,7 @@ function slotPass(world: NativeWorld, requests: readonly { readonly at: number; 
       ? [{ at, key: request.node, slot: slotOf(request.node) }]
       : [],
   );
-  const answers = world.batch(slotted.map(({ key, slot }) => slotAnswer(world, key, slot)));
+  const answers = yield* allOf(slotted.map(({ key, slot }) => slotAnswer(world, key, slot)));
   for (const [index, { at, key }] of slotted.entries()) {
     const found = answers[index];
     if (found === null || found === undefined) {
@@ -2425,8 +2457,8 @@ function slotPass(world: NativeWorld, requests: readonly { readonly at: number; 
 }
 
 // Step two, for the string keys every other step left.
-function referencesPass(world: NativeWorld, unnamed: readonly Pending[], place: Place): void {
-  const referenced = referencedMembers(
+function* referencesPass(world: NativeWorld, unnamed: readonly Pending[], place: Place): APIRequestGenerator<void> {
+  const referenced = yield* referencedMembers(
     world,
     unnamed.map(({ at }) => at),
   );

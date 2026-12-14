@@ -43,13 +43,14 @@ import {
   NodeFlags,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { Symbol as NativeSymbol } from "@typescript/native/sync";
+import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
 import { isDbSchemaFile } from "../../floor/shared-facts/source-globs.ts";
 import type { NativeWorld } from "../native.ts";
 import { eachDescendant, hasFlag, lineOf, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { Consumers, Destination, FunctionHome, Home, Placed } from "./function-destinations.ts";
 import { belowDoor, destinationOf } from "./function-destinations.ts";
+import { allOf, symbolsAtOf } from "./resolve.ts";
 
 const CONTRACTS = "packages/contracts/src/";
 // The column builder option a db enum column names its member tuple by.
@@ -309,12 +310,12 @@ function assigns(node: Node): boolean {
 const isEnumOption = (node: Node): boolean =>
   isPropertyAssignment(node.parent) && node.parent.initializer === node && isIdentifier(node.parent.name) && node.parent.name.text === ENUM_OPTION;
 
-function readersOf(world: NativeWorld, declared: readonly Declared[]): ReadonlyMap<string, Readers> {
+function* readersOf(world: NativeWorld, declared: readonly Declared[]): APIRequestGenerator<ReadonlyMap<string, Readers>> {
   // A statement declaring several functions maps to the first; a read from it stays a function caller either way.
   const byStatement = new Map(declared.toReversed().map(({ file, statement, row }) => [`${file}:${String(statement.pos)}`, row] as const));
-  const groups = world.batch(declared.map(({ name }) => world.referencedSymbolsOf(name)));
+  const groups = yield* allOf(declared.map(({ name }) => world.referencedSymbolsOf(name)));
   const handles = groups.flatMap((entries, at) => entries.flatMap(({ references }) => references.map((handle) => ({ at, handle }))));
-  const nodes = world.batch(handles.map(({ handle }) => handle.resolve.gen()));
+  const nodes = yield* allOf(handles.map(({ handle }) => handle.resolve.gen()));
   const readers = new Map(declared.map(({ row }) => [row, emptyReaders()]));
   for (const [index, { at }] of handles.entries()) {
     const node = nodes[index];
@@ -402,11 +403,11 @@ function formOf(world: NativeWorld, declared: Declared, symbols: readonly (Nativ
 
 // Each function's owning vocabulary: its own file's area when a domain names that area, else the domains of every
 // declaration its text names; and its form.
-function vocabularyOf(
+function* vocabularyOf(
   world: NativeWorld,
   declared: readonly Declared[],
   domainNames: ReadonlySet<string>,
-): { readonly vocabulary: ReadonlyMap<string, readonly string[]>; readonly forms: ReadonlyMap<string, Form> } {
+): APIRequestGenerator<{ readonly vocabulary: ReadonlyMap<string, readonly string[]>; readonly forms: ReadonlyMap<string, Form> }> {
   const named = declared.map(({ statement }) => {
     const identifiers: Identifier[] = [];
     eachDescendant([statement], (child) => {
@@ -416,7 +417,7 @@ function vocabularyOf(
     });
     return identifiers;
   });
-  const symbols = world.symbolsAt(named.flat());
+  const symbols = yield* symbolsAtOf(world, named.flat());
   const rows = new Set(declared.filter(({ exported }) => exported).map(({ row }) => row));
   const vocabulary = new Map<string, readonly string[]>();
   const forms = new Map<string, Form>();
@@ -643,7 +644,7 @@ function movingThisRound(
 }
 
 /** Census every exported contracts function and value over the session's merged program. */
-export function functionsPass(world: NativeWorld): FunctionsCensus {
+export function* functionsPass(world: NativeWorld): APIRequestGenerator<FunctionsCensus> {
   const production = world.files.flatMap((source) => {
     const file = world.fileOfSource(source);
     return isProduction(file) ? [{ source, file }] : [];
@@ -651,7 +652,7 @@ export function functionsPass(world: NativeWorld): FunctionsCensus {
   const domainNames = new Set(production.flatMap(({ file }) => DOMAIN_FILE.exec(file)?.[1] ?? []));
   const declared = production.filter(({ file }) => file.startsWith(CONTRACTS)).flatMap(({ source }) => declaredIn(world, source));
   const productionFiles = new Set(production.map(({ file }) => file));
-  const census = { readers: readersOf(world, declared), ...vocabularyOf(world, declared, domainNames), domainNames };
+  const census = { readers: yield* readersOf(world, declared), ...(yield* vocabularyOf(world, declared, domainNames)), domainNames };
   const homes = settle(declared, census);
   const placedRows = declared.map(({ row, file }) => {
     const home: Placed = homes.get(row) ?? { home: "unread", target: [], files: [] };

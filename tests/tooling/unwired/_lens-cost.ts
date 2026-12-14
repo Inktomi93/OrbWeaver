@@ -185,9 +185,11 @@ export const cycledLensTree = (): Readonly<Record<string, string>> => ({ ...hook
 
 /** Each lens's compiler cost over the tree at `root`, every lens on one shared build in the `all` order. The session
  *  profiles wall time into `profileDir`, which turns on the compiler's own request count. */
-export async function lensCosts(root: string, profileDir: string): Promise<Pick<AllReport, "buildStats" | "lensStats">> {
-  const { buildStats, lensStats } = await allGraph({ root, ledger: [], log: () => undefined }, LENSES, { profile: { kinds: ["wall"], dir: profileDir } });
-  return { buildStats, lensStats };
+export async function lensCosts(root: string, profileDir: string): Promise<Pick<AllReport, "buildStats" | "lensStats" | "lensesStats">> {
+  const { buildStats, lensStats, lensesStats } = await allGraph({ root, ledger: [], log: () => undefined }, LENSES, {
+    profile: { kinds: ["wall"], dir: profileDir },
+  });
+  return { buildStats, lensStats, lensesStats };
 }
 
 // A walk pass's watch line: its name, then its `field=count` fields.
@@ -226,13 +228,23 @@ export async function buildRequests(root: string, profileDir: string): Promise<n
   return buildStats.requests;
 }
 
-/** Each named lens that sent the compiler more requests than its bound, with its count. A request is one round trip, a
- *  batch's page or a call outside any batch, so a walker that asks once per node grows it with the tree. */
-export function requestsOverBound(costs: Pick<AllReport, "lensStats">, bounds: Readonly<Partial<Record<LensName, number>>>): readonly string[] {
+/** What one lens may ask over a tree: its requests, and the steps it asks in. */
+export interface LensBound {
+  readonly requests: number;
+  readonly steps: number;
+}
+
+/** Each named lens that asked more than its bound, with its counts. A request is one round trip, a batch's page or a
+ *  call outside any batch, and a step one round the lens asked in, so a walker that asks once per node grows both with
+ *  the tree. */
+export function requestsOverBound(costs: Pick<AllReport, "lensStats">, bounds: Readonly<Partial<Record<LensName, LensBound>>>): readonly string[] {
   return LENSES.flatMap((name) => {
     const bound = bounds[name];
-    const requests = costs.lensStats[name]?.requests;
-    return bound === undefined || (requests !== undefined && requests <= bound) ? [] : [`${name}: ${String(requests)} requests, bound ${String(bound)}`];
+    const cost = costs.lensStats[name];
+    if (bound === undefined || (cost !== undefined && cost.requests <= bound.requests && cost.rounds <= bound.steps)) {
+      return [];
+    }
+    return [`${name}: ${String(cost?.requests)} requests in ${String(cost?.rounds)} steps, bound ${String(bound.requests)} in ${String(bound.steps)}`];
   });
 }
 

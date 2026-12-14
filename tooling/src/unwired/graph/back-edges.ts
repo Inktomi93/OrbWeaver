@@ -20,10 +20,12 @@ import {
   isNamespaceImport,
   isStringLiteral,
 } from "@typescript/native/ast";
+import type { APIRequestGenerator } from "@typescript/native/sync";
 import { domainRankOf } from "../../floor/shared-facts/domain-tiers.ts";
 import type { NativeWorld } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import { AREA_DOMAINS } from "./functions.ts";
+import { symbolsAtOf } from "./resolve.ts";
 
 /** A unit's place in its scope's order, compared element by element; null for a unit the order does not rank. */
 type Rank = readonly number[] | null;
@@ -138,11 +140,11 @@ interface Statement {
   readonly whole: boolean;
 }
 
+// A statement with the file its module names and what it carries.
+type Resolved = Statement & { readonly target: string | null; readonly carried: readonly Carried[] };
+
 // Every import and re-export statement of the production files under the widest scope, with its names resolved.
-function statementsIn(
-  world: NativeWorld,
-  sources: readonly SourceFile[],
-): readonly (Statement & { readonly target: string | null; readonly carried: readonly Carried[] })[] {
+function* statementsIn(world: NativeWorld, sources: readonly SourceFile[]): APIRequestGenerator<readonly Resolved[]> {
   const statements = sources.flatMap((source) =>
     source.statements.flatMap((statement): Statement[] => {
       const named = namesOf(statement);
@@ -150,8 +152,14 @@ function statementsIn(
       return named === null || specifier === undefined || !isStringLiteral(specifier) ? [] : [{ file: world.siteOf(source).file, specifier, ...named }];
     }),
   );
-  const modules = world.symbolsAt(statements.map(({ specifier }) => specifier));
-  const symbols = world.symbolsAt(statements.flatMap(({ names }) => names));
+  const modules = yield* symbolsAtOf(
+    world,
+    statements.map(({ specifier }) => specifier),
+  );
+  const symbols = yield* symbolsAtOf(
+    world,
+    statements.flatMap(({ names }) => names),
+  );
   let offset = 0;
   return statements.map((statement, index) => {
     const [module] = modules[index]?.declarations ?? [];
@@ -311,7 +319,7 @@ function oneRowEach(rows: readonly BackEdgeRow[]): readonly BackEdgeRow[] {
     .toSorted((a, b) => a.row.localeCompare(b.row));
 }
 
-function scopeCensus(rule: ScopeRule, statements: ReturnType<typeof statementsIn>): ScopeCensus {
+function scopeCensus(rule: ScopeRule, statements: readonly Resolved[]): ScopeCensus {
   const { scope, items } = rule;
   const edges = new Map<string, { from: string; to: string; importers: Set<string>; carried: Map<string, Carried> }>();
   for (const { file, target, carried } of statements) {
@@ -368,11 +376,11 @@ function scopeCensus(rule: ScopeRule, statements: ReturnType<typeof statementsIn
 }
 
 /** Census the up edges of every ruled scope over the session's merged program. */
-export function backEdgesPass(world: NativeWorld): readonly ScopeCensus[] {
+export function* backEdgesPass(world: NativeWorld): APIRequestGenerator<readonly ScopeCensus[]> {
   const sources = world.files.filter((source) => {
     const file = world.siteOf(source).file;
     return isProduction(file) && BACK_EDGE_SCOPES.some(({ scope }) => file.startsWith(scope));
   });
-  const statements = statementsIn(world, sources);
+  const statements = yield* statementsIn(world, sources);
   return BACK_EDGE_SCOPES.map((rule) => scopeCensus(rule, statements));
 }

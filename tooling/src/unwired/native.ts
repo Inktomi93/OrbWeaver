@@ -346,7 +346,12 @@ interface Pending {
   readonly finish: (value: unknown) => void;
   readonly key: string;
   readonly request: Request;
+  /** The share of a {@link NativeWorld.batchShares} run the request is asked for, or {@link NO_SHARE}. */
+  readonly share: number;
 }
+
+// The share of a plain batch's requests: a batch run as one share counts nothing apart.
+const NO_SHARE = -1;
 
 // One world asks one snapshot of one project, so the two params every request carries say nothing about which answer it
 // wants; leaving them out of the key keeps a whole-program walk's cache a fraction of the size. Only the params' own
@@ -424,6 +429,31 @@ export interface WorldStats {
 }
 
 const NO_STATS: WorldStats = { batches: 0, rounds: 0, sent: 0, memoHits: 0, ms: 0 };
+
+/** What one share of a {@link NativeWorld.batchShares} run asked, counted apart from the shares beside it. */
+export interface ShareCost {
+  /** The rounds that carried a request of the share. */
+  readonly steps: number;
+  /** The pages to the compiler that carried a request of the share. */
+  readonly requests: number;
+  /** The distinct requests the share put on the wire; one that another share asked in the same round counts for both. */
+  readonly sent: number;
+  readonly memoHits: number;
+  /** Milliseconds from the run's start to the share's finish. */
+  readonly ms: number;
+}
+
+// A share's counters while its run is in flight.
+type ShareTally = { -readonly [K in keyof ShareCost]: ShareCost[K] };
+
+// The shares of a run in flight: each one's counters, and whether one finished in the round being resumed.
+interface Shares {
+  readonly tallies: readonly ShareTally[];
+  readonly began: number;
+  readonly releasePast: number;
+  finished: boolean;
+}
+
 /** The compiler's totals before a world opens: a span that opened the world counts from these. */
 export const NO_TIMING: TimingAccumulators = {
   requestCount: 0,
@@ -704,27 +734,63 @@ export class NativeWorld implements Disposable {
       throw new Error("NativeWorld.batch ran inside a request generator: ask through yield, or settle the data before the batch");
     }
     const began = performance.now();
-    const results = this.#settle(requests);
+    const results = this.#settle(requests, null);
     this.#stats.batches += 1;
     this.#stats.ms += performance.now() - began;
     return results;
   }
 
+  /** {@link NativeWorld.batch} over shares of independent work, such as one generator per scan: every share steps
+   *  beside the others, so asks of different shares cross in one round, and each share's own asks are counted apart.
+   *  The answer memo is dropped past `releasePast` answers after each round in which a share finished, as no later
+   *  round of a finished share reads it again.
+   *  @throws When a request generator runs a batch of its own, as {@link NativeWorld.batch} does. */
+  batchShares<T>(shares: readonly APIRequestGenerator<T>[], releasePast: number): { readonly results: T[]; readonly costs: readonly ShareCost[] } {
+    if (this.#settling) {
+      throw new Error("NativeWorld.batchShares ran inside a request generator: ask through yield, or settle the data before the batch");
+    }
+    const began = performance.now();
+    const tallies = shares.map((): ShareTally => ({ steps: 0, requests: 0, sent: 0, memoHits: 0, ms: 0 }));
+    const results = this.#settle(shares, { tallies, began, releasePast, finished: false });
+    this.#stats.batches += 1;
+    this.#stats.ms += performance.now() - began;
+    return { results, costs: tallies };
+  }
+
   // Every query is pure in one snapshot, so each distinct request crosses to the compiler once until releaseAnswers:
   // later asks and same-round repeats share its answer. `API.batch` itself only deduplicates `initialize`.
-  #settle<T>(generators: readonly APIRequestGenerator<T>[]): T[] {
+  #settle<T>(generators: readonly APIRequestGenerator<T>[], shares: Shares | null): T[] {
     this.#settling = true;
     try {
-      return this.#rounds(generators);
+      return this.#rounds(generators, shares);
     } finally {
       this.#settling = false;
     }
   }
 
-  #rounds<T>(generators: readonly APIRequestGenerator<T>[]): T[] {
+  // Each share's part of a round: its steps, its distinct requests and the pages that carried them.
+  #tallyRound(shares: Shares, round: readonly Pending[], distinct: readonly (readonly [string, Request])[]): void {
+    const index = new Map(distinct.map(([key], at) => [key, at]));
+    for (const [share, asked] of Map.groupBy(
+      round.filter((pending) => pending.share !== NO_SHARE),
+      ({ share: owner }) => owner,
+    )) {
+      const tally = shares.tallies[share];
+      if (tally === undefined) {
+        continue;
+      }
+      const keys = new Set(asked.map(({ key }) => key));
+      tally.steps += 1;
+      tally.sent += keys.size;
+      tally.memoHits += asked.length - keys.size;
+      tally.requests += new Set([...keys].map((key) => Math.floor((index.get(key) ?? 0) / BATCH))).size;
+    }
+  }
+
+  #rounds<T>(generators: readonly APIRequestGenerator<T>[], shares: Shares | null): T[] {
     const results: T[] = [];
     let waiting: Pending[] = [];
-    const run = (generator: APIRequestGenerator, finish: (value: unknown) => void, first: unknown): void => {
+    const run = (generator: APIRequestGenerator, finish: (value: unknown) => void, first: unknown, share: number): void => {
       let step = generator.next(first);
       while (step.done !== true) {
         this.#tick();
@@ -734,13 +800,17 @@ export class NativeWorld implements Disposable {
           // frame: a generator that asks thousands of memo-hit `all`s in a row would otherwise nest frames per ask.
           let joining = true;
           let settled: readonly unknown[] | undefined;
-          joined(request.generators as readonly APIRequestGenerator[], (answers) => {
-            if (joining) {
-              settled = answers;
-            } else {
-              run(generator, finish, answers);
-            }
-          });
+          joined(
+            request.generators as readonly APIRequestGenerator[],
+            (answers) => {
+              if (joining) {
+                settled = answers;
+              } else {
+                run(generator, finish, answers, share);
+              }
+            },
+            share,
+          );
           joining = false;
           if (settled === undefined) {
             return;
@@ -750,15 +820,19 @@ export class NativeWorld implements Disposable {
         }
         const key = requestKey(request);
         if (!this.#answers.has(key)) {
-          waiting.push({ generator, finish, key, request });
+          waiting.push({ generator, finish, key, request, share });
           return;
         }
         this.#stats.memoHits += 1;
+        const tally = shares?.tallies[share];
+        if (tally !== undefined) {
+          tally.memoHits += 1;
+        }
         step = generator.next(this.#answers.get(key));
       }
       finish(step.value);
     };
-    const joined = (children: readonly APIRequestGenerator[], finish: (answers: readonly unknown[]) => void): void => {
+    const joined = (children: readonly APIRequestGenerator[], finish: (answers: readonly unknown[]) => void, share: number): void => {
       const answers: unknown[] = [];
       let left = children.length;
       const landing =
@@ -774,15 +848,39 @@ export class NativeWorld implements Disposable {
         finish(answers);
       }
       for (const [at, child] of children.entries()) {
-        run(child, landing(at), undefined);
+        run(child, landing(at), undefined, share);
       }
     };
     // a loop, not a spread: a whole-tree batch holds more answers than V8 takes as call arguments
-    joined(generators, (answers) => {
+    const landed = (answers: readonly unknown[]): void => {
       for (const answer of answers as readonly T[]) {
         results.push(answer);
       }
-    });
+    };
+    if (shares === null) {
+      joined(generators, landed, NO_SHARE);
+    } else {
+      // each share runs as its own child, so every request it asks, through any `all`, carries its index
+      const answers: unknown[] = [];
+      let left = generators.length;
+      const finishing =
+        (share: number) =>
+        (value: unknown): void => {
+          answers[share] = value;
+          const tally = shares.tallies[share];
+          if (tally !== undefined) {
+            tally.ms = performance.now() - shares.began;
+          }
+          shares.finished = true;
+          left -= 1;
+          if (left === 0) {
+            landed(answers);
+          }
+        };
+      for (const [share, generator] of generators.entries()) {
+        run(generator, finishing(share), undefined, share);
+      }
+    }
     while (waiting.length > 0) {
       const round = waiting;
       waiting = [];
@@ -790,9 +888,15 @@ export class NativeWorld implements Disposable {
       this.#stats.rounds += 1;
       this.#stats.sent += distinct.length;
       this.#stats.memoHits += round.length - distinct.length;
+      if (shares !== null) {
+        this.#tallyRound(shares, round, distinct);
+      }
       const unkept = this.#send(distinct);
-      for (const { generator, finish, key } of round) {
-        run(generator, finish, unkept.has(key) ? unkept.get(key) : this.#answers.get(key));
+      for (const { generator, finish, key, share } of round) {
+        run(generator, finish, unkept.has(key) ? unkept.get(key) : this.#answers.get(key), share);
+      }
+      if (shares !== null) {
+        this.#releaseFinished(shares);
       }
     }
     return results;
@@ -821,6 +925,18 @@ export class NativeWorld implements Disposable {
     if (this.#settling) {
       throw new Error("NativeWorld.releaseAnswers ran inside a request generator: the round in flight reads its answers back");
     }
+    this.#clearAnswers();
+  }
+
+  // A finished share reads no answer again; every share still running asks its next round fresh or from the memo.
+  #releaseFinished(shares: Shares): void {
+    if (shares.finished && this.#answers.size > shares.releasePast) {
+      this.#clearAnswers();
+    }
+    shares.finished = false;
+  }
+
+  #clearAnswers(): void {
     this.#answers.clear();
     for (const table of this.#tables) {
       table.clear();

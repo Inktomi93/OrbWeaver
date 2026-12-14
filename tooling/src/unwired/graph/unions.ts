@@ -59,7 +59,8 @@ import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
 import type { GraphLog } from "./options.ts";
-import { Resolver, unparenType, unwrap } from "./resolve.ts";
+import type { Resolver } from "./resolve.ts";
+import { allOf, shorthandValuesOf, symbolsAtOf, typedAtOf, typesAtOf, unparenType, unwrap } from "./resolve.ts";
 import type { LiteralRole, ValueUse } from "./roles.ts";
 import { literalRole, valueUse } from "./roles.ts";
 import { declarationNameOf } from "./sites.ts";
@@ -255,9 +256,12 @@ interface NamedElement {
 
 // The arrays whose every element names a member, with each element's text. A string literal is its own text; any other
 // element (`CODE.x`, a named constant) is the string literal its type is, asked of the checker in one batch.
-function stringTuples(world: NativeWorld, arrays: readonly ConstArray[]): readonly { readonly name: Identifier; readonly named: readonly NamedElement[] }[] {
+function* stringTuples(
+  world: NativeWorld,
+  arrays: readonly ConstArray[],
+): APIRequestGenerator<readonly { readonly name: Identifier; readonly named: readonly NamedElement[] }[]> {
   const asked = arrays.flatMap(({ elements }) => elements.filter((element) => !isStringLiteral(element)));
-  const types = world.typesAt(asked);
+  const types = yield* typesAtOf(world, asked);
   const typed = new Map<Expression, string>();
   for (const [at, element] of asked.entries()) {
     const type = types[at];
@@ -423,11 +427,11 @@ function isValueName(node: Identifier): boolean {
 }
 
 // Each tuple in the product files, with the product names that resolve to its declaration.
-function tuples(world: NativeWorld, resolver: Resolver, nodes: UnionNodes): readonly UnionTuple[] {
+function* tuples(world: NativeWorld, resolver: Resolver, nodes: UnionNodes): APIRequestGenerator<readonly UnionTuple[]> {
   const plain = nodes.nameKinds.flatMap((name) => (name.kind === "plain" ? [name.node] : []));
   const accessed = nodes.nameKinds.flatMap((name) => (name.kind === "accessed" ? [name.node] : []));
   const shorthand = nodes.nameKinds.flatMap((name) => (name.kind === "shorthand" ? [name.node] : []));
-  const found = stringTuples(world, nodes.arrays);
+  const found = yield* stringTuples(world, nodes.arrays);
   const homes = new Map(found.map(({ name }) => [resolver.keyOf(name.parent), name]));
   const references = new Map<DeclKey, Node[]>();
   const credit = (names: readonly Node[], keys: readonly (readonly DeclKey[])[]): void => {
@@ -437,14 +441,14 @@ function tuples(world: NativeWorld, resolver: Resolver, nodes: UnionNodes): read
       }
     }
   };
-  credit(plain, resolver.declarations(world.symbolsAt(plain)));
-  const members = world
-    .symbolsAt(accessed)
-    .map((symbol) => (symbol !== undefined && MODULE_MEMBERS.some((flag) => hasFlag(symbol.flags, flag)) ? symbol : undefined));
-  credit(accessed, resolver.declarations(members));
+  credit(plain, yield* resolver.declarationsOf(yield* symbolsAtOf(world, plain)));
+  const members = (yield* symbolsAtOf(world, accessed)).map((symbol) =>
+    symbol !== undefined && MODULE_MEMBERS.some((flag) => hasFlag(symbol.flags, flag)) ? symbol : undefined,
+  );
+  credit(accessed, yield* resolver.declarationsOf(members));
   credit(
     shorthand.map((node) => node.name),
-    resolver.declarations(world.shorthandValues(shorthand)),
+    yield* resolver.declarationsOf(yield* shorthandValuesOf(world, shorthand)),
   );
   return found.map(({ name, named }) => {
     const site = world.siteOf(name);
@@ -469,7 +473,12 @@ function elementName(element: Expression): Identifier | null {
 
 // A tuple element written as a constant (`BUNDLE_KIND`, `CODE.x`) is built wherever production reads that constant into
 // a slot of the tuple's vocabulary: each product read resolving to the element's declaration, asked for its slot.
-function elementConstructions(world: NativeWorld, resolver: Resolver, local: readonly UnionTuple[], nodes: UnionNodes): readonly Construction[] {
+function* elementConstructions(
+  world: NativeWorld,
+  resolver: Resolver,
+  local: readonly UnionTuple[],
+  nodes: UnionNodes,
+): APIRequestGenerator<readonly Construction[]> {
   const elements = local.flatMap((tuple) =>
     tuple.members.flatMap((member) => {
       const name = elementName(member.element);
@@ -481,7 +490,12 @@ function elementConstructions(world: NativeWorld, resolver: Resolver, local: rea
   }
   const own = new Set(elements.map(({ name }) => nodeKey(name)));
   const texts = new Map<DeclKey, Set<string>>();
-  const declared = resolver.declarations(world.symbolsAt(elements.map(({ name }) => name)));
+  const declared = yield* resolver.declarationsOf(
+    yield* symbolsAtOf(
+      world,
+      elements.map(({ name }) => name),
+    ),
+  );
   for (const [at, { text }] of elements.entries()) {
     for (const key of declared[at] ?? []) {
       texts.getOrInsertComputed(key, () => new Set()).add(text);
@@ -489,9 +503,9 @@ function elementConstructions(world: NativeWorld, resolver: Resolver, local: rea
   }
   const spellings = new Set(elements.map(({ name }) => name.text));
   const reads = nodes.names.flatMap(({ node }) => (spellings.has(node.text) && !own.has(nodeKey(node)) ? [node] : []));
-  const resolved = resolver.declarations(world.symbolsAt(reads));
+  const resolved = yield* resolver.declarationsOf(yield* symbolsAtOf(world, reads));
   const built = reads.flatMap((read, at) => [...new Set((resolved[at] ?? []).flatMap((key) => [...(texts.get(key) ?? [])]))].map((text) => ({ read, text })));
-  const origins = world.batch(built.map(({ read }) => valueSlotOrigins(world, read)));
+  const origins = yield* allOf(built.map(({ read }) => valueSlotOrigins(world, read)));
   return built.flatMap(({ text }, at) => {
     const slot = origins[at];
     return slot === undefined || slot === null ? [] : [{ text, origins: slot }];
@@ -560,7 +574,7 @@ interface Found {
   readonly site: Site;
 }
 
-function literalSites(world: NativeWorld, local: readonly UnionTuple[], nodes: UnionNodes): FirstWalk {
+function* literalSites(world: NativeWorld, local: readonly UnionTuple[], nodes: UnionNodes): APIRequestGenerator<FirstWalk> {
   const texts = new Set(local.flatMap((tuple) => tuple.members.map((member) => member.text)));
   const own = new Set(local.flatMap((tuple) => tuple.members.map((member) => nodeKey(member.element))));
   const keys: (Found & { readonly literal: ObjectLiteralExpression })[] = [];
@@ -582,7 +596,7 @@ function literalSites(world: NativeWorld, local: readonly UnionTuple[], nodes: U
       values.push({ node, site, role: literalRole(node, libraryNames(world)) });
     }
   }
-  const holds = world.batch([
+  const holds = yield* allOf([
     ...values.map(({ node, role }) => (role === "type" || role === "module" ? holdsText(undefined, node.text) : slotHolds(world, node, role))),
     ...keys.map(({ node, literal }) => isRecordKey(world, literal, node.text)),
   ]);
@@ -602,7 +616,7 @@ function literalSites(world: NativeWorld, local: readonly UnionTuple[], nodes: U
   ];
   // Only a slot that holds the text can build or name a member, so only those are asked which tuples they derive from.
   const asked = found.filter((literal) => literal.holds);
-  const origins = world.batch(asked.map((literal) => slotOrigins(world, literal.node, literal.role)));
+  const origins = yield* allOf(asked.map((literal) => slotOrigins(world, literal.node, literal.role)));
   const originsAt = new Map(asked.map((literal, index) => [nodeKey(literal.node), origins[index] ?? null]));
   // A literal deep in a constant's object reaches its slot only through a read of its own property; when no slot can be
   // read it holds nothing there.
@@ -663,8 +677,8 @@ function respelledProperties(world: NativeWorld, literals: readonly UnionLiteral
   return properties;
 }
 
-function readFacts(world: NativeWorld, local: readonly UnionTuple[], nodes: UnionNodes): Facts {
-  const first = literalSites(world, local, nodes);
+function* readFacts(world: NativeWorld, local: readonly UnionTuple[], nodes: UnionNodes): APIRequestGenerator<Facts> {
+  const first = yield* literalSites(world, local, nodes);
   const texts = new Set(local.flatMap((tuple) => tuple.members.map((member) => member.text)));
   const properties = respelledProperties(world, first.literals);
   const recordKeys = new Map(
@@ -674,7 +688,7 @@ function readFacts(world: NativeWorld, local: readonly UnionTuple[], nodes: Unio
   );
   // a read matters only where it names a respelled property or a record key: a read's declared site carries its name
   const reads = memberReads(nodes, new Set([...[...properties.values()].map(({ name }) => name), ...[...recordKeys.values()].map(({ text }) => text)]));
-  const declared = world.batch(reads.map((read) => declaredSites(world, read)));
+  const declared = yield* allOf(reads.map((read) => declaredSites(world, read)));
   const fed: { readonly read: Node; readonly literals: ReadonlyMap<string, string> }[] = [];
   const constructions: Construction[] = [];
   for (const [at, read] of reads.entries()) {
@@ -688,21 +702,21 @@ function readFacts(world: NativeWorld, local: readonly UnionTuple[], nodes: Unio
       constructions.push({ text: key.text, origins: key.origins });
     }
   }
-  const fedOrigins = world.batch(fed.map(({ read }) => valueSlotOrigins(world, read)));
+  const fedOrigins = yield* allOf(fed.map(({ read }) => valueSlotOrigins(world, read)));
   const feeds = fed.flatMap(({ literals }, at) => {
     const origins = fedOrigins[at];
     return origins === undefined || origins === null ? [] : [{ tuples: origins.tuples, literals }];
   });
-  const passThroughs = [...passThroughsOf(world, first.switches, texts), ...crossingsOf(world, texts, nodes)];
-  const keyLists = new Set(world.batch(first.selections.map((node) => keyListTuples(world, node))).flatMap((keys) => [...keys]));
-  return { first, feeds, constructions, passThroughs, keyLists, guarded: guardedTuples(world, first.guards) };
+  const passThroughs = [...(yield* passThroughsOf(world, first.switches, texts)), ...(yield* crossingsOf(world, texts, nodes))];
+  const keyLists = new Set((yield* allOf(first.selections.map((node) => keyListTuples(world, node)))).flatMap((keys) => [...keys]));
+  return { first, feeds, constructions, passThroughs, keyLists, guarded: yield* guardedTuples(world, first.guards) };
 }
 
 // The switch labels each clause hands on into a slot, with the vocabulary of the switched value.
-function passThroughsOf(world: NativeWorld, switches: readonly Node[], texts: ReadonlySet<string>): readonly PassedOn[] {
+function* passThroughsOf(world: NativeWorld, switches: readonly Node[], texts: ReadonlySet<string>): APIRequestGenerator<readonly PassedOn[]> {
   const passed = switches.flatMap((node) => switchPassThroughs(node));
-  const passedOrigins = world.batch(passed.map(({ value }) => valueSlotOrigins(world, value)));
-  const subjects = world.batch(passed.map(({ subject }) => subjectOrigins(world, subject)));
+  const passedOrigins = yield* allOf(passed.map(({ value }) => valueSlotOrigins(world, value)));
+  const subjects = yield* allOf(passed.map(({ subject }) => subjectOrigins(world, subject)));
   const passThroughs: PassedOn[] = [];
   for (const [at, { labels }] of passed.entries()) {
     const origins = passedOrigins[at];
@@ -739,7 +753,7 @@ function* textTyped(type: Type, texts: ReadonlySet<string>): APIRequestGenerator
 // A value typed by one tuple handed into another tuple's slot: each text of its type is a label handed on in the
 // vocabulary of the value's declaration, so it builds the slot's member only where production builds it there. A value
 // typed by the slot's own tuple builds nothing new, since the vocabulary is the slot's own.
-function crossingsOf(world: NativeWorld, texts: ReadonlySet<string>, nodes: UnionNodes): readonly PassedOn[] {
+function* crossingsOf(world: NativeWorld, texts: ReadonlySet<string>, nodes: UnionNodes): APIRequestGenerator<readonly PassedOn[]> {
   const reads = nodes.nameKinds.flatMap((name) => {
     if (name.kind === "accessed") {
       return handsOn(name.node.parent) ? [name.node] : [];
@@ -747,10 +761,10 @@ function crossingsOf(world: NativeWorld, texts: ReadonlySet<string>, nodes: Unio
     return name.kind === "plain" && handsOn(name.node) ? [name.node] : [];
   });
   const values = reads.map((read) => (isPropertyAccessExpression(read.parent) && sameNode(read.parent.name, read) ? read.parent : read));
-  const typed = world.batch(world.typesAt(values).map((type) => textTyped(type, texts)));
+  const typed = yield* allOf((yield* typesAtOf(world, values)).map((type) => textTyped(type, texts)));
   const crossing = reads.flatMap((read, at) => ((typed[at] ?? []).length > 0 ? [{ read, labels: typed[at] ?? [] }] : []));
-  const slots = world.batch(crossing.map(({ read }) => valueSlotOrigins(world, read)));
-  const vocabularies = world.batch(crossing.map(({ read }) => subjectOrigins(world, read)));
+  const slots = yield* allOf(crossing.map(({ read }) => valueSlotOrigins(world, read)));
+  const vocabularies = yield* allOf(crossing.map(({ read }) => subjectOrigins(world, read)));
   return crossing.flatMap(({ labels }, at) => {
     const origins = slots[at];
     const via = vocabularies[at];
@@ -759,9 +773,9 @@ function crossingsOf(world: NativeWorld, texts: ReadonlySet<string>, nodes: Unio
 }
 
 // Each tuple a type guard narrows raw input into, with the guards.
-function guardedTuples(world: NativeWorld, guards: readonly Node[]): ReadonlyMap<string, readonly Node[]> {
+function* guardedTuples(world: NativeWorld, guards: readonly Node[]): APIRequestGenerator<ReadonlyMap<string, readonly Node[]>> {
   const guarded = new Map<string, Node[]>();
-  for (const [at, keys] of world.batch(guards.map((node) => predicateTuples(world, node))).entries()) {
+  for (const [at, keys] of (yield* allOf(guards.map((node) => predicateTuples(world, node)))).entries()) {
     const guard = guards[at];
     if (guard === undefined) {
       continue;
@@ -929,12 +943,12 @@ class KeyTally {
 }
 
 // One round of aliases: each product type reference that resolves to a pending alias is placed for its tuple.
-function placeAliasUses(world: NativeWorld, resolver: Resolver, tally: KeyTally, typeNames: readonly Identifier[]): void {
+function* placeAliasUses(world: NativeWorld, resolver: Resolver, tally: KeyTally, typeNames: readonly Identifier[]): APIRequestGenerator<void> {
   const pending = tally.aliases;
   tally.aliases = new Map();
   const spellings = new Set([...pending.values()].map(({ name }) => name));
   const uses = typeNames.filter((name) => spellings.has(name.text));
-  const resolved = resolver.declarations(world.symbolsAt(uses));
+  const resolved = yield* resolver.declarationsOf(yield* symbolsAtOf(world, uses));
   for (const [at, use] of uses.entries()) {
     for (const alias of (resolved[at] ?? []).flatMap((key) => pending.get(key) ?? [])) {
       tally.place(alias.tuple, use.parent);
@@ -945,34 +959,34 @@ function placeAliasUses(world: NativeWorld, resolver: Resolver, tally: KeyTally,
 /** The tuples only a mapped type's key set names: no product value reference, and every type use of their members,
  *  followed through the plain aliases that hold them, is the key set of a product mapped type (`{ [K in T]: … }`). Such
  *  a tuple lists property keys of a type, as a `Pick` key list does: no value of the tuple's type is ever built. */
-function keyOnlyTuples(world: NativeWorld, resolver: Resolver, local: readonly UnionTuple[], nodes: UnionNodes): ReadonlySet<string> {
+function* keyOnlyTuples(world: NativeWorld, resolver: Resolver, local: readonly UnionTuple[], nodes: UnionNodes): APIRequestGenerator<ReadonlySet<string>> {
   const candidates = local.filter((tuple) => tuple.references.length === 0);
   const homes = new Map(candidates.map((tuple) => [resolver.keyOf(tuple.nameNode.parent), tuple.key]));
   const names = new Set(candidates.map((tuple) => tuple.name));
   const queries = nodes.queries.filter((name) => names.has(name.text));
   const { typeNames, keyofNames } = nodes;
   const tally = new KeyTally(resolver);
-  const declared = resolver.declarations(world.symbolsAt(queries));
+  const declared = yield* resolver.declarationsOf(yield* symbolsAtOf(world, queries));
   for (const [at, query] of queries.entries()) {
     for (const tuple of (declared[at] ?? []).flatMap((key) => homes.get(key) ?? [])) {
       tally.place(tuple, membersQuery(query.parent));
     }
   }
   for (let depth = 0; depth < ALIAS_DEPTH && tally.aliases.size > 0; depth += 1) {
-    placeAliasUses(world, resolver, tally, typeNames);
+    yield* placeAliasUses(world, resolver, tally, typeNames);
   }
   for (const { tuple } of tally.aliases.values()) {
     tally.otherUses.add(tuple);
   }
   // `keyof` an alias that holds a key-set mapped type hands its keys on as values.
-  const mappedKeyofs = tally.mappedAliases.size === 0 ? [] : resolver.declarations(world.symbolsAt(keyofNames));
+  const mappedKeyofs = tally.mappedAliases.size === 0 ? [] : yield* resolver.declarationsOf(yield* symbolsAtOf(world, keyofNames));
   for (const tuple of mappedKeyofs.flat().flatMap((key) => [...(tally.mappedAliases.get(key) ?? [])])) {
     tally.otherUses.add(tuple);
   }
   // A lookup whose object type hands the key back keeps the tuple a vocabulary.
   const texts = new Map(local.map((tuple) => [tuple.key, tuple.members.map(({ text }) => text)]));
-  const typed = world.typedAt(tally.lookups, ({ node }) => node);
-  const fixed = world.batch(typed.map(({ item, type }) => fixedMembers(world, type, texts.get(item.tuple) ?? [])));
+  const typed = yield* typedAtOf(world, tally.lookups, ({ node }) => node);
+  const fixed = yield* allOf(typed.map(({ item, type }) => fixedMembers(world, type, texts.get(item.tuple) ?? [])));
   for (const [at, { item }] of typed.entries()) {
     if (fixed[at] !== true) {
       tally.otherUses.add(item.tuple);
@@ -1056,15 +1070,21 @@ interface Reading {
 // One reading per world: the unions lens and the codes lens read the same tuples off one session.
 const READINGS = new WeakMap<NativeWorld, Reading>();
 
-function readTuples(world: NativeWorld, log: GraphLog, nodes: UnionNodes | null): Reading {
-  return READINGS.getOrInsertComputed(world, () => readTuplesOf(world, log, nodes ?? walkedAlone(world)));
+// A lens asked beside the unions lens reads the tuples in the same rounds, so both may read them; the memo keeps the
+// first reading to land, and every reading of one world is the same.
+function* readTuples(world: NativeWorld, log: GraphLog, nodes: UnionNodes | null, resolver: Resolver): APIRequestGenerator<Reading> {
+  const known = READINGS.get(world);
+  if (known !== undefined) {
+    return known;
+  }
+  const reading = yield* readTuplesOf(world, log, nodes ?? walkedAlone(world), resolver);
+  return READINGS.getOrInsert(world, reading);
 }
 
-function readTuplesOf(world: NativeWorld, log: GraphLog, nodes: UnionNodes): Reading {
-  const resolver = new Resolver(world);
-  const local = tuples(world, resolver, nodes);
-  const facts = readFacts(world, local, nodes);
-  const satisfied = world.batch(local.map((tuple) => satisfiedOrigins(world, tuple.nameNode)));
+function* readTuplesOf(world: NativeWorld, log: GraphLog, nodes: UnionNodes, resolver: Resolver): APIRequestGenerator<Reading> {
+  const local = yield* tuples(world, resolver, nodes);
+  const facts = yield* readFacts(world, local, nodes);
+  const satisfied = yield* allOf(local.map((tuple) => satisfiedOrigins(world, tuple.nameNode)));
   const entries = new Map(local.map((tuple, at) => [tuple.key, { tuple, satisfied: satisfied[at] ?? NOTHING_SPELLED }]));
   log(`unions: ${String(local.length)} tuples`);
   const subsets = subsetLineages(entries);
@@ -1079,7 +1099,7 @@ function readTuplesOf(world: NativeWorld, log: GraphLog, nodes: UnionNodes): Rea
   const produced = [
     ...facts.first.literals.filter((site) => site.role === "construct" && site.holds),
     ...facts.constructions,
-    ...elementConstructions(world, resolver, local, nodes),
+    ...(yield* elementConstructions(world, resolver, local, nodes)),
     ...enumeratedSubsets(entries, ownEnumerated, subsets),
   ];
   const producedBuilt = builtInto(produced);
@@ -1098,7 +1118,7 @@ function readTuplesOf(world: NativeWorld, log: GraphLog, nodes: UnionNodes): Rea
     lineage,
     vocabulary,
     built: builtInto([...produced, ...passedOn]),
-    keyOnly: keyOnlyTuples(world, resolver, local, nodes),
+    keyOnly: yield* keyOnlyTuples(world, resolver, local, nodes),
   };
 }
 
@@ -1116,8 +1136,8 @@ export interface UnionReading {
 }
 
 /** Read the tuples of the session's merged program, from the {@link UNIONS_WALK} its session rode, or a walk of its own. */
-export function readUnionsOnGraph(world: NativeWorld, log: GraphLog, nodes: UnionNodes | null = null): UnionReading {
-  const { facts, entries, vocabulary, built } = readTuples(world, log, nodes);
+export function* readUnionsOnGraph(world: NativeWorld, log: GraphLog, nodes: UnionNodes | null, resolver: Resolver): APIRequestGenerator<UnionReading> {
+  const { facts, entries, vocabulary, built } = yield* readTuples(world, log, nodes, resolver);
   return {
     tuples: [...entries.values()].map(({ tuple }) => tuple),
     literals: facts.first.literals,
@@ -1130,8 +1150,13 @@ export function readUnionsOnGraph(world: NativeWorld, log: GraphLog, nodes: Unio
 
 /** The string-union members nothing builds in the session's merged program, read from the {@link UNIONS_WALK} its
  *  session rode, or a walk of its own. */
-export function scanUnionsOnGraph(world: NativeWorld, options: UnionsOptions, nodes: UnionNodes | null = null): UnionsReport {
-  const { facts, entries, subsets, ownEnumerated, lineage, vocabulary, built, keyOnly } = readTuples(world, options.log, nodes);
+export function* scanUnionsOnGraph(
+  world: NativeWorld,
+  options: UnionsOptions,
+  nodes: UnionNodes | null,
+  resolver: Resolver,
+): APIRequestGenerator<UnionsReport> {
+  const { facts, entries, subsets, ownEnumerated, lineage, vocabulary, built, keyOnly } = yield* readTuples(world, options.log, nodes, resolver);
   const all = [...entries.values()].map(({ tuple }) => tuple);
   // A subset of an enumerated tuple holds members production may build by enumerating the parent.
   const enumerated = all.filter((tuple) => lineage(tuple).some((key) => ownEnumerated.has(key))).map((tuple) => tuple.key);

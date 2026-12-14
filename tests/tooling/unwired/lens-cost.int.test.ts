@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { LensName } from "../../../tooling/src/unwired/index.ts";
+import type { LensBound } from "./_lens-cost.ts";
 import {
   buildRequests,
   domRounds,
@@ -22,26 +23,33 @@ import { GRAPH_SOURCE, graphTree, libraryModule } from "./_planted.ts";
 
 const COPIES = 8;
 
-// The requests each lens sends over the scaled tree, every lens in the `all` order on one build.
-const BOUNDS: Readonly<Record<LensName, number>> = {
-  scan: 8,
-  fields: 0,
-  graph: 0,
-  params: 8,
-  unions: 4,
-  shapes: 10,
-  procedures: 10,
-  columns: 0,
-  codes: 6,
-  css: 0,
-  dom: 0,
-  "optional-pairs": 7,
-  "brand-flow": 23,
+// What each lens asks over the scaled tree, every lens on one build: its requests and the steps it asked in. A lens
+// stepped beside the others counts its own share of the shared rounds, so a lens that asks a round per node grows its
+// own steps however the rounds are shared. `fields` carries the member scan the member lenses share.
+const BOUNDS: Readonly<Record<LensName, LensBound>> = {
+  scan: { requests: 3, steps: 3 },
+  fields: { requests: 5, steps: 5 },
+  graph: { requests: 0, steps: 0 },
+  params: { requests: 7, steps: 7 },
+  unions: { requests: 4, steps: 4 },
+  shapes: { requests: 10, steps: 10 },
+  procedures: { requests: 10, steps: 10 },
+  columns: { requests: 0, steps: 0 },
+  codes: { requests: 10, steps: 10 },
+  css: { requests: 0, steps: 0 },
+  dom: { requests: 0, steps: 0 },
+  "optional-pairs": { requests: 7, steps: 7 },
+  "brand-flow": { requests: 22, steps: 22 },
 };
+
+// The rounds of the whole lens phase: the lenses that step together share rounds, so it stays near the longest lens
+// rather than the sum of them.
+const LENSES_ROUNDS = 28;
 
 test("no lens's compiler requests grow with the tree", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
   const costs = await lensCosts(await plantedTree(scaledLensTree(COPIES)), join(scratch, "profile"));
   expect(requestsOverBound(costs, BOUNDS)).toEqual([]);
+  expect(costs.lensesStats.rounds).toBeLessThanOrEqual(LENSES_ROUNDS);
 });
 
 // The build runs each walk pass over every file in one batch, a round per hop of the pass's deepest chain, so a tree of

@@ -19,14 +19,15 @@ import { Session as InspectorSession } from "node:inspector/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { errorMessage } from "@orb/kit/error-message";
+import type { APIRequestGenerator } from "@typescript/native/sync";
 import { BRAND_WALK } from "../brand-flow/collect.ts";
 import type { BrandEdgeReport } from "../brand-flow/scan.ts";
-import { brandFlowOf } from "../brand-flow/scan.ts";
+import { brandFlowDeclarations, brandFlowOf } from "../brand-flow/scan.ts";
 import type { Verdict } from "../field-sort.ts";
 import type { WalkScope } from "../files-scope.ts";
 import { inScope } from "../files-scope.ts";
 import type { Ledger } from "../ledger.ts";
-import type { NativeWorld, WorldStats } from "../native.ts";
+import type { NativeWorld, ShareCost, WorldStats } from "../native.ts";
 import type { PluginSources } from "../plugin-surface.ts";
 import { readPluginSources } from "../plugin-surface.ts";
 import type { Analysis, Bucket, Finding, MemberBucket } from "./analyse.ts";
@@ -69,6 +70,7 @@ import type { Query, QueryAnswer } from "./query.ts";
 import { GraphQueries } from "./query.ts";
 import type { RemovedKeysOptions, RemovedKeysReport } from "./removed-keys.ts";
 import { nothingRemoved, removedKeysPass, removedKeysPlan } from "./removed-keys.ts";
+import { Resolver } from "./resolve.ts";
 import type { CarrySink, CarryStep } from "./roles.ts";
 import { loadRoots } from "./roots.ts";
 import type { ShapesReport } from "./shapes.ts";
@@ -724,52 +726,67 @@ interface GraphLensWork extends SessionWork {
   readonly scanned: () => GraphScan;
 }
 
+// How a lens reaches its report: a computation that asks the world in batches of its own, or one request generator,
+// which `all` steps beside every other lens's so asks of different lenses share rounds.
+type Computed<W, T> =
+  | { readonly compute: (work: W, ask: LensContext) => T | Promise<T>; readonly steps?: never }
+  | { readonly steps: (work: W, ask: LensContext) => APIRequestGenerator<T>; readonly compute?: never };
+
 // A lens over a built graph, with the sites its build keeps; or one over the merged program alone.
 type Lens<T> =
-  | {
-      readonly graph: true;
-      readonly sites: SitePlan;
-      readonly walks?: readonly AnyWalk[];
-      readonly compute: (work: GraphLensWork, ask: LensContext) => T | Promise<T>;
+  | ({ readonly graph: true; readonly sites: SitePlan; readonly walks?: readonly AnyWalk[] } & Computed<GraphLensWork, T>)
+  | ({ readonly graph: false; readonly walks?: readonly AnyWalk[] } & Computed<WorldWork, T>);
+
+// A lens's report asked alone: a request generator settles in one batch of its own.
+async function computed<W extends WorldWork, T>(lens: Computed<W, T>, work: W, ask: LensContext): Promise<T> {
+  if (lens.compute !== undefined) {
+    return await lens.compute(work, ask);
+  }
+  const { steps } = lens;
+  return work.time("analyse", () => {
+    const [report] = work.world().batch([steps(work, ask)]);
+    if (report === undefined) {
+      throw new Error("a lens's request generator settled no report");
     }
-  | { readonly graph: false; readonly walks?: readonly AnyWalk[]; readonly compute: (work: WorldWork, ask: LensContext) => T | Promise<T> };
+    return report;
+  });
+}
 
 const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
-  scan: { graph: true, sites: MEMBER_SITES, compute: (work) => memberScanOf(work.world(), work.graph.facts, work.scanned().members) },
+  scan: { graph: true, sites: MEMBER_SITES, steps: (work) => memberScanOf(work.world(), work.graph.facts, work.scanned().members) },
   fields: { graph: true, sites: MEMBER_SITES, compute: (work) => fieldsOf(work.graph.facts, work.scanned().members) },
   graph: { graph: true, sites: MEMBER_SITES, compute: (work) => work.scanned() },
   params: {
     graph: true,
     sites: { ...NO_SITES, siteFiles: PARAMS_HOMES },
-    compute: ({ graph, world, time }, { root, ledger }) => time("analyse", () => paramsPass(graph, world(), { root, ledger })),
+    steps: ({ graph, world }, { root, ledger }) => paramsPass(graph, world(), { root, ledger }, new Resolver(world())),
   },
   unions: {
     graph: false,
     walks: [UNIONS_WALK],
-    compute: ({ world, time, walked }, ask) => time("analyse", () => scanUnionsOnGraph(world(), ask, walked(UNIONS_WALK))),
+    steps: ({ world, walked }, ask) => scanUnionsOnGraph(world(), ask, walked(UNIONS_WALK), new Resolver(world())),
   },
   shapes: {
     graph: false,
     walks: [SHAPES_WALK],
-    compute: ({ world, time, walked }, { root, ledger }) => time("analyse", () => shapesPass(world(), { root, ledger }, walked(SHAPES_WALK))),
+    steps: ({ world, walked }, { root, ledger }) => shapesPass(world(), { root, ledger }, walked(SHAPES_WALK)),
   },
   procedures: {
     graph: true,
     sites: { ...NO_SITES, siteFiles: PROCEDURE_HOMES },
     walks: [PROCEDURES_WALK, URLS_WALK],
-    compute: ({ graph, world, time, walked }, { root, ledger }) =>
-      time("analyse", () => proceduresOf(graph, world(), { root, ledger, urls: walked(URLS_WALK) }, walked(PROCEDURES_WALK))),
+    steps: ({ graph, world, walked }, { root, ledger }) => proceduresOf(graph, world(), { root, ledger, urls: walked(URLS_WALK) }, walked(PROCEDURES_WALK)),
   },
   columns: {
     graph: true,
     sites: { ...NO_SITES, siteFiles: COLUMN_HOMES, declaringHomes: COLUMN_HOMES },
-    compute: ({ graph, world, time }, { root, ledger }) => time("analyse", () => columnsPass(graph, world(), { root, ledger })),
+    steps: ({ graph, world }, { root, ledger }) => columnsPass(graph, world(), { root, ledger }),
   },
   codes: {
     graph: false,
     walks: [CODES_WALK, UNIONS_WALK],
-    compute: ({ world, time, walked }, { root, ledger, log }) =>
-      time("analyse", () => codesOf(world(), { root, ledger, walked: { codes: walked(CODES_WALK), unions: walked(UNIONS_WALK) } }, log)),
+    steps: ({ world, walked }, { root, ledger, log }) =>
+      codesOf(world(), { root, ledger, walked: { codes: walked(CODES_WALK), unions: walked(UNIONS_WALK) } }, { log, resolver: new Resolver(world()) }),
   },
   css: { graph: true, sites: NO_SITES, compute: ({ graph, time }, { root }) => time("analyse", () => cssPass(root, graph)) },
   dom: { graph: false, walks: [DOM_WALK], compute: ({ world, time, walked }) => time("analyse", () => domPass(world(), walked(DOM_WALK))) },
@@ -777,14 +794,14 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
     graph: true,
     sites: MEMBER_SITES,
     walks: [OPTIONAL_PAIRS_WALK],
-    compute: ({ graph, world, time, walked }, { plugins }) =>
-      time("analyse", () => optionalPairsOf(graph.facts, world(), { plugins: plugins(), syntax: walked(OPTIONAL_PAIRS_WALK) })),
+    steps: ({ graph, world, walked }, { plugins }) =>
+      optionalPairsOf(graph.facts, world(), { plugins: plugins(), syntax: walked(OPTIONAL_PAIRS_WALK), resolver: new Resolver(world()) }),
   },
   "brand-flow": {
     graph: false,
     walks: [BRAND_WALK],
-    compute: ({ world, time, walked }, { root, log, plugins }) =>
-      time("analyse", () => brandFlowOf(root, world(), { plugins: plugins(), log, syntax: walked(BRAND_WALK) })),
+    steps: ({ world, walked }, { root, log, plugins }) =>
+      brandFlowOf(root, world(), { plugins: plugins(), log, syntax: walked(BRAND_WALK), declarations: brandFlowDeclarations(root, world()) }),
   },
 };
 
@@ -806,11 +823,11 @@ function lensSession<L extends LensName>(name: L, ask: LensAsk, options: GraphOp
   const context = contextOf(ask);
   if (!lens.graph) {
     return worldSession(ask.root, ask.log, { profile: options.profile, heartbeatMs: options.heartbeatMs, walks: lens.walks ?? [] }, (work) =>
-      work.scan(name, async () => await lens.compute(work, context)),
+      work.scan(name, async () => await computed(lens, work, context)),
     );
   }
   return session(ask.root, ask.log, { options, ...lens.sites, walks: lens.walks ?? [] }, (work) =>
-    work.scan(name, async () => await lens.compute(lensWork(ask.root, work, { ledger: ask.ledger }, options.files), context)),
+    work.scan(name, async () => await computed(lens, lensWork(ask.root, work, { ledger: ask.ledger }, options.files), context)),
   );
 }
 
@@ -834,22 +851,39 @@ export interface AllReport {
   readonly lensTimes: Readonly<Partial<Record<LensName, number>>>;
   /** What the build cost the world before any lens ran. */
   readonly buildStats: LensCost;
-  /** What each lens cost the world, the first member lens carrying the member scan the others share. */
+  /** What each lens cost the world, the first member lens carrying the member scan the others share. A lens stepped
+   *  beside the others counts its own share: `rounds` are the steps it asked in, `requests` the pages that carried its
+   *  asks, and `ms` the time from the shared start to its finish. */
   readonly lensStats: Readonly<Partial<Record<LensName, LensCost>>>;
+  /** What every lens together cost the world after the build: the rounds of the whole lens phase. */
+  readonly lensesStats: LensCost;
 }
 
-// One lens over the shared session's state: a graph lens needs the session's built graph, which a session over the
-// merged program alone does not hold.
-async function runLens<L extends LensName>(name: L, work: WorldWork, graph: GraphLensWork | null, ask: LensContext): Promise<LensReports[L]> {
-  const lens: Lens<LensReports[L]> = LENS[name];
-  if (!lens.graph) {
-    return await lens.compute(work, ask);
-  }
+// A graph lens needs the session's built graph, which a session over the merged program alone does not hold.
+function graphOf(name: LensName, graph: GraphLensWork | null): GraphLensWork {
   if (graph === null) {
     throw new Error(`the ${name} lens reads a built graph, and this session built none`);
   }
-  return await lens.compute(graph, ask);
+  return graph;
 }
+
+// One lens over the shared session's state, asking in batches of its own.
+async function runLens<L extends LensName>(name: L, work: WorldWork, graph: GraphLensWork | null, ask: LensContext): Promise<LensReports[L]> {
+  const lens: Lens<LensReports[L]> = LENS[name];
+  return lens.graph ? await computed(lens, graphOf(name, graph), ask) : await computed(lens, work, ask);
+}
+
+// One stepped lens's request generator over the shared session's state.
+function lensSteps<L extends LensName>(name: L, work: WorldWork, graph: GraphLensWork | null, ask: LensContext): APIRequestGenerator<LensReports[L]> | null {
+  const lens: Lens<LensReports[L]> = LENS[name];
+  if (lens.steps === undefined) {
+    return null;
+  }
+  return lens.graph ? lens.steps(graphOf(name, graph), ask) : lens.steps(work, ask);
+}
+
+// A stepped lens's share as a lens cost.
+const shareCost = ({ steps, requests, sent, memoHits, ms }: ShareCost): LensCost => ({ batches: 1, rounds: steps, sent, memoHits, ms, requests });
 
 /** Build the graph once with every asked lens's sites kept, then run each lens over that one session's state. When no
  *  asked lens reads the graph, the session reads the merged program alone and builds none. */
@@ -866,7 +900,11 @@ export function allGraph(ask: LensAsk, names: readonly LensName[], options: Pick
   );
 }
 
-// Each asked lens over one session, in LENSES order, timed and counted apart.
+// The stepped lenses' scan: one batch that steps every one of them together.
+const STEPPED_SCAN = "lenses";
+
+// Each asked lens over one session, timed and counted apart: the lenses that ask in batches of their own in LENSES
+// order, then every stepped lens in one batch, so independent steps of different lenses share a round.
 async function lensesOver(asked: readonly LensName[], work: WorldWork, shared: GraphLensWork | null, context: LensContext): Promise<AllReport> {
   const reports: { -readonly [L in LensName]?: LensReports[L] } = {};
   const lensTimes: Partial<Record<LensName, number>> = {};
@@ -884,10 +922,29 @@ async function lensesOver(asked: readonly LensName[], work: WorldWork, shared: G
     work.world().releaseAnswersPast(LENS_ANSWERS);
     return report;
   };
-  for (const name of asked) {
+  const stepped = asked.filter((name) => LENS[name].steps !== undefined);
+  for (const name of asked.filter((each) => !stepped.includes(each))) {
     await into(name);
   }
-  return { reports, lensTimes, buildStats, lensStats };
+  if (stepped.length > 0) {
+    await work.scan(STEPPED_SCAN, () => {
+      // each lens's setup, a resolver or a pre-read, runs as its generator is made, before the shared batch starts
+      const { results, costs } = work.time("analyse", () =>
+        work.world().batchShares(
+          stepped.flatMap((name) => lensSteps(name, work, shared, context) ?? []),
+          LENS_ANSWERS,
+        ),
+      );
+      for (const [at, name] of stepped.entries()) {
+        const cost = costs[at];
+        Object.assign(reports, { [name]: results[at] });
+        lensTimes[name] = cost?.ms ?? 0;
+        lensStats[name] = cost === undefined ? NO_COST : shareCost(cost);
+      }
+      return Promise.resolve();
+    });
+  }
+  return { reports, lensTimes, buildStats, lensStats, lensesStats: costSince(buildStats, costOf(work.world())) };
 }
 
 /** Build and analyse the graph of the tree at `root`, its member rows split by `rulings`. */

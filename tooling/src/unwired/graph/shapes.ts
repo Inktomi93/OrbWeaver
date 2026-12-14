@@ -50,6 +50,7 @@ import { functionsPass } from "./functions.ts";
 import { DRIZZLE_PACKAGE, ZOD_PACKAGE } from "./library-names.ts";
 import type { PortsCensus } from "./ports.ts";
 import { portsPass } from "./ports.ts";
+import { allOf, symbolsAtOf } from "./resolve.ts";
 import type { LensVisitor } from "./walk.ts";
 import { LensWalk, walkVisitors } from "./walk.ts";
 
@@ -283,9 +284,9 @@ function walkedAlone(world: NativeWorld): ShapeNodes {
   return visitor.done();
 }
 
-function declared(world: NativeWorld, { named }: ShapeNodes): readonly Declared[] {
+function* declared(world: NativeWorld, { named }: ShapeNodes): APIRequestGenerator<readonly Declared[]> {
   const asked = named.flatMap(operatorNames);
-  const answers = world.batch(asked.map((typeName) => isInferring(world, typeName)));
+  const answers = yield* allOf(asked.map((typeName) => isInferring(world, typeName)));
   const inferring = new Set(asked.filter((_, at) => answers[at] === true));
   return named.map((node) => ({ node, site: world.siteOf(node.name), line: lineOf(node.name), form: formOf(node, (typeName) => inferring.has(typeName)) }));
 }
@@ -398,9 +399,9 @@ const bodyWords = (node: Named): ReadonlySet<string> => BODY_WORDS.getOrInsertCo
 // One declaration naming the other derives from it, not a second home.
 const linked = (a: Declared, b: Declared): boolean => bodyWords(a.node).has(nameOf(b.node)) || bodyWords(b.node).has(nameOf(a.node));
 
-function restated(world: NativeWorld, types: readonly Declared[]): readonly Pair[] {
+function* restated(world: NativeWorld, types: readonly Declared[]): APIRequestGenerator<readonly Pair[]> {
   const homes = types.filter((type) => type.form === "literal" || type.form === "inferred");
-  const shapes = world.batch(homes.map(({ node }) => shapeOf(world, node)));
+  const shapes = yield* allOf(homes.map(({ node }) => shapeOf(world, node)));
   const groups = new Map<string, { readonly declared: Declared; readonly shape: Shape }[]>();
   for (const [index, shape] of shapes.entries()) {
     const home = homes[index];
@@ -419,7 +420,7 @@ function restated(world: NativeWorld, types: readonly Declared[]): readonly Pair
     ),
   );
   const { checker } = world;
-  const equal = world.batch(
+  const equal = yield* allOf(
     candidates.map(function* ({ a, b }) {
       return (yield* checker.isTypeAssignableTo.gen(a.shape.type, b.shape.type)) && (yield* checker.isTypeAssignableTo.gen(b.shape.type, a.shape.type));
     }),
@@ -463,15 +464,18 @@ function* exportedByModule(world: NativeWorld, node: Named): APIRequestGenerator
 
 // A synonym's target: its file, or `external` for a library type. A library type has no home in the tree, so an alias
 // its own file keeps private is a local spelling of it, not a second home; an exported one gives the tree a second name.
-function synonyms(world: NativeWorld, types: readonly Declared[]): readonly UnwiredShape[] {
+function* synonyms(world: NativeWorld, types: readonly Declared[]): APIRequestGenerator<readonly UnwiredShape[]> {
   const aliases = types.filter(isSynonym);
-  const targets = world.symbolsAt(aliases.map(({ node }) => node.type.typeName));
+  const targets = yield* symbolsAtOf(
+    world,
+    aliases.map(({ node }) => node.type.typeName),
+  );
   const external = aliases.map((_, index) => {
     const handle = targets[index]?.declarations[0];
     return handle !== undefined && world.fileOf(handle) === null;
   });
   const local = aliases.filter((_, index) => external[index] === true);
-  const answers = world.batch(local.map(({ node }) => exportedByModule(world, node)));
+  const answers = yield* allOf(local.map(({ node }) => exportedByModule(world, node)));
   const localExported = new Map(local.map((alias, index) => [alias, answers[index]] as const));
   return aliases.flatMap((alias, index): UnwiredShape[] => {
     const { node, site, line } = alias;
@@ -517,8 +521,8 @@ function* hopsOf(world: NativeWorld, specifier: ExportSpecifier): APIRequestGene
   return { hops, target: symbol?.name ?? "" };
 }
 
-function reexports(world: NativeWorld, { specifiers }: ShapeNodes): readonly UnwiredShape[] {
-  const walked = world.batch(specifiers.map((specifier) => hopsOf(world, specifier)));
+function* reexports(world: NativeWorld, { specifiers }: ShapeNodes): APIRequestGenerator<readonly UnwiredShape[]> {
+  const walked = yield* allOf(specifiers.map((specifier) => hopsOf(world, specifier)));
   return specifiers.flatMap((specifier, index): UnwiredShape[] => {
     const walk = walked[index];
     if (walk === undefined) {
@@ -567,7 +571,7 @@ function baseIdentifier(entry: Node): readonly Identifier[] {
   return name === undefined ? [] : [name];
 }
 
-function opParams(world: NativeWorld, types: readonly Declared[], nodes: ShapeNodes): ReadonlySet<string> {
+function* opParams(world: NativeWorld, types: readonly Declared[], nodes: ShapeNodes): APIRequestGenerator<ReadonlySet<string>> {
   const ops = new Map<string, readonly Identifier[]>(
     nodes.ops.map(({ file, node }) => [
       `${file}:${node.name.text}`,
@@ -576,7 +580,10 @@ function opParams(world: NativeWorld, types: readonly Declared[], nodes: ShapeNo
   );
   const opNames = new Set(nodes.ops.map(({ node }) => node.name.text));
   const readers = nodes.domainReads.filter(({ name }) => opNames.has(name.text));
-  const symbols = world.symbolsAt(readers.map(({ name }) => name));
+  const symbols = yield* symbolsAtOf(
+    world,
+    readers.map(({ name }) => name),
+  );
   const domainsOf = new Map<string, Set<string>>();
   for (const [at, reader] of readers.entries()) {
     const key = keyOfSymbol(world, symbols[at]);
@@ -585,7 +592,7 @@ function opParams(world: NativeWorld, types: readonly Declared[], nodes: ShapeNo
     }
   }
   const named = [...domainsOf].filter(([, domains]) => domains.size >= OP_READERS).flatMap(([key]) => ops.get(key) ?? []);
-  const credited = new Set(world.symbolsAt(named).flatMap((symbol) => keyOfSymbol(world, symbol) ?? []));
+  const credited = new Set((yield* symbolsAtOf(world, named)).flatMap((symbol) => keyOfSymbol(world, symbol) ?? []));
   const declarations = new Map<string, Named>(types.map(({ node, site }) => [`${site.file}:${node.name.text}`, node]));
   for (let pending = [...credited]; pending.length > 0; ) {
     const bases = pending.flatMap((key) => {
@@ -594,7 +601,7 @@ function opParams(world: NativeWorld, types: readonly Declared[], nodes: ShapeNo
         ? (node.heritageClauses ?? []).flatMap((clause) => [...clause.types].flatMap(baseIdentifier))
         : [];
     });
-    pending = [...new Set(world.symbolsAt(bases).flatMap((symbol) => keyOfSymbol(world, symbol) ?? []))].filter((key) => !credited.has(key));
+    pending = [...new Set((yield* symbolsAtOf(world, bases)).flatMap((symbol) => keyOfSymbol(world, symbol) ?? []))].filter((key) => !credited.has(key));
     for (const key of pending) {
       credited.add(key);
     }
@@ -654,15 +661,15 @@ function bucket(
 
 /** Second homes, synonyms, re-export chains, the contracts function census and the compose-edge census over the session's
  *  merged program. */
-export function shapesPass(world: NativeWorld, options: ShapesOptions, walked: ShapeNodes | null = null): ShapesReport {
+export function* shapesPass(world: NativeWorld, options: ShapesOptions, walked: ShapeNodes | null = null): APIRequestGenerator<ShapesReport> {
   const nodes = walked ?? walkedAlone(world);
-  const types = declared(world, nodes);
-  const pairs = restated(world, types);
-  const credited = opParams(world, types, nodes);
-  const findings = [...pairs.map((pair) => restatement(pair, credited)), ...synonyms(world, types), ...reexports(world, nodes)];
+  const types = yield* declared(world, nodes);
+  const pairs = yield* restated(world, types);
+  const credited = yield* opParams(world, types, nodes);
+  const findings = [...pairs.map((pair) => restatement(pair, credited)), ...(yield* synonyms(world, types)), ...(yield* reexports(world, nodes))];
   const sides = new Map(pairs.map((pair) => [pair.key, sidesOf(pair)] as const));
-  const census = functionsPass(world);
-  const edges = composeEdgesPass(world);
+  const census = yield* functionsPass(world);
+  const edges = yield* composeEdgesPass(world);
   const leaving = new Set(census.functions.filter(({ home }) => home !== "contracts" && home !== "unread").map(({ row }) => row));
   const ports = portsPass(census.types, edges.edges, leaving);
   return {
@@ -676,7 +683,7 @@ export function shapesPass(world: NativeWorld, options: ShapesOptions, walked: S
     ports: ports.rows,
     portPlan: ports.plan,
     opParamsCredits: credited.size,
-    backEdges: backEdgesPass(world),
+    backEdges: yield* backEdgesPass(world),
     limits: SHAPE_LIMITS,
   };
 }

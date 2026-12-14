@@ -16,10 +16,11 @@
 // - A drizzle `sql` template writes the columns its INSERT column list and SET lists name (raw-sql.ts).
 // - A product reader is a product file or snap (state.ts `productReader`, D357).
 
+import type { APIRequestGenerator } from "@typescript/native/sync";
 import { DB_SCHEMA_HOMES } from "../../floor/shared-facts/source-globs.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { SendDestination } from "../boundaries.ts";
-import { schemaTables } from "../drizzle-rows.ts";
+import { schemaTablesOf } from "../drizzle-rows.ts";
 import type { DeliberateMark, LedgerSplit, ScanLedger } from "../ledger.ts";
 import { splitScan } from "../ledger.ts";
 import type { NativeWorld, PropertyName } from "../native.ts";
@@ -100,8 +101,8 @@ interface Column {
 }
 
 // Each column's declaration is its property assignment in the table definition, keyed as the graph keys it.
-function columnsOf(world: NativeWorld): readonly Column[] {
-  return schemaTables(world).flatMap(({ binding, columns, primaryKeys }) =>
+function* columnsOf(world: NativeWorld): APIRequestGenerator<readonly Column[]> {
+  return (yield* schemaTablesOf(world)).flatMap(({ binding, columns, primaryKeys }) =>
     columns.map((name): Column => {
       const { file } = world.siteOf(name);
       const { parent } = name;
@@ -144,13 +145,13 @@ function lineAt(world: NativeWorld, file: string, at: number): number {
 }
 
 /** The column query over a built graph and its world. */
-export function columnsPass(graph: Graph, world: NativeWorld, options: ColumnsOptions): ColumnsReport {
+export function* columnsPass(graph: Graph, world: NativeWorld, options: ColumnsOptions): APIRequestGenerator<ColumnsReport> {
   const roles = settleRoles(graph, undefined, undefined, true);
   const located = ({ file, at }: RoleSite): string => `${file}:${String(lineAt(world, file, at))}`;
   const counts: ColumnCount[] = [];
   const findings: UnwiredColumn[] = [];
   const primaryKeys: UnwiredColumn[] = [];
-  const columns = columnsOf(world);
+  const columns = yield* columnsOf(world);
   for (const column of columns) {
     // the schema file's own sites declare the column (BuildSession.declaringHomes), and tally nothing for it here
     const sites = (graph.facts.roleSites.get(column.decl) ?? []).filter(

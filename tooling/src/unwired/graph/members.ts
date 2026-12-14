@@ -30,6 +30,7 @@ import type { DeclKey } from "./decl-key.ts";
 import { declaredNameOf } from "./declared.ts";
 import type { JudgedMembers, MemberRow } from "./judge.ts";
 import { declaredMembers } from "./judge.ts";
+import { allOf } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { GraphFacts } from "./state.ts";
 import { productReader } from "./state.ts";
@@ -107,9 +108,9 @@ const neverCallable = (type: Node | undefined): boolean =>
 
 // Whether each declaration is callable: a method by its kind, a property or getter by whether its non-nullable type
 // has a call signature. A schema key, an enum member or a setter holds no callable.
-function callables(world: NativeWorld, decls: readonly DeclKey[]): readonly boolean[] {
+function* callables(world: NativeWorld, decls: readonly DeclKey[]): APIRequestGenerator<readonly boolean[]> {
   const { checker } = world;
-  return world.batch(
+  return yield* allOf(
     decls.map(function* (decl): APIRequestGenerator<boolean> {
       const declaration = declaredNameOf(world, decl)?.parent;
       if (declaration === undefined || !(isCallableKind(declaration) || isTypedHolder(declaration))) {
@@ -128,9 +129,9 @@ function callables(world: NativeWorld, decls: readonly DeclKey[]): readonly bool
 }
 
 /** The member scan of a graph session's judged member rows: the rows of callable members, each with its scan kind. */
-export function memberScanOf(world: NativeWorld, facts: GraphFacts, members: JudgedMembers): MemberScanReport {
+export function* memberScanOf(world: NativeWorld, facts: GraphFacts, members: JudgedMembers): APIRequestGenerator<MemberScanReport> {
   const declared = declaredMembers(facts).filter(({ file }) => isProduction(file));
-  const callable = callables(
+  const callable = yield* callables(
     world,
     declared.map(({ decl }) => decl),
   );

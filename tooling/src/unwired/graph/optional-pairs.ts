@@ -76,7 +76,8 @@ import { isProduction as isAppSource } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { nodeAt } from "./declared.ts";
-import { Resolver } from "./resolve.ts";
+import type { Resolver } from "./resolve.ts";
+import { allOf, contextualTypesOf, symbolsAtOf, typesAtOf } from "./resolve.ts";
 import type { GraphFacts } from "./state.ts";
 import { testSource } from "./state.ts";
 import type { LensVisitor } from "./walk.ts";
@@ -386,10 +387,10 @@ const writeSites = (scope: Scope, keys: readonly DeclKey[], plugin: ReadonlyMap<
 
 // The member each key of a plugin construction writes: the graph walks only knip's project files, so a bundle's
 // literals are read here, each key placed by the resolver in one batch.
-function pluginWrites(scope: Scope, resolver: Resolver, containers: readonly Container[]): ReadonlyMap<DeclKey, readonly Site[]> {
+function* pluginWrites(scope: Scope, resolver: Resolver, containers: readonly Container[]): APIRequestGenerator<ReadonlyMap<DeclKey, readonly Site[]>> {
   const { world } = scope;
   const named = containers.flatMap((literal) => namesOf(literal));
-  const placed = resolver.keys(named.map(({ node }) => ({ node })));
+  const placed = yield* resolver.keysOf(named.map(({ node }) => ({ node })));
   const out = new Map<DeclKey, Site[]>();
   for (const [at, { node }] of named.entries()) {
     const resolution = placed[at];
@@ -525,20 +526,20 @@ function contextFree(container: Container): boolean {
 
 // Every construction's contextual type, its arms and their identities, then each optional key it writes: one batch per
 // step across every construction, never a round trip per literal.
-function contextWrites(scope: Scope, resolver: Resolver, every: readonly Container[]): Contexts {
+function* contextWrites(scope: Scope, resolver: Resolver, every: readonly Container[]): APIRequestGenerator<Contexts> {
   const { world } = scope;
   // a construction with no contextual type writes into no context, so it is never asked about
   const containers = every.filter((container) => !contextFree(container));
-  const contextual = world.contextualTypes(containers);
-  const arms = world.batch(
+  const contextual = yield* contextualTypesOf(world, containers);
+  const arms = yield* allOf(
     contextual.map(function* (type): APIRequestGenerator<readonly Type[]> {
       return type === undefined ? [] : yield* constituents(yield* world.checker.getNonNullableType.gen(type));
     }),
   );
   const types = new Map(arms.flat().map((type) => [type.id, type]));
-  const described = world.batch([...types.values()].map((type) => contextIdentity(scope, type)));
+  const described = yield* allOf([...types.values()].map((type) => contextIdentity(scope, type)));
   const identities = new Map([...types.keys()].map((id, at) => [id, described[at]]));
-  const keyed = tableColumns(
+  const keyed = yield* tableColumns(
     world,
     [...types.values()].filter((_, at) => described[at] !== undefined),
   );
@@ -560,8 +561,8 @@ function contextWrites(scope: Scope, resolver: Resolver, every: readonly Contain
       }
     }
   }
-  const writes = world.batch(requests).filter((entry) => entry !== undefined);
-  const keys = resolver.declarations(writes.map(({ prop }) => prop));
+  const writes = (yield* allOf(requests)).filter((entry) => entry !== undefined);
+  const keys = yield* resolver.declarationsOf(writes.map(({ prop }) => prop));
   return {
     identities: new Map([...identities.values()].flatMap((context) => (context === undefined ? [] : [[context.id, context]]))),
     writes: writes.map((entry, at) => ({ ...entry, keys: keys[at] ?? [] })),
@@ -575,9 +576,9 @@ function contextWrites(scope: Scope, resolver: Resolver, every: readonly Contain
 // A Drizzle insert value or set source is mapped over `keyof $inferInsert`, every column, so any column subset is a valid
 // write. The checker's row tie names the table, as an instantiated mapped type's keys are already literals; a field
 // beside the columns, as in an intersection with a row, still pairs.
-function tableColumns(world: NativeWorld, types: readonly Type[]): ReadonlyMap<string, ReadonlySet<string>> {
+function* tableColumns(world: NativeWorld, types: readonly Type[]): APIRequestGenerator<ReadonlyMap<string, ReadonlySet<string>>> {
   rowTables(world);
-  const tied = world.batch(types.map((type) => rowTablesOf(world, type)));
+  const tied = yield* allOf(types.map((type) => rowTablesOf(world, type)));
   return new Map(
     types.flatMap((type, at) => {
       const columns = (tied[at] ?? []).flatMap((table) => [...table.columns.keys()]);
@@ -669,17 +670,26 @@ interface Reader {
 
 // What each read value reads: `receiver.member` by the receiver's declaration and the member's, a destructured binding
 // by its pattern and the members of the pattern's type with its key's name. Each step is one batch over every value.
-function readersOf(scope: Scope, resolver: Resolver, values: readonly Node[]): ReadonlyMap<Node, Reader> {
+function* readersOf(scope: Scope, resolver: Resolver, values: readonly Node[]): APIRequestGenerator<ReadonlyMap<Node, Reader>> {
   const { world } = scope;
   const readers = new Map<Node, Reader>();
   const accesses = values.flatMap((node) => (isPropertyAccessExpression(node) && isIdentifier(node.expression) ? [node] : []));
-  const receivers = world.symbolsAt(accesses.map(({ expression }) => expression));
-  const members = world.symbolsAt(accesses.map(({ name }) => name));
-  const receiverTypes = world.typesAt(accesses.map(({ expression }) => expression));
-  const memberKeys = resolver.declarations(members);
+  const receivers = yield* symbolsAtOf(
+    world,
+    accesses.map(({ expression }) => expression),
+  );
+  const members = yield* symbolsAtOf(
+    world,
+    accesses.map(({ name }) => name),
+  );
+  const receiverTypes = yield* typesAtOf(
+    world,
+    accesses.map(({ expression }) => expression),
+  );
+  const memberKeys = yield* resolver.declarationsOf(members);
   const names = values.filter(isIdentifier);
-  const bound = world.symbolsAt(names);
-  const bindings = world.batch(
+  const bound = yield* symbolsAtOf(world, names);
+  const bindings = yield* allOf(
     bound.map(function* (symbol): APIRequestGenerator<Node | undefined> {
       const handle = symbol?.declarations[0];
       return handle === undefined ? undefined : yield* handle.resolve.gen();
@@ -691,9 +701,14 @@ function readersOf(scope: Scope, resolver: Resolver, values: readonly Node[]): R
       binding !== undefined && isBindingElement(binding) && isObjectBindingPattern(binding.parent) ? (binding.propertyName ?? binding.name) : undefined;
     return binding === undefined || key === undefined ? [] : [{ name, pattern: binding.parent, key }];
   });
-  const owners = world.typesAt(patterns.map(({ pattern }) => pattern));
-  const namedKeys = resolver.keys(patterns.map(({ key }) => ({ node: key }))).map((resolution) => (resolution?.outcome === "members" ? resolution.decls : []));
-  const contexts = world.batch([...receiverTypes, ...owners].map((type) => contextIdentity(scope, type)));
+  const owners = yield* typesAtOf(
+    world,
+    patterns.map(({ pattern }) => pattern),
+  );
+  const namedKeys = (yield* resolver.keysOf(patterns.map(({ key }) => ({ node: key })))).map((resolution) =>
+    resolution?.outcome === "members" ? resolution.decls : [],
+  );
+  const contexts = yield* allOf([...receiverTypes, ...owners].map((type) => contextIdentity(scope, type)));
   for (const [at, access] of accesses.entries()) {
     const receiver = receivers[at];
     const key = receiver === undefined ? undefined : declarationKeys(receiver)[0];
@@ -707,8 +722,8 @@ function readersOf(scope: Scope, resolver: Resolver, values: readonly Node[]): R
   return readers;
 }
 
-function readerEvidence(scope: Scope, resolver: Resolver, groups: readonly ReadGroup[]): readonly ReaderEvidence[] {
-  const readers = readersOf(scope, resolver, [...new Set(groups.flatMap((group) => group.values))]);
+function* readerEvidence(scope: Scope, resolver: Resolver, groups: readonly ReadGroup[]): APIRequestGenerator<readonly ReaderEvidence[]> {
+  const readers = yield* readersOf(scope, resolver, [...new Set(groups.flatMap((group) => group.values))]);
   return groups.flatMap(({ kind, node, values }) =>
     values.flatMap((name, at) => {
       const left = readers.get(name);
@@ -867,13 +882,12 @@ export const OPTIONAL_PAIRS_WALK = new LensWalk((): LensVisitor<PairSyntax> => {
 });
 
 /** The optional-pair inventory of a built graph over the merged program it was built from. */
-export function optionalPairsOf(
+export function* optionalPairsOf(
   facts: GraphFacts,
   world: NativeWorld,
-  { plugins, syntax }: { readonly plugins: PluginSources; readonly syntax: PairSyntax },
-): OptionalInventory {
+  { plugins, syntax, resolver }: { readonly plugins: PluginSources; readonly syntax: PairSyntax; readonly resolver: Resolver },
+): APIRequestGenerator<OptionalInventory> {
   const scope: Scope = { facts, world, plugins };
-  const resolver = new Resolver(world);
   const containers: Container[] = [];
   const pluginContainers: Container[] = [];
   const groups: ReadGroup[] = [];
@@ -888,12 +902,12 @@ export function optionalPairsOf(
     }
   }
   const readers = new Map<DeclKey, ReaderEvidence[]>();
-  for (const reader of readerEvidence(scope, resolver, groups)) {
+  for (const reader of yield* readerEvidence(scope, resolver, groups)) {
     for (const key of [...reader.left, ...reader.right]) {
       readers.getOrInsert(key, []).push(reader);
     }
   }
-  const plugin = pluginWrites(scope, resolver, pluginContainers);
+  const plugin = yield* pluginWrites(scope, resolver, pluginContainers);
   const output = new OptionalEvidence();
   for (const [owner, fields] of declaredFields(scope)) {
     const observed = fields.flatMap((field) => {
@@ -902,6 +916,6 @@ export function optionalPairsOf(
     });
     alternatives(observed, readers, { id: `declaration:${owner}` }, output);
   }
-  contextualAlternatives(scope, contextWrites(scope, resolver, containers), readers, output);
+  contextualAlternatives(scope, yield* contextWrites(scope, resolver, containers), readers, output);
   return output.inventory();
 }
