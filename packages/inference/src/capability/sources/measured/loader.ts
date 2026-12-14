@@ -6,14 +6,20 @@
 // `google.ts` on the vendor's direct wire, `local-servers.ts` on a local server (vLLM, llama.cpp, ...).
 
 import type { CapabilityOverride } from "@orb/contracts/inference";
+import { capabilityOverrideSchema } from "@orb/contracts/inference";
+import { isPlainObject } from "@orb/kit/guards";
+import { modelKeyOf } from "#identity";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";
 import { compileRows, matchingRows } from "../rows.ts";
+import { overlayRows } from "../serving-tags.ts";
 import { measuredAnthropicRows } from "./anthropic.ts";
 import { measuredGoogleRows } from "./google.ts";
 import { measuredLiteRouterRows } from "./literouter.ts";
 import { measuredLocalServerRows } from "./local-servers.ts";
 import { measuredNanoGptRows } from "./nanogpt.ts";
 import { measuredOpenRouterRows } from "./openrouter.ts";
+
+const EVIDENCE_FIELD = "evidence";
 
 const MEASURED: readonly CompiledRow[] = [
   ...compileRows("measured/anthropic.ts", measuredAnthropicRows),
@@ -24,7 +30,25 @@ const MEASURED: readonly CompiledRow[] = [
   ...compileRows("measured/local-servers.ts", measuredLocalServerRows),
 ];
 
-/** Every dated measurement that matches this (model × route), in file order. Empty ⇒ nothing measured. */
+/** Every dated measurement that matches this (model × route), in file order. Empty ⇒ nothing measured. Under a serving
+ *  tag that overlays its base model, a measurement of the base states nothing about the cells the overlay changes, so
+ *  those cells leave every measured row and the overlay's statement holds. */
 export function measuredRows(query: RowQuery): readonly CapabilityOverride[] {
-  return matchingRows(MEASURED, query);
+  const rows = matchingRows(MEASURED, query);
+  const [overlay] = overlayRows(modelKeyOf(query.model), query.route.provider, []);
+  return overlay === undefined ? rows : rows.map((row) => capabilityOverrideSchema.parse(withoutCells(row, overlay)));
+}
+
+// `row` without each leaf `overlay` states. The cells an overlay states sit in per-cell blocks (`LEAF_GRANULARITY`), so a
+// leaf leaves alone and its siblings stay measured. A row's own evidence is never a cell.
+function withoutCells(row: Readonly<Record<string, unknown>>, overlay: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(row).flatMap(([key, measured]) => {
+      const stated = overlay[key];
+      if (stated === undefined || key === EVIDENCE_FIELD) {
+        return [[key, measured]];
+      }
+      return isPlainObject(measured) && isPlainObject(stated) ? [[key, withoutCells(measured, stated)]] : [];
+    }),
+  );
 }

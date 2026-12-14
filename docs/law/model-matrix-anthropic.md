@@ -161,6 +161,8 @@ Each row is one request shape on the direct wire. The probes ran on the cheapest
 | Structured + forced tool | 200; the reply is the `tool_use` | PROBE Haiku 5.5 | the structured planner carries the choice | MATCH |
 | All three: strict tool + forced `any` + format + adaptive | 200; the reply is the `tool_use` | PROBE Haiku 5.5 | no conflict row | MATCH |
 | Structured + prefill | 400; on 4.6 and later the prefill alone is refused | PROBE Haiku 5.5; DOCS | `nativeFormatRefusedByPrefill: true` (`DEFAULTED_ROUTE_FEATURES` in `features.ts`) | MATCH |
+| Structured + prefill, OpenRouter chat route | 400 relayed from Anthropic: `When using output format, pre-filling the assistant response is not supported.` | PROBE Haiku 4.5 pinned to the Anthropic upstream | `turns.formatRefusedWithPrefill` on the Claude family row in `packages/inference/src/capability/sources/curated/anthropic.ts` | MATCH |
+| Forced tool + thinking budget, or prefill + thinking budget, OpenRouter chat route | 200 for both; the reply carries no reasoning | PROBE Haiku 4.5 pinned to the Anthropic upstream | no conflict row: the route states neither refusal | MATCH |
 | Prefill + thinking, 4.5 and earlier | refused | DOCS \[/build-with-claude/thinking] | `prefillRefusedWhileThinking: true` (`DEFAULTED_ROUTE_FEATURES` in `features.ts`) | MATCH |
 | `disabled` + effort `xhigh` or `max` | 400 `output_config.effort 'xhigh' is not supported when thinking is disabled on this model.` | PROBE Haiku 5.5; DOCS for Opus 5 | an off turn sends no effort (`packages/inference/src/plan/reasoning.ts`) | MATCH |
 | `between_tools` + effort above high | 400 | curated cite at `anthropicRows.evidence` in `anthropic.ts` | an off turn sends no effort | MATCH |

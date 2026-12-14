@@ -257,6 +257,8 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
     promptCacheDefaultEnabled: NONE,
     cacheMarkersBillPayAsYouGo: NONE,
     clearAt: NONE,
+    // The model's own refusal; a server the user declares states it as the route feature `nativeFormatRefusedByPrefill`.
+    formatRefusedWithPrefill: NONE,
   },
 };
 

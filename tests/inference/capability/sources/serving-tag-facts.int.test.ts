@@ -4,6 +4,7 @@
 // come from the shipped rows alone.
 // @subject packages/inference/src/capability/sources/serving-tags.ts
 // @subject packages/inference/src/capability/sources/rows.ts
+// @subject packages/inference/src/capability/sources/measured/loader.ts
 
 import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
 import { LITEROUTER_PROVIDER_ID, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
@@ -64,6 +65,54 @@ test("a NanoGPT thinking id reads the base model's facts and thinks without bein
   expect(claudeRefusals(base.generation)).toEqual({ exclusive: [["temperature", "topP"]], offOnly: [] });
   // The control: the base model thinks only when a turn asks.
   expect([tagged.generation.reasoning.defaultEnabled, base.generation.reasoning.defaultEnabled]).toEqual([true, false]);
+});
+
+test("a NanoGPT tag that carries a parameter is read by its head, and the parameter decides what it states", async () => {
+  const model = "anthropic/claude-sonnet-4.5";
+  const tags = ["reasoning-effort/high", "reasoning-effort/none", "thinking:8192", "online/exa-deep"];
+  const folds = await Promise.all([model, ...tags.map((tag) => `${model}:${tag}`)].map(async (id) => foldedOn(NANOGPT, id)));
+  const [base, ...tagged] = folds;
+  if (base === undefined) {
+    throw new Error("the base model folded nothing");
+  }
+  // Each reads the base model's own facts, and none is named unknown.
+  expect(tagged.map(({ generation }) => claudeRefusals(generation))).toEqual(tags.map(() => claudeRefusals(base.generation)));
+  expect(tagged.flatMap(({ unknownTags }) => unknownTags)).toEqual([]);
+  expect(tagged.map(({ generation }) => [generation.reasoning.defaultEffort, generation.reasoning.defaultEnabled])).toEqual([
+    ["high", base.generation.reasoning.defaultEnabled],
+    [base.generation.reasoning.defaultEffort, false],
+    [base.generation.reasoning.defaultEffort, true],
+    [base.generation.reasoning.defaultEffort, base.generation.reasoning.defaultEnabled],
+  ]);
+  // The control: the base model states neither default the tags change.
+  expect([base.generation.reasoning.defaultEffort, base.generation.reasoning.defaultEnabled]).not.toContain("high");
+});
+
+test("a NanoGPT effort tag of none turns off reasoning a model starts by default", async () => {
+  const [base, tagged] = await Promise.all([
+    foldedOn(NANOGPT, "anthropic/claude-sonnet-5.5"),
+    foldedOn(NANOGPT, "anthropic/claude-sonnet-5.5:reasoning-effort/none"),
+  ]);
+  // The base model reasons by default, so the tag's default is its own statement.
+  expect([base.generation.reasoning.defaultEnabled, tagged.generation.reasoning.defaultEnabled]).toEqual([true, false]);
+});
+
+test("under a NanoGPT thinking tag the measured reasoning facts the overlay does not state still hold", async () => {
+  // Kimi K2.7 Code's measured rows state its replay and that it always reasons; the overlay states only the switch.
+  const [base, tagged] = await Promise.all([foldedOn(NANOGPT, "moonshotai/kimi-k2.7-code"), foldedOn(NANOGPT, "moonshotai/kimi-k2.7-code:thinking")]);
+  const measured = ({ reasoning }: GenerationCapability): unknown => ({ replay: reasoning.replay, mandatory: reasoning.mandatory });
+  expect(measured(tagged.generation)).toEqual({ replay: "text", mandatory: true });
+  expect(measured(base.generation)).toEqual(measured(tagged.generation));
+  // The control: the overlay's own cell holds, which the base model does not state.
+  expect([base.generation.reasoning.defaultEnabled, tagged.generation.reasoning.defaultEnabled]).toEqual([undefined, true]);
+});
+
+test("a NanoGPT parameter its head does not take, or a provider tag, reads none of the base model's facts", async () => {
+  // The law lists no provider names, so `:<provider>` cannot be told from any other word.
+  for (const tag of ["reasoning-effort/turbo", "thinking:deep", "deepinfra"]) {
+    const tagged = await foldedOn(NANOGPT, `anthropic/claude-sonnet-4.5:${tag}`);
+    expect({ refusals: claudeRefusals(tagged.generation), tags: tagged.unknownTags }).toEqual({ refusals: { exclusive: [], offOnly: [] }, tags: [tag] });
+  }
 });
 
 test("a LiteRouter budget variant runs at its budget, never past the model's native window", async () => {

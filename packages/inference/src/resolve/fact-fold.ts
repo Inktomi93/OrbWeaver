@@ -49,6 +49,7 @@ import {
   applyServerToolChoice,
   clampToServedWindow,
   clampToTrainedWindow,
+  curatedFamilySamplers,
   curatedPricing,
   curatedRows,
   explainOf,
@@ -111,8 +112,9 @@ function withinCurated(statement: AdvertisedStatement | undefined, { model, rout
     return statement;
   }
   const curated = curatedRows({ model, route });
+  const family = curatedFamilySamplers({ model, route });
   const bound = (patch: GenerationPatch): GenerationPatch =>
-    patch.sampling === undefined ? patch : { ...patch, sampling: samplingWithinCurated(patch.sampling, curated) };
+    patch.sampling === undefined ? patch : { ...patch, sampling: samplingWithinCurated(patch.sampling, curated, family) };
   return {
     ...statement,
     patch: bound(statement.patch),
