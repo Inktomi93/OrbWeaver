@@ -1279,3 +1279,50 @@ test("a pair only a recursive alias's deeper level makes still flows", { timeout
   // Two.two reaches SlotTwo.two, which readTwo reads, only through Swap<Two, One>; nothing reads SlotOne.one
   expect(bucketsIn(scan)).toEqual(["member-write-only One.one", "member-write-only SlotOne.one"]);
 });
+
+// A generic interface that holds a larger instance of itself (`Shape<T> { kid: Shape<{ inner: T }> }`) has a new type at
+// every level, so a deep member walk keyed by type never ends: it stops where an instance on its path is made of the
+// same declarations as one above it.
+test("a deep member walk over a recursive generic interface ends", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...libraryModule(["export declare function send(value: object): void;"]),
+    ...source([
+      'import { send } from "lib";',
+      "export interface Shape<T> { readonly kid: Shape<{ readonly inner: T }>; readonly value: T }",
+      "export interface Leaf { readonly id: string }",
+      "export declare function make<T>(value: T): Shape<T>;",
+      'export const sent = (): void => send(make<Leaf>({ id: "a" }));',
+    ]),
+  });
+  expect(bucketsIn(scan)).toEqual([
+    "member-sent-only Shape.kid",
+    "member-sent-only Shape.kid.inner",
+    "member-sent-only Shape.value",
+    "member-sent-only Leaf.id",
+  ]);
+});
+
+// Two instances of one generic made of the same declarations side by side are no recursion: a deep walk goes into both,
+// so each one's own argument is reached.
+test("a deep member walk reaches each sibling instance of one generic", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...libraryModule(["export declare function send(value: object): void;"]),
+    ...source([
+      'import { send } from "lib";',
+      "export interface Page<T> { readonly items: readonly { readonly value: T }[] }",
+      "export interface User { readonly name: string }",
+      "export interface Post { readonly title: string }",
+      "export interface Root { readonly users: Page<User>; readonly posts: Page<Post> }",
+      "export declare const root: Root;",
+      "export const sent = (): void => send(root);",
+    ]),
+  });
+  expect(bucketsIn(scan)).toEqual([
+    "member-sent-only Page.items",
+    "member-sent-only Page.items.value",
+    "member-sent-only User.name",
+    "member-sent-only Post.title",
+    "member-sent-only Root.users",
+    "member-sent-only Root.posts",
+  ]);
+});

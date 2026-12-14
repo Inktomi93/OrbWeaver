@@ -313,6 +313,31 @@ function* aliasOf(type: Type): APIRequestGenerator<string | null> {
   return `${declarationKeys(alias).join(",")}<${shapes.join(";")}>`;
 }
 
+// A generic instantiation by declarations, as aliasOf keys an alias's: an alias instance, a reference to a generic
+// interface or class with its arguments' shapes, or a union or intersection of them; null for a type no generic
+// declaration instantiates, whose id names it across the walk.
+function* instanceShape(checker: Checker, type: Type): APIRequestGenerator<string | null> {
+  const alias = yield* aliasOf(type);
+  if (alias !== null) {
+    return alias;
+  }
+  if (type.isUnionType() || type.isIntersectionType()) {
+    const arms = yield* allOf((yield* type.getTypes.gen()).map((arm) => instanceShape(checker, arm)));
+    return arms.every((arm) => arm === null) ? null : `(${[...new Set(arms.map((arm) => arm ?? ""))].toSorted().join("|")})`;
+  }
+  const typeArguments = type.isTypeReference() ? yield* checker.getTypeArguments.gen(type) : [];
+  if (typeArguments.length === 0) {
+    return null;
+  }
+  const shapes = yield* allOf(typeArguments.map((argument) => argumentShape(argument)));
+  return `${yield* declarationOf(type)}<${shapes.join(";")}>`;
+}
+
+// The instances a walk is below once it enters `shape`, and whether `shape` is one it is already below.
+const withShape = (above: ReadonlySet<string>, shape: string | null | undefined): ReadonlySet<string> =>
+  shape === null || shape === undefined ? above : new Set([...above, shape]);
+const reenters = (above: ReadonlySet<string>, shape: string | null | undefined): boolean => shape !== null && shape !== undefined && above.has(shape);
+
 // An alias argument by the declarations it is made of: a union's or an intersection's arms each by theirs, sorted, so the
 // key ranges over the program's declarations and a recursion that keeps wrapping its argument repeats a key.
 function* argumentShape(type: Type): APIRequestGenerator<string> {
@@ -1081,16 +1106,30 @@ export class Flows {
     if (known !== undefined) {
       return known;
     }
+    const { checker } = this.#state.world;
     const found = new Set<DeclKey>();
     const seen = new Set<number>([start.id]);
-    let level: readonly Type[] = [start];
+    // each type carries the generic instantiations above it on its path (instanceShape): a recursive generic holds a
+    // larger instance of itself at every level (`Node<T> { next: Node<Box<T>> }`), so no type id repeats, and the path
+    // stops where an instance is made of the same declarations as one above it, as the flow walk's alias stop does
+    let level: readonly { readonly type: Type; readonly above: ReadonlySet<string> }[] = [{ type: start, above: NO_ALIASES }];
     while (level.length > 0) {
-      const next: Type[] = [];
-      for (const type of (yield* this.#deepLevelOf(level, reach, found)).filter((candidate) => !(isPrimitive(candidate) || seen.has(candidate.id)))) {
-        seen.add(type.id);
-        const cached = this.#deep.get(deepKey(type, reach));
+      const shapes = yield* allOf(level.map(({ type }) => instanceShape(checker, type)));
+      const reached = yield* allOf(level.map(({ type }) => this.#deepLevelOf([type], reach, found)));
+      const candidates = level.flatMap(({ above }, at) => {
+        const below = withShape(above, shapes[at]);
+        return (reached[at] ?? []).filter((type) => !(isPrimitive(type) || seen.has(type.id))).map((type) => ({ type, above: below }));
+      });
+      const own = yield* allOf(candidates.map(({ type }) => instanceShape(checker, type)));
+      const next: { readonly type: Type; readonly above: ReadonlySet<string> }[] = [];
+      for (const [at, candidate] of candidates.entries()) {
+        if (seen.has(candidate.type.id) || reenters(candidate.above, own[at])) {
+          continue;
+        }
+        seen.add(candidate.type.id);
+        const cached = this.#deep.get(deepKey(candidate.type, reach));
         if (cached === undefined) {
-          next.push(type);
+          next.push(candidate);
         }
         for (const decl of cached ?? []) {
           found.add(decl);
