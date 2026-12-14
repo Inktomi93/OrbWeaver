@@ -406,16 +406,16 @@ class Analyser {
 
   // D357: a script whose output ships is the product's, so a file a product root reaches outside the product's sources,
   // a build script's import closure, reads as the product does. Product reach never enters a file under tests/
-  // (#reached), so no test or testkit file is one. A read is seen only where the build kept its role sites. A dev-bridge
+  // (#reached), so no test or testkit file is one, and the build records no read from one. A dev-bridge
   // door read credits its member too (the module header holds the ruling).
   #credits(live: ReadonlySet<GraphKey>): ReadonlyMap<DeclKey, ReadCredit> {
     const state = this.#state;
     const credits = new Map<DeclKey, ReadCredit>([...state.doorReads].map(([key, file]) => [key, { link: "door-read", file }]));
     const files = new Set(this.#graph.files.filter((file) => !productReader(file) && live.has(moduleKey(file))));
-    for (const [key, sites] of files.size === 0 ? [] : state.roleSites) {
-      const site = sites.find(({ role, file }) => READS.has(role) && files.has(file));
-      if (site !== undefined && !credits.has(key)) {
-        credits.set(key, { link: "build-read", file: site.file });
+    for (const [key, readers] of files.size === 0 ? [] : state.buildReads) {
+      const file = [...readers].find((reader) => files.has(reader));
+      if (file !== undefined && !credits.has(key)) {
+        credits.set(key, { link: "build-read", file });
       }
     }
     return credits;
@@ -967,21 +967,36 @@ function dispatchedMembers(run: ReadonlyEdges, decls: ReadonlyMap<DeclKey, DeclI
 const isClassMember = (info: DeclInfo, decls: ReadonlyMap<DeclKey, DeclInfo>): boolean =>
   isDeclKey(info.holder) && decls.get(info.holder)?.kind === SyntaxKind.ClassDeclaration;
 
+// Each key's own roles, copied for the carry; under `homeFree` a declaring home's key takes its home-free roles.
+function startingRoles(state: GraphFacts, homeFree: boolean): Map<DeclKey, MemberRoles> {
+  const roles = new Map([...state.roles].map(([key, value]) => [key, { ...value }]));
+  for (const [key, value] of homeFree ? state.homeFreeRoles : []) {
+    if (value === null) {
+      roles.delete(key);
+    } else {
+      roles.set(key, { ...value });
+    }
+  }
+  return roles;
+}
+
 /**
  * Member roles carried to a fixpoint: a read of a slot member reads the value member that filled it, a send of it sends
  * that member on, and a write of the value member fills the slot. A zod twin is a flow both ways, so its two halves end
  * with one role set. An interface member and the extended member it redeclares carry reads both ways and writes neither
  * way; a member a `satisfies` checks carries its reads to the checked member. A member a credit names is read by the product before the carry. A Drizzle column hand-off carries
  * a read of the column to the stored member, never a send. Each role a member takes here goes to `onCarry`, so the
- * `--why` record names a role no site gave.
+ * `--why` record names a role no site gave. `homeFree` settles from the declaring homes' home-free roles, as the
+ * verb those homes serve reads them.
  */
 export function settleRoles(
   graph: Graph,
   credits: ReadonlyMap<DeclKey, ReadCredit> = NO_CREDITS,
   onCarry: CarrySink = ignoreCarry,
+  homeFree = false,
 ): ReadonlyMap<DeclKey, MemberRoles> {
   const { facts: state } = graph;
-  const roles = new Map([...state.roles].map(([key, value]) => [key, { ...value }]));
+  const roles = startingRoles(state, homeFree);
   for (const [key, { link, file }] of credits) {
     carry(roles, key, { product: ["read"], other: [], write: null, outsideRead: null }, (role, product) =>
       onCarry({ to: key, role, product, link, from: null, file }),

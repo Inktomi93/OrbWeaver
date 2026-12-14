@@ -241,7 +241,7 @@ export interface LedgerSplit<Row> {
 }
 
 /** How a scan reads the ledger: the family its rows belong to, the root whose board says which items are open, and the
- *  prefixes a scoped build walked (null for the whole tree). */
+ *  prefixes a filtered run reports (null for the whole tree). */
 export interface SplitOptions<Row> {
   readonly ledger: Ledger;
   readonly scan: RowScan;
@@ -337,7 +337,7 @@ function placeRow<Row extends KeyedRow>(row: Row, entry: RowEntry | undefined, r
 
 /** Split a scan's rows by the ledger. A row's own entry decides first; with no reviewed entry, the first cover that
  *  excuses one of its sides makes it deliberate; the rest are review work.
- *  @remarks A scoped build misses every reader outside its prefixes, so it names a stale verdict only under them. */
+ *  @remarks A filtered run reports only the rows under its prefixes, so it names a stale verdict only under them. */
 export function splitRows<Row extends KeyedRow>(rows: readonly Row[], options: SplitOptions<Row>): LedgerSplit<Row> {
   const own = rowEntries(options.ledger, options.scan);
   const rules = options.ledger.filter(isCoverEntry);

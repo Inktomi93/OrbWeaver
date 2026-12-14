@@ -19,14 +19,15 @@
 //   `--from` or `--ablate`) over a tree that holds a ledger records its rows there, and every run at a commit writes its
 //   report under the state directory by commit, outside the repository, so `diff` compares two commits' runs and
 //   `review` prints what is left to judge.
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { z } from "zod";
 import { EXIT } from "../floor/cli/exit-contract.ts";
 import { describeThrown, UsageError } from "../floor/cli/run-tool.ts";
-import { runGit } from "../floor/git/git.ts";
+import { execGit, runGit } from "../floor/git/git.ts";
 import { processEnvValue } from "../floor/process/process-env.ts";
 import { COVERAGE_USAGE, runCoverage } from "./coverage.ts";
 import type { Verdict as SortVerdict } from "./field-sort.ts";
@@ -38,8 +39,10 @@ import { BUCKETS, MEMBER_BUCKETS } from "./graph/analyse.ts";
 import type { ScopeCensus } from "./graph/back-edges.ts";
 import { BACK_EDGE_BLOCKERS, EDGE_SLOPES } from "./graph/back-edges.ts";
 import { censusText, SITE_CLASSES, shapeLine, TOP_SHAPES } from "./graph/census.ts";
+import type { CodesReport } from "./graph/codes.ts";
 import type { EdgeVerdict } from "./graph/compose-edges.ts";
 import { EDGE_VERDICTS } from "./graph/compose-edges.ts";
+import type { CssBucket, CssReport } from "./graph/css.ts";
 import { CSS_BUCKETS } from "./graph/css.ts";
 import { DOM_BUCKETS } from "./graph/dom.ts";
 import type { DryRunEdit } from "./graph/edit-trial.ts";
@@ -58,8 +61,9 @@ import { DEFAULT_CONTEXT, DEFAULT_SWEEP_FILES } from "./graph/provenance.ts";
 import type { Query, QueryAnswer } from "./graph/query.ts";
 import type { ReconcileAsk } from "./graph/reconcile.ts";
 import { readCodemodKeys, readExplained } from "./graph/reconcile.ts";
-import type { GraphSessionReport } from "./graph/scan.ts";
+import type { AllReport, GraphSessionReport, LensName, LensReports, WithSession } from "./graph/scan.ts";
 import {
+  allGraph,
   censusGraph,
   codesGraph,
   columnsGraph,
@@ -67,6 +71,7 @@ import {
   cssGraph,
   domGraph,
   fieldsGraph,
+  LENSES,
   memberScanGraph,
   paramsGraph,
   proceduresGraph,
@@ -86,7 +91,7 @@ import { FileLedger } from "./graph/trial-ledger.ts";
 import { VERDICTS } from "./graph/verify.ts";
 import type { WorldsCheck } from "./graph/worlds-check.ts";
 import { checkWorldsWatched } from "./graph/worlds-check.ts";
-import type { DeliberateMark, Ledger, LedgerSplit, RecordedRow, Rejudge, RowScan } from "./ledger.ts";
+import type { DeliberateMark, Ledger, LedgerSplit, RecordedRow, Rejudge, RowScan, Seen } from "./ledger.ts";
 import { coverOf, holdsLedger, identityOf, isCoverEntry, LEDGER_FILE, LEDGER_SCANS, readLedger, recordRun, seenAt, splitRows, writeLedger } from "./ledger.ts";
 import type { ConsumerReport, CoverRun } from "./ledger-covers.ts";
 import { excusedNothing, staleCovers } from "./ledger-covers.ts";
@@ -145,10 +150,12 @@ const GRAPH_OUT: Readonly<Record<GraphVerb, string>> = {
 // The query each query verb asks; the other graph verbs ask none.
 const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "why", "graph-users": "users", "graph-impact": "impact", "graph-reach": "reach" };
 // What a session that builds its graph takes; one that may read a dump takes `--from` too.
-const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--why=<member|Owner.member|file:line>]... [--files=<prefix>[,<prefix>]...] [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
+const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--why=<member|Owner.member|file:line>]... [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
 const GRAPH_SESSION_USAGE = `${GRAPH_BUILD_USAGE} [--from=<file>]`;
+// The prefixes a usage verb reports its rows under, from a whole-tree build.
+const FILES_USAGE = "[--files=<prefix>[,<prefix>]...]";
 const DIFF_USAGE = `pnpm unwired ${DIFF_VERB} <commit-a> <commit-b> [verb] [--root=<dir>]`;
-const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl, or a checkout the codemod ran on> [--trial-target=<the dry run's -t>]] [--coupled] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
+const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl, or a checkout the codemod ran on> [--trial-target=<the dry run's -t>]] [--coupled] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
 const DEFAULT_PORTS_OUT = "reports/unwired/port-targets.json";
 const DEFAULT_BASE = "main";
 const DEFAULT_HEAD = "HEAD";
@@ -161,12 +168,31 @@ const PORT_LIMITS: readonly string[] = [
   "A port reached only through a string-addressed registry, a JSON or scenario file, or from outside the tree is not a flow.",
 ];
 
-/** The options every scan takes: the root, the review ledger of the tree it reads and a progress log. */
+/** The options every scan takes: the root, the review ledger of the tree it reads, a progress log, and under `all` the
+ *  one build's lens reports, which the scan reads instead of building its own. */
 interface ScanOptions {
   readonly root: string;
   readonly ledger: Ledger;
   readonly log: (line: string) => void;
+  readonly shared?: SharedRun;
 }
+
+/** Under `all`: the one session's lens reports, and the ledger rows each verb's run defers to the one ledger write. */
+interface SharedRun {
+  readonly all: WithSession<AllReport>;
+  /** The tree the one build read. */
+  readonly start: RunStart;
+  readonly stamps: FamilyRows[];
+}
+
+// The lens's report from the shared run, with the session it ran under; undefined when no shared run asked for it.
+function fromShared<L extends LensName>(shared: SharedRun | undefined, name: L): WithSession<LensReports[L]> | undefined {
+  const report: LensReports[L] | undefined = shared?.all.reports[name];
+  return shared === undefined || report === undefined ? undefined : { ...report, session: shared.all.session };
+}
+
+// Under `all`, the ledger rows a verb's run hands to the one ledger write.
+const deferred = (shared: SharedRun | undefined): { readonly stamps?: FamilyRows[] } => (shared === undefined ? {} : { stamps: shared.stamps });
 
 interface Finding {
   readonly key: string;
@@ -304,31 +330,53 @@ const OUTSIDE_KIND = "outside-caller";
 
 const SCANS: Readonly<Record<ScanVerb, Scan>> = {
   // the member scan reports only callable members, so a member row it misses is not gone
-  scan: scan({ out: "reports/unwired/unwired.json", family: "members", complete: false }, ({ root, ledger, log: report }) =>
-    memberScanGraph(root, { ledger }, report),
+  scan: scan(
+    { out: "reports/unwired/unwired.json", family: "members", complete: false },
+    ({ root, ledger, log: report, shared }) => fromShared(shared, "scan") ?? memberScanGraph(root, { ledger }, report),
   ),
-  fields: scan({ out: "reports/unwired/fields.json", family: "members" }, ({ root, ledger, log: report }) => fieldsGraph(root, { ledger }, report), {
-    counts: (report) =>
-      ` stored=${String(report.unwired.filter(({ stored }) => stored.length > 0).length)} sent=${Object.entries(report.sentBy)
-        .map(([destination, count]) => `${destination}:${String(count)}`)
-        .join(",")}\n${literalLine(report.literalStage)}`,
-  }),
-  params: scan({ out: "reports/unwired/params.json", family: "params" }, ({ root, ledger, log: report }) => paramsGraph({ root, ledger }, report)),
-  unions: scan({ out: "reports/unwired/unions.json", family: "unions" }, ({ root, ledger, log: report }) => unionsGraph(root, { ledger }, report)),
-  shapes: scan({ out: "reports/unwired/shapes.json", family: "shapes" }, ({ root, ledger, log: report }) => shapesGraph({ root, ledger }, report), {
-    counts: (report) =>
-      `\nfunctions: ${report.functionsScope}, blocked ${blockerCounts(report.functions)}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}\nports: ${portCounts(report.ports)}, D367 op-params credits ${String(report.opParamsCredits)}\nback edges:\n  ${backEdgeCounts(report.backEdges)}`,
-    sidecars: (report) => ({
-      [FUNCTION_PLAN_OUT]: report.functionPlan,
-      [PORT_PLAN_OUT]: report.portPlan,
-      ...Object.fromEntries(report.backEdges.map(({ items, plan }) => [backEdgePlanOut(items), plan])),
-    }),
-  }),
-  procedures: scan({ out: "reports/unwired/procedures.json", family: "procedures" }, (options) => proceduresGraph(options, options.log), {
-    counts: outsideTable,
-    rows: (report) => report.outside.map(({ row }) => ({ key: row.key, kind: OUTSIDE_KIND })),
-  }),
-  columns: scan({ out: "reports/unwired/columns.json", family: "columns" }, ({ root, ledger, log: report }) => columnsGraph({ root, ledger }, report)),
+  fields: scan(
+    { out: "reports/unwired/fields.json", family: "members" },
+    ({ root, ledger, log: report, shared }) => fromShared(shared, "fields") ?? fieldsGraph(root, { ledger }, report),
+    {
+      counts: (report) =>
+        ` stored=${String(report.unwired.filter(({ stored }) => stored.length > 0).length)} sent=${Object.entries(report.sentBy)
+          .map(([destination, count]) => `${destination}:${String(count)}`)
+          .join(",")}\n${literalLine(report.literalStage)}`,
+    },
+  ),
+  params: scan(
+    { out: "reports/unwired/params.json", family: "params" },
+    ({ root, ledger, log: report, shared }) => fromShared(shared, "params") ?? paramsGraph({ root, ledger }, report),
+  ),
+  unions: scan(
+    { out: "reports/unwired/unions.json", family: "unions" },
+    ({ root, ledger, log: report, shared }) => fromShared(shared, "unions") ?? unionsGraph(root, { ledger }, report),
+  ),
+  shapes: scan(
+    { out: "reports/unwired/shapes.json", family: "shapes" },
+    ({ root, ledger, log: report, shared }) => fromShared(shared, "shapes") ?? shapesGraph({ root, ledger }, report),
+    {
+      counts: (report) =>
+        `\nfunctions: ${report.functionsScope}, blocked ${blockerCounts(report.functions)}\ncompose edges: ${report.composeScope}, ${composeVerdicts(report.composeEdges)}\nports: ${portCounts(report.ports)}, D367 op-params credits ${String(report.opParamsCredits)}\nback edges:\n  ${backEdgeCounts(report.backEdges)}`,
+      sidecars: (report) => ({
+        [FUNCTION_PLAN_OUT]: report.functionPlan,
+        [PORT_PLAN_OUT]: report.portPlan,
+        ...Object.fromEntries(report.backEdges.map(({ items, plan }) => [backEdgePlanOut(items), plan])),
+      }),
+    },
+  ),
+  procedures: scan(
+    { out: "reports/unwired/procedures.json", family: "procedures" },
+    (options) => fromShared(options.shared, "procedures") ?? proceduresGraph(options, options.log),
+    {
+      counts: outsideTable,
+      rows: (report) => report.outside.map(({ row }) => ({ key: row.key, kind: OUTSIDE_KIND })),
+    },
+  ),
+  columns: scan(
+    { out: "reports/unwired/columns.json", family: "columns" },
+    ({ root, ledger, log: report, shared }) => fromShared(shared, "columns") ?? columnsGraph({ root, ledger }, report),
+  ),
 };
 
 interface Args {
@@ -399,7 +447,7 @@ const coverPath = (key: string): string => {
   return "directory" in cover ? cover.directory : cover.file;
 };
 
-// Each cover under `scope` whose file, home or member the tree no longer declares, one line each. A scoped build names
+// Each cover under `scope` whose file, home or member the tree no longer declares, one line each. A filtered run names
 // only the covers under its prefixes.
 function writeStaleDeliberate(root: string, ledger: Ledger, scope: WalkScope = null): number {
   const stale = staleCovers(
@@ -588,35 +636,118 @@ const stateDir = (): string => join(processEnvValue(STATE_HOME) ?? join(homedir(
  *  family's rows, which `diff` compares. */
 const storedRunSchema = z
   .object({
-    run: z.object({ commit: z.string(), date: z.string(), whole: z.boolean() }).strip(),
+    run: z
+      .object({
+        commit: z.string(),
+        date: z.string(),
+        whole: z.boolean(),
+        checkout: z.string().optional(),
+        dirty: z.string().nullable().optional(),
+        moved: z.boolean().optional(),
+      })
+      .strip(),
     ledgerRows: z.array(
       z.object({ scan: z.enum(LEDGER_SCANS), complete: z.boolean(), rows: z.array(z.object({ key: z.string(), kind: z.string() }).strip()) }).strip(),
     ),
   })
   .strip();
 
-// After a run at a commit: keep its report under the commit, and on a whole-tree run over a tree that holds a ledger,
-// record its rows there. A run outside any commit keeps nothing: no commit names it.
+// The tree a run read, taken before it builds: its commit, its checkout, and the hash of its uncommitted changes. A run
+// files and stamps by this, never by the tree at its end.
+interface RunStart {
+  readonly seen: Seen | null;
+  readonly checkout: string;
+  readonly dirty: string | null;
+}
+
+function runStart(root: string): RunStart {
+  const seen = seenAt(root);
+  const checkout = checkoutOf(root);
+  return { seen, checkout, dirty: seen === null ? null : dirtyHash(root, checkout) };
+}
+
+// The tree a verb's run starts from: under `all`, the tree its one build read.
+const startOf = (root: string, shared: SharedRun | undefined): RunStart => shared?.start ?? runStart(root);
+
+// Whether the tree moved while the run read it: a commit landed, or the uncommitted changes differ from the start's.
+function movedSince(root: string, start: RunStart): boolean {
+  const now = runStart(root);
+  return now.seen?.commit !== start.seen?.commit || now.dirty !== start.dirty;
+}
+
+// After a run at a commit: keep its report under the commit it started at, and on a whole-tree run over a clean tree
+// that holds a ledger, record its rows there. A run outside any commit keeps nothing: no commit names it.
 interface KeptRun {
   readonly root: string;
   readonly verb: string;
   readonly body: object;
   readonly families: readonly FamilyRows[];
   readonly whole: boolean;
+  readonly start: RunStart;
+  /** The `--files` prefixes a filtered view kept its rows under; its build walked the whole tree. */
+  readonly filteredTo?: WalkScope;
+  /** Under `all`, where each verb's ledger rows wait for the one ledger write. */
+  readonly stamps?: FamilyRows[];
 }
 
-function keepRun({ root, verb, body, families, whole }: KeptRun): void {
-  const seen = seenAt(root);
+function keepRun({ root, verb, body, families, whole, start, filteredTo = null, stamps }: KeptRun): void {
+  const { seen, checkout, dirty } = start;
   if (seen === null) {
     return;
   }
-  const kept = writeAt(join(stateDir(), seen.commit, `${verb}${whole ? "" : SCOPED_SUFFIX}${JSON_FILE}`), {
+  const moved = movedSince(root, start);
+  if (moved) {
+    log(`the tree changed while the run read it: kept as no commit's own run, and the ledger is not stamped`);
+  }
+  const kept = writeAt(join(stateDir(), storeKey(seen.commit, dirty), `${verb}${whole ? "" : SCOPED_SUFFIX}${JSON_FILE}`), {
     ...body,
-    run: { ...seen, whole },
+    run: { ...seen, whole, filteredTo, checkout, dirty, moved },
     ledgerRows: families,
   });
   log(`run kept at ${kept}`);
-  if (!(whole && holdsLedger(root))) {
+  if (stamps === undefined) {
+    stampLedger(root, families, { whole, start });
+  } else {
+    stamps.push(...families);
+  }
+}
+
+// The directory a run is kept under: its commit, and on a dirty tree the hash of its changes too, so a dirty run is
+// never filed as the commit's own.
+const storeKey = (commit: string, dirty: string | null): string => (dirty === null ? commit : `${commit}${DIRTY_SEPARATOR}${dirty}`);
+const DIRTY_SEPARATOR = "+";
+const DIRTY_HASH_LENGTH = 16;
+
+// A hash of the checkout's uncommitted changes, tracked and untracked, or null on a clean tree. The ledger a run itself
+// writes is left out: stamping it must not make the next run dirty. An untracked symlink hashes as its target's path,
+// which may dangle, and an untracked directory (a nested repository) as its name alone.
+function dirtyHash(root: string, checkout: string): string | null {
+  const ledger = `:(exclude)${relative(checkout, join(root, LEDGER_FILE))}`;
+  const status = execGit(checkout, ["status", "--porcelain", "-z", "--untracked-files=all", "--", ".", ledger]);
+  if (status === "") {
+    return null;
+  }
+  const hash = createHash("sha256").update(execGit(checkout, ["diff", "HEAD", "--binary", "--", ".", ledger]));
+  for (const file of execGit(checkout, ["ls-files", "--others", "--exclude-standard", "-z", "--", ".", ledger])
+    .split("\0")
+    .filter((name) => name !== "")) {
+    const path = join(checkout, file);
+    const entry = lstatSync(path);
+    hash.update(`\0${file}\0`);
+    if (entry.isSymbolicLink()) {
+      hash.update(readlinkSync(path));
+    } else if (entry.isFile()) {
+      hash.update(readFileSync(path));
+    }
+  }
+  return hash.digest("hex").slice(0, DIRTY_HASH_LENGTH);
+}
+
+// A whole-tree run on a tree that held a ledger, was clean when the run started and did not change while it ran records
+// each family's rows there, in one write. A filtered, dumped, ablated, dirty or moved run leaves the ledger byte for byte.
+function stampLedger(root: string, families: readonly FamilyRows[], { whole, start }: { readonly whole: boolean; readonly start: RunStart }): void {
+  const { seen } = start;
+  if (seen === null || !(whole && holdsLedger(root)) || start.dirty !== null || movedSince(root, start)) {
     return;
   }
   let entries = readLedger(root);
@@ -655,17 +786,23 @@ function commitOf(root: string, revision: string): string {
   return result.stdout.trim();
 }
 
-// Each stored whole-tree run of one commit, by verb.
+// Each stored whole-tree run of one commit, by verb: only a run that recorded a clean checkout of that commit.
+// @throws UsageError When a run kept under the commit is dirty or records no checkout: it is not the commit's run.
 function storedRuns(commit: string): ReadonlyMap<string, z.infer<typeof storedRunSchema>> {
   const dir = join(stateDir(), commit);
   if (!existsSync(dir)) {
     return new Map();
   }
-  return new Map(
-    readdirSync(dir)
-      .filter((name) => name.endsWith(JSON_FILE) && !name.endsWith(`${SCOPED_SUFFIX}${JSON_FILE}`))
-      .map((name) => [basename(name, JSON_FILE), storedRunSchema.parse(JSON.parse(readFileSync(join(dir, name), "utf8")))] as const),
-  );
+  const runs = readdirSync(dir)
+    .filter((name) => name.endsWith(JSON_FILE) && !name.endsWith(`${SCOPED_SUFFIX}${JSON_FILE}`))
+    .map((name) => [name, storedRunSchema.parse(JSON.parse(readFileSync(join(dir, name), "utf8")))] as const);
+  const unclean = runs.filter(([, { run }]) => run.checkout === undefined || run.dirty !== null || run.moved !== false);
+  if (unclean.length > 0) {
+    throw new UsageError(
+      `${unclean.map(([name]) => join(dir, name)).join(", ")}: not a clean run of ${commit} (a dirty tree, a tree that changed during the run, or no checkout recorded); rerun it on a clean checkout`,
+    );
+  }
+  return new Map(runs.map(([name, run]) => [basename(name, JSON_FILE), run] as const));
 }
 
 // The rows of one stored run, each as `family key`.
@@ -813,18 +950,22 @@ const SOURCE_VERBS: Readonly<Partial<Record<GraphVerb, string>>> = {
   "graph-dom": "reads the program's source, which a dump does not carry",
   "graph-census": "reads the role sites of its own build, which a dump may not hold",
 };
+const FILES_FLAG = "files";
 // A verb that reads the merged program alone builds no graph: it takes its own flags and refuses the rest.
 const WORLD_FLAGS: Readonly<Partial<Record<GraphVerb, ReadonlySet<string>>>> = {
   "graph-dom": new Set(["root", "out", "profile", "from"]),
-  [SITES_VERB]: new Set(["root", "out", "profile", "files", ...SITES_FLAGS]),
+  [SITES_VERB]: new Set(["root", "out", "profile", FILES_FLAG, ...SITES_FLAGS]),
 };
+// The verbs `--files` scopes: graph-sites plans and checks sites only in those files, and each usage verb reports only
+// the rows whose site falls in them from its whole-tree build. A census and a query answer from the whole build with no per-site rows.
+const FILES_VERBS: ReadonlySet<GraphVerb> = new Set<GraphVerb>(["graph", "graph-verify", "graph-css", "codes", SITES_VERB]);
 // The flags a run may repeat; every other flag takes one value.
 const REPEATED_FLAGS: ReadonlySet<string> = new Set(["why", "trace", "ablate", TYPE_FLAG]);
 const PROFILE_FLAG = "profile";
 const EXPLAIN_LOST_FLAG = "explain-lost";
 const FLAG_PREFIX = "--";
 // What only a build can do: a run whose graph comes from a dump refuses them.
-const BUILD_FLAGS = ["why", "files", "ablate", "dump"] as const;
+const BUILD_FLAGS = ["why", "ablate", "dump"] as const;
 const PROFILE_DIR_SUFFIX = ".profile";
 // The profiles the compiler writes while it builds the graph: a run from a dump builds none.
 const COMPILER_PROFILES: ReadonlySet<ProfileKind> = new Set<ProfileKind>(["cpu", "heap"]);
@@ -844,6 +985,7 @@ function graphFlag(verb: GraphVerb, arg: string, flags: ReadonlyMap<string, read
   const [, name = "", value] = GRAPH_FLAG.exec(arg) ?? [];
   const known =
     name !== "" &&
+    (name !== FILES_FLAG || FILES_VERBS.has(verb) || WORLD_FLAGS[verb] !== undefined) &&
     (!SITES_FLAGS.has(name) || verb === SITES_VERB) &&
     (verb === "graph-verify" || !VERIFY_FLAGS.has(name) || (verb === "graph-census" && name === SAMPLE_FLAG));
   const given = value ?? BARE_VALUES.get(name);
@@ -893,6 +1035,7 @@ function graphOptions(flags: ReadonlyMap<string, readonly string[]>, profileDir:
     throw new UsageError(`--from reads a built graph; --${built.join(", --")} act on a build\n${USAGE}`);
   }
   const kinds = profileKinds(single(flags, PROFILE_FLAG));
+  const files = walkScope(single(flags, FILES_FLAG));
   const compiler = kinds?.find((kind) => COMPILER_PROFILES.has(kind));
   if (from !== null && compiler !== undefined) {
     throw new UsageError(`--from reads a built graph; --profile=${compiler} profiles the compiler's build\n${USAGE}`);
@@ -900,7 +1043,7 @@ function graphOptions(flags: ReadonlyMap<string, readonly string[]>, profileDir:
   return {
     profile: kinds === null ? null : { kinds, dir: profileDir },
     why: parsed("why", flags.get("why") ?? [], whyTarget),
-    files: walkScope(single(flags, "files")),
+    files,
     traces,
     ablate: new Set(parsed("ablate", flags.get("ablate") ?? [], (value) => oneOf("ablate", value, ABLATIONS))),
     dump: single(flags, "dump"),
@@ -953,13 +1096,13 @@ function parseGraphArgs(verb: GraphVerb, argv: readonly string[]): GraphArgs {
 
 const ms = (value: number): string => `${String(Math.round(value))}ms`;
 
-// What the run ran under, before its tallies: a narrowed, ablated or dumped run says so.
+// What the run ran under, before its tallies: a filtered, ablated or dumped run says so.
 function logSession(session: GraphSessionReport): void {
   if (session.ablated.length > 0) {
     log(`ablated ${session.ablated.join(", ")}: these buckets are not the tree's`);
   }
   if (session.files !== null) {
-    log(`walk narrowed to ${session.files.join(", ")}: these buckets are not the tree's`);
+    log(`rows filtered to ${session.files.join(", ")} from a whole-tree build: the rows shown are the whole run's, the rest are not shown`);
   }
   if (session.dumped !== null) {
     log(`graph dumped (built at ${session.dumped.builtAt} from ${session.dumped.head ?? "no git checkout"})`);
@@ -1055,11 +1198,32 @@ function writeReviewed(split: LedgerSplit<{ readonly key: string; readonly kind:
   writeRejudge(split.rejudge);
 }
 
-// Whether a graph run reports the whole tree's rows: a narrowed, ablated or dumped run does not.
+// A codes report's rows under `scope` alone, each judged over the whole build.
+function codesView<R extends CodesReport>(report: R, scope: WalkScope): R {
+  const keep = <T extends { readonly key: string }>(rows: readonly T[]): readonly T[] => rows.filter(({ key }) => inScope(scope, key));
+  return scope === null
+    ? report
+    : { ...report, unwired: keep(report.unwired), deliberate: keep(report.deliberate), judged: keep(report.judged), rejudge: keep(report.rejudge) };
+}
+
+// A css report's entries under `scope` alone: an entry starts with the sheet that declares its property.
+function cssView<R extends CssReport>(report: R, scope: WalkScope): R {
+  if (scope === null) {
+    return report;
+  }
+  const buckets: { -readonly [B in CssBucket]: readonly string[] } = { ...report.buckets };
+  for (const bucket of CSS_BUCKETS) {
+    buckets[bucket] = report.buckets[bucket].filter((entry) => inScope(scope, entry));
+  }
+  return { ...report, buckets };
+}
+
+// Whether a graph run reports the whole tree's rows: a filtered, ablated or dumped run does not.
 const wholeGraph = (options: GraphOptions): boolean => options.files === null && options.from === null && options.ablate.size === 0;
 
-async function runGraphCss(args: GraphArgs): Promise<number> {
-  const report = await cssGraph(args.root, log, args.options);
+async function runGraphCss(args: GraphArgs, shared?: SharedRun): Promise<number> {
+  const start = startOf(args.root, shared);
+  const report = cssView(fromShared(shared, "css") ?? (await cssGraph(args.root, log, args.options)), args.options.files);
   const split = splitEntries(args, "css", CSS_BUCKETS, { entries: (bucket) => report.buckets[bucket], rowOf: (entry) => entry });
   const body = { ...report, review: split };
   const path = write(args.root, args.out, body);
@@ -1072,12 +1236,22 @@ async function runGraphCss(args: GraphArgs): Promise<number> {
   log(
     `${[...CSS_BUCKETS.map((bucket) => `${bucket}=${String(split.unwired.filter(({ kind }) => kind === bucket).length)}`), `deliberate=${String(split.deliberate.length)}`, `judged=${String(split.judged.length)}`, ...counts].join(" ")} written to ${path}`,
   );
-  keepRun({ root: args.root, verb: args.verb, body, families: [{ scan: "css", complete: true, rows: reviewRows(split) }], whole: wholeGraph(args.options) });
+  keepRun({
+    root: args.root,
+    verb: args.verb,
+    body,
+    families: [{ scan: "css", complete: true, rows: reviewRows(split) }],
+    whole: wholeGraph(args.options),
+    filteredTo: args.options.files,
+    start,
+    ...deferred(shared),
+  });
   return ruledExit(args.root, 0);
 }
 
-async function runGraphDom(args: GraphArgs): Promise<number> {
-  const report = await domGraph(args.root, log, args.options);
+async function runGraphDom(args: GraphArgs, shared?: SharedRun): Promise<number> {
+  const start = startOf(args.root, shared);
+  const report = fromShared(shared, "dom") ?? (await domGraph(args.root, log, args.options));
   const split = splitEntries(args, "dom", DOM_BUCKETS, { entries: (bucket) => report.buckets[bucket], rowOf: (entry) => report.rows[entry] ?? entry });
   const body = { ...report, review: split };
   const path = write(args.root, args.out, body);
@@ -1093,7 +1267,16 @@ async function runGraphDom(args: GraphArgs): Promise<number> {
   log(
     `${[...DOM_BUCKETS.map((bucket) => `${bucket}=${String(split.unwired.filter(({ kind }) => kind === bucket).length)}`), `deliberate=${String(split.deliberate.length)}`, `judged=${String(split.judged.length)}`, `unresolved=${String(report.unresolved.length)}`, ...counts].join(" ")} written to ${path}`,
   );
-  keepRun({ root: args.root, verb: args.verb, body, families: [{ scan: "dom", complete: true, rows: reviewRows(split) }], whole: wholeGraph(args.options) });
+  keepRun({
+    root: args.root,
+    verb: args.verb,
+    body,
+    families: [{ scan: "dom", complete: true, rows: reviewRows(split) }],
+    whole: wholeGraph(args.options),
+    filteredTo: args.options.files,
+    start,
+    ...deferred(shared),
+  });
   return ruledExit(args.root, 0);
 }
 
@@ -1339,9 +1522,10 @@ function sitesExit({ targets, check, trial, reconcile }: SitesReport): number {
 const MEMBER_BUCKET_SET: ReadonlySet<Bucket> = new Set(MEMBER_BUCKETS);
 const isMemberBucket = (bucket: Bucket): bucket is MemberBucket => MEMBER_BUCKET_SET.has(bucket);
 
-async function runGraphScan(args: GraphArgs): Promise<number> {
+async function runGraphScan(args: GraphArgs, shared?: SharedRun): Promise<number> {
+  const start = startOf(args.root, shared);
   const ledger = readLedger(args.root);
-  const graph = await scanGraph(args.root, log, args.options, { ledger });
+  const graph = fromShared(shared, "graph") ?? (await scanGraph(args.root, log, args.options, { ledger }));
   // The buckets beside the member rows are the `graph` family's rows, each keyed by its line-free row key.
   const graphRows = BUCKETS.filter((bucket) => !(isMemberBucket(bucket) || UNREVIEWED_BUCKETS.has(bucket))).flatMap((bucket) =>
     graph.analysis[bucket].map((finding): GraphRow => ({ ...finding, key: finding.row, kind: bucket })),
@@ -1406,13 +1590,14 @@ async function runGraphScan(args: GraphArgs): Promise<number> {
     },
     { scan: "graph", complete: true, rows: reviewRows(reviewed) },
   ];
-  keepRun({ root: args.root, verb: args.verb, body, families, whole: wholeGraph(args.options) });
+  keepRun({ root: args.root, verb: args.verb, body, families, whole: wholeGraph(args.options), filteredTo: args.options.files, start, ...deferred(shared) });
   return ruledExit(args.root, staleDeliberateRows);
 }
 
-async function runGraphCodes(args: GraphArgs): Promise<number> {
+async function runGraphCodes(args: GraphArgs, shared?: SharedRun): Promise<number> {
+  const start = startOf(args.root, shared);
   const ledger = readLedger(args.root);
-  const report = await codesGraph(args.root, { root: args.root, ledger }, log, args.options);
+  const report = codesView(fromShared(shared, "codes") ?? (await codesGraph(args.root, { root: args.root, ledger }, log, args.options)), args.options.files);
   const body = { ...report, deliberateRun: deliberateRun(args.root, report.deliberate) };
   const path = write(args.root, args.out, body);
   for (const finding of report.unwired) {
@@ -1423,7 +1608,16 @@ async function runGraphCodes(args: GraphArgs): Promise<number> {
   logSession(report.session);
   log(`scanned=${report.scanned} ${bucketCounts(report)} stale-deliberate=${String(stale)} written to ${path}`);
   logLimits(report.limits);
-  keepRun({ root: args.root, verb: args.verb, body, families: [{ scan: "codes", complete: true, rows: reviewRows(report) }], whole: wholeGraph(args.options) });
+  keepRun({
+    root: args.root,
+    verb: args.verb,
+    body,
+    families: [{ scan: "codes", complete: true, rows: reviewRows(report) }],
+    whole: wholeGraph(args.options),
+    filteredTo: args.options.files,
+    start,
+    ...deferred(shared),
+  });
   return ruledExit(args.root, stale);
 }
 
@@ -1637,6 +1831,74 @@ async function runGraphTrial(args: TrialArgs): Promise<number> {
 
 const graphVerb = (verb: string | undefined): GraphVerb | undefined => GRAPH_VERBS.find((candidate) => candidate === verb);
 
+/** The verb that builds once and runs every usage lens over that build. */
+const ALL_VERB = "all";
+const ALL_FLAG = /^--(root|lenses|profile)(?:=(.+))?$/u;
+const ALL_USAGE = `usage: pnpm unwired ${ALL_VERB} [--lenses=<${LENSES.join("|")}>[,...]] [--profile[=<${PROFILES.join("|")}>[,...]]] [--root=<dir>]`;
+// The verb each lens's report is written and kept under, as its own run writes it.
+const LENS_GRAPH_VERBS = { graph: "graph", codes: "codes", css: "graph-css", dom: "graph-dom" } as const satisfies Readonly<
+  Partial<Record<LensName, GraphVerb>>
+>;
+
+// `all`'s flags: the root, the lenses asked (every one by default) and the profile, which shapes the one build.
+function parseAllArgs(argv: readonly string[]): { readonly root: string; readonly lenses: readonly LensName[]; readonly graph: GraphArgs } {
+  const flags = new Map<string, string>();
+  for (const arg of argv) {
+    const match = ALL_FLAG.exec(arg);
+    if (match === null) {
+      throw new UsageError(`${arg}: unknown argument\n${ALL_USAGE}`);
+    }
+    flags.set(match[1] ?? "", match[2] ?? "");
+  }
+  const named = flags.get("lenses")?.split(",") ?? [...LENSES];
+  const lenses = named.map((name) => oneOf("lenses", name, LENSES) ?? name).filter((name): name is LensName => LENSES.some((lens) => lens === name));
+  const root = resolve(flags.get("root") ?? process.cwd());
+  const profile = flags.get("profile");
+  const graph = parseGraphArgs("graph", [`--root=${root}`, ...(profile === undefined ? [] : [profile === "" ? "--profile" : `--profile=${profile}`])]);
+  return { root, lenses, graph };
+}
+
+// One build, every asked lens over it; each lens then writes and keeps its report as its own verb does, and the ledger
+// takes every lens's rows in one write.
+async function runAll(argv: readonly string[]): Promise<number> {
+  const { root, lenses, graph } = parseAllArgs(argv);
+  const start = runStart(root);
+  const all = await allGraph({ root, ledger: readLedger(root), log }, lenses, graph.options);
+  const shared: SharedRun = { all, start, stamps: [] };
+  let exit: number = EXIT.clean;
+  for (const name of lenses) {
+    const code = await runLensVerb(name, root, graph, shared);
+    exit = Math.max(exit, code);
+  }
+  stampLedger(root, shared.stamps, { whole: true, start });
+  logSession(all.session);
+  log(`lens times ${lenses.map((name) => `${name}=${ms(all.lensTimes[name] ?? 0)}`).join(" ")}`);
+  return exit;
+}
+
+// One lens's report written and kept by its own verb's runner, from the shared run.
+function runLensVerb(name: LensName, root: string, graph: GraphArgs, shared: SharedRun): Promise<number> {
+  switch (name) {
+    case "graph":
+    case "codes":
+    case "css":
+    case "dom": {
+      const verb = LENS_GRAPH_VERBS[name];
+      const args = { ...graph, verb, out: GRAPH_OUT[verb] };
+      const runner = { graph: runGraphScan, codes: runGraphCodes, css: runGraphCss, dom: runGraphDom }[name];
+      return runner(args, shared);
+    }
+    case "scan":
+    case "fields":
+    case "params":
+    case "unions":
+    case "shapes":
+    case "procedures":
+    case "columns":
+      return runScan(parseArgs([name, `--root=${root}`]), name, shared);
+  }
+}
+
 // The verbs that read their own flags or run asynchronously: `hits` takes names, `coverage` runs the test suites with
 // its own flags, and the graph verbs load the analysed tree's knip config and design system.
 function asyncVerb(argv: readonly string[]): number | Promise<number> | undefined {
@@ -1657,6 +1919,9 @@ function asyncVerb(argv: readonly string[]): number | Promise<number> | undefine
   }
   if (argv[0] === DIFF_VERB) {
     return runDiff(argv.slice(1));
+  }
+  if (argv[0] === ALL_VERB) {
+    return runAll(argv.slice(1));
   }
   const graph = graphVerb(argv[0]);
   return graph === undefined ? undefined : runGraph(parseGraphArgs(graph, argv.slice(1)));
@@ -1709,10 +1974,11 @@ async function runPorts(args: Args): Promise<number> {
   return EXIT.clean;
 }
 
-async function runScan(args: Args, verb: ScanVerb): Promise<number> {
+async function runScan(args: Args, verb: ScanVerb, shared?: SharedRun): Promise<number> {
+  const start = startOf(args.root, shared);
   const chosen = SCANS[verb];
   const ledger = readLedger(args.root);
-  const { report, counts, rows, sidecars } = await chosen.execute({ root: args.root, ledger, log });
+  const { report, counts, rows, sidecars } = await chosen.execute({ root: args.root, ledger, log, ...(shared === undefined ? {} : { shared }) });
   const body = { ...report, deliberateRun: deliberateRun(args.root, report.deliberate) };
   const path = write(args.root, args.out ?? chosen.out, body);
   for (const [out, sidecar] of Object.entries(sidecars)) {
@@ -1728,6 +1994,14 @@ async function runScan(args: Args, verb: ScanVerb): Promise<number> {
     logLimits(report.limits);
   }
   // these verbs always build the whole tree
-  keepRun({ root: args.root, verb, body, families: [{ scan: chosen.family, complete: chosen.complete, rows }], whole: true });
+  keepRun({
+    root: args.root,
+    verb,
+    body,
+    families: [{ scan: chosen.family, complete: chosen.complete, rows }],
+    whole: true,
+    start,
+    ...deferred(shared),
+  });
   return ruledExit(args.root, stale);
 }

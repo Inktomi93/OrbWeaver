@@ -270,6 +270,12 @@ export interface GraphFacts {
   readonly typ: ReadonlyEdges;
   readonly doc: ReadonlyEdges;
   readonly roles: ReadonlyMap<DeclKey, MemberRoles>;
+  /** For each key a declaring home holds and names at its own sites, its roles without those sites, or null when it has
+   *  no other; {@link BuildSession.declaringHomes}' verb settles from these, every other verb from {@link roles}. */
+  readonly homeFreeRoles: ReadonlyMap<DeclKey, MemberRoles | null>;
+  /** The files outside every product reader and the test tree that read each key: an analysis credits a read from such
+   *  a file once its reach is known, whatever role sites the build kept. */
+  readonly buildReads: ReadonlyMap<DeclKey, ReadonlySet<string>>;
   /** Every role site of a declaration whose file starts with one of the build's {@link BuildSession.siteFiles}, for a verb that counts and inspects sites. */
   readonly roleSites: ReadonlyMap<DeclKey, readonly RoleSite[]>;
   /** The types a production parameter is annotated with: a caller may leave their optional members unset. */
@@ -343,8 +349,10 @@ export interface BuildSession {
   readonly siteFiles: readonly string[];
   /** Keep every role site of each production member too: the sites a member row's sort and literal search read. */
   readonly memberSites: boolean;
-  /** Declaring homes: a site in one on a declaration the same home holds gives no role, since the home declares what it
-   *  names there. A Drizzle schema file's table definition declares its columns and never reads or writes them. */
+  /** Declaring homes: a site in one on a declaration the same home holds gives its verb no role, since the home declares
+   *  what it names there. A Drizzle schema file's table definition declares its columns and never reads or writes them.
+   *  The build still records the site for every other verb, and tallies the home's key apart
+   *  ({@link GraphFacts.homeFreeRoles}). */
   readonly declaringHomes: readonly string[];
   /** Whether a reader whose read counts reads a data-* attribute by name over the tree (./dom.ts `attributeReads`). The
    *  session hands it in, since the DOM pass reads the owner-CSS surface, whose module reads the graph. */
@@ -388,6 +396,8 @@ export class GraphState implements GraphFacts {
   readonly typ: Edges = new Map();
   readonly doc: Edges = new Map();
   readonly roles = new Map<DeclKey, MemberRoles>();
+  readonly homeFreeRoles = new Map<DeclKey, MemberRoles | null>();
+  readonly buildReads = new Map<DeclKey, Set<string>>();
   readonly roleSites = new Map<DeclKey, RoleSite[]>();
   readonly parameterHomes = new Set<DeclKey>();
   readonly memberKeyNames = new Map<DeclKey, string>();
@@ -526,8 +536,9 @@ export class GraphState implements GraphFacts {
 
   #record(key: DeclKey, site: RoleSite): void {
     const { role, file, at } = site;
-    if (this.session.declaringHomes.some((home) => file.startsWith(home) && key.startsWith(home))) {
-      return;
+    this.#recordHome(key, site);
+    if (READS.has(role) && !productReader(file) && !testSource(file)) {
+      this.buildReads.getOrInsertComputed(key, () => new Set()).add(file);
     }
     this.why?.note(key, role, file, at);
     if (this.keepsSites(key)) {
@@ -539,6 +550,21 @@ export class GraphState implements GraphFacts {
       this.#noteBuild(key, file, at);
     }
     this.roles.set(key, this.#tally(this.roles.get(key) ?? { product: NO_ROLES, other: NO_ROLES, write: null, outsideRead: null }, site, this.#seedJoin(key)));
+  }
+
+  // A key a declaring home holds: a site in the same home declares it and adds nothing to its home-free roles; any other
+  // site tallies there too.
+  #recordHome(key: DeclKey, site: RoleSite): void {
+    const home = this.session.declaringHomes.find((each) => key.startsWith(each));
+    if (home === undefined) {
+      return;
+    }
+    const held = this.homeFreeRoles.get(key) ?? null;
+    if (site.file.startsWith(home)) {
+      this.homeFreeRoles.set(key, held);
+      return;
+    }
+    this.homeFreeRoles.set(key, this.#tally(held ?? { product: NO_ROLES, other: NO_ROLES, write: null, outsideRead: null }, site, this.#seedJoin(key)));
   }
 
   // Whether `key` is the composition root's background join, the one member a seed read credits.

@@ -230,16 +230,3 @@ export function spellForTest(target: string): string {
   }
   throw new Error(`no root alias covers ${target}`);
 }
-
-/**
- * The specifier `importer` writes to import `name` from the file `target`, through a door that already exports it.
- *
- * @throws Error naming the reason when no door opens on `target`, or the door does not export `name`.
- */
-export function spellFor(importer: string, target: string, name: string): string {
-  const { specifier, reexport } = spellThroughDoor(importer, target, name);
-  if (reexport !== null) {
-    throw new Error(`the door ${reexport.door} does not export ${name}`);
-  }
-  return specifier;
-}

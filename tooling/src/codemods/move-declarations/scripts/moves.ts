@@ -21,9 +21,8 @@ import { placementOf, tierRank } from "../../../floor/shared-facts/placement.ts"
 import type { PlanReader } from "../../lib/plan.ts";
 import { PlanError, planField, planList, planObject, planText, readPlan } from "../../lib/plan.ts";
 import { splitRowKey } from "../../lib/site-key.ts";
-import { packageOf } from "../../lib/specifier.ts";
 import type { DoorExport } from "./modules.ts";
-import { resolveModule, spellFor, spellForTest, spellThroughDoor } from "./modules.ts";
+import { resolveModule, spellForTest, spellThroughDoor } from "./modules.ts";
 import type { Departure, NeededImport, SourceRefusal } from "./source.ts";
 
 /** One planned move. */
@@ -399,12 +398,13 @@ function importerPlan(
       return [{ file: statement.file, specifier: statement.specifier, name, to: spellForTest(group.to) }];
     }
     const typeOnly = statement.names.every((each) => each.imported !== name || each.typeOnly);
+    // the destination's door gains the moved name, whether the importer reaches it from inside the package or across it,
+    // and whether the move creates the destination module or joins an existing one
     const { specifier, reexport } = spellThroughDoor(statement.file, group.to, name);
-    if (reexport !== null && packageOf(statement.file) === packageOf(group.to)) {
+    if (reexport !== null) {
       doorExports.push({ ...reexport, typeOnly });
-      return [{ file: statement.file, specifier: statement.specifier, name, to: specifier }];
     }
-    return [{ file: statement.file, specifier: statement.specifier, name, to: spellFor(statement.file, group.to, name) }];
+    return [{ file: statement.file, specifier: statement.specifier, name, to: specifier }];
   } catch (error) {
     refusals.push({ outcome: "importer-needs-door", detail: `${statement.file}: ${error instanceof Error ? error.message : String(error)}` });
     return [];

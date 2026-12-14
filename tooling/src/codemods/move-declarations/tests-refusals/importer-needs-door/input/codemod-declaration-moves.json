@@ -1,8 +1,8 @@
 {
   "moves": [
     {
-      "row": "packages/a/src/engine.ts:moved",
-      "to": "packages/a/src/inner/other.ts"
+      "row": "packages/a/src/x/engine.ts:moved",
+      "to": "packages/a/src/y/other.ts"
     }
   ]
 }

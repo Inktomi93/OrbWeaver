@@ -31,14 +31,16 @@ export { GraphProfile, PROFILE_PHASES, profileLines, summarizeNodeHeap } from ".
 export type { Query, QueryAnswer } from "./graph/query.ts";
 export { QUERIES } from "./graph/query.ts";
 export type { RemovedKeysReport } from "./graph/removed-keys.ts";
-export type { GraphScan, GraphSessionReport, GraphVerification, WithSession } from "./graph/scan.ts";
+export type { AllReport, GraphScan, GraphSessionReport, GraphVerification, LensName, WithSession } from "./graph/scan.ts";
 export {
+  allGraph,
   censusGraph,
   codesGraph,
   columnsGraph,
   cssGraph,
   domGraph,
   fieldsGraph,
+  LENSES,
   memberScanGraph,
   optionalPairsGraph,
   paramsGraph,

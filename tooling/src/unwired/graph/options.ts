@@ -61,7 +61,8 @@ interface GraphProfileOption {
 export interface GraphOptions {
   readonly profile: GraphProfileOption | null;
   readonly why: readonly WhyTarget[];
-  /** Repository-relative prefixes: the build walks only the files under one of them. */
+  /** Repository-relative prefixes the run reports: only the rows whose site falls under one of them. The build still
+   *  walks the whole tree, so a row's verdict is the whole run's. */
   readonly files: WalkScope;
   readonly traces: readonly Trace[];
   readonly ablate: ReadonlySet<Ablation>;
