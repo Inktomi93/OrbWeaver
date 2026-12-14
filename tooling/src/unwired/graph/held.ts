@@ -1120,7 +1120,9 @@ export class HeldTexts {
       return yield* nested(this.#at(receiver, [ELEMENT, ...path], walk));
     }
     if (method === GET) {
-      const held = yield* nested(this.#byRoundsIfOpen(this.#at(receiver, [{ kind: "map-value" }, ...path], walk), walk));
+      // no set needs its rounds for this fallback: a Map whose values the walk reads has the lib's bodiless `get`, which
+      // returns nothing, so `held` never gives way to a `returned` that holds texts
+      const held = yield* nested(this.#at(receiver, [{ kind: "map-value" }, ...path], walk));
       // asked whatever the Map holds, so a settling round reads only answers the search met (Walk)
       const returned = yield* nested(this.#returns(callee, path, walk));
       return held ?? returned;
