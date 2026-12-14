@@ -243,7 +243,7 @@ class Session implements Disposable, AsyncDisposable {
   #within<R>(step: string, work: () => R): R {
     this.#steps.push(step);
     try {
-      return this.#watched(step, work);
+      return this.watched(step, work);
     } catch (error) {
       this.#failedIn ??= this.#profile?.failedIn ?? step;
       throw error;
@@ -266,10 +266,11 @@ class Session implements Disposable, AsyncDisposable {
 
   /** Run `work` as `phase`: watched, and timed when the session profiles. The build's own phases run here too. */
   phase<R>(phase: ProfilePhase, work: () => R): R {
-    return this.#watched(phase, () => (this.#profile === null ? work() : this.#profile.time(phase, work)));
+    return this.watched(phase, () => (this.#profile === null ? work() : this.#profile.time(phase, work)));
   }
 
-  #watched<R>(name: string, work: () => R): R {
+  /** Run `work` as a watched phase `name`, untimed: a lens's own step inside a timed phase. */
+  watched<R>(name: string, work: () => R): R {
     const depth = this.#depth;
     this.#depth += 1;
     try {

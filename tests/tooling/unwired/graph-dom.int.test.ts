@@ -612,6 +612,44 @@ test("a name reached by many routes is answered once per position, so a diamond 
   expect(report.counts.steps).toBeLessThan(levels * STEPS_PER_LEVEL);
 });
 
+// `copies` cliques of `width` wrappers that each return a call of every other, each clique reaching the next through two
+// call sites, a diamond; the last returns the name. Each wrapper is reached again through every call site of its clique,
+// so a walk that walks a call afresh per entering call walks every route through a clique.
+function cliqueTree(copies: number, width: number): Record<string, string> {
+  const wrappers = Array.from({ length: width }, (_, at) => `w${String(at)}x`);
+  const clique = (copy: number): readonly string[] =>
+    wrappers.map((name, at) => {
+      const others = wrappers.filter((other) => other !== name).map((other) => `${other}${String(copy)}(n - 1)`);
+      const next = copy + 1 < copies ? `w0x${String(copy + 1)}(n)` : '"data-clique-seed"';
+      const onward = at < 2 ? [next] : [];
+      return `function ${name}${String(copy)}(n: number): string { return n > 0 ? ${[...others, ...onward].join(" || ")} : "data-clique-seed"; }`;
+    });
+  return {
+    [SHEET]: "[data-clique-seed] { color: red; } [data-clique-dead] { color: red; }",
+    [`${GRAPH_SOURCE}/cliques.ts`]: [
+      'import type { El } from "./el.ts";',
+      ...Array.from({ length: copies }, (_, copy) => clique(copy)).flat(),
+      'export const stamp = (el: El): void => { el.setAttribute(w0x0(3), ""); };',
+    ].join("\n"),
+  };
+}
+
+// The steps of a clique tree's walk, with the control that its name reached the stamp.
+async function cliqueSteps(plantedTree: (tree: Record<string, string>) => Promise<string>, copies: number, width: number): Promise<number> {
+  const report = await dom(plantedTree, cliqueTree(copies, width));
+  expect(placed(report.unresolved)).toEqual([]);
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-clique-dead]`]);
+  return report.counts.steps;
+}
+
+test("dense cliques of wrappers cost the walk steps linear in their call sites and in their copies", TIMEOUT, async ({ plantedTree }) => {
+  const sites = (width: number): number => width * (width - 1);
+  const [narrow, wide, twice] = [await cliqueSteps(plantedTree, 1, 4), await cliqueSteps(plantedTree, 1, 6), await cliqueSteps(plantedTree, 2, 4)];
+  // the steps per call site hold as the clique widens; a walk of every route grows them with the routes
+  expect(wide / sites(6)).toBeLessThanOrEqual((narrow / sites(4)) * 1.5);
+  expect(twice).toBeLessThanOrEqual(narrow * 2 + STEPS_PER_LEVEL);
+});
+
 test("a dependency writes a name only as a whole string, a whole class token or a dataset member", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, {
     [SHEET]: [
@@ -923,8 +961,9 @@ test("a typed write's own value literals are reached and hide no dead row", TIME
   expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-panel]`]);
 });
 
-// `g` calls itself with a longer name. The site-name ask on `k` runs first and leaves `k`'s answer partial, since its
-// cycle runs through `x`, which the ask opened from outside; the later test-id ask on `x` must still hold both names.
+// `g` calls itself with a longer name: the argument `k` and the template's `x` read each other, one set of answers
+// settled in two rounds, so each holds the names one trip around the set builds. The site-name ask on `k` runs first;
+// the later test-id ask on `x` reads the set it settled and still holds both names.
 const RECURSIVE = (name: string, written: string): Record<string, string> => ({
   [`${GRAPH_SOURCE}/cyc.tsx`]: [
     'import type { El } from "./el.ts";',
@@ -940,14 +979,14 @@ const RECURSIVE = (name: string, written: string): Record<string, string> => ({
   ].join("\n"),
 });
 
-test("an answer one ask left partial is never another ask's answer", TIMEOUT, async ({ plantedTree }) => {
+test("an ask that reads a cycle another ask settled holds every name the cycle hands it", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, RECURSIVE("k", "x"));
   expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=seed ${GRAPH_SOURCE}/cyc.tsx:6`, `data-testid=seed-pre ${GRAPH_SOURCE}/cyc.tsx:6`]);
 });
 
-// The site-name ask on `x` keeps `x`'s answer for later asks. The test-id ask on `k` opens `k`, which `x`'s cycle runs
-// through, so it walks `x` afresh and cuts where a first ask would: `k` holds `seed-pre` alone, whichever ask ran first.
-test("an ask inside a kept answer's cycle walks it afresh, so its answer does not depend on ask order", TIMEOUT, async ({ plantedTree }) => {
+// The site-name ask on `x` settles the cycle first. The test-id ask on `k` reads the template of the settled `x`:
+// `k` holds `seed-pre` alone, as it does when no ask ran before it.
+test("an answer a cycle settles does not depend on the ask that entered the cycle first", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, RECURSIVE("x", "k"));
   expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=seed-pre ${GRAPH_SOURCE}/cyc.tsx:6`]);
   // the control: with no earlier ask the same answer
@@ -1007,9 +1046,9 @@ test("a test id's answer does not depend on the asks before it, within an ask or
 });
 
 // `pick` is reached through two call sites, the second while the first's parameter is open at a shorter position: a
-// second call site is no recursion, so it is walked and its value held. The control: `deep` re-enters itself through one
-// call site, and its walk still ends.
-test("a function reached again through another call site is walked, and real recursion still ends", TIMEOUT, async ({ plantedTree }) => {
+// position that grew through another call site is no recursion, so it is walked and its value held. The control: `deep`
+// re-enters itself through one call site, and its walk still ends.
+test("a function reached again through another call site holds both sites' values, and real recursion still ends", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, {
     [`${GRAPH_SOURCE}/sites.tsx`]: [
       "function pick(v: any): any { return v; }",
@@ -1027,10 +1066,10 @@ test("a function reached again through another call site is walked, and real rec
   ]);
 });
 
-// `b`'s initializer is first reached through `g(k, on)`'s argument while `k`'s frame is open, so its answer is cut
-// against that frame. The template reaches the same node after the frame closed: a cut answer of a context that is gone
-// is walked afresh, so the branch order of `pick` decides nothing.
-test("a partial answer whose cut context closed is walked afresh, in either branch order", TIMEOUT, async ({ plantedTree }) => {
+// `b`'s initializer is first reached through `g(k, on)`'s argument, inside the cycle `k` and `b` close. The template
+// reaches the same node from outside the cycle: the cycle settles as one set before either reads it, so the branch
+// order of `pick` decides nothing.
+test("a cycle's answers hold every name it hands round, in either branch order", TIMEOUT, async ({ plantedTree }) => {
   const shared = (value: string): string =>
     [
       "export function g(x: string, on: boolean): unknown {",

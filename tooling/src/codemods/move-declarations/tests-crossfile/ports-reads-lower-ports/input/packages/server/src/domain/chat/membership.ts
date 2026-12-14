@@ -1,7 +1,7 @@
-import type { CardRef } from "#src/ports/character.ts";
+import type { RowRef } from "#src/ports/regex.ts";
 
 export interface ChatMembership {
-  readonly card: CardRef;
+  readonly row: RowRef;
 }
 
 export const stays = 1;

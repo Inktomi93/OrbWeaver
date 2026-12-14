@@ -15,7 +15,7 @@
 //   importer would import its own importer back, or when a dynamic import names it.
 // - A move is refused as `ports-import` when any import it writes into a server ports file breaks D367: "A ports file
 //   imports types only from `@orb/contracts`, `@orb/kit`, `packages/server/src/primitives/` and a ports file of a
-//   strictly lower `DOMAIN_TIERS` rank." A ports file is its own module, so a domain imports it as
+//   strictly lower `DOMAIN_TIERS` rank, use or needs." A ports file is its own module, so a domain imports it as
 //   `#src/ports/<domain>.ts`.
 // - A planned name the source still reads is imported back from the destination, spelled as any importer of that
 //   package spells it. It is refused as `kept-reader` when the source may not import the destination, or when the
@@ -165,13 +165,13 @@ export interface Joined {
 }
 
 const PORTS = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)\.ts$/u;
-const DOMAIN_ROOT = "packages/server/src/domain/";
-const DOOR_FILE = "index.ts";
-// Any server ports file: a domain's use ports or its needs, the domain named before the suffix.
-const PORTS_FILE = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)(?:\.needs)?\.ts$/u;
+// Any server ports file: a domain's use ports or its needs.
+const PORTS_FILE = /^packages\/server\/src\/ports\/[^/]+\.ts$/u;
 // D367's import clause, quoted whole in each refusal.
 const PORTS_IMPORT_RULE =
-  "D367: A ports file imports types only from `@orb/contracts`, `@orb/kit`, `packages/server/src/primitives/` and a ports file of a strictly lower `DOMAIN_TIERS` rank.";
+  "D367: A ports file imports types only from `@orb/contracts`, `@orb/kit`, `packages/server/src/primitives/` and a ports file of a strictly lower `DOMAIN_TIERS` rank, use or needs.";
+// The domain a server ports file serves, its use ports or its needs.
+const PORTS_DOMAIN = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)(?:\.needs)?\.ts$/u;
 const PORTS_READ_PACKAGES = ["@orb/contracts", "@orb/kit"] as const;
 const PORTS_READ_FILES = ["packages/contracts/src/", "packages/kit/src/", "packages/server/src/primitives/"] as const;
 const SCHEMA_MODULE = /^packages\/db\/src\/schema\/[^/]+\.ts$/u;
@@ -249,17 +249,17 @@ function edgeRefusal(to: string, target: string): { readonly outcome: JoinRefusa
 const writtenTarget = (importer: string, specifier: string): string | null =>
   resolveModule(importer, specifier) ?? (specifier.startsWith(".") || specifier.startsWith("#") ? planTarget(importer, specifier) : null);
 
-// The rank of the domain a ports file serves, or null for any other file or an unplaced domain.
-const portsRankOf = (file: string): DomainRank | null => {
-  const domain = PORTS_FILE.exec(file)?.groups?.domain;
-  return domain === undefined ? null : domainRankOf(`${DOMAIN_ROOT}${domain}/${DOOR_FILE}`);
-};
+// The DOMAIN_TIERS rank of the domain a ports file serves, or null for any other file or an unplaced domain.
+function portsRank(file: string): DomainRank | null {
+  const domain = PORTS_DOMAIN.exec(file)?.groups?.["domain"];
+  return domain === undefined ? null : domainRankOf(`packages/server/src/domain/${domain}/index.ts`);
+}
 
-// Whether `target` is a ports file of a domain ranked strictly below the one `importer`'s ports serve.
-const portsBelow = (target: string, importer: string): boolean => {
-  const [below, above] = [portsRankOf(target), portsRankOf(importer)];
+// Whether `target` is a ports file of a strictly lower rank than ports file `importer`.
+function portsBelow(target: string, importer: string): boolean {
+  const [below, above] = [portsRank(target), portsRank(importer)];
   return below !== null && above !== null && ranksBelow(below, above);
-};
+}
 
 // The refusal an import written into a server ports file earns under D367, or null for any other importer.
 function portsImportRefusal(

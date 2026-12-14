@@ -1,1 +1,1 @@
-ports-import: packages/server/src/ports/persona.ts would import CardRef from packages/server/src/ports/character.ts; D367: A ports file imports types only from `@orb/contracts`, `@orb/kit`, `packages/server/src/primitives/` and a ports file of a strictly lower `DOMAIN_TIERS` rank.
+ports-import: packages/server/src/ports/chat.ts would import RowRef from packages/server/src/ports/chat.needs.ts; D367: A ports file imports types only from `@orb/contracts`, `@orb/kit`, `packages/server/src/primitives/` and a ports file of a strictly lower `DOMAIN_TIERS` rank, use or needs.

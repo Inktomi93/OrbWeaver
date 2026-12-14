@@ -13,7 +13,7 @@
 // - a function a record holds is also called through the record by a computed key, and a function a browser driver
 //   runs in the page (`evaluate`) is handed the driver call's second argument as its last parameter.
 //
-// A walk ends on its seen-set, never on a depth (Walk). A literal a walk reaches is marked reached, whether or not a
+// A walk ends when its strongly connected sets settle, never on a depth (Walk). A literal a walk reaches is marked reached, whether or not a
 // literal type already answered, so a whole data-* string no site reaches is known. A wide part answers null: it can
 // hold any name; an empty answer, and a literal that is not a string, hold none.
 import type { CallExpression, Expression, Node, NodeArray, PropertyAccessExpression } from "@typescript/native/ast";
@@ -84,47 +84,53 @@ const ELEMENT: Step = { kind: "element" };
 const VALUE: Step = { kind: "value" };
 // A Map entry is a `[key, value]` pair.
 const ENTRY_VALUE: Step = { kind: "index", at: 1 };
-// One ask's walk. A node's answer depends on the node and the position asked inside its value, never on the route to
-// it, so each (node, position) is answered once and reused. A node asked again while its answer is open, at the same
-// position or one that only grew in front of it, and entered through the same call, is a cycle. A node reached again
-// through another call site is no recursion: the second call can hand it other values, so it is walked. Each ask owns
-// its walk: the asks of one batch run interleaved, so an open node of one ask is no cycle of another.
+// One ask's walk, a depth-first search of the (node, position) answers that settles each strongly connected set of them
+// once (Tarjan). An answer reads the answers its expression asks for; a set of answers that read each other in a cycle
+// is settled together, in rounds: every member starts with no texts, and each round computes every member again from
+// the members' values of the round before, for as many rounds as the set has members. So a text reaches a member along
+// every route through the set no longer than the set, whichever member the walk entered first and in whatever order the
+// branches ran, and each member's answer is final for every ask. A member none of whose reads changed keeps its value
+// without being computed again.
 //
-// An answer is final (HeldTexts.#final, shared by every ask) when a fresh walk from its node would give it again: when
-// every cycle its walk cut was cut at a frame the answer's own walk opened, never at one an outer frame of the ask held
-// open (a frame's `low`, as in Tarjan's strongly connected components). An answer that leaned on an outer open frame, or
-// on such an answer, is partial: kept for its own ask alone. A final answer carries the nodes of its cycle, and a walk
-// that holds one of them open walks it afresh, whether this ask or an earlier one settled it: served whole, it would
-// unroll the walk's cycle one level past where the walk cuts, so an answer would depend on the order of the asks and of
-// the branches inside one.
+// A walk that returns to a node at a position that only grew in front of an open frame's, entered through the same
+// call, is cut there with no texts: the growth would repeat without end. That cut leans on the open frame, so every
+// answer it reaches is settled with that frame's set, and the set's rounds cut it again.
+//
+// The search visits the same expressions whatever the values: a template asks every span and a Map's `get` asks the
+// callee too, so a round reads only answers the search met. Each ask owns its walk: the asks of one batch run
+// interleaved, so an open frame of one ask is no cycle of another.
 interface Walk {
-  // The partial answers this ask settled.
-  readonly answers: Map<string, Texts>;
-  readonly open: Map<string, readonly Frame[]>;
-  // The open frames, outermost first.
-  readonly frames: Frame[];
-  // The nodes whose answers are computed and not yet closed into a kept answer's cycle, in the order they opened.
+  // The Tarjan index of each answer met and not yet settled.
+  readonly index: Map<string, number>;
   readonly stack: string[];
+  // The open frames, outermost first, and by node.
+  readonly frames: Frame[];
+  readonly open: Map<string, readonly Frame[]>;
   // The open call expressions, innermost last: the call a frame opened under is the one it was entered through.
   readonly calls: string[];
-  // The partial answers, each with the frame it leaned on: null when that frame has closed.
-  readonly partial: Map<string, Frame | null>;
+  // Each answer's node and position and the answers it reads, kept until its set settles.
+  readonly met: Map<string, { readonly node: Node; readonly path: Path; readonly reads: ReadonlySet<string> }>;
+  // The answers a grown position cut.
+  readonly cut: Set<string>;
+  // While a set settles: the members' values of the round before.
+  settling: ReadonlyMap<string, Texts> | null;
+  // How many answers the search has opened: the next one's Tarjan index.
+  searched: number;
   readonly cost: AskCost;
 }
 
 interface Frame {
+  readonly key: string;
   readonly path: Path;
-  readonly depth: number;
-  // Where this frame's node sits on its walk's stack: the stack above it is its cycle once it closes as a root.
-  readonly stackAt: number;
+  readonly index: number;
   // The innermost open call this frame was entered through; null outside every call.
   readonly via: string | null;
-  // The shallowest open frame a cut below this one leaned on.
+  readonly reads: Set<string>;
   low: number;
 }
 
-/** What one ask cost: the answers its walk computed, the cycles it cut, how many of its answers were final and how
- *  many partial, and how many answers an earlier ask had already kept. */
+/** What one ask cost: the answers its walk computed, the cycles and grown positions it met, how many computations settled alone
+ *  (final) and how many settled with a set, and how many answers an earlier ask had already kept. */
 export interface AskCost {
   steps: number;
   cuts: number;
@@ -134,23 +140,34 @@ export interface AskCost {
 }
 
 const newWalk = (): Walk => ({
-  answers: new Map(),
-  open: new Map(),
-  frames: [],
+  index: new Map(),
   stack: [],
+  frames: [],
+  open: new Map(),
   calls: [],
-  partial: new Map(),
+  met: new Map(),
+  cut: new Set(),
+  settling: null,
+  searched: 0,
   cost: { steps: 0, cuts: 0, final: 0, partial: 0, memoHits: 0 },
 });
 
-// The open frame's answer leaned on the frame at `depth`; -1 is a context no open frame holds now, so no answer above
-// it is final.
-function leanOn(walk: Walk, depth: number): void {
+// The open frame's answer reads the answer at Tarjan index `index`, which is not settled.
+function leanOn(walk: Walk, index: number): void {
   const top = walk.frames.at(-1);
   if (top !== undefined) {
-    top.low = Math.min(top.low, depth);
+    top.low = Math.min(top.low, index);
   }
 }
+
+// Two answers that hold the same texts.
+const textsKey = (texts: Texts): string =>
+  texts === null
+    ? "null"
+    : texts
+        .map(({ text, open }) => `${String(open)}:${text}`)
+        .toSorted()
+        .join("\n");
 
 const GET = "get";
 // The operators whose either operand may be the value: `&&`'s left when falsy, `||` and `??`'s right as the fallback.
@@ -277,10 +294,11 @@ function union(parts: readonly Texts[]): Texts {
 export class HeldTexts {
   readonly #world: NativeWorld;
   readonly #reached = new Set<string>();
-  // The answers a fresh walk from their node gives again, shared by every ask, each with the nodes of its cycle (Walk).
-  readonly #final = new Map<string, { readonly answer: Texts; readonly cycle: readonly string[] }>();
+  // The settled answers, shared by every ask (Walk).
+  readonly #final = new Map<string, Texts>();
   #steps = 0;
   #asks = 0;
+  #most = 0;
   // Under measurement: each ask's cost by the node asked.
   readonly #measure: boolean;
   readonly #costs = new Map<Node, AskCost>();
@@ -290,6 +308,8 @@ export class HeldTexts {
     this.#measure = world.timed;
     world.gauges.set("held steps", () => this.#steps);
     world.gauges.set("held asks", () => this.#asks);
+    world.gauges.set("held steps/ask", () => (this.#asks === 0 ? 0 : Math.round(this.#steps / this.#asks)));
+    world.gauges.set("held most", () => this.#most);
   }
 
   /** What the ask of `node` cost, when the world measures itself. */
@@ -302,7 +322,7 @@ export class HeldTexts {
     return this.#final.size;
   }
 
-  /** How many (node, position) answers the asks computed: the work the walk did, which its memo bounds. */
+  /** How many (node, position) answers the asks computed, a settling set's rounds included. */
   get steps(): number {
     return this.#steps;
   }
@@ -431,8 +451,12 @@ export class HeldTexts {
         parts.push(text);
       }
     };
+    const answers: Texts[] = [];
     for (const span of spans) {
-      const answer = yield* this.#at(span.expression, [], walk);
+      answers.push(yield* this.#at(span.expression, [], walk));
+    }
+    for (const [at, span] of spans.entries()) {
+      const answer = answers[at] ?? null;
       if (answer === null || answer.some(({ open }) => open)) {
         return [{ text: headOf(parts, answer), open: true }];
       }
@@ -512,45 +536,71 @@ export class HeldTexts {
   }
 
   // A name, a member or a call: its symbol's declarations, a member's object when no declaration holds a value, a
-  // call's returns.
-  //
-  // A walk ends on its seen-set, never on a depth: a cycle adds no text the walk's other branches do not already hold.
+  // call's returns. Each (node, position) is computed once per settling round, and settled once for every ask (Walk).
   *#follow(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
     const at = nodeKey(node);
     const key = `${at}|${JSON.stringify(path)}`;
-    const known = this.#known(walk, key);
-    if (known !== undefined) {
-      return known;
+    if (walk.settling !== null) {
+      return this.#settled(walk, walk.settling, key);
     }
+    walk.frames.at(-1)?.reads.add(key);
     const open = walk.open.get(at) ?? [];
     const via = walk.calls.at(-1) ?? null;
-    const cut = open.filter((earlier) => earlier.via === via && endsWith(path, earlier.path));
-    if (cut.length > 0) {
+    const grown = open.filter((earlier) => earlier.via === via && earlier.path.length < path.length && endsWith(path, earlier.path));
+    if (grown.length > 0) {
       walk.cost.cuts += 1;
-      leanOn(walk, Math.max(...cut.map(({ depth }) => depth)));
+      walk.cut.add(key);
+      leanOn(walk, Math.min(...grown.map(({ index }) => index)));
       return [];
     }
-    const frame: Frame = { path, depth: walk.frames.length, low: walk.frames.length, stackAt: walk.stack.length, via };
+    const kept = this.#final.get(key);
+    if (kept !== undefined) {
+      walk.cost.memoHits += 1;
+      return kept;
+    }
+    const met = walk.index.get(key);
+    if (met !== undefined) {
+      walk.cost.cuts += 1;
+      leanOn(walk, met);
+      // the search's value of a member is never read: its set's rounds compute every member afresh
+      return [];
+    }
+    return yield* this.#search(node, path, key, walk);
+  }
+
+  // A member's value from the round before, a settled answer, or a cut; the search met every answer a round reads.
+  #settled(walk: Walk, round: ReadonlyMap<string, Texts>, key: string): Texts {
+    if (round.has(key)) {
+      return round.get(key) ?? null;
+    }
+    const kept = this.#final.get(key);
+    if (kept !== undefined) {
+      return kept;
+    }
+    if (walk.cut.has(key)) {
+      return [];
+    }
+    throw new Error(`a settling round read ${key}, which the search never met`);
+  }
+
+  *#search(node: Node, path: Path, key: string, walk: Walk): APIRequestGenerator<Texts> {
+    const at = nodeKey(node);
+    const open = walk.open.get(at) ?? [];
+    const index = walk.searched;
+    walk.searched += 1;
+    const frame: Frame = { key, path, index, low: index, via: walk.calls.at(-1) ?? null, reads: new Set() };
     const call = isCallExpression(node);
+    walk.index.set(key, index);
+    walk.stack.push(key);
     walk.open.set(at, [...open, frame]);
     walk.frames.push(frame);
-    walk.stack.push(at);
     if (call) {
       walk.calls.push(at);
     }
-    this.#steps += 1;
-    walk.cost.steps += 1;
+    this.#step(walk);
+    let answer: Texts;
     try {
-      const answer = yield* this.#reach(node, path, walk);
-      if (frame.low >= frame.depth) {
-        walk.cost.final += 1;
-        this.#final.set(key, { answer, cycle: walk.stack.splice(frame.stackAt) });
-      } else {
-        walk.cost.partial += 1;
-        walk.answers.set(key, answer);
-        walk.partial.set(key, walk.frames[frame.low] ?? null);
-      }
-      return answer;
+      answer = yield* this.#reach(node, path, walk);
     } finally {
       if (call) {
         walk.calls.pop();
@@ -559,23 +609,76 @@ export class HeldTexts {
       walk.open.set(at, open);
       leanOn(walk, frame.low);
     }
+    walk.met.set(key, { node, path, reads: frame.reads });
+    if (frame.low < frame.index) {
+      walk.cost.partial += 1;
+      return answer;
+    }
+    const members = walk.stack.splice(walk.stack.indexOf(key));
+    for (const member of members) {
+      walk.index.delete(member);
+    }
+    if (members.length === 1 && !frame.reads.has(key)) {
+      walk.cost.final += 1;
+      walk.met.delete(key);
+      this.#final.set(key, answer);
+      return answer;
+    }
+    walk.cost.partial += 1;
+    const settled = yield* this.#settle(members, walk);
+    return settled.get(key) ?? null;
   }
 
-  // A settled answer: a final one no open frame's node shares a cycle with, else a partial one this ask kept while the
-  // frame it leaned on is still open, which leans its reader on that frame. A partial answer whose frame closed was cut
-  // against a context that is gone, so it is walked afresh in the present one.
-  #known(walk: Walk, key: string): Texts | undefined {
-    const kept = this.#final.get(key);
-    if (kept !== undefined && !kept.cycle.some((node) => (walk.open.get(node)?.length ?? 0) > 0)) {
-      walk.cost.memoHits += 1;
-      return kept.answer;
+  // One strongly connected set's answers, settled in rounds from none (Walk).
+  *#settle(members: readonly string[], walk: Walk): APIRequestGenerator<ReadonlyMap<string, Texts>> {
+    let round: ReadonlyMap<string, Texts> = new Map(members.map((member) => [member, []]));
+    let changed: ReadonlySet<string> | null = null;
+    for (let pass = 0; pass < members.length && changed?.size !== 0; pass += 1) {
+      [round, changed] = yield* this.#round(members, round, changed, walk);
     }
-    const leaned = walk.partial.get(key);
-    if (leaned === undefined || leaned === null || walk.frames[leaned.depth] !== leaned) {
-      return undefined;
+    for (const member of members) {
+      this.#final.set(member, round.get(member) ?? null);
+      walk.met.delete(member);
     }
-    leanOn(walk, leaned.depth);
-    return walk.answers.get(key);
+    return round;
+  }
+
+  // One round: each member computed from the round before, unless none of its reads changed in it; null is the first.
+  *#round(
+    members: readonly string[],
+    round: ReadonlyMap<string, Texts>,
+    changed: ReadonlySet<string> | null,
+    walk: Walk,
+  ): APIRequestGenerator<readonly [ReadonlyMap<string, Texts>, ReadonlySet<string>]> {
+    const next = new Map<string, Texts>();
+    const moved = new Set<string>();
+    for (const member of members) {
+      const met = walk.met.get(member);
+      if (met === undefined) {
+        throw new Error(`${member} settles with a set the search never met it in`);
+      }
+      const before = round.get(member) ?? null;
+      if (changed?.isDisjointFrom(met.reads) === true) {
+        next.set(member, before);
+        continue;
+      }
+      walk.settling = round;
+      this.#step(walk);
+      walk.cost.partial += 1;
+      const value = yield* this.#reach(met.node, met.path, walk);
+      walk.settling = null;
+      next.set(member, value);
+      if (textsKey(value) !== textsKey(before)) {
+        moved.add(member);
+      }
+    }
+    return [next, moved];
+  }
+
+  #step(walk: Walk): void {
+    this.#steps += 1;
+    walk.cost.steps += 1;
+    this.#most = Math.max(this.#most, walk.cost.steps);
   }
 
   *#reach(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
@@ -751,7 +854,10 @@ export class HeldTexts {
       return yield* this.#at(receiver, [ELEMENT, ...path], walk);
     }
     if (method === GET) {
-      return (yield* this.#at(receiver, [{ kind: "map-value" }, ...path], walk)) ?? undefined;
+      const held = yield* this.#at(receiver, [{ kind: "map-value" }, ...path], walk);
+      // asked whatever the Map holds, so a settling round reads only answers the search met (Walk)
+      const returned = yield* this.#returns(callee, path, walk);
+      return held ?? returned;
     }
     return undefined;
   }
