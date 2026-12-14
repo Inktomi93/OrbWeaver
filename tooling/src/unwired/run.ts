@@ -1898,6 +1898,7 @@ async function runGraphTrial(args: TrialArgs): Promise<number> {
   for (const row of report.control.filter(({ side }) => side !== "agree")) {
     process.stdout.write(`control-${row.side}\t${row.at}\t${row.name}\t${row.code === null ? "" : `TS${String(row.code)}`}\t${row.graph}\n`);
   }
+  log(`trial proves: ${report.proves}`);
   for (const bucket of new Set(args.buckets)) {
     const mine = report.trials.filter((trial) => trial.bucket === bucket);
     log(
@@ -1924,7 +1925,7 @@ async function runGraphTrial(args: TrialArgs): Promise<number> {
   const sides = CONTROL_SIDES.map((side) => `${side}=${String(report.control.filter((row) => row.side === side).length)}`);
   log(
     report.literalFiles === null
-      ? "literal search: no git index, so confirmed is the compile's word alone and no blind read is looked for"
+      ? "literal search: no git index, so compile-clean is the compile's word alone and no blind read is looked for"
       : `literal search scanned=${String(report.literalFiles)} tracked files`,
   );
   const via = Object.entries(report.reach.via).map(([file, count]) => `${file}=${String(count)}`);

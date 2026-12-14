@@ -39,12 +39,12 @@
 //   delete removes and the occurrence spans that attribute a group's errors, ahead of the base-symbol owner.
 // - tsc's own unused verdict, a reportsUnnecessary diagnostic at the candidate's name in the base program, is recorded
 //   beside each trial and never decides it.
-// - A compile-clean candidate is confirmed-literal when a hit of its name outside its own sites, in product source, snap
+// - A compile-clean candidate is compile-clean-literal when a hit of its name outside its own sites, in product source, snap
 //   or loaded product data, names its own declaration, through the fields literal stage's own judge (../engine/literal-hits.ts):
 //   the checker resolves it there, or it is a read or a data key off a value whose type carries the member. A hit in a
 //   test, the rest of the tooling or a config only annotates, and a code hit the checker resolves to another declaration
 //   of the name is no hit. A name is searched by the text it is read by (a computed member by its key's value, a quoted
-//   key by its text); a private name is never searched, and a name that spans lines keeps confirmed with a note.
+//   key by its text); a private name is never searched, and a name that spans lines keeps compile-clean with a note.
 // - Snap drives the real app as its user does (D357, ../engine/state.ts productReader), so a compile error and a literal hit
 //   under snap both count as a product read, in the trial and in the control.
 // - A delete cannot see a read that reaches the member through another type's declaration of its name (BLIND_SHAPES). A
@@ -153,10 +153,12 @@ export type TrialBucket = (typeof TRIAL_BUCKETS)[number];
 /** A trial's outcome: no new error and no literal hit of its name; no new error, but a hit of its name outside its own
  *  sites that can be a read the compiler does not see (a string key, a JSON key); only sites the delete removes with it; a product read find-references names, with
  *  no compile; a product reader the compile found; readers outside the product only; no trial ran; or a member the
- *  delete cannot decide, a product read of its name sitting on a related type's own declaration (BLIND_SHAPES). */
+ *  delete cannot decide, a product read of its name sitting on a related type's own declaration (BLIND_SHAPES).
+ *  @remarks Every verdict is a typecheck's: `compile-clean` says no site the compiler sees reads the member, never that
+ *  the delete is safe. The tests and CI judge that on the removal commit ({@link TRIAL_PROVES}). */
 export const TRIAL_VERDICTS = [
-  "confirmed",
-  "confirmed-literal",
+  "compile-clean",
+  "compile-clean-literal",
   "named-only",
   "refuted-references",
   "refuted",
@@ -165,6 +167,9 @@ export const TRIAL_VERDICTS = [
   "blind",
 ] as const;
 type TrialVerdict = (typeof TRIAL_VERDICTS)[number];
+
+/** What a trial proves, as every report of one states it. */
+export const TRIAL_PROVES = "each verdict is a typecheck of the delete alone: the tests and CI run on the removal commit";
 
 /** The shapes of read a delete cannot test, each through another type's declaration of the member's name. */
 export const BLIND_SHAPES = ["optional-slot", "redeclared-member"] as const;
@@ -213,7 +218,7 @@ export interface Trial {
   readonly tsUnused: boolean;
   readonly note: string | null;
   /** For a compile-clean candidate, the hits of its name outside its own sites and off other declarations of the name,
-   *  the ones that can be a read first: the reason for confirmed-literal, else an annotation on confirmed. */
+   *  the ones that can be a read first: the reason for compile-clean-literal, else an annotation on compile-clean. */
   readonly literal: LiteralEvidence["hits"];
   /** The declarations that make a member candidate's trial undecidable: another type's own declaration of its name
    *  that a product read resolves to and the holder's values flow into or out of. Empty unless the verdict is `blind`. */
@@ -265,8 +270,10 @@ interface TrialReach {
 /** The trials of every named bucket's findings, the unused-diagnostics control when asked, the snapshots' reach, and
  *  each phase's cost. */
 export interface TrialReport {
-  /** The tracked files the literal pass searched, or null for a root with no git index, where confirmed is the compile's
-   *  word alone. */
+  /** {@link TRIAL_PROVES}. */
+  readonly proves: typeof TRIAL_PROVES;
+  /** The tracked files the literal pass searched, or null for a root with no git index, where compile-clean is the
+   *  compile's word alone. */
   readonly literalFiles: number | null;
   readonly trials: readonly Trial[];
   /** Empty unless the run asked for the control. */
@@ -864,7 +871,7 @@ class Trials {
    *  @remarks A group whose edit does not parse, or with an error no single candidate owns, splits in half and each
    *  half is tried alone. One deleted candidate can mask another's error (the checker reports one excess property per
    *  object literal), so a candidate left without an error while others have some is tried again without them; a
-   *  candidate is confirmed only by a trial that added no error at all. */
+   *  candidate is compile-clean only by a trial that added no error at all. */
   group(items: readonly Candidate[], checked?: readonly string[]): readonly Trial[] {
     if (items.length === 0) {
       return [];
@@ -1453,7 +1460,7 @@ class Trials {
 
 function verdictOf(errors: readonly TrialError[]): TrialVerdict {
   if (errors.length === 0) {
-    return "confirmed";
+    return "compile-clean";
   }
   const reads = errors.filter(({ kind }) => kind === "read");
   if (reads.length === 0) {
@@ -1499,14 +1506,14 @@ function declarationAt(source: SourceFile, diagnostic: Diagnostic): Node | undef
 }
 
 // A compile clean only says the compiler needs no site of the name: a string key, a JSON or fixture key or a plugin
-// reading the member by name can still be one. Each confirmed candidate's name is searched over the tracked tree, its
+// reading the member by name can still be one. Each compile-clean candidate's name is searched over the tracked tree, its
 // own sites (the occurrences find-references gave) left out as the fields literal stage leaves them out, and a hit
-// that can be a read makes it confirmed-literal. The same search finds the reads of a member's name that sit on another
+// that can be a read makes it compile-clean-literal. The same search finds the reads of a member's name that sit on another
 // type's declaration of it (blindReads), for a member candidate that compiled clean or stayed named-only.
 function literalPass(root: string, trials: Trials, compiled: readonly Compiled[]): { readonly trials: readonly Trial[]; readonly files: number | null } {
   const { world } = trials;
   const searchable = compiled.flatMap(({ trial, references, bucket, key }) => {
-    const clean = trial.verdict === "confirmed";
+    const clean = trial.verdict === "compile-clean";
     const member = MEMBER_BUCKETS.some((memberBucket) => memberBucket === bucket) && key !== null && isDeclKey(key);
     return references?.name !== undefined && (clean || (member && trial.verdict === "named-only"))
       ? [{ trial, name: references.name, occurrences: references.occurrences, clean, key: member ? key : null }]
@@ -1527,20 +1534,20 @@ function literalPass(root: string, trials: Trials, compiled: readonly Compiled[]
           world,
           asked.map(({ word }) => word),
         );
-  const confirmed = asked.filter(({ clean }) => clean);
+  const cleanAsked = asked.filter(({ clean }) => clean);
   const found =
     search === null
       ? []
       : rowsEvidence(
           search,
           world,
-          confirmed.map(({ word, name, occurrences }) => ({
+          cleanAsked.map(({ word, name, occurrences }) => ({
             member: word,
             known: [name, ...occurrences].map((node) => ownSiteKey(node.getSourceFile(), world.fileOfSource(node.getSourceFile()), node.pos)),
             neverWritten: false,
           })),
         );
-  const evidence = new Map(confirmed.flatMap(({ trial }, at) => (found[at] === undefined ? [] : [[trial, found[at]] as const])));
+  const evidence = new Map(cleanAsked.flatMap(({ trial }, at) => (found[at] === undefined ? [] : [[trial, found[at]] as const])));
   const blind =
     search === null
       ? new Map<Trial, readonly BlindRead[]>()
@@ -1557,12 +1564,12 @@ function literalPass(root: string, trials: Trials, compiled: readonly Compiled[]
     if (literal === undefined || !literal.saved) {
       return trial;
     }
-    // A saving hit outside the product annotates: the row keeps the compile's confirmed and lists the hits.
-    return { ...trial, verdict: literal.productRead ? ("confirmed-literal" as const) : trial.verdict, literal: literal.hits };
+    // A saving hit outside the product annotates: the row keeps the compile's compile-clean and lists the hits.
+    return { ...trial, verdict: literal.productRead ? ("compile-clean-literal" as const) : trial.verdict, literal: literal.hits };
   });
   const settled = annotated.map((trial, at) => {
     const reads = blind.get(compiled[at]?.trial ?? trial) ?? [];
-    return reads.length === 0 || (trial.verdict !== "confirmed" && trial.verdict !== "named-only")
+    return reads.length === 0 || (trial.verdict !== "compile-clean" && trial.verdict !== "named-only")
       ? trial
       : { ...trial, verdict: "blind" as const, blind: reads };
   });
@@ -1684,6 +1691,7 @@ function runTrials(
   });
   const literal = phases.time("literal", () => literalPass(run.root, trials, compiled));
   return {
+    proves: TRIAL_PROVES,
     literalFiles: literal.files,
     trials: literal.trials,
     control: run.control === true ? trials.control(run.analysis) : [],
