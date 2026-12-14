@@ -79,6 +79,7 @@ A whole-tree run records the ledger: no `--files`, `--from` or `--ablate`, in a 
 - A reported row gets its last sighting. A new row is added as `unreviewed`.
 - A row seen before that stops reporting is marked gone with the commit. The member scan reports only callable members, so its run marks nothing gone.
 - An entry no run has seen is never marked gone. It stays `unmatched` until a run reports its key; a person judges the live row from it.
+- The members, params, unions, codes and columns families key every row by its source file. A complete run drops an entry of those families that no run has seen and whose key names no source file, such as an `unmapped:` key, since no run can report it. The run prints it as dropped.
 - When every seen row of a file goes gone and exactly one new file reports the same rows, the file has moved. Each new row takes its verdict, and the gone mark names the new key. When two new files match, nothing moves, and the run prints the old keys as `ambiguous`.
 - A gone entry missed by `GONE_RUNS_TO_DROP` complete runs in a row falls off the ledger; git history keeps it. A sighting between misses starts the count again. The run prints each dropped key and the count.
 

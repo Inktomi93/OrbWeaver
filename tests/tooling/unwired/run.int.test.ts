@@ -417,6 +417,59 @@ test("a --files run gives a row outside-read the whole run's verdict, and report
   expect(contracts.stdout).not.toContain("packages/server/src/spare.ts:Spare.unread");
 });
 
+// An unreviewed entry whose row a cover excuses: the cover decides the row, and the row still reports, so a whole run
+// stamps the entry seen and never marks it gone. The control: the same entry with no cover over its row is seen too.
+test("a whole-tree run keeps an entry seen while a cover excuses its row", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
+  const seenBefore = { date: "2026-01-01", commit: "a".repeat(40) };
+  const unreviewed = {
+    ...itemRow("members", NOTE_KEY, OPEN_ITEM),
+    verdict: "unreviewed" as const,
+    item: undefined,
+    firstSeen: seenBefore,
+    lastSeen: seenBefore,
+  };
+  const stamped = async (entries: Ledger): Promise<unknown> => {
+    const root = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...ledgerFile(entries) }));
+    for (const args of [
+      ["init", "-q", "-b", "main"],
+      ["config", "user.email", FIXTURE_GIT_IDENTITY.email],
+      ["config", "user.name", FIXTURE_GIT_IDENTITY.name],
+      ["add", "-A"],
+      ["commit", "-qm", "first"],
+    ]) {
+      execFixtureGit(root, args);
+    }
+    const commit = execFixtureGit(root, ["rev-parse", "HEAD"]).trim();
+    const run = await runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`], { env: { [STATE_HOME]: join(scratch, "state") } });
+    await expect(run).toExitWith(EXIT.clean);
+    const entry = readLedger(root).find(({ key }) => key === NOTE_KEY);
+    return {
+      commit: entry !== undefined && "lastSeen" in entry ? entry.lastSeen?.commit === commit : null,
+      gone: entry !== undefined && "gone" in entry ? entry.gone : "no entry",
+    };
+  };
+  expect(await stamped([cover(coverKey(NOTE, "Note", null), "D266: a planted reason"), unreviewed])).toEqual({ commit: true, gone: null });
+  expect(await stamped([unreviewed])).toEqual({ commit: true, gone: null });
+});
+
+// The graph, the member scan and the fields lens all record the members family; each records a row's kind as its graph
+// bucket, so an entry's kind keeps one meaning whichever verb ran last. `Note.text` is written and never read.
+test("a whole-tree fields run records a member row's kind as its graph bucket", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
+  const root = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...ledgerFile([]) }));
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["config", "user.email", FIXTURE_GIT_IDENTITY.email],
+    ["config", "user.name", FIXTURE_GIT_IDENTITY.name],
+    ["add", "-A"],
+    ["commit", "-qm", "first"],
+  ]) {
+    execFixtureGit(root, args);
+  }
+  const run = await runCli("unwired", ["all", "--lenses=fields", `--root=${root}`, `--out-dir=${scratch}`], { env: { [STATE_HOME]: join(scratch, "state") } });
+  await expect(run).toExitWith(EXIT.clean);
+  expect(readLedger(root).find(({ key }) => key === NOTE_KEY)).toMatchObject({ scan: "members", kind: "member-write-only" });
+});
+
 // A cover names files of the tree whose ledger holds it, so a scan fails on a stale cover; a `--files` run reports only
 // the covers under its prefixes.
 const GONE_COVER = coverKey("packages/z/src/gone.ts", "Gone", null);

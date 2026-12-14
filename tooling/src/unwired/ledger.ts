@@ -126,9 +126,16 @@ export function readLedger(root: string): Ledger {
       if (line === "") {
         return [];
       }
-      const parsed = entrySchema.safeParse(JSON.parse(line));
+      const where = `${LEDGER_FILE}:${String(at + 1)}`;
+      let value: unknown;
+      try {
+        value = JSON.parse(line);
+      } catch (error) {
+        throw new Error(`${where}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      }
+      const parsed = entrySchema.safeParse(value);
       if (!parsed.success) {
-        throw new Error(`${LEDGER_FILE}:${String(at + 1)}: ${parsed.error.message}`);
+        throw new Error(`${where}: ${parsed.error.message}`);
       }
       return [parsed.data];
     });
@@ -406,10 +413,12 @@ export function pairSides(key: string): readonly [string, string] {
 
 // --- Recording a whole-tree run -------------------------------------------------------------------------------------
 
-/** A row a run reports, as the ledger records it: its key and the scanner's reason. */
+/** A row a run reports, as the ledger records it: its key and the scanner's reason. `covered` marks a row a cover
+ *  excuses: it is seen when it has an entry of its own, and never adds one. */
 export interface RecordedRow {
   readonly key: string;
   readonly kind: string;
+  readonly covered?: true;
 }
 
 /** What one whole-tree run of a verb reports into the ledger. `complete` is false for a verb that reports only part of
@@ -491,6 +500,13 @@ const unreviewed = (scan: RowScan, row: RecordedRow, seen: Seen): RowEntry => ({
   gone: null,
 });
 
+// The families whose every row a scan reports is keyed by the source file that declares it.
+const SOURCE_KEYED_SCANS: ReadonlySet<RowScan> = new Set<RowScan>(["members", "params", "unions", "codes", "columns"]);
+const SOURCE_KEY = /^[^\s:=]+\.[cm]?[jt]sx?:/u;
+
+// An entry of a source-keyed family whose key names no source file: no row of the family can ever report it.
+const unreportable = (entry: RowEntry): boolean => SOURCE_KEYED_SCANS.has(entry.scan) && !SOURCE_KEY.test(entry.key);
+
 // What one entry becomes after a run: seen again, newly gone (moved or not), one more missed run, or dropped (null).
 function sighted(
   entry: RowEntry,
@@ -515,6 +531,9 @@ function sighted(
   if (moved !== undefined || vanished.includes(entry)) {
     return { ...entry, gone: { ...seen, movedTo: moved?.key ?? null, runs: 1 } };
   }
+  if (run.complete && entry.lastSeen === null && unreportable(entry)) {
+    return null;
+  }
   if (!run.complete || entry.gone === null) {
     return entry;
   }
@@ -524,7 +543,8 @@ function sighted(
 
 /** Record one run into the ledger: every reported row is seen at `seen`, a new row is added unreviewed, and with a
  *  complete run every entry of the family that did not report is gone at `seen`, and one already gone counts one more
- *  missed run and falls off at {@link GONE_RUNS_TO_DROP}. An entry no run has seen is never marked gone. When every
+ *  missed run and falls off at {@link GONE_RUNS_TO_DROP}. An entry no run has seen is never marked gone; one whose key
+ *  names no source file in a family every row of which is keyed by its source file falls off, since no run can see it. When every
  *  seen row of a file goes gone and exactly one new file reports the same rows, each moves there: the new row takes its
  *  verdict, reasoning and first sighting, and the gone mark names the new key. No verdict or reasoning is ever
  *  rewritten. */
@@ -532,7 +552,7 @@ export function recordRun(ledger: Ledger, run: RunRecord): Recorded {
   const { scan, seen } = run;
   const own = rowEntries(ledger, scan);
   const reported = new Map(run.rows.map((row) => [row.key, row] as const));
-  const fresh = [...reported.values()].filter((row) => !own.has(row.key));
+  const fresh = [...reported.values()].filter((row) => !(own.has(row.key) || row.covered === true));
   // Only an entry a run has seen can go gone; one never seen waits, unmatched, for a person to point it at a live key.
   const vanished = run.complete ? [...own.values()].filter((entry) => entry.gone === null && entry.lastSeen !== null && !reported.has(entry.key)) : [];
   const stayed = new Set([...reported.keys()].flatMap((key) => fileOfKey(key) ?? []));

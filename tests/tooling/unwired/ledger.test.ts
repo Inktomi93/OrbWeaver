@@ -199,3 +199,30 @@ test("the review counts each family's entries by state, rejudge and unmatched ap
   ]);
   expect(params).toMatchObject({ scan: "params", states: { gone: 0, "false-positive": 1, unreviewed: 0 }, unreviewed: [] });
 });
+
+test("a row a cover excuses is seen when it has an entry, and never adds one", () => {
+  const owned = row("Owned", "one").key;
+  const bare = row("Bare", "one").key;
+  const recorded = recordRun([{ ...base(owned), verdict: "unreviewed" }], {
+    scan: "members",
+    complete: true,
+    rows: [owned, bare].map((key) => ({ key, kind: "member-untouched", covered: true })),
+    seen: LATER,
+  });
+  expect(keyed(recorded.entries).get(owned)).toMatchObject({ lastSeen: LATER, gone: null });
+  expect({ added: recorded.added, held: recorded.entries.map(({ key }) => key) }).toEqual({ added: [], held: [owned] });
+});
+
+// A members key names its source file, so an entry keyed `unmapped:...` is one no run can report: a complete run drops
+// it. A never-seen entry keyed by a file waits, unmatched, and a partial run drops nothing.
+test("a complete run drops a never-seen entry whose key names no source file, and keeps every other never-seen one", () => {
+  const unmapped = "unmapped:Note.text";
+  const waiting = row("Note", "text").key;
+  const ledger: Ledger = [
+    { ...base(unmapped), verdict: "unreviewed", firstSeen: null, lastSeen: null },
+    { ...base(waiting), verdict: "unreviewed", firstSeen: null, lastSeen: null },
+  ];
+  const complete = recordRun(ledger, run([]));
+  expect({ dropped: complete.dropped, held: complete.entries.map(({ key }) => key) }).toEqual({ dropped: [unmapped], held: [waiting] });
+  expect(recordRun(ledger, run([], false)).dropped).toEqual([]);
+});
