@@ -10,6 +10,7 @@ export type { Restatement } from "../eslint/index.ts";
 export type { Analysis, Bucket, Finding, MemberBucket } from "./engine/analyse.ts";
 export { BUCKETS, MEMBER_BUCKETS } from "./engine/analyse.ts";
 export { GRAPH_DUMP_FORMAT } from "./engine/dump.ts";
+export { LINK_GAUGES } from "./engine/flows.ts";
 export {
   COMPILER_CHANNEL,
   compilerStartOf,

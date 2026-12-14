@@ -454,7 +454,7 @@ export class RunWatch implements Disposable {
 const DIAGNOSTIC_DIR = "--diagnostic-dir=";
 
 /** Have Node write one heap snapshot as the heap nears its limit, into the `--diagnostic-dir` the run was started with,
- *  which this makes. A CLI calls it first, before any heap grows. */
+ *  which this makes. A session arms it only under `--profile=heap`, before its build grows the heap. */
 export function armHeapSnapshot(): void {
   const dir = process.execArgv.find((option) => option.startsWith(DIAGNOSTIC_DIR))?.slice(DIAGNOSTIC_DIR.length);
   if (dir !== undefined) {

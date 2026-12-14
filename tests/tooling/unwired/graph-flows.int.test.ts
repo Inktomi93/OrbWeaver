@@ -4,8 +4,8 @@
 import { expect, test } from "@orb/testkit/tooling";
 import { DEPTH_CAP, HOP_BUDGET, TRACE_COUNTS } from "../../../tooling/src/unwired/engine/values.ts";
 import type { GraphScan } from "../../../tooling/src/unwired/index.ts";
-import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphScan, JSX_NAMESPACE, labelsIn, libraryModule, ZOD_MODULE } from "./_planted.ts";
+import { LINK_GAUGES, MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
+import { GRAPH_SOURCE, graphScan, graphTree, JSX_NAMESPACE, labelsIn, lensRun, libraryModule, ZOD_MODULE } from "./_planted.ts";
 
 // The types the cost cases share: a row kept as `Base & { extra }`, and the cost function that reads `extra`.
 const COST_TYPES = [
@@ -1218,5 +1218,36 @@ test("a port's parameter filled by an op whose parameter is an enclosing type pa
     "member-sent-only Port.run.spare",
     "member-untouched Frame.chatId",
     "member-untouched Frame.spare",
+  ]);
+});
+
+// A recursive alias instantiates itself in its own body, so a list of it holds a larger list of it at every level and no
+// type id repeats: the flow walk stops where it re-enters the alias pair it is below, and the members it paired above
+// still flow.
+test("a recursive alias's flow walk stops where it re-enters the alias", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await lensRun(
+    "graph",
+    await plantedTree(
+      graphTree(
+        source([
+          "export interface Leaf { readonly id: string; readonly spare: string }",
+          "export type Nest<T> = readonly (Nest<{ readonly inner: T }> | T)[];",
+          "export declare function nestOf<T>(value: T): Nest<T>;",
+          "export const count = (nest: Nest<{ readonly id: string; readonly spare: string }>): number => nest.length;",
+          'export const leaf: Leaf = { id: "a", spare: "b" };',
+          "export const counted = count(nestOf(leaf));",
+        ]),
+      ),
+    ),
+  );
+  const build = scan.session.scans.find(({ name }) => name === "build");
+  expect(build?.steps[LINK_GAUGES.reentries]).toBeGreaterThan(0);
+  // nothing reads a leaf's members, whichever level of the nest holds it
+  expect(bucketsIn(scan)).toEqual([
+    "member-write-only Leaf.id",
+    "member-write-only Leaf.spare",
+    "member-write-only count.id",
+    "member-write-only count.spare",
+    "member-untouched Nest.inner",
   ]);
 });

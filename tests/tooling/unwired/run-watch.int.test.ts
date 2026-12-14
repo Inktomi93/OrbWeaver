@@ -345,8 +345,8 @@ test("a held name handed around a cycle settles its answers together, in rounds"
   expect((dom.held?.final ?? 0) + (dom.held?.partial ?? 0)).toBe(dom.counts.steps);
 });
 
-// A run that nears Node's heap limit leaves a heap snapshot in the diagnostic directory it was started with, which the
-// CLI makes: a child armed as the CLIs arm themselves fills a small heap until it dies.
+// A heap-profiled run that nears Node's heap limit leaves a heap snapshot in the diagnostic directory it was started
+// with, which arming makes: a child armed as such a session arms itself fills a small heap until it dies.
 test("a run that nears the heap limit writes a heap snapshot into its diagnostic directory", { timeout: 60_000 }, ({ scratch }) => {
   const dir = join(scratch, "diagnostics");
   const fill = `const { armHeapSnapshot } = await import(${JSON.stringify(WATCH_SOURCE)}); armHeapSnapshot(); const held = []; for (;;) held.push(new Array(100000).fill(held.length));`;

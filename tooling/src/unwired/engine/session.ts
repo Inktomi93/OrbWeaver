@@ -31,7 +31,7 @@ import { productReader } from "./state.ts";
 import type { AnyWalk, LensWalk } from "./walk.ts";
 import { walkVisitors } from "./walk.ts";
 import type { ScanRecord } from "./watch.ts";
-import { MEMORY_AT_FAILURE, memoryText, RunWatch } from "./watch.ts";
+import { armHeapSnapshot, MEMORY_AT_FAILURE, memoryText, RunWatch } from "./watch.ts";
 import type { WhyEntry } from "./why.ts";
 import { carriedEntries } from "./why.ts";
 /** What a session ran under and what it measured. */
@@ -142,6 +142,11 @@ class Session implements Disposable, AsyncDisposable {
     this.#sites = sites;
     this.#walks = walks;
     this.#profile = options.profile === null ? null : new GraphProfile();
+    // Writing a snapshot of a heap near its limit takes about that heap again in memory, so a run near a 17 GB limit
+    // nearly took the box down: only a run that asked for the heap profile pays it.
+    if (profiling(options, "heap")) {
+      armHeapSnapshot();
+    }
     const dir = options.profile?.dir ?? null;
     this.#watch = new RunWatch(log, {
       cpuDir: profiling(options, "cpu") ? dir : null,

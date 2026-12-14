@@ -221,13 +221,41 @@ const SUBTERM_STEPS: ReadonlySet<StepKind> = new Set<StepKind>(["root", "argumen
 interface Step extends TypePair {
   readonly at: { readonly kind: StepKind; readonly name: string };
   readonly holder?: readonly DeclKey[];
+  /** The alias pairs entered on the way down, `slot alias>value alias`. */
+  readonly aliases?: ReadonlySet<string>;
 }
 
 const ROOT_STEP: Step["at"] = { kind: "root", name: "" };
+const NO_ALIASES: ReadonlySet<string> = new Set();
+
+const LINK_GAUGE_KEYS = ["levels", "open", "widest", "operandSteps", "operandWidest", "reentries"] as const;
+type LinkGauge = (typeof LINK_GAUGE_KEYS)[number];
+
+/** The flow link's heartbeat gauges, by the name each shows under. */
+export const LINK_GAUGES: Readonly<Record<LinkGauge, string>> = {
+  levels: "link levels",
+  open: "link open",
+  widest: "link widest",
+  operandSteps: "link operand steps",
+  operandWidest: "link operand widest",
+  reentries: "link alias reentries",
+};
 const VALUE_ARM_STEP: Step["at"] = { kind: "arm", name: "value" };
 const SLOT_ARM_STEP: Step["at"] = { kind: "arm", name: "" };
 // How many of a traced walk's declarations its log line names.
 const TRACE_TOP = 10;
+
+// The declarations of a type's alias, or null for a type no alias names.
+function* aliasOf(type: Type): APIRequestGenerator<string | null> {
+  const alias = yield* type.getAliasSymbol.gen();
+  return alias === undefined ? null : declarationKeys(alias).join(",");
+}
+
+// A step's key on a walk's seen-set. A step into an argument, an element or an arm reaches a part of the type it came
+// from, so that descent ends with the type and is keyed by it; a step through a member or a signature can reach a new
+// instantiation every time, so it is keyed by the declarations it lands on.
+const stepKey = (a: Type, b: Type, declarations: string, at: Step["at"]): string =>
+  SUBTERM_STEPS.has(at.kind) ? `${String(a.id)}>${String(b.id)}` : `${declarations}@${at.kind} ${at.name}`;
 
 // A type's identity across its instantiations: the declarations of its alias, else of its symbol. A type with neither
 // (a union, an intersection, a primitive) is keyed by itself; its arms and members carry declarations of their own.
@@ -703,6 +731,8 @@ export class Flows {
   readonly #crossings: CrossedMembers[] = [];
   readonly #doors: DoorCrossings;
   readonly #scope: ChaseScope;
+  // What the link has done so far, for the heartbeat: a link that does not end names the level and walk it is stuck in.
+  readonly #gauges: Record<LinkGauge, number> = { levels: 0, open: 0, widest: 0, operandSteps: 0, operandWidest: 0, reentries: 0 };
 
   constructor(state: GraphState, doors: DoorCrossings) {
     this.#state = state;
@@ -716,6 +746,9 @@ export class Flows {
     this.#variances = new Variances(state);
     this.#values = new ValueTracer(state);
     this.#walkTrace = tracing(state.session.options, "flow-walk") === undefined ? null : { record: 0 };
+    for (const key of LINK_GAUGE_KEYS) {
+      state.world.gauges.set(LINK_GAUGES[key], () => this.#gauges[key]);
+    }
   }
 
   /** Every file's hand-offs and flow sites, linked to a fixpoint of member pairs; a value a file's `held` answers true
@@ -918,8 +951,17 @@ export class Flows {
 
   /** {@link Flows.linkFileOf} in a file's own scope. */
   *linkOf(pairs: readonly FlowPair[], scope: LinkScope): APIRequestGenerator<void> {
+    const gauges = this.#gauges;
     for (let level: readonly FlowPair[] = pairs.map((pair) => ({ ...pair, whole: true })); level.length > 0; ) {
-      level = yield* this.#linkLevelOf(level, scope);
+      gauges.open += level.length;
+      gauges.widest = Math.max(gauges.widest, level.length);
+      const open = level.length;
+      try {
+        level = yield* this.#linkLevelOf(level, scope);
+      } finally {
+        gauges.open -= open;
+      }
+      gauges.levels += 1;
     }
   }
 
@@ -1833,9 +1875,9 @@ export class Flows {
   // A flow carries the value itself: through a promise to what it resolves to, through a list to its elements, and a
   // function value filling a function-typed slot pairs each parameter backwards (what a caller writes into the slot's
   // parameter is what the implementation's parameter reads) and the return forwards.
-  // The walk is a worklist that ends on its seen-set, keyed by the declarations of the slot and the value and the step
-  // that reached them, never by type: a recursive generic instantiates a new type at every level (`Deep<Box<T>>`), so a
-  // type key never repeats, while its declarations do.
+  // The walk is a worklist that ends on its seen-set (stepKey) and at a recursive alias's re-entry (#aliasesBelow): a
+  // recursive generic instantiates a new type at every level (`Deep<Box<T>>`), so a type key never repeats, while its
+  // declarations do.
   *#operands({ slot, value, site, whole, holder, path }: FlowPair, file: string): APIRequestGenerator<readonly FlowPair[]> {
     const { checker } = this.#state.world;
     // a step that keeps the value (an arm of the slot or of the value) leaves it the site's own, and a list element step
@@ -1855,16 +1897,15 @@ export class Flows {
         continue;
       }
       const [slotDeclaration, valueDeclaration] = [yield* declarationOf(a), yield* declarationOf(b)];
-      // a step into an argument, an element or an arm reaches a part of the type it came from, so that descent ends with
-      // the type and is keyed by it; a step through a member or a signature can reach a new instantiation every time,
-      // so it is keyed by the declarations it lands on
-      const pair = SUBTERM_STEPS.has(next.at.kind)
-        ? `${String(a.id)}>${String(b.id)}`
-        : `${slotDeclaration}>${valueDeclaration}@${next.at.kind} ${next.at.name}`;
+      const pair = stepKey(a, b, `${slotDeclaration}>${valueDeclaration}`, next.at);
       if (seen.has(pair)) {
         continue;
       }
       seen.add(pair);
+      const aliases = yield* this.#aliasesBelow(a, b, next.aliases ?? NO_ALIASES);
+      if (aliases === null) {
+        continue;
+      }
       visits.add(slotDeclaration);
       // the binding holds the list only while the walk stays on the value itself: a list reached through an element or a
       // member is held by something else
@@ -1873,12 +1914,32 @@ export class Flows {
         out.push(leafPair({ slot: a, value: b }, site, own.get(b.id), part));
       } else {
         keepOwn(own, b, inner);
-        work.push(...this.#walked(inner, site, file));
+        work.push(...this.#walked(inner, site, file).map((step) => ({ ...step, aliases })));
       }
       widest = Math.max(widest, work.length);
+      this.#gauges.operandWidest = Math.max(this.#gauges.operandWidest, work.length);
     }
     this.#traceWalk(file, seen.size, widest, visits.counts);
     return out;
+  }
+
+  // The alias pairs a step's children are below, or null when the step re-enters one it is already below. A recursive
+  // alias's body instantiates the alias again (`type Nest<T> = readonly (Nest<Box<T>> | T)[]`), so its element, argument
+  // or arm is a larger type, never a part, and an id key never repeats: the walk stops at the re-entry. Each
+  // instantiation pairs the same declarations, so no flow is lost, and the walk is bounded by the alias nesting depth.
+  *#aliasesBelow(a: Type, b: Type, above: ReadonlySet<string>): APIRequestGenerator<ReadonlySet<string> | null> {
+    const [slotAlias, valueAlias] = [yield* aliasOf(a), yield* aliasOf(b)];
+    if (slotAlias === null || valueAlias === null) {
+      this.#gauges.operandSteps += 1;
+      return above;
+    }
+    const entered = `${slotAlias}>${valueAlias}`;
+    if (above.has(entered)) {
+      this.#gauges.reentries += 1;
+      return null;
+    }
+    this.#gauges.operandSteps += 1;
+    return new Set([...above, entered]);
   }
 
   // The steps a walk takes now; a list element's way back is kept for settle.
