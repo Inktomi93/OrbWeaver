@@ -6,6 +6,7 @@ import { readOwnKey } from "@orb/kit/objects";
 import { z } from "zod";
 import { MODELS_PATH } from "#backends/http";
 import { ownText } from "#contract";
+import { LITEROUTER_CONTEXT_BUDGETS } from "#src/capability/sources/serving-tags.ts";
 import { hostedInput, hostedRows, listedPriceOf, listedTools, OMITTABLE_FLAG, STATED_PRICE } from "#src/catalog/endpoint-hosted.ts";
 import { STATED_NAMES, unknownInputWords, withStated } from "#src/catalog/endpoint-read.ts";
 import { reportUnknownModalities, STATED_FLAG, STATED_LIMIT, STATED_TEXT, statedLimits } from "#src/catalog/rows.ts";
@@ -23,11 +24,7 @@ const LITEROUTER_VARIANT_WINDOWS = {
   "full-context": "native",
   "metered:full-context": "native",
   payg: "native",
-  "32k-context": 32_000,
-  "64k-context": 64_000,
-  "128k-context": 128_000,
-  "256k-context": 256_000,
-  free: 5000,
+  ...LITEROUTER_CONTEXT_BUDGETS,
 } satisfies Readonly<Record<string, number | "native">>;
 
 // The list's model types this reader keeps: a chat model, and an image model, which answers on the row's image host

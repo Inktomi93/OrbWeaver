@@ -734,6 +734,7 @@ const STATED_DROPS: { readonly [C in WarningCode]: string | null } = {
   [WARNING_CODE.declaredOverridesMeasured]: null,
   [WARNING_CODE.backgroundTaskDegraded]: null,
   [WARNING_CODE.ownServerFeaturesIgnored]: null,
+  [WARNING_CODE.servingTagUnknown]: null,
   [WARNING_CODE.sdkUnsupportedSetting]: null,
   [WARNING_CODE.sdkUnsupportedTool]: null,
   [WARNING_CODE.sdkCompatibility]: null,

@@ -32,6 +32,7 @@ import {
   routeBaseUrl,
   routeKeyOf,
   taskDef,
+  WARNING_CODE,
   wireRequirementGaps,
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
@@ -57,6 +58,7 @@ import {
   restate,
   routeToolChoice,
   samplingWithinCurated,
+  servingOf,
   siblingFromOpenRouter,
   suggestedTurns,
   synthesizeCapability,
@@ -64,7 +66,9 @@ import {
   winnerAt,
 } from "#capability";
 import type { ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
 import { modelKeyOf } from "#identity";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { AdvertisedStatement, Evidence, GenerationPatch, ServedWindow } from "../contract/capability.ts";
 import type { ConnectionTransport, OwnServerRefusal, Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
@@ -188,6 +192,21 @@ function withWireRequirement(base: RequirementVerdict, task: Task, wire: Wire, f
 
 // A list-gated route (`features.listGated`) carries a model only where the server's list marks it served on the
 // route's api; an unread list marks nothing, so a cold catalog never sends a turn the server would translate.
+// A tag the router's table does not say serves the base model reaches no model table fact, so the turn says so.
+function servingTagWarnings(factsModel: ModelId, route: RouteKey): readonly ScrubbedWarning[] {
+  const serving = servingOf(factsModel, route.provider);
+  if (serving === undefined || serving.kind === "same-model" || serving.kind === "overlay") {
+    return [];
+  }
+  return [
+    {
+      code: WARNING_CODE.servingTagUnknown,
+      key: quotedText(serving.tag, NO_PROVIDER_SECRETS),
+      message: ownText`the ":${quotedText(serving.tag, NO_PROVIDER_SECRETS)}" serving of "${quotedText(serving.base, NO_PROVIDER_SECRETS)}" states no model facts this app knows, so the turn runs on the route's own`,
+    },
+  ];
+}
+
 function listServes(features: EndpointFeatures, api: ChatApi | null, entry: EndpointModel | undefined): boolean {
   return features.listGated !== true || (api !== null && entry?.servedApis?.includes(api) === true);
 }
@@ -373,7 +392,7 @@ export function connectionCapability(
     ...routeBodyOf(connection, declaredRoute),
     record,
     baseline,
-    warnings: synthesized.warnings,
+    warnings: [...synthesized.warnings, ...servingTagWarnings(factsModel, rowQuery.route)],
     declaredRoute,
     refused,
     listServes: listServes(features, api, entry),
