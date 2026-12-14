@@ -44,7 +44,7 @@ export { listBaseUrl, listHeaders, modelsDialOf, readPagedList } from "./list-di
 export { decodeRows, reportSkipped, rowName } from "./list-rows.ts";
 export type { LogprobTap } from "./logprobs.ts";
 export { chatLogprobsBody, logprobTap, withGoogleLogprobs, withResponsesLogprobs } from "./logprobs.ts";
-export type { ListingDoor } from "./model-listing.ts";
+export type { ListedCatalogEntry, ListingDoor } from "./model-listing.ts";
 export { bareCatalogEntry, credentialHealthOfList, failedListing, listEnvelopeOf, listingOf, scrubbedReason } from "./model-listing.ts";
 export { ownServerRefusals } from "./own-server-refusals.ts";
 export { agentSdkVariantMetadata, prefixBindingDropsOf, systemFingerprintOf, variantProviderMetadataOf } from "./provider-metadata.ts";

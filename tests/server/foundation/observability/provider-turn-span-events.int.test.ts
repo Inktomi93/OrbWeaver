@@ -20,8 +20,20 @@ const rings = createObservabilityRings();
 
 type SpanEvents = NonNullable<ReturnType<typeof rings.traces.get>>["spans"][number]["events"];
 
-/** One Anthropic turn run inside a request span; the events that span recorded. */
-async function turnSpanEvents(requestId: string, reply: readonly AnthropicStreamEvent[] = anthropicTextReply(MODEL, "ok")): Promise<SpanEvents> {
+const WEATHER_TOOL = {
+  type: "function",
+  name: "get_weather",
+  description: "Weather for a city.",
+  inputSchema: present(toolInputOf({ type: "object", properties: { city: { type: "string" } } })),
+} as const;
+
+/** One Anthropic turn run inside a request span, offering the weather tool unless `tools` says otherwise; the events
+ *  that span recorded. */
+async function turnSpanEvents(
+  requestId: string,
+  reply: readonly AnthropicStreamEvent[] = anthropicTextReply(MODEL, "ok"),
+  tools: readonly (typeof WEATHER_TOOL)[] = [WEATHER_TOOL],
+): Promise<SpanEvents> {
   initTracing();
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(anthropicSse(reply)) });
   const connection = await wireConnection(root, { task: "chat", providerId: "anthropic", model: MODEL, baseUrl: null, key: "sk-ant-not-a-real-key" });
@@ -32,14 +44,7 @@ async function turnSpanEvents(requestId: string, reply: readonly AnthropicStream
       params: { effort: "high" },
       systemPrompt: { static: "You are a helpful assistant.", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Hello." }] }],
-      tools: [
-        {
-          type: "function",
-          name: "get_weather",
-          description: "Weather for a city.",
-          inputSchema: present(toolInputOf({ type: "object", properties: { city: { type: "string" } } })),
-        },
-      ],
+      ...(tools.length === 0 ? {} : { tools: [...tools] }),
     });
   await withRequestSpan({ traces: rings.traces, requestId }, "turn.request", {}, runTurn);
   return rings.traces.get(requestId)?.spans.flatMap((entry) => entry.events) ?? [];
@@ -92,12 +97,13 @@ test("a tool-calling turn counts its calls on the finish event and states the ca
   expect(text.find((event) => event.name === "provider.first_delta")?.attributes?.["ttftMs"]).toBeGreaterThanOrEqual(0);
 });
 
-test("a turn that called no tool states no tool-call count on its finish event, rather than a zero", async ({ ids }) => {
-  const events = await turnSpanEvents(`turn-span-no-tools:${ids.uuid()}`);
-  const attributes = events.find((event) => event.name === "provider.finish")?.attributes;
+test("a turn offered no tools states no tool-call count on its finish event, and one whose tools went uncalled states zero", async ({ ids }) => {
+  const toolless = (await turnSpanEvents(`turn-span-no-tools:${ids.uuid()}`, undefined, [])).find((event) => event.name === "provider.finish")?.attributes;
   // Positive control: the finish reached the span with its stop word; only the count is stated by absence.
-  expect(attributes).toMatchObject({ finishReason: "stop" });
-  expect(attributes).not.toHaveProperty("toolCalls");
+  expect(toolless).toMatchObject({ finishReason: "stop" });
+  expect(toolless).not.toHaveProperty("toolCalls");
+  const uncalled = (await turnSpanEvents(`turn-span-uncalled:${ids.uuid()}`)).find((event) => event.name === "provider.finish")?.attributes;
+  expect(uncalled).toMatchObject({ finishReason: "stop", toolCalls: 0 });
 });
 
 test("the finish event names the fingerprint the wire reported, so a trace tells a changed backend from a stable one", async ({ ids }) => {

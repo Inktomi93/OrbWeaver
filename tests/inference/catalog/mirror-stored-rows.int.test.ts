@@ -3,6 +3,7 @@
 // schema refuses (a window of zero, a blank id) refuses the whole snapshot and the mirror re-fetches live instead of
 // serving it. Text that is not a snapshot at all (cut off by a crash, or not JSON) is refused the same way and never
 // fails the warm or the hydrate. A snapshot of readable rows is served without a dial: the control for each case.
+import { modelIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createMirror } from "#inference/catalog/mirror.ts";
 import type { EndpointModel } from "#inference/contract/runtime.ts";
@@ -11,7 +12,7 @@ import { NO_PROVIDER_SECRETS } from "#inference/contract/sanitize.ts";
 
 const KEY = "catalog:endpoint:stored-rows";
 const FETCHED_AT = 1000;
-const LIVE_ROWS: EndpointModel[] = [{ id: "served/model", contextLength: 8192 }];
+const LIVE_ROWS: EndpointModel[] = [{ id: modelIdSchema.parse("served/model"), contextLength: 8192 }];
 
 const snapshotText = (rows: unknown): string => JSON.stringify({ fetchedAt: FETCHED_AT, value: rows });
 

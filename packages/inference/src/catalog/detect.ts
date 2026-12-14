@@ -215,9 +215,8 @@ export async function fetchProxyLane(args: DetectArgs & { readonly model: ModelI
     if (lane === undefined || window === undefined || window === null) {
       return;
     }
-    // Both branches are the proxy's own spelling of the name the connection carries: its id, or the alias it routes it by.
-    const stated = lane.id === args.model ? lane.id : lane.meta?.llamaswap?.aliases?.find((alias) => alias === args.model);
-    return stated === undefined ? undefined : { id: stated, contextLength: window };
+    // The lane matched the connection's model by its id or by an alias it routes, so the model is the lane's own name.
+    return { id: args.model, contextLength: window };
   } finally {
     deadline.dispose();
   }

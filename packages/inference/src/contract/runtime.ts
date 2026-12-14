@@ -40,6 +40,7 @@ import type { ImageInput } from "@orb/contracts/role-clients";
 import type { SettingsKvPort } from "@orb/contracts/settings";
 import type { WordListView } from "@orb/contracts/word-lists";
 import type { IdSource, ModelId, PluginId, UserConnectionId, UserCredentialId, UserId } from "@orb/kit/ids";
+import { brandedId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
@@ -158,7 +159,7 @@ export interface ReachabilityTarget {
 export type ReachabilityProbe = (target: ReachabilityTarget) => Promise<Reachability>;
 
 /** A listed model id. A blank one names no model and has no model key, so a row carrying one is unreadable. */
-export const listedIdSchema = z.string().regex(/\S/u, "the id is blank");
+export const listedIdSchema = z.string().regex(/\S/u, "the id is blank").pipe(brandedId("ModelId"));
 
 /** One sampler default a server states for an unset knob: a scalar or a string list. */
 export const serverDefaultValueSchema = z.union([z.number(), z.string(), z.boolean(), z.array(z.string())]);

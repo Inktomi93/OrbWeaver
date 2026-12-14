@@ -5,7 +5,9 @@ import { SHUTDOWN_DRAIN_MS, SHUTDOWN_MESSAGES } from "@orb/server/infra/network"
 import type { DrainOutcome } from "../contract/types.ts";
 import { DRAIN_MARGIN_MS } from "./verdicts.ts";
 
-export const DRAIN_WATCH_MS = SHUTDOWN_DRAIN_MS + DRAIN_MARGIN_MS;
+// A SIGTERM shutdown runs two stages on the drain deadline: the HTTP drain, then the services close's wait on detached work.
+const DEADLINED_SHUTDOWN_STAGES = 2;
+export const DRAIN_WATCH_MS = DEADLINED_SHUTDOWN_STAGES * SHUTDOWN_DRAIN_MS + DRAIN_MARGIN_MS;
 
 /** Classify the tail of the prod log written SINCE the SIGTERM. `deadline-hit` is a real outcome, not a
  *  failure: the drain force-closed a long-lived SSE stream at 10s and said so (a warn, because a client

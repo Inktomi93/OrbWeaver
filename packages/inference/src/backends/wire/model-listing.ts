@@ -7,6 +7,7 @@
 import type { ModelCatalogEntry, ModelKind, RouteKey } from "@orb/contracts/inference";
 import { keyNeedOf } from "@orb/contracts/inference";
 import { causeChain, errorMessage } from "@orb/kit/error-message";
+import type { ModelId } from "@orb/kit/ids";
 import type { ZodType } from "zod";
 import { z } from "zod";
 import { judgesTheKey, resolvedScrubSet, scrubbedText } from "#backends/http";
@@ -19,16 +20,18 @@ import { reportUnlisted } from "./list-rows.ts";
 const NO_MODELS_LISTED = "the provider listed no models";
 const NO_KEY_TO_CHECK = "the connection holds no key to check";
 
+/** A catalog row whose id a list stated and its reader parsed. */
+export type ListedCatalogEntry = ModelCatalogEntry & { readonly id: ModelId };
+
 /** A catalog row from a list that carries only an id (plus, on some wires, a display name, a description, a window, or the
  *  kind a server's native model info states): pricing, modalities and reasoning are unknown, never guessed. */
-export function bareCatalogEntry(
-  args: Pick<ModelCatalogEntry, "id"> & {
-    readonly name?: ModelCatalogEntry["name"] | undefined;
-    readonly description?: ModelCatalogEntry["description"];
-    readonly contextLength?: ModelCatalogEntry["contextLength"];
-    readonly kind?: ModelCatalogEntry["kind"];
-  },
-): ModelCatalogEntry {
+export function bareCatalogEntry(args: {
+  readonly id: ModelId;
+  readonly name?: ModelCatalogEntry["name"] | undefined;
+  readonly description?: ModelCatalogEntry["description"];
+  readonly contextLength?: ModelCatalogEntry["contextLength"];
+  readonly kind?: ModelCatalogEntry["kind"];
+}): ListedCatalogEntry {
   return {
     id: args.id,
     name: args.name ?? args.id,

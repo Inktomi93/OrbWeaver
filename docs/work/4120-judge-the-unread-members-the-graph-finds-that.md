@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-14
 priority: P3
 challenge: B
 scores: 3,2,0,1,2
@@ -21,7 +21,7 @@ Unread members are a question about intent: wire, show, keep with a reason, or d
 
 ## Done when
 
-A judge pass sorts every such row by the standing rulings (owner-rulings memory, judged-fields.ts, deliberate.ts), drafts board items grouped by package for deletes, wiring and collected data to show, and leaves only true product calls for the owner, with the per-row verdicts in a report under reports/unwired/.
+A judge pass sorts every such row by the standing rulings (owner-rulings memory and the review ledger's verdicts and covers in `tooling/src/unwired/ledger.jsonl`), writes each verdict through `pnpm unwired judge`, drafts board items grouped by package for deletes, wiring and collected data to show, and leaves only true product calls for the owner.
 
 ## Evidence
 

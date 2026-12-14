@@ -1,7 +1,7 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-14
 priority: P3
 challenge: B
 scores: 1,2,0,1,2
@@ -21,7 +21,7 @@ A row the owner already ruled on must not come back as a question.
 
 ## Done when
 
-Each graph row that appears in the reviewed buckets maps to the item or ruling that covered it, recorded in the judged record or closed by that item's landing, and a whole-tree graph run lists none of them as never judged.
+Each graph row that appears in the reviewed buckets carries the item or ruling that covered it as a ledger verdict written through `pnpm unwired judge`, or is closed by that item's landing, and a whole-tree graph run lists none of them as unreviewed.
 
 ## Evidence
 
