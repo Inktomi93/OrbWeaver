@@ -21,6 +21,7 @@ import {
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { drizzleDeclares, schemaTablesOf } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
+import { childrenOf, walkNodes } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { allOf } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
@@ -115,13 +116,13 @@ function rawWrites(text: string): readonly { readonly table: string; readonly co
 
 function taggedTemplates(source: SourceFile): readonly TaggedTemplateExpression[] {
   const found: TaggedTemplateExpression[] = [];
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isTaggedTemplateExpression(node) && isIdentifier(node.tag)) {
       found.push(node);
     }
-    node.forEachChild(visit);
+    return true;
   };
-  source.forEachChild(visit);
+  walkNodes(childrenOf(source), visit);
   return found;
 }
 

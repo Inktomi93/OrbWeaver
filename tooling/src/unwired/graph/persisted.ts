@@ -18,7 +18,7 @@ import { all } from "@typescript/native/sync";
 import { insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
 import { schemaTables } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
-import { propertyNamed } from "../native.ts";
+import { childrenOf, propertyNamed, walkNodes } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { libraryNames } from "./library-names.ts";
@@ -88,14 +88,14 @@ function storedValues(world: NativeWorld, columns: readonly JsonColumn[]): reado
   const names = libraryNames(world);
   const stores: { readonly table: Node; readonly value: Node }[] = [];
   for (const file of world.files.filter((source) => isProduction(world.fileOfSource(source)))) {
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       // only a call can be a store; testing first spares the two empty lists every other node would allocate
       if (isCallExpression(node)) {
         stores.push(...storeWritesAt(node, names), ...insertSelectWritesAt(node, names));
       }
-      node.forEachChild(visit);
+      return true;
     };
-    file.forEachChild(visit);
+    walkNodes(childrenOf(file), visit);
   }
   const byTable = Map.groupBy(columns, ({ table }) => table);
   const { checker } = world;

@@ -57,6 +57,7 @@ import {
   sameNode,
   sameTextIn,
   slotProperties,
+  walkNodes,
 } from "../native.ts";
 import { parsedColumns, schemaParses } from "../parse-reads.ts";
 import type { SdkSurface } from "../plugin-surface.ts";
@@ -348,7 +349,7 @@ const RELEASE_EVERY = 64;
 // The interfaces in a declaration file, namespaces included, with a construct signature that returns the named class.
 function constructingInterfaces(file: Node, className: string): readonly InterfaceDeclaration[] {
   const found: InterfaceDeclaration[] = [];
-  const visit = (node: Node): void => {
+  walkNodes([file], (node) => {
     if (isInterfaceDeclaration(node)) {
       const builds = node.members.some(
         (member) =>
@@ -361,11 +362,10 @@ function constructingInterfaces(file: Node, className: string): readonly Interfa
       if (builds) {
         found.push(node);
       }
-      return;
+      return false;
     }
-    node.forEachChild(visit);
-  };
-  visit(file);
+    return true;
+  });
   return found;
 }
 

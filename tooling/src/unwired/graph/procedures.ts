@@ -41,7 +41,7 @@ import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { DeliberateMark, Ledger, LedgerSplit, ScanLedger } from "../ledger.ts";
 import { rowEntries, splitScan } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
-import { declarationKeys, isPropertyName, lineOf, sameNode } from "../native.ts";
+import { childrenOf, declarationKeys, isPropertyName, lineOf, sameNode, walkNodes } from "../native.ts";
 import { browserFiles, isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
 import { declKeyOf } from "./coupled.ts";
@@ -393,13 +393,13 @@ const NAMES_AT = new WeakMap<SourceFile, ReadonlyMap<number, Node>>();
 function nameAt(source: SourceFile, at: number): Node | undefined {
   const names = NAMES_AT.getOrInsertComputed(source, () => {
     const found = new Map<number, Node>();
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       if (node.pos < node.end && isPropertyName(node)) {
         found.set(node.pos, node);
       }
-      node.forEachChild(visit);
+      return true;
     };
-    source.forEachChild(visit);
+    walkNodes(childrenOf(source), visit);
     return found;
   });
   return names.get(at);

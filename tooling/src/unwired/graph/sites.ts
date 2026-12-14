@@ -154,7 +154,7 @@ import { GLOBAL_OBJECTS } from "../../floor/shared-facts/cast-stand-ins.ts";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { StoreWrite } from "../boundaries.ts";
 import { copiedReads, insertSelectWritesAt, storeWritesAt } from "../boundaries.ts";
-import { hasFlag, nodeKey, sameNode } from "../native.ts";
+import { childrenOf, hasFlag, nodeKey, sameNode, walkNodes, walkTree } from "../native.ts";
 import { isParseCall } from "../parse-reads.ts";
 import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
@@ -585,13 +585,13 @@ function keySymbol(statement: VariableStatement, declaration: VariableDeclaratio
 // `export default key`, or a value such as `{ key }` or a call argument, any of which can carry a symbol out.
 function namedOutsideKeys(source: SourceFile): ReadonlyMap<string, number> {
   const counts = new Map<string, number>();
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isIdentifier(node) && !isComputedPropertyName(node.parent)) {
       counts.set(node.text, (counts.get(node.text) ?? 0) + 1);
     }
-    node.forEachChild(visit);
+    return true;
   };
-  source.forEachChild(visit);
+  walkNodes(childrenOf(source), visit);
   return counts;
 }
 
@@ -1402,9 +1402,21 @@ export function collectSites(
     tables: 0,
   };
   const walker = new Walker(source, sites, sink, { frame, lensVisit: visit });
-  walker.visit(source, false);
+  walker.walk(source);
   return sites;
 }
+
+// What the walk keeps of a node it entered until it leaves it: whether its children sit in a type, and what it pushed
+// onto the frame for them.
+interface Entered {
+  readonly inType: boolean;
+  readonly pushed: boolean;
+  readonly literal: LiteralMembers | undefined;
+  readonly generic: number;
+  readonly tables: number;
+}
+
+const OUTSIDE: Entered = { inType: false, pushed: false, literal: undefined, generic: 0, tables: 0 };
 
 class Walker {
   readonly #source: SourceFile;
@@ -1431,7 +1443,17 @@ class Walker {
     return this.#frame.stack.at(-1) ?? moduleKey(this.#sites.file);
   }
 
-  visit(node: Node, typePosition: boolean): void {
+  /** Walk a file: every node entered parents first, each one's frame pushes undone as the walk leaves it. */
+  walk(source: SourceFile): void {
+    walkTree<Node, Entered>([source], {
+      top: OUTSIDE,
+      children: childrenOf,
+      enter: (node, parent) => this.#enter(node, parent.inType),
+      leave: (node, own) => this.#leave(node, own),
+    });
+  }
+
+  #enter(node: Node, typePosition: boolean): Entered {
     if (this.#lensVisit !== null && node !== this.#source) {
       this.#lensVisit(node);
     }
@@ -1460,7 +1482,17 @@ class Walker {
     this.#types(node);
     this.#strings(node, inType);
     this.#spellings(node);
-    this.#children(node, inType);
+    // the children count the generic functions and the Drizzle table definitions that enclose them
+    const generic = isFunctionLikeDeclaration(node) && (node.typeParameters?.length ?? 0) > 0 ? 1 : 0;
+    const tables = this.#sink.isTable(node) ? 1 : 0;
+    this.#frame.generic += generic;
+    this.#frame.tables += tables;
+    return { inType, pushed, literal, generic, tables };
+  }
+
+  #leave(node: Node, { pushed, literal, generic, tables }: Entered): void {
+    this.#frame.generic -= generic;
+    this.#frame.tables -= tables;
     if (pushed) {
       this.#frame.stack.pop();
       if (isClassDeclaration(node)) {
@@ -1470,17 +1502,6 @@ class Walker {
     if (literal !== undefined) {
       this.#frame.literals.pop();
     }
-  }
-
-  // The children, counting the generic functions and the Drizzle table definitions that enclose them.
-  #children(node: Node, inType: boolean): void {
-    const generic = isFunctionLikeDeclaration(node) && (node.typeParameters?.length ?? 0) > 0 ? 1 : 0;
-    const table = this.#sink.isTable(node) ? 1 : 0;
-    this.#frame.generic += generic;
-    this.#frame.tables += table;
-    node.forEachChild((child) => this.visit(child, inType));
-    this.#frame.generic -= generic;
-    this.#frame.tables -= table;
   }
 
   // Sites a call or a callee decides: an implementation's overloads, type arguments and literal keys, a generic
@@ -1903,19 +1924,26 @@ class Walker {
   // JSDoc is not a child in forEachChild's walk; its own tree holds the names a doc comment points at.
   #docs(node: Node): void {
     for (const doc of node.jsDoc ?? []) {
-      this.#docNames(doc, false);
+      this.#docNames(doc);
     }
   }
 
-  #docNames(node: Node, inHolder: boolean): void {
-    const holds = inHolder || isDocNameHolder(node);
-    if (holds && (isIdentifier(node) || isPrivateIdentifier(node)) && !isQualifiedName(node.parent)) {
-      this.#sites.docNames.push({ node, from: this.#holder });
-    }
-    if (holds && isQualifiedName(node)) {
-      this.#sites.docNames.push({ node: node.right, from: this.#holder });
-    }
-    node.forEachChild((child) => this.#docNames(child, holds));
+  // A doc comment's names: those under a holder (a link, a param's name) point at what they name.
+  #docNames(doc: Node): void {
+    walkTree([doc], {
+      top: false,
+      children: childrenOf,
+      enter: (node, inHolder) => {
+        const holds = inHolder || isDocNameHolder(node);
+        if (holds && (isIdentifier(node) || isPrivateIdentifier(node)) && !isQualifiedName(node.parent)) {
+          this.#sites.docNames.push({ node, from: this.#holder });
+        }
+        if (holds && isQualifiedName(node)) {
+          this.#sites.docNames.push({ node: node.right, from: this.#holder });
+        }
+        return holds;
+      },
+    });
   }
 
   // A reference: an identifier or a private name (`this.#x`), two node kinds with one meaning; and `x["k"]`, the third

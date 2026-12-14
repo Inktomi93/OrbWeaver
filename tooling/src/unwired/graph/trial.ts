@@ -111,7 +111,7 @@ import type { Verdict } from "../field-sort.ts";
 import type { LiteralEvidence, LiteralSearch } from "../literal-hits.ts";
 import { isLiteralName, ownSiteKey, rowsEvidence, searchedWord, searchLiterals } from "../literal-hits.ts";
 import type { NativeWorld } from "../native.ts";
-import { aliasTarget, declarationKeys, hasFlag, nameAt, TRIAL_STEPS } from "../native.ts";
+import { aliasTarget, childrenOf, declarationKeys, hasFlag, nameAt, TRIAL_STEPS, walkNodes } from "../native.ts";
 import type { Analysis, Bucket, Finding } from "./analyse.ts";
 import { BUCKETS, MEMBER_BUCKETS } from "./analyse.ts";
 import type { Graph } from "./build.ts";
@@ -352,16 +352,16 @@ function importBindings(statement: Node): readonly Node[] {
 /** The deepest node that starts at `pos`. */
 export function touching(source: SourceFile, pos: number): Node | undefined {
   let found: Node | undefined;
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (node.pos > pos || node.end <= pos) {
-      return;
+      return false;
     }
     if (node.getStart(source) === pos) {
       found = node;
     }
-    node.forEachChild(visit);
+    return true;
   };
-  source.forEachChild(visit);
+  walkNodes(childrenOf(source), visit);
   return found;
 }
 
@@ -450,26 +450,24 @@ function boundBy(write: Node | undefined): VariableDeclaration | undefined {
 // The identifiers under a node spelled `text`.
 function namesUnder(node: Node, text: string): readonly Node[] {
   const out: Node[] = [];
-  const visit = (at: Node): void => {
+  const visit = (at: Node): boolean => {
     if (isIdentifier(at) && at.text === text) {
       out.push(at);
     }
-    at.forEachChild(visit);
+    return true;
   };
-  visit(node);
+  walkNodes([node], visit);
   return out;
 }
 
 // Whether any name under a node spells the member.
 function spellsUnder(node: Node, name: string): boolean {
   let found = false;
-  const visit = (at: Node): void => {
+  // once one spells it, every later node is entered and left unwalked, as the recursion stopped descending
+  walkNodes([node], (at) => {
     found ||= spells(at, name);
-    if (!found) {
-      at.forEachChild(visit);
-    }
-  };
-  visit(node);
+    return !found;
+  });
   return found;
 }
 
@@ -1486,16 +1484,16 @@ const judged = (node: Node, top: boolean): boolean =>
 // The declaration a diagnostic's span covers: the node with that span, or the declaration it names.
 function declarationAt(source: SourceFile, diagnostic: Diagnostic): Node | undefined {
   let found: Node | undefined;
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (node.pos > diagnostic.pos || node.end < diagnostic.end) {
-      return;
+      return false;
     }
     if (node.getStart(source) === diagnostic.pos && node.end === diagnostic.end) {
       found = node;
     }
-    node.forEachChild(visit);
+    return true;
   };
-  source.forEachChild(visit);
+  walkNodes(childrenOf(source), visit);
   const { parent } = found ?? {};
   const named = parent === undefined || found === undefined ? undefined : declarationNameOf(parent);
   return named !== undefined && found !== undefined && sameSpan(named, found) ? parent : found;

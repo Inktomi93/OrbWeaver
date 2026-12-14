@@ -23,6 +23,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
+import { walkNodes } from "../native.ts";
 import { ROUTE_METHODS } from "./library-names.ts";
 import { allOf, answer, symbolsAtOf, typesAtOf } from "./resolve.ts";
 import { keyLiterals } from "./sites.ts";
@@ -147,13 +148,13 @@ export class RouteParams {
       return "whole";
     }
     const calls: CallExpression[] = [];
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       if (isCallExpression(node)) {
         calls.push(node);
       }
-      node.forEachChild(visit);
+      return true;
     };
-    visit(fn.body);
+    walkNodes([fn.body], visit);
     const state = this.#state;
     // the context goes to code this pass does not follow, which may read any parameter
     const handed = calls.flatMap((call) => call.arguments.filter(isIdentifier));

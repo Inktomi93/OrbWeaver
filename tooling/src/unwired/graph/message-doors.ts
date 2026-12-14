@@ -43,7 +43,7 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
 import type { FunctionLike } from "../native.ts";
-import { declarationHome, isFunctionLike, NODE_TYPES, resolvedSymbol, returnsOf } from "../native.ts";
+import { declarationHome, isFunctionLike, NODE_TYPES, resolvedSymbol, returnsOf, walkNodes } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, Listener } from "../open-sends.ts";
 import { joinChases, pathText, receivedChase, sentChase } from "../open-sends.ts";
 import type { DeclKey } from "./decl-key.ts";
@@ -517,14 +517,14 @@ export class MessageDoors implements DoorCrossings {
   *#references(fn: FunctionLike, symbol: NativeSymbol): APIRequestGenerator<readonly Node[]> {
     const { checker } = this.#state.world;
     const candidates: Node[] = [];
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       if (isIdentifier(node) && node.text === symbol.name) {
         candidates.push(node);
       }
-      node.forEachChild(visit);
+      return true;
     };
     if (fn.body !== undefined) {
-      visit(fn.body);
+      walkNodes([fn.body], visit);
     }
     const symbols = yield* allOf(candidates.map((node) => checker.getSymbolAtLocation.gen(node)));
     return candidates.filter((_, at) => symbols[at]?.id === symbol.id);
@@ -606,16 +606,16 @@ export class MessageDoors implements DoorCrossings {
   *#assignedTo(file: Node, symbol: NativeSymbol): APIRequestGenerator<readonly Node[]> {
     const { checker } = this.#state.world;
     const assignments: { readonly target: Node; readonly value: Node }[] = [];
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken) {
         const target = namePart(unwrapExpression(node.left));
         if (isIdentifier(target) && target.text === symbol.name) {
           assignments.push({ target, value: node.right });
         }
       }
-      node.forEachChild(visit);
+      return true;
     };
-    visit(file);
+    walkNodes([file], visit);
     const symbols = yield* allOf(assignments.map(({ target }) => checker.getSymbolAtLocation.gen(target)));
     return assignments.filter((_, at) => symbols[at]?.id === symbol.id).map(({ value }) => value);
   }

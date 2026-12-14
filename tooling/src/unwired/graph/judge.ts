@@ -54,6 +54,7 @@ import { isCoverEntry, splitRows } from "../ledger.ts";
 import type { LiteralEvidence, LiteralStage } from "../literal-hits.ts";
 import { literalStage, ownSiteKey, searchedWord } from "../literal-hits.ts";
 import type { NativeWorld } from "../native.ts";
+import { childrenOf, walkNodes } from "../native.ts";
 import { isProduction, programsApart } from "../worlds.ts";
 import type { Analysis, Finding, MemberBucket } from "./analyse.ts";
 import { isMember, MEMBER_BUCKETS, memberHome, memberKey } from "./analyse.ts";
@@ -354,7 +355,7 @@ function acknowledgingSites(world: NativeWorld): Acknowledging {
   const names = libraryNames(world);
   const trpcVerb = (name: Node, verb: string): boolean => isIdentifier(name) && name.text === verb && names.declaredBy(name, TRPC_SERVER);
   for (const file of world.files.filter((source) => isProduction(world.fileOfSource(source)))) {
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       const [schema] =
         isCallExpression(node) && isPropertyAccessExpression(node.expression) && trpcVerb(node.expression.name, TRPC_OUTPUT) ? node.arguments : [];
       let at: Node = node;
@@ -369,9 +370,9 @@ function acknowledgingSites(world: NativeWorld): Acknowledging {
       if (key !== undefined) {
         returning.push(key);
       }
-      node.forEachChild(visit);
+      return true;
     };
-    file.forEachChild(visit);
+    walkNodes(childrenOf(file), visit);
   }
   return { outputs, returning };
 }

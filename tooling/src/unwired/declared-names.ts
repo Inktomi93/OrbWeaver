@@ -20,6 +20,7 @@ import {
   isTypeReferenceNode,
   isVariableStatement,
 } from "@typescript/native/ast";
+import { walkNodes } from "./native.ts";
 
 /** The top-level declarations of a file, each with the name it binds, as written: an interface, type, class, function,
  *  enum, namespace or variable. */
@@ -79,27 +80,21 @@ export function spelledMembers(declaration: Node): ReadonlySet<string> | null {
       names.add(name.text);
     }
   };
-  // True when this node or one below it spells a member list.
-  const visit = (node: Node): boolean => {
-    let readable = false;
+  // Readable when some node the walk enters spells a member list; a type reference's arguments are not entered.
+  const lists: Node[] = [];
+  walkNodes([declaration], (node) => {
     if (isTypeLiteralNode(node) || isInterfaceDeclaration(node) || isClassDeclaration(node) || isEnumDeclaration(node)) {
-      readable = true;
+      lists.push(node);
       for (const member of node.members) {
         keyOf(member);
       }
     } else if (isObjectLiteralExpression(node)) {
-      readable = true;
+      lists.push(node);
       for (const property of node.properties) {
         keyOf(property);
       }
     }
-    if (!isTypeReferenceNode(node)) {
-      // Block body: a truthy callback result stops forEachChild.
-      node.forEachChild((child) => {
-        readable = visit(child) || readable;
-      });
-    }
-    return readable;
-  };
-  return visit(declaration) ? names : null;
+    return !isTypeReferenceNode(node);
+  });
+  return lists.length > 0 ? names : null;
 }

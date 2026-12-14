@@ -121,6 +121,7 @@ import {
   sameNode,
   sameTextIn,
   slotProperties,
+  walkNodes,
 } from "../native.ts";
 import type { Chase, ChaseScope, Crossing, Destination, DoorCrossings, ProviderReach } from "../open-sends.ts";
 import { assertedDestination, CHASE_STOPPED, identitySlot, joinChases, providerReach, sendChase } from "../open-sends.ts";
@@ -546,13 +547,13 @@ function* globalObjectType(type: Type): APIRequestGenerator<boolean> {
 // The names of the types a type node refers to, at any depth: `Port` and `View` in `{ port: Port; view: () => View }`.
 function typeNamesIn(node: Node): readonly Node[] {
   const out: Node[] = [];
-  const visit = (at: Node): void => {
+  const visit = (at: Node): boolean => {
     if (isTypeReferenceNode(at)) {
       out.push(at.typeName);
     }
-    at.forEachChild(visit);
+    return true;
   };
-  visit(node);
+  walkNodes([node], visit);
   return out;
 }
 

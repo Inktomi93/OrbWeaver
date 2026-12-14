@@ -207,18 +207,75 @@ export function nodePlace(node: Node): string {
   return `${file} pos=${String(node.pos)} end=${String(node.end)} ${SyntaxKind[node.kind]} (${origin})`;
 }
 
+/** {@link walkTree}'s answer for a node whose children stay unwalked. */
+export const SKIP: unique symbol = Symbol("skip");
+
+/** How {@link walkTree} walks: a node's children, and what it does entering and leaving each node. */
+export interface TreeWalk<N, S> {
+  /** The state a root's entry gets as its parent's. */
+  readonly top: S;
+  readonly children: (node: N) => readonly N[];
+  /** Gets the state its parent's entry gave and gives the node's own, or {@link SKIP} to leave its children unwalked. */
+  readonly enter: (node: N, parent: S) => S | typeof SKIP;
+  /** Gets a walked node's own state once its children are done. */
+  readonly leave?: (node: N, own: S) => void;
+}
+
+/**
+ * Walk the trees from `roots`, each root entered, parents first and siblings in tree order, on an explicit stack: a real
+ * function body can nest deeper than Node's call stack (a long `a + b + …` chain nests one level per term), so no walk
+ * over a tree recurses.
+ */
+export function walkTree<N, S>(roots: readonly N[], { top, children, enter, leave }: TreeWalk<N, S>): void {
+  type Frame = { readonly node: N; readonly parent: S } | { readonly left: N; readonly own: S };
+  const stack: Frame[] = roots.toReversed().map((node) => ({ node, parent: top }));
+  for (let frame = stack.pop(); frame !== undefined; frame = stack.pop()) {
+    if ("left" in frame) {
+      leave?.(frame.left, frame.own);
+      continue;
+    }
+    const own = enter(frame.node, frame.parent);
+    if (own === SKIP) {
+      continue;
+    }
+    if (leave !== undefined) {
+      stack.push({ left: frame.node, own });
+    }
+    stack.push(
+      ...children(frame.node)
+        .toReversed()
+        .map((node) => ({ node, parent: own })),
+    );
+  }
+}
+
+/** A node's children in `forEachChild`'s order; none for a file the world does not hold. */
+export function childrenOf(node: Node | undefined): readonly Node[] {
+  const out: Node[] = [];
+  // block body: a truthy callback result stops forEachChild
+  node?.forEachChild((child) => {
+    out.push(child);
+  });
+  return out;
+}
+
+/** {@link walkTree} over the program's tree with no state: `enter` answers whether to walk a node's children. */
+export function walkNodes(roots: readonly Node[], enter: (node: Node) => boolean): void {
+  walkTree(roots, { top: null, children: childrenOf, enter: (node) => (enter(node) ? null : SKIP) });
+}
+
 /** The deepest node of the program's tree whose text, trivia aside, holds `position`. */
 export function deepestAt(source: SourceFile, position: number): Node | undefined {
   let found: Node | undefined;
   // the full span is tested before the start: `getStart` scans leading trivia, so asking it of every sibling on the path
   // rescans every doc comment
-  const visit = (node: Node): void => {
-    if (node.pos <= position && position < node.end && position >= node.getStart(source)) {
+  walkNodes(childrenOf(source), (node) => {
+    const holds = node.pos <= position && position < node.end && position >= node.getStart(source);
+    if (holds) {
       found = node;
-      node.forEachChild(visit);
     }
-  };
-  source.forEachChild(visit);
+    return holds;
+  });
   return found;
 }
 
@@ -1149,15 +1206,12 @@ export function returnsOf(fn: Node): readonly Expression[] {
     return [body];
   }
   const found: Expression[] = [];
-  const visit = (node: Node): void => {
+  walkNodes(body === undefined ? [] : childrenOf(body), (node) => {
     if (isReturnStatement(node) && node.expression !== undefined) {
       found.push(node.expression);
     }
-    if (!ownsReturns(node)) {
-      node.forEachChild(visit);
-    }
-  };
-  body?.forEachChild(visit);
+    return !ownsReturns(node);
+  });
   return found;
 }
 
@@ -1177,13 +1231,13 @@ export const lineOf = (node: Node): number => {
 
 /** Each node under each of `roots`, parents first; the roots themselves are not visited. */
 export function eachDescendant(roots: readonly Node[], visit: (node: Node) => void): void {
-  const step = (node: Node): void => {
-    visit(node);
-    node.forEachChild(step);
-  };
-  for (const root of roots) {
-    root.forEachChild(step);
-  }
+  walkNodes(
+    roots.flatMap((root) => childrenOf(root)),
+    (node) => {
+      visit(node);
+      return true;
+    },
+  );
 }
 
 /** Every other identifier spelled as `name` in its enclosing function or file. Text alone does not make one the same

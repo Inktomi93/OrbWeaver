@@ -35,7 +35,7 @@ import { all } from "@typescript/native/sync";
 import { isDbSchemaFile } from "../floor/shared-facts/source-globs.ts";
 import { DRIZZLE_PACKAGE, DRIZZLE_PRIMARY_KEY } from "./graph/library-names.ts";
 import type { NativeWorld, PropertyName } from "./native.ts";
-import { constituents, DEFAULT_LIBRARY, isPropertyName, resolvedSymbol } from "./native.ts";
+import { childrenOf, constituents, DEFAULT_LIBRARY, isPropertyName, resolvedSymbol, walkNodes } from "./native.ts";
 
 /** One Drizzle table definition: the name its table is bound to and its column keys, each the column's declaration. */
 export interface SchemaTable {
@@ -68,7 +68,7 @@ function primaryKeyCall(node: Node | undefined): Node | undefined {
 // The columns each `primaryKey({ columns: [t.a, t.b] })` in a table's other arguments names.
 function compositeKeys(definition: CallExpression, literal: ObjectLiteralExpression): readonly KeyedColumns[] {
   const keyed: KeyedColumns[] = [];
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isCallExpression(node) && isIdentifier(node.expression) && node.expression.text === DRIZZLE_PRIMARY_KEY) {
       const [options] = node.arguments;
       const listed =
@@ -78,11 +78,11 @@ function compositeKeys(definition: CallExpression, literal: ObjectLiteralExpress
       const columns = listed !== undefined && isPropertyAssignment(listed) && isArrayLiteralExpression(listed.initializer) ? listed.initializer.elements : [];
       keyed.push({ by: node.expression, columns: columns.flatMap((column) => (isPropertyAccessExpression(column) ? [column.name.text] : [])) });
     }
-    node.forEachChild(visit);
+    return true;
   };
   for (const argument of definition.arguments) {
     if (!sameSpan(argument, literal)) {
-      visit(argument);
+      walkNodes([argument], visit);
     }
   }
   return keyed;
@@ -106,14 +106,14 @@ const TABLE_COLUMNS = "columns";
 // A call in a schema file that hands an object literal: only such a call can define a table's columns where it stands.
 function candidateCalls(world: NativeWorld): readonly CallExpression[] {
   const calls: CallExpression[] = [];
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isCallExpression(node) && node.arguments.some(isObjectLiteralExpression)) {
       calls.push(node);
     }
-    node.forEachChild(visit);
+    return true;
   };
   for (const file of world.files.filter((source) => isDbSchemaFile(world.siteOf(source).file))) {
-    file.forEachChild(visit);
+    walkNodes(childrenOf(file), visit);
   }
   return calls;
 }

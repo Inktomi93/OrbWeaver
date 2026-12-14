@@ -3,6 +3,7 @@
 
 import type { Node, SourceFile, SyntaxKind } from "@typescript/native/ast";
 import type { NativeWorld } from "../native.ts";
+import { childrenOf, walkNodes } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { declarationNameOf } from "./sites.ts";
@@ -18,16 +19,16 @@ export function declaredNameOf(world: NativeWorld, key: DeclKey): Node | undefin
 /** The node of `kind` that spans exactly `pos` to `end` in `source`. */
 export function nodeAt(source: SourceFile, { pos, end, kind }: { readonly pos: number; readonly end: number; readonly kind: SyntaxKind }): Node | undefined {
   let found: Node | undefined;
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (found !== undefined || node.pos > pos || node.end < end) {
-      return;
+      return false;
     }
     if (node.pos === pos && node.end === end && node.kind === kind) {
       found = node;
-      return;
+      return false;
     }
-    node.forEachChild(visit);
+    return true;
   };
-  source.forEachChild(visit);
+  walkNodes(childrenOf(source), visit);
   return found;
 }

@@ -142,7 +142,7 @@ import type { Role } from "./graph/roles.ts";
 import { occurrenceRoles } from "./graph/roles.ts";
 import { SNAP_SOURCE } from "./graph/state.ts";
 import type { NativeWorld } from "./native.ts";
-import { aliasTarget, constituents, declarationKeys, deepestAt, nameAt, nodePlace, sameNode } from "./native.ts";
+import { aliasTarget, childrenOf, constituents, declarationKeys, deepestAt, nameAt, nodePlace, sameNode, walkNodes } from "./native.ts";
 import type { PluginSources } from "./plugin-surface.ts";
 import { isPluginProduction as isProduction, readPluginSources } from "./plugin-surface.ts";
 
@@ -782,15 +782,15 @@ type DataStep = string | typeof ITEM;
 // The path of each key of a parsed data file, by the key's git line and name.
 function dataPaths(source: SourceFile): ReadonlyMap<string, readonly (readonly DataStep[])[]> {
   const paths = new Map<string, DataStep[][]>();
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isPropertyAssignment(node) && isStringLiteral(node.name)) {
       const line = editorLineOf(source, node.name.getStart(source));
       const key = `${String(line)}:${node.name.text}`;
       paths.getOrInsert(key, []).push(pathOf(node));
     }
-    node.forEachChild(visit);
+    return true;
   };
-  source.forEachChild(visit);
+  walkNodes(childrenOf(source), visit);
   return paths;
 }
 

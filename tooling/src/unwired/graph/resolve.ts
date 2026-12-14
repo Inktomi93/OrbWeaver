@@ -116,6 +116,7 @@ import { rowTables, rowTablesOf } from "../drizzle-rows.ts";
 import type { NativeWorld, PropertyName } from "../native.ts";
 import {
   aliasTarget,
+  childrenOf,
   constituents,
   hasFlag,
   isNamedMember,
@@ -125,6 +126,8 @@ import {
   propertyNamed,
   resolvedSymbol,
   slotProperties,
+  walkNodes,
+  walkTree,
 } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
 import type { LibraryNames } from "./library-names.ts";
@@ -1510,10 +1513,26 @@ interface SpellingSink {
   readonly names: LibraryNames;
 }
 
-// One type node's key spelling. `key` says whether the node sits in a key position.
+// A spelling's next nodes to read, and whether they sit in a key position.
+type Spell = (nodes: readonly Node[], key: boolean) => void;
+
+// The key spelling of a type node and everything under it, on an explicit stack: each node's reads write the sink before
+// they name the nodes below, so reading those after it, in order, keeps the order a recursion would.
 function spellKeys(node: Node, key: boolean, sink: SpellingSink): void {
+  const stack: (readonly [Node, boolean])[] = [[node, key]];
+  for (let at = stack.pop(); at !== undefined; at = stack.pop()) {
+    const next: (readonly [Node, boolean])[] = [];
+    spellOne(at[0], at[1], sink, (children, childKey) => {
+      next.push(...children.map((child) => [child, childKey] as const));
+    });
+    stack.push(...next.toReversed());
+  }
+}
+
+// One type node's key spelling. `key` says whether the node sits in a key position.
+function spellOne(node: Node, key: boolean, sink: SpellingSink, next: Spell): void {
   if (isUnionTypeNode(node) || isIntersectionTypeNode(node) || isParenthesizedTypeNode(node)) {
-    node.forEachChild((child) => spellKeys(child, key, sink));
+    next(childrenOf(node), key);
     return;
   }
   if (isTypeOperatorNode(node) && node.operator === SyntaxKind.KeyOfKeyword) {
@@ -1521,11 +1540,11 @@ function spellKeys(node: Node, key: boolean, sink: SpellingSink): void {
     return;
   }
   if (isMappedTypeNode(node)) {
-    spellMapped(node, sink);
+    spellMapped(node, next);
     return;
   }
   if (key && isIndexedAccessTypeNode(node)) {
-    spellIndexed(node, sink);
+    spellIndexed(node, sink, next);
     return;
   }
   if (isTypeQueryNode(node)) {
@@ -1541,25 +1560,25 @@ function spellKeys(node: Node, key: boolean, sink: SpellingSink): void {
     return;
   }
   if (isTypeReferenceNode(node)) {
-    spellReference(node, key, sink);
+    spellReference(node, key, sink, next);
     return;
   }
   if (isExpressionWithTypeArguments(node)) {
-    spellHeritage(node, sink);
+    spellHeritage(node, sink, next);
     return;
   }
-  node.forEachChild((child) => spellKeys(child, false, sink));
+  next(childrenOf(node), false);
 }
 
 // An index chain rooted at a value query (`(typeof T)[number]`) yields T's literals.
-function spellIndexed(node: IndexedAccessTypeNode, sink: SpellingSink): void {
+function spellIndexed(node: IndexedAccessTypeNode, sink: SpellingSink, next: Spell): void {
   if (chainRoot(node) !== undefined) {
     sink.tuples.push(node);
     return;
   }
   // `T["k"]` is evaluated for k's member; its parts still spell what they spell (`{ [K in Keys]: … }[Keys]`)
   sink.evaluated.push(node);
-  node.forEachChild((child) => spellKeys(child, false, sink));
+  next(childrenOf(node), false);
 }
 
 function spellLiteral(node: LiteralTypeNode, key: boolean, sink: SpellingSink): void {
@@ -1569,55 +1588,78 @@ function spellLiteral(node: LiteralTypeNode, key: boolean, sink: SpellingSink): 
 }
 
 // A mapped type's constraint is a key position; its template types values.
-function spellMapped(node: MappedTypeNode, sink: SpellingSink): void {
+function spellMapped(node: MappedTypeNode, next: Spell): void {
   if (node.typeParameter.constraint !== undefined) {
-    spellKeys(node.typeParameter.constraint, true, sink);
+    next([node.typeParameter.constraint], true);
   }
   if (node.type !== undefined) {
-    spellKeys(node.type, false, sink);
+    next([node.type], false);
   }
 }
 
 // The type syntax a spelled type gives one member's value: a type literal's property, a record's value argument, through
 // unions, intersections and the key-transparent wrappers. A named alias is not followed here: its own spelling is read
 // where it is a root.
-function memberValues(node: TypeNode, member: string, names: LibraryNames): readonly TypeNode[] {
+function memberValues(start: TypeNode, member: string, names: LibraryNames): readonly TypeNode[] {
+  const out: TypeNode[] = [];
+  walkTree<TypeNode, null>([start], {
+    top: null,
+    children: (node) => memberValueSteps(node, names),
+    enter: (node) => {
+      if (isTypeLiteralNode(node)) {
+        out.push(
+          ...node.members.flatMap((signature) =>
+            isPropertySignatureDeclaration(signature) && keyText(signature.name) === member && signature.type !== undefined ? [signature.type] : [],
+          ),
+        );
+      }
+      const value = isTypeReferenceNode(node) ? recordValue(node, names) : undefined;
+      if (value !== undefined) {
+        out.push(value);
+      }
+      return null;
+    },
+  });
+  return out;
+}
+
+// The type nodes a member's value is read on through: a union's or an intersection's arms, a parenthesized type, the
+// argument of a key-transparent wrapper.
+function memberValueSteps(node: TypeNode, names: LibraryNames): readonly TypeNode[] {
   if (isUnionTypeNode(node) || isIntersectionTypeNode(node)) {
-    return node.types.flatMap((arm) => memberValues(arm, member, names));
+    return node.types;
   }
   if (isParenthesizedTypeNode(node)) {
-    return memberValues(node.type, member, names);
-  }
-  if (isTypeLiteralNode(node)) {
-    return node.members.flatMap((signature) =>
-      isPropertySignatureDeclaration(signature) && keyText(signature.name) === member && signature.type !== undefined ? [signature.type] : [],
-    );
+    return [node.type];
   }
   if (!isTypeReferenceNode(node)) {
     return [];
   }
   const nameNode = isQualifiedName(node.typeName) ? node.typeName.right : node.typeName;
-  const name = nameNode.text;
-  const [first, second] = node.typeArguments ?? [];
-  if (KEY_TRANSPARENT.has(name) && names.declaredBy(nameNode, PLATFORM) && first !== undefined) {
-    return memberValues(first, member, names);
-  }
-  return name === RECORD && second !== undefined && names.declaredBy(nameNode, PLATFORM) ? [second] : [];
+  const [first] = node.typeArguments ?? [];
+  return KEY_TRANSPARENT.has(nameNode.text) && names.declaredBy(nameNode, PLATFORM) && first !== undefined ? [first] : [];
+}
+
+// lib's `Record<K, V>`'s value argument.
+function recordValue(node: TypeReferenceNode, names: LibraryNames): TypeNode | undefined {
+  const nameNode = isQualifiedName(node.typeName) ? node.typeName.right : node.typeName;
+  const [, second] = node.typeArguments ?? [];
+  return nameNode.text === RECORD && second !== undefined && names.declaredBy(nameNode, PLATFORM) ? second : undefined;
 }
 
 // The references a type names through its union arms: `Tones<H> | null` names `Tones<H>`.
-function referenceArms(node: Node): readonly TypeReferenceNode[] {
-  if (isUnionTypeNode(node) || isParenthesizedTypeNode(node)) {
-    const arms: TypeReferenceNode[] = [];
-    node.forEachChild((child) => {
-      arms.push(...referenceArms(child));
-    });
-    return arms;
-  }
-  return isTypeReferenceNode(node) ? [node] : [];
+function referenceArms(start: Node): readonly TypeReferenceNode[] {
+  const arms: TypeReferenceNode[] = [];
+  walkNodes([start], (node) => {
+    if (isTypeReferenceNode(node)) {
+      arms.push(node);
+    }
+    return isUnionTypeNode(node) || isParenthesizedTypeNode(node);
+  });
+  return arms;
 }
 
-function spellReference(node: TypeReferenceNode, key: boolean, sink: SpellingSink): void {
+function spellReference(node: TypeReferenceNode, key: boolean, sink: SpellingSink, next: Spell): void {
   const id = isQualifiedName(node.typeName) ? node.typeName.right : node.typeName;
   const args = node.typeArguments ?? [];
   const [first] = args;
@@ -1625,38 +1667,41 @@ function spellReference(node: TypeReferenceNode, key: boolean, sink: SpellingSin
     sink.evaluated.push(node);
     return;
   }
-  spellNamed(id, args, key, sink);
+  spellNamed({ id, args, key }, sink, next);
 }
 
 // An interface's heritage clause spells its keys the way a reference does: `extends Readonly<Record<K, V>>` keys by K.
-function spellHeritage(node: ExpressionWithTypeArguments, sink: SpellingSink): void {
+function spellHeritage(node: ExpressionWithTypeArguments, sink: SpellingSink, next: Spell): void {
   const { expression } = node;
   const id = isPropertyAccessExpression(expression) ? expression.name : expression;
   if (isIdentifier(id)) {
-    spellNamed(id, node.typeArguments ?? [], true, sink);
+    spellNamed({ id, args: node.typeArguments ?? [], key: true }, sink, next);
   }
 }
 
-function spellNamed(id: MemberName, args: readonly TypeNode[], key: boolean, sink: SpellingSink): void {
+// A named type's spelling: `key` says whether the reference sits in a key position.
+function spellNamed(
+  { id, args, key }: { readonly id: MemberName; readonly args: readonly TypeNode[]; readonly key: boolean },
+  sink: SpellingSink,
+  next: Spell,
+): void {
   const keyAt = KEY_ARGUMENT.get(id.text);
   if (keyAt !== undefined && sink.names.declaredBy(id, PLATFORM)) {
     for (const [at, argument] of args.entries()) {
-      spellKeys(argument, at === keyAt, sink);
+      next([argument], at === keyAt);
     }
     return;
   }
   if (KEY_TRANSPARENT.has(id.text) && sink.names.declaredBy(id, PLATFORM)) {
     for (const [at, argument] of args.entries()) {
-      spellKeys(argument, at === 0 && key, sink);
+      next([argument], at === 0 && key);
     }
     return;
   }
   if (key) {
     sink.refs.push(id);
   }
-  for (const argument of args) {
-    spellKeys(argument, false, sink);
-  }
+  next(args, false);
 }
 
 // --- Keys ------------------------------------------------------------------------------------------------------------

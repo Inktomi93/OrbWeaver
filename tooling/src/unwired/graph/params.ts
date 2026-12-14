@@ -78,7 +78,7 @@ import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import type { DeliberateMark, LedgerSplit, ScanLedger } from "../ledger.ts";
 import { splitScan } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
-import { declarationKeys, hasFlag, sameNode } from "../native.ts";
+import { childrenOf, declarationKeys, hasFlag, sameNode, walkNodes } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
 import type { DeclKey } from "./decl-key.ts";
@@ -523,13 +523,13 @@ const NAMES_AT = new WeakMap<Node, ReadonlyMap<number, Node>>();
 function namesAt(source: Node): ReadonlyMap<number, Node> {
   return NAMES_AT.getOrInsertComputed(source, () => {
     const found = new Map<number, Node>();
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       if (isIdentifier(node) || isPrivateIdentifier(node) || isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
         found.set(node.pos, node);
       }
-      node.forEachChild(visit);
+      return true;
     };
-    visit(source);
+    walkNodes([source], visit);
     return found;
   });
 }
@@ -648,18 +648,18 @@ function referencesOf(world: NativeWorld, props: readonly Prop[]): readonly (rea
 function writtenKeys(world: NativeWorld, { file, at }: RoleSite): { readonly key: Reference | null; readonly attributes: readonly Reference[] } {
   let key: Node | undefined;
   let attributes: readonly Node[] | undefined;
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (key !== undefined || attributes !== undefined || node.pos > at || node.end <= at) {
-      return;
+      return false;
     }
     if (isObjectLiteralExpression(node)) {
       key = node.properties.flatMap((property) => (isSpreadAssignment(property) ? [] : [property.name])).find((name) => name.pos === at);
     } else if (isJsxAttributes(node) && node.pos === at) {
       attributes = node.properties.flatMap((property) => (isJsxSpreadAttribute(property) ? [] : [property.name]));
     }
-    node.forEachChild(visit);
+    return true;
   };
-  world.source(file)?.forEachChild(visit);
+  walkNodes(childrenOf(world.source(file)), visit);
   return { key: key === undefined ? null : { node: key, file }, attributes: (attributes ?? []).map((node) => ({ node, file })) };
 }
 
@@ -748,13 +748,13 @@ function readNames(property: ObjectLiteralElementLike): readonly Node[] {
     return [];
   }
   const names: Node[] = [];
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isPropertyAccessExpression(node)) {
       names.push(node.name);
     }
-    node.forEachChild(visit);
+    return true;
   };
-  visit(property.initializer);
+  walkNodes([property.initializer], visit);
   return names;
 }
 

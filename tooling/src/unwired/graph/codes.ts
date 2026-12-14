@@ -44,7 +44,7 @@ import { all, SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/s
 import type { DeliberateMark, LedgerSplit, ScanLedger } from "../ledger.ts";
 import { splitScan } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
-import { constituents, hasFlag, lineOf, nodeKey, platformMember, propertyNamed, resolvedSymbol, sameNode } from "../native.ts";
+import { constituents, hasFlag, lineOf, nodeKey, platformMember, propertyNamed, resolvedSymbol, sameNode, walkNodes } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
@@ -314,16 +314,16 @@ function reasonReads(run: CodesRun): { readonly classes: readonly Node[]; readon
   }
   const classes: Node[] = [];
   const properties: Node[] = [];
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.InstanceOfKeyword) {
       classes.push(node.right);
     } else if (isPropertyAccessExpression(node)) {
       properties.push(node.name);
     }
-    node.forEachChild(visit);
+    return true;
   };
   for (const declaration of functions) {
-    visit(declaration);
+    walkNodes([declaration], visit);
   }
   return { classes, properties };
 }
@@ -344,7 +344,7 @@ function carrierParameters(run: CodesRun, name: Node, read: ReadonlySet<string>)
     carrier.members.filter(isPropertyDeclaration).flatMap((member) => (read.has(run.key(member.name)) && isIdentifier(member.name) ? [member.name.text] : [])),
   );
   const assigned = new Set<string>();
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (
       isBinaryExpression(node) &&
       node.operatorToken.kind === SyntaxKind.EqualsToken &&
@@ -355,10 +355,10 @@ function carrierParameters(run: CodesRun, name: Node, read: ReadonlySet<string>)
     ) {
       assigned.add(node.right.text);
     }
-    node.forEachChild(visit);
+    return true;
   };
   if (initializer.body !== undefined) {
-    visit(initializer.body);
+    walkNodes([initializer.body], visit);
   }
   return parameters.filter((parameter) => read.has(run.key(parameter.name)) || (isIdentifier(parameter.name) && assigned.has(parameter.name.text)));
 }
@@ -398,24 +398,24 @@ function forwardedArguments(run: CodesRun, parameter: ParameterDeclaration): rea
   const parameters = new Set(owner.parameters.flatMap((candidate) => (isIdentifier(candidate.name) ? [candidate.name.text] : [])));
   const names = (argument: Node): boolean => {
     const named = new Set<string>();
-    const visit = (node: Node): void => {
+    const visit = (node: Node): boolean => {
       const member = isPropertyAccessExpression(node.parent) && sameNode(node.parent.name, node);
       if (isIdentifier(node) && !member && parameters.has(node.text)) {
         named.add(node.text);
       }
-      node.forEachChild(visit);
+      return true;
     };
-    visit(argument);
+    walkNodes([argument], visit);
     return named.size === 1 && named.has(own);
   };
   const forwarded: Node[] = [];
-  const visit = (node: Node): void => {
+  const visit = (node: Node): boolean => {
     if (isCallExpression(node) || isNewExpression(node)) {
       forwarded.push(...(node.arguments ?? []).filter(names));
     }
-    node.forEachChild(visit);
+    return true;
   };
-  visit(owner.body);
+  walkNodes([owner.body], visit);
   return forwarded;
 }
 
