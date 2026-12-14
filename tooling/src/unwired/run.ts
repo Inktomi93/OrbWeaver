@@ -792,8 +792,14 @@ function stampLedger(root: string, families: readonly FamilyRows[], { whole, sta
     for (const key of recorded.ambiguous) {
       process.stdout.write(`ambiguous\t${family.scan}\t${key}\n`);
     }
+    for (const [from, to] of recorded.carried) {
+      process.stdout.write(`carried\t${family.scan}\t${from}\t${to}\n`);
+    }
+    for (const key of recorded.keptUnmapped) {
+      process.stdout.write(`kept-unmapped\t${family.scan}\t${key}\n`);
+    }
     log(
-      `ledger ${family.scan}: rows=${String(family.rows.length)} added=${String(recorded.added.length)} gone=${String(recorded.gone.length)} back=${String(recorded.back.length)} moved=${String(recorded.moved.length)} dropped=${String(recorded.dropped.length)} ambiguous=${String(recorded.ambiguous.length)}`,
+      `ledger ${family.scan}: rows=${String(family.rows.length)} added=${String(recorded.added.length)} gone=${String(recorded.gone.length)} back=${String(recorded.back.length)} moved=${String(recorded.moved.length)} dropped=${String(recorded.dropped.length)} ambiguous=${String(recorded.ambiguous.length)} carried=${String(recorded.carried.length)} kept-unmapped=${String(recorded.keptUnmapped.length)}`,
     );
   }
   writeLedger(root, entries);

@@ -670,9 +670,10 @@ function addGroup(group: SurveyedGroup, plan: GroupPlan, building: Building): vo
     orderOf(file).drops.push(drop);
   }
   for (const { file, specifier, name, to } of plan.importers) {
-    // one spelling names different files from different importers (`./reads.ts` beside each destination), so a move is
-    // keyed by the file it lands in too: else one importer's names would follow another's spelling
-    const key = `${specifier}\n${group.to}\n${to}`;
+    // one specifier names different files from different importers (a sibling file of one name in each directory), and
+    // so does one spelling, so a move is keyed by the file its names leave and the file they land in too: else one
+    // importer's names would follow another's, and a staying name of the same spelling would be repointed with them
+    const key = `${group.file}\n${specifier}\n${group.to}\n${to}`;
     const move = building.moves.get(key) ?? { from: specifier, to, names: {}, files: [] };
     move.names[name] = name;
     move.files.push(file);

@@ -1095,6 +1095,34 @@ test("a cycle's answers hold every name it hands round, in either branch order",
   ]);
 });
 
+// `b` holds `seed` and, round the cycle `x`, `k` and `b` close, `kay`. The branch order of `pick` decides where the
+// walk enters the cycle and so which text a round reaches first. A settled answer keeps one order of its texts, so the
+// cycle's alternatives spell `{kay|seed}` in both; only `pick`'s own branches keep their source order.
+test("a settled answer's texts spell a name the same whichever branch enters its set first", TIMEOUT, async ({ plantedTree }) => {
+  const spelled = async (pick: string): Promise<readonly string[]> => {
+    const report = await dom(plantedTree, {
+      [`${GRAPH_SOURCE}/shared.ts`]: [
+        'import type { El } from "./el.ts";',
+        "declare const el0: El;",
+        "export function g(x: string, on: boolean, el: El): void {",
+        "  const b = x;",
+        '  const k = b || "kay";',
+        "  g(k, on, el);",
+        `  const pick = (): string => ${pick};`,
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+        '  el.setAttribute(`data-p-${pick()}`, "");',
+        "}",
+        'g("seed", true, el0);',
+      ].join("\n"),
+    });
+    return names(report.buckets["dom-attr-unread"]);
+  };
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+  expect(await spelled("on ? x : `${b}-s`")).toEqual(["data-p-{kay|seed|{kay|seed}-s}"]);
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+  expect(await spelled("on ? `${b}-s` : x")).toEqual(["data-p-{{kay|seed}-s|kay|seed}"]);
+});
+
 // `o.p`'s declarations read only `readN()`, which the search meets open, so they answer no texts there; once the cycle
 // settles they answer a wide value, and `o.p` is read through its object instead. The search asked the object too, so
 // the settling round reads an answer it met, in a site's name and in a test id alike.

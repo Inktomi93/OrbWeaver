@@ -9,6 +9,7 @@ import type { SgNode } from "codemod/ast-grep";
 import { parse } from "codemod/ast-grep";
 import type TSX from "codemod/ast-grep/langs/tsx";
 import { files } from "codemod/files";
+import { SUBJECT_LINE } from "../../../floor/shared-facts/subject-line.ts";
 import { isRecord, parsePlan } from "../../lib/plan.ts";
 import { packageOf, planImports, planSpecifier, planTarget } from "../../lib/specifier.ts";
 import { stringText } from "../../lib/syntax.ts";
@@ -143,9 +144,6 @@ export function exportsName(door: string, name: string, target: string): boolean
     });
   });
 }
-
-// A suite's `@subject` header line, as the mutation run reads it (tooling/src/mutation-run/lib/target-tests.ts).
-const SUBJECT_LINE = /^[ \t]*(?:\/\/|\*)[ \t]*@subject[ \t]+(?<path>\S+)[ \t]*$/gmu;
 
 /** The files a suite's `@subject` headers name; empty when it names none. */
 export function suiteSubjects(test: string): readonly string[] {

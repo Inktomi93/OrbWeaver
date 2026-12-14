@@ -226,3 +226,32 @@ test("a complete run drops a never-seen entry whose key names no source file, an
   expect({ dropped: complete.dropped, held: complete.entries.map(({ key }) => key) }).toEqual({ dropped: [unmapped], held: [waiting] });
   expect(recordRun(ledger, run([], false)).dropped).toEqual([]);
 });
+
+// The scan learned the file of `healthResponseSchema.status` after a person judged its `unmapped:` key: the live rows it
+// reports now, one per variant, are that key's twins. A complete run carries the judgement onto every unreviewed twin
+// before the unmapped entry leaves; a judged entry with no twin, or whose twin is judged otherwise, stays for a person.
+test("a complete run carries a judged unmapped verdict onto its live twins and never drops a judged verdict", () => {
+  const judged = "unmapped:healthResponseSchema.status";
+  const twins = [0, 1, 2].map((at) => `packages/contracts/src/diagnostics/health.ts:healthResponseSchema[status=HEALTH_STATUSES[${String(at)}]].status`);
+  const lonely = "unmapped:WeaveGlyph.ink";
+  const disputed = "unmapped:Note.text";
+  const disputedTwin = row("Note", "text").key;
+  const ledger: Ledger = [
+    { ...base(judged), verdict: "deliberate", cite: REASON, reasoning: "kept", firstSeen: null, lastSeen: null },
+    ...twins.map((key): RowEntry => ({ ...base(key), verdict: "unreviewed" })),
+    { ...base(lonely), verdict: "delete", item: 3742, firstSeen: null, lastSeen: null },
+    { ...base(disputed), verdict: "deliberate", cite: REASON, firstSeen: null, lastSeen: null },
+    { ...base(disputedTwin), verdict: "wire", item: null },
+  ];
+  const recorded = recordRun(ledger, run([...twins, disputedTwin]));
+  const entries = keyed(recorded.entries);
+  for (const twin of twins) {
+    expect(entries.get(twin)).toMatchObject({ verdict: "deliberate", cite: REASON, reasoning: "kept", lastSeen: LATER });
+  }
+  expect(recorded.carried).toEqual(twins.map((twin) => [judged, twin]));
+  expect({ dropped: recorded.dropped, kept: recorded.keptUnmapped }).toEqual({ dropped: [judged], kept: [lonely, disputed] });
+  expect(entries.get(lonely)).toMatchObject({ verdict: "delete", item: 3742 });
+  expect(entries.get(disputedTwin)).toMatchObject({ verdict: "wire" });
+  // a partial run carries and drops nothing
+  expect(recordRun(ledger, run(twins, false))).toMatchObject({ carried: [], dropped: [], keptUnmapped: [] });
+});

@@ -67,19 +67,22 @@ class SharedSources {
   parsed = 0;
   reused = 0;
 
-  sourceOf(fileName: string, options: ts.CompilerOptions): ts.SourceFile | undefined {
+  // `file` is the program's per-file parse options: under nodenext a file's module format (`impliedNodeFormat`) decides
+  // which export conditions its imports resolve with, so the registry parses one file once per format.
+  sourceOf(fileName: string, options: ts.CompilerOptions, file: ts.ScriptTarget | ts.CreateSourceFileOptions): ts.SourceFile | undefined {
     const text = ts.sys.readFile(fileName);
     if (text === undefined) {
       return undefined;
     }
-    const key = `${this.#registry.getKeyForCompilationSettings(options)}\n${fileName}`;
+    const format = typeof file === "object" ? String(file.impliedNodeFormat) : "";
+    const key = `${this.#registry.getKeyForCompilationSettings(options)}\n${format}\n${fileName}`;
     if (this.#held.has(key)) {
       this.reused += 1;
     } else {
       this.#held.add(key);
       this.parsed += 1;
     }
-    return this.#registry.acquireDocument(fileName, options, ts.ScriptSnapshot.fromString(text), "1");
+    return this.#registry.acquireDocument(fileName, options, ts.ScriptSnapshot.fromString(text), "1", undefined, file);
   }
 }
 
@@ -89,7 +92,7 @@ function createWorldProgram(root: string, config: string, sources: SharedSources
   const parsed = loadWorld(root, config);
   const host = ts.createCompilerHost(parsed.options);
   host.realpath = realpath;
-  host.getSourceFile = (fileName): ts.SourceFile | undefined => sources.sourceOf(fileName, parsed.options);
+  host.getSourceFile = (fileName, file): ts.SourceFile | undefined => sources.sourceOf(fileName, parsed.options, file);
   return ts.createProgram({ rootNames: parsed.fileNames, options: parsed.options, host });
 }
 

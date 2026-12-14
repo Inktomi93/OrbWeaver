@@ -1,0 +1,12 @@
+[
+  {
+    "row": "packages/a/src/x/reads.ts:moved",
+    "outcome": "moved",
+    "detail": ""
+  },
+  {
+    "row": "packages/a/src/y/reads.ts:other",
+    "outcome": "moved",
+    "detail": ""
+  }
+]
