@@ -13,7 +13,7 @@ plan: inference-flow
 
 ## What
 
-Brand the model id carriers the typed `orb/model-id-branch` rule cannot see: `match.ids` and `match.model` in `capabilityOverrideSchema` (`packages/contracts`) are `z.string()`, and inside `packages/inference` `CompiledRow.ids` and the `overlayRows` key are plain `string`.
+Brand the model id carriers the typed `orb/model-id-branch` rule cannot see: `match.ids` in `capabilityOverrideSchema` (`packages/contracts`) is `z.string()`, and inside `packages/inference` `CompiledRow.ids` is plain `string`. `match.model` is pattern source that `rows.ts` compiles, not an id, so it stays text.
 
 ## Why
 
