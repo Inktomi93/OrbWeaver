@@ -2,7 +2,14 @@
 // HTTP response is controlled: it answers a request the way the server mount does, one response written after every call
 // in the request has settled.
 
-import { chatCapabilityOptions, connectionBindingsOptions, corpusSearchOptions, roomRosterOptions, roomTailOptions } from "@orb/client/data";
+import {
+  chatCapabilityOptions,
+  connectionBindingsOptions,
+  connectionCatalogOptions,
+  corpusSearchOptions,
+  roomRosterOptions,
+  roomTailOptions,
+} from "@orb/client/data";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { ID_PREFIX, mintTypeId } from "@orb/kit/ids";
 import { createClientRuntime } from "@orb/testkit/browser";
@@ -12,6 +19,7 @@ import { afterEach, vi } from "vitest";
 
 const ids = createSeededIds(FIXTURE_ID_CURSOR);
 const CHAT_ID = mintTypeId(ID_PREFIX.chat, ids.next);
+const CONNECTION_ID = mintTypeId(ID_PREFIX.userConnection, ids.next);
 const CLIENT_URL = "http://127.0.0.1:1/api/trpc";
 const MOUNT_PREFIX = `${new URL(CLIENT_URL).pathname}/`;
 const BATCH_PARAM = "batch";
@@ -376,6 +384,69 @@ test("control: the chat capability left to the batch holds the connection list u
     expect(listSettled).toBe(false);
     server.release();
     await Promise.all([capability, list]);
+  } finally {
+    server.release();
+    runtime.queryClient.clear();
+  }
+});
+
+/** The connection editor opened on its Advanced tier mounts the account balance read in the commit that mounts the model
+ *  picker's list; both dial the provider. */
+function catalogScene(): {
+  readonly runtime: ReturnType<typeof createClientRuntime>;
+  readonly catalogPath: string;
+  readonly creditsPath: string;
+  readonly server: HeldServer;
+} {
+  const runtime = createClientRuntime(CLIENT_URL);
+  const proxy = runtime.trpcProxy;
+  const catalogPath = proxy.connection.catalogModels.queryKey({ connectionId: CONNECTION_ID })[0].join(".");
+  const creditsPath = proxy.connection.accountCredits.queryKey({ connectionId: CONNECTION_ID })[0].join(".");
+  const answers = new Map<string, unknown>([
+    [catalogPath, { listed: false }],
+    [creditsPath, { state: "unknown" }],
+  ]);
+  return { runtime, catalogPath, creditsPath, server: serveWithHeldProcedure(creditsPath, answers) };
+}
+
+test("the model list rides alone, so the picker's list settles while the account balance dial is still held", async () => {
+  const { runtime, catalogPath, creditsPath, server } = catalogScene();
+  const proxy = runtime.trpcProxy;
+  try {
+    let creditsSettled = false;
+    const credits = runtime.queryClient.query(proxy.connection.accountCredits.queryOptions({ connectionId: CONNECTION_ID })).then((read) => {
+      creditsSettled = true;
+      return read;
+    });
+    const catalog = runtime.queryClient.query(connectionCatalogOptions(proxy, { connectionId: CONNECTION_ID }));
+    await server.reached(creditsPath, catalogPath);
+    const alone = server.arrivals.find((arrival) => arrival.paths.includes(catalogPath));
+    expect(alone).toEqual({ paths: [catalogPath], method: "POST", csrf: "1", batched: false });
+    expect(await catalog).toEqual({ listed: false });
+    expect(creditsSettled).toBe(false);
+    server.release();
+    expect(await credits).toEqual({ state: "unknown" });
+  } finally {
+    server.release();
+    runtime.queryClient.clear();
+  }
+});
+
+test("control: the model list left to the batch waits for the account balance dial", async () => {
+  const { runtime, catalogPath, creditsPath, server } = catalogScene();
+  const proxy = runtime.trpcProxy;
+  try {
+    let catalogSettled = false;
+    const credits = runtime.queryClient.query(proxy.connection.accountCredits.queryOptions({ connectionId: CONNECTION_ID }));
+    const catalog = runtime.queryClient.query(proxy.connection.catalogModels.queryOptions({ connectionId: CONNECTION_ID })).then((read) => {
+      catalogSettled = true;
+      return read;
+    });
+    await server.reached(creditsPath, catalogPath);
+    expect(server.arrivals.map((arrival) => arrival.paths)).toEqual([[creditsPath, catalogPath]]);
+    expect(catalogSettled).toBe(false);
+    server.release();
+    await Promise.all([credits, catalog]);
   } finally {
     server.release();
     runtime.queryClient.clear();

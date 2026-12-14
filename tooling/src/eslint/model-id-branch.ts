@@ -125,7 +125,8 @@ function createIdReader(services: TypeServices): (node: TSESTree.Node) => boolea
     if (method === undefined || position !== 0 || !call.arguments.includes(owner)) {
       return false;
     }
-    const element = checker.getIndexTypeOfType(checker.getTypeAtLocation(services.esTreeNodeToTSNodeMap.get(method.receiver)), ts.IndexKind.Number);
+    const receiver = checker.getNonNullableType(checker.getTypeAtLocation(services.esTreeNodeToTSNodeMap.get(method.receiver)));
+    const element = checker.getIndexTypeOfType(receiver, ts.IndexKind.Number);
     return element !== undefined && isModelIdType(checker, keys, element);
   };
 

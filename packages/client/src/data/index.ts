@@ -79,6 +79,7 @@ export type { Trpc, TrpcClient, TrpcReadError } from "./trpc.ts";
 export {
   chatCapabilityOptions,
   connectionBindingsOptions,
+  connectionCatalogOptions,
   corpusSearchOptions,
   createTrpcClient,
   createTrpcProxy,

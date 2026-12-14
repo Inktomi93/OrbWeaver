@@ -175,6 +175,8 @@ type Bindings = inferOutput<Trpc["connection"]["listBindings"]>;
 type BindingsInput = inferInput<Trpc["connection"]["listBindings"]>;
 type CorpusSearch = inferOutput<Trpc["search"]["search"]>;
 type CorpusSearchInput = inferInput<Trpc["search"]["search"]>;
+type ConnectionCatalog = inferOutput<Trpc["connection"]["catalogModels"]>;
+type ConnectionCatalogInput = inferInput<Trpc["connection"]["catalogModels"]>;
 type ChatCapability = inferOutput<Trpc["connection"]["resolveChatCapability"]>;
 type ChatCapabilityInput = inferInput<Trpc["connection"]["resolveChatCapability"]>;
 
@@ -241,6 +243,18 @@ export function corpusSearchOptions(trpc: Trpc, input: CorpusSearchInput): Alone
  */
 export function chatCapabilityOptions(trpc: Trpc, input?: ChatCapabilityInput): AloneReadOptions<ChatCapability> {
   return trpc.connection.resolveChatCapability.queryOptions(input, RIDES_ALONE);
+}
+
+/**
+ * A connection's model list (`connection.catalogModels`), the one spelling every reader of that key uses.
+ *
+ * @remarks
+ * It rides alone, whichever reader starts the fetch: the list dials the provider or the user's own server. The
+ * connection editor paints its model picker from it, and an editor opened on its Advanced tier mounts the account
+ * balance read in the same commit, which dials too; a batch would hold the picker for the slower dial.
+ */
+export function connectionCatalogOptions(trpc: Trpc, input: ConnectionCatalogInput): AloneReadOptions<ConnectionCatalog> {
+  return trpc.connection.catalogModels.queryOptions(input, RIDES_ALONE);
 }
 
 /**

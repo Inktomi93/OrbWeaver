@@ -418,8 +418,8 @@ function decodeInputs(req: Request, url: URL, isBatch: boolean): object {
     raw = JSON.parse(inputParam);
   } else if (req.method() !== "GET") {
     try {
-      // A read with no input sent alone carries no body, which Playwright reads as `null`; the procedure was sent no input.
-      raw = req.postDataJSON() ?? undefined;
+      // A read with no input sent alone carries no body at all, which is no input; a JSON `null` body stays `null`.
+      raw = req.postData() === null ? undefined : req.postDataJSON();
     } catch {
       raw = undefined;
     }
