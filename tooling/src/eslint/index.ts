@@ -28,6 +28,7 @@ import { DB_SCHEMA_RESTRICTIONS, SERVER_HARD_RESTRICTIONS, TYPE_SHAPE_RESTRICTIO
 import { preferGetOrInsertRule } from "./get-or-insert.ts";
 import { handBuiltScrubRule, rawInjectedFetchRule, unboundedReplyReadRule } from "./inference-http.ts";
 import { inlineUnionAliasRule } from "./inline-union.ts";
+import { modelIdBranchRule } from "./model-id-branch.ts";
 import { moduleStateRule } from "./module-state.ts";
 import type { BaseUiDoors } from "./motion.ts";
 import { baseUiStateDataAttributesRule, noRenderLayoutReadRule, unruledFlipInversionRule } from "./motion.ts";
@@ -385,6 +386,7 @@ export function createOrbPlugin(options: {
       "no-resolution-cast": noResolutionCastRule,
       "sole-item-read": soleItemReadRule,
       "closed-model-ids": closedModelIdsRule,
+      "model-id-branch": modelIdBranchRule,
       "no-hand-cause-walk": noHandCauseWalkRule,
       "unbracketed-host-judgement": unbracketedHostJudgementRule,
       "dialog-failure-via-owner": dialogFailureViaOwnerRule,

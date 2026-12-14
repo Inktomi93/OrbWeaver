@@ -13,7 +13,7 @@ import { modelKeyOf } from "#identity";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";
 import { compileRows, matchingRows } from "../rows.ts";
 import { overlayRows } from "../serving-tags.ts";
-import { anthropicRows } from "./anthropic.ts";
+import { anthropicFamilySamplerRows, anthropicRows } from "./anthropic.ts";
 import { deepseekRows } from "./deepseek.ts";
 import { embeddersRows } from "./embedders.ts";
 import { googleRows } from "./google.ts";
@@ -29,11 +29,15 @@ import { xaiRows } from "./xai.ts";
 
 // File order is composition order: family-wide rows first, then version rows, then wire-specific rows.
 // `tests/inference/capability/sources/curated/curated-id-rows.int.test.ts` fails when a row or row file moves in that order.
+// A family's fail-closed sampler set, which also bounds a router's list for an id no model-table row names.
+const FAMILY_SAMPLERS: readonly CompiledRow[] = compileRows("curated/anthropic.ts", anthropicFamilySamplerRows);
+
 const CURATED: readonly CompiledRow[] = [
   // A Custom endpoint's default sampler set: first, so any family row that states a set replaces it.
   ...compileRows("curated/local-servers.ts", customEndpointRows),
   // A hosted router's documented sampler set, first for the same reason.
   ...compileRows("curated/hosted-routers.ts", hostedRouterRows),
+  ...FAMILY_SAMPLERS,
   ...compileRows("curated/anthropic.ts", anthropicRows),
   ...compileRows("curated/openai.ts", openaiRows),
   ...compileRows("curated/google.ts", googleRows),
@@ -55,6 +59,12 @@ const CURATED: readonly CompiledRow[] = [
 export function curatedRows(query: RowQuery): readonly CapabilityOverride[] {
   const rows = matchingRows(CURATED, query);
   return [...rows, ...overlayRows(modelKeyOf(query.model), query.route.provider, rows)];
+}
+
+/** The family sampler rows that match, in composition order: what bounds a router's list for an id no model-table row
+ *  names. */
+export function curatedFamilySamplers(query: RowQuery): readonly CapabilityOverride[] {
+  return matchingRows(FAMILY_SAMPLERS, query);
 }
 
 /** The curated KIND for a model id, when any matching row states one (the `kindOf` fallback). The LAST row

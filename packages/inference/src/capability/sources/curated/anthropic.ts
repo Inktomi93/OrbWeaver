@@ -173,6 +173,21 @@ const REQUEST_CACHE = {
   turns: { requestAutomaticPromptCache: true, providerImplicitPromptCache: false, cacheRetentionRefresh: true },
 } as const;
 
+/** The sampler set a Claude id takes when no model-table row names it, on every route: the stop list alone, because Claude
+ *  4.7 and later answer a non-default sampler with a 400. It bounds a router's list as a model row does, so a later point
+ *  release or a new generation fails closed until the table names it. The generation roots (opus-5, sonnet-5,
+ *  fable/mythos-5) take this set too, so they need no row of their own here. */
+export const anthropicFamilySamplerRows = [
+  {
+    match: { model: CLAUDE_FAMILY },
+    generation: { sampling: { stop: true } },
+    evidence: {
+      dated: "2026-12-14",
+      cite: "platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-13): temperature, top_p and top_k return a 400 at a non-default value on Claude 4.7 and later models; stop_sequences is a request field on every model (platform.claude.com/docs/en/api/messages/create)",
+    },
+  },
+] as const satisfies readonly ShippedRowInput[];
+
 export const anthropicRows = [
   {
     match: { model: CLAUDE_FAMILY },
@@ -300,11 +315,10 @@ export const anthropicRows = [
       cite: "docs/law/model-matrix-anthropic.md (DOCS /models/overview, /build-with-claude/thinking, /build-with-claude/prompt-caching): Mythos Preview 1M window and 128K output, text and image input, adaptive thinking at efforts low to max (/build-with-claude/effort), thinking disabled answers 400, minimum cacheable prompt 2048 tokens",
     },
   },
-  // What Anthropic's OpenAI-compatible surface takes, so a Custom endpoint proxying Claude is not offered vLLM's
-  // extras. The version rows below that state an empty set replace it; OpenRouter's advertised list replaces it too.
+  // What Anthropic's OpenAI-compatible surface takes for a full-set model. OpenRouter's advertised list replaces it.
   {
     match: {
-      model: CLAUDE_FAMILY,
+      ids: anthropicIds(({ samplers }) => samplers === "full-measured" || samplers === "full-stated", ANTHROPIC_SPELLING.any),
       wire: WIRE.openaiCompat,
     },
     generation: {

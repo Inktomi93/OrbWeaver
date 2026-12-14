@@ -275,11 +275,12 @@ test("the built-in row's compatible route reads a bare Gemma 4 id as Google's, w
 test("a Gemini 4 id no table names offers no sampler it ignores, refuses a trailing model turn and takes the implicit cache", async () => {
   await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
   // A later Gemini 4 model the table does not list, read beside a listed one.
-  const [unlisted, listed] = await Promise.all(["gemini-4-pro", "gemini-4-hydrogen"].map(async (model) => factsOn(root, "google", model)));
-  const facts = ({ sampling, turns }: GenerationCapability): unknown => ({
+  const unlisted = await factsOn(root, "google", "gemini-4-pro");
+  const listed = await factsOn(root, "google", "gemini-4-hydrogen");
+  const facts = ({ sampling, turns }: Awaited<ReturnType<typeof factsOn>>): unknown => ({
     sampling: Object.keys(sampling).toSorted(),
-    prefill: turns.assistantPrefill,
-    implicitCache: turns.providerImplicitPromptCache,
+    prefill: turns?.assistantPrefill,
+    implicitCache: turns?.providerImplicitPromptCache,
   });
   expect(facts(unlisted)).toEqual({ sampling: ["seed", "stop"], prefill: false, implicitCache: true });
   // The control: the listed model states the same, so the family row restates the table rather than inventing.
