@@ -1,5 +1,5 @@
 // The settings backup is shareable: a section outside the share-safe allowlist never leaves in an export and never lands from a file.
-// @subject packages/server/src/primitives/serde/user-settings/index.ts
+// @subject packages/server/src/domain/settings/codec/user-settings.ts
 // @subject packages/server/src/domain/settings/verbs/export-user-settings.ts
 // @subject packages/server/src/domain/settings/verbs/import-user-settings.ts
 import { IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";

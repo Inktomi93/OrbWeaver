@@ -1,7 +1,7 @@
 // Portable chat shapes as the chat-bundle serde reads them: empty-but-valid defaults stamped at the frozen epoch, so a
 // case overrides only the plane it is about. The shapes are the serde's own types and the sub-schemas are the contracts'.
 import { rpgGameConfigSchema, rpgSnapshotStateSchema } from "@orb/contracts/rpg";
-import type { PortableChat, PortableChatMessage, PortableRpgGame } from "@orb/server/primitives/serde/chat-bundle";
+import type { PortableChat, PortableChatMessage, PortableRpgGame } from "@orb/server/domain/chat/codec";
 import { FROZEN_AT_MS } from "../../iso/clock.ts";
 
 /** One message with a single variant; `over` replaces any message field, including the variant list. */

@@ -307,7 +307,9 @@ test("a game turn that makes a picture and then answers with tool calls and no p
   // The recovery ran: the narrative is the recovery pass's, and the scene write is the first pass's.
   const reply = replyOf(turn.messages);
   expect(reply.content).toContain(CLOSING_LINE);
-  expect(await root.services.rpg.getTrackerView({ principal: room.host, chatId: room.chat.id })).toMatchObject({ ambient: { location: RECOVERED_LOCATION } });
+  expect(await root.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: room.host, chatId: room.chat.id })).toMatchObject({
+    ambient: { location: RECOVERED_LOCATION },
+  });
   // The recovered reply carries the first pass's picture, though its tool record went with that pass.
   const made = (await root.services.assets.listOwned({ principal: room.host, kinds: ["generated"], limit: 10 })).map(({ assetId }) => assetId);
   expect(made).toHaveLength(1);

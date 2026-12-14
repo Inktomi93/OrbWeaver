@@ -25,7 +25,7 @@ export function createAutomationRuntimeOps<TSet>(deps: AutomationRuntimeDeps<TSe
       });
     },
     generatePicture: async (req): ReturnType<AutomationRuntimeOps["generatePicture"]> => {
-      const { authorUserId, ruleId, chatId, automationDepth, quiet, ...pictureArgs } = req;
+      const { authorUserId, ruleId, chatId, automationDepth, quiet, signal, ...pictureArgs } = req;
       const caller = await resolveOwnerPrincipal(authorUserId);
       const picture = await imagery.generatePicture({
         ...pictureArgs,
@@ -34,7 +34,7 @@ export function createAutomationRuntimeOps<TSet>(deps: AutomationRuntimeDeps<TSe
         actor: { kind: "automation-rule", ruleId },
         automationDepth,
         ...(chatId === null ? {} : { chatId }),
-        signal: deps.backgroundSignal,
+        signal,
       });
       if (chatId !== null) {
         await deps.emitPictureWarnings(chatId, picture.warnings);
@@ -71,7 +71,7 @@ export function createAutomationRuntimeOps<TSet>(deps: AutomationRuntimeDeps<TSe
         },
       }));
     },
-    runTool: async ({ authorUserId, chatId, name, argsJson, automationDepth }): ReturnType<AutomationRuntimeOps["runTool"]> => {
+    runTool: async ({ authorUserId, chatId, name, argsJson, automationDepth, signal }): ReturnType<AutomationRuntimeOps["runTool"]> => {
       // THE AUTHORITATIVE reachability check, and it is here rather than only at the arm ON PURPOSE. The arm's
       // gate is a UX decision (pause the rule before it does anything); this one is the security boundary, so
       // it must not depend on a caller having asked first — an injected op that trusts its caller is one
@@ -103,7 +103,7 @@ export function createAutomationRuntimeOps<TSet>(deps: AutomationRuntimeDeps<TSe
         // ROW READ like every other author→Principal edge in this file; a bare `UserId` carries no authority.
         principal: await resolveOwnerPrincipal(authorUserId),
         chatId,
-        signal: deps.backgroundSignal,
+        signal,
         // No turn exists — a rule dispatch is not a turn. This is also why first-party tools are not
         // direct-drivable: `executeToolCalls` rejects this `exec` for a first-party set at compile time.
         turnId: null,
@@ -127,11 +127,10 @@ export function createAutomationRuntimeOps<TSet>(deps: AutomationRuntimeDeps<TSe
       }
       return record.isError ? { ok: false, reason: "failed", error: record.result } : { ok: true, result: record.result };
     },
-    summarizeQuiet: async ({ authorUserId, systemPrompt, prompt, posture, responseFormat }): ReturnType<AutomationRuntimeOps["summarizeQuiet"]> => {
+    summarizeQuiet: async ({ authorUserId, systemPrompt, prompt, posture, responseFormat, signal }): ReturnType<AutomationRuntimeOps["summarizeQuiet"]> => {
       const rc = await roleClientsFor(authorUserId);
       const sampling = resolveSideGenSampling(SIDE_GEN_POSTURES[posture], await deps.resolveUtilityPresetParams(authorUserId));
       const inputs = [{ systemPrompt, userPrompt: prompt }];
-      const signal = deps.backgroundSignal;
       const res =
         responseFormat === undefined
           ? await rc.summarize(inputs, { ...sampling, signal })

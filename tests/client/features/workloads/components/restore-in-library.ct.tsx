@@ -1,6 +1,6 @@
 // A whole-library backup restored onto the library that wrote it reports every file as already in the library and none imported.
 // The section is the production backup-import body; the archive goes to a real server's bundle route and its import workload runs
-// to the end on that server, so the summary line is the one a reader sees for a self-restore (D290).
+// to the end on that server, so the summary line is the one a reader sees for a self-restore (D376).
 // @subject packages/client/src/features/workloads/lib/portability-model.ts
 import { testId } from "@orb/client/lib";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";

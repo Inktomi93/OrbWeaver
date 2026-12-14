@@ -18,7 +18,7 @@ import { orphanImportHash } from "../substrate/handle.ts";
 const ST_UNUSED_SENTINEL = "unused";
 
 /** The mint's display name — see the header's evidence rule. A header equal to the DIR NAME is excluded
- *  too: the serde substitutes `charDirName` for a sentinel/empty header (`serde/chat` — the "unused"
+ *  too: the serde substitutes `charDirName` for a sentinel/empty header (`domain/chat/codec` — the "unused"
  *  fallback), so that spelling is an ECHO of the directory, not independent evidence. */
 function orphanName(dirName: string, headerNames: readonly string[]): string {
   const counts = new Map<string, number>();

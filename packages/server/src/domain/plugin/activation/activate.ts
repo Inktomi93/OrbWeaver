@@ -284,10 +284,10 @@ export function createActivate(
       });
     const invoke: PluginInvokeHandler = (handler, argsJson, invocationScope, signal) => invokeAt(handler, argsJson, invocationScope, signal, 0);
     // A delivery, a pubsub event or a trigger fact, runs at the cascade depth its cause carried, so what its own command
-    // causes reaches a handler one level deeper. It is detached from the emit or fact that caused it, so nothing above
-    // can cancel it; the invocation budget bounds the handler.
+    // causes reaches a handler one level deeper. It is detached from the emit or fact that caused it, so shutdown is the
+    // one cancel that reaches it, queued or running; the invocation budget bounds the handler otherwise.
     const deliver: PluginCascadeInvoke = (handler, argsJson, invocationScope, cascadeDepth) =>
-      invokeAt(handler, argsJson, invocationScope, new AbortController().signal, cascadeDepth);
+      invokeAt(handler, argsJson, invocationScope, ctx.backgroundSignal, cascadeDepth);
     // A query's re-entry: the same call with no crash-policy write, because a query writes nothing. Its clean run
     // must not reset the count a write path built, or a plugin that crashes on every tool call stays enabled. It runs
     // in the display phase, so the guest's own host calls may only read too.

@@ -28,7 +28,7 @@ test("complete, fail and update on an unknown quest name are refused and recorde
   const second = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Chase it off." });
   await h.root.settleBackground();
 
-  const view = await h.root.services.rpg.getTrackerView({ principal: h.owner, chatId: h.chatId });
+  const view = await h.root.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId });
   expect(view.quests.map((quest) => [quest.name, quest.status])).toEqual([
     ["The Dragon", "completed"],
     ["Hunt the Wyrm", "active"],

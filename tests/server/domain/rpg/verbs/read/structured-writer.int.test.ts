@@ -46,9 +46,13 @@ test("a game on a row whose model is only offered tools cannot populate, and the
   await h.root.services.rpg.createGame({ principal: h.owner, chatId: h.chatId, mode: "lite" });
 
   await bindToolRow(h, false);
-  expect(await h.root.services.rpg.getGame({ principal: h.owner, chatId: h.chatId })).toMatchObject({ canPopulate: false });
+  expect(await h.root.services.rpg.getGame({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId })).toMatchObject({
+    canPopulate: false,
+  });
 
   // Positive control: the same row with a named tool choice has the forced-tool writer.
   await bindToolRow(h, true);
-  expect(await h.root.services.rpg.getGame({ principal: h.owner, chatId: h.chatId })).toMatchObject({ canPopulate: true });
+  expect(await h.root.services.rpg.getGame({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId })).toMatchObject({
+    canPopulate: true,
+  });
 });

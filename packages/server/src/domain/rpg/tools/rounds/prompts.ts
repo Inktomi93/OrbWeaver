@@ -182,7 +182,7 @@ const PLAYER_SEMANTIC_REF = "player";
  *  prompt's `player = X` explainer; null when no user actor) + the game config (the plane-teaching + window
  *  knobs read it — resolved once here, off the game the refs already fetch). A turnless game (no row) folds to
  *  the all-defaults config so the fresh-game path still teaches every default plane. */
-interface ResolvedRefs {
+export interface ResolvedRefs {
   readonly refs: ExtractionRefs;
   readonly playerDisplayName: string | null;
   readonly config: RpgGameConfig;

@@ -13,7 +13,7 @@ import { ownFunderOf } from "@orb/contracts/identity";
 import { createPersonaSchema } from "@orb/contracts/persona";
 import type { ChatId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { buildChatBundleFile, CHAT_BUNDLE_EXT, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import { buildChatBundleFile, CHAT_BUNDLE_EXT, parseChatBundleFile } from "@orb/server/domain/chat/codec";
 import { createSeededIds, FROZEN_AT_MS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -204,13 +204,13 @@ async function locationsAroundRestore(
   root: ServerTestHarness,
   params: { readonly principal: Principal; readonly chatId: ChatId },
 ): Promise<readonly (string | undefined)[]> {
-  const current = (await root.services.rpg.getTrackerView(params)).ambient?.location;
+  const current = (await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.location;
   const [checkpoint] = await root.services.rpg.listCheckpoints(params);
   if (checkpoint === undefined) {
     throw new Error("the checkpoint did not restore");
   }
   await root.services.rpg.restoreCheckpoint({ ...params, checkpointId: checkpoint.id });
-  return [current, (await root.services.rpg.getTrackerView(params)).ambient?.location];
+  return [current, (await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.location];
 }
 
 test("a campaign's turn-anchored rows land on the restored variant of the turn they were exported under, not on another turn's", async () => {
@@ -241,7 +241,7 @@ test("a campaign's turn-anchored rows land on the restored variant of the turn t
 
   expect((await root.services.rpg.listTurnToolCalls(params)).map((record) => record.variantId)).toEqual([second.selectedVariantId]);
   // The snapshot is the head only while its own turn is the selected one, so the read proves it pinned to that variant.
-  expect((await root.services.rpg.getTrackerView(params)).ambient).toMatchObject({ location: ANCHORED_LOCATION });
+  expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient).toMatchObject({ location: ANCHORED_LOCATION });
   expect((await root.services.rpg.listJournal(params)).map((entry) => entry.title)).toEqual([ANCHORED_JOURNAL]);
   const [checkpoint] = await root.services.rpg.listCheckpoints(params);
   expect(checkpoint).toMatchObject({ label: CHECKPOINT });
@@ -279,7 +279,7 @@ test("deleting the turn a restored checkpoint was exported under succeeds, and t
     throw new Error("the checkpoint was lost with its turn");
   }
   await root.services.rpg.restoreCheckpoint({ ...params, checkpointId: checkpoint.id });
-  expect((await root.services.rpg.getTrackerView(params)).ambient).toMatchObject({ location: ANCHORED_LOCATION });
+  expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient).toMatchObject({ location: ANCHORED_LOCATION });
 });
 
 test("a restored checkpoint pinned to a swiped-away variant leaves the selected swipe's state current and still restores", async () => {
@@ -301,13 +301,13 @@ test("a restored checkpoint pinned to a swiped-away variant leaves the selected 
   }
   const params = { principal: owner, chatId: room.id };
 
-  expect((await root.services.rpg.getTrackerView(params)).ambient).toMatchObject({ location: SWIPED_LOCATION });
+  expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient).toMatchObject({ location: SWIPED_LOCATION });
   const [checkpoint] = await root.services.rpg.listCheckpoints(params);
   if (checkpoint === undefined) {
     throw new Error("the checkpoint did not restore");
   }
   await root.services.rpg.restoreCheckpoint({ ...params, checkpointId: checkpoint.id });
-  expect((await root.services.rpg.getTrackerView(params)).ambient).toMatchObject({ location: ANCHORED_LOCATION });
+  expect((await root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient).toMatchObject({ location: ANCHORED_LOCATION });
 });
 
 test("a v0.3.x bundle's checkpoint copy imports as the bookmark, so the later swipe shows and restore brings the copy back", async () => {

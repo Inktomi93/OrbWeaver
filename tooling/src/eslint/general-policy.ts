@@ -2,9 +2,9 @@ import { alternation } from "./syntax.ts";
 
 const SERDE_CARD_MAPPERS = alternation(["cardContentHash", "readCardJson", "buildCardV3"]);
 
-const SERDE_CARD_HOME = "packages/server/src/primitives/serde/card/index.ts";
+const SERDE_CARD_HOME = "packages/server/src/domain/character/codec/index.ts";
 
-const SERDE_CARD_MESSAGE = `A second declaration of a serde-core card mapper; each of cardContentHash, readCardJson and buildCardV3 is declared once, in ${SERDE_CARD_HOME}. Import it from #primitives/serde/card.`;
+const SERDE_CARD_MESSAGE = `A second declaration of a card codec mapper; each of cardContentHash, readCardJson and buildCardV3 is declared once, in ${SERDE_CARD_HOME}. Import it from #domain/character/codec.`;
 
 export const SERVER_HARD_RESTRICTIONS = [
   {

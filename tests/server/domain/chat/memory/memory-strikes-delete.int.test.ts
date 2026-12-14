@@ -12,7 +12,7 @@
 import type { MemoryView } from "@orb/contracts/chat";
 import type { PortableFile } from "@orb/contracts/portability";
 import type { ChatMemoryStrikeId, MessageId } from "@orb/kit/ids";
-import { CHAT_BUNDLE_EXT } from "@orb/server/primitives/serde/chat-bundle";
+import { CHAT_BUNDLE_EXT } from "@orb/server/domain/chat/codec";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";

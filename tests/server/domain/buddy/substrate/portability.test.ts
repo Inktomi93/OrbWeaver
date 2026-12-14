@@ -10,8 +10,8 @@ import type { BuddySnapshotId } from "@orb/kit/ids";
 import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import type { PortableBuddySession } from "#server/domain/buddy/codec/index.ts";
 import { sessionPartRefusal } from "#server/domain/buddy/substrate/portability.ts";
-import type { PortableBuddySession } from "#server/primitives/serde/buddy/index.ts";
 
 const ids = createIdSource(createSeededIds().next);
 const header = {

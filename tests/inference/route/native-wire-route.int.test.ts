@@ -29,6 +29,7 @@ import type { ComposedTurn } from "#inference/contract/compose.ts";
 import { onRoute, statedSentOnConnection } from "#inference/contract/resolved.ts";
 import { givenUpSignature } from "#inference/plan/compose.ts";
 import { chooseRoute, composedTurnOf, routedChatRequest } from "#inference/route/select.ts";
+import { routerHost } from "../catalog/openrouter-upstreams.fixtures.ts";
 import { createRuntimeRoot, generationCapability, RUNTIME_ENDPOINT, RUNTIME_KEY, wireConnection } from "../roles/runtime.fixtures.ts";
 
 const OPENROUTER: ProviderId = providerIdSchema.parse(OPENROUTER_PROVIDER_ID);
@@ -145,6 +146,40 @@ test("OpenRouter codex: an effort above the model's top level is clamped on ever
   expect(clamps).toEqual([["high"], ["high"], ["high"]]);
   // The routes give up the identical set, so it is a tie: the native Responses route carries the turn, not row order's chat completions.
   expect(routed(codex, xhigh).connection.api).toBe("responses");
+});
+
+test("OpenRouter: Claude 4.6 refuses top-p beside temperature on every route, so each gives it up alike and the native Messages route carries the turn", async () => {
+  // OpenRouter's model row for a Claude 4.x model lists the samplers it relays (GET /api/v1/models).
+  const listed = {
+    id: "anthropic/claude-sonnet-4.6",
+    ["supported_parameters"]: ["max_tokens", "temperature", "top_p", "top_k", "stop"],
+    ["context_length"]: 1_000_000,
+  };
+  const host = routerHost([{ row: listed, endpoints: [] }]);
+  await using root = await createRuntimeRoot({ providerFetch: (input, init) => host.fetch(input, init) });
+  const claude = await resolvedOn(root, OPENROUTER, listed.id);
+  // Reasoning off, so the samplers Claude refuses beside thinking do not withhold temperature first.
+  const pair: SentIntent = { temperature: 0.7, topP: 0.9, effort: "none" };
+  const routes = nonEmpty(claude.routes ?? []);
+  const givenUpWith = (intent: SentIntent): readonly unknown[] =>
+    routes.map((route) => {
+      const composed = composedTurnOf({
+        connection: transcriptConnection(onRoute(claude, route)),
+        signal: new AbortController().signal,
+        params: statedSentOnConnection(intent, claude),
+        systemPrompt: { static: "You are a fixture.", dynamic: "" },
+        history: [USER_LINE],
+      });
+      return composed.ok ? givenUpSignature(composed) : composed;
+    });
+  const givenUp = givenUpWith(pair);
+  // The conflict drop is a give-up on each route, named by the knob: no route claims the whole intent.
+  expect(givenUp).toEqual(routes.map(() => "topP"));
+  expect(routed(claude, pair).connection.api).toBe("anthropic-messages");
+  // A pin to chat completions has no route that would carry more, so it names none.
+  expect(routed(await resolvedOn(root, OPENROUTER, listed.id, "chat-completions"), pair).routeOffer).toBeUndefined();
+  // Control: temperature alone gives nothing up anywhere.
+  expect(givenUpWith({ temperature: 0.7, effort: "none" })).toEqual(routes.map(() => ""));
 });
 
 /** The levels a route's composed turn sends for a stated effort the model clamps. */

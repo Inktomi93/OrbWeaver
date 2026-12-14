@@ -104,6 +104,7 @@ import type {
   PopulateFromCharacterParams,
   PromoteActorParams,
   ReadGameParams,
+  ReadGameVerdictParams,
   RestoreCheckpointParams,
   ResyncFromStoryParams,
   RollDiceParams,
@@ -406,7 +407,12 @@ export type RpgPostNarratorMessage = (
  *  room host whoever sends (`resolveTurnIdentity`). The gather passes its turn's frozen funder; a read passes
  *  {@link RpgContext.resolveRoomFunder}'s answer, never the reader, because a member's own connection runs nothing
  *  in this room. `null` (a hostless room, or a host outside the consent set) is the closed verdict: no turn can run. */
-export type RpgResolveStateDelivery = (chatId: ChatId, funderUserId: ConsentingHostId | null, voice: NextTurnVoice) => Promise<RpgStateDeliveryVerdict>;
+export type RpgResolveStateDelivery = (
+  chatId: ChatId,
+  funderUserId: ConsentingHostId | null,
+  voice: NextTurnVoice,
+  signal: AbortSignal,
+) => Promise<RpgStateDeliveryVerdict>;
 
 /** What the resolved connection can do for THIS game's state delivery. Both fields are CAPABILITY-derived (the
  *  composition root reads the descriptor; rpg never sees a credential/source — D112's ban on a `credential.source`
@@ -715,11 +721,16 @@ export interface RpgContext {
   /** Does the post-commit state round fit the funder's chat connection window, over `baseState`? Wired at compose,
    *  which owns the round's prompt builders; `null` when it fits or the connection does not resolve. Kept off
    *  `resolveStateDelivery` because the gather calls that one every turn and this prices a whole request. */
-  readonly resolveStateRoundFit: (chatId: ChatId, funderUserId: ConsentingHostId, baseState: RpgSnapshotState) => Promise<RpgStateRoundOverflow | null>;
+  readonly resolveStateRoundFit: (
+    chatId: ChatId,
+    funderUserId: ConsentingHostId,
+    baseState: RpgSnapshotState,
+    signal: AbortSignal,
+  ) => Promise<RpgStateRoundOverflow | null>;
   /** Does the route a folded turn is sent on refuse the fold's state tools as written, over `baseState`? Wired at
    *  compose; kept off `resolveStateDelivery` because building the fold's list reads the game's refs, which the gather
    *  pays only when it mounts. */
-  readonly resolveFoldWithheld: (chatId: ChatId, funderUserId: ConsentingHostId, baseState: RpgSnapshotState) => Promise<boolean>;
+  readonly resolveFoldWithheld: (chatId: ChatId, funderUserId: ConsentingHostId, baseState: RpgSnapshotState, signal: AbortSignal) => Promise<boolean>;
   readonly runToolRound: RpgRunToolRound;
   /** R1 (`folded` mode) — the character turn's TERMINAL tool mount (the gather calls it) and the fold of the
    *  calls it comes back with (the flush calls it). Together they replace the post-commit round with ZERO
@@ -963,9 +974,9 @@ export interface RpgService {
   /** Member. Server CSPRNG, bake-once — the total + faces + composer stamp. Zero state. */
   readonly rollDice: (params: RollDiceParams) => Promise<RollDiceResult>;
   /** Member. The takeover's mode read (§4.8). */
-  readonly getGame: (params: ReadGameParams) => Promise<RpgGameView>;
+  readonly getGame: (params: ReadGameVerdictParams) => Promise<RpgGameView>;
   /** Member. The aggregate the takeover renders in one query (participants ∪ sheets, resolved-current snapshot). */
-  readonly getTrackerView: (params: ReadGameParams) => Promise<RpgTrackerView>;
+  readonly getTrackerView: (params: ReadGameVerdictParams) => Promise<RpgTrackerView>;
   /** Member. The paged, lineage-projected journal. */
   readonly listJournal: (params: ListJournalParams) => Promise<readonly RpgJournalEntryView[]>;
   /** Member. How many entries `listJournal` can page through for this caller, under the same floor. */

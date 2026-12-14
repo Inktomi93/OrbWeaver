@@ -6,7 +6,7 @@
 import type { ImportWordsInput } from "@orb/contracts/word-lists";
 import { wordPhraseKey } from "@orb/contracts/word-lists";
 import type { UserId, WordListId } from "@orb/kit/ids";
-import { parseWordList } from "#primitives/serde/word-list";
+import { parseWordList } from "#domain/word-lists/codec";
 import { WordListMoveToSelfError, WordListNameConflictError, WordListNotFoundError } from "../contract/errors.ts";
 import type { WordListsContext, WordListsService } from "../contract/service.ts";
 import { WORD_LIST_AUDIT_ENTITY } from "../contract/service.ts";

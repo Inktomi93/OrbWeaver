@@ -18,11 +18,11 @@ import { isDatabaseFailure } from "@orb/db/query";
 import { DomainOperationError } from "@orb/kit/errors";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
+import { settingNoteLine } from "#domain/settings/codec";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
 import { listStagedEntries, openVerifiedArchive, removeContained, resolveStagedPath, ZIP_STAGING_PREFIX } from "#infra/storage";
-import { settingNoteLine } from "#primitives/serde/user-settings";
 import type { ImportStatsSettlement, ImportWorkloadDeps } from "./contract/workloads.ts";
 import { STAGED_BUNDLE_PREFIX, STAGED_TREE_PREFIX, stagedOwnerRoot } from "./substrate/staging.ts";
 import { createBackfillTokenUsage } from "./verbs/backfill-token-usage.ts";
@@ -372,7 +372,7 @@ async function runStagedBundleImport(
         : await importStagedZip(deps.runBundleImport, { stagedPath, digest, ownerId: targetOwnerId, stagingRoot: ownerRoot, signal });
     // A background bundle/tree import that wrote canon refreshes the owner's character + chat lists
     // (the client's own completion invalidation only fires while the import UI stayed mounted).
-    // A held file still re-runs its planes (D290), so it refreshes like a written one.
+    // A held file still re-runs its planes (D376), so it refreshes like a written one.
     if (report_.imported + report_.inLibrary > 0) {
       await refreshPlannerAfterImport(deps.refreshPlannerStats, targetOwnerId, report, deps.logger);
       deps.emitLibraryChanged({ ownerId: targetOwnerId });

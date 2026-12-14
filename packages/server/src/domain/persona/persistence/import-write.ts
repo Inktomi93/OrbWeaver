@@ -16,8 +16,8 @@ import { batchMany, batchStmt } from "@orb/db/query";
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { AssetId, PersonaId, UserId } from "@orb/kit/ids";
-import type { PersonaCandidate, PersonaIdentity } from "#primitives/serde/persona";
-import { findDuplicatePersona, findNameCollision, foldPersonaName, mintPersonaName, personaContentKey, personaPlacementOf } from "#primitives/serde/persona";
+import type { PersonaCandidate, PersonaIdentity } from "#domain/persona/codec";
+import { findDuplicatePersona, findNameCollision, foldPersonaName, mintPersonaName, personaContentKey, personaPlacementOf } from "#domain/persona/codec";
 import type { PersonaImportContext } from "../contract/import.ts";
 import { ensureAvatarAssets, loadOwnedAssetHashes, loadOwnedPersonaCandidates } from "./queries.ts";
 

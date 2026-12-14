@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-14
 priority: P3
 challenge: B
 scores: 2,1,1,1,2
@@ -13,7 +13,7 @@ plan: cross-surface-consistency
 
 ## What
 
-The reasons for an unmapped SillyTavern preset field are written in internal vocabulary at their source: DROPPABLE_FIELDS and the 'not a field orb recognises — no orb seat' line in packages/contracts/src/preset/index.ts, and the extension-state reason in packages/server/src/primitives/serde/preset/index.ts. The Presets page import now rewrites them in the preset import verb (packages/server/src/domain/preset/verbs/import-file.ts), but the profile folder import report still prints the internal wording.
+The reasons for an unmapped SillyTavern preset field are written in internal vocabulary at their source: DROPPABLE_FIELDS and the 'not a field orb recognises — no orb seat' line in packages/contracts/src/preset/index.ts, and the extension-state reason in `packages/server/src/domain/preset/codec/index.ts`. The Presets page import now rewrites them in the preset import verb (packages/server/src/domain/preset/verbs/import-file.ts), but the profile folder import report still prints the internal wording.
 
 ## Why
 

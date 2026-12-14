@@ -3,7 +3,7 @@
 // grammar cannot read is named with its reason. The ST key names are SillyTavern's own wire spellings, so they are input data.
 // @subject packages/server/src/domain/import/verbs/import-themes.ts
 // @subject packages/server/src/domain/import/substrate/report.ts
-// @subject packages/server/src/primitives/serde/theme/st.ts
+// @subject packages/server/src/domain/settings/codec/theme-st.ts
 
 import { readFile } from "node:fs/promises";
 import { ST_SETTINGS_FILE } from "@orb/contracts/import";

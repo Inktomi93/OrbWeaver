@@ -10,7 +10,7 @@
 // @subject packages/server/src/domain/buddy/verbs/portability.ts
 // @subject packages/server/src/domain/buddy/persistence/portability.ts
 // @subject packages/server/src/domain/buddy/substrate/portability.ts
-// @subject packages/server/src/primitives/serde/buddy/index.ts
+// @subject packages/server/src/domain/buddy/codec/index.ts
 // @subject packages/server/src/domain/sessions/verbs/login-identity.ts
 // @subject packages/server/src/domain/sessions/substrate/login-identity.ts
 
@@ -96,8 +96,8 @@ import {
 import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { BUDDY_BACKUP_CLOCK_SKEW_MS } from "#server/domain/buddy/codec/index.ts";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { BUDDY_BACKUP_CLOCK_SKEW_MS } from "#server/primitives/serde/buddy/index.ts";
 import { builtResult, runBuild } from "../verbs/build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;

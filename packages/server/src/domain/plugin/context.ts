@@ -24,9 +24,9 @@ export function createPluginContext(input: DbAssemblyInput<PluginContext>): Plug
 // `fetchWebDocument`→`ScrapeFailedError` precedent) — infra performs the guarded fetch and throws; this catches,
 // and only asks whether the block is already on record.
 function fetchBundleThroughGuard(fetchBundle: PluginContext["fetchBundle"], log: Logger): PluginContext["fetchBundle"] {
-  return async (url) => {
+  return async (url, signal) => {
     try {
-      return await fetchBundle(url);
+      return await fetchBundle(url, signal);
     } catch (cause) {
       // A modeled refusal is not logged by the transport, so a failed fetch is recorded here, unless the firewall
       // already wrote its security event for the block.

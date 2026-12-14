@@ -72,16 +72,17 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
   }
 
   if (wire === WIRE.anthropicMessages) {
-    cellTest(route, "chat", "topP stated beside temperature is withheld by the plan and named, not left for the SDK to drop", async () => {
-      // `@ai-sdk/anthropic` ignores `topP` when `temperature` is set. Reasoning is off so no thinking interlock
-      // withholds `temperature` first, and the capability states both samplers so only the route's carriage can withhold.
+    cellTest(route, "chat", "topP stated beside temperature is withheld by the funnel and named, not left for the SDK to drop", async () => {
+      // `@ai-sdk/anthropic` ignores `topP` when `temperature` is set on a Claude id. Reasoning is off so no thinking
+      // refusal withholds `temperature` first, and the capability states both samplers, so only the pair the Claude id
+      // carries (`generation.exclusiveSamplers`) can withhold.
       const { events, captured } = await driveChat(route, {
         script: scriptFor(wire),
         capability: chatCapability({ sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 } } }),
         params: { temperature: 0.9, topP: 0.5, effort: "none" },
       });
       const warnedBy = (code: string): unknown[] => events.flatMap((event) => (event.kind === "warning" && event.code === code ? [event.knob] : []));
-      expect(warnedBy(WARNING_CODE.samplingKnobDropped), "the plan named the withheld sampler").toEqual(["topP"]);
+      expect(warnedBy(WARNING_CODE.samplingKnobConflict), "the funnel named the withheld sampler").toEqual(["topP"]);
       expect(warnedBy(WARNING_CODE.sdkUnsupportedSetting), "the SDK had nothing left to drop").toEqual([]);
       expect(captured.length, "the turn reached the send boundary").toBeGreaterThan(0);
       for (const body of captured) {

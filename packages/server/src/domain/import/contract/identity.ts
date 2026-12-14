@@ -8,7 +8,7 @@ import type { CharacterHandle, CharacterId, ChatId, UserId } from "@orb/kit/ids"
 export type FindCharacterByHash<Row = CharacterId> = (importHash: string) => Promise<Row | null>;
 
 /** The owner's character `handle` names and the PNG card its current export writes; null when the handle names none
- *  of the owner's characters. A row the app wrote carries no stored key, so this is the lookup's last step (D290).
+ *  of the owner's characters. A row the app wrote carries no stored key, so this is the lookup's last step (D376).
  *  SECURITY: the handle is file text; the op resolves it only among `ownerId`'s rows and re-proves ownership on the id. */
 export type ExportCurrentCard = (args: {
   readonly ownerId: UserId;
@@ -16,7 +16,7 @@ export type ExportCurrentCard = (args: {
 }) => Promise<{ readonly characterId: CharacterId; readonly bytes: Uint8Array } | null>;
 
 /** The current export bytes of each room the owner hosts that seats `characterId` and was created at `createdAt`:
- *  the rooms a chat bundle written from this library can be, compared by content (D290). Yielded one room at a
+ *  the rooms a chat bundle written from this library can be, compared by content (D376). Yielded one room at a
  *  time, so a lookup that stops at its match exports no later candidate and holds one export at once. */
 export type ExportCurrentChats = (args: {
   readonly ownerId: UserId;

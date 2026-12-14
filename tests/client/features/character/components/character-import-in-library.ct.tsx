@@ -1,6 +1,6 @@
 // A card the library already holds says so by the character's current name and adds nothing, instead of reporting an import. The
 // card is the owner's own, exported and dropped back on the characters band's import dialog; the file goes to a real server's card
-// import route, so the answer is the one the server gives a card it already holds (D290). Only the transport between them is the test's.
+// import route, so the answer is the one the server gives a card it already holds (D376). Only the transport between them is the test's.
 // A card that points at books this library lacks says so in the same notice.
 // @subject packages/client/src/features/character/components/character-import-dialog.tsx
 

@@ -1,6 +1,6 @@
 // domain/export/service — composition root: wires the verb factories over the DI bundle (zero logic).
 // exportCharacter reads the owner's live card off @orb/db directly and emits a V3 card PNG. exportChat is
-// host-gated via export's own sanctioned roster read; the pure builders live in #primitives/serde/chat.
+// host-gated via export's own sanctioned roster read; the pure builders live in #domain/chat/codec.
 
 import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";

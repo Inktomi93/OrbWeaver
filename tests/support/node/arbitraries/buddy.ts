@@ -49,14 +49,14 @@ import { estimateTokens } from "@orb/kit/tokens";
 import { sha256Hex } from "@orb/server/primitives/content-hash";
 import { createSeededIds, FROZEN_AT_MS, makeGenerationRead } from "@orb/testkit/iso";
 import fc from "fast-check";
-import type { BuddyLoopEntry, BuddyStepUsage } from "../../../../packages/server/src/domain/buddy/contract/loop.ts";
-import type { BuddySnapshotNode } from "../../../../packages/server/src/domain/buddy/contract/workspace.ts";
 import type {
   PortableBuddyAgent,
   PortableBuddyCompanion,
   PortableBuddyPart,
   PortableBuddySession,
-} from "../../../../packages/server/src/primitives/serde/buddy/index.ts";
+} from "../../../../packages/server/src/domain/buddy/codec/index.ts";
+import type { BuddyLoopEntry, BuddyStepUsage } from "../../../../packages/server/src/domain/buddy/contract/loop.ts";
+import type { BuddySnapshotNode } from "../../../../packages/server/src/domain/buddy/contract/workspace.ts";
 
 const TEXT_CHARS = Array.from("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-.:/+\n");
 const WORD_CHARS = Array.from("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-");

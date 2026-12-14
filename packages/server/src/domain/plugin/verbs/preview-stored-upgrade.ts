@@ -27,25 +27,29 @@ const NO_WIDENING = {
 
 type StoredRow = NonNullable<Awaited<ReturnType<typeof getById>>>;
 
-async function fetchStoredSource(ctx: PluginContext, row: StoredRow): Promise<{ readonly bundle: Uint8Array; readonly identity: PluginStoredUpgradeIdentity }> {
+async function fetchStoredSource(
+  ctx: PluginContext,
+  row: StoredRow,
+  signal: AbortSignal,
+): Promise<{ readonly bundle: Uint8Array; readonly identity: PluginStoredUpgradeIdentity }> {
   if (row.origin === "git" && row.sourceUrl !== null) {
     const cloned = await cloneThroughGuard(ctx, row.sourceUrl);
     return { bundle: cloned.bundle, identity: { source: "git", sourceCommit: cloned.commit } };
   }
   if (row.origin === "url" && row.sourceUrl !== null) {
-    const bundle = await ctx.fetchBundle(row.sourceUrl);
+    const bundle = await ctx.fetchBundle(row.sourceUrl, signal);
     return { bundle, identity: { source: "url", bundleHash: hashPluginBundle(bundle) } };
   }
   throw new PluginNoSourceUrlError(row.id);
 }
 
 export function createPreviewStoredUpgrade(ctx: PluginContext): PluginService["previewStoredUpgrade"] {
-  return async ({ caller, pluginId }: PreviewStoredUpgradeParams) => {
+  return async ({ caller, pluginId, signal }: PreviewStoredUpgradeParams) => {
     const existing = await getById(ctx.db, caller.userId, pluginId);
     if (existing === undefined) {
       throw new PluginNotFoundError(pluginId);
     }
-    const fetched = await fetchStoredSource(ctx, existing);
+    const fetched = await fetchStoredSource(ctx, existing, signal);
     const { manifest } = parseBundle(fetched.bundle);
     // The same two refusals `upgrade` makes, so the owner is never shown a version the apply step would refuse.
     if (manifest.id !== existing.slug) {

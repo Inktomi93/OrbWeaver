@@ -121,8 +121,8 @@ test("same-ID RPG producers stay on their graph and disposal joins its subscribe
     expect((await secondNext).value).toEqual({ type: "gameChanged", chatId: secondChat.id });
     expect(firstDelivered).toBe(false);
     await first.services.rpg.createGame({ principal: firstPrincipal, chatId: firstChat.id, mode: "lite" });
-    expect((await first.services.rpg.getGame({ principal: firstPrincipal, chatId: firstChat.id })).id).toBe(
-      (await second.services.rpg.getGame({ principal: secondPrincipal, chatId: secondChat.id })).id,
+    expect((await first.services.rpg.getGame({ signal: new AbortController().signal, principal: firstPrincipal, chatId: firstChat.id })).id).toBe(
+      (await second.services.rpg.getGame({ signal: new AbortController().signal, principal: secondPrincipal, chatId: secondChat.id })).id,
     );
     expect((await firstNext).value).toEqual({ type: "gameChanged", chatId: firstChat.id });
     await Promise.all([expect(firstStream.next()).rejects.toMatchObject({ name: "AbortError" }), first[Symbol.asyncDispose]()]);

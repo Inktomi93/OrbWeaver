@@ -28,6 +28,9 @@ import type { PortableEnvelope, PortableParse, PortableParseFailure } from "@orb
 import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 
+export type { FieldHeal } from "./field-read.ts";
+export { MALFORMED_FIELD, noteUnreadable, readFields, readsAs, readValue } from "./field-read.ts";
+
 const ENC = new TextEncoder();
 // FATAL DECODE — the default `TextDecoder()` is `fatal: false`, which replaces a malformed UTF-8
 // byte sequence with U+FFFD and keeps going: the corrupted string can still pass `JSON.parse`, so a

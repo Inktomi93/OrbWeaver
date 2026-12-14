@@ -134,21 +134,6 @@ const CARRIAGE_CASES: { readonly [C in SamplerCarriage]: (root: Root) => Promise
     expect(both.options).toMatchObject({ temperature: 0.7, topP: 0.9 });
     expect(dropped(both.warnings)).toEqual([]);
   },
-  "options-with-top-k-without-penalties-exclusive-top-p": async (root) => {
-    // The Messages api's default: the vendor takes `temperature` or `top_p`, and the SDK ignores `topP` beside `temperature`,
-    // so the plan withholds it by name. Alone, `topP` rides.
-    const claude = await planRoute(root, { providerId: "anthropic", model: "claude-opus-5-5", capability: {} });
-    expect(claude.connection.features.samplerCarriage).toBe("options-with-top-k-without-penalties-exclusive-top-p");
-    const spelled = spell(claude, { sampling: { ...MIXED, stop: ["XYZ"], frequencyPenalty: 0.1, seed: 3 } });
-    expect(spelled.options).toMatchObject({ temperature: 0.7, topK: 40, stop: ["XYZ"] });
-    expect(spelled.options.topP).toBeUndefined();
-    for (const warnedOff of ["frequencyPenalty", "seed"] as const) {
-      expect(spelled.options).not.toHaveProperty(warnedOff);
-    }
-    expect(spelled.body).toStrictEqual({});
-    expect(dropped(spelled.warnings)).toEqual(["topP", "minP", "frequencyPenalty", "seed"]);
-    expect(spell(claude, { sampling: { topP: 0.9 } }).options.topP).toBe(0.9);
-  },
   "options-with-body-penalties": async (root) => {
     // OpenRouter's Responses route: the SDK's Responses converter drops `topK` and both penalties, and the route takes all
     // three in the body, so they ride there; a sampler the route takes nowhere still drops by name.

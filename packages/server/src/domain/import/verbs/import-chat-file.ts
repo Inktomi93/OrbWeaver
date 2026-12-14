@@ -19,8 +19,8 @@
 
 import type { PortableFile } from "@orb/contracts/portability";
 import type { CharacterId } from "@orb/kit/ids";
+import { chatContentHash, parseChatJsonl } from "#domain/chat/codec";
 import { sha256Hex } from "#primitives/content-hash";
-import { chatContentHash, parseChatJsonl } from "#primitives/serde/chat";
 import type { ImportChatFileOutcome } from "../contract/results.ts";
 import type { ImportContext, ImportService } from "../contract/service.ts";
 import { requireProfile } from "../guard.ts";

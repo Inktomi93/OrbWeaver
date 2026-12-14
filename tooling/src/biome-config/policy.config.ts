@@ -728,7 +728,8 @@ export const BIOME_POLICY = {
         "packages/contracts/src/preset/index.ts",
         "packages/contracts/src/settings/index.ts",
         "packages/kit/src/macro/builtin-metadata.ts",
-        "packages/server/src/primitives/serde/chat/index.ts",
+        "packages/server/src/domain/chat/codec/st-chat.ts",
+        "packages/server/src/domain/world-info/codec/lore-entry.ts",
         "packages/server/src/domain/imagery/substrate/mode.ts",
         "packages/server/src/domain/imagery/substrate/size.ts",
         "packages/server/src/domain/imagery/substrate/templates.ts",
@@ -765,7 +766,7 @@ export const BIOME_POLICY = {
         "packages/inference/src/backends/local-light/model-cache.ts",
         "packages/inference/src/backends/openai-compat/image-embed.ts",
         "packages/inference/src/backends/openai-compat/rerank.ts",
-        "packages/server/src/primitives/serde/card/index.ts",
+        "packages/server/src/domain/character/codec/index.ts",
       ],
       linter: {
         rules: {

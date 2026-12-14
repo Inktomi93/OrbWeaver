@@ -11,7 +11,7 @@ import { CUSTOM_OPENAI_PROVIDER_ID, WIRE } from "@orb/contracts/inference";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
 import type { ActivityBucket, CharacterStatsView, ModelStatRow, OwnerStatsView } from "@orb/contracts/stats";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
-import { parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import { parseChatBundleFile } from "@orb/server/domain/chat/codec";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";

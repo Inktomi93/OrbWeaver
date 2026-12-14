@@ -2,7 +2,7 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { ChatId } from "@orb/kit/ids";
-import { parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import { parseChatBundleFile } from "@orb/server/domain/chat/codec";
 import type { ServerProducerRoot } from "../server.ts";
 
 export interface CompactionMarker {

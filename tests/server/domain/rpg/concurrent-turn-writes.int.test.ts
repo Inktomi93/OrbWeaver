@@ -25,7 +25,7 @@ const LATER_ROUND = round([
 ]);
 
 async function viewOf(h: ChatRoot): Promise<{ readonly location: string | undefined; readonly quests: readonly string[] }> {
-  const view = await h.root.services.rpg.getTrackerView({ principal: h.owner, chatId: h.chatId });
+  const view = await h.root.services.rpg.getTrackerView({ signal: new AbortController().signal, principal: h.owner, chatId: h.chatId });
   return { location: view.ambient?.location, quests: view.quests.map((quest) => quest.name).toSorted() };
 }
 

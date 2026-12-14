@@ -324,7 +324,7 @@ test("restoring a library onto itself after a room delete adds no retired spend 
   expect(await retired()).toHaveLength(1);
   const bundle = await exportLibrary(h.root);
 
-  // The library moves on after the export (D290: an unchanged file lands nothing): a later paid room is deleted, so
+  // The library moves on after the export (D376: an unchanged file lands nothing): a later paid room is deleted, so
   // the ledger holds a retired row the bundle lacks and the bundle's ledger file is read against it.
   const later = (await h.caller.chat.startChat({ characterIds: [staying.id], opening: "none" })).chat.id;
   h.root.clock.advance(STEP_MS);

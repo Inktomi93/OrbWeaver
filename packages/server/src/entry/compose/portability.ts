@@ -56,7 +56,7 @@ export interface PortabilityDeps {
   readonly listOwnedCharacterIds: PortableExportDeps["listCharacterIds"];
   readonly storeAvatar: StoreAvatarAsset;
   readonly attachCardTag: AttachCardTagByNameOp;
-  /** The lookup's last step for a card or room the app wrote, which carries no stored key (D290). */
+  /** The lookup's last step for a card or room the app wrote, which carries no stored key (D376). */
   readonly exportCurrentCard: ExportCurrentCard;
   readonly heldChatHashes: ImportProfileDeps["heldChatHashes"];
   readonly exportCurrentChats: ImportProfileDeps["exportCurrentChats"];

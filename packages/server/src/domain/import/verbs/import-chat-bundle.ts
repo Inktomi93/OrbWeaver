@@ -25,7 +25,7 @@
 //     snapshot, journal entry and tool-call record anchors to the wrong turn (or to nothing).
 //
 // IDENTITY: the bundle's file hash, kept as the room's stored key; a room the app wrote carries none, so an
-// unchanged one is found by its current export (`heldAsCurrentRoom`, D290).
+// unchanged one is found by its current export (`heldAsCurrentRoom`, D376).
 //
 // ORDERING: canon FIRST (it mints the ids everything else re-links against), then the tag overlay and the
 // campaign. A failed re-link never un-writes the chat — a restored room missing its labels is strictly better
@@ -48,9 +48,9 @@ import { themeBackgroundSchema } from "@orb/contracts/theme";
 import { relinkContentAssets } from "@orb/kit/content";
 import { isPlainObject } from "@orb/kit/guards";
 import type { AssetId, CharacterHandle, CharacterId, ChatId, MessageId, MessageVariantId, PersonaId, UserId } from "@orb/kit/ids";
+import type { PortableChat, PortableChatVariant, PortableRpgGame } from "#domain/chat/codec";
+import { parseChatBundleFile } from "#domain/chat/codec";
 import { sha256Hex } from "#primitives/content-hash";
-import type { PortableChat, PortableChatVariant, PortableRpgGame } from "#primitives/serde/chat-bundle";
-import { parseChatBundleFile } from "#primitives/serde/chat-bundle";
 import { portableParseError } from "#primitives/serde/lib";
 import type { CardIdentityHashes, RestoredSeat } from "../contract/identity.ts";
 import type { ImportChatFileOutcome } from "../contract/results.ts";
@@ -470,7 +470,7 @@ export function createImportChatBundle(ctx: ImportContext): ImportService["impor
   };
 }
 
-/** The room the bundle is, when the app wrote it in this library and it has not changed since (D290), else null. Such a room carries no
+/** The room the bundle is, when the app wrote it in this library and it has not changed since (D376), else null. Such a room carries no
  *  stored key, so when the bundle's own key is not held under its primary, the bundle is compared with the current
  *  export of each room the owner hosts that seats the primary and was created when the bundle says. A room changed
  *  since the export does not match, and the bundle lands beside it; no import updates an owned row. */

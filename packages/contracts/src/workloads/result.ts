@@ -57,7 +57,7 @@ export interface MaintenanceResult {
 export interface BundleImportWorkloadResult {
   /** Files that wrote a row. */
   readonly imported: number;
-  /** Files the library already held: each reused its row and wrote none (D290). */
+  /** Files the library already held: each reused its row and wrote none (D376). */
   readonly inLibrary: number;
   /** Files never attempted: routed to no entity, or past an abort. */
   readonly skipped: number;

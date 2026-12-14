@@ -36,7 +36,7 @@ async function importedRoom(h: ChatRoot, legacy: boolean, keepCampaign = false):
     throw new Error("the production graph produced no chat bundle or chat descriptor");
   }
   const file = { filename: exported.filename, bytes: exported.bytes };
-  // The source room moves on after its export, so the file is an older room and lands beside it (D290).
+  // The source room moves on after its export, so the file is an older room and lands beside it (D376).
   await h.caller.chat.commitMessage({ chatId: h.chatId, timeZone: UTC_TIME_ZONE, content: "A line after the export." });
   const first = await descriptor.importFile(h.owner.userId, file);
   expect(first).toMatchObject({ ok: true, created: true, label: expect.any(String) });

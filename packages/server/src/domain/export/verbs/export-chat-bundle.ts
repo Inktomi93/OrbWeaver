@@ -1,5 +1,5 @@
 // verb: exportChatBundle (R6) — the room WHOLE, as the orb-native bundle file. The relational work (ids →
-// handles/names, ids → bundle POSITIONS) lives here, before build; the serde (`#primitives/serde/chat-bundle`) stays
+// handles/names, ids → bundle POSITIONS) lives here, before build; the serde (`#domain/chat/codec`) stays
 // pure bytes↔`PortableChat`.
 //
 // WHY BESIDE `export-chat.ts` RATHER THAN A FORMAT ARM ON IT: the ST jsonl verb resolves a chat DOWN to the
@@ -55,8 +55,8 @@ import type {
   PortableMemoryStrike,
   PortableRpgGame,
   PortableSeatCard,
-} from "#primitives/serde/chat-bundle";
-import { buildChatBundleFile, CHAT_BUNDLE_EXT } from "#primitives/serde/chat-bundle";
+} from "#domain/chat/codec";
+import { buildChatBundleFile, CHAT_BUNDLE_EXT } from "#domain/chat/codec";
 import { identityOnlyExportNote } from "#primitives/stored-config";
 import type { ExportChatBundleParams, SeatCardIdentity } from "../contract/params.ts";
 import type { ExportContext, ExportService } from "../contract/service.ts";

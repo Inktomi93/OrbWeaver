@@ -253,7 +253,7 @@ export interface AppDeps {
   readonly importWorldInfo: ImportWorldInfoPort;
   /** The card regex-script lift the Characters import dialog's door threads, so no door drops a card's scripts. */
   readonly importCardScripts: ImportCardScripts;
-  /** The import lookup's current-card step the card doors thread, so an exported card finds the row the app wrote (D290). */
+  /** The import lookup's current-card step the card doors thread, so an exported card finds the row the app wrote (D376). */
   readonly exportCurrentCard: ExportCurrentCard;
   readonly exportService: ExportService;
   readonly sessions: AuthSessionsPort;

@@ -1,4 +1,4 @@
-// A character is its content (D290): a card whose handle the owner holds but whose content matches no owned card
+// A character is its content (D376): a card whose handle the owner holds but whose content matches no owned card
 // lands beside the owned one, taking a suffix on its handle only. The preview says so, and an equal card is still
 // the owner's.
 // @subject packages/server/src/domain/import/loader/profile-ownership.ts

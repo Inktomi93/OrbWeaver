@@ -489,6 +489,7 @@ function runModelPass(
               : `${args.userPrompt}\n\nYour previous reply failed validation (${correction}). Return a corrected JSON object.`,
           posture: "rule_analysis",
           responseFormat,
+          signal: frame.signal,
         })
         .then((r) => r.text),
     onRetry: (summary) => {

@@ -19,8 +19,8 @@ import type {
 } from "@orb/db";
 import type { ChatId, ChatInviteId, UserId } from "@orb/kit/ids";
 import type { ChatService } from "@orb/server/domain/chat";
-import type { PortableChat, PortableChatMessage, PortableChatVariant } from "@orb/server/primitives/serde/chat-bundle";
-import { buildChatBundleFile, CHAT_BUNDLE_EXT } from "@orb/server/primitives/serde/chat-bundle";
+import type { PortableChat, PortableChatMessage, PortableChatVariant } from "@orb/server/domain/chat/codec";
+import { buildChatBundleFile, CHAT_BUNDLE_EXT } from "@orb/server/domain/chat/codec";
 import { FROZEN_AT_MS } from "../../iso/clock.ts";
 import type { ServerProducerRoot } from "../server.ts";
 

@@ -177,7 +177,7 @@ const BROWSER_PACKAGE_SRC = "^packages/(?:client|ui|kit|contracts)/src/";
 const NODE_BUILTINS = `^(?:node:)?(?:${builtinModules.map((name) => RegExp.escape(name)).join("|")})$`;
 const CLIENT_CSS_ENTRY = `${CLIENT}styles/index\\.ts$`;
 const CLIENT_SHELL_CSS = `${CLIENT}features/app-shell/surfaces/shell\\.css$`;
-const FIXED_SLOTS = "(contract|verbs|persistence|substrate)";
+const FIXED_SLOTS = "(contract|verbs|persistence|substrate|codec)";
 // The fixed slots a subsystem import may start from: every fixed slot but persistence/, which holds queries only.
 const MEDIATING_SLOTS = "(contract|verbs|substrate)";
 function moduleShapes(pkg: keyof typeof GROUPING_DIRS): { own: string[]; internal: string[] } {
@@ -448,6 +448,8 @@ function exportedDoors(pkg: string, exports: Readonly<Record<string, unknown>>):
     .filter((target) => typeof target === "string")
     .map((target) => target.replace(/^\.\//u, `packages/${pkg}/`));
 }
+// A domain's codec door (D376): the one file another domain, or a suite, may import from that domain's pure codec.
+const CODEC_DOOR = `${SRV}domain/[^/]+/codec/index\\.ts$`;
 // Every server door: a module's index.ts, and each subpath the package's exports map declares.
 const SERVER_DOORS = [`${SRV}[^/]+/[^/]+/index\\.ts$`, exactPathPattern(exportedDoors("server", serverPackage.exports))];
 // The production files a suite may import directly for a Spine-Testing §9 import: a constant, limit, id, error class
@@ -605,8 +607,6 @@ const TEST_CONSTANT_HOMES = {
     "SCOPE_INSTRUCTIONS: the per-scope retrieval and rerank instructions the image search suite reads the request prefix against",
   "packages/server/src/domain/search/persistence/nearest.ts":
     "nearestCharacters: the D20 owner predicate, reached with no generation because every door passes one and a generation already hashes its owner",
-  "packages/server/src/primitives/serde/st-appearance/index.ts":
-    "stAppearancePatch and ST_POWER_USER_KEY: the pure ST power_user mapping and the settings.json key it reads",
   "packages/server/src/domain/assets/substrate/portable-asset-file.ts":
     "buildPortableAssetFilename and hashAssetBytes: the bundle filename codec the restore suite names a forged asset file with",
   "packages/server/src/entry/boot/disclaimer.ts": "BOOT_DISCLAIMER_TOPICS: the topic order the disclaimer block follows",
@@ -657,9 +657,9 @@ const TEST_CONSTANT_HOMES = {
     "applyRulesetVocabulary and RPG_RULESET_PROFILE: the additive ruleset vocabulary the config verb suite asserts",
   "packages/server/src/domain/rpg/substrate/config.ts": "RPG_CONFIG_MAX_TRACKERS: the tracker count cap the config verb suite fills a game to",
   "packages/server/src/domain/settings/verbs/upstream-probes.ts": "UPSTREAM_ANSWER_TTL_MS: the probe answer lifetime",
-  "packages/server/src/primitives/serde/chat/index.ts":
-    "CHAT_SLICE_BUDGET: the text one turn of the loop translates, which the translation yield suite floors its turns by",
-  "packages/server/src/primitives/serde/buddy/index.ts":
+  "packages/server/src/domain/world-info/codec/lore-entry.ts":
+    "UNTITLED_LORE_ENTRY_TITLE: the title an entry with no comment, name or key reads as, which the card codec suite asserts",
+  "packages/server/src/domain/buddy/codec/index.ts":
     "BUDDY_BACKUP_MEMORIES_MAX, BUDDY_BACKUP_ENTRIES_MAX, BUDDY_BACKUP_SNAPSHOTS_MAX, BUDDY_BACKUP_BLOBS_MAX, buildBuddyPart and parseBuddyPart: the buddy part's caps and stamp bound, which the serde suite drives at a chosen restore time; the restore door reads the clock and writes every row of a part at a cap",
   "packages/server/src/infra/plugin-host/budgets.ts":
     "PLUGIN_ASSET_MAX_BYTES: the fetched-asset byte cap the image-cap suite sends one byte past; HOST_FN_DEADLINE_MS: the host-call bound the host-error wire suite raises a deadline under, and the failure-kind log suite times a slow answer against",
@@ -1180,6 +1180,10 @@ const TEST_CONSTANT_HOME_PATHS = [exactPathPattern(Object.keys(TEST_CONSTANT_HOM
 // The suites that import a production constant or verb from another module's door (Spine-Testing §9 imports constants
 // from their home): each line names what it imports and why the suite needs it. No wire carries any of them.
 const SERVER_TEST_REACHES = {
+  // A card's embedded book runs through world-info's lore entry mapper, and an entry with no title reads as its constant.
+  "tests/server/domain/character/codec/card-codec.contract.test.ts": {
+    "domain/world-info": "UNTITLED_LORE_ENTRY_TITLE: the title an entry with no comment, name or key reads as",
+  },
   // A structured state round's payload rides one named field, and the ledger suites script that round's reply.
   "tests/server/domain/embeddings/persistence/credential-authority-audits.suite.int.test.ts": {
     "domain/rpg": "RPG_STATE_CHANGES_FIELD: the payload field a scripted structured state round answers under",
@@ -1392,7 +1396,7 @@ function serverTestMirrorRules(): IForbiddenRuleType[] {
       comment,
       severity: "error",
       from: { path: from, pathNot: reachers },
-      to: { path: SRV, pathNot: [own, SERVER_TEST_PRIMITIVES], dependencyTypesNot: ["type-only", "type-import"] },
+      to: { path: SRV, pathNot: [own, SERVER_TEST_PRIMITIVES, CODEC_DOOR], dependencyTypesNot: ["type-only", "type-import"] },
     },
     // A listed suite gets its own copy of the rule with its mirror spelled out and its named modules added. Each copy
     // needs its own name: `extends` merges forbidden rules by name, so a second rule of one name replaces the first.
@@ -1410,7 +1414,7 @@ function serverTestMirrorRules(): IForbiddenRuleType[] {
           from: { path: `^${RegExp.escape(path)}$` },
           to: {
             path: SRV,
-            pathNot: [mirrored, SERVER_TEST_PRIMITIVES, ...Object.keys(modules).map((module) => `${SRV}${RegExp.escape(module)}/`)],
+            pathNot: [mirrored, SERVER_TEST_PRIMITIVES, CODEC_DOOR, ...Object.keys(modules).map((module) => `${SRV}${RegExp.escape(module)}/`)],
             dependencyTypesNot: ["type-only", "type-import"],
           },
         },
@@ -2592,12 +2596,13 @@ const SERVER_AUTHORITY = [
 const DOMAIN_AUTHORITY = [
   {
     name: "domain-no-cross-feature",
-    comment: "No domain imports another (Core-0 §4); a cross-domain shape lives in packages/contracts or the consumer's contract/.",
+    comment:
+      "No domain imports another (Core-0 §4); a cross-domain shape lives in packages/contracts or the consumer's contract/. The one import edge is a codec door (D376), which the domain-codec-door rules judge by rank.",
     severity: "error",
     from: { path: `${SRV}domain/([^/]+)/` },
     to: {
       path: `${SRV}domain/([^/]+)/`,
-      pathNot: [`${SRV}domain/$1/`, D117_WORKLOADS_DOOR],
+      pathNot: [`${SRV}domain/$1/`, D117_WORKLOADS_DOOR, CODEC_DOOR],
     },
   },
   {
@@ -2623,7 +2628,7 @@ const DOMAIN_AUTHORITY = [
     from: { path: TEST_TREES, pathNot: DOMAIN_TYPE_CONTRACT },
     to: {
       path: `${SRV}domain/[^/]+/.+`,
-      pathNot: [`${SRV}domain/[^/]+/index\\.ts$`, ...TEST_CONSTANT_HOME_PATHS],
+      pathNot: [`${SRV}domain/[^/]+/index\\.ts$`, CODEC_DOOR, ...TEST_CONSTANT_HOME_PATHS],
     },
   },
   {
@@ -2633,7 +2638,7 @@ const DOMAIN_AUTHORITY = [
     from: { path: DOMAIN_TYPE_CONTRACT },
     to: {
       path: `${SRV}domain/[^/]+/.+`,
-      pathNot: [`${SRV}domain/[^/]+/index\\.ts$`, `${SRV}domain/$1/`, ...TEST_CONSTANT_HOME_PATHS],
+      pathNot: [`${SRV}domain/[^/]+/index\\.ts$`, CODEC_DOOR, `${SRV}domain/$1/`, ...TEST_CONSTANT_HOME_PATHS],
     },
   },
   {
@@ -2673,7 +2678,7 @@ const DOMAIN_AUTHORITY = [
     from: { path: `${SRV}domain/([^/]+)/(.*)substrate/` },
     to: {
       path: [DB, `${SRV}domain/.+/persistence/`, `${SRV}infra/`, `${SRV}domain/$1/[^/]+/`, `${SRV}domain/$1/(service|context)\\.ts$`],
-      pathNot: [`${SRV}domain/$1/${MEDIATING_SLOTS}/`, `${SRV}domain/$1/$2substrate/`],
+      pathNot: [`${SRV}domain/$1/${MEDIATING_SLOTS}/`, `${SRV}domain/$1/$2substrate/`, `${SRV}domain/$1/codec/`],
       dependencyTypesNot: ["type-only"],
     },
   },
@@ -2687,7 +2692,7 @@ const DOMAIN_AUTHORITY = [
     },
     to: {
       path: `${SRV}domain/([^/]+)/[^/]+/`,
-      pathNot: [`${SRV}domain/$1/${FIXED_SLOTS}/`],
+      pathNot: [`${SRV}domain/$1/${FIXED_SLOTS}/`, CODEC_DOOR],
       dependencyTypesNot: ["type-only"],
     },
   },
@@ -2798,6 +2803,54 @@ const DOMAIN_TIER_RULES = DOMAIN_ROWS.map((rank): IForbiddenRuleType => {
     to: { path: USE_PORT, pathNot: `${PORTS}(?:${lawful.join("|")})\\.ts$` },
   };
 });
+// The codec door rules (D376), generated from DOMAIN_TIERS like the tier rules: a file a row places imports another
+// domain's codec door only when that domain ranks strictly below the row, so a codec that embeds another entity, and
+// an aggregator that calls each codec, use only lower codecs. They are errors at once: codec edges started at zero.
+const DOMAIN_CODEC_DOOR_RULES = DOMAIN_ROWS.map((rank): IForbiddenRuleType => {
+  const lawful = [rank.folder, ...PLACED_FOLDERS.filter((below) => ranksBelow(below, rank)).map(({ folder }) => folder)];
+  const inside = rowsInside(rank.row);
+  return {
+    name: `domain-codec-door-${rank.row.replace(/\/$/u, "").replaceAll(/[/.]/gu, "-")}`,
+    comment: "A domain uses another domain's codec only downward by DOMAIN_TIERS rank (D376).",
+    severity: "error",
+    from: { path: rowPattern(rank.row), ...(inside.length > 0 ? { pathNot: inside.map(rowPattern) } : {}) },
+    to: { path: CODEC_DOOR, pathNot: `${SRV}domain/(?:${lawful.join("|")})/` },
+  };
+});
+const CODEC_PLACEMENT = [
+  {
+    name: "domain-codec-pure",
+    comment:
+      "A codec is pure parse, serialize and content identity (D376): it reaches its own codec files, lower codec doors, the server primitives, contracts and kit, and nothing with I/O or domain state.",
+    severity: "error",
+    from: { path: `${SRV}domain/([^/]+)/codec/` },
+    to: {
+      path: [`${SRV}(?:entry|transport|infra|foundation)/`, `${SRV}domain/`, DB, INFERENCE],
+      pathNot: [`${SRV}domain/$1/codec/`, CODEC_DOOR],
+    },
+  },
+  {
+    name: "serde-spine-holds-only-lib",
+    comment: "primitives/serde/ holds only the domain-free spine in lib/; an entity's codec lives in its domain's codec/ (D376).",
+    severity: "error",
+    from: { path: `${SRV}primitives/serde/(?!lib/)` },
+    to: {},
+  },
+  {
+    name: "serde-spine-imports-only-lib",
+    comment: "Nothing imports a module under primitives/serde/ outside lib/: an entity's codec lives in its domain's codec/ (D376).",
+    severity: "error",
+    from: {},
+    to: { path: `${SRV}primitives/serde/(?!lib/)` },
+  },
+  {
+    name: "server-codec-only-in-a-domain",
+    comment: "A codec/ folder sits only directly in a server domain, as domain/<d>/codec/ (D376).",
+    severity: "error",
+    from: { path: `${SRV}(?!domain/[^/]+/codec/).*/codec/` },
+    to: {},
+  },
+] satisfies IForbiddenRuleType[];
 const DOMAIN_PLACEMENT: IForbiddenRuleType = {
   name: DOMAIN_PLACEMENT_RULE,
   comment: "Every server domain folder has a DOMAIN_TIERS row: an unplaced folder has no rank to judge its server edges by.",
@@ -3221,6 +3274,8 @@ const config = {
     ...SERVER_AUTHORITY,
     ...DOMAIN_AUTHORITY,
     ...DOMAIN_TIER_RULES,
+    ...DOMAIN_CODEC_DOOR_RULES,
+    ...CODEC_PLACEMENT,
     DOMAIN_PLACEMENT,
     ...EXECUTOR_BOUNDARIES,
     ...TOOLING_BOUNDARIES,

@@ -179,10 +179,7 @@ export function createChatService(
     emit: deps.emit,
     prng: deps.prng,
     delay: deps.delay,
-    // A turn resolves its connection before it registers the Stop handle that cancels it, so only shutdown can
-    // end this resolve.
-    resolveConnection: (args: Omit<Parameters<ChatServiceDeps["resolveConnection"]>[0], "signal">): ReturnType<ChatServiceDeps["resolveConnection"]> =>
-      deps.resolveConnection({ ...args, signal: ctx.backgroundSignal }),
+    resolveConnection: deps.resolveConnection,
     resolveForeignInputs: deps.resolveForeignInputs,
     claimChat,
     getMembership: createGetMembership(input),

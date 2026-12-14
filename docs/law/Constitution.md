@@ -63,8 +63,8 @@ Each domain lives at `packages/server/src/domain/<name>/` and follows the folder
 
 | Domain | Owns |
 | - | - |
-| `admin` | admin surfaces and gating |
-| `assets` | the content-addressed asset index and the gallery verbs; the blob store is `infra/storage` |
+| `admin` | user management; it gates on `guards` |
+| `assets` | the content-addressed asset index; the blob store is `infra/storage` |
 | `automation` | owner rules, watchers, dispatch, budgets and global variables |
 | `buddy` | the companion each user may hatch; its principal is a D60 agent `users` row its user owns |
 | `character` | the character card as a flat row, and a snapshot log that gates nothing |
@@ -76,6 +76,8 @@ Each domain lives at `packages/server/src/domain/<name>/` and follows the folder
 | `discovery` | library understanding: themes, centrality, near-duplicates, archetypes; its own in-memory cosine, never `search` |
 | `embeddings` | the vector substrate: embeds every source, owns the vector store and the indexer; the one write path |
 | `export`, `import` | card and chat portability over one serialization core; import emits content-change events |
+| `gallery` | the owner's curated stored assets, optionally as a character's subject |
+| `guards` | the pure guard seam: every privilege decision over the principal and the resource data |
 | `imagery` | chat-facing image generation and prompt-template modes |
 | `notifications` | the per-user durable inbox and its delivery stream |
 | `persona` | personas: the pin is the `{{user}}` anchor; active is per participant |
@@ -89,7 +91,8 @@ Each domain lives at `packages/server/src/domain/<name>/` and follows the folder
 | `sessions` | auth and BFF sessions |
 | `settings` | app and user setting tiers |
 | `share` | the owner's share surface: the relay and IP certificate controllers over `infra/relay` and `infra/acme` |
-| `stats` | turn economics only: tokens, cost, cache, timing |
+| `spend` | the spend ledger every producing domain writes through |
+| `stats` | turn economics only: the aggregator over the spend ledger for tokens, cost, cache and timing |
 | `tag` | one tag namespace and per-entity junctions; `pending` (a suggestion awaiting accept) is a status |
 | `tool-use` | the tool registry, resolve and execute; chat owns the loop |
 | `word-lists` | the owner's phrase lists (bans and slop lists) a preset attaches; inference expands them per route |

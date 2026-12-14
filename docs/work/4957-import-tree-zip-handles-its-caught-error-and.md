@@ -1,7 +1,7 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-13
+updated: 2026-12-14
 priority: P2
 challenge: C
 scores: 1,1,1,1,0
@@ -13,7 +13,7 @@ plan: typed-enforcers
 
 ## What
 
-Give the empty catch in `packages/server/src/entry/http/import-tree-zip.ts` that the commit hook flags a handled outcome: rethrow, a named refusal, or a cited reason it is safe. Then find why the `read === null` branch of the user-settings door in `packages/server/src/primitives/serde/user-settings/index.ts` is never reached in production, and close it with a type or delete it.
+Give the empty catch in `packages/server/src/entry/http/import-tree-zip.ts` that the commit hook flags a handled outcome: rethrow, a named refusal, or a cited reason it is safe. Then find why the `read === null` branch of the user-settings codec in `packages/server/src/domain/settings/codec/user-settings.ts` is never reached in production, and close it with a type or delete it.
 
 ## Why
 

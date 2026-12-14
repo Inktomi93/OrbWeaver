@@ -77,7 +77,8 @@ async function pinnedSnapshot(room: LegacyRoom, checkpointId: (typeof rpgCheckpo
   return present(row).snapshotId;
 }
 
-const location = async (room: LegacyRoom): Promise<string | undefined> => (await room.root.services.rpg.getTrackerView(room.params)).ambient?.location;
+const location = async (room: LegacyRoom): Promise<string | undefined> =>
+  (await room.root.services.rpg.getTrackerView({ ...room.params, signal: new AbortController().signal })).ambient?.location;
 
 test("a turn-pinned checkpoint from before v0.3.0 re-pins to a bookmark: the room keeps its state, the turn deletes, the bookmark restores", async () => {
   await using ownership = new AsyncDisposableStack();
@@ -86,7 +87,7 @@ test("a turn-pinned checkpoint from before v0.3.0 re-pins to a bookmark: the roo
   const later = await room.send("Wait for the storm.");
   await room.root.settleBackground();
   await room.root.services.rpg.createGame({ ...room.params, mode: "lite" });
-  const { id: gameId } = await room.root.services.rpg.getGame(room.params);
+  const { id: gameId } = await room.root.services.rpg.getGame({ ...room.params, signal: new AbortController().signal });
   const at = room.root.clock.now();
   const planted = await plantLegacyCheckpoint(room.root, {
     gameId,
@@ -129,7 +130,7 @@ async function swipedTurn(room: LegacyRoom): Promise<SwipedTurn> {
     throw new Error("the swipe selected no new variant");
   }
   await room.root.services.rpg.createGame({ ...room.params, mode: "lite" });
-  const { id: gameId } = await room.root.services.rpg.getGame(room.params);
+  const { id: gameId } = await room.root.services.rpg.getGame({ ...room.params, signal: new AbortController().signal });
   return { turn, swipedVariantId: swiped.selectedVariantId, gameId };
 }
 

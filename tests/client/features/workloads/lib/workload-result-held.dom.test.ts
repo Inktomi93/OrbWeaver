@@ -1,6 +1,6 @@
 // A finished restore's row names the files the library already held beside the files it wrote. The backup is the owner's own
 // library exported unchanged and posted to a real server's bundle route, whose import workload runs to the end, so the row's
-// result is the one the server stores for a self-restore (D290): every file held, none written.
+// result is the one the server stores for a self-restore (D376): every file held, none written.
 // @subject packages/client/src/features/workloads/lib/workloads-result-copy.ts
 
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, CSRF_HEADER } from "@orb/contracts/identity";

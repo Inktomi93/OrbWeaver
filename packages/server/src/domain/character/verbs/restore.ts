@@ -9,7 +9,7 @@
 // with a spurious "before restore" entry already in the log — and every retry added another. Both writes are
 // one `restoreCardInPlace` batch now; see its doc for the `changes()` witness that ties them together.
 
-import { cardContentHash } from "#primitives/serde/card";
+import { cardContentHash } from "#domain/character/codec";
 import { CHARACTER_BACKGROUND_UNAVAILABLE, CharacterNotFoundError, CharacterOperationError } from "../contract/errors.ts";
 import type { RestoreParams } from "../contract/params.ts";
 import type { CharacterContext, CharacterService } from "../contract/service.ts";

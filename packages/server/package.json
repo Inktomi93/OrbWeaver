@@ -44,7 +44,7 @@
     "./infra/timers": "./src/infra/timers/index.ts",
     "./infra/relay": "./src/infra/relay/index.ts",
     "./primitives/content-hash": "./src/primitives/content-hash/index.ts",
-    "./primitives/serde/card": "./src/primitives/serde/card/index.ts",
+    "./domain/character/codec": "./src/domain/character/codec/index.ts",
     "./transport/trpc": "./src/transport/trpc/index.ts",
     "./domain/admin": "./src/domain/admin/index.ts",
     "./domain/refinery": "./src/domain/refinery/index.ts",
@@ -56,7 +56,7 @@
     "./domain/roster-preset": "./src/domain/roster-preset/index.ts",
     "./domain/spend": "./src/domain/spend/index.ts",
     "./domain/stats": "./src/domain/stats/index.ts",
-    "./primitives/serde/chat-bundle": "./src/primitives/serde/chat-bundle/index.ts"
+    "./domain/chat/codec": "./src/domain/chat/codec/index.ts"
   },
   "imports": {
     "#*": "./src/*/index.ts",

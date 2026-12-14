@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-14
 priority: P3
 challenge: A
 scores: 3,0,2,1,3
@@ -13,7 +13,7 @@ plan: stats-and-spend
 
 ## What
 
-`model_stats.gen_samples` is written by the live upsert in `packages/server/src/domain/stats/persistence/apply-delta.ts` and by the rebuild in `packages/server/src/domain/stats/substrate/rebuild-rollups.ts`. No shown figure reads it: the model view maps generations, tokens, total generation time and cost, and reads average latency from canon. Stop writing the column and drop it in a numbered migration.
+`model_stats.gen_samples` is written by the live upsert in `packages/server/src/domain/spend/persistence/apply-delta.ts` and by the rebuild in `packages/server/src/domain/stats/substrate/rebuild-rollups.ts`. No shown figure reads it: the model view maps generations, tokens, total generation time and cost, and reads average latency from canon. Stop writing the column and drop it in a numbered migration.
 
 ## Why
 

@@ -203,6 +203,7 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
   inferenceGeo: NONE,
   nativeApi: NONE,
   unsentSamplers: NONE,
+  exclusiveSamplers: NONE,
   image: NONE,
   contextCompression: NONE,
   // The four cells a turn's message handling reads are the connection's to state: a server the user declares may take what

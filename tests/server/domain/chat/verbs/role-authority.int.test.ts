@@ -50,9 +50,9 @@ test("real membership, roster and wire owners keep role data separate from globa
   expect(view.participants.map(({ role }) => role).toSorted()).toEqual(["host", "member"]);
   expect((await memberCaller.chat.listChats({})).items.find(({ id }) => id === chatId)).toMatchObject({ viewerRole: "member" });
   await root.services.rpg.createGame({ principal: host, chatId, mode: "lite" });
-  expect(await root.services.rpg.getGame({ principal: host, chatId })).toMatchObject({ mode: "lite" });
+  expect(await root.services.rpg.getGame({ signal: new AbortController().signal, principal: host, chatId })).toMatchObject({ mode: "lite" });
   await expect(root.services.rpg.updateConfig({ principal: member, chatId, patch: { steeringNote: "must-not-land" } })).rejects.toThrow(DomainForbiddenError);
-  await expect(root.services.rpg.getGame({ principal: outsider, chatId })).rejects.toThrow(DomainNotFoundError);
+  await expect(root.services.rpg.getGame({ signal: new AbortController().signal, principal: outsider, chatId })).rejects.toThrow(DomainNotFoundError);
 
   for (const userId of [host.userId, outsider.userId]) {
     await expect(root.services.chat.nominateHostHandoff({ principal: host, chatId, userId })).rejects.toThrow(DomainNotFoundError);

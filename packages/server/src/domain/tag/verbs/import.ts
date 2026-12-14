@@ -12,8 +12,8 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import { normalizeTagName } from "@orb/kit/tag";
+import { parseTagLibrary } from "#domain/tag/codec";
 import { portableParseError } from "#primitives/serde/lib";
-import { parseTagLibrary } from "#primitives/serde/tag";
 import type { TagContext } from "../contract/service.ts";
 import { restoreOwnedTags } from "../persistence/queries.ts";
 

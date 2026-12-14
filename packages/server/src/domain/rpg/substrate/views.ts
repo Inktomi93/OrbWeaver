@@ -39,7 +39,7 @@ import {
 } from "@orb/contracts/rpg";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
-import { rpgCheckpointTriggerSchema, rpgGameModeSchema, rpgGameStatusSchema } from "#primitives/serde/chat-bundle";
+import { rpgCheckpointTriggerSchema, rpgGameModeSchema, rpgGameStatusSchema } from "#domain/chat/codec";
 
 /** The same two renderings for the extra inventory check that follows a round whose own writes landed: the failure says what
  *  was kept, not that the turn changed nothing. */

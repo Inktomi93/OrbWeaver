@@ -1,5 +1,5 @@
 // What an import says about a file the library already holds: the import found the row by its content, reused it and
-// added nothing (D290). One home, so the chat, card and book doors and the restore summary cannot drift apart. A leaf
+// added nothing (D376). One home, so the chat, card and book doors and the restore summary cannot drift apart. A leaf
 // with no imports, so a spec's node side reads the sentences without loading the component graph.
 
 const NOTHING_ADDED = "Nothing was added.";

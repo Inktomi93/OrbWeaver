@@ -1,7 +1,7 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-14
 priority: P3
 challenge: C
 scores: 2,0,0,0,1
@@ -13,7 +13,7 @@ plan: import-robustness
 
 ## What
 
-Comments still describe the old placement model: `packages/server/src/primitives/serde/card/index.ts` above `parseRegexScripts`, `packages/server/src/domain/chat/substrate/regex-tier.ts` (its header and the tier filter), and the `setScriptsBehaviorBulk` doc in `packages/server/src/domain/regex/persistence/queries.ts`.
+Comments still describe the old placement model: `packages/server/src/domain/character/codec/index.ts` above `parseRegexScripts`, `packages/server/src/domain/chat/substrate/regex-tier.ts` (its header and the tier filter), and the `setScriptsBehaviorBulk` doc in `packages/server/src/domain/regex/persistence/queries.ts`.
 
 ## Why
 

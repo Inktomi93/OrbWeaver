@@ -3,8 +3,8 @@
 
 import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import { chatMemoryStrikes } from "@orb/db";
-import type { PortableMemoryStrike } from "@orb/server/primitives/serde/chat-bundle";
-import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import type { PortableMemoryStrike } from "@orb/server/domain/chat/codec";
+import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/domain/chat/codec";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { signedInBox, transcriptFile } from "@orb/testkit/node/composed";

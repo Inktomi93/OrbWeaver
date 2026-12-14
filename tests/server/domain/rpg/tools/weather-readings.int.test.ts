@@ -68,7 +68,7 @@ test("a stated temperature and visibility are stored, shown to the model, and re
 
   await h.root.services.chat.send({ ...params, content: "The storm closes in." });
   await h.root.settleBackground();
-  expect((await h.root.services.rpg.getTrackerView(params)).ambient?.weather).toEqual(SKY);
+  expect((await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.weather).toEqual(SKY);
 
   await h.root.services.chat.send({ ...params, content: "Describe the sky." });
   await h.root.settleBackground();
@@ -82,7 +82,7 @@ test("a stated temperature and visibility are stored, shown to the model, and re
     expect(surface).toContain(SKY.visibility);
   }
 
-  const replaced = (await h.root.services.rpg.getTrackerView(params)).ambient?.weather;
+  const replaced = (await h.root.services.rpg.getTrackerView({ ...params, signal: new AbortController().signal })).ambient?.weather;
   expect(replaced).toEqual({ type: "clear", label: "", temperatureC: null, visibility: "" });
   expect(replaced).not.toHaveProperty("wind");
 });

@@ -4,7 +4,7 @@
 // @subject packages/server/src/entry/compose/current-export.ts
 // @subject packages/server/src/domain/persona/verbs/import.ts
 // A whole-library backup restored onto the library that wrote it. A card or room the app wrote carries no stored
-// import key, so the lookup compares it with what the library exports now (D290): an unchanged library gains no row,
+// import key, so the lookup compares it with what the library exports now (D376): an unchanged library gains no row,
 // a row edited since the backup keeps its edit and the backup's version lands beside it, and an imported row still
 // matches by its stored key without an export. A persona file names its avatar by content hash, so a persona with art
 // is found again too.

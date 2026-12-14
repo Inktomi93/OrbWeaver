@@ -7,7 +7,7 @@
 
 import type { CharacterRef, MintGroupCharParams } from "@orb/contracts/character";
 import type { CharacterHandle } from "@orb/kit/ids";
-import { cardContentHash } from "#primitives/serde/card";
+import { cardContentHash } from "#domain/character/codec";
 import { CHARACTER_HANDLE_CONFLICT, CHARACTER_HANDLE_RESERVED, CharacterOperationError } from "../contract/errors.ts";
 import type { CharacterContext, CharacterService } from "../contract/service.ts";
 import { insertCharacter } from "../persistence/card.ts";

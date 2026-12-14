@@ -61,6 +61,7 @@ const WALKED_LEAVES = {
     "inferenceGeo",
     "nativeApi",
     "unsentSamplers",
+    "exclusiveSamplers",
     "input#text",
     "input#image",
     "input#video",
