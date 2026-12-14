@@ -542,7 +542,15 @@ function looseDestinations(world: NativeWorld, values: readonly Node[]): readonl
   const symbols = world.symbolsAt(bound.flatMap((name) => (name === null ? [] : [name])));
   let next = 0;
   const keys = bound.map((name) => (name === null ? [] : (symbols[next++]?.declarations ?? []).flatMap((handle) => `${handle.path}#${handle.index}`)));
-  const uses = bound.map((name) => (name === null ? [] : identifiersNamed(name.getSourceFile(), name.text).filter((use) => use !== name)));
+  const identifiers = new Map<SourceFile, ReadonlyMap<string, readonly Node[]>>();
+  const uses = bound.map((name) => {
+    if (name === null) {
+      return [];
+    }
+    const source = name.getSourceFile();
+    const byText = identifiers.getOrInsertComputed(source, () => identifiersByText(source));
+    return (byText.get(name.text) ?? []).filter((use) => use !== name);
+  });
   const plain = uses.flat().filter((use) => !isShorthandPropertyAssignment(use.parent));
   const shorthand = uses.flat().filter((use) => isShorthandPropertyAssignment(use.parent));
   const plainKeys = new Map(world.symbolsAt(plain).map((symbol, at) => [plain[at], symbol === undefined ? [] : declarationKeys(symbol)] as const));
@@ -565,11 +573,12 @@ function looseDestinations(world: NativeWorld, values: readonly Node[]): readonl
   });
 }
 
-function identifiersNamed(source: SourceFile, text: string): readonly Node[] {
-  const found: Node[] = [];
+// Every identifier of a file by its text, in tree order: one walk serves every bound name the file holds.
+function identifiersByText(source: SourceFile): ReadonlyMap<string, readonly Node[]> {
+  const found = new Map<string, Node[]>();
   const visit = (node: Node): void => {
-    if (isIdentifier(node) && node.text === text) {
-      found.push(node);
+    if (isIdentifier(node)) {
+      found.getOrInsert(node.text, []).push(node);
     }
     node.forEachChild(visit);
   };
@@ -604,7 +613,13 @@ function verdicts<Candidate extends Node>(
   homesOf: (node: Candidate) => readonly Home[],
 ): readonly Verdict[] {
   const resolutions = new Resolver(world).keys(candidates.map((node) => ({ node })));
-  const sites = candidates.map((node, at) => ({ node, span: homeSpans(world, homesOf(node)), resolution: resolutions[at] ?? null }));
+  // Every candidate spelling one key shares its homes, so each home file is walked once per key, not once per candidate.
+  const spansOf = new Map<readonly Home[], ReturnType<typeof homeSpans>>();
+  const sites = candidates.map((node, at) => {
+    const homes = homesOf(node);
+    const span = spansOf.getOrInsertComputed(homes, () => homeSpans(world, homes));
+    return { node, span, resolution: resolutions[at] ?? null };
+  });
   const placed = world.batch(
     sites.map(function* (site): APIRequestGenerator<{ readonly site: (typeof sites)[number]; readonly placed: boolean }> {
       return { site, placed: yield* placedOn(world, site.resolution, site.span) };
@@ -639,11 +654,15 @@ function verdictOf(resolution: KeyResolution | null, placed: boolean, loose: str
   return { kind: "unresolved", reason: resolution.reason };
 }
 
+// Each receiver file's lines, split once however many hits it holds.
+const LINES = new WeakMap<SourceFile, readonly string[]>();
+
 function hitOf(world: NativeWorld, node: Node, receiver: Receiver): Hit {
   const source = node.getSourceFile();
   const line = editorLineOf(source, node.getStart(source));
   const site = world.siteOf(node);
-  return { receiver, at: `${site.file}:${String(line)}`, text: (source.text.split("\n")[line - 1] ?? "").trim() };
+  const lines = LINES.getOrInsertComputed(source, () => source.text.split("\n"));
+  return { receiver, at: `${site.file}:${String(line)}`, text: (lines[line - 1] ?? "").trim() };
 }
 
 interface Tally {

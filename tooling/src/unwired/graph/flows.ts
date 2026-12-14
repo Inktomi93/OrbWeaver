@@ -104,7 +104,7 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, Symbol as NativeSymbol, Signature, Type, TypeReference } from "@typescript/native/sync";
-import { IndexKind, TypeFlags } from "@typescript/native/sync";
+import { all, IndexKind, TypeFlags } from "@typescript/native/sync";
 import type { CastSyntax, OpaquePort } from "../../floor/shared-facts/cast-stand-ins.ts";
 import { isStandIn, opaqueArm, platformGlobal as sharedPlatformGlobal } from "../../floor/shared-facts/cast-stand-ins.ts";
 import { MODEL_READS } from "../boundaries.ts";
@@ -141,8 +141,8 @@ import {
   ZOD_SAFE_PARSES,
 } from "./library-names.ts";
 import { tracing } from "./options.ts";
-import { allOf, answer, keyText, unwrap } from "./resolve.ts";
-import type { FileSites, HandedWhole } from "./sites.ts";
+import { allOf, answer, keyText, symbolsAtOf, typesAtOf, unwrap } from "./resolve.ts";
+import type { FileSites, FlowSite, HandedWhole } from "./sites.ts";
 import { branchesOf, isDeclKey } from "./sites.ts";
 import { schemaInput } from "./slots.ts";
 import { libraryNarrowings, subtypeSupplies } from "./stand-ins.ts";
@@ -176,6 +176,17 @@ export interface FlowPair extends TypePair {
 interface AssignedPath {
   readonly path: readonly string[];
   readonly slots: readonly DeclKey[];
+}
+
+/** A file's flow sites with what the checker says of each: the value type, the slot it fills and the binding holding it,
+ *  and the sites whose slot a library infers from the value itself. Asked for a whole chunk of files in one batch. */
+export interface FlowSiteAsks {
+  readonly file: string;
+  readonly sites: readonly (FlowSite & { readonly whole: Expression })[];
+  readonly values: readonly (Type | undefined)[];
+  readonly slots: ReadonlyMap<number, Type | undefined>;
+  readonly inferred: ReadonlySet<number>;
+  readonly holders: ReadonlyMap<number, readonly DeclKey[]>;
 }
 
 // A flow pair at its site in its file, linked by settle once every file is walked.
@@ -672,7 +683,7 @@ export class Flows {
 
   /** A file's hand-offs and flow sites, linked to a fixpoint of member pairs; a value `held` answers true for is a
    *  message door's send, paired later (message-doors.ts). */
-  file(sites: FileSites, held: HeldSends): void {
+  file(sites: FileSites, held: HeldSends, flowSites: FlowSiteAsks): void {
     this.#heldTypes = held.types;
     this.#siteNodes = siteNodesOf(sites);
     this.#walking = true;
@@ -686,7 +697,7 @@ export class Flows {
     this.#checkSites = new Set(checked.map(({ site }) => site));
     const narrowed = this.#typePairs(sites.narrowings);
     this.#narrowSites = new Set(narrowed.map(({ site }) => site));
-    this.link([...handed.pairs, ...this.#flowSites(sites, taken), ...this.#typePairs(sites.typePairs), ...checked, ...narrowed], sites.file);
+    this.link([...handed.pairs, ...this.#flowPairs(flowSites, taken), ...this.#typePairs(sites.typePairs), ...checked, ...narrowed], sites.file);
     this.#assertions(sites);
     this.#predicateStandIns(sites);
     this.#walking = false;
@@ -1597,11 +1608,11 @@ export class Flows {
 
   // The held values whose property a library signature declares as a bare type parameter of its own, before
   // instantiation (`ownTypeParameter` holds why an outer one pairs instead).
-  #libraryInferred(held: readonly (HeldInArgument | undefined)[]): ReadonlySet<number> {
+  *#libraryInferred(held: readonly (HeldInArgument | undefined)[]): APIRequestGenerator<ReadonlySet<number>> {
     const state = this.#state;
     const asks = held.flatMap((entry, x) => (entry === undefined ? [] : [{ x, entry }]));
-    const signatures = state.batch(asks.map(({ entry }) => state.world.checker.getResolvedSignature.gen(entry.call)));
-    const declared = state.batch(
+    const signatures = yield* allOf(asks.map(({ entry }) => state.world.checker.getResolvedSignature.gen(entry.call)));
+    const declared = yield* allOf(
       asks.map(({ entry }, y) => {
         const signature = signatures[y];
         return signature?.declaration === undefined || state.resolver.ours(signature.declaration)
@@ -1624,53 +1635,77 @@ export class Flows {
     return sites.globalAssigns.flatMap(({ value }, x) => (published.has(x) ? [{ node: value, spread: false, door: true }] : []));
   }
 
-  // Values flowing into typed slots: a variable's annotation, or the contextual type of the value or of its holder. A
-  // conditional's branches, and the operands of `??` and `||`, each fill the slot: their union can collapse (`checked ?
-  // view : value` into `unknown` is `unknown`), which would hide a branch's members from the walk.
-  #flowSites(all: FileSites, held: (node: Node) => boolean): readonly FlowPair[] {
+  /** What the checker says of a file's flow sites, but for those whose value `held` answers true for, a message door's
+   *  send, paired later (message-doors.ts). A value flows into a typed slot: a variable's annotation, or the contextual
+   *  type of the value or of its holder. A conditional's branches, and the operands of `??` and `||`, each fill the slot:
+   *  their union can collapse (`checked ? view : value` into `unknown` is `unknown`), which would hide a branch's members
+   *  from the walk. */
+  *flowSites(fileSites: FileSites, held: (node: Node) => boolean): APIRequestGenerator<FlowSiteAsks> {
     const { state } = this;
-    const names = libraryNames(state.world);
+    const { world } = state;
+    const names = libraryNames(world);
     // the platform's global object filling a slot, `let holder: object = globalThis`, moves nothing (`platformGlobal`)
-    const sites = {
-      flowSites: all.flowSites.flatMap((site) =>
-        held(site.value) ? [] : branchesOf(site.value).flatMap((value) => (boundGlobal(value, names) ? [] : [{ ...site, value, whole: site.value }])),
-      ),
-    };
-    // the left of `??` or `||` fills the slot only when it holds a value, so it fills it without null and undefined
-    const values = state.slotTypes(state.world.typesAt(sites.flowSites.map(({ value }) => value)));
-    const declared = sites.flowSites.flatMap((site, at) => (site.slot === "declared" ? [{ at, node: site.holder }] : []));
-    const declaredTypes = state.world.typesAt(declared.map(({ node }) => node));
-    const contextual = sites.flowSites.flatMap((site, at) => {
-      if (site.slot === "declared") {
-        return [];
-      }
-      return [{ at, node: site.slot === "holder" ? site.holder : site.value }];
+    const sites = fileSites.flowSites.flatMap((site) =>
+      held(site.value) ? [] : branchesOf(site.value).flatMap((value) => (boundGlobal(value, names) ? [] : [{ ...site, value, whole: site.value }])),
+    );
+    const declared = sites.flatMap((site, at) => (site.slot === "declared" ? [{ at, node: site.holder }] : []));
+    const contextual = sites.flatMap((site, at) => (site.slot === "declared" ? [] : [{ at, node: site.slot === "holder" ? site.holder : site.value }]));
+    // a list assigned into a member is the list the member holds, so a push through the member adds to it
+    const assigned = sites.flatMap((site, at) => {
+      const member = assignedMember(site.whole);
+      return member === undefined ? [] : [{ at, node: member }];
     });
-    const contextualTypes = state.slotTypes(state.batch(contextual.map(({ node }) => state.world.checker.getContextualType.gen(node))));
+    const [valueTypes, declaredTypes, contextualTypes, variableSymbols, memberSymbols] = yield* all(
+      typesAtOf(
+        world,
+        sites.map(({ value }) => value),
+      ),
+      typesAtOf(
+        world,
+        declared.map(({ node }) => node),
+      ),
+      state.contextualTypesOf(contextual.map(({ node }) => node)),
+      symbolsAtOf(
+        world,
+        declared.map(({ node }) => node),
+      ),
+      symbolsAtOf(
+        world,
+        assigned.map(({ node }) => node),
+      ),
+    );
+    // a value inside a literal handed to a library signature's bare type parameter (`tv({ variants: { ink: table } })`)
+    // takes its contextual type from its own inference, so its slot is itself: the library takes it whole, as a value
+    // handed straight to that parameter does
+    const [values, inferred, variables, members] = yield* all(
+      // the left of `??` or `||` fills the slot only when it holds a value, so it fills it without null and undefined
+      state.slotTypesOf(valueTypes),
+      this.#libraryInferred(sites.map((site) => (site.slot === "contextual" ? argumentHolding(site.whole) : undefined))),
+      state.declarationsOf(variableSymbols),
+      state.declarationsOf(memberSymbols),
+    );
     const slots = new Map<number, Type | undefined>([
       ...declared.map(({ at }, y) => [at, declaredTypes[y]] as const),
       ...contextual.map(({ at }, y) => [at, contextualTypes[y]] as const),
     ]);
-    // a value inside a literal handed to a library signature's bare type parameter (`tv({ variants: { ink: table } })`)
-    // takes its contextual type from its own inference, so its slot is itself: the library takes it whole, as a value
-    // handed straight to that parameter does
-    const inferred = this.#libraryInferred(sites.flowSites.map((site) => (site.slot === "contextual" ? argumentHolding(site.whole) : undefined)));
-    const variables = state.declarations(state.world.symbolsAt(declared.map(({ node }) => node)));
-    // a list assigned into a member is the list the member holds, so a push through the member adds to it
-    const assigned = sites.flowSites.flatMap((site, at) => {
-      const member = assignedMember(site.whole);
-      return member === undefined ? [] : [{ at, node: member }];
-    });
-    const members = state.declarations(state.world.symbolsAt(assigned.map(({ node }) => node)));
     const holders = new Map([
       ...declared.map(({ at }, y) => [at, variables[y] ?? []] as const),
       ...assigned.map(({ at }, y) => [at, members[y] ?? []] as const),
     ]);
-    return sites.flowSites.flatMap((site, at) => {
+    return { file: fileSites.file, sites, values, slots, inferred, holders };
+  }
+
+  // A flow site's pairs, but for a site inside a value `taken` holds; a value a library infers its own slot from escapes
+  // whole there.
+  #flowPairs({ file, sites, values, slots, inferred, holders }: FlowSiteAsks, taken: (node: Node) => boolean): readonly FlowPair[] {
+    return sites.flatMap((site, at) => {
       const slot = slots.get(at);
       const value = values[at];
+      if (taken(site.whole)) {
+        return [];
+      }
       if (value !== undefined && inferred.has(at) && !isPrimitive(value)) {
-        this.escape(value, false, { file: all.file, at: site.value.pos }, UNCLASSIFIED);
+        this.escape(value, false, { file, at: site.value.pos }, UNCLASSIFIED);
         return [];
       }
       return slot === undefined || value === undefined ? [] : [{ slot, value, site: site.value.pos, holder: holders.get(at) ?? [] }];

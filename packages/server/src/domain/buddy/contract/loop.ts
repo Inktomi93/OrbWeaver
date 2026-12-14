@@ -8,7 +8,7 @@ import type { GlobalAction } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import type { SpendLedgerKind } from "@orb/contracts/stats";
-import type { ChatTool, ChatToolDefinition, ChatToolOffer, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
+import type { ChatTool, ChatToolDefinition, ChatToolOffer, ChatTurnInput, Resolved, ToolCallInput, TurnAskFamily } from "@orb/inference";
 import { estimateTokens, windowReplyCeiling } from "@orb/kit/tokens";
 import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
 import { HOST_COMMANDS } from "@orb/workbench";
@@ -244,7 +244,13 @@ export function storedToolResult(
 
 /** What one send is sized on: the route the selector sends it on, and the session's context there. A send's window,
  *  reply cap and replay facts are that route's, never the tool route's. */
-export interface BuddySendFit<E extends readonly ChatTool[] = readonly ChatTool[]> {
+/** The familiar's two send families: a turn that offers its tools, and a structured item (a compaction, a memory
+ *  extraction). One fit door sizes both. */
+export type FamiliarFamily = Extract<TurnAskFamily, "familiar-turn" | "familiar-item">;
+
+export interface BuddySendFit<E extends readonly ChatTool[] = readonly ChatTool[], F extends FamiliarFamily = FamiliarFamily> {
+  /** The family of the ask the send was sized for: a type no value sets, so a fit reaches only its own family's send. */
+  readonly family?: F;
   readonly route: Resolved<typeof BUDDY_TASK>;
   readonly view: Omit<BuddyContextView, "fill">;
   /** The tools the send carries, the list its route was asked with. A familiar's step needs its tools, so a list the
@@ -254,7 +260,7 @@ export interface BuddySendFit<E extends readonly ChatTool[] = readonly ChatTool[
 
 /** The tools a familiar's turn carries: the execute path, beside the send fit whose route was asked with the list. */
 export interface BuddyTurnTools {
-  readonly sent: BuddySendFit<readonly ChatToolDefinition[]>;
+  readonly sent: BuddySendFit<readonly ChatToolDefinition[], "familiar-turn">;
   readonly offer: Omit<ChatToolOffer, "definitions">;
 }
 

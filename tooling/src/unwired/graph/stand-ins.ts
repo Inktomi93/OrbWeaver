@@ -186,7 +186,7 @@ function heirsOf(file: SourceFile, base: string): readonly Heir[] {
   const heirs = file.statements.filter((statement): statement is Heir => isInterfaceDeclaration(statement) || isClassDeclaration(statement));
   for (const heir of heirs) {
     for (const name of (heir.heritageClauses ?? []).flatMap((clause) => [...clause.types].flatMap(baseName))) {
-      byName.set(name, [...(byName.get(name) ?? []), heir]);
+      byName.getOrInsert(name, []).push(heir);
     }
   }
   HEIRS.set(file, byName);

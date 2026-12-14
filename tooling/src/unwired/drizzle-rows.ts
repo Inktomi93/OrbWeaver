@@ -244,9 +244,13 @@ interface Rows {
   readonly tables: readonly RowTable[];
   readonly anchors: ReadonlyMap<number, readonly RowTable[]>;
   readonly tableTypes: ReadonlySet<number>;
-  // Each table's sorted column names, read only to count a tie the names would make and the checker refuses.
+  // Each table's sorted column names, read only to count a tie the names would make and the checker refuses, and how
+  // many names each has, so a type with another member count is never sorted.
   readonly spellings: ReadonlySet<string>;
+  readonly spellingSizes: ReadonlySet<number>;
   readonly ties: Map<number, Tie>;
+  // Every type some walk passed through whose whole closure that walk walked, uncut, and found no anchor in.
+  readonly unanchored: Set<number>;
   readonly counts: Map<string, number>;
   readonly refusals: string[];
 }
@@ -339,7 +343,7 @@ function* rowsOf(world: NativeWorld): APIRequestGenerator<Rows> {
   for (const [at, table] of tables.entries()) {
     for (const anchor of members[at] ?? []) {
       if (anchor !== undefined) {
-        anchors.set(anchor.id, [...(anchors.get(anchor.id) ?? []), table]);
+        anchors.getOrInsert(anchor.id, []).push(table);
       }
     }
   }
@@ -353,7 +357,9 @@ function* rowsOf(world: NativeWorld): APIRequestGenerator<Rows> {
     anchors,
     tableTypes: new Set(tableTypes.map(({ id }) => id)),
     spellings: new Set(tables.map(({ columns }) => spellingOf(columns.keys()))),
+    spellingSizes: new Set(tables.map(({ columns }) => columns.size)),
     ties: new Map(),
+    unanchored: new Set(),
     counts: new Map(),
     refusals: [],
   };
@@ -372,7 +378,8 @@ export function rowTables(world: NativeWorld): readonly RowTable[] {
 }
 
 // What one type on a walk's level answers: an anchor's tables; a type another walk settled, its tables (none when its
-// whole walk reached none); a table's own type, nothing; any other type, null, as it is walked on.
+// whole walk reached none); a type an uncut walk passed through and tied to nothing, nothing; a table's own type,
+// nothing; any other type, null, as it is walked on.
 function answered(rows: Rows, start: Type, type: Type): readonly RowTable[] | null {
   const anchored = rows.anchors.get(type.id);
   if (anchored !== undefined) {
@@ -382,7 +389,7 @@ function answered(rows: Rows, start: Type, type: Type): readonly RowTable[] | nu
   if (settled !== undefined && (settled.tables.length > 0 || !settled.cut)) {
     return settled.tables;
   }
-  return rows.tableTypes.has(type.id) ? [] : null;
+  return rows.tableTypes.has(type.id) || (type.id !== start.id && rows.unanchored.has(type.id)) ? [] : null;
 }
 
 // Walk what a type is built from, level by level, to the anchors it reaches.
@@ -411,6 +418,12 @@ function* walkTie(rows: Rows, start: Type): APIRequestGenerator<Tie> {
       return fresh;
     });
   }
+  // the walk took every type below each one it met, so none of them reaches an anchor either
+  if (tied.size === 0) {
+    for (const id of seen) {
+      rows.unanchored.add(id);
+    }
+  }
   return { tables: [...tied], cut: false };
 }
 
@@ -432,7 +445,7 @@ export function* rowTablesOf(world: NativeWorld, type: Type): APIRequestGenerato
   if (known !== undefined || rows.tables.length === 0) {
     return known?.tables ?? [];
   }
-  const tie = rows.tableTypes.has(type.id) ? { tables: [], cut: false } : yield* walkTie(rows, type);
+  const tie = rows.tableTypes.has(type.id) || rows.unanchored.has(type.id) ? { tables: [], cut: false } : yield* walkTie(rows, type);
   // two walks of one type can run in one round; the first to settle counts it
   if (rows.ties.has(type.id)) {
     return tie.tables;
@@ -446,7 +459,7 @@ export function* rowTablesOf(world: NativeWorld, type: Type): APIRequestGenerato
     bump(rows, ROW_COUNTS.cut);
   }
   const properties = yield* world.checker.getPropertiesOfType.gen(type);
-  if (rows.spellings.has(spellingOf(properties.map(({ name }) => name)))) {
+  if (rows.spellingSizes.has(properties.length) && rows.spellings.has(spellingOf(properties.map(({ name }) => name)))) {
     bump(rows, ROW_COUNTS.refused);
     const owner = (yield* type.getAliasSymbol.gen()) ?? (yield* type.getSymbol.gen());
     const [declaration] = owner?.declarations ?? [];

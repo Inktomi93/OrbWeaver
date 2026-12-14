@@ -67,7 +67,6 @@ import type { NativeWorld } from "../native.ts";
 import {
   declarationHome,
   declarationKeys,
-  eachDescendant,
   hasFlag,
   isFunctionLike,
   isPlatform,
@@ -83,6 +82,8 @@ import { isProduction } from "../worlds.ts";
 import type { URL_MEMBERS } from "./library-names.ts";
 import { HONO_PACKAGE, NAVIGATION_MEMBER, REACT_ROUTER, ROUTER_CORE, TRPC_CLIENT, TRPC_LINK_URL, URL_CONSTRUCTOR } from "./library-names.ts";
 import { unwrap } from "./resolve.ts";
+import type { LensVisitor } from "./walk.ts";
+import { LensWalk, walkVisitors } from "./walk.ts";
 
 const ROUTE_METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "ALL"] as const;
 /** A request method, or `ALL` for a route that takes every method and for a caller whose method the scan cannot read. */
@@ -191,9 +192,40 @@ function functionOf(declaration: Node | undefined): Node | null {
 /** Folds an expression to the strings it can be, through the checker. A constant or a function is followed once on
  *  each path through the fold, so a cycle ends in a wildcard and every other chain is followed to its end. */
 export function* fold(world: NativeWorld, node: Expression, path: FoldPath = NO_HOPS): APIRequestGenerator<readonly Pattern[]> {
+  return (yield* folded(world, node, path)).patterns;
+}
+
+// A fold's patterns, and whether a cycle cut it somewhere below: only an uncut fold is the same on every path.
+interface Folded {
+  readonly patterns: readonly Pattern[];
+  readonly cut: boolean;
+}
+
+const uncut = (patterns: readonly Pattern[]): Folded => ({ patterns, cut: false });
+const CUT: Folded = { patterns: UNKNOWN, cut: true };
+const joined = (parts: readonly Folded[], patterns: readonly Pattern[]): Folded => ({ patterns, cut: parts.some(({ cut }) => cut) });
+
+// Each node's uncut fold per world: the path reaches a fold only through a cut, so an uncut one holds on every path.
+const foldMemo = new WeakMap<NativeWorld, Map<string, readonly Pattern[]>>();
+
+function* folded(world: NativeWorld, node: Expression, path: FoldPath): APIRequestGenerator<Folded> {
+  const memo = foldMemo.getOrInsertComputed(world, () => new Map<string, readonly Pattern[]>());
+  const key = nodeKey(node);
+  const known = memo.get(key);
+  if (known !== undefined) {
+    return uncut(known);
+  }
+  const found = yield* foldOnce(world, node, path);
+  if (!found.cut) {
+    memo.set(key, found.patterns);
+  }
+  return found;
+}
+
+function* foldOnce(world: NativeWorld, node: Expression, path: FoldPath): APIRequestGenerator<Folded> {
   const expression = unwrap(node);
   if (isStringLiteral(expression) || isNoSubstitutionTemplateLiteral(expression)) {
-    return [[expression.text]];
+    return uncut([[expression.text]]);
   }
   if (isTemplateExpression(expression)) {
     return yield* foldTemplate(world, expression, path);
@@ -201,14 +233,17 @@ export function* fold(world: NativeWorld, node: Expression, path: FoldPath = NO_
   if (isBinaryExpression(expression)) {
     const kind = expression.operatorToken.kind;
     if (kind === SyntaxKind.PlusToken) {
-      return cross(yield* all(fold(world, expression.left, path), fold(world, expression.right, path)));
+      const sides = yield* all(folded(world, expression.left, path), folded(world, expression.right, path));
+      return joined(sides, cross(sides.map(({ patterns }) => patterns)));
     }
     if (kind === SyntaxKind.QuestionQuestionToken || kind === SyntaxKind.BarBarToken) {
-      return distinct((yield* all(fold(world, expression.left, path), fold(world, expression.right, path))).flat());
+      const sides = yield* all(folded(world, expression.left, path), folded(world, expression.right, path));
+      return joined(sides, distinct(sides.flatMap(({ patterns }) => patterns)));
     }
   }
   if (isConditionalExpression(expression)) {
-    return distinct((yield* all(fold(world, expression.whenTrue, path), fold(world, expression.whenFalse, path))).flat());
+    const sides = yield* all(folded(world, expression.whenTrue, path), folded(world, expression.whenFalse, path));
+    return joined(sides, distinct(sides.flatMap(({ patterns }) => patterns)));
   }
   if (isCallExpression(expression)) {
     const called = yield* foldCall(world, expression, path);
@@ -226,15 +261,15 @@ function enter(path: FoldPath, declaration: Node): FoldPath | null {
 }
 
 // A value's literal type, else the initializer of the constant or the property it names.
-function* foldValue(world: NativeWorld, expression: Expression, path: FoldPath): APIRequestGenerator<readonly Pattern[]> {
+function* foldValue(world: NativeWorld, expression: Expression, path: FoldPath): APIRequestGenerator<Folded> {
   const { checker } = world;
   const literal = yield* literalsOf(yield* checker.getTypeAtLocation.gen(expression));
   if (literal !== null) {
-    return literal;
+    return uncut(literal);
   }
   const named = nameOf(expression);
   if (named === null) {
-    return UNKNOWN;
+    return uncut(UNKNOWN);
   }
   const declaration = yield* declarationOf(world, yield* resolvedSymbol(world, named));
   // a parameter folds to its default, the value a call that omits it passes
@@ -242,13 +277,16 @@ function* foldValue(world: NativeWorld, expression: Expression, path: FoldPath):
     declaration !== undefined && (isVariableDeclaration(declaration) || isPropertyAssignment(declaration) || isParameterDeclaration(declaration))
       ? declaration.initializer
       : undefined;
-  const inside = initializer === undefined || declaration === undefined ? null : enter(path, declaration);
-  return initializer === undefined || inside === null ? UNKNOWN : yield* fold(world, initializer, inside);
+  if (initializer === undefined || declaration === undefined) {
+    return uncut(UNKNOWN);
+  }
+  const inside = enter(path, declaration);
+  return inside === null ? CUT : yield* folded(world, initializer, inside);
 }
 
 // A template whose spans read one receiver of a union of object types folds once per member of the union, so two of
 // its spans never pair values from different members.
-function* foldTemplate(world: NativeWorld, template: TemplateExpression, path: FoldPath): APIRequestGenerator<readonly Pattern[]> {
+function* foldTemplate(world: NativeWorld, template: TemplateExpression, path: FoldPath): APIRequestGenerator<Folded> {
   const { checker } = world;
   const receivers = template.templateSpans.flatMap((span) => {
     const value = unwrap(span.expression);
@@ -257,27 +295,30 @@ function* foldTemplate(world: NativeWorld, template: TemplateExpression, path: F
   const shared = receivers.find((receiver, at) => receivers.findIndex((other) => other.text === receiver.text) !== at);
   const receiverType = shared === undefined ? undefined : yield* checker.getTypeAtLocation.gen(shared);
   const members = receiverType?.isUnionType() === true ? yield* receiverType.getTypes.gen() : [undefined];
-  const folded: Pattern[] = [];
+  const patterns: Pattern[] = [];
+  let cut = false;
   for (const member of members) {
     const spans = yield* all(
-      ...template.templateSpans.map(function* (span): APIRequestGenerator<readonly Pattern[]> {
+      ...template.templateSpans.map(function* (span): APIRequestGenerator<Folded> {
         const value = unwrap(span.expression);
         const own =
           member !== undefined && isPropertyAccessExpression(value) && isIdentifier(value.expression) && value.expression.text === shared?.text
             ? yield* propertyNamed(checker, member, value.name.text)
             : undefined;
-        const head = own === undefined ? yield* fold(world, span.expression, path) : ((yield* literalsOf(yield* checker.getTypeOfSymbol.gen(own))) ?? UNKNOWN);
-        return cross([head, [[span.literal.text]]]);
+        const head =
+          own === undefined ? yield* folded(world, span.expression, path) : uncut((yield* literalsOf(yield* checker.getTypeOfSymbol.gen(own))) ?? UNKNOWN);
+        return { patterns: cross([head.patterns, [[span.literal.text]]]), cut: head.cut };
       }),
     );
-    folded.push(...cross([[[template.head.text]], ...spans]));
+    cut ||= spans.some((span) => span.cut);
+    patterns.push(...cross([[[template.head.text]], ...spans.map((span) => span.patterns)]));
   }
-  return distinct(folded);
+  return { patterns: distinct(patterns), cut };
 }
 
 // `text.replace(":id", id)` keeps the text with the replaced part as a wildcard; an in-tree function folds to what it
 // returns. Null for any other call, whose type is read instead.
-function* foldCall(world: NativeWorld, call: CallExpression, path: FoldPath): APIRequestGenerator<readonly Pattern[] | null> {
+function* foldCall(world: NativeWorld, call: CallExpression, path: FoldPath): APIRequestGenerator<Folded | null> {
   const callee = unwrap(call.expression);
   const name = nameOf(callee);
   if (name === null) {
@@ -287,9 +328,9 @@ function* foldCall(world: NativeWorld, call: CallExpression, path: FoldPath): AP
   const platform = isPropertyAccessExpression(callee) ? yield* platformMember(world, symbol) : null;
   if (isPropertyAccessExpression(callee) && platform?.container === STRING_INTERFACE && STRING_REPLACERS.has(platform.name)) {
     const [target] = call.arguments;
-    const receiver = yield* fold(world, callee.expression, path);
+    const receiver = yield* folded(world, callee.expression, path);
     return target !== undefined && (isStringLiteral(target) || isNoSubstitutionTemplateLiteral(target))
-      ? receiver.map((pattern) => replaced(pattern, target.text))
+      ? { patterns: receiver.patterns.map((pattern) => replaced(pattern, target.text)), cut: receiver.cut }
       : receiver;
   }
   const fn = functionOf(yield* declarationOf(world, symbol));
@@ -298,10 +339,10 @@ function* foldCall(world: NativeWorld, call: CallExpression, path: FoldPath): AP
   }
   const inside = enter(path, fn);
   if (inside === null) {
-    return UNKNOWN;
+    return CUT;
   }
-  const returned = yield* all(...returnsOf(fn).map((value) => fold(world, value, inside)));
-  return returned.length === 0 ? null : distinct(returned.flat());
+  const returned = yield* all(...returnsOf(fn).map((value) => folded(world, value, inside)));
+  return returned.length === 0 ? null : joined(returned, distinct(returned.flatMap(({ patterns }) => patterns)));
 }
 
 // The platform's `String` members that replace a part of their receiver.
@@ -528,29 +569,18 @@ function buildsString(value: Expression): boolean {
   );
 }
 
-// Every in-tree function whose return builds one of our URLs, from the product's files.
-function builders(world: NativeWorld, files: readonly SourceFile[]): ReadonlyMap<string, Builder> {
-  const functions: { readonly name: Node; readonly fn: Node }[] = [];
-  eachDescendant(
-    files.filter((source) => isProduction(world.fileOfSource(source))),
-    (node) => {
-      const fn = functionOf(node);
-      const name = (node as { readonly name?: Node }).name;
-      if (fn !== null && name !== undefined && isIdentifier(name) && returnsOf(fn).some(buildsString)) {
-        functions.push({ name, fn });
-      }
-    },
-  );
-  const folded = world.batch(functions.map(({ fn }) => all(...returnsOf(fn).map((value) => fold(world, value)))));
+// Every in-tree function whose return builds one of our URLs, from the product's candidate functions.
+function builders(world: NativeWorld, functions: readonly { readonly name: Identifier; readonly fn: Node }[]): ReadonlyMap<string, Builder> {
+  const returned = world.batch(functions.map(({ fn }) => all(...returnsOf(fn).map((value) => fold(world, value)))));
   const symbols = world.symbolsAt(functions.map(({ name }) => name));
   const found = new Map<string, Builder>();
   for (const [at, { name, fn }] of functions.entries()) {
-    const patterns = (folded[at] ?? []).flat().filter((pattern) => callerPath(pattern) !== null);
+    const patterns = (returned[at] ?? []).flat().filter((pattern) => callerPath(pattern) !== null);
     const symbol = symbols[at];
     if (patterns.length > 0 && symbol !== undefined) {
       const site = world.siteOf(fn);
       for (const key of declarationKeys(symbol)) {
-        found.set(key, { name: (name as Identifier).text, patterns, start: fn.pos, end: fn.end, file: site.file });
+        found.set(key, { name: name.text, patterns, start: fn.pos, end: fn.end, file: site.file });
       }
     }
   }
@@ -626,15 +656,90 @@ function writtenName(at: Node): Identifier | null {
   return assigned && isIdentifier(parent.left.name) ? parent.left.name : null;
 }
 
-// What one builder call's value is followed with: the builders, which files send to our origin, the declarations this
-// value has already been followed through (each once), and the declarations whose reads are known to reach a slot,
-// shared by every value because a found path holds for each of them.
+// What one builder call's value is followed with: the builders, which files send to our origin, its own search's state,
+// and the declarations whose reads are known to reach a slot or known to reach none, shared by every value because
+// whether a declaration's reads reach a slot does not depend on the value that got there.
 interface Flow {
   readonly world: NativeWorld;
   readonly built: ReadonlyMap<string, Builder>;
   readonly sends: (file: string) => boolean;
-  readonly followed: Set<string>;
+  readonly search: Search;
   readonly reaching: Set<string>;
+  readonly unreaching: Set<string>;
+}
+
+// One value's depth-first search over the declarations its reads pass through, as Tarjan's strongly connected sets
+// keep it. A declaration met again while still open answers no for now, which only cuts the cycle: that no holds for
+// the declarations it was given to only once their whole strongly connected set has closed with no path to a slot.
+// A declaration that closes with no earlier open one below it is that set's root, and the set is then shared as known to
+// reach none; a no that leaned on a still open declaration is never shared, since a later path of that one can reach.
+interface Search {
+  readonly index: Map<string, number>;
+  readonly stack: string[];
+  readonly open: Set<string>;
+  readonly frames: { readonly index: number; low: number }[];
+}
+
+const newSearch = (): Search => ({ index: new Map(), stack: [], open: new Set(), frames: [] });
+
+// Whether the declaration `key` was settled before or by this search: true or false when it was, null when the search
+// must follow it now. A declaration this search has open is a cut, which marks the asking declaration as leaning on it.
+function settled(flow: Flow, key: string): boolean | null {
+  if (flow.reaching.has(key)) {
+    return true;
+  }
+  if (flow.unreaching.has(key)) {
+    return false;
+  }
+  const at = flow.search.index.get(key);
+  if (at === undefined) {
+    return null;
+  }
+  const frame = flow.search.frames.at(-1);
+  if (frame !== undefined && flow.search.open.has(key)) {
+    frame.low = Math.min(frame.low, at);
+  }
+  return false;
+}
+
+function opened(flow: Flow, key: string): void {
+  const { search } = flow;
+  const index = search.index.size;
+  search.index.set(key, index);
+  search.stack.push(key);
+  search.open.add(key);
+  search.frames.push({ index, low: index });
+}
+
+// Close the declaration `key` with its answer. A yes reaches every declaration that led here, so it is shared; the open
+// ones above it are dropped unshared, as the search now ends. A no is shared with its whole set once the set's root
+// closes, and otherwise passes its lean down to the declaration that asked.
+function closed(flow: Flow, key: string, reached: boolean): boolean {
+  const { search } = flow;
+  const frame = search.frames.pop();
+  if (reached) {
+    flow.reaching.add(key);
+  }
+  if (frame === undefined) {
+    return reached;
+  }
+  if (!reached && frame.low < frame.index) {
+    const below = search.frames.at(-1);
+    if (below !== undefined) {
+      below.low = Math.min(below.low, frame.low);
+    }
+    return reached;
+  }
+  for (let top = search.stack.pop(); top !== undefined; top = search.stack.pop()) {
+    search.open.delete(top);
+    if (!reached) {
+      flow.unreaching.add(top);
+    }
+    if (top === key) {
+      break;
+    }
+  }
+  return reached;
 }
 
 // The operators whose result is built from the value: a concatenation and a fallback.
@@ -780,13 +885,11 @@ function namesNoValue(reference: Node): boolean {
 // Whether a read of the declaration `name` names reaches a request. A destructured binding is followed as its own
 // declaration; a member read is followed from the access.
 function* readsReach(flow: Flow, name: Identifier, key: string): APIRequestGenerator<boolean> {
-  if (flow.reaching.has(key)) {
-    return true;
+  const known = settled(flow, key);
+  if (known !== null) {
+    return known;
   }
-  if (flow.followed.has(key)) {
-    return false;
-  }
-  flow.followed.add(key);
+  opened(flow, key);
   const { world } = flow;
   for (const reference of yield* referencesOf(world, name)) {
     const { parent } = reference;
@@ -797,11 +900,10 @@ function* readsReach(flow: Flow, name: Identifier, key: string): APIRequestGener
       found = yield* reaches(flow, isPropertyAccessExpression(parent) && sameNode(parent.name, reference) ? parent : reference);
     }
     if (found) {
-      flow.reaching.add(key);
-      return true;
+      return closed(flow, key, true);
     }
   }
-  return false;
+  return closed(flow, key, false);
 }
 
 // Whether the in-tree member a value is written to is read where it reaches a request: a prop an in-tree component
@@ -817,19 +919,20 @@ function* membersReach(flow: Flow, name: Identifier): APIRequestGenerator<boolea
 function* callsReach(flow: Flow, name: Identifier): APIRequestGenerator<boolean> {
   const { world } = flow;
   const key = `${nodeKey(name)}()`;
-  if (flow.followed.has(key)) {
-    return false;
+  const known = settled(flow, key);
+  if (known !== null) {
+    return known;
   }
-  flow.followed.add(key);
+  opened(flow, key);
   for (const reference of yield* referencesOf(world, name)) {
     const { parent } = reference;
     const callee = isPropertyAccessExpression(parent) && sameNode(parent.name, reference) ? parent : reference;
     const call = callee.parent;
     if (isCallExpression(call) && sameNode(call.expression, callee) && (yield* reaches(flow, call))) {
-      return true;
+      return closed(flow, key, true);
     }
   }
-  return false;
+  return closed(flow, key, false);
 }
 
 /** The package whose context answers a request: a value handed to one of its members is the response's. */
@@ -905,39 +1008,68 @@ function* inResponse(world: NativeWorld, value: Node): APIRequestGenerator<boole
   return isCallExpression(call) && call.arguments.some((argument) => sameNode(argument, at)) && (yield* honoResponse(world, call));
 }
 
-interface Sites {
-  readonly calls: (CallExpression | NewExpression)[];
-  readonly writes: { readonly name: Identifier; readonly value: Expression }[];
-  readonly builderCalls: { readonly call: Node; readonly name: Node }[];
+/** What the URL pass keeps from one walk of every file: the product's functions whose return may build a URL, each URL
+ *  member write, and each call by the name it may resolve to, its own or the one a renamed import names. Which writes
+ *  and calls are request sites is settled once the builders are known; the checker then decides. */
+export interface UrlNodes {
+  readonly functions: readonly { readonly name: Identifier; readonly fn: Node }[];
+  readonly writes: readonly { readonly file: string; readonly name: Identifier; readonly value: Expression }[];
+  readonly calls: readonly { readonly file: string; readonly call: CallExpression | NewExpression; readonly name: Identifier; readonly spelled: string }[];
 }
 
-// The request sites a node is: a URL member write or a platform request call in a file that sends to our origin, or a
-// builder call in any file. A call is kept by the name it may resolve to, its own or the one a renamed import names;
-// the checker then decides.
-interface CallNames {
-  readonly request: (name: Identifier) => boolean;
-  readonly builder: (name: Identifier) => boolean;
+type UrlFunction = UrlNodes["functions"][number];
+type UrlWrite = UrlNodes["writes"][number];
+type UrlCall = UrlNodes["calls"][number];
+
+// A named function whose return may build one of our URLs.
+function builderCandidate(node: Node): UrlFunction | null {
+  const fn = functionOf(node);
+  const name = (node as { readonly name?: Node }).name;
+  return fn !== null && name !== undefined && isIdentifier(name) && returnsOf(fn).some(buildsString) ? { name, fn } : null;
 }
 
-function collectSite(node: Node, sends: boolean, into: Sites, names: CallNames): void {
-  const written = sends ? urlWrite(node) : null;
-  if (written !== null) {
-    into.writes.push(written);
-  }
+// A call or construction by the name its callee is spelled with, through a renamed import.
+function namedCall(file: string, node: Node, renamed: ReadonlyMap<string, string>): UrlCall | null {
   if (!(isCallExpression(node) || isNewExpression(node))) {
-    return;
+    return null;
   }
   const name = nameOf(unwrap(node.expression));
-  if (name === null) {
-    return;
-  }
-  if (sends && names.request(name)) {
-    into.calls.push(node);
-  }
-  if (isCallExpression(node) && names.builder(name)) {
-    into.builderCalls.push({ call: node, name });
-  }
+  return name === null ? null : { file, call: node, name, spelled: renamed.get(name.text) ?? name.text };
 }
+
+function urlsVisitor(world: NativeWorld): LensVisitor<UrlNodes> {
+  const functions: UrlFunction[] = [];
+  const writes: UrlWrite[] = [];
+  const calls: UrlCall[] = [];
+  return {
+    enter: (file): ((node: Node) => void) | null => {
+      const source = world.source(file);
+      if (source === undefined) {
+        return null;
+      }
+      const production = isProduction(file);
+      const renamed = importedAs(source);
+      return (node) => {
+        const candidate = production ? builderCandidate(node) : null;
+        if (candidate !== null) {
+          functions.push(candidate);
+        }
+        const written = urlWrite(node);
+        if (written !== null) {
+          writes.push({ file, ...written });
+        }
+        const call = namedCall(file, node, renamed);
+        if (call !== null) {
+          calls.push(call);
+        }
+      };
+    },
+    done: () => ({ functions, writes, calls }),
+  };
+}
+
+/** The URL pass's share of the build's walk: read it with {@link requestsFrom}. */
+export const URLS_WALK = new LensWalk(urlsVisitor);
 
 // The local names a file's renamed imports give, by the name each imports: `import { a as b }` maps b to a.
 function importedAs(source: SourceFile): ReadonlyMap<string, string> {
@@ -960,28 +1092,30 @@ function importedAs(source: SourceFile): ReadonlyMap<string, string> {
  *  every file the DOM's `fetch` and `Request`, so a server file's outbound fetch would otherwise read as a request to
  *  our routes; `sends` says which files send ours. */
 export function requestsOf(world: NativeWorld, files: readonly SourceFile[], sends: (file: string) => boolean): readonly Request[] {
-  const built = builders(world, files);
-  const sites: Sites = { calls: [], writes: [], builderCalls: [] };
+  const visitor = urlsVisitor(world);
+  walkVisitors(
+    files.map((source) => ({ file: world.fileOfSource(source), source })),
+    [visitor],
+  );
+  return requestsFrom(world, visitor.done(), sends);
+}
+
+/** {@link requestsOf} over the nodes a walk kept. */
+export function requestsFrom(world: NativeWorld, nodes: UrlNodes, sends: (file: string) => boolean): readonly Request[] {
+  const built = builders(world, nodes.functions);
   const builderNames = new Set([...built.values()].map((builder) => builder.name));
-  const insideBuilder = (node: Node): boolean => {
-    const { file } = world.siteOf(node);
-    return [...built.values()].some((builder) => builder.file === file && node.pos >= builder.start && node.end <= builder.end);
-  };
-  for (const source of files) {
-    const sending = sends(world.fileOfSource(source));
-    const renamed = importedAs(source);
-    const spelled = (name: Identifier, names: ReadonlySet<string>): boolean => names.has(renamed.get(name.text) ?? name.text);
-    eachDescendant([source], (node) => {
-      collectSite(node, sending, sites, {
-        request: (name) => spelled(name, REQUEST_NAMES),
-        builder: (name) => spelled(name, builderNames) && !insideBuilder(node),
-      });
-    });
-  }
-  const { calls, writes, builderCalls } = sites;
+  const builtIn = Map.groupBy(built.values(), (builder) => builder.file);
+  const insideBuilder = (file: string, node: Node): boolean =>
+    (builtIn.get(file) ?? []).some((builder) => node.pos >= builder.start && node.end <= builder.end);
+  const sending = new Map<string, boolean>();
+  const sent = (file: string): boolean => sending.getOrInsertComputed(file, sends);
+  const writes = nodes.writes.filter(({ file }) => sent(file));
+  const calls = nodes.calls.filter(({ file, spelled }) => sent(file) && REQUEST_NAMES.has(spelled)).map(({ call }) => call);
+  const builderCalls = nodes.calls.filter(({ file, call, spelled }) => isCallExpression(call) && builderNames.has(spelled) && !insideBuilder(file, call));
   const builderSymbols = world.symbolsAt(builderCalls.map(({ name }) => name));
   const reaching = new Set<string>();
-  const requested = world.batch(builderCalls.map(({ call }) => reaches({ world, built, sends, followed: new Set(), reaching }, call)));
+  const unreaching = new Set<string>();
+  const requested = world.batch(builderCalls.map(({ call }) => reaches({ world, built, sends, search: newSearch(), reaching, unreaching }, call)));
   const requests = world.batch([
     ...calls.map((call) => platformCall(world, call)),
     ...writes.map(function* ({ name, value }): APIRequestGenerator<Request | null> {
