@@ -50,6 +50,7 @@ const LENSES_ROUNDS = 25;
 
 test("no lens's compiler requests grow with the tree", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
   const costs = await lensCosts(await plantedTree(scaledLensTree(COPIES)), join(scratch, "profile"));
+  expect(costs.lensesStats.requests).toBeGreaterThan(0);
   expect(requestsOverBound(costs, BOUNDS)).toEqual([]);
   expect(costs.lensesStats.rounds).toBeLessThanOrEqual(LENSES_ROUNDS);
 });
@@ -84,6 +85,7 @@ test("every walk pass asks across the whole tree: its rounds do not grow with th
 test("the graph build's compiler requests do not grow with the files", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
   const few = await buildRequests(await plantedTree(scaledLensTree(FEW)), join(scratch, "few"));
   const many = await buildRequests(await plantedTree(scaledLensTree(MANY)), join(scratch, "many"));
+  expect(few).toBeGreaterThan(0);
   expect(many).toBeLessThanOrEqual(few);
 });
 
@@ -132,7 +134,7 @@ test("the keys walk over a clique of wrappers handing each other a key list grow
   const small = await keysAt(4);
   const large = await keysAt(8);
   expect(small).toBeGreaterThan(0);
-  expect(large).toBeLessThan(small * 16);
+  expect(large, `small=${String(small)} large=${String(large)}`).toBeLessThanOrEqual(small * 2.5);
 });
 
 // The dom scan asks its held names, test ids and filters in pages, and the held walk asks through each page, so each

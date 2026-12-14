@@ -1005,12 +1005,15 @@ test("pnpm unwired graph-trial takes each --bucket, prints every trial with its 
     `${COMPILE_CLEAN}\t${DEAD}\t${OTHER}:alone\t`,
   ]);
   const tallies = run.stderr.split("\n").filter((line) => line.includes(" trials="));
+  // one type-only member refuted by references, and two dead declarations (`LIB:SPARE` and `OTHER:alone`) compile clean
   expect(tallies).toEqual([
     `${TYPE_ONLY} trials=1 ${TRIAL_VERDICTS.map((verdict) => `${verdict}=${verdict === REFUTED_REFERENCES ? "1" : "0"}`).join(" ")}`,
-    expect.stringMatching(
-      new RegExp(`^${DEAD} trials=\\d+ ${TRIAL_VERDICTS.map((verdict) => `${verdict}=${verdict === COMPILE_CLEAN ? String.raw`\d+` : "0"}`).join(" ")}$`, "u"),
-    ),
+    `${DEAD} trials=2 ${TRIAL_VERDICTS.map((verdict) => `${verdict}=${verdict === COMPILE_CLEAN ? "2" : "0"}`).join(" ")}`,
   ]);
+  // this tree holds no product declaration TypeScript reports unnecessary, so every control side is zero; the rows
+  // themselves are pinned by the control case below
+  const control = run.stderr.split("\n").filter((line) => line.startsWith("control "));
+  expect(control).toEqual([`control agree=0 ts-only=0 graph-only=0 graph-unjudged=0 written to ${join(scratch, "trial.json")}`]);
 });
 
 test.for([
@@ -1051,8 +1054,14 @@ test("pnpm unwired graph-trial --profile takes several kinds and writes each bes
   const out = join(scratch, "trial.json");
   const run = await runCli("unwired", ["graph-trial", `--bucket=${MEMBER_WRITE_ONLY}`, `--root=${root}`, `--out=${out}`, "--profile=wall,heap"]);
   await expect(run).toExitWith(EXIT.clean);
-  expect(readdirSync(`${out}.profile`).length).toBeGreaterThan(0);
-  expect(run.stderr).toMatch(/^profile heap \S+: inuse_space/mu);
+  const files = readdirSync(`${out}.profile`);
+  const heapPath = /^profile heap (\S+): inuse_space/mu.exec(run.stderr)?.[1] ?? "";
+  expect(files.length).toBeGreaterThan(0);
+  expect(heapPath.startsWith(`${out}.profile`)).toBe(true);
+  expect(files).toContain(heapPath.slice(`${out}.profile`.length + 1));
+  expect(existsSync(heapPath)).toBe(true);
+  // wall profiling turns on the trial phase request timing the report prints
+  expect(run.stderr).toMatch(/^trial phases .*\/[1-9]\d*req\/server /mu);
 });
 
 // The base error sits after the cut in the edited file, so it moves by the cut's length and must still match.

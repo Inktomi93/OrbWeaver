@@ -38,8 +38,9 @@ test("a value nested eight lists deep fills the slot nested as deep, member by m
   expect(labelsIn(scan, "member-untouched", FILE)).toEqual(["Value.spare"]);
 });
 
-// A slot and its value nested past any stack's depth: the walk is a worklist, so the leaves still pair.
-test("a value nested thousands of signatures deep still fills its slot's members", { timeout: 300_000 }, async ({ plantedTree }) => {
+// A slot and its value nested past any stack's depth: the walk is a worklist, so it ends with the leaves unjudged rather
+// than overflowing. That a fill reaches its leaf's members is pinned by the two cases above.
+test("a value nested thousands of signatures deep walks to its leaves without overflowing the stack", { timeout: 300_000 }, async ({ plantedTree }) => {
   const chain = (name: string, leaf: string): readonly string[] =>
     Array.from({ length: SIGNATURE_DEPTH }, (_, at) => `type ${name}${String(at)} = () => ${at === SIGNATURE_DEPTH - 1 ? leaf : `${name}${String(at + 1)}`};`);
   const scan = await graphScan(plantedTree, {

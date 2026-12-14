@@ -268,7 +268,8 @@ test("a whole-tree run records the ledger, a moved row keeps its verdict, and re
   }
   // the control: an uncommitted root resolves no commit, so the ledger stays as it was and nothing is kept
   const loose = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...ledgerFile([itemRow("members", NOTE_KEY, OPEN_ITEM)]) }));
-  await runCli("unwired", ["all", "--lenses=graph", `--root=${loose}`, `--out-dir=${join(scratch, "loose")}`], { env });
+  const looseRun = await runCli("unwired", ["all", "--lenses=graph", `--root=${loose}`, `--out-dir=${join(scratch, "loose")}`], { env });
+  await expect(looseRun).toExitWith(EXIT.clean);
   expect(readLedger(loose)).toEqual([itemRow("members", NOTE_KEY, OPEN_ITEM)]);
 });
 
@@ -514,6 +515,7 @@ test("a --files graph lens run fails only on a stale cover under its prefixes", 
   await expect(elsewhere).toExitWith(EXIT.clean);
   expect(elsewhere.stdout).not.toContain("stale-deliberate\t");
   const listed = await graph("packages/a/,packages/");
+  await expect(listed).toExitWith(EXIT.violations);
   expect(listed.stdout).toContain(`stale-deliberate\tfile-gone\t${GONE_COVER}\n`);
 });
 

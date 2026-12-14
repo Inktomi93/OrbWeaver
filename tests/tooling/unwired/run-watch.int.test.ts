@@ -56,9 +56,16 @@ test("a profiled scan logs its phases and itself, and records its steps and comp
 
 test("an unprofiled scan still records its cost, with no compiler totals", { timeout: 120_000 }, async ({ plantedTree }) => {
   const dom = await lensRun("dom", await plantedTree(hookedLensTree(0)));
-  expect(dom.session.scans.map(({ name, compiler }) => ({ name, compiler }))).toEqual([
-    { name: "build", compiler: null },
-    { name: "dom", compiler: null },
+  expect(
+    dom.session.scans.map(({ name, steps, compiler, rounds, sent, ms }) => ({
+      name,
+      held: steps["held steps"],
+      compiler,
+      positive: ms > 0 && rounds > 0 && sent > 0,
+    })),
+  ).toEqual([
+    { name: "build", held: 0, compiler: null, positive: true },
+    { name: "dom", held: dom.counts.steps, compiler: null, positive: true },
   ]);
   expect(dom.held).toBeNull();
 });

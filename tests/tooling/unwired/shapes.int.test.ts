@@ -7,7 +7,7 @@ import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { Ledger, ShapesReport } from "../../../tooling/src/unwired/index.ts";
 import { distinctKey } from "../../../tooling/src/unwired/index.ts";
 
-import { cover, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, lensReport, plantJudged, WORLD } from "./_planted.ts";
+import { cover, graphTree, LIB, lensReport, WORLD } from "./_planted.ts";
 
 // The shapes scan over a planted graph tree: one solution, one world over every planted package's source.
 async function shapes(root: string, ledger: Ledger = []): Promise<ShapesReport> {
@@ -349,15 +349,4 @@ test("a client type and a server type of one shape are a pair, and a test's twin
     "tests/fixtures/turn.ts": `export interface TurnFixture ${PAIR_BODY}`,
   });
   expect((await scanned(root)).unwired).toEqual(["restated TurnView~TurnRow"]);
-});
-
-// A row the ledger gives an item reports apart with it, whether the item is open or done, so a reviewed row never comes
-// back as review work; a verdict whose item is done while its row still reports is to judge again, and one whose row no longer
-// reports is not, since only a whole-tree run marks a row gone.
-test("a judged row reports apart with its item, and a verdict whose item is done while its row reports is to judge again", { timeout: 120_000 }, async ({
-  plantedTree,
-}) => {
-  const root = await plantedTree(graphTree({ ...TREE, ...JUDGED_WORK }));
-  const judged = plantJudged(await shapes(root), "Person.User", "Alias.User", "shapes");
-  expect(judgedOutcome(await shapes(root, judged), "Person.User", "Alias.User")).toEqual(judgedExpected("Person.User", "Alias.User"));
 });

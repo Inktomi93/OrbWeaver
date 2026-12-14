@@ -130,8 +130,9 @@ test("a site in a relative's find-references group is its own member's, never th
   );
   const report = await censusGraph(root, { sample: null }, () => undefined);
   expect(report.gaps).toEqual([]);
-  expect(report.references.relative).toBeGreaterThan(0);
-  expect(report.sites).toEqual(counted({ placed: report.references.own }));
+  // seven own-group references placed; the nine sibling-arm references stay in the relative's own group
+  expect(report.references).toEqual({ own: 7, relative: 9 });
+  expect(report.sites).toEqual(counted({ placed: 7 }));
 });
 
 test("a role on another node of the statement, and a site roles.ts rules does nothing, are no gaps", TIMEOUT, async ({ plantedTree }) => {

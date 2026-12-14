@@ -43,9 +43,9 @@ const BOUNDS: Readonly<Record<Verb, number>> = {
 const ASK = "packages/a/src/ask.ts";
 const PRODUCT = "packages/a/src/product.ts";
 
-const RUNS: Readonly<Record<Verb, (root: string, profile: string) => Promise<{ readonly session: GraphSessionReport }>>> = {
-  trial: async (root, dir) =>
-    await trialGraph(
+const RUNS: Readonly<Record<Verb, (root: string, profile: string) => Promise<{ readonly session: GraphSessionReport; readonly rows: number }>>> = {
+  trial: async (root, dir) => {
+    const report = await trialGraph(
       root,
       { buckets: ["dead", ...MEMBER_BUCKETS.filter((bucket) => bucket !== "member-validated" && bucket !== "member-read-only")], limit: null },
       quiet,
@@ -53,17 +53,26 @@ const RUNS: Readonly<Record<Verb, (root: string, profile: string) => Promise<{ r
         ...FRESH_BUILD,
         profile: { kinds: ["wall"], dir },
       },
-    ),
-  census: async (root, dir) => await censusGraph(root, { sample: null }, quiet, { ...FRESH_BUILD, profile: { kinds: ["wall"], dir } }),
-  query: async (root, dir) =>
-    await queryGraph(root, { query: "why", names: ["Service.idle", "Ask.file"] }, quiet, { ...FRESH_BUILD, profile: { kinds: ["wall"], dir } }),
-  sites: async (root, dir) =>
-    await sitesGraph(
+    );
+    return { session: report.session, rows: report.trials.length };
+  },
+  census: async (root, dir) => {
+    const report = await censusGraph(root, { sample: null }, quiet, { ...FRESH_BUILD, profile: { kinds: ["wall"], dir } });
+    return { session: report.session, rows: report.members.asked };
+  },
+  query: async (root, dir) => {
+    const report = await queryGraph(root, { query: "why", names: ["Service.idle", "Ask.file"] }, quiet, { ...FRESH_BUILD, profile: { kinds: ["wall"], dir } });
+    return { session: report.session, rows: report.answers.reduce((sum, queryAnswer) => sum + queryAnswer.starts.length, 0) };
+  },
+  sites: async (root, dir) => {
+    const report = await sitesGraph(
       root,
       { root, symbols: [`${PRODUCT}#greet`], types: [`${ASK}#Ask`], files: null, inScope: [], check: null, trial: null, reconcile: null, provenance: null },
       quiet,
       { profile: { kinds: ["wall"], dir } },
-    ),
+    );
+    return { session: report.session, rows: report.targets.flatMap(({ sites }) => sites).length };
+  },
 };
 
 test.for(VERBS)("%s's own compiler requests do not grow with the tree", TIMEOUT, async (verb, { plantedTree, scratch }) => {
@@ -71,7 +80,8 @@ test.for(VERBS)("%s's own compiler requests do not grow with the tree", TIMEOUT,
   // the trial's literal pass searches the tracked tree
   execFixtureGit(root, ["init", "-q"]);
   execFixtureGit(root, ["add", "-A"]);
-  const { session } = await RUNS[verb](root, join(scratch, "profile"));
+  const { session, rows } = await RUNS[verb](root, join(scratch, "profile"));
+  expect(rows, `${verb} answered no rows`).toBeGreaterThan(0);
   expect(session.verbStats.requests, `${verb}: ${JSON.stringify(session.verbStats)}`).toBeLessThanOrEqual(BOUNDS[verb]);
 });
 
@@ -130,5 +140,6 @@ function chaseRounds(root: string): number {
 test("a send chase through a port's fills asks in rounds that do not grow with the fills", TIMEOUT, async ({ plantedTree }) => {
   const one = chaseRounds(await plantedTree(providerTree(1)));
   const many = chaseRounds(await plantedTree(providerTree(COPIES)));
+  expect(one).toBeGreaterThan(0);
   expect({ one, many }).toEqual({ one, many: one });
 });

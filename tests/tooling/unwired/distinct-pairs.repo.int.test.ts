@@ -160,5 +160,10 @@ test("a pair linked by an alias, a heritage clause or a member type counts as li
 // The shapes scan and the census key a pair with its sides in one order, so a pair written the other way round matches
 // no row and judges nothing.
 test("every distinct pair is keyed with its sides in order", () => {
-  expect(nonEmpty(PAIRS).filter((pair) => distinctKey(...pairSides(pair)) !== pair)).toEqual([]);
+  expect(
+    nonEmpty(PAIRS).filter((pair) => {
+      const [a, b] = pairSides(pair);
+      return distinctKey(a, b) !== pair || distinctKey(b, a) !== pair;
+    }),
+  ).toEqual([]);
 });

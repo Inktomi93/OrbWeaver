@@ -269,19 +269,19 @@ test("a literal no type reaches writes into no context, and a typed position sti
 // Object literals no type reaches cost the compiler nothing: the lens sends as many requests over many as over few. The
 // typed literal beside them is the control that the lens asks at all.
 test("literals no type reaches add no compiler requests", { timeout: 120_000 }, async ({ plantedTree }) => {
-  const sent = async (count: number): Promise<number> => {
+  const sent = async (count: number, typed = true): Promise<number> => {
     const loose = Array.from({ length: count }, (_, at) => `export const loose${String(at)} = { value: ${String(at)}, inner: [{ value: ${String(at)} }] };`);
-    const root = await plantedTree(
-      graphTree({
-        [`${GRAPH_SOURCE}/many.ts`]: ["interface Typed { readonly a?: string; readonly b?: string }", 'export const typed: Typed = { a: "a" };', ...loose].join(
-          "\n",
-        ),
-      }),
-    );
+    const head = typed ? ["interface Typed { readonly a?: string; readonly b?: string }", 'export const typed: Typed = { a: "a" };'] : [];
+    const root = await plantedTree(graphTree({ [`${GRAPH_SOURCE}/many.ts`]: [...head, ...loose].join("\n") }));
     const { lensStats } = await allGraph({ root, ledger: [], log: () => undefined }, ["optional-pairs"]);
-    return lensStats["optional-pairs"]?.sent ?? 0;
+    const lens = lensStats["optional-pairs"];
+    if (lens === undefined) {
+      throw new Error("the optional-pairs lens reported no cost");
+    }
+    return lens.sent;
   };
   const few = await sent(2);
-  expect(few).toBeGreaterThan(0);
+  const baseline = await sent(2, false);
+  expect(few).toBeGreaterThan(baseline);
   expect(await sent(40)).toBe(few);
 });

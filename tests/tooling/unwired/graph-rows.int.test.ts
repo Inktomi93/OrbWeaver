@@ -164,6 +164,7 @@ test("a whole row handed to a row-typed slot reads only the columns the slot's h
       "export const ids = async (): Promise<string[]> => (await findMany(notes)).map((note) => note.id);",
     ].join("\n"),
   });
+  expect(scan.lostReads).toEqual([]);
   expect(scan.members.unwired.map(({ key, bucket }) => [key.slice(FILE.length + 1), bucket])).toEqual([["NoteWrite.body", "member-write-only"]]);
 });
 

@@ -139,14 +139,15 @@ test("a literal member intersected with a union selects its arm", { timeout: 120
 test("a conditional type pattern reads the member it matches", { timeout: 120_000 }, async ({ plantedTree }) => {
   const scan = await graphScan(plantedTree, {
     [FILE]: [
-      "declare const loaded: { readonly default: () => number } | (() => number);",
+      "export interface Loaded { readonly default: () => number; readonly spare: string }",
+      "declare const loaded: Loaded | (() => number);",
       "type Namespace = typeof loaded;",
       "export type Component = Namespace extends { readonly default: infer C } ? C : Namespace;",
       "export const component: Component = (): number => 1;",
       "component();",
     ].join("\n"),
   });
-  expect(untouched(scan)).toEqual([]);
+  expect(untouched(scan)).toEqual(["member-untouched Loaded.spare"]);
 });
 
 test("a Hono context variable set and read by its key is read; one nothing names is untouched", { timeout: 120_000 }, async ({ plantedTree }) => {

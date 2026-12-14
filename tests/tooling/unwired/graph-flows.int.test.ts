@@ -486,13 +486,14 @@ test("a generic walked inside another generic's cycle answers as it does walked 
   const warmed = await graphScan(plantedTree, {
     [`${GRAPH_SOURCE}/a-warm.ts`]: [
       ...PING_PONG,
-      "export interface Warm<T> { readonly ping: Ping<T> }",
+      "export interface Warm<T> { readonly ping: Ping<T>; readonly spare: string }",
       "declare const warm: Warm<string>;",
       "const look = (value: Warm<number | string>): boolean => value.ping.take === undefined;",
       "export const looked = look(warm);",
     ].join("\n"),
     ...source(PONG_USE),
   });
+  expect(bucketsIn(warmed, `${GRAPH_SOURCE}/a-warm.ts`)).toContain("member-untouched Warm.spare");
   expect(bucketsIn(warmed)).toEqual(bucketsIn(alone));
 });
 

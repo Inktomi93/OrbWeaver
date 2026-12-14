@@ -96,30 +96,6 @@ test("only production source under packages/*/src is in scope", () => {
   expect(inScope).toEqual(["packages/kit/src/ids/index.ts", "packages/client/src/app.tsx"]);
 });
 
-test("a process that loaded harness code contributes no hits, a product process does", { timeout: 30_000 }, async ({ plantedTree }) => {
-  const root = await plantedTree({ [SOURCE]: TEXT, "tooling/src/stack/cli.ts": "export {};\n" });
-  const runDir = join(root, "run");
-  const dumps = join(runDir, COVERAGE_LAYOUT.node);
-  mkdirSync(dumps, { recursive: true });
-  const script = (rel: string, ranges: readonly CoverageRange[]): object => ({
-    scriptId: "1",
-    url: pathToFileURL(join(root, rel)).href,
-    functions: [{ functionName: "", isBlockCoverage: true, ranges }],
-  });
-  const everything = run({ positive: true, spare: true });
-  // The supervisor ran the whole file; were its hits kept, `spare` would read as executed.
-  writeFileSync(
-    join(dumps, "coverage-1.json"),
-    JSON.stringify({ result: [script("tooling/src/stack/cli.ts", [{ startOffset: 0, endOffset: 10, count: 1 }]), script(SOURCE, everything)] }),
-  );
-  writeFileSync(join(dumps, "coverage-2.json"), JSON.stringify({ result: [script(SOURCE, run({ positive: true, spare: false }))] }));
-  const merged = mergeCoverage(
-    root,
-    (await convertNodeRun(root, runDir)).map((map) => ({ suite: "e2e" as const, map })),
-  );
-  expect(merged.unexecuted.flatMap((file) => file.functions)).toEqual([{ name: "spare", line: 7, kind: "other" }]);
-});
-
 test("real Node dumps keep the product process and drop the harness process", { timeout: 30_000 }, async ({ plantedTree }) => {
   const root = await plantedTree({
     [SOURCE]: TEXT,

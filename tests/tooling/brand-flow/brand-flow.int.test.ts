@@ -512,6 +512,12 @@ test("showcase bundle sources and the SDK's declarations count as production, an
   });
   const report = await brandEdges(root);
   const { production, optionalProduction } = report.scanned;
-  // the SDK declaration is plugin production only; both bundles are production, and the stray tool file is neither
-  expect(optionalProduction - production).toBe(1);
+  // five homed files: `choice.ts` and the two showcase bundles are production, `plugin-sdk/main.d.ts` is plugin
+  // production only, and `packages/a/tools/stray.ts` sits outside src and every author program so it is neither
+  expect({ production, optionalProduction, files: report.scanned.files, byPackage: report.scanned.byPackage }).toEqual({
+    production: 3,
+    optionalProduction: 4,
+    files: 5,
+    byPackage: { "packages/a": 2, "packages/plugin-sdk": 1, "packages/showcase-plugins": 2 },
+  });
 });

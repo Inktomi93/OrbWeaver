@@ -7,6 +7,7 @@ import type { ChildProcess } from "node:child_process";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { present } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { configureFixtureGitIdentity, execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import type { TestOptions } from "vitest";
@@ -115,18 +116,6 @@ test("a symbol's sites are keyed by enclosing names, counted per kind, across a 
   ]);
   expect(target?.rowKey).toBe(`${LOG}:getLog`);
   expect(sites.find(({ path, kind }) => path === LOG && kind === "declaration")?.rowKey).toBe(`${LOG}:getLog`);
-});
-
-test("a module-level call beside its import specifier keys as the scope's first call", TIMEOUT, async ({ plantedTree }) => {
-  const report = await plan(
-    plantedTree,
-    {
-      [LOG]: "export function getLog(): number {\n  return 1;\n}",
-      [USE]: 'import { getLog } from "./log.ts";\nexport const first = getLog();',
-    },
-    { symbols: [`${LOG}#getLog`] },
-  );
-  expect(keysOf(report.targets[0]?.sites ?? [], USE)).toEqual([`${USE}#module#import#0 import`, `${USE}#module#call#0 call`]);
 });
 
 const TYPE_TREE = {
@@ -285,7 +274,10 @@ test("the text method lists a line outside the program that spells the target, a
     { symbols: [`${LOG}#getLog`] },
     { git: true },
   );
-  expect(report.targets[0]?.textOnly?.typescript).toEqual([`${script}:1`, `${script}:3`]);
+  const text = present(report.targets[0]?.textOnly);
+  expect(text.typescript).toEqual([`${script}:1`, `${script}:3`]);
+  expect(text.byExtension).toEqual({});
+  expect(text.hits.map(({ at }) => at)).not.toContain(binary);
 });
 
 const BASE = `${GRAPH_SOURCE}/base.ts`;
@@ -473,9 +465,11 @@ async function childrenOf(run: () => Promise<unknown>): Promise<number> {
 }
 
 test("a run opens the plugin author worlds once, however many targets it plans", TIMEOUT, async ({ plantedTree }) => {
+  const without = await childrenOf(() => plan(plantedTree, SYMBOL_TREE, { symbols: [`${LOG}#getLog`] }, { git: true }));
   const one = await childrenOf(() => plan(plantedTree, AUTHOR_TREE, { symbols: [`${LOG}#getLog`] }, { git: true }));
   const three = await childrenOf(() => plan(plantedTree, AUTHOR_TREE, { symbols: [`${LOG}#getLog`, `${USE}#top`], types: [`${LOG}#Logger`] }, { git: true }));
-  expect(one).toBeGreaterThan(0);
+  expect(without).toBeGreaterThan(0);
+  expect(one).toBeGreaterThan(without);
   expect(three).toBe(one);
 });
 

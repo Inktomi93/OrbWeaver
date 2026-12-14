@@ -661,6 +661,7 @@ test("a name reached by many routes is answered once per position, so a diamond 
   expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-fan-dead]`]);
   // Each level's two calls share one body, so the memo answers each node once: the work grows with the levels. A walk
   // that keyed its memo by route would answer every one of the 2^levels routes.
+  expect(report.counts.steps).toBeGreaterThan(0);
   expect(report.counts.steps).toBeLessThan(levels * STEPS_PER_LEVEL);
 });
 
@@ -870,6 +871,7 @@ test("a template no read matches is one unread row with its name count, however 
   const rows = report.buckets["dom-attr-unread"];
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatch(new RegExp(`^data-cube-\\{a1\\|.*\\(${String(size ** 3)} names\\) ${GRAPH_SOURCE}/cube\\.ts:9$`, "u"));
+  expect(report.counts.steps).toBeGreaterThan(0);
   expect(report.counts.steps).toBeLessThan(size * STEPS_PER_LIST);
 });
 
@@ -1383,6 +1385,7 @@ test("a set whose texts change in one member per round computes only that member
     ].join("\n"),
   });
   expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+  expect(report.counts.steps).toBeGreaterThan(0);
   expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
 });
 
@@ -1405,6 +1408,7 @@ test("a set whose every member adds a name settles in steps linear in the set", 
     ].join("\n"),
   });
   expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+  expect(report.counts.steps).toBeGreaterThan(0);
   expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
 });
 
@@ -1424,6 +1428,7 @@ test("a name held at the end of a chain thousands of calls deep is reached", TIM
     ].join("\n"),
   });
   expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+  expect(report.counts.steps).toBeGreaterThan(0);
   expect(report.counts.steps).toBeLessThanOrEqual(depth * STEPS_PER_LEVEL);
 });
 
@@ -1532,6 +1537,7 @@ test(
     const scan = report.session.scans.find(({ name }) => name === "dom");
     expect(scan?.steps["held bounded"] ?? 0).toBeGreaterThan(0);
     expect(report.bounded).toEqual(["tooling/src/snap/lib/page-trace.ts:3"]);
+    expect(report.counts.steps).toBeGreaterThan(0);
     expect(report.counts.steps).toBeLessThan(TRACE_STEPS);
   },
 );
@@ -1555,6 +1561,7 @@ const FIELDED_STEPS = 60_000;
 test("member paths that grow through a shared helper's call sites in every order end, each widened node listed", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, { "tooling/src/snap/lib/page-trace.ts": fieldedTrace(FIELDED) });
   expect(report.bounded.length).toBeGreaterThan(0);
+  expect(report.counts.steps).toBeGreaterThan(0);
   expect(report.counts.steps).toBeLessThan(FIELDED_STEPS);
 });
 
@@ -1615,6 +1622,7 @@ test("a set whose templates double their spelling every round settles within a s
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the planted path template the readers hand on.
   const growing = FIELD_RING.split("\n").flatMap((line, at) => (line.includes("`${field}.k") ? [`${file}:${String(at + 1)}`] : []));
   expect(nonEmpty(report.bounded).filter((at) => !growing.includes(at))).toEqual([]);
+  expect(report.counts.steps).toBeGreaterThan(0);
   expect(report.counts.steps).toBeLessThan(RING_STEPS);
 });
 
@@ -1968,6 +1976,7 @@ test("a template that reads its set through an answer already met settles by its
     ].join("\n"),
   });
   expect(names(report.buckets["dom-value-unread"])).toEqual(["data-testid=data-s", "data-testid=data-s-t"]);
+  expect(report.counts.steps).toBeGreaterThan(0);
   expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
 });
 
@@ -1992,6 +2001,7 @@ test("a set a template builds names in settles by its rounds alone", TIMEOUT, as
   });
   expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
   // one member changes a round, so the rounds cost the ring; a worklist spends the set's square before it gives up
+  expect(report.counts.steps).toBeGreaterThan(0);
   expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
 });
 
