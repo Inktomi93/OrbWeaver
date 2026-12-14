@@ -11,7 +11,7 @@
 // `declared` patch can move it without touching `model`, and an unrelated `declared` edit moves nothing.
 
 import type { ConnectionView, DeclaredCapability, UserConnection } from "@orb/contracts/inference";
-import { mintConnectionLabel, providerDisplayLabel, withOwnRoutes } from "@orb/contracts/inference";
+import { providerDisplayLabel, withOwnRoutes } from "@orb/contracts/inference";
 import { isConstraintViolation } from "@orb/db/query";
 import type { ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { ConnectionNotFoundError } from "../contract/errors.ts";
@@ -30,6 +30,7 @@ import {
 } from "../persistence/connections.ts";
 import { requireBaseUrl, requireCredential, requireProvider } from "../substrate/admission.ts";
 import { tasksShownTo } from "../substrate/buddy-role.ts";
+import { mintConnectionLabel } from "../substrate/connection.ts";
 import { requireApi, requireCatalogModel, requireDeclaredRoutes, requireModelId, validatedPatch, withPickedRoutes } from "../substrate/connection-patch.ts";
 import { SPACE_PATCH_FIELDS, settleEmbedSpace, VECTOR_TASKS, vectorSpacesOf } from "../substrate/embed-space.ts";
 import type { createOwnerWriteQueue } from "../substrate/owner-queue.ts";

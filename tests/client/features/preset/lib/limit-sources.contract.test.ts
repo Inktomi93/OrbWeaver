@@ -11,12 +11,12 @@ import {
   outputLimitSource,
   PROTOCOL_DEFAULT_FEATURES,
   SETTABLE_WINDOW_FLOOR,
-  windowFloorRaises,
   windowForPreset,
   winnerOf,
 } from "@orb/contracts/inference";
 import { makeGenerationCapability, makeGenerationRead } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { windowFloorRaises } from "#client/features/preset/lib/reads.ts";
 
 const STATED_MAX = 32_768;
 const STATED_WINDOW = 200_000;

@@ -4,19 +4,11 @@
 // case builds its own request (as a buddy step or a side generation does, with no SHAPE behind it), sends it through the
 // real executor on a root whose provider edge is scripted, and reads the roles of the rows the provider received.
 import type { ChatApi, DeclaredCapability, GenerationCapability, RoleHandling, TranscriptChatApi, UserRoleHandling, Wire } from "@orb/contracts/inference";
-import {
-  BUILTIN_PROVIDERS,
-  CHAT_APIS,
-  CUSTOM_OPENAI_PROVIDER_ID,
-  carriesTranscript,
-  inlineSpeaker,
-  joinRoleText,
-  WARNING_CODE,
-  WIRE,
-} from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, CHAT_APIS, CUSTOM_OPENAI_PROVIDER_ID, carriesTranscript, joinRoleText, WARNING_CODE, WIRE } from "@orb/contracts/inference";
 import type { ChatEvent, ChatHistoryMessage } from "@orb/inference";
 import { reasoningPart, toChatRequest } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import { inlineSpeaker } from "@orb/kit/speaker-label";
 import { forEachNonEmpty, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { chatCapability, driveRouteTurn, modelForWire } from "../conformance/runtime.fixtures.ts";

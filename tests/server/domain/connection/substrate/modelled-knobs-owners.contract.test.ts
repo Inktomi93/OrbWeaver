@@ -2,8 +2,9 @@
 // A declared parameter is never an override, so a body key the planner or the route writes has an owner and the
 // parameter is refused on it: the antislop allow list, the envelope the extended samplers ride in, and the cache and
 // routing fields the route resolves. A key no one owns stays free.
-import { ANTISLOP_FIELDS, paramKeyOwner, ROUTE_BODY_KEY, SAMPLER_ENVELOPE_SPELLINGS, SAMPLER_ENVELOPES } from "@orb/contracts/inference";
+import { ANTISLOP_FIELDS, ROUTE_BODY_KEY, SAMPLER_ENVELOPE_SPELLINGS, SAMPLER_ENVELOPES } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { paramKeyOwner } from "#server/domain/connection/substrate/modelled-knobs.ts";
 
 const OWNED = [
   { what: "the antislop allow list", key: ANTISLOP_FIELDS.slopAllow },

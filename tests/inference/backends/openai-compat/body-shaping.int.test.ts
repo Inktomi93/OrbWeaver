@@ -9,7 +9,6 @@ import {
   DEFAULT_SLEEPING_KEY,
   declaredCapabilitySchema,
   EFFORT_SPELLING,
-  inlineSpeaker,
   isBeltOwnedBodyKey,
   OPENAI_PROVIDER_ID,
   OPENROUTER_PROVIDER_ID,
@@ -27,6 +26,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { JsonObject } from "@orb/kit/json";
 import { jsonObjectSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
+import { inlineSpeaker } from "@orb/kit/speaker-label";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";

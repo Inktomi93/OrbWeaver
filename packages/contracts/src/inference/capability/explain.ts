@@ -5,17 +5,10 @@
 
 import type { ModelId } from "@orb/kit/ids";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
-import { TOKEN_COUNT_MECHANISMS } from "@orb/kit/tokens";
-import { z } from "zod";
-import { modelIdSchema } from "../model-schema.ts";
 import type { RouteKey } from "../route-key.ts";
-import { routeKeySchema } from "../route-key.ts";
 import type { UnmeasuredCause } from "../tokenize.ts";
-import { UNMEASURED_CAUSES } from "../tokenize.ts";
 import type { Capability } from "./capability.ts";
-import { capabilitySchema } from "./capability.ts";
 import type { CapabilityFacts } from "./facts.ts";
-import { capabilityFactsSchema } from "./facts.ts";
 
 /** What `resolveExplain` (and the connection page's read-only block) hands back for the task the caller asked: the
  *  row's model, the same final capability a resolve returns, the route it was folded for (its api among the route's
@@ -32,12 +25,3 @@ export interface CapabilityExplanation {
   readonly route: RouteKey;
   readonly facts: CapabilityFacts;
 }
-
-export const capabilityExplanationSchema: z.ZodType<CapabilityExplanation> = z.strictObject({
-  model: modelIdSchema,
-  capability: capabilitySchema,
-  countMechanism: z.enum(TOKEN_COUNT_MECHANISMS),
-  unmeasured: z.array(z.enum(UNMEASURED_CAUSES)),
-  route: routeKeySchema,
-  facts: capabilityFactsSchema,
-});

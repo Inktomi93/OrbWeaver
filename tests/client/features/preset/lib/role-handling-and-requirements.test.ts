@@ -16,10 +16,10 @@ import {
   roleLevelFor,
   TURNS_FLOOR,
   turnsLevelFor,
-  userRoleHandlingOptions,
 } from "@orb/contracts/inference";
 import { makeCapability, makeGenerationCapability, makeGenerationRead } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { userRoleHandlingOptions } from "#client/features/preset/lib/reads.ts";
 
 const ESTIMATED_FLOOR = [{ keys: ["turns", "roleHandlingFloor"] }];
 

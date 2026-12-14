@@ -1,5 +1,6 @@
 import { ownFunderOf } from "@orb/contracts/identity";
-import { embedDtypeOf, embedSpaceOf } from "@orb/contracts/inference";
+import { embedDtypeOf } from "@orb/contracts/inference";
+import { embedSpaceOf } from "@orb/kit/ids";
 import type { AdminCardEmbedDeps } from "../contract/ops.ts";
 import type { AdminContext } from "../contract/service.ts";
 

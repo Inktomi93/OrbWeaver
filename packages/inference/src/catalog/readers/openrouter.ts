@@ -13,10 +13,8 @@
 import type { ChatApi, ModelCatalogEntry, ModelKind, PriceWeekday, ProviderDef, TokenPricing } from "@orb/contracts/inference";
 import {
   coherentApis,
-  DEFAULT_MODEL_KIND,
   OPENROUTER_PROVIDER_ID,
   PRICE_WEEKDAYS,
-  parseModalities,
   providerTasks,
   requireBuiltinProvider,
   serverFeaturesOf,
@@ -28,6 +26,7 @@ import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
 import { deadlineSignal, fetchJson, MODELS_PATH, NO_PROVIDER_SECRETS, SERVER_READ_TIMEOUT_MS, TRAILING_SLASH_RE } from "#backends/http";
 import { decodeRows, listEnvelopeOf, reportSkipped } from "#backends/wire";
+import { parseModalities } from "#capability";
 import type { ScrubbedText } from "#contract";
 import { ownText } from "#contract";
 import { plausiblePerMillion } from "#src/catalog/endpoint-hosted.ts";
@@ -49,6 +48,7 @@ import {
 } from "#src/catalog/rows.ts";
 import type { CatalogDial } from "#src/contract/catalog-dial.ts";
 import type { MirrorFetch } from "#src/contract/runtime.ts";
+import { DEFAULT_MODEL_KIND } from "../kinds.ts";
 
 const rowSchema = z.looseObject({
   id: z.string(),

@@ -1233,6 +1233,23 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/primitives/plugin-host/registrations.ts":
     "PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX: the constant its suites assert, read from this home because no door forwards it",
   "packages/server/src/primitives/storage/import.ts": "STAGED_MANIFEST_FILE: the constant its suites assert, read from this home because no door forwards it",
+  "packages/inference/src/plan/features.ts": "ECHO_SPELLINGS: the constant its suites assert, read from this home because no door forwards it",
+  "packages/inference/src/plan/override.ts": "declaredParamValueOf: the function its suites assert, read from this home because no door forwards it",
+  "packages/inference/src/plan/providers.ts": "builtinImageBaseUrl: the function its suites assert, read from this home because no door forwards it",
+  "packages/inference/src/plan/server-fact.ts": "refusedFieldFact: the function its suites assert, read from this home because no door forwards it",
+  "packages/inference/src/plan/wire-limits.ts":
+    "describeWireSchemaViolation and effectiveStructuredLimits: the functions its suites assert, read from this home because no door forwards them",
+  "packages/server/src/domain/chat/substrate/usage.ts": "costUsageOf: the function its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/connection/substrate/connection.ts":
+    "mintConnectionLabel: the function its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/connection/substrate/modelled-knobs.ts":
+    "paramKeyOwner: the function its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/connection/substrate/override.ts":
+    "hostedServerParamsText: the function its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/connection/substrate/server-fact.ts":
+    "withServerFix: the function its suites assert, read from this home because no door forwards it",
+  "packages/server/src/domain/embeddings/substrate/embed-space-facts.ts":
+    "spaceMoveOf: the function its suites assert, read from this home because no door forwards it",
 } as const satisfies Readonly<Record<string, string>>;
 const TEST_CONSTANT_HOME_PATHS = [exactPathPattern(Object.keys(TEST_CONSTANT_HOMES))];
 // The suites that import a production constant or verb from another module's door (Spine-Testing §9 imports constants
@@ -1511,6 +1528,9 @@ const SERVER_TEST_REACHES = {
   },
   "tests/server/transport/trpc/stream/regex-not-applied-host-warning.int.test.ts": {
     "domain/chat": "REGEX_NOT_APPLIED_NAMED_MAX: the constant the case asserts",
+  },
+  "tests/server/primitives/inference/token-pricing.contract.test.ts": {
+    "domain/chat": "costUsageOf: the function the case asserts",
   },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
 
@@ -2103,6 +2123,22 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/roster-preset/surfaces/platform-member-save.suite.ct.tsx": {
     "packages/client/src/features/roster-preset/lib/presets.ts":
       "rulePresetKnobBagToInputs: the function the case asserts, which no client door forwards because only its own module reads it",
+  },
+  "tests/client/features/credentials/components/embed-window-notice.ct.tsx": {
+    "packages/client/src/lib/embedding.ts":
+      "SMALL_EMBED_WINDOW_TOKENS: the constant the case asserts, which no client door forwards because only its own module reads it",
+  },
+  "tests/client/features/preset/lib/limit-sources.contract.test.ts": {
+    "packages/client/src/features/preset/lib/reads.ts":
+      "windowFloorRaises: the function the case asserts, which no client door forwards because only its own module reads it",
+  },
+  "tests/client/features/preset/lib/role-handling-and-requirements.test.ts": {
+    "packages/client/src/features/preset/lib/reads.ts":
+      "userRoleHandlingOptions: the function the case asserts, which no client door forwards because only its own module reads it",
+  },
+  "tests/client/lib/embed-window-notice.dom.test.ts": {
+    "packages/client/src/lib/embedding.ts":
+      "SMALL_EMBED_WINDOW_TOKENS: the constant the case asserts, which no client door forwards because only its own module reads it",
   },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, string>>>>;
 

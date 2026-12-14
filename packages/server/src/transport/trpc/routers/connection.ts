@@ -9,17 +9,13 @@
 // they keep the CSRF gate tRPC applies to mutations. Do NOT demote to `.query()`.
 
 import {
-  adminProviderCreateSchema,
   adminProviderPatchSchema,
-  adminProviderViewSchema,
   bindingActorSchema,
   bindingViewSchema,
-  capabilityExplanationSchema,
   capabilityTargetSchema,
   catalogRefreshOutcomeSchema,
   connectionBindingSchema,
   connectionFieldsSchema,
-  connectionRefSchema,
   connectionViewSchema,
   declaredCapabilitySchema,
   embedSpaceChangePreviewSchema,
@@ -31,8 +27,6 @@ import {
   resolvedConnectionViewSchema,
   routableTaskSchema,
   serverFactFixSchema,
-  TOKENIZE_WORD_CHARS_MAX,
-  TOKENIZE_WORDS_MAX,
   taskSchema,
   tokenizeResultSchema,
 } from "@orb/contracts/inference";
@@ -42,6 +36,14 @@ import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
 import { connectionCapabilityViewSchema } from "#domain/connection";
 import { credentialHealthSchema } from "#domain/credentials";
+import {
+  adminProviderCreateSchema,
+  adminProviderViewSchema,
+  capabilityExplanationSchema,
+  connectionRefSchema,
+  TOKENIZE_WORD_CHARS_MAX,
+  TOKENIZE_WORDS_MAX,
+} from "#primitives/inference";
 import { adminProcedure, authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const connectionId = connectionRefSchema.shape.connectionId;

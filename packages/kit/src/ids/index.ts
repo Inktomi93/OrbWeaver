@@ -485,3 +485,33 @@ const RULE_SCOPE_LABELS = { room: "This chat", everyChat: "Every chat" } as cons
 export function ruleScopeLabel(chatId: ChatId | null): string {
   return chatId === null ? RULE_SCOPE_LABELS.everyChat : RULE_SCOPE_LABELS.room;
 }
+
+/** The vector-space identity of an embedding, `<model>` or `<model>@<dtype>`: the one derivation of the space tag every
+ *  vector row is keyed on, every retrieval scan filters on, and a generation's identity is minted from.
+ *
+ *  @remarks Both sides must spell it identically. The backend stamps the tag on its `EmbedResult.model` and the read side
+ *  derives it from the owner's resolved connection; two private copies of `${model}@${dtype}` drift without an error on
+ *  any path: the write stamps one tag and the read derives another, so search answers empty forever and an old-space
+ *  purge reclaims the live rows. The dtype rides inside the tag because a re-quantised encoder produces different
+ *  vectors, so a flip must re-index through the model-change machinery. `@` cannot occur in a HuggingFace repo id, so
+ *  the tag never collides with a real model id. */
+export function embedSpaceOf(model: ModelId, dtype: string | undefined): string {
+  return dtype === undefined ? model : `${model}@${dtype}`;
+}
+
+// huggingface_hub's repo-id rule with the owner segment required: each segment starts and ends with a word
+// character, so no segment is empty, `.` or `..`, and no id is absolute, drive-lettered or a URL.
+const HUB_MODEL_ID = /^\w(?:[\w.-]*\w)?\/\w(?:[\w.-]{0,94}\w)?$/;
+
+/**
+ * Whether a model id is a Hugging Face Hub repo id (`owner/repo`), the only shape the in-process loader may see.
+ *
+ * @remarks
+ * SECURITY: transformers.js resolves every other id as a filesystem path: it reads `<id>/config.json` beside its
+ * file cache (a `../` id escapes that directory) and, with local models on, relative to the process. The rest of
+ * the rule matches the library's own `isValidHfModelId`, so every id admitted here is one the library treats as a
+ * Hub repo rather than a path. Do not loosen it to admit a bare `repo` or a path for a local model.
+ */
+export function isHubModelId(id: LookupText<ModelId>): boolean {
+  return HUB_MODEL_ID.test(id) && !id.includes("..") && !id.includes("--") && !id.endsWith(".git") && !id.endsWith(".ipynb");
+}

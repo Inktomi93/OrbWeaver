@@ -9,7 +9,7 @@
 
 import type { AdjustedKnob } from "@orb/contracts/chat";
 import type { GenerationCapability, GenerationRead, Range, SamplerKnob, SamplerStage, SamplingRangeKnob, Verbosity } from "@orb/contracts/inference";
-import { completeSamplerOrder, outputCeilingOf, SAMPLER_KNOB_STAGES, SAMPLER_MEANINGS, SAMPLING_RANGE_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
+import { completeSamplerOrder, outputCeilingOf, SAMPLER_MEANINGS, SAMPLING_RANGE_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ScrubbedWarning } from "#contract";
 import { ownText } from "#contract";
@@ -17,6 +17,7 @@ import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { ResolveChatOptions } from "../contract/chat-posture.ts";
 import { postureOfRequest } from "../contract/chat-posture.ts";
 import type { ResolvedChatKnobs, ResolvedReasoning, ResolvedSampling } from "../contract/resolve.ts";
+import { SAMPLER_KNOB_STAGES } from "./generation.ts";
 import type { OutputSizing } from "./reasoning.ts";
 import {
   budgetForEffort,

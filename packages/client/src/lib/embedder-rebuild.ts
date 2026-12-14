@@ -2,11 +2,12 @@
 // search index, and the vector role row's rebuild line after. Pure and barrel-free, because node-side CT specs import it.
 
 import type { Capability, EmbedSpaceChangePreview, EmbedTargetRefusal, RoutableTask } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, SMALL_EMBED_WINDOW_TOKENS } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { WorkloadKind, WorkloadStatus } from "@orb/contracts/workloads";
 import { ACTIVE_WORKLOAD_STATUSES, EMBEDDER_REBUILD_KINDS } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
 import { groupThousands, sentenceCase } from "@orb/kit/strings";
+import { SMALL_EMBED_WINDOW_TOKENS } from "./embedding.ts";
 import { grouped } from "./fact-format.ts";
 import type { NotifyNotice } from "./notify.ts";
 import { trpcErrorDetailFlag, trpcErrorDetailNumber, trpcErrorReason } from "./trpc-error-reason.ts";

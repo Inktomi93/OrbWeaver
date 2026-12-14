@@ -7,8 +7,9 @@
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { admitFunder } from "@orb/contracts/identity";
-import { embedDtypeOf, embedSpaceOf } from "@orb/contracts/inference";
+import { embedDtypeOf } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
+import { embedSpaceOf } from "@orb/kit/ids";
 import { isUnresolvableBinding, storedGenerationServes, vectorSpaceFingerprint } from "#primitives/embedding-generation";
 import type { EmbeddingConnectionSnapshot, EmbeddingsContext, EmbeddingsService, StaleGenerations } from "../contract/service.ts";
 import { adoptNarrowedFingerprint } from "../persistence/generation.ts";

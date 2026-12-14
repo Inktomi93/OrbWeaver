@@ -2,8 +2,9 @@
 // The grammar ceilings a model's capability states: each vendor's published table, the row shape that carries
 // every ceiling the plan enforces, and the field-by-field merge of a row's own ceilings over its vendor's table.
 import type { WireSchemaLimits } from "@orb/contracts/inference";
-import { effectiveStructuredLimits, generationCapabilitySchema, WIRE_SUBSETS } from "@orb/contracts/inference";
+import { generationCapabilitySchema, WIRE_SUBSETS } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { effectiveStructuredLimits } from "#inference/plan/wire-limits.ts";
 
 // platform.claude.com/docs/en/build-with-claude/structured-outputs, "Schema complexity limits": 20 strict tools per
 // request, 24 optional parameters and 16 union-typed parameters across every strict schema.

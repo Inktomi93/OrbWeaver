@@ -49,7 +49,6 @@ import {
   tokenProvenanceSchema,
   varOpSchema,
 } from "@orb/contracts/chat";
-import { storedGenerationUsageSchema } from "@orb/contracts/inference";
 import type { PortableParse } from "@orb/contracts/portability";
 import { CHAT_BUNDLE_SCHEMA_KIND } from "@orb/contracts/portability";
 import { userMacroValuesSchema } from "@orb/contracts/preset";
@@ -67,6 +66,7 @@ import { rpgGameConfigSchema, rpgJournalTypeSchema, rpgRecordedToolCallSchema, r
 import type { MessageKind } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
 import { z } from "zod";
+import { storedGenerationUsageSchema } from "#primitives/inference";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
 import { rpgCheckpointTriggerSchema, rpgGameModeSchema, rpgGameStatusSchema } from "./bundle-enums.ts";
 

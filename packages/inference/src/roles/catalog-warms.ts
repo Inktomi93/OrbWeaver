@@ -4,11 +4,12 @@
 // so no one caller's abort ends it and no warm callback here can dial on that cancel.
 
 import type { AgentSdkModel, CatalogSource, ModelCatalogEntry, ModelKind, ProviderDef, UserConnection } from "@orb/contracts/inference";
-import { catalogSourceOf, OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
+import { OPENROUTER_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "#backends/http";
 import { modelsDialOf, scrubbedReason } from "#backends/wire";
 import {
+  catalogSourceOf,
   detectServer,
   fetchAnthropicModels,
   fetchEndpointModels,

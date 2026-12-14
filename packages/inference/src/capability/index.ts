@@ -10,6 +10,8 @@ export {
   routeToolChoice,
   suggestedTurns,
 } from "./floor.ts";
+export { parseModalities } from "./modalities.ts";
+export { acceptsAssistantPrefill } from "./reads.ts";
 export type { CapabilityRecord, Restatement } from "./record.ts";
 export { restate, valuesOf, winnerAt } from "./record.ts";
 export { advertisedFromAgentSdk, agentSdkRowFor } from "./sources/advertised/agent-sdk.ts";

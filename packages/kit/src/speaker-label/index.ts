@@ -405,3 +405,9 @@ export function cleanPerSpeakerReply(content: string, speakerName: string, other
   const deInlined = stripInlineSpeakerLabel(deLeaded, speakerName);
   return truncateAtForeignLabel(deInlined, otherNames);
 }
+
+/** A speaker's line with the name inlined ahead of the text. A merging level carries names this way, because a name
+ *  field would keep two speakers' adjacent rows apart and send the same-role pair the floor forbids. */
+export function inlineSpeaker(name: string, text: string): string {
+  return `${name}: ${text}`;
+}

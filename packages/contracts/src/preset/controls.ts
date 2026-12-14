@@ -305,18 +305,6 @@ export function controlApplies(capability: GenerationCapability, field: PresetCo
   return !isCapabilityField(field) || statesKnob(capability, field);
 }
 
-/** What carries this control on a route: a sampler rides the sampling axis, the Reasoning switch the reasoning axis, and
- *  every other model control names its own carrier in the registry. */
-export function carrierOf(knob: CapabilityKnob): ControlCarrier {
-  if (knob === REASONING_SWITCH) {
-    return "reasoning";
-  }
-  if (isSamplerKnob(knob)) {
-    return "sampling";
-  }
-  return PRESET_CONTROLS[knob].carriedBy;
-}
-
 /** Is this control a sampler, whose carriage on a route is the sampling plan's for that knob? */
 export function isSamplerControl(knob: CapabilityKnob): knob is SamplerKnob {
   return knob !== REASONING_SWITCH && isSamplerKnob(knob);

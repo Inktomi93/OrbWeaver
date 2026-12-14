@@ -7,7 +7,6 @@
 import type { GenerationUsage, GenerationUsageLeg, RouteKey, TokenPricing, Wire } from "@orb/contracts/inference";
 import {
   costDetailsSchema,
-  costUsageOf,
   estimatedCostOf,
   generationUsageLegSchema,
   isNotionalLeg,
@@ -15,13 +14,14 @@ import {
   projectGenerationUsage,
   ratesFor,
   routeKeySchema,
-  storedGenerationUsageSchema,
   tokenPricingSchema,
   unpricedCost,
   WIRE,
 } from "@orb/contracts/inference";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { costUsageOf } from "#server/domain/chat/substrate/usage.ts";
+import { storedGenerationUsageSchema } from "#server/primitives/inference/index.ts";
 
 const FLAT: TokenPricing = { inputPerMTok: 1, outputPerMTok: 4, cacheReadPerMTok: 0.1 };
 const STEPPED: TokenPricing = {

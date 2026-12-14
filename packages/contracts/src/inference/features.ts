@@ -17,7 +17,7 @@ import { brandedId } from "@orb/kit/ids";
 import type { MemberMap } from "@orb/kit/strings";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
-import type { GenerationCapability, SamplerKnob, SamplerStage } from "./capability/generation.ts";
+import type { SamplerKnob, SamplerStage } from "./capability/generation.ts";
 import { SAMPLER_KNOBS } from "./capability/generation.ts";
 import { tokenPricingSchema } from "./pricing.ts";
 import { WIRE_SCHEMA_MODES } from "./wire-subset.ts";
@@ -289,18 +289,6 @@ export const TOOL_CHOICE_FORM_FLAGS = {
   none: z.boolean(),
 } as const satisfies { readonly [Form in ToolChoiceForm]: z.ZodBoolean };
 
-/** The `capability.tools` cell that states each form refused (`false`). Total over {@link TOOL_CHOICE_FORMS}, so a form
- *  added to the tuple fails `tsc` here until it names its cell. */
-export const TOOL_CHOICE_CELLS = { required: "requiredChoice", named: "namedChoice", none: "noneChoice" } as const satisfies {
-  readonly [Form in ToolChoiceForm]: keyof NonNullable<GenerationCapability["tools"]>;
-};
-
-/** The tools cells that state each form `refuses` answers true for refused (`false`). One walk of the forms for every reader
- *  that turns a refusal test into capability cells. */
-export function refusedToolCells(refuses: (form: ToolChoiceForm) => boolean): Partial<Record<(typeof TOOL_CHOICE_CELLS)[ToolChoiceForm], false>> {
-  return Object.fromEntries(TOOL_CHOICE_FORMS.filter(refuses).map((form) => [TOOL_CHOICE_CELLS[form], false]));
-}
-
 /** What of the Messages API's reasoning fields a route hands its model: `budget` = an enabled `thinking` block's
  *  `budget_tokens`, `off` = a disabled block turns thinking off, `effort` = `output_config.effort`. A server that
  *  converts the request to its own chat body may drop any of them. */
@@ -430,12 +418,6 @@ export interface EchoSpelling {
   readonly answer: readonly [string, ...string[]];
 }
 
-/** Each echo's spelling. The wire capture reads a row and never a vendor's field name. */
-export const ECHO_SPELLINGS: Readonly<Record<UpstreamEcho, EchoSpelling>> = {
-  // The request field, and the same path on the stream's first frame.
-  "openrouter-debug": { ask: ["debug", "echo_upstream_body"], answer: ["debug", "echo_upstream_body"] },
-};
-
 /** How a server takes a complete-response replay: `openrouter-headers` = OpenRouter's `X-OpenRouter-Cache` request
  *  headers and their status headers on the reply. */
 export const RESPONSE_REPLAYS = ["openrouter-headers"] as const;
@@ -489,13 +471,6 @@ export interface NativeChatDef {
   /** The route takes the server's own thinking switch (`think`), a level or an on/off. */
   readonly takesThink: boolean;
 }
-
-/** What each native chat route does that the `/v1` route does not. The transport that speaks it is
- *  `NATIVE_CHAT_TRANSPORTS` in `packages/inference/src/backends/openai-compat/model.ts`. */
-export const NATIVE_CHAT_DEFS: Readonly<Record<NativeChatApi, NativeChatDef>> = {
-  ollama: { sendsWindow: true, takesThink: true },
-  none: { sendsWindow: false, takesThink: false },
-};
 
 /** The `/responses` route's reasoning-stream spelling. `summary` (absent ⇒ this) = the OpenAI summary events
  *  the SDK folds into reasoning parts; `text` = raw `response.reasoning_text.delta` frames, which the SDK's

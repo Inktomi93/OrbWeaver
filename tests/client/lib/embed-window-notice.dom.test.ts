@@ -2,9 +2,10 @@
 // come from their one contracts home, so a moved threshold moves these cases with it.
 import { embedWindowNotice } from "@orb/client/lib";
 import type { Capability } from "@orb/contracts/inference";
-import { CARD_EMBED_WINDOW_TOKENS, EMBEDDING_FLOOR, GENERATION_FLOOR, LOCAL_TEXT_ENCODING, SMALL_EMBED_WINDOW_TOKENS } from "@orb/contracts/inference";
+import { CARD_EMBED_WINDOW_TOKENS, EMBEDDING_FLOOR, GENERATION_FLOOR, LOCAL_TEXT_ENCODING } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
 import { expect, test } from "@orb/testkit/node";
+import { SMALL_EMBED_WINDOW_TOKENS } from "#client/lib/embedding.ts";
 
 function embedderWithWindow(maxInputTokens: number, local = false): Capability {
   return { kind: "embedding", embedding: { ...EMBEDDING_FLOOR, maxInputTokens, ...(local ? { localTextEncoding: LOCAL_TEXT_ENCODING } : {}) } };

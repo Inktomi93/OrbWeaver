@@ -72,7 +72,7 @@ import { responseCacheSettingsSchema } from "./response-cache.ts";
 
 export * from "./carriage.ts";
 export type { CapabilityKnob } from "./controls.ts";
-export { carrierOf, isSamplerControl, statesKnob } from "./controls.ts";
+export { isSamplerControl, statesKnob } from "./controls.ts";
 export {
   PRESET_GREETING_TRANSFORM_PROSE_SLOTS,
   PRESET_PROSE_SLOTS,
@@ -793,48 +793,6 @@ export type ResolvePresetPreviewOp<Signal> = (
 // takes and the preset keeps its value, so `statedOnRoutes` removes the value where a generation forms its params, and
 // no reader downstream ever sees it: no body field, no clamp, no warning, no recorded param.
 
-// The Reasoning switch stores its off as `effort: "none"`; every other effort value is the level select.
-const EFFORT_OFF = "none";
-
-/** Every preset setting `UserIntent` holds, the `advanced` group's fields flattened. */
-type IntentField = Exclude<keyof UserIntent, "advanced"> | keyof NonNullable<UserIntent["advanced"]>;
-
-// The registry as `statedOnRoutes` reads it, checked against `UserIntent`: an entry for a field the intent does not have
-// is typed `never` here, so a stale entry of any kind fails `tsc`.
-const INTENT_CONTROLS = PRESET_CONTROLS satisfies Readonly<Record<Exclude<PresetControlField, IntentField>, never>>;
-
-// Every key of `source` must be a registry field: an intent field with no `PRESET_CONTROLS` entry is typed `never`
-// here, so `statedOnRoutes` fails `tsc` until the field is registered.
-function statedFields<T extends object>(
-  source: T & Readonly<Record<Exclude<keyof T, PresetControlField>, never>>,
-  capabilities: readonly GenerationCapability[],
-): Partial<T> {
-  const kept: Partial<T> = {};
-  // `Object.keys` is typed `string[]`; the keys of `source` are exactly its control fields (the `stripUndefined` posture).
-  for (const key of Object.keys(source) as (keyof T & PresetControlField)[]) {
-    if (capabilities.some((capability) => controlApplies(capability, key))) {
-      kept[key] = source[key];
-    }
-  }
-  return kept;
-}
-
-/** The params a turn on a connection runs with, given each offered route's model: `intent` minus every value no route's
- *  model takes. A value some route takes rides the turn, so the selector can send it to that route, and the route it is
- *  sent on drops what its own model does not take, with that drop's warning. The stored preset is untouched, so a model
- *  that takes the control uses the value again. */
-export function statedOnRoutes(intent: UserIntent, capabilities: readonly [GenerationCapability, ...GenerationCapability[]]): UserIntent {
-  const { effort, advanced, ...rest } = intent;
-  const stated: UserIntent = statedFields(rest, capabilities);
-  const effortStated = effort === EFFORT_OFF ? INTENT_CONTROLS.effort.off : INTENT_CONTROLS.effort.states;
-  const statedAdvanced = advanced === undefined ? undefined : statedFields(advanced, capabilities);
-  return {
-    ...stated,
-    ...(effort !== undefined && capabilities.some(effortStated) ? { effort } : {}),
-    ...(statedAdvanced === undefined || Object.keys(statedAdvanced).length === 0 ? {} : { advanced: statedAdvanced }),
-  };
-}
-
 /** Folds the EFFECTIVE generation params at the ONE seam — the value every resolver and fit-budget reads: the preset's
  *  `params`, with the host's custom stops joined onto its stop set, Set-deduped. With no custom stops the preset's
  *  params are returned BY REFERENCE. Chat's turn pipeline and the buddy's build step both fold here. */
@@ -850,13 +808,6 @@ export function foldGenerationParams(base: UserIntent, extras: readonly string[]
  *  two can't diverge. Unset ⇒ the shared response-length default (NOT the model's output cap). */
 export function materializeOutputReserve(maxOutputTokens: number | undefined): number {
   return maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
-}
-
-/** Pins the effective output length to a concrete number: an explicit `maxOutputTokens` (preset/per-turn, clamped later
- *  against the model's `output.maxTokens` at `resolveChat`) passes through; unset resolves to {@link
- *  materializeOutputReserve}. Returned BY REFERENCE when already set (byte-identical intent). */
-export function materializeMaxOutput(intent: UserIntent): UserIntent {
-  return intent.maxOutputTokens !== undefined ? intent : { ...intent, maxOutputTokens: materializeOutputReserve(intent.maxOutputTokens) };
 }
 
 // What a non-chat model role takes from its preset (D304): the registry's `role`-scoped fields plus its inline reasoning
@@ -881,21 +832,6 @@ export type ResolveChatRolePresetParams = (userId: UserId) => Promise<UserIntent
 
 /** A user's preset prompt config by id, or `null` when the preset is absent. */
 export type ReadOptionalPresetConfig = (userId: UserId, id: PresetId) => Promise<PromptConfig | null>;
-
-const XML_OPEN_TAG_RE = /^<(?<name>[A-Za-z][\w:-]*)>$/u;
-
-/** A tag pair as the stream splitter carries it: trimmed (an imported pair wraps the tags in newlines), and
- *  only when it is an XML-shaped `<x>`/`</x>`. `undefined` for any other pair, which would split nothing. The same
- *  shape rule as the openai-compat splitter (`think-tags.ts`). */
-export function splittableTagPair(pair: ReasoningTagPair | undefined): ReasoningTagPair | undefined {
-  if (pair === undefined) {
-    return;
-  }
-  const prefix = pair.prefix.trim();
-  const suffix = pair.suffix.trim();
-  const name = XML_OPEN_TAG_RE.exec(prefix)?.groups?.["name"];
-  return name !== undefined && suffix === `</${name}>` ? { prefix, suffix } : undefined;
-}
 
 /** Project a preset's `params` to the fields a non-chat role takes, keeping a tag pair already carried. Absent
  *  fields stay absent. */
@@ -4489,5 +4425,49 @@ export function buildPresetFile(name: string, config: PromptConfig, regexScripts
     name,
     config,
     ...(regexScripts === undefined ? {} : { regexScripts }),
+  };
+}
+export type { ControlCarrier } from "./controls.ts";
+export { isSamplerKnob, PRESET_CONTROLS, REASONING_SWITCH } from "./controls.ts";
+
+// The Reasoning switch stores its off as `effort: "none"`; every other effort value is the level select.
+const EFFORT_OFF = "none";
+
+/** Every preset setting `UserIntent` holds, the `advanced` group's fields flattened. */
+type IntentField = Exclude<keyof UserIntent, "advanced"> | keyof NonNullable<UserIntent["advanced"]>;
+
+// The registry as `statedOnRoutes` reads it, checked against `UserIntent`: an entry for a field the intent does not have
+// is typed `never` here, so a stale entry of any kind fails `tsc`.
+const INTENT_CONTROLS = PRESET_CONTROLS satisfies Readonly<Record<Exclude<PresetControlField, IntentField>, never>>;
+
+// Every key of `source` must be a registry field: an intent field with no `PRESET_CONTROLS` entry is typed `never`
+// here, so `statedOnRoutes` fails `tsc` until the field is registered.
+function statedFields<T extends object>(
+  source: T & Readonly<Record<Exclude<keyof T, PresetControlField>, never>>,
+  capabilities: readonly GenerationCapability[],
+): Partial<T> {
+  const kept: Partial<T> = {};
+  // `Object.keys` is typed `string[]`; the keys of `source` are exactly its control fields (the `stripUndefined` posture).
+  for (const key of Object.keys(source) as (keyof T & PresetControlField)[]) {
+    if (capabilities.some((capability) => controlApplies(capability, key))) {
+      kept[key] = source[key];
+    }
+  }
+  return kept;
+}
+
+/** The params a turn on a connection runs with, given each offered route's model: `intent` minus every value no route's
+ *  model takes. A value some route takes rides the turn, so the selector can send it to that route, and the route it is
+ *  sent on drops what its own model does not take, with that drop's warning. The stored preset is untouched, so a model
+ *  that takes the control uses the value again. */
+export function statedOnRoutes(intent: UserIntent, capabilities: readonly [GenerationCapability, ...GenerationCapability[]]): UserIntent {
+  const { effort, advanced, ...rest } = intent;
+  const stated: UserIntent = statedFields(rest, capabilities);
+  const effortStated = effort === EFFORT_OFF ? INTENT_CONTROLS.effort.off : INTENT_CONTROLS.effort.states;
+  const statedAdvanced = advanced === undefined ? undefined : statedFields(advanced, capabilities);
+  return {
+    ...stated,
+    ...(effort !== undefined && capabilities.some(effortStated) ? { effort } : {}),
+    ...(statedAdvanced === undefined || Object.keys(statedAdvanced).length === 0 ? {} : { advanced: statedAdvanced }),
   };
 }

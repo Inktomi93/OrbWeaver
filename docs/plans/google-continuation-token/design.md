@@ -221,7 +221,7 @@ the existing past-cap fact plus the existing call counter.
 | Layer | Files | What changes |
 | - | - | - |
 | Contracts, capability | `packages/contracts/src/inference/capability/generation.ts` | one turn cell, `turns.serverContinuation: boolean`, in the tuple, in the floor default |
-| Contracts, capability | `packages/contracts/src/inference/capability/reads.ts` | the one predicate, beside `acceptsAssistantPrefill` |
+| Inference, capability | `packages/inference/src/capability/reads.ts` | the one predicate, beside `acceptsAssistantPrefill` |
 | Contracts, data | `packages/inference/src/capability/sources/curated/google.ts` | the curated rows that carry the cell, dist pin as the cite |
 | Contracts, chat | `packages/contracts/src/chat/messages.ts` | the `provider: "google"` sidecar member |
 | Inference, contract | `packages/inference/src/contract/resolve.ts` | the continuation policy on `ResolvedChatKnobs` |

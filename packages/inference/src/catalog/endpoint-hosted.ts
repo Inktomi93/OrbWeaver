@@ -2,10 +2,11 @@
 // `packages/inference/src/catalog/readers/literouter.ts`, `packages/inference/src/catalog/readers/deepseek.ts`).
 
 import type { GenerationInputModality } from "@orb/contracts/inference";
-import { generationInputOf, parseModalities } from "@orb/contracts/inference";
+import { generationInputOf } from "@orb/contracts/inference";
 import { z } from "zod";
 import { authHeaders, openAiPath } from "#backends/http";
 import { decodeRows, listEnvelopeOf, reportSkipped } from "#backends/wire";
+import { parseModalities } from "#capability";
 import type { ScrubbedText } from "#contract";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
 import type { EndpointModel } from "../contract/runtime.ts";

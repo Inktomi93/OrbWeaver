@@ -4,8 +4,9 @@
 // @subject packages/contracts/src/inference/providers.ts
 
 import type { ChatApi, ProviderDefInput, SamplerKnob } from "@orb/contracts/inference";
-import { DIALECT, providerDefinitionKey, providerDefSchema, WIRE } from "@orb/contracts/inference";
+import { DIALECT, providerDefSchema, WIRE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { providerDefinitionKey } from "#server/primitives/inference/index.ts";
 
 function routedWith(samplerKeys: Partial<Record<SamplerKnob, string>>, apis: ChatApi[] = ["chat-completions", "responses"]): ProviderDefInput {
   return {

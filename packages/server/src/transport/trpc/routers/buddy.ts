@@ -24,7 +24,7 @@ import {
 } from "@orb/contracts/buddy";
 import { tokenProvenanceSchema, toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
-import { connectionDraftCheckSchema, modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
+import { modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
 import type { PluginBudgetUse, PluginOwnerBudgets } from "@orb/contracts/plugin";
 import { pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
 import { pageDirectionShape } from "@orb/contracts/rpc";
@@ -68,6 +68,7 @@ import {
   buddyTraceReadSchema,
 } from "#domain/buddy";
 import { pluginBundleReviewSchema } from "#domain/plugin";
+import { connectionDraftCheckSchema } from "#primitives/inference";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);

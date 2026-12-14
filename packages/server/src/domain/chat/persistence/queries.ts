@@ -49,7 +49,7 @@ import {
 import type { ParticipantRoleState } from "@orb/contracts/identity";
 import { HOST_ROLES } from "@orb/contracts/identity";
 import type { NormalizedFinishReason } from "@orb/contracts/inference";
-import { costDetailsSchema, costUsageOf, tokenDetailsSchema, unpricedReasonOf } from "@orb/contracts/inference";
+import { costDetailsSchema, tokenDetailsSchema, unpricedReasonOf } from "@orb/contracts/inference";
 import type { UserMacroValues } from "@orb/contracts/preset";
 import { userIntentSchema, userMacroValuesSchema } from "@orb/contracts/preset";
 import type { Db } from "@orb/db";
@@ -75,6 +75,7 @@ import { historyFloorFollowsJoin } from "../substrate/auth/index.ts";
 import { continuationToolsAreUndone, signaturesForContent } from "../substrate/content-signatures.ts";
 import { modalitySplitOf, standaloneVariableDeltasSchema, variantWordCutsOf } from "../substrate/messages.ts";
 import { NO_HANDOFF_OFFER } from "../substrate/roster.ts";
+import { costUsageOf } from "../substrate/usage.ts";
 
 const LIMIT_ONE = 1;
 

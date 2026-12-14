@@ -2,9 +2,10 @@
 // wire carried it, and a reader for the text a message carries in any wire's spelling. The history is the shape two
 // players back to back make: two adjacent user rows from different speakers, a note a preset injected one row above
 // the end (depth 1), and the user's turn after it.
-import { inlineSpeaker } from "@orb/contracts/inference";
+
 import type { ChatHistoryMessage } from "@orb/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import { inlineSpeaker } from "@orb/kit/speaker-label";
 
 export const ALICE = "Alice";
 export const BOB = "Bob";

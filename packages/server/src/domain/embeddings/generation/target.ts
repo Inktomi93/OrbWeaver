@@ -5,16 +5,25 @@
 
 import type { EmbeddingTask } from "@orb/contracts/embeddings";
 import { INITIAL_TARGET_EPOCH } from "@orb/contracts/embeddings";
-import { embedDimsOf, embedDtypeOf, embedSpaceOf, spaceMoveOf } from "@orb/contracts/inference";
+import { embedDtypeOf } from "@orb/contracts/inference";
 import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { AdmittedFunder, EmbedGenerationId, UserId } from "@orb/kit/ids";
+import { embedSpaceOf } from "@orb/kit/ids";
 import { nonBlankLiteral } from "@orb/kit/strings";
-import { connectionFingerprint, generationIdOf, spaceFactsRecordOf, storedGenerationServes, vectorSpaceFingerprint } from "#primitives/embedding-generation";
+import {
+  connectionFingerprint,
+  embedDimsOf,
+  generationIdOf,
+  spaceFactsRecordOf,
+  storedGenerationServes,
+  vectorSpaceFingerprint,
+} from "#primitives/embedding-generation";
 import { SpaceMismatchError } from "../contract/errors.ts";
 import type { EmbeddingConnectionSnapshot, EmbeddingGenerationOps, EmbeddingsContext, PendingTargetMove, PinnedGeneration } from "../contract/service.ts";
 import type { StoredTarget } from "../persistence/generation.ts";
 import { adoptNarrowedFingerprint, insertInitialTarget, readTarget, upsertGeneration } from "../persistence/generation.ts";
 import { markGenerationComplete, switchTargetGeneration } from "../persistence/space-state.ts";
+import { spaceMoveOf } from "../substrate/embed-space-facts.ts";
 import { resolveImageSpace } from "../substrate/task-model.ts";
 
 /** What the generation ops read off the context they are bound to. */

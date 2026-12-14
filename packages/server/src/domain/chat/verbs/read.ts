@@ -69,7 +69,7 @@ import {
 import { CRED_REVOKED_REASONS, REVOKED_KEY_CAUSES } from "@orb/contracts/credentials";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
 import type { FactSource, GenerationRead, UnavailableCause } from "@orb/contracts/inference";
-import { isWindowGuessed, maxInputTokensOf, outputCeilingOf, reasoningReplayOf, roleLevelFor, turnsLevelFor, windowSourceOf } from "@orb/contracts/inference";
+import { maxInputTokensOf, outputCeilingOf, reasoningReplayOf, roleLevelFor, turnsLevelFor } from "@orb/contracts/inference";
 import type { GuidedActionKind, PromptConfig, TemplateDefId, UserIntent, UserMacroSpec } from "@orb/contracts/preset";
 import {
   DEFAULT_FORMAT_STRINGS,
@@ -96,6 +96,7 @@ import type { IanaTimeZone } from "@orb/kit/time";
 import type { TokenCountMechanism } from "@orb/kit/tokens";
 import { estimateTokens } from "@orb/kit/tokens";
 import { getLog } from "#foundation/observability";
+import { isWindowGuessed } from "#primitives/inference";
 import { captureParticipantRole } from "#primitives/role-data";
 import type { ChatAssemblyOps } from "../assembly/ops.ts";
 import type { MacroRenderEnv, TurnUserMacros } from "../contract/assembly-macros.ts";
@@ -176,6 +177,7 @@ import {
   seatsMultipleHumans,
 } from "../substrate/participants-humans.ts";
 import { createPromptHistoryMemos } from "../substrate/prompt-history-memo.ts";
+import { windowSourceOf } from "../substrate/reads.ts";
 import { drawsOnDisplay, regexAllowOf, resolveHostTierRegexEntries, resolveRegexTiers } from "../substrate/regex-tier.ts";
 import { createSingleFlight } from "../substrate/single-flight.ts";
 import { collectTeaching, resolveTeachingKnobs } from "../substrate/teaching.ts";

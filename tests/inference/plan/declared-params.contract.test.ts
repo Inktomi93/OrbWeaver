@@ -11,7 +11,6 @@ import {
   DEFAULT_SAMPLER_KEYS,
   declaredParamsSchema,
   declaredParamsWriteSchema,
-  declaredParamValueOf,
   declaredTwiceText,
   forbiddenBodyKeyText,
   MAX_PARAM_KEY_LENGTH,
@@ -24,6 +23,7 @@ import {
 } from "@orb/contracts/inference";
 import { FORBIDDEN_KEYS } from "@orb/kit/custom-parameters";
 import { expect, test } from "@orb/testkit/node";
+import { declaredParamValueOf } from "#inference/plan/override.ts";
 
 const REPETITION_PENALTY = "repetitionPenalty" satisfies SamplerKnob;
 const SLIDER = { type: "slider", key: "tail_free", label: "Tail free", min: 0, max: 1, default: 0.5 } as const;

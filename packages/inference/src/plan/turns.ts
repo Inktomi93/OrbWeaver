@@ -7,7 +7,6 @@
 
 import type { PrefillMode, ResolvedRouteFeatures, RouteOrigin, TurnTrait } from "@orb/contracts/inference";
 import {
-  acceptsAssistantPrefill,
   describeRoute,
   describeRouteOrigin,
   isBeltOwnedBodyKey,
@@ -18,6 +17,7 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
+import { acceptsAssistantPrefill } from "#capability";
 import type { ScrubbedWarning } from "#contract";
 import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { ReplayCensus } from "../contract/chat.ts";

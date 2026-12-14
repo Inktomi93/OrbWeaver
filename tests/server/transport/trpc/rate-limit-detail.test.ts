@@ -7,12 +7,13 @@
 
 import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
 import type { ServerFactFix } from "@orb/contracts/inference";
-import { IMAGE_REFUSAL_DETAIL_KEY, SERVER_FACT_DETAIL_KEYS, serverFactOf, UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
+import { IMAGE_REFUSAL_DETAIL_KEY, SERVER_FACT_DETAIL_KEYS, UNCOMPOSABLE_DETAIL_KEYS } from "@orb/contracts/inference";
 import { ownText, ProviderError } from "@orb/inference";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import { appRouter, classifyDomainError } from "@orb/server/transport/trpc";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { serverFactOf } from "#client/features/chat/lib/server-fact.ts";
 import { UNCOMPOSABLE_FAILURE_REASON } from "#contracts/chat/bus.ts";
 
 const RESETS_AT = 1_900_000_000_000;

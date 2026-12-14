@@ -12,7 +12,6 @@ import type { DeclaredCapability } from "@orb/contracts/inference";
 import {
   builtinProvider,
   CUSTOM_OPENAI_PROVIDER_ID,
-  inlineSpeaker,
   modelIdSchema,
   OPENAI_PROVIDER_ID,
   SHIPPED_PROMPT_CACHE,
@@ -26,6 +25,7 @@ import { isPlainObject } from "@orb/kit/guards";
 import type { ModelId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
 import { DEFAULT_PERSONA_NAME } from "@orb/kit/persona";
+import { inlineSpeaker } from "@orb/kit/speaker-label";
 import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";

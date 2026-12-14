@@ -78,15 +78,6 @@ export const REVOKED_KEY_CAUSES = {
 } as const satisfies Record<CredRevokedReason, UnavailableCause>;
 export type RevokedKeyCause = (typeof REVOKED_KEY_CAUSES)[CredRevokedReason];
 
-const credRevokedReasonSchema = z.enum(CRED_REVOKED_REASONS);
-
-/** The cause for a key revoked for `reason`. A stored reason this build cannot read, or none (a row that is not the
- *  caller's), names no cause it cannot prove: the row is `unavailable`. */
-export function revokedKeyCause(reason: string | null): RevokedKeyCause | "unavailable" {
-  const parsed = credRevokedReasonSchema.safeParse(reason);
-  return parsed.success ? REVOKED_KEY_CAUSES[parsed.data] : "unavailable";
-}
-
 /** The credential read-model the `credentials.list`/`credentials.add` procedures return. It never carries a
  *  secret column (`ciphertext`/`iv`/`tag`) or the plaintext key; `toCredentialView` in the credentials domain
  *  is its only producer. STRICT, and installed as those procedures' tRPC output parser: an extra key fails the

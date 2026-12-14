@@ -77,7 +77,7 @@
 
 import type { ProviderFailureReason } from "@orb/contracts/chat";
 import { PROVIDER_FAILURE_REASON_PREFIX, RATE_LIMIT_RESETS_AT_DETAIL_KEY } from "@orb/contracts/chat";
-import { imageRefusalDetail, serverFactDetail, uncomposableDetail } from "@orb/contracts/inference";
+import { imageRefusalDetail } from "@orb/contracts/inference";
 import type { ProviderErrorKind } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import { causeChain } from "@orb/kit/error-message";
@@ -94,6 +94,7 @@ import {
   DomainUnavailableError,
 } from "@orb/kit/errors";
 import { TRPCError } from "@trpc/server";
+import { serverFactDetail, uncomposableDetail } from "#primitives/inference";
 import { UNCLASSIFIED_FAULT_MESSAGE } from "./fault-copy.ts";
 
 /**

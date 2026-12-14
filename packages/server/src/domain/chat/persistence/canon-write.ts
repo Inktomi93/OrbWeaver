@@ -37,7 +37,7 @@ import {
   variantRunFactsOf,
 } from "@orb/contracts/chat";
 import type { CostDetails, NormalizedFinishReason, ProviderGenerationId, ProviderId, ResponseCache, TokenDetails } from "@orb/contracts/inference";
-import { costUsageOf, reasoningMarkOf, unpricedReasonOf } from "@orb/contracts/inference";
+import { unpricedReasonOf } from "@orb/contracts/inference";
 import type { IntentEffortLevel, UserIntent } from "@orb/contracts/preset";
 import type { Db } from "@orb/db";
 import { chatParticipants, chats, messageAssets, messages, messageVariants } from "@orb/db";
@@ -54,6 +54,7 @@ import { CHAT_OP_CODES, ChatOperationError } from "../contract/errors.ts";
 import type { DeliveredCue } from "../contract/results.ts";
 import { sameStandingRoles } from "../substrate/index.ts";
 import { modalitySplitOf, variantWordCutsOf } from "../substrate/messages.ts";
+import { costUsageOf, reasoningMarkOf } from "../substrate/usage.ts";
 import { loadMaxMessageSeq } from "./queries.ts";
 
 /** Only the known first required-parent write may become a stale-source domain refusal. */

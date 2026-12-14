@@ -2,8 +2,9 @@
 // The move report compares recorded facts, so one state spelled two ways must not read as a change: a route that names
 // the no-API sentinel and a generation that recorded no API are the same encoder, while a real API move is named.
 
-import { ENCODER_IDENTITY_NO_API, spaceMoveOf, spaceMoveSchema } from "@orb/contracts/inference";
+import { ENCODER_IDENTITY_NO_API, spaceMoveSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { spaceMoveOf } from "#server/domain/embeddings/substrate/embed-space-facts.ts";
 
 test("the no-API sentinel and an unrecorded API are one state, so neither reads as a change, while a real API move is named", () => {
   // A generation recorded the sentinel; one recorded nothing. Neither is a move.

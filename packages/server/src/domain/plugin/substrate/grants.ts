@@ -20,8 +20,8 @@
 // upgrade verb and any upgrade preview read it, so the two cannot disagree about what widens.
 
 import type { ProviderDef, ProviderId } from "@orb/contracts/inference";
-import { providerDefinitionKey } from "@orb/contracts/inference";
 import type { PluginCapability, PluginManifest, PluginReachWidening } from "@orb/contracts/plugin";
+import { providerDefinitionKey } from "#primitives/inference";
 import type { UnansweredReach } from "../contract/service.ts";
 
 /** The capabilities in `requested` that the manifest does NOT declare — a non-empty result is an invalid

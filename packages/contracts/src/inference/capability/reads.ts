@@ -27,23 +27,13 @@ import { generationLeavesOf, isGuessed, leafAt, SOURCE_ROLES, winnerOf } from ".
 import type {
   EstimableTurn,
   GenerationCapability,
-  ReasoningOffMode,
   ReasoningReplayMode,
   RoleHandling,
   SamplerStage,
   SystemRowPlacement,
   TurnsCapability,
-  UserRoleHandling,
 } from "./generation.ts";
-import {
-  CACHE_MIN_FLOOR,
-  REASONING_OFF_DEFAULT,
-  REASONING_REPLAY_FLOOR,
-  ROLE_HANDLING,
-  TERMINAL_SAMPLER_STAGES,
-  TURNS_FLOOR,
-  USER_ROLE_HANDLING,
-} from "./generation.ts";
+import { CACHE_MIN_FLOOR, REASONING_REPLAY_FLOOR, ROLE_HANDLING, TERMINAL_SAMPLER_STAGES, TURNS_FLOOR } from "./generation.ts";
 import { sameKeys } from "./granularity.ts";
 
 /** The GENERATION half of a kind-discriminated `Capability`, or a throw: a chat-shaped read (the preset panel,
@@ -53,10 +43,6 @@ function requireGenerationCapability(capability: Capability): GenerationCapabili
     throw new Error(`expected a generation capability, got ${capability.kind}`);
   }
   return capability.generation;
-}
-
-function accepts(capability: GenerationCapability, modality: Modality): boolean {
-  return capability.input.includes(modality);
 }
 
 /** The least window a preset's Max context sets on a route that sends it, so a typo cannot shrink the server's window to
@@ -79,7 +65,8 @@ export function requireGenerationRead(view: CapabilityWithFacts): GenerationRead
   return { generation: requireGenerationCapability(view.capability), leaves: generationLeavesOf(view.facts) };
 }
 
-const WINDOW_KEYS = ["context", "window"] as const;
+/** The leaf keys a generation context window is stated under. */
+export const WINDOW_KEYS = ["context", "window"] as const;
 const MAX_TOKENS_KEYS = ["output", "maxTokens"] as const;
 
 /** Where a limit's value came from: a guessed winner, the user's declaration, or a stated source. */
@@ -127,19 +114,6 @@ export function settableWindowMax(context: GenerationCapability["context"]): num
   return context.sendsWindow === true ? context.trained : undefined;
 }
 
-/** Is the window itself a guess? Unlike {@link contextLimitSource}, a route that sends the window still answers yes:
- *  it runs whatever it sends, but nobody stated that number. The buddy refusal and the preview's unknown-window flag
- *  read this, because both ask whether anyone stated the window. A preset's window is a stated attempt. */
-export function isWindowGuessed(read: GenerationRead): boolean {
-  return isGuessed(leafAt(read.leaves, WINDOW_KEYS));
-}
-
-/** The source whose attempt won the window, or `null` when the read recorded none. After {@link windowForPreset} a
- *  preset's number is the `preset-window` attempt, so a surface that names the window's source names the preset. */
-export function windowSourceOf(read: GenerationRead): FactSource | null {
-  return winnerOf(leafAt(read.leaves, WINDOW_KEYS))?.source ?? null;
-}
-
 /** Does a request's max output cover the model's thinking as well as its reply on this route? False on a model that
  *  cannot reason, and where the route's SDK adds a thinking budget beside the reply's cap (the folded
  *  `thinkingBudgetAddsToCap` feature), which only a budget-mode model on such a route sends (an adaptive or effort-mode
@@ -159,14 +133,6 @@ export function outputCeilingOf(read: GenerationRead): number | undefined {
     return read.generation.output.maxTokens.max;
   }
   return contextLimitSource(read) === "guessed" ? undefined : windowReplyCeiling(read.generation.context.window);
-}
-
-/** The most input a request may carry on this model: the stated input cap, never above the total context the same
- *  capability states, or `undefined` when no tier stated one. The history fit, the buddy substrate and the preset
- *  hint read this; `context.window` alone is the total and is not input room. */
-export function maxInputTokensOf(capability: GenerationCapability): number | undefined {
-  const { maxInputTokens, window } = capability.context;
-  return maxInputTokens === undefined ? undefined : Math.min(maxInputTokens, window);
 }
 
 /** The window a turn sends and budgets. On a route whose window the request sets, the preset's Max context tokens, at
@@ -214,51 +180,9 @@ function presetWindowed({ generation, leaves }: GenerationRead, window: number):
   };
 }
 
-/** Does the floor raise the window a route sends above what the turn asked for? Only a route that sends the window can:
- *  with a trained maximum stated, the preset's Max context tokens (or the window when it is blank) is raised to
- *  {@link SETTABLE_WINDOW_FLOOR}; with none stated, the window the turn budgets is. The Ollama native send floors
- *  `num_ctx` the same way (`nativeWindow`). */
-export function windowFloorRaises(read: GenerationRead, maxContextTokens: number | undefined): boolean {
-  const { sendsWindow, window } = read.generation.context;
-  if (sendsWindow !== true) {
-    return false;
-  }
-  const asked =
-    settableWindowMax(read.generation.context) === undefined ? windowForPreset(read, maxContextTokens).generation.context.window : (maxContextTokens ?? window);
-  return asked < SETTABLE_WINDOW_FLOOR;
-}
-
-export function acceptsImageInput(capability: GenerationCapability): boolean {
-  return accepts(capability, "image");
-}
-
 /** Accepts an init/reference image on the image-GENERATION call — distinct from `acceptsImageInput`. */
 export function acceptsImageEdit(capability: GenerationCapability): boolean {
   return capability.image?.edit === true;
-}
-
-/** CAN this wire answer with prose AND tool calls in ONE completion? (`tools.silencesProse`, inverted;
- *  `false` when the model carries no `tools` axis at all.) */
-export function coEmitsProseWithTools(capability: GenerationCapability): boolean {
-  return capability.tools !== undefined && capability.tools.silencesProse !== true;
-}
-
-/** MAY a request force SOME tool call (`required`)? `tools.requiredChoice`, absent ⇒ true: the refusal is a
- *  documented per-model or per-server fact, never the default. The wire downgrades a refused form to `auto`. */
-export function acceptsRequiredToolChoice(capability: GenerationCapability): boolean {
-  return capability.tools?.requiredChoice !== false;
-}
-
-/** MAY a request force ONE NAMED tool? `tools.namedChoice`, absent ⇒ true. The forced-tool structured vehicle names
- *  its tool, so it reads this too. */
-export function acceptsNamedToolChoice(capability: GenerationCapability): boolean {
-  return capability.tools?.namedChoice !== false;
-}
-
-/** MAY a request tell the model to call NO tool (`none`)? `tools.noneChoice`, absent ⇒ true. The structured plan
- *  withdraws the offered tools where it cannot. */
-export function acceptsNoneToolChoice(capability: GenerationCapability): boolean {
-  return capability.tools?.noneChoice !== false;
 }
 
 /** Does a request's `parallel_tool_calls: false` reach the model? `tools.parallelControl`, absent ⇒ true. */
@@ -289,18 +213,6 @@ export function isTurnSuggestion(source: FactSource): boolean {
   return EVIDENCE_TIERS.some((tier) => tier === source && TIER_SUGGESTS_TURNS[tier]);
 }
 
-/** The value a suggesting tier states for a `turns` cell, whichever tier won the fact: the highest such tier's attempt. */
-export function turnSuggestionOf(
-  leaves: GenerationLeaves,
-  cell: EstimableTurn,
-): { readonly value: TurnsCapability[EstimableTurn]; readonly cite?: AttemptCite } | undefined {
-  const attempt = leafAt(leaves, ["turns", cell])?.attempts.findLast((candidate) => candidate.outcome === "stated" && isTurnSuggestion(candidate.source));
-  if (attempt?.value === undefined) {
-    return undefined;
-  }
-  return attempt.cite === undefined ? { value: attempt.value } : { value: attempt.value, cite: attempt.cite };
-}
-
 /** Whether the route takes app-authored prefix markers: a model that caches by explicit blocks and states how a marker is
  *  spelled. It gates the marker arm of the cache plan and the default a connection with no stored setting runs. */
 export function takesPrefixMarkers(turns: GenerationCapability["turns"]): boolean {
@@ -325,39 +237,10 @@ export function acceptsHistorySystemRows(capability: GenerationCapability): bool
   return capability.turns?.historySystemRows === true;
 }
 
-/** MAY this wire continue a DELIVERED trailing-assistant row? The CAPABILITY half only — the assembler
- *  ANDs it with "no tools ride this turn", the transport with "the array actually ends on an assistant row".
- *  An estimated cell (no tier measured it) does not block the user's continue: the server is the judge. */
-export function acceptsAssistantPrefill({ generation, leaves }: GenerationRead): boolean {
-  return generation.turns?.assistantPrefill === true || isTurnEstimated(leaves, "assistantPrefill");
-}
-
 /** What may ride back when the carry knob replays this model's own prior thinking. Absent ⇒ the fail-closed `none`,
  *  so an unmeasured wire is never handed a signed block it might reject. */
 export function reasoningReplayOf(capability: GenerationCapability): ReasoningReplayMode {
   return capability.reasoning.replay ?? REASONING_REPLAY_FLOOR;
-}
-
-/** How this model turns reasoning off (`reasoning.offMode`). Absent ⇒ {@link REASONING_OFF_DEFAULT}. */
-export function reasoningOffModeOf(capability: GenerationCapability): ReasoningOffMode {
-  return capability.reasoning.offMode ?? REASONING_OFF_DEFAULT;
-}
-
-/** Is a replayed thinking block valid only while everything before it is unchanged (`reasoning.prefixBound`)?
- *  Absent ⇒ false: the model accepts an edited prefix. */
-export function bindsThinkingToPrefix(capability: GenerationCapability): boolean {
-  return capability.reasoning.prefixBound === true;
-}
-
-/** Can a prefix edit before a carried thinking block NOT fail the turn on this route (`reasoning.prefixEditSafe`)?
- *  Absent ⇒ false: the route may send a stale block the API refuses. */
-export function survivesPrefixEdit(capability: GenerationCapability): boolean {
-  return capability.reasoning.prefixEditSafe === true;
-}
-
-/** MAY a mid-conversation system row carry `clearAt: "next_user_message"` on this wire (`turns.clearAt`)? */
-export function acceptsTurnScopedSystem(capability: GenerationCapability): boolean {
-  return capability.turns?.clearAt === true;
 }
 
 export function acceptsMidConversationSystem(capability: GenerationCapability): boolean {
@@ -516,22 +399,11 @@ export function sameRoleRuns(rows: readonly RunRow[]): readonly (readonly number
   return runs;
 }
 
-/** A speaker's line with the name inlined ahead of the text. A merging level carries names this way, because a name
- *  field would keep two speakers' adjacent rows apart and send the same-role pair the floor forbids. */
-export function inlineSpeaker(name: string, text: string): string {
-  return `${name}: ${text}`;
-}
-
 /** The level a turn runs on this model under the preset's knob: {@link clampRoleHandling} over the floor
  *  {@link turnsLevelFor} hands back. The one home of the composition: SHAPE clamps the same floor the chat pipeline
  *  reads through {@link turnsLevelFor}, and the cache plan and the inference floor step read this. */
 export function roleLevelFor(read: GenerationRead, knob: RoleHandling | undefined): RoleHandling {
   return clampRoleHandling(turnsLevelFor(read, knob).roleHandlingFloor, knob);
-}
-
-/** The preset-knob levels a model with this floor can actually run: the user levels at or above it. */
-export function userRoleHandlingOptions(floor: RoleHandling): readonly UserRoleHandling[] {
-  return USER_ROLE_HANDLING.filter((level) => !isStricterRoleHandling(floor, level));
 }
 
 export function cacheMinTokensOf(capability: GenerationCapability): number {
@@ -540,29 +412,6 @@ export function cacheMinTokensOf(capability: GenerationCapability): number {
 
 export function canEmbedImages(capability: EmbeddingCapability): boolean {
   return capability.input.includes("image");
-}
-
-/** May this resolved capability produce IMAGE vectors at all? `null` (the task has no connection bound), a
- *  non-embedding kind, or an embedder that does not take an `image` input all answer `false`, which is not an error: it
- *  is the signal to fall back to the captioned text in the `embed` space. `embed` and `imageEmbed` are one model or
- *  `imageEmbed` falls to the caption, so the indexer's write arm and search's read arm cannot disagree about which space
- *  an owner's pictures live in. */
-export function servesImageVectors(capability: Capability | null): boolean {
-  return capability !== null && capability.kind === "embedding" && canEmbedImages(capability.embedding);
-}
-
-/** The served precision a `(model[@dtype])` space tag folds in (`embedSpaceOf`) — the ONE place a resolved
- *  connection's capability is asked for its dtype axis, so every vector reader derives the identical tag.
- *  A non-embedding capability cannot reach a vector task's space, so it folds to "no dtype axis" rather than
- *  guessing a suffix. */
-export function embedDtypeOf(capability: Capability): string | undefined {
-  return capability.kind === "embedding" ? capability.embedding.dtype : undefined;
-}
-
-/** The width of the vectors a resolved connection writes — the owner's space width, taken from the bound
- *  embedder rather than fixed by the deployment. `undefined` for a non-embedding capability, which has no space. */
-export function embedDimsOf(capability: Capability): number | undefined {
-  return capability.kind === "embedding" ? capability.embedding.dims : undefined;
 }
 
 /** Every clause a requirement verdict can name as unmet, in `axis:member` spelling: a modality the model does not take
@@ -705,4 +554,32 @@ export function completeSamplerOrder(wanted: readonly SamplerStage[] | undefined
   const movable = orderable.filter((stage) => !TERMINAL_SAMPLER_STAGES.includes(stage));
   const kept = (wanted ?? []).filter((stage) => movable.includes(stage));
   return [...kept, ...movable.filter((stage) => !kept.includes(stage)), ...orderable.filter((stage) => TERMINAL_SAMPLER_STAGES.includes(stage))];
+}
+
+/** The value a suggesting tier states for a `turns` cell, whichever tier won the fact: the highest such tier's attempt. */
+export function turnSuggestionOf(
+  leaves: GenerationLeaves,
+  cell: EstimableTurn,
+): { readonly value: TurnsCapability[EstimableTurn]; readonly cite?: AttemptCite } | undefined {
+  const attempt = leafAt(leaves, ["turns", cell])?.attempts.findLast((candidate) => candidate.outcome === "stated" && isTurnSuggestion(candidate.source));
+  if (attempt?.value === undefined) {
+    return undefined;
+  }
+  return attempt.cite === undefined ? { value: attempt.value } : { value: attempt.value, cite: attempt.cite };
+}
+
+/** The most input a request may carry on this model: the stated input cap, never above the total context the same
+ *  capability states, or `undefined` when no tier stated one. The history fit, the buddy substrate and the preset
+ *  hint read this; `context.window` alone is the total and is not input room. */
+export function maxInputTokensOf(capability: GenerationCapability): number | undefined {
+  const { maxInputTokens, window } = capability.context;
+  return maxInputTokens === undefined ? undefined : Math.min(maxInputTokens, window);
+}
+
+/** The served precision a `(model[@dtype])` space tag folds in (`embedSpaceOf`) — the ONE place a resolved
+ *  connection's capability is asked for its dtype axis, so every vector reader derives the identical tag.
+ *  A non-embedding capability cannot reach a vector task's space, so it folds to "no dtype axis" rather than
+ *  guessing a suffix. */
+export function embedDtypeOf(capability: Capability): string | undefined {
+  return capability.kind === "embedding" ? capability.embedding.dtype : undefined;
 }

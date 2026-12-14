@@ -4,16 +4,10 @@
 // @subject packages/contracts/src/inference/connection.ts
 // @subject packages/contracts/src/inference/providers.ts
 
-import {
-  ADMIN_PROVIDER_LABEL_MARKER,
-  BUILTIN_PROVIDERS,
-  CONNECTION_LABEL_SEPARATOR,
-  mintConnectionLabel,
-  modelIdSchema,
-  providerDisplayLabel,
-} from "@orb/contracts/inference";
+import { ADMIN_PROVIDER_LABEL_MARKER, BUILTIN_PROVIDERS, CONNECTION_LABEL_SEPARATOR, modelIdSchema, providerDisplayLabel } from "@orb/contracts/inference";
 import { makeProviderRow, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { mintConnectionLabel } from "#server/domain/connection/substrate/connection.ts";
 
 const MODEL = modelIdSchema.parse("acme-model");
 const OWN_SERVER_ROW = makeProviderRow("acme-box", { label: "Acme box" });

@@ -3,9 +3,12 @@
 // offers no fix, and a fix the connection already states (or cannot take) writes nothing.
 
 import type { DeclaredCapability, GenerationCapability } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, refusedFieldFact, SERVER_FACT_DETAIL_KEYS, serverFactOf, withServerFix } from "@orb/contracts/inference";
+import { DEFAULT_SAMPLER_KEYS, SERVER_FACT_DETAIL_KEYS } from "@orb/contracts/inference";
 import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { serverFactOf } from "#client/features/chat/lib/server-fact.ts";
+import { refusedFieldFact } from "#inference/plan/server-fact.ts";
+import { withServerFix } from "#server/domain/connection/substrate/server-fact.ts";
 
 const RENAMED_TOP_K = "top_k_sampling";
 

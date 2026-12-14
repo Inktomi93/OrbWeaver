@@ -4,13 +4,14 @@
 // holding a regex feature or string format xgrammar cannot compile goes out non-strict, named.
 // @subject packages/contracts/src/inference/wire-subset.ts
 
-import { describeWireSchemaViolation, OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
+import { OPENAI_PROVIDER_ID, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatTool } from "@orb/inference";
 import { planStructuredFor } from "@orb/inference";
 import { projectJsonSchema, toolInputOf } from "@orb/kit/json-schema";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
+import { describeWireSchemaViolation } from "#inference/plan/wire-limits.ts";
 import { createRuntimeRoot } from "../roles/runtime.fixtures.ts";
 import { ANSWER_FORMAT, planRoute } from "./plan.fixtures.ts";
 

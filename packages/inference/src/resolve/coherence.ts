@@ -8,10 +8,11 @@
 // (`route/select.ts`).
 
 import type { ChatApi, ModelKind, ProviderDef, ProviderRoute, Task, UserConnection } from "@orb/contracts/inference";
-import { CONNECTION_API_AUTO, connectionTasks, routeTasks, taskSpeaksChatApi } from "@orb/contracts/inference";
+import { CONNECTION_API_AUTO, routeTasks, taskSpeaksChatApi } from "@orb/contracts/inference";
 import { ownText } from "#contract";
 import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import { ProviderError } from "../contract/errors.ts";
+import { connectionTasks } from "./policy.ts";
 
 /** The route one resolve reads, and the chat protocol it is addressed by (`null` for a task no chat api
  *  reaches: an embedding, a rerank, an image-only row). */

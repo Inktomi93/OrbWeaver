@@ -1,7 +1,7 @@
-import { checkWireSchema, HOSTED_COMMON_MODE } from "@orb/contracts/inference";
 import type { RefinerySchemaAdvisory, RefinerySchemaAssessment, RefinerySchemaStats } from "@orb/contracts/refinery";
 import type { Unprojected } from "@orb/kit/json-schema";
 import { RENDER_HINT_KEY } from "@orb/kit/json-schema";
+import { checkWireSchema, HOSTED_COMMON_MODE } from "./wire-limits.ts";
 
 /** Variants in one authored anyOf past which hosted grammar compilers get slow (the card-refinery extension's
  *  `MAX_ANYOF_VARIANTS`). Advisory only: the belt permits any count. */
