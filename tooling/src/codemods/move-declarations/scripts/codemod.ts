@@ -147,12 +147,12 @@ function dropped(top: Node, file: string, drops: FileOrders["drops"]): readonly 
     const source = statement.field("source");
     const specifier = source === null ? undefined : stringText(source);
     const target = specifier === undefined ? null : resolveModule(file, specifier);
-    const kind = statement.kind() === "import_statement" ? "import_specifier" : "export_specifier";
+    const from = statement.kind() === "import_statement" ? "import" : "export";
     return target === null
       ? []
       : statement
-          .findAll({ rule: { kind } })
-          .filter((node) => drops.some(({ name, sources }) => sources.includes(target) && node.field("name")?.text() === name));
+          .findAll({ rule: { kind: `${from}_specifier` } })
+          .filter((node) => drops.some((drop) => drop.from === from && drop.sources.includes(target) && node.field("name")?.text() === drop.name));
   });
 }
 

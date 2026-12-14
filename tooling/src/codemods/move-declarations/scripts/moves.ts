@@ -118,14 +118,24 @@ export interface RowOutcome {
   readonly detail: string;
 }
 
+/** A specifier of a moved name a file drops. */
+export interface DropOrder {
+  readonly name: string;
+  readonly sources: readonly string[];
+  readonly from: "import" | "export";
+}
+
 /** One file's orders for the edit pass. */
 export interface FileOrders {
   /** Source groups that leave this file, by destination. */
   readonly departs: readonly string[];
   /** Text this file gains, with the import lines it needs. */
   readonly arrives: { readonly text: string; readonly imports: readonly ImportLine[]; readonly names: readonly string[] } | null;
-  /** Re-export or import specifiers of a moved name to drop: the name, and the files their specifier may name. */
-  readonly drops: readonly { readonly name: string; readonly sources: readonly string[] }[];
+  /**
+   * Re-export or import specifiers of a moved name to drop: the name, the files their specifier may name, and the
+   * statement kind, so a file's re-export leaves without its own import of the same name.
+   */
+  readonly drops: readonly DropOrder[];
   /** Import lines this file gains beside any arriving text: the moved names its own staying code reads back. */
   readonly imports: readonly ImportLine[];
   /** Re-exports this door barrel gains, so moved code in another package can import a name through it. */
@@ -209,7 +219,7 @@ interface GroupPlan {
   readonly importLines: readonly ImportLine[];
   /** The lines the source imports its read-back names with. */
   readonly readBackLines: readonly ImportLine[];
-  readonly drops: readonly { readonly file: string; readonly name: string; readonly sources: readonly string[] }[];
+  readonly drops: readonly (DropOrder & { readonly file: string })[];
   readonly importers: readonly { readonly file: string; readonly specifier: string; readonly name: string; readonly to: string }[];
   readonly keyed: readonly { readonly file: string; readonly order: KeyOrder }[];
   readonly doorExports: readonly (DoorExport & { readonly typeOnly: boolean })[];
@@ -446,7 +456,7 @@ function statementPlan(
   if (statement.kind === "dynamic") {
     plan.refusals.push({ outcome: "dynamic-importer", detail: `${statement.file} imports ${exposed.name} with import(), which no import rewrite reaches` });
   } else if (statement.kind === "export" || statement.file === group.to) {
-    plan.drops.push({ file: statement.file, name: exposed.as, sources: exposed.sources });
+    plan.drops.push({ file: statement.file, name: exposed.as, sources: exposed.sources, from: statement.kind === "export" ? "export" : "import" });
   } else if (!named.every(({ local }) => plan.dropping.get(statement.file)?.has(local) === true)) {
     plan.importers.push(...importerPlan(group, statement, exposed.as, plan));
   }
@@ -651,8 +661,8 @@ function addGroup(group: SurveyedGroup, plan: GroupPlan, building: Building): vo
     headers: [...(arriving.arrives?.headers ?? []), ...(group.departure.header === "" ? [] : [group.departure.header])],
     names: [...(arriving.arrives?.names ?? []), ...group.departure.names],
   };
-  for (const { file, name, sources } of plan.drops) {
-    orderOf(file).drops.push({ name, sources });
+  for (const { file, ...drop } of plan.drops) {
+    orderOf(file).drops.push(drop);
   }
   for (const { file, specifier, name, to } of plan.importers) {
     const key = `${specifier}\n${to}`;
