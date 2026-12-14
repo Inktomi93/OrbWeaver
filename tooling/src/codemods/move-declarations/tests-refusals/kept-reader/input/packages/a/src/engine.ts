@@ -1,5 +1,7 @@
+export const BASE = 1;
+
 export function moved(): number {
-  return 1;
+  return BASE;
 }
 
 export const stays = moved();

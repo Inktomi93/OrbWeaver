@@ -13,6 +13,9 @@
 //   server tier, when a server importer at or
 //   below the domain tier would reach a domain, when the destination already binds a moving name, when an importer
 //   would import its own importer back, or when a dynamic import names it.
+// - A planned name the source still reads is imported back from the destination, spelled as any importer of that
+//   package spells it. It is refused as `kept-reader` when the source may not import the destination, or when the
+//   destination imports the source, since the two would import each other.
 // - A move never founds a db schema module: the schema barrel and the producer-domain naming rule (Tier-1-DB.md) own
 //   that layout, so the run refuses before it writes a module neither knows.
 
@@ -96,6 +99,7 @@ export const JOIN_REFUSALS = [
   "cycle",
   "new-schema-module",
   "private-crossing",
+  "kept-reader",
 ] as const;
 export type JoinRefusal = (typeof JOIN_REFUSALS)[number];
 
@@ -114,6 +118,8 @@ export interface FileOrders {
   readonly arrives: { readonly text: string; readonly imports: readonly ImportLine[]; readonly names: readonly string[] } | null;
   /** Re-export or import specifiers of a moved name to drop: the name, and the files their specifier may name. */
   readonly drops: readonly { readonly name: string; readonly sources: readonly string[] }[];
+  /** Import lines this file gains beside any arriving text: the moved names its own staying code reads back. */
+  readonly imports: readonly ImportLine[];
   /** Re-exports this door barrel gains, so moved code in another package can import a name through it. */
   readonly reexports: readonly { readonly name: string; readonly from: string; readonly typeOnly: boolean }[];
 }
@@ -182,6 +188,8 @@ function exposures(source: string, names: readonly string[], scanned: readonly S
 interface GroupPlan {
   readonly refusals: readonly { readonly outcome: JoinRefusal; readonly detail: string }[];
   readonly importLines: readonly ImportLine[];
+  /** The lines the source imports its read-back names with. */
+  readonly readBackLines: readonly ImportLine[];
   readonly drops: readonly { readonly file: string; readonly name: string; readonly sources: readonly string[] }[];
   readonly importers: readonly { readonly file: string; readonly specifier: string; readonly name: string; readonly to: string }[];
   readonly keyed: readonly { readonly file: string; readonly order: KeyOrder }[];
@@ -287,6 +295,35 @@ function neededLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | 
   return lines;
 }
 
+// The lines the source imports its read-back names with, or the refusal: an edge the source may not take, or a
+// destination that already imports the source.
+function readBackLines(group: SurveyedGroup, plan: Pick<MutablePlan, "refusals" | "doorExports" | "importLines">): readonly ImportLine[] {
+  if (group.departure.readBack.length === 0) {
+    return [];
+  }
+  const readers = group.departure.readBack.flatMap(({ readers: each }) => each).join(", ");
+  const edge = edgeRefusal(group.file, group.to);
+  const loops = plan.importLines.some(({ specifier }) => resolveModule(group.to, specifier) === group.file);
+  if (edge !== null || loops) {
+    const why = edge?.detail ?? `${group.to} would import ${group.file} back`;
+    plan.refusals.push({ outcome: "kept-reader", detail: `${readers} stays and reads it, and ${why}` });
+    return [];
+  }
+  const lines: ImportLine[] = [];
+  for (const { name, typeOnly } of group.departure.readBack) {
+    try {
+      const { specifier, reexport } = spellThroughDoor(group.file, group.to, name);
+      if (reexport !== null) {
+        plan.doorExports.push({ ...reexport, typeOnly });
+      }
+      lines.push({ specifier, imported: name, local: name, typeOnly });
+    } catch (error) {
+      plan.refusals.push({ outcome: "unspellable-import", detail: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return lines;
+}
+
 // What one statement that names an exposed module does with a moved name: keys, a drop, an importer or a refusal.
 function statementPlan(
   group: SurveyedGroup,
@@ -320,6 +357,7 @@ function planGroup(group: SurveyedGroup, scanned: readonly ScannedStatement[], r
   const plan: MutablePlan = {
     refusals,
     importLines,
+    readBackLines: [...readBackLines(group, { refusals, doorExports, importLines })],
     doorExports,
     suites: [],
     ...run,
@@ -460,6 +498,7 @@ interface Building {
     {
       departs: string[];
       arrives: { text: string; imports: ImportLine[]; headers: string[]; names: string[] } | null;
+      imports: ImportLine[];
       drops: FileOrders["drops"][number][];
       reexports: FileOrders["reexports"][number][];
     }
@@ -472,10 +511,11 @@ interface Building {
 // A group that passed every check, written into the orders, the importer moves and the keys.
 function addGroup(group: SurveyedGroup, plan: GroupPlan, building: Building): void {
   const orderOf = (file: string): Building["orders"][string] => {
-    building.orders[file] ??= { departs: [], arrives: null, drops: [], reexports: [] };
+    building.orders[file] ??= { departs: [], arrives: null, imports: [], drops: [], reexports: [] };
     return building.orders[file];
   };
   orderOf(group.file).departs.push(group.to);
+  orderOf(group.file).imports.push(...plan.readBackLines);
   const arriving = orderOf(group.to);
   arriving.arrives = {
     text: [arriving.arrives?.text ?? "", group.departure.text].filter((text) => text !== "").join("\n\n"),
