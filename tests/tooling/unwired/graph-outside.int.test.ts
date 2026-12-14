@@ -60,6 +60,45 @@ test("a unit the testkit, tooling or a test file alone reaches is split by its r
   });
 });
 
+// A declaration whose evaluation registers on load keeps the registration only while its module loads, so deleting it
+// compiles clean and drops the effect: a call anywhere its definition evaluates, a tagged template, a class decorator
+// or a static block is an unused effect. A call inside a function, a method or an instance field initializer is deferred
+// until something runs it, so that declaration stays dead.
+const REGISTRY = `${GRAPH_SOURCE}/registry.ts`;
+
+test("a declaration whose definition registers on load is an unused effect; one that defers the call is dead", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const scan = await graphScan(plantedTree, {
+    "knip.ts": plantedKnip({ workspaces: { "packages/a": { entry: ["src/main.ts!"], project: ["src/**/*.ts!"] } } }),
+    [MAIN]: 'import "./registry.ts";',
+    [REGISTRY]: [
+      "const seen: string[] = [];",
+      "const register = (name: string): string => { seen.push(name); return name; };",
+      'const tag = (parts: TemplateStringsArray): string => register(parts.join(""));',
+      'const mark = <T>(value: T, _context: ClassDecoratorContext): T => { register("marked"); return value; };',
+      'export const table = { a: register("a") };',
+      'export const listed = [register("b")];',
+      "export const tagged = tag`c`;",
+      'export const either = register("d") ?? "e";',
+      "@mark",
+      "export class Marked {}",
+      "export class Static {",
+      '  static { register("s"); }',
+      "}",
+      'export const deferred = { run: (): string => register("f") };',
+      "export class Lazy {",
+      '  readonly made = register("g");',
+      '  make(): string { return register("h"); }',
+      "}",
+    ].join("\n"),
+  });
+  expect({ effect: labels(scan, "unused-effect"), dead: labels(scan, "dead") }).toEqual({
+    effect: [`${REGISTRY}:table`, `${REGISTRY}:listed`, `${REGISTRY}:tagged`, `${REGISTRY}:either`, `${REGISTRY}:Marked`, `${REGISTRY}:Static`],
+    dead: [`${REGISTRY}:deferred`, `${REGISTRY}:Lazy`],
+  });
+});
+
 // A member the product never reads, writes or reaches is untouched though a test reads it: a testkit read is no edge the
 // product runs. The member the product reads off the same value is one control; the member a concise arrow's literal
 // names through `keyof Report` is the other, as deleting it fails the compile.
