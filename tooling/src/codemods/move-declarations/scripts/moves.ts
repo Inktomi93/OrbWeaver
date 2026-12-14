@@ -285,6 +285,34 @@ function portsImportRefusal(
   return { outcome: "ports-import", detail: `${importer} would import ${what} from ${target ?? line.specifier}; ${PORTS_IMPORT_RULE}` };
 }
 
+// Where a needed import points from the destination: the moved name's new home, the declaring file of a name reached
+// through a door of the destination's own package or one the destination only forwards with `export … from`, else the
+// file the specifier names. Null target: the name is already bound in the destination.
+function neededTarget(
+  group: SurveyedGroup,
+  needed: NeededImport,
+  movedTo: MutablePlan["movedTo"],
+): { readonly from: string | null; readonly target: string | null; readonly imported: string; readonly followed: boolean } | null {
+  const from = resolveModule(group.file, needed.specifier);
+  const moved = from === null ? undefined : movedTo.get(`${from}:${needed.imported}`);
+  if (moved !== undefined) {
+    return moved.to === group.to ? null : { from, target: moved.to, imported: moved.name, followed: false };
+  }
+  if (from === null) {
+    return { from, target: null, imported: needed.imported, followed: false };
+  }
+  const declared = declaringFile(from, needed.imported);
+  // a name whose re-exports end at the destination's own declaration under the same local name is already bound there
+  if (declared?.file === group.to && declared.name === needed.local) {
+    return null;
+  }
+  const forwarded = from === group.to && !bindsName(group.to, needed.imported);
+  if (declared !== null && (forwarded || namesOwnPackage(group.to, needed.specifier))) {
+    return { from, target: declared.file, imported: declared.name, followed: true };
+  }
+  return from === group.to ? null : { from, target: from, imported: needed.imported, followed: false };
+}
+
 // One import the moved text needs, spelled from the destination; null when it lands beside it or cannot be spelled. A
 // name that leaves in this run is imported from where it lands, under its own name, whichever module exposed it.
 function neededLine(
@@ -293,17 +321,11 @@ function neededLine(
   plan: Pick<MutablePlan, "refusals" | "movedTo">,
   spell: (target: string, name: string, typeOnly: boolean) => string | null,
 ): ImportLine | null {
-  const from = resolveModule(group.file, needed.specifier);
-  const moved = from === null ? undefined : plan.movedTo.get(`${from}:${needed.imported}`);
-  // a name reached through a door of the destination's own package, or one the destination only forwards with
-  // `export … from`, is imported from the file that declares it
-  const forwarded = moved === undefined && from === group.to && !bindsName(group.to, needed.imported);
-  const own = moved === undefined && from !== null && (forwarded || namesOwnPackage(group.to, needed.specifier)) ? declaringFile(from, needed.imported) : null;
-  const target = moved?.to ?? own?.file ?? from;
-  const imported = moved?.name ?? own?.name ?? needed.imported;
-  if (target === group.to) {
+  const resolved = neededTarget(group, needed, plan.movedTo);
+  if (resolved === null) {
     return null;
   }
+  const { from, target, imported, followed } = resolved;
   const edge = target === null ? null : edgeRefusal(group.to, target);
   if (edge !== null) {
     plan.refusals.push(edge);
@@ -314,7 +336,7 @@ function neededLine(
   const kept =
     target !== null &&
     target === from &&
-    own === null &&
+    !followed &&
     !needed.specifier.startsWith(".") &&
     !namesOwnPackage(group.to, needed.specifier) &&
     resolveModule(group.to, needed.specifier) === target;
