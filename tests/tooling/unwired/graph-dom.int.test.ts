@@ -144,6 +144,20 @@ test("a selector value no write can hold is reported; a value a wide prop writes
   expect(report.buckets["css-attr-value-unwritten"]).toEqual([`${SHEET}:[data-state=gone]`]);
 });
 
+// A write's value is judged by its type alone, read once per write with no follow: a literal union is exactly its
+// members, and a value outside it is dead however the prop is fed.
+test("a selector value outside a literal-union prop's members is reported", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, {
+    [SHEET]: '[data-chip-hue="calm"] { color: red; } [data-chip-hue="cold"] { color: red; }',
+    [`${GRAPH_SOURCE}/chip.tsx`]: [
+      'type Hue = "calm" | "warm";',
+      "export const Chip = ({ hue }: { hue: Hue }) => <div data-chip-hue={hue} />;",
+      'export const chip = <Chip hue="warm" />;',
+    ].join("\n"),
+  });
+  expect(report.buckets["css-attr-value-unwritten"]).toEqual([`${SHEET}:[data-chip-hue=cold]`]);
+});
+
 test("a written data-* attribute no product or snap read reaches is reported, a test or other tooling read annotated", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, {
     [SHEET]: "[data-styled] { color: red; }",
@@ -209,6 +223,9 @@ test(
   async ({ plantedTree }) => {
     const report = await dom(plantedTree, {
       [`${GRAPH_SOURCE}/ids.ts`]: 'export const IDS = { found: "found" };',
+      // a test id a constant holds is judged one by one, as a literal one is
+      [`${GRAPH_SOURCE}/held-ids.tsx`]:
+        'const ORPHAN = "held-lonely";\nconst FOUND = "held-found";\nexport const Held = () => [<div data-testid={ORPHAN} />, <div data-testid={FOUND} />];',
       [`${GRAPH_SOURCE}/rows.tsx`]:
         'export const Rows = () => [<div data-testid="lonely" />, <div data-testid="found" />, <div data-testid="selected" />, <div data-testid="snapped" />, <div data-testid="driven" />, <div data-testid="twin" />];',
       "tests/a/rows.test.ts": [
@@ -219,13 +236,18 @@ test(
         // A lookup of our own spelled like the runner's names no test id.
         "declare const own: { getByTestId(id: string): unknown };",
         'own.getByTestId("twin");',
+        'page.getByTestId("held-found");',
         "page.locator('[data-testid=\"selected\"]');",
       ].join("\n"),
       "tooling/src/snap/ids.ts": [`import type { Page } from "${RUNNER}";`, "declare const page: Page;", 'page.getByTestId("driven");'].join("\n"),
       "tooling/src/snap.ts": [`import type { Page } from "${RUNNER}";`, "declare const page: Page;", 'page.getByTestId("snapped");'].join("\n"),
     });
     const at = `${GRAPH_SOURCE}/rows.tsx:1`;
-    expect(report.buckets["dom-value-unread"]).toEqual([`data-testid=lonely ${at}`, `data-testid=snapped ${at} read by tooling`]);
+    expect(report.buckets["dom-value-unread"]).toEqual([
+      `data-testid=held-lonely ${GRAPH_SOURCE}/held-ids.tsx:3`,
+      `data-testid=lonely ${at}`,
+      `data-testid=snapped ${at} read by tooling`,
+    ]);
     // The look-alike lookup reads nothing: its argument is only a string equal to a test id, listed unresolved.
     expect(placed(report.unresolved)).toEqual([{ text: "twin", at: "tests/a/rows.test.ts:6", world: "tests" }]);
   },
@@ -323,7 +345,8 @@ test("a name is followed through a destructured tuple and a list method's callba
     ].join("\n"),
   });
   expect(report.buckets["css-attr-unwritten"]).toEqual([]);
-  expect(report.buckets["css-attr-value-unwritten"]).toEqual([`${SHEET}:[data-tuple-name=off]`]);
+  // the value is read by its type alone, and the tuple's type holds any string
+  expect(report.buckets["css-attr-value-unwritten"]).toEqual([]);
   expect(placed(report.unresolved)).toEqual([]);
 });
 
