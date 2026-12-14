@@ -71,6 +71,7 @@ import { API, all, isRemoteNode, SymbolFlags } from "@typescript/native/sync";
 import { isLibrarySource, packageNameOf } from "../brand-names/index.ts";
 import { spawnedChild } from "../floor/process/proc.ts";
 import { editorLineOf } from "../floor/typescript/editor-lines.ts";
+import { moduleSpecifiers } from "../floor/typescript/import-graph.ts";
 import { workspacePackageRoots } from "../package-effects/index.ts";
 import type { Site } from "./classify.ts";
 import { bridgedConfigText, MERGED_CONFIG, mergedConfigText, WorldConfigs } from "./worlds.ts";
@@ -320,6 +321,7 @@ export class NativeWorld implements Disposable {
   readonly #fileOfPath: ReadonlyMap<string, string>;
   readonly #sourceOf: ReadonlyMap<string, SourceFile>;
   readonly #answers = new Map<string>();
+  #resolvedImports: ReadonlyMap<string, readonly (string | undefined)[]> | null = null;
   readonly #workspace: ReadonlySet<string>;
   readonly #stats = { batches: 0, rounds: 0, sent: 0, memoHits: 0, ms: 0 };
   // True while a batch settles: a generator that re-enters the world would read the outer round's answers around itself.
@@ -379,6 +381,23 @@ export class NativeWorld implements Disposable {
     const world = new NativeWorld(root, { config: program.config, text: program.textOf(worldConfigs) }, { api, worldConfigs }, declaration);
     opening.move();
     return world;
+  }
+
+  /** The file each module specifier of each program file resolves to, by the file's absolute name, in
+   *  `moduleSpecifiers` order; undefined where the program resolves none. Resolved once in one batch and kept for the
+   *  world's life, past {@link NativeWorld.releaseAnswers}, since a resolution never changes in one program. */
+  resolvedImports(): ReadonlyMap<string, readonly (string | undefined)[]> {
+    if (this.#resolvedImports !== null) {
+      return this.#resolvedImports;
+    }
+    const edges = this.files.flatMap((source) => moduleSpecifiers(source).map((specifier) => ({ from: source.fileName, specifier })));
+    const resolved = this.batch(edges.map(({ from, specifier }) => this.program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)));
+    const table = new Map<string, (string | undefined)[]>(this.files.map((source) => [source.fileName, []]));
+    for (const [at, { from }] of edges.entries()) {
+      table.get(from)?.push(resolved[at]?.resolvedFileName);
+    }
+    this.#resolvedImports = table;
+    return table;
   }
 
   /** The tree the world's program reads, as an absolute directory. */
