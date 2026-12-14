@@ -35,7 +35,7 @@ async function recorded(
   const root = await plantedTree(graphTree(files));
   const dump = join(root, "graph.dump");
   const scan = await scanGraph(root, () => undefined, { ...FRESH_BUILD, why: [TITLE], dump });
-  const { facts } = readDump(dump).graph;
+  const { facts } = readDump(dump, { siteFiles: [], memberSites: false, declaringHomes: [] }).graph;
   const [title] = [...facts.decls].filter(([, info]) => info.file === NOTE && info.name === TITLE.name).map(([key]) => key);
   return {
     why: scan.session.why.map(({ role, site }) => [role, site.slice(0, site.lastIndexOf(":"))] as const),

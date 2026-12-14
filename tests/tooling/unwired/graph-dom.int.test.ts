@@ -913,32 +913,19 @@ test("a walk that returns to a node at a path that only grew in front ends as a 
   expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-held-dead]`]);
 });
 
-test("graph-dom refuses --from before any world loads, since a dump carries no source", TIMEOUT, async ({ runCli, scratch }) => {
-  const onDump = (verb: string): ReturnType<typeof runCli> => runCli("unwired", [verb, `--root=${scratch}`, `--from=${join(scratch, "graph.dump")}`]);
-  const refused = await onDump("graph-dom");
-  await expect(refused).toExitWith(EXIT.misuse);
-  expect(refused.stderr).toContain("graph-dom reads the program's source, which a dump does not carry");
-  // another graph verb passes the flag check on the same dump and fails only on the missing file
-  expect((await onDump("graph")).stderr).not.toContain("a dump does not carry");
-});
-
-test("graph-dom refuses the flags that shape a build before any world loads, since it builds none", TIMEOUT, async ({ runCli, scratch }) => {
-  for (const [flag, name] of [
-    ["--files=packages/kit/", "--files"],
-    ["--why=Shown.label", "--why"],
-    ["--ablate=escape", "--ablate"],
-    ["--dump=graph.dump", "--dump"],
-    ["--trace=verify-chain", "--trace"],
-    ["--explain-lost", "--explain-lost"],
-  ] as const) {
-    const refused = await runCli("unwired", ["graph-dom", `--root=${scratch}`, flag]);
+test("all --lenses=dom refuses the flags that act on a graph and --files before any world loads, since it reads none", TIMEOUT, async ({ runCli, scratch }) => {
+  for (const flag of ["--from=graph.dump", "--why=Shown.label", "--ablate=escape", "--dump=graph.dump", "--trace=verify-chain", "--explain-lost"]) {
+    const refused = await runCli("unwired", ["all", "--lenses=dom", `--root=${scratch}`, flag]);
     await expect(refused).toExitWith(EXIT.misuse);
-    expect(refused.stderr).toContain(`graph-dom reads the merged program and builds no graph; drop ${name}`);
+    expect(refused.stderr).toContain(`${flag.split("=")[0] ?? flag} act on the graph, and no asked lens reads it (dom)`);
   }
-  // a wall profile and --from pass this check and meet only the dump refusal
-  const passed = await runCli("unwired", ["graph-dom", `--root=${scratch}`, "--profile=wall", `--from=${join(scratch, "graph.dump")}`]);
-  expect(passed.stderr).toContain("a dump does not carry");
-  expect(passed.stderr).not.toContain("builds no graph");
+  const scoped = await runCli("unwired", ["all", "--lenses=dom", `--root=${scratch}`, "--files=packages/kit/"]);
+  await expect(scoped).toExitWith(EXIT.misuse);
+  expect(scoped.stderr).toContain("--files scopes the rows of graph, codes, css alone");
+  // the control: the same flag beside a lens that reads the graph passes this check and fails only on the missing dump
+  const passed = await runCli("unwired", ["all", "--lenses=dom,css", `--root=${scratch}`, `--from=${join(scratch, "graph.dump")}`]);
+  expect(passed.stderr).not.toContain("no asked lens reads it");
+  expect(passed.stderr).toContain("graph.dump");
 });
 
 // A write read from its type still reaches the literals its own branches spell: a value equal to a test id, or a

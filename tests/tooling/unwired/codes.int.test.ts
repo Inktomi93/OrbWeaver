@@ -1,4 +1,4 @@
-// `pnpm unwired codes`: a vocabulary holds codes when production hands a member to the code parameter domainReason reads,
+// The `codes` lens of `pnpm unwired all`: a vocabulary holds codes when production hands a member to the code parameter domainReason reads,
 // or when a refusal field of a tRPC answer or a Hono body carries it, and a code is reported when nothing on the server
 // builds it or no client branch names it. Each rule's guards have a twin that must stay out of the report.
 import { expect, test } from "@orb/testkit/tooling";

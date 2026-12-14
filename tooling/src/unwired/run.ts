@@ -1,20 +1,20 @@
-// The `pnpm unwired` verbs. `graph`, `graph-verify`, `graph-css`, `graph-dom` and `codes` run the reference graph over
-// the one merged program (./graph/scan.ts) and write its buckets, a member bucket's find-references verdicts, the custom
-// properties nothing reads, the class and data-* hooks with no partner, or the error codes nothing throws or handles;
-// `graph-dom` reads source, so it refuses `--from`, and reads the merged program alone, so it refuses every flag that
-// shapes or dumps a build. `graph-worlds-check` proves the merged program against each world's
-// own (./graph/worlds-check.ts) and exits 1 while a merged-program error is unexplained. `ports` writes the
-// restated-port targets the derive codemod reads; `all --lenses=<list>` builds once and runs each asked lens over that
-// build, the member scan (`scan`) and the dead-inside-live lenses `fields`, `unions`, `params`, `shapes`, `procedures`
-// and `columns` among them, each writing one report under reports/unwired/, or `--out-dir`, with its judged rows apart;
-// a lens has no verb of its own; `removed-keys` resolves
+// The `pnpm unwired` verbs. `all --lenses=<list>` builds the reference graph over the one merged program once
+// (./graph/scan.ts), or reads it from an `all --dump` with `--from`, and runs each asked lens over that build, each
+// writing one report under reports/unwired/, or `--out-dir`, with its judged rows apart; a lens has no verb of its own.
+// `all` takes the build's flags, and `--files` only beside the lenses whose rows it scopes (`FILES_LENSES`).
+// `graph-verify` checks a member bucket against find-references, `graph-query` asks one query of the graph for each
+// name, and `graph-census`, `graph-trial` and `graph-sites --coupled` read the graph too; each takes `--from` to answer
+// from an `all --dump` and build none. A verb that reads no build says why in its usage line. A dump
+// whose build kept fewer role sites than the verb reads is refused (./graph/dump.ts). `graph-worlds-check` proves the
+// merged program against each world's own (./graph/worlds-check.ts) and exits 1 while a merged-program error is
+// unexplained. `ports` writes the restated-port targets the derive codemod reads; `removed-keys` resolves
 // every receiver site of a removed contract key over the graph session's merged program and exits 1 while one still
 // sends it; `coverage` runs the test suites with V8 coverage and writes what no run executed
 // (./coverage.ts); `hits` prints every literal hit of a name across the tracked tree, classified by where it sits
 // (./literal-hits.ts); `graph-trial` deletes each finding of the named buckets in a throwaway snapshot
 // (./graph/trial.ts); `graph-census` counts the compiler's references to every product member by the context each
-// sits in and the role the graph gave it (./graph/census.ts), and refuses `--from`; `graph-sites` writes the site plan of
-// each named symbol or `--type` a codemod reads (./graph/site-plan.ts), over the merged program alone.
+// sits in and the role the graph gave it (./graph/census.ts); `graph-sites` writes the site plan of
+// each named symbol or `--type` a codemod reads (./graph/site-plan.ts), over the merged program alone unless `--coupled`.
 //
 // - Every scan splits its rows by the review ledger (./ledger.ts) of the tree it reads. A whole-tree run (no `--files`,
 //   `--from` or `--ablate`) over a tree that holds a ledger records its rows there, and every run at a commit writes its
@@ -61,20 +61,18 @@ import { compilerProfileLines, profileLines } from "./graph/profile.ts";
 import type { Origin } from "./graph/provenance.ts";
 import { DEFAULT_CONTEXT, DEFAULT_SWEEP_FILES } from "./graph/provenance.ts";
 import type { Query, QueryAnswer } from "./graph/query.ts";
+import { QUERIES } from "./graph/query.ts";
 import type { ReconcileAsk } from "./graph/reconcile.ts";
 import { readCodemodKeys, readExplained } from "./graph/reconcile.ts";
 import type { AllReport, GraphSessionReport, LensName, LensReports, WithSession } from "./graph/scan.ts";
 import {
   allGraph,
   censusGraph,
-  codesGraph,
   coupledSitesGraph,
-  cssGraph,
-  domGraph,
   LENSES,
   queryGraph,
+  readsGraph,
   removedKeysGraph,
-  scanGraph,
   sitesGraph,
   trialGraph,
   verifyGraph,
@@ -107,43 +105,31 @@ const COVERAGE_VERB = "coverage";
 const POSITIVE_COUNT = /^[1-9]\d*$/u;
 /** The verb that deletes each finding in a throwaway snapshot. */
 const TRIAL_VERB = "graph-trial";
-const TRIAL_SYNOPSIS = `pnpm unwired ${TRIAL_VERB} --bucket=<${TRIAL_BUCKETS.join("|")}> [--bucket=<name>]... [--verdict=<${SORT_VERDICTS.join("|")}>]... [--limit=<n>] [--control] [--profile=<${PROFILES.join("|")}>[,...]] [--root=<dir>] [--out=<file>]`;
+const TRIAL_SYNOPSIS = `pnpm unwired ${TRIAL_VERB} --bucket=<${TRIAL_BUCKETS.join("|")}> [--bucket=<name>]... [--verdict=<${SORT_VERDICTS.join("|")}>]... [--limit=<n>] [--control] [--profile=<${PROFILES.join("|")}>[,...]] [--from=<file>] [--root=<dir>] [--out=<file>]`;
 const HITS_VERB = "hits";
 /** The verb that plans every site of a symbol or a type for a codemod. */
 const SITES_VERB = "graph-sites";
-/** The reference-graph verbs: the buckets, a member bucket's find-references check, the custom-property pass, the
- *  DOM-hook pass, the queries each name is asked (./graph/query.ts), and the merged program checked against each world. */
-const GRAPH_VERBS = [
-  "graph",
-  "graph-verify",
-  "graph-css",
-  "graph-dom",
-  "graph-why",
-  "graph-users",
-  "graph-impact",
-  "graph-reach",
-  "graph-worlds-check",
-  "graph-census",
-  SITES_VERB,
-  "codes",
-] as const;
+/** The verb that asks one query of the graph (./graph/query.ts) for each name: the queries share their input and
+ *  their answer's shape. */
+const QUERY_VERB = "graph-query";
+/** The reference-graph verbs beside `all`: a member bucket's find-references check, the queries, the merged program
+ *  checked against each world, the census and the site plan. */
+const GRAPH_VERBS = ["graph-verify", QUERY_VERB, "graph-worlds-check", "graph-census", SITES_VERB] as const;
 type GraphVerb = (typeof GRAPH_VERBS)[number];
 const GRAPH_OUT: Readonly<Record<GraphVerb, string>> = {
-  graph: "reports/unwired/graph.json",
   "graph-verify": "reports/unwired/graph-verify.json",
-  "graph-css": "reports/unwired/graph-css.json",
-  "graph-dom": "reports/unwired/graph-dom.json",
-  "graph-why": "reports/unwired/graph-why.json",
-  "graph-users": "reports/unwired/graph-users.json",
-  "graph-impact": "reports/unwired/graph-impact.json",
-  "graph-reach": "reports/unwired/graph-reach.json",
-  codes: "reports/unwired/codes.json",
+  [QUERY_VERB]: "reports/unwired/graph-query.json",
   "graph-worlds-check": "reports/unwired/graph-worlds-check.json",
   "graph-census": "reports/unwired/graph-census.json",
   [SITES_VERB]: "reports/unwired/graph-sites.json",
 };
-// The query each query verb asks; the other graph verbs ask none.
-const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "why", "graph-users": "users", "graph-impact": "impact", "graph-reach": "reach" };
+// Each graph lens's report path; its run is kept under the lens's name, as every lens's is.
+const LENS_RUNS = {
+  graph: { out: "reports/unwired/graph.json" },
+  codes: { out: "reports/unwired/codes.json" },
+  css: { out: "reports/unwired/css.json" },
+  dom: { out: "reports/unwired/dom.json" },
+} as const satisfies Readonly<Partial<Record<LensName, { readonly out: string }>>>;
 // What a session that builds its graph takes; one that may read a dump takes `--from` too.
 const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--heartbeat=<seconds>] [--why=<member|Owner.member|file:line>]... [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
 const GRAPH_SESSION_USAGE = `${GRAPH_BUILD_USAGE} [--from=<file>]`;
@@ -152,10 +138,27 @@ const FILES_USAGE = "[--files=<prefix>[,<prefix>]...]";
 const DIFF_USAGE = `pnpm unwired ${DIFF_VERB} <commit-a> <commit-b> [verb] [--root=<dir>]`;
 /** The verb that builds once and runs every asked usage lens over that build, each lens writing its own report. */
 const ALL_VERB = "all";
-const ALL_FLAG = /^--(root|lenses|profile|out-dir)(?:=(.+))?$/u;
-const ALL_SYNOPSIS = `pnpm unwired ${ALL_VERB} [--lenses=<${LENSES.join("|")}>[,...]] [--profile[=<${PROFILES.join("|")}>[,...]]] [--root=<dir>] [--out-dir=<dir>]`;
+const ALL_FLAG = /^--(root|lenses|out-dir)=(.+)$/u;
+const ALL_SYNOPSIS = `pnpm unwired ${ALL_VERB} [--lenses=<${LENSES.join("|")}>[,...]] [--root=<dir>] [--out-dir=<dir>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE}`;
 const ALL_USAGE = `usage: ${ALL_SYNOPSIS}`;
-const USAGE = `usage: ${ALL_SYNOPSIS} | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] [--heartbeat=<seconds>] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl, or a checkout the codemod ran on> [--trial-target=<the dry run's -t>]] [--coupled] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
+// Every verb's usage. A verb that neither runs under `all` nor reads its build or an `all --dump` says why.
+const USAGE = `usage: ${[
+  ALL_SYNOPSIS,
+  `${REVIEW_USAGE} (the ledger alone; no build)`,
+  `${JUDGE_USAGE} (the ledger alone; no build)`,
+  `${DIFF_USAGE} (stored runs alone; no build)`,
+  "pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] (the port census runs on the TypeScript 6 compiler, D357, which no graph build serves)",
+  "pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] (resolves receiver sites in the merged program alone; it reads no graph)",
+  "pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] (the ledger and the stored reports alone; no build)",
+  `pnpm unwired ${QUERY_VERB} <${QUERIES.join("|")}> <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE}`,
+  "pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] (opens each world's own program on purpose, to compare it with the merged one; no build or dump holds those programs)",
+  `pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE}`,
+  `pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl, or a checkout the codemod ran on> [--trial-target=<the dry run's -t>]] [--coupled [--from=<file>]] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] (asks find-references in the merged program alone and reads no graph; --coupled reads the graph)`,
+  `pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE}`,
+  TRIAL_SYNOPSIS,
+  `${COVERAGE_USAGE} (runs the test suites under V8 coverage; no build)`,
+  `${HITS_USAGE} (a git grep, with the merged program naming each code hit's role; it reads no graph)`,
+].join(" | ")}`;
 const DEFAULT_PORTS_OUT = "reports/unwired/port-targets.json";
 const DEFAULT_BASE = "main";
 const DEFAULT_HEAD = "HEAD";
@@ -187,13 +190,15 @@ interface SharedRun {
   readonly stale: Map<string, readonly StaleCover[]>;
   readonly stamps: FamilyRows[];
   readonly outDir: string | null;
+  /** Whether the one build reports the whole tree's rows: a filtered, ablated or dumped run does not. */
+  readonly whole: boolean;
 }
 
 // A lens report's path under `all`: its own home, or the same file name in `--out-dir`.
 const placedOut = (shared: SharedRun, out: string): string => (shared.outDir === null ? out : join(shared.outDir, basename(out)));
 
-// The scan lens's report from the shared run, with the session it ran under.
-function sharedReport<L extends ScanLens>(shared: SharedRun, name: L): WithSession<LensReports[L]> {
+// The lens's report from the shared run, with the session it ran under.
+function sharedReport<L extends LensName>(shared: SharedRun, name: L): WithSession<LensReports[L]> {
   const report: LensReports[L] | undefined = shared.all.reports[name];
   if (report === undefined) {
     throw new Error(`the shared run holds no ${name} report`);
@@ -201,18 +206,13 @@ function sharedReport<L extends ScanLens>(shared: SharedRun, name: L): WithSessi
   return { ...report, session: shared.all.session };
 }
 
-// The lens's report from the shared run, with the session it ran under; undefined when no shared run asked for it.
-function fromShared<L extends LensName>(shared: SharedRun | undefined, name: L): WithSession<LensReports[L]> | undefined {
-  const report: LensReports[L] | undefined = shared?.all.reports[name];
-  return shared === undefined || report === undefined ? undefined : { ...report, session: shared.all.session };
-}
-
-// Under `all`, the ledger rows a verb's run hands to the one ledger write.
-const deferred = (shared: SharedRun | undefined): { readonly stamps?: FamilyRows[]; readonly moved?: boolean } =>
-  shared === undefined ? {} : { stamps: shared.stamps, moved: shared.moved };
-
-// The ledger a verb's run splits by: under `all`, the one read every lens shares.
-const ledgerOf = (root: string, shared: SharedRun | undefined): Ledger => shared?.ledger ?? readLedger(root);
+// A lens's kept run under `all`: the shared start, its ledger rows handed to the one ledger write.
+const keptUnder = (shared: SharedRun): Pick<KeptRun, "start" | "stamps" | "moved" | "whole"> => ({
+  start: shared.start,
+  stamps: shared.stamps,
+  moved: shared.moved,
+  whole: shared.whole,
+});
 
 interface Finding {
   readonly key: string;
@@ -444,7 +444,7 @@ function parseArgs(argv: readonly string[]): Args {
 }
 
 // The scans that apply the ledger's covers, by the report each writes unless `--out` moves it.
-const DELIBERATE_CONSUMERS: readonly string[] = [GRAPH_OUT.graph, GRAPH_OUT.codes, ...SCAN_LENSES.map((lens) => SCANS[lens].out)];
+const DELIBERATE_CONSUMERS: readonly string[] = [LENS_RUNS.graph.out, LENS_RUNS.codes.out, ...SCAN_LENSES.map((lens) => SCANS[lens].out)];
 
 // The commit a root's checkout is at, or empty outside a repository, as a planted tree is.
 function headOf(root: string): string {
@@ -691,9 +691,6 @@ function runStart(root: string): RunStart {
   return { seen, checkout, dirty: seen === null ? null : dirtyHash(root, checkout) };
 }
 
-// The tree a verb's run starts from: under `all`, the tree its one build read.
-const startOf = (root: string, shared: SharedRun | undefined): RunStart => shared?.start ?? runStart(root);
-
 // Whether the tree moved while the run read it: a commit landed, or the uncommitted changes differ from the start's.
 function movedSince(root: string, start: RunStart): boolean {
   const now = runStart(root);
@@ -927,7 +924,9 @@ interface GraphArgs {
   readonly out: string;
   readonly bucket: MemberBucket | null;
   readonly sample: number | null;
-  /** The names a query verb asks about, or the symbols the site plan asks. */
+  /** The query `graph-query` asks; null for every other verb. */
+  readonly query: Query | null;
+  /** The names the query asks about, or the symbols the site plan asks. */
   readonly names: readonly string[];
   /** The types the site plan asks. */
   readonly types: readonly string[];
@@ -985,20 +984,16 @@ const SITES_FLAGS: ReadonlySet<string> = new Set([
   NO_IGNORE_SWEEPS_FLAG,
   SWEEP_FILES_FLAG,
 ]);
-const SOURCE_VERBS: Readonly<Partial<Record<GraphVerb, string>>> = {
-  "graph-dom": "reads the program's source, which a dump does not carry",
-  "graph-census": "reads the role sites of its own build, which a dump may not hold",
-};
 const FILES_FLAG = "files";
 const HEARTBEAT_FLAG = "heartbeat";
-// A verb that reads the merged program alone builds no graph: it takes its own flags and refuses the rest.
+// A verb that reads the merged program alone builds no graph: it takes its own flags and refuses the rest. The site
+// plan reads a dump only for its coupled closure, which reads the graph.
 const WORLD_FLAGS: Readonly<Partial<Record<GraphVerb, ReadonlySet<string>>>> = {
-  "graph-dom": new Set(["root", "out", "profile", HEARTBEAT_FLAG, "from"]),
-  [SITES_VERB]: new Set(["root", "out", "profile", HEARTBEAT_FLAG, FILES_FLAG, ...SITES_FLAGS]),
+  [SITES_VERB]: new Set(["root", "out", "profile", HEARTBEAT_FLAG, FILES_FLAG, "from", ...SITES_FLAGS]),
 };
-// The verbs `--files` scopes: graph-sites plans and checks sites only in those files, and each usage verb reports only
-// the rows whose site falls in them from its whole-tree build. A census and a query answer from the whole build with no per-site rows.
-const FILES_VERBS: ReadonlySet<GraphVerb> = new Set<GraphVerb>(["graph", "graph-verify", "graph-css", "codes", SITES_VERB]);
+// The verbs `--files` scopes: graph-sites plans and checks sites only in those files, and graph-verify reports only the
+// rows whose site falls in them from its whole-tree build. A census and a query answer from the whole build with no per-site rows.
+const FILES_VERBS: ReadonlySet<GraphVerb> = new Set<GraphVerb>(["graph-verify", SITES_VERB]);
 // The flags a run may repeat; every other flag takes one value.
 const REPEATED_FLAGS: ReadonlySet<string> = new Set(["why", "trace", "ablate", TYPE_FLAG]);
 const PROFILE_FLAG = "profile";
@@ -1020,17 +1015,28 @@ const BARE_VALUES: ReadonlyMap<string, string> = new Map([
 ]);
 const VALUELESS_FLAGS: ReadonlySet<string> = new Set([EXPLAIN_LOST_FLAG, COUPLED_FLAG, PROVENANCE_FLAG, NO_IGNORE_SWEEPS_FLAG]);
 
+// Whether `verb` takes the flag `name`.
+const takesFlag = (verb: GraphVerb, name: string): boolean =>
+  (name !== FILES_FLAG || FILES_VERBS.has(verb) || WORLD_FLAGS[verb] !== undefined) &&
+  (!SITES_FLAGS.has(name) || verb === SITES_VERB) &&
+  (verb === "graph-verify" || !VERIFY_FLAGS.has(name) || (verb === "graph-census" && name === SAMPLE_FLAG));
+
 // One flag's name and value, refused when the verb takes no such flag, it repeats a single flag, or its value is wrong.
-function graphFlag(verb: GraphVerb, arg: string, flags: ReadonlyMap<string, readonly string[]>): { readonly name: string; readonly given: string } {
+function graphFlag(
+  arg: string,
+  flags: ReadonlyMap<string, readonly string[]>,
+  { takes, usage }: { readonly takes: (name: string) => boolean; readonly usage: string },
+): { readonly name: string; readonly given: string } {
   const [, name = "", value] = GRAPH_FLAG.exec(arg) ?? [];
-  const known =
-    name !== "" &&
-    (name !== FILES_FLAG || FILES_VERBS.has(verb) || WORLD_FLAGS[verb] !== undefined) &&
-    (!SITES_FLAGS.has(name) || verb === SITES_VERB) &&
-    (verb === "graph-verify" || !VERIFY_FLAGS.has(name) || (verb === "graph-census" && name === SAMPLE_FLAG));
   const given = value ?? BARE_VALUES.get(name);
-  if (!known || given === undefined || (flags.has(name) && !REPEATED_FLAGS.has(name)) || (VALUELESS_FLAGS.has(name) && value !== undefined)) {
-    throw new UsageError(`${arg}: unknown or repeated argument\n${USAGE}`);
+  if (
+    name === "" ||
+    !takes(name) ||
+    given === undefined ||
+    (flags.has(name) && !REPEATED_FLAGS.has(name)) ||
+    (VALUELESS_FLAGS.has(name) && value !== undefined)
+  ) {
+    throw new UsageError(`${arg}: unknown or repeated argument\n${usage}`);
   }
   return { name, given };
 }
@@ -1039,15 +1045,15 @@ function graphFlags(verb: GraphVerb, argv: readonly string[]): { readonly flags:
   const flags = new Map<string, string[]>();
   const names: string[] = [];
   for (const arg of argv) {
-    if (!arg.startsWith(FLAG_PREFIX) && (QUERY_OF[verb] !== undefined || verb === SITES_VERB)) {
+    if (!arg.startsWith(FLAG_PREFIX) && (verb === QUERY_VERB || verb === SITES_VERB)) {
       names.push(arg);
       continue;
     }
-    const { name, given } = graphFlag(verb, arg, flags);
+    const { name, given } = graphFlag(arg, flags, { takes: (flag) => takesFlag(verb, flag), usage: USAGE });
     flags.set(name, [...(flags.get(name) ?? []), given]);
   }
-  if (QUERY_OF[verb] !== undefined && names.length === 0) {
-    throw new UsageError(`${verb} needs a name to ask about\n${USAGE}`);
+  if (verb === QUERY_VERB && names.length < 2) {
+    throw new UsageError(`${verb} needs a query (${QUERIES.join(", ")}) and a name to ask about\n${USAGE}`);
   }
   if (verb === SITES_VERB && names.length === 0 && !flags.has(TYPE_FLAG)) {
     throw new UsageError(`${verb} needs a <path>#<declaration path> or a --type to plan\n${USAGE}`);
@@ -1057,40 +1063,58 @@ function graphFlags(verb: GraphVerb, argv: readonly string[]): { readonly flags:
 
 const single = (flags: ReadonlyMap<string, readonly string[]>, name: string): string | null => flags.get(name)?.[0] ?? null;
 
-function parsed<T>(flag: string, values: readonly string[], read: (value: string) => T | null): readonly T[] {
+function parsed<T>(flag: string, values: readonly string[], read: (value: string) => T | null, usage: string): readonly T[] {
   return values.map((value) => {
     const found = read(value);
     if (found === null) {
-      throw new UsageError(`--${flag}=${value}: not a ${flag} this verb reads\n${USAGE}`);
+      throw new UsageError(`--${flag}=${value}: not a ${flag} this verb reads\n${usage}`);
     }
     return found;
   });
 }
 
-function graphOptions(flags: ReadonlyMap<string, readonly string[]>, profileDir: string): GraphOptions {
+function graphOptions(flags: ReadonlyMap<string, readonly string[]>, profileDir: string, usage: string): GraphOptions {
   const from = single(flags, "from");
-  const traces = parsed("trace", flags.get("trace") ?? [], traceOf);
+  const traces = parsed("trace", flags.get("trace") ?? [], traceOf, usage);
   const built = [...BUILD_FLAGS.filter((name) => flags.has(name)), ...traces.filter(({ kind }) => kind !== "verify-chain").map(() => "trace")];
   if (from !== null && built.length > 0) {
-    throw new UsageError(`--from reads a built graph; --${built.join(", --")} act on a build\n${USAGE}`);
+    throw new UsageError(`--from reads a built graph; --${built.join(", --")} act on a build\n${usage}`);
   }
   const kinds = profileKinds(single(flags, PROFILE_FLAG));
   const files = walkScope(single(flags, FILES_FLAG));
-  const compiler = kinds?.find((kind) => COMPILER_PROFILES.has(kind));
-  if (from !== null && compiler !== undefined) {
-    throw new UsageError(`--from reads a built graph; --profile=${compiler} profiles the compiler's build\n${USAGE}`);
-  }
+  refuseCompilerProfile(from, kinds ?? [], usage);
   return {
     profile: kinds === null ? null : { kinds, dir: profileDir },
-    why: parsed("why", flags.get("why") ?? [], whyTarget),
+    why: parsed("why", flags.get("why") ?? [], whyTarget, usage),
     files,
     traces,
-    ablate: new Set(parsed("ablate", flags.get("ablate") ?? [], (value) => oneOf("ablate", value, ABLATIONS))),
+    ablate: new Set(parsed("ablate", flags.get("ablate") ?? [], (value) => oneOf("ablate", value, ABLATIONS), usage)),
     dump: single(flags, "dump"),
     from,
     explainLost: flags.has(EXPLAIN_LOST_FLAG),
     heartbeatMs: heartbeatMs(single(flags, HEARTBEAT_FLAG)),
   };
+}
+
+// A run from a dump builds nothing, so it has no compiler build to profile.
+function refuseCompilerProfile(from: string | null, kinds: readonly ProfileKind[], usage: string): void {
+  const compiler = kinds.find((kind) => COMPILER_PROFILES.has(kind));
+  if (from !== null && compiler !== undefined) {
+    throw new UsageError(`--from reads a built graph; --profile=${compiler} profiles the compiler's build\n${usage}`);
+  }
+}
+
+// `graph-query`'s query, its first name, and the names it asks about; every other verb asks no query.
+function queryOf(verb: GraphVerb, names: readonly string[]): { readonly query: Query | null; readonly asked: readonly string[] } {
+  if (verb !== QUERY_VERB) {
+    return { query: null, asked: names };
+  }
+  const [named = "", ...asked] = names;
+  const query = QUERIES.find((each) => each === named);
+  if (query === undefined) {
+    throw new UsageError(`${named}: not a query; ${verb} asks one of ${QUERIES.join(", ")}\n${USAGE}`);
+  }
+  return { query, asked };
 }
 
 function parseGraphArgs(verb: GraphVerb, argv: readonly string[]): GraphArgs {
@@ -1100,9 +1124,8 @@ function parseGraphArgs(verb: GraphVerb, argv: readonly string[]): GraphArgs {
   if (unbuilt.length > 0) {
     throw new UsageError(`${verb} reads the merged program and builds no graph; drop --${unbuilt.join(", --")}\n${USAGE}`);
   }
-  const source = SOURCE_VERBS[verb];
-  if (source !== undefined && flags.has("from")) {
-    throw new UsageError(`${verb} ${source}; drop --from\n${USAGE}`);
+  if (verb === SITES_VERB && flags.has("from") && !flags.has(COUPLED_FLAG)) {
+    throw new UsageError(`${verb} reads a dump only for --coupled, whose closure reads the graph; add --coupled or drop --from\n${USAGE}`);
   }
   const bucket = oneOf("bucket", single(flags, "bucket"), MEMBER_BUCKETS);
   if (verb === "graph-verify" && bucket === null) {
@@ -1115,13 +1138,15 @@ function parseGraphArgs(verb: GraphVerb, argv: readonly string[]): GraphArgs {
   const root = resolve(single(flags, "root") ?? process.cwd());
   const out = single(flags, "out") ?? GRAPH_OUT[verb];
   const at = resolve(checkoutOf(root), out);
+  const { query, asked } = queryOf(verb, names);
   return {
     verb,
     root,
     out,
     bucket,
     sample: sample === null ? null : Number(sample),
-    names,
+    query,
+    names: asked,
     types: flags.get(TYPE_FLAG) ?? [],
     inScope: single(flags, IN_SCOPE_FLAG)?.split(",") ?? [],
     check: single(flags, CHECK_FLAG),
@@ -1131,9 +1156,12 @@ function parseGraphArgs(verb: GraphVerb, argv: readonly string[]): GraphArgs {
     reconcile: single(flags, RECONCILE_FLAG),
     explained: single(flags, EXPLAINED_FLAG),
     provenance: provenanceArgs(flags),
-    options: graphOptions(flags, `${at.slice(0, at.length - extname(at).length)}${PROFILE_DIR_SUFFIX}`),
+    options: graphOptions(flags, profileDirOf(at), USAGE),
   };
 }
+
+// The directory a run's profiles go to: beside its report, named for it.
+const profileDirOf = (report: string): string => `${report.slice(0, report.length - extname(report).length)}${PROFILE_DIR_SUFFIX}`;
 
 const ms = (value: number): string => `${String(Math.round(value))}ms`;
 
@@ -1219,7 +1247,7 @@ async function runGraphQuery(args: GraphArgs, query: Query): Promise<number> {
 
 // A pass whose buckets are entry strings, split by its ledger family: each entry keyed by `rowOf`, its bucket its reason.
 function splitEntries<B extends string>(
-  args: GraphArgs,
+  args: LensArgs,
   family: RowScan,
   buckets: readonly B[],
   { entries, rowOf, ledger }: { readonly entries: (bucket: B) => readonly string[]; readonly rowOf: (entry: string) => string; readonly ledger: Ledger },
@@ -1262,13 +1290,21 @@ function cssView<R extends CssReport>(report: R, scope: WalkScope): R {
 // Whether a graph run reports the whole tree's rows: a filtered, ablated or dumped run does not.
 const wholeGraph = (options: GraphOptions): boolean => options.files === null && options.from === null && options.ablate.size === 0;
 
-async function runGraphCss(args: GraphArgs, shared?: SharedRun): Promise<number> {
-  const start = startOf(args.root, shared);
-  const report = cssView(fromShared(shared, "css") ?? (await cssGraph(args.root, log, args.options)), args.options.files);
+// What a graph lens's runner reads under `all`: the tree, its report path, the verb its run is kept under, and the
+// shared build's options.
+interface LensArgs {
+  readonly root: string;
+  readonly out: string;
+  readonly verb: string;
+  readonly options: GraphOptions;
+}
+
+function runGraphCss(args: LensArgs, shared: SharedRun): number {
+  const report = cssView(sharedReport(shared, "css"), args.options.files);
   const split = splitEntries(args, "css", CSS_BUCKETS, {
     entries: (bucket) => report.buckets[bucket],
     rowOf: (entry) => entry,
-    ledger: ledgerOf(args.root, shared),
+    ledger: shared.ledger,
   });
   const body = { ...report, review: split };
   const path = write(args.root, args.out, body);
@@ -1276,7 +1312,6 @@ async function runGraphCss(args: GraphArgs, shared?: SharedRun): Promise<number>
     process.stdout.write(`${kind}\t${entry}\n`);
   }
   writeReviewed(split);
-  logSession(report.session);
   const counts = Object.entries(report.counts).map(([name, count]) => `${name}=${String(count)}`);
   log(
     `${[...CSS_BUCKETS.map((bucket) => `${bucket}=${String(split.unwired.filter(({ kind }) => kind === bucket).length)}`), `deliberate=${String(split.deliberate.length)}`, `judged=${String(split.judged.length)}`, ...counts].join(" ")} written to ${path}`,
@@ -1286,21 +1321,18 @@ async function runGraphCss(args: GraphArgs, shared?: SharedRun): Promise<number>
     verb: args.verb,
     body,
     families: [{ scan: "css", complete: true, rows: reviewRows(split) }],
-    whole: wholeGraph(args.options),
     filteredTo: args.options.files,
-    start,
-    ...deferred(shared),
+    ...keptUnder(shared),
   });
   return ruledExit(args.root, 0);
 }
 
-async function runGraphDom(args: GraphArgs, shared?: SharedRun): Promise<number> {
-  const start = startOf(args.root, shared);
-  const report = fromShared(shared, "dom") ?? (await domGraph(args.root, log, args.options));
+function runGraphDom(args: LensArgs, shared: SharedRun): number {
+  const report = sharedReport(shared, "dom");
   const split = splitEntries(args, "dom", DOM_BUCKETS, {
     entries: (bucket) => report.buckets[bucket],
     rowOf: (entry) => report.rows[entry] ?? entry,
-    ledger: ledgerOf(args.root, shared),
+    ledger: shared.ledger,
   });
   const body = { ...report, review: split };
   const path = write(args.root, args.out, body);
@@ -1311,7 +1343,6 @@ async function runGraphDom(args: GraphArgs, shared?: SharedRun): Promise<number>
   for (const { text, at, world, why } of report.unresolved) {
     process.stdout.write(`unresolved\t${world}\t${text}\t${at}\t${why}\n`);
   }
-  logSession(report.session);
   const counts = Object.entries(report.counts).map(([name, count]) => `${name}=${String(count)}`);
   log(
     `${[...DOM_BUCKETS.map((bucket) => `${bucket}=${String(split.unwired.filter(({ kind }) => kind === bucket).length)}`), `deliberate=${String(split.deliberate.length)}`, `judged=${String(split.judged.length)}`, `unresolved=${String(report.unresolved.length)}`, ...counts].join(" ")} written to ${path}`,
@@ -1321,10 +1352,8 @@ async function runGraphDom(args: GraphArgs, shared?: SharedRun): Promise<number>
     verb: args.verb,
     body,
     families: [{ scan: "dom", complete: true, rows: reviewRows(split) }],
-    whole: wholeGraph(args.options),
     filteredTo: args.options.files,
-    start,
-    ...deferred(shared),
+    ...keptUnder(shared),
   });
   return ruledExit(args.root, 0);
 }
@@ -1571,10 +1600,9 @@ function sitesExit({ targets, check, trial, reconcile }: SitesReport): number {
 const MEMBER_BUCKET_SET: ReadonlySet<Bucket> = new Set(MEMBER_BUCKETS);
 const isMemberBucket = (bucket: Bucket): bucket is MemberBucket => MEMBER_BUCKET_SET.has(bucket);
 
-async function runGraphScan(args: GraphArgs, shared?: SharedRun): Promise<number> {
-  const start = startOf(args.root, shared);
-  const ledger = ledgerOf(args.root, shared);
-  const graph = fromShared(shared, "graph") ?? (await scanGraph(args.root, log, args.options, { ledger }));
+function runGraphScan(args: LensArgs, shared: SharedRun): number {
+  const { ledger } = shared;
+  const graph = sharedReport(shared, "graph");
   // The buckets beside the member rows are the `graph` family's rows, each keyed by its line-free row key.
   const graphRows = BUCKETS.filter((bucket) => !(isMemberBucket(bucket) || UNREVIEWED_BUCKETS.has(bucket))).flatMap((bucket) =>
     graph.analysis[bucket].map((finding): GraphRow => ({ ...finding, key: finding.row, kind: bucket })),
@@ -1617,7 +1645,6 @@ async function runGraphScan(args: GraphArgs, shared?: SharedRun): Promise<number
   for (const refusal of graph.rowRefusals) {
     process.stdout.write(`row-refused\t${refusal}\n`);
   }
-  logSession(graph.session);
   log(literalLine(members.literalStage));
   const staleDeliberateRows = writeStaleDeliberate(args.root, ledger, args.options.files, shared);
   const ruled = `deliberate=${String(members.deliberate.length + reviewed.deliberate.length)} judged=${String(members.judged.length + reviewed.judged.length)} rejudge=${String(rejudge.length)} stale-deliberate=${String(staleDeliberateRows)}`;
@@ -1633,14 +1660,13 @@ async function runGraphScan(args: GraphArgs, shared?: SharedRun): Promise<number
     },
     { scan: "graph", complete: true, rows: reviewRows(reviewed) },
   ];
-  keepRun({ root: args.root, verb: args.verb, body, families, whole: wholeGraph(args.options), filteredTo: args.options.files, start, ...deferred(shared) });
+  keepRun({ root: args.root, verb: args.verb, body, families, filteredTo: args.options.files, ...keptUnder(shared) });
   return ruledExit(args.root, staleDeliberateRows);
 }
 
-async function runGraphCodes(args: GraphArgs, shared?: SharedRun): Promise<number> {
-  const start = startOf(args.root, shared);
-  const ledger = ledgerOf(args.root, shared);
-  const report = codesView(fromShared(shared, "codes") ?? (await codesGraph(args.root, { root: args.root, ledger }, log, args.options)), args.options.files);
+function runGraphCodes(args: LensArgs, shared: SharedRun): number {
+  const { ledger } = shared;
+  const report = codesView(sharedReport(shared, "codes"), args.options.files);
   const body = { ...report, deliberateRun: deliberateRun(args.root, report.deliberate) };
   const path = write(args.root, args.out, body);
   for (const finding of report.unwired) {
@@ -1648,7 +1674,6 @@ async function runGraphCodes(args: GraphArgs, shared?: SharedRun): Promise<numbe
   }
   writeRejudge(report.rejudge);
   const stale = writeStaleDeliberate(args.root, ledger, args.options.files, shared);
-  logSession(report.session);
   log(`scanned=${report.scanned} ${bucketCounts(report)} stale-deliberate=${String(stale)} written to ${path}`);
   logLimits(report.limits);
   keepRun({
@@ -1656,10 +1681,8 @@ async function runGraphCodes(args: GraphArgs, shared?: SharedRun): Promise<numbe
     verb: args.verb,
     body,
     families: [{ scan: "codes", complete: true, rows: reviewRows(report) }],
-    whole: wholeGraph(args.options),
     filteredTo: args.options.files,
-    start,
-    ...deferred(shared),
+    ...keptUnder(shared),
   });
   return ruledExit(args.root, stale);
 }
@@ -1700,21 +1723,11 @@ async function runGraphWorldsCheck(args: GraphArgs): Promise<number> {
 }
 
 async function runGraph(args: GraphArgs): Promise<number> {
-  const query = QUERY_OF[args.verb];
-  if (query !== undefined) {
-    return await runGraphQuery(args, query);
-  }
-  if (args.verb === "graph-css") {
-    return await runGraphCss(args);
-  }
-  if (args.verb === "codes") {
-    return await runGraphCodes(args);
+  if (args.query !== null) {
+    return await runGraphQuery(args, args.query);
   }
   if (args.verb === "graph-worlds-check") {
     return await runGraphWorldsCheck(args);
-  }
-  if (args.verb === "graph-dom") {
-    return await runGraphDom(args);
   }
   if (args.verb === "graph-census") {
     return await runGraphCensus(args);
@@ -1722,14 +1735,17 @@ async function runGraph(args: GraphArgs): Promise<number> {
   if (args.verb === SITES_VERB) {
     return await runGraphSites(args);
   }
-  return args.verb === "graph-verify" && args.bucket !== null ? await runGraphVerify(args, args.bucket) : await runGraphScan(args);
+  if (args.bucket === null) {
+    throw new UsageError(`graph-verify needs --bucket\n${USAGE}`);
+  }
+  return await runGraphVerify(args, args.bucket);
 }
 
 const TRIAL_OUT = "reports/unwired/graph-trial.json";
 const TRIAL_USAGE = `usage: ${TRIAL_SYNOPSIS}`;
 // Beside the out file: each trial as its group lands, which a rerun of the same commit skips.
 const TRIAL_LEDGER_SUFFIX = ".trials.jsonl";
-const TRIAL_FLAG = /^--(root|out|bucket|verdict|limit|profile)=(.+)$/u;
+const TRIAL_FLAG = /^--(root|out|bucket|verdict|limit|profile|from)=(.+)$/u;
 // A whole-product diagnostics pass that cross-checks the graph's dead units, off unless asked.
 const TRIAL_CONTROL_FLAG = "--control";
 
@@ -1744,6 +1760,8 @@ interface TrialArgs {
   /** The profiles asked for beside the wall timing every trial keeps; the compiler ones are written beside the report. */
   readonly profile: readonly ProfileKind[];
   readonly control: boolean;
+  /** An `all --dump` the trial reads its graph from instead of building one. */
+  readonly from: string | null;
 }
 
 function trialLimit(limit: string | null): number | null {
@@ -1789,21 +1807,25 @@ function parseTrialArgs(argv: readonly string[]): TrialArgs {
     throw new UsageError(`${TRIAL_VERB} needs --bucket\n${TRIAL_USAGE}`);
   }
   refuseUnsortedBuckets(verdicts, buckets);
+  const from = flags.get("from") ?? null;
+  const profile = profileKinds(flags.get(PROFILE_FLAG) ?? null) ?? [];
+  refuseCompilerProfile(from, profile, TRIAL_USAGE);
   return {
     root: resolve(flags.get("root") ?? process.cwd()),
     out: flags.get("out") ?? TRIAL_OUT,
     buckets,
     verdicts,
     limit: trialLimit(flags.get("limit") ?? null),
-    profile: profileKinds(flags.get(PROFILE_FLAG) ?? null) ?? [],
+    profile,
     control: argv.includes(TRIAL_CONTROL_FLAG),
+    from,
   };
 }
 
 async function runGraphTrial(args: TrialArgs): Promise<number> {
   // A wall profile turns on the compiler's request timing, which the trial's phase table reads, so every trial keeps it.
   const kinds = [...new Set<ProfileKind>([PROFILES[0], ...args.profile])];
-  const timed: GraphOptions = { ...FRESH_BUILD, profile: { kinds, dir: `${args.out}${PROFILE_DIR_SUFFIX}` } };
+  const timed: GraphOptions = { ...FRESH_BUILD, profile: { kinds, dir: `${args.out}${PROFILE_DIR_SUFFIX}` }, from: args.from };
   const ledger = new FileLedger(args.root, resolve(checkoutOf(args.root), `${args.out}${TRIAL_LEDGER_SUFFIX}`));
   // The last trial-group line the run logged names the step a failure came on; the log lines after it (a disposal that failed too) do not.
   const seen: string[] = [];
@@ -1880,72 +1902,94 @@ async function runGraphTrial(args: TrialArgs): Promise<number> {
 
 const graphVerb = (verb: string | undefined): GraphVerb | undefined => GRAPH_VERBS.find((candidate) => candidate === verb);
 
-// The verb each lens's report is written and kept under, as its own run writes it.
-const LENS_GRAPH_VERBS = { graph: "graph", codes: "codes", css: "graph-css", dom: "graph-dom" } as const satisfies Readonly<
-  Partial<Record<LensName, GraphVerb>>
->;
+/** The lenses whose rows `--files` scopes; every other lens reports the whole tree's. */
+const FILES_LENSES: readonly LensName[] = ["graph", "codes", "css"];
+// The build flags `all` takes beside its own: what shapes, dumps, reads, watches or scopes its one build.
+const ALL_BUILD_FLAGS: ReadonlySet<string> = new Set([PROFILE_FLAG, HEARTBEAT_FLAG, "why", "trace", "ablate", "dump", "from", EXPLAIN_LOST_FLAG, FILES_FLAG]);
+// The flags only a session over a built or dumped graph acts on.
+const GRAPH_ONLY_FLAGS = ["why", "trace", "ablate", "dump", "from", EXPLAIN_LOST_FLAG] as const;
 
-// `all`'s flags: the root, the lenses asked (every one by default) and the profile, which shapes the one build.
+// `all`'s own flags and its build's: the root, the lenses asked (every one by default), the report directory, and the
+// options of the one build.
 function parseAllArgs(argv: readonly string[]): {
   readonly root: string;
   readonly lenses: readonly LensName[];
-  readonly graph: GraphArgs;
+  readonly options: GraphOptions;
   readonly outDir: string | null;
 } {
-  const flags = new Map<string, string>();
+  const own = new Map<string, string>();
+  const flags = new Map<string, string[]>();
   for (const arg of argv) {
     const match = ALL_FLAG.exec(arg);
     if (match === null) {
-      throw new UsageError(`${arg}: unknown argument\n${ALL_USAGE}`);
+      const { name, given } = graphFlag(arg, flags, { takes: (flag) => ALL_BUILD_FLAGS.has(flag), usage: ALL_USAGE });
+      flags.set(name, [...(flags.get(name) ?? []), given]);
+    } else {
+      own.set(match[1] ?? "", match[2] ?? "");
     }
-    flags.set(match[1] ?? "", match[2] ?? "");
   }
-  const named = flags.get("lenses")?.split(",") ?? [...LENSES];
+  const named = own.get("lenses")?.split(",") ?? [...LENSES];
   const lenses = named.map((name) => oneOf("lenses", name, LENSES) ?? name).filter((name): name is LensName => LENSES.some((lens) => lens === name));
   const paired = BRAND_FLOW_LENSES.filter((name) => lenses.includes(name));
   if (paired.length === 1) {
     throw new UsageError(`--lenses=${named.join(",")}: ${BRAND_FLOW_LENSES.join(" and ")} write one report together; ask both\n${ALL_USAGE}`);
   }
-  const root = resolve(flags.get("root") ?? process.cwd());
-  const profile = flags.get("profile");
-  const graph = parseGraphArgs("graph", [`--root=${root}`, ...(profile === undefined ? [] : [profile === "" ? "--profile" : `--profile=${profile}`])]);
-  const outDir = flags.get("out-dir");
-  if (outDir === "") {
-    throw new UsageError(`--out-dir needs a directory\n${ALL_USAGE}`);
+  refuseUnreadFlags(lenses, flags);
+  const root = resolve(own.get("root") ?? process.cwd());
+  const outDir = own.get("out-dir");
+  return {
+    root,
+    lenses,
+    options: graphOptions(flags, profileDirOf(resolve(checkoutOf(root), LENS_RUNS.graph.out)), ALL_USAGE),
+    outDir: outDir === undefined ? null : resolve(outDir),
+  };
+}
+
+// A flag no asked lens acts on is refused: a graph flag when no lens reads the graph, `--files` beside a lens whose rows
+// it cannot scope.
+function refuseUnreadFlags(lenses: readonly LensName[], flags: ReadonlyMap<string, readonly string[]>): void {
+  const acting = GRAPH_ONLY_FLAGS.filter((name) => flags.has(name));
+  if (acting.length > 0 && !lenses.some(readsGraph)) {
+    throw new UsageError(`--${acting.join(", --")} act on the graph, and no asked lens reads it (${lenses.join(", ")})\n${ALL_USAGE}`);
   }
-  return { root, lenses, graph, outDir: outDir === undefined ? null : resolve(outDir) };
+  const unscoped = lenses.filter((name) => !FILES_LENSES.includes(name));
+  if (flags.has(FILES_FLAG) && unscoped.length > 0) {
+    throw new UsageError(
+      `--files scopes the rows of ${FILES_LENSES.join(", ")} alone; ask only those lenses, or drop --files (asked ${unscoped.join(", ")})\n${ALL_USAGE}`,
+    );
+  }
 }
 
 // One build, every asked lens over it; each lens then writes and keeps its own report, and the ledger
 // takes every lens's rows in one write.
 async function runAll(argv: readonly string[]): Promise<number> {
-  const { root, lenses, graph, outDir } = parseAllArgs(argv);
+  const { root, lenses, options, outDir } = parseAllArgs(argv);
   const start = runStart(root);
   const ledger = readLedger(root);
-  const all = await allGraph({ root, ledger, log }, lenses, graph.options);
-  const shared: SharedRun = { all, start, moved: movedSince(root, start), ledger, stale: new Map(), stamps: [], outDir };
+  const all = await allGraph({ root, ledger, log }, lenses, options);
+  const whole = wholeGraph(options);
+  const shared: SharedRun = { all, start, moved: movedSince(root, start), ledger, stale: new Map(), stamps: [], outDir, whole };
   let exit: number = EXIT.clean;
   for (const name of lenses) {
-    const code = await runLensVerb(name, root, graph, shared);
+    const code = await runLensVerb(name, root, options, shared);
     exit = Math.max(exit, code);
   }
-  stampLedger(root, shared.stamps, { whole: true, start });
+  stampLedger(root, shared.stamps, { whole, start });
+  // the one session every lens read, logged once
   logSession(all.session);
   log(`lens times ${lenses.map((name) => `${name}=${ms(all.lensTimes[name] ?? 0)}`).join(" ")}`);
   return exit;
 }
 
 // One lens's report written and kept by its runner, from the shared run.
-function runLensVerb(name: LensName, root: string, graph: GraphArgs, shared: SharedRun): Promise<number> {
+function runLensVerb(name: LensName, root: string, options: GraphOptions, shared: SharedRun): Promise<number> {
   switch (name) {
     case "graph":
     case "codes":
     case "css":
     case "dom": {
-      const verb = LENS_GRAPH_VERBS[name];
-      const args = { ...graph, verb, out: placedOut(shared, GRAPH_OUT[verb]) };
       const runner = { graph: runGraphScan, codes: runGraphCodes, css: runGraphCss, dom: runGraphDom }[name];
-      return runner(args, shared);
+      return Promise.resolve(runner({ root, out: placedOut(shared, LENS_RUNS[name].out), verb: name, options }, shared));
     }
     case "scan":
     case "fields":
@@ -1963,7 +2007,7 @@ function runLensVerb(name: LensName, root: string, graph: GraphArgs, shared: Sha
   }
 }
 
-// The brand-flow reports from the shared run's two lenses, written as `pnpm brand-flow` writes them.
+// The brand-flow reports from the shared run's two lenses.
 function writeBrandFlowLenses(root: string, shared: SharedRun): number {
   const { "brand-flow": edges, "optional-pairs": inventory } = shared.all.reports;
   if (edges === undefined || inventory === undefined) {
@@ -2062,15 +2106,12 @@ async function runScan(root: string, lens: ScanLens, shared: SharedRun): Promise
   if (report.limits !== undefined) {
     logLimits(report.limits);
   }
-  // the shared build always covers the whole tree
   keepRun({
     root,
     verb: lens,
     body,
     families: [{ scan: chosen.family, complete: chosen.complete, rows }],
-    whole: true,
-    start: shared.start,
-    stamps: shared.stamps,
+    ...keptUnder(shared),
   });
   return ruledExit(root, stale);
 }

@@ -1,28 +1,15 @@
-// The `pnpm brand-flow` verb: the brand-flow and optional-pairs lenses over one reference graph session, written as the
-// JSON and the readable report under reports/brand-flow/. `pnpm unwired all` runs the same lenses and writes the same
-// files through {@link writeBrandFlow}.
+// The brand-flow reports: `pnpm unwired all` runs the brand-flow and optional-pairs lenses over its one build and writes
+// them as the JSON and the readable report under reports/brand-flow/, or `--out-dir`, through {@link writeBrandFlow}.
 
 import { closeSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import process from "node:process";
-import { EXIT } from "../../floor/cli/exit-contract.ts";
-import { UsageError } from "../../floor/cli/run-tool.ts";
 import type { OptionalInventory } from "../graph/optional-pairs.ts";
-import type { ProfileKind } from "../graph/options.ts";
-import { FRESH_BUILD, PROFILES, profileKinds } from "../graph/options.ts";
-import { profileLines } from "../graph/profile.ts";
-import { allGraph } from "../graph/scan.ts";
 import { rank, renderReport } from "./report.ts";
 import type { BrandEdgeReport, BrandFlowReport } from "./scan.ts";
 
-const USAGE = `usage: pnpm brand-flow [--root=<dir>] [--out=<dir>] [--profile[=<${PROFILES.join("|")}>[,...]]]`;
-/** Where `pnpm brand-flow` writes its reports, under the tree's root. */
+/** Where `pnpm unwired all` writes the brand-flow reports, under the tree's root, when no `--out-dir` is given. */
 export const BRAND_FLOW_OUT = "reports/brand-flow";
-// Where the compiler and Node profiles of a profiled run are written, under the run's output directory.
-const PROFILE_DIR = "profile";
-const FLAG = /^--(root|out|profile)(?:=(.+))?$/u;
-// `--profile` alone measures wall time, as it does for the unwired graph verbs.
-const BARE_PROFILE = PROFILES[0];
 
 /** What the brand-flow scan cannot see, written into both reports and printed with every run. */
 const BRAND_FLOW_LIMITS: readonly string[] = [
@@ -32,43 +19,6 @@ const BRAND_FLOW_LIMITS: readonly string[] = [
   "The brand edges are read in the merged program, which types each world's files as their own world does, then in each brand-flow world the merge leaves out, over the files the merged program does not hold; a file in no tsconfig world (a codemod fixture, a script outside every world) is not scanned.",
   "A slot a library declares is the library layer; what the library does with the string is not followed.",
 ];
-
-const log = (line: string): void => {
-  process.stderr.write(`${line}\n`);
-};
-
-interface BrandFlowArgs {
-  readonly root: string;
-  readonly out: string;
-  readonly profile: readonly ProfileKind[] | null;
-}
-
-// One argument's flag name and value; only `--profile` may go bare.
-function flagOf(arg: string): { readonly name: string; readonly given: string } {
-  const [, name, value] = FLAG.exec(arg) ?? [];
-  const given = value ?? (name === "profile" ? BARE_PROFILE : undefined);
-  if (name === undefined || given === undefined) {
-    throw new UsageError(`${arg}: unknown argument\n${USAGE}`);
-  }
-  return { name, given };
-}
-
-function parseArgs(argv: readonly string[]): BrandFlowArgs {
-  const flags = new Map<string, string>();
-  for (const arg of argv) {
-    const { name, given } = flagOf(arg);
-    if (flags.has(name)) {
-      throw new UsageError(`${arg}: --${name} given twice\n${USAGE}`);
-    }
-    flags.set(name, given);
-  }
-  const root = resolve(flags.get("root") ?? process.cwd());
-  return {
-    root,
-    out: resolve(root, flags.get("out") ?? BRAND_FLOW_OUT),
-    profile: profileKinds(flags.get("profile") ?? null),
-  };
-}
 
 const TOP_GROUPS = 12;
 const JSON_CHUNK = 256;
@@ -165,21 +115,5 @@ export function writeBrandFlow(out: string, edges: BrandEdgeReport, inventory: O
   note(["limits: what this scan cannot see", ...BRAND_FLOW_LIMITS.map((limit) => `- ${limit}`)].join("\n"));
 }
 
-/** The lenses `pnpm brand-flow` runs, which together make its reports. */
+/** The lenses whose reports together make the brand-flow reports. */
 export const BRAND_FLOW_LENSES = ["brand-flow", "optional-pairs"] as const;
-
-export async function runBrandFlow(argv: readonly string[]): Promise<number> {
-  const { root, out, profile: kinds } = parseArgs(argv);
-  const all = await allGraph({ root, ledger: [], log }, BRAND_FLOW_LENSES, kinds === null ? FRESH_BUILD : { profile: { kinds, dir: join(out, PROFILE_DIR) } });
-  const { "brand-flow": edges, "optional-pairs": inventory } = all.reports;
-  if (edges === undefined || inventory === undefined) {
-    throw new Error("the brand-flow session ran without its lenses");
-  }
-  if (all.session.profile !== null) {
-    for (const line of profileLines(all.session.profile)) {
-      log(line);
-    }
-  }
-  writeBrandFlow(out, edges, inventory, log);
-  return EXIT.clean;
-}

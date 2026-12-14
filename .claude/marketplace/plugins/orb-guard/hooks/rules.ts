@@ -40,8 +40,8 @@ const TASK_FILE = /\/tmp\/claude-\d+\/\S*\/tasks\//
 // `pnpm unwired` verbs a lane may run in its worktree: these read git, literal text or the review ledger and build no
 // program. `review` and `diff` read the ledger and stored runs; `judge` writes verdicts into the ledger.
 const UNWIRED_LIGHT_VERBS = new Set(['hits', 'removed-keys', 'deliberate-stale', 'review', 'judge', 'diff'])
-// The graph verb a lane may run once `--files=<prefix>` scopes the walk to what it touched. Every usage verb builds the
-// whole tree and only filters its rows by `--files`, so a scoped usage run costs a whole build and stays the orchestrator's.
+// The graph verb a lane may run once `--files=<prefix>` scopes the walk to what it touched. `all` builds the whole tree
+// and only filters its rows by `--files`, so a scoped usage run costs a whole build and stays the orchestrator's.
 const UNWIRED_FILE_SCOPED_VERBS = new Set(['graph-sites'])
 
 const deny = (rule: string, reason: string): Verdict => ({ kind: 'deny', rule, reason, notes: [] })

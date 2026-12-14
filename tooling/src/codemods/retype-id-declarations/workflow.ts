@@ -10,7 +10,7 @@ import { DEFAULT_ROWS_FILE } from "./scripts/plan-file.ts";
 interface Params {
   /** Path, relative to the target directory, of the keyed plan */
   readonly rows?: string;
-  /** Path, relative to the target directory, of the producer's positions (pnpm brand-flow's rows by file, line and name): key them into the plan and rewrite nothing */
+  /** Path, relative to the target directory, of the producer's positions (the brand-flow lens's rows by file, line and name): key them into the plan and rewrite nothing */
   readonly positions?: string;
 }
 

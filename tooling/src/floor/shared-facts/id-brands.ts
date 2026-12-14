@@ -1,5 +1,5 @@
 // The one home of what an id brand is called, and of the two answers a site's brand can have. One reader for
-// `pnpm brand-flow` and for `orb/no-raw-id`, so the report and the rule never disagree on what a site holds.
+// the brand-flow lens and for `orb/no-raw-id`, so the report and the rule never disagree on what a site holds.
 //
 // - A brand is keyed by its phantom label: every type the checker resolves to the kit's `Branded<L>` (`TypeIdOf`
 //   included), wherever it is declared, file-local and non-id brands too. Never a spelling pattern: brand-flow's set is

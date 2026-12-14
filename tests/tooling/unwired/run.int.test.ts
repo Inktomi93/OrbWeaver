@@ -89,12 +89,12 @@ test(
 );
 
 // A `--files` run reports only the rows under its prefix, so it names a rejudge only under its prefix.
-test("unwired graph names a rejudge only under its --files prefix", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
+test("unwired all --lenses=graph names a rejudge only under its --files prefix", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
   const root = await plantedTree(
     graphTree({ [NOTE]: NOTE_SOURCE, "packages/b/src/kept.ts": "export const kept = 1;\n", ...ledgerFile([itemRow("members", NOTE_KEY, CLOSED_ITEM)]) }),
   );
   const graph = (...flags: string[]): ReturnType<typeof runCli> =>
-    runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, ...flags]);
+    runCli("unwired", ["all", "--lenses=graph", `--root=${root}`, `--out-dir=${scratch}`, ...flags]);
   const elsewhere = await graph("--files=packages/b/");
   await expect(elsewhere).toExitWith(EXIT.clean);
   expect(elsewhere.stdout).not.toContain("rejudge\t");
@@ -202,7 +202,7 @@ test("a whole-tree run records the ledger, a moved row keeps its verdict, and re
   const first = commit("first");
   const dump = join(scratch, "moved.dump.json");
   const graph = (...more: readonly string[]): ReturnType<typeof runCli> =>
-    runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, ...more], { env });
+    runCli("unwired", ["all", "--lenses=graph", `--root=${root}`, `--out-dir=${scratch}`, ...more], { env });
   const before = await graph();
   await expect(before).toExitWith(EXIT.clean);
   expect(existsSync(join(scratch, "state/orbweaver/unwired", first, "graph.json"))).toBe(true);
@@ -244,7 +244,7 @@ test("a whole-tree run records the ledger, a moved row keeps its verdict, and re
   }
   // the control: an uncommitted root resolves no commit, so the ledger stays as it was and nothing is kept
   const loose = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...ledgerFile([itemRow("members", NOTE_KEY, OPEN_ITEM)]) }));
-  await runCli("unwired", ["graph", `--root=${loose}`, `--out=${join(scratch, "loose.json")}`], { env });
+  await runCli("unwired", ["all", "--lenses=graph", `--root=${loose}`, `--out-dir=${join(scratch, "loose")}`], { env });
   expect(readLedger(loose)).toEqual([itemRow("members", NOTE_KEY, OPEN_ITEM)]);
 });
 
@@ -267,7 +267,7 @@ test("a dirty-tree run is kept apart from its commit's run, stamps no ledger, an
   execFixtureGit(root, ["add", "-A"]);
   execFixtureGit(root, ["commit", "-qm", "first"]);
   const commit = execFixtureGit(root, ["rev-parse", "HEAD"]).trim();
-  const graph = (): ReturnType<typeof runCli> => runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`], { env });
+  const graph = (): ReturnType<typeof runCli> => runCli("unwired", ["all", "--lenses=graph", `--root=${root}`, `--out-dir=${scratch}`], { env });
   const keptRun = z.object({ run: z.object({ commit: z.string(), checkout: z.string(), dirty: z.string().nullable() }) });
   const kept = (dir: string): z.infer<typeof keptRun>["run"] =>
     keptRun.parse(JSON.parse(readFileSync(join(state, "orbweaver/unwired", dir, "graph.json"), "utf8"))).run;
@@ -333,7 +333,7 @@ test("a run the tree moves under is kept under its starting commit as moved, sta
   const started = execFixtureGit(root, ["rev-parse", "HEAD"]).trim();
   const before = readFileSync(join(root, LEDGER_FILE), "utf8");
   const hooks = await plantedTree({ "move-mid-run.mjs": MOVE_MID_RUN(root, "^files=") });
-  const moving = await runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`], {
+  const moving = await runCli("unwired", ["all", "--lenses=graph", `--root=${root}`, `--out-dir=${scratch}`], {
     env: { [STATE_HOME]: state, [NODE_OPTIONS]: `--import=${pathToFileURL(join(hooks, "move-mid-run.mjs")).href}` },
   });
   await expect(moving).toExitWith(EXIT.clean);
@@ -402,7 +402,7 @@ test("a --files run gives a row outside-read the whole run's verdict, and report
     }),
   );
   const graph = (...flags: readonly string[]): ReturnType<typeof runCli> =>
-    runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, "--why=Note.text", ...flags]);
+    runCli("unwired", ["all", "--lenses=graph", `--root=${root}`, `--out-dir=${scratch}`, "--why=Note.text", ...flags]);
   const why = (stderr: string): readonly string[] => stderr.split("\n").filter((line) => line.startsWith("why Note.text\t"));
   const whole = await graph();
   await expect(whole).toExitWith(EXIT.clean);
@@ -440,7 +440,7 @@ test("a whole-tree run keeps an entry seen while a cover excuses its row", { tim
       execFixtureGit(root, args);
     }
     const commit = execFixtureGit(root, ["rev-parse", "HEAD"]).trim();
-    const run = await runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`], { env: { [STATE_HOME]: join(scratch, "state") } });
+    const run = await runCli("unwired", ["all", "--lenses=graph", `--root=${root}`, `--out-dir=${scratch}`], { env: { [STATE_HOME]: join(scratch, "state") } });
     await expect(run).toExitWith(EXIT.clean);
     const entry = readLedger(root).find(({ key }) => key === NOTE_KEY);
     return {
@@ -482,10 +482,10 @@ test("a scan over a tree whose ledger holds a stale cover fails and names it", S
   expect(run.stdout).toContain(`stale-deliberate\tfile-gone\t${GONE_COVER}\n`);
 });
 
-test("a --files graph run fails only on a stale cover under its prefixes", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
+test("a --files graph lens run fails only on a stale cover under its prefixes", { timeout: 300_000 }, async ({ runCli, scratch, plantedTree }) => {
   const root = await plantedTree(graphTree({ ...COVER_TREE, "packages/a/src/kept.ts": "export const kept = 1;\n" }));
   const graph = (files: string): ReturnType<typeof runCli> =>
-    runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`, `--files=${files}`]);
+    runCli("unwired", ["all", "--lenses=graph", `--root=${root}`, `--out-dir=${scratch}`, `--files=${files}`]);
   const elsewhere = await graph("packages/a/");
   await expect(elsewhere).toExitWith(EXIT.clean);
   expect(elsewhere.stdout).not.toContain("stale-deliberate\t");
@@ -494,7 +494,7 @@ test("a --files graph run fails only on a stale cover under its prefixes", { tim
 });
 
 test("a --files list with an empty prefix is refused", SPAWNS_CLI, async ({ runCli, plantedTree }) => {
-  const run = await runCli("unwired", ["graph", `--root=${await plantedTree(graphTree({}))}`, "--files=packages/a/,"]);
+  const run = await runCli("unwired", ["all", "--lenses=graph", `--root=${await plantedTree(graphTree({}))}`, "--files=packages/a/,"]);
   await expect(run).toExitWith(EXIT.misuse);
 });
 
@@ -522,10 +522,10 @@ test("unwired all --lenses=unions prints every bucket its report writes", { time
 });
 
 // codes runs on the reference graph, whose session reads the tree's knip config, so it runs over a planted graph tree.
-test("unwired codes prints every bucket its report writes", { timeout: 120_000 }, async ({ runCli, plantedTree, scratch }) => {
+test("unwired all --lenses=codes prints every bucket its report writes", { timeout: 120_000 }, async ({ runCli, plantedTree, scratch }) => {
   const root = await plantedTree(graphTree({}));
-  const out = join(scratch, "report.json");
-  const run = await runCli("unwired", ["codes", `--root=${root}`, `--out=${out}`]);
+  const out = join(scratch, reportOf("codes"));
+  const run = await runCli("unwired", ["all", "--lenses=codes", `--root=${root}`, `--out-dir=${scratch}`]);
   await expect(run).toExitWith(0);
   expectEveryBucket(run, out);
 });
