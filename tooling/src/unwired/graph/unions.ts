@@ -10,7 +10,7 @@
 //   elsewhere never enumerates or parses a tuple. Only a tuple product source declares is judged: snap credits the
 //   product's members as a user does, and its own tuples stay out of the population.
 
-import type { Expression, Identifier, MappedTypeNode, Node, ObjectLiteralExpression, StringLiteral } from "@typescript/native/ast";
+import type { Expression, Identifier, MappedTypeNode, Node, ObjectLiteralExpression, ShorthandPropertyAssignment, StringLiteral } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
   isArrowFunction,
@@ -62,7 +62,8 @@ import type { GraphLog } from "./options.ts";
 import { Resolver, unparenType, unwrap } from "./resolve.ts";
 import type { LiteralRole, ValueUse } from "./roles.ts";
 import { literalRole, valueUse } from "./roles.ts";
-import { declarationNameOf } from "./sites.ts";
+import type { LensVisitor } from "./sites.ts";
+import { declarationNameOf, LensWalk, walkVisitors } from "./sites.ts";
 import { productReader } from "./state.ts";
 import type { Origins, Spelled } from "./union-slots.ts";
 import {
@@ -209,7 +210,7 @@ type Built = ReadonlyMap<string, readonly Origins[]>;
 function builtInto(constructions: Iterable<Construction>): Built {
   const built = new Map<string, Origins[]>();
   for (const { text, origins } of constructions) {
-    built.set(text, [...(built.get(text) ?? []), origins]);
+    built.getOrInsertComputed(text, () => []).push(origins);
   }
   return built;
 }
@@ -224,7 +225,7 @@ interface Vocabulary {
 // A slot whose tuple cannot be read names none: crediting every tuple there would let one literal build a same-text
 // member of any vocabulary.
 const belongsTo = (origins: Origins, vocabulary: Vocabulary): boolean =>
-  origins !== null && (vocabulary.lineage.some((key) => origins.tuples.has(key)) || [...origins.literals.keys()].some((key) => vocabulary.respelled.has(key)));
+  origins !== null && (vocabulary.lineage.some((key) => origins.tuples.has(key)) || origins.literals.keys().some((key) => vocabulary.respelled.has(key)));
 
 const buildsMember = (built: Built, vocabulary: Vocabulary, text: string): boolean => (built.get(text) ?? []).some((origins) => belongsTo(origins, vocabulary));
 
@@ -272,7 +273,136 @@ function stringTuples(world: NativeWorld, arrays: readonly ConstArray[]): readon
   });
 }
 
-const productSources = (world: NativeWorld): readonly Node[] => world.files.filter((source) => productReader(world.fileOfSource(source)));
+/** An identifier in a product file in one of the shapes the scan reads names in: a shorthand property's name (kept as
+ *  its assignment), the name a member access reads, or a name that refers to a value. */
+type NameNode = { readonly kind: "shorthand"; readonly node: ShorthandPropertyAssignment } | { readonly kind: "accessed" | "plain"; readonly node: Identifier };
+
+/** A collected node with its place in the walk, so lists collected apart merge back into source order. */
+interface Placed<N extends Node> {
+  readonly node: N;
+  readonly at: number;
+}
+
+/** What the scan reads off the product files, collected in one walk. */
+export interface UnionNodes {
+  /** `as const` arrays of production files. */
+  readonly arrays: readonly ConstArray[];
+  readonly names: readonly Placed<Identifier>[];
+  readonly nameKinds: readonly NameNode[];
+  /** Identifiers that key an object literal. */
+  readonly keyNames: readonly Placed<Identifier>[];
+  readonly strings: readonly Placed<StringLiteral>[];
+  readonly switches: readonly Node[];
+  readonly selections: readonly Node[];
+  readonly guards: readonly Node[];
+  /** The identifier each `typeof X` names. */
+  readonly queries: readonly Identifier[];
+  /** The identifier each type reference names, and those of them under a `keyof`. */
+  readonly typeNames: readonly Identifier[];
+  readonly keyofNames: readonly Identifier[];
+}
+
+// The lists a walk fills, each in walk order.
+interface Collected {
+  readonly arrays: ConstArray[];
+  readonly names: Placed<Identifier>[];
+  readonly nameKinds: NameNode[];
+  readonly keyNames: Placed<Identifier>[];
+  readonly strings: Placed<StringLiteral>[];
+  readonly switches: Node[];
+  readonly selections: Node[];
+  readonly guards: Node[];
+  readonly queries: Identifier[];
+  readonly typeNames: Identifier[];
+  readonly keyofNames: Identifier[];
+}
+
+function collectTypeNames(node: Node, into: Collected): void {
+  if (isTypeQueryNode(node) && isIdentifier(node.exprName)) {
+    into.queries.push(node.exprName);
+  } else if (isTypeReferenceNode(node) && isIdentifier(node.typeName)) {
+    into.typeNames.push(node.typeName);
+    const { parent } = outerType(node);
+    if (isTypeOperatorNode(parent) && parent.operator === SyntaxKind.KeyOfKeyword) {
+      into.keyofNames.push(node.typeName);
+    }
+  }
+}
+
+function collectName(node: Identifier, at: number, into: Collected): void {
+  if (keyedLiteral(node) !== null) {
+    into.keyNames.push({ node, at });
+  }
+  const { parent } = node;
+  if (isShorthandPropertyAssignment(parent) && sameNode(parent.name, node)) {
+    into.nameKinds.push({ kind: "shorthand", node: parent });
+  } else if (isPropertyAccessExpression(parent) && sameNode(parent.name, node)) {
+    into.nameKinds.push({ kind: "accessed", node });
+    into.names.push({ node, at });
+  } else if (isValueName(node)) {
+    into.nameKinds.push({ kind: "plain", node });
+    into.names.push({ node, at });
+  }
+}
+
+function unionsVisitor(): LensVisitor<UnionNodes> {
+  let at = 0;
+  const into: Collected = {
+    arrays: [],
+    names: [],
+    nameKinds: [],
+    keyNames: [],
+    strings: [],
+    switches: [],
+    selections: [],
+    guards: [],
+    queries: [],
+    typeNames: [],
+    keyofNames: [],
+  };
+  const visit =
+    (production: boolean) =>
+    (node: Node): void => {
+      at += 1;
+      startSite(node, into);
+      if (isStringLiteral(node)) {
+        into.strings.push({ node, at });
+      } else if (isIdentifier(node)) {
+        collectName(node, at, into);
+      } else {
+        collectTypeNames(node, into);
+        // snap uses the product and credits its members, but its own tuples are never judged
+        const array = production ? constArrayOf(node) : null;
+        if (array !== null) {
+          into.arrays.push(array);
+        }
+      }
+    };
+  return {
+    enter: (file) => (productReader(file) ? visit(isProduction(file)) : null),
+    done: () => into,
+  };
+}
+
+/** The unions scan's one walk of the product files. */
+export const UNIONS_WALK = new LensWalk(unionsVisitor);
+
+/** The walk run on its own over the world's files, for a scan whose session rode no walk. */
+function walkedAlone(world: NativeWorld): UnionNodes {
+  const visitor = unionsVisitor();
+  walkVisitors(
+    world.files.map((source) => ({ file: world.fileOfSource(source), source })),
+    [visitor],
+  );
+  return visitor.done();
+}
+
+// Placed lists merged back into walk order.
+const inWalkOrder = <N extends Node>(...lists: readonly (readonly Placed<N>[])[]): readonly N[] =>
+  lists
+    .flat()
+    .toSorted((a, b) => a.at - b.at)
+    .map(({ node }) => node);
 
 // A module namespace's member (`ns.X` after `import * as ns`) reads the module's declaration of `X`.
 const MODULE_MEMBERS: readonly SymbolFlags[] = [SymbolFlags.Variable, SymbolFlags.Function, SymbolFlags.Class, SymbolFlags.Alias];
@@ -292,36 +422,17 @@ function isValueName(node: Identifier): boolean {
 }
 
 // Each tuple in the product files, with the product names that resolve to its declaration.
-function tuples(world: NativeWorld, resolver: Resolver): readonly UnionTuple[] {
-  const arrays: ConstArray[] = [];
-  const plain: Identifier[] = [];
-  const accessed: Identifier[] = [];
-  const shorthand: Node[] = [];
-  eachDescendant(productSources(world), (node) => {
-    const array = constArrayOf(node);
-    // snap uses the product and credits its members, but its own tuples are never judged
-    if (array !== null && isProduction(world.fileOfSource(node.getSourceFile()))) {
-      arrays.push(array);
-    }
-    if (!isIdentifier(node)) {
-      return;
-    }
-    const { parent } = node;
-    if (isShorthandPropertyAssignment(parent) && sameNode(parent.name, node)) {
-      shorthand.push(parent);
-    } else if (isPropertyAccessExpression(parent) && sameNode(parent.name, node)) {
-      accessed.push(node);
-    } else if (isValueName(node)) {
-      plain.push(node);
-    }
-  });
-  const found = stringTuples(world, arrays);
+function tuples(world: NativeWorld, resolver: Resolver, nodes: UnionNodes): readonly UnionTuple[] {
+  const plain = nodes.nameKinds.flatMap((name) => (name.kind === "plain" ? [name.node] : []));
+  const accessed = nodes.nameKinds.flatMap((name) => (name.kind === "accessed" ? [name.node] : []));
+  const shorthand = nodes.nameKinds.flatMap((name) => (name.kind === "shorthand" ? [name.node] : []));
+  const found = stringTuples(world, nodes.arrays);
   const homes = new Map(found.map(({ name }) => [resolver.keyOf(name.parent), name]));
   const references = new Map<DeclKey, Node[]>();
   const credit = (names: readonly Node[], keys: readonly (readonly DeclKey[])[]): void => {
     for (const [at, name] of names.entries()) {
       for (const key of (keys[at] ?? []).filter((candidate) => homes.has(candidate))) {
-        references.set(key, [...(references.get(key) ?? []), name]);
+        references.getOrInsertComputed(key, () => []).push(name);
       }
     }
   };
@@ -331,7 +442,7 @@ function tuples(world: NativeWorld, resolver: Resolver): readonly UnionTuple[] {
     .map((symbol) => (symbol !== undefined && MODULE_MEMBERS.some((flag) => hasFlag(symbol.flags, flag)) ? symbol : undefined));
   credit(accessed, resolver.declarations(members));
   credit(
-    shorthand.flatMap((node) => (isShorthandPropertyAssignment(node) ? [node.name] : [])),
+    shorthand.map((node) => node.name),
     resolver.declarations(world.shorthandValues(shorthand)),
   );
   return found.map(({ name, named }) => {
@@ -357,7 +468,7 @@ function elementName(element: Expression): Identifier | null {
 
 // A tuple element written as a constant (`BUNDLE_KIND`, `CODE.x`) is built wherever production reads that constant into
 // a slot of the tuple's vocabulary: each product read resolving to the element's declaration, asked for its slot.
-function elementConstructions(world: NativeWorld, resolver: Resolver, local: readonly UnionTuple[]): readonly Construction[] {
+function elementConstructions(world: NativeWorld, resolver: Resolver, local: readonly UnionTuple[], nodes: UnionNodes): readonly Construction[] {
   const elements = local.flatMap((tuple) =>
     tuple.members.flatMap((member) => {
       const name = elementName(member.element);
@@ -372,20 +483,11 @@ function elementConstructions(world: NativeWorld, resolver: Resolver, local: rea
   const declared = resolver.declarations(world.symbolsAt(elements.map(({ name }) => name)));
   for (const [at, { text }] of elements.entries()) {
     for (const key of declared[at] ?? []) {
-      texts.set(key, new Set([...(texts.get(key) ?? []), text]));
+      texts.getOrInsertComputed(key, () => new Set()).add(text);
     }
   }
   const spellings = new Set(elements.map(({ name }) => name.text));
-  const reads: Identifier[] = [];
-  eachDescendant(productSources(world), (node) => {
-    if (!(isIdentifier(node) && spellings.has(node.text)) || own.has(nodeKey(node))) {
-      return;
-    }
-    const { parent } = node;
-    if ((isPropertyAccessExpression(parent) && sameNode(parent.name, node)) || isValueName(node)) {
-      reads.push(node);
-    }
-  });
+  const reads = nodes.names.flatMap(({ node }) => (spellings.has(node.text) && !own.has(nodeKey(node)) ? [node] : []));
   const resolved = resolver.declarations(world.symbolsAt(reads));
   const built = reads.flatMap((read, at) => [...new Set((resolved[at] ?? []).flatMap((key) => [...(texts.get(key) ?? [])]))].map((text) => ({ read, text })));
   const origins = world.batch(built.map(({ read }) => valueSlotOrigins(world, read)));
@@ -457,16 +559,19 @@ interface Found {
   readonly site: Site;
 }
 
-function literalSites(world: NativeWorld, local: readonly UnionTuple[]): FirstWalk {
+function literalSites(world: NativeWorld, local: readonly UnionTuple[], nodes: UnionNodes): FirstWalk {
   const texts = new Set(local.flatMap((tuple) => tuple.members.map((member) => member.text)));
   const own = new Set(local.flatMap((tuple) => tuple.members.map((member) => nodeKey(member.element))));
   const keys: (Found & { readonly literal: ObjectLiteralExpression })[] = [];
   const values: (Found & { readonly node: StringLiteral; readonly role: LiteralRole })[] = [];
-  const into = { switches: [] as Node[], selections: [] as Node[], guards: [] as Node[] };
-  eachDescendant(productSources(world), (node) => {
-    startSite(node, into);
-    if (!((isIdentifier(node) || isStringLiteral(node)) && texts.has(node.text)) || own.has(nodeKey(node))) {
-      return;
+  const { switches, selections, guards } = nodes;
+  const named = inWalkOrder<Identifier | StringLiteral>(
+    nodes.keyNames.filter(({ node }) => texts.has(node.text)),
+    nodes.strings.filter(({ node }) => texts.has(node.text)),
+  );
+  for (const node of named) {
+    if (own.has(nodeKey(node))) {
+      continue;
     }
     const site = world.siteOf(node);
     const literal = keyedLiteral(node);
@@ -475,7 +580,7 @@ function literalSites(world: NativeWorld, local: readonly UnionTuple[]): FirstWa
     } else if (isStringLiteral(node)) {
       values.push({ node, site, role: literalRole(node, libraryNames(world)) });
     }
-  });
+  }
   const holds = world.batch([
     ...values.map(({ node, role }) => (role === "type" || role === "module" ? holdsText(undefined, node.text) : slotHolds(world, node, role))),
     ...keys.map(({ node, literal }) => isRecordKey(world, literal, node.text)),
@@ -504,22 +609,16 @@ function literalSites(world: NativeWorld, local: readonly UnionTuple[]): FirstWa
     const at = originsAt.get(nodeKey(literal.node)) ?? null;
     return { ...literal, holds: literal.holds && !(nested && at === null), origins: at };
   });
-  return { literals, ...into };
+  return { literals, switches, selections, guards };
 }
 
 // Member reads named by one of `names`: `x.name` and `x["name"]`, each by its name.
-function memberReads(world: NativeWorld, names: ReadonlySet<string>): readonly (Identifier | StringLiteral)[] {
-  const found: (Identifier | StringLiteral)[] = [];
-  eachDescendant(productSources(world), (node) => {
-    const { parent } = node;
-    const named =
-      (isIdentifier(node) && isPropertyAccessExpression(parent) && sameNode(parent.name, node)) ||
-      (isStringLiteral(node) && isElementAccessExpression(parent) && sameNode(parent.argumentExpression, node));
-    if (named && (isIdentifier(node) || isStringLiteral(node)) && names.has(node.text)) {
-      found.push(node);
-    }
-  });
-  return found;
+function memberReads(nodes: UnionNodes, names: ReadonlySet<string>): readonly (Identifier | StringLiteral)[] {
+  const accessed = nodes.names.filter(({ node }) => names.has(node.text) && isPropertyAccessExpression(node.parent) && sameNode(node.parent.name, node));
+  const keyed = nodes.strings.filter(
+    ({ node }) => names.has(node.text) && isElementAccessExpression(node.parent) && sameNode(node.parent.argumentExpression, node),
+  );
+  return inWalkOrder<Identifier | StringLiteral>(accessed, keyed);
 }
 
 /** A switch label handed on into a slot: it builds the member there only when production builds it in `via`, the
@@ -563,11 +662,11 @@ function respelledProperties(world: NativeWorld, literals: readonly UnionLiteral
   return properties;
 }
 
-function readFacts(world: NativeWorld, local: readonly UnionTuple[]): Facts {
-  const first = literalSites(world, local);
+function readFacts(world: NativeWorld, local: readonly UnionTuple[], nodes: UnionNodes): Facts {
+  const first = literalSites(world, local, nodes);
   const texts = new Set(local.flatMap((tuple) => tuple.members.map((member) => member.text)));
   const properties = respelledProperties(world, first.literals);
-  const reads = memberReads(world, new Set([...[...properties.values()].map(({ name }) => name), ...texts]));
+  const reads = memberReads(nodes, new Set([...[...properties.values()].map(({ name }) => name), ...texts]));
   const declared = world.batch(reads.map((read) => declaredSites(world, read)));
   const recordKeys = new Map(
     first.literals
@@ -592,7 +691,7 @@ function readFacts(world: NativeWorld, local: readonly UnionTuple[]): Facts {
     const origins = fedOrigins[at];
     return origins === undefined || origins === null ? [] : [{ tuples: origins.tuples, literals }];
   });
-  const passThroughs = [...passThroughsOf(world, first.switches, texts), ...crossingsOf(world, texts)];
+  const passThroughs = [...passThroughsOf(world, first.switches, texts), ...crossingsOf(world, texts, nodes)];
   const keyLists = new Set(world.batch(first.selections.map((node) => keyListTuples(world, node))).flatMap((keys) => [...keys]));
   return { first, feeds, constructions, passThroughs, keyLists, guarded: guardedTuples(world, first.guards) };
 }
@@ -638,14 +737,12 @@ function* textTyped(world: NativeWorld, value: Node, texts: ReadonlySet<string>)
 // A value typed by one tuple handed into another tuple's slot: each text of its type is a label handed on in the
 // vocabulary of the value's declaration, so it builds the slot's member only where production builds it there. A value
 // typed by the slot's own tuple builds nothing new, since the vocabulary is the slot's own.
-function crossingsOf(world: NativeWorld, texts: ReadonlySet<string>): readonly PassedOn[] {
-  const reads: Identifier[] = [];
-  eachDescendant(productSources(world), (node) => {
-    if (isIdentifier(node) && isPropertyAccessExpression(node.parent) && sameNode(node.parent.name, node) && handsOn(node.parent)) {
-      reads.push(node);
-    } else if (isIdentifier(node) && isValueName(node) && handsOn(node)) {
-      reads.push(node);
+function crossingsOf(world: NativeWorld, texts: ReadonlySet<string>, nodes: UnionNodes): readonly PassedOn[] {
+  const reads = nodes.nameKinds.flatMap((name) => {
+    if (name.kind === "accessed") {
+      return handsOn(name.node.parent) ? [name.node] : [];
     }
+    return name.kind === "plain" && handsOn(name.node) ? [name.node] : [];
   });
   const values = reads.map((read) => (isPropertyAccessExpression(read.parent) && sameNode(read.parent.name, read) ? read.parent : read));
   const typed = world.batch(values.map((value) => textTyped(world, value, texts)));
@@ -668,7 +765,7 @@ function guardedTuples(world: NativeWorld, guards: readonly Node[]): ReadonlyMap
       continue;
     }
     for (const key of keys) {
-      guarded.set(key, [...(guarded.get(key) ?? []), guard]);
+      guarded.getOrInsertComputed(key, () => []).push(guard);
     }
   }
   return guarded;
@@ -846,24 +943,12 @@ function placeAliasUses(world: NativeWorld, resolver: Resolver, tally: KeyTally,
 /** The tuples only a mapped type's key set names: no product value reference, and every type use of their members,
  *  followed through the plain aliases that hold them, is the key set of a product mapped type (`{ [K in T]: … }`). Such
  *  a tuple lists property keys of a type, as a `Pick` key list does: no value of the tuple's type is ever built. */
-function keyOnlyTuples(world: NativeWorld, resolver: Resolver, local: readonly UnionTuple[]): ReadonlySet<string> {
+function keyOnlyTuples(world: NativeWorld, resolver: Resolver, local: readonly UnionTuple[], nodes: UnionNodes): ReadonlySet<string> {
   const candidates = local.filter((tuple) => tuple.references.length === 0);
   const homes = new Map(candidates.map((tuple) => [resolver.keyOf(tuple.nameNode.parent), tuple.key]));
   const names = new Set(candidates.map((tuple) => tuple.name));
-  const queries: Identifier[] = [];
-  const typeNames: Identifier[] = [];
-  const keyofNames: Identifier[] = [];
-  eachDescendant(productSources(world), (node) => {
-    if (isTypeQueryNode(node) && isIdentifier(node.exprName) && names.has(node.exprName.text)) {
-      queries.push(node.exprName);
-    } else if (isTypeReferenceNode(node) && isIdentifier(node.typeName)) {
-      typeNames.push(node.typeName);
-      const { parent } = outerType(node);
-      if (isTypeOperatorNode(parent) && parent.operator === SyntaxKind.KeyOfKeyword) {
-        keyofNames.push(node.typeName);
-      }
-    }
-  });
+  const queries = nodes.queries.filter((name) => names.has(name.text));
+  const { typeNames, keyofNames } = nodes;
   const tally = new KeyTally(resolver);
   const declared = resolver.declarations(world.symbolsAt(queries));
   for (const [at, query] of queries.entries()) {
@@ -966,10 +1051,17 @@ interface Reading {
   readonly keyOnly: ReadonlySet<string>;
 }
 
-function readTuples(world: NativeWorld, log: GraphLog): Reading {
+// One reading per world: the unions lens and the codes lens read the same tuples off one session.
+const READINGS = new WeakMap<NativeWorld, Reading>();
+
+function readTuples(world: NativeWorld, log: GraphLog, nodes: UnionNodes | null): Reading {
+  return READINGS.getOrInsertComputed(world, () => readTuplesOf(world, log, nodes ?? walkedAlone(world)));
+}
+
+function readTuplesOf(world: NativeWorld, log: GraphLog, nodes: UnionNodes): Reading {
   const resolver = new Resolver(world);
-  const local = tuples(world, resolver);
-  const facts = readFacts(world, local);
+  const local = tuples(world, resolver, nodes);
+  const facts = readFacts(world, local, nodes);
   const satisfied = world.batch(local.map((tuple) => satisfiedOrigins(world, tuple.nameNode)));
   const entries = new Map(local.map((tuple, at) => [tuple.key, { tuple, satisfied: satisfied[at] ?? NOTHING_SPELLED }]));
   log(`unions: ${String(local.length)} tuples`);
@@ -985,7 +1077,7 @@ function readTuples(world: NativeWorld, log: GraphLog): Reading {
   const produced = [
     ...facts.first.literals.filter((site) => site.role === "construct" && site.holds),
     ...facts.constructions,
-    ...elementConstructions(world, resolver, local),
+    ...elementConstructions(world, resolver, local, nodes),
     ...enumeratedSubsets(entries, ownEnumerated, subsets),
   ];
   const producedBuilt = builtInto(produced);
@@ -1004,7 +1096,7 @@ function readTuples(world: NativeWorld, log: GraphLog): Reading {
     lineage,
     vocabulary,
     built: builtInto([...produced, ...passedOn]),
-    keyOnly: keyOnlyTuples(world, resolver, local),
+    keyOnly: keyOnlyTuples(world, resolver, local, nodes),
   };
 }
 
@@ -1021,9 +1113,9 @@ export interface UnionReading {
   readonly enumerates: (references: Iterable<Node>) => boolean;
 }
 
-/** Read the tuples of the session's merged program. */
-export function readUnionsOnGraph(world: NativeWorld, log: GraphLog): UnionReading {
-  const { facts, entries, vocabulary, built } = readTuples(world, log);
+/** Read the tuples of the session's merged program, from the {@link UNIONS_WALK} its session rode, or a walk of its own. */
+export function readUnionsOnGraph(world: NativeWorld, log: GraphLog, nodes: UnionNodes | null = null): UnionReading {
+  const { facts, entries, vocabulary, built } = readTuples(world, log, nodes);
   return {
     tuples: [...entries.values()].map(({ tuple }) => tuple),
     literals: facts.first.literals,
@@ -1034,14 +1126,18 @@ export function readUnionsOnGraph(world: NativeWorld, log: GraphLog): UnionReadi
   };
 }
 
-/** The string-union members nothing builds in the session's merged program. */
-export function scanUnionsOnGraph(world: NativeWorld, options: UnionsOptions): UnionsReport {
-  const { facts, entries, subsets, ownEnumerated, lineage, vocabulary, built, keyOnly } = readTuples(world, options.log);
+/** The string-union members nothing builds in the session's merged program, read from the {@link UNIONS_WALK} its
+ *  session rode, or a walk of its own. */
+export function scanUnionsOnGraph(world: NativeWorld, options: UnionsOptions, nodes: UnionNodes | null = null): UnionsReport {
+  const { facts, entries, subsets, ownEnumerated, lineage, vocabulary, built, keyOnly } = readTuples(world, options.log, nodes);
   const all = [...entries.values()].map(({ tuple }) => tuple);
   // A subset of an enumerated tuple holds members production may build by enumerating the parent.
   const enumerated = all.filter((tuple) => lineage(tuple).some((key) => ownEnumerated.has(key))).map((tuple) => tuple.key);
-  const keyLists = [...new Set([...facts.keyLists, ...keyOnly])].filter((key) => entries.has(key) && !enumerated.includes(key)).sort();
-  const judged = all.filter((tuple) => !(enumerated.includes(tuple.key) || keyLists.includes(tuple.key)));
+  const enumeratedKeys = new Set(enumerated);
+  const keyLists = [...new Set([...facts.keyLists, ...keyOnly])].filter((key) => entries.has(key) && !enumeratedKeys.has(key)).sort();
+  const listed = new Set([...enumerated, ...keyLists]);
+  const judged = all.filter((tuple) => !listed.has(tuple.key));
+  const literalsByText = Map.groupBy(facts.first.literals, (site) => site.text);
   const located = (site: Site, node: Node): string => `${site.file}:${String(lineOf(node))}`;
   const referencesOf = new Map(all.map((tuple) => [tuple.key, tuple.references]));
   // Where outside input enters a tuple: each production z.enum or membership test on its references, and each guard.
@@ -1058,7 +1154,7 @@ export function scanUnionsOnGraph(world: NativeWorld, options: UnionsOptions): U
     for (const member of tuple.members.filter((candidate) => !buildsMember(built, vocabulary(tuple, candidate.text), candidate.text))) {
       const key = `${tuple.key}.${member.text}`;
       const members = vocabulary(tuple, member.text);
-      const sites = facts.first.literals.filter((site) => site.text === member.text && site.holds && belongsTo(site.origins, members));
+      const sites = (literalsByText.get(member.text) ?? []).filter((site) => site.holds && belongsTo(site.origins, members));
       const of = (role: UnionLiteral["role"]): readonly string[] => sites.filter((site) => site.role === role).map((site) => located(site.site, site.node));
       const entered = lineage(tuple).flatMap(narrowings);
       if (entered.length > 0) {

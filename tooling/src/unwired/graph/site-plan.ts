@@ -89,8 +89,6 @@ import type { FileType, HitKind, LiteralSearch } from "../literal-hits.ts";
 import { fileType, GIT_GREP_FLAGS, HIT_KINDS as HIT_KIND_ORDER, searchLiterals, WORD_GREP_FLAGS } from "../literal-hits.ts";
 import type { NativeWorld } from "../native.ts";
 import { aliasTarget, constituents, DEFAULT_LIBRARY, declarationKeys, eachDescendant, hasFlag, sameNode, slotProperties } from "../native.ts";
-import type { PluginSources } from "../plugin-surface.ts";
-import { readPluginSources } from "../plugin-surface.ts";
 import { programsApart } from "../worlds.ts";
 import { contextOf, contextShape, contextSignature, Slots } from "./census.ts";
 import type { CoupledDecl } from "./coupled.ts";
@@ -101,6 +99,7 @@ import type { BlameOptions, Provenance, Sweep } from "./provenance.ts";
 import { FileTexts, originsOf, windowOf } from "./provenance.ts";
 import type { Reconcile, ReconcileAsk } from "./reconcile.ts";
 import { reconcileOf } from "./reconcile.ts";
+import { allOf, symbolsAtOf } from "./resolve.ts";
 import type { GraphFacts } from "./state.ts";
 
 /**
@@ -664,7 +663,7 @@ function placeOf(
 }
 
 interface PlanAsk {
-  /** The literal search of a name over the tracked tree, run once per name; null without a git checkout. */
+  /** The literal search over the tracked tree, run once for every target's names; null without a git checkout. */
   readonly search: (name: string) => LiteralSearch | null;
   readonly asked: string;
   readonly scope: WalkScope;
@@ -673,21 +672,17 @@ interface PlanAsk {
 }
 
 // Every in-scope site find-references gives the declaration `name`, each group labelled, and the rest by reason.
-function referenceSites(
-  world: NativeWorld,
-  name: Node,
-  scope: WalkScope,
-): { readonly found: readonly Found[]; readonly unplaced: Record<UnplacedReason, number> } {
-  const [symbol] = world.symbolsAt([name]);
+function* referenceSites(world: NativeWorld, name: Node, scope: WalkScope): APIRequestGenerator<ReferenceSites> {
+  const [symbol] = yield* symbolsAtOf(world, [name]);
   const target = { name: symbol?.name ?? "", keys: new Set(symbol === undefined ? [] : declarationKeys(symbol)) };
-  const [groups = []] = world.batch([world.referencedSymbolsOf(name)]);
-  const labels = world.batch(groups.map((group) => groupLabel(world, group, target)));
+  const groups = yield* world.referencedSymbolsOf(name);
+  const labels = yield* allOf(groups.map((group) => groupLabel(world, group, target)));
   // The asked symbol's own groups first, so a site two groups hold is keyed as its own.
   const ordered = groups
     .map((group, at) => ({ group, label: labels[at] ?? OWN_GROUP }))
     .toSorted((a, b) => Number(b.label === OWN_GROUP) - Number(a.label === OWN_GROUP));
   const collected = new Collected(world, scope);
-  let reached = collected.add(ordered, false);
+  let reached = yield* collected.add(ordered, false);
   // Past find-references to a fixpoint: the uses of each local the target was destructured or assigned into, then of each
   // local those were bound into. Each local is followed once, so a cycle of assignments ends.
   const followed = new Set<string>();
@@ -701,13 +696,18 @@ function referenceSites(
       followed.add(place);
       return [local];
     });
-    const localGroups = world.batch(locals.map((local) => world.referencedSymbolsOf(local)));
-    reached = collected.add(
+    const localGroups = yield* allOf(locals.map((local) => world.referencedSymbolsOf(local)));
+    reached = yield* collected.add(
       localGroups.flatMap((held, at) => held.map((group) => ({ group, label: locals[at]?.getText() ?? OWN_GROUP }))),
       true,
     );
   }
   return { found: collected.found, unplaced: collected.unplaced };
+}
+
+interface ReferenceSites {
+  readonly found: readonly Found[];
+  readonly unplaced: Record<UnplacedReason, number>;
 }
 
 // The sites of labelled groups, each place once, and the references that are no site by reason.
@@ -724,11 +724,11 @@ class Collected {
   }
 
   /** Add each group's references; returns the sites this call found first. */
-  add(groups: readonly { readonly group: ReferencedSymbolEntry; readonly label: string }[], rebound: boolean): readonly Found[] {
+  *add(groups: readonly { readonly group: ReferencedSymbolEntry; readonly label: string }[], rebound: boolean): APIRequestGenerator<readonly Found[]> {
     const before = this.found.length;
     const world = this.#world;
-    const nodes = world.batch(groups.map(({ group }) => resolved(group.references)));
-    const homes = world.batch(groups.map(({ group }) => declaredInOf(world, group.definition)));
+    const nodes = yield* allOf(groups.map(({ group }) => resolved(group.references)));
+    const homes = yield* allOf(groups.map(({ group }) => declaredInOf(world, group.definition)));
     for (const [at, { group, label }] of groups.entries()) {
       const declaredIn = homes[at] ?? OURS;
       for (const [index, handle] of group.references.entries()) {
@@ -805,15 +805,26 @@ function keyedReceiver(key: Node): Node | undefined {
   return value;
 }
 
-// The member's quoted spellings the checker ties to it, each string a `keyof` slot types beside a value the member
-// belongs to, and each constant that spells it whole with the element accesses it keys. Null without a git checkout.
-function stringKeySites(world: NativeWorld, texts: PlanAsk["search"], name: Node, scope: WalkScope): readonly Found[] | null {
+// The literal search of a member target's text: null for a target that is no member, or without a git checkout.
+function memberSearch(texts: PlanAsk["search"], name: Node): { readonly text: string; readonly search: LiteralSearch } | null {
   const text = memberText(name);
   const search = text === undefined ? null : texts(text);
-  if (text === undefined || search === null) {
+  return text === undefined || search === null ? null : { text, search };
+}
+
+// The member's quoted spellings the checker ties to it, each string a `keyof` slot types beside a value the member
+// belongs to, and each constant that spells it whole with the element accesses it keys. Null without a search.
+function* stringKeySites(
+  world: NativeWorld,
+  searched: ReturnType<typeof memberSearch>,
+  name: Node,
+  scope: WalkScope,
+): APIRequestGenerator<readonly Found[] | null> {
+  if (searched === null) {
     return null;
   }
-  const [symbol] = world.symbolsAt([name]);
+  const { text, search } = searched;
+  const [symbol] = yield* symbolsAtOf(world, [name]);
   const member: MemberAsk = { keys: new Set(symbol === undefined ? [] : declarationKeys(symbol)), text, scope };
   const held = (search.hits.get(text) ?? []).flatMap((hit) => {
     const token = hitToken(world, hit, scope);
@@ -821,8 +832,8 @@ function stringKeySites(world: NativeWorld, texts: PlanAsk["search"], name: Node
   });
   const owned = held.filter(({ ties }) => ties.some((key) => member.keys.has(key)));
   const rest = held.filter((each) => !owned.includes(each) && isLiteralCandidate(each.token));
-  const keyed = keyofSpelled(world, rest, member);
-  const constants = constantKeyed(
+  const keyed = yield* keyofSpelled(world, rest, member);
+  const constants = yield* constantKeyed(
     world,
     rest.flatMap(({ token }) => constantOf(token) ?? []),
     member,
@@ -867,9 +878,13 @@ function keySiblings(token: Node): { readonly siblings: readonly Node[]; readonl
 
 // The strings a `keyof` slot types: beside a value or type whose `text` member is the target, in a slot that is no plain
 // `string`. A string handed to a plain `string` parameter beside the value is data, not a key.
-function keyofSpelled<T extends { readonly token: Node }>(world: NativeWorld, candidates: readonly T[], { keys, text }: MemberAsk): readonly T[] {
+function* keyofSpelled<T extends { readonly token: Node }>(
+  world: NativeWorld,
+  candidates: readonly T[],
+  { keys, text }: MemberAsk,
+): APIRequestGenerator<readonly T[]> {
   const { checker } = world;
-  const answers = world.batch(
+  const answers = yield* allOf(
     candidates.map(function* ({ token }): APIRequestGenerator<boolean> {
       const { siblings, call } = keySiblings(token);
       if (siblings.length === 0) {
@@ -893,21 +908,21 @@ function keyofSpelled<T extends { readonly token: Node }>(world: NativeWorld, ca
 
 // Each in-scope use of a constant as an element access's key on a value whose `text` member is the target, and the
 // constants that key at least one: a constant no access keys by is only a string.
-function constantKeyed(
+function* constantKeyed(
   world: NativeWorld,
   constants: readonly Node[],
   { keys, text, scope }: MemberAsk,
-): { readonly uses: readonly Found[]; readonly keying: ReadonlySet<Node> } {
-  const groups = world.batch(constants.map((constant) => world.referencedSymbolsOf(constant)));
+): APIRequestGenerator<{ readonly uses: readonly Found[]; readonly keying: ReadonlySet<Node> }> {
+  const groups = yield* allOf(constants.map((constant) => world.referencedSymbolsOf(constant)));
   const handles = groups.flatMap((held, owner) => held.flatMap(({ references }) => references.map((handle) => ({ handle, owner }))));
-  const [nodes = []] = world.batch([resolved(handles.map(({ handle }) => handle))]);
+  const nodes = yield* resolved(handles.map(({ handle }) => handle));
   const uses = handles.flatMap(({ handle, owner }, at) => {
     const placed = placeOf(world.fileOf(handle), nodes[at], scope);
     const receiver = "reason" in placed ? undefined : keyedReceiver(placed.node);
     return "reason" in placed || receiver === undefined ? [] : [{ ...placed, receiver, owner }];
   });
   const { checker } = world;
-  const members = world.batch(
+  const members = yield* allOf(
     uses.map(function* ({ receiver }) {
       return yield* slotProperties(checker, yield* checker.getTypeAtLocation.gen(receiver), text);
     }),
@@ -925,10 +940,22 @@ interface Planned {
   readonly places: readonly PlannedPlace[];
 }
 
-function symbolPlan(world: NativeWorld, { search, asked, scope, names, facts }: PlanAsk): Planned {
-  const { name, file, source } = targetName(world, asked);
-  const references = referenceSites(world, name, scope);
-  const keyed = stringKeySites(world, search, name, scope);
+// A symbol target's find-references sites and string-key sites: every symbol target's walk settles in one batch.
+interface SymbolWalk {
+  readonly references: ReferenceSites;
+  readonly keyed: readonly Found[] | null;
+}
+
+function* symbolWalk(world: NativeWorld, name: Node, searched: ReturnType<typeof memberSearch>, scope: WalkScope): APIRequestGenerator<SymbolWalk> {
+  return { references: yield* referenceSites(world, name, scope), keyed: yield* stringKeySites(world, searched, name, scope) };
+}
+
+function symbolPlan(
+  world: NativeWorld,
+  { asked, scope, names, facts }: PlanAsk,
+  { name, file, source }: ReturnType<typeof targetName>,
+  { references, keyed }: SymbolWalk,
+): Planned {
   const placed = new Set(references.found.map(({ node, file: path }) => `${path}:${String(node.pos)}:${String(node.end)}`));
   const found = [...references.found, ...(keyed ?? []).filter(({ node, file: path }) => !placed.has(`${path}:${String(node.pos)}:${String(node.end)}`))];
   const { sites, places } = keySites(found, world, names);
@@ -1009,7 +1036,7 @@ function typePlan(world: NativeWorld, { asked, scope, names: inScopeNames, facts
   }
   const files = scannedIn(world, scope);
   // The type's own references first (its imports and annotations), then every value the checker types as it.
-  const references = referenceSites(world, name, scope);
+  const [references = { found: [], unplaced: noneUnplaced() }] = world.batch([referenceSites(world, name, scope)]);
   const found: Found[] = [...references.found];
   const placed = new Set(found.map(({ node, file: path }) => `${path}:${String(node.pos)}:${String(node.end)}`));
   for (let start = 0; start < files.length; start += TYPE_FILES_PER_ROUND) {
@@ -1142,16 +1169,25 @@ function controlOf(plan: TargetPlan, scope: WalkScope): TargetControl {
 /** The site plan of every asked symbol and type over the session's merged program, the edit trial when asked, and with
  *  a built graph's `facts`, each target's coupled declarations. */
 export function sitesPass(world: NativeWorld, ask: SitesAsk, facts: GraphFacts | null = null): SitesReport {
-  const searched = new Map<string, LiteralSearch | null>();
-  // every search reads the same author worlds, and each read opens their programs
-  const plugins = new Map<string, PluginSources>();
-  const readPlugins = (): PluginSources => plugins.getOrInsertComputed(ask.root, () => readPluginSources(ask.root));
-  const search = (name: string): LiteralSearch | null => searched.getOrInsertComputed(name, () => searchLiterals(ask.root, world, [name], readPlugins));
+  const symbols = ask.symbols.map((asked) => ({ asked, target: targetName(world, asked) }));
+  // One literal search over every name a target is searched by: its last name, and a member target's own text.
+  const names = [...new Set([...symbols.flatMap(({ target }) => memberText(target.name) ?? []), ...[...ask.symbols, ...ask.types].map(lastName)])];
+  const searched = names.length === 0 ? null : searchLiterals(ask.root, world, names);
+  const search = (): LiteralSearch | null => searched;
   const asking = (asked: string): PlanAsk => ({ search, asked, scope: ask.files, names: ask.inScope, facts });
-  const planned = [...ask.symbols.map((asked) => symbolPlan(world, asking(asked))), ...ask.types.map((asked) => typePlan(world, asking(asked)))];
+  // the searches run before the batch: a search asks the checker in batches of its own
+  const searches = symbols.map(({ target }) => memberSearch(search, target.name));
+  const walks = world.batch(symbols.map(({ target }, at) => symbolWalk(world, target.name, searches[at] ?? null, ask.files)));
+  const planned = [
+    ...walks.flatMap((walk, at) => {
+      const symbol = symbols[at];
+      return symbol === undefined ? [] : [symbolPlan(world, asking(symbol.asked), symbol.target, walk)];
+    }),
+    ...ask.types.map((asked) => typePlan(world, asking(asked))),
+  ];
   const targets = planned.map(({ plan }) => ({
     ...plan,
-    textOnly: textOnly(world, search(lastName(plan.asked)), plan, ask.files),
+    textOnly: textOnly(world, searched, plan, ask.files),
     control: controlOf(plan, ask.files),
   }));
   return {

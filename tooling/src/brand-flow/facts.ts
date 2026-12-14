@@ -32,13 +32,14 @@ export function brandConstraint(world: NativeWorld): Type | null {
     return null;
   }
   const { checker } = world;
-  const [module] = world.batch([checker.getSymbolOfSourceFile.gen(source.fileName)]);
-  const castId: NativeSymbol | undefined = module === undefined ? undefined : [...module.getExports().values()].find((symbol) => symbol.name === "castId");
-  if (castId === undefined) {
-    return null;
-  }
   const [constraint] = world.batch([
     (function* (): APIRequestGenerator<Type | undefined> {
+      const module = yield* checker.getSymbolOfSourceFile.gen(source.fileName);
+      const castId: NativeSymbol | undefined =
+        module === undefined ? undefined : (yield* module.getExports.gen()).values().find((symbol) => symbol.name === "castId");
+      if (castId === undefined) {
+        return undefined;
+      }
       const [signature] = yield* (yield* checker.getTypeOfSymbol.gen(castId)).getCallSignatures.gen();
       const [parameter] = signature === undefined ? [] : yield* signature.getTypeParameters.gen();
       return parameter === undefined ? undefined : yield* checker.getBaseConstraintOfType.gen(parameter);
