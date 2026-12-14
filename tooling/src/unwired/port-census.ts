@@ -59,11 +59,37 @@ import { isProduction, packageWorlds } from "./worlds.ts";
 // The host's realpath, so a workspace package keeps its source path.
 const realpath = (path: string): string => ts.sys.realpath?.(path) ?? path;
 
-// One package world as a TypeScript 6 program: the port-ownership helpers in tooling/src/eslint/ read its checker.
-function createWorldProgram(root: string, config: string): ts.Program {
+// The parsed and bound source files a census shares across its worlds and both its passes, each under the settings
+// that shape it (TypeScript's document registry), and how many asks it answered from what it already held.
+class SharedSources {
+  readonly #registry = ts.createDocumentRegistry();
+  readonly #held = new Set<string>();
+  parsed = 0;
+  reused = 0;
+
+  sourceOf(fileName: string, options: ts.CompilerOptions): ts.SourceFile | undefined {
+    const text = ts.sys.readFile(fileName);
+    if (text === undefined) {
+      return undefined;
+    }
+    const key = `${this.#registry.getKeyForCompilationSettings(options)}\n${fileName}`;
+    if (this.#held.has(key)) {
+      this.reused += 1;
+    } else {
+      this.#held.add(key);
+      this.parsed += 1;
+    }
+    return this.#registry.acquireDocument(fileName, options, ts.ScriptSnapshot.fromString(text), "1");
+  }
+}
+
+// One package world as a TypeScript 6 program: the port-ownership helpers in tooling/src/eslint/ read its checker. Its
+// source files come from `sources`, so a file another world or the other pass already parsed is not parsed again.
+function createWorldProgram(root: string, config: string, sources: SharedSources): ts.Program {
   const parsed = loadWorld(root, config);
   const host = ts.createCompilerHost(parsed.options);
   host.realpath = realpath;
+  host.getSourceFile = (fileName): ts.SourceFile | undefined => sources.sourceOf(fileName, parsed.options);
   return ts.createProgram({ rootNames: parsed.fileNames, options: parsed.options, host });
 }
 
@@ -1013,9 +1039,10 @@ export function portCensus(root: string, log: (line: string) => void, distinct: 
     slices: new Map(),
   };
   const worlds: WorldCount[] = [];
+  const shared = new SharedSources();
   for (const config of packageWorlds(root)) {
     const before = collected.pairs.size;
-    const program = createWorldProgram(root, config);
+    const program = createWorldProgram(root, config, shared);
     const world: CensusWorld = { root, checker: program.getTypeChecker(), sources: librarySources(program, root) };
     const sources = program.getSourceFiles().filter((file) => !file.isDeclarationFile && isProduction(relative(root, file.fileName)));
     for (const source of sources) {
@@ -1043,7 +1070,7 @@ export function portCensus(root: string, log: (line: string) => void, distinct: 
     if (mine.length === 0) {
       continue;
     }
-    const program = createWorldProgram(root, config);
+    const program = createWorldProgram(root, config, shared);
     const context: PlanContext = {
       world: { program, root },
       checker: program.getTypeChecker(),
@@ -1063,6 +1090,7 @@ export function portCensus(root: string, log: (line: string) => void, distinct: 
     );
     log(`${config}: planned ${mine.length} members`);
   }
+  log(`source files: parsed=${String(shared.parsed)} reused=${String(shared.reused)}`);
   // Two members typed by one alias plan one alias rewrite.
   const unique = [...new Map(planned.map((target) => [`${target.file}:${target.line}:${target.form}:${target.members.join(",")}`, target])).values()];
   const placed = collapse(unique).map(clustered);

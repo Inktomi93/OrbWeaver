@@ -63,6 +63,19 @@ test("the port census splits runtime-typed shapes and sends db handles to ledger
   );
 });
 
+// The census reads every package world twice, once to collect pairs and once to plan them, and the worlds share files:
+// each file is parsed once under its settings, and every later ask for it reuses that parse.
+test("the port census parses each source file once across its worlds and both its passes", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(TREE);
+  const lines: string[] = [];
+  portCensus(root, (line) => lines.push(line));
+  const counts = /^source files: parsed=(\d+) reused=(\d+)$/u.exec(lines.find((line) => line.startsWith("source files: ")) ?? "");
+  const [parsed, reused] = [Number(counts?.[1] ?? 0), Number(counts?.[2] ?? 0)];
+  expect(parsed).toBeGreaterThan(0);
+  // the plan pass asks again for every file the collect pass parsed in the worlds it plans
+  expect(reused).toBeGreaterThanOrEqual(parsed);
+});
+
 test("the port census plans derive, concept, cross-domain and import targets", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
   const { targets } = portCensus(root, () => undefined);
