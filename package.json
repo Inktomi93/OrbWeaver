@@ -39,7 +39,7 @@
     "label-census": "node tooling/src/label-census/cli.ts",
     "knip": "knip",
     "knip:prod": "knip --production --strict",
-    "knip:tools": "knip --production --strict --workspace tooling --include exports,types",
+    "knip:tools": "knip --production --strict --workspace tooling --workspace . --include exports,types",
     "codemod": "codemod --disable-analytics",
     "plugin:pack": "node scripts/pack-plugin.ts",
     "plugin:author-release": "node scripts/release-plugin-authoring.ts",

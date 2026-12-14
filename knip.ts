@@ -219,10 +219,11 @@ const PRODUCTION_OPERATORS = { ".": ["scripts/**"] } as const;
 // where tests are consumers too; the production view leaves them out of its report.
 const PRODUCTION_CONSUMERS = { ".": ["tests/**"], "tests/support": ["**", "package.json"], tooling: ["**", "package.json"] } as const;
 
-// TOOL DOORS (Spine-Testing §9). `pnpm knip:tools` asks the production view of the tooling workspace alone, and there
-// tooling is judged instead of passed as a consumer, so an export only a test reaches fails: a door a suite drives
-// must be one a run takes. A tool's index only re-exports, so its rows are left to each export's home, where a home
-// production reads through the index stays live and a test-only one still fails.
+// TOOL DOORS (Spine-Testing §9). `pnpm knip:tools` asks the production view of the tooling and root workspaces, and
+// there tooling is judged instead of passed as a consumer, so an export only a test reaches fails: a door a suite drives
+// must be one a run takes. The root workspace is asked too, so a root script that imports a tool through its package
+// door keeps that export live; asked alone, tooling sees none of its importers outside it. A tool's index only re-exports, so its rows are left to each export's home, where a home production reads
+// through the index stays live and a test-only one still fails.
 const TOOLING = "tooling";
 const TOOL_INDEXES = "src/*/index.ts";
 
@@ -248,7 +249,7 @@ function configFor({ production = false, strict = false, workspace: asked = [] }
   if (!(production || strict)) {
     return config;
   }
-  const toolDoors = asked.length === 1 && asked[0] === TOOLING;
+  const toolDoors = asked.includes(TOOLING);
   const workspaces: Record<string, WorkspaceConfig> = { ...config.workspaces };
   for (const [name, entries] of Object.entries(PRODUCTION_SCRIPT_ENTRIES)) {
     const workspace = workspaces[name] ?? {};
