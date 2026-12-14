@@ -123,7 +123,7 @@ const FLAT_CENSUS_KEYS = Object.keys(COUNTED_FLAT_FAMILIES) as readonly FlatSamp
  *  already the intended contract ("across every family it collects"), a relational sample IS a censused
  *  element, and one honest denominator is worth more than two verdicts an operator has to reconcile.
  *  The protection is untouched — a walk that saw nothing in ANY family still totals 0 and still refuses,
- *  and the fraction-shaped false cleans stay owned by `readinessGap`/`censusThinGap`, which do not read
+ *  and the fraction-shaped false cleans stay owned by snap's drive readiness refusal and `censusThinGap`, which do not read
  *  this number at all. */
 export function censusTotal(samples: RawSamples): number {
   const relational = RELATIONAL_FAMILY_KEYS.reduce((total, family) => total + (samples[family]?.length ?? 0), 0);
@@ -266,31 +266,11 @@ export function reachGap(samples: RawSamples): EvidenceGap | null {
   };
 }
 
-/** THE READINESS GAP (#678). The `html[data-app-ready]` wait is deliberately graceful — a `file://`
- *  fixture page is a legitimate audit target and never runs the app. But on an APP ORIGIN that grace is a
- *  false-clean generator: when the app never mounts (a vite dep-optimizer 504 on a cold isolated stage, a
- *  half-booted dev stack, a route that threw before hydration) the walk censuses the SHELL — measured on the
- *  #678 receipt run: 14 nodes and one reachable control, `findings=0`, exit 0, on a tree carrying a planted
- *  1:1 contrast defect that the same command REDed on once the app was actually up (census 332). Fourteen is
- *  not zero and one is not zero, so neither `censusGap` nor `reachGap` catches it — the discriminator has to
- *  be the READINESS SIGNAL ITSELF, which the app publishes exactly for this purpose.
- *
- *  Returns null for a file:// target (no app is expected) and for a page that announced itself ready. */
-export function readinessGap(url: string, appReady: boolean): EvidenceGap | null {
-  if (appReady || url.startsWith("file://")) {
-    return null;
-  }
-  return {
-    evidence: "the app-readiness signal",
-    detail: `${url} never published html[data-app-ready] — the app did not mount, so the walk censused the shell around it and every check family folded a near-empty list into "no findings". This first navigation failed; inspect its retained browser evidence and stack log. No later navigation replaces this failed observation`,
-  };
-}
-
 /** THE SUBJECT-ACCOUNTING GAP (#808, exact in #976) — the arm every other one here is structurally blind to.
  *
  *  MEASURED 2026-08-29 on Settings -\> Plugins at 1280x2200: `census=22 reached=3 findings=2 nav=OK`, a
  *  clean-looking verdict; the identical next command censused 1421 and reached 126. Nothing above fires on
- *  that run — the app HAD published `data-app-ready` (so `readinessGap` passes), 22 is not 0 (so
+ *  that run — the app HAD published `data-app-ready` (so snap's drive readiness refusal passes), 22 is not 0 (so
  *  `censusGap` passes) and 3 reached is not 0 (so `reachGap` passes). The false clean is not "nothing was
  *  seen", it is "a FRACTION was seen", and the three zero-arms above cannot express a fraction.
  *

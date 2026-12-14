@@ -31,7 +31,7 @@ import type { ProbeSession } from "../../../floor/browser/browser-contract.ts";
 import { refuseDirectInvocation } from "../../../floor/cli/entrypoint.ts";
 import { EXIT } from "../../../floor/cli/exit-contract.ts";
 import type { EvidenceGap, VerdictDenominator } from "../../../floor/verdict/evidence.ts";
-import type { DesignAuditSeverity } from "../../../ui-audit/index.ts";
+import type { CohortRenders, DesignAuditSeverity } from "../../../ui-audit/index.ts";
 import { isAtOrAboveSeverity, isValidSeverity, populationRuleVerdicts } from "../../../ui-audit/index.ts";
 import type { ArmArgs, ArmDef, ArmFactEmission, ArmFailureCounts, ArmNeeds, ArmRunInstance, ArmSharedContext } from "../../contract/arms.ts";
 import type { Args } from "../../contract/types.ts";
@@ -56,6 +56,7 @@ interface DesignAuditState {
   failures: number;
   measurement: DesignAuditMeasurement | null;
   artifact: string | null;
+  cohortArtifact: string | null;
 }
 
 function failOnHandler(args: Args, rest: string[]): void {
@@ -163,6 +164,28 @@ async function writeAuditArtifact(name: string, opts: Args, measurement: DesignA
   return path;
 }
 
+/** The rendered cohort comparison's own artifact contract. */
+const COHORT_RENDERS_CONTRACT = "snap-cohort-renders-v1";
+
+// Each census cohort's rendered fingerprints, the comparison the COHORTS lines summarize.
+async function writeCohortArtifact(name: string, renders: CohortRenders): Promise<string> {
+  const path = await artifactFile("design-audit", `${name}-cohort-renders`, ".json", {
+    producer: "design-audit",
+    producerArm: "design-audit",
+    channel: "cohort-renders",
+    mediaType: "application/json",
+    schema: COHORT_RENDERS_CONTRACT,
+    role: "primary",
+    completeness: renders.error === null ? "complete" : "bounded",
+    completenessDetail: renders.error ?? "every census cohort is compared; a member whose bands are not one colour stays incomplete and named",
+    scope: aggregateScope(),
+    records: renders.cohorts.length,
+    limits: [],
+  });
+  await writeFile(path, `${JSON.stringify({ contract: COHORT_RENDERS_CONTRACT, ...renders }, null, 2)}\n`);
+  return path;
+}
+
 function auditState(measurement: DesignAuditMeasurement | null, failOn: DesignAuditSeverity): "off" | "withheld" | "failed" | "passed" {
   if (measurement === null) {
     return "withheld";
@@ -206,9 +229,12 @@ export const DESIGN_AUDIT_ARM = {
                           not the app's verdict, so it does not change the exit code. Exit 2 (NO VERDICT)
                           rather than a clean report whenever the page never loaded, a reveal action did
                           not land, the app declared a failure surface, or a rule population was not
-                          completely judged. POSITIVE CONTROL: --eval is the channel — a trailing --eval
-                          runs on the settled surface BEFORE this walk (#1659), so an expression that
-                          appends a defective element is counted by the census in the SAME invocation. On
+                          completely judged. Each census cohort's members are compared by their rendered
+                          edge and fill: COHORT DIVERGENT names a member that paints apart, and the
+                          cohort-renders artifact holds every fingerprint. POSITIVE CONTROL: --eval is the
+                          channel — a trailing --eval runs on the settled surface BEFORE this walk (#1659),
+                          so an expression that appends a defective element is counted by the census in
+                          the SAME invocation. On
                           a COLD --dirty stage pass --idle: two consecutive audits answered NO VERDICT
                           (data-app-ready DEGRADED) without it.
   --fail-on <P0..P3>      the severity --design-audit exits 1 at (default P1)`,
@@ -221,7 +247,7 @@ export const DESIGN_AUDIT_ARM = {
   lifecycle: {
     at: "run",
     begin: (session: ProbeSession, opts: Args, _shared: ArmSharedContext): ArmRunInstance<"design-audit"> => {
-      const state: DesignAuditState = { navError: null, failures: 0, measurement: null, artifact: null };
+      const state: DesignAuditState = { navError: null, failures: 0, measurement: null, artifact: null, cohortArtifact: null };
       return {
         prepare: (): Promise<void> => Promise.resolve(),
         afterNavigation: (ctx): Promise<void> => {
@@ -256,10 +282,14 @@ export const DESIGN_AUDIT_ARM = {
           if (state.measurement !== null) {
             state.artifact = await writeAuditArtifact(ctx.name, opts, state.measurement);
           }
+          const renders = state.measurement?.cohortRenders ?? null;
+          if (renders !== null) {
+            state.cohortArtifact = await writeCohortArtifact(ctx.name, renders);
+          }
         },
         report: (): Promise<void> => {
           if (opts.designAudit && state.measurement !== null) {
-            printDesignAudit(state.measurement, state.artifact);
+            printDesignAudit(state.measurement, state.artifact, state.cohortArtifact);
           }
           return Promise.resolve();
         },
@@ -294,6 +324,7 @@ export const DESIGN_AUDIT_ARM = {
                 instrumentPageErrorVerdict: factVerdict(measurement, "instrumentPageError"),
                 ambiguousSelectors: measurement?.selectorProof.filter((proof) => proof.matches !== 1).length ?? 0,
                 unprovenSelectors: measurement?.selectorsUnproven ?? 0,
+                divergentCohorts: measurement?.cohortRenders?.cohorts.filter(({ verdict }) => verdict === "divergent").length ?? 0,
                 artifact: null,
               },
             },

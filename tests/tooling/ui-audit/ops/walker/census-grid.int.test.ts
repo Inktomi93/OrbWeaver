@@ -10,13 +10,14 @@
 // the named exclusion/withholding — rather than only the finding it emits: this census's founding risk is
 // a denominator that silently shrinks (docs/law/integer-line-boxes.md §11, and #987's "an N/A cohort
 // cannot silently disappear from the denominator").
+
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { AUDIT_ARGV, auditReport, configureRelationalCliBudget, RELATIONAL_CLI_TIMEOUT_MS, relationalDocument } from "@orb/testkit/node";
 import { expect, test } from "@orb/testkit/tooling";
 import { parseDesignAuditReport } from "@orb/tooling/snap";
-import { GRID_COMPOSITED_WITHOUT_RESAMPLE, GRID_INHERITED_LANDING } from "../../../../../tooling/src/ui-audit/lib/checks-grid.ts";
+import { GRID_COMPOSITED_WITHOUT_RESAMPLE, GRID_INHERITED_LANDING } from "../../../../../tooling/src/ui-audit/index.ts";
 
 configureRelationalCliBudget();
 

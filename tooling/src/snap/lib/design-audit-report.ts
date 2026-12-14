@@ -16,6 +16,7 @@ import { print } from "../../floor/artifacts/artifacts.ts";
 import { actualDeviceLabel } from "../../floor/browser/browser-environment.ts";
 import type { VerdictDenominator } from "../../floor/verdict/evidence.ts";
 import { printEvidenceGaps } from "../../floor/verdict/evidence.ts";
+import type { CohortRender, CohortRenders } from "../../ui-audit/index.ts";
 import {
   backdropRefusalSummary,
   populationRuleVerdicts,
@@ -66,7 +67,26 @@ function printSelectorProof(proofs: readonly SelectorProof[], unproven: number):
 
 /** Everything the arm prints, in the order `runUiAudit` printed it. A terminal refusal prints its gap and
  *  nothing else: past that point every table below is a fold over samples that describe nothing. */
-export function printDesignAudit(measurement: DesignAuditMeasurement, artifact: string | null): void {
+// The census cohorts by verdict, and each divergent cohort's outlying members by the band they differ in.
+function printCohortRenders(renders: CohortRenders | null, artifact: string | null): void {
+  if (renders === null) {
+    return;
+  }
+  if (renders.error !== null) {
+    print(`COHORTS      not read: ${renders.error}`);
+    return;
+  }
+  const count = (verdict: CohortRender["verdict"]): string => String(renders.cohorts.filter((cohort) => cohort.verdict === verdict).length);
+  print(`COHORTS      uniform=${count("uniform")} divergent=${count("divergent")} no-verdict=${count("no-verdict")}${artifact === null ? "" : ` ${artifact}`}`);
+  for (const cohort of renders.cohorts.filter(({ verdict }) => verdict === "divergent")) {
+    const outliers = cohort.comparisons.flatMap(({ column, outliers: rows }) =>
+      rows.map(({ at, value }) => `${column}=${value} ${at.slice(0, at.lastIndexOf(":"))}`),
+    );
+    print(`COHORT DIVERGENT ${cohort.cohortKey} under ${cohort.parent}: ${outliers.join("; ")}`);
+  }
+}
+
+export function printDesignAudit(measurement: DesignAuditMeasurement, artifact: string | null, cohortArtifact: string | null): void {
   print(`URL          ${measurement.url}`);
   if (artifact !== null) {
     print(`report       ${artifact}`);
@@ -91,6 +111,7 @@ export function printDesignAudit(measurement: DesignAuditMeasurement, artifact: 
     print(`HOVER REFUSED ${failure}`);
   }
   printSelectorProof(measurement.selectorProof, measurement.selectorsUnproven);
+  printCohortRenders(measurement.cohortRenders, cohortArtifact);
   printFindingsTable(measurement.findings, measurement.gaps.length === 0);
 }
 

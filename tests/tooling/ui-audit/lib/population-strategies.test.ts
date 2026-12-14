@@ -17,8 +17,8 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import { describe } from "vitest";
-import type { Finding, RelationalCensusAccountingInput } from "../../../../tooling/src/ui-audit/contract/findings.ts";
-import { accountedFindings, cappedRelationalFindings, decisionPopulationFindings } from "../../../../tooling/src/ui-audit/lib/population-strategies.ts";
+import type { Finding, RelationalCensusAccountingInput } from "../../../../tooling/src/ui-audit/index.ts";
+import { accountedFindings, cappedRelationalFindings, decisionPopulationFindings } from "../../../../tooling/src/ui-audit/index.ts";
 
 interface Subject {
   readonly selector: string;

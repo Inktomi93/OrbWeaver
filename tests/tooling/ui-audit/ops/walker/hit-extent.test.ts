@@ -26,8 +26,7 @@
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { describe } from "vitest";
-import { checkTapTarget } from "../../../../../tooling/src/ui-audit/lib/checks-a11y.ts";
-import { WALKER_HIT_EXTENT } from "../../../../../tooling/src/ui-audit/ops/walker/hit-extent.ts";
+import { checkTapTarget, WALKER_HIT_EXTENT } from "../../../../../tooling/src/ui-audit/index.ts";
 
 const LADDER_PATTERN = /var HIT_PROBE_RADII = \[([^\]]+)\]/;
 /** The ring must be sampled INSIDE the rung. A target of extent `2r` occupies `[c - r, c + r)`, so

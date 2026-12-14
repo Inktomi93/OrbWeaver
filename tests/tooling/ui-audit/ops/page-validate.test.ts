@@ -12,7 +12,7 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import { describe } from "vitest";
-import { appFailureSurface, rawSamples, shellStateSnapshot } from "../../../../tooling/src/ui-audit/ops/page-validate.ts";
+import { appFailureSurface, rawSamples, shellStateSnapshot } from "../../../../tooling/src/ui-audit/index.ts";
 
 /** Every REQUIRED field of the walk's return object, at its container kind and nothing more. */
 function validSamples(): Record<string, unknown> {

@@ -4,9 +4,15 @@
 
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import type { TextStyleInput } from "../../../../tooling/src/ui-audit/contract/samples.ts";
-import { checkTextStyle } from "../../../../tooling/src/ui-audit/lib/checks-typography.ts";
-import { FONT_STACK_TOKENS, INTERACTIVE_TEXT_FLOOR_PX, LEADING_FLOOR, RAMP_FONT_FACES, TEXT_MICRO_PX } from "../../../../tooling/src/ui-audit/lib/ramp.ts";
+import type { TextStyleInput } from "../../../../tooling/src/ui-audit/index.ts";
+import {
+  checkTextStyle,
+  FONT_STACK_TOKENS,
+  INTERACTIVE_TEXT_FLOOR_PX,
+  LEADING_FLOOR,
+  RAMP_FONT_FACES,
+  TEXT_MICRO_PX,
+} from "../../../../tooling/src/ui-audit/index.ts";
 
 // ── THE COUPLING THIS EXISTS FOR (docs/law/integer-line-boxes.md §3b/§6) ──────────────────────────
 // `leading.*` becomes a px-resolving DIMENSION emitted as `round(up, 1rem, 1px)`, so `TOKENS[path].value`

@@ -28,7 +28,6 @@ import type { RelationalCensusAccountingInput } from "./samples-populations.ts";
  *  regime OUTCOME, not a writable request (see `panel-request.ts`'s own note), but it is still a mode a
  *  run can OBSERVE — so it stays a candidate here even though `__orb.nav.panel` can never request it. */
 export const PANEL_MODE_SPACE = ["docked", "collapsed", "overlay"] as const;
-export type PanelModeCandidate = (typeof PANEL_MODE_SPACE)[number];
 
 /** THE DRIVE AXIS. A surface has two measurable regimes and a run reaches exactly one: the REST
  *  state a visitor lands on, and the DRIVEN state an argv-ordered action queue puts it in. They are

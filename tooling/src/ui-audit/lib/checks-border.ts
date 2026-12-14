@@ -120,8 +120,3 @@ function borderFinding(input: BorderContrastInput, worst: WorstSide): Finding | 
     origin: "orbweaver",
   };
 }
-
-export function checkBorderContrast(input: BorderContrastInput): Finding | null {
-  const disposition = classifyBorderContrast(input);
-  return disposition.kind === "judged" ? disposition.finding : null;
-}

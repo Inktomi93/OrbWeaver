@@ -25,15 +25,6 @@ export function countBySeverity(findings: readonly Finding[]): Record<Severity, 
   return counts;
 }
 
-/** `nav=` covers both failure classes: a page that never loaded, and a nav/click action that never
- *  landed (which means the findings below describe some OTHER surface). */
-export function navVerdict(navError: string | null, actionsFailed: number): string {
-  if (navError !== null) {
-    return "ERROR";
-  }
-  return actionsFailed > 0 ? "ACTIONS-FAILED" : "OK";
-}
-
 // Refusals are printed but do NOT redden the run: unlike snap's single requested measurement, this scan
 // censuses every text node on the page, most of them scrolled out of the viewport, so an off-screen box is
 // the normal case and not a failure. What must never happen is a SILENT drop — a reviewer reading a clean

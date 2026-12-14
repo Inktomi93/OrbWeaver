@@ -69,6 +69,7 @@ export const ARM_FACT_DATA_SCHEMAS = {
     instrumentPageErrorVerdict: verdict,
     ambiguousSelectors: count,
     unprovenSelectors: count,
+    divergentCohorts: count,
     artifact,
   }),
   "app-snapshot": z.strictObject({ ...armStateShape, snapshots: count, unavailable: count }),

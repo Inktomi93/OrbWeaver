@@ -6,8 +6,7 @@ import { expect, test } from "@orb/testkit/tooling";
 import { BOX_LOAD_ENV, beginLoadEpoch } from "@orb/tooling/floor/host/load-budget";
 import { withProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { chromium } from "@playwright/test";
-import { UI_AUDIT_CEILINGS_MS } from "../../../../tooling/src/ui-audit/lib/budgets.ts";
-import { settleHeldBackdrops } from "../../../../tooling/src/ui-audit/ops/pixels.ts";
+import { settleHeldBackdrops, UI_AUDIT_CEILINGS_MS } from "../../../../tooling/src/ui-audit/index.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 
 const CASE_TIMEOUT_MS = scaledBudget(30_000);

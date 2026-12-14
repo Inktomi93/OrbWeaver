@@ -14,10 +14,14 @@
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { nonEmpty, present } from "@orb/testkit/iso";
 import type { Page } from "@playwright/test";
-import type { AuditEngine } from "../../tooling/src/ui-audit/contract/types.ts";
-import type { Finding, RawSamples } from "../../tooling/src/ui-audit/index.ts";
-import { auditEngineOf, collectAudit, collectFindings, collectSamplesJs } from "../../tooling/src/ui-audit/index.ts";
-import { GRID_COLLAPSED_INTO_LAYER, GRID_COMPOSITED_WITHOUT_RESAMPLE } from "../../tooling/src/ui-audit/lib/checks-grid.ts";
+import type { AuditEngine, Finding, RawSamples } from "../../tooling/src/ui-audit/index.ts";
+import {
+  auditEngineOf,
+  collectAudit,
+  collectSamplesJs,
+  GRID_COLLAPSED_INTO_LAYER,
+  GRID_COMPOSITED_WITHOUT_RESAMPLE,
+} from "../../tooling/src/ui-audit/index.ts";
 import type {
   WalkerAccentBorderStory,
   WalkerAriaHiddenVisualStory,
@@ -250,7 +254,7 @@ test("#807 does not disarm the probe: an isolated pseudo-carried glyph keeps its
 
 test("a list-row wrapper around its one control is not a nested card, while a real inner panel remains red", async ({ mount, page }) => {
   await mount<typeof WalkerListRowCardStory>("tests/tooling/_ct-stories/WalkerListRowCardStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
   const nested = selectorsFor(findings, "nested-card");
 
   expect(nested, "the sanctioned list-row wrapper is the button's visual host, not another decorative card").not.toContain("[data-testid=list-row-wrapper]");
@@ -289,7 +293,7 @@ test("a selector the walker reports resolves to exactly one element, even when d
 // uppercase`; it could not see caps that were TYPED, which render identically — so the kicker voice was
 // flagged wherever the caps came from the content instead of the stylesheet.
 function trackingFindings(samples: RawSamples): Finding[] {
-  return collectFindings(samples).filter((f) => f.rule === "wide-tracking");
+  return collectAudit(samples).findings.filter((f) => f.rule === "wide-tracking");
 }
 
 test("wide-tracking exempts the ratified caps kicker — typed caps as well as transformed", async ({ mount, page }) => {
@@ -327,7 +331,7 @@ function selectorsFor(findings: readonly Finding[], rule: string): string[] {
 // α0.60`) while design-audit reported nothing at all. The two instruments must agree.
 test("text dimmed by an ancestor's opacity fails contrast on the composited color, not the authored one", async ({ mount, page }) => {
   await mount<typeof WalkerDimmedContrastStory>("tests/tooling/_ct-stories/WalkerDimmedContrastStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   const flagged = selectorsFor(findings, "contrast");
   expect(flagged, `an α0.6 group over a near-black backdrop paints ~3.9:1 — got ${JSON.stringify(findings.map((f) => `${f.rule} ${f.selector}`))}`).toContain(
@@ -340,7 +344,7 @@ test("text dimmed by an ancestor's opacity fails contrast on the composited colo
 test("the SAME color at full opacity still passes — the composite is the defect, not the color", async ({ mount, page }) => {
   await mount<typeof WalkerDimmedContrastStory>("tests/tooling/_ct-stories/WalkerDimmedContrastStory", {});
   const samples = await samplesOf(page);
-  const findings = collectFindings(samples);
+  const findings = collectAudit(samples).findings;
   expect(sampledSelectors(samples.texts)).toContain("[data-testid=undimmed-line]");
 
   expect(selectorsFor(findings, "contrast"), "rgb(180,180,185) on rgb(16,16,20) is ~9:1 undimmed — flagging it would be a false positive").not.toContain(
@@ -357,7 +361,7 @@ test("the SAME color at full opacity still passes — the composite is the defec
 test("text over a 10%-alpha tint is measured against the COMPOSITE, not the tint's own color", async ({ mount, page }) => {
   await mount<typeof WalkerTranslucentTintStory>("tests/tooling/_ct-stories/WalkerTranslucentTintStory", {});
   const samples = await samplesOf(page);
-  const findings = collectFindings(samples);
+  const findings = collectAudit(samples).findings;
   expect(sampledSelectors(samples.texts), "the walker must reach the subject for its clean verdict to mean anything").toContain(
     "[data-testid=tinted-row-subtitle]",
   );
@@ -374,7 +378,7 @@ test("text over a 10%-alpha tint is measured against the COMPOSITE, not the tint
 // oklch left border on a 10px-radius home card produced zero findings.
 test("a thick oklch accent edge on a rounded card fires BOTH tells — the §6 absolute bans", async ({ mount, page }) => {
   await mount<typeof WalkerAccentBorderStory>("tests/tooling/_ct-stories/WalkerAccentBorderStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   const seen = JSON.stringify(findings.map((f) => `${f.rule} ${f.selector}`));
   expect(selectorsFor(findings, "side-tab"), `an oklch accent edge is still an accent edge — got ${seen}`).toContain("[data-testid=accent-card-oklch]");
@@ -385,7 +389,7 @@ test("a thick oklch accent edge on a rounded card fires BOTH tells — the §6 a
 
 test("the rgb-authored twin fires identically, and a hairline neutral card stays clean", async ({ mount, page }) => {
   await mount<typeof WalkerAccentBorderStory>("tests/tooling/_ct-stories/WalkerAccentBorderStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   expect(selectorsFor(findings, "side-tab")).toContain("[data-testid=accent-card-rgb]");
   expect(selectorsFor(findings, "border-accent-on-rounded")).toContain("[data-testid=accent-card-rgb]");
@@ -410,7 +414,7 @@ function accentRulesOn(findings: readonly Finding[], testId: string): string[] {
 test("the selected ListRow's left ember bar is exempt on BOTH of the primitive's carriers", async ({ mount, page }) => {
   await mount<typeof WalkerListRowSelectionStory>("tests/tooling/_ct-stories/WalkerListRowSelectionStory", {});
   const samples = await samplesOf(page);
-  const findings = collectFindings(samples);
+  const findings = collectAudit(samples).findings;
   expect(sampledSelectors(samples.accentBorders), "the walker must reach the subject for its clean verdict to mean anything").toContain(
     "[data-testid=ratified-selected-body]",
   );
@@ -425,7 +429,7 @@ test("the selected ListRow's left ember bar is exempt on BOTH of the primitive's
 
 test("the exemption did not widen: an unselected row, a selected non-row, and a plain card all still fire BOTH tells", async ({ mount, page }) => {
   await mount<typeof WalkerListRowSelectionStory>("tests/tooling/_ct-stories/WalkerListRowSelectionStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   const seen = JSON.stringify(findings.map((f) => `${f.rule} ${f.selector}`));
   for (const testId of ["unselected-row-accent", "selected-not-a-list-row", "plain-accent-card"]) {
@@ -444,7 +448,7 @@ test("the exemption did not widen: an unselected row, a selected non-row, and a 
 // keeps the revealed (`not-sr-only`) arm and every ordinary clipped control judged.
 test("neither sr-only spelling is a text-overflow finding — clipped content spills nowhere", async ({ mount, page }) => {
   await mount<typeof WalkerScreenReaderOnlyStory>("tests/tooling/_ct-stories/WalkerScreenReaderOnlyStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   const flagged = selectorsFor(findings, "text-overflow");
   const seen = JSON.stringify(flagged);
@@ -457,7 +461,7 @@ test("neither sr-only spelling is a text-overflow finding — clipped content sp
 
 test("the revealed arm and an ordinary clipped box still fire text-overflow — the rule stays alive", async ({ mount, page }) => {
   await mount<typeof WalkerScreenReaderOnlyStory>("tests/tooling/_ct-stories/WalkerScreenReaderOnlyStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   const flagged = selectorsFor(findings, "text-overflow");
   const seen = JSON.stringify(flagged);
@@ -476,7 +480,7 @@ test("the revealed arm and an ordinary clipped box still fire text-overflow — 
 // only learns to shut up is a deleted rule.
 test("a truncation that PAINTS its ellipsis is not a finding — on the node or on the clipping ancestor", async ({ mount, page }) => {
   await mount<typeof WalkerTruncationAffordanceStory>("tests/tooling/_ct-stories/WalkerTruncationAffordanceStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   const flagged = selectorsFor(findings, "text-overflow");
   const seen = JSON.stringify(flagged);
@@ -493,7 +497,7 @@ test("a truncation that PAINTS its ellipsis is not a finding — on the node or 
 
 test("a bare clip with no ellipsis and no full-value affordance still fires — both arms", async ({ mount, page }) => {
   await mount<typeof WalkerTruncationAffordanceStory>("tests/tooling/_ct-stories/WalkerTruncationAffordanceStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   const flagged = selectorsFor(findings, "text-overflow");
   const seen = JSON.stringify(flagged);
@@ -503,7 +507,7 @@ test("a bare clip with no ellipsis and no full-value affordance still fires — 
 
 test("a label erased to 0px stays #816's family — the two rules never double-report", async ({ mount, page }) => {
   await mount<typeof WalkerTruncationAffordanceStory>("tests/tooling/_ct-stories/WalkerTruncationAffordanceStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   const seen = JSON.stringify(findings.map((f) => `${f.rule} ${f.selector}`));
   expect(selectorsFor(findings, "truncated-to-nothing"), `a name at 0px is GONE, not truncated. got ${seen}`).toContain("[data-testid=erased-label]");
@@ -514,7 +518,7 @@ test("a label erased to 0px stays #816's family — the two rules never double-r
 
 test("an sr-only control is not a tap target, while a 20px visible button still is", async ({ mount, page }) => {
   await mount<typeof WalkerScreenReaderOnlyStory>("tests/tooling/_ct-stories/WalkerScreenReaderOnlyStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   const flagged = selectorsFor(findings, "tap-target");
   const seen = JSON.stringify(flagged);
@@ -525,7 +529,7 @@ test("an sr-only control is not a tap target, while a 20px visible button still 
 
 test("the a11y lens keeps seeing what the paint lens drops — a nameless sr-only control still fails", async ({ mount, page }) => {
   await mount<typeof WalkerScreenReaderOnlyStory>("tests/tooling/_ct-stories/WalkerScreenReaderOnlyStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   expect(
     selectorsFor(findings, "aria-name"),
@@ -543,7 +547,7 @@ test("the a11y lens keeps seeing what the paint lens drops — a nameless sr-onl
 test("text over a translucent plate with a fixed art layer behind it gets NO css-resolved contrast verdict", async ({ mount, page }) => {
   await mount<typeof WalkerPaintLayerStory>("tests/tooling/_ct-stories/WalkerPaintLayerStory", {});
   const samples = await samplesOf(page);
-  const findings = collectFindings(samples);
+  const findings = collectAudit(samples).findings;
   expect(sampledSelectors(samples.texts), "the walker must reach the subject for its clean verdict to mean anything").toContain("[data-testid=plate-line]");
 
   expect(findings, "the DOM walk cannot know what the wallpaper paints — every verdict here is fabricated").not.toContainEqual(
@@ -553,7 +557,7 @@ test("text over a translucent plate with a fixed art layer behind it gets NO css
 
 test("an opaque card with nothing painting over it is still judged — the refusal is not a mute", async ({ mount, page }) => {
   await mount<typeof WalkerPaintLayerStory>("tests/tooling/_ct-stories/WalkerPaintLayerStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   expect(
     selectorsFor(findings, "contrast"),
@@ -570,7 +574,7 @@ test("an opaque card with nothing painting over it is still judged — the refus
 test("a legible oklch gradient backdrop mints nothing — its stops are known, so there is no art to bleed over", async ({ mount, page }) => {
   await mount<typeof WalkerGradientBackdropStory>("tests/tooling/_ct-stories/WalkerGradientBackdropStory", {});
   const samples = await samplesOf(page);
-  const findings = collectFindings(samples);
+  const findings = collectAudit(samples).findings;
   expect(sampledSelectors(samples.texts), "the walker must reach the subject for its clean verdict to mean anything").toContain(
     "[data-testid=oklch-gradient-line]",
   );
@@ -585,7 +589,7 @@ test("a legible oklch gradient backdrop mints nothing — its stops are known, s
 
 test("an illegible oklch gradient fails as a WORST-STOP ratio, not as an indeterminate refusal", async ({ mount, page }) => {
   await mount<typeof WalkerGradientBackdropStory>("tests/tooling/_ct-stories/WalkerGradientBackdropStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
 
   const bled = findings.find((f) => f.selector === "[data-testid=oklch-gradient-bled]" && f.rule === "text-over-art");
   const seen = JSON.stringify(findings.map((f) => `${f.rule} ${f.severity} ${f.selector} ${f.value}`));
@@ -597,7 +601,7 @@ test("an illegible oklch gradient fails as a WORST-STOP ratio, not as an indeter
 test("the rgb-authored twin stays clean — the normalizer widened the parse, it did not change the math", async ({ mount, page }) => {
   await mount<typeof WalkerGradientBackdropStory>("tests/tooling/_ct-stories/WalkerGradientBackdropStory", {});
   const samples = await samplesOf(page);
-  const findings = collectFindings(samples);
+  const findings = collectAudit(samples).findings;
   expect(sampledSelectors(samples.texts), "the walker must reach the subject for its clean verdict to mean anything").toContain(
     "[data-testid=rgb-gradient-line]",
   );
@@ -614,7 +618,7 @@ test("the rgb-authored twin stays clean — the normalizer widened the parse, it
 // inspect painted text; name/target families continue excluding hidden names. These tests pin that split.
 test("the visual families judge aria-hidden text — pixels do not consult the accessibility tree", async ({ mount, page }) => {
   await mount<typeof WalkerAriaHiddenVisualStory>("tests/tooling/_ct-stories/WalkerAriaHiddenVisualStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
   const seen = JSON.stringify(findings.map((f) => `${f.rule} ${f.selector}`));
 
   expect(selectorsFor(findings, "contrast"), `rgb(56,56,62) on rgb(16,16,20) is ~1.3:1 whether or not it is announced — got ${seen}`).toContain(
@@ -635,7 +639,7 @@ test("the name/target census still skips aria-hidden — the split is per rule F
   await mount<typeof WalkerAriaHiddenVisualStory>("tests/tooling/_ct-stories/WalkerAriaHiddenVisualStory", {});
   const targets = await tapTargets(page);
   const samples = await samplesOf(page);
-  const findings = collectFindings(samples);
+  const findings = collectAudit(samples).findings;
 
   expect(sampledSelectors(samples.texts), "the walker must reach the announced line for its clean verdict to mean anything").toContain(
     "[data-testid=shown-legible-line]",
@@ -658,7 +662,7 @@ test("the name/target census still skips aria-hidden — the split is per rule F
 // Its false-positive class is per-datum repetition, and the second test is the arm that keeps it honest.
 test("one action offered from three unrelated places on one plane is ONE finding naming all three", async ({ mount, page }) => {
   await mount<typeof WalkerDuplicateDoorStory>("tests/tooling/_ct-stories/WalkerDuplicateDoorStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
   const seen = JSON.stringify(findings.map((f) => `${f.rule} ${f.value}`));
 
   const doors = findings.filter((f) => f.rule === "duplicate-action-door");
@@ -671,7 +675,7 @@ test("one action offered from three unrelated places on one plane is ONE finding
 
 test("per-datum repeats and same-role-different-name controls are not duplicate doors", async ({ mount, page }) => {
   await mount<typeof WalkerDuplicateDoorStory>("tests/tooling/_ct-stories/WalkerDuplicateDoorStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
   const values = findings.filter((f) => f.rule === "duplicate-action-door").map((f) => f.value);
 
   expect(values.join(" "), 'three list rows each offering "Open" are three chats, not three doors — flagging them makes the lens useless').not.toContain(
@@ -689,7 +693,7 @@ test("per-datum repeats and same-role-different-name controls are not duplicate 
 // mount are what keep the exclusion from being a blanket.
 test("three list rows whose subtrees diverge are one per-datum home, not a duplicate door", async ({ mount, page }) => {
   await mount<typeof WalkerListRowDoorStory>("tests/tooling/_ct-stories/WalkerListRowDoorStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
   const values = findings.filter((f) => f.rule === "duplicate-action-door").map((f) => f.value);
 
   expect(
@@ -700,7 +704,7 @@ test("three list rows whose subtrees diverge are one per-datum home, not a dupli
 
 test("the sibling-row fold does not disarm the rule: one action twice in a row, and two homes outside the list, still fire", async ({ mount, page }) => {
   await mount<typeof WalkerListRowDoorStory>("tests/tooling/_ct-stories/WalkerListRowDoorStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
   const values = findings.filter((f) => f.rule === "duplicate-action-door").map((f) => f.value);
 
   expect(values, 'a header AND a footer "Copy message" INSIDE one row are two homes — rows fold, doors within a row do not').toContain(
@@ -716,7 +720,7 @@ test("the sibling-row fold does not disarm the rule: one action twice in a row, 
 test("nested generic tabindex=-1 focus wrappers stay censused without becoming duplicate action doors", async ({ mount, page }) => {
   await mount<typeof WalkerProgrammaticFocusDoorStory>("tests/tooling/_ct-stories/WalkerProgrammaticFocusDoorStory", {});
   const samples = await samplesOf(page);
-  const findings = collectFindings(samples);
+  const findings = collectAudit(samples).findings;
 
   const focusSelectors = ["[data-testid=focus-wrapper-outer]", "[data-testid=focus-wrapper-inner]"];
   expect(
@@ -735,7 +739,7 @@ test("nested generic tabindex=-1 focus wrappers stay censused without becoming d
 
 test("two real same-role same-name buttons still produce exactly one duplicate-action-door finding", async ({ mount, page }) => {
   await mount<typeof WalkerProgrammaticFocusDoorStory>("tests/tooling/_ct-stories/WalkerProgrammaticFocusDoorStory", {});
-  const findings = collectFindings(await samplesOf(page));
+  const findings = collectAudit(await samplesOf(page)).findings;
   const duplicates = findings.filter((finding) => finding.rule === "duplicate-action-door" && finding.value === '2x button "duplicate action"');
 
   expect(duplicates, "the programmatic-wrapper exclusion must not weaken true duplicate detection").toHaveLength(1);
@@ -763,7 +767,7 @@ test("an in-flow control cut by its clipping container is a P1 finding naming th
   expect(cut?.spillPx ?? 0, `#439 measured 27-35px; anything under the 2px tolerance would be sub-pixel noise — census: ${census}`).toBeGreaterThan(16);
   expect(cut?.childSelector).toContain("clip-blank");
 
-  const finding = collectFindings(samples).find((f) => f.rule === "clipped-overflow" && f.selector.includes("clip-dialog"));
+  const finding = collectAudit(samples).findings.find((f) => f.rule === "clipped-overflow" && f.selector.includes("clip-dialog"));
   expect(finding?.severity, "a mangled half-visible control is a P1; an escape-seeking tooltip stays P2").toBe("P1");
   expect(finding?.value).toContain("left by");
 });
@@ -800,7 +804,7 @@ test("the walker measures BOTH units, and a law-character is narrower than a CSS
 test("the prose measure is judged in characters and the transcript in ch — the same 75ch box, two verdicts", async ({ mount, page }) => {
   await mount<typeof WalkerReadingMeasureStory>("tests/tooling/_ct-stories/WalkerReadingMeasureStory", {});
   const samples = await samplesOf(page);
-  const findings = collectFindings(samples).filter((f) => f.rule === "line-length");
+  const findings = collectAudit(samples).findings.filter((f) => f.rule === "line-length");
   const sampled = sampledSelectors(samples.textStyles);
   expect(sampled).toContain("[data-testid=measure-47ch-prose]");
   expect(sampled).toContain("[data-testid=measure-75ch-transcript]");
@@ -822,7 +826,7 @@ test("the prose measure is judged in characters and the transcript in ch — the
 test("a prose VOICE on a non-prose tag is judged, while its chrome twin is excluded by name", async ({ mount, page }) => {
   await mount<typeof WalkerReadingMeasureStory>("tests/tooling/_ct-stories/WalkerReadingMeasureStory", {});
   const samples = await samplesOf(page);
-  const findings = collectFindings(samples).filter((f) => f.rule === "line-length");
+  const findings = collectAudit(samples).findings.filter((f) => f.rule === "line-length");
   const named = findings.map((f) => f.selector).join(" | ");
 
   expect(
@@ -861,7 +865,7 @@ test("outside Chromium a pseudo-carried promotion is censused, judged and named 
   expect(element, `the element arm must not have moved. saw: ${seen}`).toBeDefined();
   expect(element?.pseudo, "an element-carried promotion names no pseudo").toBeUndefined();
 
-  const findings = collectFindings(samples).filter((f) => f.rule === "promoted-layer-offset");
+  const findings = collectAudit(samples).findings.filter((f) => f.rule === "promoted-layer-offset");
   expect(findings.length, `both layers land off the grid and both are findings. got ${JSON.stringify(findings.map((f) => f.selector))}`).toBeGreaterThan(0);
 });
 
@@ -948,7 +952,7 @@ test.describe("below-the-fold census reach", () => {
   test("a 413x16 control below the fold is a tap-target finding — it was invisible to three rule families before", async ({ mount, page }) => {
     await mount<typeof WalkerBelowTheFoldStory>("tests/tooling/_ct-stories/WalkerBelowTheFoldStory", {});
     const samples = await samplesOf(page);
-    const findings = collectFindings(samples);
+    const findings = collectAudit(samples).findings;
     const seen = JSON.stringify(samples.tapTargets);
 
     expect(
@@ -961,7 +965,7 @@ test.describe("below-the-fold census reach", () => {
   test("a healthy below-fold control is censused and stays silent — the reveal did not become a finding factory", async ({ mount, page }) => {
     await mount<typeof WalkerBelowTheFoldStory>("tests/tooling/_ct-stories/WalkerBelowTheFoldStory", {});
     const samples = await samplesOf(page);
-    const findings = collectFindings(samples);
+    const findings = collectAudit(samples).findings;
 
     expect(
       samples.tapTargets.map((t) => t.selector).join(" | "),
@@ -1062,7 +1066,7 @@ test.describe("viewport-edge probe frame (#797)", () => {
       samples.tapTargets.find((t) => t.selector.includes("edge-fixed-ring"))?.extentTruncated,
       `a fixed control clipped by the edge can never be re-centred: its ring is unaskable, so 18×18 is "at least", not "is". census: ${seen}`,
     ).toBe(true);
-    expect(selectorsFor(collectFindings(samples), "tap-target"), `census: ${seen}`).not.toContain("[data-testid=edge-fixed-ring]");
+    expect(selectorsFor(collectAudit(samples).findings, "tap-target"), `census: ${seen}`).not.toContain("[data-testid=edge-fixed-ring]");
     // Silence is only honest when it is COUNTED: a withheld verdict must read as "could not measure", never
     // as "measured, and fine" — the same law that makes `skippedOffViewport` a published number.
     expect(samples.censusReach?.frameTruncated ?? 0, `reach: ${JSON.stringify(samples.censusReach)}`).toBeGreaterThanOrEqual(1);
@@ -1077,7 +1081,9 @@ test.describe("viewport-edge probe frame (#797)", () => {
       samples.tapTargets.map((t) => t.selector).join(" | "),
       `the real defect must be IN the census — a refusal that swallowed it would trade a false positive for a false clean. census: ${JSON.stringify(samples.tapTargets)}`,
     ).toContain("edge-real-subtarget");
-    expect(selectorsFor(collectFindings(samples), "tap-target"), "18px is under the 24px fine-pointer floor").toContain("[data-testid=edge-real-subtarget]");
+    expect(selectorsFor(collectAudit(samples).findings, "tap-target"), "18px is under the 24px fine-pointer floor").toContain(
+      "[data-testid=edge-real-subtarget]",
+    );
   });
 });
 
@@ -1097,7 +1103,7 @@ test("a 16px checkbox inside a 44px forwarding label measures the label's target
 test("label credit does not widen: no label, a label naming another control, and a shared label all still fire", async ({ mount, page }) => {
   await mount<typeof WalkerForwardingLabelStory>("tests/tooling/_ct-stories/WalkerForwardingLabelStory", {});
   const samples = await samplesOf(page);
-  const flagged = selectorsFor(collectFindings(samples), "tap-target");
+  const flagged = selectorsFor(collectAudit(samples).findings, "tap-target");
   const seen = JSON.stringify(samples.tapTargets);
 
   expect(flagged, `a 16px checkbox nothing forwards to is the defect this rule exists for. census: ${seen}`).toContain("[data-testid=unlabelled-checkbox]");
@@ -1135,7 +1141,7 @@ test("the healthy twin produces no clipped-overflow finding — scroll panes, sr
 /** Every finding the REAL walker + the REAL checks produce for the mounted page. */
 async function findingsFor(page: Page): Promise<readonly Finding[]> {
   const samples = await page.evaluate<RawSamples>(collectSamplesJs(auditEngineOf(page)));
-  return collectFindings(samples);
+  return collectAudit(samples).findings;
 }
 
 test("#816: the 366px cast row erases its name and puts the badge on the Start button — both are findings", async ({ mount, page }) => {
@@ -1222,7 +1228,7 @@ test("the real EmptyState marks an authored null action, and only a reasoned one
 
   expect(census?.candidates, `each pane is one candidate. census=${JSON.stringify(census)}`).toBe(3);
   expect(census?.excluded["authoredNoAction"], "the reasoned authored null is excluded by name").toBe(1);
-  const findings = collectFindings(samples).filter((f) => f.rule === "double-empty-state");
+  const findings = collectAudit(samples).findings.filter((f) => f.rule === "double-empty-state");
   expect(
     findings.map((f) => f.selector),
     "the bare-title null is the one dead end; the offered state is judged and silent",

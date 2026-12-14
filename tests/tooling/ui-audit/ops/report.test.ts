@@ -4,7 +4,7 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import type { PopulationAccounting, RulePopulationAccounting } from "@orb/tooling/ui-audit";
-import { backdropRefusalSummary, populationWithheldSummary } from "../../../../tooling/src/ui-audit/ops/report.ts";
+import { backdropRefusalSummary, populationWithheldSummary } from "../../../../tooling/src/ui-audit/index.ts";
 
 function row(overrides: Partial<RulePopulationAccounting> = {}): RulePopulationAccounting {
   return { candidates: 0, judged: 0, affected: 0, populations: 0, emitted: 0, withheld: {}, excluded: {}, collapsed: {}, ...overrides };

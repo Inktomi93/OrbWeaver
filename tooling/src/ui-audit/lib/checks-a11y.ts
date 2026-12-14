@@ -275,11 +275,6 @@ export function classifyControlAspect(input: ControlAspectInput): CandidateDispo
   return { kind: "judged", finding: aspectFinding(input, longSide / shortSide, silhouette) };
 }
 
-export function checkControlAspect(input: ControlAspectInput): Finding | null {
-  const disposition = classifyControlAspect(input);
-  return disposition.kind === "judged" ? disposition.finding : null;
-}
-
 /** Fires when a track control's rendered box collapses toward square. P2: the control still works, is
  *  named, and meets its tap-target floor — what it loses is RECOGNITION (Nielsen 6), which is a defect of
  *  the affordance rather than of access. */
