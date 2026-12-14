@@ -327,6 +327,29 @@ export function passesTree(copies: number): Readonly<Record<string, string>> {
   };
 }
 
+// The fixpoint's asks of one copy, distinct from every other copy's: a global door of its own read through a member
+// chain in script text, and a list assigned into a member something pushes onto, so the element links back.
+const settledFile = (copy: number): string => {
+  const door = `__copyDoor${String(copy)}`;
+  return [
+    `export interface Opened${String(copy)} { readonly opened: number }`,
+    `export interface Door${String(copy)} { readonly inner: Opened${String(copy)} }`,
+    `declare global { var ${door}: Door${String(copy)} | undefined }`,
+    `export const script = "globalThis.${door}.inner.opened";`,
+    `export interface Context${String(copy)} { writes?: { readonly key: string }[] }`,
+    `export const setVar = (ctx: Context${String(copy)}): void => { ctx.writes?.push({ key: "k" }); };`,
+    `export interface Plane${String(copy)} { readonly writes: { readonly key: string }[] }`,
+    `export const render = (plane: Plane${String(copy)}): void => { const opts: Context${String(copy)} = {}; opts.writes = plane.writes; setVar(opts); };`,
+  ].join("\n");
+};
+
+/** {@link scaledLensTree} with a file in the product package and each copy whose fixpoint asks no other copy shares:
+ *  a fixpoint step that settles one copy's asks at a time grows its rounds with the copies. */
+export function settledTree(copies: number): Readonly<Record<string, string>> {
+  const products = [PRODUCT, ...Array.from({ length: copies }, (_, at) => `packages/copy${String(at)}/`)];
+  return { ...scaledLensTree(copies), ...Object.fromEntries(products.map((product, at) => [`${product}src/settled.ts`, settledFile(at)])) };
+}
+
 // The dom scan's end line: its rounds among its fields.
 const DOM_SCAN_LINE = new RegExp(`^${WATCH} scan dom end .*\\brounds=(\\d+)\\b`, "v");
 

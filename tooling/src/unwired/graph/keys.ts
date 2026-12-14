@@ -952,55 +952,53 @@ export class Keys {
     });
     const types = state.slotTypes(state.batch(ours.map(({ symbol }) => checker.getTypeOfSymbol.gen(symbol))));
     const typeOf = new Map(ours.map(({ name }, at) => [name, types[at]]));
-    for (const read of this.#scriptReads) {
-      const end = this.#readChain(typeOf.get(read.global), read);
-      if (end !== undefined && read.dynamic) {
-        flows.deepMembers(end, true);
-        state.roleWhole([{ type: end, at: read.at }], "read", read.file);
-        state.doorRead(state.memberDeclarations([end]).flat(), read.file);
-      }
-    }
+    // every read steps down its chain together, a round per step for the whole tree, and every dynamic read's members
+    // settle in one batch after
+    const reads = this.#scriptReads;
+    const ends = state.batch(reads.map((read) => this.#readChainOf(typeOf.get(read.global), read)));
+    const dynamic = reads.flatMap((read, at) => {
+      const end = ends[at];
+      return end !== undefined && read.dynamic ? [{ read, end }] : [];
+    });
+    state.batch(
+      dynamic.map(function* ({ read, end }): APIRequestGenerator<void> {
+        yield* flows.deepMembersOf(end, true);
+        yield* state.roleWholeOf([{ type: end, at: read.at }], "read", read.file);
+        state.doorRead((yield* state.memberDeclarationsOf([end])).flat(), read.file);
+      }),
+    );
   }
 
   // Read each named member on a chain; the type the chain ends at, or undefined where it leaves the types.
-  #readChain(start: Type | undefined, read: ScriptGlobalRead & { readonly file: string }): Type | undefined {
+  *#readChainOf(start: Type | undefined, read: ScriptGlobalRead & { readonly file: string }): APIRequestGenerator<Type | undefined> {
     const state = this.#state;
     let at = start;
     for (const step of read.chain) {
       if (at === undefined) {
         return undefined;
       }
-      const [members = []] = state.batch([state.resolver.named(at, step)]);
-      const stepped = state.declarations(members).flat();
+      const members = yield* state.resolver.named(at, step);
+      const stepped = (yield* state.declarationsOf(members)).flat();
       state.roleAll(stepped, "read", read.file, read.at);
       state.doorRead(stepped, read.file);
-      at = this.#stepType(members[0]);
+      at = yield* this.#stepTypeOf(members[0]);
     }
     return at;
   }
 
   // A member's type, through a call to what the call returns (awaited), with undefined and null removed.
-  #stepType(member: NativeSymbol | undefined): Type | undefined {
+  *#stepTypeOf(member: NativeSymbol | undefined): APIRequestGenerator<Type | undefined> {
     const state = this.#state;
     const { checker } = state.world;
     if (member === undefined) {
       return undefined;
     }
-    const [type] = state.batch([checker.getTypeOfSymbol.gen(member)]);
-    if (type === undefined) {
-      return undefined;
-    }
-    const [resolved] = state.batch([
-      (function* (): APIRequestGenerator<Type | undefined> {
-        const [signature] = yield* type.getCallSignatures.gen();
-        if (signature === undefined) {
-          return type;
-        }
-        const returned = yield* signature.getReturnType.gen();
-        return (yield* checker.getAwaitedType.gen(returned)) ?? returned;
-      })(),
-    ]);
-    return resolved === undefined ? undefined : state.slotTypes([resolved])[0];
+    const type = yield* checker.getTypeOfSymbol.gen(member);
+    const [signature] = yield* type.getCallSignatures.gen();
+    const returned = signature === undefined ? undefined : yield* signature.getReturnType.gen();
+    const resolved = returned === undefined ? type : ((yield* checker.getAwaitedType.gen(returned)) ?? returned);
+    const [slot] = yield* state.slotTypesOf([resolved]);
+    return slot;
   }
 }
 

@@ -6,7 +6,18 @@ import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { LensName } from "../../../tooling/src/unwired/index.ts";
-import { buildRequests, domRounds, hookedLensTree, lensCosts, passCounts, passesTree, passRounds, requestsOverBound, scaledLensTree } from "./_lens-cost.ts";
+import {
+  buildRequests,
+  domRounds,
+  hookedLensTree,
+  lensCosts,
+  passCounts,
+  passesTree,
+  passRounds,
+  requestsOverBound,
+  scaledLensTree,
+  settledTree,
+} from "./_lens-cost.ts";
 import { GRAPH_SOURCE, graphTree, libraryModule } from "./_planted.ts";
 
 const COPIES = 8;
@@ -112,6 +123,20 @@ test("the dom scan's held-name asks take the rounds of the deepest chain, not of
   const many = await domRounds(await plantedTree(hookedLensTree(MANY)), join(scratch, "many"));
   expect(few).toBeGreaterThan(0);
   expect(many).toBe(few);
+});
+
+// The fixpoint settles every copy's script reads and pushed-element links together, a round per hop of the longest
+// chain, so its steps take the rounds of one copy however many copies ask.
+test("the fixpoint's asks take the rounds of one copy, not of the copies", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
+  const fixpoint = async (copies: number): Promise<Record<string, number>> =>
+    Object.fromEntries(
+      [...(await passRounds(await plantedTree(settledTree(copies)), join(scratch, String(copies))))].filter(([pass]) => pass.startsWith("fixpoint.")),
+    );
+  const few = await fixpoint(FEW);
+  const many = await fixpoint(MANY);
+  expect(few["fixpoint.keys"]).toBeGreaterThan(0);
+  expect(few["fixpoint.flows"]).toBeGreaterThan(0);
+  expect(many).toStrictEqual(few);
 });
 
 // One file holding many sites of one kind: a pass that walks a file's sites in turn grows its rounds with the biggest

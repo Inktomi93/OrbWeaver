@@ -910,18 +910,13 @@ export class Flows {
     this.#providerReach();
   }
 
-  /** Link slot and value pairs to their fixpoint, the roles they give landing in `file`. */
-  link(pairs: readonly FlowPair[], file: string): void {
-    this.#providerReach();
-    this.#state.batch([this.linkFileOf(pairs, file)]);
-  }
-
-  /** {@link Flows.link} inside a request generator, after {@link Flows.readyLinks}. */
+  /** Link slot and value pairs to their fixpoint, the roles they give landing in `file`; inside a request generator,
+   *  after {@link Flows.readyLinks}. */
   *linkFileOf(pairs: readonly FlowPair[], file: string): APIRequestGenerator<void> {
     yield* this.linkOf(pairs, outsideScope(file));
   }
 
-  /** {@link Flows.link} inside a request generator, in a file's own scope. */
+  /** {@link Flows.linkFileOf} in a file's own scope. */
   *linkOf(pairs: readonly FlowPair[], scope: LinkScope): APIRequestGenerator<void> {
     for (let level: readonly FlowPair[] = pairs.map((pair) => ({ ...pair, whole: true })); level.length > 0; ) {
       level = yield* this.#linkLevelOf(level, scope);
@@ -942,18 +937,8 @@ export class Flows {
    * the tree, so a library or platform type is read at its surface. `throughCalls` also walks each function member's
    * awaited return, as a published door's reader calls what it finds.
    */
-  deepMembers(start: Type, throughCalls: boolean): readonly DeclKey[] {
-    return this.#state.spans.pass("flows.deepMembers", () => this.#deepMembers(start, reachOf(throughCalls)));
-  }
-
-  /** {@link Flows.deepMembers} inside a request generator. */
   *deepMembersOf(start: Type, throughCalls: boolean): APIRequestGenerator<readonly DeclKey[]> {
     return yield* this.#deepMembersOf(start, reachOf(throughCalls));
-  }
-
-  #deepMembers(start: Type, reach: DeepReach): readonly DeclKey[] {
-    const [found] = this.#state.batch([this.#deepMembersOf(start, reach)]);
-    return found ?? [];
   }
 
   // A type's answer is kept only once its own walk has finished, so every kept answer is a whole closure and a walk that
@@ -2496,12 +2481,15 @@ export class Flows {
       const pushed = this.#pushedInto.slice(at).filter(({ holder }) => holder.some((decl) => this.#writtenLists.has(decl)));
       at = this.#pushedInto.length;
       this.#state.count("pushed element pairs", pushed.length);
-      for (const [file, pairs] of Map.groupBy(pushed, ({ file: from }) => from)) {
-        this.link(
-          pairs.map(({ slot, value, site }) => ({ slot, value, site })),
-          file,
-        );
-      }
+      this.#providerReach();
+      this.#state.batch(
+        [...Map.groupBy(pushed, ({ file: from }) => from)].map(([file, pairs]) =>
+          this.linkFileOf(
+            pairs.map(({ slot, value, site }) => ({ slot, value, site })),
+            file,
+          ),
+        ),
+      );
     }
     this.#flowAssignedBack();
     this.#settleCrossings();
@@ -2545,15 +2533,14 @@ export class Flows {
     const origins = this.#values.origins(requests);
     const linked = requests.flatMap((request, at) => (origins[at] ?? []).map((value) => ({ request, value })));
     this.#providerReach();
-    for (const [file, group] of Map.groupBy(linked, ({ request }) => request.file)) {
-      const scope = outsideScope(file, new Map(group.map(({ request }) => [request.site, request.node])));
-      this.#state.batch([
+    this.#state.batch(
+      [...Map.groupBy(linked, ({ request }) => request.file)].map(([file, group]) =>
         this.linkOf(
           group.map(({ request, value }) => ({ slot: request.slot, value, site: request.site })),
-          scope,
+          outsideScope(file, new Map(group.map(({ request }) => [request.site, request.node]))),
         ),
-      ]);
-    }
+      ),
+    );
   }
 
   // An optional member of ours a library's or the platform's value lacks, written by the value where a subtype of its

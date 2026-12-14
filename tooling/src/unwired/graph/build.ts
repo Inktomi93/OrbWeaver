@@ -430,7 +430,7 @@ class Builder {
       this.#settleTwins();
       state.spans.pass("fixpoint.typedDocs", () => this.#typedDocs());
       this.#links.settle();
-      this.#flows.settle();
+      state.spans.pass("fixpoint.flows", () => this.#flows.settle());
       settleOpaqueWrites(state, this.#variants);
       return this.#variants.finish();
     };
