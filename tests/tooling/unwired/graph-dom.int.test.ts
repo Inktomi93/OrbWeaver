@@ -91,6 +91,25 @@ test("a class selector no product string writes is reported; a sealed, dependenc
   expect(report.buckets["css-class-owner-css-only"]).toEqual([`${SHEET}:.shell-grid`]);
 });
 
+// The dependency read ends only once every unwritten name is spelled: each of two packages spells one name, so a read
+// that stops a name early leaves the second package's name reported.
+test("each name some dependency spells is kept, however many dependency files spell them", TIMEOUT, async ({ plantedTree }) => {
+  const libs = (packages: readonly string[]): Record<string, string> =>
+    Object.fromEntries(
+      packages.flatMap((name) => [
+        [`packages/a/node_modules/${name}-lib/package.json`, JSON.stringify({ name: `${name}-lib`, main: "index.js" })],
+        [`packages/a/node_modules/${name}-lib/index.js`, `export const skin = "${name}-skin";`],
+      ]),
+    );
+  const sheet = { [SHEET]: ".first-skin { color: red; } .second-skin { color: red; }" };
+  const both = await dom(plantedTree, { ...sheet, ...libs(["first", "second"]) });
+  expect(both.buckets["css-class-unwritten"]).toEqual([]);
+  expect(both.counts.dependencyFiles).toBe(2);
+  // the control: with the second package gone, its name is reported
+  const one = await dom(plantedTree, { ...sheet, ...libs(["first"]) });
+  expect(one.buckets["css-class-unwritten"]).toEqual([`${SHEET}:.second-skin`]);
+});
+
 test("an attribute selector is written through a constant, an import, a table, a list, a template head and a parameter", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, {
     [SHEET]: [

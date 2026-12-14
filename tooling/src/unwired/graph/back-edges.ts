@@ -204,7 +204,7 @@ function weightTable(set: readonly string[], weight: (from: string, to: string) 
   return table;
 }
 
-// What the units of `below` carry up into each unit, summed in place order, the order the subset lists them.
+// What the units of `below` carry up into each unit, each held unit's carry added in turn.
 function carriedInto(below: number, bits: readonly number[], weights: Float64Array, into: Float64Array): void {
   into.fill(0);
   for (const [other, bit] of bits.entries()) {

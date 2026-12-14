@@ -1146,7 +1146,7 @@ function codeFiles(dir: string): readonly string[] {
   return files;
 }
 
-// The names among `names` some installed dependency's own code writes, and how many of its files were read. A
+// The names among `names` some installed dependency's own code writes, and how many code files the dependencies list. A
 // dependency writes a name only as a whole token: a whole string (an attribute call's argument, a JSX key, a class), a
 // whole class in a class string, or a `dataset` member. A name inside a longer word is no spelling of it.
 function dependencySpelled(root: string, names: readonly string[]): { readonly spelled: ReadonlySet<string>; readonly files: number } {

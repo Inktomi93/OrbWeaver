@@ -696,7 +696,9 @@ function keepRun({ root, verb, body, families, whole, start, filteredTo = null, 
   if (seen === null) {
     return;
   }
-  const moved = movedInBuild ?? movedSince(root, start);
+  // checked again as the run is stored: a lens reads the board and the tree after the build, so a move then is the
+  // run's too, and a run marked clean is one `storedRuns` trusts as its commit's own
+  const moved = movedInBuild === true || movedSince(root, start);
   if (moved) {
     log(`the tree changed while the run read it: kept as no commit's own run, and the ledger is not stamped`);
   }
