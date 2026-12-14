@@ -46,7 +46,6 @@ import { splitScan } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import { constituents, hasFlag, lineOf, nodeKey, platformMember, propertyNamed, resolvedSymbol, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
-import type { Graph } from "./build.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { libraryNames } from "./library-names.ts";
 import type { GraphLog } from "./options.ts";
@@ -1042,14 +1041,11 @@ function codesVisitor(): LensVisitor<CodeNodes> {
 /** The codes scan's one walk of the product reader files. */
 export const CODES_WALK = new LensWalk(codesVisitor);
 
-// The walk run on its own over the graph's files, for a scan whose session rode no walk.
-function walkedAlone(world: NativeWorld, files: readonly string[]): CodeNodes {
+// The walk run on its own over the world's files, for a scan whose session rode no walk.
+function walkedAlone(world: NativeWorld): CodeNodes {
   const visitor = codesVisitor();
   walkVisitors(
-    files.flatMap((file) => {
-      const source = world.source(file);
-      return source === undefined ? [] : [{ file, source }];
-    }),
+    world.files.map((source) => ({ file: world.fileOfSource(source), source })),
     [visitor],
   );
   return visitor.done();
@@ -1062,20 +1058,10 @@ export interface CodesWalked {
   readonly unions: UnionNodes | null;
 }
 
-/** {@link codesOf} over a built graph's files, for a session that rode no codes walk. */
-export function codesPass(graph: Graph, world: NativeWorld, judging: CodesJudging & { readonly walked?: CodesWalked }, log: GraphLog): CodesReport {
-  return codesOf(world, { ...judging, walked: judging.walked ?? { codes: walkedAlone(world, graph.files), unions: null } }, log);
-}
-
 /** The codes of the closed code vocabularies in packages/contracts, read off the session's merged program. */
 export function codesOf(world: NativeWorld, judging: CodesJudging & { readonly walked?: CodesWalked }, log: GraphLog): CodesReport {
   const run = new CodesRun(world);
-  const nodes =
-    judging.walked?.codes ??
-    walkedAlone(
-      world,
-      world.files.map((source) => world.fileOfSource(source)),
-    );
+  const nodes = judging.walked?.codes ?? walkedAlone(world);
   // the unions lens's reading of this world when it ran first, else a reading of its own
   const reading = readUnionsOnGraph(world, log, judging.walked?.unions ?? null);
   const vocabularies = [...reading.tuples.filter((tuple) => inContracts(tuple.site.file)).map(tupleVocabulary), ...nodes.vocabularies];

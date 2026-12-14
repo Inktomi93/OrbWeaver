@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { outsideCallers } from "../../../tooling/src/unwired/graph/procedures.ts";
 import type { ProceduresReport } from "../../../tooling/src/unwired/index.ts";
-import { proceduresGraph } from "../../../tooling/src/unwired/index.ts";
+import { allGraph, proceduresGraph } from "../../../tooling/src/unwired/index.ts";
 import type { Ledger, LedgerEntry } from "../../../tooling/src/unwired/ledger.ts";
 import { readLedger } from "../../../tooling/src/unwired/ledger.ts";
-import { graphTree, itemRow, LIB, WORLD } from "./_planted.ts";
+import { graphTree, itemRow, LIB, plantedKnip, WORLD } from "./_planted.ts";
 
 // Planted source spells its own template literals; the placeholder sign is interpolated so this file has none in a string.
 const DOLLAR = "$";
@@ -542,4 +542,29 @@ test("a judged row reports apart with its item, and a verdict whose item closed 
   expect(report.rejudge.map(({ key, item }) => `${key} ${String(item)}`).toSorted()).toEqual(
     [`${UPLOAD} ${String(DONE_ITEM)}`, `${ASSET} ${String(LANDED_ITEM)}`].toSorted(),
   );
+});
+
+// A shared walk enters every program file, and the scan's own walk only the graph's files. A route registered in a file
+// the knip population leaves out is in neither inventory, so `all` and the verb give the same rows; the judged file's
+// route is the control that each still reads.
+const SERVER_WORKSPACE = "packages/server";
+const UNJUDGED_TREE = {
+  ...graphTree({
+    ...HONO,
+    "packages/server/src/app.ts": ['import { Hono } from "hono";', "export const app = new Hono();", 'app.get("/api/kept", () => 1);'].join("\n"),
+    "packages/server/src/excluded/extra.ts": ['import { app } from "../app.ts";', 'app.get("/api/extra", () => 1);'].join("\n"),
+  }),
+  "tsconfig.json": JSON.stringify({ files: [], references: [{ path: SERVER_WORLD }] }),
+  [SERVER_WORLD]: plantedTsconfig({ lib: LIB, include: ["src"] }),
+  "knip.ts": plantedKnip({ workspaces: { [SERVER_WORKSPACE]: { entry: ["src/app.ts!"], project: ["src/**/*.ts!", "!src/excluded/**"] } } }),
+};
+
+test("a route in a file outside the knip population is in neither the verb's inventory nor the shared walk's", { timeout: 300_000 }, async ({
+  plantedTree,
+}) => {
+  const root = await plantedTree(UNJUDGED_TREE);
+  const alone = await proceduresGraph({ root, ledger: [] }, quiet);
+  const shared = (await allGraph({ root, ledger: [], log: quiet }, ["procedures"])).reports.procedures;
+  expect(found(alone)).toEqual(["uncalled-route GET /api/kept tests=0 keys=0"]);
+  expect(shared === undefined ? [] : found(shared)).toEqual(found(alone));
 });
