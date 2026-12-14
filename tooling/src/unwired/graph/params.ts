@@ -285,13 +285,14 @@ function memberCallable(node: Node): Pick<Written, "home" | "declared"> | null {
 // overloads.
 function writtenCallables(graph: Graph, world: NativeWorld): readonly Written[] {
   const rows = new Map<string, { written: Written; decls: DeclKey[] }>();
-  const keys = [...graph.facts.decls]
-    .filter(([, info]) => CALLABLE_KINDS.has(info.kind) && isProduction(info.file))
-    .toSorted(([a], [b]) => {
-      const left = declKeyParts(a);
-      const right = declKeyParts(b);
-      return left.file === right.file ? left.pos - right.pos : left.file.localeCompare(right.file);
-    });
+  const parts = new Map(
+    [...graph.facts.decls]
+      .filter(([, info]) => CALLABLE_KINDS.has(info.kind) && isProduction(info.file))
+      .map(([key, info]) => [key, { info, ...declKeyParts(key) }] as const),
+  );
+  const keys = [...parts]
+    .toSorted(([, left], [, right]) => (left.file === right.file ? left.pos - right.pos : left.file.localeCompare(right.file)))
+    .map(([key, { info }]) => [key, info] as const);
   for (const [key, info] of keys) {
     const source = world.source(info.file);
     const node = source === undefined ? undefined : nodeAt(source, declKeyParts(key));
@@ -699,12 +700,13 @@ function constructed(world: NativeWorld, graph: Graph, resolver: Resolver, props
   const supplied = new Set<string>();
   for (const [x, prop] of unique.entries()) {
     const own = references[x] ?? [];
+    const starts = Map.groupBy(
+      own.map(({ node, file }) => ({ node, file, start: node.getStart(node.getSourceFile()) })),
+      ({ file }) => file,
+    );
     // A shorthand's value span is its own key: only another occurrence is a read.
     const relays = (made: Construction, key: Node): boolean =>
-      own.some(
-        ({ node, file }) =>
-          !sameNode(node, key) && file === made.file && node.getStart(node.getSourceFile()) >= made.start && node.getStart(node.getSourceFile()) < made.end,
-      );
+      (starts.get(made.file) ?? []).some(({ node, start }) => !sameNode(node, key) && start >= made.start && start < made.end);
     const supplies = ({ node, file }: Reference): boolean => {
       const made = isProduction(file) ? constructionAt(node, file) : null;
       return made !== null && !relays(made, node);

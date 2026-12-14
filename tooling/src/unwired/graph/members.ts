@@ -8,13 +8,17 @@
 // - A row's other kind is its member bucket's name in the member scan's words; a sent-only member's sends name where its
 //   value went.
 
-import type { Node } from "@typescript/native/ast";
+import type { GetAccessorDeclaration, Node, PropertyDeclaration, PropertySignatureDeclaration } from "@typescript/native/ast";
 import {
+  isArrayTypeNode,
   isGetAccessorDeclaration,
+  isLiteralTypeNode,
   isMethodDeclaration,
   isMethodSignatureDeclaration,
   isPropertyDeclaration,
   isPropertySignatureDeclaration,
+  isTupleTypeNode,
+  SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { SignatureKind } from "@typescript/native/sync";
@@ -79,7 +83,27 @@ const MEMBER_LIMITS: readonly string[] = [
 ];
 
 const isCallableKind = (node: Node): boolean => isMethodSignatureDeclaration(node) || isMethodDeclaration(node);
-const isTypedHolder = (node: Node): boolean => isPropertySignatureDeclaration(node) || isPropertyDeclaration(node) || isGetAccessorDeclaration(node);
+const isTypedHolder = (node: Node): node is PropertySignatureDeclaration | PropertyDeclaration | GetAccessorDeclaration =>
+  isPropertySignatureDeclaration(node) || isPropertyDeclaration(node) || isGetAccessorDeclaration(node);
+
+// Keyword types that hold no call signature: a holder declared as one, a literal type, an array or a tuple is no
+// callable, with no question to the checker.
+const PLAIN_KEYWORDS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.AnyKeyword,
+  SyntaxKind.BigIntKeyword,
+  SyntaxKind.BooleanKeyword,
+  SyntaxKind.NeverKeyword,
+  SyntaxKind.NumberKeyword,
+  SyntaxKind.ObjectKeyword,
+  SyntaxKind.StringKeyword,
+  SyntaxKind.SymbolKeyword,
+  SyntaxKind.UndefinedKeyword,
+  SyntaxKind.UnknownKeyword,
+  SyntaxKind.VoidKeyword,
+]);
+
+const neverCallable = (type: Node | undefined): boolean =>
+  type !== undefined && (PLAIN_KEYWORDS.has(type.kind) || isLiteralTypeNode(type) || isArrayTypeNode(type) || isTupleTypeNode(type));
 
 // Whether each declaration is callable: a method by its kind, a property or getter by whether its non-nullable type
 // has a call signature. A schema key, an enum member or a setter holds no callable.
@@ -93,6 +117,9 @@ function callables(world: NativeWorld, decls: readonly DeclKey[]): readonly bool
       }
       if (isCallableKind(declaration)) {
         return true;
+      }
+      if (isTypedHolder(declaration) && neverCallable(declaration.type)) {
+        return false;
       }
       const type = yield* checker.getNonNullableType.gen(yield* checker.getTypeAtLocation.gen(declaration));
       return (yield* checker.getSignaturesOfType.gen(type, SignatureKind.Call)).length > 0;
