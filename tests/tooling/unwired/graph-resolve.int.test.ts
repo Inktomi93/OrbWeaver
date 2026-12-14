@@ -7,6 +7,7 @@ import { expect, test } from "@orb/testkit/tooling";
 import type { Node } from "@typescript/native/ast";
 import { isPropertyAccessExpression, isTypeAliasDeclaration } from "@typescript/native/ast";
 import { Resolver } from "../../../tooling/src/unwired/graph/resolve.ts";
+import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
 import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
 import { GRAPH_SOURCE, graphScan, graphTree, labelsIn, WORLD, ZOD_MODULE } from "./_planted.ts";
 
@@ -169,6 +170,26 @@ test("a key set is read from lib's utility types only, never a same-named type o
     ["Ours", []],
     ["Libs", ["kept"]],
   ]);
+});
+
+// A selection names its target's members only through lib's own selector types: a `Pick` of ours keys no member of its
+// first argument, so an unwritten one stays untouched. lib's `Omit` on a second target is the control that still keys it.
+test("a selection keeps the members it names only through lib's selectors, never a same-named type of ours", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "type Pick<T, K> = { readonly from: T; readonly picked: K };",
+      "export interface Target { readonly used: string; readonly spare: string }",
+      "export interface Other { readonly used: string; readonly omitted: string }",
+      'export type Ours = Pick<Target, "spare">;',
+      'export type Libs = Omit<Other, "omitted">;',
+      "declare const target: Target;",
+      "declare const other: Other;",
+      "export const read = target.used + other.used;",
+    ]),
+  );
+  const rows = MEMBER_BUCKETS.flatMap((bucket) => labelsIn(scan, bucket, FILE).map((label) => `${bucket} ${label}`));
+  expect(rows.filter((row) => row.includes(" Target.") || row.includes(" Other."))).toEqual(["member-untouched Target.spare"]);
 });
 
 // A read of a library's own member (`RegExp.test`, `Array.join`, `Object.fromEntries`) ends at the library's

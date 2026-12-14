@@ -2161,9 +2161,12 @@ class Walker {
       return;
     }
     this.#sites.typeArguments.push({ call: node, arguments: node.typeArguments });
-    const name = referenceName(node);
+    const nameNode = isQualifiedName(node.typeName) ? node.typeName.right : node.typeName;
+    const name = nameNode.text;
+    // a selector of ours spelled like lib's selects nothing by these rules
+    const lib = (ARM_SELECTORS.has(name) || MEMBER_SELECTORS.has(name)) && this.#sink.names.declaredBy(nameNode, PLATFORM);
     const [target, keys] = node.typeArguments;
-    if (ARM_SELECTORS.has(name)) {
+    if (lib && ARM_SELECTORS.has(name)) {
       this.#sites.armSelectorMembers.push(
         ...node.typeArguments
           .slice(1)
@@ -2171,7 +2174,7 @@ class Walker {
           .map((member) => ({ key: this.#sink.keyOf(member), at: node.pos })),
       );
     }
-    if (MEMBER_SELECTORS.has(name) && target !== undefined && keys !== undefined && stringKeysIn(keys).length > 0) {
+    if (lib && MEMBER_SELECTORS.has(name) && target !== undefined && keys !== undefined && stringKeysIn(keys).length > 0) {
       this.#sites.pickKeys.push({ target, keys: stringKeysIn(keys) });
     }
   }

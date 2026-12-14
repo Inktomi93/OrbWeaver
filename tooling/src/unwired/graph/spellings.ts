@@ -23,7 +23,8 @@ import { all } from "@typescript/native/sync";
 import { placementOf } from "../../floor/shared-facts/placement.ts";
 import { SERVER_SOURCE_ROOT } from "../../floor/shared-facts/source-globs.ts";
 import { propertyNamed } from "../native.ts";
-import { KEY_TRANSPARENT } from "./library-names.ts";
+import type { LibraryNames } from "./library-names.ts";
+import { KEY_TRANSPARENT, libraryNames, PLATFORM, RECORD } from "./library-names.ts";
 import { allOf, keyText, typesAtOf } from "./resolve.ts";
 import type { FileSites } from "./sites.ts";
 import { isDeclKey } from "./sites.ts";
@@ -42,7 +43,6 @@ export const domainName = (domain: string, name: string): string => `${domain}|$
 const TWO_STATE = 2;
 
 const UNNAMED_CONTEXT = "(unnamed)";
-const RECORD = "Record";
 
 const NO_WRITES = (): void => undefined;
 
@@ -88,12 +88,16 @@ export function* fileSpellingsOf(state: GraphState, sites: FileSites): APIReques
 // argument's keys (`Readonly<Record<K, V>>`): `PricedUsage & Readonly<Record<"a" | "b", number>>` keys the record by
 // members the other side already holds. A wrapper that holds the record some other way (`Set<Record<K, V>>`) is not
 // keyed by it.
-function recordIntersected(record: Node): readonly Node[] {
+function recordIntersected(record: Node, names: LibraryNames): readonly Node[] {
   let at: Node = record;
   for (
     let up = at.parent;
     isParenthesizedTypeNode(up) ||
-    (isTypeReferenceNode(up) && up.typeArguments?.length === 1 && isIdentifier(up.typeName) && KEY_TRANSPARENT.has(up.typeName.text));
+    (isTypeReferenceNode(up) &&
+      up.typeArguments?.length === 1 &&
+      isIdentifier(up.typeName) &&
+      KEY_TRANSPARENT.has(up.typeName.text) &&
+      names.declaredBy(up.typeName, PLATFORM));
     up = at.parent
   ) {
     at = up;
@@ -104,16 +108,22 @@ function recordIntersected(record: Node): readonly Node[] {
 
 // The type arguments a union is handed beside, when it is one, and the intersection's other sides when the union keys a
 // `Record`.
-function siblingArguments(node: UnionTypeNode): readonly Node[] {
+function siblingArguments(node: UnionTypeNode, names: LibraryNames): readonly Node[] {
   const { parent } = node;
   const args = isTypeReferenceNode(parent) || isExpressionWithTypeArguments(parent) ? (parent.typeArguments ?? []) : [];
-  const keysRecord = isTypeReferenceNode(parent) && isIdentifier(parent.typeName) && parent.typeName.text === RECORD && args[0] === node;
-  return [...args.filter((argument) => argument !== node), ...(keysRecord ? recordIntersected(parent) : [])];
+  const keysRecord =
+    isTypeReferenceNode(parent) &&
+    isIdentifier(parent.typeName) &&
+    parent.typeName.text === RECORD &&
+    args[0] === node &&
+    names.declaredBy(parent.typeName, PLATFORM);
+  return [...args.filter((argument) => argument !== node), ...(keysRecord ? recordIntersected(parent, names) : [])];
 }
 
 function* inlineUnionsOf(state: GraphState, sites: FileSites, unions: FileSites["stringUnions"]): APIRequestGenerator<() => void> {
   const { checker } = state.world;
-  const siblings = unions.map(({ node }) => siblingArguments(node));
+  const names = libraryNames(state.world);
+  const siblings = unions.map(({ node }) => siblingArguments(node, names));
   const types = yield* typesAtOf(state.world, siblings.flat());
   let total = 0;
   const starts = siblings.map((list) => {

@@ -1,12 +1,15 @@
 // The 7.1 API session the graph and brand-flow open: a repeated request crosses to the compiler once, a request generator
 // cannot run a batch of its own, and each file is homed in one world.
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
+import { once } from "node:events";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { Node } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { API, all } from "@typescript/native/sync";
 import { vi } from "vitest";
 import { allOf } from "../../../tooling/src/unwired/graph/resolve.ts";
-import { homeFiles, NativeWorld } from "../../../tooling/src/unwired/native.ts";
+import type { CompilerStart } from "../../../tooling/src/unwired/native.ts";
+import { COMPILER_CHANNEL, compilerStartOf, homeFiles, NativeWorld } from "../../../tooling/src/unwired/native.ts";
 import { LIB, WORLD } from "./_planted.ts";
 
 const SPREADS = {
@@ -115,6 +118,50 @@ test("a source file fetched through a batch is not kept in the answer memo", { t
   const [file] = world.files;
   world.batch([world.checker.getTypeAtLocation.gen(file?.statements[0] as Node)]);
   expect(kept()).toBe(1);
+});
+
+// A profiled run reads the compiler totals of every world open beside its own; one whose compiler died answers no
+// request, so its totals stand as last read. Closing it folds them into the world that opened it first, then the API's
+// own close fails on the dead compiler, as a session logs it.
+test("a world opened beside another whose compiler died keeps its totals and closes", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(SPREADS);
+  using merged = NativeWorld.open(root, WORLD, new Set(), true);
+  const starts: CompilerStart[] = [];
+  const take = (message: unknown): void => {
+    const start = compilerStartOf(message);
+    if (start !== undefined) {
+      starts.push(start);
+    }
+  };
+  subscribe(COMPILER_CHANNEL, take);
+  const beside = ((): NativeWorld => {
+    try {
+      return merged.openBeside(WORLD);
+    } finally {
+      unsubscribe(COMPILER_CHANNEL, take);
+    }
+  })();
+  const [file] = beside.files;
+  beside.batch([beside.checker.getTypeAtLocation.gen(file?.statements[0] as Node)]);
+  const asked = beside.timing().requestCount;
+  const [compiler] = starts;
+  if (compiler === undefined) {
+    throw new Error("the beside world published no compiler");
+  }
+  compiler.process.kill("SIGKILL");
+  await once(compiler.process, "exit");
+  const open = merged.timing().requestCount;
+  const closing = ((): unknown => {
+    try {
+      beside[Symbol.dispose]();
+      return null;
+    } catch (error) {
+      return error;
+    }
+  })();
+  expect(asked).toBeGreaterThan(0);
+  expect(closing).toBeInstanceOf(Error);
+  expect({ open: open >= asked, closed: merged.timing().requestCount >= asked }).toEqual({ open: true, closed: true });
 });
 
 // The whole-tree params run overflowed the stack here: an `all` whose children settle without a round trip (a memo hit,

@@ -447,6 +447,8 @@ export class NativeWorld implements Disposable {
   #opener: NativeWorld | null = null;
   readonly #beside = new Set<NativeWorld>();
   readonly #closed: BesideTotals = { stats: NO_STATS, compilerMs: 0, timing: NO_TIMING };
+  // The compiler's own totals as last read: a compiler that died answers no request, so these stand.
+  #lastTiming: TimingAccumulators = NO_TIMING;
   /** Live sizes a run's heartbeat reads, by name: the world's own memos, and what a pass over the world registers. */
   readonly gauges = new Map<string, () => number>([
     ["answers", (): number => this.#answers.size],
@@ -564,9 +566,19 @@ export class NativeWorld implements Disposable {
    *  The requests {@link NativeWorld.statistics} sent for a run's progress lines are left out: they are the watch's,
    *  not the work's. */
   timing(): TimingAccumulators {
-    const { totals } = this.#api.getTimingInfo();
-    const own = { ...totals, requestCount: totals.requestCount - this.#statisticsAsked };
-    return sumTiming([own, this.#closed.timing, ...[...this.#beside].map((world) => world.timing())]);
+    return sumTiming([this.#ownTiming(), this.#closed.timing, ...[...this.#beside].map((world) => world.timing())]);
+  }
+
+  // The server's totals are a request: a dead compiler's channel refuses it, whatever the error says (as the API's own
+  // ending probe reads it), and a run that measures must not die of its measuring.
+  #ownTiming(): TimingAccumulators {
+    try {
+      const { totals } = this.#api.getTimingInfo();
+      this.#lastTiming = { ...totals, requestCount: totals.requestCount - this.#statisticsAsked };
+    } catch {
+      return this.#lastTiming;
+    }
+    return this.#lastTiming;
   }
 
   /** Whether the world was opened with timing: a profiled run, whose passes may also measure themselves. */
@@ -1005,8 +1017,11 @@ export class NativeWorld implements Disposable {
 
   [Symbol.dispose](): void {
     // the totals fold into the opener before the compiler goes, while its timing can still be read
-    this.#opener?.foldClosed(this);
-    this.#api[Symbol.dispose]();
+    try {
+      this.#opener?.foldClosed(this);
+    } finally {
+      this.#api[Symbol.dispose]();
+    }
   }
 
   /** Keep what `world`, opened beside this one, did as it closes. */
