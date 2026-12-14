@@ -132,7 +132,7 @@ function stringFields(world: NativeWorld, reader: TypeReader, declarations: read
 export function joinVocab(records: readonly VocabRecords[]): VocabField[] {
   const observed = new Map<string, VocabObservation[]>();
   for (const observation of records.flatMap((record) => record.observations)) {
-    observed.set(observation.field, [...(observed.get(observation.field) ?? []), observation]);
+    observed.getOrInsertComputed(observation.field, () => []).push(observation);
   }
   const fields = new Map(records.flatMap((record) => record.declarations).map((field) => [field.site, field]));
   const distinct = (values: Iterable<string>): string[] => [...new Set(values)].sort((a, b) => a.localeCompare(b));
@@ -141,8 +141,10 @@ export function joinVocab(records: readonly VocabRecords[]): VocabField[] {
     .map((field): VocabField => {
       const seen = observed.get(field.site) ?? [];
       const production = distinct(seen.filter((site) => isProduction(site.file)).map((site) => site.value));
-      const testValues = distinct(seen.map((site) => site.value).filter((value) => !production.includes(value)));
-      const count = (how: VocabObservation["how"]): number => seen.filter((site) => site.how === how).length;
+      const inProduction = new Set(production);
+      const testValues = distinct(seen.map((site) => site.value).filter((value) => !inProduction.has(value)));
+      const counts = Map.groupBy(seen, (site) => site.how);
+      const count = (how: VocabObservation["how"]): number => counts.get(how)?.length ?? 0;
       return { ...field, values: production, testValues, assigned: count("assigned"), compared: count("compared"), cased: count("case") };
     })
     .sort((a, b) => b.values.length - a.values.length || a.file.localeCompare(b.file) || a.line - b.line);

@@ -27,7 +27,7 @@ const hasAny = (flags: number, wanted: readonly number[]): boolean => wanted.som
 
 /** The constraint of `castId`'s type parameter in this world, or null when the world does not hold the ids module. */
 export function brandConstraint(world: NativeWorld): Type | null {
-  const source = world.files.find((file) => world.siteOf(file).file === KIT_IDS);
+  const source = world.source(KIT_IDS);
   if (source === undefined) {
     return null;
   }

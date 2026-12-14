@@ -69,7 +69,7 @@ function renarrowsOf(mints: readonly MintSite[], compares: readonly CompareCandi
   for (const widen of widens) {
     // A test that hands a brand to a production slot is no evidence production launders it.
     if (widen.slot.declSite !== null && isProduction(widen.file)) {
-      bySlot.set(widen.slot.declSite, [...(bySlot.get(widen.slot.declSite) ?? []), `${widen.file}:${widen.line} ${widen.slot.name}`]);
+      bySlot.getOrInsertComputed(widen.slot.declSite, () => []).push(`${widen.file}:${widen.line} ${widen.slot.name}`);
     }
   }
   const through = (roots: readonly string[]): string[] => roots.flatMap((root) => bySlot.get(root) ?? []);
@@ -304,24 +304,6 @@ function crossCompares(answers: SiteAnswers, compares: readonly CompareCandidate
 // One node recorded twice is a file two worlds both scanned; two records on one line are different nodes.
 function doubleCounted(keys: readonly string[]): number {
   return keys.length - new Set(keys).size;
-}
-
-/** Measure brand edges in the selected sources using their owning program's types. A re-narrow is proven
- * when its incoming widen also occurs in the selection.
- * @throws When the program cannot supply a requested source or the brand definitions. */
-export function scanBrandEdgesAt(root: string, config: string, files: readonly string[]): Pick<BrandFlowReport, "widens" | "renarrows"> {
-  using world = NativeWorld.open(root, config, publishedSdkSources(root));
-  const selected = new Set(files);
-  for (const file of selected) {
-    if (!world.has(file)) {
-      throw new Error(`${file} is outside the compiler program ${config}`);
-    }
-  }
-  const records = collectWorld(world, selected);
-  if (records.brandless) {
-    throw new Error(`${config} does not contain the brand definitions`);
-  }
-  return { widens: records.widens, renarrows: renarrowsOf(records.mints, records.compares, records.widens) };
 }
 
 /** The brand edges of `root` over the session's merged program `world`: its own files and the published SDK declarations
