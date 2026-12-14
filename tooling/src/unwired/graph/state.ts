@@ -566,16 +566,6 @@ export class GraphState implements GraphFacts {
     this.copyOnlyWrites.delete(key);
   }
 
-  /** What a role recorded in `file` depends on about the file, as one key: whether the file is the product's, whether its
-   *  reads count as the product's, whether it is an instrument or the seed, whether it is a test, and the declaring home
-   *  it sits in. Two files of one class record the same role kinds for one pair, so a walk keyed by it runs once per
-   *  class; the sites, why notes and earliest places stay the first file's (walking per file doubled the walk). */
-  fileClass(file: string): string {
-    const home = this.session.declaringHomes.findIndex((each) => file.startsWith(each));
-    const driven = file.startsWith(INSTRUMENT_SOURCE) || file.startsWith(SEED_SOURCE);
-    return [this.product(file), productReader(file), driven, testSource(file), home].map(Number).join("");
-  }
-
   #record(key: DeclKey, site: RoleSite): void {
     const { role, file, at } = site;
     this.#recordHome(key, site);
@@ -660,10 +650,14 @@ export class GraphState implements GraphFacts {
     }
   }
 
-  /** Each key is read through our own global door, from `file`. */
+  /** Each key is read through our own global door, from `file`; a key read from several files keeps the first in text
+   *  order, whichever file the walk met first. */
   doorRead(keys: Iterable<DeclKey>, file: string): void {
     for (const key of keys) {
-      this.doorReads.getOrInsert(key, file);
+      const kept = this.doorReads.get(key);
+      if (kept === undefined || textOrder(file, kept) < 0) {
+        this.doorReads.set(key, file);
+      }
     }
   }
 

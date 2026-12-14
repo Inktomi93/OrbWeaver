@@ -706,6 +706,15 @@ export class NativeWorld implements Disposable {
     return this.batch(declarations.map((handles) => this.#anyFrom(handles, name)));
   }
 
+  /** {@link NativeWorld.fromPackage} inside a request generator. */
+  *fromPackageOf(declarations: readonly (readonly NodeHandle[])[], name: string): APIRequestGenerator<boolean[]> {
+    const found: boolean[] = [];
+    for (const page of chunked(declarations)) {
+      found.push(...(yield* all(...page.map((handles) => this.#anyFrom(handles, name)))));
+    }
+    return found;
+  }
+
   *#anyFrom(handles: readonly NodeHandle[], name: string): APIRequestGenerator<boolean> {
     const packages = yield* all(...handles.map((handle) => this.packageOf(handle)));
     return packages.includes(name);

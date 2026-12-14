@@ -199,7 +199,7 @@ test("why names an opaque slot's escape at its own line, once per member, role, 
   const scan = await scanGraph(root, quiet, options({ why: [{ kind: "member", owner: "Item", name: "kept" }] }));
   const rows = scan.session.why.map(({ member, role, site, via }) => [member, role, site, via.split(" ")[0]]);
   expect(rows).toEqual([
-    ["Item.kept", "escape", `${OPAQUE}:6`, "escape"],
+    ["Item.kept", "escape", `${OPAQUE}:6`, "escapeOf"],
     ["Item.kept", "read", `${OPAQUE}:8`, "#memberFlow"],
     ["Item.kept", "read", `${OPAQUE}:10`, "#elementKeys"],
     ["Item.kept", "key", `${OPAQUE}:11`, "#typeKeys"],

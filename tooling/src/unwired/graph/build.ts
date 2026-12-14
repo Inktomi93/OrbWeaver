@@ -312,11 +312,9 @@ function prePass(world: NativeWorld): Spellings {
 
 const MB = 1e6;
 
-// The walk reports its progress every this many files.
-const PROGRESS_EVERY = 1000;
-// Files walked together: each pass runs over the chunk's files before the next pass, so a pass's compiler asks for the
-// whole chunk settle in one batch, and the answer memo is released once per chunk.
-const WALK_CHUNK = 64;
+// A pass that still settles one file at a time releases the answer memo after this many files, so its answers never
+// grow with the tree; a pass that asks for every file in one batch releases it once, when it ends.
+const RELEASE_EVERY = 64;
 
 // The interfaces in a declaration file, namespaces included, with a construct signature that returns the named class.
 function constructingInterfaces(file: Node, className: string): readonly InterfaceDeclaration[] {
@@ -366,8 +364,8 @@ class Builder {
   readonly #constraints: Constraints;
   readonly #links: MemberLinks;
   readonly #staticSideCache = new Map<number, readonly Type[]>();
-  // The current file's binding readers, filled by its name and shorthand passes.
-  // Each walked file's binding readers, from its name pass to its binding pass; a chunk's entries are dropped after it.
+  // Each walked file's binding readers, filled by its name, doc and shorthand passes and read by its binding pass; the
+  // table is dropped when the walk ends.
   readonly #fileReaders = new Map<string, { readonly readers: Map<DeclKey, Set<GraphKey>>; readonly written: Set<DeclKey> }>();
   readonly #pendingSlots: PendingClass[] = [];
   readonly #pendingValues: PendingClass[] = [];
@@ -421,27 +419,18 @@ class Builder {
     const readerSink: WalkSink = { ...sink, declare: (): void => undefined, pin: (): void => undefined };
     const judged = new Set(files);
     const order = world.files.map((source) => world.fileOfSource(source));
-    let walked = 0;
-    for (let start = 0; start < order.length; start += WALK_CHUNK) {
-      const chunk = order.slice(start, start + WALK_CHUNK);
-      const began = performance.now();
-      const sites = state.spans.pass("collectSites", () =>
-        chunk.flatMap((file) => this.#collect(file, judged.has(file) ? { sink, judged: true } : { sink: readerSink, judged: false }, visitors)),
-      );
-      this.#chunk(sites);
-      this.#fileReaders.clear();
-      world.releaseAnswers();
-      const walkedHere = chunk.filter((file) => judged.has(file));
-      // a chunk's files are walked together, so each takes an even share of the chunk's time
-      const share = (performance.now() - began) / Math.max(walkedHere.length, 1);
-      for (const file of walkedHere) {
-        session.profile?.file(file, share);
-      }
-      const before = walked;
-      walked += walkedHere.length;
-      if (Math.floor(walked / PROGRESS_EVERY) > Math.floor(before / PROGRESS_EVERY)) {
-        session.log(`walked ${String(walked)}/${String(files.length)} files`);
-      }
+    const began = performance.now();
+    // every file's sites, and so every declaration of ours, are known before the first checker pass reads them
+    const sites = state.spans.pass("collectSites", () =>
+      order.flatMap((file) => this.#collect(file, judged.has(file) ? { sink, judged: true } : { sink: readerSink, judged: false }, visitors)),
+    );
+    this.#passes(sites);
+    this.#fileReaders.clear();
+    world.releaseAnswers();
+    // every file meets every pass together, so each takes an even share of the walk's time
+    const share = (performance.now() - began) / Math.max(judged.size, 1);
+    for (const file of files) {
+      session.profile?.file(file, share);
     }
     for (const line of state.spans.drain()) {
       session.log(line);
@@ -489,36 +478,43 @@ class Builder {
     };
   }
 
-  // Every pass of the walk over one chunk of files, in the walk's pass order: each pass runs over every file of the
-  // chunk before the next pass starts, and each file meets the passes in the same order a lone file would.
-  #chunk(chunk: readonly FileSites[]): void {
+  // Every pass of the walk over every file, in the walk's pass order: a pass runs over the whole tree before the next
+  // starts. A pass that asks through one batch for every file costs the rounds of its deepest chain, whatever the tree.
+  #passes(all: readonly FileSites[]): void {
     const state = this.#state;
-    const spans = state.spans;
+    const { spans, world } = state;
+    const release = (at: number): void => {
+      if ((at + 1) % RELEASE_EVERY === 0) {
+        world.releaseAnswers();
+      }
+    };
     const each = (name: string, pass: (sites: FileSites) => void): void => {
       spans.pass(name, () => {
-        for (const sites of chunk) {
+        for (const [at, sites] of all.entries()) {
           pass(sites);
+          release(at);
         }
       });
+      world.releaseAnswers();
     };
-    // the chunk's name symbols and their declarations settle together: one round for all its files, not one per file
-    const named = spans.pass("resolvedNames", () => state.batch(chunk.map((sites) => this.#resolvedNames(sites))));
+    // every file's name symbols and their declarations settle together: one round per hop for the whole tree
+    const named = spans.pass("resolvedNames", () => state.batch(all.map((sites) => this.#resolvedNames(sites))));
+    world.releaseAnswers();
     spans.pass("names", () => {
-      chunk.forEach((sites, at) => {
+      for (const [at, sites] of all.entries()) {
         this.#names(sites, named[at] ?? NO_NAMES);
-      });
+        release(at);
+      }
     });
+    world.releaseAnswers();
     each("stores", (sites) => this.#stores(sites));
     each("rawSqlWrites", (sites) => rawSqlWrites(state, sites.file));
     each("fileSlotWrites", (sites) => fileSlotWrites(state, this.#variants, sites));
     each("narrowingAssertions", (sites) => this.#narrowingAssertions(sites));
-    // the chunk's flow sites are asked of the checker together; each file then links them alone, in file order
-    const flowSites = spans.pass("flowSites", () => state.batch(chunk.map((file) => this.#flowSitesOf(file))));
-    spans.pass("flows.file", () => {
-      for (const { sites, held, flowSites: asked } of flowSites) {
-        this.#flows.file(sites, held, asked);
-      }
-    });
+    // every file's flow sites are asked together, then every file's pairs link together, level by level
+    const flowSites = spans.pass("flowSites", () => state.batch(all.map((file) => this.#flowSitesOf(file))));
+    spans.pass("flows.files", () => this.#flows.files(flowSites));
+    world.releaseAnswers();
     each("variants.readTables", (sites) => this.#variants.readTables(state, sites.tvCalls, sites.file));
     each("keys.file", (sites) => this.#keys.file(sites, this.#flows));
     each("zodTwins", (sites) => this.#zodTwins(sites));
