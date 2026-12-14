@@ -85,6 +85,25 @@ function unwrapped(node: Node): Node {
   return (node.kind() === "ambient_declaration" || node.kind() === "expression_statement") && inner !== undefined ? unwrapped(inner) : node;
 }
 
+// The kinds a destructuring declarator's name nests its bindings in.
+const PATTERN_KINDS = new Set(["array_pattern", "object_pattern", "pair_pattern", "assignment_pattern", "object_assignment_pattern", "rest_pattern"]);
+
+// The names a declarator's name binds: one identifier, or every binding of an array or object pattern.
+function patternNames(name: Node): readonly string[] {
+  if (name.kind() === "identifier" || name.kind() === "shorthand_property_identifier_pattern") {
+    return [name.text()];
+  }
+  if (name.kind() === "pair_pattern") {
+    const value = name.field("value");
+    return value === null ? [] : patternNames(value);
+  }
+  if (name.kind() === "assignment_pattern" || name.kind() === "object_assignment_pattern") {
+    const left = name.field("left");
+    return left === null ? [] : patternNames(left);
+  }
+  return PATTERN_KINDS.has(name.kind()) ? name.children().flatMap(patternNames) : [];
+}
+
 function declaredNames(statement: Node): TopStatement {
   const exported = statement.kind() === EXPORT_STATEMENT;
   const isDefault = exported && statement.children().some((child) => child.kind() === DEFAULT_KEYWORD);
@@ -99,7 +118,7 @@ function declaredNames(statement: Node): TopStatement {
       .filter((child) => child.kind() === "variable_declarator")
       .flatMap((declarator) => {
         const name = declarator.field("name");
-        return name?.kind() === "identifier" ? [name.text()] : [];
+        return name === null ? [] : patternNames(name);
       });
     return { node: statement, declared: names, exported, isDefault, typeOnly: false };
   }
@@ -177,11 +196,17 @@ function readsTopLevel(site: Node, statement: Node): boolean {
   return true;
 }
 
-// Whether `node` is its parent's `name` field. The field's type follows the parent's kind, which a bare parent leaves open.
+// Whether `node` is its parent's `name` field, directly or as a binding nested in a destructuring pattern there. The
+// field's type follows the parent's kind, which a bare parent leaves open.
 function isNameOf(node: SgNode<TSX>): boolean {
-  const parent: SgNode<TSX> | null = node.parent();
+  let at: SgNode<TSX> = node;
+  let parent: SgNode<TSX> | null = node.parent();
+  while (parent !== null && PATTERN_KINDS.has(parent.kind())) {
+    at = parent;
+    parent = parent.parent();
+  }
   const name: SgNode<TSX> | null = parent === null ? null : parent.field("name");
-  return name !== null && name.id() === node.id();
+  return name !== null && name.id() === at.id();
 }
 
 // A declaration's own name nodes: they bind, they do not read.
@@ -232,7 +257,10 @@ export function readSource(top: Node): SourceFile {
     statements.push(declaredNames(child));
   }
   const names = new Set([...statements.flatMap(({ declared }) => declared), ...imports.keys()]);
-  const reads = new Map(statements.map((statement) => [statement.node.id(), namesRead(statement, names)] as const));
+  // `export { a } from "./x.ts"` names `a` in another module and reads no binding of this file.
+  const reads = new Map(
+    statements.map((statement) => [statement.node.id(), statement.node.field("source") === null ? namesRead(statement, names) : new Set<string>()] as const),
+  );
   return { top, statements, imports, exportLists, reads };
 }
 
@@ -312,7 +340,8 @@ function withHelpers(source: SourceFile, moving: Set<TopStatement>, shared: Read
       if (helpers.length === 0) {
         continue;
       }
-      if (shared.has(name) || helpers.some((helper) => isExported(source, helper))) {
+      // A statement that declares several names (a destructuring, `const a = 1, b = 2`) stays whole when any one is shared.
+      if (helpers.some((helper) => isExported(source, helper) || helper.declared.some((each) => shared.has(each)))) {
         kept.add(name);
       } else {
         for (const helper of helpers) {
@@ -433,6 +462,28 @@ export function departureOf(source: SourceFile, rows: readonly PlannedName[]): D
     shared: [...shared],
     header: source.statements.every((statement) => moving.has(statement) || statement.declared.length === 0) ? fileHeader(source) : "",
     droppedImports: imports.filter(({ local }) => !stillReadBy(source, moving).has(local)).map(({ local }) => local),
+  };
+}
+
+/**
+ * One source's departures to several destinations as one departure, for {@link departureEdits}: edits computed per group
+ * on one text would give a helper both groups keep `export` twice, and would part neighbouring deletions into
+ * overlapping spans.
+ */
+export function joinedDepartures(departures: readonly Departure[]): Departure {
+  const byName = <T extends { readonly name: string }>(entries: readonly T[]): readonly T[] => [
+    ...new Map(entries.map((entry) => [entry.name, entry])).values(),
+  ];
+  return {
+    rows: departures.flatMap(({ rows }) => rows),
+    names: [...new Set(departures.flatMap(({ names }) => names))],
+    exported: [...new Set(departures.flatMap(({ exported }) => exported))],
+    text: "",
+    imports: [...new Map(departures.flatMap(({ imports }) => imports).map((each) => [each.local, each])).values()],
+    kept: byName(departures.flatMap(({ kept }) => kept)),
+    shared: [...new Set(departures.flatMap(({ shared }) => shared))],
+    header: "",
+    droppedImports: [...new Set(departures.flatMap(({ droppedImports }) => droppedImports))],
   };
 }
 
