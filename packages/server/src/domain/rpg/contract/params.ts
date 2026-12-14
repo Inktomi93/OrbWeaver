@@ -27,7 +27,7 @@ import type {
   RpgTrackerDef,
   RpgTrackerView,
 } from "@orb/contracts/rpg";
-import type { TurnAsk, WordFreeIntent } from "@orb/inference";
+import type { ChatSendAsk, WordFreeIntent } from "@orb/inference";
 import type { CelValue } from "@orb/kit/cel";
 
 import type {
@@ -50,7 +50,7 @@ export interface RpgStateParams {
   readonly round: WordFreeIntent;
   /** The room's character turn's question to its route door: a completed turn's own, or the next turn's minted ahead
    *  of it by chat's rule. */
-  readonly turn: TurnAsk;
+  readonly turn: ChatSendAsk;
 }
 
 // ── persistence-layer params (W1a) ──────────────────────────────────────────────────────────────────────

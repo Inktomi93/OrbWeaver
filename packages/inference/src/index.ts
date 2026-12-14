@@ -120,7 +120,7 @@ export { LOCAL_LIGHT_MODEL_SLOTS } from "./contract/runtime.ts";
 export type { ResolveArgs, ResolveOutcome } from "./contract/task-resolution.ts";
 // The route a turn is sent on and what it carries there, asked before the request exists: every pre-turn question a
 // caller asks reads this answer, never the connection's first offered route.
-export type { ForcedToolRoundInput, StructuredRoundSend, ToolListing, TurnAsk, TurnRoute, TurnSystemRows } from "./contract/turn-route.ts";
+export type { ForcedToolRoundInput, StructuredRoundSend, ToolListing, TurnAsk, TurnAskFamily, TurnRoute, TurnSystemRows } from "./contract/turn-route.ts";
 // A chat turn's params with its word lists expanded once, for the turn-route door and the send alike (D358).
 export type { SentIntent, WordedIntent, WordFreeIntent } from "./contract/words.ts";
 export { resolveCachePolicy } from "./plan/cache.ts";
@@ -156,7 +156,7 @@ export { unavailableRefusal } from "./roles/role-clients.ts";
 export { soleItemText, soleReplyOf } from "./roles/sole-item.ts";
 export { isStructuredTurnFailure, runStructuredTurn } from "./roles/structured-turn.ts";
 // The door's questions, one builder per send family: the send and its previews read one minted ask.
-export type { ChatTurnAsk } from "./roles/turn-ask.ts";
+export type { ChatSendAsk, ChatSendFamily, ChatTurnAsk } from "./roles/turn-ask.ts";
 export {
   BREAKERS_AS_WRITTEN,
   buddyItemAsk,

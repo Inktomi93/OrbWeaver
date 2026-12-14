@@ -4,7 +4,7 @@
 
 import type { ClaimChatOp, RequestTurnOp, ResolveNextTurnAskOp } from "@orb/contracts/chat";
 import type { DbAssemblyInput } from "@orb/db/wiring";
-import type { Resolved, TurnAsk } from "@orb/inference";
+import type { ChatSendAsk, Resolved } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
 import { chatAssemblyOps, chatTurnEngineOps, createChatContext } from "./context.ts";
 import type { ChatServiceDeps } from "./contract/context.ts";
@@ -83,7 +83,7 @@ export function createChatService(
   readonly requestTurn: RequestTurnOp;
   readonly signupInvites: SignupInviteOps;
   readonly claimChat: ClaimChatOp;
-  readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, TurnAsk>;
+  readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, ChatSendAsk>;
 } {
   const admission = createHandoffBarrier();
   const ctx = createChatContext({

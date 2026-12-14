@@ -84,7 +84,7 @@ import type { ProseOverrides } from "@orb/contracts/prose";
 import { composeProse, isPresetProseSlotId, resolveProseText } from "@orb/contracts/prose";
 import { isRpgEngaged } from "@orb/contracts/rpg";
 import type { Db } from "@orb/db";
-import type { ChatTurnAsk, Resolved, TurnAsk, TurnRoute, TurnSystemRows } from "@orb/inference";
+import type { ChatSendAsk, ChatTurnAsk, Resolved, TurnAsk, TurnRoute, TurnSystemRows } from "@orb/inference";
 import { BREAKERS_AS_WRITTEN, chatTurnAsk, generationReadOf, NO_TOOLS, resolveCarryReasoning, turnAttachmentVerdict, turnRouteOf } from "@orb/inference";
 import { projectBodyForPreview } from "@orb/kit/content";
 import type { CharacterId, ChatId, ConsentingHostId, MessageId, ModelId, PersonaId, PresetId, UserId } from "@orb/kit/ids";
@@ -2111,7 +2111,7 @@ function createNextTurnSpeakerNames(ctx: ReadContext, deps: ReadDeps): (chatId: 
 /** The room's next turn's question to its route door, minted before the turn assembles ({@link chatTurnAsk}): the room
  *  preset under the GM redirect, the host's stops and the names the turn states, asked as a plain reply. No macro
  *  context exists yet, so its breakers ride as written ({@link BREAKERS_AS_WRITTEN}). */
-function createNextTurnAsk(ctx: ReadContext, deps: ReadDeps): ResolveNextTurnAskOp<Resolved<"chat">, TurnAsk> {
+function createNextTurnAsk(ctx: ReadContext, deps: ReadDeps): ResolveNextTurnAskOp<Resolved<"chat">, ChatSendAsk> {
   const namesOf = createNextTurnSpeakerNames(ctx, deps);
   return async (chatId, voice, connection) => {
     const anchorPersonaId = (await loadChatRow(ctx.db, chatId))?.anchorPersonaId ?? null;
@@ -2130,7 +2130,10 @@ function createNextTurnAsk(ctx: ReadContext, deps: ReadDeps): ResolveNextTurnAsk
   };
 }
 
-export function createRead(chat: ChatContext, deps: ReadDeps): ReadVerbs & { readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, TurnAsk> } {
+export function createRead(
+  chat: ChatContext,
+  deps: ReadDeps,
+): ReadVerbs & { readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, ChatSendAsk> } {
   // The previews run assembly, which the composition root hands in beside the chat context.
   const ctx: ReadContext = { ...chat, assembly: deps.assembly };
   return {
