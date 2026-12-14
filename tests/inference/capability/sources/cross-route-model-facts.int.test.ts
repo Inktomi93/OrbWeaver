@@ -149,3 +149,21 @@ test("GPT-5, which refuses every sampler at every effort, takes none on any Open
     expect({ api, taken: takenOf(generation) }).toEqual({ api, taken: [] });
   }
 });
+
+test("a Gemini model's own sampler spans and refusals hold on OpenRouter, whatever its list names", async () => {
+  // OpenRouter's row names the generic knobs, with spans no Gemini model takes.
+  const listed = [...RELAYED, "min_p"];
+  const ids = ["google/gemini-3.1-pro-preview", "google/gemini-4-hydrogen"];
+  const router = routerHost(ids.map((id) => ({ row: { id, ["supported_parameters"]: listed, ["context_length"]: 1_048_576 }, endpoints: [] })));
+  await using root = await createRuntimeRoot({ providerFetch: (input, init) => router.fetch(input, init) });
+  const [three, four] = await Promise.all(ids.map(async (id) => [...(await routesOf(root, OPENROUTER, id)).values()]));
+  // Gemini 3 takes top-k only from 1 to 64 and no min-p; Gemini 4 ignores temperature, top-p and top-k on every route.
+  for (const generation of three ?? []) {
+    expect({ topK: generation.sampling.topK, minP: generation.sampling.minP }).toEqual({ topK: { min: 1, max: 64 }, minP: undefined });
+  }
+  for (const generation of four ?? []) {
+    expect(takenOf(generation)).toEqual([]);
+  }
+  // The control: each model folds the routes the case reads.
+  expect([three?.length, four?.length]).toEqual([3, 3]);
+});

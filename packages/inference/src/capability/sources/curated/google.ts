@@ -9,10 +9,6 @@ import { GOOGLE_SPELLING, googleIds, googleIdsOf } from "../models/google.ts";
 import { OPENAI_TEMPERATURE, PENALTY, PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
-// The Gemini 4 line after `gemini-`, a family that takes an unlisted generation; the current text ids before it are the
-// table's `implicitCacheText` models.
-const GEMINI_4_LINE = "4-(?!live)[a-z]+";
-
 interface FlatPrice {
   readonly model: GoogleModelKey;
   // The ids the vendor serves with this model, which bill as it.
@@ -100,7 +96,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: `^(google/|models/)?(gemini-${GEMINI_4_LINE}|${GEMMA_4_ID})$`, provider: "google", wire: WIRE.googleGenerativeAi },
+    match: { model: `^(google/|models/)?${GEMMA_4_ID}$`, provider: "google", wire: WIRE.googleGenerativeAi },
     generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
     evidence: {
       dated: "2026-12-06",
@@ -119,14 +115,14 @@ export const googleRows = [
   }),
   ...onCompat(
     {
-      match: { model: `^((models/)?gemini-${GEMINI_4_LINE}|models/${GEMMA_4_ID})$` },
+      match: { model: `^models/${GEMMA_4_ID}$` },
       generation: { turns: { providerImplicitPromptCache: true, explicitPromptCache: false, promptCacheDefaultEnabled: false } },
       evidence: {
         dated: "2026-12-06",
         cite: "https://aistudio.google.com/docs/caching: implicit caching is on for every request to these models, whichever API surface carries it, with no request opt-in; https://aistudio.google.com/docs/openai serves the same models through the OpenAI-compatible layer",
       },
     },
-    { model: `^((models/)?gemini-${GEMINI_4_LINE}|${GOOGLE_GEMMA_IDS})$` },
+    { model: `^${GOOGLE_GEMMA_IDS}$` },
   ),
   {
     match: {
@@ -634,7 +630,7 @@ export const googleRows = [
     { model: `^${GOOGLE_GEMMA_IDS}$` },
   ),
   {
-    match: { model: "^(google/|models/)?gemini-3(?!.*-image)" },
+    match: { ids: googleIds(({ samplerSet }) => samplerSet === "gemini-3", GOOGLE_SPELLING.any) },
     generation: {
       sampling: {
         temperature: OPENAI_TEMPERATURE,
@@ -662,7 +658,7 @@ export const googleRows = [
     },
   }),
   {
-    match: { model: "^(models/)?gemini-3(?!.*-image)", wire: WIRE.googleGenerativeAi },
+    match: { ids: googleIds(({ samplerSet }) => samplerSet === "gemini-3", GOOGLE_SPELLING.native), wire: WIRE.googleGenerativeAi },
     generation: { sampling: { temperature: OPENAI_TEMPERATURE, topP: PROBABILITY, topK: { min: 1, max: 64 }, seed: true, stop: true } },
     evidence: {
       dated: "2026-12-06",
@@ -704,24 +700,8 @@ export const googleRows = [
       cite: "https://aistudio.google.com/docs/troubleshooting: Gemini 4 and Gemini 3.6 Flash and newer ignore custom temperature, topP and topK; gemini-flash-latest is served by 3.8 Flash. docs/law/google-gemini-api-surface.md probe: temperature 0 with topK 1 gave four different replies in four calls on gemini-3.6-flash and gemini-4-hydrogen, each 200; penalties answer 400",
     },
   },
-  {
-    match: { model: `^(google/|models/)?gemini-${GEMINI_4_LINE}$` },
-    generation: { sampling: { seed: true, stop: true } },
-    evidence: {
-      dated: "2026-12-06",
-      cite: "https://aistudio.google.com/docs/troubleshooting: Gemini 4 and Gemini 3.6 Flash and newer ignore custom temperature, topP and topK; gemini-flash-latest is served by 3.8 Flash. docs/law/google-gemini-api-surface.md probe: temperature 0 with topK 1 gave four different replies in four calls on gemini-3.6-flash and gemini-4-hydrogen, each 200; penalties answer 400",
-    },
-  },
   ...onCompat({
     match: { ids: googleIds(({ ignoresSamplers }) => ignoresSamplers, GOOGLE_SPELLING.native) },
-    generation: { sampling: { stop: true } },
-    evidence: {
-      dated: "2026-12-06",
-      cite: "The set above without seed, which the OpenAI-compatible layer answers 400 'Unknown name' (docs/law/model-matrix-google-gemini.md, probe C23)",
-    },
-  }),
-  ...onCompat({
-    match: { model: `^(models/)?gemini-${GEMINI_4_LINE}$` },
     generation: { sampling: { stop: true } },
     evidence: {
       dated: "2026-12-06",
@@ -837,14 +817,6 @@ export const googleRows = [
   },
   {
     match: { ids: googleIds(({ prefill }) => prefill === "refused", GOOGLE_SPELLING.any) },
-    generation: { turns: { assistantPrefill: false } },
-    evidence: {
-      dated: "2026-12-06",
-      cite: "the hosted-families probe sweep, case c5: 400 'Requests ending with a model turn are not supported.' on gemini-3.5-flash-lite, 3.6-flash, 3.7-flash and 3.8-flash through native generateContent, the OpenAI-compatible layer and OpenRouter. docs/law/google-gemini-api-surface.md probe: the same 400 on gemini-4-hydrogen and on gemini-3.5-flash, whose replies report modelVersion gemini-3.6-flash",
-    },
-  },
-  {
-    match: { model: `^(google/|models/)?gemini-${GEMINI_4_LINE}$` },
     generation: { turns: { assistantPrefill: false } },
     evidence: {
       dated: "2026-12-06",

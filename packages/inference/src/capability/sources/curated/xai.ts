@@ -4,9 +4,6 @@
 import { XAI_SPELLING, xaiIds } from "../models/xai.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
-// The `grok-4.20-*` line, every alias of which the model data lists under one entry: a family, not a table key.
-const GROK_4_20_LINE = "^(x-ai/)?grok-4\\.20(-[a-z0-9-]+)?$";
-
 export const xaiRows = [
   {
     match: {
@@ -98,23 +95,6 @@ export const xaiRows = [
   },
   {
     match: {
-      model: GROK_4_20_LINE,
-    },
-    generation: {
-      context: {
-        window: 1_000_000,
-      },
-      output: {
-        maxTokens: { min: 1, max: 1_000_000 },
-      },
-    },
-    evidence: {
-      dated: "2026-12-06",
-      cite: "docs.x.ai/developers/models/grok-4.7 model data: grok-4.3 (alias grok-4.3-latest), grok-4.20-0309-reasoning, grok-4.20-0309-non-reasoning and grok-4.20-multi-agent-0309 (every grok-4.20-* alias) maxPromptLength 1000000. docs.x.ai chat reference: max_completion_tokens 'Defaults to 128,000 when unset; set a larger value', no stated ceiling",
-    },
-  },
-  {
-    match: {
       ids: xaiIds(({ window }) => window === "256k", XAI_SPELLING.any),
     },
     generation: {
@@ -132,20 +112,6 @@ export const xaiRows = [
   {
     match: {
       ids: xaiIds(({ parallelTools }) => parallelTools, XAI_SPELLING.any),
-    },
-    generation: {
-      tools: {
-        parallel: true,
-      },
-    },
-    evidence: {
-      dated: "2026-12-06",
-      cite: "docs.x.ai/developers/tools/function-calling: tool_choice auto, required, none and a named function; 'By default, parallel function calling is enabled', disabled with parallel_tool_calls: false. docs.x.ai/developers/models model data: grok-4.7, grok-4.6, grok-4.5, grok-4.3, grok-4.20-0309-reasoning, grok-4.20-0309-non-reasoning and grok-4.20-multi-agent-0309 functionCalling true. No probe key: the cite is the docs",
-    },
-  },
-  {
-    match: {
-      model: GROK_4_20_LINE,
     },
     generation: {
       tools: {

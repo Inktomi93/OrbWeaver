@@ -92,7 +92,8 @@ const INPUT = ["text-image", "text", "unstated"] as const;
 export interface OpenAiModelFacts {
   /** Also served as `<key>-healthcare`: the same model under the healthcare terms, with the same facts. */
   readonly healthcare: boolean;
-  /** An o-series id served on Responses only; the GPT-5 pro and codex lines and the healthcare ids are a family row. */
+  /** Served on Responses only: the o-series and GPT-5 `-pro` ids and the codex ids. A healthcare id is Responses only
+   *  under its own spelling ({@link OPENAI_SPELLING}). */
   readonly responsesOnly: boolean;
   readonly embedding: (typeof EMBEDDING)[number];
   readonly implicitCache: (typeof IMPLICIT_CACHE)[number];
@@ -284,7 +285,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5-pro": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
@@ -304,7 +305,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5-codex": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
@@ -364,7 +365,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.1-codex": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
@@ -384,7 +385,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.1-codex-mini": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
@@ -404,7 +405,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.1-codex-max": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
@@ -444,7 +445,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.2-pro": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
@@ -464,7 +465,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.2-codex": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
@@ -484,7 +485,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.3-codex": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
@@ -564,7 +565,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.4-pro": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "none",
     cacheRetention: "in-memory",
@@ -604,7 +605,7 @@ const OPENAI_MODELS = {
   },
   "gpt-5.5-pro": {
     healthcare: false,
-    responsesOnly: false,
+    responsesOnly: true,
     embedding: "none",
     implicitCache: "router",
     cacheRetention: "in-memory",
@@ -1025,22 +1026,34 @@ const OPENAI_MODELS = {
 } as const satisfies Record<OpenAiModelKey, OpenAiModelFacts>;
 
 /** How a row spells OpenAI's ids: OpenAI's own, OpenRouter's `openai/` ones, or both, and whether it reads the healthcare ids. */
+// Which ids a spelling yields for a model the vendor also serves under the healthcare terms: the model's own id, that
+// id and its `-healthcare` variant, or the variant alone.
+const HEALTHCARE_SPELLINGS = ["without", "with", "only"] as const;
+
 export interface OpenAiSpelling {
   readonly prefixes: IdPrefixes;
-  readonly healthcare: boolean;
+  readonly healthcare: (typeof HEALTHCARE_SPELLINGS)[number];
 }
 
 export const OPENAI_SPELLING = {
-  direct: { prefixes: [""], healthcare: false },
-  routed: { prefixes: ["openai/"], healthcare: false },
-  either: { prefixes: ["", "openai/"], healthcare: false },
-  eitherWithHealthcare: { prefixes: ["", "openai/"], healthcare: true },
+  direct: { prefixes: [""], healthcare: "without" },
+  routed: { prefixes: ["openai/"], healthcare: "without" },
+  either: { prefixes: ["", "openai/"], healthcare: "without" },
+  eitherWithHealthcare: { prefixes: ["", "openai/"], healthcare: "with" },
+  healthcareDirect: { prefixes: [""], healthcare: "only" },
 } as const satisfies Record<string, OpenAiSpelling>;
+
+// The names each healthcare spelling yields for a key, given whether the vendor serves it under the healthcare terms.
+const HEALTHCARE_NAMES: Readonly<Record<OpenAiSpelling["healthcare"], (key: string, served: boolean) => readonly string[]>> = {
+  without: (key) => [key],
+  with: (key, served) => (served ? [key, `${key}-healthcare`] : [key]),
+  only: (key, served) => (served ? [`${key}-healthcare`] : []),
+};
 
 /** The OpenAI ids whose facts `keep` accepts, in `spelling`. */
 export function openAiIds(keep: (facts: OpenAiModelFacts) => boolean, spelling: OpenAiSpelling): ModelTableId[] {
   return idsWhere({ keys: OPENAI_MODEL_KEYS, facts: OPENAI_MODELS }, keep, spelling.prefixes, (key, { healthcare }) =>
-    spelling.healthcare && healthcare ? [key, `${key}-healthcare`] : [key],
+    HEALTHCARE_NAMES[spelling.healthcare](key, healthcare),
   );
 }
 
