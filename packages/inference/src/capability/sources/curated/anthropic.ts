@@ -5,7 +5,7 @@
 
 import { CLAUDE_DISPLAY_MODES, NANOGPT_PROVIDER_ID, OPENROUTER_PROVIDER_ID, REASONING_DISPLAY_MODES, WIRE } from "@orb/contracts/inference";
 import type { AnthropicModelKey } from "../models/anthropic.ts";
-import { ANTHROPIC_SPELLING, anthropicIds, anthropicIdsOf } from "../models/anthropic.ts";
+import { ANTHROPIC_SPELLING, anthropicIds, anthropicIdsOf, EXCLUSIVE_SAMPLER_SETS, OFF_ONLY_SAMPLER_SETS } from "../models/anthropic.ts";
 import { PROBABILITY } from "../ranges.ts";
 import type { ShippedRowInput } from "../rows.ts";
 
@@ -326,12 +326,11 @@ export const anthropicRows = [
         temperature: { min: 0, max: 1 },
         topP: PROBABILITY,
         stop: true,
-        exclusive: [["temperature", "topP"]],
       },
     },
     evidence: {
       dated: "2026-10-04",
-      cite: "platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk (fetched 2026-10-04): temperature 0 to 1, top_p and stop supported; presence_penalty, frequency_penalty, seed and logit_bias ignored; no top_k. the hosted-families probe sweep, OpenRouter anthropic (2026-10-03): min_p, repetition_penalty and top_a dropped upstream on every Claude id, top_k dropped on 4.6 and later. exclusive: the direct-wire pair rule below",
+      cite: "platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk (fetched 2026-10-04): temperature 0 to 1, top_p and stop supported; presence_penalty, frequency_penalty, seed and logit_bias ignored; no top_k. the hosted-families probe sweep, OpenRouter anthropic (2026-10-03): min_p, repetition_penalty and top_a dropped upstream on every Claude id, top_k dropped on 4.6 and later",
     },
   },
   {
@@ -344,13 +343,10 @@ export const anthropicRows = [
         enabled: true,
         effortLevels: ["low", "medium", "high", "xhigh", "max"],
       },
-      // The SDK's own capability table is the direct wire's truth (it strips before sending): Opus 5 REJECTS
-      // sampling parameters, so the stated set is empty — a preset knob drops with `sampling_knob_dropped`
-      // instead of the record claiming it applied. `rejectsThinkingDisabledAboveHighEffort`
-      // needs no `mandatory`: our wire sends `effort` only when reasoning is ENABLED (chat.ts), so the
-      // disabled+xhigh combination the SDK lowers is unreachable. This regex ALSO matches `opus-5-5`: Opus 5.5
-      // shares every fact stated here, and the row below states what differs (it would 400 on this row alone).
-      sampling: {},
+      // The SDK's `rejectsThinkingDisabledAboveHighEffort` needs no `mandatory`: our wire sends `effort` only when
+      // reasoning is ENABLED (chat.ts), so the disabled+xhigh combination the SDK lowers is unreachable. This regex
+      // ALSO matches `opus-5-5`: Opus 5.5 shares every fact stated here, and the row below states what differs (it
+      // would 400 on this row alone).
       output: {
         maxTokens: {
           min: 1,
@@ -408,8 +404,6 @@ export const anthropicRows = [
         // Thinking is off unless the request turns it on.
         defaultEnabled: false,
       },
-      // Rejects sampling parameters (the SDK table) — the stated set is empty on every wire.
-      sampling: {},
       output: {
         maxTokens: {
           min: 1,
@@ -425,7 +419,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-23",
-      cite: "sampling {} = @ai-sdk/anthropic@4.0.119 getModelCapabilities (re-read 2026-12-12), the claude-opus-4-8 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpnME92ak8htGAZfQK); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-8 (two calls on a reasoning prompt, req_011Chmc3uAemFKJKBMe3x5xT, req_011Chmc41MieieveT614gk9u), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Sampler probe capture)",
+      cite: "Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpnME92ak8htGAZfQK); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-8 (two calls on a reasoning prompt, req_011Chmc3uAemFKJKBMe3x5xT, req_011Chmc41MieieveT614gk9u), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Sampler probe capture)",
     },
   },
   {
@@ -440,8 +434,6 @@ export const anthropicRows = [
         // Thinking is off unless the request turns it on.
         defaultEnabled: false,
       },
-      // Rejects sampling parameters (the SDK table) — the stated set is empty on every wire.
-      sampling: {},
       output: {
         maxTokens: {
           min: 1,
@@ -457,7 +449,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-23",
-      cite: "sampling {} = @ai-sdk/anthropic@4.0.119 getModelCapabilities (re-read 2026-12-12), the claude-opus-4-7 entry: rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpo1QuJJXt5KDz6ZRQ); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-7 (two calls on a reasoning prompt, req_011Chmc3oJg4x5qWnM982UPR, req_011Chmc3rBZWGJruDkSGPaiC), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Sampler probe capture)",
+      cite: "Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpo1QuJJXt5KDz6ZRQ); thinking default off: a request with no thinking field answers with a text block only on claude-opus-4-7 (two calls on a reasoning prompt, req_011Chmc3oJg4x5qWnM982UPR, req_011Chmc3rBZWGJruDkSGPaiC), where claude-haiku-5-5, which thinks unasked, answers the reasoning prompt with a thinking block (req_011Chmc3eaJpyrSHa9XeYdA3, req_011Chmc3j5RktT7iGzfDiPeL; docs/law/anthropic-api-surface.md, Sampler probe capture)",
     },
   },
   {
@@ -536,9 +528,6 @@ export const anthropicRows = [
         defaultEnabled: true,
         effortLevels: ["low", "medium", "high", "xhigh", "max"],
       },
-      // Sonnet 5 alone of the sonnet row above rejects sampling parameters (4.5/4.6 accept them: the SDK table
-      // says `rejectsSamplingParameters: false`, and the direct wire stays D68 fail-closed for them regardless).
-      sampling: {},
       output: {
         maxTokens: {
           min: 1,
@@ -718,8 +707,6 @@ export const anthropicRows = [
         // direct wire 400-ing (the OpenRouter replay belt catches it there; the direct wire has no belt).
         mandatory: true,
       },
-      // Rejects sampling parameters (the SDK table) — the stated set is empty on every wire.
-      sampling: {},
       output: {
         maxTokens: {
           min: 1,
@@ -735,7 +722,7 @@ export const anthropicRows = [
     },
     evidence: {
       dated: "2026-09-23",
-      cite: "Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (fable-5 req_011CfKrpofqzmcm2uuqUF1FC, fable-5-1 req_011CfKrppViCfcxQkR1Qiurp); mandatory = direct claude-fable-5-1 thinking.type: disabled → 400 'not supported for this model' (2026-09-19 req_011CfE8JTmHYvCZudukFufdG; 2026-09-20 probe anth-fable-disabled req_011CfEBkabcoxXWyouHdYDxY), OpenRouter 'Reasoning is mandatory for this endpoint' (2026-09-19); sampling {} = @ai-sdk/anthropic@4.0.119 getModelCapabilities (re-read 2026-12-12), the claude-fable-5 and claude-fable-5-1 entries: rejectsSamplingParameters: true",
+      cite: "Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (fable-5 req_011CfKrpofqzmcm2uuqUF1FC, fable-5-1 req_011CfKrppViCfcxQkR1Qiurp); mandatory = direct claude-fable-5-1 thinking.type: disabled → 400 'not supported for this model' (2026-09-19 req_011CfE8JTmHYvCZudukFufdG; 2026-09-20 probe anth-fable-disabled req_011CfEBkabcoxXWyouHdYDxY), OpenRouter 'Reasoning is mandatory for this endpoint' (2026-09-19)",
     },
   },
   {
@@ -888,38 +875,46 @@ export const anthropicRows = [
       cite: "Loopback Messages capture on SDK 0.3.306 and 0.3.319: the supported disabled option emitted adaptive thinking for Sonnet 5.5. CLI 2.1.319 rejected --thinking=between_tools. SDK 0.3.319 exposes only adaptive, enabled and disabled. https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5 documents the native Messages off mode.",
     },
   },
+  // The sampler refusals that belong to the model, matched by id alone so every route that serves it states them: a
+  // router's list that restates the sampler set cannot erase them. Each model's entry in the table names its sets.
   {
-    match: {
-      model: CLAUDE_FAMILY,
-      provider: "anthropic",
-      wire: WIRE.anthropicMessages,
-    },
-    generation: {
-      sampling: {
-        exclusive: [["temperature", "topP"]],
-      },
-    },
+    match: { ids: anthropicIds(({ exclusiveSamplers }) => exclusiveSamplers === "temperature-or-top-p", ANTHROPIC_SPELLING.any) },
+    generation: { exclusiveSamplers: EXCLUSIVE_SAMPLER_SETS["temperature-or-top-p"] },
     evidence: {
-      dated: "2026-09-19",
-      cite: "docs/law/model-matrix-anthropic.md, Samplers: mutually-exclusive knobs on the direct wire (a RESTRICTION, compatible with D68 fail-closed): a measured row in measured/anthropic.ts states each probed model's honoured set and replaces this one; an unprobed Claude id keeps the restriction and no range",
+      dated: "2026-12-05",
+      cite: "docs/law/anthropic-api-surface.md, sampler probe: temperature with top_p -> 400 'cannot both be specified for this model' on claude-sonnet-4-6 (req_011Chj2kA6UkA16QGAyLnZL6), each knob alone 200 on claude-sonnet-4-6, claude-opus-4-6, claude-opus-4-5-20251101 and claude-haiku-4-5-20251001; Claude 3.x, Sonnet 4 and Opus 4 took the pair and are retired, and Opus 4.1 and Sonnet 4.5 refused it and are retired (platform.claude.com/docs/en/release-notes/overview, read 2026-12-13)",
     },
   },
-  // The Mythos models take the stop list and refuse every other sampler, as the measured Fable rows do. The probe key
-  // has no access to them, so this row states the docs' set; it follows the row above, whose set it replaces.
+  // The Messages SDK's own rule, not the model's: it drops `top_p` beside `temperature` on every id it reads as Claude,
+  // so on that wire a Claude id that takes both still sends one, and the funnel names the drop before the SDK hides it.
   {
-    match: {
-      ids: anthropicIds(({ samplers }) => samplers === "stop-stated", ANTHROPIC_SPELLING.direct),
-      provider: "anthropic",
-      wire: WIRE.anthropicMessages,
+    match: { model: CLAUDE_FAMILY, wire: WIRE.anthropicMessages },
+    generation: { exclusiveSamplers: EXCLUSIVE_SAMPLER_SETS["temperature-or-top-p"] },
+    evidence: {
+      dated: "2026-12-13",
+      cite: "@ai-sdk/anthropic@4.0.119 dist/index.js prepareRequest: isAnthropicModel = isKnownModel || modelId.includes('claude-'); with thinking off, topP beside temperature is set undefined with an 'unsupported' warning",
     },
+  },
+  {
+    match: { ids: anthropicIds(({ offOnlySamplers }) => offOnlySamplers === "temperature-and-top-k", ANTHROPIC_SPELLING.any) },
+    generation: { reasoning: { offOnlySamplers: [...OFF_ONLY_SAMPLER_SETS["temperature-and-top-k"]] } },
+    evidence: {
+      dated: "2026-12-06",
+      cite: "docs/law/model-matrix-anthropic.md Probe capture 2026-12-06: claude-haiku-4-5 enabled thinking + temperature -> 400 'may only be set to 1 when thinking is enabled' (req_011ChmFJK4XetsR7BpppACmF), + top_k -> 400 'must be unset when thinking is enabled' (req_011ChmFJNvCcL9QnjTPuRRq8), + top_p 0.97 -> 200 (req_011ChmFJKanK78NZJoKf9de6); claude-sonnet-4-6 adaptive + temperature -> 400 (req_011ChmFJQwjwiD1cUTTYwP83)",
+    },
+  },
+  // The models that take the stop list and refuse every other sampler, on every route that serves them: a router's
+  // list that names temperature cannot grant it. The measured rows restate the direct wire's set with its receipts.
+  {
+    match: { ids: anthropicIds(({ samplers }) => samplers !== "full-measured", ANTHROPIC_SPELLING.any) },
     generation: {
       sampling: {
         stop: true,
       },
     },
     evidence: {
-      dated: "2026-12-07",
-      cite: 'platform.claude.com/docs/en/build-with-claude/thinking "Sampling parameters" (fetched 2026-12-07): on Claude Mythos 5.2, 5.1 and 5 non-default temperature, top_p or top_k return a 400 on every request; platform.claude.com/docs/en/api/messages/create: stop_sequences is a request field on every model. claude-mythos-5-2 -> 404 for the probe key (req_011ChkwzY77tYPCGPdVyx31A)',
+      dated: "2026-12-13",
+      cite: 'docs/law/anthropic-api-surface.md, sampler probe: temperature, top_p and top_k each 400 and stop_sequences 200 on claude-opus-4-7, claude-opus-4-8, claude-opus-5, claude-opus-5-5, claude-sonnet-5, claude-sonnet-5-5, claude-fable-5, claude-fable-5-1, claude-fable-5-2 and claude-haiku-5-5 (2026-12-05); platform.claude.com/docs/en/build-with-claude/thinking "Sampling parameters" (fetched 2026-12-07): on Claude Mythos 5.2, 5.1 and 5 non-default temperature, top_p or top_k return a 400; platform.claude.com/docs/en/about-claude/model-deprecations (read 2026-12-13): temperature, top_p and top_k return a 400 at a non-default value on Claude 4.7 and later models and Claude Mythos Preview; @ai-sdk/anthropic@4.0.119 getModelCapabilities (re-read 2026-12-12): rejectsSamplingParameters true on claude-opus-4-7, claude-opus-4-8, claude-fable-5 and claude-fable-5-1; stop_sequences is a request field on every model (platform.claude.com/docs/en/api/messages/create)',
     },
   },
   // The routes where a prefix edit cannot fail a carried turn. OpenRouter is not one: its chat-completions body

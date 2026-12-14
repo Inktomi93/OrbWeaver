@@ -708,7 +708,8 @@ const STATED_DROPS: { readonly [C in WarningCode]: string | null } = {
   [WARNING_CODE.verbosityDropped]: "verbosity",
   [WARNING_CODE.reasoningModeDropped]: "the reasoning mode",
   [WARNING_CODE.prefillReasoningDropped]: "the reasoning seed",
-  [WARNING_CODE.samplingKnobConflict]: null,
+  // The model refuses the pair on every route, so the drop ties between routes; it still is not the whole intent.
+  [WARNING_CODE.samplingKnobConflict]: "a sampler",
   [WARNING_CODE.samplingKnobClamped]: null,
   [WARNING_CODE.dynamicContextDemoted]: null,
   [WARNING_CODE.imageEditDropped]: null,
@@ -761,7 +762,11 @@ function givenUpOf(composed: ComposedTurn<ChatApi>): readonly string[] {
     if (named === null) {
       return [];
     }
-    return [warning.code === WARNING_CODE.samplingKnobDropped && warning.knob !== undefined ? warning.knob : named];
+    return [
+      (warning.code === WARNING_CODE.samplingKnobDropped || warning.code === WARNING_CODE.samplingKnobConflict) && warning.knob !== undefined
+        ? warning.knob
+        : named,
+    ];
   });
   const unspelled = SAMPLER_KNOBS.filter((knob) => values[knob] !== undefined && !knobRides(composed.sampling, knob));
   return [...new Set([...composed.fallbacks.map((fallback) => fallback.axis), ...dropped, ...unspelled])];

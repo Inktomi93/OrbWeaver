@@ -22,12 +22,6 @@ interface SamplerBody {
   readonly features: SamplerFeatures;
 }
 
-/** A sampler the route withholds beside another one the turn states. */
-interface SamplerInterlock {
-  readonly withheld: SamplerKnob;
-  readonly beside: SamplerKnob;
-}
-
 /** How the route's server spells each knob's values, and the value it runs each knob at when a request leaves it unset,
  *  where something states that default: what turns a preset's one meaning into the server's own value. */
 export interface SamplerValueSpelling {
@@ -42,9 +36,6 @@ export interface SamplerValueSpelling {
 export type SamplingPlan = {
   readonly options: SamplerOptionSet;
   readonly unsent?: readonly SamplerKnob[];
-  /** Samplers the route's SDK drops when another is stated beside them: `withheld` never rides beside `beside`, and a
-   *  drop warning names it. */
-  readonly interlocks?: readonly SamplerInterlock[];
   readonly values?: SamplerValueSpelling;
 } & (
   | { readonly body: SamplerBody; readonly dropped?: never }

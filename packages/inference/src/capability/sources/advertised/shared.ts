@@ -1,8 +1,8 @@
 // What the advertised readers state alike, whichever list they read: the knob ranges a parameter list names, the effort
 // words a catalog uses, the output-cap floor and the structured carrier a list can state.
 
-import type { EffortLevel, SamplingCapability, StructuredShape } from "@orb/contracts/inference";
-import { DEFAULT_SAMPLER_KEYS, EFFORT_LEVELS } from "@orb/contracts/inference";
+import type { CapabilityOverride, EffortLevel, SamplingCapability, StructuredShape } from "@orb/contracts/inference";
+import { DEFAULT_SAMPLER_KEYS, EFFORT_LEVELS, matchesModelAlone, SAMPLER_KNOBS } from "@orb/contracts/inference";
 import { OPENAI_TEMPERATURE, PENALTY, PROBABILITY, REPETITION_MULTIPLIER, TOP_K } from "../ranges.ts";
 
 /** The smallest output cap a list can state: a bogus 0 must not zero the range. */
@@ -47,4 +47,31 @@ export function listedKnobs(supported: ReadonlySet<string>): SamplingCapability 
     ...(supported.has(DEFAULT_SAMPLER_KEYS.logitBias) ? { logitBias: true } : {}),
     ...(supported.has(DEFAULT_SAMPLER_KEYS.stop) ? { stop: true } : {}),
   };
+}
+
+// A row a model table minted for named models and no route: its sampler set is the model's own on every route. A
+// family pattern row is a guess for unlisted ids, and a row matched on a route (a router page's set, one wire's set) is
+// the route's; a list replaces either whole.
+function statesModelSamplers(row: CapabilityOverride): boolean {
+  return row.generation?.sampling !== undefined && row.match?.ids !== undefined && matchesModelAlone(row.match);
+}
+
+/** A list's sampler set bounded by the model's own: a listed knob stays only where the last model-table row for the
+ *  model alone states it, at that row's range. A list names what a router relays, never what the model refuses, so it
+ *  cannot grant a knob the model refuses, and a model that takes no sampler keeps none. With no such row, the list
+ *  stands. */
+export function samplingWithinCurated(listed: SamplingCapability, curated: readonly CapabilityOverride[]): SamplingCapability {
+  const model = curated.findLast(statesModelSamplers)?.generation?.sampling;
+  if (model === undefined) {
+    return listed;
+  }
+  const { samplerOrder, slopList, slopStrength, mirostatSkips } = listed;
+  const bounded: SamplingCapability = {
+    ...(samplerOrder === undefined ? {} : { samplerOrder }),
+    ...(slopList === undefined ? {} : { slopList }),
+    ...(slopStrength === undefined ? {} : { slopStrength }),
+    ...(mirostatSkips === undefined ? {} : { mirostatSkips }),
+  };
+  const kept = SAMPLER_KNOBS.filter((knob) => listed[knob] !== undefined && model[knob] !== undefined);
+  return { ...bounded, ...Object.fromEntries(kept.map((knob) => [knob, model[knob]])) };
 }

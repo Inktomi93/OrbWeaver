@@ -180,19 +180,32 @@ test("Opus 5, which the docs do not name, sends no progress-updates display", as
   expect(sent.headers["anthropic-beta"] ?? "").not.toContain(UPDATES_BETA);
 });
 
-test("the 4.6 generation takes temperature or top-p but not both, beside top-k, and the later models take only stop", async () => {
+test("the 4.5 and 4.6 generations take temperature or top-p but not both, beside top-k, and the later models take only stop", async () => {
   await using root = await createRuntimeRoot(OFFLINE);
-  const sonnet = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-sonnet-4-6" })).capability);
-  expect(sonnet.sampling).toMatchObject({
-    temperature: { min: 0, max: 1 },
-    topP: { min: 0, max: 1 },
-    topK: { min: 0, max: 100_000 },
-    stop: true,
-    exclusive: [["temperature", "topP"]],
-  });
-  expect(sonnet.reasoning.offOnlySamplers).toEqual(["temperature", "topK"]);
+  for (const model of ["claude-sonnet-4-6", "claude-opus-4-5"]) {
+    const facts = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model })).capability);
+    expect(facts.sampling).toMatchObject({ temperature: { min: 0, max: 1 }, topP: { min: 0, max: 1 }, topK: { min: 0, max: 100_000 }, stop: true });
+    expect(facts.exclusiveSamplers).toEqual([["temperature", "topP"]]);
+    expect(facts.reasoning.offOnlySamplers).toEqual(["temperature", "topK"]);
+  }
   const opus = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-opus-5" })).capability);
-  expect(Object.keys(opus.sampling).filter((knob) => knob !== "exclusive")).toEqual(["stop"]);
+  expect(Object.keys(opus.sampling)).toEqual(["stop"]);
+});
+
+test("a Claude 3.x id states no pair of its own on a route whose SDK sends both, and the Messages SDK's pair on its wire", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  // Claude 3.7 Sonnet took temperature beside top_p; the Messages SDK drops top_p beside temperature on any `claude-` id.
+  const onMessages = generation((await wireConnection(root, { task: "chat", providerId: "anthropic", model: "claude-3-7-sonnet-20250219" })).capability);
+  expect(onMessages.exclusiveSamplers).toEqual([["temperature", "topP"]]);
+  const onChat = generation(
+    (await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: "anthropic/claude-3.7-sonnet", api: "chat-completions" }))
+      .capability,
+  );
+  expect(onChat.exclusiveSamplers).toBeUndefined();
+  const haiku45 = generation(
+    (await wireConnection(root, { task: "chat", providerId: OPENROUTER_PROVIDER_ID, model: "anthropic/claude-haiku-4.5", api: "chat-completions" })).capability,
+  );
+  expect(haiku45.exclusiveSamplers).toEqual([["temperature", "topP"]]);
 });
 
 test("the Claude runtime caps the window at 200k, takes no sampler, and keeps Opus 4.8's slotted system rows and Sonnet 5.5's thinking", async () => {

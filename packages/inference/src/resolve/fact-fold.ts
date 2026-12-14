@@ -56,6 +56,7 @@ import {
   measuredRows,
   restate,
   routeToolChoice,
+  samplingWithinCurated,
   siblingFromOpenRouter,
   suggestedTurns,
   synthesizeCapability,
@@ -64,7 +65,7 @@ import {
 } from "#capability";
 import type { ScrubbedWarning } from "#contract";
 import { modelKeyOf } from "#identity";
-import type { AdvertisedStatement, Evidence, ServedWindow } from "../contract/capability.ts";
+import type { AdvertisedStatement, Evidence, GenerationPatch, ServedWindow } from "../contract/capability.ts";
 import type { ConnectionTransport, OwnServerRefusal, Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { ResolverContext } from "../contract/task-resolution.ts";
@@ -99,7 +100,23 @@ function fromEndpointList(parse: (entry: EndpointModel, read: AdvertisedRead) =>
   };
 }
 
-const openAiCompatAdvertised = fromEndpointList((entry, { kind, features }) => advertisedFromOpenAiCompat(entry, kind, features));
+// A list's statement with its sampler set bounded by the curated rows of the same (model × route)
+// (`samplingWithinCurated`): a router names what it relays, never what the model refuses.
+function withinCurated(statement: AdvertisedStatement | undefined, { model, route }: Pick<AdvertisedRead, "model" | "route">): AdvertisedStatement | undefined {
+  if (statement?.kind !== "generation") {
+    return statement;
+  }
+  const curated = curatedRows({ model, route });
+  const bound = (patch: GenerationPatch): GenerationPatch =>
+    patch.sampling === undefined ? patch : { ...patch, sampling: samplingWithinCurated(patch.sampling, curated) };
+  return {
+    ...statement,
+    patch: bound(statement.patch),
+    ...(statement.cited === undefined ? {} : { cited: { ...statement.cited, patch: bound(statement.cited.patch) } }),
+  };
+}
+
+const openAiCompatAdvertised = fromEndpointList((entry, read) => withinCurated(advertisedFromOpenAiCompat(entry, read.kind, read.features), read));
 
 // Each reader's advertised tier. Total over the readers, so a new one fails `tsc` until it has its parse.
 const ADVERTISED: Readonly<Record<CatalogReader, (ctx: ResolverContext, read: AdvertisedRead) => AdvertisedArm>> = {
@@ -111,10 +128,10 @@ const ADVERTISED: Readonly<Record<CatalogReader, (ctx: ResolverContext, read: Ad
       catalogRead: catalog !== null,
     };
   },
-  openrouter: (ctx, { model }) => {
+  openrouter: (ctx, read) => {
     const catalog = ctx.openRouterCatalog.get();
-    const entry = catalog?.find((candidate) => candidate.id === model);
-    return { statement: entry === undefined ? undefined : advertisedFromOpenRouter(entry), catalogRead: catalog !== null };
+    const entry = catalog?.find((candidate) => candidate.id === read.model);
+    return { statement: entry === undefined ? undefined : withinCurated(advertisedFromOpenRouter(entry), read), catalogRead: catalog !== null };
   },
   google: fromEndpointList((entry, { model, route }) => googleAdvertised(entry, route, model)),
   anthropic: fromEndpointList((entry, { model, route }) => ({

@@ -136,6 +136,10 @@ The probe sends one field per request on a `max_tokens: 4` request with the user
 
 The docs state the same split: on Claude 4.7 and later, Fable, Mythos and Haiku 5.5 a non-default `temperature`, `top_p` or `top_k` answers 400; the `top_p` default there is 0.99, so `top_p: 1` answers 400, and so does sending `temperature` with `top_p` even at their defaults. On older models before `2026-10-21` the restriction applies only with thinking on. Docs \[/build-with-claude/thinking]
 
+The deprecations page states the same 400 for a non-default `temperature`, `top_p` or `top_k` on Claude Mythos Preview, which the probe key cannot reach. Its row takes the stop list alone, like the Mythos models. Docs \[/about-claude/model-deprecations, read `2026-12-13`]
+
+The pair rule and the samplers refused beside thinking belong to the model, so its curated row states them on every route that serves it. The `@ai-sdk/anthropic` Messages converter also drops `top_p` beside `temperature` on any `claude-` id, so a curated row states the pair on the Messages wire for every Claude id. Source \[`@ai-sdk/anthropic@4.0.119` `prepareRequest`]
+
 ## Sampler probe capture
 
 The capture holds every request of the probe: the model, the sampler fields sent, the status, the `request-id` header, the error message and the token usage. The models are the key's own `GET /v1/models` list.
