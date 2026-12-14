@@ -2,7 +2,7 @@
 // classified by where it sits, and the `pnpm unwired hits` verb that prints them.
 //
 // The exported API ({@link HIT_KINDS}, {@link HIT_SCOPES}, {@link LiteralHit}, {@link searchLiterals},
-// {@link literalStage}, {@link gitGrep}, {@link runHits}) is stable: the reference graph reuses this module, so a shape
+// {@link literalStageOf}, {@link gitGrep}, {@link runHits}) is stable: the reference graph reuses this module, so a shape
 // changed here changes the graph's literal evidence too.
 //
 // Rulings:
@@ -1505,28 +1505,14 @@ function countKinds(hits: readonly LiteralHit[]): Partial<Record<HitKind, number
   return counts;
 }
 
-/** Search every dead row's member name over the tracked tree and move a row with a hit that can be a read to ask. A
- *  row's own known sites are no hit: the stage looks for what the scan missed. A dead row whose member spans lines
- *  moves to ask unsearched, since no search can clear it. Null stage for a root with no
- *  git index, which leaves every row as it was. `readPlugins` is the run's one read of the plugin sources, when it made
- *  one. */
-export function literalStage<Row extends StageRow>(place: StageAt, rows: readonly Row[], control: StageControl): Staged<Row> {
-  const resolver = literalSession(place.root, place.world, place.readPlugins).resolver();
-  const [staged] = place.world.batch([literalStageOf(place, { rows, control }, resolver)]);
-  if (staged === undefined) {
-    throw new Error("literal stage: the batch settled no stage");
-  }
-  return staged;
-}
-
-/** Where a {@link literalStage} searches: the tree, its program, and the run's one read of the plugin sources. */
+/** Where a {@link literalStageOf} searches: the tree, its program, and the run's one read of the plugin sources. */
 interface StageAt {
   readonly root: string;
   readonly world: NativeWorld;
   readonly readPlugins?: () => PluginSources;
 }
 
-/** The wired row a {@link literalStage} proves its search on: a hit outside its declaration must turn up. */
+/** The wired row a {@link literalStageOf} proves its search on: a hit outside its declaration must turn up. */
 interface StageControl {
   readonly key: string;
   readonly member: string;
@@ -1539,8 +1525,10 @@ interface Staged<Row extends StageRow> {
   readonly stage: LiteralStage | null;
 }
 
-/** {@link literalStage} inside a request generator, resolving through `resolver`, which the caller builds before its
- *  batch. */
+/** Search every dead row's member name over the tracked tree and move a row with a hit that can be a read to ask. A
+ *  row's own known sites are no hit: the stage looks for what the scan missed. A dead row whose member spans lines
+ *  moves to ask unsearched, since no search can clear it. Null stage for a root with no git index, which leaves every
+ *  row as it was. It resolves through `resolver`, which the caller builds before its batch. */
 export function* literalStageOf<Row extends StageRow>(
   place: StageAt,
   { rows, control }: { readonly rows: readonly Row[]; readonly control: StageControl },

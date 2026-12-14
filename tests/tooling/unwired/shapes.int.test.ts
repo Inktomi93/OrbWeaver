@@ -2,11 +2,11 @@
 // renamed re-export. Different members, a derived Pick, a type indexed out of another, a result computed from another
 // type's member, same names with different types and props that match only by their library base are controls.
 // Each false-positive class the shapes judgement named has a case below with a twin that must still report.
-import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import type { ShapesReport } from "../../../tooling/src/unwired/index.ts";
 
-import type { Ledger } from "../../../tooling/src/unwired/ledger/ledger.ts";
-import { distinctKey } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
+import type { Ledger, ShapesReport } from "../../../tooling/src/unwired/index.ts";
+import { distinctKey } from "../../../tooling/src/unwired/index.ts";
+
 import { cover, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, lensReport, plantJudged, WORLD } from "./_planted.ts";
 
 // The shapes scan over a planted graph tree: one solution, one world over every planted package's source.

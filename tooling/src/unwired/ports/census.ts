@@ -861,8 +861,8 @@ function forgottenKind(entry: ForgottenExport, copies: Copies, ruled: boolean): 
 // A census key's file and declared name, `file:Name`, as a distinct pair's side spells it.
 const shapeSideOf = (key: string): string => `${key.slice(0, key.indexOf(":"))}:${key.slice(key.lastIndexOf(":") + 1)}`;
 
-/** The look-alike pairs judged distinct, each keyed by the ledger's pair key (ledger.ts distinctKey), with its reason. */
-export type DistinctRegistry = ReadonlyMap<string, string>;
+// The look-alike pairs judged distinct, each keyed by the ledger's pair key (ledger.ts distinctKey), with its reason.
+type DistinctRegistry = ReadonlyMap<string, string>;
 
 interface Judgments {
   readonly links: Links;
@@ -1026,7 +1026,7 @@ function forgottenTargets(found: Iterable<ForgottenExport>, judgments: Judgments
 }
 
 /** Run the census over every package world in `root`, one program at a time. */
-export function portCensus(root: string, log: (line: string) => void, distinct: DistinctRegistry = distinctPairs(readLedger(root))): PortCensus {
+export function portCensus(root: string, log: (line: string) => void): PortCensus {
   const collected: Collected = {
     pairs: new Map(),
     concepts: new Set(),
@@ -1096,7 +1096,7 @@ export function portCensus(root: string, log: (line: string) => void, distinct: 
   const placed = collapse(unique).map(clustered);
   // An alias the plan already rewrites needs no forgotten-export target: its copy is the owner it derives from.
   const rewritten = new Set(placed.filter((target) => target.form === "type").map((target) => `${target.file}:${target.line}`));
-  const judgments: Judgments = { links: collected.links, typedBy: collected.typedBy, slices: collected.slices, distinct };
+  const judgments: Judgments = { links: collected.links, typedBy: collected.typedBy, slices: collected.slices, distinct: distinctPairs(readLedger(root)) };
   const forgotten = forgottenTargets(collected.forgotten.values(), judgments).filter((target) => !rewritten.has(`${target.file}:${target.line}`));
   const targets = [...placed, ...doorExportTargets(placed), ...[...collected.crossImports.values()].map(clustered), ...forgotten.map(clustered)];
   return { targets: targets.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line), worlds };

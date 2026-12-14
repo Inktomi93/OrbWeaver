@@ -366,6 +366,37 @@ test("the arm is OFF by default: an ordinary snap run neither walks nor claims a
   expect(plain.stdout).not.toContain("census=");
 });
 
+// ── rendered cohorts: one sibling painted apart from its cohort is named in snap's own output ────────
+
+/** Three same-slot buttons under one parent: one census cohort, its members compared by their rendered edge and fill. */
+function cohortPage(plantedFill: string): string {
+  const button = (label: string, fill: string): string =>
+    `<button data-slot="tile" aria-label="${label}" style="width:120px;height:48px;margin:12px;border:1px solid #222;border-radius:0;background:${fill}">${label}</button>`;
+  return page(
+    `<main style="background:#fff;padding:24px"><div>${button("Tile one", "#ddd")}${button("Tile two", "#ddd")}${button("Tile three", plantedFill)}</div></main>`,
+  );
+}
+
+const PLANTED_TILE = '[aria-label="Tile three"]';
+
+// The stdout lines that name the planted tile outside the findings: the cohort's own line.
+const cohortLines = (stdout: string): readonly string[] =>
+  stdout.split("\n").filter((line) => line.includes(PLANTED_TILE) && !line.startsWith("FINDING") && !/^P[0-3]\s/u.test(line));
+
+test("a cohort member painted apart from its siblings is named in snap's output, and its identical twin is uniform", async ({ runSnap, scratch }) => {
+  const planted = await runSnap(["--file", await plant(scratch, "cohort-planted.html", cohortPage("#c00")), "--design-audit", ...QUIET], {
+    timeoutMs: CLI_TIMEOUT_MS,
+  });
+  expect(await auditFact(planted.stdout)).toMatchObject({ divergentCohorts: 1 });
+  expect(cohortLines(planted.stdout)).toHaveLength(1);
+
+  const twin = await runSnap(["--file", await plant(scratch, "cohort-twin.html", cohortPage("#ddd")), "--design-audit", ...QUIET], {
+    timeoutMs: CLI_TIMEOUT_MS,
+  });
+  expect(await auditFact(twin.stdout)).toMatchObject({ divergentCohorts: 0 });
+  expect(cohortLines(twin.stdout)).toHaveLength(0);
+});
+
 // ── `--eval` IS the positive-control channel, because it now runs BEFORE the walk ─────────────
 //
 // The defect this pins, reported by a lane that spent four runs on it: three `--eval` plants (two

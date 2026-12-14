@@ -202,16 +202,32 @@ A test proves what ships. Helpers, stories and fixtures must follow a product ch
 
 This section governs product tests, including the shared builders under `tests/support`. Tests for retained application-development tools belong in their tool mirrors.
 
+The same rule holds for a tool under `tooling/src/<tool>/`, with its index as the door:
+
+- A suite under `tests/tooling/` imports a tool only through that tool's `index.ts`. `pnpm depcruise:tools` refuses any other import. The shared floor under `tooling/src/floor/` stays importable.
+
+- An index exports what the tool's own CLI, scripts and sibling tools run. An export that only a test reaches is a test-only door. Delete it, or drive the case through the production function it wraps. `pnpm knip:tools` lists each one at its home file.
+
 - **Call production; never copy it.** A harness, fixture or story calls the production function, query, predicate, reducer or default. If the rule is private to a compose closure or a `.tsx` file, export it or move it to `@orb/contracts` or `@orb/kit` first. A test-side copy of production logic is a defect.
+
 - **Derive types.** Take wire and row shapes from the contract, `inferOutput`, `TrpcInput`, `TrpcWireOutput` or the `AppRouter` type. Never hand-declare a shape production owns. Cast only to feed a refusal path bad input, with the reason beside the cast.
+
 - **Import constants.** Labels, ids, defaults, limits, tokens, timings and contrast floors come from their production home. If a CT cannot import a `.tsx` value, move the value to a zero-import `.ts` module.
+
 - **Seed through real builders.** Write rows through the production verb or a root seed from `@orb/testkit/node/composed`. Never mint a state production cannot produce. Only persistence suites under `tests/db/` and `tests/**/persistence/` insert rows directly, through `@orb/testkit/node/rows`; dependency-cruiser refuses every other importer (`testkit-rows-persistence-only`), and ESLint refuses a database write anywhere else (`orb/no-direct-row-writes`). The lint judges call sites, so a state the product can no longer produce has one enumerated home, listed under the testkit README's sanctioned historic states.
+
 - **Read through real verbs.** Assert what a user can observe through the production read verb or the wire. A case whose subject is storage, such as a ledger, a vector, a lock or an untouched row, lives under `tests/db/` or a `persistence/` directory and says so in its header. ESLint refuses a database read anywhere else (`orb/no-direct-row-reads`).
+
 - **Mount the real door.** CT harnesses call production registry factories and mount their actual provider stack. Equal copied lists are not the production door. Stories mount the real surface and stub only the network edge. Browser-world stories, fixtures and support cannot value-import server implementation; native dependency-cruiser owns that boundary and preserves the type-only bridge.
+
 - **State the expected value.** An expected value built by the production call the subject runs is wrong whenever the call is wrong, so the case cannot fail. Legal shapes: a round trip of the expected binding, an equivalence whose case also pins the call's output with a stated value or a `.not` comparison, and a schema `parse` over two real reads. `orb/no-subject-derived-expected` refuses the rest in every test.
+
 - **Snapshot the product.** Build an aria or text snapshot from what production renders, never from a hand-listed roster.
+
 - **Smoke the running app.** e2e specs drive the real stack headless for the core flows. They run on a committed synthetic corpus written by the seed tool, so CI needs no private data. A local run may point at a copy of the owner's data; that copy is never committed.
+
 - **Share setup.** Move repeated setup to a builder in the same file or in `tests/support`. Split a test file by concern before it is too large to review.
+
 - **A mirror is an import, not a filename.** A mirrored test imports its module and exercises its exports. A file at the mirrored path proves only that the file exists.
 
 ## 10. Choosing the test layer

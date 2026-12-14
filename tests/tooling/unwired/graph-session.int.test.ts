@@ -1,6 +1,7 @@
 // A graph session's options change how the graph is built, read or reported, never what the tree is: a dump read back
 // analyses to the fresh build's buckets, an ablation says what one recognizer decides, and the why, trace and profile
 // records name the sites and phases they measure.
+
 import type { ChildProcess } from "node:child_process";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,24 +11,24 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { z } from "zod";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import type { MemoryPeaks, NodeHeapProfile } from "../../../tooling/src/unwired/engine/profile.ts";
-import { MEMORY_AT_FAILURE, WATCH } from "../../../tooling/src/unwired/engine/watch.ts";
-import { MERGED_CONFIG } from "../../../tooling/src/unwired/engine/worlds.ts";
-import type { Ablation, GraphOptions, GraphScan, GraphSessionReport, WithSession } from "../../../tooling/src/unwired/index.ts";
+import type { Ablation, GraphOptions, GraphScan, GraphSessionReport, MemoryPeaks, NodeHeapProfile, WithSession } from "../../../tooling/src/unwired/index.ts";
 import {
   ABLATIONS,
   allGraph,
   COMPILER_CHANNEL,
   censusGraph,
   compilerStartOf,
+  coupledSitesGraph,
   FRESH_BUILD,
   GRAPH_DUMP_FORMAT,
+  MEMORY_AT_FAILURE,
+  MERGED_CONFIG,
   PROFILE_PHASES,
   queryGraph,
   trialGraph,
   verifyGraph,
+  WATCH,
 } from "../../../tooling/src/unwired/index.ts";
-import { coupledSitesGraph } from "../../../tooling/src/unwired/questions/site-plan.ts";
 import {
   DEAD_CHANNEL_MESSAGES,
   GRAPH_SOURCE,

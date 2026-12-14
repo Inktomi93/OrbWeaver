@@ -1,5 +1,6 @@
 // Real listeners and private production records establish ownership; only the native process/time edges are scripted.
-import { readFileSync, writeFileSync } from "node:fs";
+
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { test as toolingTest } from "@orb/testkit/tooling";
@@ -7,9 +8,8 @@ import type { ChildExit, FullPriorityChild, ProcessGroupDeps, RunNicedSyncResult
 import { spawnFullPriorityChild } from "@orb/tooling/floor/process/proc";
 import { vi } from "vitest";
 import type { ProcessTreeRow } from "../../../../tooling/src/floor/host/process-tree.ts";
-import type { ProdRecord } from "../../../../tooling/src/stack/contract/types.ts";
-import { serializeProdRecord } from "../../../../tooling/src/stack/lib/prod-record.ts";
-import { RUN_DIR_ENV } from "../../../../tooling/src/stack/lib/stack-plan.ts";
+import type { ProdRecord } from "../../../../tooling/src/stack/index.ts";
+import { RUN_DIR_ENV, serializeProdRecord } from "../../../../tooling/src/stack/index.ts";
 
 interface StopFixture {
   readonly record: ProdRecord;
@@ -24,6 +24,8 @@ interface StopFixture {
     observation: RunNicedSyncResult | undefined;
     status: number;
     remove: "all" | "root" | "none";
+    // What the server logs as it stops: written to the log when the stop signals it, after `down` notes the log size.
+    drain: string;
     tasks: readonly string[][];
   };
   readonly now: () => number;
@@ -70,6 +72,7 @@ export const test = toolingTest.extend<{ stop: StopFixture }>({
         observation: undefined,
         status: 0,
         remove: "all",
+        drain: "",
         tasks: [],
       };
       const processEdge: ProcessGroupDeps = {
@@ -85,6 +88,7 @@ export const test = toolingTest.extend<{ stop: StopFixture }>({
             throw new Error(`unexpected process command ${command}`);
           }
           state.tasks = [...state.tasks, [...args]];
+          appendFileSync(record.logPath, state.drain);
           if (state.remove === "all") {
             state.rows = [];
           } else if (state.remove === "root") {

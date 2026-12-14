@@ -1,11 +1,10 @@
 // The codes lens reads the merged program's production-reader files without a graph. Every one the build walks for its
 // roles: a source in a knip project is judged, and a showcase bundle, outside every project, is walked as a reader.
+
 import { execFileSync } from "node:child_process";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { loadRoots } from "../../../tooling/src/unwired/engine/roots.ts";
-import { productReader } from "../../../tooling/src/unwired/engine/state.ts";
-import { SHOWCASE_BUNDLES } from "../../../tooling/src/unwired/engine/worlds.ts";
+import { loadRoots, productReader, SHOWCASE_BUNDLES } from "../../../tooling/src/unwired/index.ts";
 
 const DRIZZLE_CONFIG = "packages/db/drizzle.config.ts";
 

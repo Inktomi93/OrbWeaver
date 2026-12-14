@@ -1,12 +1,12 @@
 // The ledger's two writers, a whole-tree run and `pnpm unwired judge`, write each line in one key order: a run stamps its
 // sightings from git and a judge reads them back through the schema, and neither order may leak into the line, or each
 // writer rewrites every line the other wrote.
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit, FIXTURE_GIT_IDENTITY } from "@orb/tooling/floor/git/git-fixture";
-import { LEDGER_FILE, readLedger, recordRun, seenAt, writeLedger } from "../../../tooling/src/unwired/ledger/ledger.ts";
-import { runJudge } from "../../../tooling/src/unwired/ledger/verbs.ts";
+import { LEDGER_FILE, readLedger, recordRun, runJudge, seenAt, writeLedger } from "../../../tooling/src/unwired/index.ts";
 
 const JUDGED = "packages/a/src/row.ts:Row.judged";
 const KEPT = "packages/a/src/row.ts:Row.kept";

@@ -28,6 +28,7 @@ import type { EvidenceGap } from "../../floor/verdict/evidence.ts";
 import type {
   BackdropRefusal,
   CensusReachInput,
+  CohortRenders,
   DesignAuditRuleFamily,
   DomPopulation,
   Finding,
@@ -59,6 +60,7 @@ import {
   populationEvidenceGap,
   rawSamples,
   reachGap,
+  readCohortRenders,
   resolveHoverStates,
   resolvePixelBackdrops,
   SAMPLE_COLLECTION_PREFIX,
@@ -153,6 +155,8 @@ export interface DesignAuditMeasurement {
   readonly selectorProof: readonly SelectorProof[];
   /** Distinct emitted selectors the proof cap never asked about — published, never assumed unique. */
   readonly selectorsUnproven: number;
+  /** Each census cohort's members compared by their rendered edge and fill; null when the walk never read the surface. */
+  readonly cohortRenders: CohortRenders | null;
 }
 
 interface WalkInput {
@@ -189,6 +193,7 @@ function terminalMeasurement(url: string, gap: EvidenceGap, input: Pick<WalkInpu
     verdicts: { viewportFrame: gap, population: gap, censusCap: gap, hover: gap, force: gap, instrumentPageError: gap },
     selectorProof: [],
     selectorsUnproven: 0,
+    cohortRenders: null,
   };
 }
 
@@ -277,6 +282,8 @@ export async function walkDesignAudit(input: WalkInput): Promise<DesignAuditMeas
   // Backdrops the DOM walk could not resolve are settled from real pixels BEFORE anything else moves the
   // page — the sampler needs it on screen at the scroll position the samples were read at.
   const pixelPass = await resolvePixelBackdrops(page, walk.samples);
+  // the cohort fingerprints read one screenshot where the census read the boxes, before the forced-state pass moves them
+  const cohortRenders = await readCohortRenders(page, walk.samples);
   // The FORCED-STATE pass runs LAST of the in-browser passes and only where the environment can hover: it
   // holds `:hover` on one subject at a time over CDP, releases everything, and re-reads each candidate's
   // rest state to prove the release.
@@ -371,5 +378,6 @@ export async function walkDesignAudit(input: WalkInput): Promise<DesignAuditMeas
     verdicts,
     selectorProof: proven.proofs,
     selectorsUnproven: proven.unproven,
+    cohortRenders,
   };
 }

@@ -278,9 +278,6 @@ export function coverOf(key: string): Cover {
   return { file: key.slice(0, colon), home: path.slice(0, dot), member: member === ANY_MEMBER ? null : member };
 }
 
-/** The key of a cover over `file`'s `home`, one member of it or (with null) all of them. */
-export const coverKey = (file: string, home: string, member: string | null): string => `${file}${FILE_END}${home}${MEMBER_DOT}${member ?? ANY_MEMBER}`;
-
 // Whether a file cover excuses `member` of `home`. A scan names a nested object's member under the dotted path of its
 // home (`Handle.perf` for `Handle`'s `perf` object), so a cover also covers every home below the object it names.
 function covers(cover: Extract<Cover, { readonly file: string }>, side: RowSide): boolean {
@@ -297,9 +294,6 @@ function covers(cover: Extract<Cover, { readonly file: string }>, side: RowSide)
 
 /** Whether a cover, read as its parts, excuses one side of a row. */
 export const coverExcuses = (cover: Cover, side: RowSide): boolean => ("directory" in cover ? side.file.startsWith(cover.directory) : covers(cover, side));
-
-/** Whether a cover key excuses one side of a row. */
-export const coverApplies = (key: string, side: RowSide): boolean => coverExcuses(coverOf(key), side);
 
 const WORK_DIR = "docs/work";
 const DONE: ItemState = "done";
@@ -404,12 +398,6 @@ const PAIR_JOIN = "=";
 /** A look-alike pair's key from its two sides, each `file:Name`, in one order whichever side comes first: the shapes
  *  scan's restated-pair key. */
 export const distinctKey = (a: string, b: string): string => (a <= b ? [a, b] : [b, a]).join(PAIR_JOIN);
-
-/** The two sides of a pair key. */
-export function pairSides(key: string): readonly [string, string] {
-  const at = key.indexOf(PAIR_JOIN);
-  return [key.slice(0, at), key.slice(at + 1)];
-}
 
 // --- Recording a whole-tree run -------------------------------------------------------------------------------------
 

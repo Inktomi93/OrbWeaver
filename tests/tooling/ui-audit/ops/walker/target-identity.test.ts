@@ -15,7 +15,7 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import { STAMPED_VARIANT_AXES } from "#ui/lib/variant-attrs.ts";
-import { WALKER_TARGET_IDENTITY } from "../../../../../tooling/src/ui-audit/ops/walker/target-identity.ts";
+import { WALKER_TARGET_IDENTITY } from "../../../../../tooling/src/ui-audit/index.ts";
 
 /** Base UI's RUNTIME state attribute — deliberately in the walker's list and deliberately NOT stamped by
  *  the ui primitives (they never author it; Base UI writes it live). Any OTHER extra member is an

@@ -1,8 +1,9 @@
 // The member judge reads each reported declaration's text, so a declaration only a separate program holds (worlds.ts
 // WORLDS_APART) is named from that program's file rather than thrown at. The module below sits at a package root outside
 // the merged program, and the apart program's product source imports it, so its members reach the judge.
+
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { WORLDS_APART } from "../../../tooling/src/unwired/engine/worlds.ts";
+import { WORLDS_APART } from "../../../tooling/src/unwired/index.ts";
 import { graphScan, LIB, labelsIn, plantedKnip, WORLD } from "./_planted.ts";
 
 const UI_WORLD = Object.entries(WORLDS_APART).find(([, reason]) => reason === "global-collision")?.[0] ?? "";

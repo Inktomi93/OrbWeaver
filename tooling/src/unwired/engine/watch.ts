@@ -14,10 +14,17 @@
 // rss. The collector's share of each beat comes from a GCProfiler, which records inside a synchronous stretch where a
 // perf_hooks observer would deliver nothing until the stretch ends.
 //
+// Under a heap profile, Node's live heap is sampled for the whole session and written over one file at each phase end,
+// at the run's end, and once the heap passes HEAP_HIGH_SHARE of its limit, at that crossing and at every beat after it:
+// a run that dies out of memory leaves the profile from just before. An inspector session on the main thread answers
+// synchronously, so the write works inside a synchronous batch, riding its rounds as the heartbeat does.
+//
 // Only SIGUSR2 has a listener: it writes the profiles so far and a diagnostic report when the event loop next turns. A
 // SIGTERM or SIGINT listener would wait for that turn, up to a whole synchronous phase, and could lose the signal; with
 // none, a kill ends the run at once, and `--trace-sigint` prints the interrupted stack.
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import type { HeapProfiler } from "node:inspector";
+import { Session as InspectorSession } from "node:inspector";
 import { join } from "node:path";
 import { eventLoopUtilization } from "node:perf_hooks";
 import process from "node:process";
@@ -77,11 +84,24 @@ export interface GcRecord {
   readonly ms: number;
 }
 
-// Where the watch writes: Node's CPU profile parts and the collector record under a profiled run, the diagnostic report
-// a SIGUSR2 asks for; how often it beats; and how the session hands over the compiler's CPU profile so far, written
-// and restarted (null when none runs), since the session owns that profile's start and stop.
+/** Node's sampled live heap as written: its file, and the profile itself. */
+export interface NodeHeapPart {
+  readonly path: string;
+  readonly profile: HeapProfiler.SamplingHeapProfile;
+}
+
+/** Where a heap-profiled run writes Node's heap profile, and the lines that summarize a written profile. */
+export interface HeapPlan {
+  readonly dir: string;
+  readonly lines: (part: NodeHeapPart) => readonly string[];
+}
+
+// Where the watch writes: Node's CPU profile parts, its heap profile and the collector record under a profiled run, the
+// diagnostic report a SIGUSR2 asks for; how often it beats; and how the session hands over the compiler's CPU profile
+// so far, written and restarted (null when none runs), since the session owns that profile's start and stop.
 export interface WatchPlan {
   readonly cpuDir: string | null;
+  readonly heap: HeapPlan | null;
   readonly gcDir: string | null;
   readonly reportDir: string;
   readonly heartbeatMs: number;
@@ -95,6 +115,13 @@ const PERCENT = 100;
 const CPU_TOP = 30;
 const USR2 = "SIGUSR2";
 const WRITING = ".writing";
+
+/** The share of the heap limit past which a heap-profiled run writes Node's heap profile at every beat. */
+export const HEAP_HIGH_SHARE = 0.85;
+/** The word a watch line opens with after {@link WATCH} when the heap first passed {@link HEAP_HIGH_SHARE} of its limit. */
+export const HEAP_HIGH_WARNING = "heap-high";
+// Bytes between two samples of Node's heap: V8's default, cheap enough to stay on for a whole run.
+const NODE_HEAP_INTERVAL = 32_768;
 
 /** The share of rss off-heap memory passes before the watch warns. */
 export const OFF_HEAP_WARN_SHARE = 0.5;
@@ -171,7 +198,7 @@ export class RunWatch implements Disposable {
   #due: number;
   #lastBeat: number;
   #lastCompilerMs = 0;
-  #finished: { readonly cpu: NodeCpuProfile | null; readonly gc: GcRecord | null } | null = null;
+  #finished: { readonly cpu: NodeCpuProfile | null; readonly heap: NodeHeapPart | null; readonly gc: GcRecord | null } | null = null;
   #loop = eventLoopUtilization();
   #cpu: SyncCPUProfileHandle | null = null;
   #cpuParts = 0;
@@ -181,6 +208,8 @@ export class RunWatch implements Disposable {
   // the collector's passes since the last beat
   readonly #beatGc = new GCProfiler();
   #offHeapWarned = false;
+  #heap: InspectorSession | null = null;
+  #heapHigh = false;
   readonly #timer: NodeJS.Timeout;
   readonly #onUsr2 = (): void => this.#signalled();
   readonly #notes = new Map<string, () => string>();
@@ -201,6 +230,12 @@ export class RunWatch implements Disposable {
     if (plan.gcDir !== null) {
       this.#gc = new GCProfiler();
       this.#gc.start();
+    }
+    if (plan.heap !== null) {
+      mkdirSync(plan.heap.dir, { recursive: true });
+      this.#heap = new InspectorSession();
+      this.#heap.connect();
+      this.#heap.post("HeapProfiler.startSampling", { samplingInterval: NODE_HEAP_INTERVAL });
     }
   }
 
@@ -251,6 +286,7 @@ export class RunWatch implements Disposable {
     } finally {
       this.#phases.pop();
       if (shown) {
+        this.heapPart();
         this.#log(`${WATCH} phase ${name} end ${seconds(performance.now() - mark.began)} ${this.#memory()}${this.#compilerSince(mark, true)}`);
       }
     }
@@ -277,6 +313,10 @@ export class RunWatch implements Disposable {
   /** Beat when the heartbeat is due. Cheap enough for a world's rounds to call often. */
   tick(): void {
     const now = performance.now();
+    // a read of the heap's size costs well under a microsecond, so every round may ask it
+    if (this.#heap !== null && !this.#heapHigh) {
+      this.#checkHeap();
+    }
     if (now < this.#due || (this.#phases.length === 0 && this.#scans.length === 0)) {
       return;
     }
@@ -309,6 +349,9 @@ export class RunWatch implements Disposable {
     parts.push(...[...this.#notes].map(([name, read]) => `${name}=${read()}`));
     // the part is on disk before the line says the beat happened
     this.#cpuPart();
+    if (this.#heapHigh) {
+      this.heapPart();
+    }
     this.#log(`${WATCH} ${parts.join(" ")}`);
     if (span > STALL_INTERVALS * this.#every) {
       const passes = world?.activity.get(OPEN_PASSES)?.() ?? "none";
@@ -359,9 +402,53 @@ export class RunWatch implements Disposable {
     return { path, parts: this.#cpuParts, samples: this.#cpuSamples, top };
   }
 
+  // The first time the heap passes its share of the limit: the heap profile so far, written, and its top sites logged.
+  #checkHeap(): void {
+    const { used_heap_size: used, heap_size_limit: limit } = getHeapStatistics();
+    if (used < HEAP_HIGH_SHARE * limit) {
+      return;
+    }
+    this.#heapHigh = true;
+    const part = this.heapPart();
+    if (part === null || this.#plan.heap === null) {
+      return;
+    }
+    this.#log(
+      `${WATCH} ${HEAP_HIGH_WARNING} ${this.#memory()} is past ${String(HEAP_HIGH_SHARE * PERCENT)}% of the heap limit; node heap profile ${part.path}`,
+    );
+    for (const line of this.#plan.heap.lines(part)) {
+      this.#log(`${WATCH} ${line}`);
+    }
+  }
+
+  /** Node's sampled live heap so far, written over its one file; null when the run does not profile the heap. */
+  heapPart(): NodeHeapPart | null {
+    const heap = this.#heap;
+    const dir = this.#plan.heap?.dir;
+    if (heap === null || dir === undefined) {
+      return null;
+    }
+    const answers: { readonly error: Error | null; readonly profile: HeapProfiler.SamplingHeapProfile }[] = [];
+    heap.post("HeapProfiler.getSamplingProfile", (error, answer) => {
+      answers.push({ error, profile: answer.profile });
+    });
+    const [answered] = answers;
+    if (answered === undefined) {
+      throw new Error("the inspector answered no heap profile synchronously");
+    }
+    if (answered.error !== null) {
+      throw answered.error;
+    }
+    const { profile } = answered;
+    const path = join(dir, `node-heap-${String(process.pid)}.heapprofile`);
+    writeWhole(path, JSON.stringify(profile));
+    return { path, profile };
+  }
+
   #signalled(): void {
     this.#log(`${WATCH} ${USR2}: ${this.#phases.at(-1)?.name ?? "no phase"} in ${this.#scans.at(-1)?.name ?? "no scan"}, ${this.#memory()}`);
     this.#cpuPart();
+    this.heapPart();
     const compiler = this.#plan.compilerCpu();
     if (compiler !== null) {
       this.#log(`${WATCH} compiler cpu profile so far: ${compiler}`);
@@ -407,16 +494,24 @@ export class RunWatch implements Disposable {
     return statistics ? `${span} ${statisticsText(world.statistics())}` : span;
   }
 
-  /** End the watch: the CPU profile's last part and its summary, and the collector record. */
-  finish(): { readonly cpu: NodeCpuProfile | null; readonly gc: GcRecord | null } {
+  /** End the watch: the CPU profile's last part and its summary, Node's heap profile, and the collector record. */
+  finish(): { readonly cpu: NodeCpuProfile | null; readonly heap: NodeHeapPart | null; readonly gc: GcRecord | null } {
     if (this.#finished !== null) {
       return this.#finished;
     }
     const cpu = this.#cpuPart();
     this.#cpu?.[Symbol.dispose]();
     this.#cpu = null;
-    this.#finished = { cpu, gc: this.#gcRecord() };
+    const heap = this.heapPart();
+    this.#stopHeap();
+    this.#finished = { cpu, heap, gc: this.#gcRecord() };
     return this.#finished;
+  }
+
+  #stopHeap(): void {
+    this.#heap?.post("HeapProfiler.stopSampling");
+    this.#heap?.disconnect();
+    this.#heap = null;
   }
 
   #gcRecord(): GcRecord | null {
@@ -440,6 +535,7 @@ export class RunWatch implements Disposable {
   [Symbol.dispose](): void {
     clearInterval(this.#timer);
     process.off(USR2, this.#onUsr2);
+    this.#stopHeap();
     this.#beatGc.stop();
     this.#cpu?.[Symbol.dispose]();
     if (this.#finished === null) {
@@ -454,7 +550,7 @@ export class RunWatch implements Disposable {
 const DIAGNOSTIC_DIR = "--diagnostic-dir=";
 
 /** Have Node write one heap snapshot as the heap nears its limit, into the `--diagnostic-dir` the run was started with,
- *  which this makes. A CLI calls it first, before any heap grows. */
+ *  which this makes. A session arms it only under `--profile=heap`, before its build grows the heap. */
 export function armHeapSnapshot(): void {
   const dir = process.execArgv.find((option) => option.startsWith(DIAGNOSTIC_DIR))?.slice(DIAGNOSTIC_DIR.length);
   if (dir !== undefined) {

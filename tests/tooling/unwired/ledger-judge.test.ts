@@ -1,10 +1,10 @@
 // `pnpm unwired judge` as pure verbs over a ledger: it picks rows by key, key prefix or reason, writes a verdict the
 // ledger's own schema accepts, refuses an unknown key by name and a many-row change without `--all`, and applies a batch
 // all-or-nothing, naming the first bad line.
+
 import { expect, test } from "@orb/testkit/tooling";
-import { judgeBatch, judgeRows, parseBatch } from "../../../tooling/src/unwired/ledger/judge.ts";
-import type { Ledger, RowEntry } from "../../../tooling/src/unwired/ledger/ledger.ts";
-import { coverKey, EVERY_SCAN } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import type { Ledger, RowEntry } from "../../../tooling/src/unwired/index.ts";
+import { EVERY_SCAN, judgeBatch, judgeRows, parseBatch } from "../../../tooling/src/unwired/index.ts";
 
 const FILE = "packages/a/src/note.ts";
 const base = (key: string, kind = "member-untouched") =>
@@ -13,7 +13,7 @@ const TEXT = `${FILE}:Note.text`;
 const SPARE = `${FILE}:Note.spare`;
 const OTHER = "packages/b/src/other.ts:Other.id";
 const LEDGER: Ledger = [
-  { scan: EVERY_SCAN, key: coverKey(FILE, "Kept", null), verdict: "deliberate", cite: "D266: planted", reasoning: "" },
+  { scan: EVERY_SCAN, key: `${FILE}:Kept.*`, verdict: "deliberate", cite: "D266: planted", reasoning: "" },
   { ...base(TEXT), verdict: "unreviewed" },
   { ...base(SPARE), verdict: "item", item: 4101 },
   { ...base(OTHER, "member-read-only"), verdict: "unreviewed" },

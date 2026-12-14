@@ -5,7 +5,7 @@
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import type { PortTarget } from "../../../tooling/src/unwired/index.ts";
-import { portCensus } from "../../../tooling/src/unwired/ports/census.ts";
+import { loadedPortCensus } from "../../../tooling/src/unwired/index.ts";
 
 const S = "packages/server/src";
 
@@ -184,7 +184,7 @@ const at = (targets: readonly PortTarget[], file: string): readonly Seen[] => ta
 
 test("a derived form, a narrower owner and an alias typed by its owner restate nothing", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   expect(nonEmpty(at(targets, `${S}/domain/chat/contract/engine-context.ts`)).filter(({ form }) => form !== "type")).toEqual([]);
   expect(at(targets, `${S}/domain/embeddings/contract/service.ts`)).toEqual([]);
   expect(at(targets, `${S}/entry/compose/regex.ts`)).toEqual([]);
@@ -194,7 +194,7 @@ test("a derived form, a narrower owner and an alias typed by its owner restate n
 test("a shape-only match goes to review and a flow-linked copy moves to contracts", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
   // The planted paths are real ones the repository's ledger judges distinct; this case is about the unjudged census.
-  const { targets } = portCensus(root, () => undefined, new Map());
+  const { targets } = await loadedPortCensus(root, () => undefined);
   const forgotten = (file: string): readonly Pick<PortTarget, "kind" | "members" | "clusterGroup">[] =>
     targets.filter((target) => target.file === file && target.form === "type").map(({ kind, members, clusterGroup }) => ({ kind, members, clusterGroup }));
   expect(forgotten(`${S}/domain/databank/contract/params.ts`)).toEqual([{ kind: "review", members: ["ListActiveForChatParams"], clusterGroup: "other" }]);
@@ -205,7 +205,7 @@ test("a shape-only match goes to review and a flow-linked copy moves to contract
 
 test("a consumer plans only the ops it calls, never the whole service", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   expect(at(targets, `${S}/domain/rpg/contract/ops.ts`)).toEqual([
     { kind: "move-to-contracts", form: "import", members: ["getCard"], type: null, cluster: "character:getCard", clusterGroup: "character-ops" },
   ]);
@@ -221,7 +221,7 @@ test("a consumer plans only the ops it calls, never the whole service", { timeou
 
 test("a chain owned by a contracts alias derives from that alias in every domain", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(TREE);
-  const { targets } = portCensus(root, () => undefined);
+  const { targets } = await loadedPortCensus(root, () => undefined);
   const plan = (file: string): readonly Pick<PortTarget, "kind" | "form" | "members" | "type" | "imports" | "clusterGroup">[] =>
     targets
       .filter((target) => target.file === file)

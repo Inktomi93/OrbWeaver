@@ -7,11 +7,14 @@
 // nodes (through stylelint) for sheets. A cite inside a string literal or JSX text is a fixture or copy, never a citation.
 // A law document also cites a directory-qualified path from the repo root, so a moved file turns its citation red. A
 // curated or measured capability row's `evidence.cite` is read as a comment of its row file, since the explain view shows it.
+
 import { execFileSync } from "node:child_process";
 import { basename, dirname, extname, join, posix } from "node:path";
 import { execPath } from "node:process";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
+import type { SourceFile } from "@typescript/native/ast";
+import { isExportDeclaration, isNamedExports, isStringLiteral } from "@typescript/native/ast";
 import extractDepcruiseConfig from "dependency-cruiser/config-utl/extract-depcruise-config";
 import type { Rule } from "stylelint";
 import stylelint from "stylelint";
@@ -42,9 +45,7 @@ import {
   URL_RE,
 } from "../../../tooling/src/eslint/cites.ts";
 import { codeBlockLines, markdownSections } from "../../../tooling/src/floor/prose/markdown-structure.ts";
-import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
-import { exportedNames, spelledMembers, starExportSpecifiers, topLevelDeclarations } from "../../../tooling/src/unwired/ledger/declared-names.ts";
-import { LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { LEDGER_FILE, NativeWorld, readLedger, spelledMembers, topLevelDeclarations } from "../../../tooling/src/unwired/index.ts";
 import type { BiomeConfig } from "../_biome-config.ts";
 import { parseBiomeConfig } from "../_biome-config.ts";
 import type { Source, Span, Tracked } from "./_sources.ts";
@@ -632,6 +633,26 @@ interface Declared {
   readonly exported: ReadonlySet<string>;
   readonly reexported: readonly string[];
 }
+
+// The names a file's export lists carry: `export { name }`, `export { other as name }` and the same from a module.
+const exportedNames = (source: SourceFile): readonly string[] =>
+  source.statements.flatMap((statement) =>
+    isExportDeclaration(statement) && statement.exportClause !== undefined && isNamedExports(statement.exportClause)
+      ? statement.exportClause.elements.map((element) => element.name.text)
+      : [],
+  );
+
+// The module specifiers a file re-exports whole with `export * from`, as written. A namespace re-export
+// (`export * as trace from …`) binds one name and is no whole re-export.
+const starExportSpecifiers = (source: SourceFile): readonly string[] =>
+  source.statements.flatMap((statement) =>
+    isExportDeclaration(statement) &&
+    statement.exportClause === undefined &&
+    statement.moduleSpecifier !== undefined &&
+    isStringLiteral(statement.moduleSpecifier)
+      ? [statement.moduleSpecifier.text]
+      : [],
+  );
 
 /** Each file's declared names, every text parsed alone through the TypeScript 7 compiler in one batch. */
 function declaredIn(texts: ReadonlyMap<string, string>): ReadonlyMap<string, Declared> {

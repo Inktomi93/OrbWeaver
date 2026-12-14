@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import type { ServedState } from "../../../../tooling/src/stack/index.ts";
-import { runServedProbe } from "../../../../tooling/src/stack/ops/served-probe.ts";
+import { runServedProbe } from "../../../../tooling/src/stack/index.ts";
 
 const PLANTED_MODULE = "export const landedAfterTheWatcherDied = 42;\n";
 const FS_PREFIX_RE = /^\/@fs/u;

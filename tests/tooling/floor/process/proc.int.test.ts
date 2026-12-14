@@ -16,6 +16,7 @@
 //
 // Every child here is a `node -e` hang or a one-line write in its own group, torn down in `finally` where
 // one is left behind; nothing touches the dev stack, a port, or the engines.
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -38,8 +39,7 @@ test("the synchronous door forwards stdin byte-for-byte while retaining captured
   expect(result).toEqual({ status: 7, stdout: input, stderr: "diagnostic" });
 });
 
-test("every door spawns through cross-spawn on win32 and through node's own spawn everywhere else", async () => {
-  const { spawn, spawnSync } = await import("node:child_process");
+test("every door spawns through cross-spawn on win32 and through node's own spawn everywhere else", () => {
   expect(platformSpawn("linux")).toEqual({ spawn, spawnSync });
   expect(platformSpawn("darwin")).toEqual({ spawn, spawnSync });
   const win32 = platformSpawn("win32");
@@ -394,3 +394,68 @@ test("#2272 CONTROL — the de-duplication does NOT cost the ENOBUFS repair: sti
   expect(errnoCode(thrown), "the tiny ceiling must KILL rather than truncate").toBe("ENOBUFS");
   expect(thrown instanceof Error ? occurrences(thrown.message, DIAGNOSIS) : null, "node appended nothing here — the helper is the whole repair").toBe(1);
 });
+
+// A child process outlives its parent by default, and no exit handler runs on a fatal abort or an unhandled signal: a
+// guarded child dies with its parent however the parent ends, and an unguarded one, the control, lives on. The child
+// never reads its input, as a compiler busy on a long request does not.
+const PROC_SOURCE = path.resolve(import.meta.dirname, "../../../../tooling/src/floor/process/proc.ts");
+const PARENT_ENDS = ["abort", "term"] as const;
+const GUARD_WAIT_MS = 10_000;
+const GUARD_POLL_MS = 100;
+
+function orphanParent(end: (typeof PARENT_ENDS)[number], guarded: boolean): string {
+  return [
+    `const { killWithParent } = await import(${JSON.stringify(PROC_SOURCE)});`,
+    'const { spawn } = await import("node:child_process");',
+    'const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });',
+    guarded ? "killWithParent(child);" : "",
+    'process.stdout.write(String(child.pid) + "\\n");',
+    end === "abort" ? "process.abort();" : "setInterval(() => {}, 1000);",
+  ].join("\n");
+}
+
+// The orphan's pid once its parent has ended one way, and the signal the parent ended by.
+async function orphanOf(end: (typeof PARENT_ENDS)[number], guarded: boolean): Promise<{ readonly pid: number; readonly ended: NodeJS.Signals | null }> {
+  const script = orphanParent(end, guarded);
+  if (end === "abort") {
+    const ran = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" });
+    return { pid: Number(ran.stdout.trim()), ended: ran.signal };
+  }
+  const parent = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "inherit"] });
+  const pid = await new Promise<number>((done) => parent.stdout.once("data", (chunk: Buffer) => done(Number(chunk.toString().trim()))));
+  const exited = new Promise<NodeJS.Signals | null>((done) => parent.on("exit", (_code, signal) => done(signal)));
+  parent.kill("SIGTERM");
+  return { pid, ended: await exited };
+}
+
+const running = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const ENDED_BY = { abort: "SIGABRT", term: "SIGTERM" } as const satisfies Record<(typeof PARENT_ENDS)[number], NodeJS.Signals>;
+
+test.for(PARENT_ENDS)(
+  "a guarded child dies when its parent ends by %s (a fatal abort or a SIGTERM), and an unguarded one outlives it",
+  { timeout: 60_000 },
+  async (end) => {
+    const guarded = await orphanOf(end, true);
+    const unguarded = await orphanOf(end, false);
+    try {
+      expect([guarded.ended, unguarded.ended]).toEqual([ENDED_BY[end], ENDED_BY[end]]);
+      for (let waited = 0; waited < GUARD_WAIT_MS && running(guarded.pid); waited += GUARD_POLL_MS) {
+        await sleep(GUARD_POLL_MS);
+      }
+      expect(running(guarded.pid), "the guard killed the orphan").toBe(false);
+      expect(running(unguarded.pid), "the control: an unguarded orphan lives on").toBe(true);
+    } finally {
+      for (const pid of [guarded.pid, unguarded.pid].filter(running)) {
+        process.kill(pid, "SIGKILL");
+      }
+    }
+  },
+);

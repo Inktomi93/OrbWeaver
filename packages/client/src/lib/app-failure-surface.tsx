@@ -7,7 +7,7 @@
 // /__no-such-route__` printed a full 48-row POPULATION table, filed a `landmark-missing` P2 against the
 // not-found boundary and exited 0 — a clean verdict over a page that is the app's way of saying there is
 // nothing here. Every zero-hygiene arm the instrument owns is structurally blind to it: the route RESOLVED,
-// so `data-app-ready` went up and `readinessGap` passes; the census was 11, not 0, so `censusGap` passes;
+// so `data-app-ready` went up and snap's drive readiness refusal passes; the census was 11, not 0, so `censusGap` passes;
 // one control was reached, so `reachGap` passes. The discriminator cannot be a node count, and it must not
 // be a heuristic over rendered copy — it has to be the app DECLARING the surface, exactly the way
 // `data-app-ready` declares that the app mounted (`lib/app-ready-signal.ts`).

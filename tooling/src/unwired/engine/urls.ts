@@ -1093,16 +1093,7 @@ function importedAs(source: SourceFile): ReadonlyMap<string, string> {
   return out;
 }
 
-/** Every request to our origin: platform request calls and URL member writes in a file that sends to it, a URL builder's
- *  call in a URL slot of such a file, and a URL builder's call in a response the server sends. The merged program gives
- *  every file the DOM's `fetch` and `Request`, so a server file's outbound fetch would otherwise read as a request to
- *  our routes; `sends` says which files send ours. */
-export function requestsOf(world: NativeWorld, files: readonly SourceFile[], sends: (file: string) => boolean): readonly Request[] {
-  const [requests = []] = world.batch([requestsIn(world, files, sends)]);
-  return requests;
-}
-
-/** {@link requestsOf} inside a request generator. */
+/** The requests the files send, inside a request generator. */
 export function* requestsIn(world: NativeWorld, files: readonly SourceFile[], sends: (file: string) => boolean): APIRequestGenerator<readonly Request[]> {
   const visitor = urlsVisitor(world);
   walkVisitors(
@@ -1112,7 +1103,7 @@ export function* requestsIn(world: NativeWorld, files: readonly SourceFile[], se
   return yield* requestsFrom(world, visitor.done(), sends);
 }
 
-/** {@link requestsOf} over the nodes a walk kept. */
+/** The requests the nodes a walk kept send. */
 export function* requestsFrom(world: NativeWorld, nodes: UrlNodes, sends: (file: string) => boolean): APIRequestGenerator<readonly Request[]> {
   const built = yield* builders(world, nodes.functions);
   const builderNames = new Set([...built.values()].map((builder) => builder.name));

@@ -11,7 +11,7 @@ import type { CohortAnatomyInput, CohortMemberRender, CohortMemberState, RawSamp
 import type { PixelRaw } from "../lib/pixel-regions.ts";
 import { viewportPixels } from "./pixels.ts";
 
-refuseDirectInvocation(import.meta.url, "pnpm e2e:surface");
+refuseDirectInvocation(import.meta.url, "pnpm snap <route> --design-audit");
 
 const REST_STATE = "rest" satisfies CohortMemberState;
 const EDGE_COLUMN = "edge";
@@ -192,11 +192,14 @@ function verdictOf(comparisons: readonly Comparison[]): CohortRender["verdict"] 
   return bands.length === BAND_COLUMNS.length && bands.every(({ total, tied }) => total >= 2 && !tied) ? "uniform" : "no-verdict";
 }
 
+/** Every census cohort's rendered comparison, or why none was read. */
+export interface CohortRenders {
+  readonly cohorts: readonly CohortRender[];
+  readonly error: string | null;
+}
+
 /** Fingerprint every census cohort member from one viewport screenshot taken where the census read the boxes. */
-export async function readCohortRenders(
-  page: Pick<Page, "screenshot">,
-  samples: Pick<RawSamples, "cohortAnatomies">,
-): Promise<{ readonly cohorts: readonly CohortRender[]; readonly error: string | null }> {
+export async function readCohortRenders(page: Pick<Page, "screenshot">, samples: Pick<RawSamples, "cohortAnatomies">): Promise<CohortRenders> {
   const anatomies = samples.cohortAnatomies;
   if (anatomies === undefined) {
     return { cohorts: [], error: "the design census returned no cohort list" };

@@ -8,9 +8,8 @@ import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
 import { vi } from "vitest";
 import { installOutputSink } from "../../../tooling/src/floor/cli/log.ts";
 import type { PortOwner } from "../../../tooling/src/floor/host/platform.ts";
-import type { StackContext, StackInvocation } from "../../../tooling/src/stack/contract/types.ts";
-import { stackContext } from "../../../tooling/src/stack/lib/stack-plan.ts";
-import type { DevPortDeps } from "../../../tooling/src/stack/ops/dev-down.ts";
+import type { DevPortDeps, StackContext, StackInvocation } from "../../../tooling/src/stack/index.ts";
+import { stackContext } from "../../../tooling/src/stack/index.ts";
 
 /** Ports nothing here binds: every verdict comes from the planted table, never from the box. */
 export const PLANTED_PORTS = { server: 47_711, vite: 47_712 } as const;

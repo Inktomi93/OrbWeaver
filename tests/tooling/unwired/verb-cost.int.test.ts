@@ -3,17 +3,25 @@
 // copies the way the work it judges does. A walker that asks once per node, a `batch([one])` or a `symbolsAt` inside a
 // loop over errors or candidates, multiplies them and fails its bound. Lower a bound when a verb gets cheaper; never
 // raise one to pass.
+
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import type { Node } from "@typescript/native/ast";
 import { isCallExpression, isPropertyAccessExpression } from "@typescript/native/ast";
-import { openGraphWorld } from "../../../tooling/src/unwired/engine/build.ts";
-import { providerReach, sendChase } from "../../../tooling/src/unwired/engine/open-sends.ts";
-import { answer } from "../../../tooling/src/unwired/engine/resolve.ts";
 import type { GraphSessionReport } from "../../../tooling/src/unwired/index.ts";
-import { censusGraph, FRESH_BUILD, MEMBER_BUCKETS, queryGraph, trialGraph } from "../../../tooling/src/unwired/index.ts";
-import { sitesGraph } from "../../../tooling/src/unwired/questions/site-plan.ts";
+import {
+  answer,
+  censusGraph,
+  FRESH_BUILD,
+  MEMBER_BUCKETS,
+  openGraphWorld,
+  providerReach,
+  queryGraph,
+  sendChase,
+  sitesGraph,
+  trialGraph,
+} from "../../../tooling/src/unwired/index.ts";
 import { scaledLensTree } from "./_lens-cost.ts";
 import { graphTree } from "./_planted.ts";
 

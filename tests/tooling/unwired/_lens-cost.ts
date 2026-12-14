@@ -2,10 +2,10 @@
 // that a lens walking the tree one request round per node (a `batch([one])` inside a recursion) cannot come back.
 // tests/tooling/unwired/all-lenses.int.test.ts proves each lens's rows over this tree; lens-cost.int.test.ts bounds
 // each lens's batches over it.
+
 import { plantedTsconfig } from "@orb/testkit/tooling";
-import { WATCH } from "../../../tooling/src/unwired/engine/watch.ts";
 import type { AllReport, LensName } from "../../../tooling/src/unwired/index.ts";
-import { allGraph, LENSES } from "../../../tooling/src/unwired/index.ts";
+import { allGraph, LENSES, WATCH } from "../../../tooling/src/unwired/index.ts";
 import { graphTree, hono, LIB, lensRun, NODE_TYPES, REACT_TYPES, tailwindcss, tailwindVariants, WORLD, ZOD_MODULE } from "./_planted.ts";
 
 const DRIZZLE = [

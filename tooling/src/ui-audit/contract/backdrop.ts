@@ -17,7 +17,7 @@ import type { Rgb } from "@orb/tooling/floor/instrument/wcag";
  *  either nothing opaque backs the chain, or a fixed/absolute PAINT LAYER (the app's wallpaper photo)
  *  sits between the opaque base it found and the glyph. design-audit.ts settles these by sampling the
  *  element's real pixels (`resolvePixelBackdrops`) and rewriting the sample to `flat` before
- *  `collectFindings` ever sees it; one that survives to here is one the runner REFUSED (failed shot, a ring
+ *  `collectAudit` ever sees it; one that survives to here is one the runner REFUSED (failed shot, a ring
  *  that is not one backdrop, or a text the frame does not paint) and reported as an explicit row, so the
  *  checks below stay silent rather than minting a number from `fallback`. `fallback` is the pre-#218 fabricated composite, kept ONLY for the
  *  non-verdict tells (the dark-glow "is this backdrop dark" question). */

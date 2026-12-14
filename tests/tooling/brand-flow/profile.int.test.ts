@@ -2,13 +2,13 @@
 // on one reference graph session, so the run prints one session's profile lines, with one build and the merged
 // program's compiler among the peaks. A multi-kind profile adds the compiler's profiles and Node's heap by allocating
 // function, a bare `--profile` stays wall-only, and a kind outside the tuple is refused before any world opens.
+
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import { MERGED_CONFIG } from "../../../tooling/src/unwired/engine/worlds.ts";
-import { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, PROFILES } from "../../../tooling/src/unwired/index.ts";
+import { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, MERGED_CONFIG, PROFILES } from "../../../tooling/src/unwired/index.ts";
 import { graphTree } from "../unwired/_planted.ts";
 
 const TREE = graphTree({

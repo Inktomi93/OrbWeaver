@@ -1,13 +1,13 @@
 // A URL builder's call is a request only where its value reaches a request slot (tooling/src/unwired/engine/urls.ts
-// `requestsOf`). The search behind that answer shares what it learns across every builder call, and a cycle through
+// `requestsIn`). The search behind that answer shares what it learns across every builder call, and a cycle through
 // parameters is the trap: a declaration met while its caller is still open answers no only for now. Here `hop` hands
 // its value to `back`, `back` hands it back to `hop`, and only `hop` fetches it, so while the first call's search has
 // `hop` open, `back` finds no slot of its own. A later call that enters at `back`, a few hops further, still reaches the
 // fetch through `hop`. Sharing `back`'s early no would drop that call.
+
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { editorLineOf } from "../../../tooling/src/floor/typescript/editor-lines.ts";
-import { openGraphWorld } from "../../../tooling/src/unwired/engine/build.ts";
-import { requestsOf } from "../../../tooling/src/unwired/engine/urls.ts";
+import { openGraphWorld, requestsIn } from "../../../tooling/src/unwired/index.ts";
 import { graphTree, LIB, WORLD } from "./_planted.ts";
 
 // Planted source spells its own template literal; the placeholder sign is interpolated so this file has none in a string.
@@ -53,7 +53,7 @@ test("a builder call that reaches a request only through a cycle another call op
   if (source === undefined) {
     throw new Error(`the planted world holds no ${FILE}`);
   }
-  const requested = requestsOf(world, [source], () => true)
+  const requested = (world.batch([requestsIn(world, [source], () => true)])[0] ?? [])
     .filter(({ sink }) => sink === "builder")
     .map(({ site }) => editorLineOf(source, site.position));
   // lines from zero: the label call is the control: its value only ends in text, so it is no request
@@ -83,6 +83,6 @@ test("a fold a cycle cut is not reused on a path the cycle does not cut", { time
   if (source === undefined) {
     throw new Error(`the planted world holds no ${FOLDS}`);
   }
-  const fetched = requestsOf(world, [source], () => true).filter(({ sink }) => sink === "fetch");
+  const fetched = (world.batch([requestsIn(world, [source], () => true)])[0] ?? []).filter(({ sink }) => sink === "fetch");
   expect(fetched.map(({ patterns }) => patterns)).toEqual([[[null, "x"], ["/b"]]]);
 });

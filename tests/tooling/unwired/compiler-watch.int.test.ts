@@ -3,15 +3,15 @@
 // yet reaped, so the watch reads the world's close mark: whether the compiler still answered as its world closed it.
 // A plain Node child stands in for the compiler, so the test owns every step's order: the start the world publishes, the
 // signal, the close (its ending announcement, then the API's kill), and the run's failure report.
+
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import process from "node:process";
 import { expect, test } from "@orb/testkit/tooling";
-import { CompilerWatch } from "../../../tooling/src/unwired/engine/compiler-watch.ts";
-import type { CompilerEnding, CompilerStart } from "../../../tooling/src/unwired/engine/native.ts";
-import { COMPILER_CHANNEL, COMPILER_ENDING_CHANNEL } from "../../../tooling/src/unwired/engine/native.ts";
+import type { CompilerEnding, CompilerStart } from "../../../tooling/src/unwired/index.ts";
+import { COMPILER_CHANNEL, COMPILER_ENDING_CHANNEL, CompilerWatch } from "../../../tooling/src/unwired/index.ts";
 
 const CONFIG = "packages/a/tsconfig.json";
 const STEP = "work";

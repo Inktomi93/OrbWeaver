@@ -11,12 +11,13 @@
 // renamed constant is a red rather than a silently-skipped file; and the last arm is the planted positive
 // control: a one-digit mutation of the extracted source must make the two sides disagree, or this file
 // proves nothing.
+
 import { runInNewContext } from "node:vm";
 import { relativeLuminance } from "@orb/kit/theme-derivation";
 import { expect, test } from "@orb/testkit/tooling";
 import type { Rgb } from "@orb/tooling/floor/instrument/wcag";
 import { z } from "zod";
-import { WALKER_CENSUS_REGION } from "../../../../../tooling/src/ui-audit/ops/walker/census-region.ts";
+import { WALKER_CENSUS_REGION } from "../../../../../tooling/src/ui-audit/index.ts";
 
 const CONSTANTS_START = "var LUM_R = 0.2126;";
 const FUNCTION_START = "function relLum(rgb) {";

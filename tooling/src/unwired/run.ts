@@ -63,6 +63,7 @@ import {
   writeLedger,
 } from "./ledger/ledger.ts";
 import { JUDGE_USAGE, JUDGE_VERB, REVIEW_USAGE, REVIEW_VERB, runJudge, runReview } from "./ledger/verbs.ts";
+import { loadedPortCensus } from "./ports/load.ts";
 import type { ClusterGroup, PortTarget, TargetKind } from "./ports/targets.ts";
 import { censusGraph, censusText, SITE_CLASSES, shapeLine, TOP_SHAPES } from "./questions/census.ts";
 import type { DryRunEdit } from "./questions/edit-trial.ts";
@@ -2105,10 +2106,10 @@ export function runUnwired(argv: readonly string[]): number | Promise<number> {
 
 // The ports census and its targets run on the TypeScript 6 compiler (D357), so only this verb loads them.
 async function runPorts(args: Args): Promise<number> {
-  const [{ portCensus }, { CLUSTER_GROUPS, INFORMATIONAL_KINDS, LEGS }] = await Promise.all([import("./ports/census.ts"), import("./ports/targets.ts")]);
+  const { CLUSTER_GROUPS, INFORMATIONAL_KINDS, LEGS } = await import("./ports/targets.ts");
   const leg = oneOf("leg", args.leg, LEGS);
   const cluster = oneOf("cluster", args.cluster, CLUSTER_GROUPS);
-  const census = portCensus(args.root, log);
+  const census = await loadedPortCensus(args.root, log);
   const targets = census.targets.filter((target) => (leg === null || target.leg === leg) && (cluster === null || target.clusterGroup === cluster));
   const groups = (cluster === null ? CLUSTER_GROUPS : [cluster]).map((group) => summarizeGroup(group, targets));
   const path = write(args.root, args.out ?? DEFAULT_PORTS_OUT, {

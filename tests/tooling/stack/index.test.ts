@@ -10,7 +10,6 @@
 
 import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { DEBUG_TOKEN_ENV } from "@orb/server/foundation/env/record";
-import { SHUTDOWN_MESSAGES } from "@orb/server/infra/network";
 import { expect, test } from "@orb/testkit/tooling";
 import { SERVER_ENTRY_REL } from "@orb/tooling/floor/process/server-entry";
 import type { ObservedInstance, ProdRecord } from "../../../tooling/src/stack/index.ts";
@@ -40,7 +39,6 @@ import {
   spawnerForPort,
   valueExportNames,
 } from "../../../tooling/src/stack/index.ts";
-import { classifyDrainTail } from "../../../tooling/src/stack/lib/drain-verdict.ts";
 
 // Hoisted: the rule against per-call regex literals applies to test bodies too.
 /** An un-credentialed 200 from /api/_debug must print as an ALARM post-AUTHFIX-2, not as a dev posture. */
@@ -368,28 +366,6 @@ test("the census names the dev stack on the port prod shares with it", () => {
   // No two spawners may claim the same server port except the deliberate dev/prod pair.
   const serverPorts = STACK_SPAWNERS.map((s) => s.serverPort).filter((p): p is number => p !== null);
   expect(new Set(serverPorts).size).toBe(serverPorts.length - 1);
-});
-
-// ── drain ────────────────────────────────────────────────────────────────────────────────────────────
-
-/** A message as the server's JSON log line spells it. */
-const logged = (message: string): string => `{"msg":${JSON.stringify(message)}}`;
-
-test("the drain watch reads the server's own shutdown lines", () => {
-  expect(classifyDrainTail(`boot: listening\n${logged(SHUTDOWN_MESSAGES.complete)}\n`)).toBe("complete");
-  expect(classifyDrainTail(logged(SHUTDOWN_MESSAGES.drainDeadline))).toBe("deadline-hit");
-  expect(classifyDrainTail(logged(SHUTDOWN_MESSAGES.draining))).toBe("pending");
-});
-
-// The stage lines share this classifier's `shutdown: ` prefix, so a stage worded "shutdown: complete db housekeeping"
-// would make `down` declare a clean shutdown while the process was still checkpointing.
-test("the stage breadcrumbs are progress, never a terminal verdict", () => {
-  const { complete, draining, drainDeadline: _terminal, ...stages } = SHUTDOWN_MESSAGES;
-  for (const line of Object.values(stages).map(logged)) {
-    expect(classifyDrainTail(`${logged(draining)}\n${line}\n`), `${line} must not be read as a terminal outcome`).toBe("pending");
-  }
-  // …and a real sequence still terminates on the line that means it: the breadcrumbs do not mask `complete`.
-  expect(classifyDrainTail([...Object.values(stages), complete].map(logged).join("\n"))).toBe("complete");
 });
 
 // ── client bundle freshness ──────────────────────────────────────────────────────────────────────────

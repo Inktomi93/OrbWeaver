@@ -1,5 +1,6 @@
 // `pnpm unwired coverage` merges its inputs over the Node suite's map: an entry any input executed is executed, only
 // production source is listed, and a harness process's hits never count.
+
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
@@ -13,9 +14,15 @@ import { transformWithOxc } from "vite";
 import { z } from "zod";
 import type { CoverageRange } from "../../../tooling/src/floor/testing/coverage-collection.ts";
 import { COVERAGE_DIR_ENV, COVERAGE_LAYOUT, flattenHits, sourceFileName } from "../../../tooling/src/floor/testing/coverage-collection.ts";
-import { convertBrowserRun, convertNodeRun, istanbulOf } from "../../../tooling/src/unwired/coverage/convert.ts";
-import { runCoverage } from "../../../tooling/src/unwired/coverage/coverage.ts";
-import { isProductionSource, istanbulMapSchema, mergeCoverage } from "../../../tooling/src/unwired/coverage/merge.ts";
+import {
+  convertBrowserRun,
+  convertNodeRun,
+  isProductionSource,
+  istanbulMapSchema,
+  istanbulOf,
+  mergeCoverage,
+  runCoverage,
+} from "../../../tooling/src/unwired/index.ts";
 
 const SOURCE = "packages/demo/src/pick.ts";
 const TEXT = [

@@ -1,5 +1,6 @@
 // The rendered cohort fingerprint, driven through production readCohortRenders with a painted viewport screenshot. Colours
 // are the seed themes' own tokens, so the subtle cases sit at the real token contrast the walk meets.
+
 import { parseCssColorToSrgb } from "@orb/kit/safe-color";
 import type { Rgb } from "@orb/kit/theme-derivation";
 import { compositeSrgb } from "@orb/kit/theme-derivation";
@@ -8,7 +9,7 @@ import { readCohortRenders } from "@orb/tooling/ui-audit";
 import { SEED_THEME_NAMES, SEED_THEME_VALUE_SETS } from "@orb/ui/tokens";
 import sharp from "sharp";
 import { describe } from "vitest";
-import type { CohortAnatomyInput, CohortMemberRender } from "../../../../tooling/src/ui-audit/contract/samples.ts";
+import type { CohortAnatomyInput, CohortMemberRender } from "../../../../tooling/src/ui-audit/index.ts";
 
 const SHOT = { width: 320, height: 96 } as const;
 const CHANNELS = 3;

@@ -18,13 +18,13 @@ import { spawnFullPriorityChild } from "../../floor/process/proc.ts";
 import type { StackContext, StackInvocation } from "../contract/types.ts";
 import { debugConflictMessage, resolveDebugArming } from "../lib/debug-env.ts";
 import { LAUNCH_ID_ENV } from "../lib/leader-record.ts";
+import { readEnvFile } from "../lib/prod-state.ts";
+import { debugToken } from "../lib/prod-support.ts";
 import { pidIsAlive } from "../lib/spawn-lock.ts";
 import { healthzUrl, STACK_CLI_REL, viteUrl } from "../lib/stack-plan.ts";
 import type { DevPortDeps } from "./dev-down.ts";
 import { doDevDown, log, REAL_PORT_DEPS, readVerdict, refuseUnknownHolder, result } from "./dev-down.ts";
 import { rotateLog, runLeader } from "./leader.ts";
-import { readEnvFile } from "./prod-state.ts";
-import { debugToken } from "./prod-support.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm stack up");
 

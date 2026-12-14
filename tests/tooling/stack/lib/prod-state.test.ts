@@ -6,8 +6,8 @@ import { join } from "node:path";
 import process from "node:process";
 import { expect, test as toolingTest } from "@orb/testkit/tooling";
 import { vi } from "vitest";
-import type { ProdRecord } from "../../../../tooling/src/stack/contract/types.ts";
-import { observe, PIDFILE, processAlive, readEnvFile, readRecord, TOKEN_PATH } from "../../../../tooling/src/stack/ops/prod-state.ts";
+import type { ProdRecord } from "../../../../tooling/src/stack/index.ts";
+import { observe, PIDFILE, processAlive, readEnvFile, readRecord, TOKEN_PATH } from "../../../../tooling/src/stack/index.ts";
 
 const test = toolingTest.extend<{ privateRun: string }>({
   privateRun: [

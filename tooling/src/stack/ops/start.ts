@@ -51,6 +51,8 @@ import { httpOk } from "../../floor/http/http-probe.ts";
 import { spawnFullPriorityChild, spawnFullPrioritySync } from "../../floor/process/proc.ts";
 import type { PrebuiltBundleFacts, SetupMachine, SetupResult, StartInvocation, StartLaunch, StartSpawn } from "../contract/types.ts";
 import { CLIENT_BUILD_TOOL_REL, CLIENT_BUNDLE_STAMP_REL } from "../lib/client-bundle.ts";
+import { AMBIENT, ENV_FILE_PATH, LOG_PATH, MS_PER_SECOND, readEnvFile, resolvePort } from "../lib/prod-state.ts";
+import { distVerdict } from "../lib/prod-support.ts";
 import { CLIENT_DIST_INDEX_REL } from "../lib/spawn-plan.ts";
 import { healthzUrl } from "../lib/stack-plan.ts";
 import {
@@ -64,8 +66,6 @@ import {
   startLaunch,
 } from "../lib/start-plan.ts";
 import { superviseStart } from "../lib/supervisor.ts";
-import { AMBIENT, ENV_FILE_PATH, LOG_PATH, MS_PER_SECOND, readEnvFile, resolvePort } from "./prod-state.ts";
-import { distVerdict } from "./prod-support.ts";
 import { runSetup } from "./setup.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm start");

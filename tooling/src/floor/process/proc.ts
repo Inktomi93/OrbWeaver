@@ -3,6 +3,7 @@
 // Environment reads and injected transcript teardown stay separate to avoid the platform/process import cycle.
 import { ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
+import { Socket } from "node:net";
 import process from "node:process";
 import { toError } from "@orb/kit/error-message";
 import { isPlainObject } from "@orb/kit/guards";
@@ -54,6 +55,39 @@ export type {
  *  so a caller can watch a child a library spawned without the library handing it over. */
 export const spawnedChild = (message: unknown): ChildProcess | undefined =>
   typeof message === "object" && message !== null && "process" in message && message.process instanceof ChildProcess ? message.process : undefined;
+
+// The guard {@link killWithParent} starts: it holds the read end of a pipe only the parent writes, so the kernel ends its
+// input when the parent exits by any route, a fatal out-of-memory abort or an uncaught signal included, where no exit
+// handler of the parent's runs. It then kills the child. It ends by itself once the child is gone, so it never signals
+// a later process that reused the child's pid.
+const PARENT_GUARD = `
+const pid = Number(process.argv[1]);
+const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+process.stdin.on("end", () => { if (alive()) { process.kill(pid, "SIGKILL"); } process.exit(0); });
+process.stdin.resume();
+setInterval(() => { if (!alive()) { process.exit(0); } }, 1000);
+`;
+
+/** The process {@link killWithParent} starts beside a child; dispose stops it, for a child this process ended itself. */
+export interface ParentGuard extends Disposable {
+  readonly process: ChildProcess;
+}
+
+/** Kill `child` when this process exits, however it exits; null for a child that never started.
+ *  @remarks A child process outlives its parent by default, and a library's own `exit` handler never runs on a fatal
+ *  abort or an unhandled signal, so a compiler can hold its memory for minutes after the run that started it died. */
+export function killWithParent(child: ChildProcess): ParentGuard | null {
+  if (child.pid === undefined) {
+    return null;
+  }
+  const guard = spawn(process.execPath, ["-e", PARENT_GUARD, String(child.pid)], { stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+  // neither the guard nor its pipe keeps this process alive
+  guard.unref();
+  if (guard.stdin instanceof Socket) {
+    guard.stdin.unref();
+  }
+  return { process: guard, [Symbol.dispose]: (): void => void guard.kill() };
+}
 
 function errnoIs(error: unknown, code: string): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === code;

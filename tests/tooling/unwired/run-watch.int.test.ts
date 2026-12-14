@@ -1,6 +1,7 @@
 // A graph session says what it is doing while it runs (tooling/src/unwired/engine/watch.ts): a start and an end line per
 // phase and scan, a heartbeat that beats inside a synchronous world batch, Node's CPU profile on disk before the run
 // ends, the collector's passes, and per-scan costs in the session report.
+
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -9,12 +10,21 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { APIRequestGenerator } from "@typescript/native/sync";
 import { vi } from "vitest";
-import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
-import { HEARTBEAT_MS } from "../../../tooling/src/unwired/engine/options.ts";
-import { PassSpans } from "../../../tooling/src/unwired/engine/pass-watch.ts";
-import { OFF_HEAP_WARNING, OPEN_PASSES, RunWatch, STALL_INTERVALS, STALL_WARNING, WATCH } from "../../../tooling/src/unwired/engine/watch.ts";
-import { runUnwired } from "../../../tooling/src/unwired/index.ts";
-import { ASK_KINDS, HELD_PASSES } from "../../../tooling/src/unwired/scans/dom/dom.ts";
+import {
+  ASK_KINDS,
+  HEAP_HIGH_WARNING,
+  HEARTBEAT_MS,
+  HELD_PASSES,
+  NativeWorld,
+  OFF_HEAP_WARNING,
+  OPEN_PASSES,
+  PassSpans,
+  RunWatch,
+  runUnwired,
+  STALL_INTERVALS,
+  STALL_WARNING,
+  WATCH,
+} from "../../../tooling/src/unwired/index.ts";
 import { cycledLensTree, HOOK_LEVELS, hookedLensTree } from "./_lens-cost.ts";
 import { lensRun, WORLD } from "./_planted.ts";
 
@@ -134,7 +144,7 @@ test("a batch that only hits the world's memo still beats, from its step count, 
   const root = await plantedTree(hookedLensTree(0));
   using merged = NativeWorld.open(root, WORLD);
   const lines: string[] = [];
-  using watch = new RunWatch((line) => lines.push(line), { cpuDir: null, gcDir: null, reportDir: root, heartbeatMs: 1, compilerCpu: NO_COMPILER });
+  using watch = new RunWatch((line) => lines.push(line), { cpuDir: null, heap: null, gcDir: null, reportDir: root, heartbeatMs: 1, compilerCpu: NO_COMPILER });
   watch.attach(merged);
   using beside = merged.openBeside(WORLD);
   const beats = (world: NativeWorld, phase: string): { readonly rounds: number; readonly beat: boolean } => {
@@ -165,6 +175,7 @@ test("a watch line names off-heap memory and warns once when it passes half of r
   const lines: string[] = [];
   using watch = new RunWatch((line) => lines.push(line), {
     cpuDir: null,
+    heap: null,
     gcDir: null,
     reportDir: scratch,
     heartbeatMs: HEARTBEAT_MS,
@@ -190,6 +201,7 @@ test("a beat names the collector's share of its span and warns of a stall past t
   const lines: string[] = [];
   using watch = new RunWatch((line) => lines.push(line), {
     cpuDir: null,
+    heap: null,
     gcDir: null,
     reportDir: scratch,
     heartbeatMs: STALL_BEAT_MS,
@@ -220,7 +232,7 @@ test("a beat names the open passes, and an outermost pass logs its memory as it 
   const root = await plantedTree(hookedLensTree(0));
   using world = NativeWorld.open(root, WORLD);
   const lines: string[] = [];
-  using watch = new RunWatch((line) => lines.push(line), { cpuDir: null, gcDir: null, reportDir: root, heartbeatMs: 1, compilerCpu: NO_COMPILER });
+  using watch = new RunWatch((line) => lines.push(line), { cpuDir: null, heap: null, gcDir: null, reportDir: root, heartbeatMs: 1, compilerCpu: NO_COMPILER });
   watch.attach(world);
   const spans = new PassSpans(
     () => world,
@@ -249,7 +261,7 @@ test("a beat names the open passes, and an outermost pass logs its memory as it 
 test("a scan's totals count the work of a world opened beside its own and closed inside it", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(hookedLensTree(0));
   using merged = NativeWorld.open(root, WORLD, new Set(), true);
-  using watch = new RunWatch(() => undefined, { cpuDir: null, gcDir: null, reportDir: root, heartbeatMs: HEARTBEAT_MS, compilerCpu: NO_COMPILER });
+  using watch = new RunWatch(() => undefined, { cpuDir: null, heap: null, gcDir: null, reportDir: root, heartbeatMs: HEARTBEAT_MS, compilerCpu: NO_COMPILER });
   watch.attach(merged);
   const done = await watch.scan("apart", async () => {
     using beside = merged.openBeside(WORLD);
@@ -293,7 +305,7 @@ test("SIGTERM mid-phase ends the run at once and leaves the CPU profile on disk"
   const dir = join(scratch, "term");
   const spin = [
     `const { RunWatch } = await import(${JSON.stringify(WATCH_SOURCE)});`,
-    `const watch = new RunWatch((line) => process.stderr.write(line + "\\n"), { cpuDir: ${JSON.stringify(dir)}, gcDir: null, reportDir: ${JSON.stringify(dir)}, heartbeatMs: 1, compilerCpu: () => null });`,
+    `const watch = new RunWatch((line) => process.stderr.write(line + "\\n"), { cpuDir: ${JSON.stringify(dir)}, heap: null, gcDir: null, reportDir: ${JSON.stringify(dir)}, heartbeatMs: 1, compilerCpu: () => null });`,
     'watch.phase("walk", () => { for (;;) { watch.tick(); } }, 0);',
   ].join("\n");
   const child = spawn(process.execPath, ["--input-type=module", "-e", spin], { stdio: ["ignore", "ignore", "pipe"] });
@@ -345,8 +357,8 @@ test("a held name handed around a cycle settles its answers together, in rounds"
   expect((dom.held?.final ?? 0) + (dom.held?.partial ?? 0)).toBe(dom.counts.steps);
 });
 
-// A run that nears Node's heap limit leaves a heap snapshot in the diagnostic directory it was started with, which the
-// CLI makes: a child armed as the CLIs arm themselves fills a small heap until it dies.
+// A heap-profiled run that nears Node's heap limit leaves a heap snapshot in the diagnostic directory it was started
+// with, which arming makes: a child armed as such a session arms itself fills a small heap until it dies.
 test("a run that nears the heap limit writes a heap snapshot into its diagnostic directory", { timeout: 60_000 }, ({ scratch }) => {
   const dir = join(scratch, "diagnostics");
   const fill = `const { armHeapSnapshot } = await import(${JSON.stringify(WATCH_SOURCE)}); armHeapSnapshot(); const held = []; for (;;) held.push(new Array(100000).fill(held.length));`;
@@ -354,12 +366,32 @@ test("a run that nears the heap limit writes a heap snapshot into its diagnostic
   expect(readdirSync(dir).filter((name) => name.endsWith(".heapsnapshot"))).toHaveLength(1);
 });
 
+// A heap-profiled run that dies out of memory leaves Node's heap profile from just before: the watch writes it as the
+// heap passes its share of the limit, inside the synchronous stretch whose rounds tick it, and logs its top sites.
+// The heap limit counts the young generation too, which a small heap would make most of the margin; one semi-space
+// megabyte keeps the limit near the old space the child fills, as it is at a real run's size.
+test("a heap-profiled run that dies out of memory leaves its Node heap profile and names the crossing", { timeout: 60_000 }, ({ scratch }) => {
+  const dir = join(scratch, "heap-high");
+  const fill = [
+    `const { RunWatch } = await import(${JSON.stringify(WATCH_SOURCE)});`,
+    `const watch = new RunWatch((line) => process.stderr.write(line + "\\n"), { cpuDir: null, heap: { dir: ${JSON.stringify(dir)}, lines: ({ path }) => ["top of " + path] }, gcDir: null, reportDir: ${JSON.stringify(dir)}, heartbeatMs: 60000, compilerCpu: () => null });`,
+    "const held = [];",
+    'watch.phase("walk", () => { for (;;) { held.push(new Array(10000).fill(held.length)); watch.tick(); } }, 0);',
+  ].join("\n");
+  const child = spawnSync(process.execPath, ["--max-old-space-size=128", "--max-semi-space-size=1", "--input-type=module", "-e", fill], { encoding: "utf8" });
+  expect(child.status === 0, "the child fills its heap until it dies").toBe(false);
+  const [part] = readdirSync(dir).filter((name) => name.endsWith(".heapprofile"));
+  expect(JSON.parse(readFileSync(join(dir, part ?? ""), "utf8"))).toHaveProperty("head.children");
+  expect(child.stderr).toContain(`${WATCH} ${HEAP_HIGH_WARNING} `);
+  expect(child.stderr).toContain(`${WATCH} top of ${join(dir, part ?? "")}`);
+});
+
 // V8 writes a regular expression's source into its frame's name verbatim, so a quote or a backslash in it would break
 // the part's JSON: a part written while such an expression runs hot reads back whole, the frame named.
 test("a CPU profile part written while a regular expression runs hot reads back with the expression's frame", { timeout: 60_000 }, ({ scratch }) => {
   const dir = join(scratch, "regexp");
   const hot = /\."[a-z]+"\\/u;
-  using watch = new RunWatch(() => undefined, { cpuDir: dir, gcDir: null, reportDir: dir, heartbeatMs: HEARTBEAT_MS, compilerCpu: NO_COMPILER });
+  using watch = new RunWatch(() => undefined, { cpuDir: dir, heap: null, gcDir: null, reportDir: dir, heartbeatMs: HEARTBEAT_MS, compilerCpu: NO_COMPILER });
   watch.phase(
     "walk",
     () => {

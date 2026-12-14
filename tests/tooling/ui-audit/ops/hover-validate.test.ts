@@ -4,7 +4,7 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import { describe } from "vitest";
-import { attrRestored, candidateIndices, groupReadResult, hoverCensusResult, pageJsonString } from "../../../../tooling/src/ui-audit/ops/hover-validate.ts";
+import { attrRestored, candidateIndices, groupReadResult, hoverCensusResult, pageJsonString } from "../../../../tooling/src/ui-audit/index.ts";
 
 const CENSUS = { rest: [], groups: [], attrGroups: [], census: { textCandidates: 0, subjects: 0 } };
 const GROUP_READ = JSON.stringify({ reads: [], shadows: [], radials: [] });
