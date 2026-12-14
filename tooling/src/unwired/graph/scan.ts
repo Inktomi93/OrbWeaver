@@ -19,9 +19,9 @@ import { Session as InspectorSession } from "node:inspector/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { errorMessage } from "@orb/kit/error-message";
-import { BRAND_WALK } from "../../brand-flow/collect.ts";
-import type { BrandEdgeReport } from "../../brand-flow/scan.ts";
-import { brandFlowOf } from "../../brand-flow/scan.ts";
+import { BRAND_WALK } from "../brand-flow/collect.ts";
+import type { BrandEdgeReport } from "../brand-flow/scan.ts";
+import { brandFlowOf } from "../brand-flow/scan.ts";
 import type { Verdict } from "../field-sort.ts";
 import type { WalkScope } from "../files-scope.ts";
 import { inScope } from "../files-scope.ts";
@@ -81,6 +81,7 @@ import type { TrialBucket, TrialLedger, TrialReport } from "./trial.ts";
 import { runTrials } from "./trial.ts";
 import type { UnionsOptions, UnionsReport } from "./unions.ts";
 import { scanUnionsOnGraph, UNIONS_WALK } from "./unions.ts";
+import { URLS_WALK } from "./urls.ts";
 import type { Verified } from "./verify.ts";
 import { evenSample, verifyFindings } from "./verify.ts";
 import type { AnyWalk, LensWalk } from "./walk.ts";
@@ -666,9 +667,9 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
   procedures: {
     graph: true,
     sites: { ...NO_SITES, siteFiles: PROCEDURE_HOMES },
-    walks: [PROCEDURES_WALK],
+    walks: [PROCEDURES_WALK, URLS_WALK],
     compute: ({ graph, world, time, walked }, { root, ledger }) =>
-      time("analyse", () => proceduresOf(graph, world(), { root, ledger }, walked(PROCEDURES_WALK))),
+      time("analyse", () => proceduresOf(graph, world(), { root, ledger, urls: walked(URLS_WALK) }, walked(PROCEDURES_WALK))),
   },
   columns: {
     graph: true,

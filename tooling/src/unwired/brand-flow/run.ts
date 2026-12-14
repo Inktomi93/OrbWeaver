@@ -5,13 +5,13 @@
 import { closeSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
-import { EXIT } from "../floor/cli/exit-contract.ts";
-import { UsageError } from "../floor/cli/run-tool.ts";
-import type { OptionalInventory } from "../unwired/graph/optional-pairs.ts";
-import type { ProfileKind } from "../unwired/graph/options.ts";
-import { FRESH_BUILD, PROFILES, profileKinds } from "../unwired/graph/options.ts";
-import { profileLines } from "../unwired/graph/profile.ts";
-import { allGraph } from "../unwired/graph/scan.ts";
+import { EXIT } from "../../floor/cli/exit-contract.ts";
+import { UsageError } from "../../floor/cli/run-tool.ts";
+import type { OptionalInventory } from "../graph/optional-pairs.ts";
+import type { ProfileKind } from "../graph/options.ts";
+import { FRESH_BUILD, PROFILES, profileKinds } from "../graph/options.ts";
+import { profileLines } from "../graph/profile.ts";
+import { allGraph } from "../graph/scan.ts";
 import { rank, renderReport } from "./report.ts";
 import type { BrandEdgeReport, BrandFlowReport } from "./scan.ts";
 
