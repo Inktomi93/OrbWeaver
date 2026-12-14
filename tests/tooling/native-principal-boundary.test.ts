@@ -8,6 +8,7 @@ import tseslint from "typescript-eslint";
 import { MINT_IMPORTERS } from "../../.dependency-cruiser.ts";
 import { resolvedConfig } from "./_eslint-config.ts";
 import { cruiseRules, fires, unresolvable } from "./_native-cruise.ts";
+import { programForSource } from "./_typescript-program.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const ordinary = new ESLint({ flags: ["unstable_native_nodejs_ts_config"], cwd: ROOT });
@@ -873,6 +874,93 @@ test.for([
     expect(await findings(row.path, live, rule), `${rule} on the live ${row.path}`).toEqual([]);
     expect((await findings(row.path, renamed, rule)).length > 0, `${rule} on the renamed ${row.site}`).toBe(row.rules.includes(rule));
   }
+});
+
+const TYPE_SPELLING = "orb/principal-type-spelling";
+const TYPED_PREAMBLE = [
+  `import type { Principal } ${IDENTITY};`,
+  "interface Ctx {\n  readonly principal: Principal;\n}",
+  "declare function can(principal: Principal, action: string): boolean;",
+  "export const held = [can] as const;",
+].join("\n");
+
+/** Runs the typed Principal rule over a program the server's own compiler options build. */
+async function typedFindings(path: string, body: string): Promise<number> {
+  const fileName = join(ROOT, path);
+  const source = `${TYPED_PREAMBLE}\n${body}\n`;
+  const config = await resolvedConfig(ordinary, fileName);
+  const rule = config.rules[TYPE_SPELLING];
+  const messages = new Linter({ cwd: ROOT }).verify(
+    source,
+    {
+      files: ["**/*.ts"],
+      languageOptions: {
+        parser: tseslint.parser,
+        parserOptions: { project: false, projectService: false, programs: [programForSource(ROOT, "packages/server/tsconfig.json", fileName, source)] },
+      },
+      plugins: config.plugins,
+      rules: rule === undefined ? {} : { [TYPE_SPELLING]: rule },
+    },
+    { filename: fileName },
+  );
+  expect(messages, body).not.toContainEqual(expect.objectContaining({ fatal: true }));
+  return messages.filter(({ ruleId }) => ruleId === TYPE_SPELLING).length;
+}
+
+// Each spelling reaches the Principal without the name every syntactic Principal rule keys on.
+test.for([
+  { name: "an alias through an indexed access", body: 'type Caller = Ctx["principal"];\nexport const read = (caller: Caller): string => caller.userId;' },
+  {
+    name: "an alias through ReturnType",
+    body: "declare function current(): Principal;\ntype Returned = ReturnType<typeof current>;\nexport const read = (caller: Returned): string => caller.userId;",
+  },
+  { name: "an alias through Parameters", body: "type Argued = Parameters<typeof can>[0];\nexport const read = (caller: Argued): string => caller.userId;" },
+  {
+    name: "an alias of a Principal list",
+    body: 'type Callers = readonly Ctx["principal"][];\nexport const read = (callers: Callers): number => callers.length;',
+  },
+  {
+    name: "a type-parameter bound through an indexed access",
+    body: 'export function read<T extends Ctx["principal"]>(caller: T): string {\n  return caller.userId;\n}',
+  },
+  { name: "a return annotated through an indexed access", body: 'export function caller(ctx: Ctx): Ctx["principal"] {\n  return ctx.principal;\n}' },
+  { name: "an inferred return", body: "export const caller = function (ctx: Ctx) {\n  return ctx.principal;\n};" },
+  { name: "an inferred arrow return", body: "export const callers = (all: readonly Ctx[]): readonly Principal[] => all.map((ctx) => ctx.principal);" },
+  {
+    name: "a generic helper instantiated as a Principal",
+    body: "function later<T>(value: unknown): Promise<T> {\n  return Promise.resolve(value) as Promise<T>;\n}\nexport const forged = async (row: { readonly userId: string }): Promise<Principal> => later<Principal>(row);",
+  },
+])("the typed Principal rule refuses $name", async ({ body }) => {
+  expect(await typedFindings(VERB, body)).toBe(1);
+});
+
+test.for([
+  {
+    name: "a held Principal passed through a generic",
+    body: "const keep = <T,>(value: T): T => value;\nexport const read = (caller: Principal): string => keep(caller).userId;",
+  },
+  { name: "a nullable Principal return", body: 'export function caller(ctx: Ctx | null): Ctx["principal"] | null {\n  return ctx?.principal ?? null;\n}' },
+  {
+    name: "an alias of an object that holds a Principal",
+    body: "type Holder = { readonly principal: Principal };\nexport const read = (holder: Holder): string => holder.principal.userId;",
+  },
+  { name: "an inferred return of a Principal field", body: "export const callerId = (ctx: Ctx): string => ctx.principal.userId;" },
+  {
+    name: "a listed return site",
+    path: SEAM,
+    body: "function principalFromRow(ctx: Ctx) {\n  return ctx.principal;\n}\nexport const mapper = [principalFromRow];",
+  },
+])("the typed Principal rule passes $name", async ({ body, ...row }) => {
+  expect(await typedFindings("path" in row ? row.path : VERB, body)).toBe(0);
+});
+
+test("the typed Principal rule's listed site is earned: renamed, it draws the inferred-return finding", async () => {
+  expect(
+    await typedFindings(
+      SEAM,
+      "function principalFromRowUnregistered(ctx: Ctx) {\n  return ctx.principal;\n}\nexport const mapper = [principalFromRowUnregistered];",
+    ),
+  ).toBe(1);
 });
 
 test.for([

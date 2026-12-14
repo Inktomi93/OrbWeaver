@@ -123,6 +123,19 @@ test.for([
   ["a set membership", "export const f = (): boolean => roleSet.has(principal.role);", 1],
   ["a map membership", "export const f = (): boolean => byRole.has(principal.role);", 1],
   ["a map read keyed by role", "export const f = (): number | undefined => byRole.get(principal.role);", 1],
+  ["a role list probed with a role word", 'export const f = (): boolean => admins.includes("owner");', 1],
+  ["a role set probed with a role word", 'export const f = (): boolean => roleSet.has("admin");', 1],
+  ["a role-keyed map read under a role word", 'export const f = (): number | undefined => byRole.get("owner");', 1],
+  [
+    "a role record's values probed with a role word",
+    'declare const seats: Readonly<Record<string, ParticipantRole>>;\nexport const f = (): boolean => Object.values(seats).includes("host");',
+    1,
+  ],
+  [
+    "a walk's mapped roles probed with a role word",
+    'declare const roster: readonly { readonly role: ParticipantRole }[];\nexport const f = (): boolean => roster.map((entry) => entry.role).includes("host");',
+    1,
+  ],
   ["a record lookup keyed by role", "export const f = (): string => labels[principal.role];", 1],
   ["an in test", "export const f = (): boolean => principal.role in labels;", 1],
   ["a role narrowed by Exclude", 'export const f = (): boolean => guest === "admin";', 1],
@@ -155,6 +168,11 @@ test.for([
   ["the user role predicate", 'export const f = (): boolean => userRoleSatisfies(principal.role, "admin");'],
   ["the room role predicate", "export const f = (): boolean => isHostRole(seat.role);"],
   ["a role passed through unread", "export const f = (): UserRole => principal.role;"],
+  ["a plain word list probed with a role word", 'declare const words: readonly string[];\nexport const f = (): boolean => words.includes("owner");'],
+  [
+    "a message-role list probed with a role word",
+    'declare const said: readonly (typeof message.role)[];\nexport const f = (): boolean => said.includes("user");',
+  ],
   ["a role change between two read roles", "export const f = (): boolean => changed(principal.role, other.role);"],
   ["a grant action handed to the gate", "export const f = (): GlobalAction => roleGrantAction(principal.role);"],
   [
