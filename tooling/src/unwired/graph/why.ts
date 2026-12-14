@@ -181,9 +181,13 @@ export class WhyTracker {
     );
   }
 
-  /** Each target's roles, judged against the walked declarations, in the order the build recorded them. */
+  /** Each target's roles, judged against the walked declarations, by site: the order the build reached them in depends on
+   *  how its files were chunked. */
   entries(decls: ReadonlyMap<DeclKey, DeclInfo>): readonly WhyEntry[] {
-    return this.#events.flatMap((event) =>
+    const events = this.#events.toSorted(
+      (a, b) => a.key.localeCompare(b.key) || a.file.localeCompare(b.file) || a.line - b.line || a.role.localeCompare(b.role) || a.via.localeCompare(b.via),
+    );
+    return events.flatMap((event) =>
       targetsOf(this.#targets, decls, event.key).map((named) => ({
         ...named,
         role: event.role,

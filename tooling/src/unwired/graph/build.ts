@@ -66,6 +66,7 @@ import { Constraints } from "./constraints.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { declaredNameOf, nodeAt } from "./declared.ts";
+import type { FlowSiteAsks, HeldSends } from "./flows.ts";
 import { Flows, insideGlobalScope, parseUses } from "./flows.ts";
 import { Keys } from "./keys.ts";
 import type { LibraryNames } from "./library-names.ts";
@@ -502,7 +503,10 @@ class Builder {
     each((sites) => rawSqlWrites(state, sites.file));
     each((sites) => fileSlotWrites(state, this.#variants, sites));
     each((sites) => this.#narrowingAssertions(sites));
-    each((sites) => this.#flows.file(sites, this.#doors.held(sites.file)));
+    // the chunk's flow sites are asked of the checker together; each file then links them alone, in file order
+    for (const { sites, held, flowSites } of state.batch(chunk.map((file) => this.#flowSitesOf(file)))) {
+      this.#flows.file(sites, held, flowSites);
+    }
     each((sites) => this.#variants.readTables(state, sites.tvCalls, sites.file));
     each((sites) => this.#keys.file(sites, this.#flows));
     each((sites) => this.#zodTwins(sites));
@@ -618,6 +622,11 @@ class Builder {
     );
     const slots = state.slotTypes(state.batch(classValues.map(({ node }) => state.world.checker.getContextualType.gen(node))));
     this.#pendingValues.push(...classValues.map(({ decls }, at) => ({ slot: slots[at], decls })));
+  }
+
+  *#flowSitesOf(sites: FileSites): APIRequestGenerator<{ readonly sites: FileSites; readonly held: HeldSends; readonly flowSites: FlowSiteAsks }> {
+    const held = this.#doors.held(sites.file);
+    return { sites, held, flowSites: yield* this.#flows.flowSites(sites, held.node) };
   }
 
   *#resolvedNames(sites: FileSites): APIRequestGenerator<ResolvedNames> {
