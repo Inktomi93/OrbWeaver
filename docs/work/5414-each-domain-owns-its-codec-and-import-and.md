@@ -5,7 +5,7 @@ updated: 2026-12-14
 priority: P2
 challenge: A
 scores: 3,1,2,2,2
-lane: cb-p23-codecs
+lane: wt/agent-a0f8798cfe95573db
 plan: package-and-domain-layering
 ---
 
