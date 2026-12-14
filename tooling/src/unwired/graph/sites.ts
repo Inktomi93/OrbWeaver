@@ -1317,12 +1317,18 @@ function zodShapeOf(expression: Node, names: LibraryNames): ObjectLiteralExpress
   return undefined;
 }
 
+// One named step of a member chain in a script's text. A template's `.${` is the computed key after the chain, never a
+// step named `$`.
+const CHAIN_STEP = String.raw`\??\.(?!\$\{)[A-Za-z_$][\w$]*`;
+
 // `window.X.a.b` / `globalThis.X.a` in a string: the global, the member chain, and whether a computed key follows it.
 /** The global objects a published global is read off: `window.__orb`, `globalThis.__orb`, `self.__orb`. */
-const GLOBAL_READ = new RegExp(`\\b(?:${GLOBAL_OBJECTS.join("|")})\\.([A-Za-z_$][\\w$]*)((?:\\??\\.[A-Za-z_$][\\w$]*)*)(\\??\\.\\$\\{|\\[)?`, "gu");
+const GLOBAL_READ = new RegExp(`\\b(?:${GLOBAL_OBJECTS.join("|")})\\.([A-Za-z_$][\\w$]*)((?:${CHAIN_STEP})*)(\\??\\.\\$\\{|\\[)?`, "gu");
 // `const nav = window.__orb && window.__orb.nav;` names an alias the rest of the script reads through.
-const GLOBAL_ALIAS =
-  /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:[^;\n]*?(?:&&|\?\?|\|\|)\s*)?(?:window|globalThis|self)\.([A-Za-z_$][\w$]*)((?:\??\.[A-Za-z_$][\w$]*)*)/gu;
+const GLOBAL_ALIAS = new RegExp(
+  String.raw`\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:[^;\n]*?(?:&&|\?\?|\|\|)\s*)?(?:window|globalThis|self)\.([A-Za-z_$][\w$]*)((?:${CHAIN_STEP})*)`,
+  "gu",
+);
 const MEMBER_STEP = /\??\./u;
 
 const chainOf = (text: string | undefined): readonly string[] => (text ?? "").split(MEMBER_STEP).filter((step) => step !== "");
@@ -1343,7 +1349,7 @@ function scriptGlobalReads(text: string, at: number): readonly ScriptGlobalRead[
   for (const alias of text.matchAll(GLOBAL_ALIAS)) {
     const name = escapeName(alias[1] ?? "");
     const base = { global: alias[2] ?? "", chain: chainOf(alias[3]), at };
-    const via = new RegExp(`\\b${name}((?:\\??\\.[A-Za-z_$][\\w$]*)+)(\\??\\.\\$\\{|\\[)?`, "gu");
+    const via = new RegExp(`\\b${name}((?:${CHAIN_STEP})+)(\\??\\.\\$\\{|\\[)?`, "gu");
     for (const read of text.slice(alias.index + alias[0].length).matchAll(via)) {
       out.push({ ...base, chain: [...base.chain, ...chainOf(read[1])], dynamic: read[2] !== undefined });
     }

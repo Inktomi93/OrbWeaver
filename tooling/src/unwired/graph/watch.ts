@@ -179,6 +179,7 @@ export class RunWatch implements Disposable {
   attach(world: NativeWorld): void {
     this.#world = world;
     world.onTick = (): void => this.tick();
+    world.onCleanupFailure = this.#log;
   }
 
   /** The scans finished so far, in the order they ran. */

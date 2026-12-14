@@ -18,6 +18,8 @@
 import type { ChildProcess } from "node:child_process";
 import { channel, subscribe, unsubscribe } from "node:diagnostics_channel";
 import { relative, resolve } from "node:path";
+import process from "node:process";
+import { errorMessage } from "@orb/kit/error-message";
 import type {
   ArrowFunction,
   ComputedPropertyName,
@@ -608,6 +610,10 @@ export class NativeWorld implements Disposable {
   /** Called while a batch settles, every {@link TICK_STEPS} generator steps and after every round: a synchronous batch
    *  runs no timer, so a run's heartbeat rides here. */
   onTick: (() => void) | null = null;
+  /** Where a world reports a cleanup that failed while a batch was already throwing; a run points it at its log. */
+  onCleanupFailure: (line: string) => void = (line) => {
+    process.stderr.write(`${line}\n`);
+  };
   // True while a batch settles: a generator that re-enters the world would read the outer round's answers around itself.
   #settling = false;
   readonly #snapshot: Snapshot;
@@ -654,6 +660,7 @@ export class NativeWorld implements Disposable {
   openBeside(config: string): NativeWorld {
     const world = NativeWorld.open(this.#root, config, new Set(), this.#timed);
     world.onTick = this.onTick;
+    world.onCleanupFailure = this.onCleanupFailure;
     world.#opener = this;
     this.#beside.add(world);
     return world;
@@ -882,15 +889,21 @@ export class NativeWorld implements Disposable {
       for (const flight of flights.keys()) {
         FLIGHTS.get(flight)?.fail(error);
       }
-      // every generator the batch leaves is returned, each after the ones it started, so its `using` and `finally`
-      // cleanup runs and closes any compiler it opened; a cleanup's own throw is suppressed under the batch's
-      using abandoned = new DisposableStack();
-      for (const generator of live) {
-        abandoned.defer(() => {
-          generator.return(undefined);
-        });
-      }
+      this.#abandon(live);
       throw error;
+    }
+  }
+
+  // Every generator a throwing batch leaves is returned, the last started first, so a child ends before the parent that
+  // started it and each one's `using` and `finally` cleanup runs, closing any compiler it opened. A cleanup that throws
+  // is logged, never thrown: thrown out of `using` it would bury the batch's own error as a SuppressedError.
+  #abandon(live: ReadonlySet<APIRequestGenerator>): void {
+    for (const generator of [...live].reverse()) {
+      try {
+        generator.return(undefined);
+      } catch (error) {
+        this.onCleanupFailure(`an abandoned request generator did not clean up after its batch threw: ${errorMessage(error)}`);
+      }
     }
   }
 

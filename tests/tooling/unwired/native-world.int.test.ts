@@ -177,6 +177,41 @@ test("a batch that throws ends every generator it held, so a compiler a share ho
   expect(ended.map(({ process }) => process.pid)).toEqual(started.map(({ process }) => process.pid));
 });
 
+test("a batch whose abandoned generator fails to clean up throws its own error and logs the cleanup's", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(SPREADS);
+  using world = NativeWorld.open(root, WORLD);
+  const node = world.files[0]?.statements[0] as Node;
+  const thrown = new Error("a share failed");
+  const logged: string[] = [];
+  world.onCleanupFailure = (line): void => {
+    logged.push(line);
+  };
+  // a held resource whose disposal throws, as a world whose compiler died does
+  function* dirty(): APIRequestGenerator<number> {
+    using _held = {
+      [Symbol.dispose](): void {
+        throw new Error("the held compiler is gone");
+      },
+    };
+    const type = yield* world.checker.getTypeAtLocation.gen(node);
+    return (yield* world.checker.getPropertiesOfType.gen(type)).length;
+  }
+  function* failing(): APIRequestGenerator<number> {
+    yield* world.checker.getTypeAtLocation.gen(node);
+    throw thrown;
+  }
+  const caught = ((): unknown => {
+    try {
+      world.batchShares([dirty(), failing()], 0);
+      return null;
+    } catch (error) {
+      return error;
+    }
+  })();
+  expect(caught).toBe(thrown);
+  expect(logged).toEqual([expect.stringContaining("the held compiler is gone")]);
+});
+
 // The walk's most repeated asks keep their answers in the world's own tables: a repeat in a later batch is a table read
 // and reaches the batch runner not at all, where the checker's own request reaches it as a memo hit. Releasing the
 // answers drops the tables with the memo.

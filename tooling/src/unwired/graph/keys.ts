@@ -962,7 +962,10 @@ export class Keys {
     });
     state.batch(
       dynamic.map(function* ({ read, end }): APIRequestGenerator<void> {
-        yield* flows.deepMembersOf(end, true);
+        // the key can name any member, and the reader calls what it finds, so every member below the end is read
+        const below = yield* flows.deepMembersOf(end, true);
+        state.roleAll(below, "read", read.file, read.at);
+        state.doorRead(below, read.file);
         yield* state.roleWholeOf([{ type: end, at: read.at }], "read", read.file);
         state.doorRead((yield* state.memberDeclarationsOf([end])).flat(), read.file);
       }),
