@@ -73,6 +73,7 @@ const CATALOG_SILENT_GENERATION: readonly BlockKeys<GenerationCapability>[] = ev
   "promptCacheDefaultEnabled",
   "cacheMarkersBillPayAsYouGo",
   "clearAt",
+  "formatRefusedWithPrefill",
 ]).map((cell) => ["turns", cell] as const);
 
 // A sibling statement found only under the model's key states every leaf it copied as a guess.

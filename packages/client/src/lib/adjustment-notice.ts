@@ -100,7 +100,9 @@ function previewAdjustmentText(warning: ChatSettingsAdjustedWarning): string {
     case WARNING_CODE.toolChoiceDowngraded:
       return "This model can't be made to call a tool, so the tools are offered and it chooses whether to use one.";
     case WARNING_CODE.toolsWithheldByRoute:
-      return "This connection can't take these tools as they are written, so the turn ran without them.";
+      return warning.autoApi === undefined
+        ? "This connection can't take these tools as they are written, so the turn runs without them."
+        : `This connection's Protocol can't take these tools as they are written, so the turn runs without them. Auto would send them with ${CHAT_API_LABELS[warning.autoApi]}.`;
     case WARNING_CODE.carryReasoningDowngraded:
       return "This connection can't protect a reply from an earlier edit, so the model keeps its thinking only within a reply's tool calls.";
     case WARNING_CODE.rowReattachSkipped:
@@ -402,7 +404,10 @@ export function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning, rea
       };
     case WARNING_CODE.toolsWithheldByRoute:
       return {
-        description: "This connection can't take these tools as they are written, for example more strict tools than it allows, so the turn ran without them.",
+        description:
+          warning.autoApi === undefined
+            ? "This connection can't take these tools as they are written, for example more strict tools than it allows, so the turn ran without them."
+            : `This connection's Protocol can't take these tools as they are written, so the turn ran without them. Auto would send them with ${CHAT_API_LABELS[warning.autoApi]}.`,
         title: "The tools weren't sent",
       };
     case WARNING_CODE.carryReasoningDowngraded:

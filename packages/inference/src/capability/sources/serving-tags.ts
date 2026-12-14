@@ -2,12 +2,15 @@
 // router's law doc. A `same-model` tag routes or bills the base model, so a model-table id row matches it with the tag
 // removed. An `overlay` tag serves the base model with a stated change, applied after the curated rows. Any other tag,
 // whether listed `unknown` or not listed at all, keeps the whole id: no table id row reaches it, and the fold warns.
-// A router this table does not name has no tags: a `:` there is part of the model name (an Ollama size tag).
+// A router this table does not name has no tags: a `:` there is part of the model name (an Ollama size tag). A tag that
+// carries a parameter (`reasoning-effort/high`, `thinking:8192`) is classed by its head, the text up to and including
+// its parameter separator, and the parameter decides what it states.
 
 import type { BuiltinProviderId, CapabilityOverride, CapabilityOverrideInput, ProviderId } from "@orb/contracts/inference";
 import {
   CUSTOM_OPENAI_PROVIDER_ID,
   capabilityOverrideSchema,
+  effortLevelSchema,
   LITEROUTER_PROVIDER_ID,
   modelIdSchema,
   NANOGPT_PROVIDER_ID,
@@ -63,6 +66,43 @@ const OPENROUTER_OWN_ROW: ServingTag = {
 const LITEROUTER_NATIVE: ServingTag = { kind: "same-model", cite: `${LITEROUTER_VARIANTS}: the native window, billed differently` };
 const NANOGPT_ROUTING: ServingTag = { kind: "same-model", cite: `${NANOGPT_SUFFIXES}: provider routing preference` };
 const NANOGPT_UNSTATED: ServingTag = { kind: "unknown", cite: `${NANOGPT_SUFFIXES}: changes the turn in a way no capability fact states` };
+const NANOGPT_ONLINE: ServingTag = { kind: "same-model", cite: `${NANOGPT_SUFFIXES}: web search, billed per search` };
+const NANOGPT_THINKING: ServingTag = {
+  kind: "overlay",
+  row: {
+    generation: { reasoning: { enabled: true, defaultEnabled: true } },
+    evidence: { dated: "2026-12-13", cite: "docs/law/nanogpt-api-surface.md, reasoning: a `:thinking` id reasons without being asked" },
+  },
+};
+const NANOGPT_EFFORT_CITE = `${NANOGPT_SUFFIXES}: \`:reasoning-effort/<level>\` sets the default effort; body settings win`;
+
+// The default a `:reasoning-effort/<level>` tag states: `none` turns reasoning off by default, and a level the effort
+// vocabulary does not name states nothing.
+function nanoGptEffort(level: string): ServingTag | undefined {
+  if (level === "none") {
+    return { kind: "overlay", row: { generation: { reasoning: { defaultEnabled: false } }, evidence: { dated: "2026-12-14", cite: NANOGPT_EFFORT_CITE } } };
+  }
+  const effort = effortLevelSchema.safeParse(level);
+  return effort.success
+    ? { kind: "overlay", row: { generation: { reasoning: { defaultEffort: effort.data } }, evidence: { dated: "2026-12-14", cite: NANOGPT_EFFORT_CITE } } }
+    : undefined;
+}
+
+// A tag head and what its parameter states. The law lists no provider names, so a `:<provider>` tag stays unknown: no
+// head here can tell a provider from any other word.
+interface ParameterisedTag {
+  readonly head: string;
+  readonly read: (parameter: string) => ServingTag | undefined;
+}
+const WHOLE_NUMBER = /^\d+$/u;
+
+const NANOGPT_PARAMETERISED: readonly ParameterisedTag[] = [
+  { head: "reasoning-effort/", read: nanoGptEffort },
+  // `:thinking:<budget>` names the same thinking id as `:thinking`; the budget is no capability fact.
+  { head: "thinking:", read: (budget) => (WHOLE_NUMBER.test(budget) ? NANOGPT_THINKING : undefined) },
+  { head: "online/", read: () => NANOGPT_ONLINE },
+  { head: "memory-", read: () => NANOGPT_UNSTATED },
+];
 
 function liteRouterBudget(window: number): ServingTag {
   return {
@@ -112,14 +152,8 @@ const SERVING_TAGS = {
         NANOGPT_ROUTING,
       ]),
     ),
-    online: { kind: "same-model", cite: `${NANOGPT_SUFFIXES}: web search, billed per search` },
-    thinking: {
-      kind: "overlay",
-      row: {
-        generation: { reasoning: { enabled: true, defaultEnabled: true } },
-        evidence: { dated: "2026-12-13", cite: "docs/law/nanogpt-api-surface.md, reasoning: a `:thinking` id reasons without being asked" },
-      },
-    },
+    online: NANOGPT_ONLINE,
+    thinking: NANOGPT_THINKING,
     memory: NANOGPT_UNSTATED,
     redaction: NANOGPT_UNSTATED,
     "reasoning-exclude": NANOGPT_UNSTATED,
@@ -134,6 +168,33 @@ const OVERLAYS: Readonly<Record<string, CapabilityOverride>> = Object.fromEntrie
     ),
   ),
 );
+
+// The routers whose tags may carry a parameter.
+const PARAMETERISED = {
+  google: null,
+  anthropic: null,
+  "claude-sub": null,
+  "claude-api": null,
+  [OPENAI_PROVIDER_ID]: null,
+  deepseek: null,
+  [VLLM_PROVIDER_ID]: null,
+  "lm-studio": null,
+  ollama: null,
+  "llama-cpp": null,
+  koboldcpp: null,
+  [CUSTOM_OPENAI_PROVIDER_ID]: null,
+  "local-light": null,
+  [OPENROUTER_PROVIDER_ID]: null,
+  [LITEROUTER_PROVIDER_ID]: null,
+  [NANOGPT_PROVIDER_ID]: NANOGPT_PARAMETERISED,
+} satisfies Readonly<Record<BuiltinProviderId, readonly ParameterisedTag[] | null>>;
+
+// What a tag with a parameter states on `provider`: the entry its head names, read with the parameter that follows it.
+function parameterisedTag(provider: ProviderId, tag: string): ServingTag | undefined {
+  const heads: readonly ParameterisedTag[] | null | undefined = readOwnKey(PARAMETERISED, provider);
+  const entry = heads?.find(({ head }) => tag.startsWith(head) && tag.length > head.length);
+  return entry?.read(tag.slice(entry.head.length));
+}
 
 /** A model key served under a router's tag: the base model's key, the tag, and what the router's table says the tag
  *  does, `undefined` for a tag it does not name. */
@@ -151,7 +212,7 @@ export function servingOf(key: ModelId, provider: ProviderId): Serving | undefin
     return undefined;
   }
   const tag = key.slice(at + TAG_SEPARATOR.length).toLowerCase();
-  return { base: modelIdSchema.parse(key.slice(0, at)), tag, kind: readOwnKey(tags, tag)?.kind };
+  return { base: modelIdSchema.parse(key.slice(0, at)), tag, kind: (readOwnKey(tags, tag) ?? parameterisedTag(provider, tag))?.kind };
 }
 
 /** The base model's key a table id row reads for `serving`: only a tag that serves the base model reaches it. */
@@ -159,11 +220,20 @@ export function servedBase(serving: Serving | undefined): ModelId | undefined {
   return serving?.kind === "same-model" || serving?.kind === "overlay" ? serving.base : undefined;
 }
 
+// The row a parameterised overlay tag states, parsed through the row schema as a static one is at load.
+function parameterisedOverlay(provider: ProviderId, tag: string): CapabilityOverride | undefined {
+  const entry = parameterisedTag(provider, tag);
+  return entry?.kind === "overlay" ? capabilityOverrideSchema.parse(entry.row) : undefined;
+}
+
 /** The row an overlay tag states over `base`, the base model's matched rows, or none. A window the overlay states never
  *  exceeds the window those rows state: a budget variant serves at most the model's native window. */
 export function overlayRows(key: ModelId, provider: ProviderId, base: readonly CapabilityOverride[]): readonly CapabilityOverride[] {
   const serving = servingOf(key, provider);
-  const row = serving?.kind === "overlay" ? readOwnKey(OVERLAYS, `${provider}${TAG_SEPARATOR}${serving.tag}`) : undefined;
+  const row =
+    serving?.kind === "overlay"
+      ? (readOwnKey(OVERLAYS, `${provider}${TAG_SEPARATOR}${serving.tag}`) ?? parameterisedOverlay(provider, serving.tag))
+      : undefined;
   if (row === undefined) {
     return [];
   }

@@ -91,6 +91,25 @@ test("a class selector no product string writes is reported; a sealed, dependenc
   expect(report.buckets["css-class-owner-css-only"]).toEqual([`${SHEET}:.shell-grid`]);
 });
 
+// The dependency read ends only once every unwritten name is spelled: each of two packages spells one name, so a read
+// that stops a name early leaves the second package's name reported.
+test("each name some dependency spells is kept, however many dependency files spell them", TIMEOUT, async ({ plantedTree }) => {
+  const libs = (packages: readonly string[]): Record<string, string> =>
+    Object.fromEntries(
+      packages.flatMap((name) => [
+        [`packages/a/node_modules/${name}-lib/package.json`, JSON.stringify({ name: `${name}-lib`, main: "index.js" })],
+        [`packages/a/node_modules/${name}-lib/index.js`, `export const skin = "${name}-skin";`],
+      ]),
+    );
+  const sheet = { [SHEET]: ".first-skin { color: red; } .second-skin { color: red; }" };
+  const both = await dom(plantedTree, { ...sheet, ...libs(["first", "second"]) });
+  expect(both.buckets["css-class-unwritten"]).toEqual([]);
+  expect(both.counts.dependencyFiles).toBe(2);
+  // the control: with the second package gone, its name is reported
+  const one = await dom(plantedTree, { ...sheet, ...libs(["first"]) });
+  expect(one.buckets["css-class-unwritten"]).toEqual([`${SHEET}:.second-skin`]);
+});
+
 test("an attribute selector is written through a constant, an import, a table, a list, a template head and a parameter", TIMEOUT, async ({ plantedTree }) => {
   const report = await dom(plantedTree, {
     [SHEET]: [
@@ -1028,5 +1047,58 @@ test("a partial answer whose cut context closed is walked afresh, in either bran
   const first = await dom(plantedTree, { [`${GRAPH_SOURCE}/shared.tsx`]: shared(`on ? x : ${template}`) });
   const second = await dom(plantedTree, { [`${GRAPH_SOURCE}/shared.tsx`]: shared(`on ? ${template} : x`) });
   expect(first.buckets["dom-value-unread"]).toEqual(second.buckets["dom-value-unread"]);
-  expect(second.buckets["dom-value-unread"]).toEqual([`data-testid=kay ${GRAPH_SOURCE}/shared.tsx:6`, `data-testid=seed ${GRAPH_SOURCE}/shared.tsx:6`]);
+  // `b` holds `seed` and, through `g(k, on)`, `kay`: the template writes both spelled out
+  expect(second.buckets["dom-value-unread"]).toEqual([
+    `data-testid=kay ${GRAPH_SOURCE}/shared.tsx:6`,
+    `data-testid=kay-s ${GRAPH_SOURCE}/shared.tsx:6`,
+    `data-testid=seed ${GRAPH_SOURCE}/shared.tsx:6`,
+    `data-testid=seed-s ${GRAPH_SOURCE}/shared.tsx:6`,
+  ]);
+});
+
+// A tree whose sheet, class templates, attribute writes and open selector reads each hold `n` names: every sheet name
+// is checked against the open heads, every written name against the read heads.
+function headTree(n: number): Record<string, string> {
+  const at = Array.from({ length: n }, (_, index) => String(index));
+  return {
+    [SHEET]: at.map((index) => `.k${index}-on {} [data-h${index}-on] {}`).join("\n"),
+    [`${GRAPH_SOURCE}/heads.tsx`]: [
+      'import type { El } from "./el.ts";',
+      "declare const v: string;",
+      `export const Heads = (): unknown => <div>${at.map((index) => `<i className={\`k${index}-\${v}\`} />`).join("")}</div>;`,
+      "export function paint(el: El): void {",
+      ...at.map((index) => `  el.setAttribute(\`data-h${index}-\${v}\`, "");\n  el.setAttribute("data-w${index}", "");`),
+      ...at.map((index) => `  el.querySelector(\`[data-w${index}-\${v}\`);`),
+      "}",
+    ].join("\n"),
+  };
+}
+
+// Count each `String.prototype.startsWith` call while `run` runs: the pass's head match is a prefix test, so a scan of
+// every head per name shows as a count that grows with the square of the names.
+async function prefixTests(run: () => Promise<unknown>): Promise<number> {
+  const original = String.prototype.startsWith;
+  let calls = 0;
+  Reflect.set(String.prototype, "startsWith", function (this: string, ...args: Parameters<typeof original>): boolean {
+    calls += 1;
+    return Reflect.apply(original, this, args);
+  });
+  try {
+    await run();
+  } finally {
+    Reflect.set(String.prototype, "startsWith", original);
+  }
+  return calls;
+}
+
+test("matching names to open heads grows linearly with the names", { timeout: 300_000 }, async ({ plantedTree }) => {
+  const costs: number[] = [];
+  for (const size of [40, 80, 160]) {
+    costs.push(await prefixTests(() => dom(plantedTree, headTree(size))));
+  }
+  const [small = 0, middle = 0, large = 0] = costs;
+  // the control: the work grows at all, so the counter counts the pass
+  expect(middle).toBeGreaterThan(small);
+  // a doubled list doubles a linear count's step; a quadratic one's step grows four times
+  expect(large - middle).toBeLessThanOrEqual(2.6 * (middle - small));
 });

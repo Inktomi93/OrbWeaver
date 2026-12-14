@@ -99,6 +99,10 @@ async function directListedIds(root: Awaited<ReturnType<typeof createRuntimeRoot
   return models;
 }
 
+function missingRoute(): never {
+  throw new Error("the connection folded no such route");
+}
+
 async function directOf(root: Awaited<ReturnType<typeof createRuntimeRoot>>, model: string): Promise<GenerationCapability> {
   const [direct] = (await routesOf(root, ANTHROPIC, model)).values();
   if (direct === undefined) {
@@ -146,6 +150,18 @@ test("a Claude point release no table names offers no sampler on any Messages ro
     direct: SAMPLED,
     routed: SAMPLED,
   });
+});
+
+test("a Claude point release no table names takes no sampler OpenRouter's list advertises for it, on any route", async () => {
+  // OpenRouter's rows list every sampler it relays, for the unlisted id and for a model the table names.
+  await using root = await anthropicListedRoot(["anthropic/claude-opus-5.6", "anthropic/claude-opus-4.6"]);
+  const unknown = await routesOf(root, OPENROUTER, "anthropic/claude-opus-5.6");
+  expect(unknown.size).toBe(3);
+  for (const [api, generation] of unknown) {
+    expect({ api, taken: takenOf(generation) }).toEqual({ api, taken: [] });
+  }
+  // The control: the list's samplers reach a model the table says takes them.
+  expect(takenOf((await routesOf(root, OPENROUTER, "anthropic/claude-opus-4.6")).get("chat-completions") ?? missingRoute())).toContain("temperature");
 });
 
 test("GPT-5, which refuses every sampler at every effort, takes none on any OpenRouter route either", async () => {

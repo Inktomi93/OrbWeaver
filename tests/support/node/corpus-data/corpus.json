@@ -8108,7 +8108,7 @@
                 "apis": ["anthropic-messages"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
                 "path": "/api",
-                "features": { "upstreamRouting": "openrouter-provider", "contextCompression": true }
+                "features": { "upstreamRouting": "openrouter-provider", "samplerCarriage": "options-with-top-k-without-penalties", "contextCompression": true }
               }
             ]
           },
@@ -8475,7 +8475,8 @@
                   "nativeChat": "ollama",
                   "samplerKeys": { "repetitionPenalty": "repeat_penalty" },
                   "thinkingOff": "reasoning_effort",
-                  "parallelToolControl": "none"
+                  "parallelToolControl": "none",
+                  "toolChoiceForms": []
                 }
               },
               {
@@ -8483,7 +8484,7 @@
                 "dialect": "openai-compatible",
                 "apis": ["responses"],
                 "serves": ["chat", "summarize", "structured", "buddy"],
-                "features": { "structuredMode": "gbnf", "thinkingOff": "reasoning_effort", "parallelToolControl": "none" }
+                "features": { "structuredMode": "gbnf", "thinkingOff": "reasoning_effort", "parallelToolControl": "none", "toolChoiceForms": [] }
               },
               {
                 "wire": "anthropic-messages",

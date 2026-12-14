@@ -332,13 +332,18 @@ function ownHome(type: ContractsType): Placement {
 const domainOfPort = (file: string): string => file.slice(PORTS_ROOT.length).replace(NEEDS_SUFFIX, "").replace(USE_SUFFIX, "");
 const rankOf = (file: string): DomainRank | null => domainRank(domainOfPort(file));
 
-// DOMAIN_TIERS order: the lower tier and band first, an unplaced domain last.
-function byRank(a: { readonly row: string; readonly to: string }, b: { readonly row: string; readonly to: string }): number {
-  const [left, right] = [rankOf(a.to), rankOf(b.to)];
-  if (left === null || right === null) {
-    return Number(left === null) - Number(right === null) || a.row.localeCompare(b.row);
-  }
-  return left.tierIndex - right.tierIndex || left.band - right.band || a.to.localeCompare(b.to) || a.row.localeCompare(b.row);
+// DOMAIN_TIERS order: the lower tier and band first, an unplaced domain last. Each move's rank is read once, before the
+// sort compares it.
+function byRank(moves: readonly { readonly row: string; readonly to: string }[]): readonly { readonly row: string; readonly to: string }[] {
+  const ranked = moves.map((move) => ({ move, rank: rankOf(move.to) }));
+  return ranked
+    .toSorted(({ move: a, rank: left }, { move: b, rank: right }) => {
+      if (left === null || right === null) {
+        return Number(left === null) - Number(right === null) || a.row.localeCompare(b.row);
+      }
+      return left.tierIndex - right.tierIndex || left.band - right.band || a.to.localeCompare(b.to) || a.row.localeCompare(b.row);
+    })
+    .map(({ move }) => move);
 }
 
 /** Place every server-to-server contracts type in the ports tier, from the compose edges that carry it. `leaving` holds
@@ -378,5 +383,5 @@ export function portsPass(allTypes: readonly ContractsType[], edges: readonly Co
       ...placed.getOrInsertComputed(type.row, () => lastPlacement(type, placed, leaving)),
     }),
   );
-  return { rows, plan: { moves: rows.flatMap(({ row, to }) => (to === null ? [] : [{ row, to }])).toSorted(byRank) } };
+  return { rows, plan: { moves: byRank(rows.flatMap(({ row, to }) => (to === null ? [] : [{ row, to }]))) } };
 }

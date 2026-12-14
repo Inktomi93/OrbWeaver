@@ -1,6 +1,7 @@
 // The dependency-cruiser rules generated from DOMAIN_TIERS judge each planted ports-tier import: a use port only of a
 // lower rank or the importer's own folder, an implement port at any rank, sub-path rows by their own rank, and every
-// unplaced domain folder refused by the placement rule.
+// unplaced domain folder refused by the placement rule. Each ports file is a module of its own, so a domain enters it
+// without crossing into another module's internals.
 // @subject tooling/src/floor/shared-facts/domain-tiers.ts
 import { expect, test } from "@orb/testkit/tooling";
 import dependencyCruiser from "../../.dependency-cruiser.ts";
@@ -47,4 +48,23 @@ test("the domain tier rules judge each ports import by the importer's row", asyn
   expect(CASES.map(({ name, entry }) => ({ name, refused: judged.has(entry) }))).toEqual(CASES.map(({ name, refused }) => ({ name, refused })));
   const unplacedFrom = violations.filter(({ rule }) => rule === DOMAIN_PLACEMENT_RULE).map(({ from }) => from);
   expect([...new Set(unplacedFrom)]).toEqual([unplaced]);
+});
+
+const SUBPATH_RULE = "package-subpath-crossing";
+
+// `ports/` groups one module per file (module-shapes.ts `GROUPING_DIRS`): a domain imports a use port and a need by
+// `#src/`, as the codemods spell it, and a file below a ports folder is that folder's internals.
+test("a domain imports a ports file directly, a use port and a need alike, and never a file below one", async ({ plantedTree }) => {
+  const entry = `${DOMAIN}/rpg/verbs/probe.ts`;
+  const ports = { use: "chat.ts", need: "rpg.needs.ts", nested: "chat/inner.ts" };
+  const root = await plantedTree({
+    ...Object.fromEntries(Object.values(ports).map((port) => [`packages/server/src/ports/${port}`, "export type Op = () => void;\n"])),
+    "packages/server/package.json": JSON.stringify({ name: "@orb/server", type: "module", imports: { "#*": "./src/*/index.ts", "#src/*": "./src/*" } }),
+    [entry]: Object.entries(ports)
+      .map(([as, port]) => `import type { Op as ${as} } from "#src/ports/${port}";\nexport type Uses${as} = ${as};\n`)
+      .join(""),
+  });
+  const violations = await cruiseRules(root, [entry], [SUBPATH_RULE]);
+  expect(unresolvable(violations)).toEqual([]);
+  expect(violations.filter(({ rule }) => rule === SUBPATH_RULE).map(({ to }) => to)).toEqual([`packages/server/src/ports/${ports.nested}`]);
 });

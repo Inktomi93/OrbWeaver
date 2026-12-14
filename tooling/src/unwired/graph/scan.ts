@@ -644,11 +644,17 @@ function viewOf(analysis: Analysis, members: JudgedMembers, scope: WalkScope): {
   };
 }
 
-const scanOf = (root: string, { graph, carried, time, world }: SessionWork, rulings: MemberRulings, scope: WalkScope): GraphScan => {
+// The member scan over `scope`, judged by `rulings`; its literal search reads `plugins`, a run's one plugin read, else
+// its own.
+const scanOf = (
+  root: string,
+  { graph, carried, time, world }: SessionWork,
+  { rulings, scope, plugins }: { readonly rulings: MemberRulings; readonly scope: WalkScope; readonly plugins?: () => PluginSources },
+): GraphScan => {
   const whole = time("analyse", () => analyse(graph, carried));
   const { analysis, members } = viewOf(
     whole,
-    time("analyse", () => judgeMembers({ root, graph, analysis: whole, world: world(), scope }, rulings)),
+    time("analyse", () => judgeMembers({ root, graph, analysis: whole, world: world(), scope, ...(plugins === undefined ? {} : { plugins }) }, rulings)),
     scope,
   );
   return {
@@ -788,13 +794,18 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
   },
 };
 
-// The session's work with the member scan made on first ask and kept, judged over `scope`.
-const lensWork = (root: string, work: SessionWork, rulings: MemberRulings, scope: WalkScope): GraphLensWork => {
+// The session's work with the member scan made on first ask and kept, judged over `scope`, its literal search reading
+// the lens context's one plugin read.
+const lensWork = (
+  root: string,
+  work: SessionWork,
+  judging: { readonly rulings: MemberRulings; readonly scope: WalkScope; readonly plugins: () => PluginSources },
+): GraphLensWork => {
   let scanned: GraphScan | null = null;
   return {
     ...work,
     scanned: (): GraphScan => {
-      scanned ??= scanOf(root, work, rulings, scope);
+      scanned ??= scanOf(root, work, judging);
       return scanned;
     },
   };
@@ -810,7 +821,10 @@ function lensSession<L extends LensName>(name: L, ask: LensAsk, options: GraphOp
     );
   }
   return session(ask.root, ask.log, { options, ...lens.sites, walks: lens.walks ?? [] }, (work) =>
-    work.scan(name, async () => await lens.compute(lensWork(ask.root, work, { ledger: ask.ledger }, options.files), context)),
+    work.scan(
+      name,
+      async () => await lens.compute(lensWork(ask.root, work, { rulings: { ledger: ask.ledger }, scope: options.files, plugins: context.plugins }), context),
+    ),
   );
 }
 
@@ -862,7 +876,7 @@ export function allGraph(ask: LensAsk, names: readonly LensName[], options: Pick
     return worldSession(ask.root, ask.log, { profile: options.profile, walks }, (work) => lensesOver(asked, work, null, context));
   }
   return session(ask.root, ask.log, { options: { ...FRESH_BUILD, profile: options.profile }, ...sitesOf(lenses), walks }, (work) =>
-    lensesOver(asked, work, lensWork(ask.root, work, { ledger: ask.ledger }, null), context),
+    lensesOver(asked, work, lensWork(ask.root, work, { rulings: { ledger: ask.ledger }, scope: null, plugins: context.plugins }), context),
   );
 }
 
@@ -897,7 +911,7 @@ export function scanGraph(
   options: GraphOptions = FRESH_BUILD,
   rulings: MemberRulings = NO_RULINGS,
 ): Promise<WithSession<GraphScan>> {
-  return session(root, log, { options, ...MEMBER_SITES }, (work) => scanOf(root, work, rulings, options.files));
+  return session(root, log, { options, ...MEMBER_SITES }, (work) => scanOf(root, work, { rulings, scope: options.files }));
 }
 
 /** Build and analyse the graph, then check an even sample of one member bucket against find-references. */
@@ -909,7 +923,7 @@ export function verifyGraph(
 ): Promise<WithSession<{ readonly scan: GraphScan; readonly verification: GraphVerification }>> {
   const { bucket, sample } = check;
   return session(root, log, { options, ...MEMBER_SITES }, (work) => {
-    const scan = scanOf(root, work, NO_RULINGS, options.files);
+    const scan = scanOf(root, work, { rulings: NO_RULINGS, scope: options.files });
     const findings = scan.analysis[bucket];
     const chains = tracing(options, "verify-chain") !== undefined;
     const entries = work.time("verify", () => verifyFindings(work.world(), evenSample(findings, sample), chains));
