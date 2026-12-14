@@ -20,7 +20,7 @@ import { createRosterPresetService } from "#domain/roster-preset";
 import type { AuditWiring } from "#foundation/observability";
 import type { EmitUserEvent } from "#src/ports/character.needs.ts";
 import type { Can } from "#src/ports/guards.ts";
-import { minter } from "./minter.ts";
+import { minter } from "../contract/minter.ts";
 
 interface RosterPresetComposeInput {
   readonly idSource: IdSource;

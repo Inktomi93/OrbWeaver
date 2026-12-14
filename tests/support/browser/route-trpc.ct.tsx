@@ -44,6 +44,17 @@ test("a complete ordinary fixture serves its canonical wire response without fai
   await expect(page.getByRole("heading", { name: HEADING, exact: true })).toBeVisible();
 });
 
+test("an unbatched POST with no body records no input, and one whose JSON body is null records null", async ({ page }) => {
+  await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: `<h1>${HEADING}</h1>` }));
+  await page.goto(ORIGIN);
+  const recorder = await routeTrpc(page, { health: { ok: true } });
+  await page.evaluate(async () => {
+    await fetch("/api/trpc/health", { method: "POST" });
+    await fetch("/api/trpc/health", { method: "POST", body: "null", headers: { "content-type": "application/json" } });
+  });
+  expect(recorder.inputs("health")).toEqual([undefined, null]);
+});
+
 test("an explicitly ended subscription receives a terminal response without fabricated events", async ({ page }) => {
   await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: `<h1>${HEADING}</h1>` }));
   await page.goto(ORIGIN);

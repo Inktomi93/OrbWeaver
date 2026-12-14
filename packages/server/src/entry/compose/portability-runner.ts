@@ -70,9 +70,9 @@ import type {
   PlanPresetScripts,
 } from "#src/ports/regex.ts";
 import type { LiveBuses } from "#transport/trpc";
+import { minter } from "../contract/minter.ts";
 import { runProfileDirImport } from "../import/index.ts";
 import { createChatOwnerReads } from "./chat-owner-reads.ts";
-import { minter } from "./minter.ts";
 import type { PortabilityDeps } from "./portability.ts";
 import { buildPortabilityRegistry } from "./portability.ts";
 

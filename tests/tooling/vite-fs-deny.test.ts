@@ -51,7 +51,7 @@ describe("the dev server's /@fs/ deny list", () => {
   test.each([
     // THE ANCHORING CONTROL. `packages/client/src/data/` is a real, load-bearing source directory; an
     // unanchored `data` glob would deny it and the dev server would stop serving its own source.
-    ["packages/client/src/data/bus/room-registry.ts", "the client's data tier — an unanchored data glob would kill this"],
+    ["packages/client/src/data/stream/room-registry.ts", "the client's data tier — an unanchored data glob would kill this"],
     ["packages/client/src/main.tsx", "the app entry"],
     // The workspace-source reach that forces `allow` to be the whole root in the first place.
     ["packages/ui/src/primitives/input/input.tsx", "a sibling package's source, served through /@fs/"],

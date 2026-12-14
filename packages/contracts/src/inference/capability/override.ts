@@ -16,6 +16,7 @@ import type { ChatApi } from "../apis.ts";
 import { chatApiSchema } from "../apis.ts";
 import { apiFeaturesSchema, declaredPathSchema, endpointFeaturesSchema, NATIVE_CHAT_APIS, SAMPLER_ENVELOPES, serverFeaturesSchema } from "../features.ts";
 import { modelKindSchema } from "../kinds.ts";
+import { modelIdSchema } from "../model-schema.ts";
 import type { ProviderId } from "../provider-id.ts";
 import { PROVIDER_ORIGINS, providerIdSchema } from "../provider-id.ts";
 import type { ConnectionRoute, Dialect, ProviderDef } from "../provider-schema.ts";
@@ -67,7 +68,7 @@ export function matchesModelAlone(match: CapabilityOverride["match"]): boolean {
 const capabilityMatchSchema = z.union(
   [
     z.object({ ...matchRouteFields, model: z.string().min(1), ids: z.never().optional() }).strip(),
-    z.object({ ...matchRouteFields, model: z.never().optional(), ids: z.array(z.string().min(1)).min(1) }).strip(),
+    z.object({ ...matchRouteFields, model: z.never().optional(), ids: z.array(modelIdSchema).min(1) }).strip(),
   ],
   { error: "a match names `model` (a regex) or `ids`, not both" },
 );

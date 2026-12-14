@@ -42,27 +42,22 @@
 
 import { resolve } from "node:path";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
-import type { AuthModeSource, GlobalAction, Principal } from "@orb/contracts/identity";
+import type { GlobalAction, Principal } from "@orb/contracts/identity";
 import { AUTH_MODE_KEY } from "@orb/contracts/identity";
 import type { BindingActor } from "@orb/contracts/inference";
 import { BUDDY_TASK } from "@orb/contracts/inference";
-import type { PortabilityRegistry } from "@orb/contracts/portability";
 import { CATALOG_SETTINGS_PREFIX, mintBackgroundEntryId } from "@orb/contracts/settings";
 import { resolveUploadCaps } from "@orb/contracts/uploads";
-import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
-import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { readSeedWordList, SEED_MANIFEST } from "@orb/default-content";
-import type { InferenceDeps, InferenceRuntime, OwnSpanAttrs, RoleClientsWithSignal, WireCaptureControl } from "@orb/inference";
+import type { InferenceDeps, InferenceRuntime, OwnSpanAttrs, RoleClientsWithSignal } from "@orb/inference";
 import { claudeRuntimeScopeOf, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
-import type { AdmittedFunder, AssetId, IdSource, UserId } from "@orb/kit/ids";
+import type { AdmittedFunder, AssetId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
-import type { RandomSource } from "@orb/kit/macro";
-import type { Clock, TimerScheduler } from "@orb/kit/time";
+import type { TimerScheduler } from "@orb/kit/time";
 import { packShowcaseBundle, readShowcaseManifest, readShowcaseSource, SHOWCASE_PLUGIN_SLUGS } from "@orb/showcase-plugins";
 import type { WorkbenchMounts } from "@orb/workbench";
 import { createEnabledUserIds } from "#domain/admin";
-import type { AssetsService } from "#domain/assets";
 import {
   createAssetEmbeddingReads,
   createImportAvatarStore,
@@ -70,7 +65,7 @@ import {
   createStoreGeneratedImage,
   createStoreInlineReplyImage,
 } from "#domain/assets";
-import type { AutomationOps, AutomationService } from "#domain/automation";
+import type { AutomationOps } from "#domain/automation";
 import { createAutomationTeachingContributions, createRuleOwnedBy, startAutomationWatcher } from "#domain/automation";
 import {
   createBuddyBackup,
@@ -83,7 +78,7 @@ import {
   recordBuddyTrace,
 } from "#domain/buddy";
 import { createCharacterImportOps, createFindSeedCharacter } from "#domain/character";
-import type { ChatAssemblyContext, MemoryRecallRecorder, SignupInviteOps } from "#domain/chat";
+import type { ChatAssemblyContext } from "#domain/chat";
 import {
   createChatBus,
   createChatPublication,
@@ -105,19 +100,15 @@ import {
   createOwnedCredentialProvider,
   createProviderKeysHeld,
 } from "#domain/credentials";
-import type { DatabankIngest } from "#domain/databank";
 import { createGatherDatabankForTurn } from "#domain/databank";
-import type { EmbeddingReindexTriggers, EmbeddingsIndexer, EmbeddingsService } from "#domain/embeddings";
+import type { EmbeddingsService } from "#domain/embeddings";
 import { createRecordUsage, createResolveEmbeddingConnection, createVectorSweepOps } from "#domain/embeddings";
-import type { ExportService } from "#domain/export";
 import { createExportService } from "#domain/export";
 import { can, canAgent, createGuardsService, isAdmin, isOwner, requireAdmin, requireOwner } from "#domain/guards";
 import { createImageryPortability, createImageryTeachingContributions } from "#domain/imagery";
-import type { ExportCurrentCard } from "#domain/import";
 import { buildImportContext, cardPngIdentity, createInstallerCharacterImport, serializeImportCard } from "#domain/import";
 import { createRecordAndPublishNotification } from "#domain/notifications";
 import { createSeedPersonaWithCompletion } from "#domain/persona";
-import type { DistributedPluginApplier, ExamplePluginSeeder } from "#domain/plugin";
 import {
   createDistributedPluginApplier,
   createPluginGrantTasksOf,
@@ -135,12 +126,10 @@ import {
 } from "#domain/preset";
 import { createResolveStructuredBinding } from "#domain/refinery";
 import { createSeedRosterPreset } from "#domain/roster-preset";
-import type { RpgAssemblyContext, RpgTraceRecorder } from "#domain/rpg";
 import { createExportRpgGame, createRpgEventBus, createRpgTraceRecorder } from "#domain/rpg";
 import { createFieldIndexCache, withRetrievalDegrade } from "#domain/search";
-import type { SessionsContext, SessionsRolePolicy, SessionsService } from "#domain/sessions";
 import { createResolveUserEnabled, createSessionsRolePolicy, createSessionsService } from "#domain/sessions";
-import type { DefaultBackgroundSeeder, SettingsAssemblyContext, SettingsServiceDeps, UserContentSeeder } from "#domain/settings";
+import type { SettingsAssemblyContext, SettingsServiceDeps } from "#domain/settings";
 import {
   createEffectiveConfigCache,
   createJoinerSettingsStatement,
@@ -151,7 +140,6 @@ import {
   createSettingsService,
   recordSeededItemKeys,
 } from "#domain/settings";
-import type { CertificateController, RelayController, ShareFacts, ShareGraphOptions } from "#domain/share";
 import { createEnableShareSeating, createShareService } from "#domain/share";
 import { createSpendBatchWiring, createSpendLedgerBackup, createSpendRollupWiring } from "#domain/spend";
 import { createRebuildStatsFromCanon } from "#domain/stats";
@@ -160,13 +148,12 @@ import { createImportedCardTag, createReadAttachedEntity, createTagService } fro
 import { createToolUseService, createToolUseTeachingContributions } from "#domain/tool-use";
 import type { WordListsAssemblyContext } from "#domain/word-lists";
 import { createWordListsService } from "#domain/word-lists";
-import type { WorkloadContributions, WorkloadProgressBus } from "#domain/workloads";
+import type { WorkloadContributions } from "#domain/workloads";
 import { createWorkloadProgressBus } from "#domain/workloads";
 import { createAttachOwnedBooksByName, createImportStandaloneLorebooks, createLoadHostChatBookEntries } from "#domain/world-info";
 import { APP_NAME, APP_URL } from "#foundation/config";
-import type { Env } from "#foundation/env/record";
 import { allowedHostsInput, installKind, publicAddresses } from "#foundation/env/record";
-import type { AuditWiring, Logger, ObservabilityRings, SpanAttrs, WireCaptureSpill } from "#foundation/observability";
+import type { SpanAttrs, WireCaptureSpill } from "#foundation/observability";
 import {
   addSpanEvent,
   buddyTurnOutcome,
@@ -181,30 +168,28 @@ import {
   span,
 } from "#foundation/observability";
 import { versionIdentity } from "#foundation/version";
-import type { AuthConfig, ForwardJwtVerifier } from "#infra/auth";
 import { createForwardJwtVerifier, createOperatorKeys, createPasswordHasher, subjectIssuerOf } from "#infra/auth";
-import type { SecretBox } from "#infra/crypto";
 import { createSecretBox } from "#infra/crypto";
 import { createExtractText, EXTRACTOR_VERSIONS } from "#infra/extraction";
 import { createImageAdapter } from "#infra/image";
 import { createVideoPreparer } from "#infra/media";
-import type { ScopedEgress, ScopedEgressOptions } from "#infra/network";
+import type { ScopedEgress } from "#infra/network";
 import { createScopedEgress } from "#infra/network";
 import { createCas, createEnvFileEditor, createUserRuntimeDirs, createVariantCache } from "#infra/storage";
 import type { BackgroundWork } from "#infra/tasks";
 import { createBackgroundWork } from "#infra/tasks";
 import { createScopedTimers } from "#infra/timers";
 import type { ServerRestartPort } from "#src/ports/admin.needs.ts";
-import type { ImportCardScripts } from "#src/ports/regex.ts";
 import type { ServiceJobs } from "#transport/jobs";
-import type { ContextForRequest, LiveBuses, Services, SocketRegistry } from "#transport/trpc";
+import type { ContextForRequest, Services } from "#transport/trpc";
 import { createContext, createLiveBuses, createPresenceRegistry, createSocketRegistry } from "#transport/trpc";
 import { createBoxOwnerRead, createHostPrincipalResolver, createMultiHumanCapability } from "../auth/index.ts";
 import { createMemoryModelWarmup, createSearchModelReadiness, createSearchModelWarmup } from "../boot/local-light-prefetch.ts";
 import { createExamplePluginSeeder } from "../boot/seed-example-plugins.ts";
 import { createLocalLightUserSeed } from "../boot/seed-local-light.ts";
 import { createUserContentSeeder } from "../boot/seed-user-content.ts";
-import type { CardFrameDeps } from "../http/index.ts";
+import { minter } from "../contract/minter.ts";
+import type { ServicesDeps, ServicesResult, ShareComposeDeps } from "../contract/services.ts";
 import { createRateLimitGate } from "../rate-limit-gate.ts";
 import { buildAdmin } from "./admin.ts";
 import { buildAssets } from "./assets.ts";
@@ -218,12 +203,9 @@ import type { ChatComposeResult } from "./chat.ts";
 import { buildChatService, createSignupMinterCheck } from "./chat.ts";
 import { createExportCurrentCard, createExportCurrentChats, createOwnedChatTitle } from "./current-export.ts";
 import { buildDatabank } from "./databank.ts";
-import type { EffectiveConfigWiring } from "./effective-config.ts";
 import { createEffectiveConfigWiring } from "./effective-config.ts";
 import { createDomainEventBus } from "./event-bus.ts";
 import { buildImagery } from "./imagery.ts";
-import { minter } from "./minter.ts";
-import type { PortabilityRunnerComposeResult } from "./portability-runner.ts";
 import { buildPortabilityRunner } from "./portability-runner.ts";
 import { buildRefinery } from "./refinery.ts";
 import { buildRegex } from "./regex.ts";
@@ -233,122 +215,10 @@ import { buildRpg } from "./rpg.ts";
 import type { SearchDiscoveryComposeResult } from "./search-discovery.ts";
 import { buildSearchDiscovery } from "./search-discovery.ts";
 import { buildServiceJobs } from "./service-jobs.ts";
-import type { SessionsCrypto } from "./sessions-crypto.ts";
 import { chatTurnEnds } from "./turn-ends.ts";
 import { createUpstreamProbes } from "./update-check.ts";
 import { buildWorkloadContributions } from "./workload-contributions.ts";
 import { buildWorldInfo } from "./world-info.ts";
-
-/** The runtime seams a composition root MAY override — the SDK `query` test seam, the D8 session store, a
- *  prebuilt local-light model cache and a wire-capture sink. Everything else the runtime needs is wired HERE
- *  from the domains; nothing about a provider, an engine or a posture is a boot dep any more (§4, F1/F2).
- *
- *  The provider TRANSPORT is not one of them: `InferenceDeps.sdkFetch` is always this graph's
- *  `egress.configuredEndpointFetch`, over the required `ServicesDeps.networkExecution.fetch`. `buildBackends`
- *  resolves it ONCE, synchronously, inside `createInferenceRuntime`, so a `vi.spyOn(globalThis, "fetch")`
- *  installed after `createServices` has returned can never reach it; a test root scripts that fetch instead. */
-type InferenceSeams = Partial<Pick<InferenceDeps, "agentSdk" | "localLight" | "captureWire" | "span">>;
-
-/**
- * What boot supplies to stand up the whole service graph. The env→config→runtime facts (the private-endpoint
- * allowlist, the agent-sdk fan-out cap, the local-light cache dir) are read from the resolved effective
- * config + the `env` record inside `createServices`, never passed in one by one.
- */
-export interface ServicesDeps {
-  /** This root's logger (`createProcessSeams` builds it from the record's `LOG_LEVEL`; a test root builds its own).
-   *  Every line this graph writes outside a request goes through it, and the settings cache rebinds its level. */
-  readonly logger: Logger;
-  /** This root's log and request rings (`createProcessSeams` builds them and feeds `logger` into the log ring; a test root
-   *  builds its own). The bug-report read serves them. */
-  readonly rings: ObservabilityRings;
-  /** This root's one audit wiring (`createAuditWiring` over its db, id source and logger, built beside the boot owner
-   *  so the boot sessions write through it too). Every audit writer this graph builds uses it, so its failure window
-   *  counts the whole root. */
-  readonly audit: AuditWiring;
-  /** The parsed env record (`createProcessSeams` reads the process's; a test root parses its own). Every knob this
-   *  graph reads comes from here, so a root that sets a key in its record turns the same production read. */
-  readonly env: Env;
-  /** The agent-sdk child-env baseline, the process environment's present variables (`createProcessSeams`). */
-  readonly hostEnvAllowlist: InferenceDeps["env"]["hostEnvAllowlist"];
-  /** The environment every inheriting child takes: tar, ffmpeg, git and the in-process Workers (`createProcessSeams`). */
-  readonly childProcessEnv: InferenceDeps["env"]["childProcessEnv"];
-  /** Where this process's `AUTH_MODE` came from (`createProcessSeams`); the share panel names it. */
-  readonly authModeSource: AuthModeSource;
-  /** Whether this process's environment sets `AUTH_FALLBACK=owner` beyond the launcher's fill (`createProcessSeams`); the
-   *  sign-in switch refuses it. */
-  readonly ownerFallbackExported: boolean;
-  /** The `.env` file the owner's in-app sign-in switch rewrites (`createProcessSeams`: the one this process loaded). */
-  readonly envFilePath: string;
-  readonly pluginExecution?: AutomationPluginComposeDeps["pluginExecution"];
-  /** Reads a shipped showcase bundle's bytes for the example-plugin seeder; absent ⇒ the `@orb/showcase-plugins` pack.
-   *  A test root withholds a bundle here to reach the seeder's missing-bundle retry. */
-  readonly showcaseBundles?: typeof packShowcaseBundle;
-  /** Versions laid over the shipped per-format extractor versions; the one merged table is both stamped onto documents
-   *  and compared by the databank banner and re-extract sweep. A test root raises one format's version here to reach
-   *  a sweep over documents an older extractor of that format stamped. */
-  readonly extractorVersions?: Partial<ExtractorVersions>;
-  /** The fetch and resolver every egress this graph builds uses (`systemFetch` and `systemResolver` from `createProcessSeams`). */
-  readonly networkExecution: Pick<ScopedEgressOptions, "fetch" | "resolver">;
-  /** The physical dial every egress this graph builds uses (`systemConnector` from `createProcessSeams`). */
-  readonly buildConnector: ScopedEgressOptions["buildConnector"];
-  /** The plugin broker's connect-deadline clock (`performance.now` from `createProcessSeams`). */
-  readonly monotonicNow: AutomationPluginComposeDeps["monotonicNow"];
-  /** The process seams are required so a forgotten one fails to compile instead of reaching the real process;
-   *  `createProcessSeams` (`./process-seams.ts`) is their one real source. */
-  readonly timers: TimerScheduler;
-  readonly userRuntimeDir?: string;
-  readonly authConfig?: Pick<AuthConfig, "mode">;
-  readonly rolePolicy?: SessionsRolePolicy;
-  readonly random: RandomSource;
-  readonly randomInt: RpgAssemblyContext["randomInt"];
-  readonly idSource: IdSource;
-  readonly newOpaqueId: IdSource["uuid"];
-  /** This root's identity, minted once from its id source; the live transport publishes it so a client sees a restart. */
-  readonly serverInstanceId: string;
-  readonly db: DatabaseHandle;
-  /** The buddy database (D363), opened and migrated beside the main one by its physical owner. */
-  readonly buddyDb: BuddyDatabaseHandle;
-  readonly now: Clock;
-  /** The boot-time owner id. `undefined` in OIDC mode when no owner row exists yet (the first
-   *  owner-policy OIDC login will create it). When absent, role-client binding is deferred and every
-   *  provider call fails closed until the owner provisions. */
-  readonly ownerId: UserId | undefined;
-  readonly secretBoxKey: Buffer | null;
-  readonly casDir: string;
-  readonly variantDir: string;
-  /** The staging root the upload route stages a zip under; absent ⇒ `DEFAULT_IMPORT_STAGING_DIR`
-   *  (the same default the route resolves). */
-  readonly importStagingDir?: string;
-  /** Where an import writes its report; absent ⇒ the env data layout's `reports` slot. A test root passes its own
-   *  directory so a report never lands in the checkout. */
-  readonly importReportsDir?: string;
-  /** The ST profile-directory snapshot `import-st`'s `importAll` reads; absent ⇒ repo-root `.st-data`. */
-  readonly stProfileDir?: string;
-  readonly sessionSecret: string | null;
-  /** The sessions service's hasher and id-token cipher; the same instance the root's boot-owner step received. */
-  readonly sessionsCrypto: SessionsCrypto;
-  readonly providerSeams?: InferenceSeams;
-  /** This replica's stable lock-holder tag — must match the boot reclaim's match key. */
-  readonly holder?: string;
-  /** Where both wire-capture arms spill; absent ⇒ the record's data layout `wireCapture` slot. A test root passes its
-   *  own directory so a capture never lands in the checkout. */
-  readonly wireCaptureDir?: string;
-  /** The process restart `admin.restart` drives (`entry/lifecycle.ts` builds it; a test passes an unsupervised one). */
-  readonly serverRestart: ServerRestartPort;
-  /** The share relay `share.*` drives (`entry/lifecycle.ts` builds it; a test passes {@link NO_SHARE_RELAY}). */
-  readonly share: ShareComposeDeps;
-}
-
-/** The lifecycle-owned half of the share service: the one relay controller, the one IP certificate controller, this
- *  machine's setup address, and the app listener's port and reach. */
-export interface ShareComposeDeps {
-  readonly relay: RelayController;
-  readonly certificate: CertificateController;
-  readonly localSetupUrl: ShareFacts["localSetupUrl"];
-  readonly appPort: ShareGraphOptions["appPort"];
-  /** True when the app listener admits connections from beyond loopback (`BindPosture.publicBind`). */
-  readonly publicBind: boolean;
-}
 
 /** The share deps for a composition that runs no relay and no https listener (a seed script, a test graph): both read
  *  `off`, a stop has nothing to end, and a start that passes the preconditions throws rather than pretend one started. */
@@ -380,100 +250,6 @@ export const UNSUPERVISED_RESTART: ServerRestartPort = {
     throw new Error("compose: nothing supervises this process, so nothing may restart it");
   },
 };
-
-/** What the composition root hands back: the transport `Services` bundle + the boot handles the lifecycle
- *  supervises/probes/wires. */
-export interface ServicesResult extends AsyncDisposable {
-  readonly startJobs: ServiceJobs["start"];
-  readonly workloadEvents: WorkloadProgressBus;
-  readonly liveBuses: LiveBuses;
-  /** Hears each turn that ends in any room, completed or aborted, as the room's id and nothing else: the card-frame
-   *  store drops that room's forming frames (D354). The firehose stays here; no member's content leaves it (D162). */
-  readonly onChatTurnEnded: CardFrameDeps["onTurnEnded"];
-  readonly egress: ScopedEgress;
-  /** Absent without `FORWARD_AUTH_JWKS`: no operator keys means the signed path refuses every JWT. */
-  readonly forwardJwtVerifier: ForwardJwtVerifier | undefined;
-  readonly services: Services;
-  /** The tRPC context over this graph's handles; the HTTP mount and any in-process caller bind their request facts to it. */
-  readonly trpcContext: ContextForRequest;
-  readonly multiHumanCapable: ReturnType<typeof createMultiHumanCapability>;
-  readonly settleBackground: BackgroundWork["settle"];
-  readonly supervise: BackgroundWork["supervise"];
-  /** The root's opaque nonce, for the supervised work the HTTP app starts on this graph. */
-  readonly newOpaqueId: IdSource["uuid"];
-  /** The automation service (D46) — surfaced top-level so A5's watcher/dispatch subsystem subscribes to the
-   *  buses through it (`createAutomationWatcherEnv` reads this handle). Also on the transport `Services` bundle
-   *  (the `automation` router — the §A8 rule/budget/fire lifecycle surface). */
-  readonly automation: AutomationService;
-  /** The multiplexed-socket cells (SSE-1) — one per tab; composed here so its reap clock is the injected one. */
-  readonly sockets: SocketRegistry;
-  readonly sessions: SessionsService;
-  readonly embeddings: EmbeddingsService;
-  readonly indexer: EmbeddingsIndexer;
-  readonly assets: AssetsService;
-  readonly exportService: ExportService;
-  readonly portability: PortabilityRegistry;
-  readonly settleImportMemory: PortabilityRunnerComposeResult["settleImportMemory"];
-  readonly importWorldInfo: ImportWorldInfoPort;
-  /** The card regex-script lift, for the HTTP card door (the same op every other import door threads). */
-  readonly importCardScripts: ImportCardScripts;
-  /** The import lookup's current-card step, for the HTTP card doors (the same op every other import door threads). */
-  readonly exportCurrentCard: ExportCurrentCard;
-  /** The kind-keyed workload contribution registry (the retired runner-env's replacement) — the worker
-   *  driver dispatches through it. */
-  readonly workloadContributions: WorkloadContributions;
-  /** The databank ingest subsystem — surfaced so the seed script can run ONE document's ingest inline
-   *  (the same op the `databank-ingest` contribution drives off the queue). */
-  readonly databankIngest: DatabankIngest;
-  /** The ONE inference runtime (§3.3) — surfaced for the boot's local-light prefetch plan and the composed-real
-   *  int tests; every domain reaches it through its own injected ops, never this handle. */
-  readonly runtime: InferenceRuntime;
-  /** The root's suppressed audit failures, for its `/api/_debug/db/stats` read. */
-  readonly auditFailures: AuditWiring["failures"];
-  /** The root's inheriting-child environment, for the bug report's `git` child on the HTTP edge. */
-  readonly childProcessEnv: ServicesDeps["childProcessEnv"];
-  readonly effectiveConfig: EffectiveConfigWiring;
-  readonly secretBox: SecretBox;
-  /** The user seed (D263): walks the manifest for an account and seeds what its seed ledger lacks. Drives
-   *  `characterSeeder` and `personaSeeder`; the boot owner step and the first-authed-request hook share it. */
-  readonly contentSeeder: UserContentSeeder;
-  /** The per-user SCENE-PLATE seeder (`domain/settings`) — boot + the first-authed-request hook run it. */
-  readonly backgroundSeeder: DefaultBackgroundSeeder;
-  /** Mirrors `characterSeeder`, for the two SHOWCASE PLUGIN examples. Independent of the three above (it
-   *  attaches to nothing), and it seeds the rows INSTALLED-BUT-UNGRANTED — the user's first act is consent. */
-  readonly examplePluginSeeder: ExamplePluginSeeder;
-  /** The SERVER-WIDE published plugin set applied to a user (D147 clause (d)) — the new-user half of the admin
-   *  fan-out, driven by the same first-authed-request hook and latched per user. Distinct from
-   *  `examplePluginSeeder`: that ships with the build, this is whatever THIS deployment's admin published. */
-  readonly distributedPluginApplier: DistributedPluginApplier;
-  /** The rpg flight recorder's READ half, or `undefined` when tracing is off. `lifecycle.ts` hands it
-   *  to `createApp`, which registers `/api/_debug/rpg/traces` only when it is present (the route's own
-   *  `rpgTrace === undefined ⇒ not registered` contract, `foundation/observability/debug/routes.ts`). */
-  readonly rpgTrace: RpgTraceRecorder | undefined;
-  /** Whether THIS compose actually wired the provider wire-capture request sink (`WIRE_CAPTURE` in
-   *  the record). `lifecycle.ts` hands it to `createApp`, which publishes it on
-   *  `/api/_debug/wire/captures` as `enabled` so a reader can tell an off recorder from a quiet one. Surfaced
-   *  because the decision lives HERE, so no downstream reader re-reads the knob. */
-  readonly wireCaptureOn: boolean;
-  /** The scoped capture's control when `WIRE_CAPTURE=scoped`, which the `/api/_debug/wire/capture` routes arm and
-   *  disarm; `undefined` for the whole-server switch and for no capture. */
-  readonly wireCaptureScope: WireCaptureControl | undefined;
-  /** D259 — chat's signup-invite ops, for the local signup route. */
-  readonly signupInvites: SignupInviteOps;
-  /** The per-user local-light seed, surfaced for the signup route (it runs after the signup commit). */
-  readonly seedUserConnections: SessionsContext["seedUserConnections"];
-  /** The embed-space sweep started detached (`search-discovery.ts`), for a boot seed that must not wait on them. */
-  readonly detachEmbedReindex: EmbeddingReindexTriggers["detachEmbedReindex"];
-  /** Boot's re-index of every owner whose stored generation went stale without a user action, detached. */
-  readonly detachStaleSpaceReindex: () => void;
-  /** The memory-recall flight recorder's READ half. Always present (the recorder is unconditional);
-   *  `lifecycle.ts` hands it to `createApp`, which registers `/api/_debug/memory/recalls` over it. */
-  readonly recallRecorder: MemoryRecallRecorder;
-  /** The REAL chat-side rpg-facing ops (getMembership/postNarratorMessage/setRpgPointer/resolveRpgRoster) —
-   *  the deps `buildRpg` closes over. Surfaced so the composed-real extraction test builds its own `buildRpg`
-   *  over the SAME real chat wiring with only the executor/connection faked (never a live model). */
-  readonly chatRpgOps: ChatComposeResult["rpgChatOps"];
-}
 
 function pluginExecutionInputs(deps: ServicesDeps): Pick<AutomationPluginComposeDeps, "pluginExecution"> {
   return deps.pluginExecution === undefined ? {} : { pluginExecution: deps.pluginExecution };

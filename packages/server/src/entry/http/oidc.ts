@@ -18,7 +18,7 @@ import {
 import { createBackgroundWork } from "#infra/tasks";
 
 import { startOidcGcScheduler } from "#transport/jobs";
-import type { ServicesDeps, ServicesResult } from "../compose/services.ts";
+import type { ServicesDeps, ServicesResult } from "../contract/services.ts";
 import type { OidcRoutesDeps } from "./index.ts";
 
 type ConfiguredOidcDeps = Pick<ServicesDeps, "db" | "now" | "logger" | "rings"> & {

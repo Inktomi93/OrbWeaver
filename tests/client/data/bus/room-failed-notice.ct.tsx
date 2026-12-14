@@ -6,7 +6,7 @@
 import type { StreamErrorCode } from "@orb/contracts/stream";
 import { routeOrbSocket, routeTrpc, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { roomForbiddenNotice, roomNotFoundNotice, roomRateLimitedNotice, roomUnavailableNotice } from "#client/data/bus/room-failure-notice.ts";
+import { roomForbiddenNotice, roomNotFoundNotice, roomRateLimitedNotice, roomUnavailableNotice } from "#client/data/stream/room-failure-notice.ts";
 import type { RoomFailedStory } from "./_room-failed-stories.tsx";
 
 const SERVER_SENTENCE = "The server's own sentence for this room.";

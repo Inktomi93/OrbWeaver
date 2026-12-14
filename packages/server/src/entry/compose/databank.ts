@@ -23,7 +23,7 @@ import type { WorkloadService } from "#domain/workloads";
 import type { AuditWiring, Logger } from "#foundation/observability";
 import type { ScopedEgress } from "#infra/network";
 import type { LiveBuses } from "#transport/trpc";
-import { minter } from "./minter.ts";
+import { minter } from "../contract/minter.ts";
 import {
   createDeleteReachCapture,
   createEmitRoomDatabankChanged,

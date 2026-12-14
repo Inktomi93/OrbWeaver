@@ -24,9 +24,15 @@ const TABLE = "packages/inference/src/capability/sources/models";
 // The ids as production types them: a vetted id, a row query's lookup text, a table key, and fact tables beside them.
 const HEADER = `import type { ModelId } from "@orb/kit/ids";
 import type { RowQuery } from "#src/contract/capability.ts";
+import type { CapabilityOverride } from "@orb/contracts/inference";
+import type { CompiledRow } from "#src/contract/capability.ts";
 import type { AnthropicModelKey } from "../models/anthropic.ts";
+import type { overlayRows } from "../serving-tags.ts";
 export declare const model: ModelId;
 export declare const row: RowQuery;
+export declare const override: CapabilityOverride;
+export declare const compiled: CompiledRow;
+export declare const overlayKey: Parameters<typeof overlayRows>[0];
 export declare const maybe: RowQuery | undefined;
 export declare const key: AnthropicModelKey;
 export declare const ids: readonly ModelId[];
@@ -65,6 +71,11 @@ const BRANCHES = {
   "a table key": 'export const takes = key === "claude-instant-1.2";',
   "a callback over ids": 'export const takes = ids.some((id: string) => id === "gpt-5");',
   "a constant's text": 'const GPT_5 = "gpt-5";\nexport const takes = model === GPT_5;',
+  "a row's id list": 'export const takes = override.match?.ids?.some((id) => id === "gpt-5");',
+  "a row's first id": 'export const takes = override.match?.ids?.[0] === "gpt-5";',
+  "a compiled row's folded keys":
+    'export function takes(): boolean { for (const key of compiled.ids ?? []) { if (key === "gpt-5") { return true; } } return false; }',
+  "an overlay's model key": 'export const takes = overlayKey.startsWith("gpt-5");',
 } as const;
 
 // A table predicate reads a fact field, a row's match pattern is text the row compiler reads, and a field name or a

@@ -11,7 +11,7 @@
 // in each; this module is why they are not the same CODE written more than once. It is pure and
 // React-free so a non-hook module can reach it without importing a hook module.
 //
-// NOT EVERY module-level map wants this. `bus/room-registry.ts`'s `liveEdgesByRoom` is deliberately unbounded
+// NOT EVERY module-level map wants this. `stream/room-registry.ts`'s `liveEdgesByRoom` is deliberately unbounded
 // and deliberately never pruned (its own comment states the ruling): its entries are the answer to "may this
 // room's cache predate now", which stays true for the whole page load, so an eviction there would silently
 // suppress a heal rather than save memory worth saving.

@@ -19,7 +19,7 @@ import type { ReactElement } from "react";
 import { useDeferredValue } from "react";
 import { QueryBoundary } from "#components";
 import type { Trpc } from "#data";
-import { useSuspenseQuery, useTRPC } from "#data";
+import { chatCapabilityOptions, useSuspenseQuery, useTRPC } from "#data";
 import { CHAT_ROLE_TARGET, effectiveTarget, SWITCHER_ROLES, targetFromValue, targetValue } from "#src/features/preset/lib/capability-target.ts";
 import { chatReadOf } from "#src/features/preset/lib/chat-capability.ts";
 import { mirostatSkipped, unsentKnobLabels } from "#src/features/preset/lib/effective-knobs.ts";
@@ -43,7 +43,7 @@ export function CapabilityPanel({ presetId }: CapabilityPanelProps): ReactElemen
   const chatRowIds = chatRows?.map((row) => row.id);
   const { target, removed } = effectiveTarget(picked, chatRowIds);
   const described = effectiveTarget(useDeferredValue(picked), chatRowIds).target;
-  const inView = useQuery(trpc.connection.resolveChatCapability.queryOptions({ target })).data;
+  const inView = useQuery(chatCapabilityOptions(trpc, { target })).data;
 
   return (
     <>
@@ -89,7 +89,7 @@ export function CapabilityPanel({ presetId }: CapabilityPanelProps): ReactElemen
 /** The profile and the capability card for one target: the resolve, the funnel against it, and the preset's own window. */
 function DescribedProfile({ presetId, target }: { readonly presetId: PresetId; readonly target: CapabilityTarget }): ReactElement {
   const trpc = useTRPC();
-  const { data: capability } = useSuspenseQuery(trpc.connection.resolveChatCapability.queryOptions({ target }));
+  const { data: capability } = useSuspenseQuery(chatCapabilityOptions(trpc, { target }));
   const { data: effective } = useSuspenseQuery(trpc.preset.resolveEffective.queryOptions({ id: presetId, target }));
   const { data: preset } = useSuspenseQuery(trpc.preset.get.queryOptions({ id: presetId }));
   const read = chatReadOf(capability);

@@ -58,7 +58,7 @@ import type { EmitDomainEvent } from "#src/ports/assets.ts";
 import type { MaterializeBackgroundOp } from "#src/ports/settings.needs.ts";
 import type { NewBackgroundEntryId } from "#src/ports/settings.ts";
 import type { LiveBuses } from "#transport/trpc";
-import { minter } from "./minter.ts";
+import { minter } from "../contract/minter.ts";
 import { createSeedAvatarOps } from "./seed-avatar-ops.ts";
 
 /** What the character/gallery seam needs from the composition root. `getPreset`/`getPersona` are the request-time

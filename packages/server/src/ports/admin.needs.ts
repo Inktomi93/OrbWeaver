@@ -1,4 +1,4 @@
-// @orb/contracts/admin — the global-role guard shapes the guards domain implements and sibling domains receive as
+// The global-role guard shapes the guards domain implements and sibling domains receive as
 // injected ops. Authorization is per-call on the Principal handed in: the guard never re-queries identity or caches a
 // decision onto it.
 

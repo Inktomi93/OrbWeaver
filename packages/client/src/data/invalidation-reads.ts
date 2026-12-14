@@ -6,7 +6,7 @@ import { ROOM_ENTITY_KINDS } from "@orb/contracts/chat";
 import type { RpgBusEvent } from "@orb/contracts/rpg";
 import type { ChatId } from "@orb/kit/ids";
 import type { InvalidateQueryFilters } from "@tanstack/react-query";
-import { roomRegistry } from "./bus/room-registry.ts";
+import { roomRegistry } from "./stream/room-registry.ts";
 import type { Trpc } from "./trpc.ts";
 
 /** What a corpus recompute (`corpusRecomputed`) moves. It replaces the source rows Explore retains, so a restored
@@ -122,7 +122,7 @@ export function runtimeVariablesRead(trpc: Trpc): readonly InvalidateQueryFilter
  * Could this tab have MISSED a write to `chatId`'s room since its reads were filled? The room registry keeps
  * the ledger (`liveEpoch`): `1` means the room is on its first live edge of this page load, so the reads that
  * mounted with it ARE the fresh state and there is nothing for an attach-time heal to close (BOOT-4X, stated
- * at room granularity in `bus/room-registry.ts`); `≥2` means it has been dark since — a reconnect, a re-open
+ * at room granularity in `stream/room-registry.ts`); `≥2` means it has been dark since — a reconnect, a re-open
  * after a chat switch, or a shed — so a write that landed elsewhere in the meantime is unseen here.
  *
  * `0` (this room never attached in this page) answers HEAL, deliberately: the only callers that can see it

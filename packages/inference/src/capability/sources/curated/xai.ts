@@ -1,4 +1,4 @@
-// Curated capability rows — xai. Re-parsed at load through `capabilityOverrideSchema`, the schema plugin and admin rows use.
+// Curated capability rows — xai. Re-parsed at load through `capabilityOverrideSchema`, the schema the curated and measured row modules and the serving-tag overlays parse through.
 // File order is composition order: a later row refines an earlier one.
 
 import { XAI_SPELLING, xaiIds } from "../models/xai.ts";

@@ -16,7 +16,7 @@ import { createLoadPersonaAvatars } from "#domain/persona";
 import type { ImageAdapter } from "#infra/image";
 import type { Cas, VariantCache } from "#infra/storage";
 import type { MaterializeBackgroundOp } from "#src/ports/settings.needs.ts";
-import { minter } from "./minter.ts";
+import { minter } from "../contract/minter.ts";
 
 export interface AssetsComposeDeps {
   readonly db: DatabaseHandle;
