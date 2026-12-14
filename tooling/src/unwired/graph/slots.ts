@@ -237,7 +237,7 @@ function* computedKeyProperties(state: GraphState, computed: readonly ComputedKe
   return computed.flatMap(({ literal, property, at, value, schema }, x) => (names[x] ?? []).map((name) => ({ literal, property, at, value, schema, name })));
 }
 
-// Whether a resolved signature's declaration is tailwind-variants' own (variants.ts `variantsDeclarations`).
+// Whether a resolved signature's declaration is tailwind-variants' own (variants.ts `variantsDeclarationsOf`).
 function* variantsDeclaration(state: GraphState, signature: Signature | undefined): APIRequestGenerator<boolean> {
   return signature?.declaration === undefined ? false : yield* fromPackageOf(state.world, [signature.declaration], VARIANTS_PACKAGE);
 }

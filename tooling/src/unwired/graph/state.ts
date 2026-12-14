@@ -679,6 +679,15 @@ export class GraphState implements GraphFacts {
     }
   }
 
+  /** {@link GraphState.roleWhole} inside a request generator; the sync form keeps its own body for the why recorder,
+   *  as {@link GraphState.roleNamed} does. */
+  *roleWholeOf(wholes: readonly { readonly type: Type; readonly at: number }[], role: Role, file: string): APIRequestGenerator<void> {
+    const members = yield* this.memberDeclarationsOf(wholes.map(({ type }) => type));
+    for (const [y, { at }] of wholes.entries()) {
+      this.roleAll(members[y] ?? [], role, file, at);
+    }
+  }
+
   /** Whether the build keeps every role site of `key`: a declaration under a site prefix, or a production member when
    *  the session keeps member sites. */
   keepsSites(key: DeclKey): boolean {

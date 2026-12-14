@@ -165,7 +165,8 @@ function definitionOf(
 const TABLES = new WeakMap<NativeWorld, readonly SchemaTable[]>();
 
 // The tables are asked through yield, so a row tie first needed mid-walk asks within its own round.
-function* schemaTablesOf(world: NativeWorld): APIRequestGenerator<readonly SchemaTable[]> {
+/** {@link schemaTables} inside a request generator. */
+export function* schemaTablesOf(world: NativeWorld): APIRequestGenerator<readonly SchemaTable[]> {
   const known = TABLES.get(world);
   if (known !== undefined) {
     return known;

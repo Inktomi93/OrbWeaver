@@ -21,7 +21,7 @@
 //   over the argument's list elements (`T extends readonly { b }[]`), or in a conditional nested in a branch.
 // - A value a call's type argument is inferred from (`split(rows)` for `split<Room extends Candidate>(items: Room[])`)
 //   fills the constraint as a flow too: the body reads the value through the constraint's members, so those reads
-//   carry to the value's (inferredPairs). A generic hand-off flows our constraint into the callee's the same way. Only a
+//   carry to the value's (`inferredPairsOf`). A generic hand-off flows our constraint into the callee's the same way. Only a
 //   generic the tree declares takes the flow.
 // - A generic type spelled with one of our type parameters (`Registry<Def>`) holds that parameter's constraint to its
 //   own, so a read of the parameter's member reads the declaration's constraint member of that name: a check, never a

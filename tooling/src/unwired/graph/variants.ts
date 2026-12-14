@@ -13,21 +13,22 @@
 
 import type { CallExpression, Node, ObjectLiteralExpression } from "@typescript/native/ast";
 import { isIdentifier, isObjectLiteralExpression, isPropertyAssignment, isSpreadAssignment, isVariableDeclaration, SyntaxKind } from "@typescript/native/ast";
-import type { Signature } from "@typescript/native/sync";
+import type { APIRequestGenerator, Signature } from "@typescript/native/sync";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { VARIANTS_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
-import { keyText } from "./resolve.ts";
+import { allOf, keyText } from "./resolve.ts";
 import { keyLiterals, UNNAMED } from "./sites.ts";
 import type { BuildSession, GraphState } from "./state.ts";
 
 /** Whether each resolved signature's declaration is tailwind-variants' own: a `tv()` table or a recipe it returns. */
-export const variantsDeclarations = (state: GraphState, signatures: readonly (Signature | undefined)[]): boolean[] =>
-  state.world.fromPackage(
+export function* variantsDeclarationsOf(state: GraphState, signatures: readonly (Signature | undefined)[]): APIRequestGenerator<boolean[]> {
+  return yield* state.world.fromPackageOf(
     signatures.map((signature) => (signature?.declaration === undefined ? [] : [signature.declaration])),
     VARIANTS_PACKAGE,
   );
+}
 const VARIANTS = "variants";
 const DEFAULT_VARIANTS = "defaultVariants";
 const FALSE_ARM = "false";
@@ -104,17 +105,19 @@ export class Variants {
   }
 
   /** Read the tables among a file's `tv(…)` calls, confirmed by their resolved signature. */
-  readTables(state: GraphState, calls: readonly CallExpression[], file: string): void {
+  *readTablesOf(state: GraphState, calls: readonly CallExpression[], file: string): APIRequestGenerator<() => void> {
     const { checker } = state.world;
-    const signatures = state.batch(calls.map((call) => checker.getResolvedSignature.gen(call)));
-    const tables = variantsDeclarations(state, signatures);
-    for (const [at, call] of calls.entries()) {
-      const [options] = call.arguments;
-      if (tables[at] === true && options !== undefined && isObjectLiteralExpression(options)) {
-        const { parent } = call;
-        this.#readTable(state, options, { file, table: isVariableDeclaration(parent) && isIdentifier(parent.name) ? parent.name.text : UNNAMED });
+    const signatures = yield* allOf(calls.map((call) => checker.getResolvedSignature.gen(call)));
+    const tables = yield* variantsDeclarationsOf(state, signatures);
+    return (): void => {
+      for (const [at, call] of calls.entries()) {
+        const [options] = call.arguments;
+        if (tables[at] === true && options !== undefined && isObjectLiteralExpression(options)) {
+          const { parent } = call;
+          this.#readTable(state, options, { file, table: isVariableDeclaration(parent) && isIdentifier(parent.name) ? parent.name.text : UNNAMED });
+        }
       }
-    }
+    };
   }
 
   #readTable(state: GraphState, options: ObjectLiteralExpression, { file, table }: { readonly file: string; readonly table: string }): void {

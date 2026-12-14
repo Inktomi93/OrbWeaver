@@ -234,6 +234,19 @@ export function* typesAtOf(world: NativeWorld, nodes: readonly Node[]): APIReque
   return nodes.length === 0 ? [] : yield* world.checker.getTypeAtLocation.gen(nodes);
 }
 
+/** `NativeWorld.typedAt` inside a request generator: each item with the type at the node it names. */
+export function* typedAtOf<T>(
+  world: NativeWorld,
+  items: readonly T[],
+  nodeOf: (item: T) => Node,
+): APIRequestGenerator<{ readonly item: T; readonly type: Type }[]> {
+  const types = yield* typesAtOf(world, items.map(nodeOf));
+  return items.flatMap((item, at) => {
+    const type = types[at];
+    return type === undefined ? [] : [{ item, type }];
+  });
+}
+
 /** `NativeWorld.symbolsAt` inside a request generator: each node's symbol, an import alias followed. */
 export function* symbolsAtOf(world: NativeWorld, nodes: readonly Node[]): APIRequestGenerator<(NativeSymbol | undefined)[]> {
   const found = nodes.length === 0 ? [] : yield* world.checker.getSymbolAtLocation.gen(nodes);

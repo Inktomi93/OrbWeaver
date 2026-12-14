@@ -29,7 +29,7 @@ The fields query links a hand-off through a generic constraint and a spread into
 - A schema that only validates a value production reads through another type, such as a dependency's message type or a payload handed on whole to a provider. Its keys report unreferenced.
 - A member our type adds to a library parameter's own type, such as `ProfiledOrderRequest.profile` in packages/server/src/infra/acme/issuer.ts, which acme-client posts whole at run time. The library's declaration names only its own members and no type shows the whole-value pass, so the member reports write-only.
 - A local type for a value a library reads or the platform hands in, where no assertion of the platform's global or of an outside caller's `this` names it, and no type predicate narrows a value read off a library's declaration to it. Its members report never-read or unreferenced.
-- A key written through a computed name, such as `[key]: value`, or an output schema's `z.literal` key. An input schema's is read where its parse compares it and the site takes the parse's answer (tooling/src/unwired/graph/build.ts `#literalInputKeys`). A safe parse whose answer the site discards compares it for no one.
+- A key written through a computed name, such as `[key]: value`, or an output schema's `z.literal` key. An input schema's is read where its parse compares it and the site takes the parse's answer (tooling/src/unwired/graph/build.ts `#literalInputKeysOf`). A safe parse whose answer the site discards compares it for no one.
 
 A row one of these forms reports takes the `gap` verdict in the review ledger, with the item that teaches the scan the form (see "Row keys and the review ledger").
 

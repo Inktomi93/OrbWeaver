@@ -822,9 +822,9 @@ export class FileSites {
    *  the input's cursor from `getNextPageParam` on every page, so the call writes that member though no caller names it. */
   readonly pagedQueries: { readonly input: Expression; readonly at: number }[] = [];
   /** `value satisfies T` over a binding or a literal: the value fills `T`, and a read of its members reads `T`'s. A zod
-   *  schema, a builder call, twins through build.ts `#zodTwins` instead. */
+   *  schema, a builder call, twins through build.ts `#zodTwinsOf` instead. */
   readonly checkedValues: { readonly value: Expression; readonly type: TypeNode }[] = [];
-  /** Product `x as T` and `<T>x` assertions: the operand is handed to the asserted type (flows.ts `#assertions`). */
+  /** Product `x as T` and `<T>x` assertions: the operand is handed to the asserted type (flows.ts `#assertionsOf`). */
   readonly assertions: (AsExpression | TypeAssertion)[] = [];
   /** `import(x)` or a createRequire function's call whose argument is not a literal path: a load no edge follows. */
   readonly computedLoads: CallExpression[] = [];

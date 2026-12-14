@@ -145,7 +145,7 @@ import { allOf, answer, keyText, symbolsAtOf, typesAtOf, unwrap } from "./resolv
 import type { FileSites, FlowSite, HandedWhole } from "./sites.ts";
 import { branchesOf, isDeclKey } from "./sites.ts";
 import { schemaInput } from "./slots.ts";
-import { libraryNarrowings, subtypeSupplies } from "./stand-ins.ts";
+import { libraryNarrowingsOf, subtypeSupplies } from "./stand-ins.ts";
 import type { GraphState } from "./state.ts";
 import { isPrimitive, UNCLASSIFIED } from "./state.ts";
 import type { TraceRequest } from "./values.ts";
@@ -725,10 +725,8 @@ export class Flows {
     // the request reach is read inside the batch, where no batch of its own may run
     this.#providerReach();
     state.spans.pass("flows.link", () => state.batch(walked.map(({ sites, held, flowSites }) => this.#fileOf(sites, held, flowSites))));
-    for (const { sites } of walked) {
-      state.spans.pass("flows.assertions", () => this.#assertions(sites));
-      state.spans.pass("flows.predicateStandIns", () => this.#predicateStandIns(sites));
-    }
+    state.spans.pass("flows.assertions", () => state.batch(walked.map(({ sites }) => this.#assertionsOf(sites))));
+    state.spans.pass("flows.predicateStandIns", () => state.batch(walked.map(({ sites }) => this.#predicateStandInsOf(sites))));
   }
 
   // One file's hand-offs gathered into pairs, linked in the file's own scope.
@@ -763,23 +761,26 @@ export class Flows {
   // constructions (state.ts `hostSupplied`). Only a member declared in the asserting file, or in the file of a type the
   // assertion names, is the stand-in's: a product type a stand-in's signature names from elsewhere is a value the product
   // hands the platform, judged by its own roles.
-  #assertions(sites: FileSites): void {
+  *#assertionsOf(sites: FileSites): APIRequestGenerator<void> {
     const { state } = this;
     const { assertions } = sites;
     if (assertions.length === 0) {
       return;
     }
-    const asserted = state.world.typesAt(assertions);
+    const asserted = yield* typesAtOf(state.world, assertions);
     const names = libraryNames(state.world);
     const platform = assertions.flatMap((assertion, at) => {
       const type = asserted[at];
       const supplied = isStandIn(NATIVE_CAST_SYNTAX, assertion.expression, platformOf(names));
       return type !== undefined && supplied ? [{ type, node: assertion.type, file: sites.file }] : [];
     });
-    this.#standIns(platform);
-    const operands = state.world.typesAt(assertions.map(({ expression }) => expression));
-    const libraries = state.batch(assertions.map((assertion) => assertedDestination(state.world, assertion)));
-    this.#opaqueOf(asserted);
+    yield* this.#standInsOf(platform);
+    const operands = yield* typesAtOf(
+      state.world,
+      assertions.map(({ expression }) => expression),
+    );
+    const libraries = yield* allOf(assertions.map((assertion) => assertedDestination(state.world, assertion)));
+    yield* this.#opaqueTypesOf(asserted);
     const handedOn = assertions.flatMap((assertion, at) => {
       const [type, operand] = [asserted[at], operands[at]];
       return libraries[at] === null &&
@@ -791,48 +792,54 @@ export class Flows {
         ? [{ assertion, operand }]
         : [];
     });
-    const chases = state.batch(handedOn.map(({ assertion }) => sendChase(state.world, assertion, this.#scope)));
+    const chases = yield* allOf(handedOn.map(({ assertion }) => sendChase(state.world, assertion, this.#scope)));
     this.#countStops(chases);
     for (const [at, assertion] of assertions.entries()) {
       const [library, type] = [libraries[at], asserted[at]];
       if (library !== null && library !== undefined && type !== undefined) {
-        this.escape(type, false, { file: sites.file, at: assertion.pos }, library);
+        yield* this.escapeOf(type, false, { file: sites.file, at: assertion.pos }, library);
       }
     }
     for (const [y, { assertion, operand }] of handedOn.entries()) {
       const site = { file: sites.file, at: assertion.pos };
       for (const send of this.#assertionSends(assertion, chases[y])) {
-        this.escape(operand, false, site, send);
+        yield* this.escapeOf(operand, false, site, send);
       }
-      this.#cross(() => this.deepMembers(operand, false), site, chases[y]?.crossed ?? []);
+      const crossed = chases[y]?.crossed ?? [];
+      if (crossed.length > 0) {
+        this.#crossings.push({ members: yield* this.deepMembersOf(operand, false), site, crossed });
+      }
     }
   }
 
   // Each stand-in type's members, at any depth through signatures, as the platform's or a library's: only a member
   // declared in the file that made the type a stand-in, or in the file of a type its type node names.
-  #standIns(found: readonly { readonly type: Type; readonly node: Node; readonly file: string }[]): void {
+  *#standInsOf(found: readonly { readonly type: Type; readonly node: Node; readonly file: string }[]): APIRequestGenerator<void> {
     const { state } = this;
     const named = found.map(({ node }) => typeNamesIn(node));
-    const symbols = state.batch(named.flat().map((name) => state.world.checker.getSymbolAtLocation.gen(name)));
-    const files = state.declarations(symbols).map((keys) => keys.map((key) => declKeyParts(key).file));
+    const symbols = yield* allOf(named.flat().map((name) => state.world.checker.getSymbolAtLocation.gen(name)));
+    const files = (yield* state.declarationsOf(symbols)).map((keys) => keys.map((key) => declKeyParts(key).file));
     let next = 0;
     for (const [y, { type, file }] of found.entries()) {
       const count = named[y]?.length ?? 0;
       const standIn = new Set([file, ...files.slice(next, next + count).flat()]);
       next += count;
-      state.hostSupply(this.#deepMembers(type, "signatures").filter((key) => standIn.has(declKeyParts(key).file)));
+      state.hostSupply((yield* this.#deepMembersOf(type, "signatures")).filter((key) => standIn.has(declKeyParts(key).file)));
     }
   }
 
   // A type predicate's narrowed type over a value read off a library's or the platform's declaration (stand-ins.ts
-  // `libraryNarrowings`) stands in for that object, as an asserted platform value's type does.
-  #predicateStandIns(sites: FileSites): void {
-    const narrowings = libraryNarrowings(this.#state, sites.inferredCalls);
+  // `libraryNarrowingsOf`) stands in for that object, as an asserted platform value's type does.
+  *#predicateStandInsOf(sites: FileSites): APIRequestGenerator<void> {
+    const narrowings = yield* libraryNarrowingsOf(this.#state, sites.inferredCalls);
     if (narrowings.length === 0) {
       return;
     }
-    const types = this.#state.world.typesAt(narrowings.map(({ narrowed }) => narrowed));
-    this.#standIns(
+    const types = yield* typesAtOf(
+      this.#state.world,
+      narrowings.map(({ narrowed }) => narrowed),
+    );
+    yield* this.#standInsOf(
       narrowings.flatMap(({ narrowed, file }, at) => {
         const type = types[at];
         return type === undefined ? [] : [{ type, node: narrowed, file }];
@@ -913,10 +920,6 @@ export class Flows {
     for (let level: readonly FlowPair[] = pairs.map((pair) => ({ ...pair, whole: true })); level.length > 0; ) {
       level = yield* this.#linkLevelOf(level, scope);
     }
-  }
-
-  #opaqueOf(types: readonly Type[]): void {
-    this.#state.batch([this.#opaqueTypesOf(types)]);
   }
 
   *#opaqueTypesOf(types: readonly Type[]): APIRequestGenerator<void> {

@@ -31,29 +31,16 @@ test("no lens's compiler requests grow with the tree", { timeout: 300_000 }, asy
   expect(requestsOverBound(costs, BOUNDS)).toEqual([]);
 });
 
-// The build walks every file's passes together, a round per hop of each pass's deepest chain, so a tree many walk
-// chunks wide asks no more rounds than one chunk's worth of the same files. A pass that settles one file at a time
-// grows its rounds with the files.
+// The build runs each walk pass over every file in one batch, a round per hop of the pass's deepest chain, so a tree of
+// many copies asks no more rounds than one of few. A pass that settles one file at a time grows its rounds with the files.
 const FEW = 2;
 const MANY = 40;
 
-// The rounds of each pass `chosen` keeps, over the few-copy tree and the many-copy one.
-async function roundsAtTwoSizes(
-  plantedTree: (tree: Record<string, string>) => Promise<string>,
-  scratch: string,
-  chosen: (pass: string) => boolean,
-): Promise<{ readonly few: ReadonlyMap<string, number>; readonly many: ReadonlyMap<string, number> }> {
-  const kept = (rounds: ReadonlyMap<string, number>): ReadonlyMap<string, number> => new Map([...rounds].filter(([pass]) => chosen(pass)));
-  return {
-    few: kept(await passRounds(await plantedTree(scaledLensTree(FEW)), join(scratch, "few"))),
-    many: kept(await passRounds(await plantedTree(scaledLensTree(MANY)), join(scratch, "many"))),
-  };
-}
-
-test("the name passes ask across the whole tree: their rounds do not grow with the files", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
-  const { few, many } = await roundsAtTwoSizes(plantedTree, scratch, (pass) => pass.startsWith("names."));
-  // the tree has name sites every sub-pass asks about, so a pass that asks nothing proves nothing
-  expect([...few.values()].some((rounds) => rounds > 0)).toBe(true);
+test("every walk pass asks across the whole tree: its rounds do not grow with the files", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
+  const few = await passRounds(await plantedTree(scaledLensTree(FEW)), join(scratch, "few"));
+  const many = await passRounds(await plantedTree(scaledLensTree(MANY)), join(scratch, "many"));
+  // the name and flow passes ask about every copy's sites, so a walk that asked nothing would prove nothing
+  expect([...few].filter(([pass, rounds]) => pass.startsWith("names.") && rounds > 0).length).toBeGreaterThan(0);
   expect(Object.fromEntries(many)).toStrictEqual(Object.fromEntries(few));
 });
 

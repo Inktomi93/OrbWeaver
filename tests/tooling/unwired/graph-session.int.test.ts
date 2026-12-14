@@ -201,8 +201,8 @@ test("why names an opaque slot's escape at its own line, once per member, role, 
   expect(rows).toEqual([
     ["Item.kept", "escape", `${OPAQUE}:6`, "escapeOf"],
     ["Item.kept", "read", `${OPAQUE}:8`, "#memberFlow"],
-    ["Item.kept", "read", `${OPAQUE}:10`, "#elementKeys"],
-    ["Item.kept", "key", `${OPAQUE}:11`, "#typeKeys"],
+    ["Item.kept", "read", `${OPAQUE}:10`, "#elementKeysOf"],
+    ["Item.kept", "key", `${OPAQUE}:11`, "#typeKeysOf"],
   ]);
 });
 

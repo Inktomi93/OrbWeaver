@@ -18,9 +18,11 @@ import {
   isTaggedTemplateExpression,
   isTemplateExpression,
 } from "@typescript/native/ast";
-import { drizzleDeclares, schemaTables } from "../drizzle-rows.ts";
+import type { APIRequestGenerator } from "@typescript/native/sync";
+import { drizzleDeclares, schemaTablesOf } from "../drizzle-rows.ts";
 import type { NativeWorld } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
+import { allOf } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
 
 // A file names a raw write only where its text spells one of these, so every other file skips the tree walk.
@@ -55,14 +57,14 @@ function builderName(initializer: Expression): string | null {
   }
 }
 
-function columnsBySqlName(state: GraphState): ColumnsBySqlName {
+function* columnsBySqlNameOf(state: GraphState): APIRequestGenerator<ColumnsBySqlName> {
   const { world } = state;
   const known = SQL_NAMES.get(world);
   if (known !== undefined) {
     return known;
   }
   const tables = new Map<string, Map<string, DeclKey>>();
-  for (const { definition, columns } of schemaTables(world)) {
+  for (const { definition, columns } of yield* schemaTablesOf(world)) {
     const [named] = definition.arguments;
     if (named === undefined || !isStringLiteral(named)) {
       continue;
@@ -124,7 +126,7 @@ function taggedTemplates(source: SourceFile): readonly TaggedTemplateExpression[
 }
 
 /** Record a write of every schema column a drizzle `sql` template in `file` names as written. */
-export function rawSqlWrites(state: GraphState, file: string): void {
+export function* rawSqlWritesOf(state: GraphState, file: string): APIRequestGenerator<void> {
   const source = state.world.source(file);
   if (source === undefined || !WRITE_WORDS.test(source.text)) {
     return;
@@ -133,8 +135,8 @@ export function rawSqlWrites(state: GraphState, file: string): void {
   if (writing.length === 0) {
     return;
   }
-  const drizzle = state.batch(writing.map((node) => drizzleDeclares(state.world, node.tag)));
-  const tables = columnsBySqlName(state);
+  const drizzle = yield* allOf(writing.map((node) => drizzleDeclares(state.world, node.tag)));
+  const tables = yield* columnsBySqlNameOf(state);
   for (const [at, node] of writing.entries()) {
     if (drizzle[at] !== true) {
       continue;

@@ -229,7 +229,7 @@ test("a judged row reports apart with its item, and a verdict whose item is done
 // A floor instrument is the probe code snap drives (D357: snap drives the real app, so what it reads is the product's), and
 // it calls the dev bridge through a local alias as a product reader does. The published `__orb` is read whole by its
 // publish (D360), so only `__peek`, declared and never published, shows the door: a call through our own global from
-// any tooling is a product read (tooling/src/unwired/graph/build.ts `#doorReads`), and a member nothing calls stays
+// any tooling is a product read (tooling/src/unwired/graph/build.ts `#doorReadsOf`), and a member nothing calls stays
 // unreferenced.
 const BRIDGE = "packages/a/src/bridge.ts";
 const INSTRUMENT = "tooling/src/floor/instrument/probe.ts";

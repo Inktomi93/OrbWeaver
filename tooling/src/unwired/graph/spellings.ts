@@ -23,7 +23,7 @@ import { all } from "@typescript/native/sync";
 import { SERVER_SOURCE_ROOT } from "../../floor/shared-facts/source-globs.ts";
 import { propertyNamed } from "../native.ts";
 import { KEY_TRANSPARENT } from "./library-names.ts";
-import { keyText } from "./resolve.ts";
+import { allOf, keyText, typesAtOf } from "./resolve.ts";
 import type { FileSites } from "./sites.ts";
 import { isDeclKey } from "./sites.ts";
 import type { GraphState, RegistryKind } from "./state.ts";
@@ -40,34 +40,36 @@ const TWO_STATE = 2;
 const UNNAMED_CONTEXT = "(unnamed)";
 const RECORD = "Record";
 
-/** Read one file's axis spellings and registry sites into the graph. */
-export function fileSpellings(state: GraphState, sites: FileSites): void {
-  for (const { node, members } of sites.constTuples) {
-    state.unionHomes.push({ members, where: `${sites.file}:${String(sites.lineOf(node))} ${keyText(node.name) ?? UNNAMED_CONTEXT}` });
-  }
-  for (const { node, members } of sites.stringUnions) {
-    const { parent } = node;
-    if (isTypeAliasDeclaration(parent)) {
-      state.unionHomes.push({ members, where: `${sites.file}:${String(sites.lineOf(node))} ${parent.name.text}` });
-    }
-  }
-  inlineUnions(
+const NO_WRITES = (): void => undefined;
+
+/** Read one file's axis spellings and registry sites, and hand back their writes for the caller to run in walk order. */
+export function* fileSpellingsOf(state: GraphState, sites: FileSites): APIRequestGenerator<() => void> {
+  const unions = yield* inlineUnionsOf(
     state,
     sites,
     sites.stringUnions.filter(({ node, members }) => !isTypeAliasDeclaration(node.parent) && members.length > TWO_STATE),
   );
-  if (sites.file.startsWith(ESLINT_SOURCE)) {
-    registrySites(state, sites);
-  }
+  const registry = sites.file.startsWith(ESLINT_SOURCE) ? yield* registrySitesOf(state, sites) : NO_WRITES;
+  const homes = [
+    ...sites.constTuples.map(({ node, members }) => ({
+      members,
+      where: `${sites.file}:${String(sites.lineOf(node))} ${keyText(node.name) ?? UNNAMED_CONTEXT}`,
+    })),
+    ...sites.stringUnions.flatMap(({ node, members }) => {
+      const { parent } = node;
+      return isTypeAliasDeclaration(parent) ? [{ members, where: `${sites.file}:${String(sites.lineOf(node))} ${parent.name.text}` }] : [];
+    }),
+  ];
   // a ruled op is keyed by a member, a type or a parameter that names it, so every name the server spells counts
-  if (sites.file.startsWith(SERVER_SOURCE_ROOT)) {
-    for (const { node } of sites.names) {
-      const name = keyText(node);
-      if (name !== undefined) {
-        state.serverNames.add(name);
-      }
+  const serverNames = sites.file.startsWith(SERVER_SOURCE_ROOT) ? sites.names.flatMap(({ node }) => keyText(node) ?? []) : [];
+  return (): void => {
+    state.unionHomes.push(...homes);
+    unions();
+    registry();
+    for (const name of serverNames) {
+      state.serverNames.add(name);
     }
-  }
+  };
 }
 
 // The type a `Record<K, V>` stands beside in an intersection, through parentheses and the wrappers that keep their
@@ -97,10 +99,10 @@ function siblingArguments(node: UnionTypeNode): readonly Node[] {
   return [...args.filter((argument) => argument !== node), ...(keysRecord ? recordIntersected(parent) : [])];
 }
 
-function inlineUnions(state: GraphState, sites: FileSites, unions: FileSites["stringUnions"]): void {
+function* inlineUnionsOf(state: GraphState, sites: FileSites, unions: FileSites["stringUnions"]): APIRequestGenerator<() => void> {
   const { checker } = state.world;
   const siblings = unions.map(({ node }) => siblingArguments(node));
-  const types = state.world.typesAt(siblings.flat());
+  const types = yield* typesAtOf(state.world, siblings.flat());
   const starts = siblings.map((_, x) => siblings.slice(0, x).reduce((total, list) => total + list.length, 0));
   // A sibling that has every member as a property makes the union its key list.
   function* keysOf(own: readonly (Type | undefined)[], members: readonly string[]): APIRequestGenerator<boolean> {
@@ -112,18 +114,20 @@ function inlineUnions(state: GraphState, sites: FileSites, unions: FileSites["st
     }
     return false;
   }
-  const keyLists = state.batch(unions.map(({ members }, x) => keysOf(types.slice(starts[x], (starts[x] ?? 0) + (siblings[x]?.length ?? 0)), members)));
-  for (const [x, { node, members, from }] of unions.entries()) {
-    if (keyLists[x] === true) {
-      state.count("inline unions that are key lists");
-    } else {
-      const context = isDeclKey(from) ? (state.decls.get(from)?.name ?? UNNAMED_CONTEXT) : UNNAMED_CONTEXT;
-      state.inlineUnions.push({ members, file: sites.file, line: sites.lineOf(node), context });
+  const keyLists = yield* allOf(unions.map(({ members }, x) => keysOf(types.slice(starts[x], (starts[x] ?? 0) + (siblings[x]?.length ?? 0)), members)));
+  return (): void => {
+    for (const [x, { node, members, from }] of unions.entries()) {
+      if (keyLists[x] === true) {
+        state.count("inline unions that are key lists");
+      } else {
+        const context = isDeclKey(from) ? (state.decls.get(from)?.name ?? UNNAMED_CONTEXT) : UNNAMED_CONTEXT;
+        state.inlineUnions.push({ members, file: sites.file, line: sites.lineOf(node), context });
+      }
     }
-  }
+  };
 }
 
-function registrySites(state: GraphState, sites: FileSites): void {
+function* registrySitesOf(state: GraphState, sites: FileSites): APIRequestGenerator<() => void> {
   const byLiteral = Map.groupBy(sites.literalProperties, ({ literal }) => literal);
   const asks = [...byLiteral].flatMap(([literal, properties]) =>
     REGISTRY_KINDS.flatMap((kind) => {
@@ -131,13 +135,18 @@ function registrySites(state: GraphState, sites: FileSites): void {
       return target === undefined || name === undefined ? [] : [{ kind, literal, target, name }];
     }),
   );
-  const types = state.world.typesAt(asks.flatMap(({ target, name }) => [target, name]));
-  for (const [x, { kind, literal }] of asks.entries()) {
-    const [target, name] = [types[2 * x], types[2 * x + 1]].map((type) => (type?.isStringLiteralType() === true ? type.value : null));
-    if (target === null || target === undefined || name === null || name === undefined) {
-      state.count("registry sites the checker could not read");
-      continue;
+  const types = yield* typesAtOf(
+    state.world,
+    asks.flatMap(({ target, name }) => [target, name]),
+  );
+  return (): void => {
+    for (const [x, { kind, literal }] of asks.entries()) {
+      const [target, name] = [types[2 * x], types[2 * x + 1]].map((type) => (type?.isStringLiteralType() === true ? type.value : null));
+      if (target === null || target === undefined || name === null || name === undefined) {
+        state.count("registry sites the checker could not read");
+        continue;
+      }
+      state.registrySites.push({ kind, file: sites.file, line: sites.lineOf(literal), target, name });
     }
-    state.registrySites.push({ kind, file: sites.file, line: sites.lineOf(literal), target, name });
-  }
+  };
 }
