@@ -29,6 +29,10 @@ const PLANTED_ONLY: ReadonlySet<string | undefined> = new Set([
   "tests-client-type-contracts-tier-doors",
   "tests-server-type-contracts-tier-doors",
   DOMAIN_PLACEMENT_RULE,
+  // native-domain-codecs.test.ts plants the entity folder and the misplaced codec folder these refuse.
+  "serde-spine-holds-only-lib",
+  "serde-spine-imports-only-lib",
+  "server-codec-only-in-a-domain",
 ]);
 // The server ports tier does not exist yet; native-domain-tiers.test.ts plants it to prove the tier rules judge it. Only
 // a rule's `to` side is skipped: its `from` side names the tracked domain rows.

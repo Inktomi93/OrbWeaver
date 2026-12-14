@@ -5,7 +5,7 @@
 
 import { characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import { CALENDAR_BUCKET_MS } from "@orb/kit/time";
-import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/domain/chat/codec";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";

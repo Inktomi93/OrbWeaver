@@ -3,14 +3,7 @@
 // review can never list a persona the write would reuse, nor miss one it would split.
 
 import type { PersonaCollision } from "@orb/contracts/import";
-import {
-  differingPersonaFields,
-  findDuplicatePersona,
-  findNameCollision,
-  foldPersonaName,
-  mintPersonaName,
-  personaPlacementOf,
-} from "#primitives/serde/persona";
+import { differingPersonaFields, findDuplicatePersona, findNameCollision, foldPersonaName, mintPersonaName, personaPlacementOf } from "#domain/persona/codec";
 import type { ReviewPersonaImportParams } from "../contract/params.ts";
 import type { PersonaContext, PersonaService } from "../contract/service.ts";
 import { loadOwnedPersonaCandidates } from "../persistence/queries.ts";

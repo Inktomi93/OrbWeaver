@@ -5,7 +5,7 @@
 
 import { chats, rpgGames, rpgSheets, rpgSnapshots } from "@orb/db";
 import { UnreadableJsonText } from "@orb/kit/json";
-import { parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import { parseChatBundleFile } from "@orb/server/domain/chat/codec";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { eq, sql } from "drizzle-orm";

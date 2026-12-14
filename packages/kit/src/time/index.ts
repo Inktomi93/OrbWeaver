@@ -87,7 +87,7 @@ function exactInstantMs(value: string): number | null {
  *  is `null` rather than silently CONSTRAINED to the month's last day — Temporal's default. */
 function naiveIsoMs(value: string): number | null {
   // the null is the typed "invalid or impossible reading" result; isoToMs
-  // (the sole caller) returns it as its own null, which parseStDate in serde/chat reads as an unreadable date. Ends if isoToMs stops returning it.
+  // (the sole caller) returns it as its own null, which parseStDate in domain/chat/codec reads as an unreadable date. Ends if isoToMs stops returning it.
   try {
     return Temporal.PlainDateTime.from(value, { overflow: "reject" }).toZonedDateTime("UTC").epochMilliseconds;
   } catch (error) {
@@ -103,7 +103,7 @@ function naiveIsoMs(value: string): number | null {
  *  designator or an `[IANA/Zone]` annotation or neither. The luxon parser this replaced ALSO accepted
  *  five forms that now read `null` — reduced precision (`2026`, `2026-07`), ISO week (`2026-W27-5`),
  *  ISO ordinal (`2026-185`) and end-of-day (`…T24:00:00`). Deliberate and fail-closed: the sole
- *  consumer (`server/primitives/serde/chat` parseStDate) feeds it ST timestamps containing `T`, which are
+ *  consumer (`server/domain/chat/codec` parseStDate) feeds it ST timestamps containing `T`, which are
  *  plain date-times, and every one of the five stays rejected so a re-widening is a decision
  *  (`tests/kit/time/temporal-parse.test.ts` pins each).
  *  A SPACE separator (`2026-07-03 12:00:00`) stays rejected — Temporal accepts it as an extension,
@@ -147,7 +147,7 @@ export function wallClockToMs(
   }
   const endOfDay = parts.hour === END_OF_DAY_HOUR && parts.minute === 0 && parts.second === 0;
   // the null is the typed "invalid parts or zone" result; the callers (parseAtDate and the
-  // human-date arms in serde/chat) return it into parseStDate's `??` chain, which ends in null for an unreadable date. Ends if a caller stops reading the null.
+  // human-date arms in domain/chat/codec) return it into parseStDate's `??` chain, which ends in null for an unreadable date. Ends if a caller stops reading the null.
   try {
     // `overflow:"reject"` — an impossible reading (month 13, 30 February) is null, never CONSTRAINED to
     // a nearby valid one, which is Temporal's default and would silently land a wrong instant.
@@ -169,7 +169,7 @@ export function msToWallClock(
   if (!Number.isFinite(ms)) {
     return null;
   }
-  // the null is the typed "invalid instant or zone" result; formatStDate (serde/chat) returns null for it
+  // the null is the typed "invalid instant or zone" result; formatStDate (domain/chat/codec) returns null for it
   // and importedChatTitle (import chat-input) falls back to the chat name. Ends if a caller stops reading the null.
   try {
     // Truncate toward zero before the instant: `Temporal` takes integer ms only, and truncation is

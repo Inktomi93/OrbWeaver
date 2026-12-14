@@ -6,14 +6,14 @@
 //
 // Red: a parse transform that drops a carried field (the agent part's reactions), so the value read back is no longer
 // the part the export wrote.
-// @subject packages/server/src/primitives/serde/buddy/index.ts
+// @subject packages/server/src/domain/buddy/codec/index.ts
 
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { BuiltBuddyPart } from "@orb/testkit/node/arbitraries";
 import { buddyParts, builtPartOf } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
-import { buildBuddyPart, parseBuddyPart } from "#server/primitives/serde/buddy/index.ts";
+import { buildBuddyPart, parseBuddyPart } from "#server/domain/buddy/codec/index.ts";
 
 const RESTORED_AT = FROZEN_AT_MS;
 

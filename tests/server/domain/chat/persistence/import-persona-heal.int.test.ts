@@ -7,7 +7,7 @@ import { chats, messages } from "@orb/db";
 import type { ChatId, MessageId, PersonaId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/domain/chat/codec";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
 import { plantLegacyZeroCanon, seedChatInvite } from "@orb/testkit/node/composed";

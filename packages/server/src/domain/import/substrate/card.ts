@@ -1,5 +1,5 @@
 // domain/import/substrate/card — pure bytes/string in → ParsedCard out (or null on unreadable). Composes
-// png-card-chunk (PNG tEXt/zTXt decode) + #primitives/serde/card (readCardJson, which reads every plane the card
+// png-card-chunk (PNG tEXt/zTXt decode) + #domain/character/codec (readCardJson, which reads every plane the card
 // carries through the card schema). Adds import-specific bits the serde core doesn't own: the whole-file importHash
 // (dedup oracle over raw bytes, distinct from cardContentHash), the embedded book's column narrowing, and the
 // flatten-to-create-input validation seam.
@@ -24,9 +24,9 @@ import type { AssetId, CharacterHandle, CharacterId, RegexScriptId, UserId } fro
 import { JSON_MAX_DEPTH, nestsPastJsonMaxDepth, parseJsonText } from "@orb/kit/json";
 import { readCardChunk, stripCardChunks } from "@orb/kit/png-card-chunk";
 import { z } from "zod";
+import type { CardBookRead, CardData } from "#domain/character/codec";
+import { cardImportHash, readCardJson } from "#domain/character/codec";
 import { sha256Hex } from "#primitives/content-hash";
-import type { CardBookRead, CardData } from "#primitives/serde/card";
-import { cardImportHash, readCardJson } from "#primitives/serde/card";
 import { ImportCardError } from "../contract/errors.ts";
 import type { CardIdentityHashes, CurrentCardIdentity, ExportCurrentCard, FindCharacterByHash, ImportedCharacterMatch } from "../contract/identity.ts";
 import { requestedHandle } from "./handle.ts";

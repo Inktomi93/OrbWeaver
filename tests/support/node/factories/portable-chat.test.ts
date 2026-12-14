@@ -1,5 +1,5 @@
 // @subject tests/support/node/factories/portable-chat.ts
-import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/domain/chat/codec";
 import { expect, test } from "../fixtures.ts";
 import { makePortableChat, makePortableGame, makePortableMessage, makePortableTurnSnapshot } from "./portable-chat.ts";
 

@@ -18,11 +18,8 @@ import { stableStringify } from "@orb/kit/stable-stringify";
 import { z } from "zod";
 import type { EmptyJsonHeader } from "#primitives/serde/lib";
 import { decodePortableObject, defineJsonRowsSerde, NO_JSON_HEADER, noJsonHeader } from "#primitives/serde/lib";
-import type { ParsedStTheme } from "./st.ts";
-import { stThemeFromJson } from "./st.ts";
-
-export type { ParsedStTheme } from "./st.ts";
-export { stThemeToJson } from "./st.ts";
+import type { ParsedStTheme } from "./theme-st.ts";
+import { stThemeFromJson } from "./theme-st.ts";
 
 const THEME_SCHEMA_VERSION = 1;
 

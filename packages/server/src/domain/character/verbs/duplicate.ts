@@ -12,8 +12,8 @@
 import type { DuplicateCharacterParams } from "@orb/contracts/character";
 import { deriveCharacterHandle } from "@orb/contracts/character";
 import type { CharacterHandle, CharacterId, UserId } from "@orb/kit/ids";
+import { cardContentHash } from "#domain/character/codec";
 import { getLog } from "#foundation/observability";
-import { cardContentHash } from "#primitives/serde/card";
 import { CharacterNotFoundError } from "../contract/errors.ts";
 import type { CharacterContext, CharacterService } from "../contract/service.ts";
 import { deleteOwnedCharacter, insertCharacter } from "../persistence/card.ts";

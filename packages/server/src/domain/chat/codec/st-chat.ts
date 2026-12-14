@@ -8,7 +8,7 @@
 //   • the filename date wins over the header create_date (ST re-save rewrites the header to migration time).
 //   • buildVariants drops empty swipe slots + remaps the active index; `mes` is authoritative regardless.
 //   • dates emit in the legacy human form (minute precision); parseStDate reads it back. A zone-less ST date
-//     is read and written as UTC (ST_WALL_CLOCK_ZONE), never in the host's zone (D290); a form that carries
+//     is read and written as UTC (ST_WALL_CLOCK_ZONE), never in the host's zone (D376); a form that carries
 //     its zone, and an epoch, are instants as written.
 //   • ST's ONE `extra.token_count` is the row's own text count, not API usage: it routes to tokensOut on an
 //     assistant line and tokensIn on a user/system line (`tokenColumns`), and un-routes on build.
@@ -35,10 +35,10 @@ import { z } from "zod";
 import type { SliceBudget } from "#primitives/abort";
 import { sliceMeter } from "#primitives/abort";
 import { sha256HexOfParts } from "#primitives/content-hash";
-import type { StAttachedFile, StAttachment } from "#primitives/serde/databank";
-import { readStAttachments, stAttachmentEntry } from "#primitives/serde/databank";
+import type { StAttachedFile, StAttachment } from "./st-attachments.ts";
+import { readStAttachments, stAttachmentEntry } from "./st-attachments.ts";
 
-// ── the canonical shape (NAME-level; the serde owns its wire shape, server/primitives type-home-exempt) ──────────
+// ── the canonical shape (NAME-level; the codec owns its wire shape) ──────────────────────────────────────────────────────
 
 /** RAG/analytics relevance class of a parsed chat (the `classify` output). Import EVERYTHING, but the
  *  memory-backfill enqueues over `real_conversation` chats ONLY. `greeting_only` = no user turn;
@@ -364,7 +364,7 @@ function parseHumanDate(lower: string): number | null {
   return null;
 }
 
-/** The zone every zone-less SillyTavern date is read and written in, by rule (D290). A chat's import identity
+/** The zone every zone-less SillyTavern date is read and written in, by rule (D376). A chat's import identity
  *  hashes the instants this parse reads, so the zone is never the host's: the same file is the same chat on
  *  every install. SillyTavern reads its own `@`-form back as UTC (`utils.js` `parseTimestamp` appends `Z`). */
 export const ST_WALL_CLOCK_ZONE = "UTC";
@@ -1049,7 +1049,7 @@ export function buildChatTxt(chat: ParsedChat): string {
 
 // The identity is the bytes of `stableStringify({ characterName, userName, createDate, messages })`, written out
 // in its sorted key order one message at a time, so a long transcript hashes in slices. A changed byte here
-// re-identifies every imported chat and a re-import duplicates it (D290).
+// re-identifies every imported chat and a re-import duplicates it (D376).
 async function* chatIdentityParts(parsed: ParsedChat): AsyncGenerator<string> {
   yield `{"characterName":${stableStringify(parsed.characterName)},"createDate":${stableStringify(parsed.createDate)},"messages":[`;
   const spend = sliceMeter(CHAT_SLICE_BUDGET);

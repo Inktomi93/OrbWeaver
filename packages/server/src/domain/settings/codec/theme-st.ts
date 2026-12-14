@@ -12,7 +12,7 @@
 //   bot_mes_blur_tint_color    (--SmartThemeBotMesBlurTintColor) → aiBubble.bg
 //   border_color               (--SmartThemeBorderColor)        → borderColor      (the schema's own "(ST parity)")
 // `chat_tint_color` is CONSUMED but emits no token — it is the surface ST paints the message tints onto, so it
-// is the compositing backdrop (`./color.ts` says why every tint is flattened).
+// is the compositing backdrop (`./theme-color.ts` says why every tint is flattened).
 //
 // THE SAFETY GATE (owner ruling: convert "if we can do it safely"): orb derives every semantic foreground
 // against its actual surface, so flattened base and bubble intent is preserved whole. Each AUTHORED TEXT
@@ -30,8 +30,8 @@ import { isPlainObject } from "@orb/kit/guards";
 import { parseCssColorToSrgb } from "@orb/kit/safe-color";
 import type { Oklch } from "@orb/kit/theme-derivation";
 import { AA_NORMAL_RATIO, oklchToSrgb, wcagContrastRatio } from "@orb/kit/theme-derivation";
-import type { SrgbColor } from "./color.ts";
-import { compositeOver, oklchLiteral, opaque, parseSrgb, toOklch } from "./color.ts";
+import type { SrgbColor } from "./theme-color.ts";
+import { compositeOver, oklchLiteral, opaque, parseSrgb, toOklch } from "./theme-color.ts";
 
 /** One ST theme mapped to an orb theme: the QUALIFIED name, the clamped token set, and the ST keys that
  *  carry a meaningful value but produce no orb theme token. */
@@ -116,7 +116,7 @@ const UNMAPPED_REASONS: readonly StThemeLeftover[] = [
     place: NO_EQUIVALENT,
   },
   // Ergonomics: real orb settings, on the VIEWER's `appearance` namespace rather than on a theme (D63/D71).
-  // The ACTIVE values of these import from `settings.json` → `power_user` (`#primitives/serde/st-appearance`), which is
+  // The ACTIVE values of these import from `settings.json` → `power_user` (`#domain/settings/codec`), which is
   // what `ERGONOMICS_SUFFIX` points the operator at.
   { field: "font_scale", reason: `type scale is \`appearance.fontScale\`, a reader's own choice${ERGONOMICS_SUFFIX}`, place: appearanceSettings("fontScale") },
   { field: "chat_width", reason: `\`appearance.chatWidthPct\`${ERGONOMICS_SUFFIX}`, place: appearanceSettings("chatWidthPct") },

@@ -154,8 +154,8 @@ test.for([
   ["orb/selection-store-via-factory", "packages/client/src/state/probe-selection-store.ts", "error"],
   ["orb/state-files", "packages/client/src/state/index.ts", "off"],
   ["orb/state-files", "packages/client/src/state/probe.ts", "error"],
-  ["orb/serde-core-definition-uniqueness", "packages/server/src/primitives/serde/card/index.ts", "off"],
-  ["orb/serde-core-definition-uniqueness", "packages/server/src/primitives/serde/card/probe.ts", "error"],
+  ["orb/serde-core-definition-uniqueness", "packages/server/src/domain/character/codec/index.ts", "off"],
+  ["orb/serde-core-definition-uniqueness", "packages/server/src/domain/character/codec/probe.ts", "error"],
   ["orb/no-spread-corpus-capture", "tests/support/node/corpus-read-responder.int.test.ts", "off"],
   ["orb/no-spread-corpus-capture", "tests/support/node/probe.int.test.ts", "error"],
 ] as const satisfies readonly (readonly [string, string, Level])[])("%s at %s is %s", async ([rule, path, level]) => {

@@ -4,7 +4,7 @@
 // subject: the case reads the instant each form landed as from its row.
 // The cross-zone case spawns a real Node process in another zone that loads the composed testkit door; that wall
 // time is intrinsic: slow tag.
-// @subject packages/server/src/primitives/serde/chat/index.ts
+// @subject packages/server/src/domain/chat/codec/st-chat.ts
 // @subject packages/server/src/domain/import/substrate/chat-input.ts
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";

@@ -2,7 +2,7 @@
 // so their source ids remain explicit historical attribution instead of becoming live foreign pointers.
 
 import { IMAGERY_SCHEMA_KIND } from "@orb/contracts/portability";
-import { parseImageryCall } from "#primitives/serde/imagery";
+import { parseImageryCall } from "#domain/imagery/codec";
 import { portableParseError } from "#primitives/serde/lib";
 import type { ImageryPortabilityContext, ImageryPortabilityService } from "../contract/portability.ts";
 import { writeImportedImageryCall } from "../persistence/portability-write.ts";

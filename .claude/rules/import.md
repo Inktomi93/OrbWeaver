@@ -5,6 +5,7 @@ paths:
   - "packages/server/src/entry/http/import*.ts"
   - "packages/server/src/infra/storage/stage*.ts"
   - "packages/server/src/primitives/serde/**"
+  - "packages/server/src/domain/*/codec/**"
   - "packages/contracts/src/import/**"
   - "packages/contracts/src/portability/**"
   - "packages/client/src/features/workloads/**/*import*"
@@ -12,7 +13,7 @@ paths:
   - "tests/server/domain/import/**"
   - "tests/server/entry/http/import*"
   - "tests/server/infra/storage/**"
-  - "tests/server/primitives/serde/**"
+  - "tests/server/domain/*/codec/**"
   - "tests/contracts/import/**"
   - "tests/client/features/workloads/**/*import*"
   - "tests/client/features/character/components/character-import*"
@@ -20,9 +21,9 @@ paths:
 
 # Import and portability
 
-- A character's identity is `cardImportHash` over the parsed card, its embedded book and its art, never its name or file bytes. Look one up through `findImportedCharacter` (D290).
-- No import updates or deletes an owned row. Equal content reuses the row; different content under a taken name lands beside it, and a character suffixes only its handle (D290, D312).
-- Keep one parser per entity in `packages/server/src/primitives/serde/`; the collector and the single-file doors call the same function (D290).
+- A character's identity is `cardImportHash` over the parsed card, its embedded book and its art, never its name or file bytes. Look one up through `findImportedCharacter` (D376).
+- No import updates or deletes an owned row. Equal content reuses the row; different content under a taken name lands beside it, and a character suffixes only its handle (D376, D312).
+- Keep one codec per entity in its owning domain's `codec/`, reached through that domain's codec door; the collector and the single-file doors call the same function (D376). `packages/server/src/primitives/serde/lib/` holds only the domain-free spine.
 - Import writes no table: hand each write to the owning domain's injected op (`packages/server/src/domain/import/verbs/import-character.ts`). Policy `domain-no-host-io` refuses a runtime host I/O import from a domain.
 - Only `restoreCharacterBook` replaces an embedded book; a re-upload never reverts the owner's book edits (`packages/server/src/domain/import/verbs/restore-character-book.ts`).
 - One bad item never fails a profile run: record it with its reason. Keep the file read outside the per-item catch, so a storage fault still ends the run (`packages/server/src/domain/import/loader/collect.ts`).

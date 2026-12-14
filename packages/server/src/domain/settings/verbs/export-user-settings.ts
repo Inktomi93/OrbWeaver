@@ -9,7 +9,7 @@ import type { PortableExportNotes, PortableFile } from "@orb/contracts/portabili
 import { PORTABLE_EXPORT_CARRY, PORTABLE_USER_SETTINGS_ITEM } from "@orb/contracts/portability";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { UserId } from "@orb/kit/ids";
-import { buildUserSettingsBackup, projectShareSafe } from "#primitives/serde/user-settings";
+import { buildUserSettingsBackup, projectShareSafe } from "#domain/settings/codec";
 import { exportsStoredData, STORED_CONFIG_UNREADABLE } from "#primitives/stored-config";
 import type { SettingsAssemblyContext, SettingsContext } from "../contract/service.ts";
 import { readUserSettings } from "../persistence/queries.ts";

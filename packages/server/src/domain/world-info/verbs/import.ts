@@ -5,9 +5,9 @@
 import { importNoteLine } from "@orb/contracts/import";
 import { WORLD_INFO_SCHEMA_KIND } from "@orb/contracts/portability";
 import { fileStem } from "@orb/kit/strings";
+import { parseWorldBookFile } from "#domain/world-info/codec";
 import { NEVER_ABORTED, soleResult } from "#primitives/abort";
 import { portableParseError } from "#primitives/serde/lib";
-import { parseWorldBookFile } from "#primitives/serde/world-info";
 import type { ImportWorldBook, ImportWorldBookContext, ImportWorldBookOutcome } from "../contract/import.ts";
 
 /** The name a SillyTavern world file lands under when the door learned no filename. */

@@ -7,7 +7,7 @@ import { handleKey } from "@orb/kit/handle-key";
 import type { ChatId, IdSource, MessageVariantId, UserConnectionId } from "@orb/kit/ids";
 import { brandedId, createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { cardTokenSize } from "@orb/server/domain/character";
-import { cardContentHash } from "@orb/server/primitives/serde/card";
+import { cardContentHash } from "@orb/server/domain/character/codec";
 import { and, eq, getTableColumns, getTableName, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { FROZEN_AT_MS } from "../../iso/clock.ts";

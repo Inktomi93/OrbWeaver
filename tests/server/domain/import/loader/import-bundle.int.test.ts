@@ -6,7 +6,7 @@
 // @subject packages/server/src/domain/import/verbs/import-chat-bundle.ts
 // @subject packages/server/src/domain/export/verbs/export-chat-bundle.ts
 // @subject packages/server/src/domain/settings/verbs/import-user-settings.ts
-// @subject packages/server/src/primitives/serde/card/index.ts
+// @subject packages/server/src/domain/character/codec/index.ts
 // @subject packages/server/src/domain/export/verbs/export-character.ts
 // @subject packages/server/src/domain/assets/verbs/import-asset.ts
 // @subject packages/server/src/domain/gallery/verbs/import-gallery.ts
@@ -25,7 +25,7 @@ import { ASSET_SCHEME, assetIdsInContent } from "@orb/kit/content";
 import type { AssetId, CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { slugifyHandle } from "@orb/kit/slug";
-import { buildChatBundleFile, CHAT_BUNDLE_EXT, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import { buildChatBundleFile, CHAT_BUNDLE_EXT, parseChatBundleFile } from "@orb/server/domain/chat/codec";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";

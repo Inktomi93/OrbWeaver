@@ -12,7 +12,7 @@
 // thing the owner asked for. `replaced: true` reports it either way.
 //
 // CENTRAL DEDUP (owner ruling — "one source of books"): when the character has no primary yet, the embedded
-// book is CONTENT-matched against the owner's existing library BEFORE minting (`#primitives/serde/world-info`'s
+// book is CONTENT-matched against the owner's existing library BEFORE minting (`#domain/world-info/codec`'s
 // `findDuplicateBook`, the regex `planCardLift` shape). A match LINKS this character to the existing
 // world_books row (a fresh primary character_books attach); no book is duplicated. Only a genuinely new
 // book mints a fresh row + entries, under the next free name when the owner already holds a different book
@@ -50,9 +50,9 @@ import type { CharacterId, UserId, WorldBookId } from "@orb/kit/ids";
 import { UnreadableJsonText } from "@orb/kit/json";
 import { nextFreeLabel } from "@orb/kit/strings";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import type { DedupBook, DedupCandidateBook, DedupLoreEntry } from "#domain/world-info/codec";
+import { bookContentKey, findDuplicateBook } from "#domain/world-info/codec";
 import { mapYielding } from "#primitives/abort";
-import type { DedupBook, DedupCandidateBook, DedupLoreEntry } from "#primitives/serde/world-info";
-import { bookContentKey, findDuplicateBook } from "#primitives/serde/world-info";
 import type { WorldInfoImportContext } from "../contract/import.ts";
 
 /** The FK would fail-closed anyway, but the explicit check gives a typed DomainNotFoundError. */

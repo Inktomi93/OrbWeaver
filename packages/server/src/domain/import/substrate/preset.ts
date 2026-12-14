@@ -10,7 +10,7 @@
 // `v1/completions` returns zero). They stay reported-unhandled with that reason rather than importing as
 // samplers on a room that will never run them.
 //
-// The ST preset parse itself is `parseStPresetJson` (#primitives/serde/preset), shared with the Presets page's
+// The ST preset parse itself is `parseStPresetJson` (#domain/preset/codec), shared with the Presets page's
 // single-file door. What IS owned here: the family's file/section locations and the folder's preset NAME rule.
 //
 // Preset names are QUALIFIED (`Marinara's Spaghetti Recipe (OpenAI)`) because the preset import verb is
@@ -21,9 +21,9 @@
 import { ST_CHAT_PRESET_FAMILY, stChatPresetName } from "@orb/contracts/import";
 import { isPlainObject } from "@orb/kit/guards";
 import { parseJsonText } from "@orb/kit/json";
-import type { ParsedStPreset } from "#primitives/serde/preset";
-import { parseStPresetJson } from "#primitives/serde/preset";
-import { ST_POWER_USER_KEY } from "#primitives/serde/st-appearance";
+import type { ParsedStPreset } from "#domain/preset/codec";
+import { parseStPresetJson } from "#domain/preset/codec";
+import { ST_POWER_USER_KEY } from "#domain/settings/codec";
 
 /** The ST profile SUBDIRECTORY holding the chat-completion family's saved presets. */
 export const ST_PRESET_DIR = "OpenAI Settings";

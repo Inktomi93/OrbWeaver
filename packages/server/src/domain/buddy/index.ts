@@ -1,7 +1,7 @@
 // domain/buddy — FRONT DOOR: the only legal external import. The buddy's principal is a D60 agent `users` row its
 // user owns; its sessions live in the buddy database (D363, D365).
 
-export { BUDDY_SNAPSHOT_AUTHORS } from "#primitives/serde/buddy";
+export { BUDDY_SNAPSHOT_AUTHORS } from "#domain/buddy/codec";
 export { BUDDY_OP_CODES } from "./contract/errors.ts";
 export type {
   BuddyApplied,

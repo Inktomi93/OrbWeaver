@@ -1,6 +1,6 @@
 // Real invitations, host fork and offered handoff exercise the native game's authority and identity planes.
 import { DomainError, DomainInternalFaultError } from "@orb/kit/errors";
-import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/primitives/serde/chat-bundle";
+import { buildChatBundleFile, parseChatBundleFile } from "@orb/server/domain/chat/codec";
 import type { seedCorpusRpgRecursion } from "./corpus-rpg-recursion.ts";
 import { seedImportedChatRows } from "./factories/rows/chat.ts";
 import { captureRpgRows, seedRpgJournalEntryRows } from "./factories/rows/rpg.ts";

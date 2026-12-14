@@ -2,7 +2,7 @@
 // already stored in an owner's library must still match a re-import of the same file (D290). The hashes below read
 // the zone-less dates as UTC, by rule, so they hold on a host in any time zone; the long transcript spans several
 // hashing slices.
-// @subject packages/server/src/primitives/serde/chat/index.ts
+// @subject packages/server/src/domain/chat/codec/st-chat.ts
 // @subject packages/server/src/domain/chat/persistence/import-write.ts
 import { createCharacterSchema } from "@orb/contracts/character";
 import { chatImportClaims } from "@orb/db";

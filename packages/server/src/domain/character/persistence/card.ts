@@ -217,7 +217,7 @@ async function provenanceClaimed(db: Db, ownerId: UserId, importedFrom: string):
  *  moved answers `"stale"` and NOTHING is written.
  *
  *  THE BASIS IS NOT THE CONTENT HASH ALONE. `content_hash` is the card's IDENTITY, and identity
- *  deliberately excludes the re-attribution fields — `creatorNotes` among them (`#primitives/serde/card`
+ *  deliberately excludes the re-attribution fields — `creatorNotes` among them (`#domain/character/codec`
  *  `semanticFields`: re-attributing a card must not change what it IS). But
  *  `creatorNotes` is also a field the refinery REWRITES, so a hash-only fence passed a creator-notes-only
  *  edit straight through and overwrote it: the exact defect, for one field in nine. The recorded exclusion

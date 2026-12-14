@@ -1,5 +1,5 @@
 // @subject packages/server/src/domain/preset/verbs/import.ts
-// @subject packages/server/src/primitives/serde/preset/index.ts
+// @subject packages/server/src/domain/preset/codec/index.ts
 // A SillyTavern preset's bundled scripts are part of what makes two imported presets the same, in their order: two
 // files equal but for their scripts land as two presets, each with only its own scripts, through the Presets page and
 // the folder, and each door's preview says so before the run. A script's switch is not part of it, since one library

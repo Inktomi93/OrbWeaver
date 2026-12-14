@@ -6,9 +6,9 @@ import type { RegexScriptCard } from "@orb/contracts/regex";
 import type { BulkImportLorebookInput } from "@orb/contracts/world-info";
 import type { CharacterHandle } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
-import type { ParsedChat } from "#primitives/serde/chat";
-import type { ParsedStPreset } from "#primitives/serde/preset";
-import type { ParsedStTheme } from "#primitives/serde/theme";
+import type { ParsedChat } from "#domain/chat/codec";
+import type { ParsedStPreset } from "#domain/preset/codec";
+import type { ParsedStTheme } from "#domain/settings/codec";
 
 /** name is the key an imported chat's user_name maps against (case-insensitively) to attribute messages. */
 export interface ParsedPersona {
@@ -190,7 +190,7 @@ export interface CollectResult {
    *  `skippedBackgrounds` with a reason). */
   readonly backgrounds: CollectedBackground[];
   /** The orb `appearance` patch this profile's `power_user` section carries — the VIEWER half of what ST
-   *  bundles into a theme file (`packages/server/src/primitives/serde/st-appearance/index.ts`). `{}` when the profile carries none. */
+   *  bundles into a theme file (`packages/server/src/domain/settings/codec/st-appearance.ts`). `{}` when the profile carries none. */
   readonly appearance: Record<string, unknown>;
   /** ST groups from `<profileDir>/groups/*.json`, each carrying the transcripts its own `chats[]` claimed
    *  out of the flat `group chats/` dir (unparseable definitions in `unreadableGroups`). */

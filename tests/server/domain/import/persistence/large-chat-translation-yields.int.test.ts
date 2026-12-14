@@ -13,8 +13,8 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
 import { sql } from "drizzle-orm";
+import { CHAT_SLICE_BUDGET } from "#server/domain/chat/codec/index.ts";
 import { LANDING_STAGE_CHARS } from "#server/domain/chat/persistence/import-landing.ts";
-import { CHAT_SLICE_BUDGET } from "#server/primitives/serde/chat/index.ts";
 import { admit, cardPng, harness, settings } from "./_st-tree-door.ts";
 
 const CARD = "Aria";

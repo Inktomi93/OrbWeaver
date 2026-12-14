@@ -17,15 +17,13 @@ import { ASSET_UPLOAD_MAX_BYTES } from "@orb/contracts/uploads";
 import { errnoCode, isMissingFile, isPlainObject } from "@orb/kit/guards";
 import type { CharacterHandle } from "@orb/kit/ids";
 import { slugifyHandle } from "@orb/kit/slug";
+import type { StAttachment } from "#domain/chat/codec";
+import { chatContentHash, parseChatJsonl, readStAttachments, stAttachmentFile } from "#domain/chat/codec";
+import { readStScriptList, stScriptListNotes } from "#domain/regex/codec";
+import { parseThemeFile, ST_POWER_USER_KEY, stAppearancePatch } from "#domain/settings/codec";
+import { parseWorldBookFile } from "#domain/world-info/codec";
 import { sha256Hex } from "#primitives/content-hash";
-import { chatContentHash, parseChatJsonl } from "#primitives/serde/chat";
-import type { StAttachment } from "#primitives/serde/databank";
-import { readStAttachments, stAttachmentFile } from "#primitives/serde/databank";
 import { portableParseError } from "#primitives/serde/lib";
-import { readStScriptList, stScriptListNotes } from "#primitives/serde/regex";
-import { ST_POWER_USER_KEY, stAppearancePatch } from "#primitives/serde/st-appearance";
-import { parseThemeFile } from "#primitives/serde/theme";
-import { parseWorldBookFile } from "#primitives/serde/world-info";
 import type {
   CollectedBackground,
   CollectedCard,

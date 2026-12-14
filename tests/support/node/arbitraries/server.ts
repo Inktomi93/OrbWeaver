@@ -11,7 +11,7 @@ import type { CardDepthPrompt, Greeting } from "@orb/contracts/character";
 import { characterHandleSchema } from "@orb/contracts/character";
 import { MAX_INJECTION_DEPTH } from "@orb/kit/injection";
 import { MESSAGE_ROLES } from "@orb/kit/message-role";
-import type { ExportCardFields } from "@orb/server/primitives/serde/card";
+import type { ExportCardFields } from "@orb/server/domain/character/codec";
 import fc from "fast-check";
 
 /** A card's content text: printable, short, and able to hold a whitespace-only value. */

@@ -70,7 +70,7 @@ import type { MessageKind } from "@orb/kit/message-author";
 import type { MessageRole } from "@orb/kit/message-role";
 import { z } from "zod";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
-import { rpgCheckpointTriggerSchema, rpgGameModeSchema, rpgGameStatusSchema } from "./enums.ts";
+import { rpgCheckpointTriggerSchema, rpgGameModeSchema, rpgGameStatusSchema } from "./bundle-enums.ts";
 
 const CHAT_BUNDLE_SCHEMA_VERSION = 1;
 
@@ -206,8 +206,8 @@ export interface PortableChat {
   readonly compactedAtSeq: number | null;
   /** The room-behavior blob VERBATIM (group config / room overrides / rpg pointer …). Its
    *  shape is validated at the chat column's OWN `parseChatMetadata` read seam on the way in — one
-   *  validation home, no second spelling here (and `server/primitives` sits BELOW `domain`, so that parser is not
-   *  reachable from this file by construction). */
+   *  validation home, no second spelling here (and policy `domain-codec-pure` keeps a codec from reaching its domain's
+   *  other files, so that parser is not reachable from this file). */
   readonly metadata: Record<string, unknown> | null;
   readonly variableValues: Record<string, string> | null;
   readonly userMacroValues: z.infer<typeof userMacroValuesSchema> | null;
@@ -287,7 +287,7 @@ const wireInjectionSchema = z
   .strip();
 
 // The record's own contract type carries no zod schema (it is produced, never parsed, in live code), so the
-// wire shape is declared HERE — the serde owns its wire shapes (`server/primitives` type-home-exempt, the chat-jsonl
+// wire shape is declared HERE — the codec owns its wire shapes (the chat-jsonl
 // precedent) — and `satisfies` pins it to the contract so a field change fails tsc here rather than silently
 // dropping data from a restore.
 const wireRecordedToolCallSchema = z
@@ -739,4 +739,3 @@ export function buildChatBundleFile(chat: PortableChat): Uint8Array {
 export function parseChatBundleFile(bytes: Uint8Array): PortableParse<PortableChat> {
   return chatBundleSerde.parse(bytes);
 }
-export { rpgCheckpointTriggerSchema, rpgGameModeSchema, rpgGameStatusSchema } from "./enums.ts";

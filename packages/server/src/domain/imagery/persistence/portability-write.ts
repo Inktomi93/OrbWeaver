@@ -11,7 +11,7 @@ import { DomainInternalFaultError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, eq, exists, inArray, isNull, notExists, or, sql } from "drizzle-orm";
-import { imageryCallImportHash, imageryRowImportHash } from "#primitives/serde/imagery";
+import { imageryCallImportHash, imageryRowImportHash } from "#domain/imagery/codec";
 import type { ImageryImportOutputInput, ImageryImportWriteResult, ImageryPortabilityContext, NativeImageryImportMatch } from "../contract/portability.ts";
 import { readOwnedImageryCalls } from "./portability-read.ts";
 

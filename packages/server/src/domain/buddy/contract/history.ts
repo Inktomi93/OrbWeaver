@@ -4,7 +4,7 @@
 
 import type { BuddySnapshotKind } from "@orb/contracts/buddy";
 import type { BuddySnapshotId } from "@orb/kit/ids";
-import type { BuddySnapshotAuthor } from "#primitives/serde/buddy";
+import type { BuddySnapshotAuthor } from "#domain/buddy/codec";
 import type { BuddyFileChange } from "./fork.ts";
 
 /** How many files a snapshot added, changed and removed against its parent. */

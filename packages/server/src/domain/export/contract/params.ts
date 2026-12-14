@@ -4,8 +4,7 @@
 import type { Principal } from "@orb/contracts/identity";
 import type { PortableExportNotes } from "@orb/contracts/portability";
 import type { CharacterId, ChatId, DocumentId } from "@orb/kit/ids";
-import type { PortableSeatCard } from "#primitives/serde/chat-bundle";
-import type { StAttachedFile } from "#primitives/serde/databank";
+import type { PortableSeatCard, StAttachedFile } from "#domain/chat/codec";
 
 /** The hashes a seat's exported card restores under, without the seat's handle. */
 export type SeatCardIdentity = Omit<PortableSeatCard, "handle">;

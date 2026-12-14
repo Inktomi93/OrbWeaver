@@ -1,4 +1,5 @@
-// The character-card serde core: the tolerant reader, the strict V3 emitter, the lorebook entry mapping and both hashes.
+// The character codec: the tolerant reader, the strict V3 emitter, the embedded book through world-info's lore entry
+// mapper, and both hashes.
 // Wire cards are the JSON text a user drops in (the wire spells its keys in snake_case); canonical values come from production.
 
 import type { CharacterCard, CharacterCardV3 } from "@orb/contracts/character";
@@ -10,24 +11,17 @@ import { ID_PREFIX } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { messageRoleToSt } from "@orb/kit/message-role";
 import { matchEntryKeys } from "@orb/kit/world-info";
-import type { CardImportIdentity, ExportCardFields, ExportWorldEntry, LoreEntryColumns } from "@orb/server/primitives/serde/card";
-import {
-  buildCardV3,
-  cardContentHash,
-  cardImportHash,
-  extractLorebook,
-  loreEntryMetadata,
-  readCardJson,
-  readLoreEntry,
-  selectBestCharacterBook,
-  UNTITLED_LORE_ENTRY_TITLE,
-} from "@orb/server/primitives/serde/card";
+import type { CardImportIdentity, ExportCardFields } from "@orb/server/domain/character/codec";
+import { buildCardV3, cardContentHash, cardImportHash, extractLorebook, readCardJson, selectBestCharacterBook } from "@orb/server/domain/character/codec";
 import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { exportCardFields } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
 import { describe } from "vitest";
 import { z } from "zod";
+import type { ExportWorldEntry, LoreEntryColumns } from "#server/domain/world-info/codec/index.ts";
+import { loreEntryMetadata, readLoreEntry } from "#server/domain/world-info/codec/index.ts";
+import { UNTITLED_LORE_ENTRY_TITLE } from "#server/domain/world-info/codec/lore-entry.ts";
 
 const FALLBACK = "From the filename";
 

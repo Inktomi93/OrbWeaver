@@ -3,7 +3,7 @@
 // refused with a reason and lands nothing. The ST key names are SillyTavern's own wire spellings, so they are input data.
 // @subject packages/server/src/domain/settings/verbs/import-theme-file.ts
 // @subject packages/server/src/domain/settings/verbs/import-theme.ts
-// @subject packages/server/src/primitives/serde/theme/st.ts
+// @subject packages/server/src/domain/settings/codec/theme-st.ts
 
 import type { ThemeOverride } from "@orb/contracts/theme";
 import { themeOverrideSchema } from "@orb/contracts/theme";

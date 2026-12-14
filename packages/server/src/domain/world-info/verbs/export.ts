@@ -11,7 +11,7 @@ import type { DbAssemblyInput } from "@orb/db/wiring";
 import { databaseForOwner } from "@orb/db/wiring-owner";
 import { UnreadableJsonText } from "@orb/kit/json";
 import { slugifyHandle } from "@orb/kit/slug";
-import { buildWorldBookFile } from "#primitives/serde/world-info";
+import { buildWorldBookFile } from "#domain/world-info/codec";
 import { STORED_CONFIG_UNREADABLE } from "#primitives/stored-config";
 import type { WorldInfoExportContext } from "../contract/export.ts";
 import { listBookEntries, loadOwnedBook } from "../persistence/queries.ts";

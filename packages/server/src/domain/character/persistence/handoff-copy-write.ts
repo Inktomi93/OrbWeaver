@@ -29,7 +29,7 @@ import type { ThemeBackground } from "@orb/contracts/theme";
 import { canonicalBackgroundSource, themeBackgroundSchema, themeOverrideSchema } from "@orb/contracts/theme";
 import { batchHandle, databaseForOwner } from "@orb/db/wiring-owner";
 import type { CharacterHandle, CharacterId, UserId } from "@orb/kit/ids";
-import { cardContentHash } from "#primitives/serde/card";
+import { cardContentHash } from "#domain/character/codec";
 import type { CharacterHandoffCopyAssemblyContext, CharacterHandoffCopyContext, CopyHandoffCards } from "../contract/handoff-copy.ts";
 import { handoffProvenance } from "../contract/handoff-copy.ts";
 import { cardTokenSize } from "../substrate/card-tokens.ts";
