@@ -78,7 +78,7 @@ const KEPT_DEAD: ReadonlyMap<string, string> = new Map(
       },
       {
         rules: [["package-subpath-crossing", "path"]],
-        dead: "packages/server/src/(?!(?:entry|transport|domain|infra|foundation|primitives)/)[^/]+/",
+        dead: "packages/server/src/(?!(?:entry|transport|domain|ports|infra|foundation|primitives)/)[^/]+/",
         why: "catches a server area no tier names; the tree has none",
       },
     ] as const

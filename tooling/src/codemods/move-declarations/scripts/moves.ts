@@ -13,6 +13,9 @@
 //   `DOMAIN_TIERS` into a ports file of the same or a higher rank, when a server importer at or below the domain tier
 //   would reach a domain, when the destination already binds a moving name or a name its arriving imports bind, when an
 //   importer would import its own importer back, or when a dynamic import names it.
+// - A move is refused as `ports-import` when any import it writes into a server ports file breaks D367: "A ports file
+//   imports types only from `@orb/contracts`, `@orb/kit` and `packages/server/src/primitives/`." A ports file is its
+//   own module, so a domain imports it as `#src/ports/<domain>.ts`.
 // - A planned name the source still reads is imported back from the destination, spelled as any importer of that
 //   package spells it. It is refused as `kept-reader` when the source may not import the destination, or when the
 //   destination imports the source, since the two would import each other.
@@ -24,7 +27,7 @@ import { placementOf, tierRank } from "../../../floor/shared-facts/placement.ts"
 import type { PlanReader } from "../../lib/plan.ts";
 import { PlanError, planField, planList, planObject, planText, readPlan } from "../../lib/plan.ts";
 import { splitRowKey } from "../../lib/site-key.ts";
-import { packageOf } from "../../lib/specifier.ts";
+import { packageOf, planTarget } from "../../lib/specifier.ts";
 import type { DoorExport } from "./modules.ts";
 import { resolveModule, spellForTest, spellThroughDoor } from "./modules.ts";
 import type { Departure, NeededImport, SourceRefusal } from "./source.ts";
@@ -100,6 +103,7 @@ export const JOIN_REFUSALS = [
   "new-schema-module",
   "private-crossing",
   "kept-reader",
+  "ports-import",
 ] as const;
 export type JoinRefusal = (typeof JOIN_REFUSALS)[number];
 
@@ -159,6 +163,12 @@ export interface Joined {
 }
 
 const PORTS = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)\.ts$/u;
+// Any server ports file: a domain's use ports or its needs.
+const PORTS_FILE = /^packages\/server\/src\/ports\/[^/]+\.ts$/u;
+// D367's import clause, quoted whole in each refusal.
+const PORTS_IMPORT_RULE = "D367: A ports file imports types only from `@orb/contracts`, `@orb/kit` and `packages/server/src/primitives/`.";
+const PORTS_READ_PACKAGES = ["@orb/contracts", "@orb/kit"] as const;
+const PORTS_READ_FILES = ["packages/contracts/src/", "packages/kit/src/", "packages/server/src/primitives/"] as const;
 const SCHEMA_MODULE = /^packages\/db\/src\/schema\/[^/]+\.ts$/u;
 
 // The name `statement` re-exports `exposed` as, when it re-exports it.
@@ -227,6 +237,31 @@ function edgeRefusal(to: string, target: string): { readonly outcome: JoinRefusa
   return from !== null && into !== null && from !== into
     ? { outcome: "cross-domain-import", detail: `${to} would import ${target}, another domain's internals` }
     : null;
+}
+
+// The file a written specifier names from `importer`: a module this run creates resolves by its path alone. Null for a
+// package specifier no file of the tree answers.
+const writtenTarget = (importer: string, specifier: string): string | null =>
+  resolveModule(importer, specifier) ?? (specifier.startsWith(".") || specifier.startsWith("#") ? planTarget(importer, specifier) : null);
+
+// The refusal an import written into a server ports file earns under D367, or null for any other importer.
+function portsImportRefusal(
+  importer: string,
+  line: Pick<ImportLine, "specifier" | "imported" | "typeOnly">,
+  target: string | null,
+): { readonly outcome: JoinRefusal; readonly detail: string } | null {
+  if (!PORTS_FILE.test(importer)) {
+    return null;
+  }
+  const lawful =
+    target === null
+      ? PORTS_READ_PACKAGES.some((pkg) => line.specifier === pkg || line.specifier.startsWith(`${pkg}/`))
+      : PORTS_READ_FILES.some((dir) => target.startsWith(dir));
+  if (lawful && line.typeOnly) {
+    return null;
+  }
+  const what = lawful ? `the value ${line.imported}` : line.imported;
+  return { outcome: "ports-import", detail: `${importer} would import ${what} from ${target ?? line.specifier}; ${PORTS_IMPORT_RULE}` };
 }
 
 // One import the moved text needs, spelled from the destination; null when it lands beside it or cannot be spelled. A
@@ -383,6 +418,17 @@ function planGroup(group: SurveyedGroup, scanned: readonly ScannedStatement[], r
       order: { row: group.departure.rows.find((each) => each.row.endsWith(`:${name}`))?.row ?? name, local: name, declares: true },
     })),
   };
+  for (const [importer, lines] of [
+    [group.to, plan.importLines],
+    [group.file, plan.readBackLines],
+  ] as const) {
+    for (const line of lines) {
+      const barred = portsImportRefusal(importer, line, writtenTarget(importer, line.specifier));
+      if (barred !== null) {
+        refusals.push(barred);
+      }
+    }
+  }
   for (const [name, modules] of exposures(group.file, group.departure.exported, scanned)) {
     const sources = [...modules.keys()];
     for (const statement of scanned) {
@@ -447,7 +493,9 @@ function importerPlan(
     });
     return [];
   }
-  const edge = edgeRefusal(statement.file, group.to);
+  const typeOnly = statement.names.every((each) => each.imported !== name || each.typeOnly);
+  const edge =
+    edgeRefusal(statement.file, group.to) ?? portsImportRefusal(statement.file, { specifier: statement.specifier, imported: name, typeOnly }, group.to);
   if (edge !== null) {
     refusals.push(edge);
     return [];
@@ -466,7 +514,6 @@ function importerPlan(
       suiteFor(group, statement.file, suites);
       return [{ file: statement.file, specifier: statement.specifier, name, to: spellForTest(group.to) }];
     }
-    const typeOnly = statement.names.every((each) => each.imported !== name || each.typeOnly);
     // the destination's door gains the moved name, whether the importer reaches it from inside the package or across it,
     // and whether the move creates the destination module or joins an existing one
     const { specifier, reexport } = spellThroughDoor(statement.file, group.to, name);
