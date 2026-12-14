@@ -220,13 +220,22 @@ const CONST_ASSERTION = "const";
 /** The innermost node whose own text starts at `site`, in the world's parse of its file; a string literal's site may
  *  start inside its quote. Undefined when no node starts there or the world holds no such file. */
 function nodeAt(world: NativeWorld, site: Site): Node | undefined {
+  const sites = NODES_AT.getOrInsertComputed(world, () => new Map<string, Node | undefined>());
+  return sites.getOrInsertComputed(siteKey(site), () => descendTo(world, site));
+}
+
+// One answer per site and world: the scan asks the same declaration's site from every slot that reaches it.
+const NODES_AT = new WeakMap<NativeWorld, Map<string, Node | undefined>>();
+
+function descendTo(world: NativeWorld, site: Site): Node | undefined {
   const source = world.source(site.file);
   if (source === undefined) {
     return undefined;
   }
   let found: Node | undefined;
   const visit = (node: Node): void => {
-    if (site.position >= node.getStart(source) && site.position < node.getEnd()) {
+    // a node's own start is at or past its full start, so a span that misses the site is skipped before the trivia scan
+    if (site.position >= node.pos && site.position < node.end && site.position >= node.getStart(source) && site.position < node.getEnd()) {
       found = node;
       node.forEachChild(visit);
     }
@@ -1327,9 +1336,7 @@ function* constantSpellings(world: NativeWorld, declaration: VariableDeclaration
   }
   const home = world.siteOf(declaration.name);
   const spellings: Spelling[] = [];
-  for (const use of referencedNames(declaration.getSourceFile()).filter(
-    (name) => name.text === declaration.name.getText() && !sameNode(name, declaration.name),
-  )) {
+  for (const use of (namesIn(declaration.getSourceFile()).get(declaration.name.getText()) ?? []).filter((name) => !sameNode(name, declaration.name))) {
     const sites = yield* referredSites(world, use);
     const { parent } = use;
     const readsPath = path.length > 0 && isPropertyAccessExpression(parent) && sameNode(parent.expression, use) && parent.name.text === path[0];
@@ -1639,6 +1646,12 @@ function introducesName(parent: Node, name: Identifier): boolean {
 const namesType = (parent: Node): boolean =>
   isTypeReferenceNode(parent) || isTypeQueryNode(parent) || isQualifiedName(parent) || isExpressionWithTypeArguments(parent);
 
+// A file's referenced names by their text, read once per file: every file-local constant looks its uses up here.
+const NAMES_IN = new WeakMap<Node, ReadonlyMap<string, readonly Identifier[]>>();
+
+const namesIn = (source: Node): ReadonlyMap<string, readonly Identifier[]> =>
+  NAMES_IN.getOrInsertComputed(source, () => Map.groupBy(referencedNames(source), (name) => name.text));
+
 function referencedNames(root: Node): readonly Identifier[] {
   const found: Identifier[] = [];
   const visit = (node: Node): void => {
@@ -1887,9 +1900,14 @@ function* containerArguments(world: NativeWorld, root: Node): APIRequestGenerato
   return skipped;
 }
 
+// Whether the node or an ancestor has a key in `ancestors`; the keys are nodeKey's, spelled with the file read once.
 const isUnder = (node: Node, ancestors: ReadonlySet<string>): boolean => {
+  if (ancestors.size === 0) {
+    return false;
+  }
+  const file = node.getSourceFile().fileName;
   for (let at = node; !isSourceFile(at); at = at.parent) {
-    if (ancestors.has(nodeKey(at))) {
+    if (ancestors.has(`${file}:${String(at.pos)}:${String(at.end)}:${String(at.kind)}`)) {
       return true;
     }
   }
@@ -2263,6 +2281,20 @@ function firstVisit(seen: Map<string, Set<string>>, reach: Reach): boolean {
 // `T`'s property `p`, so a sibling property's literals never re-spell the slot. A type parameter reads its binding. Null
 // when a type name has no declaration, a type parameter has no binding, or the reading outgrows the limit.
 function* originsOf(world: NativeWorld, spellings: readonly Spelling[], reading: Reading = "slot"): APIRequestGenerator<Origins> {
+  const known = ORIGINS.getOrInsertComputed(world, () => new Map<string, Origins>());
+  const key = `${reading}&${spellings.map(({ node, bindings, positions = NO_POSITIONS }) => `${nodeKey(node)}/${positions.map(String).join(",")}/${bindingsKey(bindings)}`).join("&")}`;
+  if (known.has(key)) {
+    return known.get(key) ?? null;
+  }
+  const origins = yield* readOrigins(world, spellings, reading);
+  known.set(key, origins);
+  return origins;
+}
+
+// One reading per spellings and world: two thousand literals typed by one alias read its closure once.
+const ORIGINS = new WeakMap<NativeWorld, Map<string, Origins>>();
+
+function* readOrigins(world: NativeWorld, spellings: readonly Spelling[], reading: Reading): APIRequestGenerator<Origins> {
   const into: Spelled & { readonly tuples: Set<string>; readonly literals: Map<string, string> } = { tuples: new Set(), literals: new Map() };
   const seen = new Map<string, Set<string>>();
   const pending: Reach[] = spellings.map((spelling) => ({ ...spelling, property: null, collect: true }));

@@ -10,7 +10,7 @@
 //   reference's role comes from roles.ts, so codes and unions read one literal and one reference the same way.
 // - The report keeps the per-world scan's buckets except `disagreements`: the graph is one engine, so no second engine
 //   can disagree with it.
-import type { ElementAccessExpression, Expression, Node, ParameterDeclaration, SourceFile } from "@typescript/native/ast";
+import type { ElementAccessExpression, Expression, Node, ParameterDeclaration } from "@typescript/native/ast";
 import {
   isArrayLiteralExpression,
   isAsExpression,
@@ -44,7 +44,7 @@ import { all, SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/s
 import type { DeliberateMark, LedgerSplit, ScanLedger } from "../ledger.ts";
 import { splitScan } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
-import { constituents, eachDescendant, hasFlag, lineOf, nodeKey, platformMember, propertyNamed, resolvedSymbol, sameNode } from "../native.ts";
+import { constituents, hasFlag, lineOf, nodeKey, platformMember, propertyNamed, resolvedSymbol, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
 import type { LibraryNames } from "./library-names.ts";
@@ -55,8 +55,10 @@ import type { LiteralRole } from "./roles.ts";
 import { valueRole, valueUse } from "./roles.ts";
 import { productReader } from "./state.ts";
 import { boundParameter, constOperand, declarationsOf } from "./union-slots.ts";
-import type { UnionLiteral, UnionReading, UnionTuple } from "./unions.ts";
+import type { UnionLiteral, UnionNodes, UnionReading, UnionTuple } from "./unions.ts";
 import { readUnionsOnGraph } from "./unions.ts";
+import type { LensVisitor } from "./walk.ts";
+import { LensWalk, walkVisitors } from "./walk.ts";
 
 const CODE_KINDS = ["unthrown", "unhandled"] as const;
 /** `unthrown`: nothing throws the code, and in a returned vocabulary nothing builds it either. `unhandled`: a live code
@@ -203,17 +205,12 @@ function handedValue(node: Node): Node {
   return at;
 }
 
-/** One codes run: the merged world, the node keys and the files it reads. */
+/** One codes run: the merged world and the node keys. */
 class CodesRun {
   readonly world: NativeWorld;
-  readonly sources: readonly { readonly file: string; readonly source: SourceFile }[];
 
-  constructor(world: NativeWorld, graph: Graph) {
+  constructor(world: NativeWorld) {
     this.world = world;
-    this.sources = graph.files.filter(productReader).flatMap((file) => {
-      const source = world.source(file);
-      return source === undefined ? [] : [{ file, source }];
-    });
   }
 
   key(node: Node): string {
@@ -287,19 +284,6 @@ function objectVocabulary(file: string, node: Node): Vocabulary | null {
   return members.length === object.properties.length
     ? { key: `${file}:${node.name.text}`, name: node.name.text, file, nameNode: node.name, members, tuple: null }
     : null;
-}
-
-function objectVocabularies(run: CodesRun): readonly Vocabulary[] {
-  const found: Vocabulary[] = [];
-  for (const { file, source } of run.sources.filter(({ file: path }) => inContracts(path))) {
-    eachDescendant([source], (node) => {
-      const vocabulary = objectVocabulary(file, node);
-      if (vocabulary !== null) {
-        found.push(vocabulary);
-      }
-    });
-  }
-  return found;
 }
 
 // The argument a value stands as, through parentheses, assertions and a conditional's branch; null for a value that is
@@ -715,24 +699,6 @@ interface SendCall {
   readonly sends: readonly Send[];
 }
 
-function sendCalls(run: CodesRun): readonly SendCall[] {
-  const calls: SendCall[] = [];
-  for (const { source } of run.sources) {
-    eachDescendant([source], (node) => {
-      if (!(isCallExpression(node) && isPropertyAccessExpression(node.expression))) {
-        return;
-      }
-      const method = node.expression.name.text;
-      const sends = SENDS.filter((send) => (send.methods as readonly string[]).includes(method));
-      const [argument, status] = node.arguments;
-      if (sends.length > 0 && argument !== undefined) {
-        calls.push({ call: node, name: node.expression.name, argument, status, sends });
-      }
-    });
-  }
-  return calls;
-}
-
 function addSends(by: Map<string, Set<string>>, fields: Iterable<string>, where: string): void {
   for (const field of fields) {
     by.set(field, (by.get(field) ?? new Set<string>()).add(where));
@@ -745,9 +711,8 @@ interface Sends {
   readonly framedBy: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
-function gatherSends(run: CodesRun): Sends {
+function gatherSends(run: CodesRun, calls: readonly SendCall[]): Sends {
   const { world } = run;
-  const calls = sendCalls(run);
   const symbols = world.symbolsAt(calls.map(({ name }) => name));
   const declared = calls.flatMap(({ call, argument, status, sends }, at) => {
     const paths = (symbols[at]?.declarations ?? []).map((handle) => handle.path);
@@ -795,15 +760,7 @@ function* completeLookup(world: NativeWorld, access: ElementAccessExpression): A
 }
 
 // The client element accesses into a complete table, `file:line`, by the index's literal set.
-function gatherLookups(run: CodesRun): ReadonlyMap<string, readonly string[]> {
-  const accesses: ElementAccessExpression[] = [];
-  for (const { source } of run.sources.filter(({ file }) => inClient(file))) {
-    eachDescendant([source], (node) => {
-      if (isElementAccessExpression(node)) {
-        accesses.push(node);
-      }
-    });
-  }
+function gatherLookups(run: CodesRun, accesses: readonly ElementAccessExpression[]): ReadonlyMap<string, readonly string[]> {
   const tables = run.world.batch(accesses.map((access) => completeLookup(run.world, access)));
   const lookups = new Map<string, string[]>();
   for (const [at, access] of accesses.entries()) {
@@ -1036,12 +993,92 @@ function judgeVocabulary(
   return { vocabulary: { key: vocabulary.key, channels, ...sent }, codes, findings };
 }
 
-/** The codes of the closed code vocabularies in packages/contracts, read off a built graph and its world. */
-export function codesPass(graph: Graph, world: NativeWorld, judging: CodesJudging, log: GraphLog): CodesReport {
-  const run = new CodesRun(world, graph);
+/** What the codes scan keeps from the walk of the product reader files, in walk order. */
+export interface CodeNodes {
+  /** The `as const` objects of string literals packages/contracts declares. */
+  readonly vocabularies: readonly Vocabulary[];
+  /** The calls of a send method by name, which a send module may declare. */
+  readonly sendCalls: readonly SendCall[];
+  /** The client's element accesses, which may index a complete table. */
+  readonly accesses: readonly ElementAccessExpression[];
+}
+
+const SENDS_BY_METHOD: ReadonlyMap<string, readonly Send[]> = new Map(
+  [...new Set(SENDS.flatMap(({ methods }) => methods))].map((method) => [method, SENDS.filter((send) => (send.methods as readonly string[]).includes(method))]),
+);
+
+function codesVisitor(): LensVisitor<CodeNodes> {
+  const into = { vocabularies: [] as Vocabulary[], sendCalls: [] as SendCall[], accesses: [] as ElementAccessExpression[] };
+  const sendCall = (node: Node): void => {
+    if (!(isCallExpression(node) && isPropertyAccessExpression(node.expression))) {
+      return;
+    }
+    const sends = SENDS_BY_METHOD.get(node.expression.name.text) ?? [];
+    const [argument, status] = node.arguments;
+    if (sends.length > 0 && argument !== undefined) {
+      into.sendCalls.push({ call: node, name: node.expression.name, argument, status, sends });
+    }
+  };
+  const visit = (file: string): ((node: Node) => void) => {
+    const contracts = inContracts(file);
+    const client = inClient(file);
+    return (node) => {
+      const vocabulary = contracts ? objectVocabulary(file, node) : null;
+      if (vocabulary !== null) {
+        into.vocabularies.push(vocabulary);
+      }
+      sendCall(node);
+      if (client && isElementAccessExpression(node)) {
+        into.accesses.push(node);
+      }
+    };
+  };
+  return {
+    enter: (file) => (productReader(file) ? visit(file) : null),
+    done: () => into,
+  };
+}
+
+/** The codes scan's one walk of the product reader files. */
+export const CODES_WALK = new LensWalk(codesVisitor);
+
+// The walk run on its own over the graph's files, for a scan whose session rode no walk.
+function walkedAlone(world: NativeWorld, files: readonly string[]): CodeNodes {
+  const visitor = codesVisitor();
+  walkVisitors(
+    files.flatMap((file) => {
+      const source = world.source(file);
+      return source === undefined ? [] : [{ file, source }];
+    }),
+    [visitor],
+  );
+  return visitor.done();
+}
+
+/** The nodes the codes scan reads: its own walk's, and the unions walk's its vocabulary tuples come from. */
+export interface CodesWalked {
+  readonly codes: CodeNodes;
+  /** Null when the session rode no unions walk: the scan reads the unions on its own. */
+  readonly unions: UnionNodes | null;
+}
+
+/** {@link codesOf} over a built graph's files, for a session that rode no codes walk. */
+export function codesPass(graph: Graph, world: NativeWorld, judging: CodesJudging & { readonly walked?: CodesWalked }, log: GraphLog): CodesReport {
+  return codesOf(world, { ...judging, walked: judging.walked ?? { codes: walkedAlone(world, graph.files), unions: null } }, log);
+}
+
+/** The codes of the closed code vocabularies in packages/contracts, read off the session's merged program. */
+export function codesOf(world: NativeWorld, judging: CodesJudging & { readonly walked?: CodesWalked }, log: GraphLog): CodesReport {
+  const run = new CodesRun(world);
+  const nodes =
+    judging.walked?.codes ??
+    walkedAlone(
+      world,
+      world.files.map((source) => world.fileOfSource(source)),
+    );
   // the unions lens's reading of this world when it ran first, else a reading of its own
-  const reading = readUnionsOnGraph(world, log);
-  const vocabularies = [...reading.tuples.filter((tuple) => inContracts(tuple.site.file)).map(tupleVocabulary), ...objectVocabularies(run)];
+  const reading = readUnionsOnGraph(world, log, judging.walked?.unions ?? null);
+  const vocabularies = [...reading.tuples.filter((tuple) => inContracts(tuple.site.file)).map(tupleVocabulary), ...nodes.vocabularies];
   const asked = vocabularies.flatMap(({ members }) => members.flatMap(({ read }) => (read === null ? [] : [read])));
   const found = run.references(asked);
   const memberRefs = new Map(asked.map((node, at) => [run.key(node), found[at] ?? []]));
@@ -1052,14 +1089,14 @@ export function codesPass(graph: Graph, world: NativeWorld, judging: CodesJudgin
     ...reads.filter((node) => readRole(node, libraryNames(run.world)) === "construct"),
   ].filter((node) => productReader(run.fileOf(node)));
   const thrown = thrownSites(run, [...new Map(candidates.map((node) => [run.key(node), node])).values()]);
-  const { sentBy, framedBy } = gatherSends(run);
+  const { sentBy, framedBy } = gatherSends(run, nodes.sendCalls);
   const gathered: Gathered = {
     reading,
     literalsByText: Map.groupBy(reading.literals, (literal) => literal.text),
     vocabularyRefs: vocabularyReferences(run, vocabularies),
     memberRefs,
     thrown: thrown ?? new Map<string, boolean>(),
-    lookups: gatherLookups(run),
+    lookups: gatherLookups(run, nodes.accesses),
     memberships: gatherMemberships(run, reads),
   };
   const judged = vocabularies

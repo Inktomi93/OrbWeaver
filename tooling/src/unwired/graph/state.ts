@@ -374,6 +374,22 @@ const PRIMITIVE_FLAGS = [
 
 export const isPrimitive = (type: Type): boolean => PRIMITIVE_FLAGS.some((flag) => hasFlag(type.flags, flag));
 
+// Sites order by file path, then position, then role, so a key's kept sites and its first write or outside read name the
+// same place whatever order the build reached them in.
+const textOrder = (a: string, b: string): number => Number(a > b) - Number(a < b);
+const siteOrder = (a: { readonly file: string; readonly at: number; readonly role: Role }, b: typeof a): number =>
+  textOrder(a.file, b.file) || a.at - b.at || textOrder(a.role, b.role);
+
+// The earlier of two `file:line` places, by the same order.
+const earliestPlace = (held: string | null, place: string): string => {
+  if (held === null) {
+    return place;
+  }
+  const split = (text: string): readonly [string, number] => [text.slice(0, text.lastIndexOf(":")), Number(text.slice(text.lastIndexOf(":") + 1))];
+  const [[file, line], [heldFile, heldLine]] = [split(place), split(held)];
+  return (textOrder(file, heldFile) || line - heldLine) < 0 ? place : held;
+};
+
 const addEdge = <K extends GraphKey>(edges: Map<K, Set<K>>, from: K, to: K): void => {
   if (from === to) {
     return;
@@ -542,9 +558,9 @@ export class GraphState implements GraphFacts {
     }
     this.why?.note(key, role, file, at);
     if (this.keepsSites(key)) {
-      const sites = this.roleSites.get(key) ?? [];
-      sites.push(site);
-      this.roleSites.set(key, sites);
+      const sites = this.roleSites.getOrInsertComputed(key, () => []);
+      const after = sites.findLastIndex((kept) => siteOrder(kept, site) <= 0);
+      sites.splice(after + 1, 0, site);
     }
     if (role === "write" && this.product(file)) {
       this.#noteBuild(key, file, at);
@@ -574,7 +590,7 @@ export class GraphState implements GraphFacts {
     return info?.name === SEED_JOIN.member && info.file === SEED_JOIN.file && holder?.name === SEED_JOIN.home;
   }
 
-  // A role on the product's side or the other world's, keeping the product's first write and the first outside read.
+  // A role on the product's side or the other world's, keeping the product's earliest write and the earliest outside read.
   #tally(roles: MemberRoles, { role, file, at }: RoleSite, seedJoin: boolean): MemberRoles {
     const line = (): string => `${file}:${String(siteLine(this.world, file, at))}`;
     // An instrument's read is the product's here and nowhere else: it makes no module a reach root, as a snap file does. A
@@ -582,13 +598,13 @@ export class GraphState implements GraphFacts {
     const driven = file.startsWith(INSTRUMENT_SOURCE) || (seedJoin && file.startsWith(SEED_SOURCE));
     if (this.product(file) || (READS.has(role) && (productReader(file) || driven))) {
       roles.product = withRoles(roles.product, [role]);
-      if (role === "write" && roles.write === null) {
-        roles.write = line();
+      if (role === "write") {
+        roles.write = earliestPlace(roles.write, line());
       }
     } else {
       roles.other = withRoles(roles.other, [role]);
-      if (READS.has(role) && roles.outsideRead === null) {
-        roles.outsideRead = line();
+      if (READS.has(role)) {
+        roles.outsideRead = earliestPlace(roles.outsideRead, line());
       }
     }
     return roles;

@@ -1,7 +1,7 @@
 // `pnpm unwired params` as a query over the reference graph (D357): optional parameters and optional props no product
 // call or JSX element supplies, and parameters every product call passes the same literal. The callables are the
-// graph's declarations; their calls come from the session's merged program (getSignatureUsage), and a reference that is
-// no call is judged by the graph's value-use reader (roles.ts valueUse).
+// graph's declarations; their calls are the name sites the build resolved to them (GraphFacts.roleSites), and a
+// reference that is no call is judged by the graph's value-use reader (roles.ts valueUse).
 //
 // - A callable whose value escapes in product code (handed on, stored, exported as a default, read by a namespace
 //   member as a dynamic import's loader does) is never judged: a call the scan cannot see may supply anything.
@@ -57,6 +57,7 @@ import {
   isObjectLiteralExpression,
   isParenthesizedExpression,
   isPrefixUnaryExpression,
+  isPrivateIdentifier,
   isPropertyAccessExpression,
   isPropertyAssignment,
   isPropertySignatureDeclaration,
@@ -465,39 +466,74 @@ function tally(usages: readonly Usage[]): Calls {
   return { production, tests, escapes: escaped };
 }
 
-// Each callable's calls: getSignatureUsage's name-call pairs, each kept once and only where the name resolves to one of
-// the callable's own declarations.
-function callsOf(world: NativeWorld, resolver: Resolver, written: readonly Pick<Written, "declaration" | "decls">[]): readonly Calls[] {
-  const usages = world.batch(written.map(({ declaration }) => world.signatureUsage(declaration)));
-  const flat = usages.flatMap((list, x) => list.map((usage) => ({ usage, x })));
-  const names = world.batch(flat.map(({ usage }) => usage.name.resolve.gen()));
-  const invoked = world.batch(flat.map(({ usage }) => (usage.call === undefined ? noNode() : usage.call.resolve.gen())));
-  const present = flat.flatMap(({ x }, y) => {
-    const name = names[y];
-    return name === undefined ? [] : [{ name, call: invoked[y], x }];
-  });
+// Each callable's calls: the names that resolve to one of its own declarations, each kept once. The candidates are the
+// role sites the build kept for the declarations (GraphFacts.roleSites, kept for {@link PARAMS_HOMES}), and every name
+// in a merged-program file the build does not judge (a showcase bundle, a package config), which it never walks.
+// Resolving each candidate drops the role sites that are no reference: an implementing member's own name, a literal's key.
+function callsOf(world: NativeWorld, graph: Graph, resolver: Resolver, written: readonly Pick<Written, "decls">[]): readonly Calls[] {
+  const judged = new Set(graph.files);
+  const candidates = new Set([
+    ...written.flatMap(({ decls }) =>
+      decls
+        .flatMap((key) => graph.facts.roleSites.get(key) ?? [])
+        .flatMap(({ file, at }) => {
+          const source = world.source(file);
+          const name = source === undefined ? undefined : namesAt(source).get(at);
+          return name === undefined ? [] : [name];
+        }),
+    ),
+    ...world.files.filter((source) => !(source.isDeclarationFile || judged.has(world.fileOfSource(source)))).flatMap((source) => [...namesAt(source).values()]),
+  ]);
+  const names = [...candidates];
   // A shorthand key's name resolves to the literal's own member; the value it hands on is the binding it names.
-  const shorthand = present.flatMap(({ name }) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? [name.parent] : []));
+  const shorthand = names.flatMap((name) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? [name.parent] : []));
   const values = world.shorthandValues(shorthand);
-  const symbols = world.symbolsAt(present.map(({ name }) => name));
+  const symbols = world.symbolsAt(names);
   let next = 0;
   const owners = resolver.declarations(
-    present.map(({ name }, y) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? values[next++] : symbols[y])),
+    names.map((name, y) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? values[next++] : symbols[y])),
   );
-  const byCallable = written.map(() => new Map<string, Usage<CallSyntax>>());
-  for (const [y, { name, call, x }] of present.entries()) {
-    const callable = written[x];
-    const site = `${world.fileOfSource(name.getSourceFile())}:${String(name.pos)}`;
-    const seen = byCallable[x];
-    if (callable !== undefined && seen !== undefined && !seen.has(site) && (owners[y] ?? []).some((owner) => callable.decls.includes(owner))) {
-      seen.set(site, usageOf(world, name, call));
+  const callablesOf = new Map<DeclKey, number[]>();
+  for (const [x, { decls }] of written.entries()) {
+    for (const key of new Set(decls)) {
+      callablesOf.getOrInsertComputed(key, () => []).push(x);
     }
   }
-  const placed = placedShapes(
-    resolver,
-    byCallable.map((seen) => [...seen.values()]),
-  );
-  return placed.map((list) => tally(list));
+  const usages = written.map((): Usage<CallSyntax>[] => []);
+  for (const [y, name] of names.entries()) {
+    // a declaration's own name, as a class method implementing an interface member, is no use of it
+    const own = resolver.keyOf(name.parent);
+    const used = (owners[y] ?? []).filter((owner) => owner !== own);
+    for (const x of new Set(used.flatMap((owner) => callablesOf.get(owner) ?? []))) {
+      usages[x]?.push(usageOf(world, name, invokingCall(name)));
+    }
+  }
+  return placedShapes(resolver, usages).map((list) => tally(list));
+}
+
+// The call or `new` whose callee is the name, `f()` or `o.f()`; a JSX tag is its element's, which jsxShape reads.
+function invokingCall(name: Node): Node | undefined {
+  const callee = isPropertyAccessExpression(name.parent) && sameNode(name.parent.name, name) ? name.parent : name;
+  const { parent } = callee;
+  return (isCallExpression(parent) || isNewExpression(parent)) && sameNode(parent.expression, callee) ? parent : undefined;
+}
+
+// A file's reference names by full start, the position the build records a role site at: an identifier, a private
+// name, or the string key of an element access. One walk per file serves every callable.
+const NAMES_AT = new WeakMap<Node, ReadonlyMap<number, Node>>();
+
+function namesAt(source: Node): ReadonlyMap<number, Node> {
+  return NAMES_AT.getOrInsertComputed(source, () => {
+    const found = new Map<number, Node>();
+    const visit = (node: Node): void => {
+      if (isIdentifier(node) || isPrivateIdentifier(node) || isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
+        found.set(node.pos, node);
+      }
+      node.forEachChild(visit);
+    };
+    visit(source);
+    return found;
+  });
 }
 
 // Each call's argument keys placed by the resolver in one batch: an argument sets the members its keys resolve to.
@@ -806,7 +842,7 @@ function judge(callable: Callable, calls: Calls, supplied: ReadonlySet<string>):
 export function paramsPass(graph: Graph, world: NativeWorld, rows: ParamsLists): ParamsReport {
   const resolver = new Resolver(world);
   const found = callables(world, resolver, writtenCallables(graph, world));
-  const calls = callsOf(world, resolver, found);
+  const calls = callsOf(world, graph, resolver, found);
   const supplied = new Set([
     ...constructed(
       world,

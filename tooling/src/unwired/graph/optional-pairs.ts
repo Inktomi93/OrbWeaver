@@ -76,6 +76,8 @@ import { declKeyParts } from "./decl-key.ts";
 import { nodeAt } from "./declared.ts";
 import { Resolver } from "./resolve.ts";
 import type { GraphFacts } from "./state.ts";
+import type { LensVisitor } from "./walk.ts";
+import { LensWalk } from "./walk.ts";
 
 /** A construction: where it starts, and the conditional arms that guard the write inside it. */
 interface ConstructionSite extends Site {
@@ -793,30 +795,52 @@ function contextualAlternatives(scope: Scope, contexts: Contexts, readers: Reado
 }
 
 /** The optional-pair inventory of a built graph over the merged program it was built from. */
-export function optionalPairsOf(facts: GraphFacts, world: NativeWorld, plugins: PluginSources): OptionalInventory {
+/** Each file's object literals and JSX attribute lists, and the reads that join two members, in walk order. */
+export interface PairSyntax {
+  readonly files: readonly { readonly file: string; readonly containers: readonly Container[]; readonly groups: readonly ReadGroup[] }[];
+}
+
+/** The pair syntax of every merged-program file, kept on the walk the build or the lenses share. Which files are
+ *  production is the plugin sources' to say, so every file's syntax is kept and the lens selects. */
+export const OPTIONAL_PAIRS_WALK = new LensWalk((): LensVisitor<PairSyntax> => {
+  const files: { readonly file: string; readonly containers: Container[]; readonly groups: ReadGroup[] }[] = [];
+  return {
+    enter: (file): ((node: Node) => void) => {
+      const entry: { readonly file: string; readonly containers: Container[]; readonly groups: ReadGroup[] } = { file, containers: [], groups: [] };
+      files.push(entry);
+      return (node): void => {
+        if (isObjectLiteralExpression(node) || isJsxAttributes(node)) {
+          entry.containers.push(node);
+        }
+        const group = readGroup(node);
+        if (group !== undefined) {
+          entry.groups.push(group);
+        }
+      };
+    },
+    done: () => ({ files }),
+  };
+});
+
+export function optionalPairsOf(
+  facts: GraphFacts,
+  world: NativeWorld,
+  { plugins, syntax }: { readonly plugins: PluginSources; readonly syntax: PairSyntax },
+): OptionalInventory {
   const scope: Scope = { facts, world, plugins };
   const resolver = new Resolver(world);
   const containers: Container[] = [];
   const pluginContainers: Container[] = [];
   const groups: ReadGroup[] = [];
-  for (const source of world.files) {
-    const file = world.fileOfSource(source);
+  for (const { file, containers: held, groups: read } of syntax.files) {
     const ours = production(scope, file);
-    const plugin = ours && !isAppSource(file);
-    const visit = (node: Node): void => {
-      if (isObjectLiteralExpression(node) || isJsxAttributes(node)) {
-        containers.push(node);
-        if (plugin) {
-          pluginContainers.push(node);
-        }
-      }
-      const group = ours ? readGroup(node) : undefined;
-      if (group !== undefined) {
-        groups.push(group);
-      }
-      node.forEachChild(visit);
-    };
-    source.forEachChild(visit);
+    containers.push(...held);
+    if (ours && !isAppSource(file)) {
+      pluginContainers.push(...held);
+    }
+    if (ours) {
+      groups.push(...read);
+    }
   }
   const readers = new Map<DeclKey, ReaderEvidence[]>();
   for (const reader of readerEvidence(scope, resolver, groups)) {

@@ -21,18 +21,20 @@ import {
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
 import { sharesBrand } from "../brand-names/index.ts";
+import type { LensVisitor } from "../unwired/graph/walk.ts";
+import { LensWalk } from "../unwired/graph/walk.ts";
 import type { NativeWorld } from "../unwired/native.ts";
-import { propertiesNamed } from "../unwired/native.ts";
+import { eachDescendant, propertiesNamed } from "../unwired/native.ts";
 import type { DeclInfo } from "./decl.ts";
 import { declInfo, shortText, siteKey, symbolInfo, variableOf, whereOf } from "./decl.ts";
 import type { TypeFacts } from "./facts.ts";
 import { brandConstraint, brandDeclarations, KIT_IDS, TypeReader, takesAnyString } from "./facts.ts";
 import { layerOf, slotOf, stateIndex } from "./slots.ts";
 import type { Gathered } from "./syntax.ts";
-import { calleeName, enclosingFunction, gather, insideCallTo, ownerOf, PARSE_MINTS, peel, rootNames } from "./syntax.ts";
+import { calleeName, emptyGathered, enclosingFunction, gatherVisit, insideCallTo, ownerOf, PARSE_MINTS, peel, rootNames } from "./syntax.ts";
 import type { MintClass, MintSite, MintVia, Provenance, RawShape, Slot, VocabObservation, Where, WidenSite } from "./types.ts";
-import type { VocabDeclaration } from "./vocab.ts";
-import { collectVocab } from "./vocab.ts";
+import type { VocabDeclaration, VocabSyntax } from "./vocab.ts";
+import { collectVocab, vocabVisit } from "./vocab.ts";
 
 /** A comparison with a brand on one side, kept until the widen edges of every world are known. */
 export interface CompareCandidate extends Where {
@@ -510,17 +512,51 @@ function collectDeclarations(
 }
 
 /** One world's records, over the files it is home to. */
-export function collectWorld(world: NativeWorld, home: ReadonlySet<string>, declarations: readonly SourceFile[] = []): WorldRecords {
+/** Everything a brand scan reads from syntax alone, gathered on one walk. */
+export interface BrandSyntax {
+  readonly found: Gathered;
+  readonly vocab: VocabSyntax;
+}
+
+const emptySyntax = (): BrandSyntax => ({ found: emptyGathered(), vocab: { declarations: [], seen: [] } });
+
+// The visit that adds each node's brand syntax to `syntax`.
+function brandVisit(syntax: BrandSyntax): (node: Node) => void {
+  const gathered = gatherVisit(syntax.found);
+  const vocab = vocabVisit(syntax.vocab);
+  return (node) => {
+    gathered(node);
+    vocab(node);
+  };
+}
+
+/** The brand syntax of every merged-program file, kept on the one walk the build or the lenses share. */
+export const BRAND_WALK = new LensWalk((): LensVisitor<BrandSyntax> => {
+  const syntax = emptySyntax();
+  const visit = brandVisit(syntax);
+  return { enter: () => visit, done: () => syntax };
+});
+
+/** One world's brand records over the files it is home to, then `declarations`. `walked` is the brand syntax a shared
+ *  walk already kept for every file of the world; the declarations are walked here and added to it. */
+export function collectWorld(
+  world: NativeWorld,
+  home: ReadonlySet<string>,
+  declarations: readonly SourceFile[] = [],
+  walked: BrandSyntax | null = null,
+): WorldRecords {
   const files = [...world.files.filter((file) => home.has(world.siteOf(file).file)), ...declarations];
+  const syntax = walked ?? emptySyntax();
+  eachDescendant(walked === null ? files : declarations, brandVisit(syntax));
   const constraint = brandConstraint(world);
   const base = { config: world.config, files: files.length };
   const reader = new TypeReader(world, constraint, constraint === null ? new Set() : brandDeclarations(world));
-  const vocab = collectVocab(world, reader, files);
+  const vocab = collectVocab(world, reader, syntax.vocab);
   const vocabulary = { vocabDeclarations: vocab.declarations, vocabObservations: vocab.observations };
   if (constraint === null) {
     return { ...base, ...vocabulary, brandless: true, mints: [], widens: [], compares: [], declarations: [], branded: [], plainFeeds: [], seen: [] };
   }
-  const found = gather(files);
+  const { found } = syntax;
   const declared = collectDeclarations(world, reader, found.declarations);
   return {
     ...base,
