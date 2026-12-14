@@ -1282,7 +1282,7 @@ test("a set whose texts change in one member per round computes only that member
 // round-by-round settle, which costs the ring's square. A member computed again only when an answer it reads changed,
 // against the answers as they stand, costs a small multiple of the ring.
 test("a set whose every member adds a name settles in steps linear in the set", TIMEOUT, async ({ plantedTree }) => {
-  const size = 200;
+  const size = 400;
   const ring = Array.from(
     { length: size },
     (_, at) => `function r${String(at)}(): string { return cond ? "data-ring-${String(at)}" : r${String((at + 1) % size)}(); }`,
@@ -1298,6 +1298,25 @@ test("a set whose every member adds a name settles in steps linear in the set", 
   });
   expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
   expect(report.counts.steps).toBeLessThanOrEqual(size * STEPS_PER_LEVEL);
+});
+
+// A chain of wrappers deeper than the call stack holds frames for: the walk keeps its own stack, so it ends, one answer a
+// link.
+test("a name held at the end of a chain thousands of calls deep is reached", TIMEOUT, async ({ plantedTree }) => {
+  const depth = 2000;
+  const chain = Array.from({ length: depth }, (_, at) =>
+    at + 1 < depth ? `function c${String(at)}(): string { return c${String(at + 1)}(); }` : `function c${String(at)}(): string { return "data-deep"; }`,
+  );
+  const report = await dom(plantedTree, {
+    [SHEET]: "[data-deep] { color: red; } [data-dead] { color: red; }",
+    [`${GRAPH_SOURCE}/deep.ts`]: [
+      'import type { El } from "./el.ts";',
+      ...chain,
+      'export const stamp = (el: El): void => { el.setAttribute(c0(), ""); };',
+    ].join("\n"),
+  });
+  expect(report.buckets["css-attr-unwritten"]).toEqual([`${SHEET}:[data-dead]`]);
+  expect(report.counts.steps).toBeLessThanOrEqual(depth * STEPS_PER_LEVEL);
 });
 
 // A ring whose one template builds a longer name each time round: the set's answer is what its rounds build, so it

@@ -48,7 +48,7 @@ import {
   isVariableDeclarationList,
   SyntaxKind,
 } from "@typescript/native/ast";
-import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/native/sync";
+import type { APIRequestGenerator, APIRequestGeneratorYield, Symbol as NativeSymbol } from "@typescript/native/sync";
 import type { FunctionLike, NativeWorld } from "../native.ts";
 import { isFunctionLike, nodeKey, resolvedSymbol, returnsOf, sameNode } from "../native.ts";
 import type { Library, LibraryNames } from "./library-names.ts";
@@ -356,6 +356,87 @@ function spelled(parts: readonly Part[]): string {
   return parts.map((part) => (typeof part === "string" ? part : `{${part.map(({ text }) => text).join("|")}}`)).join("");
 }
 
+// A walk step's generator: it yields the compiler's requests, and a nested step for the driver to run.
+type Deep<Return> = Generator<APIRequestGeneratorYield | Nested<unknown>, Return, unknown>;
+
+// A step the walk asks of a step: the driver runs it on its own stack, so how deep the walk goes costs no call stack,
+// and puts its answer here.
+class Nested<Return> {
+  readonly step: Deep<Return>;
+  answer: { readonly value: Return } | null = null;
+
+  constructor(step: Deep<Return>) {
+    this.step = step;
+  }
+}
+
+// `step`'s answer, run by the driver.
+function* nested<Return>(step: Deep<Return>): Deep<Return> {
+  const request = new Nested(step);
+  yield request;
+  if (request.answer === null) {
+    throw new Error("the driver resumed a step before the step it nested answered");
+  }
+  return request.answer.value;
+}
+
+// What a step is resumed with: nothing, a request's answer, or the error the step it nested threw.
+type Sent = { readonly value: unknown } | { readonly error: unknown };
+
+// What resuming a step gave: its next yield, what it threw, or null when it answered.
+type Resumed = { readonly yielded: APIRequestGeneratorYield | Nested<unknown> } | { readonly threw: unknown } | null;
+
+// Resume `top` with `sent`, keeping its answer in its slot.
+
+function resume<Return>(top: Nested<Return>, sent: Sent): Resumed {
+  try {
+    const step = "error" in sent ? top.step.throw(sent.error) : top.step.next(sent.value);
+    if (step.done === true) {
+      top.answer = { value: step.value };
+      return null;
+    }
+    return { yielded: step.value };
+  } catch (error) {
+    return { threw: error };
+  }
+}
+
+// Hand a request to the compiler: its answer, or the error it fails with.
+function* forward(request: APIRequestGeneratorYield): APIRequestGenerator<Sent> {
+  try {
+    return { value: yield request };
+  } catch (error) {
+    return { error };
+  }
+}
+
+// Run `root` and every step it nests on one stack of generators, in the order a call would run them, handing the
+// compiler's requests out and a step's answer, or its throw, back to the step that nested it.
+function* drive<Return>(step: Deep<Return>): APIRequestGenerator<Return> {
+  const root = new Nested(step);
+  const stack: Nested<unknown>[] = [root];
+  let sent: Sent = { value: undefined };
+  for (let top = stack.at(-1); top !== undefined; top = stack.at(-1)) {
+    const resumed: Resumed = resume(top, sent);
+    if (resumed === null || "threw" in resumed) {
+      stack.pop();
+      sent = resumed === null ? { value: undefined } : { error: resumed.threw };
+    } else if (resumed.yielded instanceof Nested) {
+      stack.push(resumed.yielded);
+      sent = { value: undefined };
+    } else {
+      sent = yield* forward(resumed.yielded);
+    }
+  }
+  if ("error" in sent) {
+    throw sent.error;
+  }
+  if (root.answer === null) {
+    throw new Error("the walk's stack emptied before its root answered");
+  }
+  return root.answer.value;
+}
+
 // The union of several answers: null when any is wide, since a wide part can hold any name. No answers is no texts:
 // an empty list, or a branch that returns none.
 function union(parts: readonly Texts[]): Texts {
@@ -458,16 +539,16 @@ export class HeldTexts {
   /** The texts `node` can take. */
   *texts(node: Node): APIRequestGenerator<Texts> {
     const walk = this.#ask(node);
-    return yield* this.#at(node, [], walk);
+    return yield* drive(this.#at(node, [], walk));
   }
 
   /** The texts any element of the list `node` holds; a shorthand property asks the binding it names. */
   *elements(node: Node): APIRequestGenerator<Texts> {
     const walk = this.#ask(node);
     if (isShorthandPropertyAssignment(node)) {
-      return yield* this.#symbol(yield* this.#world.checker.getShorthandAssignmentValueSymbol.gen(node), [ELEMENT], walk);
+      return yield* drive(this.#symbol(yield* this.#world.checker.getShorthandAssignmentValueSymbol.gen(node), [ELEMENT], walk));
     }
-    return yield* this.#at(node, [ELEMENT], walk);
+    return yield* drive(this.#at(node, [ELEMENT], walk));
   }
 
   #ask(node: Node): Walk {
@@ -479,37 +560,37 @@ export class HeldTexts {
     return walk;
   }
 
-  *#at(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#at(node: Node, path: Path, walk: Walk): Deep<Texts> {
     if (isParenthesizedExpression(node) || isAsExpression(node) || isSatisfiesExpression(node) || isNonNullExpression(node)) {
-      return yield* this.#at(node.expression, path, walk);
+      return yield* nested(this.#at(node.expression, path, walk));
     }
     if (isConditionalExpression(node)) {
-      return union([yield* this.#at(node.whenTrue, path, walk), yield* this.#at(node.whenFalse, path, walk)]);
+      return union([yield* nested(this.#at(node.whenTrue, path, walk)), yield* nested(this.#at(node.whenFalse, path, walk))]);
     }
     if (isBinaryExpression(node) && (node.operatorToken.kind === SyntaxKind.QuestionQuestionToken || node.operatorToken.kind === SyntaxKind.BarBarToken)) {
-      return union([yield* this.#at(node.left, path, walk), yield* this.#at(node.right, path, walk)]);
+      return union([yield* nested(this.#at(node.left, path, walk)), yield* nested(this.#at(node.right, path, walk))]);
     }
     if (holdsNoText(node)) {
       return [];
     }
-    return path.length === 0 ? yield* this.#whole(node, walk) : yield* this.#inValue(node, path, walk);
+    return path.length === 0 ? yield* nested(this.#whole(node, walk)) : yield* nested(this.#inValue(node, path, walk));
   }
 
   // A value asked for at a position: a literal's part, a Map's entries, else what its declarations hold there.
-  *#inValue(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#inValue(node: Node, path: Path, walk: Walk): Deep<Texts> {
     const [first, ...rest] = path;
     if (first?.kind === "repeat") {
-      const found = [yield* this.#at(node, rest, walk)];
+      const found = [yield* nested(this.#at(node, rest, walk))];
       for (const choice of first.choices) {
-        found.push(yield* this.#at(node, [...choice, ...path], walk));
+        found.push(yield* nested(this.#at(node, [...choice, ...path], walk)));
       }
       return union(found);
     }
     if (isArrayLiteralExpression(node)) {
-      return yield* this.#inList(node.elements, path, walk);
+      return yield* nested(this.#inList(node.elements, path, walk));
     }
     if (isObjectLiteralExpression(node)) {
-      return yield* this.#inObject(node.properties, path, walk);
+      return yield* nested(this.#inObject(node.properties, path, walk));
     }
     if (
       isNewExpression(node) &&
@@ -519,35 +600,35 @@ export class HeldTexts {
       path[0]?.kind === "map-value"
     ) {
       const [entries] = node.arguments ?? [];
-      return entries === undefined ? null : yield* this.#at(entries, [ELEMENT, ENTRY_VALUE, ...path.slice(1)], walk);
+      return entries === undefined ? null : yield* nested(this.#at(entries, [ELEMENT, ENTRY_VALUE, ...path.slice(1)], walk));
     }
-    return yield* this.#follow(node, path, walk);
+    return yield* nested(this.#follow(node, path, walk));
   }
 
   // A value asked for whole: a literal, a template, a literal type, else what its declarations hold. The declarations
   // are walked even when the type answered, so the literals they hold are reached.
-  *#whole(node: Node, walk: Walk): APIRequestGenerator<Texts> {
+  *#whole(node: Node, walk: Walk): Deep<Texts> {
     if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
       this.#reached.add(nodeKey(node));
       return [{ text: node.text, open: false }];
     }
     if (isTemplateExpression(node)) {
-      return yield* this.#template(node.head.text, node.templateSpans, walk);
+      return yield* nested(this.#template(node.head.text, node.templateSpans, walk));
     }
     const { checker } = this.#world;
     const typed = yield* literalValues(yield* checker.getTypeAtLocation.gen(node));
-    const held = yield* this.#follow(node, [], walk);
+    const held = yield* nested(this.#follow(node, [], walk));
     return typed === null ? held : typed.map((text) => ({ text, open: false }));
   }
 
   // Every span's answer, asked whatever the others hold (Walk); a span that reads an open answer marks the open answer
   // whose template this is as building texts.
-  *#spans(spans: readonly { readonly expression: Expression }[], walk: Walk): APIRequestGenerator<readonly Texts[]> {
+  *#spans(spans: readonly { readonly expression: Expression }[], walk: Walk): Deep<readonly Texts[]> {
     const answers: Texts[] = [];
     const lowest = walk.lowest;
     walk.lowest = Number.POSITIVE_INFINITY;
     for (const span of spans) {
-      answers.push(yield* this.#at(span.expression, [], walk));
+      answers.push(yield* nested(this.#at(span.expression, [], walk)));
     }
     const top = walk.frames.at(-1);
     if (top !== undefined && walk.lowest <= top.index) {
@@ -557,11 +638,7 @@ export class HeldTexts {
     return answers;
   }
 
-  *#template(
-    head: string,
-    spans: readonly { readonly expression: Expression; readonly literal: { readonly text: string } }[],
-    walk: Walk,
-  ): APIRequestGenerator<Texts> {
+  *#template(head: string, spans: readonly { readonly expression: Expression; readonly literal: { readonly text: string } }[], walk: Walk): Deep<Texts> {
     const parts: Part[] = [head];
     const fixed = (text: string): void => {
       const last = parts.at(-1);
@@ -571,7 +648,7 @@ export class HeldTexts {
         parts.push(text);
       }
     };
-    const answers = yield* this.#spans(spans, walk);
+    const answers = yield* nested(this.#spans(spans, walk));
     for (const [at, span] of spans.entries()) {
       const answer = answers[at] ?? null;
       if (answer === null || answer.some(({ open }) => open)) {
@@ -592,58 +669,60 @@ export class HeldTexts {
     return parts.length === 1 && typeof whole === "string" ? [{ text: whole, open: false }] : [{ text: spelled(parts), open: false, parts }];
   }
 
-  *#inList(elements: readonly Node[], [step, ...rest]: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#inList(elements: readonly Node[], [step, ...rest]: Path, walk: Walk): Deep<Texts> {
     if (step?.kind === "index") {
       const before = elements.slice(0, step.at + 1);
       const element = elements[step.at];
-      return element === undefined || before.some(isSpreadElement) ? null : yield* this.#at(element, rest, walk);
+      return element === undefined || before.some(isSpreadElement) ? null : yield* nested(this.#at(element, rest, walk));
     }
     if (step?.kind !== "element") {
       return null;
     }
     const found: Texts[] = [];
     for (const element of elements) {
-      found.push(isSpreadElement(element) ? yield* this.#at(element.expression, [ELEMENT, ...rest], walk) : yield* this.#at(element, rest, walk));
+      found.push(
+        isSpreadElement(element) ? yield* nested(this.#at(element.expression, [ELEMENT, ...rest], walk)) : yield* nested(this.#at(element, rest, walk)),
+      );
     }
     return union(found);
   }
 
   // A property of an object literal: its own assignment, a shorthand's value, else the spreads that may carry it.
-  *#inObject(properties: readonly Node[], [step, ...rest]: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#inObject(properties: readonly Node[], [step, ...rest]: Path, walk: Walk): Deep<Texts> {
     // An object read by a key the code computes reads any of its properties.
     if (step?.kind === "value" || step?.kind === "element") {
-      return yield* this.#everyValue(properties, rest, walk);
+      return yield* nested(this.#everyValue(properties, rest, walk));
     }
     if (step?.kind !== "property") {
       return null;
     }
     for (const property of properties.toReversed()) {
       if (isPropertyAssignment(property) && nameText(property.name) === step.name) {
-        return yield* this.#at(property.initializer, rest, walk);
+        return yield* nested(this.#at(property.initializer, rest, walk));
       }
       if (isShorthandPropertyAssignment(property) && nameText(property.name) === step.name) {
         const symbol = yield* this.#world.checker.getShorthandAssignmentValueSymbol.gen(property);
-        return yield* this.#symbol(symbol, rest, walk);
+        return yield* nested(this.#symbol(symbol, rest, walk));
       }
     }
     const spreads = properties.filter(isSpreadAssignment);
     const found: Texts[] = [];
     for (const spread of spreads) {
-      found.push(yield* this.#at(spread.expression, [step, ...rest], walk));
+      found.push(yield* nested(this.#at(spread.expression, [step, ...rest], walk)));
     }
     return union(found);
   }
 
   // Any property's value: each assignment, each shorthand's value and each spread's values.
-  *#everyValue(properties: readonly Node[], rest: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#everyValue(properties: readonly Node[], rest: Path, walk: Walk): Deep<Texts> {
     const found: Texts[] = [];
     for (const property of properties) {
       if (isPropertyAssignment(property)) {
-        found.push(yield* this.#at(property.initializer, rest, walk));
+        found.push(yield* nested(this.#at(property.initializer, rest, walk)));
       } else if (isShorthandPropertyAssignment(property)) {
-        found.push(yield* this.#symbol(yield* this.#world.checker.getShorthandAssignmentValueSymbol.gen(property), rest, walk));
+        found.push(yield* nested(this.#symbol(yield* this.#world.checker.getShorthandAssignmentValueSymbol.gen(property), rest, walk)));
       } else if (isSpreadAssignment(property)) {
-        found.push(yield* this.#at(property.expression, [VALUE, ...rest], walk));
+        found.push(yield* nested(this.#at(property.expression, [VALUE, ...rest], walk)));
       } else {
         // A method or an accessor holds a value only a call computes.
         return null;
@@ -654,7 +733,7 @@ export class HeldTexts {
 
   // A name, a member or a call: its symbol's declarations, a member's object when no declaration holds a value, a
   // call's returns. Each (node, position) is computed once per settling round, and settled once for every ask (Walk).
-  *#follow(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#follow(node: Node, path: Path, walk: Walk): Deep<Texts> {
     const at = nodeKey(node);
     const asked = `${at}|${JSON.stringify(path)}`;
     if (walk.settling !== null) {
@@ -682,7 +761,7 @@ export class HeldTexts {
       // the search's value of a member is never read: its set's rounds compute every member afresh
       return [];
     }
-    return yield* this.#search(node, target, key, walk);
+    return yield* nested(this.#search(node, target, key, walk));
   }
 
   // A member's value from the round before, else a settled answer.
@@ -697,7 +776,7 @@ export class HeldTexts {
     throw new Error(`a settling round read ${key}, which the search never met`);
   }
 
-  *#search(node: Node, path: Path, key: string, walk: Walk): APIRequestGenerator<Texts> {
+  *#search(node: Node, path: Path, key: string, walk: Walk): Deep<Texts> {
     const at = nodeKey(node);
     const open = walk.open.get(at) ?? [];
     const index = walk.searched;
@@ -714,7 +793,7 @@ export class HeldTexts {
     this.#step(walk);
     let answer: Texts;
     try {
-      answer = yield* this.#reach(node, path, walk);
+      answer = yield* nested(this.#reach(node, path, walk));
     } finally {
       if (call) {
         walk.calls.pop();
@@ -739,12 +818,12 @@ export class HeldTexts {
       return answer;
     }
     walk.cost.partial += 1;
-    const settled = yield* this.#settle(members, walk);
+    const settled = yield* nested(this.#settle(members, walk));
     return settled.get(key) ?? null;
   }
 
   // One strongly connected set's answers, from none (Walk).
-  *#settle(members: readonly string[], walk: Walk): APIRequestGenerator<ReadonlyMap<string, Texts>> {
+  *#settle(members: readonly string[], walk: Walk): Deep<ReadonlyMap<string, Texts>> {
     walk.cost.set = Math.max(walk.cost.set, members.length);
     const mets = new Map(
       members.map((member) => {
@@ -762,7 +841,7 @@ export class HeldTexts {
       }
     }
     const composes = [...mets.values()].some(({ composes: builds }) => builds);
-    const settled = (composes ? null : yield* this.#worked(mets, readers, walk)) ?? (yield* this.#rounds(mets, readers, walk));
+    const settled = (composes ? null : yield* nested(this.#worked(mets, readers, walk))) ?? (yield* nested(this.#rounds(mets, readers, walk)));
     for (const member of members) {
       this.#final.set(member, settled.get(member) ?? null);
       walk.met.delete(member);
@@ -774,11 +853,7 @@ export class HeldTexts {
   // the rounds reach, along routes no longer than the set. A member is computed again only when an answer it reads
   // changed, with the answers as they stand, latest discovered first, so one pass carries a text round a ring. Null
   // when the members computed more often than the rounds would compute them.
-  *#worked(
-    mets: ReadonlyMap<string, Met>,
-    readers: ReadonlyMap<string, readonly string[]>,
-    walk: Walk,
-  ): APIRequestGenerator<ReadonlyMap<string, Texts> | null> {
+  *#worked(mets: ReadonlyMap<string, Met>, readers: ReadonlyMap<string, readonly string[]>, walk: Walk): Deep<ReadonlyMap<string, Texts> | null> {
     const values = new Map<string, Texts>([...mets.keys()].map((member) => [member, []]));
     const queue = [...mets.keys()];
     const queued = new Set(queue);
@@ -790,7 +865,7 @@ export class HeldTexts {
         return null;
       }
       const before = values.get(member) ?? null;
-      const value = yield* this.#computed(member, mets, values, walk);
+      const value = yield* nested(this.#computed(member, mets, values, walk));
       if (textsKey(value) !== textsKey(before)) {
         values.set(member, value);
         for (const reader of readers.get(member) ?? []) {
@@ -805,14 +880,14 @@ export class HeldTexts {
   }
 
   // As many rounds as the set has members, each computing from the round before every member whose reads changed in it.
-  *#rounds(mets: ReadonlyMap<string, Met>, readers: ReadonlyMap<string, readonly string[]>, walk: Walk): APIRequestGenerator<ReadonlyMap<string, Texts>> {
+  *#rounds(mets: ReadonlyMap<string, Met>, readers: ReadonlyMap<string, readonly string[]>, walk: Walk): Deep<ReadonlyMap<string, Texts>> {
     let round: ReadonlyMap<string, Texts> = new Map([...mets.keys()].map((member) => [member, []]));
     let dirty: ReadonlySet<string> = new Set(mets.keys());
     for (let pass = 0; pass < mets.size && dirty.size > 0; pass += 1) {
       const next = new Map(round);
       const moved = new Set<string>();
       for (const member of dirty) {
-        const value = yield* this.#computed(member, mets, round, walk);
+        const value = yield* nested(this.#computed(member, mets, round, walk));
         next.set(member, value);
         if (textsKey(value) !== textsKey(round.get(member) ?? null)) {
           for (const reader of readers.get(member) ?? []) {
@@ -827,7 +902,7 @@ export class HeldTexts {
   }
 
   // One member computed from `values`.
-  *#computed(member: string, mets: ReadonlyMap<string, Met>, values: ReadonlyMap<string, Texts>, walk: Walk): APIRequestGenerator<Texts> {
+  *#computed(member: string, mets: ReadonlyMap<string, Met>, values: ReadonlyMap<string, Texts>, walk: Walk): Deep<Texts> {
     const met = mets.get(member);
     if (met === undefined) {
       throw new Error(`${member} is no member of the set it settles in`);
@@ -837,7 +912,7 @@ export class HeldTexts {
     this.#step(walk);
     walk.cost.partial += 1;
     try {
-      return yield* this.#reach(met.node, met.path, walk);
+      return yield* nested(this.#reach(met.node, met.path, walk));
     } finally {
       walk.settling = null;
     }
@@ -851,20 +926,20 @@ export class HeldTexts {
     }
   }
 
-  *#reach(node: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#reach(node: Node, path: Path, walk: Walk): Deep<Texts> {
     if (isCallExpression(node)) {
-      return yield* this.#call(node, path, walk);
+      return yield* nested(this.#call(node, path, walk));
     }
     if (!(isIdentifier(node) || isPropertyAccessExpression(node) || isElementAccessExpression(node))) {
       return null;
     }
     const symbol = yield* resolvedSymbol(this.#world, node);
-    const held = yield* this.#symbol(symbol, path, walk);
+    const held = yield* nested(this.#symbol(symbol, path, walk));
     if (isIdentifier(node)) {
       return held;
     }
     // the object is asked whatever the declarations hold, so a settling round reads only answers the search met (Walk)
-    const object = yield* this.#at(node.expression, [this.#memberStep(node), ...path], walk);
+    const object = yield* nested(this.#at(node.expression, [this.#memberStep(node), ...path], walk));
     return held ?? object;
   }
 
@@ -880,7 +955,7 @@ export class HeldTexts {
     return isStringLiteral(index) ? { kind: "property", name: index.text } : ELEMENT;
   }
 
-  *#symbol(symbol: NativeSymbol | undefined, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#symbol(symbol: NativeSymbol | undefined, path: Path, walk: Walk): Deep<Texts> {
     if (symbol === undefined || symbol.declarations.length === 0) {
       return null;
     }
@@ -890,23 +965,23 @@ export class HeldTexts {
         return null;
       }
       const declaration = yield* handle.resolve.gen();
-      found.push(declaration === undefined ? null : yield* this.#declared(declaration, path, walk));
+      found.push(declaration === undefined ? null : yield* nested(this.#declared(declaration, path, walk)));
     }
     return union(found);
   }
 
-  *#declared(declaration: Node, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#declared(declaration: Node, path: Path, walk: Walk): Deep<Texts> {
     if (isVariableDeclaration(declaration) && isVariableDeclarationList(declaration.parent) && isForOfStatement(declaration.parent.parent)) {
-      return yield* this.#at(declaration.parent.parent.expression, [ELEMENT, ...path], walk);
+      return yield* nested(this.#at(declaration.parent.parent.expression, [ELEMENT, ...path], walk));
     }
     if ((isVariableDeclaration(declaration) || isPropertyAssignment(declaration) || isEnumMember(declaration)) && declaration.initializer !== undefined) {
-      return yield* this.#at(declaration.initializer, path, walk);
+      return yield* nested(this.#at(declaration.initializer, path, walk));
     }
     if (isParameterDeclaration(declaration)) {
-      return yield* this.#parameter(declaration, path, walk);
+      return yield* nested(this.#parameter(declaration, path, walk));
     }
     if (isBindingElement(declaration)) {
-      return yield* this.#binding(declaration, path, walk);
+      return yield* nested(this.#binding(declaration, path, walk));
     }
     return null;
   }
@@ -916,7 +991,7 @@ export class HeldTexts {
     element: Node & { readonly parent: Node; readonly propertyName?: Node | undefined; readonly name?: Node | undefined },
     path: Path,
     walk: Walk,
-  ): APIRequestGenerator<Texts> {
+  ): Deep<Texts> {
     const pattern = element.parent;
     let step: Step;
     if (isArrayBindingPattern(pattern)) {
@@ -929,43 +1004,43 @@ export class HeldTexts {
       step = { kind: "property", name };
     }
     const holder = pattern.parent;
-    return yield* this.#declared(holder, [step, ...path], walk);
+    return yield* nested(this.#declared(holder, [step, ...path], walk));
   }
 
   // A parameter holds its default and what each caller hands it at its index; a list method's callback is handed
   // each element of the receiver.
-  *#parameter(parameter: Node & { readonly parent: Node; readonly initializer?: Expression | undefined }, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#parameter(parameter: Node & { readonly parent: Node; readonly initializer?: Expression | undefined }, path: Path, walk: Walk): Deep<Texts> {
     const fn = parameter.parent;
     if (!isFunctionLike(fn)) {
       return null;
     }
     const index = fn.parameters.findIndex((candidate) => sameNode(candidate, parameter));
-    const found: Texts[] = parameter.initializer === undefined ? [] : [yield* this.#at(parameter.initializer, path, walk)];
+    const found: Texts[] = parameter.initializer === undefined ? [] : [yield* nested(this.#at(parameter.initializer, path, walk))];
     const handed = inPageArgument(fn, libraryNames(this.#world));
     if (handed !== undefined) {
-      return index === fn.parameters.length - 1 ? union([...found, yield* this.#at(handed, path, walk)]) : null;
+      return index === fn.parameters.length - 1 ? union([...found, yield* nested(this.#at(handed, path, walk))]) : null;
     }
     const receiver = callbackReceiver(fn, libraryNames(this.#world));
     if (receiver !== undefined) {
-      return index === 0 ? union([...found, yield* this.#at(receiver, [ELEMENT, ...path], walk)]) : null;
+      return index === 0 ? union([...found, yield* nested(this.#at(receiver, [ELEMENT, ...path], walk))]) : null;
     }
-    const held = [...found, ...(yield* this.#arguments(fn, index, path, walk))];
+    const held = [...found, ...(yield* nested(this.#arguments(fn, index, path, walk)))];
     // A parameter no caller hands a value and with no default holds what an outside caller passes.
     return held.length === 0 ? null : union(held);
   }
 
-  *#arguments(fn: FunctionLike, index: number, path: Path, walk: Walk): APIRequestGenerator<readonly Texts[]> {
+  *#arguments(fn: FunctionLike, index: number, path: Path, walk: Walk): Deep<readonly Texts[]> {
     const found: Texts[] = [];
     for (const { name, call: caller } of yield* this.#world.callUsagesOf(fn)) {
       const argument = handedAt({ name, caller }, fn, index, libraryNames(this.#world));
-      found.push(argument === undefined ? null : yield* this.#at(argument, path, walk));
+      found.push(argument === undefined ? null : yield* nested(this.#at(argument, path, walk)));
     }
-    return [...found, ...(yield* this.#recordCalls(fn, index, path, walk))];
+    return [...found, ...(yield* nested(this.#recordCalls(fn, index, path, walk)))];
   }
 
   // A function a record holds by key is also called through the record by a computed key (`READERS[kind](...)`), a
   // call no reference to the property names: each such call on the record's holder hands it its arguments.
-  *#recordCalls(fn: FunctionLike, index: number, path: Path, walk: Walk): APIRequestGenerator<readonly Texts[]> {
+  *#recordCalls(fn: FunctionLike, index: number, path: Path, walk: Walk): Deep<readonly Texts[]> {
     const holder = recordHolder(fn);
     if (holder === undefined) {
       return [];
@@ -986,7 +1061,7 @@ export class HeldTexts {
         sameNode(call.expression, access)
       ) {
         const argument = call.arguments[index];
-        found.push(argument === undefined ? null : yield* this.#at(argument, path, walk));
+        found.push(argument === undefined ? null : yield* nested(this.#at(argument, path, walk)));
       }
     }
     return found;
@@ -994,58 +1069,54 @@ export class HeldTexts {
 
   // A call: a list method carries the path through its receiver or its callback's returns, a Map's `get` asks the
   // values of the Map, any other call its callee's returns.
-  *#call(
-    call: Expression & { readonly expression: Expression; readonly arguments: NodeArray<Expression> },
-    path: Path,
-    walk: Walk,
-  ): APIRequestGenerator<Texts> {
+  *#call(call: Expression & { readonly expression: Expression; readonly arguments: NodeArray<Expression> }, path: Path, walk: Walk): Deep<Texts> {
     const callee = call.expression;
     if (isPropertyAccessExpression(callee)) {
-      const listed = yield* this.#listCall(callee, call.arguments[0], path, walk);
+      const listed = yield* nested(this.#listCall(callee, call.arguments[0], path, walk));
       if (listed !== undefined) {
         return listed;
       }
     }
-    return yield* this.#returns(callee, path, walk);
+    return yield* nested(this.#returns(callee, path, walk));
   }
 
   // A list method's answer, or undefined when the method is none of them or a `get` finds no Map.
-  *#listCall(callee: PropertyAccessExpression, callback: Expression | undefined, path: Path, walk: Walk): APIRequestGenerator<Texts | undefined> {
+  *#listCall(callee: PropertyAccessExpression, callback: Expression | undefined, path: Path, walk: Walk): Deep<Texts | undefined> {
     const method = callee.name.text;
     const receiver = callee.expression;
     const values =
       isIdentifier(receiver) && receiver.text === OBJECT && libraryNames(this.#world).declaredBy(receiver, PLATFORM) ? OBJECT_VALUES.get(method) : undefined;
     if (values !== undefined) {
-      return yield* this.#objectValues(values, callback, path, walk);
+      return yield* nested(this.#objectValues(values, callback, path, walk));
     }
     if (method === "map" || method === "flatMap") {
-      return yield* this.#mapped(callback, method === "map" ? path.slice(1) : path, path[0]?.kind === "element", walk);
+      return yield* nested(this.#mapped(callback, method === "map" ? path.slice(1) : path, path[0]?.kind === "element", walk));
     }
     if (SAME_ELEMENTS.has(method)) {
-      return yield* this.#at(receiver, path, walk);
+      return yield* nested(this.#at(receiver, path, walk));
     }
     if (ONE_ELEMENT.has(method)) {
-      return yield* this.#at(receiver, [ELEMENT, ...path], walk);
+      return yield* nested(this.#at(receiver, [ELEMENT, ...path], walk));
     }
     if (method === GET) {
-      const held = yield* this.#at(receiver, [{ kind: "map-value" }, ...path], walk);
+      const held = yield* nested(this.#at(receiver, [{ kind: "map-value" }, ...path], walk));
       // asked whatever the Map holds, so a settling round reads only answers the search met (Walk)
-      const returned = yield* this.#returns(callee, path, walk);
+      const returned = yield* nested(this.#returns(callee, path, walk));
       return held ?? returned;
     }
     return undefined;
   }
 
   // An `Object.entries` or `Object.values` list holds the object's property values where the path asks for one.
-  *#objectValues(values: Path, object: Expression | undefined, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#objectValues(values: Path, object: Expression | undefined, path: Path, walk: Walk): Deep<Texts> {
     const asksValue = values.every((step, index) => {
       const asked = path[index];
       return asked !== undefined && asked.kind === step.kind && (step.kind !== "index" || (asked.kind === "index" && asked.at === step.at));
     });
-    return object === undefined || !asksValue ? null : yield* this.#at(object, [VALUE, ...path.slice(values.length)], walk);
+    return object === undefined || !asksValue ? null : yield* nested(this.#at(object, [VALUE, ...path.slice(values.length)], walk));
   }
 
-  *#returns(callee: Expression, path: Path, walk: Walk): APIRequestGenerator<Texts> {
+  *#returns(callee: Expression, path: Path, walk: Walk): Deep<Texts> {
     const symbol = yield* resolvedSymbol(this.#world, callee);
     if (symbol === undefined || symbol.declarations.length === 0) {
       return null;
@@ -1059,20 +1130,20 @@ export class HeldTexts {
         return null;
       }
       for (const returned of returnsOf(fn)) {
-        found.push(yield* this.#at(returned, path, walk));
+        found.push(yield* nested(this.#at(returned, path, walk)));
       }
     }
     return union(found);
   }
 
   // A list built by `map` or `flatMap` holds its callback's returns at the rest of the path.
-  *#mapped(callback: Expression | undefined, rest: Path, element: boolean, walk: Walk): APIRequestGenerator<Texts> {
+  *#mapped(callback: Expression | undefined, rest: Path, element: boolean, walk: Walk): Deep<Texts> {
     if (!element || callback === undefined || !isFunctionLike(callback)) {
       return null;
     }
     const found: Texts[] = [];
     for (const returned of returnsOf(callback)) {
-      found.push(yield* this.#at(returned, rest, walk));
+      found.push(yield* nested(this.#at(returned, rest, walk)));
     }
     return union(found);
   }
