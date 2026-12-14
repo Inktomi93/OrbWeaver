@@ -49,6 +49,7 @@ import {
   aliasTarget,
   constituents,
   declarationKeys,
+  eachDescendant,
   hasFlag,
   isPropertyName,
   NativeWorld,
@@ -78,9 +79,9 @@ import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
 import type { ValueSelector } from "./selectors.ts";
-import { DATA, valueSelectors } from "./selectors.ts";
-import type { ClassFacts, FileSites, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
-import { collectSites, moduleKey } from "./sites.ts";
+import { DATA, stringSelectorVisitor, valueSelectors } from "./selectors.ts";
+import type { ClassFacts, FileSites, FileVisitor, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
+import { collectSites, moduleKey, nodeVisits } from "./sites.ts";
 import { fileSlotWrites, schemaInput, settleOpaqueWrites } from "./slots.ts";
 import { fileSpellings } from "./spellings.ts";
 import type { BuildSession, ComputedLoad, DanglingDoc, GraphFacts, LostCause, LostSlot } from "./state.ts";
@@ -209,8 +210,14 @@ export interface BuiltGraph {
   readonly why: readonly WhyEntry[];
 }
 
-/** Build the graph of every judged file in the world under the session's options, logging how far the walk has come. */
-export function buildGraph(root: string, world: NativeWorld, roots: Roots, session: BuildSession): BuiltGraph {
+/** Build the graph of every judged file in the world under the session's options, logging how far the walk has come.
+ *  The session's `visitors` ride the merged program's walk. */
+export function buildGraph(
+  root: string,
+  world: NativeWorld,
+  roots: Roots,
+  { visitors = [], ...session }: BuildSession & { readonly visitors?: readonly FileVisitor[] },
+): BuiltGraph {
   // the walk, the resolver and the role readers read library names from any file, so they settle before any of them
   libraryNames(world);
   const state = new GraphState(root, world, roots, session);
@@ -220,14 +227,15 @@ export function buildGraph(root: string, world: NativeWorld, roots: Roots, sessi
     using apartWorld = NativeWorld.open(root, config);
     state.includeProductModules(apartWorld);
   }
-  const merged = new Builder(state).build(judgedFiles(state));
+  const strings = stringSelectorVisitor();
+  const merged = new Builder(state).build(judgedFiles(state), [...visitors, strings]);
   const apart = (): readonly WorldGraph[] => configsApart.map((config) => buildApart(state, config, new Set(merged.files)));
   const parts = session.profile === null ? apart() : session.profile.time("apart", apart);
   state.enter(world);
   const all = [merged, ...parts];
   const graph: Graph = {
     ...merged,
-    variantSelectors: valueSelectors(root, world),
+    variantSelectors: valueSelectors(root, strings.done()),
     readAttributes:
       session.profile === null
         ? readAttributes(() => session.attributes(root, world), state)
@@ -267,6 +275,9 @@ const MB = 1e6;
 
 // The walk reports its progress every this many files.
 const PROGRESS_EVERY = 1000;
+// Files walked together: each pass runs over the chunk's files before the next pass, so a pass's compiler asks for the
+// whole chunk settle in one batch, and the answer memo is released once per chunk.
+const WALK_CHUNK = 64;
 
 // The interfaces in a declaration file, namespaces included, with a construct signature that returns the named class.
 function constructingInterfaces(file: Node, className: string): readonly InterfaceDeclaration[] {
@@ -317,7 +328,8 @@ class Builder {
   readonly #links: MemberLinks;
   readonly #staticSideCache = new Map<number, readonly Type[]>();
   // The current file's binding readers, filled by its name and shorthand passes.
-  #fileReaders: { readonly readers: Map<DeclKey, Set<GraphKey>>; readonly written: Set<DeclKey> } = { readers: new Map(), written: new Set() };
+  // Each walked file's binding readers, from its name pass to its binding pass; a chunk's entries are dropped after it.
+  readonly #fileReaders = new Map<string, { readonly readers: Map<DeclKey, Set<GraphKey>>; readonly written: Set<DeclKey> }>();
   readonly #pendingSlots: PendingClass[] = [];
   readonly #pendingValues: PendingClass[] = [];
   readonly #urlSpawns: UrlSpawn[] = [];
@@ -338,10 +350,12 @@ class Builder {
     this.#links = new MemberLinks(this.#state, this.#flows);
   }
 
-  build(files: readonly string[]): WorldGraph {
+  /** Walk `files` into the graph and settle it. `visitors` ride the same walk over every file of the program, a file
+   *  the graph does not judge included, in the program's order. */
+  build(files: readonly string[], visitors: readonly FileVisitor[] = []): WorldGraph {
     const state = this.#state;
     const { profile } = state.session;
-    const walk = (): void => this.#walk(files);
+    const walk = (): void => this.#walk(files, visitors);
     const settle = (): readonly VariantAxis[] => {
       this.#doors.settle(this.#flows);
       state.unpairedReceivers.push(...this.#doors.unpaired);
@@ -363,20 +377,44 @@ class Builder {
     return { facts: state, variants, kept: this.#kept(files), sdk: sdkSurface(state.root, state.world), urlSpawns: this.#urlSpawns, files };
   }
 
-  #walk(files: readonly string[]): void {
+  #walk(files: readonly string[], visitors: readonly FileVisitor[]): void {
     const state = this.#state;
     const { world, session } = state;
     const sink = this.#sink();
-    for (const [at, file] of files.entries()) {
+    const judged = new Set(files);
+    // with no visitor riding the walk, only the judged files are walked
+    const order = visitors.length === 0 ? files : world.files.map((source) => world.fileOfSource(source));
+    let walked = 0;
+    for (let start = 0; start < order.length; start += WALK_CHUNK) {
+      const chunk = order.slice(start, start + WALK_CHUNK);
       const began = performance.now();
-      const source = world.source(file);
-      if (source !== undefined) {
-        this.#file(collectSites(source, file, state.product(file), sink));
-      }
+      const sites = chunk.flatMap((file) => {
+        const source = world.source(file);
+        const visit = nodeVisits(visitors, file);
+        if (source === undefined) {
+          return [];
+        }
+        if (!judged.has(file)) {
+          if (visit !== null) {
+            eachDescendant([source], visit);
+          }
+          return [];
+        }
+        return [collectSites(source, file, sink, { product: state.product(file), visit })];
+      });
+      this.#chunk(sites);
+      this.#fileReaders.clear();
       world.releaseAnswers();
-      session.profile?.file(file, performance.now() - began);
-      if ((at + 1) % PROGRESS_EVERY === 0) {
-        session.log(`walked ${String(at + 1)}/${String(files.length)} files`);
+      const walkedHere = chunk.filter((file) => judged.has(file));
+      // a chunk's files are walked together, so each takes an even share of the chunk's time
+      const share = (performance.now() - began) / Math.max(walkedHere.length, 1);
+      for (const file of walkedHere) {
+        session.profile?.file(file, share);
+      }
+      const before = walked;
+      walked += walkedHere.length;
+      if (Math.floor(walked / PROGRESS_EVERY) > Math.floor(before / PROGRESS_EVERY)) {
+        session.log(`walked ${String(walked)}/${String(files.length)} files`);
       }
     }
   }
@@ -405,33 +443,46 @@ class Builder {
     };
   }
 
-  #file(sites: FileSites): void {
+  // Every pass of the walk over one chunk of files, in the walk's pass order: each pass runs over every file of the
+  // chunk before the next pass starts, and each file meets the passes in the same order a lone file would.
+  #chunk(chunk: readonly FileSites[]): void {
     const state = this.#state;
-    this.#names(sites);
-    this.#stores(sites);
-    rawSqlWrites(state, sites.file);
-    fileSlotWrites(state, this.#variants, sites);
-    this.#narrowingAssertions(sites);
-    this.#flows.file(sites, this.#doors.held(sites.file));
-    this.#variants.readTables(state, sites.tvCalls, sites.file);
-    this.#keys.file(sites, this.#flows);
-    this.#zodTwins(sites);
-    this.#overrides(sites);
-    this.#links.file(sites.file);
-    this.#parses(sites);
-    this.#literalInputKeys(sites);
-    this.#parameterHomes(sites);
-    this.#memberKeyNames(sites);
-    this.#hookTuples(sites);
-    this.#docs(sites);
-    this.#shorthands(sites);
-    this.#bindings(sites);
-    this.#patterns(sites);
-    this.#specifiers(sites);
-    this.#classFacts(sites);
-    this.#literals(sites);
-    this.#tags(sites);
-    fileSpellings(state, sites);
+    const each = (pass: (sites: FileSites) => void): void => {
+      for (const sites of chunk) {
+        pass(sites);
+      }
+    };
+    each((sites) => this.#names(sites));
+    each((sites) => this.#stores(sites));
+    each((sites) => rawSqlWrites(state, sites.file));
+    each((sites) => fileSlotWrites(state, this.#variants, sites));
+    each((sites) => this.#narrowingAssertions(sites));
+    each((sites) => this.#flows.file(sites, this.#doors.held(sites.file)));
+    each((sites) => this.#variants.readTables(state, sites.tvCalls, sites.file));
+    each((sites) => this.#keys.file(sites, this.#flows));
+    each((sites) => this.#zodTwins(sites));
+    each((sites) => this.#overrides(sites));
+    each((sites) => this.#links.file(sites.file));
+    each((sites) => this.#parses(sites));
+    each((sites) => this.#literalInputKeys(sites));
+    each((sites) => this.#parameterHomes(sites));
+    each((sites) => this.#memberKeyNames(sites));
+    each((sites) => this.#hookTuples(sites));
+    each((sites) => this.#docs(sites));
+    each((sites) => this.#shorthands(sites));
+    each((sites) => this.#bindings(sites));
+    each((sites) => this.#patterns(sites));
+    each((sites) => this.#specifiers(sites));
+    each((sites) => this.#classFacts(sites));
+    each((sites) => this.#literals(sites));
+    each((sites) => this.#tags(sites));
+    each((sites) => fileSpellings(state, sites));
+    each((sites) => this.#fileEdges(sites));
+  }
+
+  // What a file's sites hand on as they are: CSS names, modules loaded by path, and computed loads.
+  #fileEdges(sites: FileSites): void {
+    const state = this.#state;
     state.cssNames.push(...sites.cssNames);
     // a module a require function loads by a literal path runs as an import's does
     for (const { target, from } of sites.requiredModules) {
@@ -557,12 +608,17 @@ class Builder {
         addAll(readers, key, [from]);
       }
     }
-    this.#fileReaders = { readers, written };
+    this.#fileReaders.set(sites.file, { readers, written });
+  }
+
+  // The binding readers of a walked file, which its name pass records first.
+  #readersOf(file: string): { readonly readers: Map<DeclKey, Set<GraphKey>>; readonly written: Set<DeclKey> } {
+    return this.#fileReaders.getOrInsert(file, { readers: new Map(), written: new Set() });
   }
 
   // Each binding the file declares, with its readers: a shorthand `{ x }` reads x too, and an export specifier the name.
   #bindings(sites: FileSites): void {
-    const { readers, written } = this.#fileReaders;
+    const { readers, written } = this.#readersOf(sites.file);
     for (const binding of sites.bindings) {
       const exported = binding.kind !== "parameter" && sites.exportedLocals.has(binding.name);
       this.#state.bindings.push({
@@ -1156,7 +1212,7 @@ class Builder {
     for (const [at, { node, from }] of sites.docNames.entries()) {
       for (const decl of decls[at] ?? []) {
         state.edge("doc", from, decl);
-        addAll(this.#fileReaders.readers, decl, [from]);
+        addAll(this.#readersOf(sites.file).readers, decl, [from]);
       }
       if (symbols[at] === undefined) {
         const doc = { file: sites.file, line: sites.lineOf(node), text: nameText(node), path: docPath(node) };
@@ -1230,7 +1286,7 @@ class Builder {
       for (const decl of decls[at] ?? []) {
         state.edge("run", from, decl);
         state.role(decl, "read", sites.file, node.pos);
-        addAll(this.#fileReaders.readers, decl, [from]);
+        addAll(this.#readersOf(sites.file).readers, decl, [from]);
       }
     }
     this.#wholeModule(
