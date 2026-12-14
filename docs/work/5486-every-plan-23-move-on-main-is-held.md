@@ -14,7 +14,12 @@ plan: package-and-domain-layering
 
 ## What
 
-Owner ruling: every plan-23 move was meant to be born whole and enforced, with a rule for each move shape. For each plan-23 move already on main, name the `.dependency-cruiser.ts` rule that refuses the shape coming back, and add any rule that is missing. The moves include one-side engines leaving contracts, the server-to-server op types moving into the ports tier, the rpg engine moving to its domain, and the client data layer and server entry folder-cycle fixes. Rules are on at zero, never baselined. The ports tier is the known case: the server layer rules never name `ports`, and every `DOMAIN_TIERS` row still reads `enforced: false`. Turn on each tier the tree already satisfies.
+Owner ruling: every plan-23 move was meant to be born whole and enforced, with a rule for each move shape (deja:97933d8c-900f-4f62-977c-25fff656bf66). For each plan-23 move already on main, name the rule that refuses its shape coming back, add any that is missing, and plant the edge to prove it. Moves and holders:
+
+- server-to-server op and port types into the ports tier: the generated `ports-file-*` and `domain-tier-*` rules in `.dependency-cruiser.ts`;
+- the rpg engine into its domain, and the client data layer and server entry folder-cycle fixes: their own rules, named or added;
+- one-side engines leaving contracts (5177, 5178): not an import edge, so no dependency-cruiser rule can hold them; their holder is 5176, which is not built, so this shape is unheld until 5176 lands.
+  The server layer rules `server-primitives-reaches-up-to-nothing`, `foundation-reaches-up-to-nothing` and `infra-below-domain`, and `SERVER_TEST_TIERS`, never name `ports`, though `SERVER_TIERS` in `tooling/src/floor/shared-facts/placement.ts` ranks it above infra: add it, deriving the alternation from `SERVER_TIERS`. Every `DOMAIN_TIERS` row reads `enforced: false`; whole-tree `pnpm depcruise` reads zero `domain-tier-*` warnings for every tier, and the table's header requires the compose census to read zero too before a tier turns on.
 
 ## Why
 
@@ -22,7 +27,7 @@ The ports tier landed with no layer rows and the domain tier rules off, so nothi
 
 ## Done when
 
-Each landed plan-23 move shape has a named rule that refuses a planted edge, every `DOMAIN_TIERS` row the tree satisfies reads `enforced: true`, and `pnpm depcruise` passes on main with no exception added for an existing site.
+Each landed move shape with an import edge has a named rule that refuses a planted edge, a planted import from `infra`, `foundation` or `primitives` into `packages/server/src/ports/` is refused, and every tier that reads zero in both `pnpm depcruise` and the compose census reads `enforced: true`, with the rest listed with their edges.
 
 ## Evidence
 
