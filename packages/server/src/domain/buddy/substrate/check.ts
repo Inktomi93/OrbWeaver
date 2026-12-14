@@ -27,7 +27,7 @@ export function catalogKeyGaps(tree: CatalogTree, settings: readonly CatalogServ
 }
 
 /** Every setting the buddy explains that the catalog does not place, one line each; empty when each one has exactly one
- *  leaf. A keyed leaf always teaches ({@link catalogTeachingGaps} refuses one that does not), so with both checks empty
+ *  leaf. A keyed leaf always teaches (`catalogTeachingGaps` in `packages/client/src/lib/check.ts` refuses one that does not), so with both checks empty
  *  every served setting has teaching.
  *
  *  The buddy explains a setting from its leaf's teaching alone, so a served setting with no leaf, or with two (a bare

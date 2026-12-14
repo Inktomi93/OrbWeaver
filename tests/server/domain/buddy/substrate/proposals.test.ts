@@ -4,6 +4,7 @@
 // an admin and the owner, each security class refused by name, and an owner-gated field named as the owner's to an
 // admin. Red: the role check dropped, the owner gate read after the class, a class row dropped, the heal check dropped.
 // @subject packages/contracts/src/buddy/index.ts
+// @subject packages/server/src/domain/buddy/substrate/index.ts
 
 import { automationTriggerFor, CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "@orb/contracts/automation";
 import type { BuddyHumanReach } from "@orb/contracts/buddy";

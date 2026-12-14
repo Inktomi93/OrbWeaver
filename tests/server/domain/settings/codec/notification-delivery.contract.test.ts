@@ -3,7 +3,9 @@
 // Red: the map parsed as a strict record, which refuses the whole blob over one retired kind (`intact` turns false and
 // every settings write for that user is refused).
 // @subject packages/contracts/src/settings/index.ts
+// @subject packages/server/src/domain/settings/codec/user-settings.ts
 // @subject packages/contracts/src/notifications/index.ts
+// @subject packages/server/src/domain/notifications/substrate/index.ts
 import { NOTIFICATION_DELIVERY_DEFAULTS, NOTIFICATION_TYPES } from "@orb/contracts/notifications";
 import { DEFAULT_USER_SETTINGS, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import { expect, test } from "@orb/testkit/node";

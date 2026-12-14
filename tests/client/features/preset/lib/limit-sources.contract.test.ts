@@ -1,4 +1,5 @@
 // @subject packages/contracts/src/inference/capability/reads.ts
+// @subject packages/client/src/features/preset/lib/reads.ts
 // Where a token limit comes from, and what that means for a request: a guess holds nothing, a stated or declared limit
 // does, and a preset's own Max context tokens outranks a guessed window.
 import {

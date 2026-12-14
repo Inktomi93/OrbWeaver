@@ -25,6 +25,7 @@ import { randomUUID } from "node:crypto";
 import type { ChatTriggerType, DomainTriggerType } from "@orb/contracts/automation";
 import { CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES, GLOBAL_VARIABLE_KEY_MAX_CHARS, GLOBAL_VARIABLE_VALUE_MAX_BYTES } from "@orb/contracts/automation";
 import type { VariablePrecondition } from "@orb/contracts/chat";
+import { variablePreconditionsSchema } from "@orb/contracts/chat";
 import type { GenerateImageActionArgs } from "@orb/contracts/imagery";
 import { generateImageActionArgsSchema } from "@orb/contracts/imagery";
 import type { PluginNotificationRecipient } from "@orb/contracts/notifications";
@@ -63,6 +64,7 @@ import {
   pluginFrameBodySchema,
   pluginSlugSchema,
   pluginSurfaceRegistrationMetaSchema,
+  pluginWorldEntryUpsertSchema,
 } from "@orb/contracts/plugin";
 import { isPlainObject } from "@orb/kit/guards";
 import type { CharacterId, SandboxWireId } from "@orb/kit/ids";
@@ -75,8 +77,6 @@ import {
   PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX,
   PLUGIN_QUIET_IMAGES_MAX,
   PLUGIN_SEARCH_RESULTS_MAX,
-  pluginWorldEntryUpsertSchema,
-  variablePreconditionsSchema,
 } from "#primitives/plugin-host";
 import type { Logger } from "#src/foundation/observability/contract/logging.ts";
 import { createDetachedSupervision } from "#src/foundation/observability/tracing.ts";

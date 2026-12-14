@@ -42,6 +42,7 @@ import {
   CHAT_TRIGGER_TYPES,
   DOMAIN_TRIGGER_TYPES,
   ruleActsLine,
+  ruleScopeLabel,
   triggerLabel,
 } from "@orb/contracts/automation";
 import type { BuddyProposalKind, BuddySettingReference } from "@orb/contracts/buddy";
@@ -49,7 +50,6 @@ import { BUDDY_INSTANCE_SETTINGS_TOOL, BUDDY_LINK_SETTING_TOOL, BUDDY_OFFERED_TR
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import { DomainInternalFaultError } from "@orb/kit/errors";
-import { ruleScopeLabel } from "@orb/kit/ids";
 import { z } from "zod";
 import { TOOL_RESULT_CHARS_MAX } from "../contract/loop.ts";
 import type { BuddyContext, BuddyHostedRule, BuddyService, RegisterAgentTool } from "../contract/service.ts";

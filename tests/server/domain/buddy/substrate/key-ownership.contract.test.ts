@@ -4,7 +4,7 @@
 // reference as data. Red: the Looks leaf's `selectedThemeId` read as a key of `appearance` (the measured refusal — a
 // keyed section's key living in a namespace the pane does not name), a keyed section that declares no settingsSection,
 // or a key no user setting holds.
-// @subject packages/contracts/src/settings-catalog/check.ts
+// @subject packages/server/src/domain/buddy/substrate/check.ts
 // @subject packages/contracts/src/settings-catalog/types.ts
 
 import type { CatalogGroup, CatalogSection } from "@orb/contracts/settings-catalog";

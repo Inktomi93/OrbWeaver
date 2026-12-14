@@ -1,4 +1,5 @@
 // @subject packages/contracts/src/inference/capability/override.ts
+// @subject packages/inference/src/plan/override.ts
 // A declared server parameter states a control its value fits: a slider's range is ordered and holds its default, a
 // choice's default is one of its options, and two parameters are never one name under another spelling. The knob lookup
 // that refuses a modelled body key reads every spelling the sampler tables give, and no two knobs share one. A name every

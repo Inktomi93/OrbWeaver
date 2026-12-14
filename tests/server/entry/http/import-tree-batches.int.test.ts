@@ -6,7 +6,7 @@ import { basename, join, relative } from "node:path";
 import { storedAssetSchema } from "@orb/contracts/assets";
 import { createCharacterSchema } from "@orb/contracts/character";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import { importStartedSchema, ST_SECRETS_FILE, ST_SETTINGS_FILE, TREE_FILE_FIELD, TREE_LAYOUT_FIELD } from "@orb/contracts/import";
+import { importStartedSchema, ST_SECRETS_FILE, ST_SETTINGS_FILE, STAGED_MANIFEST_FILE, TREE_FILE_FIELD, TREE_LAYOUT_FIELD } from "@orb/contracts/import";
 import type { PortableKind } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES, PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import { createRegexScriptSchema } from "@orb/contracts/regex";
@@ -17,7 +17,6 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makeAssetBytes, prepareBackupFolder, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
-import { STAGED_MANIFEST_FILE } from "#server/primitives/storage/import.ts";
 import { CSRF_HEADERS } from "./_body-limit-inputs.ts";
 
 const TREE_ROUTE = PORTABILITY_ROUTES.importTree;

@@ -1,7 +1,7 @@
 import type { StartWorkloadInput, WireWorkloadKind } from "@orb/contracts/workloads";
+import type { wireStartWorkloadEnvelope } from "@orb/server/domain/workloads";
 import { expectTypeOf, test } from "vitest";
 import type { z } from "zod";
-import type { wireStartWorkloadEnvelope } from "#server/domain/workloads/substrate/params.ts";
 
 type WireStartWorkloadInput = z.infer<typeof wireStartWorkloadEnvelope>;
 

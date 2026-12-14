@@ -14,7 +14,7 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, guestRunner, installGuest, requireShowcaseBundle, seedCorpusActors } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { pluginCardStateKey } from "#server/domain/character/substrate/registrations.ts";
-import { PLUGIN_CARD_DATA_FIND_MAX } from "#server/primitives/plugin-host/host-v1.ts";
+import { PLUGIN_CARD_DATA_FIND_MAX } from "#server/primitives/plugin-host/index.ts";
 
 const ATLAS = "card-atlas";
 const HUB_ADDRESS = "93.184.215.14";

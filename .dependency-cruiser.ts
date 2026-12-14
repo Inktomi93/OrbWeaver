@@ -1204,8 +1204,6 @@ const TEST_CONSTANT_HOMES = {
     "IMAGERY_GENERATE_IMAGE_TOOL_NAME, IMAGERY_NEGATIVE_SLOT_ID, resolveImageryCaption and resolveImageryTemplate: the constants and functions its suites assert, read from this home because no door forwards them",
   "packages/server/src/domain/import/substrate/index.ts":
     "STAGED_UPLOAD_OUTDATED: the constant its suites assert, read from this home because no door forwards it",
-  "packages/server/src/domain/import/substrate/schemas.ts":
-    "isPersonaImportName: the function its suites assert, read from this home because no door forwards it",
   "packages/server/src/domain/notifications/substrate/index.ts":
     "mutedNotificationTypes and resolveNotificationDelivery: the functions its suites assert, read from this home because no door forwards them",
   "packages/server/src/domain/plugin/substrate/host-v1.ts":
@@ -1225,14 +1223,9 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/workloads/substrate/admission.ts":
     "WORKLOAD_REFUSAL_CODE and WORKLOAD_RESULT_INVALID_REASON: the constants its suites assert, read from this home because no door forwards them",
   "packages/server/src/domain/workloads/substrate/params.ts":
-    "startWorkloadEnvelope and wireStartWorkloadEnvelope: the functions its suites assert, read from this home because no door forwards them",
+    "startWorkloadEnvelope: the plain start envelope the wire-start suite compares the wire envelope against, which no door forwards because only the workloads module parses with it",
   "packages/server/src/domain/workloads/substrate/views.ts":
     "workloadResultSchemaOf: the function its suites assert, read from this home because no door forwards it",
-  "packages/server/src/primitives/plugin-host/host-v1.ts":
-    "PLUGIN_CARD_DATA_FIND_MAX, PLUGIN_QUIET_IMAGES_MAX and PLUGIN_SEARCH_RESULTS_MAX: the constants its suites assert, read from this home because no door forwards them",
-  "packages/server/src/primitives/plugin-host/registrations.ts":
-    "PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX: the constant its suites assert, read from this home because no door forwards it",
-  "packages/server/src/primitives/storage/import.ts": "STAGED_MANIFEST_FILE: the constant its suites assert, read from this home because no door forwards it",
   "packages/inference/src/plan/features.ts": "ECHO_SPELLINGS: the constant its suites assert, read from this home because no door forwards it",
   "packages/inference/src/plan/override.ts": "declaredParamValueOf: the function its suites assert, read from this home because no door forwards it",
   "packages/inference/src/plan/providers.ts": "builtinImageBaseUrl: the function its suites assert, read from this home because no door forwards it",
@@ -1488,9 +1481,6 @@ const SERVER_TEST_REACHES = {
   },
   "tests/server/domain/import/persistence/st-power-user-appearance.int.test.ts": {
     "domain/export": "ST_EXPORT_REPORT_FILE: the constant the case asserts",
-  },
-  "tests/server/domain/persona/persistence/bulk-import-avatar-kind.int.test.ts": {
-    "domain/import": "isPersonaImportName: the function the case asserts",
   },
   "tests/server/domain/plugin/substrate/atlas-library-marker.suite.int.test.ts": {
     "domain/character": "pluginCardStateKey: the function the case asserts",

@@ -1,4 +1,5 @@
 // @subject packages/contracts/src/automation/teaching.ts
+// @subject packages/server/src/domain/buddy/substrate/teaching.ts
 // The rule engine's teaching cannot drift from the engine. Every trigger the bus may dispatch has a fact shape and a
 // teaching row whose field set `tests/server/domain/automation/substrate/fact-resolver.test.ts` pins to the fact the
 // engine actually produces; every action has a row that agrees with the arm matrix and the spend tuple; the CEL roots

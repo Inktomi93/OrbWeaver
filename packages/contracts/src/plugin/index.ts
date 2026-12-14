@@ -271,6 +271,7 @@ export const pluginSurfaceStateInputSchema = z.strictObject({
   surfaceId: pluginSurfaceIdSchema,
   chatId: typeIdSchema(ID_PREFIX.chat).optional(),
 });
+export { pluginWorldEntryUpsertSchema } from "./host-v1.ts";
 export { PLUGIN_REFUSAL_CODE } from "./refusal-codes.ts";
 export { PLUGIN_TOAST_COOLDOWN_SECONDS } from "./ui.ts";
 export { pluginKvKeySchema, pluginKvValueSchema, pluginUiHostArgsSchemas } from "./ui-host.ts";

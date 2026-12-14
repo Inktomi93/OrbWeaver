@@ -1,8 +1,7 @@
 // The closed rule row's state lines: the unreadable and auto-disabled notices, where the rule watches, then when it last ran.
 // Each notice is a badge plus a sentence, so the verdict is a word and never colour alone.
 
-import { AUTOMATION_CONSECUTIVE_ERROR_CEILING } from "@orb/contracts/automation";
-import { ruleScopeLabel } from "@orb/kit/ids";
+import { AUTOMATION_CONSECUTIVE_ERROR_CEILING, ruleScopeLabel } from "@orb/contracts/automation";
 import { Badge } from "@orb/ui/badge";
 import { Row } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";

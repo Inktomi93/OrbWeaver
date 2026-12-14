@@ -1,4 +1,5 @@
 // @subject packages/contracts/src/inference/modelled-knobs.ts
+// @subject packages/server/src/domain/connection/substrate/modelled-knobs.ts
 // A declared parameter is never an override, so a body key the planner or the route writes has an owner and the
 // parameter is refused on it: the antislop allow list, the envelope the extended samplers ride in, and the cache and
 // routing fields the route resolves. A key no one owns stays free.

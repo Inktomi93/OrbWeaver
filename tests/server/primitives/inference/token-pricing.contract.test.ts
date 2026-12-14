@@ -1,4 +1,6 @@
 // @subject packages/contracts/src/inference/usage.ts
+// @subject packages/server/src/domain/chat/substrate/usage.ts
+// @subject packages/server/src/primitives/inference/index.ts
 // The route price is one schema three readers share: the stored parser of `message_variants.cost_details.pricing`, the
 // connection's declared price and the cost fold. A price with no steps is still the price it was, a step parses and
 // round-trips, and the fold's choice of step is strictly-greater on the prompt length. A dated step takes over from its

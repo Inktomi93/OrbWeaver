@@ -233,7 +233,7 @@ export function stSpelling(obj: Readonly<Record<string, unknown>>): StSpelling {
  *  `regex_placement`: MD_DISPLAY 0 · USER_INPUT 1 · AI_OUTPUT 2 · SLASH_COMMAND 3 · WORLD_INFO 5 · REASONING 6).
  *  `0` is absent: it is SillyTavern's retired display member ({@link ST_RETIRED_DISPLAY_PLACEMENT}). `3` is absent: it is
  *  slash-command text and SillyTavern's typed narrator line, neither of which exists here (D107). Every import door
- *  names a script that loses a member this way ({@link stPlacementsWithoutTarget}), and a script left with no target
+ *  names a script that loses a member this way (`stPlacementsWithoutTarget` in `packages/server/src/domain/regex/codec/index.ts`), and a script left with no target
  *  is imported switched off. */
 export const ST_REGEX_TARGET_BY_NUMBER: Readonly<Record<number, RegexTarget>> = {
   1: "USER_INPUT",

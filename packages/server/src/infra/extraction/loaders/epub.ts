@@ -19,10 +19,10 @@
 // `ExpansionBudgetError`s, which the dispatch answers as too large rather than damaged.
 // Empty text is truthful (a spine of empty chapters).
 
+import { DATABANK_EXTRACT_MAX_DECOMPRESSED_BYTES } from "@orb/contracts/uploads";
 import { readOwnKey } from "@orb/kit/objects";
 import { decodeXmlText } from "@orb/kit/strings";
 import { strFromU8, unzipSync } from "fflate";
-import { DATABANK_EXTRACT_MAX_DECOMPRESSED_BYTES } from "#primitives/uploads";
 import type { RawExtraction } from "../contract.ts";
 import { ExpansionBudgetError } from "../contract.ts";
 import { loadHtml } from "./html.ts";

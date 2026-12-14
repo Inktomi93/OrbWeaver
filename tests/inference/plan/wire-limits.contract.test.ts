@@ -1,4 +1,4 @@
-// @subject packages/contracts/src/inference/wire-limits.ts
+// @subject packages/inference/src/plan/wire-limits.ts
 // The grammar ceilings a model's capability states: each vendor's published table, the row shape that carries
 // every ceiling the plan enforces, and the field-by-field merge of a row's own ceilings over its vendor's table.
 import type { WireSchemaLimits } from "@orb/contracts/inference";

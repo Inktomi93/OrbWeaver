@@ -1,18 +1,5 @@
-import type { PluginQuietOptions, PluginQuietSchema, PluginWorldEntryUpsert } from "@orb/contracts/plugin";
-import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
-import { ENTRY_POSITIONS } from "@orb/kit/world-info";
+import type { PluginQuietOptions, PluginQuietSchema } from "@orb/contracts/plugin";
 import { z } from "zod";
-
-/** {@link PluginWorldEntryUpsert} as the sandbox boundary reads it: guest data, parsed on both sides of the broker. */
-export const pluginWorldEntryUpsertSchema = z
-  .object({
-    bookId: typeIdSchema(ID_PREFIX.worldBook),
-    entryKey: z.string(),
-    keys: z.array(z.string()).readonly(),
-    contentTemplate: z.string(),
-    position: z.enum(ENTRY_POSITIONS).exactOptional(),
-  })
-  .strip() satisfies z.ZodType<PluginWorldEntryUpsert>;
 
 /** The most results one `search.documents` call returns. A guest-supplied limit is clamped to this;
  *  an unbounded page is an unbounded read of the installer's corpus per call (the `listMessages` limit posture). */

@@ -1,4 +1,5 @@
 // @subject packages/contracts/src/inference/embed-space-facts.ts
+// @subject packages/server/src/domain/embeddings/substrate/embed-space-facts.ts
 // The move report compares recorded facts, so one state spelled two ways must not read as a change: a route that names
 // the no-API sentinel and a generation that recorded no API are the same encoder, while a real API move is named.
 

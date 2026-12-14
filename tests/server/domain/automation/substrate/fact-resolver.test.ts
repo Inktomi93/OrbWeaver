@@ -6,7 +6,7 @@
 // either the teaching or the resolver is red here, where a predicate written from the teaching would otherwise
 // silently never match.
 // @subject packages/server/src/domain/automation/substrate/fact-resolver.ts
-// @subject packages/contracts/src/automation/teaching.ts
+// @subject packages/server/src/domain/buddy/substrate/teaching.ts
 // @subject packages/contracts/src/buddy/index.ts
 
 import type { TriggerFact } from "@orb/contracts/automation";

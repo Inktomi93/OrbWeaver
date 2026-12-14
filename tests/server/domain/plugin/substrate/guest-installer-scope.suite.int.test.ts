@@ -32,7 +32,7 @@ import {
 import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
-import { PLUGIN_CARD_DATA_FIND_MAX } from "#server/primitives/plugin-host/host-v1.ts";
+import { PLUGIN_CARD_DATA_FIND_MAX } from "#server/primitives/plugin-host/index.ts";
 
 const SCOPE_OPS = {
   readAsset: "(h, room, a) => h.assets.read(a.assetId)",

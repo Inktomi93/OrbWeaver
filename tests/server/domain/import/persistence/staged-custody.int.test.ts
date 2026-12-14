@@ -9,7 +9,7 @@ import builtinFs, { copyFile, mkdir, readdir, readFile, rename, rm, symlink, wri
 import { syncBuiltinESMExports } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { createCharacterSchema } from "@orb/contracts/character";
-import { importStartedSchema, ST_SETTINGS_FILE } from "@orb/contracts/import";
+import { importStartedSchema, ST_SETTINGS_FILE, STAGED_MANIFEST_FILE } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import { WORKLOAD_NOT_ADMISSIBLE } from "@orb/contracts/workloads";
 import { workloads } from "@orb/db";
@@ -19,7 +19,6 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { exportLibrary, restoreBundle, signedInBox, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
 import { eq, sql } from "drizzle-orm";
 import { STAGED_UPLOAD_OUTDATED } from "#server/domain/import/substrate/index.ts";
-import { STAGED_MANIFEST_FILE } from "#server/primitives/storage/import.ts";
 import { CSRF_HEADERS } from "../../../entry/http/_body-limit-inputs.ts";
 import type { Files } from "./_st-tree-door.ts";
 import { admit, cardPng, chatOf, finish, harness, post, settings, stagedEntries, stagedTree, tableContents } from "./_st-tree-door.ts";

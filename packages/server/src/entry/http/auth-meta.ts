@@ -7,12 +7,12 @@ import { authConfigSchema } from "@orb/contracts/auth-config";
 import type { HtmlTrustStep } from "@orb/contracts/chat";
 import type { AuthConfigShare, AuthMe, AuthMode, RelayStatus } from "@orb/contracts/identity";
 import { authConfigShareSchema, authMeSchema } from "@orb/contracts/identity";
+import { resolveUploadCaps } from "@orb/contracts/uploads";
 import type { Hono } from "hono";
 import type { RelayController } from "#domain/share";
 import { requestClientScope, requestTransport } from "#infra/auth";
 import { peerIp } from "#infra/network";
 import { userRoleValue } from "#primitives/role-data/decode";
-import { resolveUploadCaps } from "#primitives/uploads";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 
 export interface AuthMetaDeps {

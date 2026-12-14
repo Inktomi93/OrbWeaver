@@ -1,7 +1,7 @@
 // The settings catalog teaches every setting it holds: a settings key with no teaching summary is a gap the check reports,
 // because the buddy and the settings pane answer from that text alone. Layer: contract, because the subject is the catalog's
 // own shape. Red: a keyed leaf with a blank summary, a `none` opt-out on a keyed leaf, or a dangling `related` ref passing as taught.
-// @subject packages/contracts/src/settings-catalog/check.ts
+// @subject packages/client/src/lib/check.ts
 // @subject packages/contracts/src/settings-catalog/index.ts
 
 import { catalogTeachingGaps } from "@orb/client/lib";

@@ -246,7 +246,6 @@ export type {
   ToolCallRecord,
   UserMacroDraws,
   VariablePrecondition,
-  VariablePreconditions,
   VariableWriteResult,
   VariantMetadata,
   VariantProviderMetadata,
@@ -291,6 +290,7 @@ export {
   VARIANT_METADATA_SYSTEM_FINGERPRINT_KEY,
   VARIANT_METADATA_TOKEN_COUNT_KEY,
   variableDeltaSchema,
+  variablePreconditionsSchema,
   variantRunFactsOf,
   varOpSchema,
 } from "./messages.ts";

@@ -28,6 +28,7 @@ import {
   importStartedSchema,
   isStSecretsFile,
   PERSONA_COLLISION_FIELD,
+  STAGED_MANIFEST_FILE,
   TREE_DRY_RUN_FIELD,
   TREE_DRY_RUN_VALUE,
   TREE_FILE_FIELD,
@@ -38,7 +39,7 @@ import type { PortabilityRegistry } from "@orb/contracts/portability";
 import { PORTABILITY_ROUTES, PORTABLE_BACKUP_FORMAT_FILE } from "@orb/contracts/portability";
 import { IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_FILES, IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
-import { commonWrapper } from "@orb/kit";
+import { commonWrapper } from "@orb/kit/archive-paths";
 import { DomainConflictError } from "@orb/kit/errors";
 import { errnoCode } from "@orb/kit/guards";
 import { HTTP_STATUS } from "@orb/kit/http-status";
@@ -61,7 +62,6 @@ import { getLog } from "#foundation/observability";
 import { hasCsrfHeader } from "#infra/auth";
 import type { StagedFile } from "#infra/storage";
 import { stagedFileOf, writeStagedManifest } from "#infra/storage";
-import { STAGED_MANIFEST_FILE } from "#primitives/storage";
 import { volumeFold } from "#primitives/volume-fold";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 /** Staging dirs are per-uploader, so they are created rwx for the app user only. */

@@ -53,7 +53,7 @@ interface ExportPersonaParams {
 
 /** The FILE is the unit (the thin-arm law): the single-entity door and the bundle descriptor hand the same
  *  bytes to the same verb, so the two paths can never drift. Never carries avatarAssetId: the backup shape
- *  (personaBackupSchema) carries the avatar's content hash, which the import resolves against the caller's own
+ *  (`personaBackupSchema` in `packages/server/src/domain/persona/codec/index.ts`) carries the avatar's content hash, which the import resolves against the caller's own
  *  assets. */
 interface ImportPersonaParams {
   readonly principal: Principal;

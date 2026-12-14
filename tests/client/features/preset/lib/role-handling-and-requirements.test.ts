@@ -2,6 +2,7 @@
 // stricter only; an ESTIMATED floor clamps nothing and lets the knob run as chosen. A requirement verdict names every
 // unmet clause, and a vector or rerank model asked for a generation clause is the wrong kind.
 // @subject packages/contracts/src/inference/capability/reads.ts
+// @subject packages/client/src/features/preset/lib/reads.ts
 
 import {
   capabilitySchema,

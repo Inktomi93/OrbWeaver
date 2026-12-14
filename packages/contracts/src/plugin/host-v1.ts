@@ -10,10 +10,13 @@
 
 // Strip mode: these schemas also read plugin guest data, which can carry keys this release does not declare.
 import type { AssetId, Branded, CharacterId, ChatId, DocumentId, MessageId, SandboxWireId, WorldBookId, WorldEntryId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { VarOp } from "@orb/kit/macro";
 import type { MessageRole } from "@orb/kit/message-role";
 import type { Clock } from "@orb/kit/time";
 import type { EntryPosition } from "@orb/kit/world-info";
+import { ENTRY_POSITIONS } from "@orb/kit/world-info";
+import { z } from "zod";
 import type { ChatTriggerType, DomainTriggerType, TriggerFact } from "#automation";
 import type { PromptTransformOutcome, PromptTransformPoint, VariablePrecondition, VariableWriteResult } from "#chat";
 import type { GenerateImageActionArgs } from "#imagery";
@@ -928,3 +931,14 @@ export const PLUGIN_KV_KEY_MAX_CHARS = 128;
 
 /** The largest `storage.kv` value in UTF-8 bytes, read by the table's CHECK and the UI relay's argument schema. */
 export const PLUGIN_KV_VALUE_MAX_BYTES = 65_536;
+
+/** {@link PluginWorldEntryUpsert} as the sandbox boundary reads it: guest data, parsed on both sides of the broker. */
+export const pluginWorldEntryUpsertSchema = z
+  .object({
+    bookId: typeIdSchema(ID_PREFIX.worldBook),
+    entryKey: z.string(),
+    keys: z.array(z.string()).readonly(),
+    contentTemplate: z.string(),
+    position: z.enum(ENTRY_POSITIONS).exactOptional(),
+  })
+  .strip() satisfies z.ZodType<PluginWorldEntryUpsert>;

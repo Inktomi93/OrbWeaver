@@ -1,7 +1,6 @@
 // The upload routes alone mint staged params, so no tRPC caller can name a handle or a digest, and a member who plants
 // links in staging gains neither a delete nor a hash oracle. Only the box owner imports the operator's ST_PROFILE_DIR,
 // and a stored trigger is judged too: the rows below that a build before D340 could store are written directly.
-// @subject packages/contracts/src/workloads/params.ts
 // @subject packages/server/src/transport/trpc/routers/workloads.ts
 // @subject packages/server/src/domain/import/workload-contributions.ts
 // @subject packages/server/src/domain/workloads/substrate/params.ts
@@ -12,7 +11,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY, handleSchema } from "@orb/contracts/identity";
-import { importStartedSchema, ST_SETTINGS_FILE } from "@orb/contracts/import";
+import { importStartedSchema, ST_SETTINGS_FILE, STAGED_MANIFEST_FILE } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES } from "@orb/contracts/portability";
 import type { WorkloadMode } from "@orb/contracts/workloads";
 import { OPERATOR_TREE_WORKLOAD_KIND, WORKLOAD_RUN_ACCOUNT_NOT_OWNER, WORKLOAD_RUN_ACCOUNT_REFUSAL } from "@orb/contracts/workloads";
@@ -24,7 +23,6 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { STAGED_MANIFEST_FILE } from "#server/primitives/storage/import.ts";
 import { signedInMember } from "../../../entry/_auth-roots.ts";
 import { CSRF_HEADERS } from "../../../entry/http/_body-limit-inputs.ts";
 import type { Files } from "./_st-tree-door.ts";

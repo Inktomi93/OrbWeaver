@@ -1,12 +1,13 @@
 // What a client may send to the start family: every kind but the route-started one and the buddy's build, and no spelling
 // of a staged upload.
-// @subject packages/contracts/src/workloads/params.ts
+// @subject packages/server/src/domain/workloads/substrate/params.ts
 
 import { BUDDY_BUILD_WORKLOAD_KIND, ROUTE_STARTED_WORKLOAD_KIND, WORKLOAD_KINDS } from "@orb/contracts/workloads";
 import { ID_PREFIX, mintTypeId } from "@orb/kit/ids";
+import { wireStartWorkloadEnvelope } from "@orb/server/domain/workloads";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { startWorkloadEnvelope, wireStartWorkloadEnvelope } from "#server/domain/workloads/substrate/params.ts";
+import { startWorkloadEnvelope } from "#server/domain/workloads/substrate/params.ts";
 
 const DIGEST = "0".repeat(64);
 

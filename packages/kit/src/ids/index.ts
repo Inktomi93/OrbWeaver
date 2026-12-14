@@ -479,13 +479,6 @@ export function typeIdSchema(prefix: TypeIdPrefix): z.ZodType<string> {
   });
 }
 
-const RULE_SCOPE_LABELS = { room: "This chat", everyChat: "Every chat" } as const;
-
-/** Where a rule watches: its own room, or every chat for an owner-global rule (`chatId: null`). */
-export function ruleScopeLabel(chatId: ChatId | null): string {
-  return chatId === null ? RULE_SCOPE_LABELS.everyChat : RULE_SCOPE_LABELS.room;
-}
-
 /** The vector-space identity of an embedding, `<model>` or `<model>@<dtype>`: the one derivation of the space tag every
  *  vector row is keyed on, every retrieval scan filters on, and a generation's identity is minted from.
  *

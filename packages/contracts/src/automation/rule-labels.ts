@@ -8,6 +8,8 @@
 //
 // `triggerLabel` takes a plain `string` on purpose: `FireView.triggerType` is a stored column typed `string`, not the
 // union, so a fire written before a vocabulary change must still render. An unknown value falls back to itself.
+
+import type { ChatId } from "@orb/kit/ids";
 import type { AutomationActionType, ChatTriggerType, DomainTriggerType } from "./vocabulary.ts";
 import { CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "./vocabulary.ts";
 
@@ -131,4 +133,11 @@ export function ruleActsLine(rule: {
 }): string {
   const does = rule.actions.map((action) => (action.type === "run_tool" ? `${armLabel(action.type)} "${action.name}"` : armLabel(action.type)));
   return `Runs ${triggerLabel(rule.trigger.type)}: ${does.join(", ")}.`;
+}
+
+const RULE_SCOPE_LABELS = { room: "This chat", everyChat: "Every chat" } as const;
+
+/** Where a rule watches: its own room, or every chat for an owner-global rule (`chatId: null`). */
+export function ruleScopeLabel(chatId: ChatId | null): string {
+  return chatId === null ? RULE_SCOPE_LABELS.everyChat : RULE_SCOPE_LABELS.room;
 }

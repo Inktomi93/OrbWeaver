@@ -1302,3 +1302,4 @@ export const testRunResultSchema = z.strictObject({
 const automationRunOutcomeSchema = z.enum(AUTOMATION_RUN_OUTCOMES) satisfies z.ZodType<AutomationRunOutcome>;
 
 export const runRuleNowResultSchema = z.strictObject({ outcome: automationRunOutcomeSchema }) satisfies z.ZodType<RunRuleNowResult>;
+export { ruleScopeLabel } from "./rule-labels.ts";

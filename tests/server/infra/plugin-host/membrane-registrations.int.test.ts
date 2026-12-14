@@ -27,7 +27,7 @@ import {
   PLUGIN_TOOL_PARAMETERS_MAX_BYTES,
   PLUGIN_TOOLS_MAX,
 } from "#server/infra/plugin-host/budgets.ts";
-import { PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX } from "#server/primitives/plugin-host/registrations.ts";
+import { PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX } from "#server/primitives/plugin-host/index.ts";
 
 // `report` logs one registration's outcome as `label:registered`, or `label:<error name>` when the door throws.
 const PRELUDE = `const h = orb.host(1);

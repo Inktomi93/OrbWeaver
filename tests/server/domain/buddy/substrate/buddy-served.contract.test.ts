@@ -1,8 +1,8 @@
 // Every setting the buddy explains with its value has exactly one catalog leaf to explain it from: the buddy answers
 // from that leaf's teaching alone. Layer: contract, because the subjects are the catalog and the buddy's allowlist as
 // data. Red: a served setting no leaf writes, or a bare key two sections share, passing as taught.
-// @subject packages/contracts/src/settings-catalog/check.ts
-// @subject packages/contracts/src/buddy/index.ts
+// @subject packages/server/src/domain/buddy/substrate/check.ts
+// @subject packages/server/src/domain/buddy/substrate/index.ts
 
 import type { CatalogGroup } from "@orb/contracts/settings-catalog";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";

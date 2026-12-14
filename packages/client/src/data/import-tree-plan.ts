@@ -15,7 +15,7 @@
 import type { StProfileHandledEntry, TreeLayoutDeclaration } from "@orb/contracts/import";
 import { admitTreeBatch, chatDirCardCandidates, isStSecretsFile, ST_SECRETS_FILE, ST_SETTINGS_FILE, stProfileEntryDisposition } from "@orb/contracts/import";
 import { PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_DIRECTORIES, PORTABLE_IMPORT_ORDER } from "@orb/contracts/portability";
-import { commonWrapper } from "@orb/kit";
+import { commonWrapper } from "@orb/kit/archive-paths";
 import { parseJsonText } from "@orb/kit/json";
 import { slugifyHandle } from "@orb/kit/slug";
 import { z } from "zod";

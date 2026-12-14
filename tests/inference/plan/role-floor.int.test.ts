@@ -1,5 +1,6 @@
 // @subject packages/inference/src/plan/role-floor.ts
 // @subject packages/contracts/src/inference/capability/reads.ts
+// @subject packages/kit/src/speaker-label/index.ts
 // Every route that composes a transcript turn sends a history legal for the model's role floor, whoever built it. Each
 // case builds its own request (as a buddy step or a side generation does, with no SHAPE behind it), sends it through the
 // real executor on a root whose provider edge is scripted, and reads the roles of the rows the provider received.

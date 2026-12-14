@@ -1,4 +1,7 @@
 // @subject packages/contracts/src/inference/server-fact.ts
+// @subject packages/client/src/features/chat/lib/server-fact.ts
+// @subject packages/inference/src/plan/server-fact.ts
+// @subject packages/server/src/domain/connection/substrate/server-fact.ts
 // A refused field names a sampler only under the key this server reads it by, a detail value outside the vocabulary
 // offers no fix, and a fix the connection already states (or cannot take) writes nothing.
 

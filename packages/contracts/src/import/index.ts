@@ -329,3 +329,6 @@ export { mergeImportPreviews } from "./preview.ts";
 export { profileZipRefusalSchema } from "./profile-zip.ts";
 export { IMPORT_RUN_FAILURES } from "./run-failure.ts";
 export { stProfileExportPath } from "./st-export.ts";
+
+/** The file the server writes last into a staged tree, naming every staged file's hash. An upload may not claim it. */
+export const STAGED_MANIFEST_FILE = ".orb-staged-manifest.json";

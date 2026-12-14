@@ -1,6 +1,7 @@
 // The v10→v11 settings cleanup: a stored blob from before it keeps every choice the user made, carried into the key
 // that replaced it, and the next save keeps the user's other settings.
 // @subject packages/contracts/src/settings/index.ts
+// @subject packages/server/src/domain/settings/codec/user-settings.ts
 import { IMAGERY_CAPTION_SLOT_IDS, IMAGERY_TEMPLATE_SLOT_IDS } from "@orb/contracts/imagery";
 import type { UserSettings } from "@orb/contracts/settings";
 import { AUTO_CONTINUE_ROUNDS_OFF, DEFAULT_USER_SETTINGS, SMOOTH_STREAM_OFF } from "@orb/contracts/settings";

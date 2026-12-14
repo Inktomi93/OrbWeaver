@@ -32,13 +32,14 @@ import {
   PERSONA_COLLISION_FIELD,
   profileZipStartedSchema,
   ST_SETTINGS_FILE,
+  STAGED_MANIFEST_FILE,
   stProfileEntryDisposition,
   TREE_DRY_RUN_FIELD,
   TREE_DRY_RUN_VALUE,
 } from "@orb/contracts/import";
 import { PORTABILITY_ROUTES, PORTABLE_BACKUP_FORMAT_FILE, PORTABLE_BACKUP_FORMAT_VERSION } from "@orb/contracts/portability";
 import { IMPORT_TREE_MAX_FILE_BYTES, IMPORT_TREE_MAX_FILES, IMPORT_TREE_MAX_TOTAL_BYTES } from "@orb/contracts/uploads";
-import { commonWrapper } from "@orb/kit";
+import { commonWrapper } from "@orb/kit/archive-paths";
 import { DomainConflictError } from "@orb/kit/errors";
 import { HTTP_STATUS } from "@orb/kit/http-status";
 import type { UserId } from "@orb/kit/ids";
@@ -55,7 +56,6 @@ import {
 } from "#domain/import";
 import type { CentralRecord, StagedFile, ZipDirectory, ZipRejectKind } from "#infra/storage";
 import { readZipDirectory, stagedFileOf, writeStagedManifest, ZipRejectedError } from "#infra/storage";
-import { STAGED_MANIFEST_FILE } from "#primitives/storage";
 import { volumeFold } from "#primitives/volume-fold";
 import type { PrincipalEnv } from "./contract/request-env.ts";
 import { stageCapped } from "./import.ts";

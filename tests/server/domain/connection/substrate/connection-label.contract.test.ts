@@ -1,7 +1,7 @@
 // A connection's minted name carries its provider's name and its model, never the picker's "added by an admin" marker: an
 // admin row with no fixed server of its own lets each connection name its server, and the marker would travel into every
 // stored name. A row with a host and a built-in row keep the qualifier they have always had.
-// @subject packages/contracts/src/inference/connection.ts
+// @subject packages/server/src/domain/connection/substrate/connection.ts
 // @subject packages/contracts/src/inference/providers.ts
 
 import { ADMIN_PROVIDER_LABEL_MARKER, BUILTIN_PROVIDERS, CONNECTION_LABEL_SEPARATOR, modelIdSchema, providerDisplayLabel } from "@orb/contracts/inference";
