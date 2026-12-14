@@ -13,7 +13,7 @@ import type { Codemod, Edit, GetSelector, RuleConfig, SgNode } from "codemod/ast
 import type TS from "codemod/ast-grep/langs/typescript";
 import { files } from "codemod/files";
 import { warn } from "codemod/runtime";
-import path from "path";
+import { dirOf, relativePath } from "../../../floor/shared-facts/import-specifier.ts";
 import { PlanError, planList, planSites, planString, readPlan } from "../../lib/plan.ts";
 import type { PositionedEntry } from "../../lib/positions.ts";
 import { KEYED, keyPositions, parseLineOrdinal, ShapeKeys, UNKEYED } from "../../lib/positions.ts";
@@ -274,9 +274,7 @@ function moduleFor(filename: string): string {
   if (at === -1) {
     return DOOR;
   }
-  const repoRoot = filename.slice(0, at);
-  const relative = path.relative(path.dirname(filename), `${repoRoot}${KIT_HOME}`);
-  return relative.startsWith(".") ? relative : `./${relative}`;
+  return relativePath(dirOf(filename.slice(at)), KIT_HOME);
 }
 
 function importEdits(rootNode: SgNode<TS>, module: string, helpers: ReadonlySet<string>): Edit[] {

@@ -26,11 +26,11 @@
 
 import type { DomainRank } from "../../../floor/shared-facts/domain-tiers.ts";
 import { domainFolderOf, domainRankOf, ranksBelow } from "../../../floor/shared-facts/domain-tiers.ts";
-import { placementOf, tierRank } from "../../../floor/shared-facts/placement.ts";
+import { packageOf, planTarget } from "../../../floor/shared-facts/import-specifier.ts";
+import { placementOf, portsFileOf, tierRank } from "../../../floor/shared-facts/placement.ts";
 import type { PlanReader } from "../../lib/plan.ts";
 import { PlanError, planField, planList, planObject, planText, readPlan } from "../../lib/plan.ts";
 import { splitRowKey } from "../../lib/site-key.ts";
-import { packageOf, planTarget } from "../../lib/specifier.ts";
 import type { DoorExport } from "./modules.ts";
 import { bindsName, declaringFile, namesOwnPackage, resolveModule, spellForTest, spellThroughDoor, suiteSubjects } from "./modules.ts";
 import type { Departure, NeededImport, SourceRefusal } from "./source.ts";
@@ -176,14 +176,9 @@ export interface Joined {
   readonly suites: Readonly<Record<string, string>>;
 }
 
-const PORTS = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)\.ts$/u;
-// Any server ports file: a domain's use ports or its needs.
-const PORTS_FILE = /^packages\/server\/src\/ports\/[^/]+\.ts$/u;
 // D367's import clause, quoted whole in each refusal.
 const PORTS_IMPORT_RULE =
   "D367: A ports file imports types only from `@orb/contracts`, `@orb/kit`, `packages/server/src/primitives/` and a ports file of a strictly lower `DOMAIN_TIERS` rank, use or needs.";
-// The domain a server ports file serves, its use ports or its needs.
-const PORTS_DOMAIN = /^packages\/server\/src\/ports\/(?<domain>[^/.]+)(?:\.needs)?\.ts$/u;
 // Core-0 §3's line for the ports tier, quoted whole in each refusal of a value.
 const PORTS_HOLD_RULE = "Core-0 §3: ports/ holds op and port TYPES passed between domains, one file per domain in DOMAIN_TIERS order (D367)";
 const PORTS_READ_PACKAGES = ["@orb/contracts", "@orb/kit"] as const;
@@ -234,7 +229,8 @@ const domainOf = (path: string): string | null => domainFolderOf(path);
 
 // The refusal a needed import's target earns from the destination, or null.
 function edgeRefusal(to: string, target: string): { readonly outcome: JoinRefusal; readonly detail: string } | null {
-  const ports = PORTS.exec(target)?.groups?.["domain"];
+  const portsFile = portsFileOf(target);
+  const ports = portsFile === null || portsFile.needs ? undefined : portsFile.domain;
   const destination = domainRankOf(to);
   if (ports !== undefined && destination !== null) {
     const provider = domainRankOf(`packages/server/src/domain/${ports}/index.ts`);
@@ -265,7 +261,7 @@ const writtenTarget = (importer: string, specifier: string): string | null =>
 
 // The DOMAIN_TIERS rank of the domain a ports file serves, or null for any other file or an unplaced domain.
 function portsRank(file: string): DomainRank | null {
-  const domain = PORTS_DOMAIN.exec(file)?.groups?.["domain"];
+  const domain = portsFileOf(file)?.domain;
   return domain === undefined ? null : domainRankOf(`packages/server/src/domain/${domain}/index.ts`);
 }
 
@@ -281,7 +277,7 @@ function portsImportRefusal(
   line: Pick<ImportLine, "specifier" | "imported" | "typeOnly">,
   target: string | null,
 ): { readonly outcome: JoinRefusal; readonly detail: string } | null {
-  if (!PORTS_FILE.test(importer)) {
+  if (portsFileOf(importer) === null) {
     return null;
   }
   const lawful =
@@ -467,7 +463,7 @@ type MutablePlan = { -readonly [K in keyof GroupPlan]: GroupPlan[K] extends read
 // What D367 and Core-0 §3 refuse in a move into or out of a ports file: a value it would hold, an import it would write.
 function portsRefusals(group: SurveyedGroup, plan: Pick<GroupPlan, "importLines" | "readBackLines">): GroupPlan["refusals"] {
   const value =
-    PORTS_FILE.test(group.to) && group.departure.values.length > 0
+    portsFileOf(group.to) !== null && group.departure.values.length > 0
       ? [{ outcome: "ports-value" as const, detail: `${group.to} would hold the value ${group.departure.values.join(", ")}; ${PORTS_HOLD_RULE}` }]
       : [];
   const imports = (
@@ -586,7 +582,7 @@ function importerPlan(
     }
     if (statement.file.startsWith(TESTS)) {
       suiteFor(group, statement.file, suites);
-      return [{ file: statement.file, specifier: statement.specifier, name, to: spellForTest(group.to) }];
+      return [{ file: statement.file, specifier: statement.specifier, name, to: spellForTest(statement.file, group.to) }];
     }
     // the destination's door gains the moved name, whether the importer reaches it from inside the package or across it,
     // and whether the move creates the destination module or joins an existing one

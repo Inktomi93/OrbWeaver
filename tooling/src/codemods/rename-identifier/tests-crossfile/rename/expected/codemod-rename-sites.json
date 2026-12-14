@@ -1,0 +1,151 @@
+{
+  "keyRule": "<path from the repository root>#<enclosing names, outermost first, joined by '.', or 'module'>#<reference kind>#<0-based ordinal among sites of that kind in that enclosing path, in source order>",
+  "kinds": [
+    "literal",
+    "doc",
+    "import",
+    "export",
+    "declaration",
+    "jsx",
+    "type",
+    "call",
+    "new",
+    "value"
+  ],
+  "scope": null,
+  "targets": [
+    {
+      "asked": "src/ids.ts#castId",
+      "mode": "symbol",
+      "declared": "src/ids.ts:1",
+      "rowKey": "src/ids.ts:castId",
+      "scanned": 3,
+      "sites": [
+        {
+          "key": "src/ids.ts#castId#declaration#0",
+          "path": "src/ids.ts",
+          "line": 1,
+          "column": 17,
+          "kind": "declaration",
+          "context": "Identifier < FunctionDeclaration.name",
+          "signature": "Identifier < FunctionDeclaration.name",
+          "hides": [],
+          "rowKey": "src/ids.ts:castId",
+          "group": "own",
+          "declaredIn": "ours"
+        },
+        {
+          "key": "src/use.ts#module#import#0",
+          "path": "src/use.ts",
+          "line": 1,
+          "column": 10,
+          "kind": "import",
+          "context": "Identifier < ImportSpecifier.name < NamedImports.elements < ImportClause.namedBindings",
+          "signature": "Identifier < ImportSpecifier.name < NamedImports.elements < ImportClause.namedBindings < ImportDeclaration.importClause",
+          "hides": [],
+          "rowKey": "src/use.ts:castId",
+          "group": "own",
+          "declaredIn": "ours"
+        },
+        {
+          "key": "src/use.ts#module#call#0",
+          "path": "src/use.ts",
+          "line": 3,
+          "column": 23,
+          "kind": "call",
+          "context": "Identifier < CallExpression.expression < VariableDeclaration.initializer < VariableDeclarationList.declarations",
+          "signature": "Identifier < CallExpression.expression < VariableDeclaration.initializer < VariableDeclarationList.declarations < VariableStatement.declarationList",
+          "hides": [],
+          "group": "own",
+          "declaredIn": "ours"
+        },
+        {
+          "key": "src/use.ts#module#value#0",
+          "path": "src/use.ts",
+          "line": 4,
+          "column": 22,
+          "kind": "value",
+          "context": "Identifier < ShorthandPropertyAssignment.name < ObjectLiteralExpression.properties < VariableDeclaration.initializer",
+          "signature": "Identifier < ShorthandPropertyAssignment.name < ObjectLiteralExpression.properties < VariableDeclaration.initializer < VariableDeclarationList.declarations < VariableStatement.declarationList",
+          "hides": [],
+          "group": "own",
+          "declaredIn": "ours"
+        }
+      ],
+      "kinds": {
+        "import": 1,
+        "declaration": 1,
+        "call": 1,
+        "value": 1
+      },
+      "census": [
+        {
+          "context": "Identifier < CallExpression.expression < VariableDeclaration.initializer < VariableDeclarationList.declarations",
+          "sites": 1,
+          "kinds": {
+            "call": 1
+          },
+          "hides": {},
+          "samples": [
+            "src/use.ts:3"
+          ]
+        },
+        {
+          "context": "Identifier < FunctionDeclaration.name",
+          "sites": 1,
+          "kinds": {
+            "declaration": 1
+          },
+          "hides": {},
+          "samples": [
+            "src/ids.ts:1"
+          ]
+        },
+        {
+          "context": "Identifier < ImportSpecifier.name < NamedImports.elements < ImportClause.namedBindings",
+          "sites": 1,
+          "kinds": {
+            "import": 1
+          },
+          "hides": {},
+          "samples": [
+            "src/use.ts:1"
+          ]
+        },
+        {
+          "context": "Identifier < ShorthandPropertyAssignment.name < ObjectLiteralExpression.properties < VariableDeclaration.initializer",
+          "sites": 1,
+          "kinds": {
+            "value": 1
+          },
+          "hides": {},
+          "samples": [
+            "src/use.ts:4"
+          ]
+        }
+      ],
+      "unplaced": {
+        "outside-scope": 0,
+        "outside-program": 0,
+        "unresolved-node": 0
+      },
+      "stringKeys": "not-a-member",
+      "textOnly": null,
+      "control": "declaration-found"
+    }
+  ],
+  "worldsApart": [],
+  "check": null,
+  "trial": null,
+  "coupledLeftOut": null,
+  "reconcile": null,
+  "blame": null,
+  "limits": [
+    "Symbol mode sees what find-references links to the declaration, the locals it is bound into, and for a member, each string the checker ties to it and each element access keyed by a constant spelling it: a key under a keyof constraint and a name read from data are no site.",
+    "The string-key pass needs a git checkout (stringKeys: no-git) and follows a constant to its element accesses only, never through a second binding.",
+    "Type mode asks the type of every identifier, call and string literal in scope: a value held only inside an expression that is neither (a parenthesized or asserted value, an element access) shows only at its names.",
+    "Type mode matches a type by identity: a structurally equal type the checker builds apart, or a narrowed arm of the target, is not a site.",
+    "The merged program reads no world apart (worldsApart) and no file outside every world: their sites are not planned.",
+    "A row key covers a declaration, import or export site; a union option on the path carries no tag, and a procedure or route is keyed by its file and name, never by its path."
+  ]
+}

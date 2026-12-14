@@ -2,6 +2,7 @@
 // checks the TCP arm instead of asserting it. A now-unused `AddressInfo` import is left for Biome to report.
 import type { Codemod, Edit, GetSelector, SgNode } from "codemod/ast-grep";
 import type TS from "codemod/ast-grep/langs/typescript";
+import { dirOf, relativePath } from "../../../floor/shared-facts/import-specifier.ts";
 
 const ASSERTION = { rule: { kind: "as_expression", pattern: "$SERVER.address() as AddressInfo" } } as const;
 const TOOLING_DIR = "tests/tooling/";
@@ -14,8 +15,7 @@ function helperSpecifier(filename: string): string {
   if (at === -1) {
     return `./${HELPER}`;
   }
-  const depth = filename.slice(at + TOOLING_DIR.length).split("/").length - 1;
-  return `${depth === 0 ? "./" : "../".repeat(depth)}${HELPER}`;
+  return relativePath(dirOf(filename.slice(at)), `${TOOLING_DIR}${HELPER}`);
 }
 
 function importEdit(rootNode: SgNode<TS>, filename: string): Edit | null {

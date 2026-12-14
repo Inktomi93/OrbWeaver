@@ -1,1 +1,1 @@
-importer-needs-door: packages/server/src/domain/rpg/verbs/play.ts: #primitives/serde from packages/server/src/domain/rpg/verbs/play.ts names no module file
+importer-needs-door: packages/server/src/domain/rpg/verbs/play.ts: packages/server/src/domain/rpg/verbs/play.ts cannot import packages/server/src/primitives/serde/enums.ts: no relative path within one module, `#src/` path or front door that carries the import resolves under packages/server/package.json

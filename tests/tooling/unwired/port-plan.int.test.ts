@@ -142,3 +142,24 @@ test("a forgotten door export with a flow-linked copy, and a synonym alias seen 
     { kind: "move-to-contracts", file: `${SERVER}/domain/preset/contract/side-gen-params.ts`, members: ["ResolveUtilityPresetParams"] },
   ]);
 });
+
+// A same-area owner two directories up is imported by the package's `#src/` alias: a relative import that climbs more
+// than one directory inside a module is one policy `package-parent-climb` refuses.
+test("a same-area derive two directories below its owner imports it by the policy's form", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const deep = `${SERVER}/domain/sessions/verbs/deep/use.ts`;
+  const root = await plantedTree({
+    ...TREE,
+    "packages/server/package.json": JSON.stringify({ name: "@orb/server", imports: { "#*": "./src/*/index.ts", "#src/*": "./src/*" } }),
+    [deep]: [
+      'import { sessions } from "#domain/sessions";',
+      "export interface DeepPort {",
+      "  readonly revokeAll: (id: string) => Promise<number>;",
+      "}",
+      "export const deep: DeepPort = { revokeAll: sessions.revokeAll };",
+    ].join("\n"),
+  });
+  const { targets } = portCensus(root, () => undefined);
+  expect(targets.filter((target) => target.file === deep && target.members.includes("revokeAll")).map(({ imports }) => imports)).toEqual([
+    [{ name: "SessionsService", from: "#src/domain/sessions/contract/service.ts" }],
+  ]);
+});

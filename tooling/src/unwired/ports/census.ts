@@ -4,7 +4,7 @@
 // A flow is followed into element types, call signatures, JSX props forwarded whole, and a generic parameter's bound
 // when the value has the bound's own shape. Of two linked copies, one in a lower tier owns the shape, and a pair
 // neither file may import under a dependency-cruiser rule is a ruled restatement.
-import { dirname, relative } from "node:path";
+import { relative } from "node:path";
 import ts from "typescript";
 import type { Flow, LibrarySources, PortMember } from "../../eslint/index.ts";
 import {
@@ -996,6 +996,7 @@ function forgottenNote(entry: ForgottenExport, { copies, keys, kind, owned }: Ju
 
 // A copy counts as the same concept only when a flow, a type reference, an alias or a heritage clause links it to the declaration;
 // a copy that matches only by printed shape goes to review, never into a contracts move.
+// A door the import policy gives no form for keeps the target with no export and the reason in the note.
 function forgottenTargets(found: Iterable<ForgottenExport>, judgments: Judgments): PlannedTarget[] {
   return [...found].map((entry): PlannedTarget => {
     const copies = copiesOf(entry, judgments);
@@ -1003,11 +1004,9 @@ function forgottenTargets(found: Iterable<ForgottenExport>, judgments: Judgments
     const forgotten = forgottenKind(entry, copies, jointBatchRulingOf(keys.names, keys.domains) !== null);
     const owned = ownedElsewhere(entry, copies, forgotten, judgments.slices);
     const kind = owned?.kind ?? forgotten;
-    const exports =
-      kind !== "forgotten-door-export" || entry.doorFile === null || entry.door === null
-        ? []
-        : [{ file: entry.doorFile, name: entry.name, from: `./${relative(dirname(entry.doorFile), entry.file)}` }];
-    const note = forgottenNote(entry, { copies, keys, kind, owned });
+    const from = kind === "forgotten-door-export" ? entry.doorFrom : null;
+    const exports = from === null || from instanceof Error || entry.doorFile === null ? [] : [{ file: entry.doorFile, name: entry.name, from }];
+    const note = [forgottenNote(entry, { copies, keys, kind, owned }), from instanceof Error ? from.message : ""].filter((part) => part !== "").join("; ");
     return {
       leg: legOf(entry.file),
       kind,

@@ -1,0 +1,1 @@
+{ "name": "@orb/tooling", "imports": { "#*": "./src/*/index.ts" } }

@@ -26,6 +26,7 @@ import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/na
 import { SignatureKind } from "@typescript/native/sync";
 import type { DomainRank } from "../../../floor/shared-facts/domain-tiers.ts";
 import { DOMAIN_TIERS, domainRankOf, ranksBelow } from "../../../floor/shared-facts/domain-tiers.ts";
+import { portsFileOf } from "../../../floor/shared-facts/placement.ts";
 import type { NativeWorld } from "../../engine/native.ts";
 import { eachDescendant, lineOf } from "../../engine/native.ts";
 import { allOf, answer, contextualTypesOf, symbolsAtOf } from "../../engine/resolve.ts";
@@ -34,8 +35,6 @@ const COMPOSE = "packages/server/src/entry/compose/";
 const DOMAIN_ROOT = "packages/server/src/domain/";
 const DOMAIN_FILE = /^packages\/server\/src\/domain\/([^/]+)\//u;
 const CONTRACTS_AREA = /^packages\/contracts\/src\/([^/]+)\//u;
-// A server ports file, `ports/<domain>.ts` or `ports/<domain>.needs.ts`: the domain, and whether it is a needs file.
-const PORTS_FILE = /^packages\/server\/src\/ports\/([^/.]+)(\.needs)?\.ts$/u;
 // The slot label of an argument to a callee that is no plain name, such as `deps.build(x)`.
 const CALL_LABEL = "call";
 
@@ -90,7 +89,7 @@ interface Candidate {
 
 // A file's domain: a server domain's file, or a contracts area named after a domain folder.
 function domainOfFile(file: string | null, domainNames: ReadonlySet<string>): string | null {
-  const domain = file === null ? undefined : (DOMAIN_FILE.exec(file)?.[1] ?? PORTS_FILE.exec(file)?.[1] ?? CONTRACTS_AREA.exec(file)?.[1]);
+  const domain = file === null ? undefined : (DOMAIN_FILE.exec(file)?.[1] ?? portsFileOf(file)?.domain ?? CONTRACTS_AREA.exec(file)?.[1]);
   return domain !== undefined && domainNames.has(domain) ? domain : null;
 }
 
@@ -264,7 +263,7 @@ const rankAt = (file: string, domain: string): DomainRank | null => domainRankOf
 // A use of another domain's need: the needs file and the two ranks when its owner does not rank strictly below the
 // consumer, null for any other edge.
 function upwardNeed(type: SlotType, typeDomain: string | null, consumer: string, to: DomainRank | null): ComposeEdge["need"] {
-  if (type.file === null || typeDomain === null || typeDomain === consumer || PORTS_FILE.exec(type.file)?.[2] === undefined) {
+  if (type.file === null || typeDomain === null || typeDomain === consumer || portsFileOf(type.file)?.needs !== true) {
     return null;
   }
   const owner = domainRankOf(`${DOMAIN_ROOT}${typeDomain}/index.ts`);

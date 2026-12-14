@@ -13,7 +13,7 @@ plan: typed-enforcers
 
 ## What
 
-JOINT_BATCH_RULINGS (tooling/src/eslint/port-ownership/ruled-ops.ts) lists { owner: "chat", op: "claimStatement" } under D337. jointBatchRulingOf keys only on port members (member name, label, alias chain; restated-port.ts rulingKeysOf). claimStatement has only ever been a parameter name (emitChecked's claimStatement?, packages/server/src/domain/chat/contract/context.ts, since 0334b53a46); the row was added in e07c036230 and has never matched. Found by the bloodhound registry check (reports/api-play/bloodhound/registries.ts), which reads every { path, name } and { owner, op } exemption through the checker: 37 read, this one stale.
+JOINT_BATCH_RULINGS (tooling/src/floor/shared-facts/ruled-ops.ts) lists { owner: "chat", op: "claimStatement" } under D337. jointBatchRulingOf keys only on port members (member name, label, alias chain; restated-port.ts rulingKeysOf). claimStatement has only ever been a parameter name (emitChecked's claimStatement?, packages/server/src/domain/chat/contract/context.ts, since 0334b53a46); the row was added in e07c036230 and has never matched. Found by the bloodhound registry check (reports/api-play/bloodhound/registries.ts), which reads every { path, name } and { owner, op } exemption through the checker: 37 read, this one stale.
 
 ## Why
 

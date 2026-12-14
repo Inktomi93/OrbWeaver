@@ -63,8 +63,8 @@ function importedNameIn<N extends Syntax<N>>(part: N, localName: string): string
   }
 }
 
-// The specifier of the dynamic import a declarator's value awaits, `await import("x")`; undefined for any other value.
-function dynamicSpecifier<N extends Syntax<N>>(value: N): string | undefined {
+/** The specifier of the dynamic import a declarator's value awaits, `await import("x")`; undefined for any other value. */
+export function dynamicSpecifier<N extends Syntax<N>>(value: N): string | undefined {
   const awaited = value.kind() === "await_expression" ? value.children().find((child) => child.isNamed()) : value;
   const call = awaited === undefined ? undefined : unwrap(awaited);
   const argument =

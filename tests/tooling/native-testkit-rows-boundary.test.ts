@@ -1,19 +1,13 @@
 // The rows door and the tier behind it are a native module boundary: outside testkit only persistence suites and
 // tests/db import them, and inside testkit only the closed importer list does.
-import { dirname, relative } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
+import { dirOf, relativePath } from "../../tooling/src/floor/shared-facts/import-specifier.ts";
 import { cruiseRules, fires, unresolvable } from "./_native-cruise.ts";
 
 const ROWS_DOOR = "tests/support/node/factories/rows.ts";
 const ROWS_MODULE = "tests/support/node/factories/rows/probe.ts";
 const PERSISTENCE_ONLY = "testkit-rows-persistence-only";
 const CLOSED_IMPORTERS = "testkit-rows-closed-importers";
-
-// A sibling path needs its `./`, or the resolver reads it as a package name.
-function relativeSpecifier(from: string, to: string): string {
-  const path = relative(dirname(from), to);
-  return path.startsWith(".") ? path : `./${path}`;
-}
 
 test.for([
   { name: "a verb suite importing the rows door", entry: "tests/server/domain/probe/verbs/probe.int.test.ts", target: ROWS_DOOR, rule: PERSISTENCE_ONLY },
@@ -36,7 +30,7 @@ test.for([
   const root = await plantedTree({
     [ROWS_DOOR]: "export const captureProbeRows = (): readonly string[] => [];",
     [ROWS_MODULE]: "export const seedProbeRows = (): readonly string[] => [];",
-    [row.entry]: `export { ${row.target === ROWS_DOOR ? "captureProbeRows" : "seedProbeRows"} as read } from ${JSON.stringify(relativeSpecifier(row.entry, row.target))};`,
+    [row.entry]: `export { ${row.target === ROWS_DOOR ? "captureProbeRows" : "seedProbeRows"} as read } from ${JSON.stringify(relativePath(dirOf(row.entry), row.target))};`,
   });
   const violations = await cruiseRules(root, [row.entry], [PERSISTENCE_ONLY, CLOSED_IMPORTERS]);
   expect(unresolvable(violations)).toEqual([]);

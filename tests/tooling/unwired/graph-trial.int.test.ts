@@ -28,7 +28,7 @@ import {
 } from "../../../tooling/src/unwired/index.ts";
 import { DEAD_CHANNEL_MESSAGES, GRAPH_SOURCE, graphScan, graphTree, JSX_NAMESPACE, LIB as LIBS, STORE_PACKAGE, STORES, WORLD, ZOD_MODULE } from "./_planted.ts";
 
-const [CONFIRMED, CONFIRMED_LITERAL, NAMED_ONLY, REFUTED_REFERENCES, REFUTED, REFUTED_TEST_ONLY, UNRESOLVED, BLIND] = TRIAL_VERDICTS;
+const [COMPILE_CLEAN, COMPILE_CLEAN_LITERAL, NAMED_ONLY, REFUTED_REFERENCES, REFUTED, REFUTED_TEST_ONLY, UNRESOLVED, BLIND] = TRIAL_VERDICTS;
 const [OPTIONAL_SLOT, REDECLARED_MEMBER] = BLIND_SHAPES;
 // The code points TypeScript's line table breaks a line at beside LF; git and editors do not.
 const CARRIAGE_RETURN = 0x0d;
@@ -86,10 +86,10 @@ test("a delete removes a whole interface member, class member or literal method 
   const lines: string[] = [];
   const report = await trialGraph(root, { buckets: [MEMBER_UNTOUCHED, MEMBER_WRITE_ONLY], limit: null }, (line) => lines.push(line));
   expect(outcomes(report)).toEqual([
-    [`${LIB}:Shape.gone`, CONFIRMED, `${LIB}: readonly gone?: string;`],
-    [`${LIB}:table.middle`, CONFIRMED, `${LIB}: middle(): number { return 2; },`],
-    [`${LIB}:table.last`, CONFIRMED, `${LIB}: , last(): number { return 3; }`],
-    [`${LIB}:Box.written`, CONFIRMED, `${LIB}: written = 3;`],
+    [`${LIB}:Shape.gone`, COMPILE_CLEAN, `${LIB}: readonly gone?: string;`],
+    [`${LIB}:table.middle`, COMPILE_CLEAN, `${LIB}: middle(): number { return 2; },`],
+    [`${LIB}:table.last`, COMPILE_CLEAN, `${LIB}: , last(): number { return 3; }`],
+    [`${LIB}:Box.written`, COMPILE_CLEAN, `${LIB}: written = 3;`],
   ]);
   // One file, one snapshot: a clean compile confirms the whole group, and the two literal neighbours share the comma
   // between them.
@@ -108,7 +108,7 @@ test("a delete removes a dead exported function's whole statement", { timeout: 1
     ),
   );
   const report = await trialGraph(root, { buckets: [DEAD], limit: null }, () => undefined);
-  expect(outcomes(report)).toEqual([[`${LIB}:orphan`, CONFIRMED, `${LIB}: /** Nothing calls this. */\nexport function orphan(): number { return 2; }`]]);
+  expect(outcomes(report)).toEqual([[`${LIB}:orphan`, COMPILE_CLEAN, `${LIB}: /** Nothing calls this. */\nexport function orphan(): number { return 2; }`]]);
 });
 
 // The delete edits every export site that names the candidate, so neither a local export list nor a re-export in
@@ -131,10 +131,10 @@ test.for([
     },
     removed: [`${LIB}: export function orphan(): number { return 2; }`, `${DOOR}: orphan,`],
   },
-])("a dead function named by $site is confirmed with that site removed too", { timeout: 120_000 }, async ({ files, removed }, { plantedTree }) => {
+])("a dead function named by $site is compile-clean with that site removed too", { timeout: 120_000 }, async ({ files, removed }, { plantedTree }) => {
   const root = await plantedTree(graphTree(files, { entries: [MAIN] }));
   const report = await trialGraph(root, { buckets: [DEAD], limit: null }, () => undefined);
-  expect(outcomes(report).filter(([label]) => label === `${LIB}:orphan`)).toEqual([[`${LIB}:orphan`, CONFIRMED, ...removed]]);
+  expect(outcomes(report).filter(([label]) => label === `${LIB}:orphan`)).toEqual([[`${LIB}:orphan`, COMPILE_CLEAN, ...removed]]);
 });
 
 test("an import its own file never uses is a binding the delete removes: named-only, not refuted", { timeout: 120_000 }, async ({ plantedTree }) => {
@@ -213,10 +213,10 @@ test("a group with an unowned error bisects to the one member it reads, counting
       .filter(({ label }) => label.startsWith(LIB))
       .map(({ label, verdict, errors, compiles }) => [label, verdict, errors.map(({ at, kind }) => `${at} ${kind}`), compiles]),
   ).toEqual([
-    [`${LIB}:Shape.kept`, CONFIRMED, [], 2],
-    [`${LIB}:Shape.a`, CONFIRMED, [], 2],
+    [`${LIB}:Shape.kept`, COMPILE_CLEAN, [], 2],
+    [`${LIB}:Shape.a`, COMPILE_CLEAN, [], 2],
     [`${LIB}:Shape.b`, REFUTED, [`${MAIN}:3 read`], 3],
-    [`${LIB}:Shape.c`, CONFIRMED, [], 3],
+    [`${LIB}:Shape.c`, COMPILE_CLEAN, [], 3],
   ]);
   // The whole group, its clean half kept+a, the half b+c, then b and c alone.
   expect(progress(lines)).toMatch(/ snapshots 5 /u);
@@ -383,12 +383,12 @@ test.for([
 });
 
 // A clean compile says only that the compiler needs no site of the name. A member a product string reads as a key
-// (an `in` operand off its owner, cast to `object` so the graph sees no read) is confirmed-literal with the hit, the string that only builds a constant listed after it. A JSON key in a file under a package's src that no
+// (an `in` operand off its owner, cast to `object` so the graph sees no read) is compile-clean-literal with the hit, the string that only builds a constant listed after it. A JSON key in a file under a package's src that no
 // product module loads, and a string in a script, only annotate, a product read of another type's member of the same name is no hit, and neither
-// is a comment or the candidate's own sites (its declaration, a re-export the delete removes): those stay confirmed.
-test("a compile-clean candidate whose name a product string spells is confirmed-literal, an unloaded JSON key only annotates", { timeout: 120_000 }, async ({
-  plantedTree,
-}) => {
+// is a comment or the candidate's own sites (its declaration, a re-export the delete removes): those stay compile-clean.
+test("a compile-clean candidate whose name a product string spells is compile-clean-literal, an unloaded JSON key only annotates", {
+  timeout: 120_000,
+}, async ({ plantedTree }) => {
   const root = await plantedTree(
     graphTree(
       {
@@ -431,19 +431,19 @@ test("a compile-clean candidate whose name a product string spells is confirmed-
       .filter(({ label }) => label.includes(":Shape.zq") || label.endsWith(":zqOrphan"))
       .map(({ label, verdict, literal }) => [label, verdict, literal.map(({ at, kind, scope }) => `${at} ${kind} ${scope}`)]),
   ).toEqual([
-    [`${LIB}:Shape.zqSecret`, CONFIRMED_LITERAL, [`${KEYS}:2 string product`, `${KEYS}:1 string product`]],
-    [`${LIB}:Shape.zqFixture`, CONFIRMED, [`${FIXTURE}:1 config-key product`]],
-    [`${LIB}:Shape.zqQuiet`, CONFIRMED, []],
-    [`${LIB}:Shape.zqScripted`, CONFIRMED, [`${SCRIPT}:1 string tooling`]],
-    [`${LIB}:Shape.zqShared`, CONFIRMED, []],
-    [`${LIB}:zqOrphan`, CONFIRMED, []],
+    [`${LIB}:Shape.zqSecret`, COMPILE_CLEAN_LITERAL, [`${KEYS}:2 string product`, `${KEYS}:1 string product`]],
+    [`${LIB}:Shape.zqFixture`, COMPILE_CLEAN, [`${FIXTURE}:1 config-key product`]],
+    [`${LIB}:Shape.zqQuiet`, COMPILE_CLEAN, []],
+    [`${LIB}:Shape.zqScripted`, COMPILE_CLEAN, [`${SCRIPT}:1 string tooling`]],
+    [`${LIB}:Shape.zqShared`, COMPILE_CLEAN, []],
+    [`${LIB}:zqOrphan`, COMPILE_CLEAN, []],
   ]);
   expect(report.literalFiles).toBeGreaterThan(0);
 });
 
 // A computed member is searched by the name its key resolves to, never by its bracket text: the same `in` operand reads
-// the plain member and the computed one off their owner cast to `object`, so both are confirmed-literal.
-test("a computed member a product string spells through its key's value is confirmed-literal like a plain one", { timeout: 120_000 }, async ({
+// the plain member and the computed one off their owner cast to `object`, so both are compile-clean-literal.
+test("a computed member a product string spells through its key's value is compile-clean-literal like a plain one", { timeout: 120_000 }, async ({
   plantedTree,
 }) => {
   const root = await plantedTree(
@@ -471,16 +471,16 @@ test("a computed member a product string spells through its key's value is confi
       .filter(({ label }) => label.startsWith(`${LIB}:Shape.`))
       .map(({ label, verdict, literal }) => [label, verdict, literal.map(({ at, kind, scope }) => `${at} ${kind} ${scope}`)]),
   ).toEqual([
-    [`${LIB}:Shape.zqPlain`, CONFIRMED_LITERAL, [`${KEYS}:2 string product`]],
-    [`${LIB}:Shape.[LIT]`, CONFIRMED_LITERAL, [`${KEYS}:2 string product`, `${KEYS}:1 string product`]],
+    [`${LIB}:Shape.zqPlain`, COMPILE_CLEAN_LITERAL, [`${KEYS}:2 string product`]],
+    [`${LIB}:Shape.[LIT]`, COMPILE_CLEAN_LITERAL, [`${KEYS}:2 string product`, `${KEYS}:1 string product`]],
   ]);
 });
 
 // A quoted key that is not one word is searched by its own text, and snap drives the real app (D357), so a string read
-// off the owner in product source or under snap is confirmed-literal; the same read in a script only annotates.
+// off the owner in product source or under snap is compile-clean-literal; the same read in a script only annotates.
 const SNAP_KEYS = `${SNAP_SOURCE}zq-keys.ts`;
 
-test("a quoted key read off its owner by its own text, and a read under snap, are confirmed-literal; a script read only annotates", {
+test("a quoted key read off its owner by its own text, and a read under snap, are compile-clean-literal; a script read only annotates", {
   timeout: 120_000,
 }, async ({ plantedTree }) => {
   const root = await plantedTree(
@@ -507,16 +507,16 @@ test("a quoted key read off its owner by its own text, and a read under snap, ar
       .filter(({ label }) => label.startsWith(`${LIB}:Shape.`) && label !== `${LIB}:Shape.kept`)
       .map(({ label, verdict, note, literal }) => [label, verdict, note, literal.map(({ at, kind, scope }) => `${at} ${kind} ${scope}`)]),
   ).toEqual([
-    [`${LIB}:Shape.zq-dash`, CONFIRMED_LITERAL, null, [`${KEYS}:1 string product`]],
-    [`${LIB}:Shape.zqSnapped`, CONFIRMED_LITERAL, null, [`${SNAP_KEYS}:1 string tooling`]],
-    [`${LIB}:Shape.zqScripted`, CONFIRMED, null, [`${SCRIPT}:1 string tooling`]],
+    [`${LIB}:Shape.zq-dash`, COMPILE_CLEAN_LITERAL, null, [`${KEYS}:1 string product`]],
+    [`${LIB}:Shape.zqSnapped`, COMPILE_CLEAN_LITERAL, null, [`${SNAP_KEYS}:1 string tooling`]],
+    [`${LIB}:Shape.zqScripted`, COMPILE_CLEAN, null, [`${SCRIPT}:1 string tooling`]],
   ]);
 });
 
 // A member named like a keyword (`get`, `new`, `default`, `of`, `as`) hits that keyword in code, where the tree
 // has no node and the word names nothing: such a hit is a keyword, never a read to resolve, and the members stay
-// confirmed.
-test("a member named like a keyword is confirmed past its keyword hits", { timeout: 120_000 }, async ({ plantedTree }) => {
+// compile-clean.
+test("a member named like a keyword is compile-clean past its keyword hits", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(
     graphTree(
       {
@@ -542,7 +542,7 @@ test("a member named like a keyword is confirmed past its keyword hits", { timeo
   execFixtureGit(root, ["add", "-A"]);
   const report = await trialGraph(root, { buckets: [MEMBER_UNTOUCHED], limit: null }, () => undefined);
   expect(report.trials.filter(({ label }) => label.startsWith(`${LIB}:Shape.`)).map(({ label, verdict, literal }) => [label, verdict, literal.length])).toEqual(
-    ["get", "new", "default", "of", "as"].map((member) => [`${LIB}:Shape.${member}`, CONFIRMED, 0]),
+    ["get", "new", "default", "of", "as"].map((member) => [`${LIB}:Shape.${member}`, COMPILE_CLEAN, 0]),
   );
 });
 
@@ -550,7 +550,7 @@ test("a member named like a keyword is confirmed past its keyword hits", { timeo
 // member's own owner, a cast stripped, an intersection's or a union's arm included: an unresolved property read, an
 // element access's quoted key, an `in` operand, a destructuring element, shorthand or renamed. The
 // same reads off an untyped value or an `object`, a read of another type's member through a cast, and an import of another
-// declaration of the word stay listed and keep the row confirmed.
+// declaration of the word stay listed and keep the row compile-clean.
 test("a literal read holds a row only off a value its own owner types, quoted or not", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(
     graphTree(
@@ -612,20 +612,20 @@ test("a literal read holds a row only off a value its own owner types, quoted or
       .filter(({ label }) => label.includes(":Shape.zq"))
       .map(({ label, verdict, literal }) => [label, verdict, literal.map(({ at, kind }) => `${at} ${kind}`)]),
   ).toEqual([
-    [`${LIB}:Shape.zqKeyed`, CONFIRMED, [`${MAIN}:10 string`]],
-    [`${LIB}:Shape.zqCast`, CONFIRMED_LITERAL, [`${MAIN}:8 read`]],
-    [`${LIB}:Shape.zqLoose`, CONFIRMED, [`${MAIN}:7 read`]],
-    [`${LIB}:Shape.zqForeign`, CONFIRMED, [`${MAIN}:9 read`, `${OTHER}:2 declaration`]],
-    [`${LIB}:Shape.zqImported`, CONFIRMED, [`${MAIN}:2 import-export`, `${OTHER}:1 declaration`]],
-    [`${LIB}:Shape.zqQuoted`, CONFIRMED, [`${MAIN}:11 read`]],
-    [`${LIB}:Shape.zqInLoose`, CONFIRMED, [`${MAIN}:12 string`]],
-    [`${LIB}:Shape.zqQuotedOwn`, CONFIRMED_LITERAL, [`${MAIN}:13 read`]],
-    [`${LIB}:Shape.zqInOwn`, CONFIRMED_LITERAL, [`${MAIN}:14 string`]],
-    [`${LIB}:Shape.zqBoth`, CONFIRMED_LITERAL, [`${MAIN}:16 string`]],
-    [`${LIB}:Shape.zqUnion`, CONFIRMED_LITERAL, [`${MAIN}:18 string`]],
-    [`${LIB}:Shape.zqDestr`, CONFIRMED_LITERAL, [`${MAIN}:19 read`]],
-    [`${LIB}:Shape.zqAlias`, CONFIRMED_LITERAL, [`${MAIN}:20 read`]],
-    [`${LIB}:Shape.zqDestrLoose`, CONFIRMED, [`${MAIN}:21 read`]],
+    [`${LIB}:Shape.zqKeyed`, COMPILE_CLEAN, [`${MAIN}:10 string`]],
+    [`${LIB}:Shape.zqCast`, COMPILE_CLEAN_LITERAL, [`${MAIN}:8 read`]],
+    [`${LIB}:Shape.zqLoose`, COMPILE_CLEAN, [`${MAIN}:7 read`]],
+    [`${LIB}:Shape.zqForeign`, COMPILE_CLEAN, [`${MAIN}:9 read`, `${OTHER}:2 declaration`]],
+    [`${LIB}:Shape.zqImported`, COMPILE_CLEAN, [`${MAIN}:2 import-export`, `${OTHER}:1 declaration`]],
+    [`${LIB}:Shape.zqQuoted`, COMPILE_CLEAN, [`${MAIN}:11 read`]],
+    [`${LIB}:Shape.zqInLoose`, COMPILE_CLEAN, [`${MAIN}:12 string`]],
+    [`${LIB}:Shape.zqQuotedOwn`, COMPILE_CLEAN_LITERAL, [`${MAIN}:13 read`]],
+    [`${LIB}:Shape.zqInOwn`, COMPILE_CLEAN_LITERAL, [`${MAIN}:14 string`]],
+    [`${LIB}:Shape.zqBoth`, COMPILE_CLEAN_LITERAL, [`${MAIN}:16 string`]],
+    [`${LIB}:Shape.zqUnion`, COMPILE_CLEAN_LITERAL, [`${MAIN}:18 string`]],
+    [`${LIB}:Shape.zqDestr`, COMPILE_CLEAN_LITERAL, [`${MAIN}:19 read`]],
+    [`${LIB}:Shape.zqAlias`, COMPILE_CLEAN_LITERAL, [`${MAIN}:20 read`]],
+    [`${LIB}:Shape.zqDestrLoose`, COMPILE_CLEAN, [`${MAIN}:21 read`]],
   ]);
 });
 
@@ -685,13 +685,13 @@ test("a string holds a row only as a whole key, never as a value or a key that c
   execFixtureGit(root, ["add", "-A"]);
   const report = await trialGraph(root, { buckets: [MEMBER_UNTOUCHED], limit: null }, () => undefined);
   expect(report.trials.filter(({ label }) => label.includes(":Shape.zq")).map(({ label, verdict }) => [label, verdict])).toEqual([
-    [`${LIB}:Shape.zqRecord`, CONFIRMED],
-    [`${LIB}:Shape.zqSub`, CONFIRMED],
-    [`${LIB}:Shape.zqReturned`, CONFIRMED],
-    [`${LIB}:Shape.zqLit`, CONFIRMED],
-    [`${LIB}:Shape.zqVoice`, CONFIRMED],
-    [`${LIB}:Shape.zqParen`, CONFIRMED_LITERAL],
-    [`${LIB}:Shape.zqParenIn`, CONFIRMED_LITERAL],
+    [`${LIB}:Shape.zqRecord`, COMPILE_CLEAN],
+    [`${LIB}:Shape.zqSub`, COMPILE_CLEAN],
+    [`${LIB}:Shape.zqReturned`, COMPILE_CLEAN],
+    [`${LIB}:Shape.zqLit`, COMPILE_CLEAN],
+    [`${LIB}:Shape.zqVoice`, COMPILE_CLEAN],
+    [`${LIB}:Shape.zqParen`, COMPILE_CLEAN_LITERAL],
+    [`${LIB}:Shape.zqParenIn`, COMPILE_CLEAN_LITERAL],
   ]);
 });
 
@@ -750,11 +750,11 @@ test("a key in loaded data holds a row only as a member of the type the product 
       .filter(({ label }) => label.includes(".zq"))
       .map(({ label, verdict, literal }) => [label, verdict, literal.map(({ at, kind }) => `${at} ${kind}`)]),
   ).toEqual([
-    [`${LIB}:Shape.zqImported`, CONFIRMED, ["packages/a/data/table.json:1 config-key"]],
-    [`${LIB}:Shape.zqScriptOnly`, CONFIRMED, ["packages/a/data/script.json:1 config-key"]],
-    [`${LIB}:Shape.zqManifest`, CONFIRMED, [`${manifest}:2 config-key`]],
-    [`${contract}:Deep.zqDeep`, CONFIRMED_LITERAL, [`${manifest}:6 config-key`]],
-    [`${contract}:ManifestShape.zqOwned`, CONFIRMED_LITERAL, [`${manifest}:3 config-key`]],
+    [`${LIB}:Shape.zqImported`, COMPILE_CLEAN, ["packages/a/data/table.json:1 config-key"]],
+    [`${LIB}:Shape.zqScriptOnly`, COMPILE_CLEAN, ["packages/a/data/script.json:1 config-key"]],
+    [`${LIB}:Shape.zqManifest`, COMPILE_CLEAN, [`${manifest}:2 config-key`]],
+    [`${contract}:Deep.zqDeep`, COMPILE_CLEAN_LITERAL, [`${manifest}:6 config-key`]],
+    [`${contract}:ManifestShape.zqOwned`, COMPILE_CLEAN_LITERAL, [`${manifest}:3 config-key`]],
   ]);
 });
 
@@ -791,7 +791,9 @@ test.for([
   expect(mine).toHaveLength(16);
   const bad = constrained === null ? null : `${LIBS_SHARED[constrained]?.lib}:S${String(constrained)}.spare`;
   expect(
-    mine.filter(({ verdict }) => verdict !== CONFIRMED).map(({ label, verdict, errors }) => [label, verdict, errors.map(({ at, kind }) => `${at} ${kind}`)]),
+    mine
+      .filter(({ verdict }) => verdict !== COMPILE_CLEAN)
+      .map(({ label, verdict, errors }) => [label, verdict, errors.map(({ at, kind }) => `${at} ${kind}`)]),
   ).toEqual(bad === null ? [] : [[bad, REFUTED, [`${LIBS_SHARED[3]?.reader}:3 read`]]]);
   // One shared snapshot of the libraries' twenty-four (each `kept` too, which no reader reads); the halving adds 2 per
   // level down to the one reading member, 2 * log2(16).
@@ -999,14 +1001,14 @@ test("pnpm unwired graph-trial takes each --bucket, prints every trial with its 
   await expect(run).toExitWith(EXIT.clean);
   expect(run.stdout.split("\n").filter((line) => !line.startsWith("control-") && line !== "")).toEqual([
     `${REFUTED_REFERENCES}\t${TYPE_ONLY}\t${LIB}:DEFAULTS\t${SHAPE}:3`,
-    `${CONFIRMED}\t${DEAD}\t${LIB}:SPARE\t`,
-    `${CONFIRMED}\t${DEAD}\t${OTHER}:alone\t`,
+    `${COMPILE_CLEAN}\t${DEAD}\t${LIB}:SPARE\t`,
+    `${COMPILE_CLEAN}\t${DEAD}\t${OTHER}:alone\t`,
   ]);
   const tallies = run.stderr.split("\n").filter((line) => line.includes(" trials="));
   expect(tallies).toEqual([
     `${TYPE_ONLY} trials=1 ${TRIAL_VERDICTS.map((verdict) => `${verdict}=${verdict === REFUTED_REFERENCES ? "1" : "0"}`).join(" ")}`,
     expect.stringMatching(
-      new RegExp(`^${DEAD} trials=\\d+ ${TRIAL_VERDICTS.map((verdict) => `${verdict}=${verdict === CONFIRMED ? String.raw`\d+` : "0"}`).join(" ")}$`, "u"),
+      new RegExp(`^${DEAD} trials=\\d+ ${TRIAL_VERDICTS.map((verdict) => `${verdict}=${verdict === COMPILE_CLEAN ? String.raw`\d+` : "0"}`).join(" ")}$`, "u"),
     ),
   ]);
 });
@@ -1067,7 +1069,7 @@ test("an error the base program already has is not the removal's", { timeout: 12
     ),
   );
   const report = await trialGraph(root, { buckets: [DEAD], limit: null }, () => undefined);
-  expect(report.trials.filter(({ label }) => label === `${LIB}:orphan`).map(({ verdict, errors }) => [verdict, errors])).toEqual([[CONFIRMED, []]]);
+  expect(report.trials.filter(({ label }) => label === `${LIB}:orphan`).map(({ verdict, errors }) => [verdict, errors])).toEqual([[COMPILE_CLEAN, []]]);
 });
 
 test("a write-only member's own literal write leaves it named-only, not refuted", { timeout: 120_000 }, async ({ plantedTree }) => {
@@ -1104,7 +1106,7 @@ test("a member deletes with the unread port copy its value fills", { timeout: 12
   );
   const report = await trialGraph(root, { buckets: [MEMBER_WRITE_ONLY], limit: null }, () => undefined);
   expect(outcomes(report)).toEqual([
-    [`${OTHER}:RpgPosted.variant`, CONFIRMED, `${OTHER}: readonly variant: string`],
+    [`${OTHER}:RpgPosted.variant`, COMPILE_CLEAN, `${OTHER}: readonly variant: string`],
     [`${LIB}:Posted.variant`, NAMED_ONLY, `${LIB}: readonly variant: string`, `${OTHER}: readonly variant: string`],
   ]);
 });
@@ -1320,7 +1322,7 @@ test("a copy the delete takes deletes with its own zod twin key", { timeout: 120
   );
   const report = await trialGraph(root, { buckets: [MEMBER_WRITE_ONLY], limit: null }, () => undefined);
   expect(outcomes(report)).toEqual([
-    [`${OTHER}:Wire.id`, CONFIRMED, `${OTHER}: readonly id: string;`, `${OTHER}: id: z.string(),`],
+    [`${OTHER}:Wire.id`, COMPILE_CLEAN, `${OTHER}: readonly id: string;`, `${OTHER}: id: z.string(),`],
     [`${LIB}:Dropped.id`, NAMED_ONLY, `${LIB}: readonly id: string;`, `${OTHER}: readonly id: string;`, `${OTHER}: id: z.string(),`],
   ]);
 });
@@ -1559,7 +1561,7 @@ const UNUSED_WORLD = {
   [BROWSER_WORLD]: JSON.stringify({ extends: "./tsconfig.planted-base.json", compilerOptions: { noUnusedLocals: true } }),
 };
 
-test("a declaration the delete leaves unused is not a reader: the candidate stays confirmed", { timeout: 120_000 }, async ({ plantedTree }) => {
+test("a declaration the delete leaves unused is not a reader: the candidate stays compile-clean", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(
     graphTree(
       {
@@ -1579,9 +1581,9 @@ test("a declaration the delete leaves unused is not a reader: the candidate stay
   );
   const report = await trialGraph(root, { buckets: [MEMBER_UNTOUCHED], limit: null }, () => undefined);
   expect(report.trials.filter(({ label }) => label.startsWith(`${LIB}:`)).map(({ label, verdict, errors }) => [label, verdict, errors])).toEqual([
-    [`${LIB}:Shape.tagged`, CONFIRMED, []],
-    [`${LIB}:Shape.local`, CONFIRMED, []],
-    [`${LIB}:Shape.typed`, CONFIRMED, []],
+    [`${LIB}:Shape.tagged`, COMPILE_CLEAN, []],
+    [`${LIB}:Shape.local`, COMPILE_CLEAN, []],
+    [`${LIB}:Shape.typed`, COMPILE_CLEAN, []],
   ]);
 });
 
@@ -1680,8 +1682,8 @@ test("a script file in a delete's import closure makes its snapshot check every 
 });
 
 // A computed member's find-references is the member's own, never the constant its brackets read: the constant is read
-// in another file and the member nowhere, so the member stays confirmed.
-test("a computed member whose constant is read elsewhere is confirmed by its own references", { timeout: 120_000 }, async ({ plantedTree }) => {
+// in another file and the member nowhere, so the member stays compile-clean.
+test("a computed member whose constant is read elsewhere is compile-clean by its own references", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(
     graphTree(
       {
@@ -1706,7 +1708,7 @@ test("a computed member whose constant is read elsewhere is confirmed by its own
   // The constant's reads are not the member's: the delete breaks none of them. The constant's own file imports nothing
   // the delete edits, so it is not checked.
   expect(report.trials.map(({ label, verdict, references, checked, errors }) => ({ label, verdict, references, checked, errors }))).toEqual([
-    { label: `${LIB}:Shape.[KEY]`, verdict: CONFIRMED, references: [], checked: [LIB, MAIN], errors: [] },
+    { label: `${LIB}:Shape.[KEY]`, verdict: COMPILE_CLEAN, references: [], checked: [LIB, MAIN], errors: [] },
   ]);
 });
 
@@ -1908,6 +1910,6 @@ test("a member's label and a literal hit of its name give the editor's line afte
   ]);
   const report = await trialGraph(root, { buckets: [MEMBER_UNTOUCHED], limit: null }, () => undefined);
   expect(report.trials.filter(({ label }) => label === `${LIB}:Shape.zqLine`).map(({ verdict, literal }) => [verdict, literal.map(({ at }) => at)])).toEqual([
-    [CONFIRMED, [`${LIB}:${String(lineOf('"zqLine"'))}`]],
+    [COMPILE_CLEAN, [`${LIB}:${String(lineOf('"zqLine"'))}`]],
   ]);
 });

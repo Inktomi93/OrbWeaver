@@ -155,18 +155,18 @@ A workflow ignores `capabilities` and `--allow-fs`; they apply only to a standal
 
 | Need | Do |
 | - | - |
-| Edit another file the lookups reached | The transform for the declaring file computes every edit from `references()`. The workflow commits them with `commitChanges([...own, ...others])`. The transform alone keeps only its own file's edits. |
+| Edit the sites of one declaration in every file | Plan them with `pnpm unwired graph-sites`, key each file's name nodes against the report in a step that edits nothing, refuse a planned site no node reaches, then rewrite each file in its own `forEachFile` callback. |
 | Create, move or delete a file | `commitChanges([createFile(...), moveFile(...), deleteFile(...)])` from `codemod/workflow`, in a `forEachFile` callback or a function step |
 | A report per file, such as skips | Return it as the transform's data, and write it in a later function step from the step's `outputs` |
 
-`root.write()` throws inside a `forEachFile` callback. Edit the other files from the declaring file's run: after a rename lands, a use in another file no longer resolves to its declaration. `tooling/src/codemods/rename-identifier/workflow.ts` shows the commit. `tooling/src/codemods/class-token-to-prop/workflow.ts` shows the report: the transform returns `data.skips`, and on apply a function step commits the `createFile` changes `skipSidecars` builds.
+`root.write()` throws inside a `forEachFile` callback. `tooling/src/codemods/rename-identifier/workflow.ts` shows the planned sites: the report is read in a step, since the workflow body cannot import `codemod/files`. `tooling/src/codemods/class-token-to-prop/workflow.ts` shows the report: the transform returns `data.skips`, and on apply a function step commits the `createFile` changes `skipSidecars` builds.
 
 | Codemod | Shape it shows |
 | - | - |
 | `remove-composed-real-warm` | delete a matched statement with its line |
 | `string-union-to-tuple` | insert a declaration and rewrite a node, comments preserved |
 | `rewrite-import-specifiers` | config read from the target directory, workflow params |
-| `rename-identifier` | the declaring file computes edits in every file from `references()`; the workflow commits them with `commitChanges` |
+| `rename-identifier` | a `graph-sites` report as the plan: each file's name nodes keyed against it, and an unreached planned site refused before any write |
 | `prove-population` | data per edit shape and skip reason, checked by `data.json`; the language loop in the workflow body |
 | `strict-object-sites` | the plain house workflow: one `runTransform` step per language |
 | `vars-to-infer-input` | a plan file with sites and skips, and assert mode |

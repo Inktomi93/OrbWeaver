@@ -222,9 +222,9 @@ An experimental API may change in a minor release. Before a minor bump, read the
 
 | API | Used by |
 | - | - |
-| `codemod/semantic` `symbols` | `tooling/src/codemods/lib/binding.ts` and every codemod that imports it, `rename-identifier` |
-| `node.key()` and `Lookup.get(key)` | `tooling/src/codemods/lib/binding.ts`, `rename-identifier` |
-| `commitChanges` from `codemod/workflow` | `class-token-to-prop`, `rename-identifier` |
+| `codemod/semantic` `symbols` | `tooling/src/codemods/lib/binding.ts` and every codemod that imports it |
+| `node.key()` and `Lookup.get(key)` | `tooling/src/codemods/lib/binding.ts` |
+| `commitChanges` from `codemod/workflow` | `class-token-to-prop`, `move-declarations`, `apply-export-dispositions` and every workflow that commits a callback's edits |
 | `createFile` from `codemod/files` | `class-token-to-prop` |
 | `codemod/testing` `runWorkflow` | no suite yet |
 

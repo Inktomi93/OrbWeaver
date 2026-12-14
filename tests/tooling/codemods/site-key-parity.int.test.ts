@@ -154,3 +154,27 @@ test("a shape codemod's keyed calls land on the checker's side of a reconcile", 
   expect(report.reconcile?.both).toEqual(expect.arrayContaining([...keys]));
   expect(report.reconcile?.codemodOnly).toEqual([]);
 });
+
+const RENAME_IDENTIFIER = join(ROOT, "tooling/src/codemods/rename-identifier");
+const RENAMED = "readLog";
+
+// rename-identifier finds no site itself: it renames the sites a graph-sites report plans, keyed on its side. Every
+// planned site reached and renamed shows as the same plan over the renamed tree, the declaration's own scope renamed.
+test("rename-identifier renames exactly the sites the census plans", { timeout: 180_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(graphTree(TREE));
+  const ask = { ...NO_ASK, root, symbols: [`${LOG}#getLog`] };
+  const before = await sitesGraph(root, ask, () => undefined);
+  writeFileSync(join(root, "codemod-rename-sites.json"), JSON.stringify(before));
+  writeFileSync(join(root, "codemod-rename.json"), JSON.stringify({ sites: "codemod-rename-sites.json", to: RENAMED }));
+  const args = ["--disable-analytics", "workflow", "run", "-w", RENAME_IDENTIFIER, "-t", root, "--no-interactive", "--allow-dirty"];
+  const run = spawnSync(CODEMOD_BIN, args, { cwd: ROOT, encoding: "utf8" });
+  expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
+  const after = await sitesGraph(root, { ...ask, symbols: [`${LOG}#${RENAMED}`] }, () => undefined);
+  const keys = (report: typeof before): readonly string[] => (report.targets[0]?.sites ?? []).map(({ key }) => key).toSorted();
+  expect(keys(before).length).toBeGreaterThan(10);
+  expect(keys(after)).toEqual(
+    keys(before)
+      .map((key) => key.replaceAll("#getLog#", `#${RENAMED}#`))
+      .toSorted(),
+  );
+});

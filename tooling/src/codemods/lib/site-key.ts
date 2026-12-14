@@ -11,19 +11,9 @@
 //   the review ledger").
 // - `<path>` is relative to the target: a run whose target is the repository root writes the plan's paths.
 
+import type { ReferenceKind } from "../../floor/shared-facts/site-keys.ts";
+import { NAME_JOIN, ROW_JOIN, rowKeyOf, SiteOrdinals, scopeNames } from "../../floor/shared-facts/site-keys.ts";
 import type { Syntax } from "./syntax.ts";
-
-/**
- * What a site does, first match wins; the members and their order are `REFERENCE_KINDS` in site-plan.ts. The grammar
- * does not parse a comment's text, so this side never meets a `doc` site.
- */
-export const REFERENCE_KINDS = ["literal", "doc", "import", "export", "declaration", "jsx", "type", "call", "new", "value"] as const;
-export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
-
-const MODULE_SCOPE = "module";
-const KEY_JOIN = "#";
-const NAME_JOIN = ".";
-const ROW_JOIN = ":";
 
 const FUNCTION_VALUES: ReadonlySet<string> = new Set(["function_expression", "arrow_function"]);
 // The kinds whose own name names the scope they open. An abstract class, a signature and a generator expression have
@@ -47,12 +37,13 @@ function scopeName<N extends Syntax<N>>(node: N): string | undefined {
 
 /** The names of the scopes around `node`, outermost first, joined by dots; `module` at the top level. */
 export function enclosingNames<N extends Syntax<N>>(node: N): string {
-  const names = node
-    .ancestors()
-    .map(scopeName)
-    .filter((name) => name !== undefined)
-    .toReversed();
-  return names.length === 0 ? MODULE_SCOPE : names.join(NAME_JOIN);
+  return scopeNames(
+    node
+      .ancestors()
+      .map(scopeName)
+      .filter((name) => name !== undefined)
+      .toReversed(),
+  );
 }
 
 // Each declaring kind and the field that holds its name, as the checker side's DECLARING set.
@@ -178,7 +169,8 @@ function invocationKind<N extends Syntax<N>>(node: N, parent: N): ReferenceKind 
   return holder?.kind() === "new_expression" && sameNode(holder.field("constructor"), access) ? "new" : "value";
 }
 
-/** What a site does, by {@link REFERENCE_KINDS}, as site-plan.ts `referenceKind` reads the same site. */
+/** What a site does, by {@link REFERENCE_KINDS}, as site-plan.ts `referenceKind` reads the same site. The grammar does not
+ *  parse a comment's text, so this side never meets a `doc` site. */
 export function referenceKind<N extends Syntax<N>>(node: N): ReferenceKind {
   if (isLiteral(node)) {
     return "literal";
@@ -241,18 +233,14 @@ export const matchKind = <N extends Syntax<N>>(match: N): ReferenceKind => state
  */
 export class SiteKeys {
   readonly #path: string;
-  readonly #ordinals = new Map<string, number>();
+  readonly #ordinals = new SiteOrdinals();
 
   constructor(path: string) {
     this.#path = path;
   }
 
   keyOf<N extends Syntax<N>>(node: N, kind: ReferenceKind = referenceKind(node)): string {
-    const scope = `${this.#path}${KEY_JOIN}${enclosingNames(node)}`;
-    const counted = `${scope}${KEY_JOIN}${kind}`;
-    const ordinal = this.#ordinals.get(counted) ?? 0;
-    this.#ordinals.set(counted, ordinal + 1);
-    return `${counted}${KEY_JOIN}${String(ordinal)}`;
+    return this.#ordinals.keyOf(this.#path, enclosingNames(node), kind);
   }
 }
 
@@ -268,7 +256,7 @@ export function declarationPath<N extends Syntax<N>>(declaration: N): string {
 }
 
 /** The row key of a declaration: `<path>:Home.member`. */
-export const rowKey = <N extends Syntax<N>>(path: string, declaration: N): string => `${path}${ROW_JOIN}${declarationPath(declaration)}`;
+export const rowKey = <N extends Syntax<N>>(path: string, declaration: N): string => rowKeyOf(path, declarationPath(declaration));
 
 /** Splits a row key into its file and its declaration path; undefined when it holds no `:`. */
 export function splitRowKey(key: string): { readonly path: string; readonly declaration: string } | undefined {

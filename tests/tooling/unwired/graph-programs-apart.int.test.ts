@@ -74,7 +74,8 @@ test("the memory peak read after an apart program is named for Node", { timeout:
 
 // A method an apart program's literal implements takes the arguments its calls through the interface hand on, but only
 // the calls its own program holds: the merged program's call to `Api.run` is a node of another program, which the apart
-// program's checker cannot read. The host hands `Wire.cost`, whose `extra` only the ui's `turnCost` would read.
+// program's checker cannot read. The host hands `Wire.cost`, whose `extra` only the ui's `turnCost` would read. The host's
+// call runs only when `total` is called, so its write of `extra` is not live and the case judges the trace alone.
 test("a trace in an apart program takes only its own program's arguments", { timeout: 120_000 }, async ({ plantedTree }) => {
   const shared = [
     "export interface Base { readonly content: string }",
@@ -92,7 +93,7 @@ test("a trace in an apart program takes only its own program's arguments", { tim
         "declare const api: Api;",
         "declare const base: Base;",
         'const wires: Wire[] = [{ cost: { ...base, content: "c", extra: 1 } }];',
-        "export const total = wires.map((wire) => api.run(wire.cost));",
+        "export const total = (): number[] => wires.map((wire) => api.run(wire.cost));",
       ].join("\n"),
       [UI]: ['import { type Api, turnCost } from "../../../../a/src/shared.ts";', "export const api: Api = { run: (cost) => turnCost(cost) };"].join("\n"),
     },

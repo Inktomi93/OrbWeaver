@@ -1,7 +1,7 @@
 // A member bucket checked against the checker's own find-references: each reference to a flagged member is judged by
 // roles.ts occurrenceRoles, and a product read the graph missed refutes the finding.
 //
-// - The check runs one way. Find-references sees no structural hop (a value spread into a slot), so a confirmed
+// - The check runs one way. Find-references sees no structural hop (a value spread into a slot), so a no-read-found
 //   finding is still the graph's claim, and a refuted one is a graph defect to fix.
 // - Find-references joins a union's arms (every `summary` of a `{…} | {…}`): a read counts against a member only where
 //   the checker resolves that occurrence to the member's own declaration, so a narrowed sibling arm's read is not its.
@@ -24,7 +24,9 @@ import type { GraphScan } from "../scans/all.ts";
 import { scanOf } from "../scans/all.ts";
 import { DOM_BUILD } from "../scans/dom/dom.ts";
 import { NO_RULINGS } from "../scans/scan/judge.ts";
-export const VERDICTS = ["confirmed", "refuted", "unresolved"] as const;
+/** `no-read-found`: find-references lists no product read the graph missed, which leaves the finding the graph's claim and
+ *  proves no delete safe. `refuted`: it lists one. `unresolved`: no declaration answered. */
+export const VERDICTS = ["no-read-found", "refuted", "unresolved"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
 /** One finding's verdict, its reference count, and the first product reads that refute it. */
@@ -114,7 +116,7 @@ function verdictOf(resolved: boolean, read: boolean): Verdict {
   if (!resolved) {
     return "unresolved";
   }
-  return read ? "refuted" : "confirmed";
+  return read ? "refuted" : "no-read-found";
 }
 
 function* noReferences(): ReturnType<NativeWorld["referencedSymbolsOf"]> {

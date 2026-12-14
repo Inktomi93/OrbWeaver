@@ -9,7 +9,7 @@ import { join } from "path";
 import { leadingComments } from "../../lib/members.ts";
 import type { PlanReader } from "../../lib/plan.ts";
 import { planField, planList, planObject, planString, planStrings, readPlan } from "../../lib/plan.ts";
-import { planSpecifier } from "../../lib/specifier.ts";
+import { doorsNaming, planSpecifier } from "../../lib/specifier.ts";
 
 // The plan lives in the target directory so a directory fixture can carry its own; the sandbox allows that read.
 const DEFAULT_PLAN_FILE = "codemod-local-constants.json";
@@ -22,7 +22,7 @@ interface ConstantMove {
   readonly expression: string;
   /** The name the expression needs in scope. */
   readonly binding: string;
-  /** The module that exports the binding: a package specifier, or the module's repository path, which each file imports in the form `importSpecifier` in `tooling/src/codemods/lib/specifier.ts` picks. */
+  /** The module that exports the binding: a package specifier, or the module's repository path, which each file imports in the form `importSpecifier` in `tooling/src/floor/shared-facts/import-specifier.ts` picks. */
   readonly from: string;
   /** Paths relative to the target directory; the move is a decision per file, never a sweep. */
   readonly files: readonly string[];
@@ -223,8 +223,14 @@ function importedMove(rootNode: SgNode<TS>, text: string, move: ConstantMove): M
 const codemod: Codemod<TS> = (root, options) => {
   const plan = readMoves(join(options.targetDir, options.params["plan"] ?? DEFAULT_PLAN_FILE));
   const file = root.relativeFilename();
-  const specifier = (from: string): string => planSpecifier(file, from, (pkg) => targetFiles.read(join(options.targetDir, "packages", pkg, "package.json")));
-  const moves = plan.filter((entry) => entry.files.includes(file)).map((move) => ({ ...move, from: specifier(move.from) }));
+  const specifier = (from: string, name: string): string =>
+    planSpecifier(
+      file,
+      from,
+      (pkg) => targetFiles.read(join(options.targetDir, "packages", pkg, "package.json")),
+      doorsNaming((path) => join(options.targetDir, path), name),
+    );
+  const moves = plan.filter((entry) => entry.files.includes(file)).map((move) => ({ ...move, from: specifier(move.from, move.binding) }));
   if (moves.length === 0) {
     return Promise.resolve(null);
   }
