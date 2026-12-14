@@ -257,7 +257,7 @@ const FILE_END = ":";
 const MEMBER_DOT = ".";
 
 /** A cover key's parts: a directory, or a file with its home and member (null for every member). */
-type Cover = { readonly directory: string } | { readonly file: string; readonly home: string; readonly member: string | null };
+export type Cover = { readonly directory: string } | { readonly file: string; readonly home: string; readonly member: string | null };
 
 /** A cover key read as its parts. */
 export function coverOf(key: string): Cover {
@@ -288,14 +288,25 @@ function covers(cover: Extract<Cover, { readonly file: string }>, side: RowSide)
   );
 }
 
+/** Whether a cover, read as its parts, excuses one side of a row. */
+export const coverExcuses = (cover: Cover, side: RowSide): boolean => ("directory" in cover ? side.file.startsWith(cover.directory) : covers(cover, side));
+
 /** Whether a cover key excuses one side of a row. */
-export function coverApplies(key: string, side: RowSide): boolean {
-  const cover = coverOf(key);
-  return "directory" in cover ? side.file.startsWith(cover.directory) : covers(cover, side);
-}
+export const coverApplies = (key: string, side: RowSide): boolean => coverExcuses(coverOf(key), side);
 
 const WORK_DIR = "docs/work";
 const DONE: ItemState = "done";
+
+// The open items and the parsed covers of one ledger read: every scan of one `all` run splits its rows by the one read,
+// so the board and the covers are read once for it, and a fresh read reads them afresh.
+const OPEN_BY_READ = new WeakMap<Ledger, Map<string, ReadonlySet<number>>>();
+const COVERS_BY_READ = new WeakMap<Ledger, readonly (readonly [CoverEntry, Cover])[]>();
+
+const openItemsOf = (ledger: Ledger, root: string): ReadonlySet<number> =>
+  OPEN_BY_READ.getOrInsertComputed(ledger, () => new Map()).getOrInsertComputed(root, () => openItems(root));
+
+const coversOf = (ledger: Ledger): readonly (readonly [CoverEntry, Cover])[] =>
+  COVERS_BY_READ.getOrInsertComputed(ledger, () => ledger.filter(isCoverEntry).map((entry) => [entry, coverOf(entry.key)] as const));
 
 /** The ids of the items in `root`'s docs/work that are still open. */
 export function openItems(root: string): ReadonlySet<number> {
@@ -324,14 +335,19 @@ type Placed<Row> =
   | { readonly to: "deliberate"; readonly row: Row & DeliberateMark }
   | { readonly to: "judged"; readonly row: Row & Judged };
 
-function placeRow<Row extends KeyedRow>(row: Row, entry: RowEntry | undefined, rules: readonly CoverEntry[], sides: readonly RowSide[]): Placed<Row> {
+function placeRow<Row extends KeyedRow>(
+  row: Row,
+  entry: RowEntry | undefined,
+  rules: readonly (readonly [CoverEntry, Cover])[],
+  sides: readonly RowSide[],
+): Placed<Row> {
   if (entry?.verdict === "deliberate") {
     return { to: "deliberate", row: { ...row, reason: entry.cite, entry: entry.key, rule: false } };
   }
   if (entry !== undefined && entry.verdict !== "unreviewed") {
     return { to: "judged", row: { ...row, ruling: entry.verdict, item: itemOf(entry), reasoning: entry.reasoning } };
   }
-  const cover = rules.find((candidate) => sides.some((side) => coverApplies(candidate.key, side)));
+  const [cover] = rules.find(([, parts]) => sides.some((side) => coverExcuses(parts, side))) ?? [];
   return cover === undefined ? { to: "unwired", row } : { to: "deliberate", row: { ...row, reason: cover.cite, entry: cover.key, rule: true } };
 }
 
@@ -340,9 +356,9 @@ function placeRow<Row extends KeyedRow>(row: Row, entry: RowEntry | undefined, r
  *  @remarks A filtered run reports only the rows under its prefixes, so it names a stale verdict only under them. */
 export function splitRows<Row extends KeyedRow>(rows: readonly Row[], options: SplitOptions<Row>): LedgerSplit<Row> {
   const own = rowEntries(options.ledger, options.scan);
-  const rules = options.ledger.filter(isCoverEntry);
+  const rules = coversOf(options.ledger);
   const sides = options.sides ?? ((): readonly RowSide[] => []);
-  const open = [...own.values()].some((entry) => itemOf(entry) !== null) ? openItems(options.root) : new Set<number>();
+  const open = [...own.values()].some((entry) => itemOf(entry) !== null) ? openItemsOf(options.ledger, options.root) : new Set<number>();
   const unwired: Row[] = [];
   const deliberate: (Row & DeliberateMark)[] = [];
   const judged: (Row & Judged)[] = [];

@@ -190,28 +190,55 @@ function stronglyConnected(units: readonly string[], next: ReadonlyMap<string, R
 /** The most units a set is ordered exactly; the subset table doubles with each unit. */
 export const EXACT_LIMIT = 18;
 
-// Whether the subset `mask`, one binary digit per unit, holds the unit at `place`.
-const holds = (mask: number, place: number): boolean => Math.floor(mask / 2 ** place) % 2 === 1;
+// Whether the subset `mask`, one binary digit per unit, holds the unit whose digit is `bit`.
+const holds = (mask: number, bit: number): boolean => Math.floor(mask / bit) % 2 === 1;
+
+// What each unit carries up into each other when it sits below it, by position: `[other * size + place]`.
+function weightTable(set: readonly string[], weight: (from: string, to: string) => number): Float64Array {
+  const table = new Float64Array(set.length * set.length);
+  for (const [other, from] of set.entries()) {
+    for (const [place, to] of set.entries()) {
+      table[other * set.length + place] = weight(from, to);
+    }
+  }
+  return table;
+}
+
+// What the units of `below` carry up into each unit, summed in place order, the order the subset lists them.
+function carriedInto(below: number, bits: readonly number[], weights: Float64Array, into: Float64Array): void {
+  into.fill(0);
+  for (const [other, bit] of bits.entries()) {
+    if (holds(below, bit)) {
+      for (let place = 0; place < bits.length; place += 1) {
+        into[place] = (into[place] ?? 0) + (weights[other * bits.length + place] ?? 0);
+      }
+    }
+  }
+}
 
 // The order of a set, lowest first, that carries the fewest names up, by the least cost of each subset placed lowest.
+// The weights are read once into a table, and each subset's carry into every unit is summed once over the units it
+// holds, so each of the 2^n subsets costs n steps per held unit rather than a keyed lookup per pair.
 function leastCarry(set: readonly string[], weight: (from: string, to: string) => number): readonly string[] {
   const full = 2 ** set.length - 1;
+  const bits = set.map((_, place) => 2 ** place);
+  const weights = weightTable(set, weight);
   const cost = new Float64Array(full + 1).fill(Number.POSITIVE_INFINITY);
   const top = new Int8Array(full + 1).fill(-1);
+  const into = new Float64Array(set.length);
   cost[0] = 0;
-  const upInto = (below: number, name: string): number => set.reduce((sum, other, at) => (holds(below, at) ? sum + weight(other, name) : sum), 0);
   for (let below = 0; below < full; below += 1) {
-    for (const [place, name] of set.entries()) {
-      const placed = below + 2 ** place;
-      const total = (cost[below] ?? 0) + upInto(below, name);
-      if (!holds(below, place) && total < (cost[placed] ?? 0)) {
-        cost[placed] = total;
-        top[placed] = place;
+    carriedInto(below, bits, weights, into);
+    for (const [place, bit] of bits.entries()) {
+      const total = (cost[below] ?? 0) + (into[place] ?? 0);
+      if (!holds(below, bit) && total < (cost[below + bit] ?? 0)) {
+        cost[below + bit] = total;
+        top[below + bit] = place;
       }
     }
   }
   const order: string[] = [];
-  for (let placed = full; placed > 0; placed -= 2 ** (top[placed] ?? 0)) {
+  for (let placed = full; placed > 0; placed -= bits[top[placed] ?? 0] ?? 1) {
     order.unshift(set[top[placed] ?? 0] ?? "");
   }
   return order;

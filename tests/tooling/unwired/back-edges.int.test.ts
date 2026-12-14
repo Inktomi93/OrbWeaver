@@ -125,3 +125,24 @@ test("each ruled scope's up edges are found, judged against its order and planne
       .reduce((sum, { carried }) => sum + carried.length, 0),
   ).toBe(4);
 });
+
+// A ring of exactly the limit, ordered exactly: every edge carries one name, unit `w05` carries three, so the order
+// breaks the ring at a one-name edge. The exact order is pinned, so a faster subset table must find the same one.
+const LIMIT_RING = Array.from({ length: EXACT_LIMIT }, (_, at) => `w${String(at).padStart(2, "0")}`);
+const limitRing = Object.fromEntries(
+  LIMIT_RING.map((unit, at) => {
+    const next = LIMIT_RING[(at + 1) % LIMIT_RING.length] ?? "";
+    const names = at === 5 ? [next, `${next}b`, `${next}c`] : [next];
+    const own = [unit, `${unit}b`, `${unit}c`].map((name) => `export const ${name} = 1;`).join("\n");
+    return [`${DATA}/${unit}.ts`, `import { ${names.join(", ")} } from "./${next}.ts";\n${own}\nexport const use_${unit} = [${names.join(", ")}];`];
+  }),
+);
+
+test("a set at the exact limit is ordered exactly, breaking its cheapest edge", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const report = await lensReport("shapes", await plantedTree(graphTree(limitRing)));
+  const scope = report.backEdges.find((each) => each.items.join() === "5162");
+  // the ring breaks at one one-name edge, w16 -> w17, and every unit below it is placed in ring order
+  expect(scope?.greedySets).toBe(0);
+  expect(scope?.sets).toEqual([[...LIMIT_RING.slice(0, -1).toReversed(), "w17"].map((unit) => `${unit}.ts`)]);
+  expect(scope?.edges.map(({ from, to, carried }) => `${from} -> ${to} [${carried.map(({ name }) => name).join(",")}]`)).toEqual(["w16.ts -> w17.ts [w17]"]);
+});
