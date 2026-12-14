@@ -10,11 +10,11 @@ import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import { listeningPids, socketTableOrThrow } from "../../floor/host/platform.ts";
 import { DEV_PORTS } from "../../floor/host/ports.ts";
 import type { DebugPosture, InstanceClassification, ObservedInstance, ProdRecord } from "../contract/types.ts";
-import { envFilePath, parseEnvText, readEnvText } from "../lib/env-file.ts";
-import { classifyInstance } from "../lib/identity.ts";
-import { parseProdRecord } from "../lib/prod-record.ts";
-import { PORT_ENV, RUN_DIR_ENV, stackRunDir } from "../lib/stack-plan.ts";
-import { classifyDebugPosture } from "../lib/verdicts.ts";
+import { envFilePath, parseEnvText, readEnvText } from "./env-file.ts";
+import { classifyInstance } from "./identity.ts";
+import { parseProdRecord } from "./prod-record.ts";
+import { PORT_ENV, RUN_DIR_ENV, stackRunDir } from "./stack-plan.ts";
+import { classifyDebugPosture } from "./verdicts.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm stack <verb> prod");
 

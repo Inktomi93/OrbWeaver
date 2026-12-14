@@ -14,19 +14,14 @@ import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import type { ExitCode } from "../../floor/cli/exit-contract.ts";
 import { EXIT } from "../../floor/cli/exit-contract.ts";
 import { warn } from "../../floor/cli/log.ts";
-import type { ProcessGroup, ProcessGroupDeps } from "../../floor/process/proc.ts";
+import type { ProcessGroup } from "../../floor/process/proc.ts";
 import { captureProcessGroup, spawnFullPriorityChild } from "../../floor/process/proc.ts";
 import { childExitCode, forwardSignalsTo } from "../../floor/process/proc-signals.ts";
 import { SERVER_ENTRY_REL } from "../../floor/process/server-entry.ts";
 import type { ProdRecord, StackInvocation } from "../contract/types.ts";
 import { debugConflictMessage, resolveDebugArming } from "../lib/debug-env.ts";
 import { classifyInstance, decideUp } from "../lib/identity.ts";
-import { mayRemovePidfile, serializeProdRecord } from "../lib/prod-record.ts";
-import type { SpawnLockOpts } from "../lib/spawn-lock.ts";
-import { acquireSpawnLock, releaseSpawnLock } from "../lib/spawn-lock.ts";
-import { buildProdSpawnPlan } from "../lib/spawn-plan.ts";
-import { spawnerForPort } from "../lib/spawners.ts";
-import { doDown } from "./prod-down.ts";
+import { serializeProdRecord } from "../lib/prod-record.ts";
 import {
   AMBIENT,
   classify,
@@ -44,49 +39,19 @@ import {
   result,
   runDir,
   TOKEN_PATH,
-} from "./prod-state.ts";
-import { buildClient, debugToken, distVerdict, removePidfile, reportDebugPosture, tailLog } from "./prod-support.ts";
+} from "../lib/prod-state.ts";
+import { buildClient, debugToken, distVerdict, reportDebugPosture, tailLog, terminateFailedSpawn } from "../lib/prod-support.ts";
+import type { SpawnLockOpts } from "../lib/spawn-lock.ts";
+import { acquireSpawnLock, releaseSpawnLock } from "../lib/spawn-lock.ts";
+import { buildProdSpawnPlan } from "../lib/spawn-plan.ts";
+import { spawnerForPort } from "../lib/spawners.ts";
+import { doDown } from "./prod-down.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm stack <verb> prod");
 
 const BOOT_POLL_MAX_MS = 120_000;
-const BOOT_ABORT_GRACE_MS = 5000;
 // Log lines echoed when a boot dies or times out — enough to carry a stack trace, short enough to read.
 const BOOT_FAILURE_LOG_LINES = 20;
-
-export interface FailedSpawnDeps {
-  readonly process?: ProcessGroupDeps;
-  readonly pause?: (ms: number) => Promise<void>;
-  readonly now?: () => number;
-}
-
-async function waitForFailedSpawnExit(tree: ProcessGroup, deps: FailedSpawnDeps): Promise<boolean> {
-  const now = deps.now ?? Date.now;
-  const deadline = now() + BOOT_ABORT_GRACE_MS;
-  while (now() < deadline && tree.alive()) {
-    await (deps.pause ?? sleep)(POLL_INTERVAL_MS);
-  }
-  return !tree.alive();
-}
-
-/** Stop an owned failed boot, retaining the pre-exit tree observation until every descendant is gone. */
-export async function terminateFailedSpawn(
-  record: ProdRecord,
-  deps: FailedSpawnDeps = {},
-  tree: ProcessGroup = captureProcessGroup(record.pid, deps.process),
-): Promise<void> {
-  tree.signal("SIGTERM");
-  if (!(await waitForFailedSpawnExit(tree, deps))) {
-    tree.signal("SIGKILL");
-    await waitForFailedSpawnExit(tree, deps);
-  }
-  if (tree.alive()) {
-    throw new Error(`production server process tree ${record.pid} remained live after boot-timeout termination`);
-  }
-  if (mayRemovePidfile(readRecord(), record.pid)) {
-    removePidfile();
-  }
-}
 
 /** Resolve `--debug` into a spawn overlay, or refuse loudly. `undefined` = debug was not asked for; `null`
  *  = REFUSED (the caller returns EXIT.violations without touching the running instance). */

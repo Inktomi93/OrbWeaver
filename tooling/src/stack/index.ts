@@ -80,6 +80,9 @@ export {
   writeLeaderRecord,
 } from "./lib/leader-record.ts";
 export { decideSpawnLock, lockHolderText, mayRemovePidfile, parseLockHolder, parseProdRecord, serializeProdRecord } from "./lib/prod-record.ts";
+export { observe, PIDFILE, processAlive, readEnvFile, readRecord, TOKEN_PATH } from "./lib/prod-state.ts";
+export type { FailedSpawnDeps } from "./lib/prod-support.ts";
+export { debugToken, distVerdict, removePidfile, terminateFailedSpawn } from "./lib/prod-support.ts";
 export {
   decideSetup,
   effectiveAuthMode,
