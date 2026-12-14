@@ -8,7 +8,7 @@ import type { ChatTool, Resolved, SentIntent, TurnAsk } from "@orb/inference";
 import { generationReadOf, turnRouteOf } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 import { eq } from "drizzle-orm";
-import type { BuddyContextView, BuddySendFit } from "../contract/loop.ts";
+import type { BuddyContextView, BuddySendFit, FamiliarFamily } from "../contract/loop.ts";
 import { contextSizeOf } from "../substrate/context.ts";
 
 /** The context size the user set, or `null` for the default. */
@@ -40,11 +40,11 @@ export async function contextViewOf(db: Db, agentUserId: UserId, resolved: Resol
  * chooses, which can be a route with a smaller window. This is the one door through which a send is sized: the history
  * fit and the compaction cut read the route it returns, never the tool route's. The send carries the params of `ask`.
  */
-export async function sendFitOf<E extends readonly ChatTool[]>(
+export async function sendFitOf<E extends readonly ChatTool[], F extends FamiliarFamily>(
   db: Db,
   agentUserId: UserId,
-  ask: TurnAsk<typeof BUDDY_TASK, SentIntent, E, readonly []>,
-): Promise<BuddySendFit<E>> {
+  ask: TurnAsk<typeof BUDDY_TASK, SentIntent, E, readonly [], F>,
+): Promise<BuddySendFit<E, F>> {
   const routed = turnRouteOf(ask);
   const route = routed.connection;
   return { route, view: await contextViewOf(db, agentUserId, route), tools: routed.tools };

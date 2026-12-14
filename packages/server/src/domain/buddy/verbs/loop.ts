@@ -472,7 +472,7 @@ async function limitStop(turn: LoopTurn, owned: OwnedSession, record: readonly B
 
 /** A step's send, sized on the route it goes out on: the route and the session's context there, the generation intent
  *  with its reply cap sized for that context, and the prompt room the request may hold beside that cap. */
-interface StepSend extends BuddySendFit<BuddyToolOffer["definitions"]> {
+interface StepSend extends BuddySendFit<BuddyToolOffer["definitions"], "familiar-turn"> {
   readonly params: SentIntent;
   readonly room: number;
 }

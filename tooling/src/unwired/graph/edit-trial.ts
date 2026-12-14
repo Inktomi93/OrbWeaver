@@ -260,11 +260,9 @@ class EditTrial {
     const missing = files.filter((file) => !(this.#base.has(file) || this.#created.has(file)));
     if (missing.length > 0) {
       const [found = []] = this.#world.batch([this.#world.program.getSemanticDiagnostics.gen(missing.map((file) => this.#absolute(file)))]);
+      const byFile = Map.groupBy<string | undefined, Diagnostic>(found, ({ fileName }) => fileName);
       for (const file of missing) {
-        this.#base.set(
-          file,
-          found.filter(({ fileName }) => fileName === this.#absolute(file)),
-        );
+        this.#base.set(file, byFile.get(this.#absolute(file)) ?? []);
       }
     }
     return files.flatMap((file) => this.#base.get(file) ?? []);

@@ -466,9 +466,21 @@ function collectNodeFlows(context: LinkContext, node: ts.Node, into: Collected):
   }
 }
 
-function collectFlows(root: string, program: ts.Program, source: ts.SourceFile, into: Collected): void {
-  const checker = program.getTypeChecker();
-  const context: LinkContext = { root, checker, sources: librarySources(program, root), links: into.links, slices: into.slices };
+// The members a node reads in a file a domain holds.
+function collectNodeReads(world: CensusWorld, domain: string | null, node: ts.Node, into: Collected): void {
+  if (domain === null) {
+    return;
+  }
+  for (const symbol of readMembers(world.checker, node)) {
+    recordRead(world, domain, symbol, into);
+  }
+}
+
+// One walk of a source for its flows and, in a file a domain holds, its member reads.
+function collectSource(world: CensusWorld, source: ts.SourceFile, into: Collected): void {
+  const { root, checker } = world;
+  const context: LinkContext = { ...world, links: into.links, slices: into.slices };
+  const domain = placementOfSource(world.sources, source)?.domain ?? null;
   const visit = (node: ts.Node): void => {
     if ((ts.isPropertySignature(node) || ts.isMethodSignature(node)) && isHandTyped(node) && conceptOf(node)?.sweep === true) {
       into.concepts.add(keyOf(root, node));
@@ -483,6 +495,7 @@ function collectFlows(root: string, program: ts.Program, source: ts.SourceFile, 
       recordTypedBy(root, checker, node, into.typedBy);
     }
     collectNodeFlows(context, node, into);
+    collectNodeReads(world, domain, node, into);
     ts.forEachChild(node, visit);
   };
   visit(source);
@@ -553,20 +566,6 @@ function recordRead({ root, sources }: CensusWorld, domain: string, symbol: ts.S
       into.reads.set(key, (into.reads.get(key) ?? new Set()).add(symbol.name));
     }
   }
-}
-
-function collectReads(world: CensusWorld, source: ts.SourceFile, into: Collected): void {
-  const domain = placementOfSource(world.sources, source)?.domain ?? null;
-  if (domain === null) {
-    return;
-  }
-  const visit = (node: ts.Node): void => {
-    for (const symbol of readMembers(world.checker, node)) {
-      recordRead(world, domain, symbol, into);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
 }
 
 function importedNames(statement: ts.ImportDeclaration | ts.ExportDeclaration): readonly string[] {
@@ -749,7 +748,7 @@ function chainsOf(pairs: readonly Pair[]): ReadonlyMap<string, readonly string[]
   const byHead = new Map<string, string[]>();
   for (const key of new Set(pairs.flatMap((pair) => [pair.restating, pair.owner]))) {
     const head = links.root(key);
-    byHead.set(head, [...(byHead.get(head) ?? []), key]);
+    byHead.getOrInsert(head, []).push(key);
   }
   const chains = new Map<string, readonly string[]>();
   for (const members of byHead.values()) {
@@ -1020,8 +1019,7 @@ export function portCensus(root: string, log: (line: string) => void, distinct: 
     const world: CensusWorld = { root, checker: program.getTypeChecker(), sources: librarySources(program, root) };
     const sources = program.getSourceFiles().filter((file) => !file.isDeclarationFile && isProduction(relative(root, file.fileName)));
     for (const source of sources) {
-      collectFlows(root, program, source, collected);
-      collectReads(world, source, collected);
+      collectSource(world, source, collected);
     }
     // Reads first: a service import is planned against every op its domain reads, across all of that domain's files.
     for (const source of sources) {

@@ -81,12 +81,16 @@ const PACKAGE_ROOT_FILE = /^packages\/[^/]+\/(?!src\/|node_modules\/)/u;
 // an `import type`, a type-only export or an `import("…")` type names: nothing loads it.
 function productRootModules(root: string, world: NativeWorld): ReadonlySet<string> {
   const found = new Set<string>();
+  const imports = world.resolvedImports();
   for (let importers = world.files.filter((source) => isProduction(world.fileOfSource(source))); importers.length > 0; ) {
-    const asks = importers.flatMap((source) =>
-      moduleSpecifiers(source).flatMap((specifier) => (loadsModule(specifier) ? [{ specifier, from: source.fileName }] : [])),
-    );
-    const resolved = world.batch(asks.map(({ specifier, from }) => world.program.getResolvedModuleFromModuleSpecifier.gen(specifier, from)));
-    const fresh = [...new Set(resolved.flatMap((module) => (module?.resolvedFileName === undefined ? [] : [relative(root, module.resolvedFileName)])))].filter(
+    const resolved = importers.flatMap((source) => {
+      const targets = imports.get(source.fileName) ?? [];
+      return moduleSpecifiers(source).flatMap((specifier, at) => {
+        const target = targets[at];
+        return loadsModule(specifier) && target !== undefined ? [target] : [];
+      });
+    });
+    const fresh = [...new Set(resolved.map((file) => relative(root, file)))].filter(
       (file) => PACKAGE_ROOT_FILE.test(file) && !found.has(file) && world.has(file),
     );
     for (const file of fresh) {
@@ -415,6 +419,9 @@ export class GraphState implements GraphFacts {
   readonly homeFreeRoles = new Map<DeclKey, MemberRoles | null>();
   readonly buildReads = new Map<DeclKey, Set<string>>();
   readonly roleSites = new Map<DeclKey, RoleSite[]>();
+  // Per declaration, once: whether its sites are kept, and the declaring home that holds it.
+  readonly #keeps = new Map<DeclKey, boolean>();
+  readonly #homes = new Map<DeclKey, string | null>();
   readonly parameterHomes = new Set<DeclKey>();
   readonly memberKeyNames = new Map<DeclKey, string>();
   readonly copyOnlyWrites = new Set<DeclKey>();
@@ -571,8 +578,8 @@ export class GraphState implements GraphFacts {
   // A key a declaring home holds: a site in the same home declares it and adds nothing to its home-free roles; any other
   // site tallies there too.
   #recordHome(key: DeclKey, site: RoleSite): void {
-    const home = this.session.declaringHomes.find((each) => key.startsWith(each));
-    if (home === undefined) {
+    const home = this.#homes.getOrInsertComputed(key, () => this.session.declaringHomes.find((each) => key.startsWith(each)) ?? null);
+    if (home === null) {
       return;
     }
     const held = this.homeFreeRoles.get(key) ?? null;
@@ -590,21 +597,24 @@ export class GraphState implements GraphFacts {
     return info?.name === SEED_JOIN.member && info.file === SEED_JOIN.file && holder?.name === SEED_JOIN.home;
   }
 
+  #line(file: string, at: number): string {
+    return `${file}:${String(siteLine(this.world, file, at))}`;
+  }
+
   // A role on the product's side or the other world's, keeping the product's earliest write and the earliest outside read.
   #tally(roles: MemberRoles, { role, file, at }: RoleSite, seedJoin: boolean): MemberRoles {
-    const line = (): string => `${file}:${String(siteLine(this.world, file, at))}`;
     // An instrument's read is the product's here and nowhere else: it makes no module a reach root, as a snap file does. A
     // seed read credits only the background join.
     const driven = file.startsWith(INSTRUMENT_SOURCE) || (seedJoin && file.startsWith(SEED_SOURCE));
     if (this.product(file) || (READS.has(role) && (productReader(file) || driven))) {
       roles.product = withRoles(roles.product, [role]);
       if (role === "write") {
-        roles.write = earliestPlace(roles.write, line());
+        roles.write = earliestPlace(roles.write, this.#line(file, at));
       }
     } else {
       roles.other = withRoles(roles.other, [role]);
       if (READS.has(role)) {
-        roles.outsideRead = earliestPlace(roles.outsideRead, line());
+        roles.outsideRead = earliestPlace(roles.outsideRead, this.#line(file, at));
       }
     }
     return roles;
@@ -649,6 +659,10 @@ export class GraphState implements GraphFacts {
   /** Whether the build keeps every role site of `key`: a declaration under a site prefix, or a production member when
    *  the session keeps member sites. */
   keepsSites(key: DeclKey): boolean {
+    return this.#keeps.getOrInsertComputed(key, () => this.#keepsSites(key));
+  }
+
+  #keepsSites(key: DeclKey): boolean {
     if (this.session.siteFiles.some((prefix) => key.startsWith(prefix))) {
       return true;
     }

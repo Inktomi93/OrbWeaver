@@ -244,6 +244,21 @@ function aliasTarget(context: PlanContext, node: Indexed, ownerKey: string): Pla
   return { leg: legOf(file), form: "type", file, line: lineOf(alias), members: [alias.name.text], port: alias.name.text, ...planned };
 }
 
+// Each restating member's first parameters-only pair, indexed once per census: every planned member asks for its own.
+const PARAM_PAIRS = new WeakMap<readonly Pair[], ReadonlyMap<string, Pair>>();
+
+function paramPairs(pairs: readonly Pair[]): ReadonlyMap<string, Pair> {
+  return PARAM_PAIRS.getOrInsertComputed(pairs, () => {
+    const first = new Map<string, Pair>();
+    for (const pair of pairs) {
+      if (pair.relation === RELATION.params) {
+        first.getOrInsert(pair.restating, pair);
+      }
+    }
+    return first;
+  });
+}
+
 /** The target for one member, or null when it restates nothing. */
 export function planMember(context: PlanContext, node: Indexed): PlannedTarget | null {
   const { member } = node;
@@ -271,7 +286,7 @@ export function planMember(context: PlanContext, node: Indexed): PlannedTarget |
   }
   const chain = context.chains.get(node.key) ?? [node.key];
   // A narrowing whose parameters differ too is the port's own op, not a restatement; only copied parameters count.
-  const single = context.pairs.find((pair) => pair.restating === node.key && pair.relation === RELATION.params);
+  const single = paramPairs(context.pairs).get(node.key);
   const ownerKey = chain.length > 1 ? context.chooseOwner(chain) : (single?.owner ?? null);
   if (ownerKey === null) {
     return null;
@@ -300,7 +315,7 @@ export function collapse(targets: readonly PlannedTarget[]): PlannedTarget[] {
   for (const target of targets) {
     const key =
       target.form === "member" ? `${target.file}|${target.port.slice(0, target.port.lastIndexOf("."))}` : `${target.file}:${target.line}:${target.form}`;
-    byPort.set(key, [...(byPort.get(key) ?? []), target]);
+    byPort.getOrInsert(key, []).push(target);
   }
   return [...byPort.values()].flatMap((group): PlannedTarget[] => {
     const parsed = group.map((target) => HOME_OF_ACCESS.exec(target.type ?? ""));

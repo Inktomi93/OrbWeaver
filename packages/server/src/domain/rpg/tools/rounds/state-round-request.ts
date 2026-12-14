@@ -31,7 +31,7 @@ export type StateRoundRequest =
   | {
       readonly vehicle: "tools";
       /** The route the round is sent on, asked with the tools the round sends. */
-      readonly route: TurnRoute<"chat", readonly RpgStateRoundTool[], readonly []>;
+      readonly route: TurnRoute<"chat", readonly RpgStateRoundTool[], readonly [], "forced-round">;
       readonly systemPrompt: string;
       readonly userPrompt: string;
       /** The structured retry after a round whose `required` went out as `auto` and came back with `calls` unusable,

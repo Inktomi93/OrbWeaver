@@ -29,6 +29,7 @@ import type { DeclInfo } from "./decl.ts";
 import { declInfo, shortText, siteKey, symbolInfo, variableOf, whereOf } from "./decl.ts";
 import type { TypeFacts } from "./facts.ts";
 import { brandConstraint, brandDeclarations, KIT_IDS, TypeReader, takesAnyString } from "./facts.ts";
+import type { StateIndex } from "./slots.ts";
 import { layerOf, slotOf, stateIndex } from "./slots.ts";
 import type { Gathered } from "./syntax.ts";
 import { calleeName, emptyGathered, enclosingFunction, gatherVisit, insideCallTo, ownerOf, PARSE_MINTS, peel, rootNames } from "./syntax.ts";
@@ -275,8 +276,7 @@ interface WidenProbe {
 }
 
 // The handed values that hold a brand: the value itself, or the elements of a collection.
-function brandedProbes(world: NativeWorld, reader: TypeReader, handed: Gathered["handed"]): WidenProbe[] {
-  const types = world.typesAt(handed.map(({ value }) => value));
+function brandedProbes(world: NativeWorld, reader: TypeReader, handed: Gathered["handed"], types: readonly Type[]): WidenProbe[] {
   const own = reader.read(types);
   const held = elementFacts(world, reader, types, (at) => (own[at] as TypeFacts).brands.length === 0);
   return handed.flatMap((one, at): WidenProbe[] => {
@@ -302,15 +302,20 @@ function collectCastWidens(world: NativeWorld, reader: TypeReader, found: Gather
   });
 }
 
-function collectWidens(world: NativeWorld, reader: TypeReader, found: Gathered): WidenSite[] {
-  const probes = brandedProbes(world, reader, found.handed);
+// What the widen and plain-feed passes both read: each handed value's type and the state setters.
+interface HandedFacts {
+  readonly types: readonly Type[];
+  readonly states: StateIndex;
+}
+
+function collectWidens(world: NativeWorld, reader: TypeReader, found: Gathered, { types, states }: HandedFacts): WidenSite[] {
+  const probes = brandedProbes(world, reader, found.handed, types);
   const contexts = world.contextualTypes(probes.map(({ handed }) => handed.value as Expression));
   const slotted = probes.flatMap((probe, at) => (contexts[at] === undefined ? [] : [{ probe, context: contexts[at] }]));
   const slotTypes = slotted.map(({ context }) => context);
   const direct = reader.read(slotTypes);
   const held = elementFacts(world, reader, slotTypes, (at) => slotted[at]?.probe.element === true);
   const widening = slotted.filter(({ probe }, at) => (probe.element ? (held[at] ?? []).some(takesAnyString) : takesAnyString(direct[at] as TypeFacts)));
-  const states = stateIndex(world, found.states);
   const slots = world.batch(widening.map(({ probe }) => slotOf(world, probe.handed, states)));
   const edges = widening.map(({ probe }, at): WidenSite => {
     const slot = slots[at] as Slot;
@@ -345,8 +350,8 @@ function libraryRead(value: Node): Node | undefined {
 
 /** The unbranded values handed to declarations a library's own value also reaches: each library read, and each of the
  *  program's own values, literals included, handed under the same slot name, so a declaration fed both is no handle. */
-function collectPlainFeeds(world: NativeWorld, reader: TypeReader, found: Gathered): PlainFeed[] {
-  const facts = reader.read(world.typesAt(found.handed.map(({ value }) => value)));
+function collectPlainFeeds(world: NativeWorld, reader: TypeReader, found: Gathered, { types, states }: HandedFacts): PlainFeed[] {
+  const facts = reader.read(types);
   const plain = [...found.handed.filter((_, at) => (facts[at] as TypeFacts).brands.length === 0), ...found.literals];
   const asked = plain.flatMap((handed) => {
     const read = libraryRead(handed.value);
@@ -369,7 +374,6 @@ function collectPlainFeeds(world: NativeWorld, reader: TypeReader, found: Gather
   const words = new Set([...library].flatMap((handed) => slotWord(handed) ?? []));
   const own = plain.filter((handed) => !library.has(handed) && words.has(slotWord(handed) ?? ""));
   const fed = [...library, ...own];
-  const states = stateIndex(world, found.states);
   const slots = world.batch(fed.map((handed) => slotOf(world, handed, states)));
   return fed.flatMap((handed, at): PlainFeed[] => {
     const { declSite, declFile } = slots[at] as Slot;
@@ -545,7 +549,7 @@ export function collectWorld(
   declarations: readonly SourceFile[] = [],
   walked: BrandSyntax | null = null,
 ): WorldRecords {
-  const files = [...world.files.filter((file) => home.has(world.siteOf(file).file)), ...declarations];
+  const files = [...world.files.filter((file) => home.has(world.fileOfSource(file))), ...declarations];
   const syntax = walked ?? emptySyntax();
   eachDescendant(walked === null ? files : declarations, brandVisit(syntax));
   const constraint = brandConstraint(world);
@@ -558,16 +562,17 @@ export function collectWorld(
   }
   const { found } = syntax;
   const declared = collectDeclarations(world, reader, found.declarations);
+  const handed: HandedFacts = { types: world.typesAt(found.handed.map(({ value }) => value)), states: stateIndex(world, found.states) };
   return {
     ...base,
     ...vocabulary,
     brandless: false,
     mints: collectMints(world, reader, found),
-    widens: collectWidens(world, reader, found),
+    widens: collectWidens(world, reader, found, handed),
     compares: collectComparisons(world, reader, found.comparisons),
     declarations: declared.plain,
     branded: declared.branded,
-    plainFeeds: collectPlainFeeds(world, reader, found),
+    plainFeeds: collectPlainFeeds(world, reader, found, handed),
     seen: [...reader.seen],
   };
 }

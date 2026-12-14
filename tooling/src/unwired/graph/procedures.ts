@@ -51,8 +51,8 @@ import { unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RoleSite } from "./state.ts";
 import { productReader, SNAP_SOURCE } from "./state.ts";
-import type { CallerPath, Pattern, Request, RouteMethod } from "./urls.ts";
-import { ANY_METHOD, asMethod, callerPath, fold, HONO_APP, honoMember, literalsOf, merged, requestsOf } from "./urls.ts";
+import type { CallerPath, Pattern, Request, RouteMethod, UrlNodes } from "./urls.ts";
+import { ANY_METHOD, asMethod, callerPath, fold, HONO_APP, honoMember, literalsOf, merged, requestsFrom, requestsOf } from "./urls.ts";
 import type { LensVisitor } from "./walk.ts";
 import { LensWalk, walkVisitors } from "./walk.ts";
 
@@ -594,6 +594,13 @@ function judgeRoutes(routes: readonly RouteRecord[], credits: ReadonlyMap<RouteR
 /** The review ledger a report splits its rows by. */
 export type ProceduresOptions = ScanLedger;
 
+// A shared walk's nodes in the graph's files.
+const graphNodes = ({ members, variables, verbCalls }: ProcedureNodes, inGraph: (node: Node) => boolean): ProcedureNodes => ({
+  members: members.filter(({ member }) => inGraph(member)),
+  variables: variables.filter(inGraph),
+  verbCalls: verbCalls.filter(inGraph),
+});
+
 // The walk run on its own over the graph's files, for a scan whose session rode no walk.
 function walkedAlone(world: NativeWorld, sources: readonly SourceFile[]): ProcedureNodes {
   const visitor = proceduresVisitor();
@@ -651,14 +658,35 @@ function proceduresVisitor(): LensVisitor<ProcedureNodes> {
 export const PROCEDURES_WALK = new LensWalk(proceduresVisitor);
 
 /** Every tRPC procedure and HTTP route of a built graph with no production caller. */
-export function proceduresOf(graph: Graph, world: NativeWorld, options: ProceduresOptions, walked: ProcedureNodes | null = null): ProceduresReport {
+export function proceduresOf(
+  graph: Graph,
+  world: NativeWorld,
+  options: ProceduresOptions & { readonly urls?: UrlNodes },
+  walked: ProcedureNodes | null = null,
+): ProceduresReport {
   const sources = graph.files.flatMap((file) => world.source(file) ?? []);
-  const nodes = walked ?? walkedAlone(world, sources);
+  // a shared walk enters every program file; the scan reads the graph's files alone, as its own walk does
+  const graphFiles = new Set(graph.files);
+  const inGraph = (node: Node): boolean => graphFiles.has(world.fileOfSource(node.getSourceFile()));
+  const nodes = walked === null ? walkedAlone(world, sources) : graphNodes(walked, inGraph);
   const procedures = procedureInventory(world, nodes);
   const routes = routeInventory(world, nodes.verbCalls);
   const outside = new Map(outsideCallers(options.ledger).map((row) => [row.key, { row, at: [] as string[], calls: 0 }] as const));
   const browser = browserFiles(world.worldConfigs);
-  const requests = requestsOf(world, sources, (file) => browser.has(file) || file.startsWith(SNAP_SOURCE) || !productReader(file));
+  const sends = (file: string): boolean => browser.has(file) || file.startsWith(SNAP_SOURCE) || !productReader(file);
+  const { urls } = options;
+  const requests =
+    urls === undefined
+      ? requestsOf(world, sources, sends)
+      : requestsFrom(
+          world,
+          {
+            functions: urls.functions.filter(({ fn }) => inGraph(fn)),
+            writes: urls.writes.filter(({ file }) => graphFiles.has(file)),
+            calls: urls.calls.filter(({ file }) => graphFiles.has(file)),
+          },
+          sends,
+        );
   const { credits, unplaced } = routeCredits(routes, requests);
   const findings = [...judgeProcedures(tallyProcedures(world, graph.facts.roleSites, procedures), outside), ...judgeRoutes(routes, credits, outside)];
   const sorted = findings.toSorted((x, y) => x.file.localeCompare(y.file) || x.line - y.line || x.member.localeCompare(y.member));

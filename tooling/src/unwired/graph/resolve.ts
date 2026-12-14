@@ -915,7 +915,8 @@ export class Resolver {
   // table a row on the level is, and the tuple an alias on the level spells it in; and where each name's branch ended.
   *#levelHomes(level: readonly Type[], live: LiveNames, ownCount: boolean): APIRequestGenerator<LevelHomes> {
     const { checker } = this.#world;
-    const asks = level.flatMap((type, at) => [...live].flatMap(([name, on]) => (on.has(type.id) ? [{ type, at, name }] : [])));
+    const riders = ridersByType(live);
+    const asks = level.flatMap((type, at) => (riders.get(type.id) ?? []).map((name) => ({ type, at, name })));
     const props = yield* allOf(asks.map((ask) => propertyNamed(checker, ask.type, ask.name)));
     const homes: LevelHomes = { carries: level.map(() => new Set<string>()), found: new Map(), ended: new Map(), stops: new Map(), spelled: [] };
     for (const [x, ask] of asks.entries()) {
@@ -969,13 +970,14 @@ export class Resolver {
 
   // Expand each live type once: in full where a live name still rides it or it composes types, else its arguments.
   *#grow(level: readonly Type[], live: LiveNames, carries: readonly ReadonlySet<string>[], depth: number): APIRequestGenerator<readonly (readonly Type[])[]> {
+    const riders = ridersByType(live);
     return yield* allOf(
       level.map((type, at) => {
-        const riding = [...live].filter(([, on]) => on.has(type.id));
+        const riding = riders.get(type.id) ?? [];
         if (riding.length === 0) {
           return answer<readonly Type[]>([]);
         }
-        const full = depth === 0 || riding.some(([name]) => carries[at]?.has(name) === true) || composes(type);
+        const full = depth === 0 || riding.some((name) => carries[at]?.has(name) === true) || composes(type);
         return this.relatedTypes(type, full ? "full" : "args");
       }),
     );
@@ -1855,6 +1857,17 @@ function slotOf(key: Node): Slot {
     }
     at = at.parent;
   }
+}
+
+// The live names riding each type, in the names' order: a level asks per type, not per name and type.
+function ridersByType(live: LiveNames): ReadonlyMap<number, readonly string[]> {
+  const riders = new Map<number, string[]>();
+  for (const [name, on] of live) {
+    for (const id of on) {
+      riders.getOrInsertComputed(id, () => []).push(name);
+    }
+  }
+  return riders;
 }
 
 function rootOf(at: Node, parent: Node): SlotRoot | null {

@@ -33,7 +33,7 @@ export function familiarTurnAsk<E extends ToolListing>(
   intent: WordedIntent,
   smallestSession: number,
   tools: E,
-): TurnAsk<"buddy", SentIntent, E, readonly []> {
+): TurnAsk<"buddy", SentIntent, E, readonly [], "familiar-turn"> {
   const stated = statedOnConnection(intent, connection).maxOutputTokens;
   return buddyTurnAsk(connection, { intent, maxOutputTokens: buddyOutputCap(stated, smallestSession), carryReasoning: BUDDY_CARRY, tools });
 }

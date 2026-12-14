@@ -16,7 +16,7 @@ import type { Resolved } from "../contract/resolved.ts";
 import { statedOnConnection, statedSentOnConnection, withPresetWindow } from "../contract/resolved.ts";
 import type { WordedIntentOp } from "../contract/runtime.ts";
 import type { SideGenTask } from "../contract/side-gen.ts";
-import type { StructuredRoundSend, ToolListing, TurnAsk, TurnStructured } from "../contract/turn-route.ts";
+import type { StructuredRoundSend, ToolListing, TurnAsk, TurnAskFamily, TurnStructured } from "../contract/turn-route.ts";
 import { mintTurnAsk } from "../contract/turn-route.ts";
 import type { SentIntent, WordedIntent, WordFreeIntent } from "../contract/words.ts";
 
@@ -48,10 +48,21 @@ export interface ChatTurnIngredients<E extends ToolListing = readonly ChatToolDe
   readonly structured: ResponseFormat | null;
 }
 
+/** The families a chat turn's request sends: a room's chat turn, and a quiet pass, which is the same chat request with
+ *  no room behind it. Every other family has its own send. */
+export type ChatSendFamily = Extract<TurnAskFamily, "chat-turn" | "quiet">;
+
+/** The ask a chat turn's request sends. */
+export type ChatSendAsk = TurnAsk<"chat", SentIntent, readonly ChatToolDefinition[], readonly ChatTool[], ChatSendFamily>;
+
 /** A chat turn's question, beside the params it runs under before its word lists expand: the value the fit, the shape,
  *  the carry and the reply row's recorded params read. */
-export interface ChatTurnAsk<E extends ToolListing = readonly ChatToolDefinition[], M extends ToolListing = readonly ChatTool[]> {
-  readonly ask: TurnAsk<"chat", SentIntent, E, M>;
+export interface ChatTurnAsk<
+  E extends ToolListing = readonly ChatToolDefinition[],
+  M extends ToolListing = readonly ChatTool[],
+  F extends TurnAskFamily = "chat-turn",
+> {
+  readonly ask: TurnAsk<"chat", SentIntent, E, M, F>;
   readonly intent: UserIntent;
 }
 
@@ -76,7 +87,7 @@ export async function chatTurnAsk<E extends ToolListing, M extends ToolListing>(
 ): Promise<ChatTurnAsk<E, M>> {
   const intent = literalBreakers(materializeMaxOutput(statedOnConnection(foldGenerationParams(turn.preset, turn.stops), connection)), turn.breakers);
   const params = await words(connection, intent, turn.names);
-  const ask = mintTurnAsk(withPresetWindow(connection, intent.maxContextTokens), {
+  const ask = mintTurnAsk<"chat", SentIntent, E, M, "chat-turn">(withPresetWindow(connection, intent.maxContextTokens), {
     params,
     tools: turn.tools,
     terminal: turn.terminal,
@@ -94,12 +105,17 @@ export async function quietTurnAsk(
   words: WordedIntentOp,
   connection: Resolved<"chat">,
   quiet: { readonly intent: UserIntent; readonly maxContextTokens: number | undefined },
-): Promise<ChatTurnAsk<readonly [], readonly []>> {
+): Promise<ChatTurnAsk<readonly [], readonly [], "quiet">> {
   const intent = statedOnConnection(quiet.intent, connection);
   const params = await words(connection, intent, null);
   return {
     intent,
-    ask: mintTurnAsk(withPresetWindow(connection, quiet.maxContextTokens), { params, tools: NO_TOOLS, terminal: NO_TOOLS, continues: false }),
+    ask: mintTurnAsk<"chat", SentIntent, readonly [], readonly [], "quiet">(withPresetWindow(connection, quiet.maxContextTokens), {
+      params,
+      tools: NO_TOOLS,
+      terminal: NO_TOOLS,
+      continues: false,
+    }),
   };
 }
 
@@ -107,10 +123,10 @@ export async function quietTurnAsk(
  *  whether its route writes prose beside the fold's calls (D112) and whether it takes the list as written. `null` asks
  *  before the fold's list exists. The gate never sends: the turn asks with the list it mounts. */
 export function foldedTurnAsk<M extends ToolListing>(
-  turn: TurnAsk<"chat", SentIntent, ToolListing, ToolListing>,
+  turn: TurnAsk<"chat", SentIntent, ToolListing, ToolListing, ChatSendFamily>,
   terminal: M,
-): TurnAsk<"chat", SentIntent, readonly [], M> {
-  return mintTurnAsk(turn.connection, { params: turn.params, tools: NO_TOOLS, terminal, continues: false });
+): TurnAsk<"chat", SentIntent, readonly [], M, "fold"> {
+  return mintTurnAsk<"chat", SentIntent, readonly [], M, "fold">(turn.connection, { params: turn.params, tools: NO_TOOLS, terminal, continues: false });
 }
 
 /** What a summarize or structured item asks: its params, the names it states and the payload it asks for. */
@@ -128,9 +144,9 @@ export async function sideGenAsk<T extends SideGenTask>(
   words: WordedIntentOp,
   connection: Resolved<T>,
   item: SideGenIngredients,
-): Promise<TurnAsk<T, WordedIntent, readonly [], readonly []>> {
+): Promise<TurnAsk<T, WordedIntent, readonly [], readonly [], "side-gen">> {
   const params = await words(connection, item.intent, item.names);
-  return mintTurnAsk(connection, {
+  return mintTurnAsk<T, WordedIntent, readonly [], readonly [], "side-gen">(connection, {
     params,
     tools: NO_TOOLS,
     terminal: NO_TOOLS,
@@ -154,17 +170,23 @@ export interface BuddyTurnIngredients<E extends ToolListing> {
 export function buddyTurnAsk<E extends ToolListing>(
   connection: Resolved<"buddy">,
   turn: BuddyTurnIngredients<E>,
-): TurnAsk<"buddy", SentIntent, E, readonly []> {
+): TurnAsk<"buddy", SentIntent, E, readonly [], "familiar-turn"> {
   const params: SentIntent = { ...statedSentOnConnection(turn.intent, connection), maxOutputTokens: turn.maxOutputTokens, carryReasoning: turn.carryReasoning };
-  return mintTurnAsk(connection, { params, tools: turn.tools, terminal: NO_TOOLS, continues: false });
+  return mintTurnAsk<"buddy", SentIntent, E, readonly [], "familiar-turn">(connection, { params, tools: turn.tools, terminal: NO_TOOLS, continues: false });
 }
 
 /** A familiar's structured item (a compaction, a memory extraction): its posture's params and the payload it asks for. */
 export function buddyItemAsk(
   connection: Resolved<"buddy">,
   item: { readonly params: WordFreeIntent; readonly format: ResponseFormat },
-): TurnAsk<"buddy", WordFreeIntent, readonly [], readonly []> {
-  return mintTurnAsk(connection, { params: item.params, tools: NO_TOOLS, terminal: NO_TOOLS, continues: false, structured: { format: item.format } });
+): TurnAsk<"buddy", WordFreeIntent, readonly [], readonly [], "familiar-item"> {
+  return mintTurnAsk<"buddy", WordFreeIntent, readonly [], readonly [], "familiar-item">(connection, {
+    params: item.params,
+    tools: NO_TOOLS,
+    terminal: NO_TOOLS,
+    continues: false,
+    structured: { format: item.format },
+  });
 }
 
 /** A forced tool round on a chat connection: the round's own params and the tools it sends, so a strict-tool ceiling
@@ -172,8 +194,14 @@ export function buddyItemAsk(
 export function forcedRoundAsk<E extends ToolListing>(
   connection: Resolved<"chat">,
   round: { readonly params: WordFreeIntent; readonly tools: E },
-): TurnAsk<"chat", WordFreeIntent, E, readonly []> {
-  return mintTurnAsk(connection, { params: round.params, tools: round.tools, forced: true, terminal: NO_TOOLS, continues: false });
+): TurnAsk<"chat", WordFreeIntent, E, readonly [], "forced-round"> {
+  return mintTurnAsk<"chat", WordFreeIntent, E, readonly [], "forced-round">(connection, {
+    params: round.params,
+    tools: round.tools,
+    forced: true,
+    terminal: NO_TOOLS,
+    continues: false,
+  });
 }
 
 /** A structured round on a chat connection, sent as a side generation: the round's own params, its format (`null`: asked
@@ -181,8 +209,8 @@ export function forcedRoundAsk<E extends ToolListing>(
 export function structuredRoundAsk(
   connection: Resolved<"chat">,
   round: { readonly params: WordFreeIntent; readonly format: ResponseFormat | null; readonly withheld: readonly StructuredVehicle[] },
-): TurnAsk<"chat", WordFreeIntent, readonly [], readonly []> {
-  return mintTurnAsk(connection, {
+): TurnAsk<"chat", WordFreeIntent, readonly [], readonly [], "structured-round"> {
+  return mintTurnAsk<"chat", WordFreeIntent, readonly [], readonly [], "structured-round">(connection, {
     params: round.params,
     posture: SIDE_GEN_POSTURE,
     tools: NO_TOOLS,

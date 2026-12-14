@@ -64,7 +64,7 @@ import type {
 } from "@orb/contracts/rpg";
 import type { Db, rpgCheckpoints, rpgGames, rpgJournal, rpgSheets, rpgSnapshots, rpgTurnToolCalls } from "@orb/db";
 import type { DbAssemblyInput, StatementToken } from "@orb/db/wiring";
-import type { ChatTool, TurnAsk } from "@orb/inference";
+import type { ChatSendAsk, ChatTool } from "@orb/inference";
 import type {
   CharacterHandle,
   CharacterId,
@@ -711,7 +711,7 @@ export interface RpgContext {
   readonly resolveStateDelivery: RpgResolveStateDelivery;
   /** The params a state round sends beside the completed turn's own ask, which the flush's write-path and fold verdicts
    *  ask the route with. Wired at compose, which owns the room preset read. */
-  readonly resolveStateParams: (chatId: ChatId, turn: TurnAsk) => Promise<RpgStateParams>;
+  readonly resolveStateParams: (chatId: ChatId, turn: ChatSendAsk) => Promise<RpgStateParams>;
   /** Does the post-commit state round fit the funder's chat connection window, over `baseState`? Wired at compose,
    *  which owns the round's prompt builders; `null` when it fits or the connection does not resolve. Kept off
    *  `resolveStateDelivery` because the gather calls that one every turn and this prices a whole request. */

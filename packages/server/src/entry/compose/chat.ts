@@ -27,7 +27,7 @@ import type { ResolvePersonasForParticipants } from "@orb/contracts/persona";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { MaterializeBackgroundOp } from "@orb/contracts/theme";
 import type { DatabaseHandle } from "@orb/db/wiring";
-import type { ProviderExecutor, Resolved, TurnAsk, WordedIntentOp } from "@orb/inference";
+import type { ChatSendAsk, ProviderExecutor, Resolved, WordedIntentOp } from "@orb/inference";
 import type { IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
@@ -269,7 +269,7 @@ export interface ChatComposeResult extends AsyncDisposable {
     readonly resolveRpgParticipants: ResolveRpgParticipants;
     /** The room's next turn's ask, by the turn's own rule: the one door a pre-turn read of that turn's route asks
      *  through. */
-    readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, TurnAsk>;
+    readonly resolveNextTurnAsk: ResolveNextTurnAskOp<Resolved<"chat">, ChatSendAsk>;
     /** The chat's PRESENT host userId (role='host', D19) when that host consents (present and enabled) — the
      *  human whose connection a member's game read judges. Resolved by ROLE, never join order (a handoff swaps
      *  roles in place — the first-joined human is NOT the host). `null` = a hostless room or a disabled host, so a
