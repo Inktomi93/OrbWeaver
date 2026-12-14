@@ -53,7 +53,7 @@ import type { DeliberateMark, Ledger, LedgerSplit } from "../ledger.ts";
 import { isCoverEntry, splitRows } from "../ledger.ts";
 import type { LiteralEvidence, LiteralStage } from "../literal-hits.ts";
 import { literalStage, ownSiteKey, searchedWord } from "../literal-hits.ts";
-import { NativeWorld } from "../native.ts";
+import type { NativeWorld } from "../native.ts";
 import { isProduction, programsApart } from "../worlds.ts";
 import type { Analysis, Finding, MemberBucket } from "./analyse.ts";
 import { isMember, MEMBER_BUCKETS, memberHome, memberKey } from "./analyse.ts";
@@ -153,7 +153,6 @@ type Sorted = Omit<MemberRow, "literal"> & { readonly known: readonly string[]; 
 // program does not hold is read from the separate program (worlds.ts WORLDS_APART) that does, opened on first need and
 // closed when the judge ends.
 class Sources implements Disposable {
-  readonly #root: string;
   readonly #world: NativeWorld;
   readonly #files = new Map<string, SourceFile | undefined>();
   readonly #apart = new DisposableStack();
@@ -162,8 +161,7 @@ class Sources implements Disposable {
   // The program each name node it handed out came from, which alone can resolve a computed name.
   readonly #named = new Map<Node, NativeWorld>();
 
-  constructor(root: string, world: NativeWorld) {
-    this.#root = root;
+  constructor(world: NativeWorld) {
     this.#world = world;
   }
 
@@ -181,7 +179,7 @@ class Sources implements Disposable {
     }
     this.#unopened ??= [...programsApart(this.#world.worldConfigs)];
     for (let config = this.#unopened.shift(); config !== undefined; config = this.#unopened.shift()) {
-      const world = this.#apart.use(NativeWorld.open(this.#root, config));
+      const world = this.#apart.use(this.#world.openBeside(config));
       this.#opened.push(world);
       if (world.has(file)) {
         return world;
@@ -508,7 +506,7 @@ export function judgeMembers(
   rulings: MemberRulings,
 ): JudgedMembers {
   const { facts } = graph;
-  using sources = new Sources(root, world);
+  using sources = new Sources(world);
   const members = declaredMembers(facts);
   const keyOf = new Map(members.map(({ decl, key }) => [decl, key]));
   const found = MEMBER_BUCKETS.flatMap((bucket) =>

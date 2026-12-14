@@ -1,13 +1,18 @@
 // What a graph session says while it runs: a line as each phase and scan starts and ends, with wall time and memory, a
-// heartbeat every HEARTBEAT_MS while one runs, Node's CPU profile kept on disk as the run goes, and the collector's
+// heartbeat while one runs (`--heartbeat`), Node's CPU profile kept on disk as the run goes, and the collector's
 // passes. A scan is one lens's work over the session.
 //
 // Node runs no timer and no signal handler during a synchronous stretch, and the compiler API is synchronous, so a
 // whole world batch is one such stretch. The heartbeat therefore also rides the world's rounds (NativeWorld.onTick), and
-// the CPU profile is written at every heartbeat: a run killed in any way leaves its profile up to the last beat.
-// SIGTERM and SIGUSR2 write the profile so far, and SIGUSR2 a diagnostic report, when the event loop next turns. No
-// SIGINT listener is installed: one would turn off `--trace-sigint`, the one stack an interrupted synchronous run prints.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// the CPU profile is written at every heartbeat: a run killed in any way leaves the newest part on disk, beside a summary
+// of every part so far. Each part is folded into that summary as it is written, so the disk holds one part, never the
+// run's history. A part and the summary are written beside their path and renamed over it, so a kill mid-write leaves
+// the one before.
+//
+// Only SIGUSR2 has a listener: it writes the profiles so far and a diagnostic report when the event loop next turns. A
+// SIGTERM or SIGINT listener would wait for that turn, up to a whole synchronous phase, and could lose the signal; with
+// none, a kill ends the run at once, and `--trace-sigint` prints the interrupted stack.
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { eventLoopUtilization } from "node:perf_hooks";
 import process from "node:process";
@@ -20,9 +25,6 @@ import type { GraphLog } from "./options.ts";
 
 /** The word every line of the watch starts with, so a reader can tell them from the run's own lines. */
 export const WATCH = "watch";
-
-/** The time between two heartbeats while a phase or a scan runs. */
-export const HEARTBEAT_MS = 30_000;
 
 /** The compiler's totals over one span: its requests, server time and bytes, and the syntax nodes it handed over. */
 export interface CompilerSpan {
@@ -47,9 +49,11 @@ export interface ScanRecord {
   readonly compiler: CompilerSpan | null;
 }
 
-/** Node's CPU profile as written in parts, and its functions by own samples over every part. */
+/** Node's CPU profile: the newest part on disk, how many parts the run wrote, and the functions by own samples over
+ *  every part. */
 export interface NodeCpuProfile {
-  readonly parts: readonly string[];
+  readonly path: string;
+  readonly parts: number;
   readonly samples: number;
   readonly top: readonly { readonly name: string; readonly samples: number }[];
 }
@@ -62,12 +66,14 @@ export interface GcRecord {
 }
 
 // Where the watch writes: Node's CPU profile parts and the collector record under a profiled run, the diagnostic report
-// a SIGUSR2 asks for.
+// a SIGUSR2 asks for; how often it beats; and how the session hands over the compiler's CPU profile so far, written
+// and restarted (null when none runs), since the session owns that profile's start and stop.
 export interface WatchPlan {
   readonly cpuDir: string | null;
   readonly gcDir: string | null;
   readonly reportDir: string;
-  readonly heartbeatMs?: number;
+  readonly heartbeatMs: number;
+  readonly compilerCpu: () => string | null;
 }
 
 const MB = 1e6;
@@ -75,12 +81,8 @@ const SECOND = 1000;
 const PERCENT = 100;
 // Node's CPU profile functions a summary keeps.
 const CPU_TOP = 30;
-// The exit code of a run ended by a signal is 128 plus the signal's number.
-const SIGTERM_EXIT = 143;
 const USR2 = "SIGUSR2";
-// A part's number is padded so the parts list in order.
-const PART_DIGITS = 3;
-const TERM = "SIGTERM";
+const WRITING = ".writing";
 
 // The compiler's totals before a world opens: a span that opened the world counts from these.
 const NO_TIMING: TimingAccumulators = {
@@ -160,16 +162,17 @@ export class RunWatch implements Disposable {
   #finished: { readonly cpu: NodeCpuProfile | null; readonly gc: GcRecord | null } | null = null;
   #loop = eventLoopUtilization();
   #cpu: SyncCPUProfileHandle | null = null;
-  readonly #cpuParts: string[] = [];
+  #cpuParts = 0;
+  #cpuSamples = 0;
+  readonly #cpuOwn = new Map<string, number>();
   readonly #gc: GCProfiler | null = null;
   readonly #timer: NodeJS.Timeout;
-  readonly #onUsr2 = (): void => this.#signalled(USR2);
-  readonly #onTerm = (): void => this.#signalled(TERM);
+  readonly #onUsr2 = (): void => this.#signalled();
 
   constructor(log: GraphLog, plan: WatchPlan) {
     this.#log = log;
     this.#plan = plan;
-    this.#every = plan.heartbeatMs ?? HEARTBEAT_MS;
+    this.#every = plan.heartbeatMs;
     this.#lastBeat = performance.now();
     this.#due = this.#lastBeat + this.#every;
     this.#timer = setInterval(() => this.tick(), this.#every).unref();
@@ -177,7 +180,6 @@ export class RunWatch implements Disposable {
     if (plan.cpuDir !== null) {
       mkdirSync(plan.cpuDir, { recursive: true });
       this.#cpu = startCpuProfile();
-      process.on(TERM, this.#onTerm);
     }
     if (plan.gcDir !== null) {
       this.#gc = new GCProfiler();
@@ -262,37 +264,54 @@ export class RunWatch implements Disposable {
       parts.push(`rounds=${String(rounds)} sent=${String(sent)} memo-hits=${String(memoHits)}`);
       parts.push(...[...world.gauges].map(([name, read]) => `${name}=${String(read())}`));
     }
-    this.#log(`${WATCH} ${parts.join(" ")}`);
+    // the part is on disk before the line says the beat happened
     this.#cpuPart();
+    this.#log(`${WATCH} ${parts.join(" ")}`);
   }
 
-  // The CPU profile so far, written as the next part, and a fresh profile started after it.
-  #cpuPart(): void {
+  // The CPU profile so far: folded into the summary, written over the newest part, and a fresh profile started after it.
+  #cpuPart(): NodeCpuProfile | null {
     const dir = this.#plan.cpuDir;
     if (this.#cpu === null || dir === null) {
-      return;
+      return null;
     }
-    const profile = cpuProfileText(this.#cpu.stop());
-    const path = join(dir, `node-cpu-${String(process.pid)}-${String(this.#cpuParts.length).padStart(PART_DIGITS, "0")}.cpuprofile`);
-    writeFileSync(path, profile);
-    this.#cpuParts.push(path);
+    const text = cpuProfileText(this.#cpu.stop());
     this.#cpu = startCpuProfile();
+    this.#fold(text);
+    const path = join(dir, `node-cpu-${String(process.pid)}.cpuprofile`);
+    writeWhole(path, text);
+    const summary = this.#cpuSummary(path);
+    writeWhole(join(dir, `node-cpu-${String(process.pid)}.summary.json`), JSON.stringify(summary));
+    return summary;
   }
 
-  #signalled(signal: string): void {
-    this.#log(`${WATCH} ${signal}: ${this.#phases.at(-1)?.name ?? "no phase"} in ${this.#scans.at(-1)?.name ?? "no scan"}, ${memory()}`);
+  #fold(text: string): void {
+    const { nodes } = CpuProfileShape.parse(JSON.parse(text));
+    for (const { callFrame, hitCount = 0 } of nodes) {
+      const name = `${callFrame.functionName === "" ? "(anonymous)" : callFrame.functionName} ${callFrame.url}:${String(callFrame.lineNumber + 1)}`;
+      this.#cpuOwn.set(name, (this.#cpuOwn.get(name) ?? 0) + hitCount);
+      this.#cpuSamples += hitCount;
+    }
+    this.#cpuParts += 1;
+  }
+
+  #cpuSummary(path: string): NodeCpuProfile {
+    const top = [...this.#cpuOwn]
+      .map(([name, samples]) => ({ name, samples }))
+      .toSorted((a, b) => b.samples - a.samples || a.name.localeCompare(b.name))
+      .slice(0, CPU_TOP);
+    return { path, parts: this.#cpuParts, samples: this.#cpuSamples, top };
+  }
+
+  #signalled(): void {
+    this.#log(`${WATCH} ${USR2}: ${this.#phases.at(-1)?.name ?? "no phase"} in ${this.#scans.at(-1)?.name ?? "no scan"}, ${memory()}`);
     this.#cpuPart();
-    if (this.#plan.cpuDir !== null && this.#world !== null) {
-      this.#log(`${WATCH} compiler cpu profile so far: ${String(this.#world.debug.stopCPUProfile())}`);
+    const compiler = this.#plan.compilerCpu();
+    if (compiler !== null) {
+      this.#log(`${WATCH} compiler cpu profile so far: ${compiler}`);
     }
-    if (signal === USR2) {
-      mkdirSync(this.#plan.reportDir, { recursive: true });
-      this.#log(
-        `${WATCH} report written: ${process.report.writeReport(join(this.#plan.reportDir, `report-${String(process.pid)}-${String(Date.now())}.json`))}`,
-      );
-      return;
-    }
-    process.exit(SIGTERM_EXIT);
+    mkdirSync(this.#plan.reportDir, { recursive: true });
+    this.#log(`${WATCH} report written: ${process.report.writeReport(join(this.#plan.reportDir, `report-${String(process.pid)}-${String(Date.now())}.json`))}`);
   }
 
   #mark(name: string): Mark {
@@ -337,10 +356,10 @@ export class RunWatch implements Disposable {
     if (this.#finished !== null) {
       return this.#finished;
     }
-    this.#cpuPart();
+    const cpu = this.#cpuPart();
     this.#cpu?.[Symbol.dispose]();
     this.#cpu = null;
-    this.#finished = { cpu: this.#cpuParts.length === 0 ? null : summarizeCpu(this.#cpuParts), gc: this.#gcRecord() };
+    this.#finished = { cpu, gc: this.#gcRecord() };
     return this.#finished;
   }
 
@@ -352,7 +371,7 @@ export class RunWatch implements Disposable {
     }
     mkdirSync(dir, { recursive: true });
     const path = join(dir, `node-gc-${String(process.pid)}.json`);
-    writeFileSync(path, JSON.stringify(data));
+    writeWhole(path, JSON.stringify(data));
     const passes: Record<string, number> = {};
     let cost = 0;
     for (const { gcType, cost: spent } of data.statistics) {
@@ -366,7 +385,6 @@ export class RunWatch implements Disposable {
   [Symbol.dispose](): void {
     clearInterval(this.#timer);
     process.off(USR2, this.#onUsr2);
-    process.off(TERM, this.#onTerm);
     this.#cpu?.[Symbol.dispose]();
     if (this.#finished === null) {
       this.#gc?.stop();
@@ -393,26 +411,13 @@ export function armHeapSnapshot(): void {
 // unescaped, so a backslash or a quote in it breaks the JSON.
 const REGEXP_FRAME = /"functionName":"RegExp: (.*?)","lineNumber":/gsu;
 
-/** A CPU profile as V8 wrote it, made valid JSON: each regular expression's name written again as a JSON string. */
-export function cpuProfileText(raw: string): string {
+// A CPU profile as V8 wrote it, made valid JSON: each regular expression's name written again as a JSON string.
+function cpuProfileText(raw: string): string {
   return raw.replaceAll(REGEXP_FRAME, (_frame, source: string) => `"functionName":${JSON.stringify(`RegExp: ${source}`)},"lineNumber":`);
 }
 
-/** Node's CPU profile parts summed by function: each function's own samples over every part, most first. */
-export function summarizeCpu(parts: readonly string[]): NodeCpuProfile {
-  const own = new Map<string, number>();
-  let samples = 0;
-  for (const path of parts) {
-    const { nodes } = CpuProfileShape.parse(JSON.parse(readFileSync(path, "utf8")));
-    for (const { callFrame, hitCount = 0 } of nodes) {
-      const name = `${callFrame.functionName === "" ? "(anonymous)" : callFrame.functionName} ${callFrame.url}:${String(callFrame.lineNumber + 1)}`;
-      own.set(name, (own.get(name) ?? 0) + hitCount);
-      samples += hitCount;
-    }
-  }
-  const top = [...own]
-    .map(([name, count]) => ({ name, samples: count }))
-    .toSorted((a, b) => b.samples - a.samples || a.name.localeCompare(b.name))
-    .slice(0, CPU_TOP);
-  return { parts, samples, top };
+// Write `text` beside `path`, then rename it over `path`: a reader never sees half a file.
+function writeWhole(path: string, text: string): void {
+  writeFileSync(`${path}${WRITING}`, text);
+  renameSync(`${path}${WRITING}`, path);
 }

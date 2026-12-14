@@ -20,7 +20,7 @@ const DRIZZLE = [
 
 // A hook name handed down a chain of wrappers that each write it and nothing reads: every write's name is an ask of the
 // dom lens, and each walks up the callers the asks before it walked to the one literal.
-const HOOK_LEVELS = 24;
+export const HOOK_LEVELS = 24;
 const HOOKS = [
   ...Array.from({ length: HOOK_LEVELS }, (_, at) => {
     const next = at + 1 < HOOK_LEVELS ? ` stamp${String(at + 1)}(el, name);` : "";
@@ -170,6 +170,17 @@ export function hookedLensTree(copies: number): Readonly<Record<string, string>>
     [WORLD]: plantedTsconfig({ lib: DOM_LIB, include: ["../*/src"] }),
   };
 }
+
+// Two wrappers that hand a hook name to each other: the follow of the name meets its own open frame and cuts the cycle,
+// so the answers inside the cycle lean on a frame outside them.
+const CYCLE = [
+  'export function ping(el: HTMLElement, name: string, more: boolean): void { el.setAttribute(name, ""); if (more) { pong(el, name); } }',
+  "export function pong(el: HTMLElement, name: string): void { ping(el, name, false); }",
+  'export const pinged = (el: HTMLElement): void => { ping(el, "data-ping", true); };',
+].join("\n");
+
+/** {@link hookedLensTree} with a pair of wrappers that hand a hook name around a cycle. */
+export const cycledLensTree = (): Readonly<Record<string, string>> => ({ ...hookedLensTree(0), [`${PRODUCT}src/cycle.ts`]: CYCLE });
 
 /** Each lens's compiler cost over the tree at `root`, every lens on one shared build in the `all` order. The session
  *  profiles wall time into `profileDir`, which turns on the compiler's own request count. */

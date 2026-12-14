@@ -224,6 +224,8 @@ class Session implements Disposable, AsyncDisposable {
       cpuDir: profiling(options, "cpu") ? dir : null,
       gcDir: profiling(options, "gc") ? dir : null,
       reportDir: dir ?? join(root, REPORT_DIR),
+      heartbeatMs: options.heartbeatMs,
+      compilerCpu: (): string | null => this.#cpuSoFar(),
     });
     this.#compilerWatch = new CompilerWatch(
       () => this.#step(),
@@ -539,6 +541,20 @@ class Session implements Disposable, AsyncDisposable {
     return { path, summary: summarizeNodeHeap(profile, this.#root) };
   }
 
+  // The compiler's CPU profile so far, for a SIGUSR2: stopped and kept like the final one, then started again, so the
+  // session's own stop finds it running.
+  #cpuSoFar(): string | null {
+    const world = this.#world;
+    const dir = this.#options.profile?.dir;
+    if (dir === undefined || world === null || !profiling(this.#options, "cpu") || this.#cpuStopped) {
+      return null;
+    }
+    this.#stopCpu();
+    this.#cpuStopped = false;
+    world.debug.startCPUProfile(dir);
+    return this.#compilers.at(-1)?.path ?? null;
+  }
+
   #stopCpu(): void {
     if (profiling(this.#options, "cpu") && this.#world !== null && !this.#cpuStopped) {
       this.#cpuStopped = true;
@@ -587,15 +603,18 @@ async function session<T>(root: string, log: GraphLog, plan: SessionPlan, use: (
   return await running.run(use);
 }
 
-// A session for a verb that reads the merged program alone. Only the profile option applies: no walk is narrowed,
-// ablated, dumped or asked why.
+/** What a session that reads the merged program alone takes: the profile, and the heartbeat when not the default. */
+export type WorldOptions = Pick<GraphOptions, "profile"> & Partial<Pick<GraphOptions, "heartbeatMs">>;
+
+// A session for a verb that reads the merged program alone. Only the profile and the heartbeat apply: no walk is
+// narrowed, ablated, dumped or asked why.
 async function worldSession<T>(
   root: string,
   log: GraphLog,
-  { profile, walks = [] }: Pick<GraphOptions, "profile"> & { readonly walks?: readonly AnyWalk[] },
+  { profile, heartbeatMs = FRESH_BUILD.heartbeatMs, walks = [] }: WorldOptions & { readonly walks?: readonly AnyWalk[] },
   use: (work: WorldWork) => T | Promise<T>,
 ): Promise<WithSession<T>> {
-  await using running = new Session(root, log, { options: { ...FRESH_BUILD, profile }, ...NO_SITES, walks });
+  await using running = new Session(root, log, { options: { ...FRESH_BUILD, profile, heartbeatMs }, ...NO_SITES, walks });
   return await running.runOnWorld(use);
 }
 
@@ -786,7 +805,7 @@ function lensSession<L extends LensName>(name: L, ask: LensAsk, options: GraphOp
   const lens: Lens<LensReports[L]> = LENS[name];
   const context = contextOf(ask);
   if (!lens.graph) {
-    return worldSession(ask.root, ask.log, { profile: options.profile, walks: lens.walks ?? [] }, (work) =>
+    return worldSession(ask.root, ask.log, { profile: options.profile, heartbeatMs: options.heartbeatMs, walks: lens.walks ?? [] }, (work) =>
       work.scan(name, async () => await lens.compute(work, context)),
     );
   }
@@ -937,8 +956,8 @@ export function codesGraph(root: string, judging: CodesJudging, log: GraphLog, o
 }
 
 /** Report the class and data-* hooks with no partner over the merged program's source; no graph is built. */
-export function domGraph(root: string, log: GraphLog, options: Pick<GraphOptions, "profile"> = FRESH_BUILD): Promise<WithSession<DomReport>> {
-  return lensSession("dom", { root, ledger: [], log }, { ...FRESH_BUILD, profile: options.profile });
+export function domGraph(root: string, log: GraphLog, options: WorldOptions = FRESH_BUILD): Promise<WithSession<DomReport>> {
+  return lensSession("dom", { root, ledger: [], log }, { ...FRESH_BUILD, ...options });
 }
 
 /** Build and analyse the graph, then delete each finding of the named buckets in a throwaway snapshot, and with
@@ -1013,12 +1032,7 @@ export function shapesGraph(options: ShapesOptions, log: GraphLog): Promise<With
 }
 
 /** Plan the sites of each asked symbol and type over the session's merged program (./site-plan.ts); no graph is built. */
-export function sitesGraph(
-  root: string,
-  ask: SitesAsk,
-  log: GraphLog,
-  options: Pick<GraphOptions, "profile"> = FRESH_BUILD,
-): Promise<WithSession<SitesReport>> {
+export function sitesGraph(root: string, ask: SitesAsk, log: GraphLog, options: WorldOptions = FRESH_BUILD): Promise<WithSession<SitesReport>> {
   return worldSession(
     root,
     log,
@@ -1034,13 +1048,8 @@ export function sitesGraph(
 
 /** Build the graph, then plan the sites of each asked symbol and type with the declarations the graph ties each to
  *  (./coupled.ts). The closure reads relations across the whole tree, so the build walks all of it. */
-export function coupledSitesGraph(
-  root: string,
-  ask: SitesAsk,
-  log: GraphLog,
-  options: Pick<GraphOptions, "profile"> = FRESH_BUILD,
-): Promise<WithSession<SitesReport>> {
-  return session(root, log, { options: { ...FRESH_BUILD, profile: options.profile }, ...NO_SITES }, ({ graph, world, time }) =>
+export function coupledSitesGraph(root: string, ask: SitesAsk, log: GraphLog, options: WorldOptions = FRESH_BUILD): Promise<WithSession<SitesReport>> {
+  return session(root, log, { options: { ...FRESH_BUILD, ...options }, ...NO_SITES }, ({ graph, world, time }) =>
     withProvenance(
       world(),
       time("analyse", () => sitesPass(world(), ask, graph.facts)),

@@ -389,6 +389,14 @@ export class NativeWorld implements Disposable {
     return NativeWorld.#start(root, { config, timing, textOf: (configs) => bridgedConfigText(configs, config) }, (file) => declarations.has(file));
   }
 
+  /** A program apart from this one over the same root (worlds.ts WORLDS_APART), whose batches beat this world's
+   *  {@link NativeWorld.onTick}: a run's heartbeat reaches every program it walks. */
+  openBeside(config: string): NativeWorld {
+    const world = NativeWorld.open(this.#root, config);
+    world.onTick = this.onTick;
+    return world;
+  }
+
   /** The merged program over every world (`mergedConfigText`), with the declaration files `declaration` keeps. */
   static openMerged(root: string, declaration: (file: string) => boolean, timing = false): NativeWorld {
     return NativeWorld.#start(root, { config: MERGED_CONFIG, timing, textOf: mergedConfigText }, declaration);

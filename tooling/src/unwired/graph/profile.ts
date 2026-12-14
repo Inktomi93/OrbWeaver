@@ -378,7 +378,7 @@ function nodeLines({ nodeCpu, gc }: Pick<GraphProfileReport, "nodeCpu" | "gc">):
   const lines: string[] = [];
   if (nodeCpu !== null) {
     lines.push(
-      `profile node cpu samples=${String(nodeCpu.samples)} in ${String(nodeCpu.parts.length)} parts from ${nodeCpu.parts[0] ?? "nowhere"}; top ${String(nodeCpu.top.length)} by own samples:`,
+      `profile node cpu samples=${String(nodeCpu.samples)} in ${String(nodeCpu.parts)} parts, the newest at ${nodeCpu.path}; top ${String(nodeCpu.top.length)} by own samples:`,
       ...nodeCpu.top.map(({ name, samples }) => `  own=${String(samples)}\t${name}`),
     );
   }

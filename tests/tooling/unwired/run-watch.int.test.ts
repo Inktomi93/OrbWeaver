@@ -1,22 +1,27 @@
 // A graph session says what it is doing while it runs (tooling/src/unwired/graph/watch.ts): a start and an end line per
 // phase and scan, a heartbeat that beats inside a synchronous world batch, Node's CPU profile on disk before the run
 // ends, the collector's passes, and per-scan costs in the session report.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
+import type { APIRequestGenerator } from "@typescript/native/sync";
+import { vi } from "vitest";
 import { ASK_KINDS } from "../../../tooling/src/unwired/graph/dom.ts";
-import { cpuProfileText, RunWatch, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
-import { domGraph } from "../../../tooling/src/unwired/index.ts";
+import { HEARTBEAT_MS } from "../../../tooling/src/unwired/graph/options.ts";
+import { RunWatch, WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
+import { domGraph, runUnwired } from "../../../tooling/src/unwired/index.ts";
 import { NativeWorld } from "../../../tooling/src/unwired/native.ts";
-import { hookedLensTree } from "./_lens-cost.ts";
+import { cycledLensTree, HOOK_LEVELS, hookedLensTree } from "./_lens-cost.ts";
 import { WORLD } from "./_planted.ts";
 
 const PROFILED = (dir: string): { readonly profile: { readonly kinds: readonly ("wall" | "cpu" | "gc")[]; readonly dir: string } } => ({
   profile: { kinds: ["wall", "cpu", "gc"], dir },
 });
+const WATCH_SOURCE = resolve(import.meta.dirname, "../../../tooling/src/unwired/graph/watch.ts");
+const NO_COMPILER = (): null => null;
 
 test("a profiled scan logs its phases and itself, and records its steps and compiler totals", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
   const lines: string[] = [];
@@ -41,38 +46,113 @@ test("an unprofiled scan still records its cost, with no compiler totals", { tim
 });
 
 // The compiler API is synchronous, so a world batch runs no timer: the heartbeat beats from inside the batch's rounds,
-// and writes Node's CPU profile so far, so a run killed mid-batch has it on disk.
-test("the heartbeat beats inside one synchronous batch and leaves the CPU profile on disk", { timeout: 120_000 }, async ({ plantedTree, scratch }) => {
+// and writes Node's CPU profile so far, so a run killed mid-batch has it on disk. The dom scan's analyse phase is the
+// held-name follow, one world batch.
+test("--heartbeat beats inside the dom scan's synchronous batch and leaves the CPU profile on disk", { timeout: 120_000 }, async ({ plantedTree, scratch }) => {
   const root = await plantedTree(hookedLensTree(0));
-  const lines: string[] = [];
-  const dir = join(scratch, "cpu");
-  using world = NativeWorld.open(root, WORLD);
-  using watch = new RunWatch((line) => lines.push(line), { cpuDir: dir, gcDir: null, reportDir: dir, heartbeatMs: 1 });
-  watch.attach(world);
-  const onDisk = watch.phase(
-    "walk",
-    () => {
-      world.batch(world.files.map((source) => world.checker.getTypeAtLocation.gen(source)));
-      return readdirSync(dir).filter((name) => name.endsWith(".cpuprofile"));
-    },
-    0,
-  );
-  expect(lines.some((line) => line.startsWith(`${WATCH} heartbeat phase=walk scan=none`) && / rounds=\d+ /u.test(line))).toBe(true);
-  expect(onDisk.length).toBeGreaterThan(0);
-  expect(JSON.parse(readFileSync(join(dir, onDisk[0] ?? ""), "utf8"))).toHaveProperty("nodes");
+  const out = join(scratch, "dom.json");
+  let written = "";
+  const write = vi.spyOn(process.stderr, "write").mockImplementation((chunk: string | Uint8Array) => {
+    written += chunk.toString();
+    return true;
+  });
+  try {
+    expect(await runUnwired(["graph-dom", `--root=${root}`, `--out=${out}`, "--profile=cpu", "--heartbeat=0.001"])).toBe(0);
+  } finally {
+    write.mockRestore();
+  }
+  const lines = written.split("\n");
+  const beats = lines.filter((line) => line.startsWith(`${WATCH} heartbeat phase=analyse scan=dom`));
+  expect(nonEmpty(beats).every((line) => / rounds=\d+ .* held steps=\d+/u.test(line))).toBe(true);
+  await expect(async () => await runUnwired(["graph-dom", `--root=${root}`, "--heartbeat=0"])).rejects.toThrow("--heartbeat=0: expected a positive");
+  // one part on disk however many beats wrote one, and a summary that folds them all
+  const dir = join(scratch, "dom.profile");
+  const parts = readdirSync(dir).filter((name) => name.endsWith(".cpuprofile"));
+  expect(parts).toHaveLength(1);
+  const [summary] = readdirSync(dir).filter((name) => name.endsWith(".summary.json"));
+  expect(JSON.parse(readFileSync(join(dir, summary ?? ""), "utf8"))).toMatchObject({
+    path: join(dir, parts[0] ?? ""),
+    parts: lines.filter((line) => line.startsWith(`${WATCH} heartbeat`)).length + 1,
+  });
 });
 
-test("SIGUSR2 writes the CPU profile so far and a diagnostic report", { timeout: 60_000 }, ({ scratch }) => {
+// A generator that asks one warm request again and again steps without a round: no page goes out, so only the world's
+// step count can beat. The count is far past the world's tick interval.
+const MEMO_HITS = 100_000;
+
+// A program apart from the session's world (the build's apart worlds, the judge's) is opened beside it and beats the
+// same heartbeat, so the beat covers every program the run walks.
+test("a batch that only hits the world's memo still beats, from its step count, in a world opened beside it too", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const root = await plantedTree(hookedLensTree(0));
+  using merged = NativeWorld.open(root, WORLD);
   const lines: string[] = [];
+  using watch = new RunWatch((line) => lines.push(line), { cpuDir: null, gcDir: null, reportDir: root, heartbeatMs: 1, compilerCpu: NO_COMPILER });
+  watch.attach(merged);
+  using beside = merged.openBeside(WORLD);
+  const beats = (world: NativeWorld, phase: string): { readonly rounds: number; readonly beat: boolean } => {
+    const [file] = world.files;
+    if (file === undefined) {
+      throw new Error("the planted world holds no file");
+    }
+    world.batch([world.checker.getTypeAtLocation.gen(file)]);
+    function* asked(source: NonNullable<typeof file>): APIRequestGenerator<number> {
+      let hits = 0;
+      for (; hits < MEMO_HITS; hits += 1) {
+        yield* world.checker.getTypeAtLocation.gen(source);
+      }
+      return hits;
+    }
+    const rounds = world.stats.rounds;
+    expect(watch.phase(phase, () => world.batch([asked(file)]), 0)).toEqual([MEMO_HITS]);
+    return { rounds: world.stats.rounds - rounds, beat: lines.some((line) => line.startsWith(`${WATCH} heartbeat phase=${phase}`)) };
+  };
+  expect({ merged: beats(merged, "walk"), beside: beats(beside, "apart") }).toEqual({ merged: { rounds: 0, beat: true }, beside: { rounds: 0, beat: true } });
+});
+
+// A SIGUSR2 mid-run writes the profiles so far and goes on: the compiler's profile is handed over and started again, so
+// the session's own stop at the end finds it running.
+test("SIGUSR2 mid-run writes both CPU profiles so far and a report, and the run ends whole", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
   const dir = join(scratch, "signal");
-  using watch = new RunWatch((line) => lines.push(line), { cpuDir: dir, gcDir: null, reportDir: dir });
-  watch.phase("walk", () => process.emit("SIGUSR2"), 0);
+  const lines: string[] = [];
+  const log = (line: string): void => {
+    lines.push(line);
+    if (line.startsWith(`${WATCH} phase analyse start`)) {
+      process.emit("SIGUSR2");
+    }
+  };
+  const dom = await domGraph(await plantedTree(hookedLensTree(0)), log, { profile: { kinds: ["wall", "cpu"], dir } });
+  expect(dom.session.profile?.compilers.filter(({ kind }) => kind === "cpu")).toHaveLength(2);
+  expect(lines.filter((line) => line.startsWith(`${WATCH} SIGUSR2: analyse in dom`))).toHaveLength(1);
   const written = readdirSync(dir);
-  expect({ cpu: written.some((name) => name.endsWith(".cpuprofile")), report: written.some((name) => name.startsWith("report-")) }).toEqual({
-    cpu: true,
+  expect({ node: written.some((name) => name.endsWith(".cpuprofile")), report: written.some((name) => name.startsWith("report-")) }).toEqual({
+    node: true,
     report: true,
   });
-  expect(lines.some((line) => line.startsWith(`${WATCH} SIGUSR2: walk in no scan`))).toBe(true);
+});
+
+// No SIGTERM listener: one would wait for the event loop to turn, which a synchronous phase never does. The child
+// ticks the watch from a loop that never yields, as a world's rounds do, and is killed after its first beat.
+test("SIGTERM mid-phase ends the run at once and leaves the CPU profile on disk", { timeout: 60_000 }, async ({ scratch }) => {
+  const dir = join(scratch, "term");
+  const spin = [
+    `const { RunWatch } = await import(${JSON.stringify(WATCH_SOURCE)});`,
+    `const watch = new RunWatch((line) => process.stderr.write(line + "\\n"), { cpuDir: ${JSON.stringify(dir)}, gcDir: null, reportDir: ${JSON.stringify(dir)}, heartbeatMs: 1, compilerCpu: () => null });`,
+    'watch.phase("walk", () => { for (;;) { watch.tick(); } }, 0);',
+  ].join("\n");
+  const child = spawn(process.execPath, ["--input-type=module", "-e", spin], { stdio: ["ignore", "ignore", "pipe"] });
+  const ended = new Promise<NodeJS.Signals | null>((done) => child.on("exit", (_code, signal) => done(signal)));
+  let seen = "";
+  child.stderr.on("data", (chunk: Buffer) => {
+    seen += chunk.toString();
+    if (seen.includes(`${WATCH} heartbeat`)) {
+      child.kill("SIGTERM");
+    }
+  });
+  expect(await ended).toBe("SIGTERM");
+  const [part] = readdirSync(dir).filter((name) => name.endsWith(".cpuprofile"));
+  expect(JSON.parse(readFileSync(join(dir, part ?? ""), "utf8"))).toHaveProperty("nodes");
 });
 
 test("a gc profile records the collector's passes beside Node's CPU profile summary", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
@@ -81,7 +161,7 @@ test("a gc profile records the collector's passes beside Node's CPU profile summ
   expect(existsSync(gc?.path ?? "")).toBe(true);
   expect(JSON.parse(readFileSync(gc?.path ?? "", "utf8"))).toHaveProperty("statistics");
   expect(nodeCpu?.samples).toBeGreaterThan(0);
-  expect(nonEmpty(nodeCpu?.parts ?? []).every((part) => existsSync(part))).toBe(true);
+  expect(existsSync(nodeCpu?.path ?? "")).toBe(true);
 });
 
 // The hook chain's asks each walk up the callers the asks before them walked: an answer one ask proved final is one a
@@ -93,29 +173,46 @@ test("a profiled dom scan measures its held-name asks by kind, with the answers 
   const dom = await domGraph(await plantedTree(hookedLensTree(0)), () => undefined, PROFILED(join(scratch, "held")));
   const held = dom.held;
   expect(Object.keys(held?.byKind ?? {})).toEqual([...ASK_KINDS]);
-  expect(held?.byKind["site-name"]).toEqual({ asks: 24, steps: dom.counts.steps });
+  expect(held?.byKind["site-name"]).toEqual({ asks: HOOK_LEVELS, steps: dom.counts.steps });
   expect({ final: held?.final, partial: held?.partial }).toEqual({ final: dom.counts.steps, partial: 0 });
   expect(held?.reusable).toBe(dom.counts.steps - (held?.finalAnswers ?? 0));
   expect(held?.top[0]?.at).toMatch(/hooks\.ts:24$/u);
+});
+
+// Inside the cycle each answer leaned on the frame that cut it, outside its own: those answers are partial, kept for
+// their ask alone.
+test("a held name handed around a cycle leaves answers that lean on an outer frame", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {
+  const dom = await domGraph(await plantedTree(cycledLensTree()), () => undefined, PROFILED(join(scratch, "cycle")));
+  expect(dom.held?.cuts).toBeGreaterThan(0);
+  expect(dom.held?.partial).toBeGreaterThan(0);
+  expect((dom.held?.final ?? 0) + (dom.held?.partial ?? 0)).toBe(dom.counts.steps);
 });
 
 // A run that nears Node's heap limit leaves a heap snapshot in the diagnostic directory it was started with, which the
 // CLI makes: a child armed as the CLIs arm themselves fills a small heap until it dies.
 test("a run that nears the heap limit writes a heap snapshot into its diagnostic directory", { timeout: 60_000 }, ({ scratch }) => {
   const dir = join(scratch, "diagnostics");
-  const watch = resolve(import.meta.dirname, "../../../tooling/src/unwired/graph/watch.ts");
-  const fill = `const { armHeapSnapshot } = await import(${JSON.stringify(watch)}); armHeapSnapshot(); const held = []; for (;;) held.push(new Array(100000).fill(held.length));`;
+  const fill = `const { armHeapSnapshot } = await import(${JSON.stringify(WATCH_SOURCE)}); armHeapSnapshot(); const held = []; for (;;) held.push(new Array(100000).fill(held.length));`;
   spawnSync(process.execPath, [`--diagnostic-dir=${dir}`, "--max-old-space-size=64", "--input-type=module", "-e", fill], { stdio: "ignore" });
   expect(readdirSync(dir).filter((name) => name.endsWith(".heapsnapshot"))).toHaveLength(1);
 });
 
-// V8 writes a regular expression's source into its frame's name verbatim, so a quote or a backslash in it breaks the
-// profile's JSON; every part is written as valid JSON with the name intact. The raw text is V8's own form of such a frame.
-test("a CPU profile part with a regular expression's frame is written as valid JSON", () => {
-  const source = String.raw`\b(set)Attribute\(\s*["'](data-[a-z][\w-]*)`;
-  const raw = `{"nodes":[{"id":1,"hitCount":2,"callFrame":{"functionName":"RegExp: ${source}","lineNumber":-1,"url":""}}]}`;
-  expect(() => JSON.parse(raw)).toThrow(SyntaxError);
-  expect(JSON.parse(cpuProfileText(raw))).toEqual({
-    nodes: [{ id: 1, hitCount: 2, callFrame: { functionName: `RegExp: ${source}`, lineNumber: -1, url: "" } }],
-  });
+// V8 writes a regular expression's source into its frame's name verbatim, so a quote or a backslash in it would break
+// the part's JSON: a part written while such an expression runs hot reads back whole, the frame named.
+test("a CPU profile part written while a regular expression runs hot reads back with the expression's frame", { timeout: 60_000 }, ({ scratch }) => {
+  const dir = join(scratch, "regexp");
+  const hot = /\."[a-z]+"\\/u;
+  using watch = new RunWatch(() => undefined, { cpuDir: dir, gcDir: null, reportDir: dir, heartbeatMs: HEARTBEAT_MS, compilerCpu: NO_COMPILER });
+  watch.phase(
+    "walk",
+    () => {
+      const text = `${"x".repeat(4096)}."quoted"\\`;
+      const matches = Array.from({ length: 20_000 }, () => hot.test(text));
+      expect(nonEmpty(matches).every(Boolean)).toBe(true);
+    },
+    0,
+  );
+  const { cpu } = watch.finish();
+  expect(cpu?.top.some(({ name }) => name.startsWith(`RegExp: ${hot.source}`))).toBe(true);
+  expect(JSON.parse(readFileSync(cpu?.path ?? "", "utf8"))).toHaveProperty("nodes");
 });

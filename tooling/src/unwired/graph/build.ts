@@ -249,12 +249,12 @@ export function buildGraph(
   const configsApart = programsApart(world.worldConfigs);
   for (const config of configsApart) {
     // opened again for its walk: holding it open would keep its compiler resident through the merged walk
-    using apartWorld = NativeWorld.open(root, config);
+    using apartWorld = world.openBeside(config);
     state.includeProductModules(apartWorld);
   }
   const strings = stringSelectorVisitor();
   const merged = new Builder(state).build(judgedFiles(state), { spellings, visitors: [...visitors, strings] });
-  const apart = (): readonly WorldGraph[] => configsApart.map((config) => buildApart(state, config, new Set(merged.files)));
+  const apart = (): readonly WorldGraph[] => configsApart.map((config) => buildApart(state, world.openBeside(config), new Set(merged.files)));
   const parts = session.phase("apart", apart);
   state.enter(world);
   const all = [merged, ...parts];
@@ -284,15 +284,15 @@ function judgedFiles(state: GraphState): readonly string[] {
 
 // A world the merge cannot hold (worlds.ts WORLDS_APART), walked as its own program into the same facts: only the files
 // the merged program does not hold, so a file both hold is walked once, in the merged program.
-function buildApart(state: GraphState, config: string, merged: ReadonlySet<string>): WorldGraph {
-  using world = NativeWorld.open(state.root, config);
+function buildApart(state: GraphState, opened: NativeWorld, merged: ReadonlySet<string>): WorldGraph {
+  using world = opened;
   const spellings = prePass(world);
   state.enter(world);
   const graph = new Builder(state).build(
     judgedFiles(state).filter((file) => !merged.has(file)),
     { spellings, visitors: [] },
   );
-  state.peak(`node rss MB after apart program ${config}`, Math.round(process.memoryUsage().rss / MB));
+  state.peak(`node rss MB after apart program ${world.config}`, Math.round(process.memoryUsage().rss / MB));
   return graph;
 }
 
