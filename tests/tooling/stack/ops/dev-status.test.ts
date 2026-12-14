@@ -3,7 +3,7 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../../tooling/src/floor/cli/exit-contract.ts";
-import { doDevStatus } from "../../../../tooling/src/stack/ops/dev-status.ts";
+import { doDevStatus } from "../../../../tooling/src/stack/index.ts";
 import { captured, devContext, PLANTED_PORTS, REFUSED_TABLE, tableHolding } from "../_dev-verbs.ts";
 
 test("status over a socket table it cannot read reports status=unknown and exits 2, never down", async ({ scratch }) => {

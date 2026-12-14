@@ -19,7 +19,7 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import { describe } from "vitest";
-import { checkRadialGlow, classifyRadialGlow } from "../../../../tooling/src/ui-audit/lib/checks-ornament.ts";
+import { checkRadialGlow, classifyRadialGlow } from "../../../../tooling/src/ui-audit/index.ts";
 
 const HALO_STOP = "rgba(255, 90, 40, 0.6)";
 const SPOTLIGHT_STOP = "rgba(80, 111, 255, 0.26)";

@@ -1,14 +1,13 @@
 // A ledger cover goes stale when its file, home or member leaves the tree, or when no consuming scan applies it; the
 // excused-nothing check judges the reports one root wrote, at HEAD or at a commit only prose separates from it, and
 // skips the rest by name.
+
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit, FIXTURE_GIT_IDENTITY } from "@orb/tooling/floor/git/git-fixture";
-import type { ConsumerReport } from "../../../tooling/src/unwired/ledger/covers.ts";
-import { excusedNothing, staleCovers } from "../../../tooling/src/unwired/ledger/covers.ts";
-import type { CoverEntry } from "../../../tooling/src/unwired/ledger/ledger.ts";
-import { coverKey } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import type { ConsumerReport, CoverEntry } from "../../../tooling/src/unwired/index.ts";
+import { excusedNothing, staleCovers } from "../../../tooling/src/unwired/index.ts";
 
 const KEPT = "packages/a/src/kept.ts";
 const REASON = "D266: a planted reason";
@@ -17,7 +16,7 @@ const CURRENT = { root: "/tree", head: "abc" };
 // A cover over `home` of `file`, one member of it or (with null) all of them, or over a whole directory.
 const member = (file: string, home: string, name: string | null): CoverEntry => ({
   scan: "every",
-  key: coverKey(file, home, name),
+  key: `${file}:${home}.${name ?? "*"}`,
   verdict: "deliberate",
   cite: REASON,
   reasoning: "",

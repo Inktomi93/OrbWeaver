@@ -1,9 +1,10 @@
 // A unit only code outside the product reaches is split by who reaches it: the testkit, tooling, or a test file itself;
 // a unit nothing reaches whose definition does work on load is an unused effect, apart from a dead one. Snap drives the real
 // app, so what it reaches is product-used (D357).
+
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { OUTSIDE_NOTES } from "../../../tooling/src/unwired/engine/analyse.ts";
 import type { Bucket, GraphScan } from "../../../tooling/src/unwired/index.ts";
+import { OUTSIDE_NOTES } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, LIB, labelsIn, plantedKnip } from "./_planted.ts";
 
 const MAIN = `${GRAPH_SOURCE}/main.ts`;

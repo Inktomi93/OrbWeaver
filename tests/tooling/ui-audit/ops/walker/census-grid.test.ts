@@ -14,12 +14,12 @@
 // positive control: without it, a harness that could never reach `judged` would pass every refusal
 // assertion vacuously. (`node:vm`, not `new Function` — the global Function constructor is biome-RED
 // house-wide, and this repo already sandboxes untrusted source through vm in the regex watchdog.)
+
 import { runInNewContext } from "node:vm";
 import { expect, test } from "@orb/testkit/tooling";
 import { z } from "zod";
-import type { AuditEngine } from "../../../../../tooling/src/ui-audit/contract/types.ts";
-import { GRID_COMPOSITED_WITHOUT_RESAMPLE } from "../../../../../tooling/src/ui-audit/lib/checks-grid.ts";
-import { WALKER_CENSUS_GRID } from "../../../../../tooling/src/ui-audit/ops/walker/census-grid.ts";
+import type { AuditEngine } from "../../../../../tooling/src/ui-audit/index.ts";
+import { GRID_COMPOSITED_WITHOUT_RESAMPLE, WALKER_CENSUS_GRID } from "../../../../../tooling/src/ui-audit/index.ts";
 
 // What the segment leaves in the page's accounting. The vm hands back a value from its own realm, so each run reads it through its schema.
 const censusRowSchema = z.object({

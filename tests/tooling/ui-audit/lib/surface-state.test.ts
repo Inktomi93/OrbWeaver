@@ -13,9 +13,14 @@ import process from "node:process";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { ShellStateSnapshot } from "../../../../tooling/src/ui-audit/index.ts";
-import { buildSurfaceStateAccounting, DRIVE_STATE_SPACE, PANEL_MODE_SPACE, surfaceStateAxisLabel } from "../../../../tooling/src/ui-audit/index.ts";
-import { surfaceStateRows } from "../../../../tooling/src/ui-audit/lib/result-rows.ts";
-import { printSurfaceState } from "../../../../tooling/src/ui-audit/ops/report.ts";
+import {
+  buildSurfaceStateAccounting,
+  DRIVE_STATE_SPACE,
+  PANEL_MODE_SPACE,
+  printSurfaceState,
+  surfaceStateAxisLabel,
+  surfaceStateRows,
+} from "../../../../tooling/src/ui-audit/index.ts";
 
 function shell(overrides: Partial<ShellStateSnapshot> = {}): ShellStateSnapshot {
   return {

@@ -6,7 +6,7 @@ priority: P3
 challenge: B
 scores: 2,1,2,1,1
 area: tooling
-plan: unwired-code
+plan: unwired-tool
 ---
 
 # One resolver answers which checkout owns a path, and the hook and plugin code is judged

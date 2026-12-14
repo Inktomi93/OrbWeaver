@@ -10,10 +10,8 @@
 
 import { expect, test } from "@orb/testkit/tooling";
 import { describe } from "vitest";
-import type { Finding } from "../../../../tooling/src/ui-audit/contract/findings.ts";
-import { checkGlowShadow } from "../../../../tooling/src/ui-audit/lib/checks-decor.ts";
-import { checkRadialGlow } from "../../../../tooling/src/ui-audit/lib/checks-ornament.ts";
-import { findColorToken, parseCssColor } from "../../../../tooling/src/ui-audit/lib/css-color.ts";
+import type { Finding } from "../../../../tooling/src/ui-audit/index.ts";
+import { checkGlowShadow, checkRadialGlow, findColorToken, parseCssColor } from "../../../../tooling/src/ui-audit/index.ts";
 
 const DARK = { r: 20, g: 18, b: 16, a: 1 } as const;
 

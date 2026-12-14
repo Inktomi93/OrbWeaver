@@ -68,7 +68,7 @@ packages/server/src/entry/
 
 Inventory lists are illustrative — the tree on disk is the truth.
 
-The folders form one order: compose builds boot and http, and all three read `contract/`. `http/` and `contract/` never read a root file. Policy `server-entry-no-folder-cycle` and policy `server-entry-edge-below-root` refuse a back edge.
+The folders form one order: compose builds boot and http, and all three read `contract/`. `http/` and `contract/` never read a root file. Policy `folder-cycle-server-entry` and the `entry-*` band rules generated from `SERVER_ENTRY_LAYERS` (`tooling/src/floor/shared-facts/placement.ts`) refuse a back edge.
 
 ## Runtime dependencies
 

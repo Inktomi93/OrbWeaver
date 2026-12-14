@@ -15,6 +15,7 @@
 // floor at all — which is the same answer the CT walk gives. Both directions are pinned here, and the
 // third arm runs the CT kit's own ownership predicate inside the audited page in the SAME run, so the
 // agreement is measured rather than asserted from two separate runs.
+
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { HIT_EXTENT_WALK_SOURCE, PSEUDO_ENVELOPE_SOURCE } from "@orb/testkit/iso";
@@ -22,7 +23,7 @@ import { AUDIT_ARGV, auditReport, configureRelationalCliBudget, RELATIONAL_CLI_T
 import { expect, test } from "@orb/testkit/tooling";
 import type { DesignAuditReport } from "@orb/tooling/snap";
 import { parseDesignAuditReport } from "@orb/tooling/snap";
-import { WALKER_HIT_EXTENT } from "../../../../../tooling/src/ui-audit/ops/walker/hit-extent.ts";
+import { WALKER_HIT_EXTENT } from "../../../../../tooling/src/ui-audit/index.ts";
 
 configureRelationalCliBudget();
 

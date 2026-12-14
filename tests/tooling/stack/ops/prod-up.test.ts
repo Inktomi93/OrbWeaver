@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { nonEmpty } from "@orb/testkit/iso";
 import { captureProcessGroup } from "@orb/tooling/floor/process/proc";
-import { terminateFailedSpawn } from "../../../../tooling/src/stack/ops/prod-up.ts";
+import { terminateFailedSpawn } from "../../../../tooling/src/stack/index.ts";
 import { expect, test } from "./prod-stop-fixtures.ts";
 
 test("failed boot retains its captured descendants after root exit and removes the record only after completion", async ({ stop }) => {

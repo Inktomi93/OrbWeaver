@@ -44,6 +44,8 @@ into sub-dirs (`preset/components/{prompt-assembly,readout}/`) and the per-file 
 down — the layout test recurses. A group dir may not be NAMED after a bucket (`components/hooks/` is a
 slice growing inside a slice).
 
+**Buckets import down only.** Lowest first: `lib/`, `hooks/`, `components/`, `surfaces/`, `anchors/`, `definitions/`, then `index.ts`. A registered definition (a section, modal, group, chrome, mode or collection) lives in `definitions/`, because it imports the components it registers. Not yet built: `docs/work/5168-client-feature-definitions-sit-above-the-slice-s.md`.
+
 **A bucket may be absent.** `rpg` ships no `surfaces/` and no `anchors/` at all: everything it owns mounts
 inside a host's region, so all of it is `components/`. That is correct, not an omission.
 

@@ -1,4 +1,9 @@
 import { MESSAGE_TEXT_CAPPED_COLUMNS } from "@orb/contracts/chat";
+// biome-ignore lint/performance/noNamespaceImport: the vector set is every table the schema module exports with a vector column, so the module is walked whole; tooling is never bundled.
+import * as schema from "@orb/db/schema";
+import { getTableColumns, getTableName, isTable } from "drizzle-orm";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
+import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { SERVER_SOURCE_ROOT } from "../floor/shared-facts/source-globs.ts";
 import { SCRUBBER_FACTORY } from "./ambient.ts";
 import type { OwnedTableRow } from "./owned-table.ts";
@@ -60,10 +65,38 @@ const DB_STAR_EXPORT = `ExportAllDeclaration[source.value=${DB_MODULE_SOURCE}]`;
 
 const DB_WHOLE_MODULE_DOORS = `:matches(ImportDeclaration[source.value=${DB_MODULE_SOURCE}] > ImportNamespaceSpecifier, ExportAllDeclaration[source.value=${DB_MODULE_SOURCE}], ImportExpression[source.value=${DB_MODULE_SOURCE}])`;
 
-const STATS_ROLLUP_TABLES = ["ownerStats", "characterStats", "dailyStats", "modelStats"] as const;
+const SCHEMA_TABLES = Object.entries<unknown>(schema).filter((entry): entry is [string, SQLiteTable] => isTable(entry[1]));
 
-/** The vector tables by their `@orb/db` binding: the set every vector row below holds. */
-export const VECTOR_TABLES = ["characterEmbeddings", "imageEmbeddings", "chatDigests", "chatSegments", "chatDigestSpeakers", "documentChunks"] as const;
+function bindingOf(table: SQLiteTable): string {
+  const found = SCHEMA_TABLES.find(([, held]) => held === table);
+  if (found === undefined) {
+    throw new Error(`${getTableName(table)} is not a table @orb/db/schema exports`);
+  }
+  return found[0];
+}
+
+const STATS_ROLLUP_TABLES = [schema.ownerStats, schema.characterStats, schema.dailyStats, schema.modelStats].map(bindingOf);
+
+// The libSQL vector type every `vector32` column declares (`F32_BLOB(<dimensions>)`).
+const VECTOR_SQL_TYPE = "F32_BLOB";
+
+const holdsVector = (table: SQLiteTable): boolean => Object.values(getTableColumns(table)).some((column) => column.getSQLType().startsWith(VECTOR_SQL_TYPE));
+
+// The digest's speaker join holds no vector, but its rows are the digest's (Knowledge-Cluster invariant 1). Its foreign
+// key into a vector table is checked, so the join cannot stay in the set after it stops belonging to one.
+function vectorSatellite(table: SQLiteTable): string {
+  if (!getTableConfig(table).foreignKeys.some((key) => holdsVector(key.reference().foreignTable))) {
+    throw new Error(`${getTableName(table)} no longer references a vector table; drop it from the vector set`);
+  }
+  return bindingOf(table);
+}
+
+/** The vector tables by their `@orb/db` binding: every schema table with a vector column, and the digest's speaker join.
+ *  The set every vector row below holds. */
+export const VECTOR_TABLES: readonly string[] = [
+  ...SCHEMA_TABLES.filter(([, table]) => holdsVector(table)).map(([name]) => name),
+  vectorSatellite(schema.chatDigestSpeakers),
+];
 
 const VECTOR_TABLE_NAMES = alternation(VECTOR_TABLES);
 
@@ -246,15 +279,19 @@ const VARIANTS_UPDATE_SET = `CallExpression${memberAt("callee", "set")}[callee.o
 // A query-builder source or join counts as a read only on a select chain, so a helper spelled `from` is not one.
 const SELECT_CHAIN_METHOD = "/^(select|selectDistinct|selectDistinctOn|from|innerJoin|leftJoin|rightJoin|fullJoin|crossJoin)$/";
 
-// The value positions that only read the table: the object of a member read, a select-chain source or join, a delete,
-// the drizzle read helpers (`alias` and `aliasedTable` write nothing: drizzle emits the alias name), `$count`, a
+// drizzle's delete takes the table alone and its builder has no `.set` or `.values`, so a `delete` call that takes
+// more, or that a write method follows, is a helper spelled like it.
+const DRIZZLE_DELETE = `CallExpression[arguments.length=1]${memberAt("callee", "delete")}:not(:matches(MemberExpression${memberNamed("set")}, MemberExpression${memberNamed("values")}) > CallExpression.object)`;
+
+// The value positions that only read the table: the object of a member read, a select-chain source or join, drizzle's
+// delete, the drizzle read helpers (`alias` and `aliasedTable` write nothing: drizzle emits the alias name), `$count`, a
 // `.select` column map and a `sql` interpolation (a raw write is judged by its text). A write call's own argument is
 // judged by the write selectors.
 const variantsReadPositions = (ref: string): string =>
   [
     `MemberExpression > ${ref}.object`,
     `CallExpression[callee.property.name=/^(from|innerJoin|leftJoin|rightJoin|fullJoin|crossJoin)$/][callee.object.type='CallExpression'][callee.object.callee.property.name=${SELECT_CHAIN_METHOD}] > ${ref}`,
-    `CallExpression${memberAt("callee", "delete")} > ${ref}`,
+    `${DRIZZLE_DELETE} > ${ref}`,
     `CallExpression${memberAt("callee", "$count")} > ${ref}`,
     `CallExpression[callee.name=/^(rowTuple|alias|aliasedTable|getTableColumns)$/] > ${ref}`,
     `CallExpression${memberAt("callee", "select")} > ObjectExpression > Property > ${ref}.value`,
@@ -285,10 +322,12 @@ const CANON_TEXT_WRITE_MESSAGE =
 // capped column, spreads nothing and computes no key. A non-text update (token, cost or tool-call backfills, generation
 // observation) stays legal. `.set(variable)` is not judged: its keys are not in the source. Any other value use of the
 // table is refused, so a rebinding, a holder or a helper call cannot carry it to a write this rule does not see. The SQL
-// name `message_variants` is refused as a bare string, so `sql.identifier` and `sql.raw` cannot spell the table.
-// Residuals, each kept out because closing it would refuse real reads or needs type information: a namespace import
-// handed whole to a helper or read with a computed key (`schema[k]`), a helper method spelled `delete` (its receiver
-// is a plain handle, like the drizzle verb's), and a raw table name assembled from string pieces.
+// name `message_variants` is refused as a bare string, so `sql.identifier` and `sql.raw` cannot spell the table. The db
+// module taken whole (a namespace import, `export *`, a dynamic import) is refused, so no computed key (`schema[k]`) or
+// helper handed the namespace reaches the table under no name. A `delete` counts as a read only in drizzle's own shape.
+// Residual: a raw table name assembled from string pieces (`"message_" + "variants"`). Its text exists only at run
+// time, and the schema carries no length CHECK on these columns (the posture in `packages/db/src/schema/index.ts`), so
+// review owns it.
 export const CANON_TEXT_WRITE_RESTRICTIONS = [
   {
     id: "canon-text-write",
@@ -308,6 +347,7 @@ export const CANON_TEXT_WRITE_RESTRICTIONS = [
       `ObjectPattern > Property${keySpelled(`'${VARIANTS}'`)}`,
       `Identifier[name='${VARIANTS}']:not(${VARIANTS_NAME_POSITIONS}, ObjectPattern > Property > Identifier, ${variantsReadPositions("Identifier")})`,
       `MemberExpression${memberAt("", VARIANTS)}:not(${variantsReadPositions("MemberExpression")})`,
+      DB_WHOLE_MODULE_DOORS,
     ].map((selector) => ({ selector, message: CANON_TEXT_WRITE_MESSAGE })),
   },
 ];

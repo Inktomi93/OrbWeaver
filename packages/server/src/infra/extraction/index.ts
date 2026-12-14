@@ -1,5 +1,5 @@
 // infra/extraction — the server-side text-extraction adapter. A SEALED, db-free,
-// domain-free I/O executor (dep-cruiser `infra-no-db` + `infra-below-domain`) behind ONE injected op:
+// domain-free I/O executor (dep-cruiser `infra-no-db` + `server-infra-below-ports`) behind ONE injected op:
 // `(bytes, declaredMime) → ExtractionResult`. `entry/compose` constructs `createExtractText(logger, versions)` once and injects
 // it into `DatabankContext.extractText`; the domain's only compile-time dependency is
 // `@orb/contracts/extraction` — it NEVER imports infra (the `EmbedRequest`/`@orb/contracts/providers`

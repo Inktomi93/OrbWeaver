@@ -1,9 +1,10 @@
 // Where the design-audit pixel pass reads a backdrop, per subject. The fixtures are rasters, not browsers:
 // the rule under test is which pixels count and when a ring is refused.
+
 import { expect, test } from "@orb/testkit/tooling";
 import { ringBackdropOfRegion, uniformRingBackdropOfRegion } from "@orb/tooling/floor/instrument/pixel-backdrop";
-import type { PixelRaw } from "../../../../tooling/src/ui-audit/lib/pixel-regions.ts";
-import { OFF_SCREEN_REFUSAL, surroundBackdropRing, textBackdropRing } from "../../../../tooling/src/ui-audit/lib/pixel-regions.ts";
+import type { PixelRaw } from "../../../../tooling/src/ui-audit/index.ts";
+import { OFF_SCREEN_REFUSAL, surroundBackdropRing, textBackdropRing } from "../../../../tooling/src/ui-audit/index.ts";
 
 const CHANNELS = 4;
 const TILE_RGB = 20;

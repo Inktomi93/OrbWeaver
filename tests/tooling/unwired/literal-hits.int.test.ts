@@ -9,9 +9,18 @@ import { UsageError } from "@orb/tooling/floor/cli/run-tool";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { z } from "zod";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import { openGraphWorld } from "../../../tooling/src/unwired/engine/build.ts";
-import type { HitKind, HitScope } from "../../../tooling/src/unwired/engine/literal-hits.ts";
-import { HIT_KINDS, HIT_SCOPES, hitsReport, literalStage, rowsEvidence, runHits, searchLiterals } from "../../../tooling/src/unwired/engine/literal-hits.ts";
+import type { HitKind, HitScope, NativeWorld } from "../../../tooling/src/unwired/index.ts";
+import {
+  HIT_KINDS,
+  HIT_SCOPES,
+  hitsReport,
+  literalStageOf,
+  openGraphWorld,
+  Resolver,
+  rowsEvidence,
+  runHits,
+  searchLiterals,
+} from "../../../tooling/src/unwired/index.ts";
 import { graphTree, LIB, ZOD_MODULE } from "./_planted.ts";
 
 const TIMEOUT = 120_000;
@@ -462,6 +471,19 @@ const DECLARATION = "packages/a/src/decl.ts";
 const DECLARED = ["export interface Row { readonly wired: number }", "export const read = (row: Row): number => row.wired;"].join("\n");
 const CONTROL = { key: "Row.wired", member: "wired", known: [`${DECLARATION}:${String(DECLARED.indexOf("wired"))}`] };
 
+// The literal stage over `rows` in one batch, through a fresh resolver, as the member scan's judge runs it.
+function stageRows(
+  root: string,
+  world: NativeWorld,
+  rows: Parameters<typeof literalStageOf>[1]["rows"],
+): ReturnType<typeof literalStageOf> extends Generator<unknown, infer R> ? R : never {
+  const [result] = world.batch([literalStageOf({ root, world }, { rows, control: CONTROL }, new Resolver(world))]);
+  if (result === undefined) {
+    throw new Error("the literal stage settled nothing");
+  }
+  return result;
+}
+
 test("a mention or a declaration of the same name keeps a dead row dead; a string or a code read saves it", { timeout: TIMEOUT }, async ({ plantedTree }) => {
   const root = await plantedTree(
     graphTree({
@@ -479,7 +501,7 @@ test("a mention or a declaration of the same name keeps a dead row dead; a strin
   using world = openGraphWorld(root);
   const members = ["zqTsdoc", "zqTrail", "zqJsx", "zqOwnLine", "zqLocal", "zqString", "zqCode"];
   const rows = members.map((member) => ({ member, verdict: "dead" as const, known: [], neverWritten: false }));
-  const { rows: staged } = literalStage({ root, world }, rows, CONTROL);
+  const { rows: staged } = stageRows(root, world, rows);
   expect(staged.map(({ member, verdict, literal }) => `${member} ${verdict} ${Object.keys(literal?.counts ?? {}).join(",")}`)).toEqual([
     "zqTsdoc dead jsdoc",
     "zqTrail dead comment",
@@ -511,7 +533,7 @@ test("more names than one grep pattern holds are searched in parts, and each hit
   execFixtureGit(root, ["add", "-A"]);
   using world = openGraphWorld(root);
   const rows = members.map((member) => ({ member, verdict: "dead" as const, known: [], neverWritten: true }));
-  const { rows: staged, stage } = literalStage({ root, world }, rows, CONTROL);
+  const { rows: staged, stage } = stageRows(root, world, rows);
   const evidence = new Map(staged.map(({ member, verdict, literal }) => [member, { verdict, counts: literal?.counts, writers: literal?.writers }]));
   expect([first, second, middle, last].map((member) => evidence.get(member))).toEqual([
     { verdict: "ask", counts: { write: 2 }, writers: ["packages/a/src/both.ts:1", "packages/a/src/first.ts:1"] },
@@ -549,7 +571,7 @@ test("a name that is not one word is searched as its own text; only a name that 
     ["packages/a/src/keys.ts:1 write"],
   ]);
   const rows = ["zq-dash", "zq\nline", "zqQuietRow"].map((member) => ({ member, verdict: "dead" as const, known: [], neverWritten: false }));
-  const { rows: staged, stage } = literalStage({ root, world }, rows, CONTROL);
+  const { rows: staged, stage } = stageRows(root, world, rows);
   expect(staged.map(({ member, verdict, literal }) => [member, verdict, literal === null])).toEqual([
     ["zq-dash", "ask", false],
     ["zq\nline", "ask", true],
@@ -569,7 +591,7 @@ test("a name inside another searched name on one line is still found, and a sess
   execFixtureGit(root, ["add", "-A"]);
   using world = openGraphWorld(root);
   const rows = ["content-zqtype", "zqtype", "zqtype-content"].map((member) => ({ member, verdict: "dead" as const, known: [], neverWritten: false }));
-  const { rows: staged } = literalStage({ root, world }, rows, CONTROL);
+  const { rows: staged } = stageRows(root, world, rows);
   expect(staged.map(({ member, verdict, literal }) => [member, verdict, literal?.hits.map(({ at, kind }) => `${at} ${kind}`)])).toEqual([
     ["content-zqtype", "ask", ["packages/a/src/headers.ts:1 write"]],
     ["zqtype", "ask", ["packages/a/src/headers.ts:1 write", "packages/a/src/headers.ts:1 write"]],

@@ -17,16 +17,16 @@ import { nonEmpty, present } from "@orb/testkit/iso";
 import type { PureAuditRuleProof } from "@orb/testkit/node";
 import { expect, test } from "@orb/testkit/tooling";
 import { describe } from "vitest";
-import type { OffGridTextInput, OffGridTransformInput, PromotedLayerOffsetInput } from "../../../../tooling/src/ui-audit/contract/samples-grid.ts";
-import { GRID_PROMOTION_KINDS } from "../../../../tooling/src/ui-audit/contract/samples-grid.ts";
+import type { OffGridTextInput, OffGridTransformInput, PromotedLayerOffsetInput } from "../../../../tooling/src/ui-audit/index.ts";
 import {
   checkOffGridText,
   checkOffGridTransform,
   checkPromotedLayerOffset,
   GRID_COLLAPSED_INTO_LAYER,
   GRID_EXEMPTIONS,
+  GRID_PROMOTION_KINDS,
   offGridTextOwner,
-} from "../../../../tooling/src/ui-audit/lib/checks-grid.ts";
+} from "../../../../tooling/src/ui-audit/index.ts";
 
 /** A label-voice text inside a judged promotion. In Chromium a `backdrop-filter` layer never reaches these checks: the
  *  walker excludes it in the page (docs/law/integer-line-boxes.md §10). */

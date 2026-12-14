@@ -92,9 +92,8 @@ function isViewSwitchCell(door: ActionDoorInput): boolean {
  *  (`packages/client/src/features/chat/surfaces/chat-list-surface.tsx`'s header, item 2, owner-ruled
  *  2026-09-05) is named "New" at the list band and "New chat" at the empty state — different names, so it
  *  never groups here and needs no row; that file's header states NEITHER enforcement half can carry an
- *  allowance for it. Seeding a row that structurally cannot fire would be stale on arrival, which
- *  {@link checkStaleDuplicateDoorAllowances} would catch — this table is for the NEXT ruled dual that DOES
- *  share a name, which before survived only by accessible-name luck. */
+ *  allowance for it. Seeding a row that structurally cannot fire would be stale on arrival — this table
+ *  is for the NEXT ruled dual that DOES share a name. */
 export const DUPLICATE_DOOR_ALLOWANCES: Readonly<Record<string, { readonly why: string }>> = {};
 
 interface DuplicateDoorGroupResult {
@@ -133,9 +132,7 @@ interface DuplicateDoorGroups {
   readonly viewSwitchCells: number;
 }
 
-/** The one grouping both {@link checkDuplicateDoorPopulations} and
- *  {@link checkStaleDuplicateDoorAllowances} read — a second spelling here would let a ruled pairing's
- *  finding and its staleness check disagree on what "the same group" means. */
+/** The grouping {@link checkDuplicateDoorPopulations} judges a ruled pairing by. */
 function groupDoors(doors: readonly ActionDoorInput[]): DuplicateDoorGroups {
   const groups = new Map<string, ActionDoorInput[]>();
   let viewSwitchCells = 0;
@@ -201,32 +198,4 @@ export function checkDuplicateDoorPopulations(
       collapsed: {},
     }),
   };
-}
-
-/** THE other half — a stale `DUPLICATE_DOOR_ALLOWANCES` row is a loaded gun, the shape the static
- *  gate's own `judgeExemptions` enforces for `EXEMPT_PROCEDURES`. Same grouping as
- *  {@link checkDuplicateDoorPopulations}, so a rename/removal dropping a ruled pairing below two homes is
- *  caught, never left as law nothing reads. Returns plain messages, not `Finding[]`: staleness is a
- *  property of the WHOLE table against the doors given, not a per-page rendered defect — minting a rule
- *  (and the `contract/rules.ts` proof coverage it would owe) would be inventing one for a hygiene check. */
-export function checkStaleDuplicateDoorAllowances(
-  doors: readonly ActionDoorInput[],
-  allowances: Readonly<Record<string, { readonly why: string }>> = DUPLICATE_DOOR_ALLOWANCES,
-): readonly string[] {
-  const { groups } = groupDoors(doors);
-  const stale: string[] = [];
-  for (const [key, allowance] of Object.entries(allowances)) {
-    const homes = doorHomes(groups.get(key) ?? []);
-    if (homes.length >= 2) {
-      continue;
-    }
-    stale.push(
-      `stale DUPLICATE_DOOR_ALLOWANCES row — grants nothing while reading as live law (the tree no longer offers two homes of this pairing, ${String(homes.length)} found). Delete it (tooling/src/ui-audit/lib/checks-duplicate-door.ts): ${key} — ${allowance.why}`,
-    );
-  }
-  return stale;
-}
-
-export function checkDuplicateDoors(doors: readonly ActionDoorInput[]): Finding[] {
-  return [...checkDuplicateDoorPopulations(doors).findings];
 }

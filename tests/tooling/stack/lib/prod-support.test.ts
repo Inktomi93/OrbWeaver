@@ -3,8 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { vi } from "vitest";
-import { PIDFILE, TOKEN_PATH } from "../../../../tooling/src/stack/ops/prod-state.ts";
-import { debugToken, distVerdict, removePidfile } from "../../../../tooling/src/stack/ops/prod-support.ts";
+import { debugToken, distVerdict, PIDFILE, removePidfile, TOKEN_PATH } from "../../../../tooling/src/stack/index.ts";
 
 test("an unreadable dist witness fails loud instead of classifying an unmeasurable build as fresh", ({ scratch }) => {
   const dist = join(scratch, "packages/client/dist/index.html");

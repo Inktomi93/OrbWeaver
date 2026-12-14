@@ -1,10 +1,13 @@
 import type { RuleVisitor } from "@eslint/core";
 import type { TSESLint, TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES } from "@typescript-eslint/utils";
+import ts from "typescript";
+import { requireTypeServices } from "./checker.ts";
 import { inFunctionSite, isFunctionNode } from "./function-site.ts";
 import { isValueWrapper } from "./static-values.ts";
 import type { OrbRule, OrbRuleContext } from "./syntax.ts";
-import { restrictionRule } from "./syntax.ts";
+import { posixPath, restrictionRule } from "./syntax.ts";
+import { forgesThroughTypeParameter, holdsNominal } from "./type-parameter-forge.ts";
 
 const PRINCIPAL_MINT_HOME = "packages/server/src/entry/auth/principal-mint.ts";
 
@@ -333,8 +336,82 @@ const principalAliasRule: OrbRule = {
   },
 };
 
+const PRINCIPAL_HOME = "/packages/contracts/src/identity/index.ts";
+
+// Principal's private member, which RequestPrincipal inherits: the one mark every spelling of either type carries.
+const PRINCIPAL_BRAND = { owner: "PrincipalMint", member: "principalMint" } as const;
+
+const carriesPrincipalBrand = (type: ts.Type): boolean =>
+  !type.isUnion() &&
+  (type.getProperty(PRINCIPAL_BRAND.member)?.declarations ?? []).some(
+    (declaration) => ts.isClassDeclaration(declaration.parent) && declaration.parent.name?.text === PRINCIPAL_BRAND.owner,
+  );
+
+// The bare `Principal` interface, the one return `orb/principal-return-site` keys on, reached by any spelling.
+const isBarePrincipal = (type: ts.Type): boolean => {
+  const symbol = type.getSymbol();
+  return (
+    symbol?.getName() === PRINCIPAL_NAME &&
+    (symbol.declarations ?? []).some((declaration) => posixPath(declaration.getSourceFile().fileName).endsWith(PRINCIPAL_HOME))
+  );
+};
+
+const TYPE_RENAME_MESSAGE =
+  "D1/D40: this type reaches a Principal without the name `Principal`, so the Principal rules that key on that name do not see it. Name the type `Principal` where it is used.";
+
+const TYPE_RETURN_MESSAGE =
+  "D1/D40: a function returning a bare Principal is a mint site, whether its return is inferred or spelled through another type. Receive the caller's Principal or resolve one with createHostPrincipalResolver.";
+
+const TYPE_FORGE_MESSAGE =
+  "D1/D40: a generic call that makes a Principal from a type parameter no argument carries casts the Principal into being inside its callee. Receive the caller's Principal or resolve one with createHostPrincipalResolver.";
+
+// The Principal rules above judge spellings without a program. This one asks the checker for the paths no spelling
+// shows: a type alias or bound that reaches a Principal without its name (`Ctx["principal"]`, `ReturnType<typeof f>`,
+// `Parameters<typeof can>[0]`), a function whose inferred or indirectly spelled return is a bare Principal, and a
+// generic call that makes one through a type parameter (`forgesThroughTypeParameter` in `type-parameter-forge.ts`). A
+// cast through such a spelling is refused by type by `@typescript-eslint/no-unsafe-class-instance-assignment`, which
+// reads the brand's private class.
+const principalTypeSpellingRule: OrbRule = {
+  meta: { type: "problem", schema: [] },
+  create(context: OrbRuleContext): RuleVisitor {
+    const { checker, esTreeNodeToTSNodeMap: toTs } = requireTypeServices(context);
+    const reachesUnnamed = (type: TSESTree.TypeNode): boolean =>
+      !namesPrincipal(type) && holdsNominal(checker, checker.getTypeAtLocation(toTs.get(type)), carriesPrincipalBrand);
+    return {
+      "TSTypeAliasDeclaration[typeAnnotation]"(node: TSESTree.TSTypeAliasDeclaration): void {
+        if (reachesUnnamed(node.typeAnnotation)) {
+          context.report({ node: node.id, message: TYPE_RENAME_MESSAGE });
+        }
+      },
+      "TSTypeParameter[constraint]"(node: TSESTree.TSTypeParameter & { constraint: TSESTree.TypeNode }): void {
+        if (reachesUnnamed(node.constraint)) {
+          context.report({ node, message: TYPE_RENAME_MESSAGE });
+        }
+      },
+      ":matches(FunctionDeclaration, FunctionExpression, ArrowFunctionExpression, TSDeclareFunction)"(
+        fn: TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression | TSESTree.TSDeclareFunction,
+      ): void {
+        // A return spelled `Principal` is `orb/principal-return-site`'s to judge.
+        if (isPrincipalType(fn.returnType?.typeAnnotation) || (isFunctionNode(fn) && inFunctionSite(context, fn, PRINCIPAL_RETURN_SITES))) {
+          return;
+        }
+        const signature = checker.getSignatureFromDeclaration(toTs.get(fn));
+        if (signature !== undefined && isBarePrincipal(checker.getReturnTypeOfSignature(signature))) {
+          context.report({ node: fn.returnType ?? fn, message: TYPE_RETURN_MESSAGE });
+        }
+      },
+      CallExpression: (node: TSESTree.CallExpression): void => {
+        if (forgesThroughTypeParameter(checker, toTs.get(node), carriesPrincipalBrand)) {
+          context.report({ node, message: TYPE_FORGE_MESSAGE });
+        }
+      },
+    };
+  },
+};
+
 export const PRINCIPAL_RULES = [
   { id: "principal-alias", rule: principalAliasRule, scope: "all" },
+  { id: "principal-type-spelling", rule: principalTypeSpellingRule, scope: "all" },
   { id: "principal-assertion", rule: principalAssertionRule, scope: "all" },
   { id: "principal-return-site", rule: principalReturnSiteRule, scope: "all" },
   { id: "principal-mint-site", rule: principalMintSiteRule, scope: "all" },

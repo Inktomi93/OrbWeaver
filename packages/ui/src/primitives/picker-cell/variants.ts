@@ -27,8 +27,8 @@ export const pickerCellVariants = tv({
     //
     // THE STEPS ARE CONTAINER QUERIES, NOT AN AUTO-FIT TRACK. `repeat(auto-fit, minmax(…))` would be the
     // natural spelling and it is NOT available here: grid track TEMPLATES are homed once, in the layout
-    // kit, and `primitives/` sits BELOW the composed groups (dep-cruiser `ui-primitives-below-groups`)
-    // while `content/` may not reach sideways either (`ui-groups-independent`) — so a picker that spelled
+    // kit, and `primitives/` sits BELOW the composed groups (dep-cruiser `ui-primitives-below-layout`)
+    // while `content/` may not reach sideways either (`ui-content-peer-independent`) — so a picker that spelled
     // its own `minmax()` would be a second home for a ratified track set AND an off-token bracket
     // (docs/law/client-architecture-lockdown.md §4). Container steps answer the same question with
     // token-scale utilities: the picker widens with the PANE it sits in, not the viewport.

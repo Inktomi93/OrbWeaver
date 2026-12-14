@@ -1,6 +1,6 @@
 // infra/image — the sharp adapter (D6). A SEALED CPU/I/O executor: decode → auto-orient → optional
 // resize → re-encode, behind an `imageTransform` op. Imports ONLY `sharp` + node types — NEVER @orb/db,
-// a domain, transport, or entry (`infra-no-db` / `infra-below-domain`). The width-snap (`snapBlobWidth`
+// a domain, transport, or entry (`infra-no-db` / `server-infra-below-ports`). The width-snap (`snapBlobWidth`
 // over `BLOB_WIDTHS`) is DOMAIN policy (`domain/assets/substrate/variant-policy`); this adapter receives
 // an already-snapped width. `domain/assets/verbs/resolve-variant` injects `transform` (snap → cache-read →
 // transform → cache-put); the blob route never touches sharp directly.

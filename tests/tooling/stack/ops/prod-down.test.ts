@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { serializeProdRecord } from "../../../../tooling/src/stack/lib/prod-record.ts";
-import { doDown } from "../../../../tooling/src/stack/ops/prod-down.ts";
+import { SHUTDOWN_MESSAGES } from "@orb/server/infra/network";
+import { installOutputSink } from "@orb/tooling/floor/cli/log";
+import type { DrainOutcome } from "../../../../tooling/src/stack/index.ts";
+import { doDown, serializeProdRecord } from "../../../../tooling/src/stack/index.ts";
 import { expect, test } from "./prod-stop-fixtures.ts";
 
 test("identity-gated Windows stop removes the private record only after the captured tree is gone", async ({ stop }) => {
@@ -86,4 +88,30 @@ test("an absent listener cannot delete a record when Windows descendant ownershi
   expect(readFileSync(stop.pidfile, "utf8")).toBe(stop.original);
   expect(stop.state.tasks).toEqual([]);
   expect(stop.leaf.hasExited()).toBe(false);
+});
+
+// The drain watch reads the server's own shutdown lines from the log written after the stop signals it. The stage lines
+// share the `shutdown: ` prefix, so a stage worded "shutdown: complete db housekeeping" would make `down` declare a clean
+// shutdown while the process was still checkpointing: only `complete` and the drain deadline end the watch.
+const logged = (messages: readonly string[]): string => messages.map((message) => `${JSON.stringify({ msg: message })}\n`).join("");
+const { complete, draining, drainDeadline, ...stages } = SHUTDOWN_MESSAGES;
+// the drain the RESULT line reports
+const DRAIN_FIELD = /\bdrain=(\S+)/u;
+const DRAINS = [
+  { lines: ["boot: listening", complete], drain: "complete" },
+  { lines: [drainDeadline], drain: "deadline-hit" },
+  { lines: [draining, ...Object.values(stages)], drain: "pending" },
+  { lines: [...Object.values(stages), complete], drain: "complete" },
+] as const satisfies readonly { readonly lines: readonly string[]; readonly drain: DrainOutcome }[];
+
+test.for(DRAINS)("a stop whose log ends $drain reports that drain", async ({ lines, drain }, { stop }) => {
+  stop.state.drain = logged(lines);
+  const printed: string[] = [];
+  const release = installOutputSink({ line: (line) => printed.push(line), warn: () => undefined });
+  try {
+    expect(await doDown({ port: stop.record.port, process: stop.process, now: stop.now, pause: stop.pause })).toBe(0);
+  } finally {
+    release();
+  }
+  expect(printed.flatMap((line) => DRAIN_FIELD.exec(line)?.slice(1) ?? [])).toEqual([drain]);
 });

@@ -85,12 +85,8 @@ const ZOD_INPUT = "_input";
 
 const isLiteralWrite = (value: Node | undefined): boolean => writtenLiterals(value) !== null;
 
-/** The slot writes of one file: its object literals' keys and its JSX attributes, each through its contextual type. */
-export function fileSlotWrites(state: GraphState, variants: Variants, sites: FileSites): void {
-  state.batch([fileSlotWritesOf(state, variants, sites)]);
-}
-
-/** {@link fileSlotWrites} as a request generator, so a caller settles many files' writes in one batch. */
+/** The slot writes of one file, its object literals' keys and its JSX attributes, each through its contextual type, as a
+ *  request generator, so a caller settles many files' writes in one batch. */
 export function* fileSlotWritesOf(state: GraphState, variants: Variants, sites: FileSites): APIRequestGenerator<void> {
   const properties = [...sites.literalProperties, ...(yield* computedKeyProperties(state, sites.computedKeys))];
   const literals = [...new Map(properties.map(({ literal }) => [spanKey(literal), literal])).values()];

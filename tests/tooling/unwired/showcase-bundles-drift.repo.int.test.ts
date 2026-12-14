@@ -1,11 +1,10 @@
 // A showcase plugin's source is decided by the published surface's showcase entry (SHOWCASE_BUNDLES), which the release
 // packs from. The author tsconfigs' programs compile the same files: when the two ever diverge, the rule is wrong.
+
 import { execFileSync } from "node:child_process";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
-import { SHOWCASE_BUNDLES } from "../../../tooling/src/floor/shared-facts/plugin-surface.ts";
-import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
-import { pluginAuthorWorlds, publishedSdkSources } from "../../../tooling/src/unwired/engine/plugin-surface.ts";
+import { NativeWorld, pluginAuthorWorlds, publishedSdkSources, SHOWCASE_BUNDLES } from "../../../tooling/src/unwired/index.ts";
 
 const DECLARATION = /\.d\.[cm]?ts$/u;
 

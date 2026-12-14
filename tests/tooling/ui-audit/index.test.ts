@@ -10,11 +10,13 @@ import { nonEmpty, present } from "@orb/testkit/iso";
 import type { PureAuditRuleProof } from "@orb/testkit/node";
 import { expect, test } from "@orb/testkit/tooling";
 import type { Rgb } from "@orb/tooling/floor/instrument/wcag";
-import type { HoverContrastInput, HoverScanInput } from "../../../tooling/src/ui-audit/contract/samples-hover.ts";
 import type {
   AccentBorderInput,
   ActionDoorInput,
   Backdrop,
+  Finding,
+  HoverContrastInput,
+  HoverScanInput,
   IconTileInput,
   RawSamples,
   RulePopulationAccounting,
@@ -27,18 +29,16 @@ import {
   checkAnimatedImgHover,
   checkBgPattern,
   checkBrokenImage,
-  checkCaveatHierarchy,
   checkClippedOverflow,
   checkContrast,
-  checkControlAspect,
   checkDuplicateDoorPopulations,
-  checkDuplicateDoors,
   checkEdgeFlush,
   checkFontCensus,
   checkGlowShadow,
   checkGradientText,
   checkGrayOnColor,
   checkHeadingOrder,
+  checkHoverContrast,
   checkIconTile,
   checkImageDistortion,
   checkMainLandmark,
@@ -48,7 +48,6 @@ import {
   checkRadialGlow,
   checkRepeatedText,
   checkScriptErrors,
-  checkStaleDuplicateDoorAllowances,
   checkTabIndexSmell,
   checkTapTarget,
   checkTapTargetPopulations,
@@ -57,18 +56,19 @@ import {
   checkTruncatedText,
   checkZIndex,
   classifyTextStyle,
-  collectFindings,
+  collectAudit,
   fontCensusPopulations,
+  hoverContrastPopulations,
   INTERACTIVE_TEXT_FLOOR_PX,
   isAtOrAboveSeverity,
   isValidSeverity,
   LEADING_FLOOR,
   LEADING_FLOOR_EPSILON,
+  populationEvidenceGap,
+  populationRuleVerdicts,
+  settledPopulationAccounting,
   TEXT_MICRO_PX,
 } from "../../../tooling/src/ui-audit/index.ts";
-import { checkHoverContrast, hoverContrastPopulations } from "../../../tooling/src/ui-audit/lib/checks-hover.ts";
-import { collectAudit } from "../../../tooling/src/ui-audit/lib/collect.ts";
-import { populationEvidenceGap, populationRuleVerdicts, settledPopulationAccounting } from "../../../tooling/src/ui-audit/lib/population.ts";
 
 const BLACK: Rgb = { r: 0, g: 0, b: 0 };
 const WHITE: Rgb = { r: 255, g: 255, b: 255 };
@@ -658,7 +658,7 @@ auditRuleTest(
   [{ rule: "control-aspect", kind: "fires", reason: "the pre-fix 48x44 switch fixture emits" }],
   "the pre-#420 coarse Switch geometry (48x44, aspect 1.09) FIRES — the defect this rule exists for",
   () => {
-    const finding = checkControlAspect({ ...SWITCH_SAMPLE, width: 48, height: 44 });
+    const finding = auditFindings({ controlAspects: [{ ...SWITCH_SAMPLE, width: 48, height: 44 }] }, "control-aspect").at(0) ?? null;
     expect(finding?.rule).toBe("control-aspect");
     expect(finding?.severity).toBe("P2");
     expect(finding?.value, "the finding must publish the measured aspect, not just a verdict").toContain("1.09");
@@ -670,26 +670,26 @@ auditRuleTest(
   [{ rule: "control-aspect", kind: "silent", reason: "the shipped 64x44 switch is the nearest legal geometry" }],
   "the shipped fix (64x44, aspect 1.455) is CLEAN — the twin that makes the red above a plant",
   () => {
-    expect(checkControlAspect({ ...SWITCH_SAMPLE, width: 64, height: 44 })).toBeNull();
+    expect(auditFindings({ controlAspects: [{ ...SWITCH_SAMPLE, width: 64, height: 44 }] }, "control-aspect").at(0) ?? null).toBeNull();
   },
 );
 
 test("the fine-pointer arm (48x32, aspect 1.5) was never the defect and stays clean", () => {
-  expect(checkControlAspect({ ...SWITCH_SAMPLE, width: 48, height: 32 })).toBeNull();
+  expect(auditFindings({ controlAspects: [{ ...SWITCH_SAMPLE, width: 48, height: 32 }] }, "control-aspect").at(0) ?? null).toBeNull();
 });
 
 // CARVE 1 — ORIENTATION. The ratio is long/short, so a vertical track is judged by the same number as a
 // horizontal one instead of needing an aria-orientation sniff. A width/height ratio would flag every
 // vertical track in the product at ~0.1 while passing the crescent at 1.09.
 test("a vertical track (44x64) passes on the same relation that fails 48x44 — orientation is not a carve", () => {
-  expect(checkControlAspect({ ...SWITCH_SAMPLE, width: 44, height: 64 })).toBeNull();
-  expect(checkControlAspect({ ...SWITCH_SAMPLE, width: 20, height: 200 })).toBeNull();
+  expect(auditFindings({ controlAspects: [{ ...SWITCH_SAMPLE, width: 44, height: 64 }] }, "control-aspect").at(0) ?? null).toBeNull();
+  expect(auditFindings({ controlAspects: [{ ...SWITCH_SAMPLE, width: 20, height: 200 }] }, "control-aspect").at(0) ?? null).toBeNull();
 });
 
 // CARVE 2 — MID-FLIGHT GEOMETRY. A box read while a transition/animation is running measures a frame,
 // not a design (the same trap that produced a retracted "widening does not restore travel" reading).
 test("an ANIMATING near-square control is declined, not judged", () => {
-  expect(checkControlAspect({ ...SWITCH_SAMPLE, width: 48, height: 44, animating: true })).toBeNull();
+  expect(auditFindings({ controlAspects: [{ ...SWITCH_SAMPLE, width: 48, height: 44, animating: true }] }, "control-aspect").at(0) ?? null).toBeNull();
 });
 
 // CARVE 3 — ROLES THE TABLE DOES NOT CLAIM. progressbar (a circular progress ring is a legitimate
@@ -698,17 +698,20 @@ test("an ANIMATING near-square control is declined, not judged", () => {
 // reach rather than approximated; checkbox/radio are square by design.
 test("a near-square progressbar/slider/checkbox is NOT judged — the refused roles, pinned", () => {
   for (const role of ["progressbar", "slider", "checkbox", "radio", "button", ""]) {
-    expect(checkControlAspect({ selector: "[data-slot=x]", role, width: 44, height: 44, animating: false }), `role=${role} must not be judged`).toBeNull();
+    expect(
+      auditFindings({ controlAspects: [{ selector: "[data-slot=x]", role, width: 44, height: 44, animating: false }] }, "control-aspect").at(0) ?? null,
+      `role=${role} must not be judged`,
+    ).toBeNull();
   }
 });
 
 // CARVE 4 — a degenerate box has no silhouette and no computable ratio.
 test("a zero-height sample yields no verdict instead of a division by zero", () => {
-  expect(checkControlAspect({ ...SWITCH_SAMPLE, width: 48, height: 0 })).toBeNull();
+  expect(auditFindings({ controlAspects: [{ ...SWITCH_SAMPLE, width: 48, height: 0 }] }, "control-aspect").at(0) ?? null).toBeNull();
 });
 
 test("an exactly-square switch is the worst case and fires at aspect 1.00", () => {
-  const finding = checkControlAspect({ ...SWITCH_SAMPLE, width: 44, height: 44 });
+  const finding = auditFindings({ controlAspects: [{ ...SWITCH_SAMPLE, width: 44, height: 44 }] }, "control-aspect").at(0) ?? null;
   expect(finding?.value).toContain("1.00");
   expect(finding?.message).toContain("silhouette floor");
 });
@@ -971,13 +974,13 @@ auditRuleTest(
     // (1) A per-element COPY rule must not fold. all-caps-body judges THIS node's own text, and two
     // renders of one component can legitimately differ on it.
     const longCaps = { ...TEXT_STYLE_BASE, ...identity, directTextLen: 60, textTransform: "uppercase" };
-    const caps = collectFindings({
+    const caps = collectAudit({
       ...EMPTY_SAMPLES,
       textStyles: [
         { ...longCaps, selector: "p:nth-of-type(1)" },
         { ...longCaps, selector: "p:nth-of-type(2)" },
       ],
-    }).filter(({ rule }) => rule === "all-caps-body");
+    }).findings.filter(({ rule }) => rule === "all-caps-body");
     expect(caps).toHaveLength(2);
 
     // (2) A sample bundle with NO authored identity keeps the historic one-row-per-element contract.
@@ -985,7 +988,7 @@ auditRuleTest(
     // un-instrumented walker degrades to the old behaviour instead of collapsing unrelated elements.
     const small = { ...TEXT_STYLE_BASE, fontSizePx: 10.5, interactive: true };
     const legacy = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ ...small, selector: `button:nth-of-type(${String(n)}) > span` }));
-    expect(collectFindings({ ...EMPTY_SAMPLES, textStyles: legacy }).filter(({ rule }) => rule === "undersized-ui-text")).toHaveLength(8);
+    expect(collectAudit({ ...EMPTY_SAMPLES, textStyles: legacy }).findings.filter(({ rule }) => rule === "undersized-ui-text")).toHaveLength(8);
   },
 );
 
@@ -1746,7 +1749,7 @@ auditRuleTest(
   [{ rule: "caveat-outweighed", kind: "fires", reason: "an alert sentence outweighed in its block emits" }],
   "an alert sentence outweighed by a same-block sibling fires caveat-outweighed at P2",
   () => {
-    const findings = checkCaveatHierarchy([ALERT_CAVEAT, LOUD_HOSTNAME]);
+    const findings = auditFindings({ textStyles: [ALERT_CAVEAT, LOUD_HOSTNAME] }, "caveat-outweighed");
     expect(findings.map((f) => f.rule)).toEqual(["caveat-outweighed"]);
     expect(findings[0]?.severity).toBe("P2");
     expect(findings[0]?.selector, "the finding is filed against the whispering alert, not its partner").toBe("p[role=alert]:nth-of-type(1)");
@@ -1757,29 +1760,32 @@ auditRuleTest(
 );
 
 test("the anchor is the ALERT ROLE, not the gloss voice — the voice arm measured 21 findings on 18 surfaces", () => {
-  expect(checkCaveatHierarchy([{ ...ALERT_CAVEAT, alertContext: false }, LOUD_HOSTNAME])).toEqual([]);
+  expect(auditFindings({ textStyles: [{ ...ALERT_CAVEAT, alertContext: false }, LOUD_HOSTNAME] }, "caveat-outweighed")).toEqual([]);
 });
 
 test("a fragment is a qualifier, not a bounding claim — shape is length AND terminal punctuation", () => {
   const fragment = { ...ALERT_CAVEAT, directText: "since Tuesday", directTextLen: 13 };
-  expect(checkCaveatHierarchy([fragment, LOUD_HOSTNAME])).toEqual([]);
+  expect(auditFindings({ textStyles: [fragment, LOUD_HOSTNAME] }, "caveat-outweighed")).toEqual([]);
   const unpunctuated = { ...ALERT_CAVEAT, directText: "This plugin asks for two permissions nobody here recognises" };
-  expect(checkCaveatHierarchy([unpunctuated, LOUD_HOSTNAME])).toEqual([]);
+  expect(auditFindings({ textStyles: [unpunctuated, LOUD_HOSTNAME] }, "caveat-outweighed")).toEqual([]);
 });
 
 test("the comparison is bounded to ONE BLOCK — a louder node elsewhere on the page is not a partner", () => {
-  expect(checkCaveatHierarchy([ALERT_CAVEAT, { ...LOUD_HOSTNAME, blockPath: [40, 41, 42] }])).toEqual([]);
+  expect(auditFindings({ textStyles: [ALERT_CAVEAT, { ...LOUD_HOSTNAME, blockPath: [40, 41, 42] }] }, "caveat-outweighed")).toEqual([]);
   // Absent paths DECLINE rather than falling back to a page-wide comparison, which is the wall. The key
   // is OMITTED, not set to undefined — `exactOptionalPropertyTypes` treats those as different shapes, and
   // the absent one is what a pre-#652 sample set actually looks like.
   const { blockPath: _omitted, ...pathless } = ALERT_CAVEAT;
-  expect(checkCaveatHierarchy([pathless, LOUD_HOSTNAME])).toEqual([]);
+  expect(auditFindings({ textStyles: [pathless, LOUD_HOSTNAME] }, "caveat-outweighed")).toEqual([]);
 });
 
 test("a heading or a chrome-label voice is never the louder partner — naming a thing larger than its prose is ratified", () => {
-  expect(checkCaveatHierarchy([ALERT_CAVEAT, { ...LOUD_HOSTNAME, isHeading: true }])).toEqual([]);
+  expect(auditFindings({ textStyles: [ALERT_CAVEAT, { ...LOUD_HOSTNAME, isHeading: true }] }, "caveat-outweighed")).toEqual([]);
   for (const voice of ["label", "kicker", "interactiveKicker", "credit"]) {
-    expect(checkCaveatHierarchy([ALERT_CAVEAT, { ...LOUD_HOSTNAME, voice }]), `${voice} exists to name the thing beside it`).toEqual([]);
+    expect(
+      auditFindings({ textStyles: [ALERT_CAVEAT, { ...LOUD_HOSTNAME, voice }] }, "caveat-outweighed"),
+      `${voice} exists to name the thing beside it`,
+    ).toEqual([]);
   }
 });
 
@@ -1787,8 +1793,10 @@ auditRuleTest(
   [{ rule: "caveat-outweighed", kind: "silent", reason: "a partner within one ramp step stays clean" }],
   "a partner inside one ramp step is not an inversion — the floor is a real step, not a rounding difference",
   () => {
-    expect(checkCaveatHierarchy([ALERT_CAVEAT, { ...LOUD_HOSTNAME, fontSizePx: 11.5 }])).toEqual([]);
-    expect(checkCaveatHierarchy([ALERT_CAVEAT, { ...LOUD_HOSTNAME, fontSizePx: 13 }]).map((f) => f.rule)).toEqual(["caveat-outweighed"]);
+    expect(auditFindings({ textStyles: [ALERT_CAVEAT, { ...LOUD_HOSTNAME, fontSizePx: 11.5 }] }, "caveat-outweighed")).toEqual([]);
+    expect(auditFindings({ textStyles: [ALERT_CAVEAT, { ...LOUD_HOSTNAME, fontSizePx: 13 }] }, "caveat-outweighed").map((f) => f.rule)).toEqual([
+      "caveat-outweighed",
+    ]);
   },
 );
 
@@ -1824,11 +1832,11 @@ auditRuleTest(
   () => {
     // The live shape: three message rows of one <ol>, two reaching the button through `theme-scope` and one
     // through `message-content-column`.
-    const findings = checkDuplicateDoors([
+    const findings = checkDuplicateDoorPopulations([
       door("#a", "button<row<theme-scope<li", "list-1", "row-1"),
       door("#b", "button<row<content-column<li", "list-1", "row-2"),
       door("#c", "button<row<theme-scope<li", "list-1", "row-3"),
-    ]);
+    ]).findings;
 
     expect(findings, `one action cluster per row is per-datum repetition — got ${JSON.stringify(findings.map((f) => f.value))}`).toEqual([]);
   },
@@ -1838,25 +1846,25 @@ auditRuleTest(
   [{ rule: "duplicate-action-door", kind: "fires", reason: "duplicate actions in distinct homes emit" }],
   "#851: the fold is per LIST, not global — two homes in ONE row, and two doors outside any list, still fire",
   () => {
-    const insideOneRow = checkDuplicateDoors([
+    const insideOneRow = checkDuplicateDoorPopulations([
       door("#header", "button<name-row<theme-scope<li", "list-1", "row-1"),
       door("#footer", "button<footer-row<theme-scope<li", "list-1", "row-1"),
       // A second row repeating the same pair adds rows, never homes.
       door("#header-2", "button<name-row<content-column<li", "list-1", "row-2"),
       door("#footer-2", "button<footer-row<content-column<li", "list-1", "row-2"),
-    ]);
+    ]).findings;
     expect(
       insideOneRow.map((f) => f.value),
       "one action offered twice inside a single card is a real duplicate door",
     ).toEqual(['2x button "more message actions"']);
 
-    const twoLists = checkDuplicateDoors([door("#a", "button<row<li", "list-1", "row-1"), door("#b", "button<row<li", "list-2", "row-1")]);
+    const twoLists = checkDuplicateDoorPopulations([door("#a", "button<row<li", "list-1", "row-1"), door("#b", "button<row<li", "list-2", "row-1")]).findings;
     expect(
       twoLists.map((f) => f.value),
       "identity, not signature: two different lists that look alike are two homes",
     ).toEqual(['2x button "more message actions"']);
 
-    const free = checkDuplicateDoors([door("#topbar", "button<header"), door("#tray", "button<footer")]);
+    const free = checkDuplicateDoorPopulations([door("#topbar", "button<header"), door("#tray", "button<footer")]).findings;
     expect(
       free.map((f) => f.value),
       "a door outside any list is judged by its path exactly as before",
@@ -1865,7 +1873,9 @@ auditRuleTest(
 );
 
 test("duplicate-action-door stays observable and bounded above six distinct authored homes", () => {
-  const findings = checkDuplicateDoors(Array.from({ length: 7 }, (_unused, index) => door(`#door-${String(index)}`, `button<home-${String(index)}`)));
+  const findings = checkDuplicateDoorPopulations(
+    Array.from({ length: 7 }, (_unused, index) => door(`#door-${String(index)}`, `button<home-${String(index)}`)),
+  ).findings;
   expect(findings).toHaveLength(1);
   expect(findings[0]).toMatchObject({
     rule: "duplicate-action-door",
@@ -1898,27 +1908,6 @@ test("#1720: a THIRD door on an already-ruled pair still shows up in the denomin
 
   expect(findings, "the allowance covers the RULED pairing, not an unbounded population").toEqual([]);
   expect(accounting.excluded).toEqual({ ruledDual: 3 });
-});
-
-test("#1720: checkStaleDuplicateDoorAllowances is silent when the ruled pairing still offers two homes", () => {
-  const doors = [door("#a", "button<home-a"), door("#b", "button<home-b")];
-  const allowances = { "button|more message actions": { why: "test-only ruling" } };
-
-  expect(checkStaleDuplicateDoorAllowances(doors, allowances)).toEqual([]);
-});
-
-test("#1720: checkStaleDuplicateDoorAllowances FIRES when a ruled pairing no longer offers two homes (the pair was fixed, or renamed)", () => {
-  const oneHomeLeft = [door("#a", "button<home-a")];
-  const allowances = { "button|more message actions": { why: "test-only ruling" } };
-
-  const stale = checkStaleDuplicateDoorAllowances(oneHomeLeft, allowances);
-
-  expect(stale).toHaveLength(1);
-  expect(stale[0]).toContain("button|more message actions");
-  expect(stale[0]).toContain("test-only ruling");
-
-  const renamedAway: readonly ActionDoorInput[] = [];
-  expect(checkStaleDuplicateDoorAllowances(renamedAway, allowances)).toHaveLength(1);
 });
 
 // ── measured-spill pass-throughs (impeccable) ────────────────────────────────
@@ -2073,6 +2062,11 @@ const EMPTY_SAMPLES: RawSamples = {
   clippedOverflows: [],
   edgeFlushCards: [],
 };
+
+// One rule's findings from the production fan-out over a bundle that carries only the given samples.
+function auditFindings(samples: Partial<RawSamples>, rule: Finding["rule"]): readonly Finding[] {
+  return collectAudit({ ...EMPTY_SAMPLES, ...samples }).findings.filter((finding) => finding.rule === rule);
+}
 
 test.each([
   ["under-settled", { candidates: 1, judged: 0, withheld: {}, excluded: {} }],
@@ -2296,7 +2290,7 @@ test("type-floor populations collapse repeated authored instances without mergin
 });
 
 test("collectFindings fans a raw-sample bundle out to exactly the findings each sample warrants", () => {
-  const findings = collectFindings({
+  const findings = collectAudit({
     ...EMPTY_SAMPLES,
     texts: [
       { selector: ".ok", color: BLACK, backdrop: FLAT_WHITE, fontSizePx: 14, fontWeight: 400 },
@@ -2327,26 +2321,26 @@ test("collectFindings fans a raw-sample bundle out to exactly the findings each 
         altText: null,
       },
     ],
-  });
+  }).findings;
   const rules = findings.map((f) => f.rule).sort((a, b) => a.localeCompare(b));
   expect(rules).toEqual(["aria-name", "contrast", "control-aspect", "tap-target"]);
 });
 
 test("collectFindings fans the impeccable-adapted sample families out too, origin-tagged", () => {
-  const findings = collectFindings({
+  const findings = collectAudit({
     ...EMPTY_SAMPLES,
     textStyles: [{ ...TEXT_STYLE_BASE, fontSizePx: 9 }],
     brokenImages: [{ selector: "img.dead", reason: "failed-load" }],
     overflows: [{ selector: ".cell", spillPx: 30, mode: "block" }],
     fontCensus: { faces: [{ name: "comic sans ms", available: true }], probeUsable: true, sizes: [] },
-  });
+  }).findings;
   const rules = findings.map((f) => f.rule).sort((a, b) => a.localeCompare(b));
   expect(rules).toEqual(["broken-image", "off-theme-font", "text-below-ramp", "text-overflow"]);
   expect(nonEmpty(findings).every((f) => f.origin === "impeccable")).toBe(true);
 });
 
 test("collectFindings on an all-clean bundle (incl. a present main landmark) returns nothing", () => {
-  expect(collectFindings(EMPTY_SAMPLES)).toEqual([]);
+  expect(collectAudit(EMPTY_SAMPLES).findings).toEqual([]);
 });
 
 test("family populations are the exact detector dispatches, including both decor detectors", () => {

@@ -5,9 +5,9 @@
 // `ReadonlyMap<number, Record<string, unknown>>` by packages/inference/src/backends/openai-compat/chat.ts and read as
 // `?.["cacheControl"]` in packages/inference/src/backends/openai-compat/body.ts. A second value widened into the same
 // `Record`, a same-named key read off an unrelated value, and a trace the depth cap stops credit nothing.
+
 import { expect, test } from "@orb/testkit/tooling";
-import { DEPTH_CAP } from "../../../tooling/src/unwired/engine/values.ts";
-import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
+import { DEPTH_CAP, MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphScan, labelsIn } from "./_planted.ts";
 
 const PLACE = `${GRAPH_SOURCE}/place.ts`;

@@ -22,7 +22,7 @@
 // - A template is asked for the names it selects only when its text reaches a sink that takes selector or CSS text
 //   (SELECTOR_MEMBERS, SELECTOR_PROPERTIES, a playwright-core `selector` parameter, a page script, a `.css` file write,
 //   CSS_READERS), never by how its text looks: a bracketed field path in a server error is no selector. One reach
-//   carries every route a value takes to a sink (`reachedValues`).
+//   carries every route a value takes to a sink (`ValueReach`), one graph shared by every sink.
 // - A read by name of a house attribute model (ATTRIBUTE_MODELS) is an attribute read: snap's DOM snapshot and
 //   ui-facts' parsed JSX element hold an element's attributes by name. The member's declaring file decides, so a
 //   look-alike record is no model. A `MutationObserver`'s `attributeFilter` list, and a name compared with a mutation
@@ -126,6 +126,7 @@ import type { LibraryNames } from "../../engine/library-names.ts";
 import { ATTRIBUTE_FILTER, DATASET, IN_PAGE, libraryNames, PLATFORM, PLAYWRIGHT, PLAYWRIGHT_CORE, RECORD_NAME } from "../../engine/library-names.ts";
 import type { FunctionLike, NativeWorld, PlatformMember } from "../../engine/native.ts";
 import { aliasTarget, isFunctionLike, nodeKey, platformMember, resolvedSymbol, returnsOf, sameNode } from "../../engine/native.ts";
+import { allOf } from "../../engine/resolve.ts";
 import { BARE_VARIANT_READ, DATA, NOT_SOURCE, SELECTOR_READ, SHEETS, VARIANT_READ } from "../../engine/selectors.ts";
 import type { BuildHooks } from "../../engine/session.ts";
 import { literalValues, productReader, testSource } from "../../engine/state.ts";
@@ -236,6 +237,8 @@ export interface DomReport {
     readonly followed: number;
     /** The (node, position) answers the follow computed; its memo bounds them by the program, not by the routes. */
     readonly steps: number;
+    /** The values the sink reach stepped from: one graph for every sink, so bounded by the program, not by the sinks. */
+    readonly reached: number;
     readonly dependencyFiles: number;
   };
   /** Under a profiled run: what the held-name asks cost. */
@@ -475,6 +478,7 @@ class Hooks {
   readonly #whole: { readonly node: StringLiteral | NoSubstitutionTemplateLiteral; readonly at: string; readonly world: World }[] = [];
 
   readonly #held: HeldTexts;
+  readonly #reach: ValueReach;
   readonly #run: WalkRun;
 
   constructor(world: NativeWorld, run: WalkRun) {
@@ -482,6 +486,9 @@ class Hooks {
     this.#run = run;
     this.#names = libraryNames(world);
     this.#held = new HeldTexts(world, { warn: (line): void => run.warned(line), order: run.askOrder });
+    this.#reach = new ValueReach(world);
+    world.gauges.set(REACH_GAUGES.levels, () => this.#reach.progress.levels);
+    world.gauges.set(REACH_GAUGES.values, () => this.#reach.progress.values);
     run.noted("held most at", () => this.#held.mostAt);
     run.noted("held bounded at", () => this.#held.boundedAt.join(",") || "none");
   }
@@ -492,6 +499,10 @@ class Hooks {
 
   get steps(): number {
     return this.#held.steps;
+  }
+
+  get reached(): number {
+    return this.#reach.progress.values;
   }
 
   get bounded(): readonly string[] {
@@ -953,11 +964,9 @@ class Hooks {
         return parameter === null ? [] : [{ node: params, path: [parameter], world: reader }];
       }),
     ];
-    const byWorld = Map.groupBy(scripts, (script) => script.world);
-    const worlds = [...byWorld.keys()];
-    const reached = world.batch(worlds.map((reader) => reachedValues(world, byWorld.get(reader) ?? [])));
-    for (const [at, reader] of worlds.entries()) {
-      for (const template of reached[at]?.templates ?? []) {
+    world.batch([this.#reach.grow(scripts)]);
+    for (const [reader, from] of Map.groupBy(scripts, (script) => script.world)) {
+      for (const template of this.#reach.values(from).templates) {
         this.#selectorTemplate(template, reader);
         for (const { expression } of template.templateSpans) {
           this.#scriptNames.push({ node: unstringified(expression), world: reader });
@@ -969,19 +978,26 @@ class Hooks {
   // Each template whose text reaches a selector or CSS sink, asked for the names it selects by the sink's world.
   #selectorSinks(): void {
     const world = this.#world;
-    const handed = world.batch(this.#sinkCandidates.map(({ node }) => (isCallExpression(node) ? sinkArguments(world, node) : assignedSink(world, node))));
-    const byWorld = Map.groupBy(
-      this.#sinkCandidates.flatMap(({ world: reader }, at) => (handed[at] ?? []).map((argument) => ({ ...argument, world: reader }))),
-      ({ world: reader, keys }) => `${reader}|${String(keys)}`,
-    );
-    const groups = [...byWorld.values()].flatMap((group) => (group[0] === undefined ? [] : [{ world: group[0].world, keys: group[0].keys, from: group }]));
-    const reached = world.batch(groups.map(({ from }) => reachedValues(world, from)));
-    for (const [at, { world: reader, keys }] of groups.entries()) {
-      for (const template of keys ? [] : (reached[at]?.templates ?? [])) {
-        this.#selectorTemplate(template, reader);
+    const found = world.batch(this.#sinkCandidates.map(({ node }) => (isCallExpression(node) ? sinkArguments(world, node) : assignedSink(world, node))));
+    const offered = this.#sinkCandidates.flatMap(({ world: reader }, at) => (found[at] ?? []).map((argument) => ({ ...argument, world: reader })));
+    // a file write is a sink only once its path reaches a `.css` name
+    const paths = offered.flatMap(({ cssPath }) => (cssPath === undefined ? [] : [cssPath]));
+    world.batch([this.#reach.grow(paths)]);
+    const toCss = this.#reach.reaching(paths, (text) => text.endsWith(CSS_FILE));
+    const cssPaths = new Set(paths.filter((_, at) => toCss[at] === true));
+    const handed = offered.filter(({ cssPath }) => cssPath === undefined || cssPaths.has(cssPath));
+    world.batch([this.#reach.grow(handed)]);
+    for (const from of Map.groupBy(handed, ({ world: reader, keys }) => `${reader}|${String(keys)}`).values()) {
+      const [first] = from;
+      if (first === undefined) {
+        continue;
       }
-      for (const object of keys ? (reached[at]?.objects ?? []) : []) {
-        this.#handedNames(object, reader);
+      const reached = this.#reach.values(from);
+      for (const template of first.keys ? [] : reached.templates) {
+        this.#selectorTemplate(template, first.world);
+      }
+      for (const object of first.keys ? reached.objects : []) {
+        this.#handedNames(object, first.world);
       }
     }
   }
@@ -1269,36 +1285,140 @@ interface Reached {
   readonly path: readonly string[];
 }
 
-// The templates whose text the values `from` can take hold. One rule carries every route: a value is what its syntax
-// builds it from (branches, operands, elements, spreads, a tagged template), what its name's declarations hold (an
-// initializer, a field, a getter's returns, a parameter's default and what each caller hands it, every later assignment
-// and every argument a method call on it takes), and a call's returns, or for a library method with no body its
-// receiver and arguments. A member read is its declaration's value and its object's value at that member, so a
+// The templates whose text the values a sink is handed can take hold. One rule carries every route: a value is what its
+// syntax builds it from (branches, operands, elements, spreads, a tagged template), what its name's declarations hold
+// (an initializer, a field, a getter's returns, a parameter's default and what each caller hands it, every later
+// assignment and every argument a method call on it takes), and a call's returns, or for a library method with no body
+// its receiver and arguments. A member read is its declaration's value and its object's value at that member, so a
 // parameter's `job.script` reads back to the caller's `{ script }`, shorthand included. A function holds no text.
-function* reachedValues(world: NativeWorld, from: readonly Reached[]): APIRequestGenerator<ReachedValues> {
-  const seen = new Set<string>();
-  const paths = new Map<string, number>();
-  const templates: TemplateExpression[] = [];
-  const literals: string[] = [];
-  const objects: ObjectLiteralExpression[] = [];
-  const queue: Reached[] = [...from];
-  for (let reached = queue.pop(); reached !== undefined; reached = queue.pop()) {
-    const at = nodeKey(reached.node);
-    const held = paths.get(at) ?? 0;
-    // past its budget a node is reached whole, which holds every member: more templates asked, never one lost
-    const next = held >= PATHS_PER_NODE ? { node: reached.node, path: [] } : reached;
-    const key = `${at}|${next.path.join(".")}`;
-    if (seen.has(key) || next.path.length > REACH_PATH) {
-      continue;
-    }
-    seen.add(key);
-    paths.set(at, held + 1);
-    if (next.path.length === 0) {
-      collect(next.node, { templates, literals, objects });
-    }
-    queue.push(...builtFrom(next), ...(yield* heldBy(world, next)));
+//
+// One graph of these steps serves the whole scan: each value at each member path is stepped from once, a level of the
+// walk at a time across every sink, so a declaration many sinks reach asks for its references once. A sink's answer is
+// then read off the graph: what its values reach (ValueReach.values), or whether one reaches a literal a test passes
+// (ValueReach.reaching), with no further asks.
+class ValueReach {
+  readonly #world: NativeWorld;
+  // each value at a member path, by its key, and the keys it steps to
+  readonly #states = new Map<string, Reached>();
+  readonly #steps = new Map<string, readonly string[]>();
+  // how many member paths each node is held at, and where a value outside that budget went
+  readonly #paths = new Map<string, number>();
+  readonly #keys = new Map<string, string | null>();
+  #levels = 0;
+
+  constructor(world: NativeWorld) {
+    this.#world = world;
   }
-  return { templates, literals, objects };
+
+  /** How many levels the walk has stepped, and how many values it has stepped from. */
+  get progress(): { readonly levels: number; readonly values: number } {
+    return { levels: this.#levels, values: this.#steps.size };
+  }
+
+  /** Step from every value `from` reaches that no earlier walk stepped from, a level at a time. */
+  *grow(from: readonly Reached[]): APIRequestGenerator<void> {
+    let level = this.#admit(from);
+    while (level.length > 0) {
+      this.#levels += 1;
+      const held = yield* allOf(level.map((key) => heldBy(this.#world, this.#state(key))));
+      const next: string[] = [];
+      for (const [at, key] of level.entries()) {
+        const reached = this.#state(key);
+        const fresh: string[] = [];
+        const keys = [...builtFrom(reached), ...(held[at] ?? [])].flatMap((value) => {
+          const step = this.#keyOf(value, fresh);
+          return step === null ? [] : [step];
+        });
+        this.#steps.set(key, keys);
+        next.push(...fresh);
+      }
+      level = next;
+    }
+  }
+
+  /** The templates, strings and object literals the values `from` reach, once {@link ValueReach.grow} walked them. */
+  values(from: readonly Reached[]): ReachedValues {
+    const found = { templates: [] as TemplateExpression[], literals: [] as string[], objects: [] as ObjectLiteralExpression[] };
+    const seen = new Set<string>();
+    const queue = from.flatMap((reached) => this.#known(reached));
+    for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      const reached = this.#state(key);
+      if (reached.path.length === 0) {
+        collect(reached.node, found);
+      }
+      queue.push(...(this.#steps.get(key) ?? []));
+    }
+    return found;
+  }
+
+  /** Which of `from` reach a plain string `test` passes, once {@link ValueReach.grow} walked them: one walk back from
+   *  each such string over the whole graph. */
+  reaching(from: readonly Reached[], test: (text: string) => boolean): readonly boolean[] {
+    const back = new Map<string, string[]>();
+    for (const [key, steps] of this.#steps) {
+      for (const step of steps) {
+        back.getOrInsertComputed(step, () => []).push(key);
+      }
+    }
+    const marked = new Set<string>();
+    const queue = [...this.#states].flatMap(([key, { node, path }]) =>
+      path.length === 0 && (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) && test(node.text) ? [key] : [],
+    );
+    for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
+      if (!marked.has(key)) {
+        marked.add(key);
+        queue.push(...(back.get(key) ?? []));
+      }
+    }
+    return from.map((reached) => this.#known(reached).some((key) => marked.has(key)));
+  }
+
+  #state(key: string): Reached {
+    const reached = this.#states.get(key);
+    if (reached === undefined) {
+      throw new Error(`the value reach has no value under ${key}`);
+    }
+    return reached;
+  }
+
+  #admit(from: readonly Reached[]): string[] {
+    const fresh: string[] = [];
+    for (const reached of from) {
+      this.#keyOf(reached, fresh);
+    }
+    return fresh;
+  }
+
+  // The key a value was walked under, if it was.
+  #known(reached: Reached): readonly string[] {
+    const key = this.#keys.get(`${nodeKey(reached.node)}|${reached.path.join(".")}`);
+    return key === undefined || key === null ? [] : [key];
+  }
+
+  // The key a value is walked under, adding it to `fresh` when it is new; null past the deepest path. Past its budget a
+  // node is reached whole, which holds every member: more templates asked, never one lost.
+  #keyOf(reached: Reached, fresh: string[]): string | null {
+    const at = nodeKey(reached.node);
+    const asked = `${at}|${reached.path.join(".")}`;
+    const known = this.#keys.get(asked);
+    if (known !== undefined) {
+      return known;
+    }
+    const held = this.#paths.get(at) ?? 0;
+    const next = held >= PATHS_PER_NODE ? { node: reached.node, path: [] } : reached;
+    const key = next.path.length > REACH_PATH ? null : `${at}|${next.path.join(".")}`;
+    this.#keys.set(asked, key);
+    if (key !== null && !this.#states.has(key)) {
+      this.#states.set(key, next);
+      this.#paths.set(at, held + 1);
+      fresh.push(key);
+    }
+    return key;
+  }
 }
 
 // A value the reach found whole: a template, a plain string or an object literal.
@@ -1322,6 +1442,8 @@ const REACH_PATH = 4;
 // The most member paths the reach carries one node at. Routes through a shared helper's call sites in turn spell paths
 // in every order of the members they step through, a number exponential in the path's length.
 const PATHS_PER_NODE = 64;
+// The heartbeat's view of the reach: the levels it has stepped and the values it has stepped from.
+const REACH_GAUGES = { levels: "dom reach levels", values: "dom reach values" } as const;
 
 // What the reach found: the templates, and the plain strings, a value's text is built from.
 interface ReachedValues {
@@ -1341,11 +1463,11 @@ function* sinkArguments(world: NativeWorld, call: CallExpression): APIRequestGen
   const callee = call.expression;
   const symbol = yield* resolvedSymbol(world, isPropertyAccessExpression(callee) ? callee.name : callee);
   const member = yield* platformMember(world, symbol);
-  return member === null ? yield* declaredSinks(world, symbol, call) : yield* platformSinks(world, member, call);
+  return member === null ? yield* declaredSinks(world, symbol, call) : platformSinks(member, call);
 }
 
 // The arguments a call of a platform member hands a sink: a DOM member's selector or CSS, or a `.css` file's content.
-function* platformSinks(world: NativeWorld, member: PlatformMember, call: CallExpression): APIRequestGenerator<readonly SinkArgument[]> {
+function platformSinks(member: PlatformMember, call: CallExpression): readonly SinkArgument[] {
   const key = `${member.container ?? member.module ?? ""}.${member.name}`;
   const index = SELECTOR_MEMBERS.get(key);
   if (index !== undefined) {
@@ -1355,8 +1477,7 @@ function* platformSinks(world: NativeWorld, member: PlatformMember, call: CallEx
   if (!FILE_WRITES.has(key) || path === undefined || content === undefined) {
     return [];
   }
-  const { literals } = yield* reachedValues(world, [{ node: path, path: [] }]);
-  return literals.some((text) => text.endsWith(CSS_FILE)) ? texts([content]) : [];
+  return [{ node: content, path: [], keys: false, cssPath: { node: path, path: [] } }];
 }
 
 // The arguments a call of a library or house function hands a sink: a playwright-core selector parameter, or a house
@@ -1399,6 +1520,8 @@ function readerSinks(reader: (typeof CSS_READERS)[number] | undefined, call: Cal
 // A value a sink reads, at a member of it: its text, or with `keys` the names of the object it is.
 interface SinkArgument extends Reached {
   readonly keys: boolean;
+  /** A file write's path: the write is a sink only when the path reaches a `.css` name. */
+  readonly cssPath?: Reached;
 }
 
 const texts = (nodes: readonly Expression[]): readonly SinkArgument[] => nodes.map((node) => ({ node, path: [], keys: false }));
@@ -2003,6 +2126,7 @@ function judge(root: string, selectors: Selectors, hooks: Hooks, read: { readonl
       readNames: hooks.reads.size,
       followed: hooks.followed,
       steps: hooks.steps,
+      reached: hooks.reached,
       dependencyFiles: dependency.files,
     },
     held: hooks.measures,

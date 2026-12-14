@@ -10,14 +10,8 @@ import { nonEmpty } from "@orb/testkit/iso";
 import type { PureAuditRuleProof } from "@orb/testkit/node";
 import { expect, test } from "@orb/testkit/tooling";
 import { describe } from "vitest";
-import type { ImageDistortionInput } from "../../../../tooling/src/ui-audit/contract/samples.ts";
-import type { BuriedRasterInput } from "../../../../tooling/src/ui-audit/contract/samples-media.ts";
-import {
-  checkBuriedRaster,
-  checkBuriedRasterPopulations,
-  checkImageDistortion,
-  classifyImageDistortion,
-} from "../../../../tooling/src/ui-audit/lib/checks-media.ts";
+import type { BuriedRasterInput, ImageDistortionInput } from "../../../../tooling/src/ui-audit/index.ts";
+import { checkBuriedRaster, checkBuriedRasterPopulations, checkImageDistortion, classifyImageDistortion } from "../../../../tooling/src/ui-audit/index.ts";
 
 function raster(over: Partial<BuriedRasterInput> = {}): BuriedRasterInput {
   const base: BuriedRasterInput = {

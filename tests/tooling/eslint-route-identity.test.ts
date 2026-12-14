@@ -141,6 +141,14 @@ test.for([
     'export function f(): number {\n  switch (row.api) {\n    case "responses":\n      return 1;\n    default:\n      return 0;\n  }\n}',
   ],
   [
+    "a switch on the api whose default checks `never` only on another axis",
+    'export function f(): number {\n  switch (row.api) {\n    case "responses":\n      return 1;\n    default:\n      switch (row.wire) {\n        case "google-generative-ai":\n        case "openai-compat":\n        case "anthropic-messages":\n        case "agent-sdk":\n        case "local-light":\n          return 2;\n        default:\n          return assertNever(row.wire, "f");\n      }\n  }\n}',
+  ],
+  [
+    "a switch on the api whose default checks `never` on another value",
+    'declare const nothing: never;\nexport function f(): number {\n  switch (row.api) {\n    case "responses":\n      return 1;\n    default:\n      nothing satisfies never;\n      return 0;\n  }\n}',
+  ],
+  [
     "a switch on a native chat protocol with no default",
     'export function f(): number {\n  switch (server.nativeChat) {\n    case "ollama":\n      return 1;\n    case "none":\n      return 0;\n  }\n}',
   ],
@@ -293,6 +301,32 @@ test("a server file the allowance table names may branch on its one axis there, 
   expect(await findings(seed, 'export const f = (): boolean => route.wire === "agent-sdk";')).toBe(1);
   // Positive control: the same provider branch in a file the table does not name.
   expect(await findings(SERVER, 'export const f = (): boolean => route.provider === "openrouter";')).toBe(1);
+});
+
+test.for<readonly [string, Linter.RuleEntry]>([
+  ["no options", "error"],
+  ["an options object without a scope", ["error", {}]],
+])("a mount with %s is a config error, never a silent planner scope", async ([, entry]) => {
+  const fileName = join(ROOT, ROLES);
+  const source = `${DECLARATIONS}\n${TOTAL_SWITCH}\n`;
+  const config = await resolvedConfig(eslint, fileName);
+  const verify = (rule: Linter.RuleEntry): Linter.LintMessage[] =>
+    new Linter({ cwd: ROOT }).verify(
+      source,
+      {
+        files: ["**/*.ts"],
+        plugins: config.plugins,
+        languageOptions: {
+          parser: tseslint.parser,
+          parserOptions: { project: false, projectService: false, programs: [programForSource(ROOT, TSCONFIG, fileName, source)] },
+        },
+        rules: { [RULE]: rule },
+      },
+      { filename: fileName },
+    );
+  // Positive control: the same mount with its scope lints the file.
+  expect(verify(["error", { scope: "inference" }])).toEqual([]);
+  expect(() => verify(entry)).toThrow(/no-route-identity-branch/u);
 });
 
 test("the rule is on for every inference, inference-contracts and server file, and off outside them", async () => {

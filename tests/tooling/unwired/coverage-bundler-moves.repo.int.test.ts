@@ -1,6 +1,7 @@
 // What the client build moves or adds around source code, built through packages/client/vite.config.ts itself: a
 // conditional whose test the bundler inlines starts on another line yet lands on its source branch, and the arrows the
 // build wraps around `import()` calls are no source function, so no hit on one is left unmatched.
+
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,9 +12,8 @@ import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { transformWithOxc } from "vite";
 import { z } from "zod";
 import { COVERAGE_DIR_ENV, COVERAGE_LAYOUT, flattenHits, sourceFileName } from "../../../tooling/src/floor/testing/coverage-collection.ts";
-import { convertBrowserRun, istanbulOf } from "../../../tooling/src/unwired/coverage/convert.ts";
-import type { IstanbulMap } from "../../../tooling/src/unwired/coverage/merge.ts";
-import { mergeCoverage } from "../../../tooling/src/unwired/coverage/merge.ts";
+import type { IstanbulMap } from "../../../tooling/src/unwired/index.ts";
+import { convertBrowserRun, istanbulOf, mergeCoverage } from "../../../tooling/src/unwired/index.ts";
 
 const CHUNK = "main.js";
 const URL_OF_CHUNK = "http://127.0.0.1/assets/main.js";

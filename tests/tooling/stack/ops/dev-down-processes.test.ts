@@ -1,10 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ENV_NO_FILE_KEY } from "@orb/kit/env-file";
-import type { LeaderRecord, StackContext } from "../../../../tooling/src/stack/contract/types.ts";
-import { leaderRecordPath, writeLeaderRecord } from "../../../../tooling/src/stack/lib/leader-record.ts";
-import { stackContext } from "../../../../tooling/src/stack/lib/stack-plan.ts";
-import { doDevDown } from "../../../../tooling/src/stack/ops/dev-down.ts";
+import type { LeaderRecord, StackContext } from "../../../../tooling/src/stack/index.ts";
+import { doDevDown, leaderRecordPath, stackContext, writeLeaderRecord } from "../../../../tooling/src/stack/index.ts";
 import { expect, test } from "../../_windows-processes.ts";
 
 function record(ctx: StackContext, pid: number, leafPid: number): LeaderRecord {

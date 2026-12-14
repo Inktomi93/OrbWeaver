@@ -67,7 +67,7 @@ packages/
   default-content/   @orb/default-content   shipped default content                        → deps: kit
   showcase-plugins/  @orb/showcase-plugins  the shipped example plugins                    → deps: contracts (kit allowed, D160); plugin-sdk(devDep — author types)
   plugin-sdk/        @orb/plugin-sdk        plugin author declaration files                → deps: none
-  plugin-toolchain/  @orb/plugin-toolchain  author-time plugin build                       → deps: none; TypeScript is its runtime dependency
+  plugin-toolchain/  @orb/plugin-toolchain  author-time plugin build                       → deps: contracts (D266); TypeScript is its runtime dependency
   workbench/         @orb/workbench         the buddy's sandboxed build runtime (server-only) → deps: kit, contracts, plugin-toolchain
   ui/                @orb/ui                sealed domain-agnostic primitives (D54)        → deps: kit; react/react-dom are PEERS; the primitive libs (Base UI, cmdk, ECharts…) sealed inside
   client/            @orb/client            UI                                             → deps: kit, contracts, ui, server(devDep — type-only)
@@ -87,9 +87,24 @@ packages/
 | `default-content`, `showcase-plugins` | Shipped content and example plugins. | Product logic. |
 | `plugin-sdk`, `plugin-toolchain`, `workbench` | Plugin author types, the author-time build, and the buddy's sandboxed build runtime. | Product logic. |
 
-The line for `contracts` is drawn by consumer, not by form: a function stays only when two or more packages must compute it identically. The census that holds the line is not yet built (`docs/work/5176-a-census-holds-the-contracts-line-a-function.md`).
+The line for `contracts` is drawn by consumer, not by form: a shape stays only when two different packages read it, and a function stays only when two or more packages must compute it identically. Two server domains are one package, so a type only they share lives in the server `ports/` tier (§3, D367). The census that holds the line is not yet built (`docs/work/5176-a-census-holds-the-contracts-line-a-function.md`).
 
-**Inside `contracts`, modules form an ordered cake** (owner ruling): `identity`, then `inference`, then `preset`, then `chat`, then the feature modules, then the aggregators. Every import points down. Not yet built: `docs/work/5170-contracts-modules-form-an-ordered-cake-identity-inference.md`.
+**Inside `contracts`, modules form an ordered cake** (owner ruling). Lowest first:
+
+1. The primitives: `identity`, `rpc`, `prose-slot`, `versioned-config`, `card-face`, `theme`, `tag`, `uploads`, `word-lists`, `events`, `extraction`, `assets`, `session`, `diagnostics`, `tool-use`.
+2. `inference`, `providers`, `credentials`, `role-clients`.
+3. `preset`.
+4. `chat`.
+5. The feature modules, such as `character`, `persona`, `rpg`, `search`, `regex`, `world-info`.
+6. The aggregators: `settings`, `settings-catalog`, `workloads`, `prose`, `refusal`, `stream`, `portability`, `import`, `stats`, `debug`, `user-bus`, `index.ts`.
+
+Every import points down. `chat` reads no feature module: a type both need lives in the feature module, or in `chat`'s own port types. Not yet built: `docs/work/5170-contracts-modules-form-an-ordered-cake-identity-inference.md`.
+
+**Inside `db`, the order is** `custom-types`, then `schema`, then the `client/driver` handle, then `query`, then the rest of `client`, then `tenancy`, then `index.ts` and `migrations`. A schema file reads only `custom-types`. Not yet built: `docs/work/5171-db-schema-imports-no-query-helper.md`.
+
+**The published plugin surface is read outside the tree.** Plugin authors compile and call against the `plugin-sdk` declarations, `packages/contracts/src/plugin/`, and the host functions its guest-call tables name. A member of that surface is live with no in-tree reader, and no check or cleanup treats it as unused. Not yet built: `docs/work/5501-the-published-plugin-surface-is-one-shared-fact.md`.
+
+**Every level holds its order with no folder cycle.** Each order above and in §3 and §4 has one table in `tooling/src/floor/shared-facts/`, and dependency-cruiser generates its rules from that table. A move lands with the rule that holds it, on at zero. Not yet built: `docs/work/5489-package-tier-and-module-layout-facts-live-in.md`, `docs/work/5165-folder-import-cycles-fail-dependency-cruiser-in-each.md`.
 
 `workspace:*` makes cross-package refs explicit; a package importing an undeclared package fails to
 resolve. (Package scope name **DECIDED: `@orb/*`** — scoped, native via pnpm, no alias tooling.
@@ -158,6 +173,8 @@ packages/server/src/
 └── primitives/       server-only PURE primitives (zero I/O, zero domain, no state, no env)
 ```
 
+**Inside `entry/`, the order is** `auth` and the flag and gate files, then `contract`, then `import`, then `http`, then `app.ts`, then `boot`, then `compose`, then `lifecycle.ts` and `reset-owner-password.ts`, then `index.ts`. A driver or registrar never imports `compose/`.
+
 ---
 
 ## 4. The per-feature template — the legibility engine
@@ -212,6 +229,8 @@ cross-feature op in its `contract`; the runtime op is wired at the composition r
 **`service.ts` is the only composition root.** Only `service.ts` calls the domain's `context.ts` builders and its `createXService`. An op wired outside the service, such as a tool definition, is exported from `service.ts` and built from its one context. Verbs, tools and loaders receive the context or an injected service. Not yet built: `docs/work/5174-a-domain-composes-only-in-service-ts-and.md`.
 
 **`contract/` states its own types.** It imports types from lower layers and from other domains' doors, never from its own domain's implementation. Write an explicit interface, never `ReturnType<typeof …>` of an implementation.
+
+**Inside a domain, slots import down only.** Lowest first: `codec/` and `contract/`, then `substrate/`, then `persistence/`, then the named subsystems and root singletons, then `verbs/`, then `service.ts` and `context.ts` and the contribution files, then `index.ts`. A domain constant that lower slots read lives in `contract/`, not at the domain root. Not yet built: `docs/work/5174-a-domain-composes-only-in-service-ts-and.md`.
 
 **Domains depend one way.** Each server domain sits in a tier, lowest first: base, entities, rooms, features, room turns, host and aggregators (`docs/plans/package-and-domain-layering/design.md` holds the ruled table). These edges between domains are lawful:
 

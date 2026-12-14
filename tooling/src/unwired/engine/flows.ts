@@ -128,6 +128,7 @@ import {
   constituents,
   declarationKeys,
   eachDescendant,
+  Flight,
   hasFlag,
   isFunctionLike,
   platformMember,
@@ -221,13 +222,137 @@ const SUBTERM_STEPS: ReadonlySet<StepKind> = new Set<StepKind>(["root", "argumen
 interface Step extends TypePair {
   readonly at: { readonly kind: StepKind; readonly name: string };
   readonly holder?: readonly DeclKey[];
+  /** The alias pairs entered on the way down, `slot alias>value alias`. */
+  readonly aliases?: ReadonlySet<string>;
 }
 
 const ROOT_STEP: Step["at"] = { kind: "root", name: "" };
+const NO_ALIASES: ReadonlySet<string> = new Set();
+
+// The link's gauges. Every file's link runs in one batch, so levels, open, fresh and repeat sum over all of them; deepest,
+// fresh most and repeat most are the largest one file's link reached. A link that does not converge shows a deepest that
+// keeps growing; many files re-walking shared pairs show fresh and repeat growing while deepest stays small.
+const LINK_GAUGE_KEYS = [
+  "levels",
+  "deepest",
+  "open",
+  "widest",
+  "fresh",
+  "freshMost",
+  "repeat",
+  "repeatMost",
+  "operandWalks",
+  "operandSteps",
+  "operandWidest",
+  "reentries",
+  "memberMatches",
+] as const;
+type LinkGauge = (typeof LINK_GAUGE_KEYS)[number];
+
+/** The flow link's heartbeat gauges, by the name each shows under. */
+export const LINK_GAUGES: Readonly<Record<LinkGauge, string>> = {
+  levels: "link levels",
+  deepest: "link deepest",
+  open: "link open",
+  widest: "link widest",
+  fresh: "link fresh",
+  freshMost: "link fresh most",
+  repeat: "link repeat",
+  repeatMost: "link repeat most",
+  operandWalks: "link operand walks",
+  operandSteps: "link operand steps",
+  operandWidest: "link operand widest",
+  reentries: "link alias reentries",
+  memberMatches: "link member matches",
+};
+
+// One slot and value pair's flow walk by its types alone (Flows.#operandWalkOf).
+interface OperandWalk {
+  readonly leaves: readonly { readonly pair: TypePair; readonly depth: number | undefined }[];
+  readonly pushed: readonly { readonly holder: readonly DeclKey[]; readonly slot: Type; readonly value: Type }[];
+}
+
+// One slot and value pair's members matched by their types alone (Flows.#memberMatchOf).
+interface MemberMatch {
+  // A string-indexed slot's entry pairs, and the declarations an open entry escapes with; null for any other slot.
+  readonly indexed: { readonly entries: readonly TypePair[]; readonly escaping: readonly DeclKey[] | null } | null;
+  readonly members: readonly MemberMatched[];
+}
+
+// One slot member: the value's member of its name, whether the two pair (a member is not paired with itself), the
+// declarations that flow between them, what a subtype writes where the value lacks it, and the member pair below.
+interface MemberMatched {
+  readonly member: NativeSymbol;
+  readonly value: NativeSymbol | undefined;
+  readonly paired: boolean;
+  readonly slotDecls: readonly DeclKey[];
+  readonly valueDecls: readonly DeclKey[];
+  readonly supplied: readonly DeclKey[];
+  readonly deeper: { readonly key: string; readonly pair: TypePair | null } | null;
+}
+
+// What a result shared across files is made once by, whichever file's walk asks first.
+function* sharedOf<T>(flights: Map<string, Flight<T>>, key: string, start: () => APIRequestGenerator<T>): APIRequestGenerator<T> {
+  return yield* flights.getOrInsertComputed(key, () => new Flight(start)).join();
+}
 const VALUE_ARM_STEP: Step["at"] = { kind: "arm", name: "value" };
 const SLOT_ARM_STEP: Step["at"] = { kind: "arm", name: "" };
 // How many of a traced walk's declarations its log line names.
 const TRACE_TOP = 10;
+
+// A type's alias instantiation by declarations: the alias's, then each argument's shape (argumentShape), or null for a
+// type no alias names. Two levels of a recursive alias match only when their arguments are made of the same declarations,
+// so an alias that swaps its arguments as it recurses (`Swap<A, B> = (Swap<B, A> | A)[]`) walks on to the level whose
+// pairs repeat, and a nesting one (`Nest<T> = (Nest<Box<T>> | T)[]`) stops once its argument is the same wrapper again.
+function* aliasOf(type: Type): APIRequestGenerator<string | null> {
+  const alias = yield* type.getAliasSymbol.gen();
+  if (alias === undefined) {
+    return null;
+  }
+  const shapes = yield* allOf((yield* type.getAliasTypeArguments.gen()).map((argument) => argumentShape(argument)));
+  return `${declarationKeys(alias).join(",")}<${shapes.join(";")}>`;
+}
+
+// A generic instantiation by declarations, as aliasOf keys an alias's: an alias instance, a reference to a generic
+// interface or class with its arguments' shapes, or a union or intersection of them; null for a type no generic
+// declaration instantiates, whose id names it across the walk.
+function* instanceShape(checker: Checker, type: Type): APIRequestGenerator<string | null> {
+  const alias = yield* aliasOf(type);
+  if (alias !== null) {
+    return alias;
+  }
+  if (type.isUnionType() || type.isIntersectionType()) {
+    const arms = yield* allOf((yield* type.getTypes.gen()).map((arm) => instanceShape(checker, arm)));
+    return arms.every((arm) => arm === null) ? null : `(${[...new Set(arms.map((arm) => arm ?? ""))].toSorted().join("|")})`;
+  }
+  const typeArguments = type.isTypeReference() ? yield* checker.getTypeArguments.gen(type) : [];
+  if (typeArguments.length === 0) {
+    return null;
+  }
+  const shapes = yield* allOf(typeArguments.map((argument) => argumentShape(argument)));
+  return `${yield* declarationOf(type)}<${shapes.join(";")}>`;
+}
+
+// The instances a walk is below once it enters `shape`, and whether `shape` is one it is already below.
+const withShape = (above: ReadonlySet<string>, shape: string | null | undefined): ReadonlySet<string> =>
+  shape === null || shape === undefined ? above : new Set([...above, shape]);
+const reenters = (above: ReadonlySet<string>, shape: string | null | undefined): boolean => shape !== null && shape !== undefined && above.has(shape);
+
+// An alias argument by the declarations it is made of: a union's or an intersection's arms each by theirs, sorted, so the
+// key ranges over the program's declarations and a recursion that keeps wrapping its argument repeats a key.
+function* argumentShape(type: Type): APIRequestGenerator<string> {
+  if (!(type.isUnionType() || type.isIntersectionType())) {
+    return yield* declarationOf(type);
+  }
+  const arms = yield* allOf((yield* type.getTypes.gen()).map((arm) => argumentShape(arm)));
+  return `(${[...new Set(arms)].toSorted().join("|")})`;
+}
+
+// A step's key on a walk's seen-set. A step into an argument, an element or an arm reaches a part of the type it came
+// from, so that descent ends with the type and is keyed by it; a step through a member or a signature can reach a new
+// instantiation every time, so it is keyed by the declarations it lands on.
+const stepKey = (a: Type, b: Type, declarations: string, at: Step["at"]): string =>
+  SUBTERM_STEPS.has(at.kind) ? `${String(a.id)}>${String(b.id)}` : `${declarations}@${at.kind} ${at.name}`;
 
 // A type's identity across its instantiations: the declarations of its alias, else of its symbol. A type with neither
 // (a union, an intersection, a primitive) is keyed by itself; its arms and members carry declarations of their own.
@@ -315,12 +440,6 @@ function resultUse(uses: readonly Identifier[]): ParseUse {
 
 /** How each validator call's site uses its answer ({@link ParseUse}). A safe parse's result binding is used where an
  *  identifier's symbol is the binding's, so a nested scope that reuses the name uses another value. */
-export function parseUses(state: GraphState, calls: readonly { readonly call: Node; readonly safe: boolean }[]): readonly ParseUse[] {
-  const [uses] = state.batch([parseUsesOf(state, calls)]);
-  return uses ?? [];
-}
-
-/** {@link parseUses} inside a request generator. */
 export function* parseUsesOf(state: GraphState, calls: readonly { readonly call: Node; readonly safe: boolean }[]): APIRequestGenerator<readonly ParseUse[]> {
   const { checker } = state.world;
   const keyOf = (symbol: NativeSymbol | undefined): string => (symbol === undefined ? "" : declarationKeys(symbol).join(","));
@@ -667,6 +786,8 @@ function siteMark(site: number, scope: LinkScope): string {
   }
   return scope.narrowSites.has(site) ? NARROWED_MARK : "";
 }
+// One file's claims in a per-file claim map, made on its first claim.
+const claimsOf = (claims: Map<string, Set<number>>, file: string): Set<number> => claims.getOrInsertComputed(file, () => new Set());
 const NO_TALLY = { add: (): void => undefined, counts: new Map<string, number>() } as const;
 
 export class Flows {
@@ -676,10 +797,14 @@ export class Flows {
   readonly #deep = new Map<string, readonly DeclKey[]>();
   // The pairs walked, each once per file that hands it on: every file records its own roles and sites for a pair, so
   // what a file's link records never depends on which file the walk met first. A repeat walk asks only what the answer
-  // memo already holds.
-  readonly #done = new Set<string>();
+  // memo already holds. Each file keeps its claims as ids of keys held once for every file (#claimIds): a member pair's
+  // key spells its declarations' paths, and a copy of it per file was most of the link's heap.
+  readonly #claimIds = new Map<string, number>();
+  readonly #done = new Map<string, Set<number>>();
   // The member pairs a walk went below, by their declarations: another instantiation of one pair adds no new member.
-  readonly #doneMembers = new Set<string>();
+  readonly #doneMembers = new Map<string, Set<number>>();
+  // The check facts the link recorded, by their first member.
+  readonly #checked = new Map<DeclKey, Set<DeclKey>>();
   readonly #walkTrace: { record: number } | null;
   #reach: ProviderReach | undefined;
   // The value types handed into each string-indexed slot type, by `file|type id`: a literal key read through that type in
@@ -703,6 +828,26 @@ export class Flows {
   readonly #crossings: CrossedMembers[] = [];
   readonly #doors: DoorCrossings;
   readonly #scope: ChaseScope;
+  // What the link has done so far, for the heartbeat: a link that does not end names the level and walk it is stuck in.
+  readonly #gauges: Record<LinkGauge, number> = {
+    levels: 0,
+    deepest: 0,
+    open: 0,
+    widest: 0,
+    fresh: 0,
+    freshMost: 0,
+    repeat: 0,
+    repeatMost: 0,
+    operandWalks: 0,
+    operandSteps: 0,
+    operandWidest: 0,
+    reentries: 0,
+    memberMatches: 0,
+  };
+  // The file-free halves of the link, each made once per key (sharedOf): every file that reaches a pair reads its walk and
+  // its member matches here and records their effects at its own site.
+  readonly #operandWalks = new Map<string, Flight<OperandWalk>>();
+  readonly #memberMatches = new Map<string, Flight<MemberMatch>>();
 
   constructor(state: GraphState, doors: DoorCrossings) {
     this.#state = state;
@@ -716,6 +861,9 @@ export class Flows {
     this.#variances = new Variances(state);
     this.#values = new ValueTracer(state);
     this.#walkTrace = tracing(state.session.options, "flow-walk") === undefined ? null : { record: 0 };
+    for (const key of LINK_GAUGE_KEYS) {
+      state.world.gauges.set(LINK_GAUGES[key], () => this.#gauges[key]);
+    }
   }
 
   /** Every file's hand-offs and flow sites, linked to a fixpoint of member pairs; a value a file's `held` answers true
@@ -918,8 +1066,23 @@ export class Flows {
 
   /** {@link Flows.linkFileOf} in a file's own scope. */
   *linkOf(pairs: readonly FlowPair[], scope: LinkScope): APIRequestGenerator<void> {
+    const gauges = this.#gauges;
+    const claims = { fresh: 0, repeat: 0 };
+    let depth = 0;
     for (let level: readonly FlowPair[] = pairs.map((pair) => ({ ...pair, whole: true })); level.length > 0; ) {
-      level = yield* this.#linkLevelOf(level, scope);
+      gauges.open += level.length;
+      gauges.widest = Math.max(gauges.widest, level.length);
+      const open = level.length;
+      try {
+        level = yield* this.#linkLevelOf(level, scope, claims);
+      } finally {
+        gauges.open -= open;
+      }
+      depth += 1;
+      gauges.levels += 1;
+      gauges.deepest = Math.max(gauges.deepest, depth);
+      gauges.freshMost = Math.max(gauges.freshMost, claims.fresh);
+      gauges.repeatMost = Math.max(gauges.repeatMost, claims.repeat);
     }
   }
 
@@ -949,16 +1112,30 @@ export class Flows {
     if (known !== undefined) {
       return known;
     }
+    const { checker } = this.#state.world;
     const found = new Set<DeclKey>();
     const seen = new Set<number>([start.id]);
-    let level: readonly Type[] = [start];
+    // each type carries the generic instantiations above it on its path (instanceShape): a recursive generic holds a
+    // larger instance of itself at every level (`Node<T> { next: Node<Box<T>> }`), so no type id repeats, and the path
+    // stops where an instance is made of the same declarations as one above it, as the flow walk's alias stop does
+    let level: readonly { readonly type: Type; readonly above: ReadonlySet<string> }[] = [{ type: start, above: NO_ALIASES }];
     while (level.length > 0) {
-      const next: Type[] = [];
-      for (const type of (yield* this.#deepLevelOf(level, reach, found)).filter((candidate) => !(isPrimitive(candidate) || seen.has(candidate.id)))) {
-        seen.add(type.id);
-        const cached = this.#deep.get(deepKey(type, reach));
+      const shapes = yield* allOf(level.map(({ type }) => instanceShape(checker, type)));
+      const reached = yield* allOf(level.map(({ type }) => this.#deepLevelOf([type], reach, found)));
+      const candidates = level.flatMap(({ above }, at) => {
+        const below = withShape(above, shapes[at]);
+        return (reached[at] ?? []).filter((type) => !(isPrimitive(type) || seen.has(type.id))).map((type) => ({ type, above: below }));
+      });
+      const own = yield* allOf(candidates.map(({ type }) => instanceShape(checker, type)));
+      const next: { readonly type: Type; readonly above: ReadonlySet<string> }[] = [];
+      for (const [at, candidate] of candidates.entries()) {
+        if (seen.has(candidate.type.id) || reenters(candidate.above, own[at])) {
+          continue;
+        }
+        seen.add(candidate.type.id);
+        const cached = this.#deep.get(deepKey(candidate.type, reach));
         if (cached === undefined) {
-          next.push(type);
+          next.push(candidate);
         }
         for (const decl of cached ?? []) {
           found.add(decl);
@@ -1833,19 +2010,35 @@ export class Flows {
   // A flow carries the value itself: through a promise to what it resolves to, through a list to its elements, and a
   // function value filling a function-typed slot pairs each parameter backwards (what a caller writes into the slot's
   // parameter is what the implementation's parameter reads) and the return forwards.
-  // The walk is a worklist that ends on its seen-set, keyed by the declarations of the slot and the value and the step
-  // that reached them, never by type: a recursive generic instantiates a new type at every level (`Deep<Box<T>>`), so a
-  // type key never repeats, while its declarations do.
+  // The walk is a worklist that ends on its seen-set (stepKey) and at a recursive alias's re-entry (#aliasesBelow): a
+  // recursive generic instantiates a new type at every level (`Deep<Box<T>>`), so a type key never repeats, while its
+  // declarations do.
+  // The walk reads types alone, so it runs once per slot, value, holder and whether it tracks the site's own value, and
+  // each file places its leaves at its own site.
   *#operands({ slot, value, site, whole, holder, path }: FlowPair, file: string): APIRequestGenerator<readonly FlowPair[]> {
-    const { checker } = this.#state.world;
     // a step that keeps the value (an arm of the slot or of the value) leaves it the site's own, and a list element step
     // reaches its elements, one list deeper; any other step reaches a part of it
     // a part a member path names stays that part through the same steps
     const part = partOf(whole, path);
-    const own = new Map<number, number>(tracksOwn(whole, part) ? [[((yield* checker.getAwaitedType.gen(value)) ?? value).id, 0]] : []);
+    const tracks = tracksOwn(whole, part);
+    const key = `${String(slot.id)}>${String(value.id)}|${String(tracks)}|${holder?.join(",") ?? ""}`;
+    const walk = yield* sharedOf(this.#operandWalks, key, () => this.#operandWalkOf({ slot, value }, tracks, holder));
+    for (const pushed of walk.pushed) {
+      this.#pushedInto.push({ ...pushed, site, file });
+    }
+    return walk.leaves.map(({ pair, depth }) => leafPair(pair, site, depth, part));
+  }
+
+  // One pair's flow walk by its types alone: the leaf pairs, each with how many lists down from the pair's value it sits
+  // when the walk tracks that value, and each list element's way back.
+  *#operandWalkOf({ slot, value }: TypePair, tracks: boolean, holder: readonly DeclKey[] | undefined): APIRequestGenerator<OperandWalk> {
+    const { checker } = this.#state.world;
+    this.#gauges.operandWalks += 1;
+    const own = new Map<number, number>(tracks ? [[((yield* checker.getAwaitedType.gen(value)) ?? value).id, 0]] : []);
     const seen = new Set<string>();
     const visits = this.#visitTally();
-    const out: FlowPair[] = [];
+    const leaves: OperandWalk["leaves"][number][] = [];
+    const pushed: OperandWalk["pushed"][number][] = [];
     const work: Step[] = [{ slot, value, at: ROOT_STEP }];
     let widest = 0;
     for (let next = work.pop(); next !== undefined; next = work.pop()) {
@@ -1855,41 +2048,51 @@ export class Flows {
         continue;
       }
       const [slotDeclaration, valueDeclaration] = [yield* declarationOf(a), yield* declarationOf(b)];
-      // a step into an argument, an element or an arm reaches a part of the type it came from, so that descent ends with
-      // the type and is keyed by it; a step through a member or a signature can reach a new instantiation every time,
-      // so it is keyed by the declarations it lands on
-      const pair = SUBTERM_STEPS.has(next.at.kind)
-        ? `${String(a.id)}>${String(b.id)}`
-        : `${slotDeclaration}>${valueDeclaration}@${next.at.kind} ${next.at.name}`;
+      const pair = stepKey(a, b, `${slotDeclaration}>${valueDeclaration}`, next.at);
       if (seen.has(pair)) {
         continue;
       }
       seen.add(pair);
+      const aliases = yield* this.#aliasesBelow(a, b, next.aliases ?? NO_ALIASES);
+      if (aliases === null) {
+        continue;
+      }
       visits.add(slotDeclaration);
       // the binding holds the list only while the walk stays on the value itself: a list reached through an element or a
       // member is held by something else
       const inner = yield* this.#innerOperands(a, b, heldBy(next.at.kind, holder));
       if (inner === null) {
-        out.push(leafPair({ slot: a, value: b }, site, own.get(b.id), part));
+        leaves.push({ pair: { slot: a, value: b }, depth: own.get(b.id) });
       } else {
         keepOwn(own, b, inner);
-        work.push(...this.#walked(inner, site, file));
+        pushed.push(...inner.flatMap((step) => (step.at.kind === "pushed" ? [{ holder: step.holder ?? [], slot: step.slot, value: step.value }] : [])));
+        work.push(...inner.filter((step) => step.at.kind !== "pushed").map((step) => ({ ...step, aliases })));
       }
       widest = Math.max(widest, work.length);
+      this.#gauges.operandWidest = Math.max(this.#gauges.operandWidest, work.length);
     }
-    this.#traceWalk(file, seen.size, widest, visits.counts);
-    return out;
+    this.#traceWalk(`${String(slot.id)}>${String(value.id)}`, seen.size, widest, visits.counts);
+    return { leaves, pushed };
   }
 
-  // The steps a walk takes now; a list element's way back is kept for settle.
-  #walked(steps: readonly Step[], site: number, file: string): readonly Step[] {
-    return steps.filter((step) => {
-      if (step.at.kind !== "pushed") {
-        return true;
-      }
-      this.#pushedInto.push({ holder: step.holder ?? [], slot: step.slot, value: step.value, site, file });
-      return false;
-    });
+  // The alias pairs a step's children are below, or null when the step re-enters one it is already below. A recursive
+  // alias's body instantiates the alias again (`type Nest<T> = readonly (Nest<Box<T>> | T)[]`), so its element, argument
+  // or arm is a larger type, never a part, and an id key never repeats: the walk stops where a level's alias pair is
+  // made of the same declarations as one above it (aliasOf). That level pairs only declarations a level above paired,
+  // so no flow is lost, and the walk ends because the program has finitely many declarations.
+  *#aliasesBelow(a: Type, b: Type, above: ReadonlySet<string>): APIRequestGenerator<ReadonlySet<string> | null> {
+    const [slotAlias, valueAlias] = [yield* aliasOf(a), yield* aliasOf(b)];
+    if (slotAlias === null || valueAlias === null) {
+      this.#gauges.operandSteps += 1;
+      return above;
+    }
+    const entered = `${slotAlias}>${valueAlias}`;
+    if (above.has(entered)) {
+      this.#gauges.reentries += 1;
+      return null;
+    }
+    this.#gauges.operandSteps += 1;
+    return new Set([...above, entered]);
   }
 
   // How often a walk meets each slot declaration, counted only for the flow-walk trace.
@@ -1904,15 +2107,16 @@ export class Flows {
     return { add, counts };
   }
 
-  // The flow-walk trace logs each walk that visits more pairs than any before it, with the declarations it met most.
-  #traceWalk(file: string, pairs: number, widest: number, visits: ReadonlyMap<string, number>): void {
+  // The flow-walk trace logs each walk that visits more pairs than any before it, with the declarations it met most. A
+  // walk is shared by every file that reaches its pair, so the trace names the pair's type ids.
+  #traceWalk(pair: string, pairs: number, widest: number, visits: ReadonlyMap<string, number>): void {
     if (this.#walkTrace === null || pairs <= this.#walkTrace.record) {
       return;
     }
     this.#walkTrace.record = pairs;
     const top = [...visits].sort(([, a], [, b]) => b - a).slice(0, TRACE_TOP);
     this.#state.session.log(
-      `trace flow-walk ${file} ${String(pairs)} pairs, widest worklist ${String(widest)}: ${top.map(([key, count]) => `${key} x${String(count)}`).join(", ")}`,
+      `trace flow-walk ${pair} ${String(pairs)} pairs, widest worklist ${String(widest)}: ${top.map(([key, count]) => `${key} x${String(count)}`).join(", ")}`,
     );
   }
 
@@ -2142,7 +2346,7 @@ export class Flows {
 
   // One level of member pairs: each slot member and the value's same-named member. A pair's own member types flow as a
   // pair too (a port's op filled by another service's op), so the next level is returned until no pair is new.
-  *#linkLevelOf(raw: readonly FlowPair[], scope: LinkScope): APIRequestGenerator<readonly FlowPair[]> {
+  *#linkLevelOf(raw: readonly FlowPair[], scope: LinkScope, claims: { fresh: number; repeat: number }): APIRequestGenerator<readonly FlowPair[]> {
     const { state } = this;
     const { file } = scope;
     const leaves = yield* allOf(raw.map((pair) => this.#operands(pair, file)));
@@ -2179,14 +2383,20 @@ export class Flows {
     ];
     // each file claims its own pairs, so every file that hands a pair on keeps its own sites for it, whichever file
     // reached the pair first
+    const done = claimsOf(this.#done, file);
     const claimed = new Map(
       expanded.flatMap((pair) => {
-        const claim = `${this.#pairKey(pair, scope)}@${file}`;
-        return this.#isFresh(pair, claim) ? [[claim, pair] as const] : [];
+        const claim = this.#claimId(this.#pairKey(pair, scope));
+        return this.#isFresh(pair, claim, done) ? [[claim, pair] as const] : [];
       }),
     );
+    const repeats = expanded.length - claimed.size;
+    claims.fresh += claimed.size;
+    claims.repeat += repeats;
+    this.#gauges.fresh += claimed.size;
+    this.#gauges.repeat += repeats;
     for (const claim of claimed.keys()) {
-      this.#done.add(claim);
+      done.add(claim);
     }
     return yield* this.#memberPairsOf([...claimed.values()], scope);
   }
@@ -2251,8 +2461,8 @@ export class Flows {
     const checked = scope.checkSites.has(site);
     if (scope.narrowSites.has(site)) {
       // a narrowed member is the parameter's own: its reads are the parameter's, and it requires nothing of the caller
-      for (const slot of slots) {
-        this.#state.checks.push(...values.filter((value) => value !== slot).map((value) => [slot, value] as const));
+      for (const [slot, value] of slots.flatMap((each) => values.filter((other) => other !== each).map((other) => [each, other] as const))) {
+        this.#check(slot, value);
       }
       return;
     }
@@ -2262,12 +2472,21 @@ export class Flows {
           this.#state.flow(slot, value);
         }
         if (slot !== value && checked) {
-          this.#state.checks.push([value, slot]);
+          this.#check(value, slot);
         }
       }
     }
     if (slots.length === 0) {
       this.#state.roleAll(values, "read", file, site);
+    }
+  }
+
+  // A check fact once, however many files replay the member pair that makes it: a check carries no site.
+  #check(checked: DeclKey, against: DeclKey): void {
+    const seen = this.#checked.getOrInsertComputed(checked, () => new Set());
+    if (!seen.has(against)) {
+      seen.add(against);
+      this.#state.checks.push([checked, against]);
     }
   }
 
@@ -2415,38 +2634,34 @@ export class Flows {
     return out;
   }
 
-  #isFresh(pair: FlowPair, claim: string): boolean {
+  #isFresh(pair: FlowPair, claim: number, done: ReadonlySet<number>): boolean {
     const { slot, value } = pair;
-    return slot.id !== value.id && !isPrimitive(slot) && !isPrimitive(value) && !this.#done.has(claim);
+    return slot.id !== value.id && !isPrimitive(slot) && !isPrimitive(value) && !done.has(claim);
+  }
+
+  // A claim key's id, the same for every file that claims it.
+  #claimId(key: string): number {
+    const known = this.#claimIds.get(key);
+    if (known !== undefined) {
+      return known;
+    }
+    const id = this.#claimIds.size;
+    this.#claimIds.set(key, id);
+    return id;
   }
 
   // A slot with a string index signature takes the value's members it does not name as entries. An index signature whose
   // value type holds members, as `Record<string, Copy>` does, types each entry: the entry's value pairs with that type,
   // returned for the next level. Any other entry is open: whoever reads the slot reads it by no name, so it escapes with
   // everything it holds, chased from the value at the pair's site.
-  *#indexedEscapesOf(
-    fresh: readonly FlowPair[],
-    slotMembers: readonly (readonly NativeSymbol[])[],
-    scope: LinkScope,
-  ): APIRequestGenerator<readonly FlowPair[]> {
+  *#indexedEscapesOf(fresh: readonly FlowPair[], matches: readonly MemberMatch[], scope: LinkScope): APIRequestGenerator<readonly FlowPair[]> {
     const { state } = this;
-    const { checker } = state.world;
     const { file } = scope;
-    const indexed = yield* allOf(fresh.map(({ slot }) => stringIndexedArms(checker, slot)));
-    const open = fresh.flatMap((pair, x) => ((indexed[x]?.length ?? 0) > 0 ? [{ pair, named: new Set((slotMembers[x] ?? []).map(({ name }) => name)) }] : []));
-    const values = yield* allOf(open.map(({ pair }) => state.membersOf(pair.value)));
-    const unnamed = open.map(({ named }, y) => (values[y] ?? []).filter(({ name }) => !named.has(name)));
-    const types = yield* allOf(unnamed.map((members) => allOf(members.map((member) => state.world.typeOfSymbolOf(member)))));
-    const entryTypes = yield* allOf(open.map(({ pair }) => indexValueTypes(state, pair.slot)));
-    // a value that is a record itself, `Record<string, Entry>`, hands its own entries in: its index value type fills each
-    const valueEntries = yield* allOf(open.map(({ pair }) => ownIndexValues(checker, pair.value)));
-    const typed = open.flatMap(({ pair }, y) =>
-      (entryTypes[y] ?? []).flatMap((slot) =>
-        [...(types[y] ?? []), ...(valueEntries[y] ?? [])].filter((value) => !isPrimitive(value)).map((value) => ({ slot, value, site: pair.site })),
-      ),
-    );
-    const decls = (yield* allOf(unnamed.map((members) => state.declarationsOf(members)))).map((keys) => keys.flat());
-    const escaping = open.flatMap(({ pair }, y) => ((decls[y]?.length ?? 0) === 0 || (entryTypes[y]?.length ?? 0) > 0 ? [] : [{ pair, y }]));
+    const open = fresh.flatMap((pair, x) => {
+      const indexed = matches[x]?.indexed;
+      return indexed === null || indexed === undefined ? [] : [{ pair, indexed }];
+    });
+    const escaping = open.flatMap(({ pair, indexed }) => (indexed.escaping === null ? [] : [{ pair, members: indexed.escaping }]));
     const outcomes = yield* this.#pairDestinationsOf(
       escaping.map(({ pair }) => pair),
       scope,
@@ -2455,13 +2670,8 @@ export class Flows {
       file,
       open.map(({ pair }) => pair),
     );
-    const helds = yield* allOf(
-      escaping.map(({ y }) => allOf((types[y] ?? []).filter((type) => !isPrimitive(type)).map((type) => this.deepMembersOf(type, false)))),
-    );
-    for (const [z, { pair, y }] of escaping.entries()) {
-      const held = (helds[z] ?? []).flat();
+    for (const [z, { pair, members }] of escaping.entries()) {
       const { read, sends, crossed } = outcomes[z] ?? UNCLASSIFIED_OUTCOME;
-      const members = [...(decls[y] ?? []), ...held];
       if (read) {
         state.roleAll(members, "read", file, pair.site);
       }
@@ -2470,7 +2680,32 @@ export class Flows {
       }
       this.#cross(() => members, { file, at: pair.site }, crossed);
     }
-    return typed;
+    return open.flatMap(({ pair, indexed }) => indexed.entries.map((entry) => ({ ...entry, site: pair.site })));
+  }
+
+  // A string-indexed slot's entries by types alone: the entry pairs its index value types make, and the declarations an
+  // open entry escapes with, or null when the slot types its entries or the value has no unnamed member of ours.
+  *#indexedOf(slot: Type, value: Type, slotMembers: readonly NativeSymbol[]): APIRequestGenerator<MemberMatch["indexed"]> {
+    const { state } = this;
+    const { checker } = state.world;
+    if ((yield* stringIndexedArms(checker, slot)).length === 0) {
+      return null;
+    }
+    const named = new Set(slotMembers.map(({ name }) => name));
+    const unnamed = (yield* state.membersOf(value)).filter(({ name }) => !named.has(name));
+    const types = yield* allOf(unnamed.map((member) => state.world.typeOfSymbolOf(member)));
+    const entryTypes = yield* indexValueTypes(state, slot);
+    // a value that is a record itself, `Record<string, Entry>`, hands its own entries in: its index value type fills each
+    const valueEntries = yield* ownIndexValues(checker, value);
+    const entries = entryTypes.flatMap((entry) =>
+      [...types, ...valueEntries].filter((each) => !isPrimitive(each)).map((each) => ({ slot: entry, value: each })),
+    );
+    const decls = (yield* state.declarationsOf(unnamed)).flat();
+    if (decls.length === 0 || entryTypes.length > 0) {
+      return { entries, escaping: null };
+    }
+    const held = yield* allOf(types.filter((type) => !isPrimitive(type)).map((type) => this.deepMembersOf(type, false)));
+    return { entries, escaping: [...decls, ...held.flat()] };
   }
 
   /** Link the list element pairs back whose list something writes into, under their own files, until a pass finds
@@ -2543,78 +2778,110 @@ export class Flows {
     );
   }
 
-  // An optional member of ours a library's or the platform's value lacks, written by the value where a subtype of its
-  // type declares the member (stand-ins.ts `subtypeSupplies`).
-  *#subtypeSuppliedOf(missing: readonly { readonly pair: FlowPair; readonly member: NativeSymbol }[], file: string): APIRequestGenerator<void> {
-    const { state } = this;
-    const asked = missing.filter(({ pair }) => !isPrimitive(pair.value));
-    const supplied = yield* allOf(asked.map(({ pair, member }) => subtypeSupplies(state, pair.value, member)));
-    const written = asked.filter((_, at) => supplied[at] === true);
-    const keys = yield* state.declarationsOf(written.map(({ member }) => member));
-    for (const [at, { pair }] of written.entries()) {
-      state.roleAll(keys[at] ?? [], "write", file, pair.site);
-    }
-  }
-
   *#memberPairsOf(fresh: readonly FlowPair[], scope: LinkScope): APIRequestGenerator<readonly FlowPair[]> {
     const { state } = this;
     const { file } = scope;
-    const slotMembers = yield* allOf(fresh.map(({ slot }) => state.membersOf(slot)));
-    const entries = yield* this.#indexedEscapesOf(fresh, slotMembers, scope);
+    const matches = yield* allOf(
+      fresh.map(({ slot, value }) => sharedOf(this.#memberMatches, `${String(slot.id)}>${String(value.id)}`, () => this.#memberMatchOf({ slot, value }))),
+    );
+    const entries = yield* this.#indexedEscapesOf(fresh, matches, scope);
     const asks = fresh.flatMap((pair, x) => {
       const shadowed = pair.whole === true ? shadowedBySpread(scope.siteNodes.get(pair.site)) : NO_NAMES;
-      return (slotMembers[x] ?? []).filter((member) => !shadowed.has(member.name)).map((member) => ({ pair, member, x }));
+      return (matches[x]?.members ?? []).filter(({ member }) => !shadowed.has(member.name)).map((each) => ({ pair, ...each }));
     });
-    const valueMembers = yield* allOf(asks.map(({ pair, member }) => state.world.propertyNamedOf(pair.value, member.name)));
-    const missing = asks.filter((_, y) => valueMembers[y] === undefined);
+    const missing = asks.filter(({ value }) => value === undefined);
     this.#recordTraces(missing, scope);
-    yield* this.#subtypeSuppliedOf(missing, file);
-    const matched = asks.flatMap(({ pair, member, x }, y) => {
+    // an optional member of ours a library's or the platform's value lacks, written by the value where a subtype of its
+    // type declares the member (stand-ins.ts `subtypeSupplies`)
+    for (const { pair, supplied } of missing) {
+      state.roleAll(supplied, "write", file, pair.site);
+    }
+    const matched = asks.filter(({ paired }) => paired);
+    for (const { pair, slotDecls, valueDecls } of matched) {
+      this.#memberFlow(slotDecls, valueDecls, scope, pair.site);
+    }
+    const doneMembers = claimsOf(this.#doneMembers, file);
+    const deeper = matched.flatMap(({ pair, member, slotDecls, deeper: below }) => {
+      if (below === null) {
+        return [];
+      }
+      const key = this.#claimId(`${below.key}${siteMark(pair.site, scope)}`);
+      if (doneMembers.has(key)) {
+        return [];
+      }
+      doneMembers.add(key);
+      const path = memberPath(pair, member.name);
+      return below.pair === null ? [] : [{ ...below.pair, site: pair.site, holder: slotDecls, ...(path === undefined ? {} : { path }) }];
+    });
+    return [...entries, ...deeper];
+  }
+
+  // One slot and value pair's members matched by types alone, which every file that reaches the pair reads: each slot
+  // member with the value's member of its name and the declarations both flow between, the members a subtype of the
+  // value writes where the value lacks one, and the member pair below each match.
+  *#memberMatchOf({ slot, value }: TypePair): APIRequestGenerator<MemberMatch> {
+    const { state } = this;
+    this.#gauges.memberMatches += 1;
+    const slotMembers = yield* state.membersOf(slot);
+    const indexed = yield* this.#indexedOf(slot, value, slotMembers);
+    const valueMembers = yield* allOf(slotMembers.map((member) => state.world.propertyNamedOf(value, member.name)));
+    const lacking = isPrimitive(value) ? [] : slotMembers.filter((_, y) => valueMembers[y] === undefined);
+    const supplies = yield* allOf(lacking.map((member) => subtypeSupplies(state, value, member)));
+    const written = lacking.filter((_, at) => supplies[at] === true);
+    const writtenKeys = new Map((yield* state.declarationsOf(written)).map((keys, at) => [written[at], keys]));
+    const pairs = slotMembers.flatMap((member, y) => {
       const valueMember = valueMembers[y];
-      return valueMember === undefined || valueMember.id === member.id
-        ? []
-        : [{ holder: pair.value, slotType: pair.slot, slot: member, value: valueMember, site: pair.site, x, path: memberPath(pair, member.name) }];
+      return valueMember === undefined || valueMember.id === member.id ? [] : [{ slot: member, value: valueMember }];
     });
     // a Drizzle row slot's members declare nothing, as the row type remaps its table's columns: each stands for its
     // column, so a row handed to a row slot hands each column on and reads none (resolve.ts `rowHomesOf`)
-    const declared = yield* state.declarationsOf(matched.map(({ slot }) => slot));
-    const rowless = [...new Map(matched.flatMap(({ x, slotType }, y) => ((declared[y]?.length ?? 0) === 0 ? [[x, slotType] as const] : [])))];
-    const tied = yield* allOf(rowless.map(([, slotType]) => state.resolver.rowHomesOf(slotType)));
-    const rowSlots = new Map(rowless.map(([x], z) => [x, tied[z] ?? []]));
+    const declared = yield* state.declarationsOf(pairs.map((pair) => pair.slot));
+    const tables = declared.some((decls) => decls.length === 0) ? yield* state.resolver.rowHomesOf(slot) : [];
     const slotDecls = declared.map((decls, y) => {
-      const entry = matched[y];
-      return decls.length > 0 || entry === undefined ? decls : (rowSlots.get(entry.x) ?? []).flatMap((table) => table.get(entry.slot.name) ?? []);
+      const name = pairs[y]?.slot.name;
+      return decls.length > 0 || name === undefined ? decls : tables.flatMap((table) => table.get(name) ?? []);
     });
-    const valueDecls = yield* this.#withRowColumnsOf(matched, yield* state.declarationsOf(matched.map(({ value }) => value)));
-    for (const y of matched.keys()) {
-      this.#memberFlow(slotDecls[y] ?? [], valueDecls[y] ?? [], scope, matched[y]?.site ?? 0);
-    }
+    const valueDecls = yield* this.#withRowColumnsOf(
+      pairs.map((pair) => ({ holder: value, value: pair.value })),
+      yield* state.declarationsOf(pairs.map((pair) => pair.value)),
+    );
     // a pair goes deeper when either member is declared in the tree: the walk follows the value's own members, a library
     // slot names its nested fields as it names its top ones (an SDK block's `source.data`), and a library value filling
     // our slot runs the library's code behind each of our function members, so their parameters pair with the library's.
     // A member a mapped type makes over literal keys (`Record<State, Entry>`, `Readonly` of it) declares nothing and
     // stands for the mapped type's template, so it goes deeper too, keyed by its symbol.
-    const deeper = matched.filter(({ slot, value, site }, y) => {
-      const key = `${mappedMemberKey(slot)}>${mappedMemberKey(value)}${siteMark(site, scope)}@${file}`;
-      const mapped = slot.declarations.length === 0 || value.declarations.length === 0;
-      if ((!mapped && (valueDecls[y]?.length ?? 0) + (slotDecls[y]?.length ?? 0) === 0) || this.#doneMembers.has(key)) {
-        return false;
-      }
-      this.#doneMembers.add(key);
-      return true;
-    });
-    const types = yield* allOf(deeper.flatMap(({ slot, value }) => [state.world.typeOfSymbolOf(slot), state.world.typeOfSymbolOf(value)]));
-    const holders = new Map(matched.map((entry, y) => [entry, slotDecls[y] ?? []]));
-    return [
-      ...entries,
-      ...deeper.flatMap((entry, y) => {
-        const slot = types[2 * y];
-        const value = types[2 * y + 1];
-        return slot !== undefined && value !== undefined && slot.id !== value.id && !isPrimitive(slot)
-          ? [{ slot, value, site: entry.site, holder: holders.get(entry) ?? [], ...(entry.path === undefined ? {} : { path: entry.path }) }]
-          : [];
+    const goesDeeper = pairs.map(
+      (pair, y) =>
+        pair.slot.declarations.length === 0 || pair.value.declarations.length === 0 || (valueDecls[y]?.length ?? 0) + (slotDecls[y]?.length ?? 0) > 0,
+    );
+    const below = pairs.filter((_, y) => goesDeeper[y] === true);
+    const types = yield* allOf(below.flatMap((pair) => [state.world.typeOfSymbolOf(pair.slot), state.world.typeOfSymbolOf(pair.value)]));
+    const deeperOf = new Map(
+      below.map((pair, z) => {
+        const [deepSlot, deepValue] = [types[2 * z], types[2 * z + 1]];
+        const typed = deepSlot !== undefined && deepValue !== undefined && deepSlot.id !== deepValue.id && !isPrimitive(deepSlot);
+        return [pair, { key: `${mappedMemberKey(pair.slot)}>${mappedMemberKey(pair.value)}`, pair: typed ? { slot: deepSlot, value: deepValue } : null }];
       }),
-    ];
+    );
+    const byMember = new Map(pairs.map((pair, y) => [pair.slot, { pair, y }]));
+    return {
+      indexed,
+      members: slotMembers.map((member, y): MemberMatched => {
+        const found = byMember.get(member);
+        if (found === undefined) {
+          return { member, value: valueMembers[y], paired: false, slotDecls: [], valueDecls: [], supplied: writtenKeys.get(member) ?? [], deeper: null };
+        }
+        return {
+          member,
+          value: found.pair.value,
+          paired: true,
+          slotDecls: slotDecls[found.y] ?? [],
+          valueDecls: valueDecls[found.y] ?? [],
+          supplied: [],
+          deeper: deeperOf.get(found.pair) ?? null,
+        };
+      }),
+    };
   }
 }
 

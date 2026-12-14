@@ -185,7 +185,3 @@ export function collectAudit(samples: RawSamples): AuditCollection {
   }
   return { findings, familyScans, populationAccounting };
 }
-
-export function collectFindings(samples: RawSamples): Finding[] {
-  return [...collectAudit(samples).findings];
-}

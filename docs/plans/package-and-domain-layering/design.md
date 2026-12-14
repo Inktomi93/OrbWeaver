@@ -50,9 +50,10 @@ Independent and fit any gap: 5132 (doors in every package), 5161 (the inference 
 
 - `docs/law/Core-0-Architecture-and-Structure.md` §1 to §4.
 - D367 (`docs/adr/0367-an-op-or-port-type-two-server-domains-read-lives-in-the-ports-tier.md`): op homes in the server ports tier.
-- `.dependency-cruiser.ts`: the generated `domain-tier-*` and `ports-file-*` rules, `domain-no-cross-feature`, `domain-contract-types-only`, and the server layer rules `server-primitives-reaches-up-to-nothing`, `foundation-reaches-up-to-nothing`, `infra-below-domain`, `domain-below-drivers`, `transport-below-entry`.
-- `tooling/src/floor/shared-facts/domain-tiers.ts` (the table and each tier's `enforced` flag), `placement.ts` (`SERVER_TIERS`), `module-shapes.ts`, `inference-tiers.ts`.
+- `.dependency-cruiser.ts`: the generated `domain-tier-*` and `ports-file-*` rules, `domain-no-cross-feature`, `domain-contract-types-only`, and the cake families it generates from shared facts: `<package>-cake`, `repo-*`, `server-*`, `entry-*`, `inference-backends-*`, `ui-*`, `contracts-*`, `db-*`, `folder-cycle-*` and `instability-*`.
+- `tooling/src/floor/shared-facts/domain-tiers.ts` (the table and each tier's `enforced` flag), `placement.ts` (`SERVER_TIERS`, `SERVER_ENTRY_LAYERS`), `packages.ts` (`PACKAGE_CAKE`, `PACKAGE_BRIDGES`, `REPO_LAYERS`), `package-layers.ts`, `cake-areas.ts`, `workspace.ts`, `module-shapes.ts`, `inference-tiers.ts`.
 - The compose census: `tooling/src/unwired/scans/shapes/compose-edges.ts`, run as `pnpm unwired all --lenses=shapes`.
+- The folder instability census: `pnpm depcruise:metrics`, which writes dependency-cruiser's metrics report to `reports/depcruise-metrics.txt`.
 - Items 5170 (contracts order), 5174 (composition in `service.ts`), 5176 (what contracts holds), 5179 (where shared server logic lives), 5164 (entry folder loops), 5486 (every move held), 5489 (one home for layout facts).
 
 ## Test plan
@@ -60,6 +61,7 @@ Independent and fit any gap: 5132 (doors in every package), 5161 (the inference 
 - Order: the steps in Shape; each item's blocker points at the step before it.
 - Each move lands with the rule that holds it, on at zero: the commit that moves a shape adds or turns on the dependency-cruiser rule that refuses the shape coming back, and plants that edge to prove it. No move lands with its rule deferred to a later item.
 - Each dependency-cruiser rule refuses a planted edge: a use edge upward or at the same rank, an op or port type outside its lower domain's ports file, an unplaced domain folder, and a lower server layer importing the ports tier; an implement edge is admitted at any rank.
+- When each dependency-cruiser check turns on, per area, read from that area's shared-facts table: a band, folder-cycle, `ancestor`, `dynamic`, `license` or `required` rule turns on at error in the commit that brings its area to zero, and runs at warn until then. Folder `moreUnstable` is an error only where its band order is ruled and it reads zero (server layers and server domains); elsewhere `pnpm depcruise:metrics` reports it. `numberOfDependentsLessThan` turns on when 5493 has wired, folded or ruled each single-reader kit and server primitive module. `detectJSDocImports` stays off because it adds no edge on this tree. `via` and `viaOnly` stay unused because the target is zero cycles. `baseline` and `knownViolations` never turn on.
 - A census over `packages/server/src/entry/compose` lists every op passed between domains with its tier pair; it reads zero edges that the table does not allow.
 - The domain graph built from ports-tier imports holds no cycle (folder-scope rule, 5165).
 - Measuring traps found while drafting this plan: file-level cycles are already refused (`no-circular` arrives through `extends: recommended-strict` in `.dependency-cruiser.ts`, so a text search for the rule name misses it), and the tangles are folder-level, which only a `scope: "folder"` rule sees; a dependency-cruiser JSON export collapsed to two directory levels hides deeper edges, so measure at every depth; confirm every zero with a planted control.

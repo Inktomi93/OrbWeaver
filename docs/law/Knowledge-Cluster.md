@@ -29,7 +29,7 @@ of truth), and **building it never blocks a reply** (post-commit fire-and-forget
 
 1. **ONE vector write path.** The vector tables are the primary vector tables (`character_embeddings` ·
    `image_embeddings` · `chat_digests` · `chat_segments` · `document_chunks`) plus `chat_digest_speakers`,
-   the digest's speaker join. The `VECTOR_TABLES` tuple in `tooling/src/eslint/security-policy.ts` is the set
+   the digest's speaker join. `VECTOR_TABLES` in `tooling/src/eslint/security-policy.ts` reads the set from the drizzle schema and is the set
    the `orb/vector-scope-derived` lint rules pin. Every insert, update and delete on them lives in
    `packages/server/src/domain/embeddings/persistence/`. Producers (card/avatar/digest) call
    `embeddings.store` / `embeddings.storeSegments`; they never write a vector table directly. Upserts and their

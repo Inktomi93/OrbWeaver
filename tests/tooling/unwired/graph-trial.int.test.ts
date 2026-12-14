@@ -1,6 +1,7 @@
 // graph-trial deletes each finding of the named buckets in a throwaway snapshot: the delete removes the whole member,
 // property or declaration, an error the removal adds in a file that imports it names its reader, only the declaring
 // file and its importers are checked, and TypeScript's unused-code diagnostics are diffed against the graph.
+
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -12,14 +13,19 @@ import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import type { TestOptions } from "vitest";
 import { z } from "zod";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import type { Verdict } from "../../../tooling/src/unwired/engine/field-sort.ts";
-import { VERDICTS } from "../../../tooling/src/unwired/engine/field-sort.ts";
-import { PROFILES } from "../../../tooling/src/unwired/engine/options.ts";
-import { SNAP_SOURCE } from "../../../tooling/src/unwired/engine/state.ts";
-import { WATCH } from "../../../tooling/src/unwired/engine/watch.ts";
-import type { TrialReport } from "../../../tooling/src/unwired/index.ts";
-import { BUCKETS, trialGraph } from "../../../tooling/src/unwired/index.ts";
-import { BLIND_SHAPES, TRIAL_BUCKETS, TRIAL_NO_VERDICT, TRIAL_VERDICTS } from "../../../tooling/src/unwired/questions/trial.ts";
+import type { TrialReport, SortVerdict as Verdict } from "../../../tooling/src/unwired/index.ts";
+import {
+  BLIND_SHAPES,
+  BUCKETS,
+  PROFILES,
+  SNAP_SOURCE,
+  TRIAL_BUCKETS,
+  TRIAL_NO_VERDICT,
+  TRIAL_VERDICTS,
+  trialGraph,
+  SORT_VERDICTS as VERDICTS,
+  WATCH,
+} from "../../../tooling/src/unwired/index.ts";
 import { DEAD_CHANNEL_MESSAGES, GRAPH_SOURCE, graphScan, graphTree, JSX_NAMESPACE, LIB as LIBS, STORE_PACKAGE, STORES, WORLD, ZOD_MODULE } from "./_planted.ts";
 
 const [COMPILE_CLEAN, COMPILE_CLEAN_LITERAL, NAMED_ONLY, REFUTED_REFERENCES, REFUTED, REFUTED_TEST_ONLY, UNRESOLVED, BLIND] = TRIAL_VERDICTS;

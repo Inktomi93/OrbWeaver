@@ -7,7 +7,7 @@ challenge: B
 scores: 2,1,1,1,1
 area: tooling
 lane: wt/agent-a5c59b312143b0ec1
-plan: unwired-code
+plan: unwired-tool
 ---
 
 # The unwired scans name libraries and repo places by code facts, not text

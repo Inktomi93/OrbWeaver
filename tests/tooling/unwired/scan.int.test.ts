@@ -1,8 +1,8 @@
 // `pnpm unwired all --lenses=scan` reports a callable member only when the reference graph finds no production call of it. A planted
 // two-package tree holds one member of each shape the scan must tell apart.
+
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import type { MemberScanReport } from "../../../tooling/src/unwired/index.ts";
-import type { Ledger } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import type { Ledger, MemberScanReport } from "../../../tooling/src/unwired/index.ts";
 
 import { cover, graphTree, JUDGED_WORK, judgedExpected, judgedOutcome, LIB, lensReport, plantedKnip, plantJudged } from "./_planted.ts";
 

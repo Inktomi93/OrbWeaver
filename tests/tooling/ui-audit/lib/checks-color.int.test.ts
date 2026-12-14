@@ -14,9 +14,8 @@ import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { describe } from "vitest";
 import { INACTIVE_KIND_EXPR, isContrastExempt, remainsOperable } from "../../../../tooling/src/floor/instrument/wcag.ts";
-import type { ContrastInput } from "../../../../tooling/src/ui-audit/contract/samples.ts";
-import { checkContrast, colorTextPopulations } from "../../../../tooling/src/ui-audit/lib/checks-color.ts";
-import { populationEvidenceGap } from "../../../../tooling/src/ui-audit/lib/population.ts";
+import type { ContrastInput } from "../../../../tooling/src/ui-audit/index.ts";
+import { checkContrast, colorTextPopulations, populationEvidenceGap } from "../../../../tooling/src/ui-audit/index.ts";
 
 // The two grays are chosen for the RATIOS they produce against the page, not for their looks — each
 // straddles a different boundary, and the pair is what makes the advisory's own floor testable.

@@ -2,16 +2,15 @@
 // lens the rows its own verb gives, and each lens reports a row to compare. What a build keeps must change no row: a
 // schema file's own read of its column, which the columns lens's declaring home drops and every other lens counts, and
 // a shipped build script's read, which the analysis credits as the product's whatever sites the build kept (D357).
+
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { z } from "zod";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
-import { NativeWorld } from "../../../tooling/src/unwired/engine/native.ts";
 import type { LensName } from "../../../tooling/src/unwired/index.ts";
-import { allGraph, LENSES, runUnwired, trialGraph } from "../../../tooling/src/unwired/index.ts";
-import { coverKey, LEDGER_FILE } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { allGraph, LEDGER_FILE, LENSES, NativeWorld, runUnwired, trialGraph } from "../../../tooling/src/unwired/index.ts";
 import { LENS_TREE } from "./_lens-cost.ts";
 import { cover, graphTree, LIB, labelsIn, lensReport, lensRun, plantedKnip, WORLD } from "./_planted.ts";
 
@@ -134,7 +133,7 @@ test("`all` builds no graph when no asked lens reads one", { timeout: 300_000 },
 });
 
 // A cover over a home the planted product file does not declare: stale, and only a parse of that file can say so.
-const GONE_HOME = coverKey("packages/a/src/product.ts", "NoSuchHome", null);
+const GONE_HOME = "packages/a/src/product.ts:NoSuchHome.*";
 
 // Run `run` with every `NativeWorld.readTexts` parse and every stdout line counted; both are restored after.
 async function countedRun(run: () => Promise<number>): Promise<{ readonly exit: number; readonly parses: number; readonly stdout: string }> {

@@ -1,7 +1,9 @@
 // A slot and value pair is walked once for every file that hands it on (flows.ts `Flows`), so a file that reaches the
 // pair first cannot hide the roles or the sites another file gives it, whether or not the two files are of one kind.
+
+import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { FRESH_BUILD } from "../../../tooling/src/unwired/index.ts";
+import { FRESH_BUILD, readDump } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphTree, lensRun, libraryModule } from "./_planted.ts";
 
 const NOTE = `${GRAPH_SOURCE}/note.ts`;
@@ -42,4 +44,55 @@ test("a pair a root module hands on first still gives the product source its own
 
 test("a pair two product files hand on keeps each file's read site", { timeout: 120_000 }, async ({ plantedTree }) => {
   expect(await readFiles(await plantedTree(SAME_KIND_TREE))).toEqual([SECOND_SENDER, SENDER]);
+});
+
+// Two files hand the same Wide into a Narrow, whose member pair below is shared by both files' links. One file narrows
+// through a type predicate, which makes the pair the parameter's own (no flow, a check instead); the other assigns,
+// which flows Inner.title into Slot.title, read by readTitle. Each file keeps its own rows whichever file the program
+// holds first.
+const DEEP = `${GRAPH_SOURCE}/deep.ts`;
+const NARROWING = `${GRAPH_SOURCE}/narrowing.ts`;
+const ASSIGNING = `${GRAPH_SOURCE}/assigning.ts`;
+const DEEP_SOURCE = [
+  "export interface Inner { readonly title: string }",
+  "export interface Wide { readonly inner: Inner }",
+  "export interface Slot { readonly title: string }",
+  "export interface Narrow { readonly inner: Slot }",
+  'export const wide: Wide = { inner: { title: "t" } };',
+  "export const readTitle = (slot: Slot): string => slot.title;",
+].join("\n");
+const NARROWING_SOURCE = 'import type { Narrow, Wide } from "./deep.ts";\nexport const isNarrow = (value: Wide): value is Narrow => value.inner !== undefined;';
+const ASSIGNING_SOURCE = 'import type { Narrow } from "./deep.ts";\nimport { wide } from "./deep.ts";\nexport const narrow: Narrow = wide;';
+
+// What the dump must hold to be read back: no site filter, every production member's sites.
+const KEPT = { siteFiles: [], memberSites: true, declaringHomes: [] };
+
+// The member pairs the link made between the planted declarations: each flow and each narrowed check.
+const NARROWED = ["check Narrow.inner <- Wide.inner", "check Slot.title <- Inner.title"];
+const ASSIGNED = ["flow Narrow.inner <- Wide.inner", "flow Slot.title <- Inner.title"];
+const linked = async (root: string): Promise<readonly string[]> => {
+  const dump = join(root, "graph.dump");
+  await lensRun("graph", root, { options: { ...FRESH_BUILD, dump } });
+  const { facts } = readDump(dump, KEPT).graph;
+  // the declarations by plain key, so a holder of any key kind is looked up the same way
+  const decls = new Map<string, { readonly name: string; readonly holder: string }>(facts.decls);
+  const ours = (key: string): string => {
+    const info = decls.get(key);
+    const holder = info === undefined ? undefined : decls.get(info.holder);
+    return `${holder?.name ?? "?"}.${info?.name ?? key}`;
+  };
+  return [
+    ...[...facts.flows].flatMap(([slot, values]) => [...values].map((value) => `flow ${ours(slot)} <- ${ours(value)}`)),
+    ...facts.checks.map(([slot, value]) => `check ${ours(slot)} <- ${ours(value)}`),
+  ].toSorted();
+};
+
+test("a narrowing file and an assigning file of one pair each keep their own rows, in either order", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const alone = (file: string, text: string): Promise<string> => plantedTree(graphTree({ [DEEP]: DEEP_SOURCE, [file]: text }));
+  expect([
+    await linked(await alone(NARROWING, NARROWING_SOURCE)),
+    await linked(await alone(ASSIGNING, ASSIGNING_SOURCE)),
+    await linked(await plantedTree(graphTree({ [DEEP]: DEEP_SOURCE, [NARROWING]: NARROWING_SOURCE, [ASSIGNING]: ASSIGNING_SOURCE }))),
+    await linked(await plantedTree(graphTree({ [DEEP]: DEEP_SOURCE, [ASSIGNING]: NARROWING_SOURCE, [NARROWING]: ASSIGNING_SOURCE }))),
+  ]).toEqual([NARROWED, ASSIGNED, [...NARROWED, ...ASSIGNED], [...NARROWED, ...ASSIGNED]]);
 });

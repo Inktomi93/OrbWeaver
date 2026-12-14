@@ -1,11 +1,11 @@
 // How the flow walk carries a value through a generic's type arguments, a library's type parameter, a conditional, a
 // zod validator and a reflective platform call. Each case keeps a member nothing writes, reads or sends, so a rule that
 // pairs too much fails it as surely as a rule that pairs too little fails the member it credits.
+
 import { expect, test } from "@orb/testkit/tooling";
-import { DEPTH_CAP, HOP_BUDGET, TRACE_COUNTS } from "../../../tooling/src/unwired/engine/values.ts";
 import type { GraphScan } from "../../../tooling/src/unwired/index.ts";
-import { MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
-import { GRAPH_SOURCE, graphScan, JSX_NAMESPACE, labelsIn, libraryModule, ZOD_MODULE } from "./_planted.ts";
+import { DEPTH_CAP, HOP_BUDGET, LINK_GAUGES, MEMBER_BUCKETS, TRACE_COUNTS } from "../../../tooling/src/unwired/index.ts";
+import { GRAPH_SOURCE, graphScan, graphTree, JSX_NAMESPACE, labelsIn, lensRun, libraryModule, ZOD_MODULE } from "./_planted.ts";
 
 // The types the cost cases share: a row kept as `Base & { extra }`, and the cost function that reads `extra`.
 const COST_TYPES = [
@@ -1218,5 +1218,111 @@ test("a port's parameter filled by an op whose parameter is an enclosing type pa
     "member-sent-only Port.run.spare",
     "member-untouched Frame.chatId",
     "member-untouched Frame.spare",
+  ]);
+});
+
+// A recursive alias instantiates itself in its own body, so a list of it holds a larger list of it at every level and no
+// type id repeats: the flow walk stops where it re-enters the alias pair it is below, and the members it paired above
+// still flow.
+test("a recursive alias's flow walk stops where it re-enters the alias", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await lensRun(
+    "graph",
+    await plantedTree(
+      graphTree(
+        source([
+          "export interface Leaf { readonly id: string; readonly spare: string }",
+          "export type Nest<T> = readonly (Nest<{ readonly inner: T }> | T)[];",
+          "export declare function nestOf<T>(value: T): Nest<T>;",
+          "export const count = (nest: Nest<{ readonly id: string; readonly spare: string }>): number => nest.length;",
+          'export const leaf: Leaf = { id: "a", spare: "b" };',
+          "export const counted = count(nestOf(leaf));",
+        ]),
+      ),
+    ),
+  );
+  const build = scan.session.scans.find(({ name }) => name === "build");
+  expect(build?.steps[LINK_GAUGES.reentries]).toBeGreaterThan(0);
+  // nothing reads a leaf's members, whichever level of the nest holds it
+  expect(bucketsIn(scan)).toEqual([
+    "member-write-only Leaf.id",
+    "member-write-only Leaf.spare",
+    "member-write-only count.id",
+    "member-write-only count.spare",
+    "member-untouched Nest.inner",
+  ]);
+});
+
+// A recursive alias may swap its arguments as it recurses, so a member pair only its second level makes is a pair the
+// first level never made: the walk keys a re-entry by the alias and its arguments' declarations, so it goes on until a
+// level repeats one above it, and the swapped pair still flows.
+test("a pair only a recursive alias's deeper level makes still flows", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await lensRun(
+    "graph",
+    await plantedTree(
+      graphTree(
+        source([
+          "export interface One { readonly one: string }",
+          "export interface Two { readonly two: string }",
+          "export interface SlotOne { readonly one: string }",
+          "export interface SlotTwo { readonly two: string }",
+          "export type Swap<A, B> = readonly (Swap<B, A> | A)[];",
+          "export declare function swapOf<A, B>(a: A, b: B): Swap<A, B>;",
+          "export const readTwo = (slot: SlotTwo): string => slot.two;",
+          "export const take = (swap: Swap<SlotOne, SlotTwo>): number => swap.length;",
+          'export const one: One = { one: "a" };',
+          'export const two: Two = { two: "b" };',
+          "export const taken = take(swapOf(one, two));",
+        ]),
+      ),
+    ),
+  );
+  // Two.two reaches SlotTwo.two, which readTwo reads, only through Swap<Two, One>; nothing reads SlotOne.one
+  expect(bucketsIn(scan)).toEqual(["member-write-only One.one", "member-write-only SlotOne.one"]);
+});
+
+// A generic interface that holds a larger instance of itself (`Shape<T> { kid: Shape<{ inner: T }> }`) has a new type at
+// every level, so a deep member walk keyed by type never ends: it stops where an instance on its path is made of the
+// same declarations as one above it.
+test("a deep member walk over a recursive generic interface ends", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...libraryModule(["export declare function send(value: object): void;"]),
+    ...source([
+      'import { send } from "lib";',
+      "export interface Shape<T> { readonly kid: Shape<{ readonly inner: T }>; readonly value: T }",
+      "export interface Leaf { readonly id: string }",
+      "export declare function make<T>(value: T): Shape<T>;",
+      'export const sent = (): void => send(make<Leaf>({ id: "a" }));',
+    ]),
+  });
+  expect(bucketsIn(scan)).toEqual([
+    "member-sent-only Shape.kid",
+    "member-sent-only Shape.kid.inner",
+    "member-sent-only Shape.value",
+    "member-sent-only Leaf.id",
+  ]);
+});
+
+// Two instances of one generic made of the same declarations side by side are no recursion: a deep walk goes into both,
+// so each one's own argument is reached.
+test("a deep member walk reaches each sibling instance of one generic", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(plantedTree, {
+    ...libraryModule(["export declare function send(value: object): void;"]),
+    ...source([
+      'import { send } from "lib";',
+      "export interface Page<T> { readonly items: readonly { readonly value: T }[] }",
+      "export interface User { readonly name: string }",
+      "export interface Post { readonly title: string }",
+      "export interface Root { readonly users: Page<User>; readonly posts: Page<Post> }",
+      "export declare const root: Root;",
+      "export const sent = (): void => send(root);",
+    ]),
+  });
+  expect(bucketsIn(scan)).toEqual([
+    "member-sent-only Page.items",
+    "member-sent-only Page.items.value",
+    "member-sent-only User.name",
+    "member-sent-only Post.title",
+    "member-sent-only Root.users",
+    "member-sent-only Root.posts",
   ]);
 });

@@ -20,8 +20,8 @@ import type { ExitCode } from "../../floor/cli/exit-contract.ts";
 import { EXIT } from "../../floor/cli/exit-contract.ts";
 import { warn } from "../../floor/cli/log.ts";
 import type { StackInvocation } from "../contract/types.ts";
+import { DEFAULT_LOG_LINES, tailLog } from "../lib/prod-support.ts";
 import { doDown, doStatus } from "./prod-down.ts";
-import { DEFAULT_LOG_LINES, tailLog } from "./prod-support.ts";
 import { doRestart, doUp, doUpFg } from "./prod-up.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm stack <verb> prod");

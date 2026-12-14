@@ -1,11 +1,11 @@
 // A world the merged program cannot hold (worlds.ts WORLDS_APART) is walked as its own program into the same facts:
 // two realms that declare one global with different shapes each read their own members, and a file both programs hold
 // is walked once, in the merged program.
+
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
-import { WORLDS_APART } from "../../../tooling/src/unwired/engine/worlds.ts";
-import { FRESH_BUILD, MEMBER_BUCKETS } from "../../../tooling/src/unwired/index.ts";
+import { FRESH_BUILD, MEMBER_BUCKETS, WORLDS_APART } from "../../../tooling/src/unwired/index.ts";
 import { graphScan, graphTree, LIB, labelsIn, lensRun, plantedKnip, WORLD } from "./_planted.ts";
 
 // The world the merge leaves out because its global collides: the plugin author ui realm.

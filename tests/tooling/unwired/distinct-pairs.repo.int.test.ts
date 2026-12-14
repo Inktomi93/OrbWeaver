@@ -2,16 +2,25 @@
 // links is one concept and never belongs there (the census keeps a linked copy open whatever the ledger says). Every
 // shape a pair names must still be declared, so a renamed or deleted shape cannot keep a stale judgment alive, and no
 // pair may be linked by a type name one side's declaration spells. A link only a value flow makes needs the whole census.
+
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import ts from "typescript";
-import { distinctKey, distinctPairs, pairSides, readLedger } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import { distinctKey, distinctPairs, readLedger } from "../../../tooling/src/unwired/index.ts";
 
 const ROOT = join(import.meta.dirname, "../../..");
 const PAIRS = [...distinctPairs(readLedger(ROOT)).keys()];
 const SIDE_END = ":";
+
+// A pair key's two sides, as `distinctKey` in tooling/src/unwired/ledger/ledger.ts joins them; the last case below
+// holds every key to that join.
+const PAIR_JOIN = "=";
+const pairSides = (key: string): readonly [string, string] => {
+  const at = key.indexOf(PAIR_JOIN);
+  return [key.slice(0, at), key.slice(at + 1)];
+};
 
 // A side's file and declared name.
 const sideOf = (ref: string): readonly [string, string] => {

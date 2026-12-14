@@ -8,14 +8,20 @@ import { SESSION_CHANNEL_CONSTRUCTORS, SESSION_CHANNEL_MESSAGE } from "./syntax.
 
 const AMBIENT_ROOTS = new Set(["globalThis", "global", "self", "window"]);
 
-const RAW_FETCH = "fetch";
+// The ambient constructors and functions that open a connection: Node ships `fetch` and `WebSocket` as globals, and a
+// polyfill may add `XMLHttpRequest`.
+const RAW_EGRESS_GLOBALS: ReadonlySet<string | null | undefined> = new Set(["fetch", "XMLHttpRequest", "WebSocket"]);
 
-const RAW_EGRESS_PACKAGES = /^(?:undici|node-fetch|cross-fetch)$/u;
+const RAW_EGRESS_PACKAGES = /^(?:undici|node-fetch|cross-fetch|axios|got)$/u;
 
+// Each Node module that dials out, with the exports that open a connection. A default or namespace import of the
+// module is refused whole, because its members are read past the import.
 const NODE_HTTP_CLIENT_DOORS = new Map([
   ["http", new Set(["request", "get"])],
   ["https", new Set(["request", "get"])],
   ["http2", new Set(["connect"])],
+  ["net", new Set(["connect", "createConnection", "Socket"])],
+  ["tls", new Set(["connect", "TLSSocket"])],
 ]);
 
 const PROCESS_MODULE = /^(?:node:)?process$/u;
@@ -431,8 +437,11 @@ function httpClientDoors(source: string): Set<string> | undefined {
   return NODE_HTTP_CLIENT_DOORS.get(source.replace(/^node:/u, ""));
 }
 
-function namesFetch(specifier: TSESTree.ImportClause): boolean {
-  return specifier.local.name === RAW_FETCH || (specifier.type === AST_NODE_TYPES.ImportSpecifier && moduleExportName(specifier.imported) === RAW_FETCH);
+function namesEgressGlobal(specifier: TSESTree.ImportClause): boolean {
+  return (
+    RAW_EGRESS_GLOBALS.has(specifier.local.name) ||
+    (specifier.type === AST_NODE_TYPES.ImportSpecifier && RAW_EGRESS_GLOBALS.has(moduleExportName(specifier.imported)))
+  );
 }
 
 function egressImportDoors(node: TSESTree.ImportDeclaration): TSESTree.ImportClause[] | TSESTree.ImportDeclaration[] {
@@ -440,7 +449,7 @@ function egressImportDoors(node: TSESTree.ImportDeclaration): TSESTree.ImportCla
   if (RAW_EGRESS_PACKAGES.test(node.source.value)) {
     return node.specifiers.length === 0 || values.length > 0 ? [node] : [];
   }
-  return values.filter(namesFetch);
+  return values.filter(namesEgressGlobal);
 }
 
 function processImportBindings(node: TSESTree.ImportDeclaration): {
@@ -479,12 +488,12 @@ export const rawEgressRule: OrbRule = {
       member: (member: TSESTree.MemberExpression | TSESTree.CallExpression, name: string | null | undefined) => {
         if (AMBIENT_ROOTS.has(name as string)) {
           judgeDoorUses(sourceCode, member, fromGlobal);
-        } else if (name === undefined || (name === RAW_FETCH && !isTypeofOperand(member))) {
+        } else if (name === undefined || (RAW_EGRESS_GLOBALS.has(name) && !isTypeofOperand(member))) {
           report(member);
         }
       },
       pattern: (pattern: TSESTree.Node) => {
-        if (patternTakes(pattern, RAW_FETCH) || takesAmbientRoot(pattern)) {
+        if ([...RAW_EGRESS_GLOBALS].some((name) => patternTakes(pattern, name as string)) || takesAmbientRoot(pattern)) {
           report(pattern);
         }
       },
@@ -500,8 +509,9 @@ export const rawEgressRule: OrbRule = {
         node: (TSESTree.ExportNamedDeclaration | TSESTree.ExportAllDeclaration) & { source: TSESTree.StringLiteral },
       ): void {
         const forwardsPackage = RAW_EGRESS_PACKAGES.test(node.source.value);
-        const forwardsFetch = node.type === AST_NODE_TYPES.ExportNamedDeclaration && node.specifiers.some(({ local }) => moduleExportName(local) === RAW_FETCH);
-        if (node.exportKind !== "type" && (forwardsPackage || forwardsFetch)) {
+        const forwardsGlobal =
+          node.type === AST_NODE_TYPES.ExportNamedDeclaration && node.specifiers.some(({ local }) => RAW_EGRESS_GLOBALS.has(moduleExportName(local)));
+        if (node.exportKind !== "type" && (forwardsPackage || forwardsGlobal)) {
           report(node);
         }
       },
@@ -511,7 +521,7 @@ export const rawEgressRule: OrbRule = {
         }
       },
       "Program:exit"(): void {
-        for (const reference of ambientReferences(sourceCode, new Set([RAW_FETCH]))) {
+        for (const reference of ambientReferences(sourceCode, RAW_EGRESS_GLOBALS)) {
           if (!isTypeofOperand(reference)) {
             report(reference);
           }
@@ -519,7 +529,7 @@ export const rawEgressRule: OrbRule = {
         for (const root of ambientReferences(sourceCode, AMBIENT_ROOTS)) {
           judgeDoorUses(sourceCode, root, fromGlobal);
         }
-        for (const read of reassignedFetchReads(sourceCode)) {
+        for (const read of reassignedEgressReads(sourceCode)) {
           report(read);
         }
       },
@@ -527,10 +537,10 @@ export const rawEgressRule: OrbRule = {
   },
 };
 
-function reassignedFetchReads(sourceCode: Source): (TSESTree.Identifier | TSESTree.JSXIdentifier)[] {
+function reassignedEgressReads(sourceCode: Source): (TSESTree.Identifier | TSESTree.JSXIdentifier)[] {
   return sourceCode.scopeManager.scopes
     .flatMap(({ variables }) => variables)
-    .filter((variable) => variable.name === RAW_FETCH && unknowablyReassigned(variable))
+    .filter((variable) => RAW_EGRESS_GLOBALS.has(variable.name) && unknowablyReassigned(variable))
     .flatMap(({ references }) => references.filter((reference) => reference.isRead() && !isTypeofOperand(reference.identifier)))
     .map(({ identifier }) => identifier);
 }

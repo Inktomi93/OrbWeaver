@@ -8,7 +8,7 @@ const PACKAGE = JSON.stringify({ name: "@orb/inference", imports: { "#*": "./src
 
 const SIBLING = "inference-sibling-door";
 const LOOSE = "inference-loose-file-sibling-door";
-const SEAM_FLOOR = "inference-http-is-seam-floor";
+const SEAM_FLOOR = "inference-backends-http-below-wire";
 const FIREWALL = "credential-firewall-openrouter-not-agent-sdk";
 
 interface Row {

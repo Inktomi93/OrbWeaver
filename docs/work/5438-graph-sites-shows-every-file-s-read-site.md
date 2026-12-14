@@ -6,7 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: tooling
-plan: unwired-code
+plan: unwired-tool
 ---
 
 # graph-sites shows every file's read site for a pair handed on by two files of one class

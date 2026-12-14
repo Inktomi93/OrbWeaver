@@ -25,7 +25,7 @@ file before copying blindly; the help outranks this file. Redirect every run to 
 | lighthouse | `--lighthouse desktop\|mobile` | axe/best-practices/seo on the settled page | `--cascade`; mobile fills the device slot |
 | requests | `--requests [url]` / `--request-body <url>` | reads the surface issued, plus one JSON body | — |
 | filmstrip | `--filmstrip` | a transition as a labelled contact sheet | every profiler/measurement case |
-| design-audit | `--design-audit` | deterministic UI defect scan, population verdict, `--fail-on`, `--mobile` | positive control is a trailing `--eval`, run before the walk; a cold `--dirty` stage needs `--idle` |
+| design-audit | `--design-audit` | deterministic UI defect scan, population verdict, rendered cohort comparison, `--fail-on`, `--mobile` | positive control is a trailing `--eval`, run before the walk; a cold `--dirty` stage needs `--idle` |
 
 ## Reach + inspect one surface (the default drive)
 

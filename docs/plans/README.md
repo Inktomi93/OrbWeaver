@@ -22,6 +22,7 @@ This is the work order: plans are worked in rank order, active before parked, an
 | 9 | [Cross-surface visual consistency](cross-surface-consistency/design.md) | active |
 | 10 | [Automated product surface review](surface-walk/design.md) | active |
 | 11 | [Find and judge every unwired and dead piece of code](unwired-code/design.md) | active |
+| 12 | [The unwired tool builds fast, finishes on the real tree, and reads its facts from one home](unwired-tool/design.md) | active |
 | 13 | [Inference flow: owners, ports and callers](inference-flow/design.md) | active |
 | 15 | [Stats and spend stay true after a delete, a regenerate, an import and a rebuild](stats-and-spend/design.md) | active |
 | 17 | [Imported presets and HTML in chat draw as their authors meant, safely](chat-html-and-presets/design.md) | active |

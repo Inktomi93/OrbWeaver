@@ -1,5 +1,6 @@
 // A browser branch hit from a component the client build compiles lands on the source branch it ran, and a branch arm no
 // hit reached stays unexecuted: the planted component goes through packages/client/vite.config.ts itself.
+
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,8 +11,7 @@ import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { transformWithOxc } from "vite";
 import { z } from "zod";
 import { COVERAGE_DIR_ENV, COVERAGE_LAYOUT, flattenHits, sourceFileName } from "../../../tooling/src/floor/testing/coverage-collection.ts";
-import { convertBrowserRun, istanbulOf } from "../../../tooling/src/unwired/coverage/convert.ts";
-import { mergeCoverage } from "../../../tooling/src/unwired/coverage/merge.ts";
+import { convertBrowserRun, istanbulOf, mergeCoverage } from "../../../tooling/src/unwired/index.ts";
 
 const SOURCE = "packages/demo/src/badge.tsx";
 const TWIN = '"twin-arm"';

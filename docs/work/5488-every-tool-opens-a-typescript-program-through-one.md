@@ -6,14 +6,14 @@ priority: P3
 challenge: B
 scores: 2,1,1,1,1
 area: tooling
-plan: unwired-code
+plan: unwired-tool
 ---
 
 # Every tool opens a TypeScript program through one opener per compiler
 
 ## What
 
-Move `tooling/src/mutation-checker/lib/mutant-world.ts` onto `startAPI` and `WorldConfigs` in `tooling/src/unwired/engine/native.ts`, passing its checker option overrides as a config-text transform, instead of opening `new API` and reading the config itself. Point the TypeScript 6 config readers in `tests/tooling/_typescript-program.ts` and the eslint test copies at `loadWorld` in `tooling/src/floor/testing/test-worlds.ts`. Leave tests that build virtual sources alone. Evidence: `reports/scout/2026-12-14-sf4-worlds-runner.md`.
+Move `tooling/src/mutation-checker/lib/mutant-world.ts` onto `startAPI` in `tooling/src/unwired/engine/native.ts` and `WorldConfigs` in `tooling/src/unwired/engine/worlds.ts`, passing its checker option overrides as a config-text transform, instead of opening `new API` and reading the config itself. Point the TypeScript 6 config readers in `tests/tooling/_typescript-program.ts` and the eslint test copies at `loadWorld` in `tooling/src/floor/testing/test-worlds.ts`. Leave tests that build virtual sources alone. Evidence: `reports/scout/2026-12-14-sf4-worlds-runner.md`.
 
 ## Why
 

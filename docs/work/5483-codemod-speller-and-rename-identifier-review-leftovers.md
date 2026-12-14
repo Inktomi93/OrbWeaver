@@ -6,7 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: tooling
-plan: unwired-code
+plan: unwired-tool
 ---
 
 # Codemod speller and rename-identifier review leftovers

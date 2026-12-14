@@ -17,8 +17,9 @@ export type Ablation = (typeof ABLATIONS)[number];
 export const ASK_ORDERS = ["forward", "reversed"] as const;
 export type AskOrder = (typeof ASK_ORDERS)[number];
 
-/** What `--profile` collects, any of them in one run: phase wall times and counts, the compiler's CPU profile, its heap profile. */
-export const PROFILES = ["wall", "cpu", "heap", "gc"] as const;
+/** What `--profile` collects, any of them in one run: phase wall times and counts, the compiler's and Node's CPU
+ *  profiles, their sampled heap profiles, the collector's passes, and one Node heap snapshot near the heap limit. */
+export const PROFILES = ["wall", "cpu", "heap", "gc", "snapshot"] as const;
 export type ProfileKind = (typeof PROFILES)[number];
 
 // `--profile` takes a comma-separated list of kinds, each one of the PROFILES tuple, in every verb that profiles.

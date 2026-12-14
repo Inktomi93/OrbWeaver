@@ -133,20 +133,6 @@ function caveatFinding(input: TextStyleInput, partner: TextStyleInput | null): F
   };
 }
 
-/** The type-hierarchy-inversion lens (#652) — see the block comment above for the framing and its
- *  declared blind spots. A cross-sample fold, so it takes the whole family rather than one input. */
-export function checkCaveatHierarchy(inputs: readonly TextStyleInput[]): Finding[] {
-  const classify = classifyCaveatHierarchy(inputs);
-  const findings: Finding[] = [];
-  for (const input of inputs) {
-    const disposition = classify(input);
-    if (disposition.kind === "judged" && disposition.finding !== null) {
-      findings.push(disposition.finding);
-    }
-  }
-  return findings;
-}
-
 /** `caveat-outweighed`'s disposition. The census is EVERY text sample on the surface, and the rule's
  *  four narrowings (see the block comment above) are what make it narrow enough to read — but before
  *  this partition existed, "no alert sentence on this surface" and "no inversion among the alerts"

@@ -15,6 +15,15 @@ const FORBIDDEN: readonly IForbiddenRuleType[] = config.forbidden;
 const TRACKED: readonly string[] = execFileSync("git", ["ls-files"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
   .split("\n")
   .filter(Boolean);
+// A folder-scope rule names folders: every directory that holds a tracked file.
+const TRACKED_FOLDERS: readonly string[] = [
+  ...new Set(
+    TRACKED.flatMap((path) => {
+      const parts = path.split("/");
+      return parts.slice(1).map((_, at) => parts.slice(0, at + 1).join("/"));
+    }),
+  ),
+];
 
 // Build output exists only after a build, so a rule naming it is outside this check.
 const BUILD_OUTPUT = "/dist/";
@@ -24,8 +33,10 @@ const BACKREFERENCE = /\$\d/u;
 const MODULE_SPECIFIER = /node_modules|node:|^\^(?:codemod:|@jitl\/)/u;
 // Rules whose subject file does not exist yet; native-package-test-mirror.test.ts plants one to prove the rule judges it.
 // The placement rule's subject is a domain folder no DOMAIN_TIERS row places, which the tree never holds at rest;
-// native-domain-tiers.test.ts plants one.
+// native-domain-tiers.test.ts plants one. A cake's placed rule names only a child no band places, which
+// native-cake-tables.test.ts plants.
 const PLANTED_ONLY: ReadonlySet<string | undefined> = new Set([
+  ...FORBIDDEN.map(({ name }) => name).filter((name) => name?.endsWith("-child-placed")),
   "tests-client-type-contracts-tier-doors",
   "tests-server-type-contracts-tier-doors",
   DOMAIN_PLACEMENT_RULE,
@@ -60,6 +71,9 @@ const KEPT_DEAD: ReadonlyMap<string, string> = new Map(
           ["playwright-runner-no-env-loader", "pathNot"],
           ["not-to-test", "path"],
           ["not-to-dev-dep", "pathNot"],
+          ["repo-packages-below-tooling", "pathNot"],
+          ["repo-tooling-below-tests-support", "pathNot"],
+          ["repo-tests-support-below-scripts", "pathNot"],
         ],
         dead: "\\.suite\\.corpus\\.int\\.test\\.ts",
         why: "a test kind tooling/src/floor/testing/test-kinds.ts declares and Spine-Testing.md names, with no suite written yet",
@@ -79,7 +93,7 @@ const KEPT_DEAD: ReadonlyMap<string, string> = new Map(
       },
       {
         rules: [["package-subpath-crossing", "path"]],
-        dead: "packages/server/src/(?!(?:entry|transport|domain|ports|infra|foundation|primitives)/)[^/]+/",
+        dead: "packages/server/src/(?!(?:primitives|foundation|infra|ports|domain|transport|entry)/)[^/]+/",
         why: "catches a server area no tier names; the tree has none",
       },
     ] as const
@@ -96,17 +110,18 @@ function names(entry: string): boolean {
   return TRACKED.some((path) => path === entry || path.startsWith(`${entry}/`));
 }
 
-// Rules repeat one pattern, so each is judged once.
-const MATCHED = new Map<string, boolean>();
+// Rules repeat one pattern, so each is judged once per set of paths.
+const MATCHED = new Map<readonly string[], Map<string, boolean>>();
 
-function matchesTracked(pattern: string): boolean {
-  const known = MATCHED.get(pattern);
+function matchesTracked(pattern: string, paths: readonly string[]): boolean {
+  const cache = MATCHED.getOrInsertComputed(paths, () => new Map<string, boolean>());
+  const known = cache.get(pattern);
   if (known !== undefined) {
     return known;
   }
   const regex = new RegExp(pattern, "u");
-  const matched = TRACKED.some((path) => regex.test(path));
-  MATCHED.set(pattern, matched);
+  const matched = paths.some((path) => regex.test(path));
+  cache.set(pattern, matched);
   return matched;
 }
 
@@ -200,8 +215,8 @@ function withBranch(pattern: string, group: Group, branch: string): string {
 }
 
 // Every alternative of every alternation in the pattern that names no tracked file once the others are dropped.
-function deadBranches(pattern: string): readonly string[] {
-  return alternations(pattern).flatMap((group) => group.branches.filter((branch) => !matchesTracked(withBranch(pattern, group, branch))));
+function deadBranches(pattern: string, paths: readonly string[]): readonly string[] {
+  return alternations(pattern).flatMap((group) => group.branches.filter((branch) => !matchesTracked(withBranch(pattern, group, branch), paths)));
 }
 
 // Whether a rule's pattern is a repository path: a build output, a `$1` backreference, a `to` module specifier and a rule
@@ -213,8 +228,8 @@ function judgedAgainstTree(rule: IForbiddenRuleType, sideKey: "from" | "to", pat
 }
 
 // What of a pattern names no tracked file: the whole pattern, or each alternative of an alternation that names none alone.
-function stalePartsOf(pattern: string): readonly string[] {
-  return matchesTracked(pattern) ? deadBranches(pattern) : [pattern];
+function stalePartsOf(pattern: string, paths: readonly string[]): readonly string[] {
+  return matchesTracked(pattern, paths) ? deadBranches(pattern, paths) : [pattern];
 }
 
 // A rule side names its patterns under `path` or `pathNot`; a side or either key may be absent.
@@ -240,7 +255,7 @@ test("every rule path pattern matches a tracked file", () => {
       (["path", "pathNot"] as const).flatMap((key) =>
         patternsOf(fieldOf(fieldOf(rule, sideKey), key))
           .filter((pattern) => judgedAgainstTree(rule, sideKey, pattern))
-          .flatMap((pattern) => stalePartsOf(pattern))
+          .flatMap((pattern) => stalePartsOf(pattern, "scope" in rule && rule.scope === "folder" ? TRACKED_FOLDERS : TRACKED))
           .map((dead) => `${rule.name} ${key}: ${dead}`)
           .filter((line) => !KEPT_DEAD.has(line)),
       ),

@@ -6,11 +6,8 @@
 import { expect, test } from "@orb/testkit/tooling";
 import type { SettingsShimEvidence } from "../../../../tooling/src/floor/appearance/appearance.ts";
 import { instrumentPageError, pageErrorText, runtimePageError } from "../../../../tooling/src/floor/browser/browser-contract.ts";
-import type { RowVoidInput } from "../../../../tooling/src/ui-audit/contract/samples-layout.ts";
-import type { TierDriftInput } from "../../../../tooling/src/ui-audit/contract/samples-populations.ts";
-import type { DomPopulation, RawSamples, ThemeRenderInput } from "../../../../tooling/src/ui-audit/index.ts";
-import { censusThinGap, censusTotal, instrumentPageErrorGap, readinessGap, themeProvenanceGap } from "../../../../tooling/src/ui-audit/index.ts";
-import { checkScriptErrors } from "../../../../tooling/src/ui-audit/lib/checks-quality.ts";
+import type { DomPopulation, RawSamples, RowVoidInput, ThemeRenderInput, TierDriftInput } from "../../../../tooling/src/ui-audit/index.ts";
+import { censusThinGap, censusTotal, checkScriptErrors, instrumentPageErrorGap, themeProvenanceGap } from "../../../../tooling/src/ui-audit/index.ts";
 
 function population(duringWalk: number, settled: number, stabilized = true): DomPopulation {
   const documentHead = Math.min(2, duringWalk);
@@ -36,30 +33,11 @@ function population(duringWalk: number, settled: number, stabilized = true): Dom
   };
 }
 
-// @instrument-absence-proof: an app origin whose app never mounted censuses the SHELL — measured on the
-// #678 stage receipt: 14 nodes, 1 reachable control, `findings=0`, exit 0, over a planted 1:1 contrast
-// defect the same command REDed on at census 332 once the app was up. 14 and 1 are not zero, so censusGap
-// and reachGap both pass it through; the readiness signal is the only discriminator.
-test("an app origin that never published data-app-ready is a gap, and it NAMES the signal", () => {
-  const gap = readinessGap("http://localhost:5273/", false);
-  expect(gap?.evidence).toContain("readiness");
-});
-
-test("a ready app origin is no gap — the fence does not refuse every run", () => {
-  expect(readinessGap("http://localhost:5273/", true)).toBeNull();
-});
-
-test("a file:// fixture is exempt — no app is expected to mount there", () => {
-  // The audit's own suite drives file:// pages that declare readiness themselves; a mock or a static
-  // export legitimately has no app at all, and refusing those would delete a supported mode.
-  expect(readinessGap("file:///tmp/scratch/good.html", false)).toBeNull();
-});
-
 // ── the THIN-CENSUS arm (#808) — the fraction the three zero-arms cannot express ──────────────────
 
 // @instrument-absence-proof: MEASURED 2026-08-29 on Settings → Plugins at 1280x2200 —
 // `census=22 reached=3 findings=2 nav=OK` printed as a verdict; the identical next run censused 1421 and
-// reached 126. readinessGap passes (the app HAD published data-app-ready — it is one-shot at boot, so a
+// reached 126. snap's drive readiness refusal passes (the app HAD published data-app-ready — it is one-shot at boot, so a
 // surface reached by an --actions click inherits the previous surface's settle), censusGap passes (22 ≠ 0)
 // and reachGap passes (3 ≠ 0). Only the population delta names it.
 test("a page that kept growing after the walk is a gap, and it NAMES both numbers", () => {

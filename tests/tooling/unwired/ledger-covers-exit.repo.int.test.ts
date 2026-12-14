@@ -1,13 +1,14 @@
 // `pnpm unwired deliberate-stale` over the covers of the repository's own review ledger: a stale cover fails the verb by
 // name, a partial run that cannot judge a cover says so with its own exit code, and the ledger as it stands passes.
+
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import { runGit } from "@orb/tooling/floor/git/git";
 import type { TestOptions } from "vitest";
-import type { CoverRun } from "../../../tooling/src/unwired/ledger/covers.ts";
-import { isCoverEntry, LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger/ledger.ts";
+import type { CoverRun } from "../../../tooling/src/unwired/index.ts";
+import { isCoverEntry, LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/index.ts";
 
 const ROOT = join(import.meta.dirname, "../../..");
 // Each case spawns the CLI, which loads the tool's module graph and parses the listed files in a compiler process.

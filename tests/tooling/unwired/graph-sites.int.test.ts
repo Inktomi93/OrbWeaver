@@ -2,6 +2,7 @@
 // merged program, keyed `<path>#<enclosing names>#<reference kind>#<ordinal>` by the codemod side's scope rule, the ordinal
 // counted per reference kind. A site a text census misses (an alias, a barrel, a value typed with no annotation, a literal its
 // context types) is planned; a same-named local and a string the target type does not ask for are not.
+
 import type { ChildProcess } from "node:child_process";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { rmSync, writeFileSync } from "node:fs";
@@ -11,11 +12,8 @@ import { configureFixtureGitIdentity, execFixtureGit } from "@orb/tooling/floor/
 import type { TestOptions } from "vitest";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import { spawnedChild } from "../../../tooling/src/floor/process/proc.ts";
-import type { FileType, HitKind } from "../../../tooling/src/unwired/engine/literal-hits.ts";
-import { readAppliedTree, readDryRun } from "../../../tooling/src/unwired/questions/edit-trial.ts";
-import { readCodemodKeys } from "../../../tooling/src/unwired/questions/reconcile.ts";
-import type { PlannedSite, SitesAsk, SitesReport } from "../../../tooling/src/unwired/questions/site-plan.ts";
-import { coupledSitesGraph, sitesGraph } from "../../../tooling/src/unwired/questions/site-plan.ts";
+import type { FileType, HitKind, PlannedSite, SitesAsk, SitesReport } from "../../../tooling/src/unwired/index.ts";
+import { coupledSitesGraph, readAppliedTree, readCodemodKeys, readDryRun, sitesGraph } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphTree, LIB } from "./_planted.ts";
 
 const TIMEOUT = { timeout: 120_000 };

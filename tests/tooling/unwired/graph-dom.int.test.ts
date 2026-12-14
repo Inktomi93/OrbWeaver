@@ -5,12 +5,13 @@
 // test's read of a test id; a whole data-*
 // string no site reaches is listed as unresolved and keeps its name out of every bucket. The pass reads source, so it
 // refuses a dump.
+
 import { join } from "node:path";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import type { DomReport, Unresolved } from "../../../tooling/src/unwired/index.ts";
-import { OWNER_CSS_SURFACE } from "../../../tooling/src/unwired/scans/css/css.ts";
+import { OWNER_CSS_SURFACE } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, lensRun, NODE_TYPES, WORLD } from "./_planted.ts";
 
 const SHEET = `${GRAPH_SOURCE}/hooks.css`;
@@ -22,6 +23,9 @@ const TRACE_STEPS = 20_000;
 // The steps the field-path ring's scan takes with its texts bounded and its asks paged: about 5,000 today, and about
 // 23,000 when every ask runs in one batch.
 const RING_STEPS = 10_000;
+// A ceiling on the values the sink reach steps from for one more sink whose path names a value it already walked: its
+// path, its content and the content's substitution.
+const VALUES_PER_SINK = 4;
 // A ceiling on the (node, position) answers one list element may cost.
 const STEPS_PER_LIST = 8;
 
@@ -658,6 +662,47 @@ test("a name reached by many routes is answered once per position, so a diamond 
   // Each level's two calls share one body, so the memo answers each node once: the work grows with the levels. A walk
   // that keyed its memo by route would answer every one of the 2^levels routes.
   expect(report.counts.steps).toBeLessThan(levels * STEPS_PER_LEVEL);
+});
+
+// `sinks` file writes whose path is the end of a `links`-long chain of variables, each reassigned after its declaration
+// so each link asks for its references, and whose content reads the hook a CSS file sink reads. The chain starts at a
+// `.css` name, so every write is a CSS sink; a write of a JSON name beside them reads nothing.
+function sharedChainTree(sinks: number, links: number): Record<string, string> {
+  const chain = Array.from({ length: links }, (_, at) =>
+    at === 0 ? 'let p0 = "dist/theme.css";' : `let p${String(at)} = p${String(at - 1)};\np${String(at)} += "";`,
+  );
+  return {
+    ...NODE_TYPES,
+    [`${GRAPH_SOURCE}/chain.tsx`]: [
+      '/// <reference types="node" />',
+      'import { writeFileSync } from "node:fs";',
+      'const HOOK = "data-chain-hook";',
+      'const DEAD = "data-chain-dead";',
+      ...chain,
+      "export const Marks = () => <div {...{ [HOOK]: 1, [DEAD]: 1 }} />;",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+      'export const report = (): void => { writeFileSync("dist/report.json", `[${DEAD}]`); };',
+      ...Array.from(
+        { length: sinks },
+        (_, at) => `export const w${String(at)} = (): void => { writeFileSync(p${String(links - 1)}, \`[\${HOOK}] { --x: ${String(at)}; }\`); };`,
+      ),
+    ].join("\n"),
+  };
+}
+
+// The values the reach stepped from, with the control that the chain's `.css` name reached every write.
+async function chainReach(plantedTree: (tree: Record<string, string>) => Promise<string>, sinks: number, links: number): Promise<number> {
+  const report = await dom(plantedTree, sharedChainTree(sinks, links));
+  expect(names(report.buckets["dom-attr-unread"])).toEqual(["data-chain-dead"]);
+  return report.counts.reached;
+}
+
+test("file writes whose path is one held chain walk the chain once between them", TIMEOUT, async ({ plantedTree }) => {
+  const links = 24;
+  const [few, many] = [await chainReach(plantedTree, 4, links), await chainReach(plantedTree, 16, links)];
+  // each further write adds its own path and content and nothing of the chain; a walk per write adds the chain per write
+  expect(many - few).toBeLessThanOrEqual(12 * VALUES_PER_SINK);
+  expect(few).toBeGreaterThan(links);
 });
 
 // `copies` cliques of `width` wrappers that each return a call of every other, each clique reaching the next through two

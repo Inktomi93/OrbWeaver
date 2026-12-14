@@ -1,5 +1,17 @@
+import { fileURLToPath } from "node:url";
 import type { KnipConfig, KnipConfiguration } from "knip";
+import type { WorkspacePackage } from "./tooling/src/floor/shared-facts/packages.ts";
+import { filesOnlyBridgesOf } from "./tooling/src/floor/shared-facts/packages.ts";
 import { PLUGIN_SURFACE } from "./tooling/src/floor/shared-facts/plugin-surface.ts";
+import { workspaceMembers } from "./tooling/src/floor/shared-facts/workspace.ts";
+
+const PACKAGE_NAMES = new Map(workspaceMembers(fileURLToPath(new URL(".", import.meta.url))).map(({ name, directory }) => [directory, name]));
+// The package names a package declares only to read their files.
+const filesOnlyDependencies = (pkg: WorkspacePackage): string[] =>
+  filesOnlyBridgesOf(pkg).flatMap((target) => {
+    const name = PACKAGE_NAMES.get(`packages/${target}`);
+    return name === undefined ? [] : [name];
+  });
 
 // The resolver owns public doors; Knip owns unused files, symbols and dependencies (D318).
 export const config = {
@@ -174,8 +186,8 @@ export const config = {
       // Public entries come from package.json exports.
       // The shipped script entries are added for the production view below (PRODUCTION_SCRIPT_ENTRIES).
       project: ["src/**/*.ts!"],
-      // The buddy workbench mounts read the SDK's files through `import.meta.resolve`, which knip does not credit.
-      ignoreDependencies: ["@orb/plugin-sdk"],
+      // A files bridge (PACKAGE_BRIDGES) is read through module resolution, which knip does not credit.
+      ignoreDependencies: filesOnlyDependencies("server"),
     },
     "packages/client": {
       includeEntryExports: true,
@@ -220,10 +232,19 @@ const PRODUCTION_OPERATORS = { ".": ["scripts/**"] } as const;
 // where tests are consumers too; the production view leaves them out of its report.
 const PRODUCTION_CONSUMERS = { ".": ["tests/**"], "tests/support": ["**", "package.json"], tooling: ["**", "package.json"] } as const;
 
+// TOOL DOORS (Spine-Testing §9). `pnpm knip:tools` asks the production view of the tooling and root workspaces, and
+// there tooling is judged instead of passed as a consumer, so an export only a test reaches fails: a door a suite drives
+// must be one a run takes. The root workspace is asked too, so a root script that imports a tool through its package
+// door keeps that export live; asked alone, tooling sees none of its importers outside it. A tool's index only re-exports, so its rows are left to each export's home, where a home production reads
+// through the index stays live and a test-only one still fails.
+const TOOLING = "tooling";
+const TOOL_INDEXES = "src/*/index.ts";
+
 /** The CLI flags knip hands a function config (`--production`, and `--strict`, which implies it). */
 interface KnipModeArgs {
   readonly production?: boolean;
   readonly strict?: boolean;
+  readonly workspace?: readonly string[];
 }
 
 // `KnipConfig` also admits the function form this file's default export takes; the object arm carries workspaces.
@@ -252,16 +273,18 @@ function publishSurface(workspaces: Record<string, WorkspaceConfig>): void {
   }
 }
 
-function configFor({ production = false, strict = false }: KnipModeArgs): KnipConfiguration {
+function configFor({ production = false, strict = false, workspace: asked = [] }: KnipModeArgs): KnipConfiguration {
   if (!(production || strict)) {
     return config;
   }
+  const toolDoors = asked.includes(TOOLING);
   const workspaces: Record<string, WorkspaceConfig> = { ...config.workspaces };
   for (const [name, entries] of Object.entries(PRODUCTION_SCRIPT_ENTRIES)) {
     const workspace = workspaces[name] ?? {};
     workspaces[name] = { ...workspace, entry: [...patternList(workspace.entry), ...entries] };
   }
-  for (const [name, ignored] of [...Object.entries(PRODUCTION_OPERATORS), ...Object.entries(PRODUCTION_CONSUMERS)]) {
+  const consumers = Object.entries(PRODUCTION_CONSUMERS).filter(([name]) => !(toolDoors && name === TOOLING));
+  for (const [name, ignored] of [...Object.entries(PRODUCTION_OPERATORS), ...consumers]) {
     const workspace = workspaces[name] ?? {};
     workspaces[name] = { ...workspace, ignore: [...patternList(workspace.ignore), ...ignored] };
   }
@@ -270,7 +293,8 @@ function configFor({ production = false, strict = false }: KnipModeArgs): KnipCo
   for (const [name, workspace] of Object.entries(workspaces)) {
     workspaces[name] = { ...workspace, ignoreExportsUsedInFile: true };
   }
-  for (const [name, files] of Object.entries(PRODUCTION_TRUSTED)) {
+  const trustedFiles: Record<string, readonly string[]> = toolDoors ? { ...PRODUCTION_TRUSTED, [TOOLING]: [TOOL_INDEXES] } : PRODUCTION_TRUSTED;
+  for (const [name, files] of Object.entries(trustedFiles)) {
     const workspace = workspaces[name] ?? {};
     const trusted: NonNullable<WorkspaceConfig["ignoreIssues"]> = {};
     for (const file of files) {

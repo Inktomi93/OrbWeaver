@@ -33,6 +33,7 @@ function measurementFor(request: string | null): DesignAuditMeasurement {
     verdicts: { viewportFrame: null, population: null, censusCap: null, hover: null, force: null, instrumentPageError: null },
     selectorProof: [],
     selectorsUnproven: 0,
+    cohortRenders: null,
   };
 }
 

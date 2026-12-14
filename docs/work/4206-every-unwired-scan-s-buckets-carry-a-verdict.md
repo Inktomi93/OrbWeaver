@@ -1,12 +1,12 @@
 ---
 kind: work
 status: open
-updated: 2026-12-01
+updated: 2026-12-14
 priority: P2
 challenge: B
 scores: 2,2,0,1,2
 area: tooling
-plan: unwired-code
+plan: unwired-tool
 ---
 
 # Every unwired scan's buckets carry a verdict, not only the member rows

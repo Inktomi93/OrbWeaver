@@ -2,6 +2,7 @@ import type { RuleVisitor } from "@eslint/core";
 import type { TSESTree } from "@typescript-eslint/utils";
 import { AST_NODE_TYPES, TSESLint } from "@typescript-eslint/utils";
 import ts from "typescript";
+import { packageReads } from "../floor/shared-facts/packages.ts";
 import type { ProductionModule } from "./production-modules.ts";
 import { lazy, productionModules } from "./production-modules.ts";
 import { staticTextValue, unwrapTsValue } from "./static-values.ts";
@@ -466,15 +467,6 @@ function scopeOf(options: readonly unknown[]): Scope {
 const COPY_ATTRIBUTES: ReadonlySet<string> = new Set(["label", "title", "aria-label", "placeholder", "heading", "kicker", "description"]);
 const COPY_PROPERTIES: ReadonlySet<string> = new Set(["label", "title", "heading", "kicker", "description", "placeholder", "navLabel", "name"]);
 const CLIENT_FEATURE = /^packages\/client\/src\/features\/([^/]+)\//u;
-// The workspace packages each package's source may import, beside its own.
-const PACKAGE_READS: Readonly<Record<string, readonly string[]>> = {
-  client: ["ui", "contracts", "kit"],
-  ui: ["kit"],
-  server: ["contracts", "kit", "inference", "db"],
-  inference: ["contracts", "kit"],
-  contracts: ["kit"],
-};
-
 const packageOf = (path: string): string | undefined => /^packages\/([^/]+)\/src\//u.exec(path)?.[1];
 
 /** Whether a production file may import a module: its own package outside another client feature, or a package it reads. */
@@ -485,7 +477,7 @@ export function mayImport(file: string, module: string): boolean {
     return false;
   }
   if (own !== home) {
-    return PACKAGE_READS[own]?.includes(home) === true;
+    return packageReads(own, home);
   }
   const feature = CLIENT_FEATURE.exec(module)?.[1];
   return feature === undefined || CLIENT_FEATURE.exec(file)?.[1] === feature;

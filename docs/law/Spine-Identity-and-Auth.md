@@ -334,6 +334,12 @@ The sanctioned `Principal`/credential construction and cookie sites; everything 
   - a type alias, heritage clause or type-parameter bound that names it;
   - `typeof` of a binding annotated `Principal`.
 
+  `orb/principal-type-spelling` reads the checker's type, so it refuses the spellings that do not name it:
+
+  - a type alias or type-parameter bound whose type holds a `Principal` under another name, such as `ReturnType`, `Parameters` or an indexed access;
+  - a function outside the listed return sites whose return type is a bare `Principal`, annotated or inferred;
+  - a generic call that instantiates a type parameter with a `Principal` when no argument carries that parameter.
+
   In the chat engine, `orb/turn-identity-principal` also refuses any import from the verb layer. No rule
   refuses these spellings, so review owns them:
 

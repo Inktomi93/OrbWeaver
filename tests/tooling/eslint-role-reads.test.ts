@@ -1,7 +1,8 @@
 // orb/no-resolution-cast refuses a cast whose checked target type is a resolution, or an outcome that carries one, under
 // any spelling: the plain name, an import rename, a local alias, the outcome type and an angle bracket.
-// orb/sole-item-read refuses an index-0 read, an `.at(0)` read and an array destructure of a summarize or structured
-// batch's items, however the items were reached, and passes the sole-item door and a batch read by a loop index.
+// orb/sole-item-read refuses a fixed-position read (an index or `.at` argument typed as one number, the last index) and
+// an array destructure of a summarize or structured batch's items, however the items were reached, and passes the
+// sole-item door and a batch read by a loop index.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { ESLint, Linter } from "eslint";
@@ -81,13 +82,18 @@ test.for([
   ["a destructured items read by index", "const { items } = res;\nexport const first = items[0];"],
   ["an items list typed apart from its result", "export const first = listed[0];"],
   ["a destructuring assignment", "let first: SummarizeResultItem | undefined;\n[first] = res.items;"],
-] as const)("a batch first-item read is refused: %s", { timeout: 120_000 }, async ([, body]) => {
+  ["a constant index", "const FIRST = 0;\nexport const first = res.items[FIRST];"],
+  ["a const-asserted index", "export const first = res.items[0 as const];"],
+  ["an at read from the end", "export const last = res.items.at(-1);"],
+  ["a read of the last index", "export const last = res.items[res.items.length - 1];"],
+] as const)("a batch fixed-position read is refused: %s", { timeout: 120_000 }, async ([, body]) => {
   expect(await findings(SOLE, body)).toHaveLength(1);
 });
 
 test.for([
   ["a loop index over a batch", "export const at = res.items[index];"],
   ["an index read of another list", "export const first = names[0];"],
+  ["a read of another list's last index", "export const last = names.at(-1) ?? names[names.length - 1];"],
   ["a destructure of another list", "export const [first] = names;"],
   ["an index read of an untyped list", "export const first: unknown = args[0];"],
 ] as const)("passes %s", { timeout: 120_000 }, async ([, body]) => {
