@@ -13,6 +13,7 @@ import type {
   BindingElement,
   CallExpression,
   ClassDeclaration,
+  ConstructorDeclaration,
   EnumDeclaration,
   EnumMember,
   Expression,
@@ -69,6 +70,7 @@ import {
   isConditionalExpression,
   isConditionalTypeNode,
   isConstructorDeclaration,
+  isDecorator,
   isElementAccessExpression,
   isEnumDeclaration,
   isEnumMember,
@@ -132,11 +134,13 @@ import {
   isSpreadAssignment,
   isSpreadElement,
   isStringLiteral,
+  isTaggedTemplateExpression,
   isTemplateExpression,
   isTupleTypeNode,
   isTypeAliasDeclaration,
   isTypeAssertion,
   isTypeLiteralNode,
+  isTypeNode,
   isTypeOperatorNode,
   isTypeParameterDeclaration,
   isTypePredicateNode,
@@ -184,7 +188,7 @@ import {
 } from "./library-names.ts";
 import { childrenOf, hasFlag, nodeKey, sameNode, walkNodes, walkTree } from "./native.ts";
 import { isParseCall } from "./parse-reads.ts";
-import { keyText, unparenType, unwrap, unwrapExpression } from "./resolve.ts";
+import { keyText, unparenType, unwrapExpression } from "./resolve.ts";
 import type { Role } from "./roles.ts";
 import { accessRoles, discarded, inAssignmentPattern, referenceRoles, typeQueryRoles } from "./roles.ts";
 
@@ -268,7 +272,8 @@ export interface DeclInfo {
   readonly surfacePath: string;
   readonly top: boolean;
   readonly line: number;
-  /** A variable whose initializer runs a call, a construction or an await when its module loads. */
+  /** A variable whose initializer, or a class whose definition, does work when its module loads: deleting it drops
+   *  that work though nothing reads it. */
   readonly effect: boolean;
   readonly shapeOnly: ShapeOnly | null;
   /** A `?` member, or a schema key whose builder chain makes it optional or defaulted: a reader may see its default. */
@@ -1729,7 +1734,7 @@ class Walker {
       surfacePath: surfacePathOf(node),
       top,
       line,
-      effect: isVariableDeclaration(node) && runsOnLoad(node.initializer),
+      effect: definedWithEffect(node),
       shapeOnly: shapeOnlyOf(node),
       via: [],
       option: isTypeLiteralNode(node.parent) ? unionOption(node.parent, this.#sink.names) : null,
@@ -2321,11 +2326,46 @@ function computedText(name: Node | undefined): string | undefined {
   return isIdentifier(at) ? `[${[at.text, ...parts].join(".")}]` : undefined;
 }
 
-// An initializer that does work when it runs: a call, a construction or an await, through parentheses and assertions.
-function runsOnLoad(initializer: Node | undefined): boolean {
-  const at = unwrap(initializer);
-  return at !== undefined && (isCallExpression(at) || isNewExpression(at) || isAwaitExpression(at));
+// What a member evaluates when its class is defined, though its body or initializer waits: its decorators and a
+// computed name.
+const definedWithClass = (
+  member: MethodDeclaration | GetAccessorDeclaration | SetAccessorDeclaration | ConstructorDeclaration | PropertyDeclaration,
+): readonly Node[] => [...(member.modifiers ?? []), ...(isConstructorDeclaration(member) ? [] : [member.name])];
+
+// Whether evaluating a definition when its module loads does work: a call, a construction, an await, a tagged template
+// or a decorator anywhere it evaluates. A function's body runs only when called, a method's and an instance field's
+// only when the class is constructed or the method called, and a type runs nothing; a static field and a static block
+// run with the class.
+function runsOnLoad(definition: Node | undefined): boolean {
+  let runs = false;
+  const evaluates = (node: Node): boolean => {
+    if (runs || isTypeNode(node) || isArrowFunction(node) || isFunctionExpression(node) || isFunctionDeclaration(node)) {
+      return false;
+    }
+    if (isCallExpression(node) || isNewExpression(node) || isAwaitExpression(node) || isTaggedTemplateExpression(node) || isDecorator(node)) {
+      runs = true;
+      return false;
+    }
+    const deferred =
+      isMethodDeclaration(node) ||
+      isGetAccessorDeclaration(node) ||
+      isSetAccessorDeclaration(node) ||
+      isConstructorDeclaration(node) ||
+      (isPropertyDeclaration(node) && !hasFlag(getCombinedModifierFlags(node), ModifierFlags.Static));
+    if (deferred) {
+      walkNodes(definedWithClass(node), evaluates);
+      return false;
+    }
+    return true;
+  };
+  if (definition !== undefined) {
+    walkNodes([definition], evaluates);
+  }
+  return runs;
 }
+
+// A variable whose initializer, or a class whose definition, does work when its module loads.
+const definedWithEffect = (node: Node): boolean => (isVariableDeclaration(node) ? runsOnLoad(node.initializer) : isClassDeclaration(node) && runsOnLoad(node));
 
 type JudgedBinding = { readonly name: Node; readonly kind: BindingKind } | null;
 

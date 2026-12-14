@@ -1,5 +1,5 @@
 // A unit only code outside the product reaches is split by who reaches it: the testkit, tooling, or a test file itself;
-// a unit nothing reaches whose initializer runs a call is an unused effect, apart from a dead one. Snap drives the real
+// a unit nothing reaches whose definition does work on load is an unused effect, apart from a dead one. Snap drives the real
 // app, so what it reaches is product-used (D357).
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { OUTSIDE_NOTES } from "../../../tooling/src/unwired/engine/analyse.ts";
@@ -95,7 +95,8 @@ test("a declaration whose definition registers on load is an unused effect; one 
   });
   expect({ effect: labels(scan, "unused-effect"), dead: labels(scan, "dead") }).toEqual({
     effect: [`${REGISTRY}:table`, `${REGISTRY}:listed`, `${REGISTRY}:tagged`, `${REGISTRY}:either`, `${REGISTRY}:Marked`, `${REGISTRY}:Static`],
-    dead: [`${REGISTRY}:deferred`, `${REGISTRY}:Lazy`],
+    // The helpers only the effects call are dead like `start` above: nothing the product reaches reads them.
+    dead: [`${REGISTRY}:seen`, `${REGISTRY}:register`, `${REGISTRY}:tag`, `${REGISTRY}:mark`, `${REGISTRY}:deferred`, `${REGISTRY}:Lazy`],
   });
 });
 
