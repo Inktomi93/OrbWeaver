@@ -20,7 +20,6 @@ import type {
   NodeArray,
   ObjectLiteralExpression,
   ParameterDeclaration,
-  SourceFile,
   TypeNode,
   TypeReferenceNode,
 } from "@typescript/native/ast";
@@ -51,13 +50,13 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { Type } from "@typescript/native/sync";
-import { eachDescendant } from "../native.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
 import { nodeAt } from "./declared.ts";
 import type { FlowPair, Flows } from "./flows.ts";
 import { addAll, unwrap } from "./resolve.ts";
 import type { GraphState } from "./state.ts";
+import type { FileVisitor, LensVisitor } from "./walk.ts";
 
 // `Owner["m"]` through parentheses: the owner's type node and the member name.
 interface Indexed {
@@ -226,37 +225,42 @@ function typePairs(overload: Signed, implementation: Signed): readonly TypeNodeP
 
 // The names the program's derived bindings take their values from, read once from syntax over every file: the functions
 // whose parameters they are, and the identifiers handed to those functions or initializing the variables.
-interface Spellings {
+export interface Spellings {
   readonly callees: ReadonlySet<string>;
   readonly values: ReadonlySet<string>;
 }
 
-function spellingsOf(sources: readonly SourceFile[]): Spellings {
+/** The spellings of every file a walk hands it. Which calls hand values on is known only once every callee is, so the
+ *  walk keeps each call's identifier arguments by its callee's name and keeps those of a callee at the end. */
+export function spellingsVisitor(): LensVisitor<Spellings> {
   const callees = new Set<string>();
   const values = new Set<string>();
-  for (const source of sources) {
-    eachDescendant([source], (node) => {
-      const binding = derivedBinding(node);
-      if (binding?.callee !== null && binding?.callee !== undefined) {
-        callees.add(binding.callee.name);
+  const handed = new Map<string, string[]>();
+  const visit = (node: Node): void => {
+    const binding = derivedBinding(node);
+    if (binding?.callee !== null && binding?.callee !== undefined) {
+      callees.add(binding.callee.name);
+    }
+    if (binding?.initializer !== null && binding?.initializer !== undefined) {
+      values.add(binding.initializer.text);
+    }
+    const called = calledName(node);
+    for (const argument of called === null ? [] : called.call.arguments) {
+      const value = identifierOf(argument);
+      if (value !== null && called !== null) {
+        handed.getOrInsert(called.name.text, []).push(value.text);
       }
-      if (binding?.initializer !== null && binding?.initializer !== undefined) {
-        values.add(binding.initializer.text);
+    }
+  };
+  const done = (): Spellings => {
+    for (const callee of callees) {
+      for (const value of handed.get(callee) ?? []) {
+        values.add(value);
       }
-    });
-  }
-  for (const source of sources) {
-    eachDescendant([source], (node) => {
-      const called = calledName(node);
-      for (const argument of called !== null && callees.has(called.name.text) ? called.call.arguments : []) {
-        const value = identifierOf(argument);
-        if (value !== null) {
-          values.add(value.text);
-        }
-      }
-    });
-  }
-  return { callees, values };
+    }
+    return { callees, values };
+  };
+  return { enter: () => visit, done };
 }
 
 // What one file's syntax holds for the links.
@@ -293,9 +297,8 @@ function suppliesAt(node: Node, callees: ReadonlySet<string>): FileFinds["suppli
   });
 }
 
-function findsOf(source: SourceFile, { callees, values }: Spellings): FileFinds {
-  const finds: FileFinds = { members: [], aliased: [], bindings: [], implementations: [], supplies: [], writes: [] };
-  eachDescendant([source], (node) => {
+function findsVisit(finds: FileFinds, { callees, values }: Spellings): (node: Node) => void {
+  return (node) => {
     const owned = isPropertySignatureDeclaration(node) ? memberOwner(node.type) : null;
     if (owned !== null) {
       finds.members.push({ member: node, ...owned });
@@ -316,8 +319,7 @@ function findsOf(source: SourceFile, { callees, values }: Spellings): FileFinds 
     if (write !== null) {
       finds.writes.push(write);
     }
-  });
-  return finds;
+  };
 }
 
 // A derived binding's resolved facts, kept past the file's answers.
@@ -333,7 +335,9 @@ interface HeldBinding {
 export class MemberLinks {
   readonly #state: GraphState;
   readonly #flows: Flows;
-  #spellings: Spellings | null = null;
+  #spellings: Spellings = { callees: new Set(), values: new Set() };
+  // Each judged file's syntax for the links, kept on the build's walk until the file's links pass reads it.
+  readonly #finds = new Map<string, FileFinds>();
   readonly #bindings: HeldBinding[] = [];
   // The identifiers each call hands a derived parameter, by `callee#index`, and the members each identifier is written into.
   readonly #supplied = new Map<string, Set<DeclKey>>();
@@ -344,14 +348,32 @@ export class MemberLinks {
     this.#flows = flows;
   }
 
+  /** The program's spellings, from the build's pre-pass; the walk's visitor matches every file against them. */
+  spell(spellings: Spellings): void {
+    this.#spellings = spellings;
+  }
+
+  /** The visitor that keeps each file of `judged` its syntax for the links, on the build's walk. */
+  visitor(judged: ReadonlySet<string>): FileVisitor {
+    return {
+      enter: (file): ((node: Node) => void) | null => {
+        if (!judged.has(file)) {
+          return null;
+        }
+        const finds: FileFinds = { members: [], aliased: [], bindings: [], implementations: [], supplies: [], writes: [] };
+        this.#finds.set(file, finds);
+        return findsVisit(finds, this.#spellings);
+      },
+    };
+  }
+
   /** The file's indexed members, overloads, derived bindings, their supplies and the identifiers literals write. */
   file(file: string): void {
-    const source = this.#state.world.source(file);
-    if (source === undefined) {
+    const finds = this.#finds.get(file);
+    if (finds === undefined) {
       return;
     }
-    this.#spellings ??= spellingsOf(this.#state.world.files);
-    const finds = findsOf(source, this.#spellings);
+    this.#finds.delete(file);
     this.#members([...finds.members, ...this.#aliasedMembers(finds.aliased)]);
     this.#bindingsOf(finds.bindings);
     this.#supplies(finds.supplies);

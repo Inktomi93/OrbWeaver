@@ -44,8 +44,8 @@ import type { NativeWorld } from "../native.ts";
 import { declarationKeys, eachDescendant, isPropertyName, lineOf, sameNode } from "../native.ts";
 import { browserFiles, isProduction } from "../worlds.ts";
 import type { Graph } from "./build.ts";
+import { declKeyOf } from "./coupled.ts";
 import type { DeclKey } from "./decl-key.ts";
-import { declKeyParts } from "./decl-key.ts";
 import { TRPC_KEY_VERBS, TRPC_QUERY } from "./library-names.ts";
 import { unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
@@ -437,24 +437,10 @@ function* buildsKey(world: NativeWorld, name: Node): APIRequestGenerator<boolean
   return yield* fromPackage(world, yield* world.checker.getSymbolAtLocation.gen(next.name), (pkg) => pkg === TRPC_QUERY);
 }
 
-// A procedure's declaration key among the ones the build kept sites for: the same file, span and kind.
-function keyOfDeclaration(world: NativeWorld, keys: readonly DeclKey[], declaration: Node): DeclKey | undefined {
-  const file = world.fileOfSource(declaration.getSourceFile());
-  return keys.find((key) => {
-    const parts = declKeyParts(key);
-    return parts.file === file && parts.pos === declaration.pos && parts.end === declaration.end && parts.kind === declaration.kind;
-  });
-}
-
-// A procedure's read, call and delete sites among the role sites the build gave its declaration.
-function callerSites(
-  world: NativeWorld,
-  sites: ReadonlyMap<DeclKey, readonly RoleSite[]>,
-  keys: readonly DeclKey[],
-  procedure: ProcedureRecord,
-): readonly RoleSite[] {
-  const key = keyOfDeclaration(world, keys, procedure.declaration);
-  return (key === undefined ? [] : (sites.get(key) ?? [])).filter(({ role }) => READS.has(role));
+// A procedure's read, call and delete sites among the role sites the build gave its declaration, found by the key the
+// build gives its file, span and kind.
+function callerSites(world: NativeWorld, sites: ReadonlyMap<DeclKey, readonly RoleSite[]>, procedure: ProcedureRecord): readonly RoleSite[] {
+  return (sites.get(declKeyOf(world, procedure.declaration)) ?? []).filter(({ role }) => READS.has(role));
 }
 
 // The name a product caller site starts, for the key check; a test's site has none to check.
@@ -469,11 +455,10 @@ function tallyProcedures(
   sites: ReadonlyMap<DeclKey, readonly RoleSite[]>,
   procedures: readonly ProcedureRecord[],
 ): ReadonlyMap<ProcedureRecord, Tally> {
-  const keys = [...sites.keys()];
   const tallies = new Map(procedures.map((procedure) => [procedure, emptyTally()] as const));
   const product: { readonly tally: Tally; readonly site: string; readonly name: Node }[] = [];
   for (const [procedure, tally] of tallies) {
-    for (const { file, at } of callerSites(world, sites, keys, procedure)) {
+    for (const { file, at } of callerSites(world, sites, procedure)) {
       const site = `${file}:${String(at)}`;
       const name = productName(world, file, at);
       if (name === undefined) {

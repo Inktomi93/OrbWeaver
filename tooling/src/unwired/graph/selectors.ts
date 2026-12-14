@@ -7,7 +7,7 @@ import type { Node, SourceFile } from "@typescript/native/ast";
 import { isNoSubstitutionTemplateLiteral, isStringLiteral } from "@typescript/native/ast";
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import { isProduction } from "../worlds.ts";
-import type { LensVisitor } from "./sites.ts";
+import type { LensVisitor } from "./walk.ts";
 
 /** The author sheets of every package. */
 export const SHEETS = "packages/*/src/**/*.css";

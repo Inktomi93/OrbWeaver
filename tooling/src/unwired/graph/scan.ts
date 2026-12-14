@@ -74,16 +74,16 @@ import type { ShapesOptions, ShapesReport } from "./shapes.ts";
 import { shapesPass } from "./shapes.ts";
 import type { SitesAsk, SitesReport } from "./site-plan.ts";
 import { sitesPass, withProvenance } from "./site-plan.ts";
-import type { AnyWalk, LensWalk } from "./sites.ts";
-import { walkVisitors } from "./sites.ts";
 import type { BuildSession } from "./state.ts";
 import { productReader } from "./state.ts";
 import type { TrialBucket, TrialLedger, TrialReport } from "./trial.ts";
 import { runTrials } from "./trial.ts";
 import type { UnionsOptions, UnionsReport } from "./unions.ts";
-import { scanUnionsOnGraph } from "./unions.ts";
+import { scanUnionsOnGraph, UNIONS_WALK } from "./unions.ts";
 import type { Verified } from "./verify.ts";
 import { evenSample, verifyFindings } from "./verify.ts";
+import type { AnyWalk, LensWalk } from "./walk.ts";
+import { walkVisitors } from "./walk.ts";
 import type { WhyEntry } from "./why.ts";
 import { carriedEntries } from "./why.ts";
 
@@ -652,7 +652,11 @@ const LENS: { readonly [L in LensName]: Lens<LensReports[L]> } = {
     sites: { ...NO_SITES, siteFiles: PARAMS_HOMES },
     compute: ({ graph, world, time }, { root, ledger }) => time("analyse", () => paramsPass(graph, world(), { root, ledger })),
   },
-  unions: { graph: false, compute: ({ world, time }, ask) => time("analyse", () => scanUnionsOnGraph(world(), ask)) },
+  unions: {
+    graph: false,
+    walks: [UNIONS_WALK],
+    compute: ({ world, time, walked }, ask) => time("analyse", () => scanUnionsOnGraph(world(), ask, walked(UNIONS_WALK))),
+  },
   shapes: { graph: false, compute: ({ world, time }, { root, ledger }) => time("analyse", () => shapesPass(world(), { root, ledger })) },
   procedures: {
     graph: true,

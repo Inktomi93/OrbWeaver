@@ -30,7 +30,7 @@ import { declKeyParts } from "./decl-key.ts";
 import type { GraphOptions } from "./options.ts";
 import type { GraphProfile } from "./profile.ts";
 import type { OriginWalk } from "./resolve.ts";
-import { answer, EXHAUSTED, Resolver } from "./resolve.ts";
+import { allOf, answer, EXHAUSTED, Resolver } from "./resolve.ts";
 import type { Role, RoleSet } from "./roles.ts";
 import { NO_ROLES, READS, withRoles } from "./roles.ts";
 import type { Roots } from "./roots.ts";
@@ -660,28 +660,54 @@ export class GraphState implements GraphFacts {
     return this.resolver.declarations(symbols);
   }
 
+  /** {@link GraphState.declarations} inside a request generator. */
+  *declarationsOf(symbols: readonly (NativeSymbol | undefined)[]): APIRequestGenerator<DeclKey[][]> {
+    return yield* this.resolver.declarationsOf(symbols);
+  }
+
   /** Each type with undefined and null removed: an optional slot types as `T | undefined`, and a property lookup on
    *  that union finds nothing. */
   slotTypes(types: readonly (Type | undefined)[]): (Type | undefined)[] {
+    return this.#settled(this.slotTypesOf(types));
+  }
+
+  /** {@link GraphState.slotTypes} inside a request generator. */
+  *slotTypesOf(types: readonly (Type | undefined)[]): APIRequestGenerator<(Type | undefined)[]> {
     const { checker } = this.world;
-    return this.batch(types.map((type) => (type === undefined ? answer<Type | undefined>(undefined) : checker.getNonNullableType.gen(type))));
+    return yield* allOf(types.map((type) => (type === undefined ? answer<Type | undefined>(undefined) : checker.getNonNullableType.gen(type))));
   }
 
   contextualTypes(nodes: readonly Expression[]): (Type | undefined)[] {
+    return this.#settled(this.contextualTypesOf(nodes));
+  }
+
+  /** {@link GraphState.contextualTypes} inside a request generator. */
+  *contextualTypesOf(nodes: readonly Expression[]): APIRequestGenerator<(Type | undefined)[]> {
     const { checker } = this.world;
-    return this.slotTypes(this.batch(nodes.map((node) => checker.getContextualType.gen(node))));
+    return yield* this.slotTypesOf(yield* allOf(nodes.map((node) => checker.getContextualType.gen(node))));
   }
 
   /** The declarations each `(type, name)` reaches as a slot member. */
   slotMembers(asks: readonly { readonly type: Type; readonly name: string }[]): DeclKey[][] {
-    const hits = this.batch(asks.map(({ type, name }) => slotProperties(this.world.checker, type, name)));
-    const flat = this.declarations(hits.flat());
+    return this.#settled(this.slotMembersOf(asks));
+  }
+
+  /** {@link GraphState.slotMembers} inside a request generator. */
+  *slotMembersOf(asks: readonly { readonly type: Type; readonly name: string }[]): APIRequestGenerator<DeclKey[][]> {
+    const hits = yield* allOf(asks.map(({ type, name }) => slotProperties(this.world.checker, type, name)));
+    const flat = yield* this.declarationsOf(hits.flat());
     let at = 0;
     return hits.map((symbols) => {
       const keys = flat.slice(at, at + symbols.length).flat();
       at += symbols.length;
       return keys;
     });
+  }
+
+  // One generator settled as its own batch: the one body a sync method and its generator twin share.
+  #settled<T>(request: APIRequestGenerator<T>): T {
+    const [answered] = this.batch([request]);
+    return answered as T;
   }
 
   /** Every member a value's type has, through a union's arms. */
@@ -713,6 +739,12 @@ export class GraphState implements GraphFacts {
   /** The origin of each property name on each type, once per `(type, name)`: one walk per start type carries every
    *  name asked of it, since the names share the type's expansion. */
   origins(asks: readonly { readonly type: Type; readonly name: string }[]): OriginWalk[] {
+    const ask = (): OriginWalk[] => this.#settled(this.originsOf(asks));
+    return this.session.profile === null ? ask() : this.session.profile.time("origin", ask);
+  }
+
+  /** {@link GraphState.origins} inside a request generator. */
+  *originsOf(asks: readonly { readonly type: Type; readonly name: string }[]): APIRequestGenerator<OriginWalk[]> {
     const groups = new Map<number, { readonly type: Type; readonly names: Set<string> }>();
     for (const { type, name } of asks) {
       if (this.#origins.has(originKey(type, name))) {
@@ -723,8 +755,7 @@ export class GraphState implements GraphFacts {
       groups.set(type.id, group);
     }
     const pending = [...groups.values()].map(({ type, names }) => ({ type, names: [...names] }));
-    const ask = (): OriginWalk[][] => this.batch(pending.map(({ type, names }) => this.resolver.originsOf(type, names)));
-    const walks = this.session.profile === null ? ask() : this.session.profile.time("origin", ask);
+    const walks = yield* allOf(pending.map(({ type, names }) => this.resolver.originsOf(type, names)));
     for (const [at, { type, names }] of pending.entries()) {
       for (const [index, name] of names.entries()) {
         this.#origins.set(originKey(type, name), walks[at]?.[index] ?? EXHAUSTED);
