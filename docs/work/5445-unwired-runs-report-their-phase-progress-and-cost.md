@@ -1,0 +1,28 @@
+---
+kind: tooling
+status: open
+updated: 2026-12-14
+priority: P1
+challenge: B
+scores: 2,1,1,1,1
+area: tooling
+plan: unwired-code
+---
+
+# Unwired runs report their phase, progress and cost while they run
+
+## What
+
+A run prints a line as each phase and scan starts and ends, with wall time and memory, and a heartbeat every thirty seconds during a phase naming the phase and scan, checker requests sent, held-text steps, memo sizes and memory. `--profile=cpu` keeps its own profiler session and writes the profile so far on SIGINT, SIGTERM and SIGUSR2 without needing a clean exit. Stored runs record each scan's wall time and step counts.
+
+## Why
+
+A whole-tree run went silent in graph-dom for fifteen minutes and its profile was lost on the kill; the hotspot was found only by attaching an inspector by hand. The owner calls this tool the lifeblood of codemods, and debugging it should not take guessing.
+
+## Done when
+
+A run shows a start and end line per phase and scan and a heartbeat during long phases; a run killed mid-scan leaves a CPU profile on disk; a stored run lists per-scan wall time and steps; the unwired suite has a case for each.
+
+## Evidence
+
+Filled at landing: what ran and where its output is.
