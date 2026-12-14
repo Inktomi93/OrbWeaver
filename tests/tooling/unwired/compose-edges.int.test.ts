@@ -111,3 +111,60 @@ test("each cross-domain op compose hands over is judged against the tier table a
     "rpg:getMembership <- chat rooms/0 -> features/0 use",
   ]);
 });
+
+// preset's need in the ports tier, `ports/preset.needs.ts`, filled into preset from below, beside and above, and used by
+// three other domains, each through a provider below it: only a user preset ranks strictly below may import the need.
+const NEEDS_FILE = "packages/server/src/ports/preset.needs.ts";
+const FROM_DOMAIN_TO_PORTS = "../../ports/preset.needs.ts";
+const needService = (domain: string): string =>
+  [
+    `import type { CardNeed } from "${FROM_DOMAIN_TO_PORTS}";`,
+    `export const ${domain}Service: { readonly readCard: CardNeed } = { readCard: (id) => id };`,
+  ].join("\n");
+const needContext = (name: string, slots: readonly string[]): string =>
+  [
+    `import type { CardNeed } from "${FROM_DOMAIN_TO_PORTS}";`,
+    `export interface ${name} {\n${slots.map((slot) => `  readonly ${slot}: CardNeed;`).join("\n")}\n}`,
+  ].join("\n");
+
+const NEED_TREE = {
+  [NEEDS_FILE]: "export type CardNeed = (id: string) => string;",
+  ...Object.fromEntries(["character", "spend", "rpg"].map((domain) => [`${DOMAIN}/${domain}/service.ts`, needService(domain)])),
+  [`${DOMAIN}/preset/context.ts`]: needContext("PresetContext", ["fromBelow", "fromBeside", "fromAbove"]),
+  ...Object.fromEntries(
+    [
+      ["regex", "RegexContext"],
+      ["character", "CharacterContext"],
+      ["rpg", "RpgContext"],
+    ].map(([domain = "", name = ""]) => [`${DOMAIN}/${domain}/context.ts`, needContext(name, ["readCard"])]),
+  ),
+  [`${COMPOSE}/root.ts`]: [
+    ...["preset", "regex", "character", "rpg"].map(
+      (domain) => `import type { ${domain.charAt(0).toUpperCase()}${domain.slice(1)}Context } from "${FROM_COMPOSE}/${domain}/context.ts";`,
+    ),
+    ...["character", "spend", "rpg"].map((domain) => `import { ${domain}Service } from "${FROM_COMPOSE}/${domain}/service.ts";`),
+    "export const preset: PresetContext = { fromBelow: spendService.readCard, fromBeside: characterService.readCard, fromAbove: rpgService.readCard };",
+    "export const regex: RegexContext = { readCard: spendService.readCard };",
+    "export const character: CharacterContext = { readCard: spendService.readCard };",
+    "export const rpg: RpgContext = { readCard: spendService.readCard };",
+  ].join("\n"),
+};
+
+test("a use of another domain's need is refused unless the need's owner ranks strictly below the user; a fill passes at any rank", {
+  timeout: 120_000,
+}, async ({ plantedTree }) => {
+  const root = await plantedTree(graphTree(NEED_TREE));
+  const report = await lensReport("shapes", root);
+  expect(
+    report.composeEdges
+      .map(({ slot, provider, tiers, verdict, need }) => `${slot} <- ${provider} ${tiers} ${verdict}${need === null ? "" : ` ${need.file} ${need.tiers}`}`)
+      .toSorted(),
+  ).toEqual([
+    "character:readCard <- spend base/0 -> entities/1 refused-upward-need packages/server/src/ports/preset.needs.ts entities/1 -> entities/1",
+    "preset:fromAbove <- rpg features/0 -> entities/1 implement",
+    "preset:fromBelow <- spend base/0 -> entities/1 implement",
+    "preset:fromBeside <- character entities/1 -> entities/1 implement",
+    "regex:readCard <- spend base/0 -> entities/0 refused-upward-need packages/server/src/ports/preset.needs.ts entities/1 -> entities/0",
+    "rpg:readCard <- spend base/0 -> features/0 use",
+  ]);
+});
