@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-12-14
 priority: P2
 challenge: C
 scores: 1,1,1,1,1
 area: chat
+lane: wt/agent-a7d058fb772a52417
 plan: inference-flow
 ---
 
