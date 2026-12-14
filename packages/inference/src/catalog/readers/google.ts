@@ -1,9 +1,10 @@
 // Native discovery contributes API-advertised limits and methods; curated rows own model capabilities. Each row
 // of the list decodes alone: one the schema cannot read is skipped and reported, never fatal to the page.
 import type { ModelCatalogEntry, ProviderId } from "@orb/contracts/inference";
-import { WIRE } from "@orb/contracts/inference";
+import { modelIdSchema, WIRE } from "@orb/contracts/inference";
 import { z } from "zod";
 import { googleBaseUrl } from "#backends/google";
+import type { ListedCatalogEntry } from "#backends/wire";
 import { bareCatalogEntry, decodeRows, failedListing, listBaseUrl, listHeaders, listingOf, readPagedList, reportSkipped } from "#backends/wire";
 import { curatedOutputModalities } from "#capability";
 import type { ScrubbedListing } from "#contract";
@@ -17,7 +18,8 @@ import { googleModelId } from "#src/contract/google-model.ts";
 // The fields of one listed model this reader keeps.
 const modelRowSchema = z
   .object({
-    name: z.string(),
+    // The list spells the id behind `models/`; a row whose id is blank names no model and is skipped.
+    name: z.string().transform(googleModelId).pipe(modelIdSchema),
     displayName: STATED_TEXT,
     inputTokenLimit: STATED_LIMIT,
     outputTokenLimit: STATED_LIMIT,
@@ -42,7 +44,7 @@ const modelsSchema = z
 
 // A listed row as a catalog entry. The list states no output, and a speech or music model lists with the same
 // method as a chat model, so a generation row's output is what the curated rows state for it on this provider.
-function catalogEntry(row: GoogleModelRow, provider: ProviderId): ModelCatalogEntry[] {
+function catalogEntry(row: GoogleModelRow, provider: ProviderId): ListedCatalogEntry[] {
   let kind: ModelCatalogEntry["kind"];
   if (row.supportedGenerationMethods.includes("embedContent")) {
     kind = "embedding";
@@ -52,7 +54,7 @@ function catalogEntry(row: GoogleModelRow, provider: ProviderId): ModelCatalogEn
   if (kind === undefined) {
     return [];
   }
-  const id = googleModelId(row.name);
+  const id = row.name;
   // The list's input limit is the model's one window for input and output together.
   const limits = statedLimits(row.inputTokenLimit, row.outputTokenLimit);
   const output = kind === "generation" ? curatedOutputModalities({ model: id, route: { provider, wire: WIRE.googleGenerativeAi } }) : undefined;
@@ -69,7 +71,7 @@ function catalogEntry(row: GoogleModelRow, provider: ProviderId): ModelCatalogEn
 
 const KEY_HEADER = "x-goog-api-key";
 
-export async function fetchGoogleModels(dial: ModelsDial, provider: ProviderId): Promise<ModelCatalogEntry[]> {
+export async function fetchGoogleModels(dial: ModelsDial, provider: ProviderId): Promise<ListedCatalogEntry[]> {
   if (dial.secret === null || dial.secret.length === 0) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: ownText`Google model discovery requires an API key` });
   }

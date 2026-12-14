@@ -191,7 +191,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     // The daemon's listing is a joined warm: this caller's abort stops its wait, and ends the warm when no one else waits.
     const warmed = await deps.listAgentSdk({ ownerId: draft.principal.userId, credential, provider }, draft.signal);
     return warmed.ok
-      ? listingOf(warmed.value.map(agentSdkCatalogEntry), doorOf(provider, NO_PROVIDER_SECRETS))
+      ? listingOf(warmed.value.flatMap(agentSdkCatalogEntry), doorOf(provider, NO_PROVIDER_SECRETS))
       : { listed: false, reason: quotedText(warmed.reason, NO_PROVIDER_SECRETS) };
   };
 

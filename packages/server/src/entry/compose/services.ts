@@ -315,6 +315,9 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   let jobsLifetime: ServiceJobs | undefined;
   let stopAutomationWatcher: (() => void) | undefined;
   construction.defer(async () => {
+    // Detached work, such as a sign-in's queued seeds, runs on the domains below, so it settles before any of them
+    // closes; cancellation has already run, so work that heeds the signal ends early.
+    await background.settle();
     const results = await Promise.allSettled([
       jobsLifetime?.[Symbol.asyncDispose](),
       chatLifetime?.[Symbol.asyncDispose](),

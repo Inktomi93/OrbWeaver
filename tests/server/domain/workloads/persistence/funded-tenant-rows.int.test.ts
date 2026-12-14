@@ -111,7 +111,8 @@ test("bulk memory uses admitted Utility funding but each room host's encoder win
   await fundedOwner(root, owner);
   await root.services.connection.setBinding({ principal: owner, task: "embed", connectionId: null });
   const ownerCaller = await root.internalCallerFor(owner.userId);
-  await ownerCaller.settings.updateAppSettings({ partial: { memoryDefaults: { mode: "mixB", maxTier: 0 } } });
+  // A block of four behind a two-message protect zone: six commits give each room a digest block, and four more a second.
+  await ownerCaller.settings.updateAppSettings({ partial: { memoryDefaults: { mode: "mixB", maxTier: 0, blockSize: 4, verbatimWindow: 2 } } });
   const hosts = [await root.requestPrincipalFor((await root.actor()).id), await root.requestPrincipalFor((await root.actor()).id)];
   const rooms: HostedFundingRoom[] = [];
   for (const [index, host] of hosts.entries()) {
@@ -125,7 +126,7 @@ test("bulk memory uses admitted Utility funding but each room host's encoder win
     await caller.settings.updateUserSettingsSection({ section: "memory", patch: { enabled: true } });
     const chatId = await seedRecallRoom(caller);
     rooms.push({ chatId, host, connectionId: connections.embed.id });
-    for (let seq = 0; seq < 16; seq += 1) {
+    for (let seq = 0; seq < 6; seq += 1) {
       await caller.chat.commitMessage({
         chatId,
         timeZone: UTC_TIME_ZONE,
@@ -195,7 +196,7 @@ test("bulk memory uses admitted Utility funding but each room host's encoder win
     throw new Error("hosted memory corpus has no room");
   }
   const caller = await root.internalCallerFor(firstRoom.host.userId);
-  for (let seq = 0; seq < 8; seq += 1) {
+  for (let seq = 0; seq < 4; seq += 1) {
     await caller.chat.commitMessage({
       chatId: firstRoom.chatId,
       timeZone: UTC_TIME_ZONE,

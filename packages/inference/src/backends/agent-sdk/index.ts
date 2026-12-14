@@ -6,7 +6,7 @@
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentSdkModel, ModelCatalogEntry } from "@orb/contracts/inference";
-import { WIRE } from "@orb/contracts/inference";
+import { modelIdSchema, WIRE } from "@orb/contracts/inference";
 import type { SummarizeResult } from "@orb/contracts/providers";
 import { bareCatalogEntry, createWitnessLog } from "#backends/wire";
 import type { AgentSdkChatRequest, Backend, ChatResult, Resolved, ScrubbedVerifyAuth, StructuredRequest, SummarizeRequest } from "#contract";
@@ -22,9 +22,12 @@ import { runChatTurn } from "./runner.ts";
 import { SessionCache } from "./session/index.ts";
 
 /** A daemon catalog row as a catalog entry: the alias, its display name and the daemon's own description of it. Nothing
- *  else about the model is known here. */
-export function agentSdkCatalogEntry(row: AgentSdkModel): ModelCatalogEntry {
-  return bareCatalogEntry({ id: row.alias, name: row.displayName, ...(row.description.length === 0 ? {} : { description: row.description }) });
+ *  else about the model is known here. A row whose alias is blank names no model and yields none. */
+export function agentSdkCatalogEntry(row: AgentSdkModel): ModelCatalogEntry[] {
+  const alias = modelIdSchema.safeParse(row.alias);
+  return alias.success
+    ? [bareCatalogEntry({ id: alias.data, name: row.displayName, ...(row.description.length === 0 ? {} : { description: row.description }) })]
+    : [];
 }
 
 export function createAgentSdkBackend(deps: AgentSdkBackendDeps): AgentSdkBackend {
