@@ -168,6 +168,7 @@ type TurnsValues = LevelValues<
   | "promptCacheDefaultEnabled"
   | "cacheMarkersBillPayAsYouGo"
   | "clearAt"
+  | "formatRefusedWithPrefill"
 >;
 
 /** The generation block a record projects to. */

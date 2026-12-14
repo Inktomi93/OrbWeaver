@@ -1,5 +1,5 @@
 // xAI's Grok ids, keyed by model key, with each fact a curated row's id set reads. An alias such as `grok-4.5-latest` is
-// its own key with the facts of the model it names. The Grok family and the `grok-4.20-*` line stay pattern rows.
+// its own key with the facts of the model it names. The Grok family stays a pattern row.
 
 import type { IdPrefixes, ModelTableId } from "./ids.ts";
 import { idsWhere } from "./ids.ts";
@@ -12,6 +12,10 @@ const XAI_MODEL_KEYS = [
   "grok-build-latest",
   "grok-4.3",
   "grok-4.3-latest",
+  "grok-4.20",
+  "grok-4.20-0309-reasoning",
+  "grok-4.20-0309-non-reasoning",
+  "grok-4.20-multi-agent-0309",
   "grok-build-0.1",
   "grok-code-fast",
   "grok-code-fast-1",
@@ -20,8 +24,8 @@ const XAI_MODEL_KEYS = [
 type XaiModelKey = (typeof XAI_MODEL_KEYS)[number];
 
 // The reasoning control the model data lists: the efforts low to xhigh, with or without `none` as the off
-// switch, or no control.
-const REASONING = ["mandatory-low-to-xhigh", "low-to-xhigh", "none"] as const;
+// switch, no control, or a control no source here states.
+const REASONING = ["mandatory-low-to-xhigh", "low-to-xhigh", "none", "unstated"] as const;
 // The model data's `maxPromptLength` row the id takes.
 const WINDOW = ["1m", "500k", "256k", "unstated"] as const;
 
@@ -41,6 +45,10 @@ const XAI_MODELS = {
   "grok-build-latest": { reasoning: "mandatory-low-to-xhigh", window: "500k", parallelTools: true },
   "grok-4.3": { reasoning: "low-to-xhigh", window: "1m", parallelTools: true },
   "grok-4.3-latest": { reasoning: "low-to-xhigh", window: "1m", parallelTools: true },
+  "grok-4.20": { reasoning: "unstated", window: "1m", parallelTools: true },
+  "grok-4.20-0309-reasoning": { reasoning: "unstated", window: "1m", parallelTools: true },
+  "grok-4.20-0309-non-reasoning": { reasoning: "unstated", window: "1m", parallelTools: true },
+  "grok-4.20-multi-agent-0309": { reasoning: "unstated", window: "1m", parallelTools: true },
   "grok-build-0.1": { reasoning: "none", window: "256k", parallelTools: false },
   "grok-code-fast": { reasoning: "none", window: "256k", parallelTools: false },
   "grok-code-fast-1": { reasoning: "none", window: "256k", parallelTools: false },

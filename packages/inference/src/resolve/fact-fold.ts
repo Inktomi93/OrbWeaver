@@ -32,6 +32,7 @@ import {
   routeBaseUrl,
   routeKeyOf,
   taskDef,
+  WARNING_CODE,
   wireRequirementGaps,
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
@@ -48,6 +49,7 @@ import {
   applyServerToolChoice,
   clampToServedWindow,
   clampToTrainedWindow,
+  curatedFamilySamplers,
   curatedPricing,
   curatedRows,
   explainOf,
@@ -57,6 +59,7 @@ import {
   restate,
   routeToolChoice,
   samplingWithinCurated,
+  servingOf,
   siblingFromOpenRouter,
   suggestedTurns,
   synthesizeCapability,
@@ -64,7 +67,9 @@ import {
   winnerAt,
 } from "#capability";
 import type { ScrubbedWarning } from "#contract";
+import { ownText } from "#contract";
 import { modelKeyOf } from "#identity";
+import { NO_PROVIDER_SECRETS, quotedText } from "#src/contract/sanitize.ts";
 import type { AdvertisedStatement, Evidence, GenerationPatch, ServedWindow } from "../contract/capability.ts";
 import type { ConnectionTransport, OwnServerRefusal, Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
@@ -107,8 +112,9 @@ function withinCurated(statement: AdvertisedStatement | undefined, { model, rout
     return statement;
   }
   const curated = curatedRows({ model, route });
+  const family = curatedFamilySamplers({ model, route });
   const bound = (patch: GenerationPatch): GenerationPatch =>
-    patch.sampling === undefined ? patch : { ...patch, sampling: samplingWithinCurated(patch.sampling, curated) };
+    patch.sampling === undefined ? patch : { ...patch, sampling: samplingWithinCurated(patch.sampling, curated, family) };
   return {
     ...statement,
     patch: bound(statement.patch),
@@ -184,6 +190,21 @@ function googleAdvertised(entry: EndpointModel | undefined, route: RouteKey, mod
 function withWireRequirement(base: RequirementVerdict, task: Task, wire: Wire, features: EndpointFeatures): RequirementVerdict {
   const missing = wireRequirementGaps(task, wire, features);
   return missing.length === 0 ? base : { ok: false, missing: [...(base.ok ? [] : base.missing), ...missing] };
+}
+
+// A tag the router's table does not say serves the base model reaches no model table fact, so the turn says so.
+function servingTagWarnings(factsModel: ModelId, route: RouteKey): readonly ScrubbedWarning[] {
+  const serving = servingOf(factsModel, route.provider);
+  if (serving === undefined || serving.kind === "same-model" || serving.kind === "overlay") {
+    return [];
+  }
+  return [
+    {
+      code: WARNING_CODE.servingTagUnknown,
+      key: quotedText(serving.tag, NO_PROVIDER_SECRETS),
+      message: ownText`the ":${quotedText(serving.tag, NO_PROVIDER_SECRETS)}" serving of "${quotedText(serving.base, NO_PROVIDER_SECRETS)}" states no model facts this app knows, so the turn runs on the route's own`,
+    },
+  ];
 }
 
 // A list-gated route (`features.listGated`) carries a model only where the server's list marks it served on the
@@ -373,7 +394,7 @@ export function connectionCapability(
     ...routeBodyOf(connection, declaredRoute),
     record,
     baseline,
-    warnings: synthesized.warnings,
+    warnings: [...synthesized.warnings, ...servingTagWarnings(factsModel, rowQuery.route)],
     declaredRoute,
     refused,
     listServes: listServes(features, api, entry),

@@ -134,12 +134,33 @@ test("LM Studio takes OpenAI's temperature span with top-k and a logit bias", as
   expect(chat?.temperature).toEqual({ min: 0, max: 2 });
 });
 
-test("vLLM's chat body takes banned strings beside its stock set, and its Responses body takes all but them", async () => {
+// What each vLLM route's own body takes: the chat set, Responses without `bad_words`, and the four fields
+// `AnthropicMessagesRequest` maps onto its chat request.
+const VLLM_STOCK: readonly SamplerKnob[] = [
+  "temperature",
+  "topP",
+  "topK",
+  "frequencyPenalty",
+  "presencePenalty",
+  "repetitionPenalty",
+  "minP",
+  "seed",
+  "logitBias",
+  "stop",
+];
+const VLLM_APIS = ["chat-completions", "responses", "anthropic-messages"] as const satisfies readonly ChatApi[];
+const VLLM_OWN: Readonly<Record<(typeof VLLM_APIS)[number], readonly SamplerKnob[]>> = {
+  "chat-completions": [...VLLM_STOCK, "bannedStrings", "banEos"],
+  responses: [...VLLM_STOCK, "banEos"],
+  "anthropic-messages": ["temperature", "topP", "topK", "stop"],
+};
+
+test("each vLLM route takes its own body's samplers: banned strings on chat, all but them on Responses, four on Messages", async () => {
   await using root = await createRuntimeRoot(OFFLINE);
   const routes = await samplingByRoute(root, VLLM_PROVIDER_ID);
-  const stock = ["temperature", "topP", "topK", "frequencyPenalty", "presencePenalty", "repetitionPenalty", "minP", "seed", "logitBias", "stop"];
-  expect(knobsOf(routes["chat-completions"]).toSorted()).toEqual([...stock, "bannedStrings", "banEos"].toSorted());
-  expect(knobsOf(routes.responses).toSorted()).toEqual([...stock, "banEos"].toSorted());
+  for (const api of VLLM_APIS) {
+    expect({ api, knobs: new Set(knobsOf(routes[api])) }).toEqual({ api, knobs: new Set(VLLM_OWN[api]) });
+  }
 });
 
 test("a vLLM that declares the vllm_xargs envelope offers the extended samplers on its chat, Responses and Messages routes", async () => {
@@ -151,6 +172,11 @@ test("a vLLM that declares the vllm_xargs envelope offers the extended samplers 
       extended.filter((knob) => routes[api]?.[knob] !== undefined),
       api,
     ).toEqual(extended);
+  }
+  // The envelope adds to each route's own samplers and takes none of them away.
+  for (const api of VLLM_APIS) {
+    const knobs = knobsOf(routes[api]);
+    expect({ api, lost: VLLM_OWN[api].filter((knob) => !knobs.includes(knob)) }).toEqual({ api, lost: [] });
   }
   // The control: the same server without the envelope offers none of them.
   const plain = await samplingByRoute(root, VLLM_PROVIDER_ID);
@@ -170,6 +196,26 @@ test("Qwen 3.8 27B speaks beside its tool calls on vLLM, llama.cpp and Ollama, u
   ]).toEqual([false, false, false]);
   // The controls: another size on the same server, and the same model on a server nobody measured, keep the floor's.
   expect([await silences(VLLM_PROVIDER_ID, "Qwen/Qwen3.8-35B-A3B"), await silences("lm-studio", "qwen3.8-27b")]).toEqual([true, true]);
+});
+
+// The forms each route of a connection carries, by api, with no server read answered.
+async function toolChoiceByRoute(root: ServerTestHarness, providerId: string, model: string): Promise<Partial<Record<ChatApi, unknown>>> {
+  const resolved = await wireConnection(root, { task: "chat", providerId, model });
+  return Object.fromEntries(
+    (resolved.routes ?? []).flatMap((route) => {
+      const tools = route.capability.kind === "generation" ? route.capability.generation.tools : undefined;
+      return [[route.api, { required: tools?.requiredChoice, named: tools?.namedChoice, none: tools?.noneChoice }]];
+    }),
+  );
+}
+
+test("Ollama's routes refuse every tool choice before the server's model read answers, so a forced choice is downgraded by name", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const refused = { required: false, named: false, none: false };
+  expect(await toolChoiceByRoute(root, "ollama", "qwen3.8:27b")).toEqual({ "chat-completions": refused, responses: refused, "anthropic-messages": refused });
+  // The control: the same model on vLLM, whose chat request takes `tool_choice`, keeps every form.
+  const taken = { required: undefined, named: undefined, none: undefined };
+  expect((await toolChoiceByRoute(root, VLLM_PROVIDER_ID, "Qwen/Qwen3.8-27B-W8A8"))["chat-completions"]).toEqual(taken);
 });
 
 test("the built-in encoder and rerankers state what they serve: the encoder's width and input, each reranker's window and weights", async () => {

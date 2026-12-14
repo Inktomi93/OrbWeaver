@@ -272,6 +272,21 @@ test("the built-in row's compatible route reads a bare Gemma 4 id as Google's, w
   expect(present((await factsOn(root, CUSTOM_OPENAI_PROVIDER_ID, "gemma-4-31b-it")).turns).providerImplicitPromptCache).toBeUndefined();
 });
 
+test("a Gemini 4 id no table names offers no sampler it ignores, refuses a trailing model turn and takes the implicit cache", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: googleHost().fetch });
+  // A later Gemini 4 model the table does not list, read beside a listed one.
+  const unlisted = await factsOn(root, "google", "gemini-4-pro");
+  const listed = await factsOn(root, "google", "gemini-4-hydrogen");
+  const facts = ({ sampling, turns }: Awaited<ReturnType<typeof factsOn>>): unknown => ({
+    sampling: Object.keys(sampling).toSorted(),
+    prefill: turns?.assistantPrefill,
+    implicitCache: turns?.providerImplicitPromptCache,
+  });
+  expect(facts(unlisted)).toEqual({ sampling: ["seed", "stop"], prefill: false, implicitCache: true });
+  // The control: the listed model states the same, so the family row restates the table rather than inventing.
+  expect(facts(listed)).toEqual(facts(unlisted));
+});
+
 test("Gemma 4 sends the samplers each route honours and none it answers 400 to", async () => {
   const host = googleHost();
   await using root = await createRuntimeRoot({ providerFetch: host.fetch });

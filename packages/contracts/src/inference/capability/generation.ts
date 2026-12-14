@@ -534,6 +534,10 @@ const turnsCapabilitySchema = z
     /** The wire honours a per-row `clearAt: "next_user_message"` on a mid-conversation system row
      *  (`@ai-sdk/anthropic`'s beta) — advertised by the curated row, forwarded by the wire converter. */
     clearAt: z.boolean().optional(),
+    /** The model's own API refuses a native response format beside a delivered prefill, whichever route forwards the
+     *  turn. The per-model twin of the route feature `nativeFormatRefusedByPrefill`; either one makes a prefilled turn
+     *  give its native format up. */
+    formatRefusedWithPrefill: z.boolean().optional(),
   })
   .strip();
 export type TurnsCapability = z.infer<typeof turnsCapabilitySchema>;

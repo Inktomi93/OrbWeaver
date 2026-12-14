@@ -104,6 +104,7 @@ const WALKED_LEAVES = {
     "turns.promptCacheDefaultEnabled",
     "turns.cacheMarkersBillPayAsYouGo",
     "turns.clearAt",
+    "turns.formatRefusedWithPrefill",
   ],
   embedding: [
     "dims",

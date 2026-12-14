@@ -124,7 +124,7 @@ The `docs` MCP server indexes the catalog's current documentation (Node, TypeScr
 
 ### Real-tree unwired runs
 
-A lane runs these `pnpm unwired` forms in its own worktree: `graph-sites --files=<prefix>[,<prefix>]`, `hits`, `removed-keys` and `deliberate-stale`. Every run that judges usage builds the whole tree, and a graph verb's `--files` only filters the rows it reports, so those runs are the orchestrator's. Name the usage runs you think are owed in your report as `pnpm unwired all --lenses=<list>`, the one door to the usage scans; `--out-dir=<dir>` writes every asked lens's report into that directory instead of `reports/unwired/`. Every brief, merge recipe and done note that names a run follows this section.
+A lane runs these `pnpm unwired` forms in its own worktree: `graph-sites <path>#<declaration path>` with `--files=<prefix>[,<prefix>]`, `hits`, `removed-keys` and `deliberate-stale`. `graph-sites` asks find-references for its targets and never runs the graph build walk, so it does not measure the build. Every run that judges usage, and every build measurement, builds the whole tree, and a graph verb's `--files` only filters the rows it reports, so those runs are the orchestrator's: name the exact command with `--root` set to your worktree, and the orchestrator runs it. Name the usage runs you think are owed in your report as `pnpm unwired all --lenses=<list>`, the one door to the usage scans; `--out-dir=<dir>` writes every asked lens's report into that directory instead of `reports/unwired/`. Every brief, merge recipe and done note that names a run follows this section.
 
 - Run each graph verb and `all` with `--profile=wall,heap`. Add `cpu` when the run is slow.
 - Report the phase times from the `profile phases` line.

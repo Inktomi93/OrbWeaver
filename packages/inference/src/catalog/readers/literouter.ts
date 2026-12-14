@@ -5,6 +5,7 @@ import type { ChatApi, EffortLevel } from "@orb/contracts/inference";
 import { readOwnKey } from "@orb/kit/objects";
 import { z } from "zod";
 import { MODELS_PATH } from "#backends/http";
+import { LITEROUTER_VARIANT_WINDOWS } from "#capability";
 import { ownText } from "#contract";
 import { hostedInput, hostedRows, listedPriceOf, listedTools, OMITTABLE_FLAG, STATED_PRICE } from "#src/catalog/endpoint-hosted.ts";
 import { STATED_NAMES, unknownInputWords, withStated } from "#src/catalog/endpoint-read.ts";
@@ -13,22 +14,6 @@ import type { EndpointFetchArgs, ModelInfoReader } from "#src/contract/catalog.t
 import type { EndpointModel } from "#src/contract/runtime.ts";
 import { listedIdSchema } from "#src/contract/runtime.ts";
 import { CHAT_BODY_KEY } from "#src/contract/wire-vocabulary.ts";
-
-// The served window per `variant`, from LiteRouter's Model naming page (docs.literouter.com/model-naming): the
-// native window for `full-context`, `metered:full-context` and `payg`; an approximate input budget for the named
-// budgets, and 5,000 tokens for `free`, each still bounded by the native window. The plain and `metered` variants run
-// the account's chat-memory setting, which no read states, so they are absent here and stay assumed, as does any
-// variant this table does not name.
-const LITEROUTER_VARIANT_WINDOWS = {
-  "full-context": "native",
-  "metered:full-context": "native",
-  payg: "native",
-  "32k-context": 32_000,
-  "64k-context": 64_000,
-  "128k-context": 128_000,
-  "256k-context": 256_000,
-  free: 5000,
-} satisfies Readonly<Record<string, number | "native">>;
 
 // The list's model types this reader keeps: a chat model, and an image model, which answers on the row's image host
 // (the Image Generation page).

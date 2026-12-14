@@ -1,5 +1,6 @@
 // A scripted OpenAI-compatible chat endpoint as a `fetch`, plus the request capture it records into.
 
+import { DEFAULT_SLEEPING_KEY } from "@orb/contracts/inference";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { z } from "zod";
@@ -52,7 +53,7 @@ export interface OpenAiReply {
 
 const DEFAULT_USAGE: NonNullable<OpenAiReply["usage"]> = { prompt: 10, completion: 5 };
 
-/** The vLLM wake probe path; the server answers it awake without spending a scripted reply. */
+/** The vLLM wake probe path; both servers answer it awake without spending or recording a scripted reply. */
 export const SLEEP_PROBE_SUFFIX = "/is_sleeping";
 
 function chunk(choice: Record<string, unknown>, usage: Record<string, unknown> | undefined, answer: OpenAiReply): string {
@@ -166,7 +167,7 @@ export function openAiServer(recorded: RecordedRequest[], reply: (body: Record<s
   const execute: typeof fetch = async (input, init): Promise<Response> => {
     const request = new Request(input, init);
     if (request.url.endsWith(SLEEP_PROBE_SUFFIX)) {
-      return Promise.resolve(Response.json({ ["is_sleeping"]: false }));
+      return Promise.resolve(Response.json({ [DEFAULT_SLEEPING_KEY]: false }));
     }
     const respond = nextResponder();
     const captured = await recordRequest(request);
@@ -288,7 +289,11 @@ export function openAiResponsesServer(
   execute: typeof fetch;
   [Symbol.dispose]: () => void;
 } {
-  const execute: typeof fetch = async (request) => {
+  const execute: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith(SLEEP_PROBE_SUFFIX)) {
+      return Promise.resolve(Response.json({ [DEFAULT_SLEEPING_KEY]: false }));
+    }
     const captured = await recordRequest(request);
     recorded.push(captured);
     const answer = respond(captured.body);
