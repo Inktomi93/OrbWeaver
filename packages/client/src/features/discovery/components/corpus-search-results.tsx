@@ -14,7 +14,7 @@ import type { ReactElement } from "react";
 import { useEffect } from "react";
 import { QueryBoundary, useEmbedderRebuild } from "#components";
 import type { Trpc } from "#data";
-import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
+import { corpusSearchOptions, QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import { collidingNameQualifiers, positionQualifier, REBUILD_JOBS_LABEL, SEARCH_PAUSED_COPY, trpcErrorReason } from "#lib";
 import { openChatMoment, openConfigTo } from "#state";
 import {
@@ -145,20 +145,18 @@ function UnifiedResultsRead({
 }): ReactElement {
   const trpc = useTRPC();
   const trimmed = query.trim();
-  const { data: shown } = useSuspenseQuery(
-    trpc.search.search.queryOptions(
-      {
-        query: trimmed,
-        topN: CORPUS_SEARCH_TOP_N,
-        over,
-        scope: { kind: "owner" },
-        ...(rerank ? { rerank } : {}),
-        ...(over === "images" ? { lens: CORPUS_IMAGE_LENS } : {}),
-      },
-      // Keyword matches stand in until semantic search can serve; asking again turns the list semantic with no reload.
-      { refetchInterval: (read) => (read.state.data !== undefined && "retrieval" in read.state.data ? CORPUS_SEMANTIC_RETRY_MS : false) },
-    ),
-  );
+  const { data: shown } = useSuspenseQuery({
+    ...corpusSearchOptions(trpc, {
+      query: trimmed,
+      topN: CORPUS_SEARCH_TOP_N,
+      over,
+      scope: { kind: "owner" },
+      ...(rerank ? { rerank } : {}),
+      ...(over === "images" ? { lens: CORPUS_IMAGE_LENS } : {}),
+    }),
+    // Keyword matches stand in until semantic search can serve; asking again turns the list semantic with no reload.
+    refetchInterval: (read) => (read.state.data !== undefined && "retrieval" in read.state.data ? CORPUS_SEMANTIC_RETRY_MS : false),
+  });
 
   if ("retrieval" in shown) {
     return cardTextHits({

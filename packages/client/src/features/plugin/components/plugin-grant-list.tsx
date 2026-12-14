@@ -112,7 +112,7 @@ import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useId } from "react";
-import { useGatedQuery, useTRPC } from "#data";
+import { connectionBindingsOptions, useGatedQuery, useTRPC } from "#data";
 import type { DeclaredReach, SpendRoleCapability } from "../lib/plugin-copy.ts";
 import {
   CAPABILITY_COPY_ROWS,
@@ -197,7 +197,7 @@ function useUnsetSpendRoles(declared: readonly PluginCapability[], scope: Plugin
   const trpc = useTRPC();
   const roleCapabilities = declared.filter((capability): capability is SpendRoleCapability => capability in SPEND_ROLE_TASKS);
   const { data: bindings } = useGatedQuery(roleCapabilities.length > 0 ? scope : undefined, (gated) =>
-    trpc.connection.listBindings.queryOptions(gated.kind === "plugin" ? { actor: { kind: "plugin-grant" as const, pluginId: gated.pluginId } } : undefined),
+    connectionBindingsOptions(trpc, gated.kind === "plugin" ? { actor: { kind: "plugin-grant" as const, pluginId: gated.pluginId } } : undefined),
   );
   if (!Array.isArray(bindings)) {
     return new Set<PluginCapability>();

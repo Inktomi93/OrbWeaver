@@ -418,7 +418,8 @@ function decodeInputs(req: Request, url: URL, isBatch: boolean): object {
     raw = JSON.parse(inputParam);
   } else if (req.method() !== "GET") {
     try {
-      raw = req.postDataJSON();
+      // A read with no input sent alone carries no body at all, which is no input; a JSON `null` body stays `null`.
+      raw = req.postData() === null ? undefined : req.postDataJSON();
     } catch {
       raw = undefined;
     }

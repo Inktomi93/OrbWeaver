@@ -9,7 +9,7 @@ import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import { ConnectionRoleSlot, QueryBoundary, useFirstBootRows } from "#components";
 import type { Trpc } from "#data";
-import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
+import { connectionBindingsOptions, QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { CONNECTIONS_LIST_ADDRESS, ROLE_ROWS_ORDERED } from "#lib";
 import { configSettingControlId, openConfigTo, requestConnectionEditor } from "#state";
 import { CONNECTIONS_ROLES_SUBCATEGORY, ROLE_SETTING_IDS } from "../lib/connections-nav.ts";
@@ -81,7 +81,7 @@ function ModelRolesBody({ anchorId }: { readonly anchorId: string }): ReactEleme
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const { data: connections } = useSuspenseQuery(trpc.connection.list.queryOptions());
-  const { data: bindings } = useSuspenseQuery(trpc.connection.listBindings.queryOptions());
+  const { data: bindings } = useSuspenseQuery(connectionBindingsOptions(trpc));
   const { data: available } = useSuspenseQuery(trpc.connection.providersAvailable.queryOptions());
   const builtinProviderIds = new Set(available.filter((entry) => entry.provider.catalog === "builtin").map((entry) => entry.provider.id));
 

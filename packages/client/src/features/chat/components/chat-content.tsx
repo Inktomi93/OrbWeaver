@@ -14,7 +14,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import type { ChatBusDeps } from "#data";
-import { peekQueryData, roomRosterOptions, seedPresetId, useChatBusDeps, useTRPC } from "#data";
+import { chatCapabilityOptions, peekQueryData, roomRosterOptions, seedPresetId, useChatBusDeps, useTRPC } from "#data";
 import type { ChatContextTabId, ChatSurfaceContribution, ContributorRegistry, NotifyAction, NotifyNotice, ToolRenderer } from "#lib";
 import { CONNECTIONS_LIST_ADDRESS, MODEL_ROLES_PATH, notify, RERANK_ROLE_DOOR, rethrowUnlessTrpcFailure, turnAbortNotice, UTILITY_ROLE_DOOR } from "#lib";
 import type { ConnectionEditorFact, PresetKnobTarget } from "#state";
@@ -167,7 +167,7 @@ export function ChatContent({ surfaceContributors, toolRenderers }: ChatContentP
           onClick: (): void => {
             openConfigTo(CONNECTIONS_LIST_ADDRESS.group, CONNECTIONS_LIST_ADDRESS.sub);
             queryClient
-              .query(trpc.connection.resolveChatCapability.queryOptions())
+              .query(chatCapabilityOptions(trpc))
               .then(
                 (chat) => {
                   requestConnectionEditor(chat.connectionId, { fact: OWN_SERVER_GROUP });

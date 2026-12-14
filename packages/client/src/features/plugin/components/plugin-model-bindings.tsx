@@ -17,7 +17,7 @@ import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import type { Trpc } from "#data";
-import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
+import { connectionBindingsOptions, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { connectionBindingRefusalOf, trpcErrorReason } from "#lib";
 import {
   PLUGIN_GRANT_TASK_LABELS,
@@ -119,7 +119,7 @@ export interface PluginModelBindingsProps {
 export function PluginModelBindings({ pluginId, pluginName, tasks }: PluginModelBindingsProps): ReactElement {
   const trpc = useTRPC();
   const { data: connections } = useSuspenseQuery(trpc.connection.list.queryOptions());
-  const { data: bindings } = useSuspenseQuery(trpc.connection.listBindings.queryOptions({ actor: { kind: "plugin-grant", pluginId } }));
+  const { data: bindings } = useSuspenseQuery(connectionBindingsOptions(trpc, { actor: { kind: "plugin-grant", pluginId } }));
   return (
     <Stack gap="block">
       {tasks.map((task) => (
