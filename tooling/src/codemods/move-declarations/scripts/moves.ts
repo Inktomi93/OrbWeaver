@@ -21,6 +21,7 @@ import { placementOf, tierRank } from "../../../floor/shared-facts/placement.ts"
 import type { PlanReader } from "../../lib/plan.ts";
 import { PlanError, planField, planList, planObject, planText, readPlan } from "../../lib/plan.ts";
 import { splitRowKey } from "../../lib/site-key.ts";
+import { packageOf } from "../../lib/specifier.ts";
 import type { DoorExport } from "./modules.ts";
 import { resolveModule, spellForTest, spellThroughDoor } from "./modules.ts";
 import type { Departure, NeededImport, SourceRefusal } from "./source.ts";
@@ -342,6 +343,7 @@ function planGroup(group: SurveyedGroup, scanned: readonly ScannedStatement[], r
 }
 
 const TESTS = "tests/";
+const TESTKIT = "tests/support/";
 const PACKAGE_SOURCE = /^packages\/(?<pkg>[^/]+)\/src\/(?<rest>.+)$/u;
 
 // The mirror of a production path in the test tree: `packages/<pkg>/src/<dir>/` is tested under `tests/<pkg>/<dir>/`.
@@ -393,6 +395,15 @@ function importerPlan(
     return [];
   }
   try {
+    // The testkit is a package of its own with no imports map: it reads another package only through a door that
+    // already serves the name, and no door gains one for it (Spine-Testing §2).
+    if (statement.file.startsWith(TESTKIT)) {
+      const { specifier, reexport } = spellThroughDoor(statement.file, group.to, name);
+      if (reexport !== null) {
+        throw new Error(`no door of packages/${packageOf(group.to) ?? ""} forwards ${name} from ${group.to}, and no door gains a name for the testkit`);
+      }
+      return [{ file: statement.file, specifier: statement.specifier, name, to: specifier }];
+    }
     if (statement.file.startsWith(TESTS)) {
       suiteFor(group, statement.file, suites);
       return [{ file: statement.file, specifier: statement.specifier, name, to: spellForTest(group.to) }];

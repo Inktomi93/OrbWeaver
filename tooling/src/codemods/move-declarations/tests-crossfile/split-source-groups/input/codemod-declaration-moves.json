@@ -1,0 +1,12 @@
+{
+  "moves": [
+    {
+      "row": "packages/a/src/engine.ts:first",
+      "to": "packages/a/src/one.ts"
+    },
+    {
+      "row": "packages/a/src/engine.ts:second",
+      "to": "packages/a/src/two.ts"
+    }
+  ]
+}
