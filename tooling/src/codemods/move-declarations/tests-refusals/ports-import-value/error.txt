@@ -1,1 +1,1 @@
-ports-import: packages/server/src/ports/chat.ts would import the value SLUG_MAX from packages/server/src/primitives/slug.ts; D367: A ports file imports types only from `@orb/contracts`, `@orb/kit` and `packages/server/src/primitives/`.
+ports-import: packages/server/src/ports/chat.ts would import the value SLUG_MAX from packages/server/src/primitives/slug.ts; D367: A ports file imports types only from `@orb/contracts`, `@orb/kit`, `packages/server/src/primitives/` and a ports file of a strictly lower `DOMAIN_TIERS` rank.
