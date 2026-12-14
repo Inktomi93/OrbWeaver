@@ -479,7 +479,7 @@ test("a mention or a declaration of the same name keeps a dead row dead; a strin
   using world = openGraphWorld(root);
   const members = ["zqTsdoc", "zqTrail", "zqJsx", "zqOwnLine", "zqLocal", "zqString", "zqCode"];
   const rows = members.map((member) => ({ member, verdict: "dead" as const, known: [], neverWritten: false }));
-  const { rows: staged } = literalStage(root, world, rows, CONTROL);
+  const { rows: staged } = literalStage({ root, world }, rows, CONTROL);
   expect(staged.map(({ member, verdict, literal }) => `${member} ${verdict} ${Object.keys(literal?.counts ?? {}).join(",")}`)).toEqual([
     "zqTsdoc dead jsdoc",
     "zqTrail dead comment",
@@ -511,7 +511,7 @@ test("more names than one grep pattern holds are searched in parts, and each hit
   execFixtureGit(root, ["add", "-A"]);
   using world = openGraphWorld(root);
   const rows = members.map((member) => ({ member, verdict: "dead" as const, known: [], neverWritten: true }));
-  const { rows: staged, stage } = literalStage(root, world, rows, CONTROL);
+  const { rows: staged, stage } = literalStage({ root, world }, rows, CONTROL);
   const evidence = new Map(staged.map(({ member, verdict, literal }) => [member, { verdict, counts: literal?.counts, writers: literal?.writers }]));
   expect([first, second, middle, last].map((member) => evidence.get(member))).toEqual([
     { verdict: "ask", counts: { write: 2 }, writers: ["packages/a/src/both.ts:1", "packages/a/src/first.ts:1"] },
@@ -549,7 +549,7 @@ test("a name that is not one word is searched as its own text; only a name that 
     ["packages/a/src/keys.ts:1 write"],
   ]);
   const rows = ["zq-dash", "zq\nline", "zqQuietRow"].map((member) => ({ member, verdict: "dead" as const, known: [], neverWritten: false }));
-  const { rows: staged, stage } = literalStage(root, world, rows, CONTROL);
+  const { rows: staged, stage } = literalStage({ root, world }, rows, CONTROL);
   expect(staged.map(({ member, verdict, literal }) => [member, verdict, literal === null])).toEqual([
     ["zq-dash", "ask", false],
     ["zq\nline", "ask", true],
@@ -569,7 +569,7 @@ test("a name inside another searched name on one line is still found, and a sess
   execFixtureGit(root, ["add", "-A"]);
   using world = openGraphWorld(root);
   const rows = ["content-zqtype", "zqtype", "zqtype-content"].map((member) => ({ member, verdict: "dead" as const, known: [], neverWritten: false }));
-  const { rows: staged } = literalStage(root, world, rows, CONTROL);
+  const { rows: staged } = literalStage({ root, world }, rows, CONTROL);
   expect(staged.map(({ member, verdict, literal }) => [member, verdict, literal?.hits.map(({ at, kind }) => `${at} ${kind}`)])).toEqual([
     ["content-zqtype", "ask", ["packages/a/src/headers.ts:1 write"]],
     ["zqtype", "ask", ["packages/a/src/headers.ts:1 write", "packages/a/src/headers.ts:1 write"]],

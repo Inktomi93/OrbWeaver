@@ -185,9 +185,12 @@ function unreadBuckets(
   const namedInScript = new Set(seen.sources.filter((file) => file !== GENERATED_REGISTRY).flatMap(named));
   const out: { readonly unread: string[]; readonly namedOnly: string[]; readonly ownerOnly: string[] } = { unread: [], namedOnly: [], ownerOnly: [] };
   const judged = new Set<string>();
+  const prefixes = new Set(seen.prefixes);
+  // a name is read through a prefix when one of its own leading runs is one: looked up per run, never per prefix
+  const prefixed = (name: string): boolean => Array.from({ length: name.length + 1 }, (_, end) => name.slice(0, end)).some((head) => prefixes.has(head));
   for (const file of seen.sheets) {
     for (const name of declaredInCss(readFileSync(join(root, file), "utf8"))) {
-      if (judged.has(name) || seen.reads.has(name) || seen.prefixes.some((prefix) => name.startsWith(prefix))) {
+      if (judged.has(name) || seen.reads.has(name) || prefixed(name)) {
         continue;
       }
       judged.add(name);

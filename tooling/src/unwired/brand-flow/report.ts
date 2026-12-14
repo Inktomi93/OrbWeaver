@@ -160,6 +160,7 @@ function vocabLines(fields: readonly VocabField[]): string[] {
 
 export function renderReport(report: BrandFlowReport, ranked: readonly RankedSite[]): string {
   const production = <T extends Where>(sites: readonly T[]): T[] => sites.filter((site) => isProductSource(site.file));
+  const productionWidens = production(report.widens);
   const castIds = report.mints.filter((mint) => mint.via === "castId");
   const castByClass = tally(castIds, (mint) => mint.mintClass);
   const rawByShape = tally(
@@ -200,9 +201,9 @@ export function renderReport(report: BrandFlowReport, ranked: readonly RankedSit
     "",
     "A `schema-input` slot is declared as a brand schema, whose zod input type is `string` by design; an `unknown` slot's declaration could not be read. Neither is a defect count.",
     "",
-    ...table(["layer", "sites"], [...tally(production(report.widens), (widen) => widen.layer)].sort(byName)),
+    ...table(["layer", "sites"], [...tally(productionWidens, (widen) => widen.layer)].sort(byName)),
     "",
-    ...table(["slot kind", "sites"], [...tally(production(report.widens), (widen) => widen.slot.kind)].sort(byName)),
+    ...table(["slot kind", "sites"], [...tally(productionWidens, (widen) => widen.slot.kind)].sort(byName)),
     "",
     `## Re-narrow (a brand laundered through a string): ${report.renarrows.filter((site) => site.proof === "slot-widened").length}`,
     "",
@@ -248,8 +249,9 @@ export function renderReport(report: BrandFlowReport, ranked: readonly RankedSit
     "",
     `## Top real sites (production only; ${production(ranked).length} ranked)`,
   ];
+  const byTier = Map.groupBy(ranked, (site) => site.tier);
   for (const tier of TIERS) {
-    const sites = ranked.filter((site) => site.tier === tier);
+    const sites = byTier.get(tier) ?? [];
     lines.push("", `### Tier ${tier}: ${sites.length}`, "");
     for (const site of sites.slice(0, TOP)) {
       lines.push(`- \`${site.file}:${site.line}\` [${site.klass}, ${site.provenance}] ${site.what}. Fix: ${site.fix}.`);
