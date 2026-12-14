@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-12-14
 priority: P1
 challenge: B
 scores: 2,1,1,1,2
 area: tooling
+lane: wt/agent-a3320e80833efcaef
 plan: unwired-code
 ---
 
