@@ -20,11 +20,11 @@ import {
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Type } from "@typescript/native/sync";
 import { all } from "@typescript/native/sync";
-import { sharesBrand } from "../brand-names/index.ts";
-import type { LensVisitor } from "../unwired/graph/walk.ts";
-import { LensWalk } from "../unwired/graph/walk.ts";
-import type { NativeWorld } from "../unwired/native.ts";
-import { eachDescendant, propertiesNamed } from "../unwired/native.ts";
+import { sharesBrand } from "../../brand-names/index.ts";
+import type { LensVisitor } from "../graph/walk.ts";
+import { LensWalk } from "../graph/walk.ts";
+import type { NativeWorld } from "../native.ts";
+import { eachDescendant, propertiesNamed } from "../native.ts";
 import type { DeclInfo } from "./decl.ts";
 import { declInfo, shortText, siteKey, symbolInfo, variableOf, whereOf } from "./decl.ts";
 import type { TypeFacts } from "./facts.ts";

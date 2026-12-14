@@ -4,9 +4,9 @@
 import { isLiteralTypeNode, isStringLiteral, isTypeAliasDeclaration, isTypeReferenceNode } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
 import { TypeFlags } from "@typescript/native/sync";
-import { BRAND_MAKERS, brandOfLabel, brandOfPhantomKeys, isPhantomKey, TYPE_ID_BRANDS } from "../brand-names/index.ts";
-import type { NativeWorld } from "../unwired/native.ts";
-import { constituents, hasFlag } from "../unwired/native.ts";
+import { BRAND_MAKERS, brandOfLabel, brandOfPhantomKeys, isPhantomKey, TYPE_ID_BRANDS } from "../../brand-names/index.ts";
+import type { NativeWorld } from "../native.ts";
+import { constituents, hasFlag } from "../native.ts";
 
 /** The module whose `castId` constraint names the brand shape. */
 export const KIT_IDS = "packages/kit/src/ids/index.ts";
