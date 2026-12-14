@@ -53,10 +53,12 @@ import type { CssNode } from "@eslint/css-tree";
 import { ident, parse, walk } from "@eslint/css-tree";
 import type {
   BinaryExpression,
+  BindingElement,
   CallExpression,
   ElementAccessExpression,
   Expression,
   JsxAttribute,
+  JsxAttributes,
   NewExpression,
   Node,
   NoSubstitutionTemplateLiteral,
@@ -85,12 +87,17 @@ import {
   isImportDeclaration,
   isInterfaceDeclaration,
   isJsxAttribute,
+  isJsxAttributes,
   isJsxExpression,
+  isJsxOpeningElement,
+  isJsxSelfClosingElement,
+  isJsxSpreadAttribute,
   isMethodSignatureDeclaration,
   isNewExpression,
   isNonNullExpression,
   isNoSubstitutionTemplateLiteral,
   isNumericLiteral,
+  isObjectBindingPattern,
   isObjectLiteralExpression,
   isParameterDeclaration,
   isParenthesizedExpression,
@@ -470,7 +477,7 @@ class Hooks {
     this.#world = world;
     this.#run = run;
     this.#names = libraryNames(world);
-    this.#held = new HeldTexts(world);
+    this.#held = new HeldTexts(world, { warn: (line): void => run.warned(line), order: run.askOrder });
     run.noted("held most at", () => this.#held.mostAt);
     run.noted("held bounded at", () => this.#held.boundedAt.join(",") || "none");
   }
@@ -1266,34 +1273,51 @@ interface Reached {
 // parameter's `job.script` reads back to the caller's `{ script }`, shorthand included. A function holds no text.
 function* reachedValues(world: NativeWorld, from: readonly Reached[]): APIRequestGenerator<ReachedValues> {
   const seen = new Set<string>();
+  const paths = new Map<string, number>();
   const templates: TemplateExpression[] = [];
   const literals: string[] = [];
   const objects: ObjectLiteralExpression[] = [];
   const queue: Reached[] = [...from];
-  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
-    const key = `${nodeKey(next.node)}|${next.path.join(".")}`;
+  for (let reached = queue.pop(); reached !== undefined; reached = queue.pop()) {
+    const at = nodeKey(reached.node);
+    const held = paths.get(at) ?? 0;
+    // past its budget a node is reached whole, which holds every member: more templates asked, never one lost
+    const next = held >= PATHS_PER_NODE ? { node: reached.node, path: [] } : reached;
+    const key = `${at}|${next.path.join(".")}`;
     if (seen.has(key) || next.path.length > REACH_PATH) {
       continue;
     }
     seen.add(key);
-    if (next.path.length === 0 && isTemplateExpression(next.node)) {
-      templates.push(next.node);
-    }
-    if (next.path.length === 0 && (isStringLiteral(next.node) || isNoSubstitutionTemplateLiteral(next.node))) {
-      literals.push(next.node.text);
-    }
-    if (next.path.length === 0 && isObjectLiteralExpression(next.node)) {
-      objects.push(next.node);
+    paths.set(at, held + 1);
+    if (next.path.length === 0) {
+      collect(next.node, { templates, literals, objects });
     }
     queue.push(...builtFrom(next), ...(yield* heldBy(world, next)));
   }
   return { templates, literals, objects };
 }
 
+// A value the reach found whole: a template, a plain string or an object literal.
+function collect(
+  node: Node,
+  found: { readonly templates: TemplateExpression[]; readonly literals: string[]; readonly objects: ObjectLiteralExpression[] },
+): void {
+  if (isTemplateExpression(node)) {
+    found.templates.push(node);
+  } else if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
+    found.literals.push(node.text);
+  } else if (isObjectLiteralExpression(node)) {
+    found.objects.push(node);
+  }
+}
+
 // The deepest member path the reach carries. A script's text sits a member or two inside the object a sink is handed
 // (`job.script`, `{ params: { expression } }`); a walk that steps into its own member (`node = node.parent`) would
 // grow the path without end.
 const REACH_PATH = 4;
+// The most member paths the reach carries one node at. Routes through a shared helper's call sites in turn spell paths
+// in every order of the members they step through, a number exponential in the path's length.
+const PATHS_PER_NODE = 64;
 
 // What the reach found: the templates, and the plain strings, a value's text is built from.
 interface ReachedValues {
@@ -1408,25 +1432,45 @@ function builtFrom({ node, path }: Reached): readonly Reached[] {
   if (isArrayLiteralExpression(node)) {
     return at(node.elements);
   }
-  if (isObjectLiteralExpression(node)) {
+  if (isObjectLiteralExpression(node) || isJsxAttributes(node)) {
     return objectValues(node, path);
+  }
+  if (isJsxExpression(node) && node.expression !== undefined) {
+    return at([node.expression]);
   }
   return [];
 }
 
-// An object literal's values: at its member when the path names one, else every member's.
-function objectValues(node: ObjectLiteralExpression, [name, ...rest]: readonly string[]): readonly Reached[] {
-  return node.properties.flatMap((property): Reached[] => {
-    if (!(isPropertyAssignment(property) || isShorthandPropertyAssignment(property) || isGetAccessorDeclaration(property))) {
+// An object literal's or a JSX element's attributes' values: at its member when the path names one, else every
+// member's. A spread holds members too, so it is read at the whole path.
+function objectValues(node: ObjectLiteralExpression | JsxAttributes, [name, ...rest]: readonly string[]): readonly Reached[] {
+  const members: readonly Node[] = node.properties;
+  return members.flatMap((property): Reached[] => {
+    if (isJsxSpreadAttribute(property)) {
+      return [{ node: property.expression, path: name === undefined ? [] : [name, ...rest] }];
+    }
+    const value = memberValue(property);
+    if (value === undefined) {
       return [];
     }
-    const named = property.name;
-    if (name !== undefined && !((isIdentifier(named) || isStringLiteral(named)) && named.text === name)) {
+    if (name !== undefined && value.name !== name) {
       return [];
     }
-    const path = name === undefined ? [] : rest;
-    return [{ node: isPropertyAssignment(property) ? property.initializer : property, path }];
+    return [{ node: value.node, path: name === undefined ? [] : rest }];
   });
+}
+
+// A member's name and the node that holds its value; undefined for a member that holds no text.
+function memberValue(property: Node): { readonly name: string | null; readonly node: Node } | undefined {
+  if (isJsxAttribute(property)) {
+    return property.initializer === undefined ? undefined : { name: nameTextOf(property.name), node: property.initializer };
+  }
+  if (!(isPropertyAssignment(property) || isShorthandPropertyAssignment(property) || isGetAccessorDeclaration(property))) {
+    return undefined;
+  }
+  const named = property.name;
+  const name = isIdentifier(named) || isStringLiteral(named) ? named.text : null;
+  return { name, node: isPropertyAssignment(property) ? property.initializer : property };
 }
 
 // What the checker resolves a value to: a call's returns, a name's or a member's declarations, a shorthand's value.
@@ -1491,8 +1535,31 @@ function* declaredValues(world: NativeWorld, symbol: NativeSymbol | undefined, p
     if (isParameterDeclaration(declaration) && isFunctionLike(declaration.parent)) {
       found.push(...(yield* handedTo(world, declaration.parent, declaration)).map((value) => ({ node: value, path })));
     }
+    if (isBindingElement(declaration)) {
+      found.push(...(yield* destructuredFrom(world, declaration, path)));
+    }
   }
   return found;
+}
+
+// A destructured name holds its source's value at the member it names: `({ css }) =>` reads each caller's `css`.
+function* destructuredFrom(world: NativeWorld, element: BindingElement, path: readonly string[]): APIRequestGenerator<readonly Reached[]> {
+  const pattern = element.parent;
+  const named = element.propertyName ?? element.name;
+  const name = named === undefined ? null : nameTextOf(named);
+  if (!isObjectBindingPattern(pattern) || name === null) {
+    return [];
+  }
+  const source = pattern.parent;
+  const at = [name, ...path];
+  const held: Node[] = [];
+  if ((isParameterDeclaration(source) || isVariableDeclaration(source)) && source.initializer !== undefined) {
+    held.push(source.initializer);
+  }
+  if (isParameterDeclaration(source) && isFunctionLike(source.parent)) {
+    held.push(...(yield* handedTo(world, source.parent, source)));
+  }
+  return held.map((value) => ({ node: value, path: at }));
 }
 
 // What a declaration holds by its own syntax: a getter or a shorthand as itself, else its initializer.
@@ -1527,10 +1594,15 @@ function* laterValues(world: NativeWorld, name: Node): APIRequestGenerator<reado
   });
 }
 
-// What each caller of `fn` hands `parameter`.
+// What each caller of `fn` hands `parameter`. A JSX element that names `fn` as its tag hands its attributes as the
+// first parameter, the props.
 function* handedTo(world: NativeWorld, fn: FunctionLike, parameter: Node): APIRequestGenerator<readonly Node[]> {
   const index = fn.parameters.findIndex((candidate) => sameNode(candidate, parameter));
   return (yield* world.callUsagesOf(fn)).flatMap(({ name: reference, call }) => {
+    const tag = reference.parent;
+    if (index === 0 && (isJsxOpeningElement(tag) || isJsxSelfClosingElement(tag)) && sameNode(tag.tagName, reference)) {
+      return [tag.attributes];
+    }
     const argument =
       call !== undefined && isCallExpression(call) && (sameNode(call.expression, reference) || sameNode(call.expression, reference.parent))
         ? call.arguments[index]

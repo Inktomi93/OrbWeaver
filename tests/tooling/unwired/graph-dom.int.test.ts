@@ -10,7 +10,7 @@ import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import { OWNER_CSS_SURFACE } from "../../../tooling/src/unwired/graph/css.ts";
-import type { Unresolved } from "../../../tooling/src/unwired/index.ts";
+import type { DomReport, Unresolved } from "../../../tooling/src/unwired/index.ts";
 import { domGraph } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphTree, JSX_NAMESPACE, LIB, NODE_TYPES, WORLD } from "./_planted.ts";
 
@@ -59,9 +59,22 @@ const RUNNER_TYPES = [`export * from "${DRIVER}";`, `export * from "${MATCHERS}"
 
 const owner = (lines: readonly string[]): string => [...lines, "export const OWNER_CSS_SURFACE = [];"].join("\n");
 
+// Every case runs its held asks forward and reversed and gets the same answers: no answer may depend on the asks that
+// ran before it.
 async function dom(plantedTree: (tree: Record<string, string>) => Promise<string>, files: Readonly<Record<string, string>>): ReturnType<typeof domGraph> {
-  return await domGraph(await domRoot(plantedTree, files), () => undefined);
+  const root = await domRoot(plantedTree, files);
+  const forward = await domGraph(root, () => undefined);
+  const reversed = await domGraph(root, () => undefined, { profile: null, askOrder: "reversed" });
+  expect(answersOf(reversed)).toEqual(answersOf(forward));
+  return forward;
 }
+
+const answersOf = ({ buckets, rows, unresolved, bounded }: DomReport): Pick<DomReport, "buckets" | "rows" | "unresolved" | "bounded"> => ({
+  buckets,
+  rows,
+  unresolved,
+  bounded,
+});
 
 async function domRoot(plantedTree: (tree: Record<string, string>) => Promise<string>, files: Readonly<Record<string, string>>): Promise<string> {
   return await plantedTree(
@@ -1492,6 +1505,43 @@ test(
   },
 );
 
+// The trace reader with `fields` more members read through the shared `recordOf`, each two members deep: the routes back
+// into `recordOf` through its call sites in turn spell member paths in every order of those members.
+const fieldedTrace = (fields: number): string =>
+  traceReader(true)
+    .replace(
+      "    const message = stringOf(data?.['message']);",
+      [
+        "    const message = stringOf(data?.['message']);",
+        ...Array.from({ length: fields }, (_, at) => `    out.push(stringOf(recordOf(recordOf(data?.['m${String(at)}'])?.['n'])?.['o']));`),
+      ].join("\n"),
+    )
+    .replace("JSON.stringify(args ?? {})}", `JSON.stringify(args ?? {})} ${sub("out.join(',')")}`);
+const FIELDED = 32;
+// The steps the fielded reader's scan takes: about 25,000 today.
+const FIELDED_STEPS = 60_000;
+
+test("member paths that grow through a shared helper's call sites in every order end, each widened node listed", TIMEOUT, async ({ plantedTree }) => {
+  const report = await dom(plantedTree, { "tooling/src/snap/lib/page-trace.ts": fieldedTrace(FIELDED) });
+  expect(report.bounded.length).toBeGreaterThan(0);
+  expect(report.counts.steps).toBeLessThan(FIELDED_STEPS);
+});
+
+// One ask past the step mark prints one line of its own as it passes, naming where the ask sits and how wide its walk is.
+// The fielded reader's one page ask walks about 108,000 steps.
+const WARNED_FIELDS = 300;
+test("an ask that walks past the step mark prints one line naming it", { timeout: 300_000 }, async ({ plantedTree }) => {
+  const file = "tooling/src/snap/lib/page-trace.ts";
+  const source = fieldedTrace(WARNED_FIELDS);
+  const lines: string[] = [];
+  await domGraph(await domRoot(plantedTree, { [file]: source }), (line) => lines.push(line));
+  // the ask is of the template the page runs
+  const asked = source.split("\n").findIndex((line) => line.includes("const detailText")) + 1;
+  const warned = lines.filter((line) => line.startsWith("watch held ask over "));
+  expect(warned).toHaveLength(1);
+  expect(warned[0]).toMatch(new RegExp(`^watch held ask over steps=\\d+ at=${file}:${String(asked)} open=\\d+ set=\\d+$`, "u"));
+});
+
 // The verb lists each bounded node as a row of its own, so a widened row can be traced from the run's output.
 test("graph-dom prints a bounded row for each node the held walk bounded", TIMEOUT, async ({ plantedTree, runCli, scratch }) => {
   const root = await domRoot(plantedTree, { "tooling/src/snap/lib/page-trace.ts": traceReader(true) });
@@ -1679,6 +1729,115 @@ test("a frame document reads the selectors in its CSS and the attributes the hos
     ].join("\n"),
   });
   expect(names(report.buckets["dom-attr-unread"])).toEqual(["data-unhanded"]);
+});
+
+// The shapes the held walk bounded most on the real tree, one each where it lives: an ESLint selector, a value join,
+// a serving tag, a codec's field path, a HAR path a recursion hands on, a manifest path and the JSON written from it.
+// None reaches a selector or CSS sink, so none is asked; the one DOM query beside them is.
+const sub = (name: string): string => ["$", "{", name, "}"].join("");
+const UNSUNK_SHAPES: Readonly<Record<string, readonly string[]>> = {
+  "tooling/src/eslint/selector.ts": [
+    'const ERRORS = "Error";',
+    `export const rule = { selector: \`Property[key.name='cause'] > NewExpression[callee.name=${sub("ERRORS")}]\` };`,
+    `export const visitors = { [\`CallExpression[callee.name=${sub("ERRORS")}]\`]: (): void => undefined };`,
+  ],
+  "tooling/src/eslint/static-values.ts": [
+    `export const joined = (left: string | number, right: string | number): string | number => typeof left === "number" && typeof right === "number" ? left + right : \`${sub("left")}${sub("right")}\`;`,
+    'export const twice = (value: string): string | number => joined(joined(value, "a"), joined("b", value));',
+  ],
+  "packages/inference/src/capability/sources/serving-tags.ts": [
+    'const SEPARATOR = ":";',
+    "export const tags = (prefix: string, budgets: Readonly<Record<string, number>>): Record<string, number> =>",
+    `  Object.fromEntries(Object.entries(budgets).map(([tag, window]) => [\`${sub("prefix")}${sub("SEPARATOR")}${sub("tag")}\`, window]));`,
+  ],
+  "packages/server/src/domain/character/codec/index.ts": [
+    "export function slots(entries: readonly unknown[], field: string): { readonly at: string; readonly entry: unknown }[] {",
+    `  return entries.map((entry, i) => ({ at: \`${sub("field")}.entries[${sub("String(i)")}]\`, entry }));`,
+    "}",
+    'export const book = (entries: readonly unknown[]): readonly string[] => slots(entries, "data").map(({ at }) => at);',
+  ],
+  "tooling/src/snap/lib/har-redaction.ts": [
+    "const bounded = (value: string, path: string): string => (value.length > 8 ? path : value);",
+    "export function redact(items: readonly { readonly name: string; readonly items: readonly never[] }[], path: string): string[] {",
+    `  return items.flatMap((item, index) => [bounded(item.name, \`${sub("path")}[${sub("index")}].name\`), ...redact(item.items, \`${sub("path")}[${sub("index")}]\`)]);`,
+    "}",
+  ],
+  "tooling/src/snap/ops/manifest.ts": [
+    '/// <reference types="node" />',
+    'import { writeFileSync } from "node:fs";',
+    "export function collect(value: unknown, path: string, out: string[]): void {",
+    `  if (Array.isArray(value)) { value.forEach((member: unknown, index: number) => { collect(member, \`${sub("path")}[${sub("String(index)")}]\`, out); }); }`,
+    "  out.push(path);",
+    "}",
+    `export const write = (path: string, safe: unknown): void => { writeFileSync(path, \`${sub("JSON.stringify(safe, null, 2)")}\\n\`, "utf8"); };`,
+    'export const run = (): void => { const out: string[] = []; collect([], "manifest", out); write("manifest.json", out); };',
+  ],
+};
+
+const QUERY = [
+  'import type { El } from "./el.ts";',
+  'const QUERIED = "data-queried";',
+  "export const Marked = () => <div {...{ [QUERIED]: 1 }} />;",
+  `export const find = (root: El): unknown => root.querySelector(\`[${sub("QUERIED")}]\`);`,
+].join("\n");
+
+test("a template that reaches no selector or CSS sink is asked nothing, whatever shape its text takes", TIMEOUT, async ({ plantedTree }) => {
+  const asked = async (files: Readonly<Record<string, string>>): Promise<number | undefined> => {
+    const report = await dom(plantedTree, { ...NODE_TYPES, [`${GRAPH_SOURCE}/query.tsx`]: QUERY, ...files });
+    expect(report.buckets["dom-attr-unread"]).toEqual([]);
+    return report.session.scans.find(({ name }) => name === "dom")?.steps["held asks"];
+  };
+  const control = await asked({});
+  expect(control).toBeGreaterThan(0);
+  expect(await asked(Object.fromEntries(Object.entries(UNSUNK_SHAPES).map(([file, lines]) => [file, lines.join("\n")])))).toBe(control);
+});
+
+// Many copies of the shapes the walk bounds: what it keeps for every ask grows with the positions it met, held once
+// each, never with the answers that reach them, and a position past its node's bound keeps nothing.
+const BOUNDED_COPIES = 8;
+async function keptOf(plantedTree: (tree: Record<string, string>) => Promise<string>, copies: number): Promise<number> {
+  const files: Record<string, string> = {};
+  for (let at = 0; at < copies; at += 1) {
+    files[`tooling/src/snap/lib/page-trace${String(at)}.ts`] = traceReader(true);
+    files[`${GRAPH_SOURCE}/fields${String(at)}.ts`] = FIELD_RING;
+  }
+  const report = await dom(plantedTree, files);
+  const scan = report.session.scans.find(({ name }) => name === "dom");
+  expect(report.bounded.length).toBeGreaterThanOrEqual(copies);
+  return scan?.steps["held kept"] ?? 0;
+}
+
+test("what the held walk keeps over many bounded copies stays near what one copy keeps", { timeout: 300_000 }, async ({ plantedTree }) => {
+  const one = await keptOf(plantedTree, 1);
+  const many = await keptOf(plantedTree, BOUNDED_COPIES);
+  expect(one).toBeGreaterThan(0);
+  expect(many).toBeLessThan(2 * one);
+});
+
+// Card CSS reaches the frame through a component's props: a JSX attribute hands its value to the prop the component
+// reads, by destructuring or by a member of its props, the same as a call argument.
+test("a frame document reads the CSS a JSX attribute hands the component that builds it", TIMEOUT, async ({ plantedTree }) => {
+  const span = (name: string): string => ["`[$", "{", name, "}] { color: red; }`"].join("");
+  const report = await dom(plantedTree, {
+    "packages/kit/src/card-frame/index.ts": [
+      "export interface CardFrameContent {",
+      "  readonly html: string;",
+      "  readonly css: string | undefined;",
+      "}",
+      "export function buildCardFrameDocument(content: CardFrameContent): string { return content.html; }",
+    ].join("\n"),
+    [`${GRAPH_SOURCE}/frame.tsx`]: [
+      'import { buildCardFrameDocument } from "../../kit/src/card-frame/index.ts";',
+      'const DESTRUCTURED = "data-destructured";',
+      'const MEMBER = "data-member";',
+      'const UNFRAMED = "data-unframed";',
+      "export const Marked = () => <div {...{ [DESTRUCTURED]: 1, [MEMBER]: 1, [UNFRAMED]: 1 }} />;",
+      'const Frame = ({ css }: { css: string }) => <iframe srcDoc={buildCardFrameDocument({ html: "", css })} />;',
+      'function Sheet(props: { css: string; label: string }) { return <iframe title={props.label} srcDoc={buildCardFrameDocument({ html: "", css: props.css })} />; }',
+      `export const Card = () => <><Frame css={${span("DESTRUCTURED")}} /><Sheet css={${span("MEMBER")}} label={${span("UNFRAMED")}} /></>;`,
+    ].join("\n"),
+  });
+  expect(names(report.buckets["dom-attr-unread"])).toEqual(["data-unframed"]);
 });
 
 // A hook the owner-CSS surface publishes is the owner's CSS's to read: a template that spells it but reaches no sink

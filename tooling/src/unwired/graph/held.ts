@@ -61,6 +61,7 @@ import type { FunctionLike, NativeWorld } from "../native.ts";
 import { isFunctionLike, nodeKey, resolvedSymbol, returnsOf, sameNode } from "../native.ts";
 import type { Library, LibraryNames } from "./library-names.ts";
 import { ELEMENT_CALLBACKS, IN_PAGE, libraryNames, MAP, OBJECT, PLATFORM, PLAYWRIGHT_CORE } from "./library-names.ts";
+import type { AskOrder } from "./options.ts";
 import { literalValues } from "./state.ts";
 
 /** A text a string expression can take: one name; a head, `open`, when a span past it is wide; or a template whose
@@ -123,13 +124,15 @@ interface Walk {
   // The Tarjan index of each answer met and not yet settled.
   readonly index: Map<string, number>;
   readonly stack: string[];
-  // The open frames, outermost first, and by node.
+  // The open frames, outermost first, and by node its innermost one.
   readonly frames: Frame[];
-  readonly open: Map<string, readonly Frame[]>;
+  readonly open: Map<string, Frame>;
   // The open call expressions, innermost last: the call a frame opened under is the one it was entered through.
   readonly calls: string[];
   // Each answer's node and position and the answers it reads, kept until its set settles.
   readonly met: Map<string, Met>;
+  // The answers the search gave wide past their node's bound, kept for this ask's settling rounds alone.
+  readonly wide: Set<string>;
   // While a set settles: the members' values of the round before, and the member a round computes.
   settling: { readonly round: ReadonlyMap<string, Texts>; readonly member: Met } | null;
   // How many answers the search has opened: the next one's Tarjan index.
@@ -141,6 +144,8 @@ interface Walk {
 
 interface Frame {
   readonly key: string;
+  // The frame open at the same node before this one: the chain holds each open frame once, however deep the node recurs.
+  readonly prior: Frame | undefined;
   readonly path: Path;
   readonly index: number;
   // The innermost open call this frame was entered through; null outside every call.
@@ -187,6 +192,7 @@ const newWalk = (asked: Node): Walk => ({
   open: new Map(),
   calls: [],
   met: new Map(),
+  wide: new Set(),
   settling: null,
   searched: 0,
   lowest: Number.POSITIVE_INFINITY,
@@ -325,10 +331,27 @@ const POSITIONS_PER_NODE = 256;
 const TEXTS_PER_ANSWER = 1024;
 const TEXT_LENGTH = 1024;
 
+// The steps past which one ask prints a line of its own, while it runs: a heartbeat names only the ask with the most
+// steps, and a run that dies in one ask's walk should say where that walk was and how wide.
+const ASK_STEPS_WARNED = 100_000;
+
 // The asks one compiler batch runs side by side. The asks of a batch advance together, one compiler round trip at a
 // time, so each searches a set none of them has settled yet and pays for the whole set itself; asks a page later read
 // its settled answers. Smaller pages cost more round trips.
 const ASKS_PER_PAGE = 32;
+
+const isGrown = (path: Path): boolean => path.some(({ kind }) => kind === "repeat");
+
+// Whether `path` grew in front of the position of a frame open at node `at`, through any call: a route back to the node
+// that spells a longer position, which routes through several call sites in turn spell without end.
+function extendsOpen(walk: Walk, at: string, path: Path): boolean {
+  for (let frame = walk.open.get(at); frame !== undefined; frame = frame.prior) {
+    if (frame.path.length < path.length && endsWith(path, frame.path)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // A repeat over `choices`, each held once, in one order, so equal sets give one key.
 function repeatOf(choices: readonly Path[]): Step {
@@ -343,7 +366,11 @@ function repeatOf(choices: readonly Path[]): Step {
 // position is its own choices then a repeat of them, the steps join that repeat instead. Null otherwise.
 function grownPath(walk: Walk, at: string, path: Path): Path | null {
   const via = walk.calls.at(-1) ?? null;
-  const [earlier] = (walk.open.get(at) ?? [])
+  const open: Frame[] = [];
+  for (let frame = walk.open.get(at); frame !== undefined; frame = frame.prior) {
+    open.unshift(frame);
+  }
+  const [earlier] = open
     .filter((frame) => frame.via === via && frame.path.length < path.length && endsWith(path, frame.path))
     .toSorted((a, b) => b.path.length - a.path.length);
   if (earlier === undefined) {
@@ -504,6 +531,9 @@ export class HeldTexts {
   #asks = 0;
   // How many grown positions each node was searched at across every ask, and how many answers a bound widened.
   readonly #positions = new Map<string, number>();
+  readonly #ids = new Map<string, number>();
+  // The characters the settled answers and the ids keep, for every ask: their keys, their texts, each spelling once.
+  #kept = 0;
   #bounded = 0;
   // Each node a bound answered wide or open at, so a row the bound widened can be traced to it.
   readonly #boundedNodes = new Map<string, Node>();
@@ -511,10 +541,14 @@ export class HeldTexts {
   #most: Walk | null = null;
   // Under measurement: each ask's cost by the node asked.
   readonly #measure: boolean;
+  readonly #warn: (line: string) => void;
+  readonly #reversed: boolean;
   readonly #costs = new Map<Node, AskCost>();
 
-  constructor(world: NativeWorld) {
+  constructor(world: NativeWorld, { warn, order }: { readonly warn: (line: string) => void; readonly order: AskOrder }) {
     this.#world = world;
+    this.#warn = warn;
+    this.#reversed = order === "reversed";
     this.#measure = world.timed;
     world.gauges.set("held steps", () => this.#steps);
     world.gauges.set("held asks", () => this.#asks);
@@ -524,6 +558,7 @@ export class HeldTexts {
     world.gauges.set("held most open", () => this.#most?.stack.length ?? 0);
     world.gauges.set("held most rounds", () => this.#most?.cost.rounds ?? 0);
     world.gauges.set("held bounded", () => this.#bounded);
+    world.gauges.set("held kept", () => this.#kept);
   }
 
   /** What the ask of `node` cost, when the world measures itself. */
@@ -602,12 +637,14 @@ export class HeldTexts {
     return this.#paged(nodes, (node) => this.elements(node));
   }
 
+  // The answers in the order of `nodes`, whichever order the asks ran in.
   #paged(nodes: readonly Node[], ask: (node: Node) => APIRequestGenerator<Texts>): Texts[] {
+    const ordered = this.#reversed ? nodes.toReversed() : nodes;
     const answers: Texts[] = [];
-    for (let start = 0; start < nodes.length; start += ASKS_PER_PAGE) {
-      answers.push(...this.#world.batch(nodes.slice(start, start + ASKS_PER_PAGE).map(ask)));
+    for (let start = 0; start < ordered.length; start += ASKS_PER_PAGE) {
+      answers.push(...this.#world.batch(ordered.slice(start, start + ASKS_PER_PAGE).map(ask)));
     }
-    return answers;
+    return this.#reversed ? answers.toReversed() : answers;
   }
 
   /** The texts `node` can take. */
@@ -836,10 +873,10 @@ export class HeldTexts {
   // call's returns. Each (node, position) is computed once per settling round, and settled once for every ask (Walk).
   *#follow(node: Node, path: Path, walk: Walk): Deep<Texts> {
     const at = nodeKey(node);
-    const asked = `${at}|${JSON.stringify(path)}`;
+    const asked = this.#keyOf(at, path);
     if (walk.settling !== null) {
       const grownTo = walk.settling.member.grown.get(asked);
-      return this.#settled(walk.settling.round, grownTo === undefined ? asked : `${at}|${JSON.stringify(grownTo)}`);
+      return this.#settled(walk, grownTo === undefined ? asked : this.#keyOf(at, grownTo));
     }
     // a grown position is asked as it is: it is no route's position, so no growth is read off it again
     const grown = grownPath(walk, at, path);
@@ -848,7 +885,7 @@ export class HeldTexts {
       walk.frames.at(-1)?.grown.set(asked, grown);
     }
     const target = grown ?? path;
-    const key = grown === null ? asked : `${at}|${JSON.stringify(grown)}`;
+    const key = grown === null ? asked : this.#keyOf(at, grown);
     walk.frames.at(-1)?.reads.add(key);
     const kept = this.#final.get(key);
     if (kept !== undefined) {
@@ -863,12 +900,12 @@ export class HeldTexts {
       // the search's value of a member is never read: its set's rounds compute every member afresh
       return [];
     }
-    if (target.some(({ kind }) => kind === "repeat")) {
+    if (isGrown(target) || extendsOpen(walk, at, target)) {
       const searched = this.#positions.get(at) ?? 0;
       if (searched >= POSITIONS_PER_NODE) {
-        // settled wide for every ask, so a settling round reads it as the search answered it
+        // wide, and nothing of it kept past the walk: a settling round reads it wide as the search answered it
         this.#bound(node);
-        this.#final.set(key, null);
+        walk.wide.add(key);
         return null;
       }
       this.#positions.set(at, searched + 1);
@@ -876,8 +913,26 @@ export class HeldTexts {
     return yield* nested(this.#search(node, target, key, walk));
   }
 
-  // A member's value from the round before, else a settled answer.
-  #settled(round: ReadonlyMap<string, Texts>, key: string): Texts {
+  // An answer's key: ids of its node and its position. A grown position spells long, and the search keeps the key of
+  // every answer it met, read and settled, so each spelling is held once.
+  #keyOf(at: string, path: Path): string {
+    return `${String(this.#idOf(at))}|${String(this.#idOf(stepKey(path)))}`;
+  }
+
+  #idOf(spelling: string): number {
+    const known = this.#ids.get(spelling);
+    if (known !== undefined) {
+      return known;
+    }
+    this.#kept += spelling.length;
+    this.#ids.set(spelling, this.#ids.size);
+    return this.#ids.size - 1;
+  }
+
+  // A member's value from the round before, else a settled answer, else wide when the search answered it past its
+  // bound.
+  #settled(walk: Walk, key: string): Texts {
+    const round = walk.settling?.round ?? new Map<string, Texts>();
     if (round.has(key)) {
       return round.get(key) ?? null;
     }
@@ -885,19 +940,33 @@ export class HeldTexts {
     if (kept !== undefined) {
       return kept;
     }
+    if (walk.wide.has(key)) {
+      return null;
+    }
     throw new Error(`a settling round read ${key}, which the search never met`);
+  }
+
+  // Settle `key` for every ask, counting what it keeps.
+  #keep(key: string, answer: Texts): void {
+    if (!this.#final.has(key)) {
+      this.#kept += key.length;
+    }
+    for (const { text } of answer ?? []) {
+      this.#kept += text.length;
+    }
+    this.#final.set(key, answer);
   }
 
   *#search(node: Node, path: Path, key: string, walk: Walk): Deep<Texts> {
     const at = nodeKey(node);
-    const open = walk.open.get(at) ?? [];
+    const prior = walk.open.get(at);
     const index = walk.searched;
     walk.searched += 1;
-    const frame: Frame = { key, path, index, low: index, via: walk.calls.at(-1) ?? null, reads: new Set(), grown: new Map(), byRounds: false };
+    const frame: Frame = { key, prior, path, index, low: index, via: walk.calls.at(-1) ?? null, reads: new Set(), grown: new Map(), byRounds: false };
     const call = isCallExpression(node);
     walk.index.set(key, index);
     walk.stack.push(key);
-    walk.open.set(at, [...open, frame]);
+    walk.open.set(at, frame);
     walk.frames.push(frame);
     if (call) {
       walk.calls.push(at);
@@ -911,7 +980,11 @@ export class HeldTexts {
         walk.calls.pop();
       }
       walk.frames.pop();
-      walk.open.set(at, open);
+      if (prior === undefined) {
+        walk.open.delete(at);
+      } else {
+        walk.open.set(at, prior);
+      }
       leanOn(walk, frame.low);
     }
     walk.met.set(key, { node, path, reads: frame.reads, grown: frame.grown, byRounds: frame.byRounds, low: frame.low });
@@ -926,7 +999,7 @@ export class HeldTexts {
     if (members.length === 1 && !frame.reads.has(key)) {
       walk.cost.final += 1;
       walk.met.delete(key);
-      this.#final.set(key, answer);
+      this.#keep(key, answer);
       return answer;
     }
     walk.cost.partial += 1;
@@ -958,7 +1031,7 @@ export class HeldTexts {
     // it: each answer keeps one order, so a spelling built from it is the same whichever ask ran first
     const settled = new Map([...computed].map(([member, texts]) => [member, texts === null ? null : texts.toSorted(byText)] as const));
     for (const member of members) {
-      this.#final.set(member, settled.get(member) ?? null);
+      this.#keep(member, settled.get(member) ?? null);
       walk.met.delete(member);
     }
     return settled;
@@ -1036,6 +1109,11 @@ export class HeldTexts {
   #step(walk: Walk): void {
     this.#steps += 1;
     walk.cost.steps += 1;
+    if (walk.cost.steps === ASK_STEPS_WARNED) {
+      this.#warn(
+        `held ask over steps=${String(ASK_STEPS_WARNED)} at=${this.#lineOf(walk.asked)} open=${String(walk.stack.length)} set=${String(walk.cost.set)}`,
+      );
+    }
     if (walk.cost.steps > (this.#most?.cost.steps ?? 0)) {
       this.#most = walk;
     }

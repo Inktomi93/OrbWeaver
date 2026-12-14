@@ -577,6 +577,27 @@ function carryUnmapped(
   };
 }
 
+/** How many row entries hold a judged verdict. */
+export function judgedCount(ledger: Ledger): number {
+  return ledger.filter((entry) => isRowEntry(entry) && entry.verdict !== "unreviewed").length;
+}
+
+/** The judged verdicts `before` holds that recording runs left in no entry of `after`, as `scan key`, less those the runs
+ *  list a reason for: a judgement `carried` to a twin (`[scan, old key]`), or an entry that missed its last gone run. */
+export function lostJudgements(before: Ledger, after: Ledger, carried: readonly (readonly [string, string])[]): readonly string[] {
+  const keyOf = (scan: string, key: string): string => `${scan} ${key}`;
+  const held = new Set(after.filter((entry) => isRowEntry(entry) && entry.verdict !== "unreviewed").map(({ scan, key }) => keyOf(scan, key)));
+  const listed = new Set(carried.map(([scan, key]) => keyOf(scan, key)));
+  return before.flatMap((entry) => {
+    if (!isRowEntry(entry) || entry.verdict === "unreviewed") {
+      return [];
+    }
+    const key = keyOf(entry.scan, entry.key);
+    const agedOut = entry.gone !== null && entry.gone.runs + 1 >= GONE_RUNS_TO_DROP;
+    return held.has(key) || listed.has(key) || agedOut ? [] : [key];
+  });
+}
+
 // What one entry becomes after a run: seen again, newly gone (moved or not), one more missed run, or dropped (null).
 function sighted(
   entry: RowEntry,

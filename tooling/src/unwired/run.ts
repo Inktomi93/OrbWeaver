@@ -53,7 +53,7 @@ import type { BlockedBy } from "./graph/functions.ts";
 import { BLOCKERS, blockerOf } from "./graph/functions.ts";
 import type { LostBreakdown } from "./graph/lost.ts";
 import type { GraphOptions, ProfileKind } from "./graph/options.ts";
-import { ABLATIONS, FRESH_BUILD, heartbeatMs, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
+import { ABLATIONS, ASK_ORDERS, FRESH_BUILD, heartbeatMs, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
 import type { PortBlocker } from "./graph/ports.ts";
 import { PORT_BLOCKERS, portBlockerOf } from "./graph/ports.ts";
 import { outsideTable } from "./graph/procedures.ts";
@@ -87,7 +87,21 @@ import { VERDICTS } from "./graph/verify.ts";
 import type { WorldsCheck } from "./graph/worlds-check.ts";
 import { checkWorldsWatched } from "./graph/worlds-check.ts";
 import type { DeliberateMark, Ledger, LedgerSplit, RecordedRow, Rejudge, RowScan, Seen } from "./ledger.ts";
-import { coverOf, holdsLedger, identityOf, isCoverEntry, LEDGER_FILE, LEDGER_SCANS, readLedger, recordRun, seenAt, splitRows, writeLedger } from "./ledger.ts";
+import {
+  coverOf,
+  holdsLedger,
+  identityOf,
+  isCoverEntry,
+  judgedCount,
+  LEDGER_FILE,
+  LEDGER_SCANS,
+  lostJudgements,
+  readLedger,
+  recordRun,
+  seenAt,
+  splitRows,
+  writeLedger,
+} from "./ledger.ts";
 import type { ConsumerReport, CoverRun, StaleCover } from "./ledger-covers.ts";
 import { excusedNothing, staleCovers } from "./ledger-covers.ts";
 import { JUDGE_USAGE, JUDGE_VERB, REVIEW_USAGE, REVIEW_VERB, runJudge, runReview } from "./ledger-verbs.ts";
@@ -145,7 +159,9 @@ const GRAPH_OUT: Readonly<Record<GraphVerb, string>> = {
 // The query each query verb asks; the other graph verbs ask none.
 const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "why", "graph-users": "users", "graph-impact": "impact", "graph-reach": "reach" };
 // What a session that builds its graph takes; one that may read a dump takes `--from` too.
-const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--heartbeat=<seconds>] [--why=<member|Owner.member|file:line>]... [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
+const ASK_ORDER_FLAG = "ask-order";
+const ASK_ORDER_USAGE = `--${ASK_ORDER_FLAG}=<${ASK_ORDERS.join("|")}>`;
+const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--heartbeat=<seconds>] [--why=<member|Owner.member|file:line>]... [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [${ASK_ORDER_USAGE}] [--dump=<file>]`;
 const GRAPH_SESSION_USAGE = `${GRAPH_BUILD_USAGE} [--from=<file>]`;
 // The prefixes a usage verb reports its rows under, from a whole-tree build.
 const FILES_USAGE = "[--files=<prefix>[,<prefix>]...]";
@@ -155,7 +171,7 @@ const ALL_VERB = "all";
 const ALL_FLAG = /^--(root|lenses|profile|out-dir)(?:=(.+))?$/u;
 const ALL_SYNOPSIS = `pnpm unwired ${ALL_VERB} [--lenses=<${LENSES.join("|")}>[,...]] [--profile[=<${PROFILES.join("|")}>[,...]]] [--root=<dir>] [--out-dir=<dir>]`;
 const ALL_USAGE = `usage: ${ALL_SYNOPSIS}`;
-const USAGE = `usage: ${ALL_SYNOPSIS} | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] [--heartbeat=<seconds>] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl, or a checkout the codemod ran on> [--trial-target=<the dry run's -t>]] [--coupled] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
+const USAGE = `usage: ${ALL_SYNOPSIS} | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] [--heartbeat=<seconds>] [${ASK_ORDER_USAGE}] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl, or a checkout the codemod ran on> [--trial-target=<the dry run's -t>]] [--coupled] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
 const DEFAULT_PORTS_OUT = "reports/unwired/port-targets.json";
 const DEFAULT_BASE = "main";
 const DEFAULT_HEAD = "HEAD";
@@ -779,10 +795,13 @@ function stampLedger(root: string, families: readonly FamilyRows[], { whole, sta
   if (seen === null || !(whole && holdsLedger(root)) || start.dirty !== null || movedSince(root, start)) {
     return;
   }
-  let entries = readLedger(root);
+  const before = readLedger(root);
+  let entries = before;
+  const carried: (readonly [string, string])[] = [];
   for (const family of families) {
     const recorded = recordRun(entries, { ...family, seen });
     entries = recorded.entries;
+    carried.push(...recorded.carried.map(([from]) => [family.scan, from] as const));
     for (const [from, to] of recorded.moved) {
       process.stdout.write(`moved\t${family.scan}\t${from}\t${to}\n`);
     }
@@ -802,8 +821,22 @@ function stampLedger(root: string, families: readonly FamilyRows[], { whole, sta
       `ledger ${family.scan}: rows=${String(family.rows.length)} added=${String(recorded.added.length)} gone=${String(recorded.gone.length)} back=${String(recorded.back.length)} moved=${String(recorded.moved.length)} dropped=${String(recorded.dropped.length)} ambiguous=${String(recorded.ambiguous.length)} carried=${String(recorded.carried.length)} kept-unmapped=${String(recorded.keptUnmapped.length)}`,
     );
   }
+  refuseLostJudgements(before, entries, carried);
   writeLedger(root, entries);
   log(`ledger written to ${join(root, LEDGER_FILE)}`);
+}
+
+// Count the judged verdicts before and after, and refuse the write, naming each one, when a judged verdict would go with
+// no reason the run lists for it.
+function refuseLostJudgements(before: Ledger, after: Ledger, carried: readonly (readonly [string, string])[]): void {
+  log(`ledger judged before=${String(judgedCount(before))} after=${String(judgedCount(after))}`);
+  const lost = lostJudgements(before, after, carried);
+  for (const key of lost) {
+    process.stdout.write(`lost\t${key.replace(" ", "\t")}\n`);
+  }
+  if (lost.length > 0) {
+    throw new Error(`the ledger is not written: ${String(lost.length)} judged verdicts would go with no carry, keep or gone run to list for them`);
+  }
 }
 
 // The graph buckets the ledger does not hold: a ruled keep is already judged, and the walked ambient files list no row.
@@ -949,7 +982,7 @@ interface GraphArgs {
 }
 
 const GRAPH_FLAG =
-  /^--(root|out|bucket|sample|profile|heartbeat|why|files|trace|ablate|dump|from|explain-lost|type|in-scope|check|trial|trial-target|coupled|reconcile|explained|provenance|context|no-ignore-sweeps|sweep-files)(?:=(.+))?$/u;
+  /^--(root|out|bucket|sample|profile|heartbeat|why|files|trace|ablate|ask-order|dump|from|explain-lost|type|in-scope|check|trial|trial-target|coupled|reconcile|explained|provenance|context|no-ignore-sweeps|sweep-files)(?:=(.+))?$/u;
 const VERIFY_FLAGS: ReadonlySet<string> = new Set(["bucket", "sample"]);
 // The verify flag the census reads too: an even sample of the members it asks.
 const SAMPLE_FLAG = "sample";
@@ -993,7 +1026,7 @@ const FILES_FLAG = "files";
 const HEARTBEAT_FLAG = "heartbeat";
 // A verb that reads the merged program alone builds no graph: it takes its own flags and refuses the rest.
 const WORLD_FLAGS: Readonly<Partial<Record<GraphVerb, ReadonlySet<string>>>> = {
-  "graph-dom": new Set(["root", "out", "profile", HEARTBEAT_FLAG, "from"]),
+  "graph-dom": new Set(["root", "out", "profile", HEARTBEAT_FLAG, "from", ASK_ORDER_FLAG]),
   [SITES_VERB]: new Set(["root", "out", "profile", HEARTBEAT_FLAG, FILES_FLAG, ...SITES_FLAGS]),
 };
 // The verbs `--files` scopes: graph-sites plans and checks sites only in those files, and each usage verb reports only
@@ -1086,6 +1119,7 @@ function graphOptions(flags: ReadonlyMap<string, readonly string[]>, profileDir:
     files,
     traces,
     ablate: new Set(parsed("ablate", flags.get("ablate") ?? [], (value) => oneOf("ablate", value, ABLATIONS))),
+    askOrder: oneOf(ASK_ORDER_FLAG, single(flags, ASK_ORDER_FLAG), ASK_ORDERS) ?? FRESH_BUILD.askOrder,
     dump: single(flags, "dump"),
     from,
     explainLost: flags.has(EXPLAIN_LOST_FLAG),
@@ -1259,8 +1293,9 @@ function cssView<R extends CssReport>(report: R, scope: WalkScope): R {
   return { ...report, buckets };
 }
 
-// Whether a graph run reports the whole tree's rows: a filtered, ablated or dumped run does not.
-const wholeGraph = (options: GraphOptions): boolean => options.files === null && options.from === null && options.ablate.size === 0;
+// Whether a graph run reports the whole tree's rows: a filtered, ablated, reordered or dumped run does not.
+const wholeGraph = (options: GraphOptions): boolean =>
+  options.files === null && options.from === null && options.ablate.size === 0 && options.askOrder === FRESH_BUILD.askOrder;
 
 async function runGraphCss(args: GraphArgs, shared?: SharedRun): Promise<number> {
   const start = startOf(args.root, shared);

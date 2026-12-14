@@ -56,7 +56,7 @@ import type { MemberScanReport } from "./members.ts";
 import { memberScanOf } from "./members.ts";
 import type { OptionalInventory } from "./optional-pairs.ts";
 import { OPTIONAL_PAIRS_WALK, optionalPairsOf } from "./optional-pairs.ts";
-import type { Ablation, GraphLog, GraphOptions } from "./options.ts";
+import type { Ablation, AskOrder, GraphLog, GraphOptions } from "./options.ts";
 import { FRESH_BUILD, profiling, tracing } from "./options.ts";
 import type { ParamsReport } from "./params.ts";
 import { PARAMS_HOMES, paramsPass } from "./params.ts";
@@ -286,6 +286,14 @@ class Session implements Disposable, AsyncDisposable {
 
   noted(name: string, read: () => string): void {
     this.#watch.note(name, read);
+  }
+
+  warned(line: string): void {
+    this.#watch.warn(line);
+  }
+
+  get askOrder(): AskOrder {
+    return this.#options.askOrder;
   }
 
   world(): NativeWorld {
@@ -609,17 +617,17 @@ async function session<T>(root: string, log: GraphLog, plan: SessionPlan, use: (
 }
 
 /** What a session that reads the merged program alone takes: the profile, and the heartbeat when not the default. */
-export type WorldOptions = Pick<GraphOptions, "profile"> & Partial<Pick<GraphOptions, "heartbeatMs">>;
+export type WorldOptions = Pick<GraphOptions, "profile"> & Partial<Pick<GraphOptions, "heartbeatMs" | "askOrder">>;
 
 // A session for a verb that reads the merged program alone. Only the profile and the heartbeat apply: no walk is
 // narrowed, ablated, dumped or asked why.
 async function worldSession<T>(
   root: string,
   log: GraphLog,
-  { profile, heartbeatMs = FRESH_BUILD.heartbeatMs, walks = [] }: WorldOptions & { readonly walks?: readonly AnyWalk[] },
+  { profile, heartbeatMs = FRESH_BUILD.heartbeatMs, askOrder = FRESH_BUILD.askOrder, walks = [] }: WorldOptions & { readonly walks?: readonly AnyWalk[] },
   use: (work: WorldWork) => T | Promise<T>,
 ): Promise<WithSession<T>> {
-  await using running = new Session(root, log, { options: { ...FRESH_BUILD, profile, heartbeatMs }, ...NO_SITES, walks });
+  await using running = new Session(root, log, { options: { ...FRESH_BUILD, profile, heartbeatMs, askOrder }, ...NO_SITES, walks });
   return await running.runOnWorld(use);
 }
 
@@ -821,8 +829,11 @@ function lensSession<L extends LensName>(name: L, ask: LensAsk, options: GraphOp
   const lens: Lens<LensReports[L]> = LENS[name];
   const context = contextOf(ask);
   if (!lens.graph) {
-    return worldSession(ask.root, ask.log, { profile: options.profile, heartbeatMs: options.heartbeatMs, walks: lens.walks ?? [] }, (work) =>
-      work.scan(name, async () => await lens.compute(work, context)),
+    return worldSession(
+      ask.root,
+      ask.log,
+      { profile: options.profile, heartbeatMs: options.heartbeatMs, askOrder: options.askOrder, walks: lens.walks ?? [] },
+      (work) => work.scan(name, async () => await lens.compute(work, context)),
     );
   }
   return session(ask.root, ask.log, { options, ...lens.sites, walks: lens.walks ?? [] }, (work) =>
