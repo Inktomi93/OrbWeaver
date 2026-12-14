@@ -493,9 +493,9 @@ test("a constant's prop that reads a same-named member of another type supplies 
   ]);
 });
 
-// A call reaches its callable from every place the merged program holds, whether the build walks it or not: a judged
-// test file and a scratch file outside every knip project count as test calls, a showcase-style bundle the project
-// globs leave out as a product call. An aliased import, a re-export and an aliased JSX tag call the callable; a
+// A call reaches its callable from every place the merged program holds, judged or only read: a judged test file and
+// a scratch file outside every knip project count as test calls, a showcase-style bundle the project globs leave out
+// as a product call. An aliased import, a re-export and an aliased JSX tag call the callable; a
 // callback handed by value and a `.call` hand it on. `counted` is the twin every reach leaves reported.
 const REACH_WORKSPACE = "packages/a";
 const REACH_TREE = {
@@ -531,7 +531,7 @@ const REACH_TREE = {
   }),
 };
 
-test("a call reaches its callable from files the build walks and files it leaves out", { timeout: 120_000 }, async ({ plantedTree }) => {
+test("a call reaches its callable from files the build judges and files it only reads", { timeout: 120_000 }, async ({ plantedTree }) => {
   const report = await scanParams(await plantedTree(REACH_TREE));
   expect(report.unwired.map(({ kind, home, member, tests }) => `${kind} ${home}(${member}) tests=${String(tests)}`)).toEqual([
     "unsupplied counted(flag) tests=2",

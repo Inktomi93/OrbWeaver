@@ -14,7 +14,7 @@ const BOUNDS: Readonly<Record<LensName, number>> = {
   scan: 8,
   fields: 0,
   graph: 0,
-  params: 9,
+  params: 8,
   unions: 4,
   shapes: 10,
   procedures: 10,

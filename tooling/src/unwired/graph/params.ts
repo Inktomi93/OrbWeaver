@@ -468,13 +468,11 @@ function tally(usages: readonly Usage[]): Calls {
 }
 
 // Each callable's calls: the names that resolve to one of its own declarations, each kept once. The candidates are the
-// role sites the build kept for the declarations (GraphFacts.roleSites, kept for {@link PARAMS_HOMES}), and every name
-// in a merged-program file the build does not judge (a showcase bundle, a package config), which it never walks.
-// Resolving each candidate drops the role sites that are no reference: an implementing member's own name, a literal's key.
+// role sites the build kept for the declarations (GraphFacts.roleSites, kept for {@link PARAMS_HOMES}), a reader's
+// outside the judged files (a showcase bundle, a package config) among them. Resolving each candidate drops the role sites that are no reference: an implementing member's own name, a literal's key.
 function callsOf(world: NativeWorld, graph: Graph, resolver: Resolver, written: readonly Pick<Written, "decls">[]): readonly Calls[] {
-  const judged = new Set(graph.files);
-  const candidates = new Set([
-    ...written.flatMap(({ decls }) =>
+  const candidates = new Set(
+    written.flatMap(({ decls }) =>
       decls
         .flatMap((key) => graph.facts.roleSites.get(key) ?? [])
         .flatMap(({ file, at }) => {
@@ -483,8 +481,7 @@ function callsOf(world: NativeWorld, graph: Graph, resolver: Resolver, written: 
           return name === undefined ? [] : [name];
         }),
     ),
-    ...world.files.filter((source) => !(source.isDeclarationFile || judged.has(world.fileOfSource(source)))).flatMap((source) => [...namesAt(source).values()]),
-  ]);
+  );
   const names = [...candidates];
   // A shorthand key's name resolves to the literal's own member; the value it hands on is the binding it names.
   const shorthand = names.flatMap((name) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? [name.parent] : []));
