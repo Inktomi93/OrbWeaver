@@ -534,18 +534,15 @@ function merged(deletions: readonly Edit[], bytes: Uint8Array): readonly Edit[] 
   });
 }
 
-/** The edits that take `departure` out of `source`: its statements with their comments, its export-list specifiers, and
- *  every import specifier only the moved text read. */
 // Every name a statement that stays reads.
 const stillReadBy = (source: SourceFile, moving: ReadonlySet<TopStatement>): ReadonlySet<string> =>
   new Set(source.statements.filter((statement) => !moving.has(statement)).flatMap((statement) => [...(source.reads.get(statement.node.id()) ?? [])]));
 
-export function departureEdits(source: SourceFile, departure: Departure): readonly Edit[] {
+/** The import specifiers a departure deletes, named ones on their own, and the import statements it deletes whole. */
+export function departingImports(source: SourceFile, departure: Departure): { readonly named: readonly Node[]; readonly whole: readonly Node[] } {
   const leaving = new Set(departure.names);
-  const moving = source.statements.filter((statement) => statement.declared.some((name) => leaving.has(name)));
-  const staying = source.statements.filter((statement) => !moving.includes(statement));
+  const staying = source.statements.filter((statement) => !statement.declared.some((name) => leaving.has(name)));
   const stillRead = new Set(staying.flatMap((statement) => [...(source.reads.get(statement.node.id()) ?? [])]));
-  const specifiers = [...leaving].flatMap((name) => source.exportLists.get(name) ?? []);
   const unread = [...source.imports.values()].filter(
     (binding) => departure.imports.some((each) => each.local === binding.local) && !stillRead.has(binding.local),
   );
@@ -554,6 +551,25 @@ export function departureEdits(source: SourceFile, departure: Departure): readon
   const whole = [...new Set(unread.filter(({ node }) => node.kind() !== "import_specifier").map(({ statement }) => statement))].filter((statement) =>
     [...source.imports.values()].filter((binding) => binding.statement.id() === statement.id()).every((binding) => unread.includes(binding)),
   );
+  return { named, whole };
+}
+
+/**
+ * The edits that take `departure` out of `source`: its statements with their comments, its export-list specifiers, and
+ * every import specifier only the moved text read. `joined` holds the ids of import specifiers an import edit of the
+ * same file already rewrites: those stay out of the deletions, and a statement whose every specifier it holds is kept.
+ */
+export function departureEdits(source: SourceFile, departure: Departure, joined: ReadonlySet<number> = new Set()): readonly Edit[] {
+  const leaving = new Set(departure.names);
+  const moving = source.statements.filter((statement) => statement.declared.some((name) => leaving.has(name)));
+  const staying = source.statements.filter((statement) => !moving.includes(statement));
+  const specifiers = [...leaving].flatMap((name) => source.exportLists.get(name) ?? []);
+  const departing = departingImports(source, departure);
+  const named = departing.named.filter((node) => !joined.has(node.id()));
+  const whole = departing.whole.filter((statement) => {
+    const listed = statement.findAll({ rule: { kind: "import_specifier" } });
+    return listed.length === 0 || !listed.every((node) => joined.has(node.id()));
+  });
   // A kept helper the destination imports must be exported, and so must a shared one its signature may name; a private
   // one gains the keyword where it stands.
   const kept = new Set([...departure.kept.map(({ name }) => name), ...departure.shared]);

@@ -21,8 +21,8 @@ import { resolveModule } from "./modules.ts";
 import type { FileOrders, ImportLine, KeyOrder, ScannedStatement, StatementName, SurveyedGroup } from "./moves.ts";
 import { groupsOf, readMovesFile, renderImports } from "./moves.ts";
 import { DEFAULT_PLAN_FILE, SCAN_KEY, SURVEY_KEY } from "./plan-file.ts";
-import type { Departure } from "./source.ts";
-import { departureEdits, departureOf, joinedDepartures, readSource } from "./source.ts";
+import type { Departure, SourceFile } from "./source.ts";
+import { departingImports, departureEdits, departureOf, joinedDepartures, readSource } from "./source.ts";
 
 type Node = SgNode<TSX>;
 
@@ -265,33 +265,46 @@ function arrivalEdit(top: Node, arrives: NonNullable<FileOrders["arrives"]>): Ed
     : { startPos: at, endPos: at, insertedText: `${arrives.text}\n\n` };
 }
 
+// This file's departures as one, read from the parse the edit pass was handed; null when nothing leaves it.
+function departureIn(top: Node, file: string, plan: string, orders: FileOrders): { readonly source: SourceFile; readonly departure: Departure } | null {
+  if (orders.departs.length === 0) {
+    return null;
+  }
+  const source = readSource(top);
+  const groups = groupsOf(readMovesFile(plan)).get(file);
+  const departures = orders.departs.map((to) =>
+    departureOf(
+      source,
+      (groups?.get(to) ?? []).map(({ row, name }) => ({ row, name })),
+    ),
+  );
+  return { source, departure: joinedDepartures(departures) };
+}
+
 function edit(top: Node, file: string, plan: string, orders: FileOrders): readonly Edit[] {
-  const edits: Edit[] = [];
-  if (orders.departs.length > 0) {
-    const source = readSource(top);
-    const groups = groupsOf(readMovesFile(plan)).get(file);
-    const departures = orders.departs.map((to) =>
-      departureOf(
-        source,
-        (groups?.get(to) ?? []).map(({ row, name }) => ({ row, name })),
-      ),
-    );
-    edits.push(...departureEdits(source, joinedDepartures(departures)));
-    for (const to of orders.departs) {
-      count("departed", to);
-    }
+  const leaving = departureIn(top, file, plan, orders);
+  for (const to of orders.departs) {
+    count("departed", to);
   }
   // A specifier inside a span the departure already deletes, such as an import only leaving text read, goes with it.
-  const departed = edits.filter(({ insertedText }) => insertedText === "");
+  const departed = leaving === null ? [] : departureEdits(leaving.source, leaving.departure).filter(({ insertedText }) => insertedText === "");
   const drops = dropped(top, file, orders.drops).filter((node) => {
     const { start, end } = node.range();
     return !departed.some(({ startPos, endPos }) => startPos <= start.index && end.index <= endPos);
   });
+  // An import the departure empties may be the one a read-back name joins: the join writes the list without the
+  // departing specifiers, and the departure then leaves them to it.
+  const emptied = leaving === null ? { named: [], whole: [] } : departingImports(leaving.source, leaving.departure);
+  const departing = [...emptied.named, ...emptied.whole.flatMap((statement) => bindingsOf(statement))];
   const joined = new Set<number>();
+  const edits: Edit[] = [];
   // One import pass for arriving text and read-back names: two would each insert after the last import, at one offset.
   const lines = [...(orders.arrives?.imports ?? []), ...orders.imports];
   if (lines.length > 0) {
-    edits.push(...importEdits(top, lines, drops, joined));
+    edits.push(...importEdits(top, lines, [...drops, ...departing], joined));
+  }
+  if (leaving !== null) {
+    edits.push(...departureEdits(leaving.source, leaving.departure, joined));
   }
   if (orders.arrives !== null) {
     edits.push(arrivalEdit(top, orders.arrives));
