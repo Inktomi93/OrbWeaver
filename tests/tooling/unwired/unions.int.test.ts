@@ -486,6 +486,20 @@ test("the unions scan lists a tuple a Pick, Omit or keyof filter names as a key 
   expect(report.keyLists).toEqual(["packages/a/src/props.ts:JSON_FIELDS", "packages/a/src/props.ts:LOOK", "packages/a/src/props.ts:PICKED"]);
 });
 
+// A key selection may name more tuples than any fixed count: every one is a key list, however many the union holds.
+test("an Omit whose key union names thousands of tuples lists every one of them as a key list", { timeout: 300_000 }, async ({ plantedTree }) => {
+  const count = 2100;
+  const names = Array.from({ length: count }, (_, at) => `K${String(at)}`);
+  const report = await scanUnions(plantedTree, {
+    "packages/a/src/many.ts": [
+      "interface Props { readonly size: number }",
+      ...names.map((name) => `const ${name} = ["size"] as const;`),
+      `export type Rest = Omit<Props, ${names.map((name) => `(typeof ${name})[number]`).join(" | ")}>;`,
+    ].join("\n"),
+  });
+  expect(report.keyLists).toHaveLength(count);
+});
+
 // A tuple only a product mapped type's key set names lists property keys: written inline, through an alias, or through an
 // alias of an alias. Each is listed and none of its members is judged. A mapped key that is also a value vocabulary
 // (`MODES`, a parameter's type too), a `Record` key (`DELTAS`: a table keyed by a vocabulary still owes each key a
