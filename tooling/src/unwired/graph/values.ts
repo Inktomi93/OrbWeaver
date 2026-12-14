@@ -79,7 +79,11 @@ interface Frame {
 }
 
 const STEP_KEYS: Readonly<Record<Exclude<PathStep["kind"], "member">, string>> = { element: "[]", value: "<>" };
-const parameterKey = (fn: Node, index: number): string => `${nodeKey(fn)}#${String(index)}`;
+// A node's key, spelled once per node: a walk keys every frame of every step, and nodeKey climbs to the file each time.
+const NODE_KEYS = new WeakMap<Node, string>();
+const keyOfNode = (node: Node): string => NODE_KEYS.getOrInsertComputed(node, () => nodeKey(node));
+
+const parameterKey = (fn: Node, index: number): string => `${keyOfNode(fn)}#${String(index)}`;
 const pathKey = (path: Path): string => path.map((step) => (step.kind === "member" ? `.${step.name}` : STEP_KEYS[step.kind])).join("");
 
 // The type one path step reaches from a value's type: a member's, a list's element, a keyed collection's `get` result.
@@ -203,7 +207,7 @@ export class ValueTracer {
 
   // Whether a step is new to its walk and inside its budget; a step past the budget stops the walk.
   #admitted({ node, path, stack, run }: Item): boolean {
-    const key = `${nodeKey(node)}${pathKey(path)}|${stack.map(({ call }) => nodeKey(call)).join(">")}`;
+    const key = `${keyOfNode(node)}${pathKey(path)}|${stack.map(({ call }) => keyOfNode(call)).join(">")}`;
     if (run.halted || run.seen.has(key)) {
       return false;
     }
@@ -340,8 +344,8 @@ export class ValueTracer {
   // A parameter of ours takes the argument of its function's innermost call in the walk's context, and the walk goes on
   // in the caller's context; with no context it takes every call's argument.
   #argumentSteps(item: Item, fn: Node, index: number, keys: readonly string[]): readonly Item[] {
-    const own = nodeKey(fn);
-    const at = item.stack.findLastIndex(({ callee }) => nodeKey(callee) === own);
+    const own = keyOfNode(fn);
+    const at = item.stack.findLastIndex(({ callee }) => keyOfNode(callee) === own);
     const frame = item.stack[at];
     if (frame !== undefined) {
       const argument = frame.call.arguments?.[index];

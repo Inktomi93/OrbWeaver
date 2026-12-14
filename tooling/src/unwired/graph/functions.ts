@@ -593,10 +593,13 @@ function movingThisRound(
 
 /** Census every exported contracts function and value over the session's merged program. */
 export function functionsPass(world: NativeWorld): FunctionsCensus {
-  const production = world.files.filter((source) => isProduction(world.siteOf(source).file));
-  const domainNames = new Set(production.flatMap((source) => DOMAIN_FILE.exec(world.siteOf(source).file)?.[1] ?? []));
-  const declared = production.filter((source) => world.siteOf(source).file.startsWith(CONTRACTS)).flatMap((source) => declaredIn(world, source));
-  const productionFiles = new Set(production.map((source) => world.siteOf(source).file));
+  const production = world.files.flatMap((source) => {
+    const file = world.fileOfSource(source);
+    return isProduction(file) ? [{ source, file }] : [];
+  });
+  const domainNames = new Set(production.flatMap(({ file }) => DOMAIN_FILE.exec(file)?.[1] ?? []));
+  const declared = production.filter(({ file }) => file.startsWith(CONTRACTS)).flatMap(({ source }) => declaredIn(world, source));
+  const productionFiles = new Set(production.map(({ file }) => file));
   const census = { readers: readersOf(world, declared), ...vocabularyOf(world, declared, domainNames), domainNames };
   const homes = settle(declared, census);
   const placedRows = declared.map(({ row, file }) => {

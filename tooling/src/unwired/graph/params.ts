@@ -285,13 +285,14 @@ function memberCallable(node: Node): Pick<Written, "home" | "declared"> | null {
 // overloads.
 function writtenCallables(graph: Graph, world: NativeWorld): readonly Written[] {
   const rows = new Map<string, { written: Written; decls: DeclKey[] }>();
-  const keys = [...graph.facts.decls]
-    .filter(([, info]) => CALLABLE_KINDS.has(info.kind) && isProduction(info.file))
-    .toSorted(([a], [b]) => {
-      const left = declKeyParts(a);
-      const right = declKeyParts(b);
-      return left.file === right.file ? left.pos - right.pos : left.file.localeCompare(right.file);
-    });
+  const parts = new Map(
+    [...graph.facts.decls]
+      .filter(([, info]) => CALLABLE_KINDS.has(info.kind) && isProduction(info.file))
+      .map(([key, info]) => [key, { info, ...declKeyParts(key) }] as const),
+  );
+  const keys = [...parts]
+    .toSorted(([, left], [, right]) => (left.file === right.file ? left.pos - right.pos : left.file.localeCompare(right.file)))
+    .map(([key, { info }]) => [key, info] as const);
   for (const [key, info] of keys) {
     const source = world.source(info.file);
     const node = source === undefined ? undefined : nodeAt(source, declKeyParts(key));
@@ -467,13 +468,11 @@ function tally(usages: readonly Usage[]): Calls {
 }
 
 // Each callable's calls: the names that resolve to one of its own declarations, each kept once. The candidates are the
-// role sites the build kept for the declarations (GraphFacts.roleSites, kept for {@link PARAMS_HOMES}), and every name
-// in a merged-program file the build does not judge (a showcase bundle, a package config), which it never walks.
-// Resolving each candidate drops the role sites that are no reference: an implementing member's own name, a literal's key.
+// role sites the build kept for the declarations (GraphFacts.roleSites, kept for {@link PARAMS_HOMES}), a reader's
+// outside the judged files (a showcase bundle, a package config) among them. Resolving each candidate drops the role sites that are no reference: an implementing member's own name, a literal's key.
 function callsOf(world: NativeWorld, graph: Graph, resolver: Resolver, written: readonly Pick<Written, "decls">[]): readonly Calls[] {
-  const judged = new Set(graph.files);
-  const candidates = new Set([
-    ...written.flatMap(({ decls }) =>
+  const candidates = new Set(
+    written.flatMap(({ decls }) =>
       decls
         .flatMap((key) => graph.facts.roleSites.get(key) ?? [])
         .flatMap(({ file, at }) => {
@@ -482,8 +481,7 @@ function callsOf(world: NativeWorld, graph: Graph, resolver: Resolver, written: 
           return name === undefined ? [] : [name];
         }),
     ),
-    ...world.files.filter((source) => !(source.isDeclarationFile || judged.has(world.fileOfSource(source)))).flatMap((source) => [...namesAt(source).values()]),
-  ]);
+  );
   const names = [...candidates];
   // A shorthand key's name resolves to the literal's own member; the value it hands on is the binding it names.
   const shorthand = names.flatMap((name) => (isShorthandPropertyAssignment(name.parent) && sameNode(name.parent.name, name) ? [name.parent] : []));
@@ -699,12 +697,13 @@ function constructed(world: NativeWorld, graph: Graph, resolver: Resolver, props
   const supplied = new Set<string>();
   for (const [x, prop] of unique.entries()) {
     const own = references[x] ?? [];
+    const starts = Map.groupBy(
+      own.map(({ node, file }) => ({ node, file, start: node.getStart(node.getSourceFile()) })),
+      ({ file }) => file,
+    );
     // A shorthand's value span is its own key: only another occurrence is a read.
     const relays = (made: Construction, key: Node): boolean =>
-      own.some(
-        ({ node, file }) =>
-          !sameNode(node, key) && file === made.file && node.getStart(node.getSourceFile()) >= made.start && node.getStart(node.getSourceFile()) < made.end,
-      );
+      (starts.get(made.file) ?? []).some(({ node, start }) => !sameNode(node, key) && start >= made.start && start < made.end);
     const supplies = ({ node, file }: Reference): boolean => {
       const made = isProduction(file) ? constructionAt(node, file) : null;
       return made !== null && !relays(made, node);

@@ -294,8 +294,12 @@ function declared(world: NativeWorld, { named }: ShapeNodes): readonly Declared[
 // which types a module the tree does not author, an untyped library's, even where our own .d.ts declares it. A relative
 // name augments one of our own files, so its members stay ours.
 function* authored(world: NativeWorld, handle: NodeHandle): APIRequestGenerator<boolean> {
-  if (world.fileOf(handle) === null) {
+  const file = world.fileOf(handle);
+  if (file === null) {
     return false;
+  }
+  if (!declaresModules(world, file)) {
+    return true;
   }
   const declaration = yield* handle.resolve.gen();
   for (let at = declaration?.parent; at !== undefined && !isSourceFile(at); at = at.parent) {
@@ -305,6 +309,18 @@ function* authored(world: NativeWorld, handle: NodeHandle): APIRequestGenerator<
   }
   return true;
 }
+
+// Whether a file declares a module by name at its top level, `declare module "name"`: only there can a member sit inside one.
+const DECLARES_MODULES = new Map<string, boolean>();
+
+const declaresModules = (world: NativeWorld, file: string): boolean =>
+  DECLARES_MODULES.getOrInsertComputed(
+    file,
+    () =>
+      world
+        .source(file)
+        ?.statements.some((statement) => isModuleDeclaration(statement) && isStringLiteral(statement.name) && !statement.name.text.startsWith(".")) ?? true,
+  );
 
 // The property itself when one of its declarations is the tree's own.
 function* ownProperty(world: NativeWorld, property: NativeSymbol): APIRequestGenerator<NativeSymbol | null> {
@@ -374,9 +390,13 @@ const nameOf = (node: Named): string => node.name.text;
 // A declaration's text after its own name, so a twin of the same name in another file is not read as naming it.
 const bodyOf = (node: Named): string => node.getText().slice(node.name.end - node.getStart(node.getSourceFile()));
 const sideKey = (side: Declared): string => `${side.site.file}:${nameOf(side.node)}`;
+// The words a declaration's body spells, read once per declaration: a name is one when no word character touches it.
+const BODY_WORDS = new WeakMap<Named, ReadonlySet<string>>();
+const WORD = /\w+/gu;
+const bodyWords = (node: Named): ReadonlySet<string> => BODY_WORDS.getOrInsertComputed(node, () => new Set(bodyOf(node).match(WORD) ?? []));
+
 // One declaration naming the other derives from it, not a second home.
-const linked = (a: Declared, b: Declared): boolean =>
-  new RegExp(`\\b${nameOf(b.node)}\\b`, "u").test(bodyOf(a.node)) || new RegExp(`\\b${nameOf(a.node)}\\b`, "u").test(bodyOf(b.node));
+const linked = (a: Declared, b: Declared): boolean => bodyWords(a.node).has(nameOf(b.node)) || bodyWords(b.node).has(nameOf(a.node));
 
 function restated(world: NativeWorld, types: readonly Declared[]): readonly Pair[] {
   const homes = types.filter((type) => type.form === "literal" || type.form === "inferred");

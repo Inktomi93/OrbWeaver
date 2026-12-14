@@ -508,7 +508,8 @@ function keySites(
   names: readonly string[],
 ): { readonly sites: readonly PlannedSite[]; readonly places: readonly PlannedPlace[] } {
   const slots = new Slots();
-  const sorted = found.toSorted((a, b) => a.file.localeCompare(b.file) || a.node.getStart() - b.node.getStart());
+  const starts = new Map(found.map((each) => [each, each.node.getStart(each.node.getSourceFile())]));
+  const sorted = found.toSorted((a, b) => a.file.localeCompare(b.file) || (starts.get(a) ?? 0) - (starts.get(b) ?? 0));
   const resolvable = namesInScope(
     world,
     sorted.map(({ node }) => node),
@@ -610,11 +611,7 @@ function targetName(world: NativeWorld, target: string): { readonly name: Node; 
 const lineLabel = (file: string, source: SourceFile, node: Node): string => `${file}:${String(editorLineOf(source, node.getStart(source)))}`;
 
 function* resolved(handles: readonly NodeHandle[]): APIRequestGenerator<(Node | undefined)[]> {
-  const nodes: (Node | undefined)[] = [];
-  for (const handle of handles) {
-    nodes.push(yield* handle.resolve.gen());
-  }
-  return nodes;
+  return yield* allOf(handles.map((handle) => handle.resolve.gen()));
 }
 
 // Where a group's symbol is declared, by its definition's file.
@@ -831,7 +828,8 @@ function* stringKeySites(
     return token === undefined ? [] : [{ file: hit.file, token, ties: [...(search.resolved.get(hit) ?? []), ...(search.owned.get(hit) ?? [])] }];
   });
   const owned = held.filter(({ ties }) => ties.some((key) => member.keys.has(key)));
-  const rest = held.filter((each) => !owned.includes(each) && isLiteralCandidate(each.token));
+  const ownedSet = new Set(owned);
+  const rest = held.filter((each) => !ownedSet.has(each) && isLiteralCandidate(each.token));
   const keyed = yield* keyofSpelled(world, rest, member);
   const constants = yield* constantKeyed(
     world,

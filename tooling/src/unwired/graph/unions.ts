@@ -667,13 +667,14 @@ function readFacts(world: NativeWorld, local: readonly UnionTuple[], nodes: Unio
   const first = literalSites(world, local, nodes);
   const texts = new Set(local.flatMap((tuple) => tuple.members.map((member) => member.text)));
   const properties = respelledProperties(world, first.literals);
-  const reads = memberReads(nodes, new Set([...[...properties.values()].map(({ name }) => name), ...texts]));
-  const declared = world.batch(reads.map((read) => declaredSites(world, read)));
   const recordKeys = new Map(
     first.literals
       .filter((literal) => literal.role === "record-key" && literal.holds && literal.origins !== null)
       .map((literal) => [siteText(literal.site), literal]),
   );
+  // a read matters only where it names a respelled property or a record key: a read's declared site carries its name
+  const reads = memberReads(nodes, new Set([...[...properties.values()].map(({ name }) => name), ...[...recordKeys.values()].map(({ text }) => text)]));
+  const declared = world.batch(reads.map((read) => declaredSites(world, read)));
   const fed: { readonly read: Node; readonly literals: ReadonlyMap<string, string> }[] = [];
   const constructions: Construction[] = [];
   for (const [at, read] of reads.entries()) {
@@ -727,9 +728,9 @@ function handsOn(value: Node): boolean {
   );
 }
 
-// Each name or member read handed on into a slot, by its last name, whose type is a union of the tuples' texts.
-function* textTyped(world: NativeWorld, value: Node, texts: ReadonlySet<string>): APIRequestGenerator<readonly string[]> {
-  const arms = yield* constituents(yield* world.checker.getTypeAtLocation.gen(value));
+// The texts of a value's type when it is a union of the tuples' texts.
+function* textTyped(type: Type, texts: ReadonlySet<string>): APIRequestGenerator<readonly string[]> {
+  const arms = yield* constituents(type);
   const named = arms.filter((arm) => !(hasFlag(arm.flags, TypeFlags.Undefined) || hasFlag(arm.flags, TypeFlags.Null)));
   const literals = named.flatMap((arm) => (arm.isStringLiteralType() && texts.has(arm.value) ? [arm.value] : []));
   return literals.length === named.length ? literals : [];
@@ -746,7 +747,7 @@ function crossingsOf(world: NativeWorld, texts: ReadonlySet<string>, nodes: Unio
     return name.kind === "plain" && handsOn(name.node) ? [name.node] : [];
   });
   const values = reads.map((read) => (isPropertyAccessExpression(read.parent) && sameNode(read.parent.name, read) ? read.parent : read));
-  const typed = world.batch(values.map((value) => textTyped(world, value, texts)));
+  const typed = world.batch(world.typesAt(values).map((type) => textTyped(type, texts)));
   const crossing = reads.flatMap((read, at) => ((typed[at] ?? []).length > 0 ? [{ read, labels: typed[at] ?? [] }] : []));
   const slots = world.batch(crossing.map(({ read }) => valueSlotOrigins(world, read)));
   const vocabularies = world.batch(crossing.map(({ read }) => subjectOrigins(world, read)));
