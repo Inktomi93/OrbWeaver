@@ -1,0 +1,1 @@
+upward-edge: packages/contracts/src/prose/index.ts would import packages/server/src/primitives/prose/slot.ts, which sits in a higher package or server tier

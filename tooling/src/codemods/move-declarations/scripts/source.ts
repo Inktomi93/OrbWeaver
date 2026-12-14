@@ -4,6 +4,8 @@
 // - A helper is a top-level declaration of the same file that moved text reads. It travels when nothing that stays
 //   reads it and nothing exports it; an exported one stays and the destination imports it; a private one that staying
 //   code also reads is refused, since both sides would need it.
+// - A top-level `if` that reads only leaving names and imports is a guard of the leaving code and travels with it: a
+//   narrowing holds only in the module it sits in.
 // - A planned name that staying code reads is read back: the destination exports it and the source imports it from
 //   there. The join refuses it when the source may not import the destination.
 // - A name is read when an identifier, a type name or a shorthand property spells it and no scope inside the moved
@@ -21,6 +23,7 @@ type Node = SgNode<TSX>;
 
 const EXPORT_STATEMENT = "export_statement";
 const IMPORT_STATEMENT = "import_statement";
+const IF_STATEMENT = "if_statement";
 const DEFAULT_KEYWORD = "default";
 const TYPE_KEYWORD = "type";
 const VARIABLE_KINDS: ReadonlySet<string> = new Set(["lexical_declaration", "variable_declaration"]);
@@ -371,6 +374,20 @@ function stayingReads(source: SourceFile, rows: readonly PlannedName[], moving: 
   return readers;
 }
 
+// A top-level `if` that reads only what leaves, or what the file imports, is a guard of the leaving code: one that
+// narrows a leaving helper (`if (row === undefined) throw ...`) narrows it only in the module it sits in, so it travels
+// with the helper. Any other top-level statement is an effect of its own module, and stays.
+function withGuards(source: SourceFile, moving: Set<TopStatement>): void {
+  const leaving = new Set([...moving].flatMap(({ declared }) => declared));
+  for (const statement of source.statements) {
+    const read = [...(source.reads.get(statement.node.id()) ?? [])];
+    const own = read.filter((name) => !source.imports.has(name));
+    if (!moving.has(statement) && statement.node.kind() === IF_STATEMENT && own.length > 0 && own.every((name) => leaving.has(name))) {
+      moving.add(statement);
+    }
+  }
+}
+
 // The helpers both sides need: a helper the move would take that a staying statement still reads stays, shared, and the
 // destination imports it. The closure is redrawn around each until no staying statement reads a leaving helper.
 function sharedHelpers(
@@ -382,6 +399,7 @@ function sharedHelpers(
   while (true) {
     const moving = new Set(planned);
     const kept = withHelpers(source, moving, shared);
+    withGuards(source, moving);
     const leaving = new Set([...moving].flatMap(({ declared }) => declared).filter((name) => !plannedNames.has(name)));
     const read = source.statements
       .filter((statement) => !(moving.has(statement) || isExportList(statement)))
@@ -535,13 +553,21 @@ function merged(deletions: readonly Edit[], bytes: Uint8Array): readonly Edit[] 
 }
 
 // Every name a statement that stays reads.
+// The statements a departure takes: those that declare a leaving name, and the guards that travel with them.
+function movingOf(source: SourceFile, departure: Departure): ReadonlySet<TopStatement> {
+  const leaving = new Set(departure.names);
+  const moving = new Set(source.statements.filter((statement) => statement.declared.some((name) => leaving.has(name))));
+  withGuards(source, moving);
+  return moving;
+}
+
 const stillReadBy = (source: SourceFile, moving: ReadonlySet<TopStatement>): ReadonlySet<string> =>
   new Set(source.statements.filter((statement) => !moving.has(statement)).flatMap((statement) => [...(source.reads.get(statement.node.id()) ?? [])]));
 
 /** The import specifiers a departure deletes, named ones on their own, and the import statements it deletes whole. */
 export function departingImports(source: SourceFile, departure: Departure): { readonly named: readonly Node[]; readonly whole: readonly Node[] } {
-  const leaving = new Set(departure.names);
-  const staying = source.statements.filter((statement) => !statement.declared.some((name) => leaving.has(name)));
+  const moving = movingOf(source, departure);
+  const staying = source.statements.filter((statement) => !moving.has(statement));
   const stillRead = new Set(staying.flatMap((statement) => [...(source.reads.get(statement.node.id()) ?? [])]));
   const unread = [...source.imports.values()].filter(
     (binding) => departure.imports.some((each) => each.local === binding.local) && !stillRead.has(binding.local),
@@ -561,8 +587,9 @@ export function departingImports(source: SourceFile, departure: Departure): { re
  */
 export function departureEdits(source: SourceFile, departure: Departure, joined: ReadonlySet<number> = new Set()): readonly Edit[] {
   const leaving = new Set(departure.names);
-  const moving = source.statements.filter((statement) => statement.declared.some((name) => leaving.has(name)));
-  const staying = source.statements.filter((statement) => !moving.includes(statement));
+  const moved = movingOf(source, departure);
+  const moving = source.statements.filter((statement) => moved.has(statement));
+  const staying = source.statements.filter((statement) => !moved.has(statement));
   const specifiers = [...leaving].flatMap((name) => source.exportLists.get(name) ?? []);
   const departing = departingImports(source, departure);
   const named = departing.named.filter((node) => !joined.has(node.id()));
