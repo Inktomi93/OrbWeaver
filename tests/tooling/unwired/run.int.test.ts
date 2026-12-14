@@ -177,6 +177,29 @@ test(
   },
 );
 
+// A whole-tree run counts the judged verdicts before and after it records, and writes the ledger only when none went
+// without a reason it lists. A judged key no run can report and no twin takes stays judged, so the run writes; a run
+// that dropped it would refuse, exit non-zero and leave the file as it was.
+test("a whole-tree run keeps every judged verdict it read, and says how many before and after", SPAWNS_CLI, async ({ runCli, scratch, plantedTree }) => {
+  const unmapped = "unmapped:Gone.row";
+  const root = await plantedTree(graphTree({ [NOTE]: NOTE_SOURCE, ...JUDGED_WORK, ...ledgerFile([itemRow("members", unmapped, OPEN_ITEM)]) }));
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["config", "user.email", FIXTURE_GIT_IDENTITY.email],
+    ["config", "user.name", FIXTURE_GIT_IDENTITY.name],
+    ["add", "-A"],
+    ["commit", "-qm", "planted"],
+  ]) {
+    execFixtureGit(root, args);
+  }
+  const run = await runCli("unwired", ["graph", `--root=${root}`, `--out=${join(scratch, "graph.json")}`], { env: { [STATE_HOME]: join(scratch, "state") } });
+  await expect(run).toExitWith(EXIT.clean);
+  expect(run.stderr).toContain("ledger judged before=1 after=1");
+  expect(run.stdout).toContain(`kept-unmapped\tmembers\t${unmapped}\n`);
+  expect(run.stdout).not.toContain("lost\t");
+  expect(readLedger(root).find(({ key }) => key === unmapped)).toMatchObject({ verdict: "item", item: OPEN_ITEM });
+});
+
 // A whole-tree run of a committed tree keeps its report under the state directory by commit and records every row in
 // the tree's ledger; a renamed file's reviewed row carries its verdict to its new key, and `review` and `diff` read the
 // result back.

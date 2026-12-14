@@ -338,7 +338,7 @@ const ASK_STEPS_WARNED = 100_000;
 // The asks one compiler batch runs side by side. The asks of a batch advance together, one compiler round trip at a
 // time, so each searches a set none of them has settled yet and pays for the whole set itself; asks a page later read
 // its settled answers. Smaller pages cost more round trips.
-const ASKS_PER_PAGE = 32;
+const ASKS_PER_PAGE = 128;
 
 const isGrown = (path: Path): boolean => path.some(({ kind }) => kind === "repeat");
 
@@ -534,6 +534,8 @@ export class HeldTexts {
   readonly #ids = new Map<string, number>();
   // The characters the settled answers and the ids keep, for every ask: their keys, their texts, each spelling once.
   #kept = 0;
+  // The compiler batches the asks ran in.
+  #pages = 0;
   #bounded = 0;
   // Each node a bound answered wide or open at, so a row the bound widened can be traced to it.
   readonly #boundedNodes = new Map<string, Node>();
@@ -559,6 +561,7 @@ export class HeldTexts {
     world.gauges.set("held most rounds", () => this.#most?.cost.rounds ?? 0);
     world.gauges.set("held bounded", () => this.#bounded);
     world.gauges.set("held kept", () => this.#kept);
+    world.gauges.set("held pages", () => this.#pages);
   }
 
   /** What the ask of `node` cost, when the world measures itself. */
@@ -642,6 +645,7 @@ export class HeldTexts {
     const ordered = this.#reversed ? nodes.toReversed() : nodes;
     const answers: Texts[] = [];
     for (let start = 0; start < ordered.length; start += ASKS_PER_PAGE) {
+      this.#pages += 1;
       answers.push(...this.#world.batch(ordered.slice(start, start + ASKS_PER_PAGE).map(ask)));
     }
     return this.#reversed ? answers.toReversed() : answers;
