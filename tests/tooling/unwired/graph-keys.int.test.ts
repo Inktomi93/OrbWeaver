@@ -763,13 +763,16 @@ test("a wrapper's key list reads the literals each caller spells, per hand-off p
 });
 
 // `ping` and `pong` hand a key list to each other across two files, so each one's callers run in a cycle through the
-// other, and `pong` hands it on down a chain of relays to a second index. A walk that enters the cycle at `ping` cuts
-// `pong` short where it comes back to `ping`; that cut-short answer lacks `ping`'s outside caller, and it must not stand
-// in for `pong`'s own answer (keys.ts `Keys`), or the chain's index loses `alpha`, depending on which walk asks first.
-// The chain makes the second index ask about `pong` after the walk from `ping` has cut it short.
+// other, and one of them hands it on down a chain of relays to a second index. Whichever wrapper a walk enters the cycle
+// at, both share one answer that holds both outside callers (keys.ts `Keys`), so the chain's index reads `alpha` and
+// `beta` from either side. The chain makes the second index ask about the cycle after the walk from `ping` reaches it.
 const PING = `${GRAPH_SOURCE}/ping.ts`;
 const RELAYS = `${GRAPH_SOURCE}/relays.ts`;
-const CYCLE_TREE = {
+type CycleSide = "ping" | "pong";
+const CYCLE_SIDES: readonly CycleSide[] = ["ping", "pong"];
+const relayCall = (side: CycleSide, at: CycleSide): readonly string[] =>
+  side === at ? ["  first({ items: opts.items, fields: opts.fields, depth: 0 });"] : [];
+const cycleTree = (relayed: CycleSide): Record<string, string> => ({
   ...MINISEARCH,
   [`${GRAPH_SOURCE}/rows.ts`]: [
     "export interface Row { readonly id: string; readonly alpha: string; readonly beta: string; readonly spare: string }",
@@ -779,9 +782,11 @@ const CYCLE_TREE = {
   [PING]: [
     'import MiniSearch from "minisearch";',
     'import { pong } from "./pong.ts";',
+    'import { first } from "./relays.ts";',
     'import { type Opts, ROWS } from "./rows.ts";',
     "export const ping = <T,>(opts: Opts<T>): void => {",
     '  new MiniSearch<T>({ idField: "id", fields: opts.fields as string[] }).addAll(opts.items);',
+    ...relayCall(relayed, "ping"),
     "  if (opts.depth > 0) pong({ items: opts.items, fields: opts.fields, depth: opts.depth - 1 });",
     "};",
     'export const fromPing = (): void => ping({ items: ROWS, fields: ["alpha"], depth: 1 });',
@@ -791,7 +796,7 @@ const CYCLE_TREE = {
     'import { first } from "./relays.ts";',
     'import { type Opts, ROWS } from "./rows.ts";',
     "export const pong = <T,>(opts: Opts<T>): void => {",
-    "  first({ items: opts.items, fields: opts.fields, depth: 0 });",
+    ...relayCall(relayed, "pong"),
     "  if (opts.depth > 0) ping({ items: opts.items, fields: opts.fields, depth: opts.depth - 1 });",
     "};",
     'export const fromPong = (): void => pong({ items: ROWS, fields: ["beta"], depth: 1 });',
@@ -806,17 +811,21 @@ const CYCLE_TREE = {
     "const second = <T,>(opts: Opts<T>): void => third({ items: opts.items, fields: opts.fields, depth: 0 });",
     "export const first = <T,>(opts: Opts<T>): void => second({ items: opts.items, fields: opts.fields, depth: 0 });",
   ].join("\n"),
-};
-
-test("a key list two wrappers hand each other in a cycle reaches an index past the cycle whole", { timeout: 120_000 }, async ({ plantedTree }) => {
-  const root = await plantedTree(graphTree(CYCLE_TREE));
-  const readAt = async (name: string): Promise<readonly string[]> => {
-    const scan = await scanGraph(root, () => undefined, { ...FRESH_BUILD, why: [{ kind: "member", owner: "Row", name }] });
-    return scan.session.why.filter(({ role }) => role === "read").map(({ site }) => site.slice(0, site.lastIndexOf(":")));
-  };
-  expect(await readAt("alpha")).toEqual([PING, RELAYS]);
-  expect(await readAt("beta")).toEqual([PING, RELAYS]);
 });
+
+for (const relayed of CYCLE_SIDES) {
+  test(`a key list two wrappers hand each other in a cycle reaches an index past the cycle whole, relayed from ${relayed}`, { timeout: 120_000 }, async ({
+    plantedTree,
+  }) => {
+    const root = await plantedTree(graphTree(cycleTree(relayed)));
+    const readAt = async (name: string): Promise<readonly string[]> => {
+      const scan = await scanGraph(root, () => undefined, { ...FRESH_BUILD, why: [{ kind: "member", owner: "Row", name }] });
+      return scan.session.why.filter(({ role }) => role === "read").map(({ site }) => site.slice(0, site.lastIndexOf(":")));
+    };
+    expect(await readAt("alpha")).toEqual([PING, RELAYS]);
+    expect(await readAt("beta")).toEqual([PING, RELAYS]);
+  });
+}
 
 // The package a form instance's field methods are declared by, as TanStack Form's are.
 const FORM_CORE = "@tanstack/form-core";
