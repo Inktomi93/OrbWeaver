@@ -6,6 +6,7 @@
 // string no site reaches is listed as unresolved and keeps its name out of every bucket. The pass reads source, so it
 // refuses a dump.
 import { join } from "node:path";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import { OWNER_CSS_SURFACE } from "../../../tooling/src/unwired/graph/css.ts";
@@ -19,6 +20,9 @@ const TIMEOUT = { timeout: 120_000 };
 const STEPS_PER_LEVEL = 4;
 // The steps the trace reader's scan takes with its walk bounded per node: about 8,200 today.
 const TRACE_STEPS = 20_000;
+// The steps the field-path ring's scan takes with its texts bounded and its asks paged: about 5,000 today, and about
+// 23,000 when every ask runs in one batch.
+const RING_STEPS = 10_000;
 // A ceiling on the (node, position) answers one list element may cost.
 const STEPS_PER_LIST = 8;
 
@@ -1483,6 +1487,55 @@ test(
     expect(report.counts.steps).toBeLessThan(TRACE_STEPS);
   },
 );
+
+// The import codecs' shape: readers that hand each other a longer field path, each callee through two routes, so the
+// path's spelling doubles every round its set settles in. Many asks read the set's paths through templates of their own.
+const RING = 16;
+const RING_ASKS = 160;
+const ringReader = (at: number): string =>
+  [
+    `export function read${String(at)}(value: unknown, field: string): void {`,
+    "  hub(field);",
+    ...[1, 2].map((hop) => {
+      const next = String((at + hop) % RING);
+      return `  if (cond) { read${next}(value, \`\${field}.k${String(at)}\`); }`;
+    }),
+    "}",
+  ].join("\n");
+const FIELD_RING = [
+  "declare const cond: boolean;",
+  "export const notes: string[] = [];",
+  ...Array.from({ length: RING }, (_, at) => ringReader(at)),
+  ...Array.from({ length: RING_ASKS }, (_, at) => `export function note${String(at)}(field: string): void { notes.push(\`\${field}[${String(at)}]\`); }`),
+  "function hub(field: string): void {",
+  ...Array.from({ length: RING_ASKS }, (_, at) => `  note${String(at)}(field);`),
+  "}",
+  'export const start = (value: unknown): void => read0(value, "data");',
+].join("\n");
+
+test("a set whose templates double their spelling every round settles within a step bound, each widened template listed", TIMEOUT, async ({ plantedTree }) => {
+  const file = `${GRAPH_SOURCE}/fields.ts`;
+  const report = await dom(plantedTree, { [file]: FIELD_RING });
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the planted path template the readers hand on.
+  const growing = FIELD_RING.split("\n").flatMap((line, at) => (line.includes("`${field}.k") ? [`${file}:${String(at + 1)}`] : []));
+  expect(nonEmpty(report.bounded).filter((at) => !growing.includes(at))).toEqual([]);
+  expect(report.counts.steps).toBeLessThan(RING_STEPS);
+});
+
+// A name more callers hand than one answer holds is wide past the bound, and the node it is wide at is listed.
+test("an answer past its text bound is wide, and its node listed", TIMEOUT, async ({ plantedTree }) => {
+  const callers = 1100;
+  const file = `${GRAPH_SOURCE}/many.ts`;
+  const report = await dom(plantedTree, {
+    [file]: [
+      'import type { El } from "./el.ts";',
+      "export const read = (el: El, name: string): string | null => el.getAttribute(name);",
+      "declare const el: El;",
+      ...Array.from({ length: callers }, (_, at) => `read(el, "data-f${String(at)}");`),
+    ].join("\n"),
+  });
+  expect(report.bounded).toEqual([`${file}:2`]);
+});
 
 // `h`'s template reads `k`, which the set reached once already: the second read leans on the set through an answer
 // that closed unsettled, so the template still marks its set as one its rounds settle, and a worklist spends nothing.

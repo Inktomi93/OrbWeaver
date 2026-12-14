@@ -16,7 +16,15 @@
 // A walk ends when its strongly connected sets settle, never on a depth (Walk). A literal a walk reaches is marked reached, whether or not a
 // literal type already answered, so a whole data-* string no site reaches is known. A wide part answers null: it can
 // hold any name; an empty answer, and a literal that is not a string, hold none.
-import type { CallExpression, ElementAccessExpression, Expression, Node, NodeArray, PropertyAccessExpression } from "@typescript/native/ast";
+import type {
+  CallExpression,
+  ElementAccessExpression,
+  Expression,
+  Node,
+  NodeArray,
+  PropertyAccessExpression,
+  TemplateExpression,
+} from "@typescript/native/ast";
 import {
   isArrayBindingPattern,
   isArrayLiteralExpression,
@@ -307,6 +315,19 @@ const stepKey = (steps: Path): string => JSON.stringify(steps);
 // the bound can answer differently in another order; each such node is listed ({@link HeldTexts.boundedAt}).
 const POSITIONS_PER_NODE = 256;
 
+// The most texts one answer holds, and the longest text a template spells. A set a template builds texts in settles by
+// rounds, and a template that reads its own set through two routes doubles its spelling each round: with no bound, the
+// rounds cost the set's size times rounds times a text that grows without end. Past the first an answer is wide, past
+// the second the template is open at its head; both stay put round on round, so the rounds end, and each node is listed
+// ({@link HeldTexts.boundedAt}).
+const TEXTS_PER_ANSWER = 1024;
+const TEXT_LENGTH = 1024;
+
+// The asks one compiler batch runs side by side. The asks of a batch advance together, one compiler round trip at a
+// time, so each searches a set none of them has settled yet and pays for the whole set itself; asks a page later read
+// its settled answers. Smaller pages cost more round trips.
+const ASKS_PER_PAGE = 32;
+
 // A repeat over `choices`, each held once, in one order, so equal sets give one key.
 function repeatOf(choices: readonly Path[]): Step {
   return {
@@ -479,10 +500,10 @@ export class HeldTexts {
   readonly #final = new Map<string, Texts>();
   #steps = 0;
   #asks = 0;
-  // How many positions each node was searched at across every ask, and how many asks past POSITIONS_PER_NODE answered wide.
+  // How many positions each node was searched at across every ask, and how many answers a bound widened.
   readonly #positions = new Map<string, number>();
   #bounded = 0;
-  // Each node an ask past POSITIONS_PER_NODE answered wide at, so a row the bound widened can be traced to it.
+  // Each node a bound answered wide or open at, so a row the bound widened can be traced to it.
   readonly #boundedNodes = new Map<string, Node>();
   // The ask that took the most steps so far, running or done.
   #most: Walk | null = null;
@@ -569,6 +590,24 @@ export class HeldTexts {
     }
   }
 
+  /** The texts each of `nodes` can take, in their order. */
+  textsOf(nodes: readonly Node[]): Texts[] {
+    return this.#paged(nodes, (node) => this.texts(node));
+  }
+
+  /** The texts any element of each list in `nodes` holds, in their order. */
+  elementsOf(nodes: readonly Node[]): Texts[] {
+    return this.#paged(nodes, (node) => this.elements(node));
+  }
+
+  #paged(nodes: readonly Node[], ask: (node: Node) => APIRequestGenerator<Texts>): Texts[] {
+    const answers: Texts[] = [];
+    for (let start = 0; start < nodes.length; start += ASKS_PER_PAGE) {
+      answers.push(...this.#world.batch(nodes.slice(start, start + ASKS_PER_PAGE).map(ask)));
+    }
+    return answers;
+  }
+
   /** The texts `node` can take. */
   *texts(node: Node): APIRequestGenerator<Texts> {
     const walk = this.#ask(node);
@@ -646,7 +685,7 @@ export class HeldTexts {
       return [{ text: node.text, open: false }];
     }
     if (isTemplateExpression(node)) {
-      return yield* nested(this.#template(node.head.text, node.templateSpans, walk));
+      return yield* nested(this.#template(node, walk));
     }
     const { checker } = this.#world;
     const typed = yield* literalValues(yield* checker.getTypeAtLocation.gen(node));
@@ -678,8 +717,9 @@ export class HeldTexts {
     return answer;
   }
 
-  *#template(head: string, spans: readonly { readonly expression: Expression; readonly literal: { readonly text: string } }[], walk: Walk): Deep<Texts> {
-    const parts: Part[] = [head];
+  *#template(node: TemplateExpression, walk: Walk): Deep<Texts> {
+    const spans = node.templateSpans;
+    const parts: Part[] = [node.head.text];
     const fixed = (text: string): void => {
       const last = parts.at(-1);
       if (typeof last === "string") {
@@ -706,7 +746,26 @@ export class HeldTexts {
       fixed(span.literal.text);
     }
     const [whole] = parts;
-    return parts.length === 1 && typeof whole === "string" ? [{ text: whole, open: false }] : [{ text: spelled(parts), open: false, parts }];
+    const spelling = parts.length === 1 && typeof whole === "string" ? whole : spelled(parts);
+    if (spelling.length > TEXT_LENGTH) {
+      this.#bound(node);
+      return [{ text: headOf(parts, null), open: true }];
+    }
+    return parts.length === 1 ? [{ text: spelling, open: false }] : [{ text: spelling, open: false, parts }];
+  }
+
+  // An answer past TEXTS_PER_ANSWER texts, wide.
+  #capped(answer: Texts, node: Node): Texts {
+    if (answer !== null && answer.length > TEXTS_PER_ANSWER) {
+      this.#bound(node);
+      return null;
+    }
+    return answer;
+  }
+
+  #bound(node: Node): void {
+    this.#bounded += 1;
+    this.#boundedNodes.set(nodeKey(node), node);
   }
 
   *#inList(elements: readonly Node[], [step, ...rest]: Path, walk: Walk): Deep<Texts> {
@@ -805,8 +864,7 @@ export class HeldTexts {
     const searched = this.#positions.get(at) ?? 0;
     if (searched >= POSITIONS_PER_NODE) {
       // settled wide for every ask, so a settling round reads it as the search answered it
-      this.#bounded += 1;
-      this.#boundedNodes.set(at, node);
+      this.#bound(node);
       this.#final.set(key, null);
       return null;
     }
@@ -843,7 +901,7 @@ export class HeldTexts {
     this.#step(walk);
     let answer: Texts;
     try {
-      answer = yield* nested(this.#reach(node, path, walk));
+      answer = this.#capped(yield* nested(this.#reach(node, path, walk)), node);
     } finally {
       if (call) {
         walk.calls.pop();
@@ -965,7 +1023,7 @@ export class HeldTexts {
     this.#step(walk);
     walk.cost.partial += 1;
     try {
-      return yield* nested(this.#reach(met.node, met.path, walk));
+      return this.#capped(yield* nested(this.#reach(met.node, met.path, walk)), met.node);
     } finally {
       walk.settling = null;
     }

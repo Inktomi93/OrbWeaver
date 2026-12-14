@@ -764,12 +764,12 @@ class Hooks {
       ...this.#scriptNames.map(({ node }) => node),
       ...this.#sites.flatMap((site) => (typeof site.name === "string" ? [] : [site.name])),
     ];
-    const answers = this.#run.watched(HELD_PASSES.names, () => world.batch(asks.map((node) => this.#held.texts(node))));
+    const answers = this.#run.watched(HELD_PASSES.names, () => this.#held.textsOf(asks));
     const textsOf = new Map<Expression, Texts>(asks.map((node, at) => [node, answers[at] ?? null]));
     const values = this.#sites.flatMap((site) => (isExpression(site.value) ? [{ value: site.value, testId: site.write && namesTestId(site, textsOf) }] : []));
     const held = values.filter(({ testId }) => testId).map(({ value }) => value);
     const typed = values.filter(({ testId }) => !testId).map(({ value }) => value);
-    const heldValues = this.#run.watched(HELD_PASSES.testIds, () => world.batch(held.map((node) => this.#held.texts(node))));
+    const heldValues = this.#run.watched(HELD_PASSES.testIds, () => this.#held.textsOf(held));
     for (const [at, node] of held.entries()) {
       textsOf.set(node, heldValues[at] ?? null);
     }
@@ -913,7 +913,7 @@ class Hooks {
   }
 
   #filterSites(): void {
-    const filters = this.#run.watched(HELD_PASSES.filters, () => this.#world.batch(this.#filterReads.map(({ node }) => this.#held.elements(node))));
+    const filters = this.#run.watched(HELD_PASSES.filters, () => this.#held.elementsOf(this.#filterReads.map(({ node }) => node)));
     for (const [index, { node, at, world: reader }] of this.#filterReads.entries()) {
       const names = filters[index] ?? null;
       if (names === null) {
