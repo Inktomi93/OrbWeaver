@@ -52,7 +52,7 @@ import type { BlockedBy } from "./graph/functions.ts";
 import { BLOCKERS, blockerOf } from "./graph/functions.ts";
 import type { LostBreakdown } from "./graph/lost.ts";
 import type { GraphOptions, ProfileKind } from "./graph/options.ts";
-import { ABLATIONS, FRESH_BUILD, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
+import { ABLATIONS, FRESH_BUILD, heartbeatMs, PROFILES, profileKinds, traceOf, whyTarget } from "./graph/options.ts";
 import type { PortBlocker } from "./graph/ports.ts";
 import { PORT_BLOCKERS, portBlockerOf } from "./graph/ports.ts";
 import { outsideTable } from "./graph/procedures.ts";
@@ -151,12 +151,12 @@ const GRAPH_OUT: Readonly<Record<GraphVerb, string>> = {
 // The query each query verb asks; the other graph verbs ask none.
 const QUERY_OF: Readonly<Partial<Record<GraphVerb, Query>>> = { "graph-why": "why", "graph-users": "users", "graph-impact": "impact", "graph-reach": "reach" };
 // What a session that builds its graph takes; one that may read a dump takes `--from` too.
-const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--why=<member|Owner.member|file:line>]... [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
+const GRAPH_BUILD_USAGE = `[--explain-lost] [--profile[=<${PROFILES.join("|")}>[,...]]] [--heartbeat=<seconds>] [--why=<member|Owner.member|file:line>]... [--trace=<axis:prop|tv|param-key[:prefix]|verify-chain|flow-walk>]... [--ablate=<${ABLATIONS.join("|")}>]... [--dump=<file>]`;
 const GRAPH_SESSION_USAGE = `${GRAPH_BUILD_USAGE} [--from=<file>]`;
 // The prefixes a usage verb reports its rows under, from a whole-tree build.
 const FILES_USAGE = "[--files=<prefix>[,<prefix>]...]";
 const DIFF_USAGE = `pnpm unwired ${DIFF_VERB} <commit-a> <commit-b> [verb] [--root=<dir>]`;
-const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl, or a checkout the codemod ran on> [--trial-target=<the dry run's -t>]] [--coupled] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
+const USAGE = `usage: pnpm unwired [${SCAN_VERBS.join("|")}] [--root=<dir>] [--out=<file>] | ${REVIEW_USAGE} | ${JUDGE_USAGE} | ${DIFF_USAGE} | pnpm unwired ports [--root=<dir>] [--out=<file>] [--leg=<B|C|D|E|F>] [--cluster=<group>] | pnpm unwired removed-keys [--root=<dir>] [--base=<rev>] [--head=<rev>] | pnpm unwired deliberate-stale [--root=<dir>] [--reports=<file>,...] | pnpm unwired graph|graph-css|codes [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE} | pnpm unwired graph-dom [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] [--heartbeat=<seconds>] | pnpm unwired graph-why|graph-users|graph-impact|graph-reach <name|Owner.member|file:line|file>... [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} | pnpm unwired graph-worlds-check [--root=<dir>] [--out=<file>] | pnpm unwired graph-census [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_BUILD_USAGE} | pnpm unwired ${SITES_VERB} [<path>#<declaration path>]... [--type=<path>#<declaration path>]... [--files=<prefix>[,<prefix>]...] [--in-scope=<name>[,<name>]...] [--check=<file of keys, one per line>] [--trial=<codemod dry run jsonl, or a checkout the codemod ran on> [--trial-target=<the dry run's -t>]] [--coupled] [--reconcile=<codemod keyed dry run jsonl> [--explained=<file of key and reason lines>]] [--provenance [--context=<lines>] [--sweep-files=<count>] [--no-ignore-sweeps]] [--root=<dir>] [--out=<file>] [--profile[=<${PROFILES.join("|")}>[,...]]] | pnpm unwired graph-verify --bucket=<${MEMBER_BUCKETS.join("|")}> [--sample=<n>] [--root=<dir>] [--out=<file>] ${GRAPH_SESSION_USAGE} ${FILES_USAGE} | ${TRIAL_SYNOPSIS} | ${COVERAGE_USAGE} | ${HITS_USAGE}`;
 const DEFAULT_PORTS_OUT = "reports/unwired/port-targets.json";
 const DEFAULT_BASE = "main";
 const DEFAULT_HEAD = "HEAD";
@@ -911,7 +911,7 @@ interface GraphArgs {
 }
 
 const GRAPH_FLAG =
-  /^--(root|out|bucket|sample|profile|why|files|trace|ablate|dump|from|explain-lost|type|in-scope|check|trial|trial-target|coupled|reconcile|explained|provenance|context|no-ignore-sweeps|sweep-files)(?:=(.+))?$/u;
+  /^--(root|out|bucket|sample|profile|heartbeat|why|files|trace|ablate|dump|from|explain-lost|type|in-scope|check|trial|trial-target|coupled|reconcile|explained|provenance|context|no-ignore-sweeps|sweep-files)(?:=(.+))?$/u;
 const VERIFY_FLAGS: ReadonlySet<string> = new Set(["bucket", "sample"]);
 // The verify flag the census reads too: an even sample of the members it asks.
 const SAMPLE_FLAG = "sample";
@@ -952,10 +952,11 @@ const SOURCE_VERBS: Readonly<Partial<Record<GraphVerb, string>>> = {
   "graph-census": "reads the role sites of its own build, which a dump may not hold",
 };
 const FILES_FLAG = "files";
+const HEARTBEAT_FLAG = "heartbeat";
 // A verb that reads the merged program alone builds no graph: it takes its own flags and refuses the rest.
 const WORLD_FLAGS: Readonly<Partial<Record<GraphVerb, ReadonlySet<string>>>> = {
-  "graph-dom": new Set(["root", "out", "profile", "from"]),
-  [SITES_VERB]: new Set(["root", "out", "profile", FILES_FLAG, ...SITES_FLAGS]),
+  "graph-dom": new Set(["root", "out", "profile", HEARTBEAT_FLAG, "from"]),
+  [SITES_VERB]: new Set(["root", "out", "profile", HEARTBEAT_FLAG, FILES_FLAG, ...SITES_FLAGS]),
 };
 // The verbs `--files` scopes: graph-sites plans and checks sites only in those files, and each usage verb reports only
 // the rows whose site falls in them from its whole-tree build. A census and a query answer from the whole build with no per-site rows.
@@ -1050,6 +1051,7 @@ function graphOptions(flags: ReadonlyMap<string, readonly string[]>, profileDir:
     dump: single(flags, "dump"),
     from,
     explainLost: flags.has(EXPLAIN_LOST_FLAG),
+    heartbeatMs: heartbeatMs(single(flags, HEARTBEAT_FLAG)),
   };
 }
 

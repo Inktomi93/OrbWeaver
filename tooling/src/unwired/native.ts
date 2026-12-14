@@ -60,6 +60,7 @@ import type {
   Symbol as NativeSymbol,
   NodeHandle,
   Program,
+  ProgramStatisticsResponse,
   ProjectId,
   ReferencedSymbolEntry,
   RetainedSourceFile,
@@ -79,6 +80,8 @@ import { bridgedConfigText, MERGED_CONFIG, mergedConfigText, WorldConfigs } from
 
 // Far under the server's batch page and V8's spread-argument ceiling.
 const BATCH = 5000;
+// The generator steps between two heartbeat checks inside a batch.
+const TICK_STEPS = 4096;
 
 // A list in pieces of at most BATCH, for the wire's array-form requests.
 const chunked = <T>(items: readonly T[]): readonly (readonly T[])[] =>
@@ -334,6 +337,18 @@ export class NativeWorld implements Disposable {
   #resolvedImports: ReadonlyMap<string, readonly (string | undefined)[]> | null = null;
   readonly #workspace: ReadonlySet<string>;
   readonly #stats = { batches: 0, rounds: 0, sent: 0, memoHits: 0, ms: 0 };
+  #compilerMs = 0;
+  #statisticsAsked = 0;
+  readonly #timed: boolean;
+  #steps = 0;
+  /** Live sizes a run's heartbeat reads, by name: the world's own memos, and what a pass over the world registers. */
+  readonly gauges = new Map<string, () => number>([
+    ["answers", (): number => this.#answers.size],
+    ["usages", (): number => this.#usages.size],
+  ]);
+  /** Called while a batch settles, every {@link TICK_STEPS} generator steps and after every round: a synchronous batch
+   *  runs no timer, so a run's heartbeat rides here. */
+  onTick: (() => void) | null = null;
   // True while a batch settles: a generator that re-enters the world would read the outer round's answers around itself.
   #settling = false;
   readonly #snapshot: Snapshot;
@@ -342,10 +357,11 @@ export class NativeWorld implements Disposable {
   private constructor(
     root: string,
     { config, text }: { readonly config: string; readonly text: string },
-    { api, worldConfigs }: { readonly api: API; readonly worldConfigs: WorldConfigs },
+    { api, worldConfigs, timed }: { readonly api: API; readonly worldConfigs: WorldConfigs; readonly timed: boolean },
     declaration: (file: string) => boolean,
   ) {
     this.config = config;
+    this.#timed = timed;
     this.#root = root;
     this.#api = api;
     this.worldConfigs = worldConfigs;
@@ -373,6 +389,14 @@ export class NativeWorld implements Disposable {
     return NativeWorld.#start(root, { config, timing, textOf: (configs) => bridgedConfigText(configs, config) }, (file) => declarations.has(file));
   }
 
+  /** A program apart from this one over the same root (worlds.ts WORLDS_APART), whose batches beat this world's
+   *  {@link NativeWorld.onTick}: a run's heartbeat reaches every program it walks. */
+  openBeside(config: string): NativeWorld {
+    const world = NativeWorld.open(this.#root, config);
+    world.onTick = this.onTick;
+    return world;
+  }
+
   /** The merged program over every world (`mergedConfigText`), with the declaration files `declaration` keeps. */
   static openMerged(root: string, declaration: (file: string) => boolean, timing = false): NativeWorld {
     return NativeWorld.#start(root, { config: MERGED_CONFIG, timing, textOf: mergedConfigText }, declaration);
@@ -388,7 +412,12 @@ export class NativeWorld implements Disposable {
     // biome-ignore lint/nursery/useDisposables: the stack disposes the session on a failed open, and the world on a good one
     const api = opening.use(startAPI({ cwd: root, collectTiming: program.timing }, program.config));
     const worldConfigs = new WorldConfigs(api, root);
-    const world = new NativeWorld(root, { config: program.config, text: program.textOf(worldConfigs) }, { api, worldConfigs }, declaration);
+    const world = new NativeWorld(
+      root,
+      { config: program.config, text: program.textOf(worldConfigs) },
+      { api, worldConfigs, timed: program.timing },
+      declaration,
+    );
     opening.move();
     return world;
   }
@@ -419,9 +448,27 @@ export class NativeWorld implements Disposable {
     return { ...this.#stats };
   }
 
-  /** The compiler's own request totals; zero unless the world was opened with timing. */
+  /** The compiler's own request totals; zero unless the world was opened with timing. The requests
+   *  {@link NativeWorld.statistics} sent for a run's progress lines are left out: they are the watch's, not the work's. */
   timing(): TimingAccumulators {
-    return this.#api.getTimingInfo().totals;
+    const { totals } = this.#api.getTimingInfo();
+    return { ...totals, requestCount: totals.requestCount - this.#statisticsAsked };
+  }
+
+  /** Whether the world was opened with timing: a profiled run, whose passes may also measure themselves. */
+  get timed(): boolean {
+    return this.#timed;
+  }
+
+  /** The milliseconds batches spent waiting on the compiler, out of {@link WorldStats.ms}: the rest is Node's own work. */
+  get compilerMs(): number {
+    return this.#compilerMs;
+  }
+
+  /** The program's node, symbol, type, instantiation and relation-cache counts, asked of the compiler now. */
+  statistics(): ProgramStatisticsResponse {
+    this.#statisticsAsked += 1;
+    return this.program.getStatistics();
   }
 
   /** The compiler's CPU and heap profilers. */
@@ -481,6 +528,7 @@ export class NativeWorld implements Disposable {
     const run = (generator: APIRequestGenerator, finish: (value: unknown) => void, first: unknown): void => {
       let step = generator.next(first);
       while (step.done !== true) {
+        this.#tick();
         const request = step.value;
         if (isAll(request)) {
           // An `all` whose children settle without a round trip resumes here in the loop, not inside the last child's
@@ -540,7 +588,10 @@ export class NativeWorld implements Disposable {
       this.#stats.memoHits += round.length - distinct.length;
       for (const start of pageStarts(distinct.length)) {
         const page = distinct.slice(start, start + BATCH);
+        const sent = performance.now();
         const answers = this.#api.batch(...page.map(([, request]) => ask(request)));
+        this.#compilerMs += performance.now() - sent;
+        this.onTick?.();
         for (const [at, [key]] of page.entries()) {
           this.#answers.set(key, answers[at]);
         }
@@ -550,6 +601,15 @@ export class NativeWorld implements Disposable {
       }
     }
     return results;
+  }
+
+  // Every TICK_STEPS generator steps, the run's heartbeat may beat: a step count, since a clock read per step would cost
+  // more than most steps.
+  #tick(): void {
+    this.#steps += 1;
+    if (this.#steps % TICK_STEPS === 0) {
+      this.onTick?.();
+    }
   }
 
   /** Drop every remembered answer once there are more than `limit` of them. */

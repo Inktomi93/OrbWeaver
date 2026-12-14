@@ -60,6 +60,7 @@ export type { TrialReport } from "./graph/trial.ts";
 export type { UnionsReport } from "./graph/unions.ts";
 export type { Verdict, Verified } from "./graph/verify.ts";
 export { VERDICTS } from "./graph/verify.ts";
+export { armHeapSnapshot } from "./graph/watch.ts";
 export {
   COMPILER_CHANNEL,
   compilerStartOf,

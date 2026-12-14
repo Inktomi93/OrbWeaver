@@ -249,22 +249,19 @@ export function buildGraph(
   const configsApart = programsApart(world.worldConfigs);
   for (const config of configsApart) {
     // opened again for its walk: holding it open would keep its compiler resident through the merged walk
-    using apartWorld = NativeWorld.open(root, config);
+    using apartWorld = world.openBeside(config);
     state.includeProductModules(apartWorld);
   }
   const strings = stringSelectorVisitor();
   const merged = new Builder(state).build(judgedFiles(state), { spellings, visitors: [...visitors, strings] });
-  const apart = (): readonly WorldGraph[] => configsApart.map((config) => buildApart(state, config, new Set(merged.files)));
-  const parts = session.profile === null ? apart() : session.profile.time("apart", apart);
+  const apart = (): readonly WorldGraph[] => configsApart.map((config) => buildApart(state, world.openBeside(config), new Set(merged.files)));
+  const parts = session.phase("apart", apart);
   state.enter(world);
   const all = [merged, ...parts];
   const graph: Graph = {
     ...merged,
     variantSelectors: valueSelectors(root, strings.done()),
-    readAttributes:
-      session.profile === null
-        ? readAttributes(() => session.attributes(root, world), state)
-        : session.profile.time("dom", () => readAttributes(() => session.attributes(root, world), state)),
+    readAttributes: session.phase("dom", () => readAttributes(() => session.attributes(root, world), state)),
     variants: all.flatMap(({ variants }) => variants),
     kept: all.flatMap(({ kept }) => kept),
     urlSpawns: all.flatMap(({ urlSpawns }) => urlSpawns),
@@ -287,15 +284,15 @@ function judgedFiles(state: GraphState): readonly string[] {
 
 // A world the merge cannot hold (worlds.ts WORLDS_APART), walked as its own program into the same facts: only the files
 // the merged program does not hold, so a file both hold is walked once, in the merged program.
-function buildApart(state: GraphState, config: string, merged: ReadonlySet<string>): WorldGraph {
-  using world = NativeWorld.open(state.root, config);
+function buildApart(state: GraphState, opened: NativeWorld, merged: ReadonlySet<string>): WorldGraph {
+  using world = opened;
   const spellings = prePass(world);
   state.enter(world);
   const graph = new Builder(state).build(
     judgedFiles(state).filter((file) => !merged.has(file)),
     { spellings, visitors: [] },
   );
-  state.peak(`node rss MB after apart program ${config}`, Math.round(process.memoryUsage().rss / MB));
+  state.peak(`node rss MB after apart program ${world.config}`, Math.round(process.memoryUsage().rss / MB));
   return graph;
 }
 
@@ -396,7 +393,6 @@ class Builder {
    *  the graph does not judge included, in the program's order. */
   build(files: readonly string[], { spellings, visitors }: { readonly spellings: Spellings; readonly visitors: readonly FileVisitor[] }): WorldGraph {
     const state = this.#state;
-    const { profile } = state.session;
     this.#links.spell(spellings);
     const walk = (): void => this.#walk(files, [...visitors, this.#links.visitor(new Set(files))]);
     const settle = (): readonly VariantAxis[] => {
@@ -411,12 +407,8 @@ class Builder {
       settleOpaqueWrites(state, this.#variants);
       return this.#variants.finish();
     };
-    if (profile === null) {
-      walk();
-    } else {
-      profile.time("walk", walk);
-    }
-    const variants = profile === null ? settle() : profile.time("fixpoint", settle);
+    state.session.phase("walk", walk);
+    const variants = state.session.phase("fixpoint", settle);
     return { facts: state, variants, kept: this.#kept(files), sdk: sdkSurface(state.root, state.world), urlSpawns: this.#urlSpawns, files };
   }
 

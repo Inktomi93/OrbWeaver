@@ -21,6 +21,7 @@ import type { TimingAccumulators } from "@typescript/native/sync";
 import type { CompilerStart, WorldStats } from "../native.ts";
 import type { ProfileKind } from "./options.ts";
 import type { PprofSummary } from "./pprof.ts";
+import type { GcRecord, NodeCpuProfile } from "./watch.ts";
 
 /** The phases a profile times, each emitted on every run (0 when the run did not enter it). */
 export const PROFILE_PHASES = ["open", "walk", "resolve", "origin", "fixpoint", "apart", "dom", "analyse", "verify"] as const;
@@ -101,6 +102,10 @@ export interface GraphProfileReport {
   readonly compilers: readonly CompilerProfile[];
   /** Under a heap profile: Node's live heap by the functions that allocated it, when the compiler's heap was saved. */
   readonly nodeHeap: NodeHeapProfile | null;
+  /** Under a CPU profile: Node's own profile, written in parts as the run went (./watch.ts). */
+  readonly nodeCpu: NodeCpuProfile | null;
+  /** Under a GC profile: the collector's passes. */
+  readonly gc: GcRecord | null;
 }
 
 const MB = 1e6;
@@ -297,7 +302,7 @@ export class GraphProfile {
   report(
     measures: BuildMeasures,
     world: { readonly stats: WorldStats; readonly timing: TimingAccumulators } | null,
-    profiles: { readonly compilers: readonly CompilerProfile[]; readonly nodeHeap: NodeHeapProfile | null },
+    profiles: Pick<GraphProfileReport, "compilers" | "nodeHeap" | "nodeCpu" | "gc">,
   ): GraphProfileReport {
     const phase = (name: ProfilePhase): number => (name === "resolve" ? (world?.stats.ms ?? 0) : (this.#ms.get(name) ?? 0));
     const files = this.#files.toSorted((a, b) => b.ms - a.ms || a.file.localeCompare(b.file));
@@ -365,7 +370,26 @@ export function profileLines(profile: GraphProfileReport): readonly string[] {
   for (const { axis, file, causes } of profile.dynamicAxes) {
     lines.push(`profile dynamic axis ${file}:${axis} <- ${causes.join(", ")}`);
   }
-  return [...lines, ...compilerProfileLines(profile)];
+  return [...lines, ...compilerProfileLines(profile), ...nodeLines(profile)];
+}
+
+// Node's CPU profile by own samples, and the collector's passes.
+function nodeLines({ nodeCpu, gc }: Pick<GraphProfileReport, "nodeCpu" | "gc">): readonly string[] {
+  const lines: string[] = [];
+  if (nodeCpu !== null) {
+    lines.push(
+      `profile node cpu samples=${String(nodeCpu.samples)} in ${String(nodeCpu.parts)} parts, the newest at ${nodeCpu.path}; top ${String(nodeCpu.top.length)} by own samples:`,
+      ...nodeCpu.top.map(({ name, samples }) => `  own=${String(samples)}\t${name}`),
+    );
+  }
+  if (gc !== null) {
+    lines.push(
+      `profile gc ${inMs(gc.ms)} ${Object.entries(gc.passes)
+        .map(([kind, count]) => `${kind}=${String(count)}`)
+        .join(" ")} at ${gc.path}`,
+    );
+  }
+  return lines;
 }
 
 // Node's and every compiler's peak, and the run's combined peak between what a sample saw and what no moment exceeded.

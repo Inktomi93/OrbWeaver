@@ -6,9 +6,11 @@ import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deserialize, serialize } from "node:v8";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import type { MemoryPeaks, NodeHeapProfile } from "../../../tooling/src/unwired/graph/profile.ts";
+import { WATCH } from "../../../tooling/src/unwired/graph/watch.ts";
 import type { Ablation, GraphOptions, GraphScan, WithSession } from "../../../tooling/src/unwired/index.ts";
 import {
   ABLATIONS,
@@ -260,7 +262,7 @@ test("the param-key trace names the function whose table a caller reads whole", 
   expect(lines.filter((line) => line.includes(`${FILE}:7`) && line.includes("label"))).toHaveLength(1);
   const untraced: string[] = [];
   await scanGraph(root, (line) => untraced.push(line));
-  expect(untraced).toEqual([]);
+  expect(nonEmpty(untraced).filter((line) => !line.startsWith(WATCH))).toEqual([]);
 });
 
 // A recipe whose size axis takes a literal and a call's wide value, which names no value of the axis.

@@ -85,7 +85,7 @@ import type { NativeWorld } from "../native.ts";
 import { platformMember, resolvedSymbol, sameNode } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import { OWNER_CSS_SURFACE, STRING } from "./css.ts";
-import type { Text, Texts } from "./held.ts";
+import type { AskCost, Text, Texts } from "./held.ts";
 import { HeldTexts } from "./held.ts";
 import type { LibraryNames } from "./library-names.ts";
 import { ATTRIBUTE_FILTER, DATASET, libraryNames, PLATFORM, PLAYWRIGHT, PLAYWRIGHT_CORE, RECORD_NAME } from "./library-names.ts";
@@ -150,6 +150,8 @@ export interface DomReport {
     readonly steps: number;
     readonly dependencyFiles: number;
   };
+  /** Under a profiled run: what the held-name asks cost. */
+  readonly held: HeldMeasures | null;
 }
 
 const HTML = "packages/*/src/**/*.html";
@@ -211,6 +213,38 @@ interface Site {
   readonly value: readonly string[] | Expression | null;
 }
 
+/** The kinds of held-name ask: a selector template, a test-id lookup, a script's name, a site's name, and a write's
+ *  value, needed when its name can be one whose value is judged. */
+export const ASK_KINDS = ["selector-template", "test-id-lookup", "script-name", "site-name", "site-value-needed", "site-value-unneeded"] as const;
+export type AskKind = (typeof ASK_KINDS)[number];
+
+/** What the held-name asks cost under a measured world: by kind, the spread of steps per ask, the cuts, the answers the
+ *  low-link test keeps or discards, the steps a memo across asks would answer, and the costliest asks. */
+export interface HeldMeasures {
+  readonly byKind: Readonly<Record<AskKind, { readonly asks: number; readonly steps: number }>>;
+  readonly spread: { readonly p50: number; readonly p90: number; readonly p99: number; readonly max: number };
+  readonly cuts: number;
+  readonly final: number;
+  readonly partial: number;
+  readonly reusable: number;
+  readonly finalAnswers: number;
+  readonly top: readonly {
+    readonly kind: AskKind;
+    readonly at: string;
+    readonly steps: number;
+    readonly cuts: number;
+    readonly final: number;
+    readonly partial: number;
+  }[];
+}
+
+const NO_COST: AskCost = { steps: 0, cuts: 0, final: 0, partial: 0, reusable: 0 };
+const TOP_ASKS = 40;
+const HALF = 0.5;
+const P90 = 0.9;
+const P99 = 0.99;
+const quantile = (ascending: readonly number[], share: number): number => ascending[Math.max(0, Math.ceil(share * ascending.length) - 1)] ?? 0;
+
 // The checker's answer for each followed expression.
 type Answers = ReadonlyMap<Expression, Texts>;
 
@@ -258,7 +292,7 @@ function settleHooks(root: string, hooks: Hooks): CollectedHooks {
   for (const file of globSync(HTML, { cwd: root, exclude: NOT_SOURCE })) {
     hooks.readHtml(file, readFileSync(join(root, file), "utf8"));
   }
-  hooks.resolve();
+  hooks.resolve(new Set([...selectors.attributes].flatMap(([name, { values }]) => (values.size > 0 ? [name] : []))));
   for (const name of selectors.reads) {
     hooks.read(name, undefined, "product");
   }
@@ -316,6 +350,7 @@ class Hooks {
   readonly testIds = new Map<string, string>();
   readonly unresolved: Unresolved[] = [];
   #followed = 0;
+  #measures: HeldMeasures | null = null;
   readonly #world: NativeWorld;
   readonly #names: LibraryNames;
   readonly #sites: Site[] = [];
@@ -347,6 +382,11 @@ class Hooks {
 
   get steps(): number {
     return this.#held.steps;
+  }
+
+  /** Under a measured world: what the held-name asks cost, by kind, from the last {@link Hooks.resolve}. */
+  get measures(): HeldMeasures | null {
+    return this.#measures;
   }
 
   /** The callback for every node below `file`'s root. A type, an interface, a type alias and an import or export
@@ -649,8 +689,9 @@ class Hooks {
     }
   }
 
-  /** Follow every held name and value through the checker, then list what no site reaches. */
-  resolve(): void {
+  /** Follow every held name and value through the checker, then list what no site reaches. `valueNames` are the names a
+   *  sheet selects by value: a write's value is judged only for those and for the test id. */
+  resolve(valueNames: ReadonlySet<string>): void {
     const world = this.#world;
     this.#provenCalls();
     this.#modelSites();
@@ -663,6 +704,9 @@ class Hooks {
     const answers = world.batch(asks.map((node) => this.#held.texts(node)));
     const textsOf: Answers = new Map(asks.map((node, at) => [node, answers[at] ?? null]));
     this.#followed = asks.length;
+    if (world.timed) {
+      this.#measures = this.#measured(textsOf, valueNames);
+    }
     for (const { node, world: reader, at } of this.#selectorTemplates) {
       for (const text of textsOf.get(node) ?? []) {
         if (text.parts === undefined) {
@@ -679,6 +723,62 @@ class Hooks {
       this.#site(site, textsOf);
     }
     this.#unreached();
+  }
+
+  // What each kind of ask cost. A write's value counts as needed when its name can be one a sheet selects by value or
+  // the test id: a name the follow left wide or open can be either.
+  #measured(textsOf: Answers, valueNames: ReadonlySet<string>): HeldMeasures {
+    const needs = (site: Site): boolean => {
+      const names = typeof site.name === "string" ? [{ text: site.name, open: false }] : textsOf.get(site.name);
+      return (
+        names === null ||
+        names === undefined ||
+        names.some(({ text, open, parts }) => {
+          const name = site.dataset ? `${DATA}${kebab(text)}` : text;
+          return open || parts !== undefined || name === TEST_ID || valueNames.has(name);
+        })
+      );
+    };
+    const kinds: { readonly kind: AskKind; readonly node: Expression; readonly at: string }[] = [
+      ...this.#selectorTemplates.map(({ node, at }) => ({ kind: "selector-template" as const, node, at })),
+      ...this.#testIdLookups.map(({ node }) => ({ kind: "test-id-lookup" as const, node, at: this.#place(node) })),
+      ...this.#scriptNames.map(({ node }) => ({ kind: "script-name" as const, node, at: this.#place(node) })),
+      ...this.#sites.flatMap((site) => [
+        ...(typeof site.name === "string" ? [] : [{ kind: "site-name" as const, node: site.name, at: site.at }]),
+        ...(isExpression(site.value)
+          ? [{ kind: needs(site) ? ("site-value-needed" as const) : ("site-value-unneeded" as const), node: site.value, at: site.at }]
+          : []),
+      ]),
+    ];
+    const costed = kinds.map((ask) => ({ ...ask, cost: this.#held.costOf(ask.node) ?? NO_COST }));
+    const byKind = Object.fromEntries(
+      ASK_KINDS.map((kind) => {
+        const of = costed.filter((ask) => ask.kind === kind);
+        return [kind, { asks: of.length, steps: of.reduce((sum, { cost }) => sum + cost.steps, 0) }];
+      }),
+    ) as Record<AskKind, { readonly asks: number; readonly steps: number }>;
+    const steps = costed.map(({ cost }) => cost.steps).toSorted((a, b) => a - b);
+    const total = (field: keyof AskCost): number => costed.reduce((sum, { cost }) => sum + cost[field], 0);
+    return {
+      byKind,
+      spread: { p50: quantile(steps, HALF), p90: quantile(steps, P90), p99: quantile(steps, P99), max: steps.at(-1) ?? 0 },
+      cuts: total("cuts"),
+      final: total("final"),
+      partial: total("partial"),
+      reusable: total("reusable"),
+      finalAnswers: this.#held.finalAnswers,
+      top: costed
+        .toSorted((a, b) => b.cost.steps - a.cost.steps)
+        .slice(0, TOP_ASKS)
+        .map(({ kind, at, cost }) => ({ kind, at, steps: cost.steps, cuts: cost.cuts, final: cost.final, partial: cost.partial })),
+    };
+  }
+
+  // Where a node sits, as a site names its place.
+  #place(node: Node): string {
+    const { file, position } = this.#world.siteOf(node);
+    const source = node.getSourceFile();
+    return `${file}:${String(source.getLineAndCharacterOfPosition(position).line + 1)}`;
   }
 
   // A site whose name stays wide is listed when it claims an attribute: a computed key claims one only by resolving to
@@ -1244,5 +1344,6 @@ function judge(root: string, selectors: Selectors, hooks: Hooks, read: { readonl
       steps: hooks.steps,
       dependencyFiles: dependency.files,
     },
+    held: hooks.measures,
   };
 }

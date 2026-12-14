@@ -1,6 +1,7 @@
 // The options of one graph session, parsed once by the `pnpm unwired` graph verbs (tooling/src/unwired/run.ts) and
 // threaded whole through the build, the analysis and the report. An ablated run's buckets are not the tree's: every
 // report names the ablations it ran under. The `--profile` reader is shared with `pnpm brand-flow`.
+import { MS_PER_SECOND } from "@orb/kit/time";
 import { UsageError } from "../../floor/cli/run-tool.ts";
 import type { WalkScope } from "../files-scope.ts";
 
@@ -12,7 +13,7 @@ export const ABLATIONS = ["literal-keys", "escape", "zod-twins", "spelling"] as 
 export type Ablation = (typeof ABLATIONS)[number];
 
 /** What `--profile` collects, any of them in one run: phase wall times and counts, the compiler's CPU profile, its heap profile. */
-export const PROFILES = ["wall", "cpu", "heap"] as const;
+export const PROFILES = ["wall", "cpu", "heap", "gc"] as const;
 export type ProfileKind = (typeof PROFILES)[number];
 
 // `--profile` takes a comma-separated list of kinds, each one of the PROFILES tuple, in every verb that profiles.
@@ -33,6 +34,23 @@ export function profileKinds(value: string | null): readonly ProfileKind[] | nul
     kinds.add(found);
   }
   return [...kinds];
+}
+
+/** The time between two heartbeats of a session's watch (./watch.ts) while a phase or a scan runs. */
+export const HEARTBEAT_MS = 30_000;
+const SECONDS = /^(?:\d+\.?\d*|\.\d+)$/u;
+
+/** A `--heartbeat` value in seconds read as milliseconds; the default when the flag was not given.
+ *  @throws {@link UsageError} When the value is no positive number of seconds. */
+export function heartbeatMs(value: string | null): number {
+  if (value === null) {
+    return HEARTBEAT_MS;
+  }
+  const ms = SECONDS.test(value) ? Number(value) * MS_PER_SECOND : 0;
+  if (ms <= 0) {
+    throw new UsageError(`--heartbeat=${value}: expected a positive number of seconds`);
+  }
+  return ms;
 }
 
 /** The build sites a run can trace to its log. */
@@ -72,6 +90,8 @@ export interface GraphOptions {
   readonly from: string | null;
   /** Report the lost reads by where their key came from. */
   readonly explainLost: boolean;
+  /** The time between two heartbeats while a phase or a scan runs. */
+  readonly heartbeatMs: number;
 }
 
 /** Whether the run collects `kind`. */
@@ -87,6 +107,7 @@ export const FRESH_BUILD: GraphOptions = {
   dump: null,
   from: null,
   explainLost: false,
+  heartbeatMs: HEARTBEAT_MS,
 };
 
 const SITE_TARGET = /^(.+):([1-9]\d*)$/u;

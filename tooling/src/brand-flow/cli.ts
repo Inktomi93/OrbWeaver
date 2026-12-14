@@ -26,6 +26,8 @@ if (!process.execArgv.some((option) => option.startsWith(NODE_HEAP_OPTION))) {
 }
 // The TypeScript 7.1 API spawns its own compiler process, which inherits this priority and environment; no door can
 // change either after.
+const { armHeapSnapshot } = await import("../unwired/index.ts");
+armHeapSnapshot();
 lowerToolingPriority();
 if (processEnvValue(GO_MEMORY_LIMIT_ENV) === undefined) {
   exportProcessEnv(GO_MEMORY_LIMIT_ENV, `${String(MEMORY_BAR_MIB - NODE_HEAP_CEILING_MIB)}MiB`);
