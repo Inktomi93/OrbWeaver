@@ -119,11 +119,11 @@ test("a pinned route that refuses the turn's tools sends it without them and nam
   expect(await withheld(h)).toEqual([{ autoApi: "responses" }]);
 });
 
-test("where no other route carries the tools either, the withheld notice names no route", async () => {
-  // A declared server whose two routes both refuse tools beside reasoning, pinned to one of them.
-  const sent: Record<string, unknown>[] = [];
-  await using h = await chatRootOn(CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, sent);
-  await bindChat(h, {
+type Declared = NonNullable<ConnectionInput["declared"]>;
+
+// A declared server pinned to Chat Completions, whose tool calls there need reasoning off, with a Responses route beside it.
+function declaredServer(routes: Pick<Declared, "routes">): ConnectionInput {
+  return {
     providerId: CUSTOM_OPENAI_PROVIDER_ID,
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
@@ -142,8 +142,45 @@ test("where no other route carries the tools either, the withheld notice names n
         { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["chat-completions"] },
         { wire: WIRE.openaiCompat, dialect: DIALECT.openaiCompatible, apis: ["responses"] },
       ],
+      ...routes,
     },
-  });
+  };
+}
+
+test("where no other route carries the tools either, the withheld notice names no route", async () => {
+  // Both routes refuse tools beside reasoning.
+  const sent: Record<string, unknown>[] = [];
+  await using h = await chatRootOn(CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, sent);
+  await bindChat(h, declaredServer({}));
   await reactTurn(h, sent);
   expect(await withheld(h)).toEqual([{ autoApi: undefined }]);
+});
+
+// The Responses route takes tools beside reasoning; `carriesTools` says whether it carries a tool list at all.
+function responsesRoute(carriesTools: boolean): Pick<Declared, "routes"> {
+  return {
+    routes: [
+      {
+        route: { wire: WIRE.openaiCompat, api: "responses", path: null },
+        ...(carriesTools ? {} : { features: { toolCarriage: "none" } }),
+        capability: { generation: { tools: { parallel: true, requiresReasoningOff: false } } },
+      },
+    ],
+  };
+}
+
+test("a route that composes the turn only by withdrawing its tools is not named as the route auto would carry them on", async () => {
+  const sent: Record<string, unknown>[] = [];
+  await using h = await chatRootOn(CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, sent);
+  await bindChat(h, declaredServer(responsesRoute(false)));
+  await reactTurn(h, sent);
+  expect(await withheld(h)).toEqual([{ autoApi: undefined }]);
+});
+
+test("control: the same Responses route carrying a tool list is named as the route auto would carry them on", async () => {
+  const sent: Record<string, unknown>[] = [];
+  await using h = await chatRootOn(CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, sent);
+  await bindChat(h, declaredServer(responsesRoute(true)));
+  await reactTurn(h, sent);
+  expect(await withheld(h)).toEqual([{ autoApi: "responses" }]);
 });

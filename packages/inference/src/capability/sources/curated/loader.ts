@@ -9,6 +9,8 @@
 // malformed row is a boot failure, never a runtime one.
 
 import type { CapabilityOverride, CatalogUnlisted, Modality, ProviderId, TokenPricing } from "@orb/contracts/inference";
+import { modelIdSchema } from "@orb/contracts/inference";
+import type { ModelId } from "@orb/kit/ids";
 import { modelKeyOf } from "#identity";
 import type { CompiledRow, RowQuery } from "#src/contract/capability.ts";
 import { compileRows, matchingRows } from "../rows.ts";
@@ -93,13 +95,13 @@ export function curatedPricing(rows: readonly CapabilityOverride[]): TokenPricin
 }
 
 /** Every curated id list flattened — the builtin catalog for a `catalog: "builtin"` provider. */
-export function curatedIdsFor(providerId: ProviderId): readonly string[] {
-  const ids = new Set<string>();
+export function curatedIdsFor(providerId: ProviderId): readonly ModelId[] {
+  const ids = new Set<ModelId>();
   for (const compiled of CURATED) {
     // The row's own spellings, not the folded keys the matcher holds: a catalog lists the id a request sends.
     if (compiled.row.match?.provider === providerId) {
       for (const id of compiled.row.match.ids ?? []) {
-        ids.add(id);
+        ids.add(modelIdSchema.parse(id));
       }
     }
   }

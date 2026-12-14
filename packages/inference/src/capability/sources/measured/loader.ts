@@ -43,12 +43,12 @@ export function measuredRows(query: RowQuery): readonly CapabilityOverride[] {
 // leaf leaves alone and its siblings stay measured. A row's own evidence is never a cell.
 function withoutCells(row: Readonly<Record<string, unknown>>, overlay: Readonly<Record<string, unknown>>): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(row).flatMap(([cell, measured]) => {
-      const stated = overlay[cell];
-      if (stated === undefined || cell === EVIDENCE_FIELD) {
-        return [[cell, measured]];
+    Object.entries(row).flatMap(([key, measured]) => {
+      const stated = overlay[key];
+      if (stated === undefined || key === EVIDENCE_FIELD) {
+        return [[key, measured]];
       }
-      return isPlainObject(measured) && isPlainObject(stated) ? [[cell, withoutCells(measured, stated)]] : [];
+      return isPlainObject(measured) && isPlainObject(stated) ? [[key, withoutCells(measured, stated)]] : [];
     }),
   );
 }
