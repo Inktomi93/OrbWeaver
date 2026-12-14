@@ -13,7 +13,7 @@ plan: unwired-code
 
 ## What
 
-A run prints a line as each phase and scan starts and ends, with wall time and memory, and a heartbeat every thirty seconds during a phase naming the phase and scan, checker requests sent, held-text steps, memo sizes and memory. `--profile=cpu` keeps its own profiler session and writes the profile so far on SIGINT, SIGTERM and SIGUSR2 without needing a clean exit. Stored runs record each scan's wall time and step counts.
+A run prints a line as each phase and scan starts and ends, with wall time and memory, and a heartbeat every thirty seconds during a phase naming the phase and scan, checker requests sent, held-text steps, memo sizes and memory. `--profile=cpu` keeps its own profiler session and writes the profile so far on SIGINT, SIGTERM and SIGUSR2 without needing a clean exit, for both the Node profile and the compiler's (`api.debug.stopCPUProfile`). The compiler side uses the TypeScript 7.1 API it already exposes and the tool does not yet read: `resetTimingInfo` at each phase and scan start gives that span's compiler requests, server time and bytes; `program.getStatistics` gives node, symbol, type, instantiation and relation-cache counts per phase; the timing totals' `nodesMaterialized` and `nodesFetched` are printed beside them. Stored runs record each scan's wall time, step counts and compiler totals.
 
 ## Why
 
