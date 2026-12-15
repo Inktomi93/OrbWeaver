@@ -1743,6 +1743,31 @@ test("a template asks only when its text reaches a selector or CSS sink", TIMEOU
   expect(names(report.buckets["dom-attr-unread"])).toEqual(["data-codec", "data-reported"]);
 });
 
+// A tagged template's value is what its tag returns, not the template's literal spelling. A text builder's label at a
+// CSS-reader sink asks no held name; an untagged template at the same sink still does, and a String.raw template keeps
+// the spelling its tag returns.
+test("a tagged text builder at a CSS reader is asked no selector name", TIMEOUT, async ({ plantedTree }) => {
+  const asked = async (line: string): Promise<number> => {
+    const report = await dom(plantedTree, {
+      "packages/kit/src/css-validate/index.ts": "export function validateThemeCss(css: string): readonly string[] { return [css]; }",
+      [`${GRAPH_SOURCE}/label.ts`]: [
+        'import { validateThemeCss } from "../../kit/src/css-validate/index.ts";',
+        "const ownText = (_words: TemplateStringsArray, ...parts: readonly unknown[]): string => parts.map(String).join(' ');",
+        "export function use(a: string, b: string): void {",
+        `  ${line}`,
+        "}",
+      ].join("\n"),
+    });
+    return report.counts.followed;
+  };
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+  expect(await asked("validateThemeCss(`[${a}] { color: red; }`);")).toBe(1);
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+  expect(await asked("validateThemeCss(ownText`${a} (${b})`);")).toBe(0);
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
+  expect(await asked("validateThemeCss(String.raw`[${a}] { color: red; }`);")).toBe(1);
+});
+
 // The card and plugin frames' document: its CSS is a selector sink, and the keys of its root attributes are set on the
 // frame's root, where the card's own CSS reads them. A key the host writes but never hands a frame is read by nothing.
 test("a frame document reads the selectors in its CSS and the attributes the host hands its root", TIMEOUT, async ({ plantedTree }) => {

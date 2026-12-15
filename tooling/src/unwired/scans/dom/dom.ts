@@ -119,6 +119,7 @@ import type { APIRequestGenerator, Symbol as NativeSymbol } from "@typescript/na
 import { all } from "@typescript/native/sync";
 import { kebab } from "../../../floor/shared-facts/kebab.ts";
 import { SEALED_NAME } from "../../../floor/shared-facts/sealed-names.ts";
+import { SPELLING_TEMPLATE_TAG_NAMES } from "../../../floor/shared-facts/template-tags.ts";
 import { editorLineOf } from "../../../floor/typescript/editor-lines.ts";
 import type { AskCost, Text, Texts } from "../../engine/held.ts";
 import { HeldTexts } from "../../engine/held.ts";
@@ -1538,6 +1539,22 @@ function* assignedSink(world: NativeWorld, assignment: BinaryExpression): APIReq
 
 const nameTextOf = (name: Node): string | null => (isIdentifier(name) ? name.text : null);
 
+// A tag's own name when it is an identifier or a member of one (`String.raw`), else null: any other tag's value is its
+// function's, not a name the scan can decide.
+function tagName(tag: Expression): string | null {
+  if (isIdentifier(tag)) {
+    return tag.text;
+  }
+  return isPropertyAccessExpression(tag) && isIdentifier(tag.expression) ? `${tag.expression.text}.${tag.name.text}` : null;
+}
+
+// The template a tagged template hands through: its own template when the tag returns its text as written (a spelling
+// tag), else none, since a tag's value is its function's, not the template's literal spelling.
+function templateSpelling(node: { readonly tag: Expression; readonly template: Node }): readonly Node[] {
+  const tag = tagName(node.tag);
+  return tag !== null && SPELLING_TEMPLATE_TAG_NAMES.has(tag) ? [node.template] : [];
+}
+
 // The values a value is built from in its own syntax.
 function builtFrom({ node, path }: Reached): readonly Reached[] {
   const at = (nodes: readonly Node[]): readonly Reached[] => nodes.map((value) => ({ node: value, path }));
@@ -1554,7 +1571,7 @@ function builtFrom({ node, path }: Reached): readonly Reached[] {
     return path.length === 0 ? node.templateSpans.map(({ expression }) => ({ node: expression, path })) : [];
   }
   if (isTaggedTemplateExpression(node)) {
-    return at([node.template]);
+    return at(templateSpelling(node));
   }
   if (isArrayLiteralExpression(node)) {
     return at(node.elements);

@@ -1,5 +1,5 @@
 // Growth test for the held-name walk (tooling/src/unwired/engine/held.ts) over the real-tree label shape: one
-// tagged-template ask reading two fields of a generic row, reached through a chain of pass-through wrapper functions.
+// template ask reading two fields of a generic row, reached through a chain of pass-through wrapper functions.
 import { expect, plantedTsconfig, test } from "@orb/testkit/tooling";
 import { OWNER_CSS_SURFACE } from "../../../tooling/src/unwired/index.ts";
 import { GRAPH_SOURCE, graphTree, LIB, lensRun, WORLD } from "./_planted.ts";
@@ -32,11 +32,9 @@ const labelTree = (size: number): Record<string, string> => {
       [`${GRAPH_SOURCE}/label.ts`]: [
         'import { validateThemeCss } from "../../kit/src/css-validate/index.ts";',
         "export interface Row { readonly providerId: string; readonly model: string }",
-        // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
-        "const ownText = (words: TemplateStringsArray, ...parts: readonly unknown[]): string => words.reduce((text, word, at) => `${text}${String(parts[at - 1])}${word}`);",
         'export function chatLabelOf(connection: Pick<Row, "providerId" | "model">): string {',
         // biome-ignore lint/suspicious/noTemplateCurlyInString: the case is planted template source the pass reads.
-        "  return ownText`${connection.providerId} (${connection.model})`;",
+        "  return `${connection.providerId} (${connection.model})`;",
         "}",
         ...types,
         ...layers,
