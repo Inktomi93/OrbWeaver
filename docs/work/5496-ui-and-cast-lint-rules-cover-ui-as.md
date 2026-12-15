@@ -1,12 +1,11 @@
 ---
 kind: tooling
-status: doing
-updated: 2026-12-14
+status: open
+updated: 2026-12-15
 priority: P3
 challenge: B
 scores: 2,1,1,1,1
 area: tooling
-lane: wt/agent-a402e6d79b433b8d6
 ---
 
 # UI and cast lint rules cover ui as well as client and stop keying on spellings
