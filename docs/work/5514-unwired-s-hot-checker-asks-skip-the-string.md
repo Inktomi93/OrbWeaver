@@ -1,7 +1,7 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-14
+updated: 2026-12-15
 priority: P2
 challenge: B
 scores: 2,1,1,1,1
@@ -26,4 +26,4 @@ A counter shows string keys built per real-tree walk before and after, the walk'
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+A CPU profile of the scan stage of a `--from` run on ce4b2bfc96 (`reports/ds-5454-cpu/` in main's checkout) puts `requestKey` at about 2% of self time (17 s of 882 s) and the garbage collector at 21%. The key build is a modest share there; the memo's churn, and the decoded answers it holds, are the larger share to measure before and after.
