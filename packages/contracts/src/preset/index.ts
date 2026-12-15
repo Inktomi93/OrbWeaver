@@ -70,7 +70,17 @@ import { ROLE_PRESET_FIELDS } from "./controls.ts";
 import { PRESET_COMPACTION_SLOT_ID, PRESET_PROSE_SLOTS } from "./prose.ts";
 import { responseCacheSettingsSchema } from "./response-cache.ts";
 
-export * from "./carriage.ts";
+export {
+  byCapabilityKnob,
+  type ControlCarriage,
+  type ControlOffer,
+  type ControlOfferKind,
+  type ControlsCarriage,
+  controlOfferOf,
+  type PresetCarriage,
+  presetCarriageSchema,
+  type SamplerServerOffer,
+} from "./carriage.ts";
 export type { CapabilityKnob } from "./controls.ts";
 export { isSamplerControl, statesKnob } from "./controls.ts";
 export {
@@ -78,7 +88,14 @@ export {
   PRESET_PROSE_SLOTS,
   PRESET_REWRITE_TOGGLE_PROSE_SLOTS,
 } from "./prose.ts";
-export * from "./response-cache.ts";
+export {
+  RESPONSE_CACHE_TTL_BOUNDS,
+  type ResponseCacheControl,
+  type ResponseCacheSettings,
+  responseCacheControlSchema,
+  responseCacheSettingsSchema,
+  responseCacheTtlSchema,
+} from "./response-cache.ts";
 
 export const MAX_NAME_LENGTH = 200;
 const MIN_ID_LENGTH = 1;

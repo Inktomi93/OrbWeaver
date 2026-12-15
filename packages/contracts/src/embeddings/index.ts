@@ -7,7 +7,20 @@ import { z } from "zod";
 import { assetIdSchema } from "../assets/index.ts";
 import type { EmbeddingTask } from "./accounting.ts";
 
-export * from "./accounting.ts";
+export {
+  type BeginEmbeddingAccounting,
+  EMBEDDING_CALL_TASKS,
+  EMBEDDING_INVOCATION_OUTCOMES,
+  EMBEDDING_TASKS,
+  type EmbeddingAccounting,
+  type EmbeddingBatchObservation,
+  type EmbeddingBatchSlot,
+  type EmbeddingCallTask,
+  type EmbeddingInvocationContext,
+  type EmbeddingInvocationOutcome,
+  type EmbeddingTask,
+  embeddingBatchObservationSchema,
+} from "./accounting.ts";
 export type { StoreGenerationReceipt } from "./card-store.ts";
 
 /** The two complementary lenses through which an avatar image is embedded, both in the one 1024-dim

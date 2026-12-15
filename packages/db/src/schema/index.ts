@@ -25,36 +25,80 @@
 // REVISIT IF: an external producer ever writes one of these columns directly, or a corrupt-blob read is
 // ever actually observed. Until then, recorded and closed — not re-derived.
 
-export * from "./assets.ts";
-export * from "./audit.ts";
-export * from "./automation.ts";
-export * from "./buddy.ts";
-export * from "./character.ts";
-export * from "./chat.ts";
-export * from "./connection.ts";
-export * from "./connection-bindings.ts";
-export * from "./credentials.ts";
-export * from "./databank.ts";
-export * from "./discovery.ts";
-export * from "./embeddings.ts";
-export * from "./gallery.ts";
-export * from "./imagery.ts";
-export * from "./notifications.ts";
-export * from "./persona.ts";
-export * from "./plugin.ts";
-export * from "./preset.ts";
-export * from "./rate-limit.ts";
-export * from "./refinery.ts";
-export * from "./regex.ts";
-export * from "./relations.ts";
-export * from "./roster-preset.ts";
-export * from "./rpg.ts";
-export * from "./sdk-session.ts";
-export * from "./sessions.ts";
-export * from "./settings.ts";
-export * from "./spend.ts";
-export * from "./tag.ts";
-export * from "./users.ts";
-export * from "./word-lists.ts";
-export * from "./workloads.ts";
-export * from "./world-info.ts";
+export { assetKinds, assets } from "./assets.ts";
+export { auditLogs } from "./audit.ts";
+export {
+  AUTOMATION_FIRE_STORAGE_OUTCOMES,
+  automationFires,
+  automationOwnerBudgets,
+  automationRuleState,
+  automationRules,
+  globalVariables,
+} from "./automation.ts";
+export { agentGrants, buddies, buddyDrawnSheets, buddyHatchRows, buddyHatchRuns, buddyReactions, buddySettings } from "./buddy.ts";
+export { characterPersonas, characterSnapshots, characters } from "./character.ts";
+export {
+  chatEvents,
+  chatGenerationObservations,
+  chatHandoffResumptions,
+  chatImportClaims,
+  chatInjections,
+  chatInvites,
+  chatLocks,
+  chatMemoryStrikes,
+  chatParticipants,
+  chats,
+  messageAssets,
+  messageReactions,
+  messages,
+  messageVariants,
+  pendingTurns,
+} from "./chat.ts";
+export { userConnections } from "./connection.ts";
+export { connectionBindings, PROVIDER_ROW_ORIGINS, type ProviderRowOrigin, pluginProviderClaims, providerRows } from "./connection-bindings.ts";
+export { documentUploads, userCredentials } from "./credentials.ts";
+export { characterDocuments, chatDocuments, documents, globalDocuments } from "./databank.ts";
+export {
+  characterKeywordProfiles,
+  characterSummaries,
+  digestThemeAssignments,
+  duplicateCharacterPairs,
+  duplicateChatPairs,
+  keywordCooccurrence,
+  themeClusters,
+} from "./discovery.ts";
+export {
+  characterEmbeddings,
+  chatDigestSpeakers,
+  chatDigests,
+  chatSegments,
+  documentChunks,
+  embeddingCalls,
+  embedGenerations,
+  embedGenerationTargets,
+  embedSpaceState,
+  imageAnalyses,
+  imageEmbeddings,
+  imageIndexSkips,
+} from "./embeddings.ts";
+export { galleryItems } from "./gallery.ts";
+export { imageryGenerations, imageryImportCalls } from "./imagery.ts";
+export { notifications } from "./notifications.ts";
+export { personas } from "./persona.ts";
+export { adminDistributedPlugins, pluginAssets, pluginKv, plugins } from "./plugin.ts";
+export { presets } from "./preset.ts";
+export { rateLimitBuckets } from "./rate-limit.ts";
+export { refineryRuns, refinerySchemas, refinerySessions } from "./refinery.ts";
+export { characterRegexScripts, chatRegexScripts, globalRegexScripts, presetRegexScripts, regexScripts } from "./regex.ts";
+export { usersRelations } from "./relations.ts";
+export { rosterPresetMembers, rosterPresetRules, rosterPresets } from "./roster-preset.ts";
+export { rpgCheckpoints, rpgGames, rpgJournal, rpgSheets, rpgSnapshots, rpgTurnToolCalls } from "./rpg.ts";
+export { sessionEntries } from "./sdk-session.ts";
+export { oidcPendingSignups, oidcTransactions, sessions } from "./sessions.ts";
+export { settings, themes, userSeedLedger, userSettings } from "./settings.ts";
+export { characterStats, dailyStats, modelStats, ownerStats, spendLedger, statsCanonVersions } from "./spend.ts";
+export { characterTags, chatTags, personaTags, presetTags, tags, worldBookTags } from "./tag.ts";
+export { UNVERIFIED_SUBJECT_ISSUER, users } from "./users.ts";
+export { wordLists } from "./word-lists.ts";
+export { workloadSchedules, workloads } from "./workloads.ts";
+export { characterBooks, chatBooks, globalBooks, personaBooks, worldBooks, worldEntries } from "./world-info.ts";

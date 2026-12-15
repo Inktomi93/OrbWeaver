@@ -1,0 +1,15 @@
+{
+  "doors": [
+    {
+      "file": "index.ts",
+      "stars": [
+        {
+          "source": "./values.ts",
+          "names": [
+            { "name": "alpha", "typeOnly": false }
+          ]
+        }
+      ]
+    }
+  ]
+}

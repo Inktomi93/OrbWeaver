@@ -1,0 +1,14 @@
+schema_version: "1.0"
+name: "named-reexports"
+version: "0.1.0"
+description: "Replace export * from in package front doors with named re-exports, naming each symbol the TypeScript checker says the source module exports; type-only symbols gain type, and a name collision between two stars stops the run."
+author: "Orbweaver"
+license: "MIT"
+targets:
+  languages: ["typescript", "tsx"]
+capabilities: []
+workflows:
+  - name: main
+    default: true
+    path: workflow.ts
+engine: "2.2"

@@ -1,0 +1,16 @@
+{
+  "doors": [
+    {
+      "file": "index.ts",
+      "stars": [
+        {
+          "source": "./types.ts",
+          "names": [
+            { "name": "Beta", "typeOnly": true },
+            { "name": "Gamma", "typeOnly": true }
+          ]
+        }
+      ]
+    }
+  ]
+}

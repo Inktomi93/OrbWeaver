@@ -1,0 +1,21 @@
+{
+  "doors": [
+    {
+      "file": "index.ts",
+      "stars": [
+        {
+          "source": "./one.ts",
+          "names": [
+            { "name": "fromOne", "typeOnly": false }
+          ]
+        },
+        {
+          "source": "./two.ts",
+          "names": [
+            { "name": "fromTwo", "typeOnly": false }
+          ]
+        }
+      ]
+    }
+  ]
+}
