@@ -44,6 +44,8 @@ export const MEMORY_AT_FAILURE = "node memory at failure: ";
 
 /** The heartbeat field that names the passes open now, outermost first. */
 export const OPEN_PASSES = "pass";
+/** What joins an open pass to the pass inside it on a watch line. */
+export const PASS_JOIN = ">";
 
 /** The compiler's totals over one span: its requests, server time and bytes, and the syntax nodes it handed over. */
 export interface CompilerSpan {
