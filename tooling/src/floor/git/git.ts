@@ -22,6 +22,10 @@ export interface RunGitOptions extends Pick<RunNicedSyncOptions, "stdio" | "maxB
   readonly extra?: Readonly<Record<string, string>>;
 }
 
+/** The capture ceiling a git read takes unless its caller names one: a listing of every tracked path is past node's
+ *  default ceiling, and a child past the ceiling is killed, not truncated ({@link RunNicedSyncOptions}). */
+const GIT_CAPTURE_BYTES = 67_108_864;
+
 /** Run git on `root`; never throws on a non-zero status (the caller judges). */
 export function runGit(root: string, args: readonly string[], opts: RunGitOptions = {}): RunNicedSyncResult {
   const env = { ...repoGitEnvironment(opts.env), ...opts.extra };
@@ -30,7 +34,7 @@ export function runGit(root: string, args: readonly string[], opts: RunGitOption
     env,
     ...(opts.stdio === undefined ? {} : { stdio: opts.stdio }),
     ...(opts.input === undefined ? {} : { input: opts.input }),
-    ...(opts.maxBuffer === undefined ? {} : { maxBuffer: opts.maxBuffer }),
+    maxBuffer: opts.maxBuffer ?? GIT_CAPTURE_BYTES,
     ...(opts.timeout === undefined ? {} : { timeout: opts.timeout }),
   });
 }
