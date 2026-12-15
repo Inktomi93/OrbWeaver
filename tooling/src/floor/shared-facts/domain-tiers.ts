@@ -28,7 +28,7 @@ interface DomainTier {
 export const DOMAIN_TIERS = [
   {
     tier: "base",
-    enforced: false,
+    enforced: true,
     // The guards, the sessions reads and the spend ledger sit under the rest of the tier, which uses them; settings uses
     // the assets store, so it sits on top.
     bands: [["guards", "sessions", "spend"], ["credentials", "workloads", "notifications", "tool-use", "tag", "assets", "word-lists"], ["settings"]],
@@ -47,7 +47,7 @@ export const DOMAIN_TIERS = [
   { tier: "features", enforced: false, bands: [["buddy", "refinery", "discovery", "imagery", "rpg", "databank", "automation", "roster-preset"]] },
   {
     tier: "turns",
-    enforced: false,
+    enforced: true,
     // Assembly, memory and compaction run a turn in a room, a tier above chat's rooms.
     bands: [
       [
@@ -61,8 +61,8 @@ export const DOMAIN_TIERS = [
       ],
     ],
   },
-  { tier: "host", enforced: false, bands: [["plugin"]] },
-  { tier: "aggregators", enforced: false, bands: [["import", "export", "share", "admin", "stats"]] },
+  { tier: "host", enforced: true, bands: [["plugin"]] },
+  { tier: "aggregators", enforced: true, bands: [["import", "export", "share", "admin", "stats"]] },
 ] as const satisfies readonly DomainTier[];
 
 /** Where a domain path sits: its tier and band indexes, the row that placed it, and the folder it lives in. */
@@ -81,7 +81,7 @@ export const DOMAIN_ROWS: readonly DomainRank[] = DOMAIN_TIERS.flatMap(({ tier, 
   bands.flatMap((rows, band) => rows.map((row) => ({ tier, tierIndex, band, row, folder: row.split("/")[0] ?? row }))),
 );
 
-// Widened: every tier is `enforced: false` today, so the literal types would make each read a constant.
+// Widened: the literal types would make each tier's `enforced` read a constant.
 const TIERS: readonly DomainTier[] = DOMAIN_TIERS;
 
 /** Whether any tier's rules are errors, which also turns the placement rule on. */
