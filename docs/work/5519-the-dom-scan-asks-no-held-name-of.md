@@ -2,7 +2,7 @@
 kind: bug
 status: open
 updated: 2026-12-15
-priority: P1
+priority: P2
 challenge: B
 scores: 2,2,1,1,1
 area: tooling
@@ -25,4 +25,4 @@ A planted tree whose server warning template reaches a value the dom scan follow
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+The dom scan now runs only when `--lenses` names it (bc7ddd3c39), so this no longer slows a default run. A probe on 68a996a672 cut the value reach in `ValueReach` (`tooling/src/unwired/scans/dom/dom.ts`) at any value declared under a server-only package (server, inference, db, default-content, plugin-toolchain, workbench, from `PACKAGE_CAKE` in `tooling/src/floor/shared-facts/packages.ts`). With the cut, the held asks past the step mark are no longer inference or server text. Only selector sources in tooling and tests are left: `tooling/src/snap/lib/eval-text.ts`, `tooling/src/ui-facts/migration.ts` and `tests/e2e/support/chat-room.ts`. The cut run also reached held names while the uncut run was still in the reach. Rule to build: the browser cannot receive a selector from server code, because server output reaches the client as data, so the reach stops at a server-only package. Proof test: in `tests/tooling/unwired/graph-dom.int.test.ts`, plant a server-package warning template that flows into a value the reach follows, plus a client selector template at the same sink. Expect no held ask for the server template and one for the client template, red on the parent commit. Still owed: the row diff between the cut and uncut runs (`dom-base` and `dom-cut` in the claude-b job folder), to show the cut loses no real finding.

@@ -1,7 +1,7 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-14
+updated: 2026-12-15
 priority: P1
 challenge: B
 scores: 2,1,1,1,1
@@ -31,4 +31,6 @@ A planted spin prints a stall line naming the pass within three beats and `--sta
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Run 9 (`main-all9` in the claude-b job folder, from a dump, every scan but dom): exit clean in about 16 minutes against an hour for a full build, so `--from` already gives the fast loop for every scan but dom. Two gaps it showed: the one stall line said `pass=none` for a 128 s block in the scan stage, so that work names no pass; and the `lens times` line prints when each scan finished while they run interleaved, so no scan has its own cost. Each scan needs its own request, server-time and fetched-node counters on the heartbeat and in the report.
+
+How a growth test here should look, for whoever builds it: copy `tests/tooling/unwired/held-label-growth.int.test.ts`. Plant the same shape at N and at 2N with `tests/tooling/unwired/_planted.ts`, read the scan's own work counter, and assert the ratio stays near two. Run it on the parent of the fix and record it red. Drive it through `runCli` whenever module loading is part of the path, because Vitest's loader hid the tailwindcss break that only the CLI showed. Never assert a wall time, never fit a bound to the planted size, and never add an export or door to reach a counter: if the report or heartbeat does not carry it, adding it to the report is part of the work.

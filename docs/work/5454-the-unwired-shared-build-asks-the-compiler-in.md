@@ -1,7 +1,7 @@
 ---
 kind: tooling
 status: doing
-updated: 2026-12-14
+updated: 2026-12-15
 priority: P1
 challenge: A
 scores: 3,2,2,2,2
@@ -27,4 +27,4 @@ The real-tree walk phase drops from about seventeen minutes to about two, with r
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Run from the dump of 2ae09ca04e on 68a996a672, every scan but dom (`main-all9` in the claude-b job folder): the build phases cost nothing (the dump loads in 8 s), yet the scan stage took 945 s with 15,069 checker requests, 425 s of server time, 3.8 GB received and 77.2M nodes fetched of which 0.94M were materialized, about one in eighty. The program holds 12.2M nodes, so the scans fetch the tree about six times over. Whatever fetch-only-what-is-read change lands for the walk must also cover the scan stage's fetches, measured on the same `--from` run.
