@@ -623,7 +623,6 @@ export const BIOME_POLICY = {
         rules: {
           performance: {
             noBarrelFile: "off",
-            noReExportAll: "off",
           },
         },
       },
