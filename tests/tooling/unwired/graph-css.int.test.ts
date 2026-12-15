@@ -2,6 +2,7 @@
 // a source string, by a variant's query, or by a token reference; one only a script string names is reported apart.
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
+import { EXIT } from "../../../tooling/src/floor/cli/exit-contract.ts";
 import { FRESH_BUILD } from "../../../tooling/src/unwired/index.ts";
 import { graphTree, lensRun, tailwindcss } from "./_planted.ts";
 
@@ -34,6 +35,22 @@ test("each kind of read keeps its property; an unread one and a script-named one
   const report = await lensRun("css", root);
   expect(report.buckets["css-property-unread"]).toEqual([`${THEME}:--spare`]);
   expect(report.buckets["css-property-named-in-script-only"]).toEqual([`${THEME}:--named`]);
+});
+
+// The pass loads the tree's own tailwindcss the way that package resolves under Node. The test runner's module loader
+// reads a CommonJS build's named exports where Node cannot, so only the command run in its own Node proves the load.
+test("the command loads a tailwindcss whose require entry is its CommonJS build", { timeout: 120_000 }, async ({ plantedTree, runCli, scratch }) => {
+  const root = await plantedTree(
+    graphTree({
+      ...tailwindcss(),
+      [THEME]: [":root {", "  --pad-used: 1px;", "  --spare: 2px;", "}", ".box { padding: var(--pad-used); }"].join("\n"),
+      "packages/ui/src/tokens/tokens.json": "{}",
+      "packages/client/owner-css-surface.ts": "export const OWNER = [];",
+    }),
+  );
+  const run = await runCli("unwired", ["all", "--lenses=css", `--root=${root}`, `--out-dir=${join(scratch, "out")}`]);
+  // a design system that fails to load breaks the tool; one that loads lets the scan finish
+  await expect(run).toExitWith(EXIT.clean);
 });
 
 // A member holding a property's name reads the property only where the product reads the member: a send of the holder

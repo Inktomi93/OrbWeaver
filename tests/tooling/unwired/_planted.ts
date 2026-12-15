@@ -522,18 +522,21 @@ export function hono(): Record<string, string> {
 const TAILWIND = "tailwindcss";
 const TAILWIND_SHEETS = ["theme.css", "preflight.css"] as const;
 
-/** tailwindcss at `node_modules/tailwindcss`: a module that re-exports the installed one, beside copies of the sheets
- *  the css pass reads, so the analysed tree's design system is the real one. */
+/** tailwindcss at `node_modules/tailwindcss`: modules that re-export the installed one under the same `require` and
+ *  `import` conditions its own export map declares, beside copies of the sheets the css pass reads, so the analysed
+ *  tree's design system is the real one, loaded the way the real package resolves. */
 export function tailwindcss(): Record<string, string> {
   const require = createRequire(UI_MANIFEST);
   const at = `node_modules/${TAILWIND}`;
-  const exports: Record<string, string> = {
-    ".": "./index.mjs",
+  const installed = require.resolve(TAILWIND);
+  const exports: Record<string, unknown> = {
+    ".": { require: "./index.cjs", import: "./index.mjs" },
     ...Object.fromEntries(TAILWIND_SHEETS.map((sheet): [string, string] => [`./${sheet}`, `./${sheet}`])),
   };
   return {
-    [`${at}/package.json`]: JSON.stringify({ name: TAILWIND, type: "module", exports }),
-    [`${at}/index.mjs`]: `export * from ${JSON.stringify(pathToFileURL(require.resolve(TAILWIND)).href.replace(/\.js$/u, ".mjs"))};`,
+    [`${at}/package.json`]: JSON.stringify({ name: TAILWIND, exports }),
+    [`${at}/index.cjs`]: `module.exports = require(${JSON.stringify(installed)});`,
+    [`${at}/index.mjs`]: `export * from ${JSON.stringify(pathToFileURL(installed).href.replace(/\.js$/u, ".mjs"))};`,
     ...Object.fromEntries(TAILWIND_SHEETS.map((sheet) => [`${at}/${sheet}`, readFileSync(require.resolve(`${TAILWIND}/${sheet}`), "utf8")])),
   };
 }

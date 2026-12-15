@@ -16,7 +16,6 @@
 import { globSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import type { CandidatesToCss } from "../../../eslint/index.ts";
 import { customPropertyUses, declaredInCss, PROPERTY_READ } from "../../../floor/shared-facts/custom-properties.ts";
@@ -71,7 +70,10 @@ const tailwindSchema = z
 /** Every custom property the sheets of `root` declare that nothing reads, with `graph` deciding registry members. */
 export async function cssPass(root: string, graph: Graph): Promise<CssReport> {
   const require = createRequire(join(root, "package.json"));
-  const tailwind = tailwindSchema.parse(await import(pathToFileURL(require.resolve("tailwindcss")).href));
+  // `require` loads the entry its own resolve picks: tailwindcss's require entry is a CommonJS build whose named exports
+  // an ESM import of that file cannot see. That build exports a function carrying its named exports as properties, so
+  // the schema reads the module's own properties.
+  const tailwind = tailwindSchema.parse({ ...require(require.resolve("tailwindcss")) });
   const design = await tailwind.__unstable__loadDesignSystem(
     `${readFileSync(require.resolve("tailwindcss/theme.css"), "utf8")}\n${readFileSync(join(root, THEME), "utf8")}`,
   );
