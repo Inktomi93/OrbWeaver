@@ -1,7 +1,7 @@
 ---
 kind: work
 status: doing
-updated: 2026-12-14
+updated: 2026-12-15
 priority: P1
 challenge: B
 scores: 2,1,2,1,2
@@ -31,4 +31,4 @@ Each landed move shape with an import edge has a named rule that refuses a plant
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+The compose census this item needs has run: see 5184's evidence for its six refused edges (`main-all9/out/shapes.json` in the claude-b job folder, on 68a996a672). A tier that none of those six touches reads zero in the census, so only `pnpm depcruise` stands between it and `enforced: true`.

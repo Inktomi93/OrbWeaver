@@ -1,7 +1,7 @@
 ---
 kind: tooling
 status: doing
-updated: 2026-12-14
+updated: 2026-12-15
 priority: P2
 challenge: B
 scores: 2,1,1,1,1
@@ -26,4 +26,4 @@ The tier table means nothing until an edge outside it fails the build.
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Compose census from a whole-tree run on 68a996a672 (`main-all9/out/shapes.json`, `composeEdges`, in the claude-b job folder): 36 compose files, 420 edges: 262 implement, 151 use, one event and six refused. Refused upward, rooms to entities: chat hands `requireChatMember` to regex and world-info, and `requireChatHost` and `resolveChatHost` to world-info. Refused until split: chat's `resolveCharacterDistillates` to discovery. Refused at the same rank: buddy's `generatePicture` to imagery. Every tier none of these six touches reads zero in the census.
