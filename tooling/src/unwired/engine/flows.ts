@@ -283,6 +283,12 @@ interface MemberMatch {
   readonly missing: readonly NativeSymbol[];
 }
 
+// The members every object inherits from Object, and every callable or constructable value inherits from Function.
+interface InheritedMembers {
+  readonly object: ReadonlyMap<string, NativeSymbol>;
+  readonly function: ReadonlyMap<string, NativeSymbol>;
+}
+
 // One slot member: the value's member of its name, whether the two pair (a member is not paired with itself), the
 // declarations that flow between them, what a subtype writes where the value lacks it, and the member pair below.
 interface MemberMatched {
@@ -852,6 +858,7 @@ export class Flows {
   // its member matches here and records their effects at its own site.
   readonly #operandWalks = new Map<string, Flight<OperandWalk>>();
   readonly #memberMatches = new Map<string, Flight<MemberMatch>>();
+  readonly #inheritedMembers = new Map<string, Flight<InheritedMembers>>();
 
   constructor(state: GraphState, doors: DoorCrossings) {
     this.#state = state;
@@ -2824,18 +2831,59 @@ export class Flows {
     return [...entries, ...deeper];
   }
 
-  // The value's member of each slot member's name: the value's listed properties looked up once, and the named
-  // property asked only for a member a non-object value can have as an apparent member without listing it.
+  // The object and function inherited member lookups, fetched once per run through the run's shared flight.
+  *#inheritedMembersOf(): APIRequestGenerator<InheritedMembers> {
+    return yield* sharedOf(this.#inheritedMembers, "Object+Function", () => this.#loadInheritedMembers());
+  }
+
+  *#loadInheritedMembers(): APIRequestGenerator<InheritedMembers> {
+    const { world } = this.#state;
+    const [object, fn] = yield* all(world.globalTypeOf("Object"), world.globalTypeOf("Function"));
+    const [objects, functions] = yield* all(
+      object === undefined ? answer<readonly NativeSymbol[]>([]) : world.propertiesOfTypeOf(object),
+      fn === undefined ? answer<readonly NativeSymbol[]>([]) : world.propertiesOfTypeOf(fn),
+    );
+    return {
+      object: new Map(objects.map((member) => [member.name, member] as const)),
+      function: new Map(functions.map((member) => [member.name, member] as const)),
+    };
+  }
+
+  // The value's member of each slot member's name: the value's listed properties looked up once, then the members every
+  // object inherits from Object and every callable or constructable value inherits from Function; a named-property ask
+  // remains only for a non-object value's apparent members.
   *#valueMembersOf(slotMembers: readonly NativeSymbol[], value: Type): APIRequestGenerator<readonly (NativeSymbol | undefined)[]> {
     const { state } = this;
     const listed = yield* state.world.propertiesOfTypeOf(value);
     const byName = new Map(listed.map((member) => [member.name, member] as const));
     const valueMembers: (NativeSymbol | undefined)[] = slotMembers.map((member) => byName.get(member.name));
-    if (hasFlag(value.flags, TypeFlags.Object)) {
-      return valueMembers;
-    }
     const unlisted = slotMembers.flatMap((member, at) => (valueMembers[at] === undefined ? [{ at, name: member.name }] : []));
     if (unlisted.length === 0) {
+      return valueMembers;
+    }
+    if (hasFlag(value.flags, TypeFlags.Object)) {
+      const inherited = yield* this.#inheritedMembersOf();
+      const missing = unlisted.filter(({ at, name }) => {
+        const member = inherited.object.get(name);
+        if (member !== undefined) {
+          valueMembers[at] = member;
+          return false;
+        }
+        return true;
+      });
+      if (missing.length === 0) {
+        return valueMembers;
+      }
+      const [calls, constructs] = yield* all(value.getCallSignatures.gen(), value.getConstructSignatures.gen());
+      if (calls.length === 0 && constructs.length === 0) {
+        return valueMembers;
+      }
+      for (const { at, name } of missing) {
+        const member = inherited.function.get(name);
+        if (member !== undefined) {
+          valueMembers[at] = member;
+        }
+      }
       return valueMembers;
     }
     const named = yield* allOf(unlisted.map(({ name }) => state.world.propertyNamedOf(value, name)));

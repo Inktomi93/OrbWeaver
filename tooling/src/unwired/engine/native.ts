@@ -1189,6 +1189,12 @@ export class NativeWorld implements Disposable {
     return properties;
   }
 
+  /** A global type by its name (`Object`, `Function`), or undefined when the program declares none. */
+  *globalTypeOf(name: string): APIRequestGenerator<Type | undefined> {
+    const symbol = yield* this.checker.resolveName.gen(name, SymbolFlags.Type, undefined, false);
+    return symbol === undefined ? undefined : yield* this.checker.getDeclaredTypeOfSymbol.gen(symbol);
+  }
+
   /** {@link propertyNamed} asked once per type and name until {@link NativeWorld.releaseAnswers}; a missing member is
    *  kept too. */
   *propertyNamedOf(type: Type, name: string): APIRequestGenerator<NativeSymbol | undefined> {
