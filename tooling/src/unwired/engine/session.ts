@@ -54,14 +54,27 @@ export interface GraphSessionReport {
 }
 
 /** A stretch of a world's work: its batches, and every request that crossed to the compiler, a call outside a batch
- *  included. The request count is the compiler's own and reads zero unless the session profiles. */
+ *  included, with the compiler's time on them and the source files and nodes they fetched. The compiler's counts read
+ *  zero unless the session profiles. */
 export interface LensCost extends WorldStats {
   readonly requests: number;
+  readonly serverMs: number;
+  readonly filesFetched: number;
+  readonly nodesFetched: number;
 }
 
-export const NO_COST: LensCost = { batches: 0, rounds: 0, sent: 0, memoHits: 0, ms: 0, requests: 0 };
+export const NO_COST: LensCost = { batches: 0, rounds: 0, sent: 0, memoHits: 0, ms: 0, requests: 0, serverMs: 0, filesFetched: 0, nodesFetched: 0 };
 
-export const costOf = (world: NativeWorld): LensCost => ({ ...world.stats, requests: world.timing().requestCount });
+export const costOf = (world: NativeWorld): LensCost => {
+  const timing = world.timing();
+  return {
+    ...world.stats,
+    requests: timing.requestCount,
+    serverMs: timing.serverTimeMs,
+    filesFetched: timing.sourceFilesFetched,
+    nodesFetched: timing.nodesFetched,
+  };
+};
 
 // The world's cost between two readings of its counters.
 export const costSince = (before: LensCost, after: LensCost): LensCost => ({
@@ -71,6 +84,9 @@ export const costSince = (before: LensCost, after: LensCost): LensCost => ({
   memoHits: after.memoHits - before.memoHits,
   ms: after.ms - before.ms,
   requests: after.requests - before.requests,
+  serverMs: after.serverMs - before.serverMs,
+  filesFetched: after.filesFetched - before.filesFetched,
+  nodesFetched: after.nodesFetched - before.nodesFetched,
 });
 
 /** A session's result and what it ran under. */

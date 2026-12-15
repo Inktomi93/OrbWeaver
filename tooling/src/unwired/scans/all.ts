@@ -21,6 +21,7 @@ import type { LensCost, SessionWork, SitePlan, WithSession, WorldWork } from "..
 import { costOf, costSince, MEMBER_SITES, NO_COST, NO_SITES, session, worldSession } from "../engine/session.ts";
 import { URLS_WALK } from "../engine/urls.ts";
 import type { AnyWalk } from "../engine/walk.ts";
+import { OPEN_PASSES, PASS_JOIN } from "../engine/watch.ts";
 import type { Ledger } from "../ledger/ledger.ts";
 import { BRAND_WALK } from "./brand-flow/collect.ts";
 import type { BrandEdgeReport } from "./brand-flow/scan.ts";
@@ -365,7 +366,40 @@ function lensSteps<L extends LensName>(name: L, work: WorldWork, graph: GraphLen
 }
 
 // A stepped lens's share as a lens cost.
-const shareCost = ({ steps, requests, sent, memoHits, ms }: ShareCost): LensCost => ({ batches: 1, rounds: steps, sent, memoHits, ms, requests });
+const shareCost = ({ steps, requests, sent, memoHits, ms, serverMs, filesFetched, nodesFetched }: ShareCost): LensCost => ({
+  batches: 1,
+  rounds: steps,
+  sent,
+  memoHits,
+  ms,
+  requests,
+  serverMs,
+  filesFetched,
+  nodesFetched,
+});
+
+// A lens's steps that call `done` once they finish or throw.
+function* untilDone<T>(steps: APIRequestGenerator<T>, done: () => void): APIRequestGenerator<T> {
+  try {
+    return yield* steps;
+  } finally {
+    done();
+  }
+}
+
+// A stepped lens's share with the compiler work its setup did before the batch: its requests and fetches, and the
+// batches and rounds a setup that settles data first ran.
+const withSetup = (setup: LensCost, share: LensCost): LensCost => ({
+  batches: share.batches + setup.batches,
+  rounds: share.rounds + setup.rounds,
+  sent: share.sent + setup.sent,
+  memoHits: share.memoHits + setup.memoHits,
+  ms: share.ms,
+  requests: share.requests + setup.requests,
+  serverMs: share.serverMs + setup.serverMs,
+  filesFetched: share.filesFetched + setup.filesFetched,
+  nodesFetched: share.nodesFetched + setup.nodesFetched,
+});
 
 /** Whether the lens reads a built graph; the others read the merged program alone. */
 export const readsGraph = (name: LensName): boolean => LENS[name].graph;
@@ -417,18 +451,40 @@ async function lensesOver(asked: readonly LensName[], work: WorldWork, shared: G
   }
   if (stepped.length > 0) {
     await work.scan(STEPPED_SCAN, () => {
-      // each lens's setup, a resolver or a pre-read, runs as its generator is made, before the shared batch starts
-      const { results, costs } = work.time("analyse", () =>
-        work.world().batchShares(
-          stepped.flatMap((name) => lensSteps(name, work, shared, context) ?? []),
-          LENS_ANSWERS,
-        ),
-      );
+      // each lens's setup, a resolver or a pre-read, runs as its generator is made, before the shared batch starts, and
+      // counts toward that lens
+      const setups = new Map<LensName, LensCost>();
+      const world = work.world();
+      const { results, costs } = work.time("analyse", () => {
+        const open = new Set<LensName>();
+        const generators = stepped.flatMap((name) => {
+          const before = costOf(world);
+          const steps = lensSteps(name, work, shared, context);
+          setups.set(name, costSince(before, costOf(world)));
+          if (steps === null) {
+            return [];
+          }
+          open.add(name);
+          return [untilDone(steps, () => open.delete(name))];
+        });
+        // the heartbeat and a stall line name the lenses still stepping, as a walk's lines name its open passes
+        const outer = world.activity.get(OPEN_PASSES);
+        world.activity.set(OPEN_PASSES, () => `${STEPPED_SCAN}${PASS_JOIN}${[...open].join(",")}`);
+        try {
+          return world.batchShares(generators, LENS_ANSWERS);
+        } finally {
+          if (outer === undefined) {
+            world.activity.delete(OPEN_PASSES);
+          } else {
+            world.activity.set(OPEN_PASSES, outer);
+          }
+        }
+      });
       for (const [at, name] of stepped.entries()) {
         const cost = costs[at];
         Object.assign(reports, { [name]: results[at] });
         lensTimes[name] = cost?.ms ?? 0;
-        lensStats[name] = cost === undefined ? NO_COST : shareCost(cost);
+        lensStats[name] = withSetup(setups.get(name) ?? NO_COST, cost === undefined ? NO_COST : shareCost(cost));
       }
       return Promise.resolve();
     });

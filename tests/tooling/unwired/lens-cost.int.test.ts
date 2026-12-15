@@ -55,6 +55,15 @@ test("no lens's compiler requests grow with the tree", { timeout: 300_000 }, asy
   expect(costs.lensesStats.rounds).toBeLessThanOrEqual(LENSES_ROUNDS);
 });
 
+// Each lens carries the compiler time and the source-file fetches of the rounds it asked in, so a lens that fetches the
+// tree over again is named by its own cost: no node the lens phase fetched goes uncounted under some lens.
+test("every node the lens phase fetches is counted under a lens that asked for it", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
+  const costs = await lensCosts(await plantedTree(scaledLensTree(COPIES)), join(scratch, "profile"));
+  const counted = Object.values(costs.lensStats).reduce((sum, cost) => sum + cost.nodesFetched, 0);
+  expect(costs.lensesStats.nodesFetched).toBeGreaterThan(0);
+  expect(counted).toBeGreaterThanOrEqual(costs.lensesStats.nodesFetched);
+});
+
 // The dom lens's selector-sink pass names the member of each call that hands text, in rounds of their own: the same at
 // one copy as at many.
 test("the dom lens asks the same requests at one copy as at many", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {

@@ -537,6 +537,11 @@ export interface ShareCost {
   readonly memoHits: number;
   /** Milliseconds from the run's start to the share's finish. */
   readonly ms: number;
+  /** The compiler's milliseconds on the rounds that carried a request of the share, and the source files and their
+   *  nodes those rounds fetched; a round two shares asked in counts for both. Zero unless the world is timed. */
+  readonly serverMs: number;
+  readonly filesFetched: number;
+  readonly nodesFetched: number;
 }
 
 // A share's counters while its run is in flight.
@@ -860,7 +865,7 @@ export class NativeWorld implements Disposable {
       throw new Error("NativeWorld.batchShares ran inside a request generator: ask through yield, or settle the data before the batch");
     }
     const began = performance.now();
-    const tallies = shares.map((): ShareTally => ({ steps: 0, requests: 0, sent: 0, memoHits: 0, ms: 0 }));
+    const tallies = shares.map((): ShareTally => ({ steps: 0, requests: 0, sent: 0, memoHits: 0, ms: 0, serverMs: 0, filesFetched: 0, nodesFetched: 0 }));
     const results = this.#settle(shares, { tallies, began, releasePast, finished: false });
     this.#stats.batches += 1;
     this.#stats.ms += performance.now() - began;
@@ -886,9 +891,11 @@ export class NativeWorld implements Disposable {
     }
   }
 
-  // Each share's part of a round: its steps, its distinct requests and the pages that carried them.
-  #tallyRound(shares: Shares, round: readonly Pending[], distinct: readonly (readonly [string, Request])[]): void {
+  // Each share's part of a round: its steps, its distinct requests and the pages that carried them. Returns the tallies
+  // of the shares that asked in the round.
+  #tallyRound(shares: Shares, round: readonly Pending[], distinct: readonly (readonly [string, Request])[]): readonly ShareTally[] {
     const index = new Map(distinct.map(([key], at) => [key, at]));
+    const asking: ShareTally[] = [];
     for (const [share, asked] of Map.groupBy(
       round.filter((pending) => pending.share !== NO_SHARE),
       ({ share: owner }) => owner,
@@ -902,6 +909,29 @@ export class NativeWorld implements Disposable {
       tally.sent += keys.size;
       tally.memoHits += asked.length - keys.size;
       tally.requests += new Set([...keys].map((key) => Math.floor((index.get(key) ?? 0) / BATCH))).size;
+      asking.push(tally);
+    }
+    return asking;
+  }
+
+  // Send one round, each share that asked in it counted with the round's compiler time and fetches.
+  #sendRound(shares: Shares | null, round: readonly Pending[], distinct: readonly (readonly [string, Request])[]): ReadonlyMap<string, unknown> {
+    const asking = shares === null ? [] : this.#tallyRound(shares, round, distinct);
+    const before = asking.length > 0 && this.#timed ? this.#ownTiming() : null;
+    const unkept = this.#send(distinct);
+    if (before !== null) {
+      this.#tallyFetches(asking, before);
+    }
+    return unkept;
+  }
+
+  // The compiler's time and fetches on one round, added to every share that asked in it.
+  #tallyFetches(asking: readonly ShareTally[], before: TimingAccumulators): void {
+    const after = this.#ownTiming();
+    for (const tally of asking) {
+      tally.serverMs += after.serverTimeMs - before.serverTimeMs;
+      tally.filesFetched += after.sourceFilesFetched - before.sourceFilesFetched;
+      tally.nodesFetched += after.nodesFetched - before.nodesFetched;
     }
   }
 
@@ -1070,10 +1100,7 @@ export class NativeWorld implements Disposable {
       this.#stats.rounds += 1;
       this.#stats.sent += distinct.length;
       this.#stats.memoHits += round.length - distinct.length;
-      if (shares !== null) {
-        this.#tallyRound(shares, round, distinct);
-      }
-      const unkept = this.#send(distinct);
+      const unkept = this.#sendRound(shares, round, distinct);
       for (const { generator, finish, key, share } of round) {
         run(generator, finish, unkept.has(key) ? unkept.get(key) : this.#answers.get(key), share);
       }

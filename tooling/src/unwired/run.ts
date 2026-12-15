@@ -2025,6 +2025,14 @@ async function runAll(argv: readonly string[]): Promise<number> {
   // the one session every lens read, logged once
   logSession(all.session);
   log(`lens times ${lenses.map((name) => `${name}=${ms(all.lensTimes[name] ?? 0)}`).join(" ")}`);
+  for (const name of lenses) {
+    const cost = all.lensStats[name];
+    if (cost !== undefined) {
+      log(
+        `lens cost ${name} rounds=${String(cost.rounds)} sent=${String(cost.sent)} memo-hits=${String(cost.memoHits)} requests=${String(cost.requests)} server=${ms(cost.serverMs)} files=${String(cost.filesFetched)} nodes=${String(cost.nodesFetched)}`,
+      );
+    }
+  }
   return exit;
 }
 

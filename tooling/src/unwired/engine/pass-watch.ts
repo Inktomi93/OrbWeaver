@@ -5,7 +5,7 @@
 import process from "node:process";
 import type { TimingAccumulators } from "@typescript/native/sync";
 import type { NativeWorld } from "./native.ts";
-import { OPEN_PASSES, WATCH } from "./watch.ts";
+import { OPEN_PASSES, PASS_JOIN, WATCH } from "./watch.ts";
 
 /** One pass's totals over a walk. The compiler's fields stay zero unless the world was opened with timing. */
 export interface PassCost {
@@ -38,7 +38,6 @@ export interface PassMemory {
 const MEMORY_FIELDS = ["rss", "heap", "external", "arrayBuffers"] as const satisfies readonly (keyof PassMemory)[];
 // The watch-line spelling of each memory field.
 const MEMORY_LABELS: Readonly<Record<keyof PassMemory, string>> = { rss: "rss", heap: "heap", external: "external", arrayBuffers: "array-buffers" };
-const PASS_JOIN = ">";
 const NO_PASS = "none";
 
 function memoryNow(): PassMemory {

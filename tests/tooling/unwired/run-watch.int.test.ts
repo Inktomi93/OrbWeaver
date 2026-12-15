@@ -12,6 +12,7 @@ import type { APIRequestGenerator } from "@typescript/native/sync";
 import { vi } from "vitest";
 import {
   ASK_KINDS,
+  allGraph,
   HEAP_HIGH_WARNING,
   HEARTBEAT_MS,
   HELD_PASSES,
@@ -25,7 +26,7 @@ import {
   STALL_WARNING,
   WATCH,
 } from "../../../tooling/src/unwired/index.ts";
-import { cycledLensTree, HOOK_LEVELS, hookedLensTree } from "./_lens-cost.ts";
+import { cycledLensTree, HOOK_LEVELS, hookedLensTree, scaledLensTree } from "./_lens-cost.ts";
 import { lensRun, WORLD } from "./_planted.ts";
 
 const PROFILED = (dir: string): { readonly profile: { readonly kinds: readonly ("wall" | "cpu" | "gc")[]; readonly dir: string } } => ({
@@ -261,6 +262,19 @@ test("a beat names the open passes, and an outermost pass logs its memory as it 
   const ends = lines.filter((line) => line.startsWith(`${WATCH} pass-end`));
   expect(ends.map((line) => line.split(" ")[2])).toEqual(["outer"]);
   expect(ends[0]).toMatch(/ rss=\d+MB\([+-]\d+\) heap=\d+MB\([+-]\d+\) external=\d+MB\([+-]\d+\) array-buffers=\d+MB\([+-]\d+\)$/u);
+});
+
+// The lenses that step together in one batch are no walk pass, so a beat inside that batch names the lenses still
+// stepping: a stall there says which lens held the run.
+test("a beat inside the stepped lenses' batch names the lenses still stepping", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const lines: string[] = [];
+  await allGraph({ root: await plantedTree(scaledLensTree(8)), ledger: [], log: (line) => lines.push(line) }, ["scan", "params", "brand-flow"], {
+    heartbeatMs: 1,
+  });
+  const named = nonEmpty(lines.filter((line) => line.startsWith(`${WATCH} heartbeat`) && line.includes(" scan=lenses ")))
+    .map((line) => new RegExp(` ${OPEN_PASSES}=lenses>(\\S+)`, "u").exec(line)?.[1] ?? "")
+    .filter((open) => open !== "");
+  expect(nonEmpty(named).every((open) => open.split(",").every((lens) => ["scan", "params", "brand-flow"].includes(lens)))).toBe(true);
 });
 
 // A scan that opens a program beside its own (the build's apart worlds, the judge's) counts that program's work: its
