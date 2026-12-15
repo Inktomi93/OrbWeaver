@@ -1023,6 +1023,19 @@ test("all --lenses=dom refuses the flags that act on a graph and --files before 
   expect(passed.stderr).toContain("graph.dump");
 });
 
+// The dom lens runs only when asked: a default `all` asks every other lens. The --files refusal names the asked lenses
+// before any world loads, so it reads the default set without a build.
+test("all asks the dom lens only when --lenses names it", TIMEOUT, async ({ runCli, scratch }) => {
+  const askedOf = (stderr: string): readonly string[] => /\(asked ([^)]*)\)/u.exec(stderr)?.[1]?.split(", ") ?? [];
+  const defaulted = await runCli("unwired", ["all", `--root=${scratch}`, "--files=packages/kit/"]);
+  await expect(defaulted).toExitWith(EXIT.misuse);
+  expect(askedOf(defaulted.stderr)).toContain("scan");
+  expect(askedOf(defaulted.stderr)).not.toContain("dom");
+  // the control: the same refusal names dom once it is asked
+  const asked = await runCli("unwired", ["all", "--lenses=scan,dom", `--root=${scratch}`, "--files=packages/kit/"]);
+  expect(askedOf(asked.stderr)).toEqual(["scan", "dom"]);
+});
+
 // A write read from its type still reaches the literals its own branches spell: a value equal to a test id, or a
 // data-* string held as a value, is no unresolved mention, so it hides no dead row. A branch beside a wide one still
 // reaches its literal, though the type allows any value. A value held in a constant reaches no literal of its own

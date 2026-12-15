@@ -84,7 +84,7 @@ import { VERDICTS, verifyGraph } from "./questions/verify.ts";
 import type { WorldsCheck } from "./questions/worlds-check.ts";
 import { checkWorldsWatched } from "./questions/worlds-check.ts";
 import type { AllReport, LensName, LensReports } from "./scans/all.ts";
-import { allGraph, LENSES, readsGraph } from "./scans/all.ts";
+import { allGraph, DEFAULT_LENSES, LENSES, readsGraph } from "./scans/all.ts";
 import { BRAND_FLOW_LENSES, BRAND_FLOW_OUT, writeBrandFlow } from "./scans/brand-flow/run.ts";
 import type { CodesReport } from "./scans/codes/codes.ts";
 import type { CssBucket, CssReport } from "./scans/css/css.ts";
@@ -1958,7 +1958,7 @@ const ALL_BUILD_FLAGS: ReadonlySet<string> = new Set([
 // The flags only a session over a built or dumped graph acts on.
 const GRAPH_ONLY_FLAGS = ["why", "trace", "ablate", "dump", "from", EXPLAIN_LOST_FLAG] as const;
 
-// `all`'s own flags and its build's: the root, the lenses asked (every one by default), the report directory, and the
+// `all`'s own flags and its build's: the root, the lenses asked (every one but the opt-in ones by default), the report directory, and the
 // options of the one build.
 function parseAllArgs(argv: readonly string[]): {
   readonly root: string;
@@ -1977,7 +1977,7 @@ function parseAllArgs(argv: readonly string[]): {
       own.set(match[1] ?? "", match[2] ?? "");
     }
   }
-  const named = own.get("lenses")?.split(",") ?? [...LENSES];
+  const named = own.get("lenses")?.split(",") ?? [...DEFAULT_LENSES];
   const lenses = named.map((name) => oneOf("lenses", name, LENSES) ?? name).filter((name): name is LensName => LENSES.some((lens) => lens === name));
   const paired = BRAND_FLOW_LENSES.filter((name) => lenses.includes(name));
   if (paired.length === 1) {

@@ -156,6 +156,13 @@ export const LENSES = [
 ] as const;
 export type LensName = (typeof LENSES)[number];
 
+/** The lenses `all` runs only when `--lenses` names them. The dom lens walks its own held names on the compiler for
+ *  most of a whole-tree run's wall time, and its rows have never been judged, so a default run leaves it out. */
+export const OPT_IN_LENSES: readonly LensName[] = ["dom"];
+
+/** The lenses `all` runs when `--lenses` names none. */
+export const DEFAULT_LENSES: readonly LensName[] = LENSES.filter((name) => !OPT_IN_LENSES.includes(name));
+
 /** What each lens computes. */
 export interface LensReports {
   readonly scan: MemberScanReport;
