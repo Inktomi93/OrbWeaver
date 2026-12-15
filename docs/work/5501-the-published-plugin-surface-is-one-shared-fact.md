@@ -1,12 +1,11 @@
 ---
 kind: tooling
-status: doing
-updated: 2026-12-14
+status: open
+updated: 2026-12-15
 priority: P2
 challenge: B
 scores: 3,1,1,1,2
 area: tooling
-lane: wt/agent-a5c59b312143b0ec1
 plan: package-and-domain-layering
 ---
 
@@ -31,4 +30,4 @@ One shared fact names the surface and every listed reader imports it; a planted 
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+In part on main (b1fdace68a): `tooling/src/floor/shared-facts/plugin-surface.ts` names the surface, and params, unions, codes, knip, the orphan rule and the export-disposition codemod read it, with `tests/tooling/unwired/graph-plugin-surface.int.test.ts` planting it. Still open per that merge: planted proofs for knip and the orphan rule, for the dom, css, shapes, procedures and columns scans, and for removed-keys, and the remove-the-entry control. The same merge changed `tooling/src/codemods/apply-export-dispositions/scripts/dispositions.ts`, where 5520's type error sits.

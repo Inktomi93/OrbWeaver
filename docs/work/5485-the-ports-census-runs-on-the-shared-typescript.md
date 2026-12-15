@@ -1,13 +1,11 @@
 ---
 kind: tooling
-status: doing
-updated: 2026-12-14
+status: open
+updated: 2026-12-15
 priority: P2
 challenge: A
 scores: 2,2,2,1,2
 area: tooling
-lane: wt/agent-a5c59b312143b0ec1
-blocked: on 5514
 plan: unwired-tool
 ---
 
@@ -37,4 +35,4 @@ No module under `tooling/src/unwired` imports `typescript`, the census output on
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Not done on main at fcec948012: `doors.ts`, `plan.ts`, `forgotten-exports.ts`, `targets.ts` and `census.ts` under `tooling/src/unwired/ports/` still import `typescript`. The merged lane moved the port restatement decisions to compiler-free shared facts (be718af046) and nothing more of this item.
