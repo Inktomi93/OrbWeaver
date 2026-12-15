@@ -299,6 +299,26 @@ test("a scan's totals count the work of a world opened beside its own and closed
   expect({ rounds: record?.rounds, requests: record?.compiler?.requests }).toEqual(done);
 });
 
+// A stepped share that opens a program beside its world between rounds carries what that program fetched: the scan
+// judge opens the programs apart this way, and each open fetches the program's whole tree.
+test("a stepped share that opens a program beside its world carries that program's fetches", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const root = await plantedTree(hookedLensTree(0));
+  using merged = NativeWorld.open(root, WORLD, new Set(), true);
+  const [file] = merged.files;
+  if (file === undefined) {
+    throw new Error("the planted world holds no file");
+  }
+  function* opening(): APIRequestGenerator<number> {
+    yield* merged.checker.getTypeAtLocation.gen(file);
+    using beside = merged.openBeside(WORLD);
+    return beside.timing().nodesFetched;
+  }
+  const { results, costs } = merged.batchShares([opening()], 0);
+  const [fetched] = results;
+  expect(fetched).toBeGreaterThan(0);
+  expect(costs[0]?.nodesFetched).toBeGreaterThanOrEqual(fetched ?? Number.POSITIVE_INFINITY);
+});
+
 // A SIGUSR2 mid-run writes the profiles so far and goes on: the compiler's profile is handed over and started again, so
 // the session's own stop at the end finds it running.
 test("SIGUSR2 mid-run writes both CPU profiles so far and a report, and the run ends whole", { timeout: 240_000 }, async ({ plantedTree, scratch }) => {

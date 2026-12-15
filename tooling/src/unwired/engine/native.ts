@@ -537,11 +537,18 @@ export interface ShareCost {
   readonly memoHits: number;
   /** Milliseconds from the run's start to the share's finish. */
   readonly ms: number;
-  /** The compiler's milliseconds on the rounds that carried a request of the share, and the source files and their
-   *  nodes those rounds fetched; a round two shares asked in counts for both. Zero unless the world is timed. */
+  /** Every compiler's milliseconds, and the source files and nodes fetched, over the rounds that carried a request of
+   *  the share, from each round's send through the steps it resumed, a program opened beside the world included; a
+   *  round two shares asked in counts for both. Zero unless the world is timed. */
   readonly serverMs: number;
   readonly filesFetched: number;
   readonly nodesFetched: number;
+}
+
+// The shares that asked in a round, and every compiler's totals before it; null when the world is not timed.
+interface MeasuredRound {
+  readonly asking: readonly ShareTally[];
+  readonly before: TimingAccumulators | null;
 }
 
 // A share's counters while its run is in flight.
@@ -914,20 +921,19 @@ export class NativeWorld implements Disposable {
     return asking;
   }
 
-  // Send one round, each share that asked in it counted with the round's compiler time and fetches.
-  #sendRound(shares: Shares | null, round: readonly Pending[], distinct: readonly (readonly [string, Request])[]): ReadonlyMap<string, unknown> {
+  // The shares that ask in a round, tallied, with every compiler's totals before it when the world is timed.
+  #measureRound(shares: Shares | null, round: readonly Pending[], distinct: readonly (readonly [string, Request])[]): MeasuredRound {
     const asking = shares === null ? [] : this.#tallyRound(shares, round, distinct);
-    const before = asking.length > 0 && this.#timed ? this.#ownTiming() : null;
-    const unkept = this.#send(distinct);
-    if (before !== null) {
-      this.#tallyFetches(asking, before);
-    }
-    return unkept;
+    return { asking, before: asking.length > 0 && this.#timed ? this.timing() : null };
   }
 
-  // The compiler's time and fetches on one round, added to every share that asked in it.
-  #tallyFetches(asking: readonly ShareTally[], before: TimingAccumulators): void {
-    const after = this.#ownTiming();
+  // The compiler time and fetches of one round, from its send through the steps it resumed, added to every share that
+  // asked in it. Every compiler counts: a step that opens a program beside this one fetches that program's tree.
+  #tallyFetches({ asking, before }: MeasuredRound): void {
+    if (before === null) {
+      return;
+    }
+    const after = this.timing();
     for (const tally of asking) {
       tally.serverMs += after.serverTimeMs - before.serverTimeMs;
       tally.filesFetched += after.sourceFilesFetched - before.sourceFilesFetched;
@@ -1100,10 +1106,12 @@ export class NativeWorld implements Disposable {
       this.#stats.rounds += 1;
       this.#stats.sent += distinct.length;
       this.#stats.memoHits += round.length - distinct.length;
-      const unkept = this.#sendRound(shares, round, distinct);
+      const measured = this.#measureRound(shares, round, distinct);
+      const unkept = this.#send(distinct);
       for (const { generator, finish, key, share } of round) {
         run(generator, finish, unkept.has(key) ? unkept.get(key) : this.#answers.get(key), share);
       }
+      this.#tallyFetches(measured);
       if (shares !== null) {
         this.#releaseFinished(shares);
       }
