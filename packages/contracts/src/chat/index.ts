@@ -525,7 +525,28 @@ export type {
   ImportedTokenUsageCandidate,
   ListImportedTokenUsageCandidates,
 } from "./token-usage-backfill.ts";
-export * from "./views.ts";
+export {
+  type ActionTemplatePreview,
+  type ActionTemplatesPreview,
+  type AssemblyPreview,
+  type ChatInjectionView,
+  type ChatLineageView,
+  type ChatListPage,
+  type ChatSeatPortrait,
+  type ChatSummary,
+  type ChatVariables,
+  chatListPageSchema,
+  chatSummarySchema,
+  type ForkResult,
+  type MessageVariantSummary,
+  type ReapResult,
+  reapResultSchema,
+  type StartChatResult,
+  type TurnOutcome,
+  type UserMacroPickDef,
+  type UserMacroPicksView,
+  type VariablePicksView,
+} from "./views.ts";
 // The leak-safe reverse-room read (D18) — one shape + one op type for every library that keeps a chat-scope
 // attachment junction (regex scripts · databank documents · the rpg GM preset).
 export type { ResolveVisibleRoomsOp, VisibleRoomRef } from "./visible-rooms.ts";

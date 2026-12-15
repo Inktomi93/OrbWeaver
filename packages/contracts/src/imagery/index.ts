@@ -424,7 +424,15 @@ export const extractedPromptSchema = z.strictObject({
   costUsd: z.number().nullable(),
 }) satisfies z.ZodType<ExtractedPrompt>;
 
-export * from "./portable.ts";
+export {
+  type ImageryImportSource,
+  imageryImportSourceSchema,
+  type PortableImageryCall,
+  type PortableImageryExecution,
+  type PortableImageryImage,
+  portableImageryCallSchema,
+  portableImageryExecutionSchema,
+} from "./portable.ts";
 
 // Owner-authorized generation requests shared by chat, automation and plugin adapters.
 

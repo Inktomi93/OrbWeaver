@@ -1,0 +1,17 @@
+{
+  "doors": [
+    {
+      "file": "index.ts",
+      "stars": [
+        {
+          "source": "./barrel.ts",
+          "names": [
+            { "name": "one", "typeOnly": false },
+            { "name": "Two", "typeOnly": true },
+            { "name": "three", "typeOnly": false }
+          ]
+        }
+      ]
+    }
+  ]
+}

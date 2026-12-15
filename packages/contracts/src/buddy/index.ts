@@ -1182,7 +1182,39 @@ export interface BuddyExample {
 // The build trace: one build's loop steps, workbench commands, refusals, refused plugin-guest calls and bash
 // child endings, joined with the provider request and outcome each step's wire entry carries. Owner-only, never a chat
 // surface.
-export * from "./trace.ts";
+export {
+  BUDDY_COMPACTION_TRIGGERS,
+  type BuddyBuildTraceRecord,
+  type BuddyCommandRecord,
+  type BuddyCompactionRecord,
+  type BuddyCompactionTrigger,
+  type BuddyFrameRecord,
+  type BuddyGuestRecord,
+  type BuddyHatchFireRecord,
+  type BuddyHatchTraceInput,
+  type BuddyHatchTraceRead,
+  type BuddyRefusalRecord,
+  type BuddyStepOutcome,
+  type BuddyStepRecord,
+  type BuddyStepTrace,
+  type BuddyTraceInput,
+  type BuddyTraceRead,
+  type BuddyTraceRecord,
+  buddyCommandRecordSchema,
+  buddyCompactionRecordSchema,
+  buddyFrameRecordSchema,
+  buddyGuestRecordSchema,
+  buddyHatchFireRecordSchema,
+  buddyHatchTraceInputSchema,
+  buddyHatchTraceReadSchema,
+  buddyRefusalRecordSchema,
+  buddyStepOutcomeSchema,
+  buddyStepRecordSchema,
+  buddyStepTraceSchema,
+  buddyTraceInputSchema,
+  buddyTraceReadObjectSchema,
+  buddyTraceRecordSchema,
+} from "./trace.ts";
 
 /** The Den room each stat furnishes. */
 export const BUDDY_STAT_ROOM = {

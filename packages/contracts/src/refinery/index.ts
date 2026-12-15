@@ -48,13 +48,48 @@ export { REFINERY_PROSE_SLOTS } from "./prose.ts";
 // The raw-door PREFLIGHT (advisories + stats). Sits BESIDE the belt, never in front of it: the belt
 // refuses, this only explains what a schema that saves will still cost on a hosted wire. It imports
 // nothing from this package, so its position in the re-export order carries no load-order meaning.
-export * from "./schema-advisory.ts";
-export * from "./schema-authoring.ts";
+export type { RefinerySchemaAdvisory, RefinerySchemaAssessment, RefinerySchemaStats } from "./schema-advisory.ts";
+export {
+  REFINERY_SCHEMA_DESCRIPTION_MAX,
+  REFINERY_SCHEMA_MAX_DEPTH,
+  REFINERY_SCHEMA_MAX_ENUM,
+  REFINERY_SCHEMA_MAX_PROPERTIES,
+  REFINERY_SCHEMA_NAME_MAX,
+  REFINERY_SCHEMA_STAGES,
+  RENDER_HINT_ROLES,
+  RENDER_HINT_TONES,
+  type RefinerySchemaDocument,
+  type RefinerySchemaStage,
+  type RefinerySchemaSummary,
+  type RenderHint,
+  type RenderHintRole,
+  type RenderHintTone,
+  refinerySchemaDocumentSchema,
+  refinerySchemaStageSchema,
+  refinerySchemaSummarySchema,
+  renderHintSchema,
+} from "./schema-authoring.ts";
 // The forge's WIRE GRAMMAR (the meta-schema every NL→schema call is constrained by). Imports
 // ./schema-authoring.ts for the caps it mirrors, so it is re-exported AFTER it.
-export * from "./schema-forge.ts";
+export {
+  FORGE_FIELD_TYPES,
+  type ForgeDesignEnvelope,
+  type ForgeFieldRow,
+  type ForgeHintRow,
+  type ForgeTranspileDrop,
+  type ForgeTranspileResult,
+  forgeDesignEnvelopeSchema,
+  forgeFieldRowSchema,
+  forgeHintRowSchema,
+  REFINERY_FORGE_ARM_DEFAULT,
+  REFINERY_FORGE_ARMS,
+  REFINERY_FORGE_MAX_FIELDS,
+  REFINERY_FORGE_MAX_PATH_SEGMENTS,
+  type RefineryForgeArm,
+  transpileForgeDesign,
+} from "./schema-forge.ts";
 // What the bound Utility model would do with a draft: the structured planner's answer, server-computed.
-export * from "./schema-plan.ts";
+export { type RefinerySchemaPlan, refinerySchemaPlanSchema } from "./schema-plan.ts";
 
 // The 1-10 rubric bounds + the verdict vocabulary live in ./core.ts (schema-authoring's well-known-core
 // check needs them and this file re-exports ./schema-authoring — importing them back out of here would

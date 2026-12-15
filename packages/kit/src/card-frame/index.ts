@@ -127,7 +127,20 @@ import { FONT_SCALE_PERCENT } from "#font-scale";
 import { isPlainObject } from "#guards";
 import { isSafeColor } from "#safe-color";
 
-export * from "./focus.ts";
+export {
+  APP_INPUT_ACTIVATION_MS,
+  admitsFrameFocus,
+  FRAME_FOCUS_GRAB_LOOP_BOUND,
+  FRAME_PRESS_SIGNALS,
+  type FrameFocusEntry,
+  type FramePressEvidence,
+  type FramePressSignal,
+  type FrameRefusalRun,
+  foldFramePressSignal,
+  foldFrameRefusal,
+  learnsUnmarkedPress,
+  stopsFrameScripts,
+} from "./focus.ts";
 
 /** Where the policy is delivered. `document` = a `Content-Security-Policy` RESPONSE HEADER (the routed arm —
  *  can express `sandbox` + `frame-ancestors`, and is not intersected with the embedder's policy).
