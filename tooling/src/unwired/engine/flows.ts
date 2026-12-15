@@ -276,7 +276,11 @@ interface OperandWalk {
 interface MemberMatch {
   // A string-indexed slot's entry pairs, and the declarations an open entry escapes with; null for any other slot.
   readonly indexed: { readonly entries: readonly TypePair[]; readonly escaping: readonly DeclKey[] | null } | null;
+  // The paired members and the unmatched ones a subtype supplies; an unpaired member with no supply is kept only in
+  // `missing` when the tree declares it.
   readonly members: readonly MemberMatched[];
+  // The slot members the value lacks that the tree declares, for the trace origins of values a value's type dropped.
+  readonly missing: readonly NativeSymbol[];
 }
 
 // One slot member: the value's member of its name, whether the two pair (a member is not paired with itself), the
@@ -2785,15 +2789,19 @@ export class Flows {
       fresh.map(({ slot, value }) => sharedOf(this.#memberMatches, `${String(slot.id)}>${String(value.id)}`, () => this.#memberMatchOf({ slot, value }))),
     );
     const entries = yield* this.#indexedEscapesOf(fresh, matches, scope);
+    const shadowedOf = (pair: FlowPair): ReadonlySet<string> => (pair.whole === true ? shadowedBySpread(scope.siteNodes.get(pair.site)) : NO_NAMES);
     const asks = fresh.flatMap((pair, x) => {
-      const shadowed = pair.whole === true ? shadowedBySpread(scope.siteNodes.get(pair.site)) : NO_NAMES;
+      const shadowed = shadowedOf(pair);
       return (matches[x]?.members ?? []).filter(({ member }) => !shadowed.has(member.name)).map((each) => ({ pair, ...each }));
     });
-    const missing = asks.filter(({ value }) => value === undefined);
+    const missing = fresh.flatMap((pair, x) => {
+      const shadowed = shadowedOf(pair);
+      return (matches[x]?.missing ?? []).filter((member) => !shadowed.has(member.name)).map((member) => ({ pair, member }));
+    });
     this.#recordTraces(missing, scope);
     // an optional member of ours a library's or the platform's value lacks, written by the value where a subtype of its
     // type declares the member (stand-ins.ts `subtypeSupplies`)
-    for (const { pair, supplied } of missing) {
+    for (const { pair, supplied } of asks.filter(({ value }) => value === undefined)) {
       state.roleAll(supplied, "write", file, pair.site);
     }
     const matched = asks.filter(({ paired }) => paired);
@@ -2816,6 +2824,27 @@ export class Flows {
     return [...entries, ...deeper];
   }
 
+  // The value's member of each slot member's name: the value's listed properties looked up once, and the named
+  // property asked only for a member a non-object value can have as an apparent member without listing it.
+  *#valueMembersOf(slotMembers: readonly NativeSymbol[], value: Type): APIRequestGenerator<readonly (NativeSymbol | undefined)[]> {
+    const { state } = this;
+    const listed = yield* state.world.propertiesOfTypeOf(value);
+    const byName = new Map(listed.map((member) => [member.name, member] as const));
+    const valueMembers: (NativeSymbol | undefined)[] = slotMembers.map((member) => byName.get(member.name));
+    if (hasFlag(value.flags, TypeFlags.Object)) {
+      return valueMembers;
+    }
+    const unlisted = slotMembers.flatMap((member, at) => (valueMembers[at] === undefined ? [{ at, name: member.name }] : []));
+    if (unlisted.length === 0) {
+      return valueMembers;
+    }
+    const named = yield* allOf(unlisted.map(({ name }) => state.world.propertyNamedOf(value, name)));
+    for (const [x, { at }] of unlisted.entries()) {
+      valueMembers[at] = named[x];
+    }
+    return valueMembers;
+  }
+
   // One slot and value pair's members matched by types alone, which every file that reaches the pair reads: each slot
   // member with the value's member of its name and the declarations both flow between, the members a subtype of the
   // value writes where the value lacks one, and the member pair below each match.
@@ -2824,7 +2853,7 @@ export class Flows {
     this.#gauges.memberMatches += 1;
     const slotMembers = yield* state.membersOf(slot);
     const indexed = yield* this.#indexedOf(slot, value, slotMembers);
-    const valueMembers = yield* allOf(slotMembers.map((member) => state.world.propertyNamedOf(value, member.name)));
+    const valueMembers = yield* this.#valueMembersOf(slotMembers, value);
     const lacking = isPrimitive(value) ? [] : slotMembers.filter((_, y) => valueMembers[y] === undefined);
     const supplies = yield* allOf(lacking.map((member) => subtypeSupplies(state, value, member)));
     const written = lacking.filter((_, at) => supplies[at] === true);
@@ -2864,14 +2893,12 @@ export class Flows {
       }),
     );
     const byMember = new Map(pairs.map((pair, y) => [pair.slot, { pair, y }]));
-    return {
-      indexed,
-      members: slotMembers.map((member, y): MemberMatched => {
-        const found = byMember.get(member);
-        if (found === undefined) {
-          return { member, value: valueMembers[y], paired: false, slotDecls: [], valueDecls: [], supplied: writtenKeys.get(member) ?? [], deeper: null };
-        }
-        return {
+    const members: MemberMatched[] = [];
+    const missing: NativeSymbol[] = [];
+    for (const [y, member] of slotMembers.entries()) {
+      const found = byMember.get(member);
+      if (found !== undefined) {
+        members.push({
           member,
           value: found.pair.value,
           paired: true,
@@ -2879,9 +2906,18 @@ export class Flows {
           valueDecls: valueDecls[found.y] ?? [],
           supplied: [],
           deeper: deeperOf.get(found.pair) ?? null,
-        };
-      }),
-    };
+        });
+        continue;
+      }
+      const supplied = writtenKeys.get(member) ?? [];
+      if (supplied.length > 0) {
+        members.push({ member, value: valueMembers[y], paired: false, slotDecls: [], valueDecls: [], supplied, deeper: null });
+      }
+      if (valueMembers[y] === undefined && member.declarations.some((handle) => state.resolver.ours(handle))) {
+        missing.push(member);
+      }
+    }
+    return { indexed, members, missing };
   }
 }
 
