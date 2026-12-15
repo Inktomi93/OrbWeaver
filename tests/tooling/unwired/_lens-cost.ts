@@ -196,9 +196,11 @@ export async function lensCosts(root: string, profileDir: string): Promise<Pick<
 // A walk pass's watch line: its name, then its `field=count` fields.
 const PASS_LINE = new RegExp(`^${WATCH} pass (\\S+) (.*)$`, "v");
 
-/** A walk pass's counts: the rounds it took and the asks the batch runner served from its memo. */
+/** A walk pass's counts: the rounds it took, the asks it sent the compiler, and the asks the batch runner served from
+ *  its memo. */
 export interface PassCounts {
   readonly rounds: number;
+  readonly sent: number;
   readonly memoHits: number;
 }
 
@@ -212,7 +214,7 @@ export async function passCounts(root: string, profileDir: string): Promise<Read
       return;
     }
     const counts = new Map(fields.split(" ").map((field) => [field.slice(0, field.indexOf("=")), Number(field.slice(field.indexOf("=") + 1))]));
-    passes.set(name, { rounds: counts.get("rounds") ?? 0, memoHits: counts.get("memo-hits") ?? 0 });
+    passes.set(name, { rounds: counts.get("rounds") ?? 0, sent: counts.get("sent") ?? 0, memoHits: counts.get("memo-hits") ?? 0 });
   };
   await allGraph({ root, ledger: [], log }, ["graph"], { profile: { kinds: ["wall"], dir: profileDir } });
   return passes;

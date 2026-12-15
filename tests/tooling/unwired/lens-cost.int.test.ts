@@ -146,6 +146,33 @@ test("the keys walk over a clique of wrappers handing each other a key list grow
   expect(large, `small=${String(small)} large=${String(large)}`).toBeLessThanOrEqual(small * 2.5);
 });
 
+// One slot type of many optional members handed many values, each value a type of its own that fills one member. A
+// pair's member match asks after the slot's members it needs, never once per slot member for every value, so the link
+// walk's asks grow with the values and the members, not with their product.
+const wideSlotTree = (size: number): Record<string, string> =>
+  graphTree({
+    [`${GRAPH_SOURCE}/wide.ts`]: [
+      `export interface Wide { ${Array.from({ length: size }, (_, at) => `readonly m${String(at)}?: string;`).join(" ")} }`,
+      "export function take(slot: Wide): number { return Object.keys(slot).length; }",
+      ...Array.from({ length: size }, (_, at) => [
+        `const value${String(at)} = { m${String(at)}: "a", k${String(at)}: ${String(at)} };`,
+        `export const took${String(at)} = take(value${String(at)});`,
+      ]).flat(),
+    ].join("\n"),
+  });
+
+test("one wide slot type handed many values asks with the values and members, not their product", { timeout: 300_000 }, async ({ plantedTree, scratch }) => {
+  const asksAt = async (size: number): Promise<number> => {
+    const counts = await passCounts(await plantedTree(wideSlotTree(size)), join(scratch, String(size)));
+    const files = counts.get("flows.files");
+    return (files?.sent ?? 0) + (files?.memoHits ?? 0);
+  };
+  const small = await asksAt(16);
+  const large = await asksAt(32);
+  expect(small).toBeGreaterThan(0);
+  expect(large, `small=${String(small)} large=${String(large)}`).toBeLessThanOrEqual(small * 2.5);
+});
+
 // The dom scan asks its held names, test ids and filters in pages, and the held walk asks through each page, so each
 // page takes at most the rounds of the deepest hook chain: a tree of many hooked copies takes more pages, never more
 // rounds a page.

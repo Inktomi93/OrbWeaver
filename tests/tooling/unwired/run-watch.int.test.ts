@@ -308,12 +308,12 @@ test("a stepped share that opens a program beside its world carries that program
   if (file === undefined) {
     throw new Error("the planted world holds no file");
   }
-  function* opening(): APIRequestGenerator<number> {
-    yield* merged.checker.getTypeAtLocation.gen(file);
+  function* opening(source: NonNullable<typeof file>): APIRequestGenerator<number> {
+    yield* merged.checker.getTypeAtLocation.gen(source);
     using beside = merged.openBeside(WORLD);
     return beside.timing().nodesFetched;
   }
-  const { results, costs } = merged.batchShares([opening()], 0);
+  const { results, costs } = merged.batchShares([opening(file)], 0);
   const [fetched] = results;
   expect(fetched).toBeGreaterThan(0);
   expect(costs[0]?.nodesFetched).toBeGreaterThanOrEqual(fetched ?? Number.POSITIVE_INFINITY);
