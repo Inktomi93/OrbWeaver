@@ -200,14 +200,22 @@ function readersOf(row: Row, sites: readonly PlannedSite[]): readonly PlannedSit
 
 const refused = (row: Row, outcome: Refusal, detail: string): RowOutcome => ({ key: row.key, outcome, detail });
 
-// A row settled before any survey: a keep, and a row on the published plugin surface, which guests import and call
-// from outside the tree, where no review sees a reader.
-function settledRow(row: Row): RowOutcome | null {
+// A named row that can reach the edit orders: every disposition but keep.
+type OrderableRow = Row & { readonly name: string; readonly disposition: Exclude<Disposition, "keep"> };
+
+// A row settled before any survey, or null with the row the edit pass can order: a keep, or a row on the published
+// plugin surface, which guests import and call from outside the tree, where no review sees a reader.
+type SettledRow = { readonly outcome: RowOutcome } | { readonly outcome: null; readonly row: OrderableRow };
+
+function settledRow(row: Row & { readonly name: string }): SettledRow {
   if (row.disposition === "keep") {
-    return { key: row.key, outcome: APPLIED.keep, detail: "" };
+    return { outcome: { key: row.key, outcome: APPLIED.keep, detail: "" } };
   }
   const entry = publishingEntry(row.path);
-  return entry === null ? null : refused(row, "published", `${row.path} is on the published plugin surface (${entry.id}): ${entry.why}`);
+  if (entry !== null) {
+    return { outcome: refused(row, "published", `${row.path} is on the published plugin surface (${entry.id}): ${entry.why}`) };
+  }
+  return { outcome: null, row: { ...row, disposition: row.disposition } };
 }
 
 // The checker's verdict on a row the survey found whole: refused, or the export sites that go with it.
@@ -253,19 +261,20 @@ export function joinRows(rows: readonly Row[], surveyed: ReadonlyMap<string, Sur
     if (row.name === null) {
       return refused(row, "not-an-export-row", "the key names no top-level declaration as <path>:<Name>");
     }
-    const settled = settledRow(row);
-    if (settled !== null) {
-      return settled;
+    const settled = settledRow({ ...row, name: row.name });
+    if (settled.outcome !== null) {
+      return settled.outcome;
     }
-    const survey = surveyed.get(row.key);
+    const orderable = settled.row;
+    const survey = surveyed.get(orderable.key);
     if (survey === undefined) {
-      return refused(row, "moved", `${row.path} declares no ${row.name}`);
+      return refused(orderable, "moved", `${orderable.path} declares no ${orderable.name}`);
     }
     if (survey.refusal !== null) {
-      return refused(row, survey.refusal, survey.detail);
+      return refused(orderable, survey.refusal, survey.detail);
     }
-    const target = report.get(targetOf(row));
-    const verdict = judged(row, target);
+    const target = report.get(targetOf(orderable));
+    const verdict = judged(orderable, target);
     if ("refusal" in verdict) {
       const { outcome, detail } = verdict.refusal;
       explain(target?.sites ?? [], `${outcome}: ${detail}`);
@@ -276,12 +285,24 @@ export function joinRows(rows: readonly Row[], surveyed: ReadonlyMap<string, Sur
       (target?.sites ?? []).filter((site) => site.kind !== DECLARATION_KIND && site.kind !== EXPORT_KIND),
       `${APPLIED.unexport}: a read in its own file stays`,
     );
-    const sources = [...new Set([row.path, ...verdict.exports.map((site) => site.path)])];
-    order(row.path, { key: row.key, action: row.disposition, name: row.name, site: `${row.path}:${row.name}`, sources });
+    const sources = [...new Set([orderable.path, ...verdict.exports.map((site) => site.path)])];
+    order(orderable.path, {
+      key: orderable.key,
+      action: orderable.disposition,
+      name: orderable.name,
+      site: `${orderable.path}:${orderable.name}`,
+      sources,
+    });
     for (const site of verdict.exports) {
-      order(site.path, { key: row.key, action: "drop-export", name: exportedName(site) ?? row.name, site: site.key, sources });
+      order(site.path, {
+        key: orderable.key,
+        action: "drop-export",
+        name: exportedName(site) ?? orderable.name,
+        site: site.key,
+        sources,
+      });
     }
-    return { key: row.key, outcome: APPLIED[row.disposition], detail: "" };
+    return { key: orderable.key, outcome: APPLIED[orderable.disposition], detail: "" };
   });
   return { outcomes, edits, explained };
 }
