@@ -26,4 +26,9 @@ The tier table means nothing until an edge outside it fails the build.
 
 ## Evidence
 
-Compose census from a whole-tree run on 68a996a672 (`main-all9/out/shapes.json`, `composeEdges`, in the claude-b job folder): 36 compose files, 420 edges: 262 implement, 151 use, one event and six refused. Refused upward, rooms to entities: chat hands `requireChatMember` to regex and world-info, and `requireChatHost` and `resolveChatHost` to world-info. Refused until split: chat's `resolveCharacterDistillates` to discovery. Refused at the same rank: buddy's `generatePicture` to imagery. Every tier none of these six touches reads zero in the census.
+Compose census from a whole-tree run on 68a996a672 (`main-all9/out/shapes.json`, `composeEdges`, in the claude-b job folder): 36 compose files, 420 edges: 262 implement, 151 use, one event and six refused. Whole-tree `pnpm depcruise` reads zero `domain-tier-*` warnings. 767a8048b3 enforces base, turns, host and aggregators. What holds the other three tiers:
+
+- Entities, refused upward from rooms: chat hands `requireChatMember` to regex and world-info, and `requireChatHost` and `resolveChatHost` to world-info. The house shape for a lower domain needing a higher one's answer is a port the lower domain declares in `packages/server/src/ports/<folder>.needs.ts` and chat implements, which the census counts as implement.
+- Rooms, refused until split: chat's `resolveCharacterDistillates` handed to discovery.
+- Features, same rank: buddy's `generatePicture` handed to imagery.
+  Once those three read zero in the census, flip each tier's `enforced` in `tooling/src/floor/shared-facts/domain-tiers.ts` and rerun `pnpm depcruise`.

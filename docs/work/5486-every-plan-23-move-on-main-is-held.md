@@ -31,4 +31,4 @@ Each landed move shape with an import edge has a named rule that refuses a plant
 
 ## Evidence
 
-The compose census this item needs has run: see 5184's evidence for its six refused edges (`main-all9/out/shapes.json` in the claude-b job folder, on 68a996a672). A tier that none of those six touches reads zero in the census, so only `pnpm depcruise` stands between it and `enforced: true`.
+The move rules and the ports tier in the server layer rules landed in 139a7e8d5f: each plan-23 move shape with an import edge has a named rule that refuses a planted edge. 767a8048b3 enforces the base, turns, host and aggregators tiers. Each reads zero in the compose census (`main-all9/out/shapes.json` in the claude-b job folder, on 68a996a672) and zero in whole-tree `pnpm depcruise`, which stays at zero errors with the placement rule on. The suites reading the tier table pass: `tests/tooling/native-domain-tiers.test.ts`, `native-domain-codecs`, `native-config-paths`, `compose-edges`, `ports-census` and the codemod fixtures. Left: entities, rooms and features, held by the census's six refused edges (see 5184).
