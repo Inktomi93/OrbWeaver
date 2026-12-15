@@ -1327,3 +1327,35 @@ test("a deep member walk reaches each sibling instance of one generic", { timeou
     "member-sent-only Root.posts",
   ]);
 });
+
+// A function value inherits `name` from Function, which its property list does not hold: a slot that declares `name`
+// still pairs the member, so no trace origin is kept for it.
+test("a function value pairs the name member it inherits from Function", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Named { readonly name: string }",
+      "const readName = (slot: Named): string => slot.name;",
+      "function handler(): void {}",
+      "export const read = (): string => readName(handler);",
+    ]),
+  );
+  expect(bucketsIn(scan)).toEqual([]);
+  expect(scan.counts.find(({ name }) => name === TRACE_COUNTS.requests)?.count ?? 0).toBe(0);
+});
+
+// An object literal inherits `toString` from Object, which its property list does not hold: a slot that declares it
+// still pairs the member, so no trace origin is kept for it.
+test("an object literal pairs the toString member it inherits from Object", { timeout: 120_000 }, async ({ plantedTree }) => {
+  const scan = await graphScan(
+    plantedTree,
+    source([
+      "export interface Show { toString(): string }",
+      "const render = (slot: Show): string => slot.toString();",
+      'const box = { tag: "x" };',
+      "export const text = (): string => render(box);",
+    ]),
+  );
+  expect(bucketsIn(scan)).toEqual([]);
+  expect(scan.counts.find(({ name }) => name === TRACE_COUNTS.requests)?.count ?? 0).toBe(0);
+});
