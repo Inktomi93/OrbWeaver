@@ -3,8 +3,8 @@
   "private": true,
   "version": "1.0.0",
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.326",
-    "@ast-grep/cli": "0.51.3",
+    "@anthropic-ai/claude-code": "2.1.352",
+    "@ast-grep/cli": "0.51.4",
     "pnpm": "12.29.0"
   }
 }
